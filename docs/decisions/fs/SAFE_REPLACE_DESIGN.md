@@ -84,6 +84,7 @@ static u32 ramfs_free_blocks(void *ctx)  { RamFs *fs = ctx; return (RAMFS_DATA_M
 
 ### 1-4. 上の層の手順 (シェル: cp・別 FS の mv・recv・push)
 `shell_copy_stream` (cmd_file.c) を次の形にする。今の読み書きの輪 は `copy_body` に括り出し、今の直接上書きの道はそのまま残す。
+判断の今の式は `userland/lib/msg/fe_rules.h` (シェル・ファイラ・エディタで共通)。下は最初の設計の時の形。
 
 ```c
 /* cmd_file.c 新設 (static) */

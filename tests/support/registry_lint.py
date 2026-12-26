@@ -9,7 +9,7 @@ import sys
 
 WORKFLOW = ".github/workflows/restructure-check-bundle.yml"
 # Written by the build, or by the check itself in its <config>/ directory (7450/boot-serial.log).
-GENERATED = re.compile(r"build/out/|\d+/")
+GENERATED = re.compile(r"build/(out|sdk(-ppc)?)/|\d+/")
 MODULES = {"markdown-it-py": "markdown_it", "PyYAML": "yaml"}
 
 

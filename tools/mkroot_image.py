@@ -50,9 +50,8 @@ def unique_object(pairs):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    source = parser.add_mutually_exclusive_group(required=True)
+    source = parser.add_mutually_exclusive_group()
     source.add_argument('--staging', type=Path)
-    source.add_argument('--motd', type=Path)
     source.add_argument('--plan', type=Path)
     parser.add_argument('--fd', action='store_true')
     parser.add_argument('--base', type=Path, default=Path('.'))
@@ -62,10 +61,8 @@ def main():
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--fixed-dates', action='store_true')
     args = parser.parse_args()
-    if args.manifest and args.motd is None:
-        parser.error('--manifest requires --motd')
-    if (args.bin or args.sys_bin) and args.motd is None:
-        parser.error("--bin requires --motd")
+    if (args.plan or args.staging) and (args.bin or args.sys_bin or args.manifest):
+        parser.error("file inputs cannot be mixed with --plan or --staging")
     if bool(args.plan) != args.fd:
         parser.error('--plan and --fd must be used together')
     tool = shutil.which('genisoimage') or shutil.which('xorriso')
@@ -113,22 +110,18 @@ def main():
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copyfile(args.base / host, dest)
                 create(staging)
-        elif args.motd is None:
+        elif args.staging:
             create(args.staging)
         else:
-            motd = args.motd.read_bytes()
-            if len(motd) > 1024 or not motd.isascii():
-                raise ValueError('motd must be ASCII and at most 1024 bytes')
             with tempfile.TemporaryDirectory(prefix='os32-root-') as tmp:
                 staging = Path(tmp)
                 (staging / 'etc').mkdir()
                 (staging / 'tmp').mkdir()
-                (staging / 'etc' / 'motd').write_bytes(motd)
                 if args.bin:
                     (staging / 'bin').mkdir()
                     for app in sorted(args.bin) if args.fixed_dates else args.bin:
                         shutil.copyfile(app, staging / 'bin' / app.name)
-                seen = {'ETC/MOTD'} | {'BIN/' + app.name.upper() for app in args.bin}
+                seen = {'BIN/' + app.name.upper() for app in args.bin}
                 if args.sys_bin:
                     target = 'SYS/' + args.sys_bin.name.upper()
                     check_collision(target, seen)

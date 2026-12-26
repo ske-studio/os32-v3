@@ -371,7 +371,7 @@ extern "C" fn ls_cb(entry: *const DirEntryExt, _ctx: *mut u8) {
     if e.ftype == FILE_TYPE_DIR {
         return;
     }
-    if !has_bin_suffix(&e.name) {
+    if !os32api::fe::is_program(&e.name) {
         return;
     }
     if mm.nprogs >= MAX_PROGS {
@@ -391,30 +391,24 @@ extern "C" fn ls_cb(entry: *const DirEntryExt, _ctx: *mut u8) {
     mm.nprogs += 1;
 }
 
-/// `name` が ".bin" で終わるか (NUL 終端、256B)。
-fn has_bin_suffix(name: &[u8; 256]) -> bool {
-    let mut n = 0;
-    while n < 256 && name[n] != 0 {
-        n += 1;
-    }
-    if n < 5 {
-        return false;
-    }
-    name[n - 4] == b'.' && name[n - 3] == b'b' && name[n - 2] == b'i' && name[n - 1] == b'n'
-}
-
 fn scan_programs() {
     {
         let mm = m();
         mm.nprogs = 0;
         mm.prog_overflow = false;
     }
-    unsafe {
+    let rc = unsafe {
         (os32api::api().sys_ls)(
             PROG_DIR.as_ptr(),
             ls_cb as *const () as *mut u8,
             core::ptr::null_mut(),
-        );
+        )
+    };
+    if rc < 0 {
+        let mm = m();
+        mm.nprogs = 0;
+        mm.prog_overflow = false;
+        return;
     }
     m().progs_valid = true;
 }

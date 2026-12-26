@@ -32,6 +32,10 @@ def verify(config):
         env = dict(os.environ, OS32_SOURCE_ROOT=str(Path.cwd()), OUT_DIR=str(out),
                    CARGO_MANIFEST_DIR=str(Path("userland/gshell").resolve()))
 
+        run("gcc", "-c", "userland/lib/msg/fe_rules.c", "-o", out / "fe.o")
+        with (shell / "startmenu.rs").open("a") as f:
+            f.write('\npub(crate) fn program_rows() -> usize { m().nitems }\n')
+
         def rustc(*args):
             subprocess.run(["rustc", "--edition=2021", "-Awarnings", *args], check=True, env=env)
 
@@ -62,7 +66,7 @@ def verify(config):
             shutil.copy(editor / "doc.rs", out)
             shutil.copy("userland/rust/libos32gui/src/textcore.rs", out)
             rustc("--test", out / "editor.rs", "--extern", f"os32api={out}/libos32api.rlib",
-                  "-C", f"link-arg={out}/utf8.o", "-o", out / "editor")
+                  "-C", f"link-arg={out}/fe.o", "-C", f"link-arg={out}/utf8.o", "-o", out / "editor")
             run(str(out / "editor"), "--exact", "editor_actions")
         else:
             print("NOT_APPLICABLE: editor actions require os32-userland")
@@ -70,7 +74,7 @@ def verify(config):
         run("gcc", "-ffunction-sections", "-D__cdecl=", "-Isdk/include/os32", "-Isdk/include",
             "-c", "userland/lib/msg/os32_msg.c", "-o", out / "msg.o")
         exe = out / "gshell-tests"
-        args = ("--test", "-C", "relocation-model=static", "--cfg", 'feature="lanstim"', "-O", "-C", f"link-arg={out}/msg.o", "-C", f"link-arg={out}/utf8.o", "-C", f"link-arg={out}/mode.o", "--extern", f"os32api={out}/libos32api.rlib",
+        args = ("--test", "-C", "relocation-model=static", "--cfg", 'feature="lanstim"', "-O", "-C", f"link-arg={out}/msg.o", "-C", f"link-arg={out}/fe.o", "-C", f"link-arg={out}/utf8.o", "-C", f"link-arg={out}/mode.o", "--extern", f"os32api={out}/libos32api.rlib",
               "--extern", f"os32_font={out}/libos32_font.rlib", lib, "-o", exe)
         rustc(*args)
         result = subprocess.run([exe, "--test-threads=1"], stdout=subprocess.PIPE, text=True)

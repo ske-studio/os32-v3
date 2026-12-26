@@ -802,7 +802,7 @@ static int execute_command_line(const char *cmd)
                  * 上書きしておけば、段ループを抜けた後もその値が残る。 */
                 if (sh_exit_flag) { status = sh_exit_code; break; }
 
-                if (sh_terminal_input && exec_cmd_interrupted()) {
+                if (status == SH_STATUS_ABORTED || (sh_terminal_input && exec_cmd_interrupted())) {
                     status = SH_STATUS_ABORTED;
                     break;
                 }

@@ -81,7 +81,7 @@ kernel.elf のリンクに build/out/build_id.c   → tools/gen_build_id.py (コ
   カーネル側の `.o/.d` は既定も別 `BUILD_OUT` も `$(BUILD_OUT)/obj/`。boot・SDK・userland と
   `lib/*_prog.o` は従来の出力先を使う。古いソース隣のカーネル `.d` は読み込まない。
 
-配置変更の比較は `tools/build_compare.sh <基点> HEAD`。`HEAD` には作業中の変更と未追跡の
+配置変更で問題が起きた時だけ使う比較手順は `tools/build_compare.sh <基点> HEAD`。`HEAD` には作業中の変更と未追跡の
 新規ソースも含み、2 つの一時ツリーで `make kernel kernel-r1` を実行する。
 `OS32_BUILD_COMMIT=layout-compare SOURCE_DATE_EPOCH=946684800` でコミット表示と日時を固定し、
 core・VK32・各 `.mod` (hwdev は現行の `hwdev.mod`)・kdebug と R1 の同じ集合をバイト比較する。
@@ -358,7 +358,7 @@ KernelAPI の構造体を変えたときは `make clean` → `make all` が必�
 
 `make sdk` は PC-98 用を `build/sdk/`、`make ARCH=ppc PLATFORM=powermac sdk` は PowerMac 用を `build/sdk-ppc/` に配る。
 両機種の SDK に `libos32msg.a`、`include/msg/`、`bin/gen_messages.py` と本体の po を配る。Rust 用に `rust/` に libos32gui_stub、libos32gui/src/textcore.rs、msg.rs、rust-toolchain.toml も入る。
-[手本](../sdk/README.md) の hello を配布物と対象のクロスツールチェーンだけで組み、両機種で本体の ELF と OS32X に全バイト一致させる。
+[手本](../sdk/README.md) の hello を配布物と対象のクロスツールチェーンだけで組み、両機種で ELF の対象機種と OS32X のヘッダ・本体長を確認する。
 配布した `lib/libos32nano.json` が壊れていれば `link_guard.py` がリンクを拒否する。
 
 #### T2h の試験専用 kernel と隔離 NHD
@@ -827,8 +827,7 @@ PowerMac の公開 CD は HDD への導入用。RAM root は救済 FD と同じ 
 `/sys/licenses/ppcbsd.lz4` は ISO 9660 の短縮名で、install は HDD に `powermac-bsd.lz4` として写す。上限 1 MiB は LZ4 圧縮枠に掛かる。
 `build/out/ppc-powermac/boot.iso` は検査専用で配布しない。診断設定の混入を検出するため既定では `/etc/system.cfg` も省く。
 
-公開インストール CD の再生成では ISO 9660 と HFS のパス・各ファイルの SHA-256、Apple の起動情報を照合し、時刻は除く。
-ユーザー 2026-12-03「配布物のバイト単位一致はそこまでシビアにするべきものか？」への中身照合案に「OK」。
+公開インストール CD に問題が起きた時は `tools/ci/compare_install_iso.py` で ISO 9660 と HFS のパス・各ファイルの SHA-256、Apple の起動情報を照合し、時刻は除く。
 
 
 CD インストール媒体の `.PKG` を作る。`make packages`
@@ -1119,7 +1118,7 @@ python3 -B -m tests.infra.ci lint
 python3 -B -m tests.infra.ci run --check docs_links
 ```
 
-登録検査の全件は `python3 -B -m tests.infra.ci run --gate weekly --mutate` で実行する (§8-4)。PowerMac G4 の製品の像は `make ARCH=ppc PLATFORM=powermac` で作る。像の選択と出力先は本章の PowerPC 製品規則、CI の構成は [§8-6](#8-6-github-actions-での本体ビルド)、機種の技術資料は [docs/ppc/](ppc/README.md) を参照。
+名指し専用を除く登録検査の全件は `python3 -B -m tests.infra.ci run --gate weekly --mutate` で実行する (§8-4)。PowerMac G4 の製品の像は `make ARCH=ppc PLATFORM=powermac` で作る。像の選択と出力先は本章の PowerPC 製品規則、CI の構成は [§8-6](#8-6-github-actions-での本体ビルド)、機種の技術資料は [docs/ppc/](ppc/README.md) を参照。
 
 #### nano allocator の入力台帳 (T2f f1a)
 

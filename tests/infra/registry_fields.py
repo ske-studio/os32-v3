@@ -59,6 +59,10 @@ def verify(config):
     root = Path.cwd()
     verify_lint()
     rows = load(root)
+    # U149: an empty gate list hides a check from every automatic run.
+    manual = {row["id"] for row in rows if not row["gates"]}
+    if manual != {"build_identity", "install_iso_content"}:
+        raise Failure(f"unexpected manual-only checks: {sorted(manual)}")
     try:
         legacy_codes(root, rows)
     except ValueError as exc:

@@ -65,7 +65,7 @@ def probe(flags, *, extra_sources=(), output=None, stdin=None):
                        stdout=subprocess.DEVNULL)
         sources += [FIXTURE.with_name(name) for name in ("session.c", "fat.c", "devices.S")]
         sources += ["sys/fs/serialfs/" + name + ".c" for name in
-                    ("sfs_session_fg", "serialfs", "sfs_proto")]
+                    ("sfs_session_fg", "sfs_lan_config", "serialfs", "sfs_proto")]
         sources += ["sys/fs/fat/fatfs_vfs.c", "sys/fs/fat/fatfs/ff.c", "lib/os_time.c"]
         flags = [*flags, "-Isys/kern/init", "-Isys/kern/exec", "-Isys/hal/time", "-Isys/kern/time",
                  f"-Wa,-I{directory}"]

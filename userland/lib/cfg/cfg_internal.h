@@ -59,7 +59,12 @@ void cfg_set_backend(const CfgBackend *b);
 const CfgBackend *cfg_backend(void);
 
 /* ---- CfgDb の中身 ------------------------------------------------------ */
+#define CFG_FONT_SCOPE "gshell"
+#define CFG_FONT_KEY_SET "font_set"
+#define CFG_FONT_KEY_GEN "font/gen"
+
 struct CfgDb {
+    int font, font_set, font_gen; /* 初回の変更前に控えた値 */
     int in_use;
     int handle;          /* KAPI のスロット。-1 = 掴んでいない */
     int want_write;      /* cfg_open(writable) の要求 */

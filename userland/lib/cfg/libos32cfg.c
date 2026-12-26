@@ -64,6 +64,12 @@ int cfg_last_sqlite(const CfgDb *db)
 /*  文字列と UTF-8                                                           */
 /* ======================================================================== */
 
+static int cfg_streq(const char *a, const char *b)
+{
+    while (*a && *a == *b) { a++; b++; }
+    return *a == *b;
+}
+
 static int cfg_strlen(const char *s)
 {
     int n = 0;
@@ -690,6 +696,7 @@ int cfg_begin(CfgDb *db)
     if (!writable_now(db)) return OS32_ERR_INVAL;
     if (db->txn != 0) return OS32_ERR_INVAL;
     if (cfg_i_exec(db, "BEGIN IMMEDIATE") != 0) return OS32_ERR_IO;
+    db->font = 0;
     db->txn = 1;
     return 0;
 }
@@ -717,11 +724,21 @@ int cfg_rollback(CfgDb *db)
     return cleanup_rollback(db, db->last_sqlite) != 0 ? OS32_ERR_IO : 0;
 }
 
+static int set_value(CfgDb *db, const char *scope, const char *key, int type,
+                  int iv, const char *tv, int tlen,
+                  const void *bv, int blen);
+
 int cfg_commit(CfgDb *db)
 {
     int saved;
     if (!db || !db->in_use || db->in_enum) return OS32_ERR_INVAL;
     if (db->txn == 0 || db->handle < 0) return OS32_ERR_INVAL;
+    if (db->txn == 1 && db->status == CFG_OK && db->font) {
+        int set = cfg_get_int(db, CFG_FONT_SCOPE, CFG_FONT_KEY_SET, 0);
+        if (db->status == CFG_OK && set != db->font_set)
+            set_value(db, CFG_FONT_SCOPE, CFG_FONT_KEY_GEN, CFG_TYPE_INT,
+                      (int)((unsigned)db->font_gen + 1u), 0, 0, 0, 0);
+    }
     /* failed、または途中で接続が壊れたときは commit を拒否して rollback。 */
     if (db->txn == 2 || db->status != CFG_OK) {
         db->txn = 2;
@@ -778,6 +795,17 @@ static int can_write_gate(CfgDb *db)
     return 0;
 }
 
+/* import では font/gen が先に書かれる場合もある。 */
+static void font_touch(CfgDb *db, const char *scope, const char *key)
+{
+    if (db->font || (scope && !cfg_streq(scope, CFG_FONT_SCOPE))) return;
+    if (key && !cfg_streq(key, CFG_FONT_KEY_SET) && !cfg_streq(key, CFG_FONT_KEY_GEN)) return;
+    db->font_set = cfg_get_int(db, CFG_FONT_SCOPE, CFG_FONT_KEY_SET, 0);
+    if (db->status != CFG_OK) return;
+    db->font_gen = cfg_get_int(db, CFG_FONT_SCOPE, CFG_FONT_KEY_GEN, 0);
+    db->font = 1;
+}
+
 static int can_write(CfgDb *db, const char *scope, const char *key)
 {
     int rc = can_write_gate(db);
@@ -788,7 +816,8 @@ static int can_write(CfgDb *db, const char *scope, const char *key)
         return reject_write(db, OS32_ERR_INVAL);
     if (cfg_i_utf8_check(key, cfg_strlen(key)) != 0)
         return reject_write(db, OS32_ERR_INVAL);
-    return 0;
+    font_touch(db, scope, key);
+    return db->status == CFG_OK ? 0 : reject_write(db, OS32_ERR_IO);
 }
 
 static void set_failed(CfgDb *db)
@@ -913,6 +942,8 @@ int cfg_delete_scope(CfgDb *db, const char *scope)
         if (cfg_i_utf8_check(scope, cfg_strlen(scope)) != 0)
             return reject_write(db, OS32_ERR_INVAL);
     }
+    font_touch(db, scope, 0);
+    if (db->status != CFG_OK) return reject_write(db, OS32_ERR_IO);
     if (cfg_i_prepare(db, scope ? SQL_DEL_SCOPE : SQL_DEL_ALL) != 0) {
         db->txn = 2;
         return OS32_ERR_IO;

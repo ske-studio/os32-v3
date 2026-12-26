@@ -1,3 +1,4 @@
+#include "../lib/msg/fe_rules.h"
 #include "ls.h"
 #include "msg_sh.h"
 /* ======================================================================== */
@@ -232,19 +233,6 @@ static void fl_path_parent(char *path)
 /*  ファイルスキャン                                                        */
 /* ======================================================================== */
 
-static int fl_is_bin_file(const char *name)
-{
-    int len = 0;
-    const char *p = name;
-    while (*p) { len++; p++; }
-    if (len < 4) return 0;
-    p = name + len - 4;
-    if (p[0] != '.') return 0;
-    if (p[1] == 'b' && p[2] == 'i' && p[3] == 'n') return 1;
-    if (p[1] == 'B' && p[2] == 'I' && p[3] == 'N') return 1;
-    return 0;
-}
-
 static void fl_ls_callback(const DirEntry_Ext *entry, void *ctx)
 {
     const char *name = entry->name;
@@ -275,7 +263,7 @@ static void fl_ls_callback(const DirEntry_Ext *entry, void *ctx)
     e->size = (unsigned long long)OS32_LS_SIZE_HI(*entry) << 32 | entry->size;
     e->is_dir = (type == OS32_FILE_TYPE_DIR) ? 1 : 0;
     e->is_exe = 0;
-    if (type == OS32_FILE_TYPE_FILE && fl_is_bin_file(name))
+    if (type == OS32_FILE_TYPE_FILE && fe_is_program(name, i))
         e->is_exe = 1;
     fl_state.count++;
 }

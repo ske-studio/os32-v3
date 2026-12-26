@@ -27,7 +27,6 @@ KB_ELF := $(KB_OUT)/PPCKERN.ELF
 ROOT_ISO := $(KB_OUT)/root-input.iso
 ROOT_BLOB :=
 ROOT_ISO_FLAGS := --fixed-dates
-ROOT_MOTD := $(KB_OUT)/motd.txt
 # Only the C-GUI acceptance root boots the resident window manager.
 ifeq ($(PPC_C_GUI),1)
 $(KB_OUT)/sys/platform/powermac/shell_loop_ops.o: private KB_TU_FLAGS += -DOS32_C_GUI=1
@@ -197,7 +196,7 @@ KB_MEASURE := $(if $(LANSTIM),-DKDEBUG_MEASURE)
 KB_FLAGS := $(KB_MEASURE) $(if $(filter 1,$(FEATURE_KDEBUG)),-DUSB_STAT_DIAG) -DPM_KDEBUG -DPM_LOAD_KDEBUG=$(FEATURE_KDEBUG) -DPM_ROOT_FRAME=$(if $(KB_EXEC),1,0) -std=gnu11 $(KB_MACHINE) -fno-builtin -fno-asynchronous-unwind-tables \
  -O2 -Wall -Wextra -Werror -Werror=vla -Werror=implicit-int \
  -Werror=implicit-function-declaration -ffunction-sections -fdata-sections \
- -D__cdecl= -D__KERNEL_BUILD__ $(HOOK_DEFS) -DOS32_FEATURE_IDE=$(FEATURE_IDE) -DOS32_FEATURE_LOOP=$(FEATURE_LOOP) -DOS32_FEATURE_USERSHELL=$(FEATURE_USERSHELL) -DKBOOT_NEGATIVE=$(NEGATIVE) $(KB_C_LEGACY) -MMD -MP $(KB_INC)
+ -D__cdecl= -D__KERNEL_BUILD__ $(HOOK_DEFS) -DOS32_FEATURE_EXEC=$(FEATURE_EXEC) -DOS32_FEATURE_IDE=$(FEATURE_IDE) -DOS32_FEATURE_LOOP=$(FEATURE_LOOP) -DOS32_FEATURE_USERSHELL=$(FEATURE_USERSHELL) -DKBOOT_NEGATIVE=$(NEGATIVE) $(KB_C_LEGACY) -MMD -MP $(KB_INC)
 PPC_RH_BAND ?= 0
 # 2 selects the FD takeover trace, including real-mode stores.
 ifeq ($(PPC_FD_PROFILE)-$(PPC_RH_BAND),1-1)
@@ -385,10 +384,6 @@ $(KB_OUT)/%.o: %.S $(KB_OUT)/memmap_layout.h build/targets/ppc-powermac.mk build
 	$(KB_CC) $(KB_FLAGS) -c $(call kb_src,$<) -o $@
 $(KB_OUT)/kernel.ld: sys/arch/ppc/kernel.ld sys/platform/powermac/platform_kboot_layout.h $(KB_OUT)/memmap_layout.h
 	$(KB_CC) $(KB_FLAGS) -MF $@.d -E -P -x c $< -o $@
-$(KB_OUT)/motd.txt:
-	@mkdir -p $(dir $@)
-	@printf 'OS32 PowerPC shell\n' > $@
-
 
 # kboot_tick is the acceptance meter's name for the logical 100 Hz tick_count (physical DEC is 1 kHz).
 # Images without KAPI (KB_EXEC empty) have no sys_reboot caller; keep the shared reset provider (PPC_RESET_DESIGN §5).
@@ -507,8 +502,9 @@ PPC_RESCUE_FLAGS := IMAGE=powermac PPC_FD_PROFILE=1 FEATURE_SQLITE=0 FEATURE_FEP
 fd-media:
 	$(MAKE) $(PPC_RESCUE_FLAGS) KB_OUT=$(PPC_FD_OUT) KB_SH_OUT=$(PPC_FD_OUT)/user kernel $(PPC_FD_OUT)/fd.iso
 
+# The burned CD draws the boot stage digits: a G4 has no serial port to show where it stopped.
 physical-install-elfs:
-	$(MAKE) $(PPC_RESCUE_FLAGS) INSTALL_CD_PHYSICAL=1 KB_OUT=$(PPC_PHYSICAL_OUT) KB_SH_OUT=$(PPC_PHYSICAL_OUT)/user \
+	$(MAKE) $(PPC_RESCUE_FLAGS) PPC_RH_BAND=1 INSTALL_CD_PHYSICAL=1 KB_OUT=$(PPC_PHYSICAL_OUT) KB_SH_OUT=$(PPC_PHYSICAL_OUT)/user \
 	  $(PPC_PHYSICAL_OUT)/PPCKERN.ELF $(PPC_PHYSICAL_OUT)/LOADER.ELF
 
 $(KB_OUT)/fd.iso: $(KB_ELF) $(KB_OUT)/LOADER.ELF tools/ppc/boot_media.py

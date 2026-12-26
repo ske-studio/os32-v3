@@ -9,7 +9,7 @@ import tempfile
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from tests.infra.ppc_install_media import FD, extract, files
+from tests.infra.ppc_install_media import FD, build_id, extract, files
 from tests.support.media import Failure, PPC_MAKE, make, ppc_output
 from tests.support.ppc_peer import network, peer
 from tests.support.ppc_vm import guest
@@ -278,7 +278,7 @@ def check_stripe(image):
                 raise Failure(f"splash stripe at {x},{y}")
 
 
-def product_shell(cpu, machine, directory, drive, product, motd, *, sound=False, splash=None, cd=None, minimal=False):
+def product_shell(cpu, machine, directory, drive, product, license_text, *, sound=False, splash=None, cd=None, minimal=False):
     start = time.monotonic()
     deadline = start + 150
     devices = [*drive, "-nic", "none", "-usb", "-device", "usb-kbd"]
@@ -333,10 +333,15 @@ def product_shell(cpu, machine, directory, drive, product, motd, *, sound=False,
                     raise Failure("splash did not return to two text colors")
                 image.save(vm.directory / "shell.png")
         start = elapsed(cpu, "HDD boot", start)
-        for line, label in [("ver", "ver"), ("ls", "ls"), ("cat /etc/motd", "motd"),
+        for line, label in [("ver", "ver"), ("ls", "ls"), ("cat /sys/licenses/corejson.txt", "license_text"),
+                            ("cat /var/log/boot.log | grep -n Commit", "bootlog"),
                             ("umount /hd0", "hd0"), *([("ls /cd0/PPC", "cd0")] if cd else [])]:
             echo = PROMPT + " " + line
-            vm.keys(line, deadline)
+            left, pipe, right = line.partition("|")
+            vm.keys(left, deadline)
+            if pipe:
+                vm.key("less", ("shift",), deadline)
+                vm.keys(right, deadline)
             observe(vm, label + "-input", lambda s: s.endswith(echo))
             vm.keys("\n", deadline)
             display = observe(vm, label, lambda s: echo + "\n" in s and s.endswith(PROMPT))
@@ -348,12 +353,46 @@ def product_shell(cpu, machine, directory, drive, product, motd, *, sound=False,
                     raise Failure("wrong HDD product version or CPU")
             if label == "ls" and not ({"etc/", "sys/"} | (set() if minimal else {"db/"})) <= set(output.lower().split()):
                 raise Failure("missing installed directories")
-            if label == "motd" and output.encode() != motd:
-                raise Failure("installed /etc/motd differs from product")
+            if label == "license_text" and output.encode() != license_text:
+                raise Failure("installed /sys/licenses/corejson.txt differs from product")
+            if label == "bootlog":
+                commit = build_id(boot["elf"].read_bytes()).decode("ascii")
+                # The terminal may wrap a long header onto a second row.
+                header = r"1:# OS32 boot log  Build .+  Commit " + re.escape(commit)
+                header += r"  Image CRC (?:none|[0-9a-fA-F]{8} \(\d+ bytes\))  uptime-ticks \d+"
+                if not commit or not re.fullmatch(header, re.split(r"\n\d+:", output, 1)[0].replace("\n", "")):
+                    raise Failure(f"wrong boot.log header for {commit}: {output!r}")
             if label == "hd0" and "umount: /hd0: not mounted" not in output:
                 raise Failure("unexpected second /hd0 mount")
             if label == "cd0" and "BOOT.PKG" not in output.upper().split():
                 raise Failure("HDD boot cannot read the physical CD")
+        if splash:
+            # The Full installation includes cfg and a writable settings database.
+            generation = None
+            for index, (action, delta) in enumerate([
+                    ("set gshell font_set int 0", 0), ("set gshell font_set int 1", 1),
+                    ("set gshell font_set int 1", 1), ("export /tmp/fonts", None),
+                    ("set gshell font_set int 0", 2), ("import /tmp/fonts", 3),
+                    ("del gshell font_set", 4)]):
+                for line in ["cfg " + action] + ([] if delta is None else ["cfg get gshell font/gen"]):
+                    label = f"cfg-{index}-{line.split()[1]}"
+                    echo = PROMPT + " " + line
+                    # Shift + ろ on the Japanese keyboard.
+                    for n, part in enumerate(line.split("_")):
+                        if n:
+                            vm.key("ro", ("shift",), deadline)
+                        vm.keys(part, deadline)
+                    observe(vm, label + "-input", lambda s: s.endswith(echo))
+                    vm.keys("\n", deadline)
+                    display = observe(vm, label, lambda s: echo + "\n" in s and s.endswith(PROMPT))
+                    if line.startswith("cfg get"):
+                        value = display.rsplit(echo + "\n", 1)[1].removesuffix(PROMPT).strip()
+                        if generation is None and value.isdecimal():
+                            generation = int(value)
+                        if generation is None or value != str(generation + delta):
+                            raise Failure(f"{action}: unexpected font/gen {value!r}")
+                    else:
+                        exit_status(vm, None, 0)
         if sound:
             vm.keys("sndl", deadline)
             vm.key("tab", (), deadline)
@@ -365,7 +404,7 @@ def product_shell(cpu, machine, directory, drive, product, motd, *, sound=False,
             if display.rsplit(echo + "\n", 1)[1].removesuffix(PROMPT).strip() != "sndl_test PASS":
                 raise Failure("sndl_test output: " + display[-240:])
             exit_status(vm, None, 0)
-        elapsed(cpu, "ver/ls/motd/umount", start)
+        elapsed(cpu, "ver/ls/license/bootlog/umount", start)
 
 
 def build_media(config, cpu, target, *args):
@@ -395,9 +434,9 @@ def verify_disk(config, cpu, machine, disk, directory, *, sound=False, splash=No
     start = time.monotonic()
     product = ppc_output(config)
     root = product / "root.iso"
-    motd = extract(root, files(root)["/etc/motd"])
-    if not motd:
-        raise Failure("empty reference /etc/motd")
+    license_text = extract(root, files(root)["/sys/licenses/corejson.txt"])
+    if not license_text:
+        raise Failure("empty reference /sys/licenses/corejson.txt")
     plan_fields = installed(disk)
     if sound or splash:
         installed_files(disk, product, sound, splash)
@@ -405,7 +444,7 @@ def verify_disk(config, cpu, machine, disk, directory, *, sound=False, splash=No
     elapsed(cpu, "APM/HFS/ext2/ELF comparison", start)
     drive = disk_drive(disk)
     try:
-        product_shell(cpu, machine, directory / "hdd", drive, product, motd, sound=sound, splash=splash, cd=cd, minimal=minimal)
+        product_shell(cpu, machine, directory / "hdd", drive, product, license_text, sound=sound, splash=splash, cd=cd, minimal=minimal)
     except FirmwareTimeout:
         start = time.monotonic()
         try:

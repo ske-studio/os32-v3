@@ -8,7 +8,7 @@
 //! | `desktop/color` | デスクトップ背景のシステム色 index (0〜15) | 12 (`GUI_COLOR_DESKTOP`) |
 //! | `taskbar/clock_24h` | 1 = `HH:MM`、0 = `h:MM AM/PM` | 1 |
 //! | `font_set` | 0 = 標準 (東雲 16 / Inconsolata)、1 = KCG のみ | 0 |
-//! | `font/gen` | font 設定の世代。`font_set` を保存するたびに +1 (app が取りこぼしを拾う) | 0 |
+//! | `font/gen` | font 設定の世代。`font_set` の整数値が変わると libos32cfg が commit で +1 | 0 |
 //!
 //! ## DB に触れる場所は 1 か所だけ
 //!
@@ -78,8 +78,6 @@ pub static KEY_COLOR: &[u8] = b"desktop/color\0";
 pub static KEY_CLOCK: &[u8] = b"taskbar/clock_24h\0";
 /// 字形の設定 (`FONT_SET_*`、T7b-b3) の key (NUL 終端)。app (libos32gui) も読む。
 pub static KEY_FONT_SET: &[u8] = b"font_set\0";
-/// font 設定の世代 (保存ごとに +1、T7b-b3) の key (NUL 終端)。
-pub static KEY_FONT_GEN: &[u8] = b"font/gen\0";
 
 /// `desktop/color` の既定 = 現行の `GUI_COLOR_DESKTOP` (既定で見た目が変わらない)。
 pub const DEFAULT_DESKTOP_COLOR: u8 = GUI_COLOR_DESKTOP;
@@ -91,8 +89,6 @@ pub const COLOR_MAX: u8 = 15;
 pub const DEFAULT_FONT_SET: u8 = FONT_SET_STD as u8;
 /// `font_set` の上限。
 pub const FONT_SET_MAX: u8 = FONT_SET_KCG_ONLY as u8;
-/// `font/gen` の既定。
-pub const DEFAULT_FONT_GEN: u32 = 0;
 
 /// `cfg_open` が負 (引数 / メモリ) だったときの [`GuiCfg::status`]。
 /// `CFG_*` はどれも 0 以上なので衝突しない。
@@ -117,8 +113,6 @@ pub struct GuiCfg {
     pub clock_24h: bool,
     /// 字形の設定 (`FONT_SET_*`)。
     pub font_set: u8,
-    /// font 設定の世代 (`font/gen`)。
-    pub font_gen: u32,
     /// `CFG_*` / [`STATUS_OPEN_FAILED`]。
     pub status: i32,
     /// `cfg_schema_version` の実値 (VERSION の表示用)。
@@ -140,7 +134,6 @@ impl GuiCfg {
         desktop_color: DEFAULT_DESKTOP_COLOR,
         clock_24h: DEFAULT_CLOCK_24H,
         font_set: DEFAULT_FONT_SET,
-        font_gen: DEFAULT_FONT_GEN,
         status: CFG_OK,
         schema_version: 0,
         sqlite: 0,
@@ -203,7 +196,6 @@ struct State {
     base_color: u8,
     base_clock: bool,
     base_font: u8,
-    base_font_gen: u32,
     base_status: i32,
     /* ---- 変更マスク (OK で決めて、保存の周回まで持ち越す) ---- */
     mask_color: bool,
@@ -225,7 +217,6 @@ impl State {
         base_color: DEFAULT_DESKTOP_COLOR,
         base_clock: DEFAULT_CLOCK_24H,
         base_font: DEFAULT_FONT_SET,
-        base_font_gen: DEFAULT_FONT_GEN,
         base_status: CFG_OK,
         mask_color: false,
         mask_clock: false,
@@ -430,7 +421,7 @@ pub fn load(prev_close_error: i32) -> GuiCfg {
     }
     /* SAFETY: `db` は直前の `cfg_open` が返した接続。scope / key は NUL 終端の
      * 静的バイト列。`cfg_get_int` は失敗も未設定も `def` を返す。 */
-    let (color, clock, font_set, font_gen) = unsafe {
+    let (color, clock, font_set) = unsafe {
         (
             cfg_get_int(db, SCOPE.as_ptr(), KEY_COLOR.as_ptr(), DEFAULT_DESKTOP_COLOR as i32),
             cfg_get_int(
@@ -440,7 +431,6 @@ pub fn load(prev_close_error: i32) -> GuiCfg {
                 DEFAULT_CLOCK_24H as i32,
             ),
             cfg_get_int(db, SCOPE.as_ptr(), KEY_FONT_SET.as_ptr(), DEFAULT_FONT_SET as i32),
-            cfg_get_int(db, SCOPE.as_ptr(), KEY_FONT_GEN.as_ptr(), DEFAULT_FONT_GEN as i32),
         )
     };
     /* 状態は **get の後**に採る (票 §5 の (18)): 読んでいる途中の I/O 失敗で
@@ -471,7 +461,6 @@ pub fn load(prev_close_error: i32) -> GuiCfg {
         c.desktop_color = clamp_color(color);
         c.clock_24h = clamp_clock(clock);
         c.font_set = clamp_font_set(font_set);
-        c.font_gen = font_gen as u32;
     }
     c.load_ticks = tick().wrapping_sub(t0);
     c
@@ -555,7 +544,6 @@ pub fn consume(st: &mut GuiState) -> bool {
             ss.base_color = cfg.desktop_color;
             ss.base_clock = cfg.clock_24h;
             ss.base_font = cfg.font_set;
-            ss.base_font_gen = cfg.font_gen;
             ss.base_status = cfg.status;
             ss.mask_color = false;
             ss.mask_clock = false;
@@ -579,12 +567,11 @@ pub fn consume(st: &mut GuiState) -> bool {
 
 /// `Req::Save` の実体。**1 つの周回の中で** `cfg_open(&db, 1)` → `cfg_begin` →
 /// `cfg_set_int` (変わった key だけ) → `cfg_commit` → `cfg_close` を完結させる
-/// (間に yield / 合成 / 他イベント処理を挟まない)。`font_set` を書くときは同じ
-/// transaction で `font/gen` を再読込値 + 1 にする (T7b-b3、app の取りこぼし対策)。
+/// (間に yield / 合成 / 他イベント処理を挟まない)。`font_set` の変更時は
+/// libos32cfg が commit で `font/gen` を +1 する。
 fn save(st: &mut GuiState, color: u8, clock_24h: bool, font_set: u8) {
     let t0 = tick();
     let (mask_color, mask_clock, mask_font) = (s().mask_color, s().mask_clock, s().mask_font);
-    let font_gen = s().base_font_gen.wrapping_add(1);
 
     let mut db: *mut CfgDb = core::ptr::null_mut();
     /* SAFETY: [`load`] と同じ。書きたいので writable = 1。 */
@@ -623,11 +610,6 @@ fn save(st: &mut GuiState, color: u8, clock_24h: bool, font_set: u8) {
     if work >= 0 && mask_font {
         stage = STAGE_SET;
         work = unsafe { cfg_set_int(db, SCOPE.as_ptr(), KEY_FONT_SET.as_ptr(), font_set as i32) };
-        if work >= 0 {
-            work = unsafe {
-                cfg_set_int(db, SCOPE.as_ptr(), KEY_FONT_GEN.as_ptr(), font_gen as i32)
-            };
-        }
     }
     if work >= 0 {
         stage = STAGE_COMMIT;
@@ -660,7 +642,7 @@ fn save(st: &mut GuiState, color: u8, clock_24h: bool, font_set: u8) {
      * 失敗を別のメッセージで伝える (DB と画面をずらさない。票 §3 の B2)。 */
     apply(st, color, clock_24h);
     if mask_font {
-        apply_font(st, font_set, font_gen);
+        apply_font(st, font_set);
     }
     if cerr != 0 {
         s().notice = Some(Notice::SavedCloseFailed { code: cerr });
@@ -703,13 +685,11 @@ fn apply(st: &mut GuiState, color: u8, clock_24h: bool) {
 
 /// font 設定を適用する (保存が成功したときだけ、top-level)。gshell の engine を
 /// 開き直し、tracked app 全部に `GUI_EV_FONT` を配って全面を描き直す。
-fn apply_font(st: &mut GuiState, font_set: u8, font_gen: u32) {
+fn apply_font(st: &mut GuiState, font_set: u8) {
     st.cfg.font_set = font_set;
-    st.cfg.font_gen = font_gen;
     {
         let ss = s();
         ss.base_font = font_set;
-        ss.base_font_gen = font_gen;
     }
     crate::font::reconfigure(st, font_set);
 }

@@ -58,7 +58,7 @@ static i32 access(u32 op, void *buf, u32 bytes)
 static const char *expected_cleanup_path;
 static char temp_path[PATH_MAX_LEN];
 static int temp_byte = -1, writing_temp, collision, info_calls, renamed, busy;
-static int big, fat, listed;
+static int big, fat, ram, listed;
 static unsigned long long remaining;
 static unsigned progress_mib;
 static int progress_line;
@@ -85,7 +85,7 @@ static i32 mem_stat(i32 id, void *out, u32 size)
 static int fs_info(const char *path, u32 index, OS32_FsInfo *fs, u32 size)
 {
     ++info_calls;
-    fs->dev[0] = 'h'; fs->dev[1] = 'd';
+    fs->dev[0] = ram ? 'r' : 'h'; fs->dev[1] = 'd'; fs->dev[2] = '0'; fs->dev[3] = 0;
     fs->total_blocks = busy ? 0 : 64;
     fs->free_blocks = available;
     fs->block_size = 1024;
@@ -484,11 +484,25 @@ int probe(void)
         }
     }
     phase = COMPLETE;
-    static const struct { int old, size, free, nlink, replace, refuse; } cases[] = {
-        {1, 1, 4, 1, 1, 0}, {1, 1, 4, 2, 0, 0}, {1, 1025, 0, 1, 0, 1},
-        {2, 3072, 2, 1, 0, 0}, {12, 13312, 1, 1, 0, 1}, {1, 5120, 1, 2, 0, 1},
+    static const struct { const char *name; unsigned len; int program; } names[] = {
+        {"a.bin", 5, 1}, {"A.BIN", 5, 1}, {"a.Bin", 5, 1}, {"a.binx", 5, 1},
+        {".bin", 4, 0}, {".BIN", 4, 0}, {"a.bi", 4, 0}, {"abin", 4, 0}, {"a.binx", 6, 0},
+    };
+    for (unsigned i = 0; i < sizeof(names) / sizeof(names[0]); ++i)
+        if (fe_is_program(names[i].name, names[i].len) != names[i].program)
+            FAIL("program name mismatch");
+    enum { EXT, FAT, RAM };
+    static const struct { int old, size, free, nlink, replace, refuse, fs; } cases[] = {
+        {1, 1, 1, 1, 1, 0, EXT}, {12, 12288, 12, 1, 1, 0, EXT},
+        {1, 13312, 14, 1, 1, 0, EXT}, {0, 13312, 13, 1, 0, 1, EXT},
+        {1, 13312, 13, 1, 0, 0, EXT}, {21, 20480, 0, 1, 0, 0, EXT},
+        {1, 13312, 13, 1, 1, 0, FAT}, {1, 13312, 13, 1, 1, 0, RAM},
+        {1, 1, 4, 1, 1, 0, EXT}, {1, 1, 4, 2, 0, 0, EXT}, {1, 1025, 0, 1, 0, 1, EXT},
+        {2, 3072, 2, 1, 0, 0, EXT}, {12, 13312, 1, 1, 0, 1, EXT}, {1, 5120, 1, 2, 0, 1, EXT},
     };
     for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+        fat = cases[i].fs == FAT;
+        ram = cases[i].fs == RAM;
         old_size = cases[i].old;
         new_size = cases[i].size;
         available = cases[i].free;
@@ -512,6 +526,7 @@ int probe(void)
         !str_eq(diagnostic, "cp: source: too large for dest\n"))
         FAIL("large destination limit");
     fat = 0;
+    new_size = 1024;
     dest_byte = -1;
     reads = closes = used = 0;
     if (sh_run_builtin(cmd_cp, 3, copy) != SH_STATUS_ERROR || reads || dest_byte != -1 ||
@@ -523,6 +538,7 @@ int probe(void)
         !str_eq(diagnostic, "cp: cannot create 'dest': Read-only file system\n"))
         FAIL("read-only copy message");
     readonly = 0;
+    new_size = 0x80000000u;
     available = 12u << 20;
     // The fixture returns chunk lengths and touches only the first byte.
     reads = closes = 0;

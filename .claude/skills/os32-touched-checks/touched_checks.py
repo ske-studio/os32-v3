@@ -20,7 +20,7 @@ from tests.support.registry import load  # noqa: E402
 
 # 何を触っても選ばれる構造・基盤の検査。候補の CI が必ず回すので手元では回さない (DECISIONS U98)。
 CI_ONLY = {"link_layers", "include_layers", "c_dialect", "ring3_instructions", "x86_pcat_common_compile",
-           "gfx_provider_boundary", "build_identity", "build_sources", "collection_contract"}
+           "gfx_provider_boundary", "build_sources", "collection_contract"}
 
 
 # sdk/gen_kapi.py が書く物。これだけが理由の検査は、候補の push の前に道具が 1 回回す (DECISIONS U130)。
@@ -77,8 +77,9 @@ def main():
             print("変更なし")
         return 0
     rows = load(ROOT)
+    automatic = [row for row in rows if row["gates"]]
     direct = defaultdict(set)
-    for check_id, config in candidate_direct(rows, ROOT, base, changes):
+    for check_id, config in candidate_direct(automatic, ROOT, base, changes):
         direct[check_id].add(config)
     weekly = {row["id"]: set(row.get("weekly_only", ())) for row in rows}
     if args.weekly_rows:
@@ -88,9 +89,9 @@ def main():
         return 0
     # 組み立ての入口だけが理由の検査は CI に任せる (DECISIONS U99)。入口だけの変更なら全部を手元に出す。
     others = {path: status for path, status in changes.items() if not build_entry(path)}
-    own = {check_id for check_id, _ in candidate_direct(rows, ROOT, base, others)} if others else set(direct)
+    own = {check_id for check_id, _ in candidate_direct(automatic, ROOT, base, others)} if others else set(direct)
     hand = {path: status for path, status in others.items() if path not in KAPI_GENERATED}
-    by_hand = {check_id for check_id, _ in candidate_direct(rows, ROOT, base, hand)} if hand else own
+    by_hand = {check_id for check_id, _ in candidate_direct(automatic, ROOT, base, hand)} if hand else own
     regular, kapi_only, weekly_only, ci_only, entry_only = [], [], [], [], []
     for check_id in sorted(direct):
         if direct[check_id] - weekly.get(check_id, set()):

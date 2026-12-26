@@ -217,8 +217,8 @@ int main(int argc, char **argv)
         pm_put_word(disk[1]+4, 1);
     } else if (residue) disk[37][71] = 0x53;
     memcpy(original,disk,sizeof(disk));
-    keys = cd ? (cancel ? "1\nn" : approve ? "1\ny\nERASE\n" : "1\ny\nno\n")
-              : (cancel ? "n" : approve ? "y\nERASE\n" : "y\nno\n");
+    keys = cd ? (cancel ? "1\nx\nERASE\n" : approve ? "1\ny\nERASE\n" : "1\ny\nno\n")
+              : (cancel ? "x\nERASE\n" : approve ? "y\nERASE\n" : "y\nno\n");
     media_test = argc == 5;
     if (media_test) keys = argv[4];
     KernelAPI api = {.version=KAPI_VERSION, .sys_isatty=not_tty, .kprintf=capture, .kbd_trygetchar=key,

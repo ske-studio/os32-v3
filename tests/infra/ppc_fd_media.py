@@ -22,7 +22,7 @@ FD = Path("build/out/ppc-powermac-fd")
 CD_FILES = set("""
 /bin/grep.bin /bin/hexdump.bin /bin/less.bin
 /boot/atapi.mod /boot/gem.mod /boot/ohci.mod /boot/usb.mod /boot/usbkbd.mod
-/etc/motd /etc/system.cfg /fonts/shino16.kcg /fonts/shino16.txt
+/etc/system.cfg /fonts/shino16.kcg /fonts/shino16.txt
 /sbin/cdinst.bin /sbin/fdisk.bin /sbin/fsck.bin /sbin/install.bin
 /sys/licenses/corejson.txt /sys/licenses/fdisk.txt /sys/licenses/newlib.lz4
 /sys/licenses/ppcbsd.lz4 /sys/licenses/utils.lz4 /sys/shell.bin /sys/unicode.bin

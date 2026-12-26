@@ -71,6 +71,9 @@
 #define INST_ERASE_WORD   "ERASE"
 #define INST_LINE_MAX     16
 
+/* 続けてよいか。y・Y のほかは全部取り消し */
+static inline int inst_hdd_yes(int key) { return key == 'y' || key == 'Y'; }
+
 /* 1 鍵を待つ (kbd → serial)。0 以上 (NUL を含む) を返す。CR の直後の LF は捨てる */
 int  inst_hdd_getkey(KernelAPI *api);
 /* 1 字の答えの直後の問い用: 最初の 1 字が行末なら 1 回だけ捨てる (前の答えの

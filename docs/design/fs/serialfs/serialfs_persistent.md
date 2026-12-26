@@ -66,3 +66,15 @@ OPEN 前は予約を消し、ハンドルがあれば前景で close(handle, 0) 
 poll が先に終わった場合、後続の cancel は完了結果を保つ。絶対期限・長さ・全バイトが一致し、
 その交換の READ が共有 RX に格納した応答に限り、未読分をすべて破棄する。
 seq 更新の BYE は OPEN 前に消える。ホストは次の HELLO の新 nonce で旧 sid を閉じる。
+
+## sfs_lan_config
+
+起動時に `sfs_lan_config_read` は /etc/netcd.cfg の SFS_LAN が 1 ならそこを選ぶ。
+それ以外は /etc/system.cfg の値（未設定なら PC-98 は 0、PowerMac は 1）が
+1 ならそちらを選ぶ。どちらも 1 でなければ /host を無効にし、参照先は netcd.cfg に戻る。
+選んだファイルの SFS_LAN_PEER が空なら自動、指定時はコロン区切りの 2 桁の
+16 進数 6 組で相手を固定する。書式違いは OS32_ERR_INVAL とし /host を作らない。
+
+PowerMac は root のマウント後、LAN 開始前に一度読み、固定先をリンクにも渡す。
+off でも直列端子のない G4 の起動ログと rshell を保つためリンクは起動する。
+/host とそれを使う netcd の登録は行わない。

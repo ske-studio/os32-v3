@@ -164,14 +164,14 @@ cal と sleep は機種別の出力から /bin に、説明書は /usr/man に�
 - `machines:` が無い行 = 両機種。host は 3 通り: (a) そのまま (ソースの木の物と、機種に依らない build/out の messages.db・unicode.bin・kkc.dic・kkc.con)、(b) `{user}`・`{out}` (機種ごとの成果物)、(c) 機種 → 道の表 (置き場の形が機種で違う物だけ: mucom、辞書 `assets/fep.db` / `{out}/hdd/FEP.DB`)。
 - 置き場は PY の `machines:` に既定を書き、make が `--dir` で上書きする: pc98 = `{user: userland, out: build/out}`、powermac = `{user: build/out/ppc-powermac/user, out: build/out/ppc-powermac}`。
 - **置換の関数は 1 つ**: `tools/deploy_manifests.py` の `host_for(entry, machine, dirs)`。`load_merged(relpaths=None, include_host_only=False, machine='pc98', dirs=None)` (今の 2 引数は保つ) が `machines:` で行を絞り、host を解決済みの文字列にして返す。PY の `files:`・`boot`・`fd:`・`roots:` を読む `plan_packages` も同じ関数を呼ぶ。タグ・重複・exclude の確かめは絞った後。既定が pc98 なので、今の呼び手は呼び方を変えずに今と同じ道を受け取る。
-- 今の道と行の対応は付録 B。B1 で動かす道は 2 つ: PowerMac の settings.db を `$(KB_OUT)/settings.db` に (IB の `HD_SETTINGS`、PY の `settings.db` の行を `{out}/settings.db` に)、部品は `{out}/<名前>.mod` (mod-build が出す)。足す行は 7 つ (付録 B の「行なし」: awacs.mod・/etc/motd・shino16.kcg・shino16.txt・powermac-bsd.txt は `machines: [powermac]`、BOOT の 2 つは IP が作るので行にしない)。
+- 今の道と行の対応は付録 B。B1 で動かす道は 2 つ: PowerMac の settings.db を `$(KB_OUT)/settings.db` に (IB の `HD_SETTINGS`、PY の `settings.db` の行を `{out}/settings.db` に)、部品は `{out}/<名前>.mod` (mod-build が出す)。足す行は 6 つ (付録 B の「行なし」: awacs.mod・shino16.kcg・shino16.txt・powermac-bsd.txt は `machines: [powermac]`、BOOT の 2 つは IP が作るので行にしない)。
 - B1 は `.mod` の行が出揃った後に、印と置き場を付ける台本 (何度でも回せる) で当てる。PowerMac はまだ計画を使わないので両機種ともバイト不変。
 - mkpkg.py に足す引数は 3 つ: `--machine <名>`、`--dir <鍵>=<道>`、`--root-json <root の名前>`。`--plan`・`--check-plan`・`--fd-args`・`--fd-inputs` はそのまま。
 - 計画の problems に足す行は 2 つ: 「glob が 0 件」(今は mkpkg.py の `if not live: continue` で通る)、「machine が powermac なのに host が userland/ の .bin・.shlib」(x86 の成果物が PowerMac の荷物に入るのを止める)。
 
 **B1 で決めた事 (PM、2026-12-24、実装前の照合から)**
 - **`{bound}` を足す**: PowerMac の部品 (.mod) と kdebug.bin は、`{out}` の物をそのまま入れると荷物の中身と違う。カーネルとの組の印 (tools/ppc/root_pair.py の bind_module) を付けた物が入るため。行は両機種とも `{bound}/<名>` と書く。pc98 = `build/out`。powermac は B1 では `build/out/ppc-powermac` (まだ使わない)、C1 で印を付けた写しの置き場 `$(HD_DIR)/bound` に替え、写しを作る make の規則を 1 本足す (KB_ELF に依る)。IP の sqlite.mod の印付けはこれに吸収する。
-- 計画に足す行は awacs.mod・gem.mod・/etc/motd・shino16.kcg・shino16.txt・powermac-bsd.lz4 (`machines: [powermac]`)。boot.hfs・plan.bin は IP が作るので行にしない。
+- 計画に足す行は awacs.mod・gem.mod・shino16.kcg・shino16.txt・powermac-bsd.lz4 (`machines: [powermac]`)。boot.hfs・plan.bin は IP が作るので行にしない。
 - tests/support/impact.py の revision_media_inputs は host の表を読めるようにし、表の時は全部の機種の値を入力に数える。`{…}` で始まる物は生成物なので、今 build/out の行を扱っているのと同じに扱う。
 
 ### 4-2. root (B2、2026-12-25 更新)

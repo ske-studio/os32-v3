@@ -109,6 +109,16 @@ def verify(config):
         data = extract(disc, "PPC/" + path.name)
         if data != path.read_bytes():
             raise Failure(f"install alias differs at {path.name}")
+    # PPC_FB_BAND_DESIGN §2: only the burned CD draws the boot stage digits.
+    fd_kernel = extract(FD / "fd.iso", "PPCKERN.ELF")
+    for name, data, wanted in (("CD", extract(disc, "PPC/PPCKERN.ELF"), True), ("FD", fd_kernel, False),
+                               ("HDD", (hdd / "PRODUCT.ELF").read_bytes(), False)):
+        with tempfile.NamedTemporaryFile() as elf:
+            elf.write(data)
+            elf.flush()
+            symbols = subprocess.check_output([cross / "bin/powerpc-elf-nm", elf.name], text=True)
+        if (" real_stage\n" in symbols) != wanted:
+            raise Failure(f"wrong boot stage digits in {name} kernel")
     kernel_id = build_id((product / "PPCKERN.ELF").read_bytes())
     if not kernel_id or build_id((hdd / "PRODUCT.ELF").read_bytes()) != kernel_id:
         raise Failure("product build ID mismatch")

@@ -1,3 +1,4 @@
+#include "../lib/msg/fe_rules.h"
 #include "../lib/rt/decimal64.h"
 #include "ls.h"
 #include "cmd_output.h"
@@ -98,27 +99,12 @@ static unsigned long long stat_size(const OS32_Stat64 *st)
     return (unsigned long long)st->st_size_hi << 32 | st->st_size_lo;
 }
 
-enum { RP_DIRECT, RP_TMP, RP_REFUSE };
-
 static int replace_plan(const OS32_Stat64 *dst, const char *dst_path, unsigned long long new_size)
 {
-    OS32_FsInfo fs;
-    if (g_api->sys_fs_info(dst_path, 0, &fs, sizeof(fs)) == 0 && fs.total_blocks) {
-        /* Block sizes are powers of two. FAT has no inode number.
-         * ramfs (rd) has inodes but no indirect blocks. */
-        unsigned shift = __builtin_ctz(fs.block_size);
-        unsigned long long cost = (new_size + fs.block_size - 1) >> shift;
-        /* ext2 の先頭 12 ブロックは inode から直接参照する。 */
-        if (cost > 12 && dst->st_ino && !(fs.dev[0] == 'r' && fs.dev[1] == 'd')) {
-            unsigned a = shift - 2;
-            cost += (cost >> a) + (cost >> (2 * a)) + 3;
-        }
-        if (cost > fs.free_blocks) {
-            u32 old = dst->st_blocks >> (shift - 9);
-            return cost - fs.free_blocks <= old ? RP_DIRECT : RP_REFUSE;
-        }
-    }
-    return dst->st_nlink >= 2 ? RP_DIRECT : RP_TMP;
+    OS32_FsInfo fs = {0};
+    (void)g_api->sys_fs_info(dst_path, 0, &fs, sizeof(fs));   /* 失敗なら 0 のまま = 容量不明 */
+    return fe_replace_plan(new_size, fs.block_size, fs.total_blocks, fs.free_blocks,
+                           fs.dev, dst->st_ino, dst->st_nlink, dst->st_blocks);
 }
 
 static int replace_tmp_open(char *tmp, u32 cap, const char *dst_path)
@@ -255,12 +241,12 @@ int shell_copy_stream(const char *cmd_name, const char *src, const char *dst,
 
     unsigned long long expected = stat_size(&original);
     char tmp[PATH_MAX_LEN];
-    int plan = RP_DIRECT;
+    int plan = FE_REPLACE_DIRECT;
     if (!new_dst && (copy.st_mode & OS_S_IFMT) == OS_S_IFREG) {
         plan = replace_plan(&copy, dst, expected);
     }
     u8 *loan = copy_loan(dst, expected, capacity);
-    if (plan == RP_TMP) fd_out = replace_tmp_open(tmp, sizeof(tmp), dst);
+    if (plan == FE_REPLACE_TMP) fd_out = replace_tmp_open(tmp, sizeof(tmp), dst);
     int temporary = fd_out >= 0;
     int flags = KAPI_O_WRONLY | KAPI_O_CREAT | KAPI_O_LARGEFILE;
     if (!temporary)
@@ -271,16 +257,16 @@ int shell_copy_stream(const char *cmd_name, const char *src, const char *dst,
         if (new_dst && (original.st_mode & OS_S_IFMT) == OS_S_IFREG &&
             !g_api->sys_stat64(dst, &copy, sizeof(copy))) {
             copy.st_blocks = 0;
-            if (replace_plan(&copy, dst, expected) == RP_REFUSE) plan = RP_REFUSE;
+            if (replace_plan(&copy, dst, expected) == FE_REPLACE_REFUSE) plan = FE_REPLACE_REFUSE;
         }
         rc = g_api->sys_lseek64(fd_out, &end, 0, &pos);
         if (!rc) rc = g_api->sys_lseek64(fd_out, &zero, 0, &pos);
-        if (rc || plan == RP_REFUSE || exec_cmd_interrupted()) {
+        if (rc || plan == FE_REPLACE_REFUSE || exec_cmd_interrupted()) {
             g_api->sys_close(fd_out);
             g_api->sys_close(fd_in);
             if (rc == OS32_ERR_OVERFLOW)
                 sh_msg(ATTR_RED, M_COPY_LIMIT, cmd_name, src, dst);
-            else if (rc || plan == RP_REFUSE)
+            else if (rc || plan == FE_REPLACE_REFUSE)
                 sh_msg(ATTR_RED, M_WRITE_FAILED, cmd_name, dst,
                        fs_strerror(rc ? rc : OS32_ERR_NOSPC));
             goto discard;

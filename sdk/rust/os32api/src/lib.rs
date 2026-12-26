@@ -29,6 +29,7 @@ pub mod gui;
 /* 設定レジストリ (libos32cfg) の ABI 宣言 (票 S4 §4)。
  * シグネチャの正典は userland/lib/cfg/libos32cfg.h。`#[link]` は付けない。 */
 pub mod cfg;
+pub mod fe;
 
 /* Host Services (libos32host) の ABI 宣言 (票 N4 §1)。
  * シグネチャの正典は userland/lib/host/libos32host.h。`#[link]` は付けない。 */

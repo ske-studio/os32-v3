@@ -202,10 +202,10 @@ int main(int argc, char **argv)
 {
     if (argc < 3 || argc > 5) return 2;
     scenario = argv[1];
-    keys = !strcmp(scenario, "cancel") ? "n" :
+    keys = !strcmp(scenario, "cancel") ? "x\nERASE\n" :
            !strcmp(scenario, "erase") ? "y\nno\n" : "y\nERASE\n";
     from_cd = argc >= 4;
-    if (from_cd) keys = !strcmp(scenario, "cancel") ? "1\nn" :
+    if (from_cd) keys = !strcmp(scenario, "cancel") ? "1\nx\nERASE\n" :
                         !strcmp(scenario, "erase") ? "1\ny\nno\n" : "1\ny\nERASE\n";
     if (argc == 5) keys = argv[4];
     image[0][510] = 0x55;

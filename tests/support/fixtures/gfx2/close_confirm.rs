@@ -1,6 +1,20 @@
 
 #[test]
 fn close_confirm() {
+    // Bytes after the terminator are unspecified: a short folder name stays selectable.
+    let mut e: DirEntryExt = unsafe { core::mem::zeroed() };
+    e.name.fill(b'x');
+    e.name[..4].copy_from_slice(b"tmp\0");
+    e.ftype = FILE_TYPE_DIR;
+    state().nentries = 0;
+    ls_cb(&e, core::ptr::null_mut());
+    assert!(!state().too_long[0], "stale name tail");
+    e.name[..NAME_LEN].fill(b'y');
+    e.name[NAME_LEN] = 0;
+    ls_cb(&e, core::ptr::null_mut());
+    assert!(state().too_long[1], "long name");
+    state().nentries = 0;
+
     crate::fullscreen::wm_gx::install_mouse_api();
     let mut st = GuiState::NEW;
     st.screen_w = 640;

@@ -184,49 +184,24 @@ static int sfs_finish(int code)
     return quiet ? 0 : 1;
 }
 
-int sfs_mac_parse(const char *mac, u8 peer[6])
-{
-    u32 i, j;
-    for (i = 0; i < ETH_ALEN; i++) {
-        u32 value = 0;
-        for (j = 0; j < 2; j++) {
-            unsigned char c = (unsigned char)*mac++;
-            if (c >= '0' && c <= '9') value = value * 16 + c - '0';
-            else if (c >= 'a' && c <= 'f') value = value * 16 + c - 'a' + 10;
-            else if (c >= 'A' && c <= 'F') value = value * 16 + c - 'A' + 10;
-            else return -1;
-        }
-        peer[i] = (u8)value;
-        if (i + 1 < ETH_ALEN && *mac++ != ':') return -1;
-    }
-    return *mac ? -1 : 0;
-}
-
 /* sfs_persistent_start refuses an occupied /host. The peer is pinned first,
  * so a netcd.cfg PEER also holds while HostDrv owns the mount. */
 int pc98_sfs_start(void)
 {
-    const char *path = SYS_NETCD_CFG;
-    int enabled = sysconfig_get_int(path, "SFS_LAN", 0) == 1;
-    if (!enabled && sysconfig_get_int(SYS_SYSTEM_CFG, "SFS_LAN", 0) == 1) {
-        path = SYS_SYSTEM_CFG;
-        enabled = 1;
-    }
-    char text[32];
-    u8 peer[6];
-    int fixed = sysconfig_get_str(path, "SFS_LAN_PEER", text, sizeof(text)) > 0;
-    if (!enabled && !fixed) return 0;
-    if (fixed && sfs_mac_parse(text, peer)) return OS32_ERR_INVAL;
-    int rc = net_start(NET_NIC_AUTO, fixed ? peer : 0);
+    struct sfs_lan_config lan;
+    int rc = sfs_lan_config_read(0, &lan);
+    if (rc || (!lan.enabled && !lan.fixed)) return rc;
+    const u8 *peer = lan.fixed ? lan.peer : 0;
+    rc = net_start(NET_NIC_AUTO, peer);
     if (rc == OS32_ERR_BUSY) {
         net_unbind();
-        rc = net_start(NET_NIC_AUTO, fixed ? peer : 0);
+        rc = net_start(NET_NIC_AUTO, peer);
     }
     if (rc) {
         net_start(NET_NIC_AUTO, 0);
         return rc;
     }
-    if (!enabled) return 0;
+    if (!lan.enabled) return 0;
     const struct SfsPersistentConfig cfg = {
         .io = &sfs_link_io, .lan_enabled = 1,
         .describe = sfs_link_describe, .bulk = &sfs_bulk_ops

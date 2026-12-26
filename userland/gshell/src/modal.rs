@@ -1902,7 +1902,7 @@ extern "C" fn ls_cb(entry: *const DirEntryExt, _ctx: *mut u8) {
     }
     /* 収まらなかった = 表示用に切り詰めた。この行は選択できない
      * (契約 M1「切り詰めて別値として返してはならない」)。 */
-    let truncated = e.name[NAME_LEN - 1] != 0;
+    let truncated = e.name[i] != 0;   /* 終端より後ろは不定なので見ない */
     if truncated {
         /* 表示が □ にならないよう、末尾の不完全な UTF-8 列を落とす (§4-27)。 */
         while i > 0 && (m.names[m.nentries][i - 1] & 0xC0) == 0x80 {

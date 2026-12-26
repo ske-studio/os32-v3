@@ -99,6 +99,7 @@ def verify_deleted_paths(rows):
 
 # Required REDs for the ordinary configurations in the fixed comparison cases.
 FIXED_MUTATIONS = {
+    ("sfs_lan_config", "local"): ["ignore_netcd", "ignore_unset"],
     ("kapi_range", "pc98"): (
         "dev_info_unbounded drop_stat64_path kapi_range_copy_tail kapi_range_skip_shared_tail "
         "kapi_range_ignore_rw kapi_range_foreign_payload kapi_range_table_payload"
@@ -123,15 +124,12 @@ FIXED_MUTATIONS = {
     ).split(),
     ("ppc_install_media", "powermac"): (
         "missing_gui_library missing_sh_launcher normal_unsplit missing_sndl_test missing_gui_fonts product_format_manual_missing "
-        "fd_hdprep_manual_missing environment_system_cfg physical_netcd product_install_kernel "
+        "fd_hdprep_manual_missing environment_system_cfg physical_netcd cd_without_stage_digits product_install_kernel "
         "marker_install_alias foreign_install_product"
     ).split(),
     ("package_machines", "local"): ["wrong_cal_cpu", "wrong_gui_tag", "home_payload", "unmark_v86", "x86_user"],
     ("x86_media_build", "pc98"): (
         "changed_fmgen_notice x86_missing_iso"
-    ).split(),
-    ("build_identity", "pc98"): (
-        ""
     ).split(),
     ("ring3_instructions", "pc98"): (
         "user_halt fault_extra_halt fault_moved_halt user_bswap"
@@ -150,10 +148,10 @@ FIXED_MUTATIONS = {
         "sqlite_language weaken_vla"
     ).split(),
     ("gfx2_wm_gx", "pc98"): (
-        "silent_fullscreen wm_mouse_lost_release wm_se_off_open wm_se_off_stop "
+        "wm_cache_error silent_fullscreen wm_mouse_lost_release wm_se_off_open wm_se_off_stop "
         "wm_se_cui wm_se_fullscreen wm_screen_reenumerate wm_screen_timeout "
         "wm_skip_key wm_reread_key wm_hide_warning wm_old_dimensions "
-        "modal_no_cancels editor_overwrite_no editor_cancel_quits editor_load_cap_short "
+        "modal_stale_name_tail modal_no_cancels editor_overwrite_no editor_cancel_quits editor_load_cap_short "
         "editor_failed_open_resets editor_saves_in_place editor_unbuffered_save editor_truncate_on_nospc "
         "editor_save_continues_after_error mouse_ok_loses_preedit boot_save_same wm_drop_pending "
         "wm_skip_empty_fill wm_clear_empty_early gshell_start_open gshell_start_close "
@@ -176,7 +174,7 @@ FIXED_MUTATIONS = {
     ).split(),
     ("input_shell_prompt", "pc98"): "path_partial terminal_force_action drop_queued_sub resident_yield_on_empty no_cancel immediate_sub".split(),
     ("input_exec_command", "pc98"): (
-        "ex_ls_no_refresh glob_partial ex_drop_scan_probe ex_scan_next_block ex_scan_next_path ex_remove_existing ex_follow_dest "
+        "ex_direct_cost ex_ls_no_refresh glob_partial ex_drop_scan_probe ex_scan_next_block ex_scan_next_path ex_remove_existing ex_follow_dest "
         "ex_unlink_alias ex_serial_alias ex_fat_case ex_print_fat ex_print_iso ex_print_kind ex_print_size "
         "ex_open_leak ex_print_interrupted ex_unlink_link_name ex_keep_partial ex_copy_close "
         "ex_move_unlink ex_move_after_publish ex_move_bad_size ex_stop_eats_key ex_omit_output "
@@ -191,7 +189,7 @@ FIXED_MUTATIONS = {
         "reserve_resident_bitmaps extra_hd_read reuse_loop_device loop_fd_reclaimed skip_iso flat_chs_size"
     ).split(),
     ("install_replace", "pc98"): (
-        "cd_split_target flush_denied installer_repeat_commit_failure installer_ignore_partition view_offset_twice "
+        "installer_accept_other cd_split_target flush_denied installer_repeat_commit_failure installer_ignore_partition view_offset_twice "
         "view_write_before_admission restore_public_write cd_skip_old_layout skip_replace_confirmation "
         "rewrite_kept_pt reject_duplicate_types powermac_root_cap"
     ).split(),
@@ -222,11 +220,11 @@ FIXED_MUTATIONS = {
         "mute_weight_over mute_bundle_budget unordered_outcomes share_mutation_tree ignore_parallel_mark truthy_parallel_mark sum_mutation_seconds"
     ).split(),
     ("landing_trial_workflow", "pc98"): (
-        "skip_unified skip_iso_compare mask_iso_failure drop_ci_image"
+        "drop_ci_image"
     ).split(),
     ("landing_evidence", "local"): (
         "accept_failed_summary accept_built accept_stale_attempt accept_failed_selftest "
-        "require_fd_selftest accept_fd_for_distribution ignore_fd_commit accept_empty_boots "
+        "require_fd_selftest accept_fd_for_distribution ignore_fd_commit skip_boot_inputs ignore_boot_deletion accept_empty_boots "
         "require_docs_boot accept_partial_boot skip_docs_media_fallback cross_non_docs_media "
         "docs_deleted_at_head cross_claude_script ignore_candidate_head ignore_current_base "
         "allow_missing_red call_base_verifier "
@@ -283,7 +281,6 @@ def verify_fixed_plans(rows, inventory):
     from tests.support.impact import PPC, impact, select_checks, weekly_configurations
     M = {("x86_media_build", "pc98")}
     check(ci.pc98_consumers(rows) == M, "unexpected PC-98 consumers")
-    I = {("build_identity", "pc98")}
     L = {("include_layers", "pc98")}
     C = {("c_dialect", "pc98")}
     K = {("link_layers", "pc98")}
@@ -316,7 +313,7 @@ def verify_fixed_plans(rows, inventory):
             ("gfx2_pc98_window", "pc98"), ("gfx2_pegc_draw", "pc98"), ("gfx2_cirrus_draw", "pc98"),
             ("ra266_bwce", "pc98"), ("gfx2_trident_draw", "pc98"), ("gfx2_trident_ge", "pc98"), ("gfx2_trident_layer", "pc98"), ("gfx2_gf_display", "pc98"), ("gfx2_gf_user_mode", "pc98"), ("gfx2_gf_route", "pc98")}
     H, P, T = "distribution", list(PPC), ["sh", "link-sh", "powermac"]
-    all_keys = {(r["id"], cfg) for r in rows for configs in r["arch"].values() for cfg in configs}
+    all_keys = {(r["id"], cfg) for r in rows if r["gates"] for configs in r["arch"].values() for cfg in configs}
     weekly = weekly_configurations(rows)
     install = {("ppc_hdd_install_7450", "powermac")}
     exhaustive = all_keys - weekly
@@ -337,14 +334,15 @@ def verify_fixed_plans(rows, inventory):
         check(direct_checks([gui, other], path) == {(name, "local") for name in wanted},
               f"class fallback or input selection: {path} {other['id']}")
 
-    structural = M | I | S | C | D | G
+    structural = M | S | C | D | G
 
     def broad(path):
-        return structural | (direct_checks(rows, path) - weekly)
+        return structural | ((direct_checks(rows, path) & exhaustive))
 
     gdt = "sys/arch/x86/kernel/gdt.c"
     iso = "tools/ci/compare_install_iso.py"
     cases = [
+        ("tests/system/sfs_lan_config.py", {("sfs_lan_config", "local")}, "none", [], False, False),
         ("tests/system/ppc_mcheck.py", {("ppc_mcheck", "powermac")}, "none", [], False, False),
         ("tests/system/ppc_ram_sizes.py", set(), "none", ["powermac"], False, False),
         ("tests/system/high_ram.py", {("high_ram", "host")}, "none", [], False, False),
@@ -353,30 +351,30 @@ def verify_fixed_plans(rows, inventory):
         ("tests/tools/package_machines.py", {("package_machines", "local")}, "none", [], False, False),
         ("tests/infra/x86_media_build.py", M, H, [], False, False),
         ("tests/infra/ci.py docs/INDEX.md", structural | trial, H, ["core"], False, False),
-        ("userland/rust/libos32gui/src/lib.rs", M | I | Q | gui_client, H, P, True, True),
+        ("userland/rust/libos32gui/src/lib.rs", M | Q | gui_client, H, P, True, True),
         ("tests/infra/include_layers.py", L | K, "none", [], False, False),
-        (gdt, M | I | L | C | K, H, [], False, False),
-        ("sys/arch/x86/x86_desc.h", M | I | L | C, H, P, True, True),
-        ("sys/arch/x86/kernel/unwired.c", M | I | B, H, P, True, True),
-        ("sys/dev/net/ne2000/ne2000_io.asm", M | I | L | K, H, P, False, False),
-        ("sys/platform/powermac/system.c", M | I, H, P, False, False),
-        ("sys/platform/powermac/apm.c", M | I | install, H, P, False, False),
-        ("sys/platform/powermac/display_provider.c", M | I | display, H, P, False, False),
-        ("sys/hal/gfx/gfx_scroll.c", M | I | L | C | K | gfx | session | bind | packed | video | layer, H, P, False, False),
-        ("userland/diag/x86/faulttest.c", {("diag_wait", "local")} | M | I | Q | C, H, [], True, False),
-        ("lib/lz4.c", {("lz4_command", "local")} | M | I | Q | L | C | K, H, P, True, False),
-        ("userland/shell/cmd_dir.c", M | I | Q | L | C | {("input_exec_command", "pc98")}, H, T, True, False),
-        ("sys/include/ide_contract.h", {("fdisk_table_host", "powermac")} | M | I | Q | L | C | {(n, "pc98") for n in
+        (gdt, M | L | C | K, H, [], False, False),
+        ("sys/arch/x86/x86_desc.h", M | L | C, H, P, True, True),
+        ("sys/arch/x86/kernel/unwired.c", M | B, H, P, True, True),
+        ("sys/dev/net/ne2000/ne2000_io.asm", M | L | K, H, P, False, False),
+        ("sys/platform/powermac/system.c", M, H, P, False, False),
+        ("sys/platform/powermac/apm.c", M | install, H, P, False, False),
+        ("sys/platform/powermac/display_provider.c", M | display, H, P, False, False),
+        ("sys/hal/gfx/gfx_scroll.c", M | L | C | K | gfx | session | bind | packed | video | layer, H, P, False, False),
+        ("userland/diag/x86/faulttest.c", {("diag_wait", "local")} | M | Q | C, H, [], True, False),
+        ("lib/lz4.c", {("lz4_command", "local")} | M | Q | L | C | K, H, P, True, False),
+        ("userland/shell/cmd_dir.c", M | Q | L | C | {("input_exec_command", "pc98")}, H, T, True, False),
+        ("sys/include/ide_contract.h", {("fdisk_table_host", "powermac")} | M | Q | L | C | {(n, "pc98") for n in
          ("pc98_loop_mount", "input_exec_command", "install_replace", "stage2", "gfx2_layer_park",
           "fat_notdir", "fs_rename_replace", "ext2_big", "ext2_bigfile", "ext2_commit", "ext2_free_run", "part_name_host", "fdisk_table_host", "ext2_mount_features", "hwb_iotime")}, H, P, True, True),
-        ("build/sources/ownership.mk", M | I | S, H, P, True, True),
-        ("docs/manpages/ver.1", M | I, H, P, True, True),
-        ("docs/manpages/format.1", install | M | I, H, P, True, True),
+        ("build/sources/ownership.mk", M | S, H, P, True, True),
+        ("docs/manpages/ver.1", M, H, P, True, True),
+        ("docs/manpages/format.1", install | M, H, P, True, True),
         ("docs/INDEX.md", D, "none", [], False, False),
         ("docs/design/tools/ci/ci_v2.md", D | {("test_registration", "local")}, "none", [], False, False),
         ("tools/ci/land_gate.py", G | trial, "none", [], False, False),
         (iso, set(), "none", [], False, False),
-        (gdt + " " + iso, M | I | L | C | K, H, [], False, False),
+        (gdt + " " + iso, M | L | C | K, H, [], False, False),
         ("tools/ci/image/Dockerfile", G, H, P, True, True),
         ("docs/INDEX.md tools/ci/land_gate.py", D | G | trial, "fd", ["core"], False, False),
         ("tests/fs/vfs_large_fd.py", {("vfs_large_fd", c) for c in ("pc98", "powermac")}, "none", [], False, False),
@@ -398,7 +396,7 @@ def verify_fixed_plans(rows, inventory):
     cases.append(("build/image.mk", image, H, P, True, True))
     cases.append(("tools/ppc/boot_media.py", install, H, P, True, True))
     unwired = "sys/arch/x86/kernel/unwired.c"
-    cases.append((unwired + " build/sources/ownership.mk", M | I | S, H, P, True, True))
+    cases.append((unwired + " build/sources/ownership.mk", M | S, H, P, True, True))
     from tools.ownership import git
     import tomllib
 
@@ -589,7 +587,7 @@ def verify_fixed_plans(rows, inventory):
                 if paths.startswith(("userland/", "sys/", "lib/", "build/sources/")) and not paths.startswith("sys/platform/powermac/"):
                     expected = expected | pcat
                 result = plan(base, head, expected, products)
-                plan(base, head, expected if structural <= expected else expected - I, products, "push")
+                plan(base, head, expected, products, "push")
                 if paths == "sys/platform/powermac/display_provider.c":
                     with patch("tests.support.product.recipes", side_effect=AssertionError("unexpected recipes")), \
                          patch("tools.ownership_images.image_dependencies", side_effect=AssertionError("unexpected media graph")):
@@ -624,7 +622,7 @@ def verify_fixed_plans(rows, inventory):
                     plan(base, head, expected - weekly, full_products, gate, candidate_rows=candidate)
 
             for path, target, expected, products in (
-                    (doc, None, M | I, full_products), (doc, "docs/note.md", M | I | D, full_products),
+                    (doc, None, M, full_products), (doc, "docs/note.md", M | D, full_products),
                     ("docs/INDEX.md", None, D, ("none", [], False, False)),
                     ("docs/INDEX.md", "docs/note.md", D, ("none", [], False, False))):
                 reset()
@@ -634,7 +632,7 @@ def verify_fixed_plans(rows, inventory):
                     (root / path).unlink()
                 head = commit()
                 plan(base, head, expected, products)
-                plan(base, head, expected - I, products, "push")
+                plan(base, head, expected, products, "push")
 
             reset()
             (root / gfx_path).unlink()
@@ -654,11 +652,11 @@ def verify_fixed_plans(rows, inventory):
             write(GENERATED, generated.replace('  "' + gfx_path + '",\n', ''))
             head = commit()
             new_rows = merged(new_text)
-            result = plan(base, head, M | I | B | R | L | C | K | retired | pcat | gfx | session | bind | packed | video | video_sdk | layer,
+            result = plan(base, head, M | B | R | L | C | K | retired | pcat | gfx | session | bind | packed | video | video_sdk | layer,
                           full_products, candidate_rows=new_rows)
             deleted, _ = select_checks(new_rows, rows, {gfx_path:"D"}, read_inventory(root, head),
                                        {gfx_path:read_inventory(root, base)}, result, "main", media_paths=set())
-            check({tuple(k) for k in deleted["entries"]} - weekly == M | I | B | L | C | K | retired | pcat | licences | gfx | session | bind | packed | video | video_sdk | layer,
+            check({tuple(k) for k in deleted["entries"]} - weekly == M | B | L | C | K | retired | pcat | licences | gfx | session | bind | packed | video | video_sdk | layer,
                   "old source registration lost")
             reset()
             renamed = "sys/arch/x86/kernel/renamed.c"
@@ -677,9 +675,9 @@ def verify_fixed_plans(rows, inventory):
             write(GENERATED, updated)
             b = commit()
             new_rows = merged(registry_text)
-            plan(base, b, M | I | L | C | K | R | retired | pcat, full_products, candidate_rows=new_rows)
+            plan(base, b, M | L | C | K | R | retired | pcat, full_products, candidate_rows=new_rows)
             write(header, "/* now used */")
-            plan(b, commit(), M | I | L | C | retired | pcat, full_products, candidate_rows=new_rows)
+            plan(b, commit(), M | L | C | retired | pcat, full_products, candidate_rows=new_rows)
 
             # Registration edits apply to the candidate, independent of body additions/deletions.
             fixture_block = next(block for block in blocks if block.startswith('\nid = "docs_status"'))
@@ -788,12 +786,6 @@ def verify_fixed_plans(rows, inventory):
                 for gate in ("main", "push"):
                     plan(before, head, exhaustive, (H, [], False, False), gate)
                 plan(before, head, all_keys, full_products, "weekly")
-                identity_row = next(r for r in rows if r["id"] == "build_identity")
-                args = SimpleNamespace(output=root / ".git", bundle="fixture", gate="push", mutate=True, mutation=None)
-                run_bundle(root, [(identity_row, "x86", "pc98")], args, {}, {})
-                record, = json.loads((args.output / "bundle-fixture.json").read_text())["records"]
-                check(record["status"] == "NOT_APPLICABLE" and not record["mutations"],
-                      "push build_identity exemption")
 
             reset()
             (root / declaration).unlink()
@@ -940,7 +932,7 @@ def verify_selection():
     check(result["pc98"] == "distribution" and result["powerpc"] == [] and result["userland"]
           and not result["sdk"], "userland products")
     expected = {(name, "pc98") for name in ("ring3_instructions", "c_dialect",
-                                            "x86_media_build", "build_identity")}
+                                            "x86_media_build")}
     check(entries == expected | {("gfx2_r1_retired", "local"), ("x86_pcat_common_compile", "pcat"),
                                  ("third_party_licenses", "local"), ("irq12_delivery", "pc98"),
                                  ("v86_clock_guest", "pc98")}, "userland checks")
@@ -973,7 +965,7 @@ def verify_selection():
 
     def local(path, *options, selector=("--check", "link_layers")):
         # Exercise the CLI and collector. Gate exemptions avoid building either machine.
-        registry = [dict(link, gates=[])]
+        registry = [dict(link, unavailable="fixture")]
         output = io.StringIO()
         with (tempfile.TemporaryDirectory() as tmp,
               patch.object(sys, "argv", ["ci", "run", *selector, "--output", tmp, *options]),
@@ -1035,7 +1027,7 @@ def verify_selection():
                  "unknown/path", "sys/kern/kstring.h"):
         result, entries = plan(path)
         check(result["full"] and result["sdk"] and result["userland"] and not result["skipped"]
-              and len(entries) == sum(len(c) for r in rows for c in r["arch"].values()), "full scope")
+              and len(entries) == sum(len(c) for r in rows if r["gates"] for c in r["arch"].values()), "full scope")
 
     # Check fixed plans before walking every path. Only string syntax is reusable.
     from functools import cache
@@ -1097,7 +1089,7 @@ def verify_placement():
     weights = [("unknown", {"z": None, "a": None}), ("over", {"x": 721}),
                ("edge", {"x": 720}), ("light", {"x": 10}),
                ("equal", {"b": 400, "a": 400}), ("mid", {"x": 399})]
-    rows = [dict(id=name, arch={"ppc": list(configs)}, level="L1", environment="python",
+    rows = [dict(id=name, gates=["main"], arch={"ppc": list(configs)}, level="L1", environment="python",
                  ppc_seconds={cfg: sec for cfg, sec in configs.items() if sec is not None})
             for name, configs in weights]
     # Three starting bins. The third 399+ second row needs an extra bin.
@@ -1114,7 +1106,7 @@ def verify_placement():
           "filtered PPC placement")
 
     selector.check = None
-    x86 = dict(id="sample", arch={"x86": ["a", "b", "c", "d", "e", "f"]},
+    x86 = dict(id="sample", gates=["main"], arch={"x86": ["a", "b", "c", "d", "e", "f"]},
                weekly_only=["f"], x86_seconds={"a": 200, "b": 130, "c": 100, "d": 301, "f": 1})
     check([name for _, name, _ in selection([x86], selector)] ==
           ["x86-checks-1", "x86-checks-2", "x86-checks-2", "x86-checks-3",

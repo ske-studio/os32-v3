@@ -143,6 +143,38 @@ fn screen_modes() {
 const OWNER: *mut GX = 1 as _;
 const SCREEN: *mut GXSurface = 2 as _;
 // 480-line desktop, 2px border and 18px menu rows (gui_gate.start_row).
+static mut SCANS: usize = 0;
+
+unsafe extern "C" fn list_programs(_: *const u8, cb: *mut u8, ctx: *mut u8) -> i32 {
+    SCANS += 1;
+    if SCANS <= 2 {
+        let emit: extern "C" fn(*const u8, *mut u8) = core::mem::transmute(cb);
+        let mut entry = [0u32; 66];
+        let name = entry.as_mut_ptr().cast::<u8>();
+        name.copy_from_nonoverlapping(b"A.BIN\0x".as_ptr(), 7);
+        emit(name, ctx);
+    }
+    if SCANS == 1 { -1 } else { 0 }
+}
+
+fn program_cache(st: &mut wm::GuiState) {
+    use crate::startmenu::*;
+    reset();
+    for (calls, rows) in [(1, 0), (2, 1), (2, 1), (3, 0), (3, 0)] {
+        if calls == 3 && unsafe { SCANS } == 2 {
+            invalidate_cache();
+        }
+        toggle_start(st);
+        on_key(st, 0x1c);
+        x3_cycle(st);
+        x3_cycle(st);
+        assert_eq!(unsafe { SCANS }, calls, "program scan retry");
+        assert_eq!(program_rows(), rows, "program scan rows");
+        close(st);
+    }
+    reset();
+}
+
 const fn start_y(row: i32) -> i32 {
     480 - crate::taskbar::TASKBAR_H - 2 - (crate::startmenu::ROOT_ITEMS as i32 - row) * 18 + 9
 }
@@ -1155,6 +1187,7 @@ fn draw_and_present() {
         api.ime_feed_key = ime;
         api.ime_is_active = ime_active;
         api.ime_user_add = register;
+        api.sys_ls = list_programs;
         api.sys_open = open;
         api.sys_read = read;
         api.sys_close = close;
@@ -1170,6 +1203,7 @@ fn draw_and_present() {
         }));
     }
     let mut st = wm::GuiState::NEW;
+    program_cache(&mut st);
     screen_modes();
     trace(|t| t.format = 1);
     assert_eq!(gx::enter(), 0);

@@ -70,7 +70,7 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 
 | 柱 | 票 | 残り |
 |---|---|---|
-| P3・P9 | [PPC_ALIGN_X86](../ppc/TASK_PPC_ALIGN_X86.md) | PowerMac を PC-98 に揃える残りの段: 票の §7 の 18 行 (2026-12-26 に照合、os32powerpc) |
+| P3・P9 | [PPC_ALIGN_X86](../ppc/TASK_PPC_ALIGN_X86.md) | PowerMac を PC-98 に揃える残りの段: 票の §7 の表 (2026-12-26 に照合、os32powerpc) |
 | P5 | PowerMac の音の出口 ([PPC_SOUND_DESIGN](../../decisions/ppc/PPC_SOUND_DESIGN.md)) | PR #68 を QEMU の合格で main へ (U130)。os32powerpc の大きい PR の次 |
 | P10 | [FEP の索引](../fep/00_INDEX.md) | 段 B8b の受入、P4 の残り、P5 (GFX モード)、P6 の kprintf の調査 |
 | P7 | — | 旧新の混在を世代で拒否する事の確認 |
@@ -174,3 +174,15 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 | F-9 | USER の割当器の既知の限界: 主 arena の EXACT 伸長が割当ごとに 1 回失敗する (O(N))、大塊一覧の O(N) 走査、虫食いの free で extent 表 (32 本) が満杯だと unmap が EFULL (exit で回収)、大塊 realloc の旧 unmap だけ失敗すると成功を返しつつ errno=ENOMEM と旧ブロックが残る。64KiB の確保が ENOSPC で丸め量へ再試行する経路と、生きたブロックを持ったままの trim はホストの試験だけ。主な性能の問題は T3c4 で解消 (副 arena の最小 64KiB、小割当 256 個が 1.57 秒 → 0.10 秒、`~/os32-tmp/evidence/2026-10-18/t3b3_t3c4_np21w/RESULT.md`) | 実アプリの実測で問題が出た時、または P6 の割当器の見直し。採取手順の記録は tools/ops/t3c3.md (旧版 8e4b3936c) |
 | KPEEK-LGY98 | `peek -l` の LAN の出口は e82557.mod (82557) だけ。LGY-98 には生フレームを送る口 (sys/net/link.h) が無く、NP21/W では常にシリアルへ戻る (設計どおり) | LGY-98 で LAN の出口が要る時に、送り口の設計から |
 | INSTALL-FILE-64M | インストーラの大きさの見積もり (userland/system の inst_disk.h・ext2_need.h) だけ、1 ファイル 67,383,296 バイトで断る。ext2 は約 16 GiB まで書ける。今の配布物には影響なし | 64 MB を越えるファイルを CD から入れる時。見積もりに三重間接の表を足す |
+
+## 10. 後で見つかった不具合の 3 段目 (特定の条件でだけ起きる物)
+
+DECISIONS U151 の 3 段目の控え。大きい仕事の区切りごとにユーザーへ一覧を見せて、直す物と直さない物を選ぶ。直したら行を消す。
+
+| 見えること | 起きる条件 | 分かっている所 |
+|---|---|---|
+| アプリが長く動いている間の入力を取りこぼす | GUI が入力を取り込む途中の例外でシェルへ戻った後 (読んだだけ、未再現) | `g_gui_pump_busy` が 1 のまま残る。`ring3_context_clear` で戻す |
+| 台本が何も言わずに終わる | CTRL+C の直後 (`$?` = 130)、先頭の行が中身の無い変数だけ | 空の行が前の `$?` を返す (`execute_single`) |
+| `time` の経過の行が画面に出る | `> f 2>&1` を付けた時 | `cmd_time` が `kprintf` で直に書く |
+| `DEMO.BIN` と打っても見つからない | 大文字の拡張子を直に打った時 (ファイラからは動く) | `sh_exec.inc` の探し方は小文字の `.bin` だけ |
+| 字の設定が変わったと誤って読み直す | アプリが設定の世代を読む途中で DB の読みが失敗した時 | `userland/rust/libos32gui/src/cfgro.rs` |

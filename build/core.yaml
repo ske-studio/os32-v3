@@ -217,10 +217,6 @@ filesystem:
       machines: [powermac]
       guest: /boot/gem.mod
       tags: [core]
-    - host: "{out}/motd.txt"
-      machines: [powermac]
-      guest: /etc/motd
-      tags: [core]
     - host: "assets/fonts/shino16.kcgfont"
       machines: [powermac]
       guest: /fonts/shino16.kcg

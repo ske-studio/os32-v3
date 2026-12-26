@@ -217,7 +217,7 @@ int __cdecl main(int argc, char **argv, KernelAPI *_api)
         int k = inst_hdd_getkey_after_key(api);
         /* 表示できる字だけ映す (NUL や制御文字は答え = N として扱うが映さない) */
         api->kprintf(COL_NORMAL, "%c\n", (k >= 0x20 && k <= 0x7E) ? k : ' ');
-        if (k != 'y' && k != 'Y') {
+        if (!inst_hdd_yes(k)) {
             println(COL_NORMAL, os32_msg(M_CANCELLED_CLEAN));
             boot_img_free(&boot);
             return 0;

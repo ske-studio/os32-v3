@@ -57,4 +57,4 @@ done
 
 ## 5. 生成物が変わるか
 
-登録検査 `build_identity` が候補の二つの清浄ビルドを照合する。取り込みは os32-land に従う。
+ふだんは像のバイト比較も `Sep-Changes:` の宣言も求めない。問題が起きた時に `tools/build_compare.sh` などで調べる。取り込みは os32-land に従う。

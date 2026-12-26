@@ -122,7 +122,7 @@ CTRL+STOP・fault は既存の owner 回収から退場する。
 | `terminal` | `terminal` | ターミナルモード (ESCで終了) |
 | `rshell` | `rshell` | リモートシェルモード開始 (ESCで終了) |
 | `send` | `send TEXT...` | RS-232C文字列送信 |
-| `sfs` | `sfs run COMMAND...` / `sfs lan on\|off\|peer MAC\|peer auto` | 常駐シェルの rshell から 1 行で実行する。シリアルでは実行中だけ /host が付く。PC-98 の LAN は on/off の次の起動から切り替わり、on 直後のシリアル経由の `sfs run` でも常駐を始める。更新の順は [08_build](08_build.md#lan-配信の起動)。詳細は `man sfs` |
+| `sfs` | `sfs run COMMAND...` / `sfs lan on\|off\|peer MAC\|peer auto` | 常駐シェルの rshell から 1 行で実行する。シリアルでは実行中だけ /host が付く。LAN は on/off の次の起動から切り替わる。PC-98 では on 直後のシリアル経由の `sfs run` でも常駐を始める。更新の順は [08_build](08_build.md#lan-配信の起動)。詳細は `man sfs` |
 | `recv` | `recv [host:PATH [LOCAL]]` | ファイル受信 (SerialFS または旧プロトコル) |
 | `push` | `push LOCAL host:PATH` | SerialFS 経由でホストへファイル送信 |
 | `tvdump` | `tvdump` | テキストVRAMダンプをシリアル送信 |
@@ -131,6 +131,10 @@ CTRL+STOP・fault は既存の owner 回収から退場する。
 
 ホストで `tools/rshell.py --status cmd "ls /nonexistent"` を実行すると、本文だけを表示し、続けて `echo $?` で得た終了値を返す（`exit` は追加送信せず 0）。通信や値の取得に失敗すると標準エラーに理由を出して 255 を返す。
 LAN で出力が 8 KiB を越えると古い行が落ちる。その時は標準エラーに落ちた数を出し、残った最後の部分 (`hsync` の集計など) を表示して、終了値も同じように返す。
+
+両ファイラと GUI の Programs は、基名が 1 字以上あり、末尾が `.bin` のファイルを実行候補とする。
+拡張子の大文字・小文字は区別しない。Programs は 192 件を超えた分を「...」で示す。
+一覧の取得に失敗すると途中の結果を捨て、次に Programs を開いた時に再試行する。
 
 **ファイラ・ファイル管理コマンド** (cmd_filer.c):
 

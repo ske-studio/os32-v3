@@ -297,8 +297,9 @@ $(addprefix $(PPC_USER_OUT)/,install.elf cdinst.elf): $(PPC_USER_CRT) $(PPC_INST
 $(addprefix $(PPC_USER_OUT)/,install.raw cdinst.raw): $(PPC_USER_OUT)/%.raw: $(PPC_USER_OUT)/%.elf
 	$(OBJCOPY) -O binary $< $@
 
-$(addprefix $(PPC_USER_OUT)/,install.bin cdinst.bin): $(PPC_USER_OUT)/%.bin: $(PPC_USER_OUT)/%.raw $(PPC_USER_OUT)/%.elf
-	python3 sdk/mkos32x.py $< $@ --target $(SDK_TARGET) --elf $(PPC_USER_OUT)/$*.elf
+$(addprefix $(PPC_USER_OUT)/,install.bin cdinst.bin): $(PPC_USER_OUT)/%.bin: $(PPC_USER_OUT)/%.raw $(PPC_USER_OUT)/%.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py build/app.conf build/apps.mk build/ppc-user.mk
+	@$(call APP_CONF_SH,userland/system/$*); \
+	python3 sdk/mkos32x.py $< $@ --target $(SDK_TARGET) --elf $(PPC_USER_OUT)/$*.elf --heap $$_heap --api $$_api $$_decl
 
 -include $(wildcard $(PPC_INST_DIR)/*/*/*.d $(PPC_INST_DIR)/*/*/*/*.d)
 

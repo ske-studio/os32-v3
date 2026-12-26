@@ -1881,7 +1881,7 @@ msgstr "\n警告: インストールすると %s の OS32 領域が消去され�
 
 msgctxt "app:inst"
 msgid "proceed"
-msgstr "y/Y で続行、n/N・Enter・Esc で中止 [y/N]: "
+msgstr "y/Y で続行、それ以外で中止 [y/N]: "
 
 msgctxt "app:inst"
 msgid "deep"

@@ -233,20 +233,11 @@ static int copy_file(const char *src, const char *dst) {
 
 /* 鍵は inst_hdd_getkey (0 以上はすべて入力、CR の直後の LF は捨てる) */
 static int confirm_install(const char *name) {
-    int key;
     g_api->kprintf(ATTR_RED, os32_msg(M_ERASE_AREA), name);
     g_api->kprintf(ATTR_YELLOW, "%s", os32_msg(M_PROCEED));
-    while (1) {
-        key = inst_hdd_getkey(g_api);
-
-        if (key == 'y' || key == 'Y') {
-            g_api->kprintf(ATTR_YELLOW, "%s", "Y\n\n");
-            return 1;
-        } else if (key == 'n' || key == 'N' || key == 0x0D || key == 0x0A || key == 0x1B) {
-            g_api->kprintf(ATTR_YELLOW, "%s", "N\n\n");
-            return 0;
-        }
-    }
+    int yes = inst_hdd_yes(inst_hdd_getkey(g_api));
+    g_api->kprintf(ATTR_YELLOW, "%s", yes ? "Y\n\n" : "N\n\n");
+    return yes;
 }
 
 /* ======== ディレクトリ再帰コピー ======== */

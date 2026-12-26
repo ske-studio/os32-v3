@@ -235,6 +235,7 @@ def split_x86(entries, consumers):
 
 
 def selection(rows, args):
+    rows = [row for row in rows if row["gates"] or row["id"] in (args.check or ())]
     bundles = ppc_bundles(rows)
     bundles.update(x86_bundles(rows))
     for row in rows:
@@ -274,6 +275,9 @@ def local_plan(rows, plan, args):
     reason = ", ".join(sorted(set(selected["paths"].values())))
     result = []
     for row, bundle, config in plan:
+        if not row["gates"]:
+            result.append((row, bundle, config))
+            continue
         if bundle.partition("-")[0] in cpus:
             result.append((row, bundle, config))
         else:
@@ -743,7 +747,7 @@ def main():
         if not args.config:
             args.all_configs = True
         for group in args.classes:
-            ids = [row["id"] for row in rows if row["class"] == group]
+            ids = [row["id"] for row in rows if row["class"] == group and row["gates"]]
             if not ids:
                 parser.error(f"unknown or empty class: {group}")
             args.check = (args.check or []) + ids

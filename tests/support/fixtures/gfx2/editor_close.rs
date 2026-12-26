@@ -76,7 +76,7 @@ static mut SAVED: Vec<u8> = Vec::new();
 const TEMP: &[u8] = b"~RABCDEF.TMP";
 unsafe extern "C" fn tick() -> u32 { 0x12abcdef }
 unsafe extern "C" fn fs_info(_: *const u8, _: u32, out: *mut u8, _: u32) -> i32 {
-    let fields = [288u32, 16, 16, FREE];
+    let fields = [288u32, 1024, 16, FREE];
     out.copy_from_nonoverlapping(fields.as_ptr().cast(), 16);
     0
 }
@@ -90,6 +90,7 @@ unsafe extern "C" fn stat(path: *const u8, out: *mut u8, len: u32) -> i32 {
     out.write_bytes(0, len as usize);
     out.cast::<u32>().write_unaligned(len);
     out.add(12).cast::<u16>().write_unaligned(0x8000);
+    out.add(28).cast::<u32>().write_unaligned(2 * (size as u32).div_ceil(1024));
     out.add(20).cast::<u32>().write_unaligned(size as u32);
     0
 }
@@ -290,11 +291,11 @@ fn editor_actions() {
     let before = unsafe { SAVED.clone() };
     assert!(!doc().dirty && before == [doc().line(0), b"\n"].concat());
 
-    doc().insert(b"0123456789abcdef");
+    doc().insert(&[b"\n".as_slice(), &[b'0'; 120]].concat().repeat(9));
     let edited = doc().line(0).to_vec();
     e.on_click(&mut ui, e.b_save);
     e.dialog_is(GUI_MODAL_OK);
-    assert!(doc().dirty && doc().line(0) == edited, "no space keeps edited text");
+    assert!(doc().dirty && doc().line(0) == edited && doc().nlines == 10, "no space keeps edited text");
     assert_eq!(unsafe { SAVED.clone() }, before, "no space preserves original");
     e.answer(&mut ui, GUI_MODAL_RESULT_OK, b"");
     // A document that fits must not lose its tail when reopened.

@@ -15,7 +15,7 @@ gshell は設定レジストリの消費者で、`gshell` scope の key を読�
 | `desktop/color` | 背景のシステム色 index | 12 (`GUI_COLOR_DESKTOP`) | 0〜15 以外は既定 (`clamp_color`) |
 | `taskbar/clock_24h` | 1 = `HH:MM`、0 = `h:MM AM/PM` | 1 | 0・1 以外は既定 (`clamp_clock`) |
 | `font_set` | 0 = 標準、1 = KCG のみ | 0 | `clamp_font_set` |
-| `font/gen` | font 設定の世代。`font_set` を保存するたびに再読込値 + 1 を同じトランザクションで書く | 0 | — |
+| `font/gen` | font 設定の世代。`font_set` の整数値が変わると libos32cfg が commit で +1 | 0 | — |
 
 ## DB に触る場所は top-level だけ
 
@@ -39,7 +39,8 @@ OK かつ close 成功なら出さない (kprintf の 1 行 `gshell: cfg OK colo
 - 開いた周回で `load` した値が再読込値 (編集の起点)。適用値 (`GuiState::cfg`) は保存が成功するまで動かさない。
 - 操作: `→`・`←` で色が 0〜15 を循環、`↓`・`↑` で行移動 (端で止まる)、SPACE で時計を切り替え、ESC・Cancel は何も書かない。TAB は焦点も編集値も動かさず閉じもしない (RETURN は常に OK)。マウスは別の行のクリックで選択、同じ行の再クリックで値が進む。
 - OK (`on_ok`): 編集値が再読込値と同じなら `cfg_open` を呼ばず `gshell: cfg write skipped` を kprint してメッセージも出さない。再読込の状態が `CFG_OK` でなければ書かずに `cannot save: <状態>`。それ以外は変わった key のマスクを立てて `Req::Save` を予約する。
-- `save`: `cfg_open(&db, 1)` → `cfg_status` が `CFG_OK` でなければ 1 byte も書かずに close して `cannot save: <状態>` → `cfg_begin` → 変わった key だけ `cfg_set_int` (color → clock → font_set・font/gen の順) → `cfg_commit` → `cfg_close`。rollback は呼ばず close に任せる。
+- `cfg set`・`del`・`import` でも、同じトランザクションの前後で `font_set` が変われば変更前の `font/gen` に 1 を足す。値が同じ import ではファイルの世代を使う。WM 自身の字は GUI を開き直すまで変わらない。
+- `save`: `cfg_open(&db, 1)` → `cfg_status` が `CFG_OK` でなければ 1 byte も書かずに close して `cannot save: <状態>` → `cfg_begin` → 変わった key だけ `cfg_set_int` (color → clock → font_set の順) → `cfg_commit` → `cfg_close`。rollback は呼ばず close に任せる。
 - 失敗は段ごとに `save failed: <open|begin|set|commit> (<code>)` で、適用値は動かさない。commit が成功して close だけ失敗したら、適用値を更新してから `saved, but close failed (<code>)` を出し `close_error` に残す。
 
 ## 描画

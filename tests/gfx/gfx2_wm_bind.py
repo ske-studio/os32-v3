@@ -52,7 +52,7 @@ def verify(config, fixture="wm_bind", prepare=None):
         subprocess.run([cc, *flags, *includes, "-D__cdecl=", "-ffunction-sections", "-Os", "-ffreestanding", "-nostdlib", "-Wl,--gc-sections",
                         "-Wl,-e,_start", ROOT / "tests/support/fixtures/input_policy/entry.S",
                         ROOT / "tests/support/fixtures/gfx2/wm_wire.c", "sys/kern/gui.c",
-                        "sys/kern/exec/appslot.c", rust, "-lgcc", "-o", work / "probe"], check=True)
+                        "sys/kern/exec/appslot.c", "userland/lib/msg/fe_rules.c", rust, "-lgcc", "-o", work / "probe"], check=True)
         result = subprocess.run(["qemu-ppc" if ppc else "qemu-i386", work / "probe"], timeout=30)
         if result.returncode:
             raise Failure(f"WM wire failed rc={result.returncode}")
