@@ -23,7 +23,7 @@ PowerMac G4 と QEMU mac99 の機種の部分。CPU は [arch/ppc](../../arch/pp
 
 - **シリアル (ESCC) は任意**。OF の stdin からは外に端子があるか判らないので 1 回だけ準備と送信完了待ちを試し、駄目なら以後触らずに起動を続ける。登録の後も送信が 1 度期限切れになれば送らない。
 - シェルの像の FB の窓は 3 MiB (PowerMac3,3 の 1920×1200・8 bpp・1 行 2048 B で 0x258000 B)。
-- 観測の印: 統一盤の物理 CD の起動カーネル (`physical-install-elfs`) と、`fd-media` に `PPC_RH_BAND=1` を付けた像だけ、上 128 行に段の数字を大きく出す (順は 3→4→5→6→7→8→9→1→A→B→C→D、[PPC_FB_BAND_DESIGN](../../../decisions/ppc/PPC_FB_BAND_DESIGN.md) §2)。製品には入らない。
+- 観測の印: 統一盤の物理 CD の起動カーネル (`physical-install-elfs`) と、`fd-media` に `PPC_RH_BAND=1` を付けた像だけ、上 128 行に段の数字を大きく出す (順は 3→4→5→6→7→8→9→1→A→B→C→D、[PPC_FB_BAND_DESIGN](../../../decisions/ppc/PPC_FB_BAND_DESIGN.md) §2)。製品には入らない。`boot cd:,\PPC\LOADER.ELF late` は、変換を切った状態で画面に書く 4〜8 だけを飛ばす (実機の G4 で未確認の書き方なので、3 の後に進まない時の切り分けに使う)。
 - 装置の窓 (I/G) は静的で、`ppc_boot_alias_plan` が窓どうしの重なりを、`ppc_boot_load_root` が RAM・像・HPT・ほかの窓との重なりを断る。GMAC・VIA・ATA・DAC は駄目ならその装置だけを外して続ける。窓を足す時は `slots[]` に足す。
 - **allocator が RAM を持つ前に GMAC の bus master を止める** (`pci_boot_memory`)。ファームウェアの DMA が残ると RAM が壊れる。止まった事を読み戻せなければ起動を止める。
 - root は、OF から HDD の引渡し (`pm_root_unit`) があればその区画の ext2、無ければ同梱の RAM root (`rd0`、ISO9660)。製品の像は HDD だけ。
