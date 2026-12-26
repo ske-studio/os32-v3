@@ -3,18 +3,16 @@ static struct fbcon terminal;
 int pm_console_attach(struct gfx_console_target *t, const KcgModuleApi *font, unsigned top)
 {
     int rc = fbcon_attach(&terminal, t, font, top);
-    if (!rc) fbcon_set_colors(&terminal, 0, 255);
+    if (!rc) fbcon_set_colors(&terminal, (const u8[8]){0}, 255);
     return rc;
 }
-void pm_console_set_colors(u8 fg, u8 bg) { fbcon_set_colors(&terminal, fg, bg); }
+void pm_console_set_colors(const u8 ink[8], u8 bg) { fbcon_set_colors(&terminal, ink, bg); }
 int pm_console_park(void) { return fbcon_park(&terminal); }
 int pm_console_retarget(struct gfx_console_target *t) { return fbcon_retarget(&terminal, t); }
 void pm_console_detach(void) { fbcon_detach(&terminal); }
 const struct con_geometry *con_backend_geometry(void) { return &terminal.geometry; }
 int con_backend_safe(void) { return terminal.ready; }
 u8 con_backend_color(unsigned role) { (void)role; return FBCON_DEFAULT_ATTR; }
-/* The first TEXT target uses white on black for printf attributes. */
-u8 con_backend_printf_attr(u8 attr) { (void)attr; return FBCON_DEFAULT_ATTR; }
 void con_backend_clear(void) { fbcon_clear(&terminal); }
 void con_backend_scroll(int rows) { fbcon_scroll(&terminal, rows); }
 void con_backend_putchar(int x, int y, char ch, u8 attr)

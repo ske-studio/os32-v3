@@ -106,7 +106,7 @@ static void failure(int gui, int rc, int streak)
         gui_fallback_exec(rc, exec_layout_rejected(), &pending);
         return;
     }
-    shell_print("Cannot load /sys/shell.bin\n", 1);
+    shell_print("Cannot load /sys/shell.bin\n", ATTR_RED);
     for (;;) idle_wait_step();
 }
 

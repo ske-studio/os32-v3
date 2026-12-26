@@ -60,7 +60,7 @@ int main(int argc, char **argv, KernelAPI *api)
     seconds = diag_option(api, &argc, argv, DIAG_PROBE_SECONDS, DIAG_MODES);
     if (seconds <= 0) return 1;
     int rc = argc == 2 ? check(api, argv[1]) : 7;
-    api->shell_putchar('0' + rc, 7);
-    api->shell_putchar('\n', 7);
+    api->shell_putchar('0' + rc, ATTR_WHITE);
+    api->shell_putchar('\n', ATTR_WHITE);
     return rc;
 }

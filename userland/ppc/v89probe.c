@@ -18,7 +18,7 @@ int main(int argc, char **argv, KernelAPI *api)
         int (*reserved)(void) = (int (*)(void))table[KAPI_FN_TABLE_FIRST + slot];
         int result = reserved();
         snprintf(line, sizeof(line), "V89 slot=%u result=%d\n", slot, result);
-        for (char *p = line; *p; ++p) api->shell_putchar(*p, 7);
+        for (char *p = line; *p; ++p) api->shell_putchar(*p, ATTR_WHITE);
         return 1; /* The range check should terminate this child. */
     }
     u32 base = (u32)api;
@@ -37,8 +37,8 @@ int main(int argc, char **argv, KernelAPI *api)
     }
     if (!error && table[0x1c08 / 4] != 0x44000002u) error = "common sc";
     if (error) {
-        while (*error) api->shell_putchar(*error++, 7);
-        api->shell_putchar('\n', 7);
+        while (*error) api->shell_putchar(*error++, ATTR_WHITE);
+        api->shell_putchar('\n', ATTR_WHITE);
         return 1;
     }
     GX *g;
@@ -46,6 +46,6 @@ int main(int argc, char **argv, KernelAPI *api)
     int result = api->io_pump(0);
     snprintf(line, sizeof(line), "V89 return=%d heap=%u shm=%u\n",
              result, (unsigned)table[KAPI_DATA_IDX_SBRK_HEAP_LIMIT], (unsigned)table[KAPI_DATA_IDX_SHM_BASE]);
-    for (char *p = line; *p; ++p) api->shell_putchar(*p, 7);
+    for (char *p = line; *p; ++p) api->shell_putchar(*p, ATTR_WHITE);
     return gfx2_draw_close(g);
 }

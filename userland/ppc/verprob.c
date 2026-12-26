@@ -5,7 +5,7 @@
 
 static void emit(KernelAPI *api, const char *text)
 {
-    while (*text) api->shell_putchar(*text++, 7);
+    while (*text) api->shell_putchar(*text++, ATTR_WHITE);
 }
 
 int main(int argc, char **argv, KernelAPI *api)

@@ -15,6 +15,6 @@ int main(int argc, char **argv, KernelAPI *api)
              (unsigned)time.wday, (unsigned)time.hour, (unsigned)time.min,
              (unsigned)time.sec);
     for (const char *p = line; *p; ++p)
-        api->shell_putchar(*p, 7);
+        api->shell_putchar(*p, ATTR_WHITE);
     return 0;
 }

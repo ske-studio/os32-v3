@@ -3,7 +3,7 @@
 static int report(KernelAPI *api, const char *message, int status)
 {
     while (*message)
-        api->shell_putchar(*message++, 7);
+        api->shell_putchar(*message++, ATTR_WHITE);
     return status;
 }
 

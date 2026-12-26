@@ -7069,7 +7069,7 @@ x86_seconds = { pc98 = 1 }
 spec = { path = "docs/design/kdebug/kdebug_module.md", section = "PC-98 週次ホストの自己試験" }
 subsystem = "system"
 level = "L2"
-sources = ["sys/kern/kstring_asm.asm", "sys/kern/kstring.c", "sys/kern/kstring.h", "sys/kern/mm/kmalloc.c", "sys/kern/mm/kmalloc.h", "sys/kern/kprintf.c", "sys/kern/kprintf_format.inc", "sys/kern/kprintf_attr.c", "sys/platform/pc98/console_attr.c", "sys/platform/pc98/platform_kprintf.h", "sys/include/kprintf.h", "sys/include/console.h", "sys/include/console_attr.h", "sys/include/types.h", "tools/ops/kernel_includes.py", "tests/support/kselftest_host.py", "tests/support/fixtures/install_replace/start.S", "tests/support/fixtures/fm_control/check.h", "tests/support/fixtures/kselftest/kernel_primitives.c", "sys/platform/pc98/pc98.h", "sdk/include/os32", "sys/include/callconv.h"]
+sources = ["sys/kern/kstring_asm.asm", "sys/kern/kstring.c", "sys/kern/kstring.h", "sys/kern/mm/kmalloc.c", "sys/kern/mm/kmalloc.h", "sys/kern/kprintf.c", "sys/kern/kprintf_format.inc", "sys/kern/kprintf_attr.c", "sys/kern/console/console_attr.c", "sys/platform/pc98/platform_kprintf.h", "sys/include/kprintf.h", "sys/include/console.h", "sys/include/console_attr.h", "sys/include/types.h", "tools/ops/kernel_includes.py", "tests/support/kselftest_host.py", "tests/support/fixtures/install_replace/start.S", "tests/support/fixtures/fm_control/check.h", "tests/support/fixtures/kselftest/kernel_primitives.c", "sys/platform/pc98/pc98.h", "sdk/include/os32", "sys/include/callconv.h"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -7090,7 +7090,7 @@ x86_seconds = { pc98 = 1 }
 spec = { path = "docs/design/kdebug/kdebug_module.md", section = "PC-98 週次ホストの自己試験" }
 subsystem = "system"
 level = "L2"
-sources = ["sys/kern/kprintf.c", "sys/kern/kprintf_format.inc", "sys/kern/kprintf_attr.c", "sys/platform/pc98/console_attr.c", "sys/platform/pc98/platform_kprintf.h", "sys/include/kprintf.h", "sys/include/console.h", "sys/include/console_attr.h", "sys/include/types.h", "tools/ops/kernel_includes.py", "tests/support/kselftest_host.py", "tests/support/fixtures/install_replace/start.S", "tests/support/fixtures/fm_control/check.h", "tests/support/fixtures/kselftest/kernel_print.c", "sys/platform/pc98/pc98.h", "sdk/include/os32", "sys/include/callconv.h"]
+sources = ["sys/kern/kprintf.c", "sys/kern/kprintf_format.inc", "sys/kern/kprintf_attr.c", "sys/kern/console/console_attr.c", "sys/platform/pc98/platform_kprintf.h", "sys/include/kprintf.h", "sys/include/console.h", "sys/include/console_attr.h", "sys/include/types.h", "tools/ops/kernel_includes.py", "tests/support/kselftest_host.py", "tests/support/fixtures/install_replace/start.S", "tests/support/fixtures/fm_control/check.h", "tests/support/fixtures/kselftest/kernel_print.c", "sys/platform/pc98/pc98.h", "sdk/include/os32", "sys/include/callconv.h"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -7100,7 +7100,7 @@ limits = "記録 sink。実 TVRAM と表示は対象外"
 gates = ["push", "main"]
 mutations = [
     { id = "incomplete_suffix", config = "pc98", when = "after_build", replace = "sys/kern/kprintf_format.inc", old = "if (!*p) break;", new = 'if (!*p) { KPRINTF_PRINT("%", attr); break; }', fail = "kprintf incomplete modifiers return at NUL" },
-    { id = "invisible_black", config = "pc98", when = "after_build", replace = "sys/platform/pc98/console_attr.c", old = "color = (u8)(TATTR_WHITE & KPRINTF_PC98_COLOR_MASK);", new = "color = 0;", fail = "kprintf attr 00 -> E1" },
+    { id = "invisible_black", config = "pc98", when = "after_build", replace = "sys/kern/console/console_attr.c", old = "color = (u8)(TATTR_WHITE & KPRINTF_PC98_COLOR_MASK);", new = "color = 0;", fail = "kprintf attr 00 -> E1" },
 ]
 
 [[check]]
@@ -14395,6 +14395,8 @@ mutations = [
   { id = "of_colour_skip_restore", config = "powermac", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "if (info.colors && gfx2_palette_update(a, 0, info.colors, snapshot->colors))", new = "if (false)", fail = "bound restore palette call count" },
   { id = "gfx2_of_missing", config = "powermac", when = "after_build", replace = "sys/platform/powermac/display_provider.c", old = "return saved.display ? 0 : -1;", new = "return 0;", fail = "missing OF framebuffer" },
   { id = "gfx2_of_fallback", config = "powermac", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "g_backend == DISPLAY_FALLBACK_BACKEND", new = "false", fail = "failed cases" },
+  { id = "fbcon_scroll_color", config = "powermac", when = "after_build", replace = "sys/kern/console/fbcon.c", old = "0xe0 | 1 | FBCON_REVERSE", new = "1 | FBCON_REVERSE", fail = "text color scroll" },
+  { id = "fbcon_swap_rb", config = "powermac", when = "after_build", replace = "sys/platform/powermac/console_text.c", old = "(grb & 2 ? 0xe0 : 0) | (grb & 4 ? 0x1c : 0) | (grb & 1 ? 0x03 : 0)", new = "(grb & 2 ? 0x03 : 0) | (grb & 4 ? 0x1c : 0) | (grb & 1 ? 0xe0 : 0)", fail = "text RGB332" },
   { id = "gfx2_of_session_palette_grant", config = "powermac", when = "after_build", replace = "sys/dev/video/of_fb/backend_of_fb.c", old = "if (!colors || first >= 256", new = "if (!fb.palette_allowed || !fb.palette_allowed()) return OS32_ERR_BUSY;\n    if (!colors || first >= 256", fail = "restore return" },
   { id = "gfx2_of_osri_owner", config = "powermac", when = "after_build", replace = "sys/kern/gfx/osri/gfx_osri_view_internal.h", old = "(caller) != appslot_gfx_owner()", new = "(con_sink_is_enabled() && (caller) != appslot_gfx_owner())", fail = "OSRI owner" },
   { id = "gfx2_of_osri_height", config = "powermac", when = "after_build", replace = "sys/kern/gfx/osri/gfx_osri_view.c", old = "fb.height < GFX_HEIGHT || ", new = "0 || ", fail = "OSRI height" },

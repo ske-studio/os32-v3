@@ -9,7 +9,7 @@ enum {
 static void print(KernelAPI *api, const char *text)
 {
     while (*text)
-        api->shell_putchar(*text++, 7);
+        api->shell_putchar(*text++, ATTR_WHITE);
 }
 
 static int report(KernelAPI *api, const char *text, int status)
