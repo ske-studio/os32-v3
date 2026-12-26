@@ -92,7 +92,7 @@ static int stop(void *c, int n) { return 0; }
 static int volume(void *c, u32 l, u32 r) { return 0; }
 static const SndBackend be = {
     .abi = SND_HAL2_ABI, .caps = formats, .hw_open = open_hw, .hw_start = start,
-    .hw_pos = pos, .hw_ack = start, .hw_stop = stop, .hw_release = stop, .hw_volume = volume
+    .hw_pos = pos, .hw_stop = stop, .hw_release = stop, .hw_volume = volume
 };
 static SND2_DevInfo fifo = {.kind=SND2_KIND_PCM_OUT, .name="PC-9801-86", .driver="pcm86"};
 static SND2_DevInfo cs = {.kind=SND2_KIND_PCM_OUT, .name="CS4231", .driver="cs4231", .flags=SND2_DEV_DEFAULT};
@@ -108,7 +108,9 @@ static int test(void)
     if (snd2_register(&be, 0, &fifo) != 0 || !selected(0) || snd2_pcm_busy()) return 1;
     if (pcm_open(22050) || !snd2_pcm_busy()) return 2;
     snd2_teardown_device(snd2_device(0));
-    if (snd2_register(&be, 0, &cs) != 1 || !selected(1)) return 3;
+    SndBackend codec = be;
+    codec.default_priority = 1;
+    if (snd2_register(&codec, 0, &cs) != 1 || !selected(1)) return 3;
     if (!snd_line()) return 11;
     SND2_Caps *c = &snd2_device(1)->caps;
     c->fmt[0].rate = 44100;
@@ -118,6 +120,14 @@ static int test(void)
     if (!soft_selected(OS32_ERR_NOSYS, 0)) return 6;
     c->fmt[0].channels = 2;
     if (pcm_open(22050) || !snd2_device(1)->stream.owner || !snd2_pcm_busy()) return 7;
+    if (snd2_unregister(1) || snd2_unregister(0)) return 8;
+    if (snd2_register(&codec, 0, &cs) != 0 || snd2_register(&be, 0, &fifo) != 1 ||
+        !selected(0)) return 9;
+    if (snd2_unregister(1) || snd2_unregister(0)) return 10;
+    SND2_DevInfo awacs = {.kind=SND2_KIND_PCM_OUT, .driver="awacs"};
+    SND2_DevInfo usb = {.kind=SND2_KIND_PCM_OUT, .driver="usb"};
+    if (snd2_register(&be, 0, &awacs) != 0 || !selected(0) ||
+        snd2_register(&be, 0, &usb) != 1 || !selected(0)) return 12;
     return 0;
 }
 void _start(void)

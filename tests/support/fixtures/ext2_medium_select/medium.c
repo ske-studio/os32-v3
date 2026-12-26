@@ -55,6 +55,7 @@ static int disk_ioctl(Device *disk, int cmd, void *arg)
 {
     if (cmd == DEV_BLOCK_MOUNTED || cmd == DEV_BLOCK_UNMOUNTED || cmd == DEV_BLOCK_FLUSH)
         return 0;
+    if (cmd == DEV_BLOCK_BACKING_STALE) return mode("swapped") ? 2 : 0;
     if (cmd == DEV_BLOCK_GEOMETRY) {
         printf("geometry %d\n", disk->bus_id);
         ((struct platform_disk_geometry *)arg)->total_sectors = capacity;
@@ -85,7 +86,7 @@ Device *dev_find(const char *name)
 static int hd_io(Device *dev, int lba, int count, void *dst, const void *src)
 {
     printf("%c %s %d %d\n", src ? 'W' : 'R', dev->name, lba, count);
-    if ((src && mode("write-error")) || (!src && mode("read-error")) ||
+    if ((src && (mode("write-error") || mode("swapped"))) || (!src && mode("read-error")) ||
         (!src && lba != 1 && mode("data-read-error"))) return -1;
     FILE *file = fopen(dev->name, "r+b");
     if (!file || fseek(file, (long)lba * 512, SEEK_SET)) abort();
@@ -162,6 +163,10 @@ int main(int argc, char **argv)
                             .total_sects=513 * 2048 + 7, .ioctl=disk_ioctl,
                             .blk_read=hd_read, .blk_write=hd_write};
         FAIL_IF(ext2_format(OS32_DRV_USB(1), 0), "usb_large_format");
+        state = "swapped";
+        FAIL_IF(ext2_format(OS32_DRV_USB(1), 0) != OS32_ERR_STALE, "usb_swapped_reason");
+        state = "write-error";
+        FAIL_IF(ext2_format(OS32_DRV_USB(1), 0) != EXT2_ERR_IO, "usb_write_error");
         return 0;
     }
     int drv = atoi(argv[1]), providers = atoi(argv[2]), slot = drv - 0x600;

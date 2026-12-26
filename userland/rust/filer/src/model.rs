@@ -70,6 +70,7 @@ pub fn err_name(code: i32) -> &'static [u8] {
     match code {
         0 => tr(m::OK),
         -20 => tr(m::FS_OVERFLOW),
+        -21 => tr(m::FS_NOMEDIUM),
         -1 => tr(m::IO),
         OS32_ERR_NOTFOUND => tr(m::NOT_FOUND),
         -3 => tr(m::NO_MOUNT),

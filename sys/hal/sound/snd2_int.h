@@ -2,7 +2,7 @@
 #define SND2_INT_H
 #include "av_contract.h"
 
-#define SND_HAL2_ABI 2
+#define SND_HAL2_ABI 3
 #define SND2_MAX_RING_FRAMES 4096U
 #define SND2_MAX_SEGMENTS 16U
 typedef void (*Snd2Render)(void *, short *, unsigned);
@@ -47,18 +47,17 @@ u32 snd2_seg_played_now(const Snd2Stream *s);
 /* Negative means continuity lost: stop before changing the ring. */
 void snd2_seg_after_publish(Snd2Stream *s, u32 hw, u32 now);
 int snd2_seg_observe(Snd2Stream *s, int have_pos, u32 hw, u32 now, int from_pi);
-typedef struct SndBackend {          /* sys/hal/sound/snd2_int.h、SND_HAL2_ABI 2 */
+typedef struct SndBackend {          /* sys/hal/sound/snd2_int.h、SND_HAL2_ABI 3 */
     u32 abi;
+    u32 default_priority;  /* 大きい方が優先。同順位は登録順。 */
     int  (*caps)(void *ctx, SND2_Caps *o);
     int  (*hw_open)(void *ctx, const SND2_Fmt *f, u32 period, u8 **ring);   /* リングは [HW2] を守った DMA の面 */
     int  (*hw_start)(void *ctx);                    /* IF=0。リングは中核が埋めてから */
     int  (*hw_pos)(void *ctx, u32 *frame);          /* IF=0。読めなければ <0 */
-    int  (*hw_ack)(void *ctx);                      /* IRQ。自分の要因なら 1 */
+    /* IRQ の要因の判別と後始末は装置が行う。 */
     int  (*hw_stop)(void *ctx, int closing);        /* IF=0。再同期の正値は停止待ち。close は停止を要求し、release で停止確認。 */
     int  (*hw_release)(void *ctx, int leak);        /* 錠の外、呼び手の IF のまま。停止・復元を確認できなければ隔離し、負を返す。 */
     int  (*hw_volume)(void *ctx, u32 l, u32 r); /* 呼び手の IF のまま (音量の口からは IF=0)。 */
-    int  (*hw_timer_arm)(void *ctx, u32 after_us);  /* NULL = 無い。after_us=0 で解除。V86 の FM の起床 (§9-4) */
-    void (*hw_timer_ack)(void *ctx);                /* タイマの要因を消す (IRQ の中、backend が要因を分けた後) */
     int  (*dsp_unit)(void *ctx, u32 unit, SND2_DspUnit *o);   /* NULL = DSP 無し */
     int  (*dsp_param)(void *ctx, u32 unit, u32 i, SND2_DspParam *o);
     int  (*dsp_insert)(void *ctx, u32 unit, const i32 *p, u32 n);

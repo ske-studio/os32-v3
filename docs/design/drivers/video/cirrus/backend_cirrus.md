@@ -12,7 +12,7 @@ Cirrus のモード、リレー、描画面と表示を HAL に提供する。
   動作中の再 init は出力を保つ。leave で 98 側に戻し、shutdown でもリニア窓 (02h) は保つ (`sys/dev/video/cirrus/backend_cirrus.c`)。
   `test_gfx_kernel_fb.py (旧版 68b79d89963f)` が面の寿命を検査する。
 - **窓と probe**: RAM の上端だけでは穴にある窓を誤拒否する。窓全体のページを物理地図に問い合わせる (`sys/platform/pc98/video/cirrus/cirrus_identify.c`)。
-  リニア窓はデバイス aperture に置き (`sys/platform/pc98/wab_xe10.h`)、auto probe は NP21/W 検出後にボード ID を読む (`sys/dev/video/cirrus/backend_cirrus.c`)。
+  リニア窓はデバイス aperture に置き (`sys/platform/pc98/wab_xe10.h`)、auto probe は、機種の層の `cirrus_probe_allowed` (`sys/platform/pc98/gfx_selector.c`) が許した時だけボード ID を読む。
   `test_cirrus_win.py (旧版 c6379f3b83c7)` が窓の重複・範囲を検査する。
 
 ## probe の段 (`cirrus_probe`)
@@ -20,7 +20,7 @@ Cirrus のモード、リレー、描画面と表示を HAL に提供する。
 出所: TASK_S5 (§6 の R2 の観測) の契約を今のソースと照らして要約 (2026-11-18)。
 
 1. 窓を張れるか (`cirrus_identify`)。窓が張れないならボードの ID が合っても使えないので、これを最初に見る。RAM に当たる構成では NP21/W の判定も ID も読まない。
-2. ボードの ID を読みにいってよいか。auto では NP21/W の上に居るとき (`np2_detect` = I/O 07EFh の `NP2` 応答) だけ進む。`GFX=cirrus` の明示時は判定せずに進む。実機 (PCI の Trident) で 0FAAh・0FABh を叩かない代わりに、auto の probe 1 回ごとに 07EFh の検出通信 (OUT 3 回 + IN 最大 7 回) が 1 組増える。
+2. ボードの ID を読みにいってよいか。答えるのは `cirrus_probe_allowed` (`sys/platform/pc98/gfx_selector.c`)。auto では NP21/W の上に居るとき (`np2_detect` = I/O 07EFh の `NP2` 応答) だけ進む。`GFX=cirrus` の明示時は判定せずに進む。実機 (PCI の Trident) で 0FAAh・0FABh を叩かない代わりに、auto の probe 1 回ごとに 07EFh の検出通信 (OUT 3 回 + IN 最大 7 回) が 1 組増える。
 3. ボードグルーの ID 判定 (9801 や WAB の無い機種はここで落ちる)。
 4. チップの解錠キーの往復。
 

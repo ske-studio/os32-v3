@@ -51,12 +51,6 @@ static int hw_pos(void *ctx, u32 *frame)
     return pcm_codec_pos(frame);
 }
 
-static int hw_ack(void *ctx)
-{
-    (void)ctx;
-    return pcm_codec_ack();
-}
-
 static int hw_stop(void *ctx, int closing)
 {
     (void)ctx;
@@ -83,8 +77,9 @@ static int hw_volume(void *ctx, u32 left, u32 right)
 }
 
 static const SndBackend backend = {
+    .default_priority = 1,
     .abi = SND_HAL2_ABI, .caps = caps, .hw_open = hw_open,
-    .hw_start = hw_start, .hw_pos = hw_pos, .hw_ack = hw_ack,
+    .hw_start = hw_start, .hw_pos = hw_pos,
     .hw_stop = hw_stop, .hw_release = hw_release, .hw_volume = hw_volume
 };
 

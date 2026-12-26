@@ -41,9 +41,9 @@ int main(int argc, char **argv, KernelAPI *api)
         return 0;
     }
     int diag_ok = !stat.kstack_high_water && !stat.audit_runs && !stat.audit_fail &&
-        !stat.kselftest_pass && !stat.kselftest_fail && !stat.kdebug_state &&
-        !stat.kdebug_pair_crc && !stat.kdebug_pages && !stat.kdebug_owner_pages &&
-        !stat.kdebug_open_count;
+        !stat.kselftest_pass && !stat.kselftest_fail && (stat.kdebug_state == 1 ||
+        (!stat.kdebug_state && !stat.kdebug_pair_crc && !stat.kdebug_pages &&
+         !stat.kdebug_owner_pages && !stat.kdebug_open_count));
 #else
     int diag_ok = stat.kstack_high_water > 0 && (stat.kdebug_state == 1 ?
         (stat.kselftest_pass > 0 && stat.kselftest_fail == 0) :

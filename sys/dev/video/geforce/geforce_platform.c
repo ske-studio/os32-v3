@@ -7,6 +7,7 @@
 #include "production.h"
 #include "vram_layout.h"
 #include "../../../kern/mm/pgalloc.h"
+#include "../../../kern/mm/memory_boot.h"
 #include "../../../kern/mm/paging.h"
 #define GF_BOOT_INSTMEM_BAR 2U
 #define GF_BOOT_INSTMEM_MAX_BYTES GF_INSTMEM_BYTES(GF_VS_MAX)

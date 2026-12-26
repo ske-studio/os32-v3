@@ -55,12 +55,12 @@ int lgy98_validate_irq(unsigned int irq);
 #define LGY98_MODULE_OPS_VERSION 1u
 struct Lgy98Where {
     unsigned base, irq, flags;
-    int np2;
+    int rx_count_no_fcs;
 };
 struct Lgy98Ops {
     void (*mac)(u8 *mac);
 };
-void lgy98_boot(void);
+void lgy98_boot(int rx_count_no_fcs);
 int lgy98_attach(struct nic_slot *host, const void *where);
 
 /* 100Hz タイマから呼ぶ (sys/arch/x86/kernel/isr_handlers.c timer_handler)。反射モードのときだけ

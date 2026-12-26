@@ -316,6 +316,9 @@ static int format_usb(const struct ext2_medium_ops *ops, int drive, u32 sectors)
             sectors = EXT2L_MAX_SECTORS(EXT2_MAX_GROUPS);
         rc = format_range(1, ops, drive, start, len, sectors, NULL);
         if (dev_block_ioctl(dev, DEV_BLOCK_FLUSH, NULL) < 0) rc = EXT2_ERR_IO;
+        /* A swapped or removed medium shows up as an I/O failure above. */
+        if (rc == EXT2_ERR_IO && dev_block_ioctl(dev, DEV_BLOCK_BACKING_STALE, NULL) > 0)
+            rc = OS32_ERR_STALE;
     }
     dev_block_ioctl(dev, DEV_BLOCK_UNMOUNTED, NULL);
     return rc;

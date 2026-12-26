@@ -29,12 +29,6 @@ static void push(void)
     sent = (sent + PCM86_BLOCK) % PCM86_RING;
 }
 
-static int hw_ack(void *ctx)
-{
-    (void)ctx;
-    return 0;
-}
-
 static int service(int no_timer)
 {
     /* NP21/W pcm86_cb can deliver the last FIFO request with IRQ disabled.
@@ -129,6 +123,6 @@ static int hw_release(void *ctx, int leak)
 
 const SndBackend pcm86_backend = {
     .abi = SND_HAL2_ABI, .caps = caps, .hw_open = hw_open,
-    .hw_start = hw_start, .hw_pos = hw_pos, .hw_ack = hw_ack,
+    .hw_start = hw_start, .hw_pos = hw_pos,
     .hw_stop = hw_stop, .hw_release = hw_release, .hw_volume = hw_volume
 };

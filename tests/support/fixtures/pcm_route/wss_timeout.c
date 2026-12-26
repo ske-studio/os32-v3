@@ -146,6 +146,8 @@ void _start(void)
     pcm_irq_line = PCM_IRQ;
     require(!pcm_module_init(&candidate) && candidate.present(), "CS4231 module initialization failed\n");
     tick_target = candidate.tick;
+    /* pcm86 registers first and leaves its priority at zero. */
+    require(snd2_device(0) && snd2_device(0)->be->default_priority > 0, "CS4231 is not preferred\n");
 
     int rc = pcm_diag_wss_irq();
     Snd2Device *dev = snd2_device(0);

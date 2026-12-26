@@ -576,19 +576,14 @@ int ikm_policy_compat(u8 profile, u8 sc, u8 *byte)
 {
     IkmRow row = { .kind = 6, .profile = profile, .index = sc, .selector = 0xffff };
     u32 value;
-    static const u8 pairs[][2] = {
-        {0x0f,9}, {0x1c,13}, {0x35,0}, {0x36,0x12}, {0x37,3}, {0x38,0x16},
-        {0x39,0x7f}, {0x3a,0x1e}, {0x3b,0x1d}, {0x3c,0x1c}, {0x3d,0x1f},
-        {0x3e,1}, {0x3f,5}, {0x51,0}, {0x52,0}, {0x53,0}, {0x54,0}, {0x61,0},
-        {0x62,0}, {0x63,0}, {0x64,0}, {0x65,0}, {0x66,0}, {0x67,0},
-        {0x68,0}, {0x69,0}, {0x6a,0}, {0x6b,0}
-    };
     if (!byte || !profile_ok(profile) || sc >= 128) return OS32_ERR_INVAL;
     if (lookup(active, &row, &value)) { *byte = (u8)value; return 0; }
     if (active && (active->ext_profiles & (1u << profile))) return OS32_ERR_NOTFOUND;
-    for (unsigned i = 0; i < sizeof(pairs) / sizeof(pairs[0]); ++i)
-        if (pairs[i][0] == sc) { *byte = pairs[i][1]; return 0; }
-    return OS32_ERR_NOTFOUND;
+    KmEvalResult result = { .compat_sc = sc };
+    km_legacy_compat(&result);
+    if (result.kind != KM_LEGACY_CONTROL) return OS32_ERR_NOTFOUND;
+    *byte = result.op;
+    return 0;
 }
 
 

@@ -8,7 +8,6 @@ _Static_assert(PC98_TICK_COUNT <= TICK_SLOT_COUNT, "PC98 tick slots exceed table
 #include "platform_module_pair.h"
 #include "config.h"
 #include "ne2000.h"
-#include "../../char/np2sysp.h"
 #include "os32_generations.h"
 #include "../../../kern/module/module.h"
 #include "kprintf.h"
@@ -28,12 +27,11 @@ void ne2k_get_mac(u8 mac[ETH_ALEN])
     }
 }
 
-void lgy98_boot(void)
+void lgy98_boot(int rx_count_no_fcs)
 {
     static struct Lgy98Where where;
-    if (!CONFIG_LGY98_BASE) return;
     where = (struct Lgy98Where){
-        CONFIG_LGY98_BASE, CONFIG_LGY98_IRQ, CONFIG_LGY98_FLAGS, np2_detect()
+        CONFIG_LGY98_BASE, CONFIG_LGY98_IRQ, CONFIG_LGY98_FLAGS, rx_count_no_fcs
     };
     if (tick_register(PC98_TICK_LGY98, lgy98_tick_entry)) return;
     u32 pair = 0;

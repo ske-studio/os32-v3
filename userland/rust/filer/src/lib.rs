@@ -416,6 +416,7 @@ impl Filer {
             st.cwd[n] = 0;
             st.cwd_len = n;
         }
+        self.status_len = 0;
         self.reload();
     }
 

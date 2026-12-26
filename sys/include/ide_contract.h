@@ -48,7 +48,7 @@ typedef struct {
 struct dev_identify { IdeInfo info; char serial[IDE_SERIAL_LEN]; };
 
 /* ATA-specific queries through Device.ioctl. */
-enum { DEV_BLOCK_ATA_GEOM = 11, DEV_BLOCK_ATA_CHECK_FLUSH };
+enum { DEV_BLOCK_ATA_GEOM = 0x100, DEV_BLOCK_ATA_CHECK_FLUSH };
 struct dev_ata_geom {
     u16 def_cyl, def_heads, def_spt, cur_cyl, cur_heads, cur_spt, w49, w53;
     u32 total;

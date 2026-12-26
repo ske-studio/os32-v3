@@ -61,7 +61,6 @@
 #else
 #define CIRRUS_BACKEND_TABLE gfx_backend_cirrus
 #endif
-#include "np2sysp.h"       /* np2_detect: auto で Xe10 を試すのは NP21/W だけ */
 
 /* ------------------------------------------------------------------------ */
 /*  画面ジオメトリと VRAM の割り付け ([C4] 三層定数)                         */
@@ -198,14 +197,7 @@ static void cirrus_linear_off(void)
 /*       probe と同じ理屈 (backend_pegc.c 段 2)。バンク窓 (F60000h、グルーが */
 /*       reg 01h で既定に固定する) と、H3b で採用したリニア窓 (FE000000h、   */
 /*       CPU 描画の本命) の両方を見る。                                      */
-/*    2. **ボードの ID を読みにいってよいか**。Cirrus は NP21/W 互換のため    */
-/*       だけ (ユーザー決定 2026-09-29) なので、auto では NP21/W の上に居る  */
-/*       ときだけ進む (np2_detect = I/O 07EFh の "NP2" 応答)。この門で       */
-/*       np2_detect の検出通信 (07EFh へ OUT 3 回 + IN 最大 7 回) が auto の */
-/*       probe 1 回ごとに 1 組増える。ポートはマウスの初期化 (mouse_init)   */
-/*       が毎回の起動で既に叩いている 07EFh だけで新しいポートは無いが、    */
-/*       回数は増える。                                                     */
-/*       `GFX=cirrus` の明示時は利用者の指定を優先して進む (検出通信なし)。  */
+/*    2. ボードの ID を読んでよいか機種側に問い合わせる。                   */
 /*       実機 (Ra266 = PCI の Trident) で 0FAAh / 0FABh を無用に叩かない。   */
 /*    3. ボードグルーの ID 判定。9801 や WAB 非搭載機はここで確実に落ちる    */
 /*       ので、以降の VGA ポート叩きは走らない = 回帰ゼロ。                  */
@@ -222,8 +214,7 @@ static int cirrus_probe(void)
     if (!cirrus_identify() ||
         !ledger_surface_find(LEDGER_SF_CIRRUS, LEDGER_ROLE_CLIENT)) return 0;
 
-    /* 段 2: auto では NP21/W の上でだけボードの ID を読む (上の段取りの注記)。 */
-    if (!cirrus_explicitly_selected() && !np2_detect()) return 0;
+    if (!cirrus_probe_allowed()) return 0;
 
     if (!s_glue->probe || !s_glue->probe()) { cirrus_sync_io(); return 0; }
     if (!wab_cirrus_probe(s_glue))          { cirrus_sync_io(); return 0; }

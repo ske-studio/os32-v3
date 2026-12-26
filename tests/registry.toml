@@ -41,7 +41,7 @@ ppc_seconds = { powermac = 4 }
 spec = { path = "docs/decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md", section = "製品での共通ソース検査" }
 subsystem = "infra"
 level = "L1"
-sources = ["make:common-compile", "build/targets/ppc-powermac.mk", "build/sources/common.mk", "sys/kern/mm", "lib/dma_contract.c", "lib/kmath.c", "lib/kutf16.c", "sys/dev/ata/ide_addr.c", "sys/dev/ide/device_ide.c", "sys/fs/ext2/ext2_dir.c", "sys/fs/ext2/ext2_file.c", "sys/fs/ext2/ext2_fmt.c", "sys/fs/ext2/ext2_inode.c", "sys/fs/ext2/ext2_layout.c", "sys/fs/ext2/ext2_super.c", "sys/fs/ext2/ext2_time.c", "sys/fs/ext2/ext2_vfs.c", "sys/fs/fat/fatfs/ff.c", "sys/fs/fat/fatfs_vfs.c", "sys/fs/fat/fatfs_vfs_ops.inc", "sys/fs/fat/fatfs_fattime.inc", "sys/fs/serialfs/sfs_session_fg.c", "sys/hal/gfx/sync/a0_weak.c", "sys/hal/gfx/v2/a0_weak.c", "sys/kapi/kapi_db.c", "sys/kapi/kapi_generated.c", "sys/kapi/kapi_osri.c", "sys/kapi/kapi_sys.c", "sys/kern/fep_boot.c", "sys/kern/gfx/osri/gfx_osri.c", "sys/kern/gfx/osri/gfx_osri_view.c", "sys/kern/init/bootlog_save.c", "sys/kern/init/gf_production_cfg.c", "sys/kern/init/kaudit_boot.c", "sys/kern/irq/irq.c", "sys/kern/irq/irq_math.c", "sys/kern/kaudit.c", "sys/kern/kselftest_report.c", "sys/kern/module/debug_probe.c", "sys/kern/sqlite_engine.c", "sys/kern/v86/a0_weak.c"]
+sources = ["make:common-compile", "build/targets/ppc-powermac.mk", "build/sources/common.mk", "sys/kern/mm", "lib/dma_contract.c", "lib/kmath.c", "lib/kutf16.c", "sys/dev/ata/ide_addr.c", "sys/dev/ide/device_ide.c", "sys/fs/ext2/ext2_dir.c", "sys/fs/ext2/ext2_file.c", "sys/fs/ext2/ext2_fmt.c", "sys/fs/ext2/ext2_inode.c", "sys/fs/ext2/ext2_layout.c", "sys/fs/ext2/ext2_super.c", "sys/fs/ext2/ext2_time.c", "sys/fs/ext2/ext2_vfs.c", "sys/fs/fat/fatfs/ff.c", "sys/fs/fat/fatfs_vfs.c", "sys/fs/fat/fatfs_vfs_ops.inc", "sys/fs/fat/fatfs_fattime.inc", "sys/fs/serialfs/sfs_session_fg.c", "sys/hal/gfx/sync/a0_weak.c", "sys/hal/gfx/v2/a0_weak.c", "sys/kapi/kapi_db.c", "sys/kapi/kapi_generated.c", "sys/kapi/kapi_osri.c", "sys/kapi/kapi_sys.c", "sys/kern/fep_boot.c", "sys/kern/gfx/osri/gfx_osri.c", "sys/kern/gfx/osri/gfx_osri_view.c", "sys/kern/init/bootlog_save.c", "sys/kern/init/kaudit_boot.c", "sys/kern/irq/irq.c", "sys/kern/irq/irq_math.c", "sys/kern/kaudit.c", "sys/kern/kselftest_report.c", "sys/kern/module/debug_probe.c", "sys/kern/sqlite_engine.c", "sys/kern/v86/a0_weak.c"]
 environment = "linux-ppc-cross"
 arch = { ppc = ["powermac"] }
 weekly_only = ["powermac"]
@@ -17927,11 +17927,11 @@ sources = ["sys/platform/pc98/ver_backend.c", "sys/kern/ver_format.c", "sys/hal/
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "DMA なしの 86 単独、86 の後に CS を登録した時の既定、v1 使用中と全ソフトの既定 22050 Hz stereo 条件、取得先・回数と 2 台の SND 行の上限を確認"
+expect = "DMA なしの 86 単独、86 と CS の両登録順と同順位の既定、v1 使用中と全ソフトの既定 22050 Hz stereo 条件、取得先・回数と 2 台の SND 行の上限を確認"
 limits = "登録と選択は実装、装置と stream 取得・解放は模型。DMA 起動と実音は対象外"
 gates = ["push", "main"]
 mutations = [
- { id = "prefer_fifo", config = "pc98", when = "after_build", replace = "sys/hal/sound/snd2_reg.c", old = '!kstrcmp(d->info.driver, "cs4231")', new = '!kstrcmp(d->info.driver, "pcm86")', fail = "PCM default selection step 3" },
+ { id = "prefer_fifo", config = "pc98", when = "after_build", replace = "sys/hal/sound/snd2_reg.c", old = 'd->be->default_priority > best->be->default_priority', new = 'd->be->default_priority < best->be->default_priority', fail = "PCM default selection step 3" },
 ]
 
 [[check]]

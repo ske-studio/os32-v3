@@ -18,7 +18,7 @@ static void select_default(void)
         Snd2Device *d = snd2_device(i);
         if (!d) continue;
         d->info.flags &= ~SND2_DEV_DEFAULT;
-        if (!best || !kstrcmp(d->info.driver, "cs4231")) best = d;
+        if (!best || d->be->default_priority > best->be->default_priority) best = d;
     }
     if (best) best->info.flags |= SND2_DEV_DEFAULT;
 }
@@ -37,7 +37,7 @@ int snd2_register(const SndBackend *be, void *ctx, const SND2_DevInfo *info)
     SND2_Caps caps = {0};
     if (!info || info->kind != SND2_KIND_PCM_OUT || !be ||
         be->abi != SND_HAL2_ABI || !be->caps || !be->hw_open ||
-        !be->hw_start || !be->hw_pos || !be->hw_ack || !be->hw_stop ||
+        !be->hw_start || !be->hw_pos || !be->hw_stop ||
         !be->hw_release || !be->hw_volume)
         return OS32_ERR_INVAL;
 

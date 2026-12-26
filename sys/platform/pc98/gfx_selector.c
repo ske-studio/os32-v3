@@ -10,6 +10,7 @@
 #include "os32_gfx2.h"
 #include "sys/dev/video/trident/trident_display.h"
 #include "sys/dev/video/cirrus/cirrus_display.h"
+#include "sys/dev/char/np2sysp.h"
 #include "sys/platform/pc98/video/pc98_video.h"
 #include "sys/platform/pc98/video/planar_native.h"
 #include "display_provider.h"
@@ -88,7 +89,11 @@ static int backend_pref;
 
 int display_provider_preference(void) { return backend_pref; }
 int gfx_get_backend_pref(void) { return backend_pref; }
-int cirrus_explicitly_selected(void) { return backend_pref == GFX_PREF_CIRRUS; }
+int cirrus_probe_allowed(void)
+{
+    /* 明示時は 07EFh に出力しない。auto では NP21/W だけを探す。 */
+    return backend_pref == GFX_PREF_CIRRUS || np2_detect();
+}
 
 void gfx_set_backend_pref(int pref)
 {

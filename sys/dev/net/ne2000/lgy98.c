@@ -89,7 +89,7 @@ int lgy98_attach(struct nic_slot *host, const void *where)
     cfg.flags          = 0;
     /* NP21/W の受信ヘッダ count は FCS を含まない (PLAN.md §8)。実カードは
      * DP8390D の定義どおり含む前提で、M0 の実機確認項目。 */
-    if (w->np2) cfg.flags |= NE2K_CFG_RX_COUNT_NO_FCS;
+    if (w->rx_count_no_fcs) cfg.flags |= NE2K_CFG_RX_COUNT_NO_FCS;
     if (flags & LGY98_FLAG_DIAG) cfg.flags |= NE2K_CFG_DIAG_RAM | NE2K_CFG_DIAG_DMA;
     if (flags & LGY98_FLAG_LOOPBACK) cfg.flags |= NE2K_CFG_LOOPBACK;
     lgy98_reflect_on = 0;

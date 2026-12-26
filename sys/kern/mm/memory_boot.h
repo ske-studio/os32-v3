@@ -2,6 +2,10 @@
 #define OS32_MEMORY_BOOT_H
 #include "types.h"
 
+/* Four PTs for BAR0, two for BAR2 instmem, 64 shared by BAR1
+ * DISPLAY/push/layer-3 views (the aligned 256MiB extent). */
+#define GF_PRODUCTION_PT_PAGES 70UL
+
 /* Boot-only: success permits downstream init; failure requires fail-stop.
  * Every configuration takes the model path (ARENA_TOP or FIXED backing,
  * TASK_T1_LEDGER §3-3); there is no legacy allocator to fall back to. */

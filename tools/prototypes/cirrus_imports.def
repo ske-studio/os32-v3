@@ -17,7 +17,7 @@
       "irq": false
     },
     {
-      "symbol": "cirrus_explicitly_selected",
+      "symbol": "cirrus_probe_allowed",
       "source": "sys/dev/video/cirrus/cirrus_display.h",
       "context": "normal",
       "irq": false
@@ -25,12 +25,6 @@
     {
       "symbol": "ledger_surface_find",
       "source": "sys/kern/mm/pgalloc.h",
-      "context": "normal",
-      "irq": false
-    },
-    {
-      "symbol": "np2_detect",
-      "source": "sys/dev/char/np2sysp.h",
       "context": "normal",
       "irq": false
     },

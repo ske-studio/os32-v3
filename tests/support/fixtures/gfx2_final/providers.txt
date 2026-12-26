@@ -6,7 +6,7 @@ I1 geforce gf_v2_gart_reset
 I1 geforce gf_v2_gart_start
 I1 geforce gf_v2_gart_unbind
 I1 geforce gf_v2_release
-I1 kernel cirrus_explicitly_selected
+I1 kernel cirrus_probe_allowed
 I1 kernel display_provider_font_ready
 I1 kernel display_provider_for
 I1 kernel gfx_display_failed

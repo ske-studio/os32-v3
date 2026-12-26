@@ -72,12 +72,6 @@ static int hw_pos(void *ctx, u32 *frame)
     return 0;
 }
 
-static int hw_ack(void *ctx)
-{
-    (void)ctx;
-    return 0;
-}
-
 /* §4-3. Resync retries from advance. Close waits in release. */
 static int busy(struct awacs_context *c)
 {
@@ -104,6 +98,6 @@ static int hw_release(void *ctx, int leak)
 
 const SndBackend awacs_backend = {
     .abi = SND_HAL2_ABI, .caps = caps, .hw_open = hw_open, .hw_start = hw_start,
-    .hw_pos = hw_pos, .hw_ack = hw_ack, .hw_stop = hw_stop,
+    .hw_pos = hw_pos, .hw_stop = hw_stop,
     .hw_release = hw_release, .hw_volume = awacs_volume
 };
