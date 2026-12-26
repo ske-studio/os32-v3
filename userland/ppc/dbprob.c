@@ -8,13 +8,13 @@ static const char schema[] = "CREATE TABLE t(i,a,b,x,n)";
 
 static void put(const char *s)
 {
-    while (*s) api->shell_putchar(*s++, 7);
+    while (*s) api->shell_putchar(*s++, ATTR_WHITE);
 }
 
 static void number(u32 n)
 {
     if (n >= 10) number(n / 10);
-    api->shell_putchar('0' + n % 10, 7);
+    api->shell_putchar('0' + n % 10, ATTR_WHITE);
 }
 
 static int report(const char *name, int ok)

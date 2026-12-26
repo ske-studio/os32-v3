@@ -30,20 +30,20 @@ int main(int argc, char **argv, KernelAPI *api)
     int missing = argc == 2 && !strcmp(argv[1], "missing");
     if (argc == 2 && !strcmp(argv[1], "reset")) {
         api->kcg_init();
-        api->shell_putchar('I', 7);
-        api->shell_putchar('\n', 7);
+        api->shell_putchar('I', ATTR_WHITE);
+        api->shell_putchar('\n', ATTR_WHITE);
         return 0;
     }
     api->kcg_init();
     if (glyphs(api, missing)) {
-        api->shell_putchar('G', 7);
-        api->shell_putchar('\n', 7);
+        api->shell_putchar('G', ATTR_WHITE);
+        api->shell_putchar('\n', ATTR_WHITE);
         return 1;
     }
     api->kcg_set_scale(3);
     if (api->kcg_load_font("/fonts/shino16.kcg") != OS32_ERR_NOSYS) return 2;
     if (glyphs(api, missing)) return 3;
-    api->shell_putchar('K', 7);
-    api->shell_putchar('\n', 7);
+    api->shell_putchar('K', ATTR_WHITE);
+    api->shell_putchar('\n', ATTR_WHITE);
     return 0;
 }

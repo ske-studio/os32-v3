@@ -2,7 +2,7 @@
 
 static void put_text(KernelAPI *api, const char *text)
 {
-    while (*text) api->shell_putchar(*text++, 7);
+    while (*text) api->shell_putchar(*text++, ATTR_WHITE);
 }
 
 static void put_number(KernelAPI *api, int value)
@@ -10,9 +10,9 @@ static void put_number(KernelAPI *api, int value)
     char digits[12];
     unsigned int n = value < 0 ? 0u - (unsigned int)value : (unsigned int)value;
     int count = 0;
-    if (value < 0) api->shell_putchar('-', 7);
+    if (value < 0) api->shell_putchar('-', ATTR_WHITE);
     do { digits[count++] = '0' + n % 10; n /= 10; } while (n);
-    while (count) api->shell_putchar(digits[--count], 7);
+    while (count) api->shell_putchar(digits[--count], ATTR_WHITE);
 }
 
 int main(int argc, char **argv, KernelAPI *api)
