@@ -1,7 +1,6 @@
 {
   "/sys/licenses/mozc/license": "assets/mozc/LICENSE",
   "/sys/licenses/mozc/os32.txt": "assets/mozc/README.OS32",
-  "/db/messages.db": "build/out/messages.db",
   "/fonts/shino16.kcg": "assets/fonts/shino16.kcgfont",
   "/fonts/shino16.txt": "assets/fonts/JF-Dot-Shinonome16-LICENSE.txt",
   "/sys/unicode.bin": "build/out/unicode.bin",
