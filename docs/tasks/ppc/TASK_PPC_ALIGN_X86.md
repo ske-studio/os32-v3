@@ -1,7 +1,7 @@
 # TASK_PPC_ALIGN_X86 — PowerPC の作りを x86 に寄せる (2 重の実装を取り除く)
 
-> 状態: **実装中 (2026-12-23)** — U107「基本全部そろえる」で、残りの違いの段を §6 にまとめた。 洗い出しは 2026-11-20 の ARCH_DRIFT_AUDIT (A 物理の違い 13・B 揃えられる 2 重 15・C 片方にしか無い 15)。前提は [POLICY_DEV §10](../../POLICY_DEV.md)「x86 に揃える」。PPC KAPI の埋めは音の口を除いて済み。
-> 完了の基準: 下の表の B の 15 行が全部「済み」(x86 の形に寄せた、または物理の理由つきで ARCH_COMPAT_CONTRACT §9 の「残す」に移した) になり、C の行は各々「x86 に足す / PowerPC に足す / 片方のままでよい理由」が決まっている。
+> 状態: **実装中 (2026-12-26)** — main 279607c2c のコードと照合した。残りは §7 の表だけを見る。§2・§3・§6 は行ごとの結果。前提は [POLICY_DEV §10](../../POLICY_DEV.md)「x86 に揃える」と U107「基本全部そろえる」。
+> 完了の基準: §7 の「残り」の行が全部「済み」になるか、物理の理由かユーザー決定つきで [ARCH_COMPAT_CONTRACT §9](../../decisions/ARCH_COMPAT_CONTRACT.md#9-機種の作りの違いの一覧-x86-に揃える前提の例外) の「残す」に移る。
 
 ## 0. ユーザー決定 (2026-11-20)
 - 「x86 に揃えるは大前提です。動作実績は x86 しか無いためです」。
@@ -15,10 +15,10 @@
 - U107 第 1 段（済み）— PowerMac の HDD に [命令 24 本と文書・設定 5 件](../../design/platform/powermac/README.md) を追加。
 
 ## 1. 進め方
-- **空いた時の取り方**: PowerPC の PM の手が本線の段の待ちで空いた時は、下の表の **重さの軽い順** に、状態が「未着手」の行を 1 つ取る。取ったら状態を「設計中 (担当・日付)」に書き換えてから始める (同じ行を 2 人が取らない)。
+- **取り方**: §7 の順に、状態が「未着手」の行を取る。取ったら状態を「設計中 (担当・日付)」に書き換えてから始める (同じ行を 2 人が取らない)。
 - 1 行 = 1 段の目安 (重い行は設計で分ける)。設計は astra 起草・sol レビュー、実装は astra・sol レビュー (ROLES §0)。x86 の振る舞いは変えない — x86 の形に PowerPC を寄せる。共通を PowerPC に合わせて曲げない。
 - 寄せた後に残る違いは ARCH_COMPAT_CONTRACT §9 の行を「残す (理由)」に直すか、行を消す。
-- KAPI の埋めの段と同じファイルを触る行は、埋めの段が main に入ってから取る (衝突させない)。
+- 揃った機能の追加・変更・直しは、両機種を同じ候補で入れる (U146)。
 
 - [B04 の LAN と前景での poll](../../decisions/ppc/PPC_ALIGN_B04_DESIGN.md)
 - [B07 の製品・受入の起動媒体](../../decisions/ppc/PPC_ALIGN_B07_DESIGN.md)
@@ -32,19 +32,19 @@
 |---|---|---|---|---|
 | 1 | B15 | sys_switch_shell の提供の判定 (段 5d の門のマクロ) | 40–140 行、3–6 ファイル | 完了。EXEC 像の公開表に結線済みで、5d 専用旗の追加は不要 |
 | 2 | B14 | KCG の提供者の接続 | 45–150 行、4–7 ファイル | 済み (2026-11-20、main 50691f607 — ANK・JIS の読み出しを sys/dev/video/kcg/kcg_read_provider.inc で x86 と PowerMac が共有、x86 の vmkernel.lz4・kcg.mod は一致、ARCH_COMPAT_CONTRACT §9 に行) |
-| 3 | B13 | exec の回収とカーネルの親の形 | 85–220 行、5–9 ファイル | 後回し (シェルの寄せ B03・B09 の設計の後、exec_nest_level を含む) |
-| 4 | B12 | SFS の scope の実行の包み | 90–240 行、4–8 ファイル | 後回し (シェルの寄せ B03・B09 の設計の後、rshell_lan.c の SHELL_REMOTE_SFS) |
+| 3 | B13 | exec の回収とカーネルの親の形 | 85–220 行、5–9 ファイル | ほぼ済み。exec・appslot・回収は共通。残りは、カーネルの中の例外からシェルへ戻れる範囲 (§7 の 5) |
+| 4 | B12 | SFS の scope の実行の包み | 90–240 行、4–8 ファイル | 済み。rshell と `sfs run` は `userland/shell/rshell.c` の 1 本で、機種の分岐は無い |
 | 5 | B11 | ver/sysinfo とメモリの内訳 | 110–270 行、5–9 ファイル | 済み (2026-11-20、main fe906b179 — 共通の ver_info・ver_format・ver_backend_contract、x86 の関数差は許容の 4 つ、QEMU 3 本・NP21/W の mem_stat と互換の受入 PASS) |
-| 6 | B10 | ログの経路と起動の診断の出力 | 160–360 行、6–11 ファイル | 設計中 (os32powerpc、2026-11-21) |
-| 7 | B09 | シェルの libc の接着・登録のコマンドと既定値 | 170–420 行、7–13 ファイル | 製品シェルの接続は main 未収録（§5） |
-| 8 | B08 | SQLite の初期化とリンク (module か静的か) | 210–450 行、6–11 ファイル | [sqlite.mod にする (U106)](../../decisions/ppc/PPC_SQLITE_MODULE_DESIGN.md)。S2 済み。HDD と試験用 sh は部品を読み、製品 CD は MINIMAL で起動 |
-| 9 | B07 | ビルド・配布・試験の像の作り方 | 240–520 行、8–15 ファイル | 目的地は PC-98 と同じく HDD に入れて HDD から起動 (U49)。その入口の [FD 基準の起動](../../decisions/ppc/PPC_FD_BOOT_DESIGN.md) の段 A・B・D・E を実装 (OF → 小さい第 1 段 → FD 相当の像 → 仮想 CD)。残りは網の第 2 段 (段 C) と、[仮想 CD から HDD に入れて HDD から起動する段](../../decisions/ppc/PPC_HDD_INSTALL_DESIGN.md)。 |
-| 10 | B06 | 端末・入力の接続の方針 | 250–560 行、7–12 ファイル | 未着手 |
-| 11 | B05 | root と /host・装置の名前と mount の手続き | 260–600 行、7–13 ファイル | 済み (HDD の ext2 root と共通の mount。導入の CD の root は RAM の像のまま) |
-| 12 | B04 | LAN の運用・link の poll・rshell | 320–680 行、8–14 ファイル | 段 1 (製品の rshell の検査) と段 2 (起動中の LAN と poll) は main。3B〜4 は後続。rshell の往復はシェルまで上がったことの確認の道具で、起動の目的地 (HDD 起動、U49) の関門ではない |
-| 13 | B03 | シェルの枠・再起動 (PowerPC の常駐シェルを ID 1 に) | 350–700 行、6–12 ファイル | 共通起動ループ D1〜D3 は main 844839af0。wt/int-ppc で製品接続・旧接着撤去済み。切替の受入は段 12 |
-| 14 | B02 | 表示の選択・予約・描画の持ち主 | 400–850 行、8–15 ファイル | 未着手 |
-| 15 | B01 | 起動の段取りと exec の初期化 | 450–950 行、9–18 ファイル | 未着手 |
+| 6 | B10 | ログの経路と起動の診断の出力 | 160–360 行、6–11 ファイル | 診断の出力は済み ([設計](../../decisions/ppc/PPC_ALIGN_B10_DESIGN.md))。残りは boot.log (§7 の 1) |
+| 7 | B09 | シェルの libc の接着・登録のコマンドと既定値 | 170–420 行、7–13 ファイル | 済み。両機種とも同じシェルのソースと命令の組。`userland/ppc/sh/profile.h` に命令を絞る指定は無い |
+| 8 | B08 | SQLite の初期化とリンク (module か静的か) | 210–450 行、6–11 ファイル | 済み。sqlite.mod・fep.mod とも部品 (U106)。組み方の規則は 2 本 (§7 の 14) |
+| 9 | B07 | ビルド・配布・試験の像の作り方 | 240–520 行、8–15 ファイル | 済み。CD で起動し、[HDD に入れて HDD から起動する](../../decisions/ppc/PPC_HDD_INSTALL_DESIGN.md)。網の第 2 段 (段 C) は未実装で、`of_loader.c` は断る。要ると決まるまで作らない |
+| 10 | B06 | 端末・入力の接続の方針 | 250–560 行、7–12 ファイル | 済み。入力は共通の `input_register`・`input_legacy_register` に各機種の後端が登録する。端末の装置の違いは残す (物理)。残りは kbdstat (§7 の 3) |
+| 11 | B05 | root と /host・装置の名前と mount の手続き | 260–600 行、7–13 ファイル | 済み (HDD の ext2 root と共通の mount) |
+| 12 | B04 | LAN の運用・link の poll・rshell | 320–680 行、8–14 ファイル | 製品は済み。製品の像は共通の link と rshell。旧い PLN1 は link を使わない像だけに残る (§7 の 17) |
+| 13 | B03 | シェルの枠・再起動 (PowerPC の常駐シェルを ID 1 に) | 350–700 行、6–12 ファイル | 済み。`sys/kern/init/shell_loop.c` を両機種が使う |
+| 14 | B02 | 表示の選択・予約・描画の持ち主 | 400–850 行、8–15 ファイル | 済み。表示の門のマクロは無く、共通の `gfx_provider` に of_fb を登録する。モードとパレットは §7 の 8 |
+| 15 | B01 | 起動の段取りと exec の初期化 | 450–950 行、9–18 ファイル | 残り (§7 の 4 と 18) |
 
 ## 3. C — 片方にしか無い (決めが先)
 
@@ -52,7 +52,20 @@
 
 C01 GUI シェルと共有ライブラリ、C02 製品の記憶装置と ext2/FAT、C03 IME/FEP と字形、C04 部品の loader と kdebug/hwdev、C05 自己試験、C06 KAPI の未接続、C07 system.cfg、C08 汎用 IRQ の登録と統計、C09 常駐カーネル CLI (開発用は最後に外す)、C10 boot.log の保存、C11 音と buzzer、C12 シェルの特権と子の実行、C13 緊急回復と描画の復帰、C14 OF・実機の観測と診断像、C15 USER の診断バイナリ。
 
-行き先 (U107、2026-12-23): C01 = G1・G2、C03 = N6・N7、C04 = U104・N8、C05・C13 = N8、C08 = N11、C10 = N3、C11 = PR の音の段。
+照合 (2026-12-26、main 279607c2c):
+
+| ID | 結果 |
+|---|---|
+| C01・C02・C07・C12・C15 | 済み。GUI、ext2/FAT、system.cfg、子の実行、試験の荷物 (DEBUG) は同じ一覧から。x86 だけの試験は `userland/diag/x86`・`pc98` に置く (U138) |
+| C03 | FEP・日本語入力は済み (N6)。字形の部品は残り (§7 の 9) |
+| C04 | loader と kdebug の窓口は済み。中の命令は残り (§7 の 6)。hwdev は PC-98 の装置の診断なので片方のまま |
+| C05・C13 | 残り (§7 の 6) |
+| C06 | 残りはブザーだけ (§7 の 7)。ほかの不在は物理の理由 (ARCH_COMPAT_CONTRACT §9) |
+| C08 | 共通の `irq.c` と USB の割り込みは済み。GEM と音は残り (§7 の 10・11) |
+| C09 | 残り、最後 (§7 の 17) |
+| C10 | 残り (§7 の 1) |
+| C11 | PCM・ソフト FM・mucom は済み。ブザーは §7 の 7、G4 での音は台帳 PPC-OPNA-S6 |
+| C14 | 片方のままでよい。OF と、直列の端子が無い G4 の観測の道 |
 
 ## 4. 進み
 | 日付 | 行 | 担当 | 結果 |
@@ -76,20 +89,55 @@ G2 で GUI.PKG を両機種の Normal 以上に揃えた。G3 の [製品受入]
 
 | 順 | 段 | 揃える物 | 大きさ | 先に要る物 |
 |---|---|---|---|---|
-| 進行中 | U104・U106・音 | 装置の部品 ([gem.mod は G1](../../decisions/ppc/PPC_GEM_MODULE_DESIGN.md)・[atapi.mod は P1 済み](../../decisions/usb/USB_PARTS_DESIGN.md)・USB 4 本は P2、一般の HID パッドは [H7](../../decisions/usb/USB_HID2_DESIGN.md) 済み、Xbox のパッド xgip も同じ部品)、sqlite.mod、PCM と mucom | — | — |
+| 済み | U104・U106・音 | 装置の部品 (gem・atapi・awacs・opna・USB 7 本)、sqlite.mod、PCM と mucom。G4 での音は台帳 PPC-OPNA-S6 | — | — |
 | 1 | N1 | 済み (bdf4c0375、QEMU で合格 req423)。/bin の命令 24 本、許諾の文書、settings・filetypes の初期値 | 中 | — |
 | 1b | N1b | 済み。/bin/sh.bin の内蔵命令と環境変数の既定値を PC-98 と共通化 | 小 | N1 |
-| 2 | N3 | boot.log、`sfs lan off`・`peer` が効く事、シェルの載せ替えの画面消去と失敗の表示 | 小〜中 | — |
+| 2 | N3 | シェルの載せ替えの画面消去と、失敗の表示は済み。残りは boot.log と `sfs lan off`・`peer` (§7 の 1・2) | 小 | — |
 | 3 | N5 | 済み (bdf4c0375、QEMU で合格 req423)。起動ロゴを最長 8 秒見せ、キーで飛ばす (ユーザー 2026-12-23「PC-98 と同じ」) | 小 | — |
-| 4 | [N2](../../decisions/APP_AND_PACKAGE_UNIFY_DESIGN.md) | C0・A3・A2・B1・B2・C1 は済み (HDD の荷物は PC-98 と同じ計画から、Normal・Full、/usr/bin)。残り: C3 救済 root → C2 導入命令の heap | 中 | — |
+| 4 | [N2](../../decisions/APP_AND_PACKAGE_UNIFY_DESIGN.md) | C2 (導入命令の heap) だけ残り (§7 の 12)。C3 は済み (導入の CD の root は packages.yaml の fdroot から作る) | 小 | — |
 | 5 | G0〜G3・G5 | 済み。GUI の起動 (`GUI=1`)、gshell・filer・edit_gui・about・端末・フォント。libos32gui は shlib (ユーザー 2026-12-23「PC-98 と同じ共有」)。大きい画面 (1920x1200) は N9 で済み | 大 | — |
 | 6 | N4 | 済み。hsync での更新 (`hsync boot` → 再起動 → `hsync`) | 中〜大 | — |
 | 7 | N6 | 実装済み。USB の鍵盤での日本語入力 (ローマ字の FEP、PC-98 と同じ操作)。[設計](../../decisions/ppc/PPC_USB_IME_DESIGN.md) | 中 | G4 は PPC-IME-RH |
-| 8 | N7 | 字形の部品 (kcg.mod)。USB の一般の HID パッドは H7 済み | 中 | — |
-| 9 | N8 | 診断の部品 (peek・自己試験・監査) | 中〜大 | N2 |
-| 10 | B06・B12・B13・B02 | 残りの 2 重 (実物の照合から) | 中〜大 | G1 |
+| 8 | N7 | 残り: 字形の部品 kcg.mod (§7 の 9)。パッドは H7 と xgip.mod で済み | 中 | — |
+| 9 | N8 | 残り: 診断の部品 (§7 の 6) | 中〜大 | — |
+| 10 | B06・B12・B13・B02 | 照合した (§2)。残りは §7 の 3・5・8 | 小〜中 | — |
 | 11 | N9 | 16 MB を超えるメモリと、1920x1200 の GUI の面 | 大 | 済み ([RAM](../../decisions/ppc/PPC_HIGH_RAM_DESIGN.md)、[面](../../decisions/ppc/GFX_HIGH_SURFACE_DESIGN.md))。G4 の確かめ待ち |
 | 12 | N12・ブザー | G4 の実パレットと画面モード、ブザー | 中〜大 | G4 の HDD 起動、音の出口 |
-| 13 | N10 | [loop 用 FAT (X1c)](../../decisions/fs/FAT_MODULE_DESIGN.md) は実装済み。USB は usbstor 待ち | 中 | 装置の部品 |
-| 13 | N11 | [装置の割り込みの配送](../../decisions/ppc/PPC_IRQ_DESIGN.md) は段 1〜3 済み (共通 IRQ と MPIC、OF の線番号採取、OHCI 登録)。次は GEM。音の DBDMA は、G4 で音が鳴った後の段 | 大 | 装置の部品 |
+| 13 | N10 | 済み。[loop 用 FAT](../../decisions/fs/FAT_MODULE_DESIGN.md) は fatx.mod、USB メモリは usbstor.mod | — | — |
+| 13 | N11 | [装置の割り込みの配送](../../decisions/ppc/PPC_IRQ_DESIGN.md) は段 1〜3 済み。残りは GEM と音の DBDMA (§7 の 10・11) | 中 | DBDMA は G4 の音の後 |
 | 最後 | 片付け | 旧い kboot-* の像、起動の骨格の共通化 (2026-11-24「実装はしないでね」なので始める前にユーザーに確かめる) | 中〜大 | 全部 |
+
+## 7. 「揃った」と言うまでの残り (2026-12-26、main 279607c2c と照合)
+
+利用者から見える差を先に並べた。大きさは見込み (小 = 半日、中 = 1〜3 日、大 = それ以上)。状態は全部「未着手」。
+
+| 順 | 残り | 今の違い (根拠) | 大きさ | 先に要る物 |
+|---|---|---|---|---|
+| 1 | boot.log | PC-98 は `platform_boot_services` が `bootlog_save` を呼ぶ。PowerMac は `bootlog_save.c` が像に入らない (`common.mk` の C_COMMON_PC98_PENDING) うえ、`log_printf.c` の kprintf が `bootlog_push` を通らない | 小 | — |
+| 2 | `sfs lan off`・`peer` | PowerMac の `pm_hostfs_boot` は `lan_enabled = 1` に固定で、SFS_LAN・SFS_LAN_PEER を読まない。PC-98 は `pc98_sfs_start` が読む。PowerMac は無設定なら有効のまま | 小 | — |
+| 3 | `kbdstat` | PowerMac は `input_boot.c` の diag・diag_log が NOSYS。8251 の計数は片方のままでよい。打鍵の記録 (`-w`) は USB の鍵盤でも出せる | 小 | — |
+| 4 | 起動の固定 2 秒 | PowerMac の `platform_boot_services` は、LAN の見回りと時計の確かめで必ず 2 秒回る。PC-98 に無い | 小 | G4 の起動の後 |
+| 5 | カーネル内の例外からの復帰 | PC-98 はプログラムの実行中ならシェルへ戻る (`isr_handlers.c`)。PowerMac はシェルが前景の時だけ (`exec_boot.c` の `resident_fault`) | 中 | — |
+| 6 | 診断の部品 (N8) | PowerMac の `module_diag.c` は hw・probe の一覧・計測だけ。peek・recover・自己試験・kaudit は無い | 中〜大 | — |
+| 7 | ブザー | `kapi_target_ppc.py` で buz_on・buz_off が不在 | 小 | G4 の音 |
+| 8 | G4 のパレットと画面モード (N12) | `of_fb_v2.c` は OF の画面 1 つ・256 色に固定 | 中〜大 | G4 の HDD 起動 |
+| 9 | 字形の部品 (N7) | PC-98 は kcg.mod、PowerMac は常駐の `kcg.c` | 中 | — |
+| 10 | GEM の割り込み (N11-4) | PC-98 の LAN は `nic_host_irq_register`、GEM は見回りだけ | 中 | — |
+| 11 | 音の DBDMA の割り込み | AWACS は tick の見回り | 中 | G4 の音 |
+| 12 | 導入命令の heap (N2 の C2) | `build/app.conf` の install・cdinst の値を、PowerMac の .bin の規則が渡さない | 小 | — |
+| 13 | フォントの守り | PowerMac は `absent/exec_font_guard.c` で素通し。壊れたフォントの例外を受け止めない | 中 | 5 |
+| 14 | 組み方の 2 重 | sqlite・fep・kdebug の部品の規則が機種ごとに 2 本。担当は本線 | 中 | 6 |
+| 15 | USB の読み込み表と割り込みの殻 | `usb_load.c` の要求の表と `usbp_irq_attach` が 2 本 | 中 | — |
+| 16 | 試験の 2 重 | `userland/ppc` の探りの試験 (28 本) と `userland/diag`。同じ役目の物を 1 本に寄せる | 中 | — |
+| 17 | 旧い道の片付け | PLN1 (`lan_wire.c`・`lan_terminal.c`・`hostfs_io.c`・`hostfs_peer.c`)、kboot-* の像 | 中〜大 | 1〜16 |
+| 18 | 起動の骨格の共通化 (B01) | `ppc_kernel.c` と PC-98 の `kernel.c` が別の段取り。始める前にユーザーに確かめる (2026-11-24「実装はしないでね」) | 大 | 17 |
+
+逆向き (PowerMac に在って PC-98 に無い物):
+
+| 物 | 決め |
+|---|---|
+| 起動のログを LAN でホストへ送る (`link_log.c`) | 片方のままでよい。G4 は直列の端子が無い。PC-98 は boot.log と直列で足りる |
+| 起動の媒体の RAM root | 台帳 PC98-FD-RAMROOT で決める (PC-98 を寄せる候補) |
+| `/etc/motd` | 試験だけが読む。試験の目印を別の物に替えて、荷物から外す (小、1 と一緒に) |
+
+片方だけの部品 15 個: kdebug・fep は両機種にあり、規則だけが別 (14)。kcg は 9。fm・pcm86・pcm・v86・e82557・lgy98・cirrus・geforce・trident・hwdev は PC-98 の装置か CPU、awacs・gem は PowerMac の装置なので片方のまま。
