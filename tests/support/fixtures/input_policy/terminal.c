@@ -71,10 +71,26 @@ static int script(int argc, char **argv)
     script_exec(&status);
     return status;
 }
-static int redirect(int fd, const char *path, int mode) { ++opened; return 0; }
+static int write_error, probes, messages, active;
+static int probe_write(int fd, const void *buf, u32 size)
+{
+    FAIL_IF((fd != 1 && fd != 2) || size || !(active & (1 << fd)), "redirect query");
+    probes++;
+    return write_error;
+}
+const char *fs_strerror(int rc)
+{
+    FAIL_IF(rc != OS32_ERR_ROFS, "redirect reason");
+    return "Read-only file system";
+}
+static int redirect(int fd, const char *path, int mode) {
+    ++opened;
+    if (mode == FD_REDIR_APPEND || mode == FD_REDIR_WRITE) active |= 1 << fd;
+    return 0;
+}
 static int redirect_buf(int fd, u8 *buf, u32 size, u32 len) { return 0; }
 static u32 length(int fd) { return 0; }
-static void reset(int fd) {}
+static void reset(int fd) { active &= ~(1 << fd); }
 static u32 tick(void) { return ticks; }
 static int peek(void) { return -1; }
 static void print(u8 attr, const char *fmt, ...) {}
@@ -119,7 +135,7 @@ int probe(void)
         .kbd_policy_action_read = action, .launch_req = request, .launch_poll = poll,
         .launch_cancel = cancel, .sys_yield = yield_cpu, .get_tick = tick,
         .kbd_getchar = key, .kbd_peekkey = peek, .kprintf = print, .shell_putchar = put,
-        .sys_redirect_fd = redirect, .sys_redirect_fd_buf = redirect_buf,
+        .sys_write = probe_write, .sys_redirect_fd = redirect, .sys_redirect_fd_buf = redirect_buf,
         .sys_redirect_get_buf_len = length, .sys_reset_redirect = reset,
         .mem_alloc = alloc, .mem_free = release,
     };
@@ -168,12 +184,40 @@ int probe(void)
     keys = 0;
     FAIL_IF(execute_command("mark") || sh_ask_yes(0, "", "") || keys != 4 ||
             !exec_cmd_interrupted(), "yes accepted after cancel");
+    first_status = 0;
+    write_error = OS32_ERR_ROFS;
+    FAIL_IF(execute_command("first >> file") != 1 || messages != 1 || probes != 1,
+            "redirect write failure");
+    write_error = 0;
+    FAIL_IF(execute_command("first >> file") || messages != 1 || probes != 2,
+            "redirect success");
+    first_status = 2;
+    write_error = OS32_ERR_ROFS;
+    FAIL_IF(execute_command("first >> file") != 2 || messages != 2 || probes != 3,
+            "redirect preserve status");
+    first_status = 0;
+    FAIL_IF(execute_command("first | first > file 2> file") != 1 ||
+            messages != 3 || probes != 5, "redirect duplicate path");
+    FAIL_IF(execute_command("stop >> file") != 130 || messages != 3 || active,
+            "redirect interrupted");
     return 0;
 }
 
 FILE *stdout;
 int fflush(FILE *stream) { return 0; }
-void sh_msg(u8 attr, unsigned long id, const char *en, ...) {}
+void sh_msg(u8 attr, unsigned long id, const char *en, ...)
+{
+    if (!probes) return;
+    __builtin_va_list args;
+    __builtin_va_start(args, en);
+    FAIL_IF(active || attr != ATTR_RED || strcmp(en, "%s: write failed '%s': %s\n") ||
+            strcmp(__builtin_va_arg(args, const char *), "redirect") ||
+            strcmp(__builtin_va_arg(args, const char *), "file") ||
+            strcmp(__builtin_va_arg(args, const char *), "Read-only file system"),
+            "redirect message");
+    __builtin_va_end(args);
+    messages++;
+}
 const char *os32_msg(unsigned long id, const char *en) { return en; }
 void sh_erase_cells(char ch) {}
 int os32_ls(const char *path, DirCallback cb, void *ctx) { FAIL("unexpected ls"); }

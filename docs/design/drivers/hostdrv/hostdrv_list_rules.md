@@ -36,6 +36,6 @@ HostDrv の一覧は「1 件ずつ問い合わせ、終わりの応答が来る�
 ## 呼び手への影響
 
 - `sys_ls` の戻り値を見ない呼び手 (シェルの `ls`・補完・filer など) は、自前の件数上限が先に効くので表示は変わらない。
-- 戻り値を見る呼び手 (`hsync`、`userland/rust/filer`) はエラーとして扱う。
+- 戻り値を見る呼び手 (`hsync`、`os32-userland/userland/rust/filer`) はエラーとして扱う。
 - 列挙の成否を「ディレクトリかどうか」に使ってはいけない (`FULL` / `IO` はディレクトリでも返る)。種別は stat で決める
   (`docs/design/fs/vfs_path_kind.md`、`docs/design/userland/shell/cmd_fs_shared.md`)。

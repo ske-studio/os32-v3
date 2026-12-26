@@ -18,7 +18,7 @@ ifeq ($(findstring n,$(firstword -$(MAKEFLAGS))),)
 endif
 else
 userland-commands:
-	@echo 'os32-userland missing: omitting external commands and manuals'
+	@echo 'os32-userland missing: omitting external commands, manuals and GUI apps'
 
 require-userland:
 	@echo 'Run git submodule update --init os32-userland' >&2
@@ -82,6 +82,10 @@ sdk:
 	   sdk/target_profile.py sdk/target_profile_cli.py sdk/os32x_hdr.py $(SDK_OUT)/bin/
 	cp -p $(SDK_RUST) $(SDK_OUT)/rust/
 	cp -rp sdk/rust/os32api $(SDK_OUT)/rust/
+	cp -rp userland/rust/libos32gui_stub $(SDK_OUT)/rust/
+	mkdir -p $(SDK_OUT)/rust/libos32gui/src
+	cp -p userland/rust/libos32gui/src/textcore.rs $(SDK_OUT)/rust/libos32gui/src/
+	cp -p userland/rust/msg.rs rust-toolchain.toml $(SDK_OUT)/rust/
 	@rm -rf $(SDK_OUT)/rust/os32api/target
 ifeq ($(SDK_TARGET),ppc-powermac)
 	@mkdir -p $(SDK_OUT)/crt/ppc $(SDK_OUT)/bin/allocator $(SDK_OUT)/tools

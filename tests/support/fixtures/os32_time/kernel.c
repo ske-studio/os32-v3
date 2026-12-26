@@ -5,6 +5,7 @@
 #include "kstring.h"
 
 volatile u32 tick_count;
+u32 ext2_current_time(void);
 static int registered, writes, opens, closes, connected, ready;
 static ClockDate written;
 static ClockDate rtc = {2026, 5, 17, 0, 10, 20, 30};
@@ -58,6 +59,7 @@ int main(void)
     if (registered != 1 || writes || wall_time_now() != 1779013238u) return __LINE__;
     tick_count += 100;
     if (wall_time_now() != 1779013239u) return __LINE__;
+    if (ext2_current_time() != 1779013239u) return __LINE__;
     if (wall_time_set_text("2026-12-21 16:11:36") || wall_time_now() != 1797869496u ||
         writes != 1 || written.year != 2026 || written.month != 12 || written.day != 21 ||
         written.wday != 1 || written.hour != 16 || written.min != 11 || written.sec != 36) return __LINE__;

@@ -1,7 +1,7 @@
-# userland/rust/edit_gui/src/doc.rs — 設計
+# os32-userland/userland/rust/edit_gui/src/doc.rs — 設計
 
 > 状態: **現行 (2026-11-18)** — 出所: TASK_EDIT_GUI (§2・§3、受入 E7・E8) の契約を今のソースと照らして要約
-ソース: `userland/rust/edit_gui/src/doc.rs`
+ソース: `os32-userland/userland/rust/edit_gui/src/doc.rs`
 
 GUI 版エディタの本文。GUI にも描画の KAPI にも依存しない状態機械で、ファイルの読み書きだけが `sys_open`・`sys_read`・`sys_write`・`sys_close` を通る。
 

@@ -33,6 +33,7 @@ typedef struct {
     u32 buf_len;            /* バッファ内の有効データ長 */
     int owner;              /* 設定した実行レベル (res_owner_get() の値) */
     RedirAccess access;     /* Registration identity, copied with nest/park state. */
+    int write_error;        /* FILE の最初の書き込み失敗。0 は未発生 */
 } FdRedirect;
 
 /* ======== リソース所有者タグ ======== */

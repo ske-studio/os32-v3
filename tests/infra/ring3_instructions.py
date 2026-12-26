@@ -95,6 +95,7 @@ def verify(config):
     selected = packages(config, links)
     if Path("os32-userland/Makefile").is_file():
         names = Path("os32-userland/commands").read_text().split()
+        names += Path("os32-userland/apps").read_text().split()
         out = Path("build/out/os32-userland/x86-pc98")
         for name in names:
             elf = str(out / (name + ".elf"))

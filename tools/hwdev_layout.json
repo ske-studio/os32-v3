@@ -37,7 +37,8 @@
       "buffer",
       "file_fd",
       "owner",
-      "target_type"
+      "target_type",
+      "write_error"
     ],
     "FdRedirectState": [
       "fd"

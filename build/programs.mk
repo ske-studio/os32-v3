@@ -615,14 +615,6 @@ RUST_FLAGS_gdi_test = $(if $(KDEBUG_MEASURE_FLAG),--features kdebug-measure)
 $(foreach n,$(RUST_TESTS),$(eval $(call DEFINE_RUST_PROGRAM,$(n),userland/diag$(if $(filter $(n),$(RUST_ARCH_TESTS)),/$(ARCH)),$(RUST_LIB_$(n)),$(RUST_FLAGS_$(n)))))
 programs: $(addsuffix _rust,$(RUST_TESTS)) $(DIAG_LINK)
 
-# v1.2 File Manager (C5): Win3.1 風 2 ペイン、SESSION_REQUEST で起動依頼。stub のみ
-$(eval $(call DEFINE_RUST_PROGRAM,filer,userland/system,$$(LIBMSG_OBJ)))
-# 票 TASK_EDIT_GUI: テキストエディタの GUI 版 (v1.4 の最後の受入試験)。
-# CUI 版 apps/edit とは別物なので名前を分ける (/usr/bin/edit_gui.bin)。
-$(eval $(call DEFINE_RUST_PROGRAM,edit_gui,userland/system,$$(LIBMSG_OBJ)))
-# ROADMAP v1.4 About dialog (/usr/bin/about.bin)。Start → Programs の about.bin から起動する。
-$(eval $(call DEFINE_RUST_PROGRAM,about,userland/system,$$(LIBMSG_OBJ)))
-
 # === libos32gui.shlib — 共有ライブラリ (0x400000 常駐、票 C3 / K3) ===
 # 先頭 4KB がジャンプ表 (OS32ShlibHeader)。crt0 は付けない (入口は表であって
 # _start ではない)。tools/mkshlib.py が ELF のセクション情報からヘッダの
@@ -697,9 +689,6 @@ programs: \
 	ring3_guard \
 	hello_r3 \
 	kstr_bench \
-	filer_rust \
-	edit_gui_rust \
-	about_rust \
 	gshell \
 	shlib
 

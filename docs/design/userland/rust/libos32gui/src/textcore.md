@@ -3,7 +3,7 @@
 > 状態: **現行 (2026-11-18)** — 出所: TASK_EDIT_GUI (§2 決裁 A1、受入 E8・E10) の契約を今のソースと照らして要約
 ソース: `userland/rust/libos32gui/src/textcore.rs`
 
-「UTF-8 の字の桁」と「バイト列の編集」の下請け。core だけに依存し、os32api にもクレートの他の部分にも依存しない。`WK_TEXTBOX` (1 行、種別 4)・`WK_TEXTAREA` (複数行、種別 8)・エディタの本文 (`userland/rust/edit_gui/src/doc.rs`) と、`draw.rs` の幅の計算が同じ実体を使う。写しは作らない (桁の数え方がずれると日本語で必ず露見する)。
+「UTF-8 の字の桁」と「バイト列の編集」の下請け。core だけに依存し、os32api にもクレートの他の部分にも依存しない。`WK_TEXTBOX` (1 行、種別 4)・`WK_TEXTAREA` (複数行、種別 8)・エディタの本文 (`os32-userland/userland/rust/edit_gui/src/doc.rs`) と、`draw.rs` の幅の計算が同じ実体を使う。写しは作らない (桁の数え方がずれると日本語で必ず露見する)。
 
 ## 桁の規則 (`cols_at`)
 

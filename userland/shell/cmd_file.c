@@ -134,7 +134,7 @@ static void replace_discard(const char *cmd, const char *tmp)
         sh_msg(ATTR_RED, M_CANNOT_REMOVE, cmd, tmp, fs_strerror(rc));
 }
 
-/* userland/rust/filer/src/model.rs と共通の借用条件。 */
+/* os32-userland/userland/rust/filer/src/model.rs と共通の借用条件。 */
 #define COPY_LOAN (1024u * 1024u)
 #define COPY_FREE_PAGES (5u * COPY_LOAN / 4096u)
 
@@ -308,7 +308,8 @@ discard:
     if (temporary) replace_discard(cmd_name, tmp);
     if (new_dst) {
         rc = g_api->sys_unlink_target(dst);
-        if (rc && rc != OS32_ERR_NOTFOUND)
+        /* 読み取り専用なら作られていない。理由は作成の失敗で出した。 */
+        if (rc && rc != OS32_ERR_NOTFOUND && rc != OS32_ERR_ROFS)
             sh_msg(ATTR_RED, M_CANNOT_REMOVE, cmd_name, dst, fs_strerror(rc));
     }
     return -1;

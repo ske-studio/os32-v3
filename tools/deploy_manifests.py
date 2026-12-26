@@ -135,13 +135,14 @@ def has_userland(root):
     return (Path(root) / 'os32-userland/Makefile').is_file()
 
 
-def userland_commands(root):
+def userland_commands(root, name='commands'):
     if not has_userland(root):
         return []
-    names = Path(root) / 'os32-userland/commands'
-    if not names.is_file():
+    names = Path(root) / 'os32-userland' / name
+    commands = names.read_text().split() if names.is_file() else []
+    if not commands:
         sys.exit('os32-userland is out of date: run git submodule update --init os32-userland')
-    return names.read_text().split()
+    return commands
 
 
 def load_merged(relpaths=None, include_host_only=False, machine='pc98', dirs=None, write_scripts=False, root=PROJ_DIR):
@@ -168,7 +169,8 @@ def load_merged(relpaths=None, include_host_only=False, machine='pc98', dirs=Non
         rel = os.path.relpath(path, PROJ_DIR)
         entries = fs.get('files') or []
         external = [e for e in entries if e.get('source') == 'os32-userland']
-        names = userland_commands(root) if external else []
+        names = {row.get('list', 'commands'): userland_commands(root, row.get('list', 'commands'))
+                 for row in external}
         for e in entries:
             # Boot probes are exposed under /host/test only, never installed.
             if e.get('host_only') and not include_host_only:
@@ -176,7 +178,7 @@ def load_merged(relpaths=None, include_host_only=False, machine='pc98', dirs=Non
             if machine not in e.get('machines', [machine]):
                 continue
             if e.get('source') == 'os32-userland':
-                for command in names:
+                for command in names[e.get('list', 'commands')]:
                     host = host_for(e, machine, dict(dirs, command=command))
                     merged['filesystem']['files'].append(dict(
                         e, host=host, guest=e['guest'].format(command=command), _manifest=rel))
@@ -186,7 +188,7 @@ def load_merged(relpaths=None, include_host_only=False, machine='pc98', dirs=Non
                 for row in external:
                     dest = Path(row['guest'])
                     if str(dest.parent) + '/' == e['guest']:
-                        e.setdefault('exclude', []).extend(dest.name.format(command=n) for n in names)
+                        e.setdefault('exclude', []).extend(dest.name.format(command=n) for n in names[row.get('list', 'commands')])
             e['_manifest'] = rel    # どの層の行か (検査の報告用)
             merged['filesystem']['files'].append(e)
     if not found:

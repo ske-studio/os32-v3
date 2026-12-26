@@ -18,7 +18,7 @@ def verify(config):
         flags = ["cc", "-std=gnu11", "-ffreestanding", "-no-pie", "-O2", "-D__cdecl="]
         subprocess.run([*flags, *include_flags(ROOT), fixture + "kernel.c",
                         "sys/kern/time/wall_time.c", "sys/kern/time/time_sync.c",
-                        "sys/hal/time/clock_service.c", "lib/os_time.c",
+                        "sys/hal/time/clock_service.c", "sys/fs/ext2/ext2_time.c", "lib/os_time.c",
                         "sys/kern/kstring_c.c", "-o", exe], check=True)
         rc = subprocess.run([exe]).returncode
         if rc:

@@ -19,7 +19,7 @@ def build_commands(out, pc):
     cc = compiler(pc)
 
     messages = message_include(out, external=True)
-    for name in ("stat", "du", "tar", "tail", "head", "wc"):
+    for name in ("stat", "du", "tar", "tail", "head", "wc", "sort"):
         extra = ["os32-userland/lib/microtar/microtar.c", "-DMTAR_NO_STDIO"] if name == "tar" else []
         subprocess.run([*cc, "-nostdlib", "-Wl,--gc-sections", "-DLARGE_COMMAND",
                         "-Isdk/include", "-Isdk/include/os32", "-Iuserland/lib", "-Ios32-userland/lib/microtar", messages,
@@ -83,6 +83,13 @@ def verify(config):
         if (archive.getnames() != ["a.tar", "b"] or archive.getmember("a.tar").size != 0 or
                 archive.extractfile("b").read() != (out / "b").read_bytes()):
             raise Failure("tar with the existing archive as first input")
+    run("head missing", status=1)
+    check("sort", b"b\na", b"a\nb\n")
+    check("sort", b"a\n" * 4096, b"a\n" * 4096)
+    limit = b"sort: input too large (max 4096 lines, 65535 bytes)\n"
+    for data in (b"a\n" * 4097, b"x" * 65536):
+        if run("sort", data, status=1, error=limit):
+            raise Failure("sort dropped input")
     check("wc big", expected=b" 0 1 1 big\n")
     for args in ("tail overflow", "wc overflow"):
         name, *_, path = args.split()

@@ -97,6 +97,16 @@ int main(int argc, char **argv, KernelAPI *api);
 形式・KAPI 配置・世代の条件は [KAPI_SPEC の世代契約](../docs/KAPI_SPEC.md#t2c-os32x-v4-と生成する世代-kapi-v69) を参照してください。
 SDK を差し替えたら旧オブジェクトを混ぜず、全て作り直してください。
 
+### Rust の GUI アプリ
+
+SDK の `rust/rust-toolchain.toml` の channel を使い、`rustup toolchain install nightly-2026-04-29 --component rust-src` で準備する。
+3 本のアプリに crates.io の依存はないが、初回は build-std が標準ライブラリの依存を取得するためネットワークが必要になる。
+Cargo は更新時刻を見るので、SDK を替えたら外の木の `out/` を消してから組む。
+
+外の木の `userland/rust/<名前>/` にアプリを置き、`apps` の各行を `RUST_APPS` に渡す。
+`command.mk` が外の木の `sdk` と `userland/rust/libos32gui_stub` にシンボリックリンクを作る。
+スタブはこの配置で `../../../sdk/rust/os32api` を参照する。
+
 ### 時間のかかる処理の譲り方 (GUI の基本)
 
 OS32 はシングルタスクです。プログラムが制御を返すと窓を移れます。移った先だけが進み、元の仕事は戻るまで止まります。
@@ -108,7 +118,7 @@ GUI アプリは `OP_INIT` より前に `sys_yield` を呼ばないでくださ�
 
 | 形 | 譲り方 | 手本 |
 |---|---|---|
-| 窓を持つアプリ | 1 tick のタイマーを張り、`on_timer` の 1 回で 1 単位だけ進めて戻る。待つのはイベントの輪 (`OP_WAIT`) に任せる。終わったらタイマーを外す | `userland/rust/filer` の `CopyJob::step` (読み書きは 1 回に最大 128 KiB) |
+| 窓を持つアプリ | 1 tick のタイマーを張り、`on_timer` の 1 回で 1 単位だけ進めて戻る。待つのはイベントの輪 (`OP_WAIT`) に任せる。終わったらタイマーを外す | `os32-userland/userland/rust/filer` の `CopyJob::step` (読み書きは 1 回に最大 128 KiB) |
 | 窓を持たないコマンド (GUI の端末から使う物) | 区切りで `os32_yield_tick()` を呼ぶ。前回の復帰から tick が進んだ時だけ譲る | シェルの `copy_body` と `sh_yield_gui` |
 
 コマンドの形は次のとおりです。

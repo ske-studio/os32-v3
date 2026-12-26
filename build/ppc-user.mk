@@ -460,7 +460,7 @@ $(PPC_USER_OUT)/libos32gui.shlib: $(PPC_GUISH_IMAGE).shlib
 	@cmp -s $< $@ || cp $< $@
 
 PPC_GUI_CARGO := $(PPC_USER_OUT)/gui-apps
-PPC_GUI_NAMES := filer edit_gui about t5a_display
+PPC_GUI_NAMES := t5a_display
 PPC_RUST_NAMES := $(sort $(PPC_GUI_NAMES) $(RUST_TESTS))
 .PHONY: ppc-gui-apps
 ppc-gui-apps:

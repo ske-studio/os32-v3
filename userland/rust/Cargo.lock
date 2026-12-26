@@ -3,33 +3,9 @@
 version = 4
 
 [[package]]
-name = "about"
-version = "0.1.0"
-dependencies = [
- "libos32gui_stub",
- "os32api",
-]
-
-[[package]]
 name = "alloc_demo"
 version = "0.1.0"
 dependencies = [
- "os32api",
-]
-
-[[package]]
-name = "edit_gui"
-version = "0.1.0"
-dependencies = [
- "libos32gui_stub",
- "os32api",
-]
-
-[[package]]
-name = "filer"
-version = "0.1.0"
-dependencies = [
- "libos32gui_stub",
  "os32api",
 ]
 

@@ -1,8 +1,7 @@
 #include "ext2_priv.h"
-
-#define EXT2_FALLBACK_EPOCH 0x67E8E800UL /* 2025-03-30 06:43:12 UTC */
+#include "wall_time.h"
 
 u32 ext2_current_time(void)
 {
-    return EXT2_FALLBACK_EPOCH;
+    return wall_time_now();
 }

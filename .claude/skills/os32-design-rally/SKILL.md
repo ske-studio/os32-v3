@@ -7,7 +7,7 @@ description: 設計票・計画票を「設計 (fable) → Opus と sol の並�
 
 役の割り当ては [ROLES §0](../../../docs/tasks/agents/ROLES.md) を参照 (ユーザー 2026-12-21、DECISIONS U86)。**起草は Fable** (`claude-fable-5-2`、`Agent(model: "fable")`。書くのは ~/os32-tmp/run/<名>/ の中だけ、リポジトリは読むだけ)。**レビューは Opus の reviewer** (`Agent(subagent_type: "reviewer")`) **と sol** (`gpt-6.2-sol`、リポジトリは読むだけで書けるのは run の置き場、`~/os32-tmp/bin/codex_run.sh <名>-rv gpt-6.2-sol /home/hight/os32-v3 <PACK>`) **に同じ稿を並列に出す** (PM が自分で代わりに読まない)。**指摘の採否は、レビューとは別に起こした Opus のサブエージェントが POLICY_DEV に照らして指摘ごとに決める**。PM は採った直しを DESIGN.final に畳み、再設計の稿 (r2) は採否が要るとした時だけ起草者に頼む。下の §2 の依頼の型はそのまま起草者 (Fable) に渡す (書く先は ~/os32-tmp/run/<名>/)。§3 のレビューの依頼は Opus の reviewer と sol の両方に渡す (codex は文脈を持ち越さないので、sol を起こし直す時は前回の返答と差分を添える)。
 設計票の書き直しは起草者 (Fable)、実装の段の直しは sol (U86)。
-前の流れ (U82: astra 起草 → sol のレビュー → astra の再設計 → Opus のレビュー) とは、ユーザーが並べて評価している (2026-12-21「現状の流れと並行で行い、評価します」)。評価が決まるまで DECISIONS の U82 の行は残す。
+この流れに決まった (ユーザー 2026-12-26「実装フロー評価は、今の形が良いです」)。
 
 
 > **枝** (ユーザー指示 2026-11-28、[PARALLEL_BRANCHES](../../../docs/tasks/agents/PARALLEL_BRANCHES.md) §1 の 0): 設計の稿は、その機能の流れの枝 1 本にコミットを積む。確定の後の実装も同じ枝で続ける (設計の枝と実装の枝を分けない)。

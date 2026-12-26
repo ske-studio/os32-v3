@@ -729,6 +729,11 @@ def main():
     # Hosted plans and collection run without a checkout. Their bundles must fetch it.
     if args.command == "run" and not args.plan_file and not (ROOT / "os32-userland/Makefile").is_file():
         for row in rows:
+            kept = [m for m in row["mutations"]
+                    if not m.get("replace", "").startswith("os32-userland/")]
+            if args.mutate and (row["id"] in (args.check or [])) and len(kept) < len(row["mutations"]):
+                print(f'{row["id"]}: {len(row["mutations"]) - len(kept)} mutations need os32-userland')
+            row["mutations"] = kept
             if row["id"] in {"utils_external", "ime_result", "df_space", "osriview_result",
                              "imgconv_result", "imgview_result"}:
                 row["unavailable"] = "os32-userland missing: git submodule update --init os32-userland"

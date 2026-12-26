@@ -663,18 +663,11 @@ filesystem:
     - host: "{user}/diag/t5a_display.bin"
       guest: /usr/bin/
       tags: [gui]
-    # --- GUI v1.2 File Manager (C5、Start → File Manager が起動する) ---
-    - host: "{user}/system/filer.bin"
-      guest: /usr/bin/
+    - host: {pc98: "build/out/os32-userland/x86-pc98/{command}.bin", powermac: "build/out/os32-userland/ppc-powermac/{command}.bin"}
+      guest: /usr/bin/{command}.bin
       tags: [gui]
-    # --- GUI v1.4 テキストエディタ (票 TASK_EDIT_GUI)。CUI 版 edit とは別物 ---
-    - host: "{user}/system/edit_gui.bin"
-      guest: /usr/bin/
-      tags: [gui]
-    # --- GUI v1.4 About OS32 (Start → Programs の about.bin) ---
-    - host: "{user}/system/about.bin"
-      guest: /usr/bin/
-      tags: [gui]
+      source: os32-userland
+      list: apps
     # --- GUI G1 ゲート描画テスト (libos32gui) ---
     - host: "{user}/diag/x86/gdi_test.bin"
       machines: [pc98]

@@ -70,7 +70,7 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 
 | 柱 | 票 | 残り |
 |---|---|---|
-| P3・P9 | [PPC_ALIGN_X86](../ppc/TASK_PPC_ALIGN_X86.md) | PowerMac を PC-98 に揃える残りの段: N2 の A2〜C3、G1〜G3 (GUI)、N3、N4 (hsync)、N6〜N9、N11 の GEM と音の割り込み、N12、B02・B06・B12・B13 (os32powerpc が進行中) |
+| P3・P9 | [PPC_ALIGN_X86](../ppc/TASK_PPC_ALIGN_X86.md) | PowerMac を PC-98 に揃える残りの段: 票の §7 の 18 行 (2026-12-26 に照合、os32powerpc) |
 | P5 | PowerMac の音の出口 ([PPC_SOUND_DESIGN](../../decisions/ppc/PPC_SOUND_DESIGN.md)) | PR #68 を QEMU の合格で main へ (U130)。os32powerpc の大きい PR の次 |
 | P10 | [FEP の索引](../fep/00_INDEX.md) | 段 B8b の受入、P4 の残り、P5 (GFX モード)、P6 の kprintf の調査 |
 | P7 | — | 旧新の混在を世代で拒否する事の確認 |
@@ -167,6 +167,7 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 | TERM-YIELD-2 | GUI の端末で cmp・cksum・md5sum・sha256sum・tar・hsync の間も、窓の移動と Ctrl+C が効くようにする (TERM_CANCEL の段 2)。ファイラの書き込みは最大 128 KiB | 実装済み、受入待ち。HDD 間の写しの所要時間を前後で比べる |
 | ONE-TASK | 前面の窓のプログラムと、そこから起動した物だけを進める。別の窓へ移ると前の物は止まり、戻ると続きから。音の装置かホストの要求を持つ物の途中は移れない (U136) | 実装済み、受入待ち (両機種 13 項目) |
 | ONE-LIST | ライブラリとプログラムの組み立ての一覧を両機種で 1 つにし、PowerPC の 2 重実装を無くす (U137)。調査で、共通に寄せられる 2 重 25 件・仮の作り 13 件 | 段 L1 (一覧、機種専用は置き場所で決める)・L2 (PowerMac への配布と、共通のライブラリの動作) は実装済み → 共有ライブラリ・導入・部品の組み方 → `sfs lan`・boot.log・USB などの C の写し |
+| SH-SOURCE-REDIR | `source x.sh > FILE` で、台本の 1 行目の出力だけが FILE に入り、2 行目からは画面へ出る (両機種共通)。行の終わりの解除が、外側で張った向き先まで戻す (userland/shell/main.c の finish_redirects)。前からの作り、2026-12-26 のコードのレビューで見つけた。ゲストでは未確認 | 入れ子の間、外側の向き先を保つ設計から。シェルを次に触る段 |
 | KDBG-P3 | `probe list` が 0 件の時に名前の無い行を出す、ADD・DRAIN の後の STATUS の kdebug_call の失敗で終端の行を出さずに返る (hwb_probe.c の hwb_probe_execute) | HW-BASIC の probe を次に触る段 |
 | GFX-P3 | (a) GeForce の受入の残り P3 (カーソルの hide の PUT が key=-1 で 160 画素を戻す、ウィジェットの枠の外の 2 行、HC の熱の pause 中の lost の繰り返しなど。2026-11-09 の REVIEW.wave3・wave4) (b) 実機の道具の gserial leave が cui done の前に時間切れで rc=1 になることがある | GeForce の描画・表示を次に触る段 |
 | ARCH-INC-NAMES | ビルドの規則に残る、機種・CPU の名前付きの -I 18 行 (うち 10 行は PowerMac の規則が pc98・x86 を名指す。build/ppc-user.mk・build/ppc.mk・build/targets/ppc-powermac.mk ほか) を `$(INC_MACHINE)`・`$(INC_CPU)` か専用のファイルだけの規則へ (DECISIONS U126) | クリーンインストールの後。両機種の生成物が同じバイトである事を確かめる |

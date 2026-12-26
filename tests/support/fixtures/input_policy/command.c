@@ -98,6 +98,7 @@ static int is_temp(const char *path)
 }
 
 static int is_dest(const char *path) { return str_eq(get_basename(path), "dest"); }
+static int readonly;
 static int open_file(const char *path, int mode)
 {
     if (!mask && !(mode & KAPI_O_LARGEFILE)) FAIL("large open");
@@ -112,6 +113,7 @@ static int open_file(const char *path, int mode)
         temp_byte = 0;
     } else {
         if (!is_dest(path)) FAIL("replace plan mismatch");
+        if (readonly) return OS32_ERR_ROFS;
         if (dest_byte >= 0 && !(mode & KAPI_O_TRUNC))
             return phase == OPEN_FAIL ? OS32_ERR_IO : 2;
         if (phase != OPEN_FAIL || dest_byte < 0) dest_byte = 0;
@@ -229,6 +231,7 @@ static int unlink_file(const char *path)
 static int unlink_target(const char *path)
 {
     if (!is_dest(path)) __builtin_trap();
+    if (readonly) return OS32_ERR_ROFS;
     if (phase == CLEANUP_FAIL) return OS32_ERR_IO;
     dest_byte = -1;
     return 0;
@@ -451,6 +454,12 @@ int probe(void)
     if (sh_run_builtin(cmd_cp, 3, copy) != SH_STATUS_ERROR || reads || dest_byte != -1 ||
         !str_eq(diagnostic, "cp: write failed 'dest': No space left on device\n"))
         FAIL("new file space check");
+    readonly = 1;
+    closes = used = 0;
+    if (sh_run_builtin(cmd_cp, 3, copy) != SH_STATUS_ERROR || dest_byte != -1 || closes != 2 ||
+        !str_eq(diagnostic, "cp: cannot create 'dest': Read-only file system\n"))
+        FAIL("read-only copy message");
+    readonly = 0;
     available = 12u << 20;
     // The fixture returns chunk lengths and touches only the first byte.
     reads = closes = 0;

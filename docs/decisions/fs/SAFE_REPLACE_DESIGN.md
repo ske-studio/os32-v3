@@ -12,7 +12,7 @@
 | 2 | 「SerialFS のリンク」が足りない | ホストの rename は `os.replace` (tools/serialfs_host.py)。シリアルも LAN の /host も同じ `HostFS` (tools/host_sfs_link.py の `__init__`)。HostDrv も `ReplaceIfExists = 1` (sys/dev/hostdrv/hostdrvfs.c の `hdrv_rename`)。**どれも既に置き換わる** |
 | 3 | 「FAT・RAMFS の置き換えの口」 | 合っている。FAT は `f_rename` が FR_EXIST (FatFs R0.15 ff.c:5175) → `VFS_ERR_EXIST` (sys/fs/fat/fatfs_vfs.c の `ff_to_vfs`・`fatfs_vfs_rename`)。RAMFS は `.rename` が無い (sys/fs/ramfs/ramfs.c の `ramfs_ops`) → `vfs_rename` が INVAL (sys/fs/vfs.c) |
 | 4 | 「今は上書き」(mv・cp・recv・push) | 同じ FS の `mv a b` (b 在り) は FS で違う: ext2 = 置き換え、FAT = `File exists` で失敗、RAMFS = INVAL → コピー + 削除 (userland/shell/cmd_file.c の `do_move_one`)。上書きなのは cp・recv・push・別 FS の mv |
-| 5 | 4 つのコマンドを直す | cp・別 FS の mv・recv・push は `shell_copy_stream` 1 本 (cmd_file.c、userland/shell/rshell.c の `cmd_recv`・`cmd_push`)。票に無い 5 つ目: GUI のファイラも `O_TRUNC` (userland/rust/filer/src/model.rs の `start`) |
+| 5 | 4 つのコマンドを直す | cp・別 FS の mv・recv・push は `shell_copy_stream` 1 本 (cmd_file.c、userland/shell/rshell.c の `cmd_recv`・`cmd_push`)。票に無い 5 つ目: GUI のファイラも `O_TRUNC` (os32-userland/userland/rust/filer/src/model.rs の `start`) |
 | 6 | (票に無い) | 同じ形の手本が木に在る: hsync の「一時名 `.hs~<名>` → 検証 → `sys_rename`」(userland/system/hsync.c の `replace_file`)。ただし `O_EXCL` 前提で ext2 だけ (fatfs_vfs.c の `fatfs_ops`) |
 | 7・8 | 「応答に終了値の欄が無い」 | 合っている (線の `RSH OUT` にもシリアルの本文にも無い)。ただし欄を足さなくても「コマンド → 完了 → `echo $?` を別送信」で取れ、これが今の決まった取り方 (userland/shell/rshell.c の `$?` の註)。`$?` は 0〜255 (userland/shell/main.c の `sh_status_from_kind`) |
 | 9 | pc98emu の台本が rshell.py を使う | NP21/W の台本は `/api/cmd` を使い (tools/guest_tests.py、tools/emu_agent/agent.py の `act_cmd`)、tools/rshell.py を通らない。この台本は今のまま `echo $?` を自分で送る |
@@ -127,7 +127,7 @@ static void replace_discard(const char *cmd, const char *tmp);
 ### 1-5. エディタと GUI のファイラ、仕様に書く事
 | 物 | 今 | 直し |
 |---|---|---|
-| エディタ `save_file` (userland/rust/edit_gui/src/doc.rs) | 宛先を `O_TRUNC` で開いて行ごとに書く | 1-4 の順 2〜7 と同じ。大きさは行の長さの和 + 行数で先に分かる。RP_REFUSE は `OS32_ERR_NOSPC` を返す (今の「保存の失敗」の表示、本文はメモリに残る) |
+| エディタ `save_file` (os32-userland/userland/rust/edit_gui/src/doc.rs) | 宛先を `O_TRUNC` で開いて行ごとに書く | 1-4 の順 2〜7 と同じ。大きさは行の長さの和 + 行数で先に分かる。RP_REFUSE は `OS32_ERR_NOSPC` を返す (今の「保存の失敗」の表示、本文はメモリに残る) |
 | ファイラ `CopyJob` (filer/src/model.rs の `start` 〜 `abort`) | `start` が宛先を `O_TRUNC` で開く。`finish()` は戻り値が無く `step()` は 0 を返す (`step`・`finish`) | `start` で順 2〜4 (REFUSE は NOSPC を返す)。**`finish()` を `-> i32` にし、一時名の時は閉じて大きさを確かめ `sys_rename`、失敗は一時名を消して負**。`step()` は `return self.finish();`。`fail`・`abort` は一時名を消す。呼び手は負を今の失敗の表示で受ける (filer/src/lib.rs の `on_timer`) |
 
 - 順 2〜7 と一時名の作り (名前の写し方・番号の & 0xFFFFFF を含む) は 3 か所 (C 1・Rust 2) で同じにする。共通の関数は作らない。約束は docs/design/fs/vfs.md に 1 節:
@@ -193,8 +193,8 @@ static int ff_no_path_to_vfs(char *fpath)
 | 1 | sys/fs/fat/fatfs_vfs.c | +14 | 常駐 (fat-mod が入れば fat の部品) |
 | 1 | sys/fs/ramfs/ramfs.c | +26 | 常駐 (両機種) |
 | 1 | userland/shell/cmd_file.c | +95 / −10 | shell.bin・sh.bin |
-| 1 | userland/rust/edit_gui/src/doc.rs | +60 | エディタ |
-| 1 | userland/rust/filer/src/model.rs | +60 | GUI のファイラ |
+| 1 | os32-userland/userland/rust/edit_gui/src/doc.rs | +60 | エディタ |
+| 1 | os32-userland/userland/rust/filer/src/model.rs | +60 | GUI のファイラ |
 | 1 | docs/design/fs/vfs.md、sdk/kapi.json の `sys_rename` の説明、V3_PLAN §9 の行 | 文書 | — |
 | 2 | tools/rshell.py | +30 | ホストだけ |
 | 3 | sys/fs/fat/fatfs_vfs.c | +35 | 常駐 (同上) |

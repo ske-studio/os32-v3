@@ -38,7 +38,7 @@ def copy_candidate(root, destination):
         source, target = root / name, destination / name
         # Git records only the gitlink. Media checks need the checked-out commands.
         if name == 'os32-userland' and (source / 'Makefile').is_file():
-            shutil.copytree(source, target, ignore=shutil.ignore_patterns('.git', 'out'))
+            shutil.copytree(source, target, ignore=shutil.ignore_patterns('.git', 'out', 'sdk', 'libos32gui_stub'))
         elif source.is_file():
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, target)
@@ -94,7 +94,8 @@ def artifacts(root, all_products=False):
     for directory in directories:
         for path in (root / directory).rglob('*'):
             rel = path.relative_to(root)
-            if 'target' in rel.parts or not path.is_file():
+            # Cargo keeps hashed duplicates of each archive in deps/.
+            if {'target', 'deps'} & set(rel.parts) or not path.is_file():
                 continue
             if path.suffix in suffixes or (all_products and
                     (directory in ('programs', 'images', 'build/sdk') or

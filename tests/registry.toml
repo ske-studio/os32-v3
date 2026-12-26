@@ -4488,10 +4488,11 @@ environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
 weekly_only = ["link-sh"]
 needs = []
-expect = "ゲスト台本は未知分類を断り、終了2の後も次を走らせて非0で戻る。短命・park 後・fault の終了値は 9・7・139。復帰した tick では譲り直さず次の tick で譲る。PC-98 と PowerMac の sh が同じ 10 組を登録する。組込の前後に begin/end が各一回。明示・暗黙 source の各行は同世代。入れ子の rshell は待機中に世代を閉じ、遠隔組込を個別に囲む。拒否時の診断・失敗と NOSYS の旧入力を照合する。GUI 端末では LINE_EDIT 前に内部引数を消費し、組込は世代なし、子の sh.bin に引き継ぎ、外部は同期構成でも要求表を使う。取消はパイプ・台本・入れ子・鍵待ちを止め、外部は再送して完了を待ち、次の行には残さない"
+expect = "追記失敗は解除後に理由を表示し、終了値 0 だけを 1 にする。ゲスト台本は未知分類を断り、終了2の後も次を走らせて非0で戻る。短命・park 後・fault の終了値は 9・7・139。復帰した tick では譲り直さず次の tick で譲る。PC-98 と PowerMac の sh が同じ 10 組を登録する。組込の前後に begin/end が各一回。明示・暗黙 source の各行は同世代。入れ子の rshell は待機中に世代を閉じ、遠隔組込を個別に囲む。拒否時の診断・失敗と NOSYS の旧入力を照合する。GUI 端末では LINE_EDIT 前に内部引数を消費し、組込は世代なし、子の sh.bin に引き継ぎ、外部は同期構成でも要求表を使う。取消はパイプ・台本・入れ子・鍵待ちを止め、外部は再送して完了を待ち、次の行には残さない"
 limits = "共通 dispatch の記録用 provider。同期子の exec_run 直後の親文脈は input_exec_entry が実ローダで照合する"
 gates = ["push", "main"]
 mutations = [
+    { id = "redirect_skip_probe", config = "pc98", when = "after_build", replace = "userland/shell/main.c", old = "if (output && status !=", new = "if (0 && status !=", fail = "FAIL redirect write failure" },
     { id = "drop_done_code", config = "pc98", when = "after_build", replace = "userland/shell/sh_launch.inc", old = "sh_launch_code = (int)(st & 255);", new = "sh_launch_code = 0;", fail = "FAIL short exit status" },
     { id = "yield_stale_tick", config = "pc98", when = "after_build", replace = "sdk/crt/yield_tick.inc", old = "last = kapi->get_tick();", new = "last = now;", fail = "FAIL yield twice in resume tick" },
     { id = "sync_missing_mnt", config = "pc98", when = "after_build", replace = "userland/shell/main.c", old = "    shell_cmd_mnt_init();", new = "#ifndef SH_LAUNCH_SYNC\n    shell_cmd_mnt_init();\n#endif", fail = "sync: shell policy dispatch mismatch (probe 40)" },
@@ -4876,6 +4877,7 @@ mutations = [
     { id = "ex_move_unlink", config = "pc98", when = "after_build", replace = "userland/shell/cmd_file.c", old = "if (exec_cmd_interrupted() || !verified) {", new = "if (!verified) {", fail = "builtin interrupt mismatch" },
     { id = "ex_move_after_publish", config = "pc98", when = "after_build", replace = "userland/shell/cmd_file.c", old = 'do_copy_file("mv", src, dpath, NULL) != 0 || exec_cmd_interrupted()', new = 'do_copy_file("mv", src, dpath, NULL) != 0', fail = "builtin interrupt mismatch" },
     { id = "ex_large_listing", config = "pc98", when = "after_build", replace = "userland/shell/cmd_dir.c", old = "OS32_LS_SIZE_HI(*entry)", new = "0", fail = "FAIL large listing" },
+    { id = "ex_readonly_cleanup", config = "pc98", when = "after_build", replace = "userland/shell/cmd_file.c", old = " && rc != OS32_ERR_ROFS)", new = ")", fail = "FAIL read-only copy message" },
     { id = "ex_large_limit", config = "pc98", when = "after_build", replace = "userland/shell/cmd_file.c", old = "{original.st_size_lo, original.st_size_hi}", new = "{original.st_size_lo, 0}", fail = "FAIL large destination limit" },
     { id = "ex_move_bad_size", config = "pc98", when = "after_build", replace = "userland/shell/cmd_file.c", old = "expected == copied && stat_size(&copy) == copied", new = "expected == copied", fail = "builtin interrupt mismatch" },
     { id = "ex_stop_eats_key", config = "pc98", when = "after_build", replace = "sys/hal/input/legacy_mode.c", old = "!consume()) ring3_abort_request();", new = "!consume()) { (void)legacy_cooked_take(); ring3_abort_request(); }", fail = "builtin interrupt mismatch" },
@@ -5032,11 +5034,12 @@ sources = ["tools/deploy_manifests.py", "tools/mkpkg.py", "build/packages.yaml",
 environment = "python"
 arch = { host = ["local"] }
 needs = []
-expect = "外の木の有無に応じて全体配布の可否と機種別の cal・sleep と man の各 1 件を照合する。PowerMac の計画に grep が入り v86.mod、v86.bin、vmkernel.lz4 と PC-98 の実行像が入らない。両機種の荷物に、cdinst -u が残す /home・/data へ書くファイルが無い"
+expect = "外の木の有無に応じて全体配布の可否と機種別の cal・sleep・gzip と man、GUI の about・filer・edit_gui の各 1 件を照合する。PowerMac の計画に grep が入り v86.mod、v86.bin、vmkernel.lz4 と PC-98 の実行像が入らない。両機種の荷物に、cdinst -u が残す /home・/data へ書くファイルが無い"
 limits = "glob は仮の木で展開。荷物の生成と実行像の検査は含まない"
 gates = ["push", "main"]
 mutations = [
- { id = "wrong_cal_cpu", config = "local", when = "after_build", replace = "userland/deploy.yaml", old = "ppc-powermac/{command}.bin", new = "x86-pc98/{command}.bin", fail = "userland selection powermac /bin/cal.bin" },
+ { id = "wrong_cal_cpu", config = "local", when = "after_build", replace = "userland/deploy.yaml", old = "ppc-powermac/{command}.bin\"}\n      guest: /bin/{command}.bin", new = "x86-pc98/{command}.bin\"}\n      guest: /bin/{command}.bin", fail = "userland selection powermac /bin/cal.bin" },
+ { id = "wrong_gui_tag", config = "local", when = "after_build", replace = "userland/deploy.yaml", old = "tags: [gui]\n      source: os32-userland\n      list: apps", new = "tags: [programs]\n      source: os32-userland\n      list: apps", fail = "GUI selection pc98 /usr/bin/about.bin" },
  { id = "home_payload", config = "local", when = "after_build", replace = "userland/deploy.yaml", old = "userland/diag/data/test*.txt\n      guest: /test/", new = "userland/diag/data/test*.txt\n      guest: /home/user/", fail = "package writes to a kept tree" },
  { id = "unmark_v86", config = "local", when = "after_build", replace = "build/core.yaml", old = "host: \"{bound}/v86.mod\"\n      machines: [pc98]", new = 'host: "{bound}/v86.mod"', fail = "PowerMac includes v86.mod" },
  { id = "x86_user", config = "local", when = "after_build", replace = "tools/mkpkg.py", old = "dm.load_merged(dm.CORE_MANIFEST_RELPATHS, machine=machine, root=base_dir, dirs=dirs)", new = "dm.load_merged(dm.CORE_MANIFEST_RELPATHS, machine=machine, root=base_dir, dirs=dict(dirs, user='userland'))", fail = "PowerMac plan: x86 user directory" },
@@ -6813,10 +6816,11 @@ sources = ["sys/fs/vfs.c", "sys/fs/vfs.h", "sys/fs/vfs_fd.c", "sys/fs/vfs_fd_std
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "拒否した open は切り詰めず、2 GiB の手前で書き止め、4 GiB 超の seek・追記と stat64 の長さ、一覧の上位を保つ"
+expect = "ファイル出力は最初の失敗を解除まで保持し、短い書き込みは NOSPC とする。拒否した open は切り詰めず、2 GiB の手前で書き止め、4 GiB 超の seek・追記と stat64 の長さ、一覧の上位を保つ"
 limits = "FS と媒体は模型。HostDrv は属性変換だけを通し、実機の転送は扱わない"
 gates = ["push", "main"]
 mutations = [
+    { id = "redirect_forget", config = "pc98", when = "after_build", replace = "sys/fs/fd_redirect.c", old = "if (!r->write_error &&", new = "if (0 &&", fail = "FAIL redirect first error" },
     { id = "open_unknown_mode", config = "pc98", when = "after_build", replace = "sys/fs/vfs_fd.c", old = "if (mode & ~(KAPI_O_ACCMODE", new = "if (0 && mode & ~(KAPI_O_ACCMODE", fail = "FAIL unknown open mode" },
     { id = "late_size_guard", config = "pc98", when = "after_build", replace = "sys/fs/vfs_fd.c", old = "if (*out_size > limit) return OS32_ERR_OVERFLOW;", new = "if (!(mode & O_TRUNC) && *out_size > limit) return OS32_ERR_OVERFLOW;", fail = "FAIL refused open truncated the file" },
     { id = "seek_low_word", config = "powermac", when = "after_build", replace = "sys/fs/vfs_fd.c", old = "pos = base + (u64)offset;", new = "pos = (u32)(base + (u64)offset);", fail = "FAIL position above 4 GiB" },
@@ -17462,7 +17466,7 @@ sources = ["userland/lib/msg",
   "sys/include/remote_control.h", "sys/net/link.h", "lib/utf8.c", "tests/support/fixtures/gfx2/wm_gx.rs",
   "tests/support/fixtures/gfx2/settings_ja.rs",
   "tests/support/fixtures/gfx2/close_confirm.rs", "tests/support/fixtures/gfx2/editor_close.rs",
-  "userland/rust/edit_gui/src", "userland/rust/libos32gui/src/textcore.rs",
+  "os32-userland", "userland/rust/libos32gui/src/textcore.rs",
   "tests/support/fixtures/gfx2/wm_mode.c", "lib/bootjson.h",
   "tests/support/media.py",
 ]
@@ -17486,14 +17490,14 @@ mutations = [
   { id = "wm_hide_warning", config = "pc98", when = "after_build", replace = "userland/gshell/src/screenmode.rs", old = "if !applied {", new = "if false {", fail = "fallback warning" },
   { id = "wm_old_dimensions", config = "pc98", when = "after_build", replace = "userland/gshell/src/gx.rs", old = "let mode_rc = unsafe { gfx2_draw_mode(g, id) };\n    let rc = refresh_info();", new = "let mode_rc = unsafe { gfx2_draw_mode(g, id) };\n    let rc = 0;", fail = "updated dimensions" },
   { id = "modal_no_cancels", config = "pc98", when = "after_build", replace = "userland/gshell/src/modal.rs", old = "(GUI_MODAL_YES_NO_CANCEL, 1) => GUI_MODAL_RESULT_NO", new = "(GUI_MODAL_YES_NO_CANCEL, 1) => MODAL_RESULT_CANCEL", fail = "close dialog result" },
-  { id = "editor_overwrite_no", config = "pc98", when = "after_build", replace = "userland/rust/edit_gui/src/lib.rs", old = "PEND_OVERWRITE => {\n                if r.result == GUI_MODAL_RESULT_OK", new = "PEND_OVERWRITE => {\n                if true", fail = "declined overwrite must not write" },
-  { id = "editor_cancel_quits", config = "pc98", when = "after_build", replace = "userland/rust/edit_gui/src/lib.rs", old = "else if r.result == GUI_MODAL_RESULT_NO", new = "else if r.result != GUI_MODAL_RESULT_OK", fail = "cancel keeps editor open" },
-  { id = "editor_load_cap_short", config = "pc98", when = "after_build", replace = "userland/rust/edit_gui/src/lib.rs", old = "doc::MAX_LINES * (doc::LINE_CAP + 2) + 1", new = "doc::MAX_LINES * 96", fail = "large document keeps every line" },
-  { id = "editor_failed_open_resets", config = "pc98", when = "after_build", replace = "userland/rust/edit_gui/src/lib.rs", old = "self.set_status(tr(m::OPEN_FAILED), p);", new = "doc().reset(); self.set_status(tr(m::OPEN_FAILED), p);", fail = "failed open preserves document" },
-  { id = "editor_saves_in_place", config = "pc98", when = "after_build", replace = "userland/rust/edit_gui/src/doc.rs", old = "return Ok((fd >= 0).then_some(fd));", new = "let _ = fd; return Ok(None);", fail = "failed save preserves original" },
-  { id = "editor_unbuffered_save", config = "pc98", when = "after_build", replace = "userland/rust/edit_gui/src/doc.rs", old = "let mut buf = [0u8; 4096];", new = "let mut buf = [0u8; 128];", fail = "save batches lines" },
-  { id = "editor_truncate_on_nospc", config = "pc98", when = "after_build", replace = "userland/rust/edit_gui/src/doc.rs", old = "return Err(OS32_ERR_NOSPC);", new = "unsafe { (api.sys_open)(path.as_ptr(), O_WRONLY | O_TRUNC); } return Err(OS32_ERR_NOSPC);", fail = "no space preserves original" },
-  { id = "editor_save_continues_after_error", config = "pc98", when = "after_build", replace = "userland/rust/edit_gui/src/lib.rs", old = "let next = self.after_save;\n        self.after_save = AfterSave::None;", new = "let next = self.after_save;", fail = "failed save clears continuation" },
+  { id = "editor_overwrite_no", config = "pc98", when = "after_build", replace = "os32-userland/userland/rust/edit_gui/src/lib.rs", old = "PEND_OVERWRITE => {\n                if r.result == GUI_MODAL_RESULT_OK", new = "PEND_OVERWRITE => {\n                if true", fail = "declined overwrite must not write" },
+  { id = "editor_cancel_quits", config = "pc98", when = "after_build", replace = "os32-userland/userland/rust/edit_gui/src/lib.rs", old = "else if r.result == GUI_MODAL_RESULT_NO", new = "else if r.result != GUI_MODAL_RESULT_OK", fail = "cancel keeps editor open" },
+  { id = "editor_load_cap_short", config = "pc98", when = "after_build", replace = "os32-userland/userland/rust/edit_gui/src/lib.rs", old = "doc::MAX_LINES * (doc::LINE_CAP + 2) + 1", new = "doc::MAX_LINES * 96", fail = "large document keeps every line" },
+  { id = "editor_failed_open_resets", config = "pc98", when = "after_build", replace = "os32-userland/userland/rust/edit_gui/src/lib.rs", old = "self.set_status(tr(m::OPEN_FAILED), p);", new = "doc().reset(); self.set_status(tr(m::OPEN_FAILED), p);", fail = "failed open preserves document" },
+  { id = "editor_saves_in_place", config = "pc98", when = "after_build", replace = "os32-userland/userland/rust/edit_gui/src/doc.rs", old = "return Ok((fd >= 0).then_some(fd));", new = "let _ = fd; return Ok(None);", fail = "failed save preserves original" },
+  { id = "editor_unbuffered_save", config = "pc98", when = "after_build", replace = "os32-userland/userland/rust/edit_gui/src/doc.rs", old = "let mut buf = [0u8; 4096];", new = "let mut buf = [0u8; 128];", fail = "save batches lines" },
+  { id = "editor_truncate_on_nospc", config = "pc98", when = "after_build", replace = "os32-userland/userland/rust/edit_gui/src/doc.rs", old = "return Err(OS32_ERR_NOSPC);", new = "unsafe { (api.sys_open)(path.as_ptr(), O_WRONLY | O_TRUNC); } return Err(OS32_ERR_NOSPC);", fail = "no space preserves original" },
+  { id = "editor_save_continues_after_error", config = "pc98", when = "after_build", replace = "os32-userland/userland/rust/edit_gui/src/lib.rs", old = "let next = self.after_save;\n        self.after_save = AfterSave::None;", new = "let next = self.after_save;", fail = "failed save clears continuation" },
   { id = "mouse_ok_loses_preedit", config = "pc98", when = "after_build", replace = "userland/gshell/src/modal.rs", old = "fep::commit_input(st);", new = "// omit commit", fail = "mouse OK commit" },
   { id = "boot_save_same", config = "pc98", when = "after_build", replace = "userland/gshell/src/boot.rs", old = "b.writable() && b.cursor != b.base", new = "b.writable()", fail = "boot same value" },
   { id = "wm_drop_pending", config = "pc98", when = "after_build", replace = "userland/gshell/src/gx.rs", old = "if rc < 0 { return rc; }\n        p.len -= 1;", new = "if rc < 0 { p.clear(); return rc; }\n        p.len -= 1;", fail = "retry pending" },
@@ -20519,11 +20523,11 @@ class = "kernel"
 spec = { path = "docs/decisions/time/OS32_TIME_DESIGN.md", section = "受入と試験" }
 subsystem = "system"
 level = "L1"
-sources = ["tests/support/messages.py", "assets/i18n", "tools/gen_messages.py", "sys/kern/time/wall_time.c", "sys/kern/time/wall_time.h", "sys/kern/time/time_sync.c", "sys/hal/time/clock_service.c", "sys/hal/time/clock_service.h", "lib/os_time.c", "sys/kern/kstring_c.c", "userland/shell/cmd_base.c", "sdk/include/os32/os32_kapi_shared.h", "tests/support/fixtures/os32_time/kernel.c", "tests/support/fixtures/os32_time/shell.c", "tests/system/os32_time.py"]
+sources = ["tests/support/messages.py", "assets/i18n", "tools/gen_messages.py", "sys/kern/time/wall_time.c", "sys/kern/time/wall_time.h", "sys/kern/time/time_sync.c", "sys/hal/time/clock_service.c", "sys/hal/time/clock_service.h", "sys/fs/ext2/ext2_time.c", "lib/os_time.c", "sys/kern/kstring_c.c", "userland/shell/cmd_base.c", "sdk/include/os32/os32_kapi_shared.h", "tests/support/fixtures/os32_time/kernel.c", "tests/support/fixtures/os32_time/shell.c", "tests/system/os32_time.py"]
 environment = "python"
 arch = { host = ["local"] }
 needs = []
-expect = "RTC を基点に tick で進み、手動とホストの時刻設定、暦の検証、date の引数を確認"
+expect = "RTC を基点に tick で進み、手動とホストの時刻設定、暦の検証、date の引数、ext2 の時刻が同じ時計である事を確認"
 limits = "装置とホストは代役。実機 RTC は受入で確認"
 gates = ["push", "main"]
 mutations = [

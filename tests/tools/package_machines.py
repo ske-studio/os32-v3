@@ -26,6 +26,7 @@ def check_userland(plan, root):
     for present in (False, True):
         if present:
             (checkout / "Makefile").touch()
+            (checkout / "apps").write_text("about filer edit_gui\n")
             (checkout / "commands").write_text("cal sleep gzip\n")
         gate = subprocess.run(["make", "-f", str(ROOT / "build/sdk.mk"), "require-userland"],
                               cwd=root, capture_output=True, text=True)
@@ -36,6 +37,12 @@ def check_userland(plan, root):
             packages, problems = plan_packages(plan, root, machine=machine)
             if problems:
                 raise Failure(problems[0])
+            for name in ("about", "filer", "edit_gui"):
+                guest = f"/usr/bin/{name}.bin"
+                host = f"build/out/os32-userland/{target}/{name}.bin"
+                found = [(pkg, h) for pkg, _, pairs in packages for g, h in pairs if g == guest]
+                if found != ([("gui", host)] if present else []):
+                    raise Failure(f"GUI selection {machine} {guest}: {found}")
             for name in ("cal", "sleep", "gzip"):
                 for guest, host in (
                     (f"/bin/{name}.bin", f"build/out/os32-userland/{target}/{name}.bin"),

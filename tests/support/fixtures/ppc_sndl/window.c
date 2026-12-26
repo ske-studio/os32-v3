@@ -1,4 +1,4 @@
-/* Test-only link of About. A visible window requires both stubs to initialize. */
+/* Test-only link of gui_demo. A visible window requires both stubs to initialize. */
 #include "sndl.h"
 
 int __real_main(int argc, char **argv, KernelAPI *api);

@@ -21,12 +21,6 @@ members = [
     # session / icon16) の実機確認アプリ。
     "v12_api_test",
     "t5a_display",
-    # 票 C5: v1.2 ファイルマネージャ (/usr/bin/filer.bin、契約 V12-F)。
-    "filer",
-    # 票 TASK_EDIT_GUI: v1.4 の最後の受入試験 (/usr/bin/edit_gui.bin)。
-    "edit_gui",
-    # ROADMAP v1.4 About dialog: Start → About OS32 (/usr/bin/about.bin)。
-    "about",
 ]
 resolver = "2"
 

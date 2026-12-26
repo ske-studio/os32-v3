@@ -1017,7 +1017,7 @@
 
 - id: f13-f14-filer
   gate: F-14
-  contract: userland/rust/filer/src/model.rs
+  contract: os32-userland/userland/rust/filer/src/model.rs
   mode: manual
   prereq: "PM matching deployed GUI build; populated directory tree; gshell Run dialog; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
   entry: Rust filer list/expand/refresh (e11c3-ls observe)

@@ -1,6 +1,6 @@
-# userland/rust/about/src/ — 設計
+# os32-userland/userland/rust/about/src/ — 設計
 > 状態: **現行 (2026-10-31)** — 出所: VER_INFO_DESIGN (D1 で移した)
-ソース: `userland/rust/about/src/`
+ソース: `os32-userland/userland/rust/about/src/`
 
 ### info
 

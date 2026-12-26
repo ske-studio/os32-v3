@@ -34,6 +34,7 @@ void fd_redirect_init(void)
     int i;
     for (i = 0; i < FD_REDIRECT_SLOTS; i++) {
         redir_table[i].target_type = FD_TARGET_CONSOLE;
+        redir_table[i].write_error = 0;
         redir_table[i].file_fd = -1;
         redir_table[i].buffer = (u8 *)0;
         redir_table[i].buf_capacity = 0;
@@ -81,6 +82,7 @@ int fd_redirect_to_file(int fd, const char *path, int mode)
     }
 
     redir_table[fd].target_type = FD_TARGET_FILE;
+    redir_table[fd].write_error = 0;
     redir_table[fd].file_fd = file_fd;
     redir_table[fd].buffer = (u8 *)0;
     redir_table[fd].buf_capacity = 0;
@@ -106,6 +108,7 @@ int fd_redirect_to_buffer(int fd, u8 *buf, u32 size, u32 len)
     fd_redirect_reset(fd);
 
     redir_table[fd].target_type = FD_TARGET_BUFFER;
+    redir_table[fd].write_error = 0;
     redir_table[fd].file_fd = -1;
     redir_table[fd].buffer = buf;
     redir_table[fd].buf_capacity = size;
@@ -133,6 +136,7 @@ void fd_redirect_reset(int fd)
     }
 
     redir_table[fd].target_type = FD_TARGET_CONSOLE;
+    redir_table[fd].write_error = 0;
     redir_table[fd].file_fd = -1;
     redir_table[fd].buffer = (u8 *)0;
     redir_table[fd].buf_capacity = 0;
@@ -230,7 +234,11 @@ int fd_redirect_write(int fd, const void *buf, u32 size)
 
     if (r->target_type == FD_TARGET_FILE) {
         /* ファイルへの書き込み */
-        return vfs_write_fd(r->file_fd, buf, size);
+        if (!size) return r->write_error;
+        int rc = vfs_write_fd(r->file_fd, buf, size);
+        if (!r->write_error && (rc < 0 || (u32)rc < size))
+            r->write_error = rc < 0 ? rc : OS32_ERR_NOSPC;
+        return rc;
     }
 
     if (r->target_type == FD_TARGET_BUFFER) {
@@ -275,6 +283,7 @@ u32 fd_redirect_get_buf_len(int fd)
 static void redir_entry_clear(FdRedirect *r)
 {
     r->target_type = FD_TARGET_CONSOLE;
+    r->write_error = 0;
     r->file_fd = -1;
     r->buffer = (u8 *)0;
     r->buf_capacity = 0;

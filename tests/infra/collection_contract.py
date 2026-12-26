@@ -126,7 +126,7 @@ FIXED_MUTATIONS = {
         "fd_hdprep_manual_missing environment_system_cfg physical_netcd product_install_kernel "
         "marker_install_alias foreign_install_product"
     ).split(),
-    ("package_machines", "local"): ["wrong_cal_cpu", "home_payload", "unmark_v86", "x86_user"],
+    ("package_machines", "local"): ["wrong_cal_cpu", "wrong_gui_tag", "home_payload", "unmark_v86", "x86_user"],
     ("x86_media_build", "pc98"): (
         "changed_fmgen_notice x86_missing_iso"
     ).split(),
@@ -169,6 +169,11 @@ FIXED_MUTATIONS = {
     ("gfx_provider_boundary", "powermac"): (
         "gfx_of_direct_palette gfx_of_skip_register gfx2_of_scan_pool"
     ).split(),
+    ("input_shell_policy", "pc98"): (
+        "redirect_skip_probe drop_done_code yield_stale_tick sync_missing_mnt terminal_unset "
+        "terminal_late stale_interrupt terminal_begin terminal_no_child terminal_sync "
+        "bypass_builtin skip_end keep_outer_remote_generation"
+    ).split(),
     ("input_shell_prompt", "pc98"): "path_partial terminal_force_action drop_queued_sub resident_yield_on_empty no_cancel immediate_sub".split(),
     ("input_exec_command", "pc98"): (
         "ex_ls_no_refresh glob_partial ex_drop_scan_probe ex_scan_next_block ex_scan_next_path ex_remove_existing ex_follow_dest "
@@ -176,7 +181,7 @@ FIXED_MUTATIONS = {
         "ex_open_leak ex_print_interrupted ex_unlink_link_name ex_keep_partial ex_copy_close "
         "ex_move_unlink ex_move_after_publish ex_move_bad_size ex_stop_eats_key ex_omit_output "
         "ex_omit_copy ex_omit_wait ex_skip_rescue ex_skip_stop_display ex_only_hw ex_only_normal "
-        "ex_short_circuit ex_exit_shell ex_large_limit ex_large_listing"
+        "ex_short_circuit ex_exit_shell ex_readonly_cleanup ex_large_limit ex_large_listing"
     ).split(),
     ("pc98_loop_mount", "pc98"): (
         "wrong_root_base wrong_root_drive "
@@ -248,7 +253,7 @@ FIXED_MUTATIONS = {
     ("utils_external", "pc98"): (
         "gzip_instead_of_gunzip full_target_retried tar_ignore_list_error"
     ).split(),
-    ("vfs_large_fd", "pc98"): ["open_unknown_mode", "late_size_guard"],
+    ("vfs_large_fd", "pc98"): ["redirect_forget", "open_unknown_mode", "late_size_guard"],
     ("vfs_large_fd", "powermac"): ["seek_low_word"],
     ("vfs_mount_route", "pc98"): (
         "route_slash_pc98 mount_hd00_prefix mount_duplicate mount_next_same_name usr_relative usr_retry"

@@ -46,7 +46,7 @@ offset	DirEntry_Ext.size_hi	261
 member_size	DirEntry_Ext.size_hi	3
 offset	DirEntry_Ext.type	260
 member_size	DirEntry_Ext.type	1
-size	FdRedirect	52
+size	FdRedirect	56
 align	FdRedirect	4
 offset	FdRedirect.access	28
 member_size	FdRedirect.access	24
@@ -64,10 +64,12 @@ offset	FdRedirect.owner	24
 member_size	FdRedirect.owner	4
 offset	FdRedirect.target_type	0
 member_size	FdRedirect.target_type	4
-size	FdRedirectState	156
+offset	FdRedirect.write_error	52
+member_size	FdRedirect.write_error	4
+size	FdRedirectState	168
 align	FdRedirectState	4
 offset	FdRedirectState.fd	0
-member_size	FdRedirectState.fd	156
+member_size	FdRedirectState.fd	168
 size	GFX2_AdapterInfo	128
 align	GFX2_AdapterInfo	4
 offset	GFX2_AdapterInfo.backend_kind	122

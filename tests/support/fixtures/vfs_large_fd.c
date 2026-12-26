@@ -48,10 +48,12 @@ static void limit(void *ctx, u64 *max)
 {
     *max = fail_append && !--fail_append ? 0 : maximum;
 }
+static int write_result;
 static int write_ino(void *ctx, u32 ino, const void *src, u32 n, u64 off)
 {
     writes++;
     last_write = off;
+    if (write_result) return write_result;
     return n;
 }
 static int stat_ino(void *ctx, u32 ino, VfsStat *st)
@@ -137,5 +139,20 @@ int probe(void)
     FAIL_IF(fd_redirect_to_file(1, "/x", FD_REDIR_APPEND) != OS32_ERR_OVERFLOW ||
             fd_is_redirected(1) || writes != 2 || vfs_fd_mount_busy(&length, 0),
             "failed append retained descriptor");
+    FAIL_IF(fd_redirect_to_file(1, "/x", FD_REDIR_APPEND), "redirect reopen");
+    write_result = OS32_ERR_ROFS;
+    FAIL_IF(vfs_write_fd(1, "x", 1) != OS32_ERR_ROFS, "redirect return");
+    write_result = OS32_ERR_IO;
+    FAIL_IF(vfs_write_fd(1, "x", 1) != OS32_ERR_IO, "redirect second return");
+    write_result = 0;
+    FAIL_IF(vfs_write_fd(1, "x", 1) != 1 ||
+            vfs_write_fd(1, "", 0) != OS32_ERR_ROFS, "redirect first error");
+    fd_redirect_reset(1);
+    FAIL_IF(fd_redirect_to_file(1, "/x", FD_REDIR_APPEND) ||
+            vfs_write_fd(1, "", 0), "redirect reset");
+    write_result = 1;
+    FAIL_IF(vfs_write_fd(1, "xx", 2) != 1 ||
+            vfs_write_fd(1, "", 0) != OS32_ERR_NOSPC, "redirect short write");
+    fd_redirect_reset(1);
     return 0;
 }

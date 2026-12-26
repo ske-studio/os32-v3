@@ -44,6 +44,41 @@ archives := $(addprefix $(OS32_SDK)/lib/,$(LIBS))
 group = $(if $(archives),--start-group $(archives) --end-group)
 objects = $(addprefix $(OUT)/,$(1).o $(IN_$(1):.c=.o))
 apps := $(addprefix $(OUT)/,$(COMMANDS))
+ifneq ($(strip $(RUST_APPS)),)
+rust_apps := $(addprefix $(OUT)/,$(RUST_APPS))
+all: $(addsuffix .bin,$(rust_apps))
+rust_target := $(if $(filter ppc-powermac,$(OS32_TARGET)),powerpc,i686)-os32-none
+rust_lib := $(abspath $(OUT))/cargo/$(rust_target)/release
+rust_msg := $(OS32_SDK)/lib/libos32msg.a
+ifeq ($(OS32_TARGET),ppc-powermac)
+rust_gfx := $(OS32_SDK)/lib/libos32gfx2.a
+rust_inputs = $< $(rust_msg) $(rust_gfx) $(nano)
+else
+rust_inputs = $(nano) --start-group $(rust_msg) $< --end-group
+endif
+
+.PHONY: rust-apps
+rust-apps:
+	ln -sfnT $(realpath $(OS32_SDK)) sdk
+	ln -sfnT ../../sdk/rust/libos32gui_stub userland/rust/libos32gui_stub
+	cd userland/rust && PATH="$(abspath $(dir $(prefix))):$$PATH" \
+	    RUSTUP_TOOLCHAIN=$(shell sed -n 's/^channel = "\(.*\)"/\1/p' $(OS32_SDK)/rust/rust-toolchain.toml) \
+	    OS32_SOURCE_ROOT=$(CURDIR) OS32_SDK_TARGET=$(OS32_TARGET) \
+	    $(if $(rust_gfx),OS32_PPC_RESIDENT=1) RUSTC_WRAPPER=$(abspath $(bin))/rustc_stamp.py \
+	    cargo build --release $(addprefix -p ,$(RUST_APPS)) \
+	    --target $(abspath $(OS32_SDK))/rust/$(rust_target).json --target-dir $(abspath $(OUT))/cargo \
+	    -Z build-std=core,alloc,compiler_builtins -Z build-std-features=compiler-builtins-mem \
+	    -Z json-target-spec -Z trim-paths --config 'profile.release.trim-paths="all"'
+
+$(addprefix $(rust_lib)/lib,$(addsuffix .a,$(RUST_APPS))): rust-apps ;
+$(addsuffix .elf,$(rust_apps)): $(OUT)/%.elf: $(rust_lib)/lib%.a $(OS32_SDK)/command.mk $(rust_msg) $(rust_gfx) $(nano) $(call sdk_value,SDK_TARGET_CRT_USER) $(extra) $(call sdk_value,SDK_TARGET_APP_LINK)
+	python3 -B $(bin)/link_guard.py --target $(OS32_TARGET) --ar $(prefix)ar $(prefix)ld \
+	    -m $(call sdk_value,SDK_TARGET_ELF_EMULATION) -T $(call sdk_value,SDK_TARGET_APP_LINK) \
+	    $(link) --gc-sections $(if $(rust_gfx),,--allow-multiple-definition) \
+	    -L$(dir $(shell $(cc) -print-file-name=libc.a)) -L$(dir $(shell $(cc) -print-libgcc-file-name)) \
+	    -o $@ $(call sdk_value,SDK_TARGET_CRT_USER) $(extra) $(rust_inputs) -lc -lgcc
+endif
+
 objs := $(sort $(foreach name,$(COMMANDS),$(call objects,$(name))))
 $(objs): $(OUT)/%.o: %.c Makefile $(OS32_SDK)/command.mk $(messages)
 	@mkdir -p $(@D)
@@ -61,6 +96,6 @@ $(addsuffix .elf,$(apps)): $(OUT)/%.elf: $(archives) $(nano) $(call sdk_value,SD
 	    -L$(dir $(shell $(cc) -print-libgcc-file-name)) -o $(@D)/$*.elf \
 	    $(call sdk_value,SDK_TARGET_CRT_USER) $(extra) $(inputs) -lc -lgcc
 
-$(addsuffix .bin,$(apps)): $(OUT)/%.bin: $(OUT)/%.elf $(mkos32x)
+$(addsuffix .bin,$(apps) $(rust_apps)): $(OUT)/%.bin: $(OUT)/%.elf $(mkos32x)
 	$(prefix)objcopy -O binary $(@D)/$*.elf $(@D)/$*.raw
 	python3 -B $(bin)/mkos32x.py $(@D)/$*.raw $(@D)/$*.bin --target $(OS32_TARGET) --elf $(@D)/$*.elf $(MK_$*)

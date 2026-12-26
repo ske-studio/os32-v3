@@ -246,13 +246,21 @@ const char *shell_get_path(void)
 /*    cmd 2> file    stderr を file に書き込み                              */
 /*    cmd > file 2>&1   stdout+stderr を file に                           */
 /* ======================================================================== */
+static char redirect_path[2][PATH_MAX_LEN];
+
 static int redirect_output(int fd, const char *target, int mode)
 {
     int rc = g_api->sys_redirect_fd(fd, target, mode);
+    char *path = redirect_path[fd - 1];
+    path[0] = 0;
     if (rc == OS32_ERR_ROFS)
         sh_msg(ATTR_RED, M_CANNOT_CREATE, "redirect", target, os32_msg(M_FS_ROFS));
     else if (rc < 0)
         sh_msg(ATTR_RED, M_REDIRECT_OPEN, target);
+    else {
+        strncpy(path, target, PATH_MAX_LEN - 1);
+        path[PATH_MAX_LEN - 1] = 0;
+    }
     return rc;
 }
 
@@ -352,12 +360,29 @@ static int apply_redirects(int argc, char **argv)
 }
 
 /* リダイレクト状態のリセット */
-static void reset_all_redirects(void)
+static int finish_redirects(int status)
 {
+    int error[2] = {0, 0};
+    int output = redirect_path[0][0] || redirect_path[1][0];
+    if (output && status != SH_STATUS_ABORTED) {
+        for (int i = 0; i < 2; i++)
+            if (redirect_path[i][0])
+                error[i] = g_api->sys_write(i + 1, "", 0);
+    }
     g_api->sys_reset_redirect(0);
     g_api->sys_reset_redirect(1);
     g_api->sys_reset_redirect(2);
     sh_redirect_clear();
+    if (output) {
+        for (int i = 0; i < 2; i++) {
+            if (error[i] >= 0) continue;
+            if (i && error[0] < 0 && str_eq(redirect_path[0], redirect_path[1])) continue;
+            sh_msg(ATTR_RED, M_WRITE_FAILED, "redirect", redirect_path[i], fs_strerror(error[i]));
+            if (!status) status = SH_STATUS_ERROR;
+        }
+        redirect_path[0][0] = redirect_path[1][0] = 0;
+    }
+    return status;
 }
 
 #ifdef SHELL_AS_APP
@@ -674,7 +699,7 @@ static int execute_command_line(const char *cmd)
     if (!has_pipe || sh_hw_body(src)) {
         /* パイプなし: 単一コマンド実行 */
         status = execute_single(src);
-        reset_all_redirects();
+        status = finish_redirects(status);
         /* 往復 5 の注意 1: `exit` の handler は値を書いてから要求を立てる。
          * 要求が立っていたらその値が行の値 (`exit 0` でも 0 が入る)。 */
         if (sh_exit_flag) status = sh_exit_code;
@@ -704,7 +729,7 @@ static int execute_command_line(const char *cmd)
         }
         if (stage_count <= 1) {
             status = execute_single(seg_buf);
-            reset_all_redirects();
+            status = finish_redirects(status);
             g_api->mem_free(seg_buf);
             if (sh_exit_flag) status = sh_exit_code;
             return status;
@@ -770,8 +795,7 @@ static int execute_command_line(const char *cmd)
                         u8 *buf = sh_pipe_get_buf(cur_buf);
                         if (!buf || g_api->sys_redirect_fd_buf(1, buf, PIPE_BUF_SIZE, 0) < 0) {
                             sh_msg(ATTR_RED, M_PIPE_STDOUT);
-                            reset_all_redirects();
-                            status = SH_STATUS_USAGE;
+                            status = finish_redirects(SH_STATUS_USAGE);
                             break;
                         }
                     }
@@ -787,7 +811,7 @@ static int execute_command_line(const char *cmd)
                 }
 
                 /* リダイレクト解除 */
-                reset_all_redirects();
+                status = finish_redirects(status);
 
                 /* 前段のバッファIDを記録 */
                 if (!is_last) {
@@ -806,7 +830,7 @@ static int execute_command_line(const char *cmd)
                  * 印は**消さない** (§2-1)。消すのはいちばん外側の
                  * execute_command の入口だけで、スクリプト中ならこの行の
                  * 後で script_exec が打ち切る。抜けた後の後始末
-                 * (reset_all_redirects / sh_pipe_free / mem_free) は
+                 * (finish_redirects / sh_pipe_free / mem_free) は
                  * ループの外と上でそのまま通る。 */
                 /* B6 / 往復 2 所見 2: 段の途中で `exit` が立ったらそこで
                  * 打ち切る。**両ビルドで見る** — 以前は sh.bin だけで、しかも
