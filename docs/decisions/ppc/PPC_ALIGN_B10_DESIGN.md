@@ -1,5 +1,7 @@
 > 出所: ~/os32-tmp/run/ppc-align-b10/DESIGN.final.md (設計ラリー 3 回、astra 起草・sol レビュー、2026-11-22 確定)。
 > 状態: **確定 (2026-11-22)** — 票 TASK_PPC_ALIGN_X86 の B10 を x86 に寄せる。末尾の「確定」の節は本文に優先する。
+
+> ログの出口の段 1 で fd 1 と画面消去は共通の console_write と tvram_clear に統一した。 段 2 以降、LAN は起動ログの本文だけを送る。
 > TASK_PPC_ALIGN_X86 §7 の17で旧 sh・shell の指定を廃止した。以下の旧構成は設計時の記録。現在の試験像は [kboot-link-sh](../../design/build/select.md#3-1-像と機能) を使う。
 
 # B10　r2→r3 の変更

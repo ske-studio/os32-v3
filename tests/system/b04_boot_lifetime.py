@@ -83,8 +83,6 @@ void b04_report(const char *stage)
     if (root_ready) {
         int checking'''),
         ]
-        if case == "log":
-            changes.append(("lan_log_rc = pm_lan_log_register();", "lan_log_rc = LAN_ENODEV;"))
         if case == "missing":
             changes.append(("if (!info->root_frame_bytes) {", "if (1) {"))
         patch(PM / "ppc_kernel.c", changes)
@@ -186,7 +184,7 @@ def observe(config, case):
             def row(name, length):
                 return stages.get(name, []) if len(stages.get(name, [])) == length else []
             full = case == "full"
-            start = case not in ("device", "log", "full")
+            start = case not in ("device", "full")
             lan = start and case not in ("failed", "missing", "no_gem")
             if case in ("missing", "no_gem") and "[gem] module rc=" in text:
                 if "LAN OFF" not in text and "B04 meter ready" not in text:
@@ -276,7 +274,7 @@ if __name__ == "__main__":
     try:
         config, phase = sys.argv[1:]
         if phase == "verify":
-            for case in (("normal", "last", "full", "failed", "log", "device")
+            for case in (("normal", "last", "full", "failed", "device")
                          if config == "powermac" else ("missing", "no_gem")):
                 observe(config, case)
     except Failure as exc:

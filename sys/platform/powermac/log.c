@@ -8,13 +8,8 @@
 #include "port_service.h"
 #include "kstring.h"
 static const struct pm_log_sink *sinks[PM_LOG_SINK_MAX];
-static struct pm_log_stats stats[PM_LOG_SINK_MAX];
 static u32 sink_count;
 static struct pm_escc serial;
-static void add_sat(u32 *v, u32 n)
-{
-    *v = n > (u32)-1 - *v ? (u32)-1 : *v + n;
-}
 int pm_log_add_sink(const struct pm_log_sink *sink)
 {
     if (!sink || !sink->write || sink_count >= PM_LOG_SINK_MAX) return -1;
@@ -25,23 +20,9 @@ int pm_log_add_sink(const struct pm_log_sink *sink)
 }
 void pm_log_write(const char *bytes, u32 n)
 {
-    if (!n) return;
-    if (!sink_count) {
-        add_sat(&stats[0].dropped, n);
-        return;
-    }
-    for (u32 i = 0; i < sink_count; i++) {
-        if (!bytes || sinks[i]->write(sinks[i]->ctx, bytes, n)) {
-            add_sat(&stats[i].failures, 1);
-            add_sat(&stats[i].dropped, n);
-        }
-    }
-}
-int pm_log_get_stats(u32 slot, struct pm_log_stats *out)
-{
-    if (slot >= PM_LOG_SINK_MAX || !out) return -1;
-    *out = stats[slot];
-    return 0;
+    if (!bytes || !n) return;
+    for (u32 i = 0; i < sink_count; i++)
+        (void)sinks[i]->write(sinks[i]->ctx, bytes, n);
 }
 /* The first timeout ends transmission: polling again would cost the full
  * limit per write. Reception keeps the channel. */
@@ -138,20 +119,4 @@ int pm_log_escc_init(u32 csr_alias, u32 data_alias)
 void pm_log_escc_write(const void *bytes, u32 len)
 {
     if (serial.csr) (void)serial_write(&serial, bytes, len);
-}
-int pm_log_fatal_hex(u32 csr_alias, u32 data_alias, const u32 *words, u32 n)
-{
-    struct pm_escc emergency = { csr_alias, data_alias, 0 };
-    if (!csr_alias || !data_alias || (!words && n)) return -1;
-    if (n > PM_LOG_FATAL_WORDS) n = PM_LOG_FATAL_WORDS;
-    if (pm_escc_write(&emergency, "FATAL", 5)) return -1;
-    for (u32 i = 0; i < n; i++) {
-        char b[9];
-        b[0] = ' ';
-        for (u32 j = 0; j < 8; j++)
-            b[j + 1] = "0123456789abcdef"[(words[i] >> (28 - 4*j)) & 15];
-        if (pm_escc_write(&emergency, b, sizeof(b))) return -1;
-    }
-    if (pm_escc_write(&emergency, "\r\n", 2)) return -1;
-    return pm_escc_drain(&emergency);
 }

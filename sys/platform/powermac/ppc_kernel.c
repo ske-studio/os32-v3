@@ -223,7 +223,6 @@ static void rh_phy_notify(const struct gem_phy_sample *p, int rc)
     pm_rh_phy(p->port, p->addr, p->id1, p->id2);
 }
 
-static int lan_log_rc;
 static int root_ready;
 
 #if PPC_FD_PROFILE || KBOOT_SHELL_LAYOUT_DIAG
@@ -314,7 +313,6 @@ void platform_boot_machine(void)
 #endif
 
     pm_console_stream_init();
-    lan_log_rc = pm_lan_log_register();
 
 #if PPC_FD_PROFILE
     report_regions("reg", &info->ram);
@@ -539,11 +537,11 @@ void platform_boot_services(void)
         if (!hostfs_rc && lan.fixed)
             kmemcpy(lan_boot.peer_mac, lan.peer, sizeof(lan.peer));
     }
-    if (!work_rc && dev->gmac_ready && lan_log_rc == 0) {
+    if (!work_rc && dev->gmac_ready) {
         lan_started = pm_lan_start(&lan_boot) == LAN_OK;
     } else {
         kprintf(KBOOT_ATTR, "LAN OFF code=%d\r\n",
-                work_rc ? work_rc : dev->gmac_ready ? lan_log_rc : LAN_ENODEV);
+                work_rc ? work_rc : LAN_ENODEV);
     }
 
     unsigned long long start = ppc_read_tb64();
