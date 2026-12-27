@@ -1,3 +1,4 @@
+#include "usb_driver_contract.h"
 #include "usb_input.h"
 #include "usb_platform.h"
 #include "in2_int.h"

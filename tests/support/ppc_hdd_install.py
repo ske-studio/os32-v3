@@ -218,7 +218,7 @@ def diagnose_firmware(cpu, machine, directory, drive, product):
             for error in ("invalid HDD plan", "HDD root partition number mismatch"):
                 if error in serial:
                     raise Failure(error)
-            return None if "Loading /sys/shell.bin" in serial else "OF diagnostic"
+            return None if "Loading shell..." in serial else "OF diagnostic"
         vm.wait(stopped)
 
 
@@ -263,7 +263,7 @@ def product_shell(cpu, machine, directory, drive, product, license_text, *, soun
     boot = dict(machine=machine, boot_device=r"hd:2,\LOADER.ELF", elf=product / "hdd/PRODUCT.ELF")
     with guest(None, cpu, directory, devices=devices, deadline=deadline, **boot) as vm:
         shown = None
-        sent = False
+        sent = 0
 
         def startup(serial):
             nonlocal shown, sent
@@ -277,11 +277,11 @@ def product_shell(cpu, machine, directory, drive, product, license_text, *, soun
                     from PIL import Image
                     with Image.open(path) as image:
                         check_stripe(image)
-            # USB enumeration starts after the logo appears.
-            if "Loading /sys/shell.bin" not in serial:
-                if shown is not None and not sent and re.search(r"\[usb\] HID .* iface=0 rc=0", serial):
+            # The keyboard appears some time after the logo; its log line is not on the wire.
+            if "Loading shell..." not in serial:
+                if shown is not None and time.monotonic() - sent >= 0.5:
                     vm.key("esc", (), deadline)
-                    sent = True
+                    sent = time.monotonic()
                 return "HDD product shell"
             if splash:
                 if not sent or time.monotonic() - shown >= 7:

@@ -111,7 +111,7 @@ def observe(out, band):
     prompt = "OS32:/$"
     with guest(out / "boot.iso", "7400", folder, machine="mac99,via=pmu",
                devices=["-nic", "none", "-usb", "-device", "usb-kbd"], deadline=deadline) as vm:
-        vm.wait(lambda text: None if "Loading /sys/shell.bin" in text else "resident shell")
+        vm.wait(lambda text: None if "Loading shell..." in text else "resident shell")
 
         def capture():
             lines = vm.screen(deadline).split("\n")

@@ -9,7 +9,7 @@
 
 #define CONSOLE_TAB_COLS 4
 #include "types.h"
-#include "console_output.h"
+#include "port_service.h"
 #include "utf8.h"
 #include "text_screen.h"
 #include "kprintf.h"
@@ -203,7 +203,7 @@ static void console_tee(const char *buf, u32 len, u8 color)
 {
     console_keep(buf, len, color);
     if (rshell_active || boot_serial_mirror)
-        for (u32 i = 0; i < len; i++) con_output_putchar(buf[i]);
+        for (u32 i = 0; i < len; i++) port_putchar(buf[i]);
 }
 
 /* 1文字出力 */

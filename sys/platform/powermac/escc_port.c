@@ -1,29 +1,13 @@
-/* Kboot stream registry, independent of the GUI con_sink API.
+/* ESCC port and emergency output.
  * ESCC protocol: escc.c (NetBSD zs.c:905-923); ordering:
  * sys/arch/ppc/entry.S:86-95. PEM 7.5: real data accesses are cached,
  * so emergency output also requires DR=1 and the I/G aperture. */
 #include "arch_io.h"
-#include "kboot_log.h"
+#include "console_output.h"
 #include "ofw.h"
 #include "port_service.h"
 #include "kstring.h"
-static const struct pm_log_sink *sinks[PM_LOG_SINK_MAX];
-static u32 sink_count;
 static struct pm_escc serial;
-int pm_log_add_sink(const struct pm_log_sink *sink)
-{
-    if (!sink || !sink->write || sink_count >= PM_LOG_SINK_MAX) return -1;
-    for (u32 i = 0; i < sink_count; i++)
-        if (sinks[i] == sink) return -1;
-    sinks[sink_count++] = sink;
-    return 0;
-}
-void pm_log_write(const char *bytes, u32 n)
-{
-    if (!bytes || !n) return;
-    for (u32 i = 0; i < sink_count; i++)
-        (void)sinks[i]->write(sinks[i]->ctx, bytes, n);
-}
 /* The first timeout ends transmission: polling again would cost the full
  * limit per write. Reception keeps the channel. */
 static int serial_dead;
@@ -34,7 +18,6 @@ static int serial_write(void *ctx, const char *bytes, u32 n)
     serial_dead = 1;
     return -1;
 }
-static const struct pm_log_sink serial_sink = { serial_write, &serial };
 /* Zilog UM0109 §3, BRG time constant with the MacIO 3.6864 MHz RTxC
  * and x16 async clock (NetBSD macppc zs.c:303,321,669-673). */
 enum {
@@ -91,7 +74,7 @@ static int escc_port_status(u32 *mode, u32 *baud, u32 *fifo)
     return escc_baud ? 0 : -1;
 }
 
-static void escc_port_puts(const char *str) { pm_log_write(str, kstrlen(str)); }
+static void escc_port_puts(const char *str) { (void)serial_write(&serial, str, kstrlen(str)); }
 
 static const PortOps escc_port = {
     .init = escc_port_init, .puts = escc_port_puts,
@@ -105,18 +88,16 @@ static const PortOps escc_port = {
     .diag = pm_escc_diag,
 };
 
-int pm_log_escc_init(u32 csr_alias, u32 data_alias)
+int pm_escc_port_init(u32 csr_alias, u32 data_alias)
 {
     if (!csr_alias || !data_alias) return -1;
-    /* Do not change an already registered sink on a rejected second init. */
-    if (pm_log_add_sink(&serial_sink)) return -1;
     serial.csr = csr_alias;
     serial.data = data_alias;
     pm_escc_rx_bind(&serial);
     port_register(&escc_port);
     return 0;
 }
-void pm_log_escc_write(const void *bytes, u32 len)
-{
-    if (serial.csr) (void)serial_write(&serial, bytes, len);
-}
+
+static void emergency_puts(const char *s) { if (serial.csr) escc_port_puts(s); }
+static int emergency_gate(void) { return 0; }
+const EmergencyOps emergency_output = { emergency_puts, emergency_gate };

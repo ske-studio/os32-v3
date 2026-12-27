@@ -18,7 +18,6 @@
 #include "sys/kern/mm/paging.h"
 #include "sys/kern/irq/tick.h"
 #include "sys/hal/time/tick_clock.h"
-#include "kprintf.h"
 
 _Static_assert(PM_USB_PAGE == PAGE_SIZE, "USB page size");
 
@@ -191,10 +190,4 @@ void usbp_udelay(u32 us)
     if (us > 100000) us = 100000;
     u64 start = tb(), ticks = ((u64)tb_frequency * us + 999999) / 1000000;
     while (tb() - start < ticks) {}
-}
-
-void usbp_log_emit(const char *fmt, const u32 *args)
-{
-    kvprintf(KLOG_ATTR, fmt, args);
-    kprintf(KLOG_ATTR, "\n");
 }

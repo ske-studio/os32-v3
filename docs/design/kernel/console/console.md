@@ -16,10 +16,11 @@ GUI や V86 からの復帰時にも表示状態を整える。
 
 ## 内部設計と契約 (D1)
 
-- `console_keep` は GUI 端末と起動ログに順に積む。`shell_putchar` と PC-98 の USB の記録専用出力が使う。
-- `shell_print`・`shell_print_utf8`・`console_write` は `console_tee` で同じ記録を行い、`rshell_active` または `boot_serial_mirror` の間は `con_output_putchar` にも順に渡す。
+- `console_keep` は GUI 端末と起動ログに順に積む。`shell_putchar` と両機種の USB の記録専用出力が使う。
+- `shell_print`・`shell_print_utf8`・`console_write` は `console_tee` で同じ記録を行い、`rshell_active` または `boot_serial_mirror` の間は `port_putchar` にも順に渡す。
+- PowerMac は割り込み中の描画を避ける。停止する例外では最初の診断の前に `pm_console_halt` で描画先を外し、直列への写しを有効にする。復帰する例外ではどちらも変えない。
 
-- consoleのrshell_activeはconsoleが保持（KAPI setterも維持）。con_sinkへの複写・描画抑止と独立、改行変換は従来serial_putcharに任せる。複写を一括putsに置換しない。
+- consoleのrshell_activeはconsoleが保持（KAPI setterも維持）。con_sinkへの複写・描画抑止と独立、PC-98 の改行変換は serial_putchar に任せる。複写を一括putsに置換しない。
 
 |所有者|残す状態・責務|呼ばれる文脈|
 |---|---|---|
