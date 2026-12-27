@@ -1,4 +1,4 @@
-#include "usb_resident.h"
+#include "sys/dev/usb/usb_shell.h"
 #include "sys/dev/usb/usb_parts.h"
 #include "usb_probe.h"
 #include "sys/dev/pci/pci.h"
@@ -16,7 +16,7 @@
 int pc98_usb_load(void)
 {
     int rc = usb_load();
-    if (!rc) pc98_usb_resident_start();
+    if (!rc) usb_shell_start();
     return rc;
 }
 
@@ -57,3 +57,9 @@ static void usb_tick_write(const char *buf, u32 len, u8 attr)
 #define KPRINTF_VNAME pc98_usb_tick_vprintf
 #define KPRINTF_NAME pc98_usb_tick_printf
 #include "../../kern/kprintf_format.inc"
+
+void usbp_log_emit(const char *fmt, const u32 *args)
+{
+    pc98_usb_tick_vprintf(KLOG_ATTR, fmt, args);
+    pc98_usb_tick_vprintf(KLOG_ATTR, "\n", NULL);
+}

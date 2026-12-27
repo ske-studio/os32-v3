@@ -40,7 +40,7 @@
 |`platform_splash.h`|`platform_splash_*` 9 本|無し (最初)|PC-98 の実ラスタの絵。GUI の段で考える|
 |`platform_sys.h`|`platform_reset`・`platform_buzzer_on`・`_off`|新規|8042 か CF9h の再起動、8254 と 61h|
 |`platform_timer.h`|`platform_clock_read`・`platform_timer_program`・`_sample`|値 + 新規|8254 は値、時計は CMOS の RTC|
-|`platform_usb_stat.h`|`platform_usb_stat_view`|共有の形|数え方は `usb_resident.c` の形|
+|`platform_usb_stat.h`|`platform_usb_stat_view`|共有の形|数え方は `usb_shell.c` の形|
 
 ## 固定名のヘッダ (`sys/platform/<機種>/`)
 
@@ -78,7 +78,7 @@
 |`type`・`user_read`・`exec_caller`・`exec_wait`・`ktime`・`probe`・`recover`・`av`|共有|機種の物を含まない|
 |`pci`・`pci_dev`・`pci_decode`・`pci_bind`・`pci_hwb`|共有|`sys/dev/pci/`|
 |`pci_config`|共有 (移す)|[12-pci-usb-lan](12-pci-usb-lan.md)|
-|`usb_driver`・`usb_stat`|共有 + 分離|契約は共有で、UHCI の部品の入口を足す。常駐の側の `usb_resident.c` は `PC98_USB_HCS` (HC の数) と `PC98_TICK_USB` を使うので、PC/AT の値を持つ版が要る|
+|`usb_driver`・`usb_stat`|共有 + 分離|契約は共有で、UHCI の部品の入口を足す。常駐の `usb_shell.c` は共通の `USB_HC_SLOTS` を使い、tick の枠は機種の `usbp_tick_attach` が選ぶ|
 |`nic_driver`|共有|`nic_module.c`・`nic_irq.c`|
 |`lan`|共有 + 分離|`e82557_module.c` は PC-98 の `tick_order.h` を引き、`PC98_TICK_E82557` と `PC98_TICK_COUNT` を使う。枠の番号を機種が渡す形に直す|
 |`ide`・`atapi`|共有|`sys/dev/ata/`。チャネルの選び方は `platform_ide_bus.h`・`platform_atapi_bus.h`|

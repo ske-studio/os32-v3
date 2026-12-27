@@ -34,6 +34,7 @@
 #include "kboot_log.h"
 #include "lan_boot.h"
 #include "usb_boot.h"
+#include "sys/dev/usb/usb_shell.h"
 #include "mpic.h"
 #include "sys/kern/irq/irq.h"
 #include "ppc_trap.h"
@@ -578,7 +579,6 @@ void platform_boot_services(void)
                 ppc_pci_machine_checks());
         pm_snd_boot();
         soft_opna_register();
-        if (!work_rc) pm_link_enable_usb();
         pm_input_boot();
     }
 }
@@ -603,6 +603,7 @@ void platform_boot_run(void)
         idle_work_run();
         if (kdebug.ops.selftest_run) kdebug.ops.selftest_run();
         else kselftest_skipped();
+        usb_shell_flush_boot_log();
         bootlog_save();
         shell_loop_run(&pm_shell_loop_ops);
     }

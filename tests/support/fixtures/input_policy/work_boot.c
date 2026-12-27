@@ -44,7 +44,7 @@ static void first_device(void)
     early = legacy_cooked_take();
 }
 #ifdef __PPC__
-void pm_usb_scan(void) { first_device(); }
+int usb_shell_start(void) { first_device(); return 1; }
 #else
 void kbd_init(void) { km_backend_register(&hid_jp_backend); first_device(); }
 #endif

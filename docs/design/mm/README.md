@@ -23,7 +23,7 @@
 
 ### dma_pool
 
-両機種の USB と PowerMac の AWACS (5 ページ) は同じ `dma_alloc` で確保する。PowerMac は `pci_boot_memory` で恒等写像を確認し、`dma_pool_init` 直後に全 32 ページを dcbf → sync → PCD の順で一度だけキャッシュ禁止にする。GEM は池の外で別に予約する。
+両機種の USB と PowerMac の AWACS (5 ページ) は同じ `dma_alloc` で確保する。PowerMac は `pci_boot_memory` で恒等写像を確認し、`dma_pool_init` 直後に全 32 ページを dcbf → sync → PCD の順で一度だけキャッシュ禁止にする。USB は `sys/dev/usb/usb_load.c` で確保・返却・隔離を行い、機種には同期処理だけを残す。GEM は池の外で別に予約する。
 
 PC-98 で検出RAMが終端0x800000に届かない場合はDMAを使う装置 (PCM・82557) だけを無効にし、診断を1行出して起動を続ける。一般割当前に `LEDGER_R_DMA / LEDGER_OWNER_KERNEL / WB` で32ページを恒久予約し、物理=仮想・supervisor/RWを保つ。
 

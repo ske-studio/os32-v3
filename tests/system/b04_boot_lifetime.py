@@ -111,8 +111,8 @@ void b04_report(const char *stage)
                  'int link_dispatch_fg(u32 rx_limit)\n{\n'
                  '    static int observed;\n'
                  '    if (meter.waiting && !observed) { observed = 1; kprintf(7, "B04 link 1\\r\\n"); }')])
-        patch(PM / "usb_boot.c", [("void pm_usb_poll(void)\n{", "void pm_usb_poll(void)\n{\n    meter.usb++;"),
-                                   ("    usb_core.service();", "    meter.service++; if (meter.in_tick_usb) meter.dec_service++;\n    usb_core.service();")])
+        patch(Path("sys/dev/usb/usb_shell.c"), [("static void shell_idle(void)\n{", "static void shell_idle(void)\n{\n    meter.usb++;"),
+                                   ("    service();", "    meter.service++; if (meter.in_tick_usb) meter.dec_service++;\n    service();")])
         patch(Path("sys/kern/irq/tick.c"), [("            slots[slot].fn();",
               "            meter.in_tick_usb = slot == 0;\n            slots[slot].fn();\n            meter.in_tick_usb = 0;")])
         patch(Path("sys/kern/io_work.c"), [("    running = 0;\n    return calls;",
@@ -240,13 +240,13 @@ def observe(config, case):
                 if case == "device":
                     missing.add("usbkbd")
                 check([name for name, _ in parts] == ["usb", "ohci", "xgip", "usbkbd", "usbstor", "usbmouse", "hidpad"]
-                      and window.find("USB HC bdf=") > window.find("[usb] hidpad rc=")
+                      and re.search(r"\[usb\] ohci \d+:\d+\.\d+ ports=", window.partition("[usb] hidpad rc=")[2])
                       and all((int(rc) != 0) == (name in missing)
                               for name, rc in parts), "USB module order or status")
                 if case == "device" and "unsupported class=03 subclass=01 protocol=01" not in text:
                     return "unsupported keyboard"
                 work = stages["operating"]
-                check(work[1:6] == [int(lan), int(not full), int(not full), 1,
+                check(work[1:6] == [int(lan), int(available), int(not full), 1,
                                     12 if available else 0 if full else 1], "service order")
                 check(vm.word("meter", 60, vm.deadline) == 1, "USB initialization incomplete")
                 if check_prompt:
