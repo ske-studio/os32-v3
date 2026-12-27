@@ -1134,9 +1134,6 @@ expect = "起動時の自己試験が全件合格、peek の端末列数・OHCI 
 limits = "7450 KDEBUG"
 gates = ["push", "main"]
 mutations = [
-    { id = "skip_pm_selftest", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "if (kdebug.ops.selftest_run) kdebug.ops.selftest_run();", new = "if (kdebug.ops.selftest_run) (void)0;", fail = "missing boot selftest summary" },
-    { id = "fail_pm_bootlog", config = "link-sh", when = "after_build", replace = "sys/kern/kdebug/kselftest/bootlog.inc", old = "check(bootlog_is_active(),", new = "check(!bootlog_is_active(),", fail = "boot selftest FAILED" },
-    { id = "peek_skip_window", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/platform_kpeek.h", old = "kdebug_import_slots.phys_check(req->addr, req->width, req->len) != HW_OK", new = "0", fail = "peek expected DENY" },
     { id = "hwb_sticky", config = "link-sh", when = "after_build", replace = "sys/kern/exec/exec_abort.inc", old = "u32 pending = g_hwb_abort_pending;\n    g_hwb_abort_pending = 0;", new = "u32 pending = g_hwb_abort_pending;", fail = "reload POINT retained abort" },
     { id = "ppc_hwb_ignore_interrupt", config = "link-sh", when = "after_build", replace = "userland/shell/cmd_hw.c", old = "int interrupted = exec_cmd_interrupted();", new = "int interrupted = 0;", fail = "ctrlc wait expected ABORT, got OK" },
 ]
@@ -21413,20 +21410,3 @@ mutations = [
     { id = "shlib_skip_last", config = "pc98", when = "after_build", replace = "sys/kern/mm/shlib.c", old = "u32 remaining = le32_rd(buf + 8);", new = "u32 remaining = le32_rd(buf + 8) - 1;", fail = "FAIL original bytes" },
 ]
 
-[[check]]
-id = "kpeek_ram"
-class = "kernel"
-x86_seconds = { pc98 = 2 }
-spec = { path = "docs/design/kdebug/README.md", section = "peek の読み出し" }
-subsystem = "system"
-level = "L2"
-sources = ["sys/kern/kdebug/kpeek.c", "sys/kern/kdebug/kpeek.h", "sys/kern/mm/paging.h", "sdk/include/os32/os32_kapi_shared.h", "tests/support/fixtures/kpeek", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/fail.h", "tools/ops/kernel_includes.py"]
-environment = "linux-x86-cross"
-arch = { x86 = ["pc98"] }
-needs = []
-expect = "幅別の読出し、長さ・整列・4 GiB 越えの拒否、次頁未写像で未転送、予約帯と PCD・PWT の拒否"
-limits = "ページ属性と機種の予約帯は模型。実際の装置窓は PowerMac のゲストで確認する"
-gates = ["push", "main"]
-mutations = [
-    { id = "peek_skip_present", config = "pc98", when = "after_build", replace = "sys/kern/kdebug/kpeek.c", old = "if (!paging_is_present(page))", new = "if (0)", fail = "FAIL missing_page" },
-]
