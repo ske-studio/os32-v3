@@ -5,8 +5,6 @@
 /*  shell.cから分離。外部プログラム(shell.bin含む)はKernelAPI経由で利用。    */
 /* ======================================================================== */
 
-/* PowerPC mirrors shell characters to its stream; x86 cmd_terminal sends
- * its own serial characters. */
 #include "platform_console.h"   /* CONSOLE_UTF8_AS_STREAM (機種ごとの固定名) */
 
 #define CONSOLE_TAB_COLS 4
