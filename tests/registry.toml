@@ -1,20 +1,19 @@
 [[check]]
 id = "ppc_media_build"
 class = "boot"
-ppc_seconds = { core = 1, link = 1, sh = 82, link-sh = 1, powermac = 8, neg1 = 1 }
-spec = { path = "docs/decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md", section = "製品媒体と互換名" }
+ppc_seconds = { core = 1, link = 1, link-sh = 82, powermac = 8, neg1 = 1 }
+spec = { path = "docs/decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md", section = "製品媒体と試験像" }
 subsystem = "infra"
 level = "L1"
 sources = ["tests/infra/ppc_fd_media.py", "build/ppc-test-root.json", "build/packages.yaml", "make:all", "make:private-iso", "tests/support/media.py", "sys/conf/images/ppc-flags.mk", "build/targets/ppc-powermac.mk", "build/ppc-install-boot.mk", "tools/ppc/boot_media.py", "tools/ppc/root_lz4_inventory.py", "tools/ppc/root_lz4_layout.py"]
 environment = "linux-ppc-cross"
-arch = { ppc = ["core", "link", "sh", "link-sh", "powermac", "neg1"] }
-weekly_only = ["core", "link", "sh", "link-sh", "powermac", "neg1"]
+arch = { ppc = ["core", "link", "link-sh", "powermac", "neg1"] }
+weekly_only = ["core", "link", "link-sh", "powermac", "neg1"]
 needs = []
-expect = "ビルド成功、PPCKERN.ELF と boot.iso が非空、構成名・出力先・旧旗の拒否理由・実像の帯と root を照合"
+expect = "ビルド成功、PPCKERN.ELF と boot.iso が非空、構成名・出力先・実像の帯と root を照合"
 limits = "起動到達と再生成時の一致は別の検査"
 gates = ["push", "main"]
-mutations = [{ id = "ppc_core_missing_iso", config = "core", when = "after_build", remove = "build/out/ppc-kboot/boot.iso", fail = "missing boot.iso" },
-    { id = "legacy_shell_negative", config = "powermac", when = "after_build", replace = "sys/conf/images/ppc-flags.mk", old = "$(error KBOOT_SHELL does not support NEGATIVE)", new = "# removed legacy guard", fail = "legacy shell accepted NEGATIVE" }]
+mutations = [{ id = "ppc_core_missing_iso", config = "core", when = "after_build", remove = "build/out/ppc-kboot/boot.iso", fail = "missing boot.iso" }]
 
 [[check]]
 id = "x86_media_build"
@@ -55,13 +54,13 @@ mutations = [{ id = "common_missing_object", config = "powermac", remove = "buil
 id = "build_identity"
 class = "boot"
 x86_seconds = { pc98 = 177 }
-ppc_seconds = { core = 9, link = 10, sh = 65, link-sh = 63, powermac = 68, neg1 = 9 }
+ppc_seconds = { core = 9, link = 10, link-sh = 63, powermac = 68, neg1 = 9 }
 spec = { path = "docs/decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md", section = "製品の再生成" }
 subsystem = "infra"
 level = "L1"
 sources = ["tests/support/product.py", "make:all", "make:kernel-r1", "make:deploy-u3", "make:pc98-dev-iso", "make:private-iso", "tests/support/media.py", "build/ppc-install-boot.mk"]
 environment = "linux-cross"
-arch = { x86 = ["pc98"], ppc = ["core", "link", "sh", "link-sh", "powermac", "neg1"] }
+arch = { x86 = ["pc98"], ppc = ["core", "link", "link-sh", "powermac", "neg1"] }
 needs = []
 expect = "同じ入力から再生成した生成物の集合とバイトが一致する"
 limits = "PowerPC boot.iso は非空とサイズ、生成された root_image_blob.o は存在を確認"
@@ -115,14 +114,14 @@ mutations = [{ id = "stale_rust_input", config = "pc98", when = "after_build", r
 [[check]]
 id = "ppc_boot"
 class = "boot"
-ppc_seconds = { core = 8, link = 11, sh = 50, link-sh = 46, powermac = 48, neg1 = 8 }
+ppc_seconds = { core = 8, link = 11, link-sh = 46, powermac = 48, neg1 = 8 }
 spec = { path = "docs/decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md", section = "製品の無入力起動" }
 subsystem = "system"
 level = "L4"
 sources = ["make:all", "make:private-iso", "tests/support/ppc_vm.py", "tests/support/media.py", "sys/platform/powermac/shell_loop_ops.c"]
 environment = "qemu-ppc"
-arch = { ppc = ["core", "link", "sh", "link-sh", "powermac", "neg1"] }
-weekly_only = ["core", "link", "sh", "link-sh", "powermac", "neg1"]
+arch = { ppc = ["core", "link", "link-sh", "powermac", "neg1"] }
+weekly_only = ["core", "link", "link-sh", "powermac", "neg1"]
 needs = []
 expect = "7450・7455 の各6像で起動順とCPU引数を確認"
 limits = "mac99 TCG の起動40秒"
@@ -360,20 +359,20 @@ mutations = [{ id = "sqlite_module_owner_conflict", config = "local", when = "af
 id = "build_sources"
 class = "devtool"
 x86_seconds = { pc98 = 5 }
-ppc_seconds = { core = 10, link = 5, sh = 7, link-sh = 7, powermac = 7, neg1 = 5 }
+ppc_seconds = { core = 10, link = 5, link-sh = 7, powermac = 7, neg1 = 5 }
 spec = { path = "docs/decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md", section = "製品のコンパイル集合" }
 subsystem = "infra"
 level = "L0"
 sources = ["build/apps.mk", "build/ppc-user.mk", "build/libs.mk", "build/programs.mk", "build/sources/ownership.mk", "make:all", "make:pc98-dev-iso", "make:private-iso", "tests/support/product.py"]
 environment = "linux-cross"
-arch = { x86 = ["pc98"], ppc = ["core", "link", "sh", "link-sh", "powermac", "neg1"] }
-weekly_only = ["core", "link", "sh", "link-sh", "powermac", "neg1"]
+arch = { x86 = ["pc98"], ppc = ["core", "link", "link-sh", "powermac", "neg1"] }
+weekly_only = ["core", "link", "link-sh", "powermac", "neg1"]
 needs = []
 expect = "構成が指定した翻訳単位を製品のコンパイルが採用し、共通の USER アーカイブと診断を両機種で組む"
 limits = "USER は make の生成命令を照合し、実行と配布は別に確かめる"
 gates = ["push", "main"]
 mutations = [{ id = "missing_ppc_diag", config = "pc98", when = "after_build", replace = "build/ppc-user.mk", old = "PPC_DIAG := $(filter-out $(APPS_diag)", new = "PPC_DIAG := $(filter-out hello $(APPS_diag)", fail = "PowerMac missing diagnostics ['hello']" },
-    { id = "nonexistent_translation", config = "core", when = "after_build", replace = "build/sources/ownership.mk", old = "OWN_COMPILE_SET += C_SELECTED|pc98|core|link|sh|link-sh|powermac|neg1", new = "OWN_COMPILE_SET += C_SELECTED|pc98|core|link|sh|link-sh|powermac|neg1\nOWN_COMPILE += sys/kern/missing_input.c|core", fail = "sys/kern/missing_input.c missing input" }]
+    { id = "nonexistent_translation", config = "core", when = "after_build", replace = "build/sources/ownership.mk", old = "OWN_COMPILE_SET += C_SELECTED|pc98|core|link|link-sh|powermac|neg1", new = "OWN_COMPILE_SET += C_SELECTED|pc98|core|link|link-sh|powermac|neg1\nOWN_COMPILE += sys/kern/missing_input.c|core", fail = "sys/kern/missing_input.c missing input" }]
 
 [[check]]
 id = "include_layers"
@@ -451,14 +450,14 @@ id = "hal_contracts"
 class = "kernel"
 config_sources = true
 x86_seconds = { pc98 = 6 }
-ppc_seconds = { sh = 3, link-sh = 3, powermac = 3 }
+ppc_seconds = { link-sh = 3, powermac = 3 }
 spec = { path = "docs/decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md", section = "製品の HAL 登録" }
 subsystem = "infra"
 level = "L2"
 sources = ["sys/platform/pc98/d2_bind.c", "sys/hal/input/input_service.c", "sys/hal/time/clock_service.c", "sys/hal/time/clock_service.h", "sys/dev/char/rtc.c", "sys/dev/char/rtc.h", "tests/support/hal_pc98.c", "sys/platform/powermac/system.c", "sys/platform/powermac/input_boot.c", "sys/platform/powermac/usb_platform.c", "sys/kern/input_wait.c", "tests/support/hal_powermac.c", "tests/support/product.py", "sys/dev/macintosh/via.h", "lib/os_time.c", "tests/infra/hal_contracts.py"]
 environment = "linux-cross"
-arch = { x86 = ["pc98"], ppc = ["sh", "link-sh", "powermac"] }
-weekly_only = ["sh", "link-sh", "powermac"]
+arch = { x86 = ["pc98"], ppc = ["link-sh", "powermac"] }
+weekly_only = ["link-sh", "powermac"]
 needs = []
 expect = "製品初期化後にキー・ポインタ・日付を転送する"
 limits = "装置境界はホストで供給する"
@@ -481,7 +480,7 @@ expect = "各本体と登録が一対一で仕様の節が存在する"
 limits = "候補の追跡パス"
 gates = ["push", "main"]
 mutations = [
-    { id = "unregistered_test", config = "local", when = "after_build", replace = "tests/registry.toml", old = "[[check]]\nid = \"ppc_media_build\"\nclass = \"boot\"\nppc_seconds = { core = 1, link = 1, sh = 82, link-sh = 1, powermac = 8, neg1 = 1 }\nspec = { path = \"docs/decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md\", section = \"製品媒体と互換名\" }\nsubsystem = \"infra\"\nlevel = \"L1\"\nsources = [\"tests/infra/ppc_fd_media.py\", \"build/ppc-test-root.json\", \"build/packages.yaml\", \"make:all\", \"make:private-iso\", \"tests/support/media.py\", \"sys/conf/images/ppc-flags.mk\", \"build/targets/ppc-powermac.mk\", \"build/ppc-install-boot.mk\", \"tools/ppc/boot_media.py\", \"tools/ppc/root_lz4_inventory.py\", \"tools/ppc/root_lz4_layout.py\"]\nenvironment = \"linux-ppc-cross\"\narch = { ppc = [\"core\", \"link\", \"sh\", \"link-sh\", \"powermac\", \"neg1\"] }\nweekly_only = [\"core\", \"link\", \"sh\", \"link-sh\", \"powermac\", \"neg1\"]\nneeds = []\nexpect = \"ビルド成功、PPCKERN.ELF と boot.iso が非空、構成名・出力先・旧旗の拒否理由・実像の帯と root を照合\"\nlimits = \"起動到達と再生成時の一致は別の検査\"\ngates = [\"push\", \"main\"]\nmutations = [{ id = \"ppc_core_missing_iso\", config = \"core\", when = \"after_build\", remove = \"build/out/ppc-kboot/boot.iso\", fail = \"missing boot.iso\" },\n    { id = \"legacy_shell_negative\", config = \"powermac\", when = \"after_build\", replace = \"sys/conf/images/ppc-flags.mk\", old = \"$(error KBOOT_SHELL does not support NEGATIVE)\", new = \"# removed legacy guard\", fail = \"legacy shell accepted NEGATIVE\" }]", new = "# Removed the media check registration", fail = "unregistered body tests/infra/ppc_media_build.py" },
+    { id = "unregistered_test", config = "local", when = "after_build", replace = "tests/registry.toml", old = "[[check]]\nid = \"ppc_media_build\"\nclass = \"boot\"\nppc_seconds = { core = 1, link = 1, link-sh = 82, powermac = 8, neg1 = 1 }\nspec = { path = \"docs/decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md\", section = \"製品媒体と試験像\" }\nsubsystem = \"infra\"\nlevel = \"L1\"\nsources = [\"tests/infra/ppc_fd_media.py\", \"build/ppc-test-root.json\", \"build/packages.yaml\", \"make:all\", \"make:private-iso\", \"tests/support/media.py\", \"sys/conf/images/ppc-flags.mk\", \"build/targets/ppc-powermac.mk\", \"build/ppc-install-boot.mk\", \"tools/ppc/boot_media.py\", \"tools/ppc/root_lz4_inventory.py\", \"tools/ppc/root_lz4_layout.py\"]\nenvironment = \"linux-ppc-cross\"\narch = { ppc = [\"core\", \"link\", \"link-sh\", \"powermac\", \"neg1\"] }\nweekly_only = [\"core\", \"link\", \"link-sh\", \"powermac\", \"neg1\"]\nneeds = []\nexpect = \"ビルド成功、PPCKERN.ELF と boot.iso が非空、構成名・出力先・実像の帯と root を照合\"\nlimits = \"起動到達と再生成時の一致は別の検査\"\ngates = [\"push\", \"main\"]\nmutations = [{ id = \"ppc_core_missing_iso\", config = \"core\", when = \"after_build\", remove = \"build/out/ppc-kboot/boot.iso\", fail = \"missing boot.iso\" }]", new = "# Removed the media check registration", fail = "unregistered body tests/infra/ppc_media_build.py" },
     { id = "registered_body_missing", config = "local", when = "after_build", remove = "tests/infra/ppc_media_build.py", fail = "missing body tests/infra/ppc_media_build.py" },
     { id = "host_qemu_allowed", config = "local", when = "after_build", replace = "tests/support/registry.py", old = "if root is not None and env in HOST_ENVIRONMENTS:", new = "if False:", fail = "python accepted qemu command" },
     { id = "registered_section_missing", config = "local", when = "after_build", replace = "docs/design/tools/checks/tests_v2.md", old = "## 配布物と再生成の合否", new = "## 配布の合否", fail = "missing or duplicate section" },
@@ -694,22 +693,22 @@ mutations = [{ id = "skip_on_mode_check", config = "pc98", when = "after_build",
 [[check]]
 id = "ppc_ata_guest"
 class = "device"
-ppc_seconds = { sh = 690 }
+ppc_seconds = { link-sh = 690 }
 spec = { path = "docs/design/tools/checks/tests_v2.md", section = "PowerMac の ATA ゲスト完了" }
 subsystem = "system"
 level = "L4"
 sources = ["sys/dev/ata/ide_device.c", "make:all", "make:private-iso", "sys/platform/powermac/install_backend.c", "sys/fs/vfs.c", "sys/platform/powermac/partition_view.c", "sys/platform/powermac/root_boot.c", "sys/platform/powermac/platform_install_management.h", "sys/include/install_access.h", "sys/include/install_medium.h", "sys/platform/powermac/install_apm.h", "sys/kern/dev/install_management.c", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_ata", "sys/dev/ata/ide_request.inc", "sys/dev/ata/ide_pio.inc", "sys/dev/ata/ide.c", "sys/platform/powermac/ide_boot.c", "sys/platform/powermac/ide_tree.c", "sys/platform/powermac/platform_ide_bus.h", "sys/dev/ide/device_ide.c", "sys/platform/powermac/ppc_kernel.c", "userland/shell/main.c"]
 environment = "qemu-ppc"
-arch = { ppc = ["sh"] }
-weekly_only = ["sh"]
+arch = { ppc = ["link-sh"] }
+weekly_only = ["link-sh"]
 needs = []
 expect = "読出し・再検出時の物理表と公開区画・親への区画転送・媒体なし・予約書込み・未予約かつ未マウント時の変更範囲・権限なしの子の拒否・マウント中/長さ/owner 拒否時の書込数・RAW_ONLY 再試行・旧ビュー拒否・反復後のヒープ使用量・unit 1 の管理 mount・本人 ACTIVE の復旧 STALE→IO・置換 COMMIT 失敗3種と再導入"
 limits = "mac99 IDE 専用 raw"
 gates = ["push", "main"]
-mutations = [{ id = "ata_read_lba", config = "sh", when = "after_build", replace = "sys/dev/ata/ide_device.c", old = "return ide_install_read(unit, r->lba, r->dst);", new = "return ide_install_read(unit, r->lba == 2047 ? 2046 : r->lba, r->dst);", fail = "read 2047 returned sector 2046" }, { id = "ata_write_count", config = "sh", when = "after_build", replace = "sys/dev/ata/ide.c", old = "return ide_request(unit, lba, count, 0, sectors);", new = "for (u32 i=0; i<count; ++i) { int rc=ide_request(unit,lba+i,1,0,(const u8 *)sectors+i*512); if (rc) return rc; } return 0;", fail = "correct payload used two write commands" },
-    { id = "ata_mount_hd0_only", config = "sh", when = "after_build", replace = "sys/fs/vfs.c", old = "kstrcmp(dev_name, target)", new = "kstrcmp(dev_name, target) || unit != 0", fail = "write1 ATA failed=mount rc=-9" },
-    { id = "ata_owned_raw_error", config = "sh", when = "after_build", replace = "sys/platform/powermac/install_backend.c", old = "return format_reserved(drv, root, sectors);", new = "return ext2_format_at(drv, root.start_lba, root.sectors);", fail = "write1 owner leaked STALE" },
-    { id = "ata_keep_missing_parent", config = "sh", when = "after_build", replace = "sys/dev/ata/ide_device.c", old = "        dev_bind_raw_disk(i, 0);", new = "        /* Keep the old raw binding. */", fail = "missing rescan=1 raw=0" }]
+mutations = [{ id = "ata_read_lba", config = "link-sh", when = "after_build", replace = "sys/dev/ata/ide_device.c", old = "return ide_install_read(unit, r->lba, r->dst);", new = "return ide_install_read(unit, r->lba == 2047 ? 2046 : r->lba, r->dst);", fail = "read 2047 returned sector 2046" }, { id = "ata_write_count", config = "link-sh", when = "after_build", replace = "sys/dev/ata/ide.c", old = "return ide_request(unit, lba, count, 0, sectors);", new = "for (u32 i=0; i<count; ++i) { int rc=ide_request(unit,lba+i,1,0,(const u8 *)sectors+i*512); if (rc) return rc; } return 0;", fail = "correct payload used two write commands" },
+    { id = "ata_mount_hd0_only", config = "link-sh", when = "after_build", replace = "sys/fs/vfs.c", old = "kstrcmp(dev_name, target)", new = "kstrcmp(dev_name, target) || unit != 0", fail = "write1 ATA failed=mount rc=-9" },
+    { id = "ata_owned_raw_error", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/install_backend.c", old = "return format_reserved(drv, root, sectors);", new = "return ext2_format_at(drv, root.start_lba, root.sectors);", fail = "write1 owner leaked STALE" },
+    { id = "ata_keep_missing_parent", config = "link-sh", when = "after_build", replace = "sys/dev/ata/ide_device.c", old = "        dev_bind_raw_disk(i, 0);", new = "        /* Keep the old raw binding. */", fail = "missing rescan=1 raw=0" }]
 
 [[check]]
 id = "v86_timeout_image"

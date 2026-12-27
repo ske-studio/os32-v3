@@ -81,7 +81,8 @@ def verify_deleted_paths(rows):
         write(".claude/skills/guide.md", "edited guide")
         write(".claude/skills/tool.py", "edited script")
         result = plan()
-        check(result["paths"][".claude/skills/tool.py"] == "full" and result["pc98"] == "distribution" and len(result["powerpc"]) == 6,
+        check(result["paths"][".claude/skills/tool.py"] == "full" and result["pc98"] == "distribution"
+              and set(result["powerpc"]) == {"core", "link", "link-sh", "powermac", "neg1"},
               "mixed Claude docs and script selected reduced plan")
 
         for path in (".claude/skills/tool.py", "unknown/file"):
@@ -318,7 +319,7 @@ def verify_fixed_plans(rows, inventory):
     bind = {("gfx2_handoff_devices", "pc98"), ("pc98_legacy", "pc98"), ("gfx2_plan_actual", "pc98"), ("gfx2_pc98_bind", "pc98"), ("gfx2_pc98_pixels", "pc98"),
             ("gfx2_pc98_window", "pc98"), ("gfx2_pegc_draw", "pc98"), ("gfx2_cirrus_draw", "pc98"),
             ("ra266_bwce", "pc98"), ("gfx2_trident_draw", "pc98"), ("gfx2_trident_ge", "pc98"), ("gfx2_trident_layer", "pc98"), ("gfx2_gf_display", "pc98"), ("gfx2_gf_user_mode", "pc98"), ("gfx2_gf_route", "pc98")}
-    H, P, T = "distribution", list(PPC), ["sh", "link-sh", "powermac"]
+    H, P, T = "distribution", list(PPC), ["link-sh", "powermac"]
     all_keys = {(r["id"], cfg) for r in rows if r["gates"] for configs in r["arch"].values() for cfg in configs}
     weekly = weekly_configurations(rows)
     install = {("ppc_hdd_install_7450", "powermac")}
@@ -611,7 +612,7 @@ def verify_fixed_plans(rows, inventory):
                     plan(base, head, all_keys, full_products, "weekly")
                 if paths == "sys/platform/powermac/system.c":
                     selected = {c for n, c in result["entries"] if n == "hal_contracts"}
-                    check(selected == {"sh", "link-sh", "powermac"}, "HAL input configurations")
+                    check(selected == {"link-sh", "powermac"}, "HAL input configurations")
             for manual, automatic in ((False, True), (True, False), (True, True)):
                 reset()
                 expected = set(R)
@@ -944,7 +945,7 @@ def verify_selection():
                                  ("third_party_licenses", "local"), ("irq12_delivery", "pc98"),
                                  ("v86_clock_guest", "pc98")}, "userland checks")
     result, entries = plan("userland/shell/cmd_dir.c")
-    check(result["pc98"] == "distribution" and set(result["powerpc"]) == {"sh", "link-sh", "powermac"}
+    check(result["pc98"] == "distribution" and set(result["powerpc"]) == {"link-sh", "powermac"}
           and ("ppc_boot", "powermac") in entries and ("ppc_boot", "core") not in entries,
           "shared userland media")
     check({cfg for name, cfg in entries if name == "net_fixture"} == set(result["powerpc"]),
@@ -952,7 +953,7 @@ def verify_selection():
     result, entries = plan("sys/kern/av_focus.c")
     check(result["pc98"] == "distribution" and result["powerpc"] == list(PPC)
           and not result["userland"] and not result["sdk"], "kernel products")
-    check({("link_layers", "pc98"), ("kapi_abi", "core"), ("ppc_boot", "sh")} <= entries
+    check({("link_layers", "pc98"), ("kapi_abi", "core"), ("ppc_boot", "link-sh")} <= entries
           and ("ring3_instructions", "pc98") not in entries, "kernel checks")
     for path in ("lib/lz4.c", "lib/utf8.c"):
         result, entries = plan(path)

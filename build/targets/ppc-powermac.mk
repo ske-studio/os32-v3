@@ -1,6 +1,6 @@
 # PowerPC (PowerMac) の製品の規則。最上位の Makefile が ARCH=ppc PLATFORM=powermac の時に読む。
 #   make ARCH=ppc PLATFORM=powermac [IMAGE=kboot-*] [kernel]       -> build/out/ppc-kboot/<像>/PPCKERN.ELF
-#   make ARCH=ppc PLATFORM=powermac KBOOT_SH=1 KBOOT_LINK=0 …      (道具は旗でも像を選べる)
+#   make ARCH=ppc PLATFORM=powermac KBOOT_SH=1 …      (道具は旗でも像を選べる)
 #   make ARCH=ppc PLATFORM=powermac KBOOT_LINK=0 NEGATIVE=1        -> build/out/ppc-kboot/neg1/PPCKERN.ELF
 # ソースは x86 と同じ所有者集合 (build/select.mk) から像の構成で選ぶ。像の選び方は
 # sys/conf/images/ppc-flags.mk。libc・libgcc は使わず、未解決のシンボルはビルドの失敗。
@@ -98,13 +98,13 @@ endif
 ifneq ($(filter %/hidpad.mod,$(KB_ROOT_USB)),)
 KB_PADMAP_NOTICES := assets/padmap/LICENSE assets/padmap/README.OS32
 endif
-KB_ROOT_SQLITE := $(if $(filter kboot-sh kboot-link-sh,$(IMAGE)),$(KB_OUT)/sqlite.mod)
+KB_ROOT_SQLITE := $(if $(filter kboot-link-sh,$(IMAGE)),$(KB_OUT)/sqlite.mod)
 KB_ROOT_AWACS := $(if $(KB_EXEC),$(KB_OUT)/awacs.mod)
 # C-GUI の像は sqlite.mod を持たず MINIMAL なので、fep.mod は読まれない。
 KB_ROOT_FEP := $(if $(KB_EXEC),$(if $(filter 1,$(PPC_C_GUI)),,$(KB_OUT)/fep.mod))
 # Sound is played from the installed system; only the test roots carry opna.mod.
 # A test that brings its own root list has filled the 1 MiB frame for another purpose.
-KB_ROOT_OPNA := $(if $(KB_ROOT_DEFAULT),$(if $(filter kboot-sh kboot-link-sh,$(IMAGE)),$(KB_OUT)/opna.mod))
+KB_ROOT_OPNA := $(if $(KB_ROOT_DEFAULT),$(if $(filter kboot-link-sh,$(IMAGE)),$(KB_OUT)/opna.mod))
 else
 KB_ROOT_USB := $(if $(filter 1,$(FEATURE_USB)),$(addprefix $(KB_OUT)/,usb.mod ohci.mod usbkbd.mod))
 endif
@@ -409,7 +409,7 @@ $(addprefix $(KB_OUT)/sqlite/,os32_sqlite_vfs.o os32_sqlite_module.o softfloat_a
     f64_to_i64.o f64_to_ui64.o s_roundPackToF64.o s_normRoundPackToF64.o): private KB_FLAGS += -O2
 # The RAM root does not carry all of them, but the layer and source checks read the kernel target.
 kernel: $(addsuffix .mod,$(addprefix $(KB_OUT)/,$(MOD_BUILT)))
-$(KB_OUT)/sys/platform/powermac/snd_boot.o: private KB_TU_FLAGS += $(if $(filter kboot-sh kboot-link-sh,$(IMAGE)),-DPM_SND_LOAD_TEST)
+$(KB_OUT)/sys/platform/powermac/snd_boot.o: private KB_TU_FLAGS += $(if $(filter kboot-link-sh,$(IMAGE)),-DPM_SND_LOAD_TEST)
 include build/ppc-root-pair.mk
 KB_LINK_PREFIX = python3 -B $(KB_PAIR_TOOL) $(ROOT_ISO) $(KB_ELF) --
 else

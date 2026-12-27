@@ -204,7 +204,7 @@ static u64 tb(void)
     } while (hi != again);
     return ((u64)hi << 32) | lo;
 }
-/* lib/divdi3.c supplies the integer division, as in hostfs_io.c. */
+/* lib/divdi3.c supplies the integer division. */
 u32 usbp_ms(void) { return (u32)(tb() / (tb_frequency / 1000u)); }
 void usbp_udelay(u32 us)
 {

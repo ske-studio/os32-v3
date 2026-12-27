@@ -510,7 +510,7 @@ def verify_trial(tree, folder, write, commit, run, boots, media_archives, publis
             rows=[dict(e, status="PASS", mutations={e["id"]+"_bad":dict(result="RED")}) for e in entries])
         lists[rid] = media_archives(rid, sha, str(rid))
         lists[rid].extend(dict(id=rid+i, name=f"ppc-{p}-{sha}-a2", expired=False)
-                          for i, p in enumerate(("core", "link", "sh", "link-sh", "neg1"), 2))
+                          for i, p in enumerate(("core", "link", "link-sh", "neg1"), 2))
         records[rid] = dict(sha=sha, run_id=rid, attempt=2, boots=[
             dict(boot, sha=sha, run_id=rid, artifact_id=rid+i, media=str(source/"media"), log="log",
                  sha256=hashlib.sha256(str(rid).encode()).hexdigest()) for i,boot in enumerate(boots)])

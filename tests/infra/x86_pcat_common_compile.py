@@ -548,7 +548,7 @@ POWER_MAC = ("ppc", "powermac", "ppc-powermac", "powerpc-sysv", "powermac", "可
 EXPECTED_TARGETS = {
     "pc98": ("x86", "pc98", "x86-pc98", "i386-cdecl", "pc98", "可", "なし"),
     "pcat": ("x86", "pcat", "x86-pcat", "未登録", "未登録", "否", "SDK 未登録"),
-    "core": POWER_MAC, "link": POWER_MAC, "sh": POWER_MAC, "link-sh": POWER_MAC,
+    "core": POWER_MAC, "link": POWER_MAC, "link-sh": POWER_MAC,
     "powermac": POWER_MAC, "neg1": POWER_MAC,
 }
 

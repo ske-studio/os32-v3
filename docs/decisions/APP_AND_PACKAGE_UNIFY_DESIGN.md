@@ -177,7 +177,7 @@ cal と sleep は機種別の出力から /bin に、説明書は /usr/man に�
 ### 4-2. root (B2、2026-12-25 更新)
 - `mkpkg.py --plan build/packages.yaml --machine powermac --root-json fdroot` が guest → host の一覧を出す。
   `roots.fdroot.add` の host は配備の行、荷物の files、fd.only の順に引き、rename で媒体上の名前に替える。
-- PMK はシェル・導入命令・部品・設定を加える。検査専用の sh・link-sh・C-GUI・PPC_ROOT_DIAG は build/ppc-test-root.json を使う。
+- PMK はシェル・導入命令・部品・設定を加える。検査専用の link-sh・C-GUI・PPC_ROOT_DIAG は build/ppc-test-root.json を使う。
   自前の ROOT_MANIFEST があればそれを使い、既定の sh 用 opna.mod や診断用データを足さない。
 
 ## 5. 荷物と root を揃える (段 C1・C3・C2)

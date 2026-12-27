@@ -1,5 +1,6 @@
 > 出所: 本線の機械の ~/os32-tmp/run/ppc-align-b04/DESIGN.final.md (astra 起草・sol レビュー 2 回、2026-11-21 確定)。
 > 状態: **確定 (2026-11-21)** — 票 TASK_PPC_ALIGN_X86 の B04 (LAN の運用・link の poll・rshell)。PowerPC の段 E が main に入った後に照合し直して実装に出す。末尾の「確定」の節は本文に優先する。
+> TASK_PPC_ALIGN_X86 §7 の17で旧 sh・shell の指定を廃止した。以下の旧構成は設計時の記録。現在の試験像は [kboot-link-sh](../../design/build/select.md#3-1-像と機能) を使う。
 
 # B04　製品シェルから使う LAN と PowerMac の前景進行（詳細設計 r2）
 

@@ -207,7 +207,7 @@ launch_req → sys_yield → launch_poll を通し、DONE はコード 0、FAILE
 |2–3 input_shell_policy（2 秒）|main.c と sh_policy.inc。4120–4139 の skip_end、ignore_begin_error 等の置換元を保ち迂回削除を追加|
 |2 input_policy_abi（145 秒）|3434 以下、常駐 legacy_shell.c の NOSYS と ime_getkey は変更なし|
 |2 input_exec_command（159 秒）|4406 以下、停止・終了印の変異 ex_exit_shell の置換元を保持|
-|2 ppc_ata_guest|632 以下、main.c を読む。引数と登録の既存部分を保持し週次 sh（690 秒）を PM が確認|
+|2 ppc_ata_guest|632 以下、main.c を読む。引数と登録の既存部分を保持し週次 link-sh（690 秒）を PM が確認|
 |2 shell.h|input_rshell_repeat、shell_format、pc98_loop_mount、pc98_loop_mount_regress、hdprep_default、hdprep_pc98、input_kbd_diag|
 |4 PowerMac|両 mk を入力にする登録を変更検査の選択結果で追加し、週次専用は PM に列挙|
 

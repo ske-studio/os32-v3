@@ -73,7 +73,7 @@ subsystem = "infra"
 level = "L1"
 sources = ["make:all", "make:iso"]
 environment = "linux-ppc-cross"
-arch = { ppc = ["core", "link", "sh", "link-sh", "shell", "neg1"] }
+arch = { ppc = ["core", "link", "link-sh", "powermac", "neg1"] }
 needs = []
 expect = "ビルド成功、PPCKERN.ELF と boot.iso が非空"
 limits = "起動到達と再生成時の一致は別の検査"

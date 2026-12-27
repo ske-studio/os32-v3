@@ -45,7 +45,7 @@ SerialFS の入口 `serialfs_session.c` は USERSHELL で共有する。前景�
 | kboot-core | KBOOT_LINK=0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | ppc-kboot (NEGATIVE=1 は neg1) |
 | kboot-link | KBOOT_LINK=1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | ppc-kboot/link |
 
-互換名 `kboot-sh`・`kboot-shell` と旧旗 `KBOOT_LINK=0` に `KBOOT_SH=1` または `KBOOT_SHELL=1` を加えた指定は、いずれも kboot-link-sh に正規化する。旗の衝突と NEGATIVE の併用は正規化前に検査する。
+KBOOT_SH=1 は LINK を有効にする。USERSHELL は LINK を必要とする。
 像の機能はコマンドラインから上書きできない。USERSHELL・USB・LOOP は EXEC を必要とする。
 
 - `KNOWN_FEATURE_VARIABLES` は今の 15 個のまま変えない (`build/targets/x86-pc98.mk` の「0 があれば止める」が読む。このファイルは `test_sep5_boot.py (旧版 31277df0731b)` が基点 `3ebbd208` とバイト単位で固定しているので触らない)。像の機能は `IMAGE_FEATURE_VARIABLES` に持ち、未知の `FEATURE_*` の検査は両方を見る。`kernel-objects.mk` の SELECTION_STAMP には `IMAGE=<名>` を足す。
@@ -96,8 +96,8 @@ ASM_KERNEL = $(ASM_ARCH) $(ASM_FEATURES)
 
   ```make
   # sys/conf/images/ppc-flags.mk
-  KB_IMAGE := $(if $(filter 1,$(KBOOT_SH)),$(if $(filter 1,$(KBOOT_LINK)),kboot-link-sh,kboot-sh),$(if $(filter 1,$(KBOOT_SHELL)),kboot-shell,$(if $(filter 1,$(KBOOT_LINK)),kboot-link,kboot-core)))
-  override IMAGE := $(KB_IMAGE)
+  KB_IMAGE := $(if $(filter 1,$(KBOOT_SH)),kboot-link-sh,$(if $(filter 1,$(KBOOT_LINK)),kboot-link,kboot-core))
+  override IMAGE := $(if $(KB_PRODUCT),powermac,$(KB_IMAGE))
   # build/targets/ppc-powermac.mk
   KB_ASM := $(GAS_KERNEL)
   KB_C := $(C_KERNEL)

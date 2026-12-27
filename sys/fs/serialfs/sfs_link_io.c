@@ -1,6 +1,5 @@
 /* LAN_OPERATOR_DESIGN §5: one deferred SFS CALL, one absolute deadline.
- * SfsClient's retries must never allocate a second link request for this frame.
- * PLN1 keeps its independent transport in hostfs_io.c. */
+ * SfsClient's retries must never allocate a second link request for this frame. */
 #include <stdbool.h>
 #include "serialfs.h"
 #include "sys/net/link.h"

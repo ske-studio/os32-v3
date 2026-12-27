@@ -84,7 +84,7 @@ softfloat はビッグエンディアンのヘッダ (ppc-powermac.mk の KB_SF_
 | 像 | 今 | 後 |
 |---|---|---|
 | core・link・neg1 (root 無し) | SQLite 無し | 変えない |
-| sh・link-sh (試験の RAM root) | 静的 | root に sqlite.mod (fep.mod は既に在る)。LZ4 は 452 + 297 = 約 749 KiB。辞書が無いので SQLITE_ONLY |
+| link-sh (試験の RAM root) | 静的 | root に sqlite.mod (fep.mod は既に在る)。LZ4 は 452 + 297 = 約 749 KiB。辞書が無いので SQLITE_ONLY |
 | 製品の RAM root (CD で起動) | 静的 (FEP は動かない) | 載せない → MINIMAL。PC-98 の FD (2026-11-11 から sqlite.mod 無し、docs/08_build.md「起動 FD と MINIMAL」) と同じ |
 | C-GUI の受入の root | 静的 | 載せない → MINIMAL。今 950 KiB で、+297 は上限を越えてビルドが止まる (root_pair.py の MAX_FRAME・build)。日本語の GUI の受入は HDD の製品の像で見る (段 G)。読まれない fep.mod も載せない |
 | 救済 FD・実 CD (ppc-powermac.mk の PPC_RESCUE_FLAGS) | SQLite 無し | 変えない |
@@ -124,7 +124,7 @@ HDD は ext2 から約 477 KiB を 1 回読み、再配置 約 3,000 件。fep.m
 | 共通 | sys/conf/features/sqlite.mk、build/select.mk の FEATURE_SQLITE | ppc の分岐を消し os32_sqlite_test.c を共通へ (stack の asm は機種ごと)、SQLITE に FEP を要る組に | S2 |
 | 共通 | tools/gen_sqlite_imports.py | `--static-vfs` を消す | S2 |
 | 共通 | sys/kern/sqlite_static.c・sys/conf/features/sqlite-static.mk・sqlite_engine.h | 削除 (常駐の一覧は sqlite.mk へ) | S2 |
-| PowerMac | build/targets/ppc-powermac.mk、build/ppc-install-boot.mk の PRODUCT.ELF | 群・KEEP・audit の引数を消す (§3.4 の行は残す)、sh・link-sh の root に sqlite.mod | S2 |
+| PowerMac | build/targets/ppc-powermac.mk、build/ppc-install-boot.mk の PRODUCT.ELF | 群・KEEP・audit の引数を消す (§3.4 の行は残す)、link-sh の root に sqlite.mod | S2 |
 | PowerMac | tools/ppc/install_packages.py の installer_packages・required | sqlite.mod に pair を付けて MINIMAL.PKG へ、required に足す | S2 |
 | PowerMac | sys/platform/powermac/ppc_kernel.c の platform_boot_run | §2.2 | S2 |
 | PowerMac | sys/platform/powermac/ver_backend.c | FD 以外で `services_ver_state` を集め、PC-98 の sys/platform/pc98/ver_backend.c の pc98_ver_image と同じ 2 行を出す。FD の枝 (pm_ver_image) は残す | S2 |

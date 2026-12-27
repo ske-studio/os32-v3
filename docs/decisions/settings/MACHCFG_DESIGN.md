@@ -243,7 +243,7 @@ kprintf の行き先 (実物):
 | 像 | 道 | 着く所 |
 |---|---|---|
 | PC-98 | `PLATFORM_KPRINTF_IS_CONSOLE 1` (`sys/platform/pc98/platform_console.h` の `PLATFORM_KPRINTF_IS_CONSOLE`) → console_write → `bootlog_push` (`sys/kern/console/console.c` の `console_write`) | 画面、`/var/log/boot.log` (`sys/platform/pc98/kernel.c` の `bootlog_save` bootlog_save)、`BOOTSERIAL=1` ならシリアル (`sys/platform/pc98/boot_serial.inc` の `kernel_boot_serial`、 kernel_boot_serial の時点までの分をまとめて出し、以後は鏡) |
-| PowerMac の exec を持つ像 (kboot-sh・kboot-shell・kboot-link-sh) | `sys/platform/powermac/log_printf.c` の `kprintf` → `pm_diag_write` (`platform/powermac/console_log.c` の `pm_diag_write`) | LAN のログ (`pm_log_write`)、続けてコンソール (stream_only・捕捉中は出さない) |
+| PowerMac の exec を持つ像 (kboot-link-sh) | `sys/platform/powermac/log_printf.c` の `kprintf` → `pm_diag_write` (`platform/powermac/console_log.c` の `pm_diag_write`) | LAN のログ (`pm_log_write`)、続けてコンソール (stream_only・捕捉中は出さない) |
 | PowerMac の exec を持たない像 (kboot-core・kboot-link) | `sys/platform/powermac/platform_console.h` の `PLATFORM_KPRINTF_IS_CONSOLE` が 1 | コンソール |
 
 実物との食い違い (5 件):
@@ -361,7 +361,7 @@ MACHCFG HID0 pvr=0x80000201 hid0=0x8040c0a4 nap=0
 | 物 | 入る像 | text+rodata | bss |
 |---|---|---|---|
 | `machcfg_note_file`・`machcfg_report` (書式 1 本と語 9 個) | 全部の像 (C_COMMON_CORE) | x86 約 0.3 KiB、PowerPC 約 0.4 KiB | 3 B (結果・キー・出した印) |
-| `machcfg_load_root` | exec を持つ像だけ (PC-98、kboot-sh・kboot-shell・kboot-link-sh) | 約 0.2 KiB | 0 |
+| `machcfg_load_root` | exec を持つ像だけ (PC-98、kboot-link-sh) | 約 0.2 KiB | 0 |
 | HID0 の行 | PowerMac の全部の像 | 約 0.1 KiB | 0 |
 | sysconfig の一時読取 (B4 の分、参考) | sysconfig.c の入る像 | 約 0.2 KiB | 1 B |
 

@@ -17,9 +17,9 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 TARGETS = ('x86', 'ppc')
-# PowerMac の既定・互換旗・診断の指定。比較対象は ppc-kboot 以下で、製品出力 ppc-powermac は含まない。
-PPC_IMAGES = (['KBOOT_LINK=0'], [], ['KBOOT_SH=1', 'KBOOT_LINK=0'], ['KBOOT_SH=1'],
-              ['KBOOT_SHELL=1', 'KBOOT_LINK=0'], ['NEGATIVE=1', 'KBOOT_LINK=0'])
+# PowerMac の既定・試験像・診断の指定。比較対象は ppc-kboot 以下で、製品出力 ppc-powermac は含まない。
+PPC_IMAGES = (['KBOOT_LINK=0'], ['KBOOT_LINK=1'], ['KBOOT_SH=1'],
+              [], ['NEGATIVE=1', 'KBOOT_LINK=0'])
 # RAM root の ISO は同じ入力でも作るたびに変わる (時刻)。カーネルのコードではない。
 VOLATILE = ('root_image_blob.o',)
 
@@ -58,7 +58,7 @@ def object_key(path):
     index = parts.index('ppc-kboot')
     rest = parts[index + 1:]
     image = ''
-    if rest[0] in ('link', 'link-sh', 'sh', 'shell') or rest[0].startswith('neg'):
+    if rest[0] in ('link', 'link-sh') or rest[0].startswith('neg'):
         image, rest = rest[0], rest[1:]
     return image, '/'.join(rest)[:-2]
 

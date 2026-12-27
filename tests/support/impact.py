@@ -8,7 +8,7 @@ from subprocess import CalledProcessError
 from tests.support.registry import ALWAYS, class_owns, GENERATED, REGISTRY, exemption, joined, validate
 from tools.ownership import Inventory, OwnershipError, git
 
-PPC = ("core", "link", "sh", "link-sh", "powermac", "neg1")
+PPC = ("core", "link", "link-sh", "powermac", "neg1")
 DOC_SUFFIXES = (".md", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg")
 GATE_CHECKS = {"collection_contract", "landing_evidence", "registry_fields", "test_registration"}
 

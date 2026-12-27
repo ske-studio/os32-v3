@@ -15,7 +15,7 @@
 |構成|CPU|機種|SDK target|ABI|提供者|製品照会|未提供理由|
 |---|---|---|---|---|---|---|---|
 |pc98|x86|pc98|x86-pc98|i386-cdecl|pc98|可|なし|
-|core, link, sh, link-sh, powermac, neg1|ppc|powermac|ppc-powermac|powerpc-sysv|powermac|可|なし|
+|core, link, link-sh, powermac, neg1|ppc|powermac|ppc-powermac|powerpc-sysv|powermac|可|なし|
 |pcat|x86|pcat|x86-pcat|未登録|未登録|否|SDK 未登録|
 
 生成器は `require` で SDK 利用可否を確認してから提供者を引き、未指定なら書き込み前に拒否する。

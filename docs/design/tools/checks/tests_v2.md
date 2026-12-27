@@ -26,7 +26,7 @@ kapi_sync は target 名・rustc の版・target JSON の内容で検査専用�
 
 ## 最初の登録例 — PowerPC の配布像を組めること
 
-登録検査 `ppc_media_build` は core・link・sh・link-sh・powermac・neg1 の各構成で `make ARCH=ppc PLATFORM=powermac` の all と iso を組む。verify は PPCKERN.ELF と boot.iso、構成名・出力先、旧旗の拒否理由、実像の帯と root を照合する。構成と互換指定は [製品媒体と互換名](../../../decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md#製品媒体と互換名) に従う。
+登録検査 `ppc_media_build` は core・link・link-sh・powermac・neg1 の各構成で `make ARCH=ppc PLATFORM=powermac` の all と iso を組む。verify は PPCKERN.ELF と boot.iso、構成名・出力先、実像の帯と root を照合する。構成と指定方法は [製品媒体と試験像](../../../decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md#製品媒体と試験像) に従う。
 
 変異の実行器は隔離した core の木で build が成功した直後（after_build）に、登録で指定した boot.iso を削除し、通常時と同じ verify を呼ぶ。終了値 1 と診断 `missing boot.iso` が揃えば検出となる。登録の全文は[登録設計の見本](registry_v2.md)に置く。当面は適用対象を毎回実行し、REUSED は使わない（U11）。バイト再現性と起動到達は別の検査が判定する。
 
@@ -50,7 +50,7 @@ PowerPC の common-compile は ppc-ci-image と同じ KBOOT_SH=1・KBOOT_LINK=1 
 
 各構成の同じ boot.iso を QEMU mac99・128 MiB の 7450 と 7455 で並列に起動し、各 CPU で 40 秒以内に到達点を確認する。core はシリアルの
 `KBOOT READY stage=pre-user`、link はその後の LAN link=1 と `LINK HEAP used=`、
-sh・link-sh・shell は `Loading /sys/shell.bin` に続くシェルのコマンド待ち通知（シリアル EOT）と `LINK HEAP used=`
+link-sh・powermac は `Loading /sys/shell.bin` に続くシェルのコマンド待ち通知（シリアル EOT）と `LINK HEAP used=`
 までを確認する。neg1 は `FATAL trap vector=0x300 reason=0x2 addr=0x80000`
 と ` System halted.` で停止し、READY に進まないことを確認する。PC-98 は配布媒体を pc98emu が手で受け入れる。
 
@@ -60,7 +60,7 @@ CI の媒体検査と PowerMac 起動は同じ attempt の配布物を読む。�
 
 ## PowerMac の ATA ゲスト完了
 
-ppc_ata_guest は sh の診断像で 7450・7455 を各6回起動する。書込み・置換は各300秒、それ以外は各90秒以内に完了を観測する。
+ppc_ata_guest は link-sh の診断像で 7450・7455 を各6回起動する。書込み・置換は各300秒、それ以外は各90秒以内に完了を観測する。
 normal は BAR、BSY から ready までの読出し2回、IDENTIFY と単一セクタ 0・1024・2047 の内容を照合し、absent はドライブも登録も0件とする。
 normal は APM の hd0 を公開し、IDENTIFY が一時的に失敗して回復する前後の物理表、固定親と公開区画の同一性、区画内読取の内容と区画外拒否を照合する。
 write は予約した媒体への非整列バッファからの書込み、複数セクタ1コマンド、範囲拒否、読戻し3件、終了、metadata CRC と raw 全体を照合する。

@@ -56,7 +56,7 @@ def diagnostic_media(case):
     template = directory / "root-template.json"
     template.write_text(json.dumps(manifest))
     args = ["make", "-j" + os.getenv("OS32_BUILD_JOBS", "8"), *PPC_MAKE,
-            "IMAGE=kboot-sh", f"KB_OUT={directory}", f"KB_SH_OUT={user}",
+            "IMAGE=kboot-link-sh", f"KB_OUT={directory}", f"KB_SH_OUT={user}",
             f"BUILD_OUT={directory / 'build'}",
             f"ROOT_MANIFEST={template}", f"PPC_UNICODE={unicode_bin}"]
     copies = {}

@@ -22,17 +22,10 @@ static u64 get_be(const u8 *p, u32 n)
 static int valid_header(const struct lan_header *h)
 {
     u32 i;
-    if (h->type < PLN1_TYPE_BEACON || h->type > PLN1_FS_RSP)
+    if (h->payload_bytes > PLN1_PAYLOAD_MAX) return 0;
+    if (h->type < PLN1_TYPE_BEACON || h->type > PLN1_TERM_STATE)
         return 0;
-    if (h->type <= PLN1_TERM_STATE) {
-        if (h->payload_bytes > PLN1_PAYLOAD_MAX) return 0;
-    } else {
-        if (h->payload_bytes > PLN1_FS_FRAME_MAX ||
-            (h->type == PLN1_FS_OPEN && h->payload_bytes != 0) ||
-            h->seq || h->drop_records || h->drop_bytes || h->request_id ||
-            h->opcode || h->status || h->flags) return 0;
-    }
-    if (h->type <= PLN1_TYPE_LOG || h->type == PLN1_FS_REQ)
+    if (h->type <= PLN1_TYPE_LOG)
         for (i = 0; i < 16; ++i)
             if (h->host_nonce[i]) return 0;
     return 1;

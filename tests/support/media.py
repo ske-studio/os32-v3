@@ -12,7 +12,6 @@ import zlib
 PPC = {
     "core": (["KBOOT_LINK=0"], "ppc-kboot"),
     "link": (["KBOOT_LINK=1"], "ppc-kboot/link"),
-    "sh": (["KBOOT_SH=1", "KBOOT_LINK=0"], "ppc-kboot/link-sh"),
     "link-sh": (["KBOOT_SH=1"], "ppc-kboot/link-sh"),
     "powermac": (["IMAGE=powermac"], "ppc-powermac"),
     "neg1": (["NEGATIVE=1", "KBOOT_LINK=0"], "ppc-kboot/neg1"),

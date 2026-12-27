@@ -4310,20 +4310,6 @@ pc98 = [
   "tests/support/hal_pc98.c",
   "tests/support/product.py",
 ]
-sh = [
-  "sys/hal/input/input_service.c",
-  "sys/hal/input/input_service.h",
-  "sys/hal/input/mouse_pointer.c",
-  "sys/hal/input/pointer_service.h",
-  "sys/hal/time/clock_service.c",
-  "sys/hal/time/clock_service.h",
-  "sys/kern/input_legacy.c",
-  "sys/platform/powermac/input_boot.c",
-  "sys/platform/powermac/system.c",
-  "sys/platform/powermac/usb_platform.c",
-  "tests/support/hal_powermac.c",
-  "tests/support/product.py",
-]
 link-sh = [
   "sys/hal/input/input_service.c",
   "sys/hal/input/input_service.h",

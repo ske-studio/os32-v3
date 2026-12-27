@@ -1,4 +1,4 @@
-"""期待の出所は PPC_SHELL_ALIGN_X86_DESIGN.md「製品媒体と互換名」参照。"""
+"""期待の出所は PPC_SHELL_ALIGN_X86_DESIGN.md「製品媒体と試験像」参照。"""
 from pathlib import Path
 import os
 import shutil
@@ -18,7 +18,7 @@ def build(config):
     folder = ppc_output(config)
     root = folder / "root.iso"
     product = distributed(config)
-    if product and config in ("sh", "link-sh"):
+    if product and config == "link-sh":
         source = product / "root.iso"
         if not source.is_file():
             # The isolated check tree can rebuild the pair at its canonical path.
@@ -46,7 +46,6 @@ def selection(*flags):
 
 def verify(config):
     ppc_verify(config)
-    legacy = ["KBOOT_LINK=0", "KBOOT_SH=0", "KBOOT_SHELL=1"]
     if config == "powermac":
         folder = ppc_output(config)
         direct = subprocess.check_output(["isoinfo", "-i", folder / "boot.iso", "-x", "/PPCKERN.ELF;1"])
@@ -56,19 +55,12 @@ def verify(config):
         if inventory(folder / "root.iso") != CD_FILES - {"/etc/system.cfg"}:
             raise Failure("incorrect private install root inventory")
         cases = [([], config, config), (PPC[config][0], config, config)]
-        for name in ("sh", "shell", "link-sh"):
-            cases.append(([f"IMAGE=kboot-{name}"], "kboot-link-sh", "link-sh"))
-        cases.extend((flags, "kboot-link-sh", "link-sh") for flags in
-                     (PPC["sh"][0], PPC["link-sh"][0], [*legacy, "NEGATIVE=0"]))
+        cases.append((["IMAGE=kboot-link-sh"], "kboot-link-sh", "link-sh"))
+        cases.append((PPC["link-sh"][0], "kboot-link-sh", "link-sh"))
         for flags, image, output in cases:
             result = selection(*flags)
             if result.returncode or result.stdout.split() != [image, str(ppc_output(output))]:
                 raise Failure(f"{flags}: {result.stdout} {result.stderr}")
-        result = selection(*legacy, "NEGATIVE=1")
-        if result.returncode == 0:
-            raise Failure("legacy shell accepted NEGATIVE")
-        if "KBOOT_SHELL does not support NEGATIVE" not in result.stderr:
-            raise Failure(f"wrong legacy shell rejection: {result.stderr}")
 
     folder = ppc_output(config)
     nm = Path(os.environ.get("PPC_CROSS_DIR", Path.home() / "opt/cross-ppc")) / "bin/powerpc-elf-nm"
@@ -78,7 +70,7 @@ def verify(config):
         raise Failure(str(exc)) from exc
     if sizes["resident_end"] > 0x375000 or sizes["chain_end"] > 0x3e0000:
         raise Failure(f"kernel exceeds resident or chain limit: {sizes}")
-    if config in ("powermac", "sh", "link-sh") and not sizes["frame"]:
+    if config in ("powermac", "link-sh") and not sizes["frame"]:
         raise Failure("missing root LOAD")
     print(config, sizes, "boot.iso bytes", (folder / "boot.iso").stat().st_size)
 
