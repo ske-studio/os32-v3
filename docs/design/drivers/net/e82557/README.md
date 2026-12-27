@@ -9,7 +9,7 @@
 - PC-98 の kdebug は win の時だけ /var、/var/log を順に用意し、既存ならそのまま使う。/var/log/lan.log は win から各段階を記録・同期し、次の win で記録を始め直す。
 
 - 起動の `e82557_boot()` が、常駐の表 1 行 (8086:1229) を `pci_bind_all` に渡す。一致した時だけ `pc98_e82557_probe` が走り、`E82557=0` なら断り、そうでなければ部品を読む。DMA の池が無い時は `e82557_boot()` を呼ばず、`e82557_pci_bind_fallback()` が空の表で結線だけ済ませる。
-- `pc98_e82557_probe` の順は、`tick_register` → `nic_module_load` (部品の読み込みと `attach`) → `nic_slot_publish` → `net_start`。最後に `[e82557] module rc=` の 1 行を出す。
+- `pc98_e82557_probe` の順は、`tick_register` → `nic_module_load` (部品の読み込みと `attach`) → `nic_slot_publish` → `net_start`。最後に `[e82557] module rc=… pair=…` で結果を出し、次の行に `[e82557] tick=…` を出す。
 - 部品は `struct NicDriver` (sys/include/nic_driver_contract.h) を返す。常駐の表から部品の中の番地を直接指さず、`struct nic_slot` (sys/net/nic_module.h) を通して呼ぶ。
 - `attach` が `NIC_NONE` を返せば参照を外して部品のページを返し、`NIC_QUARANTINED` なら参照を残して隔離する (`sys/net/nic_module.c` の `nic_start`)。
 

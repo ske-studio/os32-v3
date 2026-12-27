@@ -7,9 +7,7 @@
 #endif
 #include "../../fs/fd_redirect.h"
 #include "../sqlite_engine.h"
-#include "platform_module_pair.h"
 #include "config.h"
-#include "os32_generations.h"
 #include "input_service.h"
 #include "sys/input/input_context.h"
 #include "con_sink.h"
@@ -205,25 +203,11 @@ int fep_module_load_after_sql(const struct module_handle *sqlite)
     if (fep_handle.generation) return MODULE_BUSY;
     /* The loader can roll back internally before returning to this facade. */
     fep_close_input();
-    u32 pair = 0;
-    int pair_valid = platform_module_pair(&pair);
-    const struct module_request request = {
-        .path = SYS_FEP_MOD, .name = "fep",
-        .policy = {
-            KAPI_VERSION, OS32_MEMORY_LAYOUT_GENERATION, FEP_MODULE_ABI_GEN,
-            pair, FEP_MODULE_OPS_VERSION, pair_valid,
-            FEP_IMPORT_COUNT, fep_import_contracts, fep_export_contracts,
-            MODULE_ID_FEP
-        },
-        .imports = fep_kexports,
-        .dependencies = sqlite, .dependency_count = 1,
-        .lifecycle = {.start = fep_start, .quiesce = fep_quiesce}
-    };
-    int rc = module_load(&request, &fep_handle);
-    if (!rc) rc = module_start(fep_handle);
-    if (!rc && !module_exports(fep_handle)) rc = MODULE_INIT_FAILED;
-    kprintf(KLOG_ATTR, "[fep] module rc=%d pair=%08x pages=%u\n",
-            rc, pair, fep_module_pages());
+    int rc = module_part_load(&fep_request,
+        &(struct module_lifecycle){.start = fep_start, .quiesce = fep_quiesce},
+        sqlite, &fep_handle);
+    module_part_log("fep", rc);
+    kprintf(KLOG_ATTR, "[fep] pages=%u\n", fep_module_pages());
     return rc;
 }
 

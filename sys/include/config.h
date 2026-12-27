@@ -21,7 +21,6 @@
 #define SYS_SHELL_BIN         "/sys/shell.bin"     /* システムシェル (HDD/FDD共通) */
 #define SYS_SHELL_BIN_FDD     "/sys/shell.bin"     /* FDDフォールバック (統一パス) */
 #define SYS_GSHELL_BIN        "/bin/gshell.bin"    /* GUI シェル (WM 常駐、W1 が実体を作る、契約 T9) */
-#define SYS_SQLITE_MOD        "/boot/sqlite.mod"
 #define SYS_GEFORCE_MOD       "/boot/geforce.mod"
 #define SYS_TRIDENT_MOD       "/boot/trident.mod"
 #define SYS_CIRRUS_MOD        "/boot/cirrus.mod"
@@ -33,10 +32,6 @@
 #define SYS_USBMOUSE_MOD       "/boot/usbmouse.mod"
 #define SYS_USBKBD_MOD         "/boot/usbkbd.mod"
 #define SYS_USBSTOR_MOD         "/boot/usbstor.mod"
-#define SYS_E82557_MOD         "/boot/e82557.mod"
-#define SYS_LGY98_MOD          "/boot/lgy98.mod"
-#define SYS_KCG_MOD           "/boot/kcg.mod"
-#define SYS_FEP_MOD           "/boot/fep.mod"
 #define SYS_SETTINGS_DB "/etc/settings.db"
 #define SYS_HWDEV_MOD         "/boot/hwdev.mod"
 #define SYS_KDEBUG_BIN        "/boot/kdebug.bin"

@@ -20,7 +20,6 @@ _Static_assert(__builtin_types_compatible_p(__typeof__(&arch_kernel_fp_end),
 #include "module/module_runtime.h"
 #include "sys/kern/mm/memory_boot.h"
 #include "module/module.h"
-#include "platform_module_pair.h"
 #include "config.h"
 #include "ime/ime.h"
 #include "ime/ime_store.h"
@@ -28,7 +27,6 @@ _Static_assert(__builtin_types_compatible_p(__typeof__(&arch_kernel_fp_end),
 #include "console/unicode_file.h"
 #include "kstring.h"
 #include "kprintf.h"
-#include "os32_generations.h"
 #include "../../lib/sqlite3/generated/sqlite_imports.h"
 #include "../../lib/sqlite3/generated/sqlite_facade.h"
 
@@ -101,9 +99,6 @@ volatile u32 services_boot_fault;
 extern volatile u32 tick_count;
 static u32 pool_phys;
 static int services_reserve;
-extern const u32 sqlite_kexports[];
-extern const struct module_symbol_contract sqlite_import_contracts[];
-extern const struct module_symbol_contract sqlite_export_contracts[];
 
 int sqlite_module_ready(void)
 {
@@ -211,24 +206,11 @@ int os32_sqlite_start(void)
 {
     if (sqlite_module_ready()) return SQLITE_OK;
     if (sqlite_handle.generation) return OS32_ERR_NOSYS;
-    u32 pair = 0;
-    int pair_valid = platform_module_pair(&pair);
-    const struct module_request request = {
-        .path = SYS_SQLITE_MOD, .name = "sqlite",
-        .policy = {
-            KAPI_VERSION, OS32_MEMORY_LAYOUT_GENERATION, SQLITE_MODULE_ABI_GEN,
-            pair, SQLITE_MODULE_OPS_VERSION, pair_valid,
-            SQLITE_IMPORT_COUNT, sqlite_import_contracts,
-            sqlite_export_contracts, MODULE_ID_SQLITE
-        },
-        .imports = sqlite_kexports,
-        .lifecycle = {.start = sqlite_start, .quiesce = sqlite_quiesce}
-    };
-    int rc = module_load(&request, &sqlite_handle);
-    if (!rc) rc = module_start(sqlite_handle);
-    if (!rc && module_exports(sqlite_handle)) sqlite_module_api = &candidate_api;
-    else if (!rc) rc = MODULE_INIT_FAILED;
-    kprintf(KLOG_ATTR, "[sqlite] module rc=%d pair=%08x\n", rc, pair);
+    int rc = module_part_load(&sqlite_request,
+        &(struct module_lifecycle){.start = sqlite_start, .quiesce = sqlite_quiesce},
+        0, &sqlite_handle);
+    if (!rc) sqlite_module_api = &candidate_api;
+    module_part_log("sqlite", rc);
     struct module_record *record = module_record_get(sqlite_handle);
     struct memory_page_counts counts;
     memory_boot_page_counts(kdebug.pages ? kdebug.base_pa / PAGE_SIZE : 0,
