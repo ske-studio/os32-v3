@@ -215,7 +215,7 @@ push・main の `ppc_product_rshell` は配布用 powermac の boot.iso を mac9
 ## 段2　GEM 保守の寿命（PowerPC 担当）
 製品 C の差分は sys/platform/powermac/ の ppc_kernel.c、system.c、link_platform.c、link_platform.h。試験差分は検査の登録・台本・変異。共通 NIC、hostfs、シェル、agent の製品実装には変更を要しない。
 1. link 対応シェル像で pm_lan_start より先に pm_link_service_once を1枠登録。成功時のみ登録済みとし、LAN・USB はともに無効で始める。登録 rc を記録し、満杯ならローカル起動を続ける。
-2. root の処理後、登録成功・GMAC 準備済み・LAN LOG 初期化成功が揃えば start。成功時だけ READY→ALIVE の TB 待ちで直接 poll。ALIVE 報告直後、媒体 root 失敗時の return より前に LAN を callback に渡す。以後、再 bind を含めて同じ枠を使う。
+2. root の処理後、登録成功・GMAC 準備済みが揃えば start。成功時だけ READY→ALIVE の TB 待ちで直接 poll。ALIVE 報告直後、媒体 root 失敗時の return より前に LAN を callback に渡す。以後、再 bind を含めて同じ枠を使う。
 3. /host の登録を試みた後に USB を初期化し、初期化完了後に USB 保守を独立に許可する。既存 callback の再入防止、安定した TB 読み、HW STOP の世代照合と排他を保つ。
 4. 非製品 link-sh の媒体 root が戻る失敗枝（sys/platform/powermac/ppc_kernel.c の platform_boot_services）は共通の前景待ちを反復する。製品の HDD select・mount/path・boot path の停止理由と、シェルを持たない診断像の直接 poll は維持する。
 5. sys/platform/powermac/hostfs_boot.c の pm_hostfs_boot は clock→callback 登録→serialfs_init→persistent_start を成功時だけ進む。sys/kern/idle_work.c の idle_work_register・idle_work_compat_run は上限4、追加順に各1回。正常時は機種保守が /host より先に走る。最後の空き1枠なら機種保守のみ登録成功、/host は FULL で未公開。初めから満杯なら両登録が FULL。USB 初期化と callback からの USB poll は別に判定する。
