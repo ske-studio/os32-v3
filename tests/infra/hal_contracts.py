@@ -18,14 +18,13 @@ def verify(config):
     objects, _ = recipes(config)
     sources = {
         "pc98": ["sys/platform/pc98/d2_bind.c"],
-        "powermac": ["sys/platform/powermac/system.c", "sys/platform/powermac/input_boot.c",
-                     "sys/platform/powermac/usb_platform.c", "sys/kern/input_legacy.c",
-                     "sys/kern/input_wait.c", "lib/os_time.c"],
+        "powermac": ["sys/platform/powermac/system.c", "lib/os_time.c"],
     }[machine]
-    sources.extend(["sys/hal/input/input_service.c", "sys/hal/time/clock_service.c",
+    sources.extend(["sys/hal/time/clock_service.c",
                     f"tests/support/hal_{machine}.c", "sys/hal/input/mouse_pointer.c"])
     if machine == "pc98":
         sources.append("sys/dev/char/rtc.c")
+        sources.append("sys/kern/input_bridge.c")
     commands = {s: cmd for s, cmd in objects.values()}
     folder = Path("build/out/hal-contract-probe")
     folder.mkdir(parents=True, exist_ok=True)
@@ -36,8 +35,9 @@ def verify(config):
     wrap = []
     for service, typename, header in (
             ("input", "InputOps", "sys/hal/input/input_service.h"),
-            ("pointer", "PointerOps", "sys/hal/input/pointer_service.h"),
             ("clock", "ClockOps", "sys/hal/time/clock_service.h")):
+        if service == "input" and machine == "powermac":
+            continue
         body = Path(header).read_text()
         record = re.search(r"typedef struct(?: " + typename + r")?\s*\{([^{}]*)\} " + typename + ";", body)
         if not record:
@@ -59,7 +59,7 @@ def verify(config):
     for index, src in enumerate(sources):
         cmd = commands.get(src, commands[sources[0]])
         flags = [x for x in cmd if x.startswith(("-I", "-D"))]
-        flags.extend(["-D__cdecl=", "-DCHECK_INPUT=" + str(int(config != "powermac"))])
+        flags.append("-D__cdecl=")
         if cpu == "ppc":
             flags.extend(["-msdata=none", "-msoft-float", "-fno-short-enums"])
         if src == "sys/dev/char/rtc.c":

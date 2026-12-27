@@ -171,8 +171,6 @@ def branches(src, f, kernel):
     if kernel:
         defs.update({"OS32_HOOK_"+k.upper(): v for k, v in hooks(f).items()})
         defs.update(OS32_FEATURE_LOOP=f["LOOP"], OS32_FEATURE_USERSHELL=f["USERSHELL"])
-        if f["USB"] == "1" and src in ("sys/hal/input/legacy_ring.c", "sys/hal/input/legacy_keymap.c"):
-            defs["INPUT_COOKED_MODS"] = "1"
     return defs
 
 
@@ -187,7 +185,7 @@ def convert(src, args, features, kernel):
         elif a.startswith(("-DCONFIG_LGY98", "-DPC98_", "-DGF_PRODUCTION",
                            "-DHWDEV_MODULE", "-DOS32_LAN_MODULE", "-DOS32_X87_EMU_LINKED")):
             removed[a] = "product"
-        elif a.startswith(("-DOS32_HOOK_", "-DOS32_FEATURE_", "-DINPUT_COOKED_MODS")):
+        elif a.startswith(("-DOS32_HOOK_", "-DOS32_FEATURE_")):
             removed[a] = "branch"
         else:
             flags.append(a)
@@ -451,7 +449,7 @@ def observe(job, name, retry=False):
     if job["recipe"].endswith("/kdebug/kdebug_module.o") and "build/out/obj/" in job["recipe"]:
         check("-Os" in args, "resident debug flags")
     check(args == command(job, name), "changed argv "+name)
-    actual = [a for a in args if a.startswith(("-DOS32_HOOK_", "-DOS32_FEATURE_", "-DINPUT_COOKED_MODS"))]
+    actual = [a for a in args if a.startswith(("-DOS32_HOOK_", "-DOS32_FEATURE_"))]
     expected = branches(job["src"], job["features"], job["kernel"])
     check(sorted(actual) == sorted(f"-D{k}={v}" for k, v in expected.items()), "branch mismatch "+name)
     log = base.with_suffix(".log").read_text(errors="replace")

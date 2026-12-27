@@ -104,15 +104,7 @@ void platform_timer_sample(struct platform_timer_sample *out); /* 呼出側 IF=0
 
 ### pointer_service
 
-```c
-void pointer_register(const PointerOps *ops);
-typedef struct PointerOps {
-    void (*poll)(MouseState *);
-    int (*available)(void);
-    void (*bounds)(i16, i16, i16, i16);
-    void (*cursor_mode)(int), (*cursor_show)(void), (*cursor_hide)(void);
-} PointerOps;
-```
+`sys/hal/input/mouse_pointer.c` が `pointer_*` を実装する。機種ごとに `MousePointerBackend` で使用可否、移動とボタンの採取、文字セルへの換算を登録する。
 
 - `MouseState`（i16×4+u8×2=10B）、ボタン・モード・カーソルの公開値は `sys/hal/input/pointer_service.h` へ。ドライバ内部のバスマウス/NP21操作は移さない。
 

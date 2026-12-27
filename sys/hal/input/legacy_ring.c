@@ -9,9 +9,7 @@
 enum { COOKED_SLOTS = 2 * KBD_BUF_SIZE };
 static struct cooked_slot {
     u16 key, next;
-#if INPUT_COOKED_MODS
     u8 mods;
-#endif
 } slots[COOKED_SLOTS];
 static unsigned free_head = COOKED_SLOTS, unused;
 
@@ -24,12 +22,8 @@ static volatile u32 kbd_dropped;
 
 u32 legacy_cooked_pushed(void) { return cooked->pushed; }
 u32 legacy_cooked_popped(void) { return cooked->popped; }
-#if INPUT_COOKED_MODS
 void legacy_cooked_push(u16 entry) { legacy_cooked_push_mods(entry, 0); }
 void legacy_cooked_push_mods(u16 entry, u8 mods)
-#else
-void legacy_cooked_push(u16 entry)
-#endif
 {
     if (cooked->count >= KBD_BUF_SIZE || (free_head == COOKED_SLOTS && unused == COOKED_SLOTS)) {
         ++kbd_dropped;
@@ -40,9 +34,7 @@ void legacy_cooked_push(u16 entry)
     else free_head = slots[slot].next;
 
     slots[slot].key = entry;
-#if INPUT_COOKED_MODS
     slots[slot].mods = mods;
-#endif
     if (cooked->count) slots[cooked->tail].next = slot;
     else cooked->head = slot;
     cooked->tail = slot;
@@ -96,6 +88,9 @@ void legacy_cooked_discard_edit(void)
     edit = 0;
 }
 
+static u8 taken_mods;
+u8 legacy_cooked_taken_mods(void) { return taken_mods; }
+
 int legacy_cooked_take(void)
 {
     unsigned flags = irq_save();
@@ -105,6 +100,7 @@ int legacy_cooked_take(void)
     }
     unsigned slot = cooked->head;
     int entry = slots[slot].key;
+    taken_mods = slots[slot].mods;
     cooked->head = slots[slot].next;
     slots[slot].next = free_head;
     free_head = slot;
@@ -113,16 +109,6 @@ int legacy_cooked_take(void)
     irq_restore(flags);
     return entry;
 }
-#if INPUT_COOKED_MODS
-int legacy_cooked_take_mods(u8 *mods)
-{
-    unsigned flags = irq_save();
-    if (cooked->count) *mods = slots[cooked->head].mods;
-    int key = legacy_cooked_take();
-    irq_restore(flags);
-    return key;
-}
-#endif
 int legacy_cooked_peek(void)
 {
     unsigned flags = irq_save();

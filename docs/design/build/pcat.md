@@ -44,7 +44,7 @@ SDK 登録がなければ理由を「SDK 未登録」、あれば「なし」と
   製品用の KAPI 実装は生成待ちとする。探索順、変更した引数と理由を残す。
 - EXEC に gfx、surface、gui、font_lease、shlib、FEP に ime、SQLITE に kapi_db を連動し、
   他は 0。EXEC 有効時だけ 0 の各フックの欠落時実装を選ぶ。核の USERSHELL と LOOP、
-  IDE および USB 時の legacy_ring と legacy_keymap の INPUT_COOKED_MODS を実引数で確かめる。
+  IDE を実引数で確かめる。
 - 各入力の初回診断を保存する。io.h が platform_io.h で止まった時だけ、
   別の写しでポート宣言と機種 include を除いて一度再試行する。
   割り込み操作、ポート呼び出し、台帳への到達を対照とする。再試行は成功数に加えない。

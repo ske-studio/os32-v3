@@ -3,16 +3,11 @@
 
 #include "pointer_service.h"
 
-void mouse_poll(MouseState *state);
-void mouse_set_bounds(i16 x_min, i16 y_min, i16 x_max, i16 y_max);
-void mouse_cursor_show(void);
-void mouse_cursor_set_mode(int mode);
-void mouse_cursor_hide(void);
-
 /* Seed the displayed position during device initialization. */
 void mouse_pointer_init_position(void);
 
 typedef struct MousePointerBackend {
+    int (*available)(void);
     /* Acquire once and return the active mouse mode. In MOUSE_MODE_NONE the
      * caller's sample and displayed position are left as supplied. */
     u8 (*snapshot)(i16 *dx, i16 *dy, u8 *buttons, i16 *x, i16 *y);

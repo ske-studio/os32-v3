@@ -10,19 +10,27 @@
 #include "sys/dev/usb/hid_kbd.c"
 #include "work_report.h"
 #ifdef __PPC__
-#include "sys/platform/powermac/input_keymap_backend.c"
+#include "usb_boot.h"
+#include "mouse_pointer_contract.h"
+void mouse_pointer_backend_register(const MousePointerBackend *ops) {}
+void mouse_pointer_init_position(void) {}
 u32 pm_usb_root_count = 1;
 int usb_load(void) { return 0; }
-void mouse_ext_read_legacy(i16 *x, i16 *y) { *x = *y = 0; }
-void pm_usb_platform_init(u32 hz) { (void)hz; }
+void mouse_legacy_snapshot(i16 *dx, i16 *dy, u8 *buttons, i16 *x, i16 *y) { __builtin_trap(); }
 void usbp_log(const char *fmt, ...) { (void)fmt; }
 #else
 #include "sys/platform/pc98/boot.c"
 void tvram_print(int x, int y, const char *s, u8 color)
 { (void)x; (void)y; (void)s; (void)color; }
-void kprintf(u8 color, const char *s, ...) { (void)color; (void)s; }
 void mouse_init(void) {}
 #endif
+void kprintf(u8 color, const char *s, ...) {}
+void input_legacy_register(const struct InputLegacyProvider *p) {}
+int rshell_active;
+int con_sink_capture_active(void) { return 0; }
+void gfx_foreground_poll(void) {}
+int kbd_inject_take(u8 *out) { return 0; }
+int kbd_inject_peek(u8 *out) { return 0; }
 unsigned input_test_irq;
 int appslot_gfx_resource_snapshot(int owner, u32 *gen) { return -1; }
 volatile u32 tick_count;
@@ -46,10 +54,12 @@ static void first_device(void)
 #ifdef __PPC__
 int usb_shell_start(void) { first_device(); return 1; }
 #else
-void kbd_init(void) { km_backend_register(&hid_jp_backend); first_device(); }
+void kbd_init(void) { first_device(); }
 #endif
 int legacy_active(void) { return 0; }
+#ifndef __PPC__
 u32 usbp_ms(void) { return 0; }
+#endif
 int usb_xfer_start(struct usb_xfer *x) { (void)x; return 0; }
 u32 in2_time_ms(void) { return 0; }
 void input_emit_in2(const InputEvent *e) { (void)e; }

@@ -6,12 +6,10 @@ static int services_public, gui, reads, shifts, toggles, fep_reads;
 static int g_ime_reader_owner;
 static struct { int mode, key_shift; } g_ime;
 
-static int wait_key(int interruptible) { ++reads; return 100 + interruptible; }
-static int poll_key(void) { ++reads; return 0x1234; }
-static int poll_char(void) { ++reads; return 'a'; }
-static u8 shift(void) { ++shifts; return SHIFT_SHIFT; }
-/* Old platform entry points deliberately disagree with the registered table. */
-int kbd_trygetkey(void) { return -1; }
+int input_getkey_wait(int interruptible) { ++reads; return 100 + interruptible; }
+int input_trygetkey(void) { ++reads; return 0x1234; }
+int input_trygetchar(void) { ++reads; return 'a'; }
+u8 input_shift_state(void) { ++shifts; return SHIFT_SHIFT; }
 volatile u8 kbd_shift_state;
 static int con_sink_is_enabled(void) { return gui; }
 static int ring3_call_from_user(void) { return 0; }
@@ -40,9 +38,6 @@ int fep_read_wait(int intr, int *key, u32 *tick, int resume)
 
 int probe(void)
 {
-    static const InputOps ops = { .getkey_wait = wait_key, .trygetkey = poll_key,
-                                  .trygetchar = poll_char, .shift_state = shift };
-    input_register(&ops);
     if (ime_trygetkey() != 0x1234) return 1;
     if (ime_getkey() != 100 || ime_getkey_kapi() != 101) return 2;
     services_public = gui = g_ime.mode = 1;

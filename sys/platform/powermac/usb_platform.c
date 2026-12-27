@@ -1,3 +1,7 @@
+#include "input_service.h"
+#include "sys/input/input_policy.h"
+#include "sys/dev/usb/usb_shell.h"
+#include "sys/dev/usb/usb_parts.h"
 /* OpenHCI 1.0a; MPC7450UM ch.5 (I/G mappings, sync/eieio).
  * DMA is remapped cache-inhibited before use, like gmac_dma.c's control page.
  * UniNorth's identity 16MB DMA window is the same as gmac_tree.c/pm_dma_bus. */
@@ -9,7 +13,6 @@
 #include "rh_observe.h"
 #include "via_window.h"
 #include "sys/hal/input/usb_input.h"
-#include "input_usb.h"
 #include "sys/hal/input/in2_int.h"
 #include "mouse_pointer_contract.h"
 #include "usb_platform.h"
@@ -27,7 +30,6 @@ static struct {
     u32 bdf, va, pa;
     int used;
 } maps[USB_HC_SLOTS];
-static PointerOps usb_pointer;
 
 static u8 usb_mouse_snapshot(i16 *dx, i16 *dy, u8 *buttons, i16 *x, i16 *y)
 {
@@ -46,6 +48,7 @@ static void usb_mouse_text_cell(i16 x, i16 y, int *cx, int *cy)
 }
 
 static const MousePointerBackend usb_mouse_backend = {
+    .available = usb_input_mouse_available,
     .snapshot = usb_mouse_snapshot,
     .text_cell = usb_mouse_text_cell,
 };
@@ -53,16 +56,8 @@ static const MousePointerBackend usb_mouse_backend = {
 void pm_usb_platform_init(u32 hz)
 {
     tb_frequency = hz;
-    usb_pointer = empty_pointer;
     mouse_pointer_backend_register(&usb_mouse_backend);
     mouse_pointer_init_position();
-    usb_pointer.poll = mouse_poll;
-    usb_pointer.available = usb_input_mouse_available;
-    usb_pointer.cursor_show = mouse_cursor_show;
-    usb_pointer.bounds = mouse_set_bounds;
-    usb_pointer.cursor_mode = mouse_cursor_set_mode;
-    usb_pointer.cursor_hide = mouse_cursor_hide;
-    pointer_register(&usb_pointer);
 }
 void usbp_dma_sync(struct usb_dma *d, u32 off, u32 len, int dir)
 {
@@ -190,4 +185,12 @@ void usbp_udelay(u32 us)
     if (us > 100000) us = 100000;
     u64 start = tb(), ticks = ((u64)tb_frequency * us + 999999) / 1000000;
     while (tb() - start < ticks) {}
+}
+
+void pm_usb_boot(u32 tb_hz)
+{
+    pm_usb_platform_init(tb_hz);
+    input_bridge_boot(IKM_PLATFORM_MAC, 0);
+    if (!pm_usb_root_count) usbp_log("[usb] no OHCI candidate");
+    else if (!usb_load()) usb_shell_start();
 }

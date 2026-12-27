@@ -1,6 +1,3 @@
-/* Cooperative pointer interface. Register a complete resident table at boot,
- * before IRQ publication; no runtime replacement or ownership transfer.
- * Coordinates, bounds, poll deltas and cursor state belong to the provider. */
 #ifndef OS32_POINTER_SERVICE_H
 #define OS32_POINTER_SERVICE_H
 
@@ -33,18 +30,6 @@ typedef struct {
     u8   mode;       /* 動作モード (MOUSE_MODE_xxx) */
 } MouseState;
 
-typedef struct PointerOps {
-    void (*poll)(MouseState *state);
-    int (*available)(void);
-    void (*bounds)(i16 x_min, i16 y_min, i16 x_max, i16 y_max);
-    void (*cursor_mode)(int mode);
-    void (*cursor_show)(void);
-    void (*cursor_hide)(void);
-} PointerOps;
-
-/* Base for a resident provider that supplies a subset of the callbacks. */
-extern const PointerOps empty_pointer;
-void pointer_register(const PointerOps *ops);
 void pointer_poll(MouseState *state);
 int pointer_available(void);
 /* Boot-time inclusive limits, effective until the application sets bounds. */

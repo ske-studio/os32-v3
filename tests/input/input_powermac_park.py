@@ -1,4 +1,4 @@
-# 期待の出所: PC-98 の kbd_legacy_provider と同じ意味 (POLICY_DEV §10、今の PC-98 の振る舞い)
+# 期待の出所: 両機種の共通の打鍵処理 (POLICY_DEV §10)
 from pathlib import Path
 import subprocess
 import sys
@@ -21,7 +21,7 @@ def verify(config):
                         "-DOS32_HOOK_IME=1", "-ffunction-sections", "-Wl,--gc-sections",
                         "sys/hal/input/kbd_merge.c", "sys/hal/input/keymap_eval.c",
                         "sys/input/keymaps/hid_jp.c", "sys/input/input_ime_gate.c",
-                        "sys/platform/powermac/input_boot.c", "sys/hal/input/input_service.c",
+                        "sys/kern/input_bridge.c",
                         "sys/kern/input_wait.c", "sys/kern/input_legacy.c",
                         "tests/support/input_powermac_park.c", "-o", exe], check=True)
         status = subprocess.run([exe], timeout=5).returncode
