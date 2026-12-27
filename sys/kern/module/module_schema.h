@@ -260,11 +260,11 @@ enum module_field {
         .stop_allowed = 0U, \
         .ops_version = 10U, \
         .ops_slots = 2U, \
-        .image_max = 262144U, \
-        .mem_max = 393216U, \
-        .reloc_max = 8192U, \
+        .image_max = 524288U, \
+        .mem_max = 786432U, \
+        .reloc_max = 16384U, \
         .export_max = 2U, \
-        .load_span_max = 458752U, \
+        .load_span_max = 851968U, \
     }, \
     { \
         .module_id = 13U, \
@@ -482,13 +482,13 @@ enum module_field {
         .required_flags = 1U, \
         .allowed_flags = 1U, \
         .stop_allowed = 0U, \
-        .ops_version = 1U, \
+        .ops_version = 4U, \
         .ops_slots = 1U, \
-        .image_max = 65536U, \
-        .mem_max = 65536U, \
-        .reloc_max = 2048U, \
+        .image_max = 262144U, \
+        .mem_max = 393216U, \
+        .reloc_max = 8192U, \
         .export_max = 1U, \
-        .load_span_max = 81920U, \
+        .load_span_max = 458752U, \
     }, \
 }
 

@@ -8,6 +8,12 @@ int gfx2_ext_2d(const struct gfx2_ext_caller *c, struct gfx2_adapter *a, const G
 #include "mpeg_block_input.h"
 #include "wm_endpoint.h"
 
+u32 pgalloc_limit_pfn(void) { __builtin_trap(); }
+int pgalloc_alloc_n_owner(u32 owner, int n, u32 first, u32 end, u32 flags, u32 *pfn)
+{ __builtin_trap(); }
+int pgalloc_free_n_owner(u32 owner, u32 pfn, int n) { __builtin_trap(); }
+
+
 static struct mpeg_block_input request;
 static u32 copy_origin, header_reads, other_reads;
 static u8 fields[2], chroma[2];

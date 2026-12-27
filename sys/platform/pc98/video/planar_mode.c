@@ -77,7 +77,8 @@ const struct native_ops pc98_native_ops = {
     .run_native = pc98_native_run,
     .rows = pc98_native_rows,
     .present = pc98_native_present,
-    .base_row = pc98_base_row, .front_row = pc98_front_row
+    .base_row = pc98_base_row, .front_row = pc98_front_row,
+    .origin = pc98_native_origin
 };
 
 int planar_apply_palette(void *provider, u32 first, u32 count, const u32 *effective_rgb)

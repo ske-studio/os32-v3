@@ -1,14 +1,14 @@
 #include "extended.h"
-#include "reserved_caps.h"
 #include "gfx2_int.h"
 #include "display_provider.h"
 #include "wm_endpoint.h"
 
 struct gfx2_adapter *gfx2_active(void) { __builtin_trap(); }
+struct gfx2_surf *gfx2_find_alias(u32 a, u32 head, u32 role) { __builtin_trap(); }
 
 static GfxBackend backend;
 static struct gfx2_adapter adapters[2];
-static GFX2_ExtHeader command = {.code = 32, .bytes = 8};
+static GFX2_ExtHeader command = {.code = GFX2_EXT_MPEG_BLOCK, .bytes = 412};
 static struct {
     u32 first;
     GFX2_ExtCaps caps;
@@ -42,7 +42,8 @@ int caller_access_get_user(struct caller_access *out)
 static int wait_fence(void *ctx, u32 f, u32 dl) { waits++; return OS32_ERR_IO; }
 static int transfer(void *ctx, const struct gfx2_exec *ex, u32 f) { transfers++; return OS32_ERR_IO; }
 static int issue(void *ctx, u32 f, u32 dl) { issues++; return OS32_ERR_IO; }
-static const GfxBackendV2 device = {.fence_wait = wait_fence, .emit = transfer, .fence_emit = issue};
+static int accept(void *ctx, const struct gfx2_exec *ex) { return 0; }
+static const GfxBackendV2 device = {.check = accept, .fence_wait = wait_fence, .emit = transfer, .fence_emit = issue};
 
 struct gfx2_adapter *gfx2_adapter_get(u32 id)
 {
@@ -56,6 +57,8 @@ int copy_caller_bytes(const struct caller_access *c, const void *src, void *dst,
         if (c->origin != expected_origin ||
             (expected_origin == CALLER_USER ? c->owner != 11 : !wm_identity(c))) bad_copy++;
         if (offset == 0 && len == sizeof(GFX2_ExtHeader)) reads++;
+        else if (offset == 0 && len == sizeof(GFX2_ExtList) &&
+                 ((const GFX2_ExtHeader *)wire)->code == GFX2_EXT_LIST) reads++;
         else if (offset == 0 && len == residual + sizeof(GFX2_ExtHeader)) tail_reads++;
         else {
             bad_copy++;
@@ -81,73 +84,17 @@ int copy_to_caller(const struct caller_access *c, void *dst, const void *src, u3
 }
 
 static const struct gfx_provider provider;
-static unsigned queries;
-static const struct gfx_provider *seen_provider;
-static u32 seen_code;
-static int inject_caps;
-
-void __real_gfx2_reserved_caps(const struct gfx_provider *, u32, GFX2_ExtCaps *);
-void __wrap_gfx2_reserved_caps(const struct gfx_provider *p, u32 code, GFX2_ExtCaps *caps)
-{
-    queries++;
-    seen_provider = p;
-    seen_code = code;
-    if (!p) return;
-    __real_gfx2_reserved_caps(p, code, caps);
-    if (inject_caps) *caps = (GFX2_ExtCaps){3, 5, 7, 9};
-}
-
-static int provider_routing(void)
-{
-    struct gfx2_ext_caller caller = {0};
-    for (u32 code = GFX2_EXT_TILED_SURFACE; code <= GFX2_EXT_3D_QUERY;
-         code = code == GFX2_EXT_TILED_SURFACE ? GFX2_EXT_3D_DRAW : code + 1) {
-        for (inject_caps = 0; inject_caps <= 1; inject_caps++) {
-            queries = writes = 0;
-            output.caps = (GFX2_ExtCaps){11, 22, 33, 44};
-            if (gfx2_ext_caps_for(&caller, 1, 8, code, &output.caps) ||
-                queries != 1 || writes != 1 || seen_provider != &provider || seen_code != code ||
-                output.caps.hw != (inject_caps ? 3u : 0u) ||
-                output.caps.now_hw != (inject_caps ? 5u : 0u) ||
-                output.caps.now_sw != (inject_caps ? 7u : 0u) ||
-                output.caps.exact != (inject_caps ? 9u : 0u)) return 5;
-        }
-    }
-    inject_caps = 0;
-    queries = writes = 0;
-    if (gfx2_ext_caps_for(&caller, 1, 8, 31, &output.caps) != OS32_ERR_INVAL ||
-        queries || writes) return 5;
-    static const struct gfx_provider examples[] = {
-        {.tiled_surface_hw = 1}, {.reserved_3d_hw = 0x2aa}
-    };
-    for (u32 i = 0; i < 2; i++) {
-        adapters[1].provider = &examples[i];
-        for (u32 code = 8; code <= 42; code = code == 8 ? 32 : code + 1) {
-            u32 hw = i ? code % 2 : code == 8;
-            output.caps = (GFX2_ExtCaps){11, 22, 33, 44};
-            if (gfx2_ext_caps_for(&caller, 1, 8, code, &output.caps) ||
-                output.caps.hw != hw || output.caps.now_hw ||
-                output.caps.now_sw || output.caps.exact) {
-                adapters[1].provider = &provider;
-                return 5;
-            }
-        }
-    }
-    adapters[1].provider = &provider;
-    return 0;
-}
-
 static int observe(u32 id, u32 gen, int status)
 {
     struct gfx2_ext_caller caller = {0};
-    reads = writes = queries = 0;
+    reads = writes = 0;
     output.first = 0xbad1;
     output.last = 0xbad2;
     output.caps = (GFX2_ExtCaps){11, 22, 33, 44};
     int rc = gfx2_extended_for(&caller, id, gen, &command);
     if (rc != (status ? status : OS32_ERR_NOSYS) || reads != !status) return 1;
     rc = gfx2_ext_caps_for(&caller, id, gen, command.code, &output.caps);
-    if (rc != status || writes != !status || queries != !status) return 2;
+    if (rc != status || writes != !status) return 2;
     if (output.first != 0xbad1 || output.last != 0xbad2 ||
         output.caps.hw != (status ? 11 : 0) || output.caps.now_hw != (status ? 22 : 0) ||
         output.caps.now_sw != (status ? 33 : 0) || output.caps.exact != (status ? 44 : 0)) return 3;
@@ -206,8 +153,10 @@ static int side_effects(void)
         if (gfx2_extended_for(&caller, 1, 8, &command) != OS32_ERR_INVAL) return 1;
         command.bytes = code == 1 ? 92 : 68;
         if (gfx2_extended_for(&caller, 1, 8, &command) || dispatched != code) return 1;
-        if (gfx2_ext_caps_for(&caller, 1, 8, code, &output.caps) || output.caps.hw ||
-            output.caps.now_hw || output.caps.now_sw != 1 || output.caps.exact != 1) return 2;
+        u32 hw = code == GFX2_EXT_COMPOSITE;
+        if (gfx2_ext_caps_for(&caller, 1, 8, code, &output.caps) ||
+            output.caps.hw != hw || output.caps.now_hw != hw ||
+            output.caps.now_sw != 1 || output.caps.exact != 1) return 2;
     }
     const u32 boundary[] = {8, 31, 32, 42, 43};
     for (u32 i = 0; i < 5; i++) {
@@ -217,7 +166,7 @@ static int side_effects(void)
             command = (GFX2_ExtHeader){code, bytes};
             reads = 0;
             if (gfx2_extended_for(&caller, 1, 8, &command) != OS32_ERR_INVAL ||
-                reads != 1) return 1;
+                reads != (code == GFX2_EXT_LIST ? 2 : 1)) return 1;
         }
     }
     const u32 lengths[] = {8, 412};
@@ -235,12 +184,14 @@ static int side_effects(void)
         command = (GFX2_ExtHeader){code, 8};
         if (code == 3 || code == 7) {
             if (gfx2_extended_for(&caller, 1, 8, &command) != OS32_ERR_INVAL) return 1;
-            if (gfx2_ext_caps_for(&caller, 1, 8, code, &output.caps) || output.caps.hw ||
-                output.caps.now_hw || output.caps.now_sw != 1 || output.caps.exact != 1) return 2;
+            u32 hw = code == GFX2_EXT_VIDEO_BLIT;
+            if (gfx2_ext_caps_for(&caller, 1, 8, code, &output.caps) ||
+                output.caps.hw != hw || output.caps.now_hw != hw ||
+                output.caps.now_sw != 1 || output.caps.exact != 1) return 2;
             continue;
         }
         GFX2_ExtHeader saved = command;
-        if (gfx2_extended_for(&caller, 1, 8, &command) != OS32_ERR_NOSYS) return 1;
+        if (gfx2_extended_for(&caller, 1, 8, &command) != OS32_ERR_INVAL) return 1;
         if (transfers || issues || waits ||
             !state_unchanged() ||
             !unchanged(&saved, &command, sizeof(saved))) return 4;
@@ -283,6 +234,49 @@ static int overlay_length(void)
     return 0;
 }
 
+static struct gfx2_surf surfaces[] = {
+    {.sid=1, .adapter=1, .state=GFX2_ST_IDLE, .usage=GFX2_USE_TARGET, .pool=GFX2_POOL_VRAM,
+     .fmt=GFX2_FMT_XRGB8888, .levels=1, .samples=1, .w=64, .h=64},
+    {.sid=2, .adapter=1, .state=GFX2_ST_IDLE, .usage=GFX2_USE_BUFFER, .pool=GFX2_POOL_VRAM,
+     .shape=GFX2_SHAPE_BUFFER, .bytes=95}
+};
+static u32 lookups;
+
+struct gfx2_surf *gfx2_surf_get(u32 sid, u32 owner, int *rc)
+{
+    if (owner != 11 || !sid || sid > 2) __builtin_trap();
+    lookups++;
+    *rc = 0;
+    return &surfaces[sid - 1];
+}
+
+u32 gfx2_fence_reserve(struct gfx2_adapter *a) { return 16; }
+
+static int vertex_range(void)
+{
+    /* 3 × 32 B. 最後の texture 座標が 1 B はみ出す。 */
+    struct {
+        GFX2_ExtList list;
+        GFX2_3dTarget target;
+        GFX2_3dVertex vertex;
+        GFX2_3dAttr rest[3];
+        GFX2_3dDraw draw;
+    } batch = {
+        .list = {{GFX2_EXT_LIST, sizeof(batch)}, 0},
+        .target = {.h={38, sizeof(batch.target)}, .ncolor=1, .color={{.sid=1}}},
+        .vertex = {{34, sizeof(batch.vertex) + sizeof(batch.rest)}, 4, 0, {{0, 2, 0, 32, 2, 4}}},
+        .rest = {{3, 2, 16, 32, 0, 4}, {4, 2, 20, 32, 0, 4}, {8, 2, 24, 32, 2, 2}},
+        .draw = {.h={32, sizeof(batch.draw)}, .prim=GFX2_PRIM_TRIANGLES, .count=3}
+    };
+    adapters[1].index = 1;
+    adapters[1].caps = (GFX2_Caps){.tier3d_now=1, .max_rt=1, .max_prim=3};
+    reset_access(CALLER_USER, &batch, sizeof(batch), sizeof(batch) - sizeof(GFX2_ExtHeader));
+    int rc = gfx2_extended(1, 8, &batch.list.h);
+    wire = NULL;
+    if (rc != OS32_ERR_INVAL || bad_copy || !lookups) return 1;
+    return transfers ? 4 : 0;
+}
+
 static int test(void)
 {
     if (open_wm()) return 7;
@@ -309,7 +303,7 @@ static int test(void)
     if (adapters[0].fence.issued != 15 || adapters[0].fence.completed != 9) return 4;
     rc = observe(2, 0, OS32_ERR_INVAL);
     if (!rc) rc = side_effects();
-    if (!rc) rc = provider_routing();
+    if (!rc) rc = vertex_range();
     if (!rc) rc = overlay_length();
     return rc;
 }

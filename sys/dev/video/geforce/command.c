@@ -122,6 +122,7 @@ int gf2_start(struct gf2_chan *ch, struct gf_foundation *f)
     ch->max = GF2_PUSH_MAX;
     while (ch->cur < GF2_PUSH_SKIPS) ch->va[ch->cur++] = 0;
     ch->free = ch->max - ch->cur;
+    ch->rsvd = 0;
     stage = "dma_new";
     rc = gf2_dma_new(ch, GF2_HANDLE_PUSH_DMA, GF2_DMA_FROM_MEMORY,
                      GF2_DMA_TARGET_VRAM, GF2_DMA_ACCESS_RW, 0, available - 1U,

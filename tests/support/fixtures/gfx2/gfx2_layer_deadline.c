@@ -60,6 +60,7 @@ static int long_flip(void)
         u32 expected = now + us[i];
         ticks = 0;
         target.gpu_off += 4096;
+        backend.node[0].value.generation = ++target.priv[1];
         int rc = gfx2_flip(0, 0, target.sid, GFX2_FLIP_VBLANK, ms[i]);
         if (budget != us[i] || issued_end != expected || issues != i + 1) FAIL("long flip budget");
         /* Final wait starts two microseconds before the original end. */

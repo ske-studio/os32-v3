@@ -54,7 +54,7 @@ int gf_v2_mode_set(void *ctx, u32 head, u32 mask, const GFX2_ModeInfo *m,
         g->head[head] = (struct gf_v2_head){0};
         return 0;
     }
-    if (head >= GF4_HEADS || !s || !m) return OS32_ERR_INVAL;
+    if (head >= GF4_HEADS || !s || !m || s->pool != GFX2_POOL_VRAM) return OS32_ERR_INVAL;
     c = ops->ctx;
     rc = gf_v2_deadline(c->ch, GF3_TIMEOUT_US, &dl);
     if (rc) return gf_v2_rc(rc);

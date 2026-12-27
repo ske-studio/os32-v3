@@ -129,7 +129,10 @@ MOD_geforce_NEED := GEFORCE
 MOD_geforce_SRCS := $(addprefix sys/dev/video/geforce/,geforce_body.c backend_geforce.c gf_present.c \
     gf_hook.c gf_direct.c gf_present_m2mf.c gf_draw_transfer.c gf_draw_bind.c layer_cursor.c \
     gf_v2_alloc.c gf_v2_display.c gf_v2_enum.c gf_v2_fence.c gf_v2_gart.c gf_v2_life.c gf_v2_ops.c \
-    gf_v2_preflight.c gf_v2_tables.c gf_v2_weak.c)
+    gf3d_objects.c gf3d_list.c gf3d_target.c gf3d_draw.c gf3d_state.c \
+    gf3d_texture.c gf3d_fragment.c gf3d_program.c gf3d_layout.c gf3d_copy.c \
+    gf3d_query.c gf3d_quad.c gf_mpeg.c gf_prop.c \
+    gf_v2_preflight.c gf_v2_tables.c)
 # Keep the service subdirectories (both fifo.c and display/fifo.c are linked).
 MOD_geforce_TREE_SRCS := sys/dev/pci/pci_locate.c sys/platform/pc98/geforce/resources.c \
     $(addprefix sys/dev/video/geforce/,edid.c tv_data.c diag/recover_gf_locate.c accel_copy.c accel_fill.c accel_ifc.c accel_m2mf.c \
@@ -138,10 +141,10 @@ MOD_geforce_TREE_SRCS := sys/dev/pci/pci_locate.c sys/platform/pc98/geforce/reso
     feature5_rom.c feature5_service.c foundation.c foundation_test.c instmem.c instmem_map.c irq.c \
     master.c mc.c native.c perf.c pll.c ramclock.c runner.c save.c service.c state.c therm.c tile.c \
     volt.c vram_view.c fifo.c push.c dmaobj.c ramht.c grctx.c gr.c fence.c fault.c \
-    command_platform.c command.c display/baseline.c display/blank.c display/calc.c display/checks.c \
+    command_platform.c command.c display/baseline.c display/blank.c display/calc.c \
     display/cursor.c display/dac_format.c display/dcb.c display/ddc.c display/dpms.c \
     display/extended.c display/fifo.c display/flip.c display/format.c display/gamma.c \
-    display/heads.c display/links.c display/load_row.c display/modes.c display/modeset.c \
+    display/heads.c display/links.c display/modes.c display/modeset.c \
     display/output.c display/palette.c display/pitch.c display/pll_program.c display/quiesce.c \
     display/recover.c display/save.c display/scan.c display/service.c display/start.c \
     display/timing.c display/tmds.c display/transaction.c display/tv.c op/op/compute_mem.c \
@@ -186,7 +189,11 @@ MOD_awacs_RESIDENT := sys/platform/powermac/snd_boot.c
 MODULES += rage128
 MOD_rage128_ON := powermac
 MOD_rage128_NEED := EXEC
-MOD_rage128_SRCS := $(addprefix sys/dev/video/rage128/,rage128_body.c r128_clock.c r128_snapshot.c r128_v1.c r128_v2.c r128_draw.c r128_dac.c)
+MOD_rage128_SRCS := $(addprefix sys/dev/video/rage128/,rage128_body.c r128_clock.c r128_mode.c r128_snapshot.c r128_v1.c r128_v2.c r128_draw.c r128_dac.c \
+    r128_ddc.c r128_cursor.c r128_pkt.c r128_send_mmio.c \
+    r128_2d.c r128_send_cce.c r128_send_ring.c r128_irq.c \
+    r128_overlay.c r128_scale.c r128_3d.c r128_3d_draw.c \
+    r128_3d_tex.c r128_3d_state.c)
 MOD_rage128_LDFLAGS := --gc-sections -u rage128_module_ops
 MOD_rage128_RESIDENT := sys/dev/video/rage128/rage128_module.c sys/platform/powermac/rage128_boot.c
 

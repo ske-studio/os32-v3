@@ -104,10 +104,19 @@ static bool v_get(struct tri_draw *t)
     return false;
 }
 
+static void mirror_drop(struct tri_draw *d)
+{
+    if (!d->mirror_block.allocated) return;
+    gfxsync_unbind(d->mirror_sync);
+    d->mirror_sync = NULL;
+    tri_vram_free(d->device, &d->mirror_block);
+}
+
 void trident_draw_release(void *ctx)
 {
     struct tri_draw *d = ctx;
     if (d->block.allocated) v_drop(d, false);
+    mirror_drop(d);
     gfx2_sysmem_free(&d->ram);
     kfree(d);
 }
@@ -204,18 +213,34 @@ static int rows(void *ctx, u32 write, const struct gfx2_rect *r, u8 *p, u32 pitc
     return 0;
 }
 
+static int mirror_rows(struct tri_draw *d, const struct gfx2_rect *r, const u8 *p, u32 pitch)
+{
+    if (tri_clear_sync(d->device)) return OS32_ERR_IO;
+    for (int i = 0; i < 2; ++i) {
+        int rc = gfxsync_write_rows(d->mirror_sync, r->x, r->y + i * d->surface.height,
+                                    r->w, r->h, p, pitch);
+        if (rc) return rc;
+    }
+    return gfxsync_flush(d->mirror_sync);
+}
+
 static int present(void *ctx, const struct gfx2_rect *r)
 {
     struct tri_draw *d = ctx;
     int rc;
     if (d->vsync && (d->device->settings.ge & TRI_GE_COPY)) {
-        if (tri_copy_direction(d->device, 1, 1) ||
-            tri_copy(d->device, &d->v, &d->device->mode.display, r->x, r->y,
-                     r->x, r->y, r->w, r->h, 3, 0, 0)) return OS32_ERR_IO;
+        struct tri_surface *dst = d->mirror_sync ? &d->mirror : &d->device->mode.display;
+        if (tri_copy_direction(d->device, 1, 1)) return OS32_ERR_IO;
+        for (int i = 0; i < (d->mirror_sync ? 2 : 1); ++i)
+            if (tri_copy(d->device, &d->v, dst, r->x, r->y, r->x, r->y + i * d->surface.height,
+                         r->w, r->h, 3, 0, 0)) return OS32_ERR_IO;
         rc = 0;
     } else {
         if (d->vsync && v_pull(d, r->y, r->y + r->h)) return OS32_ERR_IO;
-        rc = tri_transfer(d->device, &d->surface, d->ram.kva, &d->device->mode.display, NULL, r);
+        if (d->mirror_sync) {
+            const u8 *p = d->ram.kva + r->y * d->surface.pitch + r->x * d->surface.cpp;
+            rc = mirror_rows(d, r, p, d->surface.pitch);
+        } else rc = tri_transfer(d->device, &d->surface, d->ram.kva, &d->device->mode.display, NULL, r);
     }
     KDEBUG_ACCOUNT(if (!rc) trident_context->counters->present_bytes += r->w * r->h * d->surface.cpp);
     return rc;
@@ -225,11 +250,53 @@ static int front_row(void *ctx, int x, int y, u32 n, const void *in)
 {
     struct tri_draw *d = ctx;
     const struct gfx2_rect r = {x, y, n, 1};
+    if (d->mirror_sync) return mirror_rows(d, &r, in, n * d->surface.cpp);
     return tri_front_rows(d->device, &r, in, n * d->surface.cpp);
+}
+
+static int mirror_new(struct tri_draw *d)
+{
+    struct tri_surface *m = &d->mirror;
+    *m = d->device->mode.display;
+    const struct gfx2_rect full = {0, 0, m->width, m->height};
+    m->height *= 2;
+    m->bytes = m->height * m->pitch;
+    if (tri_vram_alloc(d->device, &d->mirror_block, TRI_VRAM_2D, m->bytes, m->pitch * 8))
+        return OS32_ERR_NOSPC;
+    m->off = d->mirror_block.off;
+    if (m->off / m->pitch + m->height > TRI_GE_MAX_Y ||
+        tri_v_sync_bind(d->device, m, &d->mirror_sync)) return OS32_ERR_NOSPC;
+    return present(d, &full);
+}
+
+static int scan_at_vblank(struct trident_device *dev, u32 start)
+{
+    return trident_wait_vblank(dev) || tri_scan_start(dev, start) ? OS32_ERR_IO : 0;
+}
+
+static int origin(void *ctx, int row)
+{
+    struct tri_draw *d = ctx;
+    if (row < 0) {
+        const struct gfx2_rect full = {0, 0, d->surface.width, d->surface.height};
+        struct GfxSyncCtx *sync = d->mirror_sync;
+        d->mirror_sync = NULL; /* 元の面を最新にしてから見せる */
+        int rc = present(d, &full);
+        d->mirror_sync = sync;
+        if (!rc) rc = scan_at_vblank(d->device, 0);
+        if (rc) return rc;
+        mirror_drop(d);
+        return GFX2_HOW_HW;
+    }
+    bool first = !d->mirror_sync;
+    int rc = first ? mirror_new(d) : 0;
+    if (!rc) rc = scan_at_vblank(d->device, d->mirror.off + row * d->mirror.pitch);
+    if (rc && first) mirror_drop(d);
+    return rc ? rc : GFX2_HOW_HW;
 }
 
 const struct native_ops trident_draw_ops = {
     .native_mode=native_mode, .bind_screen=bind_screen, .check_native=check_native,
     .run_native=run_native, .rows=rows, .present = present,
-    .front_row = front_row, .palette=tri_hal_palette
+    .origin = origin, .front_row = front_row, .palette=tri_hal_palette
 };

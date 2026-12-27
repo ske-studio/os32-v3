@@ -85,7 +85,7 @@ static KernelAPI api = {
     .gfx2_head_info=gfx2_head_info, .gfx2_mode_count=gfx2_mode_count,
     .gfx2_mode_get=gfx2_mode_get, .gfx2_mode_set=gfx2_mode_set,
     .gfx2_submit=gfx2_submit, .gfx2_fence_wait=gfx2_fence_wait,
-    .gfx2_present_draw=gfx2_present_draw, .gfx2_check_actual=gfx2_check_actual
+    .gfx2_present_draw=gfx2_present_draw, .gfx2_flip=gfx2_flip, .gfx2_check_actual=gfx2_check_actual
 };
 KernelAPI *kapi = &api;
 

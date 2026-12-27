@@ -182,6 +182,7 @@
 //! 122 os32gui_scroll                窓内の行領域を複写
 //! 123 os32gui_w_textarea_scroll     表示行とキャレットを更新して複写
 //! 124 os32gui_shlib_borrow
+//! 125 os32gui_surface_copy_sid
 //! ```
 #![allow(clippy::missing_safety_doc)]
 
@@ -218,7 +219,7 @@ core::arch::global_asm!(
 __os32_shlib_header:
     .long   0x42494C53                  /* 0x00 magic  'SLIB'            */
     .long   3                           /* 0x04 version = GUI_PROTO_VERSION */
-    .long   125                         /* 0x08 nfunc                    */
+    .long   126                         /* 0x08 nfunc                    */
     .long   __shlib_data_start          /* 0x0C data_vaddr               */
     .long   __shlib_data_pages          /* 0x10 data_pages               */
     .long   __shlib_text_pages          /* 0x14 text_pages               */
@@ -350,6 +351,7 @@ __os32_shlib_header:
     .long   os32gui_scroll                      /* 122 */
     .long   os32gui_w_textarea_scroll           /* 123 */
     .long   os32gui_shlib_borrow                /* 124 */
+    .long   os32gui_surface_copy_sid            /* 125 */
     .text
 "#
 );
@@ -1523,4 +1525,10 @@ pub extern "C" fn os32gui_w_textarea_scroll(id: u32, rows: i32,
         lines[i] = unsafe { slice(p, len) };
     }
     r0(widget::textarea_scroll(WidgetId(id), rows, &lines[..n as usize], crow, ccol))
+}
+
+#[no_mangle]
+pub extern "C" fn os32gui_surface_copy_sid(surface: u32, x: i32, y: i32, sid: u32) -> i32 {
+    gate!(os32api::gui::proto::OS32_ERR_VERSION);
+    crate::draw::surface_copy_sid(SurfaceId(surface), x, y, sid)
 }

@@ -720,3 +720,22 @@ pub fn screen_info() -> ScreenInfo {
 pub fn base_violation_count() -> u32 {
     st().base_violations
 }
+
+/// Paint で発行された範囲だけを写す。
+pub fn surface_copy_sid(surface: SurfaceId, x: i32, y: i32, sid: u32) -> i32 {
+    use os32api::gui::proto::OS32_ERR_INVAL;
+    let Some(t) = clip::resolve_target(surface) else { return OS32_ERR_INVAL };
+    let mut desc: GFX2_SurfaceDesc = unsafe { core::mem::zeroed() };
+    let rc = unsafe { (os32api::api().gfx2_surface_desc)(sid, core::ptr::addr_of_mut!(desc).cast()) };
+    if rc != 0 { return rc; }
+    let mut dst = gx_rect(t.clip);
+    let right = (dst.x + dst.w).min(x.saturating_add(desc.w.into()));
+    let bottom = (dst.y + dst.h).min(y.saturating_add(desc.h.into()));
+    dst.x = dst.x.max(x);
+    dst.y = dst.y.max(y);
+    if right <= dst.x || bottom <= dst.y { return 0; }
+    dst.w = right - dst.x;
+    dst.h = bottom - dst.y;
+    let src = GXRect { x: dst.x - x, y: dst.y - y, ..dst };
+    unsafe { gfx2_draw_copy_sid(st().surfaces[t.idx].surf, dst, sid, src) }
+}

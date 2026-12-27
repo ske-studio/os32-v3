@@ -25,10 +25,11 @@
  * THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 /* NetBSD r128fb_init, RAGE128_DRV_DESIGN §§8.1, 8.5. */
+#include "r128_send.h"
 #include "r128.h"
+#include "r128_disp.h"
 #include "r128_reg.h"
 #include "kprintf.h"
-#include "idle_work.h"
 #include "kstring.h"
 
 static int failed;
@@ -45,7 +46,7 @@ static void fail(const char *step, int rc)
 static void clear(void)
 {
     kmemset(r128->backend->bb_base, 0, r128->of_width * r128->of_height);
-    r128_scan(r128->backend->bb_base, r128->of_width);
+    r128_scan(r128->backend->bb_base, 0);
 }
 
 static void init(void)
@@ -56,31 +57,25 @@ static void init(void)
         fail("shadow", OS32_ERR_INVAL);
         return;
     }
+    r128_send_stop();
     reg_update(CRTC_EXT_CNTL, 0, 1u << 10);
-    reg_update(PC_NGUI_CTLSTAT, 0, 0xff);
-    u32 start = r128->now_us();
-    while (mmio_rd32_le(r128->mmio + PC_NGUI_CTLSTAT) & (1u << 31)) {
-        u32 elapsed = r128->now_us() - start;
-        if (elapsed >= 100000) {
-            fail("flush", OS32_ERR_IO);
-            return;
-        }
-        if (elapsed >= 200) idle_wait_step();
+    if (r128_flush(r128->now_us(), R128_WAIT_US)) {
+        fail("flush", OS32_ERR_IO);
+        return;
     }
     reg_update(CONFIG_CNTL, 3, 0);
     reg_write(CRTC_OFFSET_CNTL, 0);
-    reg_write(CRTC_OFFSET, 0);
-    reg_write(CRTC_PITCH, r128->of_width / 8);
-    reg_write(SCALE_3D_CNTL, 0);
-    reg_write(AUX_SC_CNTL, 0);
-    reg_write(SC_TOP_LEFT, 0);
-    reg_write(SC_BOTTOM_RIGHT, 0x1fff1fff);
-    reg_write(DP_WRITE_MASK, ~0u);
-    reg_write(DP_DATATYPE, 0);
-    reg_write(CLR_CMP_CNTL, 0);
+    if (r128_mode_switch(be->selected_mode)) {
+        be->selected_mode = r128_mode_of();
+        if (r128_mode_switch(be->selected_mode)) {
+            fail("mode", OS32_ERR_IO);
+            return;
+        }
+    }
+    *r128->height = be->selected_mode->height;
     r128_leave();
     clear();
-    reg_update(CRTC_EXT_CNTL, 7u << 8, 0);
+    r128_mode_light();
 }
 
 static int dpms(u8 head, u32 state)
@@ -93,14 +88,17 @@ static int dpms(u8 head, u32 state)
 static int query(GFX_ScreenInfo *out)
 {
     if (!out) return OS32_ERR_INVAL;
-    *out = (GFX_ScreenInfo){.width = r128->of_width, .height = r128->of_height,
+    *out = (GFX_ScreenInfo){.width = r128->backend->selected_mode->width,
+        .height = r128->backend->selected_mode->height,
         .lease_first = 16, .lease_count = 240, .bpp = 8, .format = GFX_FMT_PACKED8};
     return 0;
 }
 
 static int child_defaults(void)
 {
-    clear();
+    kmemset(r128->backend->bb_base, 0, r128->of_width * r128->of_height);
+    int rc = r128_front_clear();
+    if (rc) return rc;
     r128_enter();
     return 0;
 }
@@ -111,12 +109,17 @@ static void palette(int first, int count, const u8 *rgb)
     if (a) (void)gfx2_palette_update_v1(a, first, count, rgb);
 }
 
-static int set_mode(u32 id) { return id == 1 ? 0 : OS32_ERR_NOSYS; }
+static int set_mode(u32 id)
+{
+    const GfxMode *m;
+    return !r128_mode_find(id, &m) && m->format == GFX_FMT_PACKED8 ? 0 : OS32_ERR_NOSYS;
+}
 
 const GfxBackend r128_v1 = {
     .name = "rage128", .probe = probe, .init = init, .shutdown = shutdown,
     .query = query, .child_defaults = child_defaults, .present_rect = r128_present,
     .set_palette = palette, .enter = r128_enter, .leave = r128_leave,
-    .mode_count = 1, .set_mode = set_mode, .bb_format = GFX_BB_PACKED8,
+    .set_mode = set_mode, .bb_format = GFX_BB_PACKED8,
+    .layers = &r128_layers,
     .dpms = dpms, .v2 = &r128_v2, .native_ops = &r128_draw, .native_release = r128_release
 };

@@ -91,10 +91,6 @@ i32 gf4_pll_calc(const struct gf4_mode *m, const struct gf4_route *r,
 i32 gf4_pllsel_calc(const struct gf4_head_image h[GF4_HEADS], u32 *out) { *out = 0; return 0; }
 int gf_load_state(const struct gfinit_mode *m, void *image, const struct gf_load_io *io) { return 0; }
 const struct gf_mode_row gf_mode_rows[1];
-int gf_load_row(struct gf_display_context *c, const struct gfinit_mode *m, u32 row)
-{
-    return GF4_ESTATE;
-}
 int gf_init_wait(struct gf_init_context *c, u32 us) { return GF4_ESTATE; }
 i32 gf4_lut_load(struct gf4_ctx *c, u8 h) { return 0; }
 i32 gf4_palette_set(struct gf4_ctx *c, u8 h, u32 first, u32 count, const u8 *rgb)

@@ -11,6 +11,25 @@
 #include "session.h"
 #include "sys/dev/video/geforce/geforce_module.h"
 #include "sys/dev/video/geforce/vram_layout.h"
+#include "sys/dev/video/geforce/feature5.h"
+
+i32 gf5_tile_find(struct gf5 *, u32 *)
+{
+    check(0, "unexpected tile find");
+    return GF5_EBUSY;
+}
+
+i32 gf5_tile_set(struct gf5 *, u32, const struct gf5_tile *)
+{
+    check(0, "unexpected tile set");
+    return GF5_EBUSY;
+}
+
+i32 gf5_tile_clear(struct gf5 *, u32)
+{
+    check(0, "unexpected tile clear");
+    return GF5_EBUSY;
+}
 
 unsigned packed_frees;
 int stop_results[8], direct;
@@ -62,10 +81,6 @@ static int read_ddc(struct gf4_ctx *c,u8 bus,u8 block,u8 *bytes,u32 dl)
     for (unsigned i=0; i<127; i++) bytes[127]-=bytes[i];
     return 0;
 }
-static int raw_show(u8 head, int show)
-{
-    return gf4_cursor_show(&display, head, show != 0);
-}
 static u32 cr_index, cursor_ctl;
 static int cursor_read(void *p, u32 bar, u32 reg, u32 width, u32 *v)
 {
@@ -79,7 +94,8 @@ static int cursor_write(void *p, u32 bar, u32 reg, u32 width, u32 v)
     if (reg == 0x6013d5 && cr_index == 0x31) cursor_ctl = v;
     return 0;
 }
-static const struct gf4_test_ops display_ops = {.ctx=&display,.set_mode=set_scan,.ddc_read=read_ddc,
+static int power_on(struct gf4_ctx *c, u8 head, enum gf4_dpms mode, u32 dl) { return mode == GF4_ON ? 0 : GF4_EINVAL; }
+static const struct gf4_test_ops display_ops = {.ctx=&display,.set_mode=set_scan,.dpms_set=power_on,.ddc_read=read_ddc,
 #ifdef MODE_LAYERS
     .dpms_set=gf4_dpms_set,
 #endif
@@ -593,7 +609,6 @@ void _start(void)
     if (RECOVERY>=9 && RECOVERY<=11) palette_session(width,height);
     if (RECOVERY == 0) {
         /* Model an uploaded raw image before the first DRAW. */
-        DISPLAY_FALLBACK_BACKEND->cursor_show = raw_show;
         foundation.io.read = cursor_read;
         foundation.io.write = cursor_write;
         display.epoch = channel.epoch;

@@ -9,6 +9,15 @@ static int video_run(struct video_request *req, u32 check)
     if (check) return (int)plan.how;
     if (req->code == GFX2_EXT_VIDEO_BLIT && (!plan.clip.w || !plan.clip.h)) return 0;
     if (plan.how == GFX2_HOW_NOSUPPORT) return OS32_ERR_NOSYS;
+    if (plan.how == GFX2_HOW_HW) {
+        u32 how;
+        rc = video_blit_hw(req, &plan, 0, &how);
+        if (!rc && plan.binding) {
+            struct gfx2_rect clip = {plan.clip.x, plan.clip.y, plan.clip.w, plan.clip.h};
+            gfx2_dirty_mark(plan.binding, &clip);
+        }
+        return rc;
+    }
     return req->code == GFX2_EXT_VIDEO_UPLOAD ? video_upload(req, &plan) : video_blit(req, &plan);
 }
 

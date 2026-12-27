@@ -40,6 +40,7 @@ int gfx2_mode_set(u32 index, u32 head, u32 conn_mask, u32 mode_id, u32 sid)
     s = gfx2_surf_get(sid, caller.owner, &rc);
     if (!s) return rc;
     if (s->raw) return OS32_ERR_NOSYS;
+    gfx2_scroll_end(&a->head[head].binding);
     if (mode.fmt == GFX2_FMT_PLANAR4 && a->state == GFX2_AD_OK) {
         struct gfx2_head *h = &a->head[head];
         if (s != gfx2_find_alias(index, head, GFX2_ROLE_DISPLAY)) return OS32_ERR_INVAL;

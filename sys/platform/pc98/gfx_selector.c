@@ -80,7 +80,6 @@ static const struct gfx_provider providers[] = {
       .ver_name = "GeForce", .client_before_init = true, .init_by_query = true,
       .key = geforce_key, .load = geforce_module_load,
       .ext2d_hw = (1u << GFX2_EXT_MASKED_ROP) | (1u << GFX2_EXT_COMPOSITE),
-      .tiled_surface_hw = 1u, .reserved_3d_hw = 0x7ffu,
       .software_ops = &gfx2_v1_shim, .apply_palette = geforce_session_palette, .driver = "geforce", .connector_type = GFX2_CONN_VGA,
       .shutdown_on_switch = true, .stop_before_detach = true }, /* Explicit selection only. */
     { .leave_on_switch = false, .v1 = &gfx_backend_pegc, .kind = LEDGER_SF_PEGC, .sync = pegc_sync, .fixed_scan = true,

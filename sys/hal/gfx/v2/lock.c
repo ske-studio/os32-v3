@@ -55,10 +55,12 @@ int gfx2_surf_page(const struct gfx2_surf *s, u32 k, u32 *pa, u32 *attr)
             k > (~0U - a->vram_phys - s->gpu_off) / PAGE_SIZE) return OS32_ERR_INVAL;
         phys = a->vram_phys + s->gpu_off + k * PAGE_SIZE;
         /* Match the supervisor alias, including effective WC via MTRR. */
-        void *va = platform_vram_va(phys);
-        if (!va) return OS32_ERR_NOSYS;
         cache = a->be->vram_map_attr;
-        if (!cache) cache = paging_pte_flags((u32)(uptr)va) & (PTE_PCD | PTE_PWT);
+        if (!cache) {
+            void *va = platform_vram_va(phys);
+            if (!va) return OS32_ERR_NOSYS;
+            cache = paging_pte_flags((u32)(uptr)va) & (PTE_PCD | PTE_PWT);
+        }
     } else return OS32_ERR_INVAL;
     if (phys & (PAGE_SIZE - 1)) return OS32_ERR_INVAL;
     *pa = phys; *attr = cache;

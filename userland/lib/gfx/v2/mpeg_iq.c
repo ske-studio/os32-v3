@@ -1,6 +1,7 @@
 #include "mpeg_int.h"
 
 /* LEVEL only. Intra DC is already reconstructed. */
+/* STUB(C5b): マクロブロックの形にする */
 void mpeg_iq(const Block *cmd, short out[64])
 {
     int intra = cmd->pred == GFX2_MPEG_PRED_INTRA;

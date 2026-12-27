@@ -36,7 +36,7 @@ D8 は docs/decisions/gui/GFX_LIB2_D8_DESIGN.md。§3 の直接参照から代�
 - userland/lib/gfx/draw/gfx_raster.c の gfx_raster_clear/add は RAM 上の表操作。上記2種の提示と合わせて移す候補。gfx_dump.c の gfx_screenshot/load_vdp は VDP1 の 32000 B×4、RAW/PackBits 等を扱うファイル互換機能。両組の上位呼出しは今回検索した userland 内に見当たらない。D8 に同形式の直接後継は見当たらず、今回の物理操作には含めない。
 - text/gfx_kcg.c の kcg_draw_ank/kanji/utf8 と kcg_set_scale は diag・filer の文字描画。字形取得は別の kcg_read_* 経由で旧23口の対象外。D8 M2c-4 の gfx2_draw_kcg_* へ。4面用の画素処理・ASM は RAM の並びへの依存。sprite・文字は M2c-3/4、図形や lconsole 等の未使用機能は D8 の整理を維持する。
 - sys/platform/pc98/pc98.h の GVRAM_PLANE_B/R/G/I は A8000h、B0000h、B8000h、E0000h 各32 KiB。gfx_init.c の pc98_start_selected_mode、video/gfx_vram.c の gfx_planar_present_dirty・_flip_page・gfx_planar_present_raster、gfx_scroll.c の display_scroll が根拠。SCROLL と CSRFORM は表示設定で [HW1] の描画コマンドに該当しない。
-- sys/hal/gfx/gfx_scroll.c の gfx_hardware_scroll と gfx_present.c の gfx_present_raster は gfx2_planar_bound() なら戻る。旧口を残すだけでは GX と併用できない。video/splash_raster.c の pc98_splash_raster_table は動的再生可否、割込み、行間隔等に条件があり、旧提示は同期失敗時に静止画が残り得る。
+- sys/hal/gfx/gfx_present.c の gfx_present_raster は gfx2_planar_bound() なら戻る。旧口を残すだけでは GX と併用できない。video/splash_raster.c の pc98_splash_raster_table は動的再生可否、割込み、行間隔等に条件があり、旧提示は同期失敗時に静止画が残り得る。
 - sys/hal/gfx/v2/draw_dirty.c の gfx2_commit_bound と video/planar_present.c の pc98_native_present では全面が実際に確定対象のときだけ裏へ全転送、帰線待ち、反転。部分は A6h を一時的に表へ向ける。公開 gfx2_flip（並べ替え前の 283）は旧23口の対象外。/home/hight/os32-tmp/run/flip-hw/REPORT.md §2–3 によると標準4面では INVAL または NOSYS。REPORT §3 の番号は schema の api 配列で訂正。並べ替え前の 285 は gfx2_palette。両者の扱いは変えない。
 - PACK の「許可表も無く」は訂正。sys/arch/x86/kernel/exec_entry.c の uflags は IOPL=0、tss.c は tss_iomap_select(1) と tss_iomap_deny_all() で初期化。sys/platform/pc98/legacy/v86_io.c に tss_iomap_allow の利用がある。通常の描画アプリに当該ポートの許可はない。
 

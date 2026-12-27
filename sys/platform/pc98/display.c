@@ -38,7 +38,7 @@ void display_restore_98(void)
 {
     if (pc98_console_safe && !pc98_console_safe()) return;
     u32 i;
-    /* gfx_hardware_scroll(0) が 400 ライン・スクロール無しで出す値
+    /* gfx_scroll_init() が 400 ライン・スクロール無しで出す値
      * (SAD=0 / SL=400 の 1 分割)。実測した OS32 側の PRAM と一致する。 */
     static const u8 pram_400[8] = { 0x00, 0x00, 0x00, 0x19,
                                     0x00, 0x00, 0x00, 0x00 };

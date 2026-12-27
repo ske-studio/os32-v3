@@ -19,6 +19,9 @@
     "sys/hal/gfx/v2/video.h"
   ],
   "imports": [
+    {"symbol": "gfx_edid_range", "source": "sys/include/gfx_monitor.h", "context": "normal", "irq": false},
+    {"symbol": "gfx_range_ok", "source": "sys/include/gfx_monitor.h", "context": "normal", "irq": false},
+    {"symbol": "gfx_edid_name", "source": "sys/include/gfx_monitor.h", "context": "normal", "irq": false},
     {
       "symbol": "pc98_route_to_gf",
       "source": "sys/platform/pc98/video/pc98_route.h",
@@ -91,6 +94,8 @@
       "context": "normal",
       "irq": false
     },
+    {"symbol": "pgalloc_alloc_n_owner", "source": "sys/kern/mm/pgalloc.h", "context": "normal", "irq": false},
+    {"symbol": "pgalloc_limit_pfn", "source": "sys/kern/mm/pgalloc.h", "context": "normal", "irq": false},
     {
       "symbol": "pgalloc_alloc_phys",
       "source": "sys/kern/mm/pgalloc.h",
@@ -258,6 +263,18 @@
     {
       "symbol": "pci_bar_get",
       "source": "sys/dev/pci/pci.h",
+      "context": "normal",
+      "irq": false
+    },
+    {
+      "symbol": "gfx2_mirror_new",
+      "source": "sys/hal/gfx/v2/draw_bind.h",
+      "context": "normal",
+      "irq": false
+    },
+    {
+      "symbol": "gfx2_mirror_drop",
+      "source": "sys/hal/gfx/v2/draw_bind.h",
       "context": "normal",
       "irq": false
     },

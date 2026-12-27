@@ -387,7 +387,8 @@ void _start(void)
     for (unsigned p = 0; p < GVRAM_PLANES; ++p)
         if (banks[dp][p][0] != raw[p]) pc98_host_exit(6);
     if (PARENT_CASE == 5 || PARENT_CASE == 6) {
-        gfx_hardware_scroll(PARENT_CASE == 5 ? 0 : 1);
+        if (PARENT_CASE == 5) gfx_scroll_init();
+        else pc98_select_origin(1, gfx_current_height, gfx_display_page);
         unsigned start = output_count, allocs = page_allocs;
         if (PARENT_CASE == 5 && (vram_scroll_y || scroll_base() != 400*GFX_WPL)) pc98_host_exit(6);
         if (gfx2_screen_surface(adapter, 0, GFX2_ROLE_DRAW, &draw) != OS32_ERR_BUSY ||
@@ -509,3 +510,8 @@ void _start(void)
         pc98_host_exit(10);
     pc98_host_exit(0);
 }
+
+/* These children never change gamma, power or the scanout surface. */
+int gfx2_draw_gamma(GX *g, unsigned long head, const unsigned short *rgb) { __builtin_trap(); }
+int gfx2_draw_dpms(GX *g, unsigned long head, unsigned long state) { __builtin_trap(); }
+int gfx2_draw_flip(GX *g, GXSurface *next) { __builtin_trap(); }

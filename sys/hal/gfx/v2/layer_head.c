@@ -70,7 +70,7 @@ void layer_head_adopt(struct gfx2_binding *old, struct gfx2_binding *next)
     } else {
         /* The first DRAW starts hidden, even if raw left the cursor visible. */
         struct gfx2_adapter *a = gfx2_adapter_get(h->a);
-        if (a->v1->cursor_show) a->v1->cursor_show(h->head, 0);
+        if (a->be->cursor_show) (void)a->be->cursor_show(a->ctx, h->head, 0);
     }
 }
 
@@ -154,10 +154,38 @@ GXRect layer_clip(const struct layer_head *h, GXRect b)
     return b.w > 0 && b.h > 0 ? b : (GXRect){0};
 }
 
-static int overlap(GXRect a, GXRect b)
+static int same_rect(GXRect a, GXRect b)
 {
-    return a.x < b.x + b.w && b.x < a.x + a.w &&
-           a.y < b.y + b.h && b.y < a.y + a.h;
+    return a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h;
+}
+
+static int address_only(const struct layer_candidate *old, const struct layer_candidate *next)
+{
+    const struct layer_video_params *a = &old->params, *b = &next->params;
+    if (!old->frame[0] || !next->frame[0] || old->how != GFX2_HOW_HW ||
+        next->how != old->how || next->blit != old->blit ||
+        old->mode != next->mode || !same_rect(old->box, next->box) ||
+        !same_rect(a->src, b->src) || !same_rect(a->target, b->target) ||
+        a->filter != b->filter || a->key_mode != b->key_mode || a->key != b->key ||
+        a->fmt != b->fmt || old->w != next->w || old->h != next->h) return 0;
+    for (u32 i = 0; i < 3; ++i) {
+        if (!old->frame[i] && !next->frame[i]) continue;
+        if (!old->frame[i] || !next->frame[i] ||
+            old->frame[i]->pitch != next->frame[i]->pitch) return 0;
+    }
+    return 1;
+}
+
+static int reroute(struct layer_head *h, struct layer_candidate *c)
+{
+    const struct layer_video_params *v = &c->params;
+    GFX2_VideoOverlaySet set = {.head = h->head, .src = v->src, .target = v->target,
+        .filter = v->filter, .key_mode = v->key_mode, .key = v->key,
+        .f = {.fmt = v->fmt, .w = c->w, .h = c->h}};
+    struct video_plan p = {.how = GFX2_HOW_SW};
+    for (; p.n < 3 && c->frame[p.n]; ++p.n)
+        p.plane[p.n].s = c->frame[p.n];
+    return overlay_route(h, &set, p.n ? &p : NULL, &c->how, &c->blit);
 }
 
 static void layer_colors_set(struct layer_head *h, u32 first, u32 count, const u32 *effective)
@@ -183,21 +211,40 @@ static int transition(struct layer_head *h, u32 kind, struct layer_candidate c[2
         c[i].kind = i;
         c[i].mode = h->bind->mode_id;
         c[i].colors = &h->colors;
-        c[i].how = 0;
         c[i].clip = layer_clip(h, c[i].box);
         c[i].box = c[i].clip;
-        if (!c[i].visible || !c[i].box.w) continue;
+        if (!c[i].visible || !c[i].box.w) {
+            c[i].how = c[i].blit = 0;
+            continue;
+        }
+        if (!i && (c[i].video || c[i].frame[0])) {
+            if (kind != 0) {
+                rc = reroute(h, &c[i]);
+                if (rc) return rc;
+            } else if ((c[0].blit || h->res[0].issued) && address_only(&h->current[0], &c[0])) {
+                res[0] = h->res[0];
+                rc = c[0].blit ? overlay_blit_emit(h, &c[0], &c[0].clip) :
+                     h->io->display(h->bind_ctx, &c[0], &res[0], dl_us);
+                if (rc) return rc;
+                h->res[0] = res[0];
+                h->current[0] = c[0];
+                return 0;
+            }
+            continue;
+        }
         c[i].how = GFX2_HOW_SW;
         if (h->io) {
             rc = h->io->check(h->bind_ctx, &c[i], &c[i].how);
             if (rc) return rc;
         }
     }
-    if (c[0].how == GFX2_HOW_HW && c[1].how && overlap(c[0].box, c[1].box))
+    if (c[0].how == GFX2_HOW_HW && c[1].how == GFX2_HOW_SW && overlay_overlap(c[0].box, c[1].box)) {
         c[0].how = GFX2_HOW_SW;
+        c[0].blit = 0;
+    }
 
     for (int i = 0; i < 2; ++i) {
-        if (c[i].how != GFX2_HOW_HW) continue;
+        if (c[i].blit || c[i].how != GFX2_HOW_HW) continue;
         if (i == 1) res[i] = h->res[i]; /* Fixed cursor reservation. */
         rc = h->io->prepare(h->bind_ctx, &c[i], &res[i], dl_us);
         if (rc == OS32_ERR_NOSPC || rc == OS32_ERR_NOSYS) {
@@ -205,13 +252,28 @@ static int transition(struct layer_head *h, u32 kind, struct layer_candidate c[2
             res[i] = (struct layer_res){0};
         } else if (rc) goto reject;
     }
+    if (c[0].how == GFX2_HOW_HW && c[1].how == GFX2_HOW_SW && overlay_overlap(c[0].box, c[1].box)) {
+        if (res[0].device_res && res[0].device_res != h->res[0].device_res)
+            h->io->release(h->bind_ctx, &res[0]);
+        res[0] = (struct layer_res){0};
+        c[0].how = GFX2_HOW_SW;
+        c[0].blit = 0;
+    }
+    if (h->bind->top_how && (c[0].visible ||
+                             (c[1].visible && c[1].how == GFX2_HOW_SW))) {
+        rc = OS32_ERR_BUSY; goto reject;
+    }
+    if (c[0].frame[0] && c[0].how == GFX2_HOW_SW) {
+        rc = video_snapshot_frames((struct video_read_view *)c[0].video);
+        if (rc) goto reject;
+    }
     if (a->fence.issued != a->fence.completed) {
         rc = gfx2_fence_wait_k(a, a->fence.issued, dl_us);
         if (rc) { rc = OS32_ERR_IO; goto reject; }
     }
     for (int i = 1; i >= 0; --i) {
         struct layer_res old = h->res[i];
-        if (!old.issued || (c[i].how == GFX2_HOW_HW && old.device_res == res[i].device_res))
+        if (!old.issued || (!c[i].blit && c[i].how == GFX2_HOW_HW && old.device_res == res[i].device_res))
             continue;
         if (h->io->stop(h->bind_ctx, &old, dl_us)) goto lost;
         h->io->release(h->bind_ctx, &old);
@@ -219,8 +281,10 @@ static int transition(struct layer_head *h, u32 kind, struct layer_candidate c[2
     rc = layer_repaint_change(h, c, kind);
     if (rc) goto lost;
     for (int i = 0; i < 2; ++i)
-        if (c[i].how == GFX2_HOW_HW &&
+        if (!c[i].blit && c[i].how == GFX2_HOW_HW &&
             h->io->display(h->bind_ctx, &c[i], &res[i], dl_us)) goto lost;
+    if (c[0].visible && c[0].blit && (kind != 1 || !h->current[0].blit) &&
+        overlay_blit_emit(h, &c[0], &c[0].clip)) goto lost;
     kmemcpy(h->current, c, sizeof(h->current));
     kmemcpy(h->res, res, sizeof(res));
     return 0;
@@ -338,6 +402,14 @@ int layer_raw_busy(struct gfx2_adapter *a, const struct gfx2_surf *s)
 {
     u32 head, mode;
     GfxSyncCtx *ctx;
+    if (s->scan_ref) {
+        for (u32 i = 0; i < a->heads; ++i) {
+            const struct layer_head *h = a->head[i].binding.layers;
+            for (u32 j = 0; j < 3; ++j)
+                if (h && h->current[0].frame[j] == s)
+                    return 1;
+        }
+    }
     if (!layer_scan_head(a, s, ~0u, &head) || !a->head[head].binding.alias) return 0;
     /* Only the SHADOW alias refers to CLIENT instead of the scan. */
     if ((s->flags & GFX2_SF_ALIAS) && !gfx2_sync_get(a, head, &ctx, &mode) &&

@@ -171,7 +171,7 @@ static int edge_video(struct layer_head *h, GXRect target)
         .image={.fmt=1,.w=1,.h=1,.n=1,.snapshot={pair},.pitch={4}},
         .blit={.src={0,0,1,1},.target=target,.op=3,.filter=1}
     };
-    struct layer_candidate c = {.visible=1,.box=target,.params.target=target,.video=&video.image};
+    struct layer_candidate c = {.visible=1,.how=GFX2_HOW_SW,.box=target,.params.target=target,.video=&video.image};
     return layer_set(h, 0, &c, GFX2_MODESET_DL);
 }
 #endif

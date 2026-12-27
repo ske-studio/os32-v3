@@ -1,19 +1,31 @@
 /* D4 §2. Wait for every dependency before sampling the first band. */
 #include "video.h"
+#include "paging.h"
 #include "gfx2_sw.h"
 
 int video_blit(const struct video_request *req, struct video_plan *p)
 {
     const GFX2_VideoBlit *b = &req->cmd.blit;
-    struct video_read_view src = {.fmt=b->f.fmt, .w=b->f.w, .h=b->f.h, .n=p->n};
+    struct video_read_view src = {.fmt=b->f.fmt, .w=b->f.w, .h=b->f.h, .n=p->n,
+                                  .alloc_owner=LEDGER_OWNER_KERNEL};
+    int snapshot = 0;
     struct gfx2_binding *draw = p->binding;
     for (u32 i = 0; i < p->n; i++) {
         src.live[i] = p->plane[i];
+        if (src.live[i].path == VIDEO_NONE) snapshot = 1;
         int rc = video_begin(src.live[i].s, GFX2_CPU_R);
         if (rc) return rc;
     }
-    int rc = draw ? gfx2_draw_wait(draw) : video_begin(p->dst.s, GFX2_CPU_W);
-    if (rc) return rc == OS32_ERR_STALE ? rc : OS32_ERR_IO;
+    int rc = snapshot ? video_snapshot_frames(&src) : 0;
+    if (rc) {
+        video_drop_snapshot(&src);
+        return rc;
+    }
+    rc = draw ? gfx2_draw_wait(draw) : video_begin(p->dst.s, GFX2_CPU_W);
+    if (rc) {
+        video_drop_snapshot(&src);
+        return rc == OS32_ERR_STALE ? rc : OS32_ERR_IO;
+    }
 
     struct gfx2_fmt_info fmt;
     gfx2_fmt_info(p->dst_fmt, &fmt);
@@ -39,6 +51,7 @@ int video_blit(const struct video_request *req, struct video_plan *p)
                 rc = draw->ops->rows(draw->screen.ctx, 1, &band, bytes, pitch);
                 if (rc < 0) {
                     gfx2_adapter_lost(gfx2_adapter_get(req->a), 0);
+                    video_drop_snapshot(&src);
                     return OS32_ERR_IO;
                 }
                 gfx2_dirty_mark(draw, &band);
@@ -49,5 +62,5 @@ int video_blit(const struct video_request *req, struct video_plan *p)
     }
     for (u32 i = 0; i < p->n; i++) gfx2_cpu_end(src.live[i].s, GFX2_CPU_R, NULL);
     if (!draw) gfx2_cpu_end(p->dst.s, GFX2_CPU_W, &clip);
-    return 0;
+    return video_drop_snapshot(&src);
 }

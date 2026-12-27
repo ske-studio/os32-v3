@@ -113,7 +113,7 @@ fn collect_modes(st: &GuiState) -> Page {
     let mut current = None;
     let g = gx::current().g;
     modes(|mode, id, active| {
-        let want = ModeWant { w: mode[0], h: mode[1], bpp: mode[2], hz: mode[3] };
+        let want = ModeWant { w: mode[0], h: mode[1], bpp: mode[2], hz: mode[3], head: 0, conn: 0, zero: [0; 2] };
         let mut picked = unsafe { core::mem::zeroed() };
         let ok = unsafe { crate::screenmode::gfx2_draw_mode_pick(g, &want, &mut picked) } == 0
             && picked.id == id;

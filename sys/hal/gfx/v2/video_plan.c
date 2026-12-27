@@ -1,5 +1,6 @@
 /* GFX_LIB2_D4 §2. Resolve the whole frame before checking upload ranges. */
 #include "video.h"
+#include "extended.h"
 #include "gfx2_sw.h"
 #include "display_provider.h"
 #include "lib/gfx2_video.h"
@@ -55,6 +56,25 @@ int video_plan_input(u32 a, u32 ag, const struct caller_access *caller,
     return 0;
 }
 
+int video_blit_hw(const struct video_request *req, const struct video_plan *p,
+                  int check, u32 *how)
+{
+    GFX2_VideoBlit b = req->cmd.blit;
+    struct gfx2_ext_ref ref[4];
+    struct gfx2_surf *dst = p->binding ? p->binding->backing : p->dst.s;
+    *how = GFX2_HOW_NOSUPPORT;
+    if (!dst) return 0;
+    for (u32 i = 0; i < p->n; i++) {
+        if (p->plane[i].s == dst) return 0;
+        ref[i] = (struct gfx2_ext_ref){.s = p->plane[i].s, .access = GFX2_CPU_R};
+        b.f.p[i].sid = i + 1;
+    }
+    ref[p->n] = (struct gfx2_ext_ref){.s = dst, .access = GFX2_CPU_W};
+    b.dst.sid = p->n + 1;
+    struct gfx2_rect clip = {p->clip.x, p->clip.y, p->clip.w, p->clip.h};
+    return gfx2_ext_single(gfx2_adapter_get(req->a), &b.h, ref, p->n + 1, &clip, check, how);
+}
+
 static int plan_blit(const struct video_request *req, struct video_plan *out)
 {
     const GFX2_VideoBlit *b = &req->cmd.blit;
@@ -72,6 +92,7 @@ static int plan_blit(const struct video_request *req, struct video_plan *out)
     }
     int rc = video_plan_input(req->a, req->ag, &req->caller, &b->f, out);
     if (rc) return rc;
+    if (out->how == GFX2_HOW_NOSUPPORT && !video_snapshot_check(out)) out->how = GFX2_HOW_SW;
     if (display_busy(b->dst.sid)) return OS32_ERR_BUSY;
     struct gfx2_surf *s = gfx2_surf_get(b->dst.sid, req->caller.owner, &rc);
     if (!s) return rc == OS32_ERR_STALE ? OS32_ERR_STALE : OS32_ERR_BUSY;
@@ -104,6 +125,12 @@ static int plan_blit(const struct video_request *req, struct video_plan *out)
     u32 fmt = out->dst_fmt;
     if (!out->dst.path || (fmt != GFX2_FMT_INDEX8 && fmt != GFX2_FMT_RGB565 &&
         fmt != GFX2_FMT_XRGB8888 && fmt != GFX2_FMT_ARGB8888)) out->how = GFX2_HOW_NOSUPPORT;
+    if (out->clip.w && out->clip.h) {
+        u32 how;
+        rc = video_blit_hw(req, out, 1, &how);
+        if (rc) return rc;
+        if (how == GFX2_HOW_HW) out->how = how;
+    }
     return gfx2_session_colors(a, &out->pal, &out->colors);
 }
 

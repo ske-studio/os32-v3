@@ -100,18 +100,13 @@ static bool geforce_heat_backend_active(void);
 void geforce_backend_feature5_bind(struct gf5 *g)
 {
     feature5 = g;
+    gf_v2_inst.g5 = g;
     if (geforce_context->heat) {
         geforce_context->heat->stop=geforce_heat_stop;
         geforce_context->heat->clear=geforce_heat_clear;
         if (g) g->stop=&geforce_context->heat->stop_state;
         geforce_context->heat->backend_active=geforce_heat_backend_active;
     }
-}
-/* Module-local forwarding avoids an additional import or retained gf5 loan. */
-void geforce_heat_stop_request(i32 reason,i32 milli_c,i32 source_rc)
-{
-    if (geforce_context->heat && geforce_context->heat->request)
-        geforce_context->heat->request(reason,milli_c,source_rc);
 }
 static int feature5_poll(void)
 {
@@ -179,19 +174,6 @@ void geforce_backend_bind(struct video_device *d, int (*identify)(void),
 static const struct gf4_test_ops *display_ops(void)
 {
     return geforce_context->display_out ? *geforce_context->display_out : 0;
-}
-static int display_result(struct gf4_ctx *c, int rc)
-{
-    if (c) c->last_rc = rc;
-    switch (rc) {
-    case 0: return 0;
-    case GF4_EINVAL: case GF4_ERANGE: case GF4_EFORMAT:
-    case GF3_EINVAL: case GF3_ERANGE: case GF3_EFORMAT: return OS32_ERR_INVAL;
-    case GF4_EUNSUPPORTED: case GF4_ENODEV: return OS32_ERR_NOSYS;
-    case GF4_ENOSPC: case GF2_ENOSPC: return OS32_ERR_NOSPC;
-    case GF4_EBUSY: return OS32_ERR_BUSY;
-    default: return OS32_ERR_IO;
-    }
 }
 static int display_deadline(struct gf4_ctx *c, u32 *dl)
 {
@@ -301,148 +283,6 @@ void gf_hook_scan_changed(u8 head, const struct gf3_surface *front, u32 mode_id)
     gfx_current_height = front->height;
     gf_hook_scan_bind(true, front);
     gfx_policy_scan_changed();
-}
-static int geforce_set_mode(u32 id)
-{
-    int poll = feature5_poll();
-    if (poll) return poll;
-    const struct gf4_test_ops *ops = display_ops();
-    if (!ops || !ops->set_mode || !ops->scan_prepare || !ops->scan_discard)
-        return OS32_ERR_NOSYS;
-    struct gf4_ctx *c = ops->ctx;
-    const struct gf4_route route = c->state->head[0].route;
-    if (route.head || route.type != GF4_ANALOG)
-        return display_result(c, GF4_EUNSUPPORTED);
-    bool found = false;
-    for (u32 i = 0; i < c->state->nmodes; ++i)
-        if (c->state->modes[i].id == id &&
-            c->state->mode_connector[i] == route.connector) found = true;
-    if (!found) return display_result(c, GF4_EINVAL);
-    u32 dl;
-    int rc = display_deadline(c, &dl);
-    struct gf3_surface scan[2];
-    if (!rc) rc = ops->scan_prepare(c, 0, id, scan, dl);
-    if (rc) return display_result(c, rc);
-    /* New reservation only: never draw into a front/hold/snapshot. gf3_fill
-     * synchronously drains its own render fence with this same deadline. */
-    rc = gf3_fill(c->accel, &scan[0],
-        (struct gf3_rect){0, 0, scan[0].width, scan[0].height},
-        0, GF_GXCOPY, U32_MAX, dl); /* GXcopy, all planes; nv04_exa.c:46-84. */
-    if (rc) {
-        /* A failed fill can already be queued/published. Drain before unpin,
-         * including packets whose fence emission failed. Reference protocol:
-         * nouveau c03c1a1 nv10_fence.c:33-41,53-55; BO lifetime:
-         * nouveau_bo.c:594-629. Keep the original error and absolute deadline. */
-        struct gf2_fence fence;
-        int drain = gf2_fence_emit(c->ch, &fence, dl);
-        if (!drain) drain = gf2_fence_wait(c->ch, fence, dl);
-        if (drain) {
-            c->recovery_rc = drain;
-            c->deadline = dl;
-            c->reusable = false;
-            c->accepting = false;
-            /* The existing failure owner closes admission and releases only
-             * after confirmed stop. Never discard these candidates here or
-             * allow a later scan_prepare to recycle them while GPU is live. */
-            (void)c->links->failed(c->links->owner, rc, dl);
-            return display_result(c, rc);
-        }
-    }
-    if (!rc) rc = ops->set_mode(c, &route, id, &scan[0], NULL, dl);
-    if (rc) {
-        int cleanup = ops->scan_discard(c, 0, dl);
-        if (cleanup) c->recovery_rc = cleanup;
-    }
-    /* C2 scan_changed/admission commits the descriptor, even on rollback. */
-    return display_result(c, rc);
-}
-static int geforce_dpms(u8 head, u32 state)
-{
-    int poll = feature5_poll();
-    if (poll) return poll;
-    const struct gf4_test_ops *ops = display_ops();
-    if (!ops || !ops->dpms_set) return OS32_ERR_NOSYS;
-    u32 dl;
-    int rc = state > GF4_OFF ? GF4_EINVAL : display_deadline(ops->ctx, &dl);
-    if (!rc) rc = ops->dpms_set(ops->ctx, head, (enum gf4_dpms)state, dl);
-    return display_result(ops->ctx, rc);
-}
-static int geforce_cursor_image(u8 head, const struct GfxCursorImage *image)
-{
-    int poll = feature5_poll();
-    if (poll) return poll;
-    const struct gf4_test_ops *ops = display_ops();
-    if (!ops || !ops->cursor_image) return OS32_ERR_NOSYS;
-    if (!image) return display_result(ops->ctx, GF4_EINVAL);
-    struct gf4_cursor cursor = {image->argb_pm, image->bytes, image->pitch,
-        image->width, image->height, image->hot_x, image->hot_y};
-    u32 dl;
-    int rc = display_deadline(ops->ctx, &dl);
-    if (!rc) rc = ops->cursor_image(ops->ctx, head, &cursor, dl);
-    return display_result(ops->ctx, rc);
-}
-static int geforce_cursor_move(u8 head, i32 x, i32 y)
-{
-    int poll = feature5_poll();
-    if (poll) return poll;
-    const struct gf4_test_ops *ops = display_ops();
-    return !ops || !ops->cursor_move ? OS32_ERR_NOSYS :
-        display_result(ops->ctx, ops->cursor_move(ops->ctx, head, x, y));
-}
-static int geforce_cursor_show(u8 head, int show)
-{
-    int poll = feature5_poll();
-    if (poll) return poll;
-    const struct gf4_test_ops *ops = display_ops();
-    if (!ops || !ops->cursor_show) return OS32_ERR_NOSYS;
-    if (show != 0 && show != 1) return display_result(ops->ctx, GF4_EINVAL);
-    return display_result(ops->ctx, ops->cursor_show(ops->ctx, head, show != 0));
-}
-static int geforce_vsync(u8 head, u32 after, u32 dl, u32 *seen)
-{
-    int poll = feature5_poll();
-    if (poll) return poll;
-    const struct gf4_test_ops *ops = display_ops();
-    return !ops || !ops->vblank_wait ? OS32_ERR_NOSYS :
-        display_result(ops->ctx, ops->vblank_wait(ops->ctx, head, after, dl, seen));
-}
-static int geforce_page_flip(u8 head, const struct GfxScanout *s, int sync, u32 dl)
-{
-    int poll = feature5_poll();
-    if (poll) return poll;
-    const struct gf4_test_ops *ops = display_ops();
-    if (!ops || !ops->flip) return OS32_ERR_NOSYS;
-    struct gf4_ctx *c = ops->ctx;
-    if (!s || (sync != 0 && sync != 1)) return display_result(c, GF4_EINVAL);
-    enum gf3_fmt fmt;
-    switch (s->format) {
-    case GFX_FMT_PACKED8: fmt = GF3_INDEX8; break;
-    case GFX_FMT_RGB565: fmt = GF3_RGB565; break;
-    case GFX_FMT_XRGB8888: fmt = GF3_XRGB8888; break;
-    default: return display_result(c, GF4_EFORMAT);
-    }
-    /* HAL carries no generation/owner: obtain both from the live registry,
-     * then match the contained image before passing it to B7. */
-    u32 cursor = 0;
-    struct gf_vram_reservation key;
-    int rc;
-    while ((rc = gf_vram_next(c->ch, &cursor, &key)) > 0)
-        if (key.reservation_id == s->reservation_id) break;
-    if (rc <= 0) return display_result(c, rc ? rc : GF3_ESTATE);
-    rc = gf_vram_match(c->ch, key.owner, s->reservation_id, key.generation,
-        s->offset, s->bytes, &key);
-    struct gf3_surface front = {s->offset, s->bytes, s->pitch, s->width, s->height,
-        fmt, s->reservation_id, key.generation, 0};
-    if (!rc) rc = ops->flip(c, head, &front, sync != 0, dl);
-    return display_result(c, rc);
-}
-static int geforce_gamma(u8 head, const u16 rgb[3][256])
-{
-    int poll = feature5_poll();
-    if (poll) return poll;
-    const struct gf4_test_ops *ops = display_ops();
-    return !ops || !ops->gamma ? OS32_ERR_NOSYS :
-        display_result(ops->ctx, ops->gamma(ops->ctx, head, rgb));
 }
 #endif
 
@@ -887,10 +727,6 @@ GfxBackend gfx_backend_geforce = {
     .video_hw = &gf_video_hw_ops,
     .direct_ok = geforce_direct_ok, .direct_ops = &gf_direct_ops,
     .v2 = &gf_backend_v2,
-    .set_mode = geforce_set_mode, .dpms = geforce_dpms,
-    .cursor_image = geforce_cursor_image, .cursor_move = geforce_cursor_move,
-    .cursor_show = geforce_cursor_show, .vsync = geforce_vsync,
-    .page_flip = geforce_page_flip, .gamma = geforce_gamma,
 #endif
     .bb_pitch = GF_PITCH, .bb_format = GFX_BB_PACKED8,
     .prepare = geforce_prepare, .modes = geforce_modes,

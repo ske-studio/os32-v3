@@ -1,3 +1,4 @@
+#include "endian_dma.h"
 #include "pm_console.h"
 #include "sys/arch/ppc/kernel_boot.h"
 #include "sys/dev/video/rage128/rage128_module.h"
@@ -30,20 +31,30 @@ static int pm_text_was_up;
 /* The display may belong to the GUI. Write directly to the boot mapping. */
 static void fault_line(const char *s, u32 row)
 {
-    const struct r128_scan_view *fb = &pm_scan_view;
+    struct r128_scan_view *fb = &pm_scan_view;
     const struct pm_rh_colors *colors = pm_rh_full_colors();
     volatile u8 *base = fb->va;
+    u32 cpp = fb->pixel_bytes, on = cpp > 1 ? 0xff : colors->foreground;
+    u32 off = cpp > 1 ? 0 : colors->background;
     u32 scale = target.width ? fb->width / target.width : 1;
+    if (!scale) scale = 1;   /* the GUI mode is narrower than the text screen */
+    if (base && fb->offset_reg) {
+        mmio_wr32_le(fb->offset_reg, fb->offset);   /* a flip may still wait for vblank */
+    } else if (!base) {
+        mmio_wr32_le(fb->offset_reg, 0);
+        fb->offset = 0;
+        base = fb->va = fb->builtin;
+        for (u32 i = 0; i < (PM_RH_TOP + 32 * scale) * fb->stride; i++) base[i] = 0;
+    }
     u32 top = PM_RH_TOP + row * 16 * scale;
     if (top + 16 * scale > fb->height) return;
     for (u32 x = 0; *s && x + 8 * scale <= fb->width; x += 8 * scale) {
         u8 glyph[16];
         kcg_file_api.read_ank(*s++, glyph);
         for (u32 y = 0; y < 16 * scale; y++) {
-            volatile u8 *dst = base + (top + y) * fb->stride + x;
-            for (u32 i = 0; i < 8 * scale; i++)
-                dst[i] = glyph[y / scale] & (0x80 >> (i / scale)) ?
-                         colors->foreground : colors->background;
+            volatile u8 *dst = base + (top + y) * fb->stride + x * cpp;
+            for (u32 i = 0; i < 8 * scale * cpp; i++)
+                dst[i] = glyph[y / scale] & (0x80 >> (i / cpp / scale)) ? on : off;
         }
     }
 }
@@ -101,10 +112,11 @@ static void default_mode_from_config(void)
     unsigned w, h, bpp, hz;
     if (bootcfg_get("GFXMODE", key, sizeof(key)) != 1 ||
         bootjson_mode(key, kstrlen(key), &w, &h, &bpp, &hz) != 1 ||
-        bpp != 8 || hz != 0) return;
+        (hz != 0 && hz != 60)) return;
     GfxBackend *be = display_provider_fallback();
     for (u16 i = 0; i < be->mode_count; i++) {
-        if (be->modes[i].width == w && be->modes[i].height == h) {
+        if (be->modes[i].format == GFX_FMT_PACKED8 &&
+            be->modes[i].width == w && be->modes[i].height == h) {
             be->default_mode = i;
             return;
         }

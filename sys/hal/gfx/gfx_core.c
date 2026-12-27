@@ -501,6 +501,7 @@ static void release_child_scans(struct gfx2_adapter *a)
 
 static void finish_switch(struct gfx2_adapter *a, u32 key)
 {
+    gfx2_prop_before_stop(a);
     GfxBackend *be = g_backend;
     if (a->provider && a->provider->leave_on_switch) {
         if (be->leave) be->leave();
@@ -525,6 +526,9 @@ static int stop_display(void)
         gfx2_binding_invalidate(&a->head[h].binding);
     }
     gfx_display_stopped();
+    /* A killed owner may leave the monitor off. */
+    for (u32 h = 0; a->state != GFX2_AD_LOST_HELD && h < a->heads; h++)
+        (void)a->be->dpms(a->ctx, h, GFX2_DPMS_ON);
     if (a->state == GFX2_AD_LOST_HELD || a->be->stop(a->ctx)) {
         gfx2_adapter_lost(a, 1);
         return OS32_ERR_IO;
@@ -729,6 +733,8 @@ static int rebind_child(u32 request)
     if (gfx_reinit_surface_roles(0, 0) || v1_bridge_retire(a)) return OS32_ERR_IO;
     palette_shadow_reset();
     gfx2_pal_reset16();
+    for (u32 h = 0; h < a->heads; h++)
+        gfx2_scroll_end(&a->head[h].binding);
     if (g_backend->child_defaults()) return OS32_ERR_IO;
     for (u32 h = 0; h < a->heads; h++) {
         struct gfx2_binding *b = &a->head[h].binding;

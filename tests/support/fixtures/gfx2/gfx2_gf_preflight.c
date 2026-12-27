@@ -4,7 +4,7 @@
 
 static u32 src_off, dst_off, src_pitch, dst_pitch, cpp;
 static u32 object, select, mono, color_pattern, rop3, solid, operation[8];
-static u32 scale_dst, scale_size, dma_in, dma_out, ifc_at, ifc_bytes;
+static u32 scale_dst, scale_size, scale_du, scale_dv, dma_in, dma_out, ifc_at, ifc_bytes;
 static unsigned mono_selects, custom_sets;
 static unsigned checks, dma_packets, ifc_packets;
 static int hold_fence;
@@ -51,11 +51,17 @@ int __wrap_gf2_emit(struct gf2_chan *c,u8 sub,u16 m,bool ni,const u32 *v,u16 n,u
             if (m==0x400 || m==0x500) color_pattern=v[0];
         } else if (object==accel.obj[GF3_OBJ_ROP].handle && m==0x300) rop3=v[0];
         else if (object==accel.obj[GF3_OBJ_SIFM].handle) {
-            if (m==0x308) { scale_dst=v[2]; scale_size=v[3]; }
+            if (m==0x308) { scale_dst=v[2]; scale_size=v[3]; scale_du=v[4]; scale_dv=v[5]; }
             if (m==0x400)
                 for (u32 y=0;y<scale_size>>16;++y)
                     for (u32 x=0;x<(scale_size&65535);++x) {
-                        u32 from=v[2]+((v[3]>>20)+y)*(v[1]&65535)+((v[3]&65535)/16+x)*cpp;
+                        /* CENTER rounds to nearest, CORNER counts from the pixel edge. */
+                        u32 bias=(v[1]&0x10000) && !(v[1]&0x1000000) ? 1u<<19 : 0;
+                        u32 sx=(((u64)(v[3]&65535)<<16)+(u64)x*scale_du+bias)>>20;
+                        u32 sy=(((u64)(v[3]>>16)<<16)+(u64)y*scale_dv+bias)>>20;
+                        if (sx>=(v[0]&65535)) sx=(v[0]&65535)-1;
+                        if (sy>=v[0]>>16) sy=(v[0]>>16)-1;
+                        u32 from=v[2]+sy*(v[1]&65535)+sx*cpp;
                         u32 to=dst_off+((scale_dst>>16)+y)*dst_pitch+((scale_dst&65535)+x)*cpp;
                         check(to<=sizeof(scan)-cpp,"scale extent");
                         gfx2_px_write(scan+to,GFX2_FMT_RGB565,pixel(from));
@@ -172,10 +178,10 @@ static void route_cases(struct gfx2_surf *s,struct gfx2_surf *d)
 {
     u32 how,done,fence;
     GFX2_Op op={.op=GFX2_OP_STRETCH,.rop=0xcc,.src=s->sid,.dst=d->sid,.sw=2,.sh=1,.dw=3,.dh=1};
-    check(!gfx2_check_op(0,&op,s->fmt,d->fmt,s->pool,d->pool,&how) && !how,"V shape");
+    check(!gfx2_check_op(0,&op,s->fmt,GFX2_FMT_INDEX8,s->pool,d->pool,&how) && !how,"unsupported V shape");
     check(!gfx2_check_op(0,&op,s->fmt,d->fmt,GFX2_POOL_SYSMEM,GFX2_POOL_SYSMEM,&how) &&
           how==GFX2_HOW_SW,"S shape");
-    query(&op,0,GFX2_HOW_SW);
+    query(&op,0,GFX2_HOW_HW);
     submit(op);
     op.flags=GFX2_F_CLIP; op.cx=16; op.cw=op.ch=1;
     for (int i=0;i<3;++i) {
@@ -213,13 +219,13 @@ static void geom_cases(void)
     dst.off=8448; dst.width=dst.height=1; dst.pitch=dst.bytes=64;
     GFX2_Op op={.op=GFX2_OP_STRETCH,.rop=0xcc,.sx=4095,.sw=1,.sh=1,.dw=1,.dh=1};
     struct gfx2_exec ex={.op=&op,.clip={0,0,1,1}};
-    check(!gf_v2_scale_geom(&gf_v2_inst,&ex,&src,&dst),"12.4 maximum");
+    check(!gf_v2_scale_geom(&gf_v2_inst,&ex,&src,&dst),"unaligned origin on wide surface");
     op.sx++;
-    check(gf_v2_scale_geom(&gf_v2_inst,&ex,&src,&dst)==OS32_ERR_NOSYS,"12.4 overflow");
-    op.sx=0; op.sw=4095;
-    check(!gf_v2_scale_geom(&gf_v2_inst,&ex,&src,&dst),"12.20 maximum ratio");
+    check(!gf_v2_scale_geom(&gf_v2_inst,&ex,&src,&dst),"rebased origin");
+    op.sx=0; op.sw=2046;
+    check(!gf_v2_scale_geom(&gf_v2_inst,&ex,&src,&dst),"maximum even SIFM width");
     op.sw++;
-    check(gf_v2_scale_geom(&gf_v2_inst,&ex,&src,&dst)==OS32_ERR_NOSYS,"12.20 overflow");
+    check(gf_v2_scale_geom(&gf_v2_inst,&ex,&src,&dst)==OS32_ERR_NOSYS,"SIFM width overflows after rounding");
     op.sw=1; src.bytes=dst.off;
     check(!gf_v2_scale_geom(&gf_v2_inst,&ex,&src,&dst),"adjacent backing");
     src.bytes++;
@@ -241,8 +247,8 @@ static void scale_cases(struct gfx2_surf *s,struct gfx2_surf *d)
     kmemset(scan+d->gpu_off,0x93,d->bytes);
     struct gfx2_exec ex={.dst=d,.src=s,.op=&op,.clip={1,1,3,2},.planemask=65535};
     struct gf_draw_copy plan;
-    check(gf_v2_plan(&gf_v2_inst,&ex,&plan)==(REGISTERED ? 0 : OS32_ERR_NOSYS),"scale table");
-    query(&op,0,REGISTERED ? GFX2_HOW_HW : GFX2_HOW_SW);
+    check(gf_v2_plan(&gf_v2_inst,&ex,&plan)==0,"scale table");
+    query(&op,0,GFX2_HOW_HW);
     submit(op);
     u16 got[4][5];
     get_pixels(d,got,5,4,10);
@@ -256,10 +262,10 @@ static void scale_cases(struct gfx2_surf *s,struct gfx2_surf *d)
     unsigned packets=emits;
     check(gf_backend_v2.check(&gf_v2_inst,&ex)==OS32_ERR_NOSYS &&
           gf_backend_v2.emit(&gf_v2_inst,&ex,1)==OS32_ERR_NOSYS && emits==packets,"crossing alias");
-    op.flags=GFX2_F_FILTER; query(&op,0,GFX2_HOW_SW);
-    op.flags=GFX2_F_CLIP; op.cx=1; op.cy=1; op.cw=2; op.ch=2; query(&op,0,GFX2_HOW_SW);
+    op.flags=GFX2_F_FILTER; query(&op,0,GFX2_HOW_HW);
+    op.flags=GFX2_F_CLIP; op.cx=1; op.cy=1; op.cw=2; op.ch=2; query(&op,0,GFX2_HOW_HW);
     op.flags=op.cx=op.cy=op.cw=op.ch=0; op.dx=-1; query(&op,0,GFX2_HOW_SW);
-    op.dx=1; op.dw=2; query(&op,0,GFX2_HOW_SW);
+    op.dx=1; op.dw=2; query(&op,0,GFX2_HOW_HW);
     op.dw=3; op.dst=op.src; op.dx=0; op.dy=0; query(&op,0,GFX2_HOW_SW);
 }
 
@@ -373,7 +379,9 @@ static void visible_cases(struct gfx2_surf *s,struct gfx2_surf *d)
     }
     GFX2_Op op={.op=GFX2_OP_STRETCH,.rop=0xcc,.src=s->sid,.dst=d->sid,.sw=2,.sh=1,.dw=3,.dh=1};
     gfx2_px_write(s->kva,s->fmt,0x31); gfx2_px_write(s->kva+2,s->fmt,0x57);
-    query(&op,0,GFX2_HOW_SW); submit(op);
+    check(before==emits,"visible mono SW");
+    query(&op,0,GFX2_HOW_HW); submit(op);
+    before=emits;
     check(gfx2_px_read(d->kva,d->fmt)==0x31 && gfx2_px_read(d->kva+4,d->fmt)==0x57,"visible scale");
     /* Two descriptions of one reservation with different pitches. Moving
      * left on the first row keeps the reference independent of row ordering. */

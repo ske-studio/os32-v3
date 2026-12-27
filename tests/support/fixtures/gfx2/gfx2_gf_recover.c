@@ -36,7 +36,7 @@ static int test(void)
         g=(struct gf_v2){.lost=1,.ch=&ch,.epoch=epoch};
         waits=emits=0;wait_rc=fail ? GF2_ETIME : 0;
         struct gfx2_adapter a={.gen=7,.state=GFX2_AD_LOST,.be=&backend,.ctx=&g};
-        struct gfx2_surf scan={0};GFX2_ModeInfo m={.id=1};
+        struct gfx2_surf scan={.pool=GFX2_POOL_VRAM};GFX2_ModeInfo m={.id=1};
         int rc=gfx2_mode_apply(&a,0,1,&m,&scan);
         if (rc!=OS32_ERR_IO || a.gen!=7 || emits!=2 || waits!=2 ||
             a.state!=(fail ? GFX2_AD_LOST_HELD : GFX2_AD_LOST)) FAIL("gf recover");

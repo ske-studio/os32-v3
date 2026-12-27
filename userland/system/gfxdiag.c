@@ -1,7 +1,8 @@
 /* GFX_LIB2_D8 §5. Both machines use INDEX8 transfers and head zero. */
 #include "os32api.h"
 #include "../lib/rt/diag_wait.h"
-#include "os32_gfx2_video.h"
+#include "../lib/gfx/libos32gfx2.h"
+#include "os32_g3d.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -248,49 +249,124 @@ static int video(GX *g, u32 a, u32 colors)
     return rc;
 }
 
-enum { DRIVER_LINE_CAPACITY = 64, STAGING_SIDE = 8 };
+enum { DRIVER_LINE_CAPACITY = 96 };
 static char driver_line[DRIVER_LINE_CAPACITY];
 
-static int reserved_3d(u32 a, const GFX2_AdapterInfo *info)
+static int scroll(GX *g, const char *driver, int w, int h)
 {
-    const char *driver = info->driver;
-    u32 hw = !strcmp(driver, "geforce");
-
-    u32 sid, gen, completed, failed, after, failed_after;
-    GFX2_SurfaceDesc desc;
-    int rc = api->gfx2_surface_create(a, STAGING_SIDE, STAGING_SIDE, GFX2_FMT_INDEX8,
-                                      GFX2_POOL_SYSMEM, GFX2_USE_STAGING, &sid);
-    if (rc) return rc;
-    rc = api->gfx2_surface_desc(sid, &desc);
-    int release = api->gfx2_surface_free(sid);
-    if (rc) return rc;
-    if (release) return release;
-    if (desc.tiling || desc.bytes != desc.pitch * desc.h) return 1;
-
-    rc = api->gfx2_adapter_gen(a, &gen);
-    if (!rc) rc = api->gfx2_fence_query(a, &completed, &failed);
-    if (rc) return rc;
-    static const u32 codes[] = {
-        GFX2_EXT_TILED_SURFACE, GFX2_EXT_3D_DRAW, GFX2_EXT_3D_RASTER,
-        GFX2_EXT_3D_VERTEX, GFX2_EXT_3D_TEXTURE, GFX2_EXT_3D_PROGRAM,
-        GFX2_EXT_3D_CONSTANT, GFX2_EXT_3D_TARGET, GFX2_EXT_3D_CLEAR,
-        GFX2_EXT_3D_DEPTH_STENCIL, GFX2_EXT_3D_BLEND, GFX2_EXT_3D_QUERY
-    };
-    for (u32 i = 0; i < sizeof(codes) / sizeof(codes[0]); i++) {
-        GFX2_ExtCaps caps;
-        rc = api->gfx2_ext_caps(a, gen, codes[i], &caps);
-        if (rc) return rc;
-        if (caps.hw != hw || caps.now_hw || caps.now_sw || caps.exact) return 1;
+    GXSurface *screen;
+    GXColor white = {GX_COLOR_INDEX, 15};
+    int rc = gfx2_draw_screen(g, &screen);
+    for (int y = 0; !rc && y < h; y += 16) {
+        GXRect band = {0, y, w, h - y < 16 ? h - y : 16};
+        GXColor color = {GX_COLOR_INDEX, 1 + (y / 16) % 6};
+        rc = gfx2_draw_fill(screen, band, color);
+        char label[12];
+        snprintf(label, sizeof(label), "%d", y);
+        for (int i = 0; !rc && label[i]; ++i)
+            rc = gfx2_draw_putchar(screen, 8 + i * 8, y + 4, label[i], white);
     }
-    for (u32 i = 0; i < sizeof(codes) / sizeof(codes[0]); i++) {
-        GFX2_ExtHeader cmd = {codes[i], sizeof(GFX2_ExtHeader)};
-        int want = codes[i] == GFX2_EXT_TILED_SURFACE ? OS32_ERR_INVAL : OS32_ERR_NOSYS;
-        rc = api->gfx2_extended(a, gen, &cmd);
-        if (rc != want) return rc ? rc : 1;
-    }
-    rc = api->gfx2_fence_query(a, &after, &failed_after);
+    if (!rc) rc = gfx2_draw_present(g, NULL);
     if (rc) return rc;
-    return completed != after || failed != failed_after;
+
+    u32 start = api->get_tick(), ticks = (u32)seconds * OS32_TICK_HZ;
+    for (int top = 0; top < h; ++top) {
+        int how = gfx2_draw_scroll(g, top);
+        if (how < 0) return how;
+        if (!top)
+            snprintf(driver_line, sizeof(driver_line), "gfxdiag scroll driver=%s route=%s rows=%d\n",
+                     driver, how == GFX2_HOW_HW ? "device" : "copy", h);
+        if (top == h / 2) {
+            GXRect line = {0, top - 1, w, 1};
+            rc = gfx2_draw_fill(screen, line, white);
+            if (!rc) rc = gfx2_draw_present(g, &line);
+            if (!rc) rc = gfx2_draw_present(g, NULL);
+            if (rc) return rc;
+        }
+        u32 until = (ticks / h) * (top + 1) + (ticks % h) * (top + 1) / h;
+        do api->sys_yield(); while (api->get_tick() - start < until);
+    }
+    rc = gfx2_draw_scroll(g, GFX2_DRAW_SCROLL_OFF);
+    if (!rc) {
+        start = api->get_tick();
+        while (api->get_tick() - start < OS32_TICK_HZ) api->sys_yield();
+    }
+    return rc;
+}
+
+static char detail[96];
+
+static int check_3d(GX *g, const char *driver)
+{
+    G3D *d;
+    int rc = g3d_open(g, 64, 64, G3D_ROUTE_AUTO, &d);
+    if (rc == OS32_ERR_NOSYS) snprintf(detail, sizeof(detail), "gfxdiag 3d NOSYS\n");
+    if (rc) return rc;
+    u32 route;
+    GFX2_Caps caps;
+    rc = g3d_info(d, &route, &caps);
+    if (!rc)
+        snprintf(driver_line, sizeof(driver_line), "gfxdiag 3d driver=%s route=%s tex=%lux%lu\n",
+                 driver, route == G3D_ROUTE_CPU ? "cpu" : route == G3D_ROUTE_FIXED ? "fixed" : "program",
+                 (u32)caps.max_tex_stages, (u32)caps.max_tex_w);
+    GFX2_3dDepthStencil ds = {.h={GFX2_EXT_3D_DEPTH_STENCIL,sizeof(ds)},
+                              .flags=3, .zfunc=GFX2_CMP_LESS};
+    if (!rc) rc = g3d_state(d, &ds.h);
+    if (!rc) rc = g3d_clear(d, GFX2_CLEAR_DEPTH | 0x70, 0x00204060, 1.0f, 0);
+    for (int pass = 0; !rc && pass < 2; ++pass) {
+        G3D_TLV v[3] = {{.x=8,.y=8}, {.x=56,.y=8}, {.x=8,.y=56}};
+        for (int i = 0; i < 3; ++i) {
+            v[i].rhw = 1;
+            v[i].spec = 0xff000000;
+            v[i].z = pass ? 0.75f : 0.5f;
+            v[i].color = pass ? 0xff00ff00 : 0xffff0000;
+        }
+        rc = g3d_draw_tlv(d, GFX2_PRIM_TRIANGLES, v, 3, NULL, 0);
+    }
+    for (int i = 0; !rc && i < 2; ++i) {
+        int xy = i ? 60 : 16;
+        u32 got, want = i ? 0x204060 : 0xff0000;
+        rc = g3d_read(d, xy, xy, 1, 1, &got);
+        for (int k = 0; !rc && k < 24; k += 8) {
+            int diff = (int)((got >> k) & 255) - (int)((want >> k) & 255);
+            if (diff < -8 || diff > 8) {
+                snprintf(detail, sizeof(detail), "gfxdiag 3d FAIL (%d,%d) want=%08lx got=%06lx\n",
+                         xy, xy, want, got & 0xffffff);
+                rc = 1;
+            }
+        }
+    }
+    int end = g3d_close(d);
+    return rc ? rc : end;
+}
+
+static char properties[192];
+
+static int device(u32 a)
+{
+    static const u32 items[] = {1,2,3,4,5,8};
+    static const char suffix[][3] = {"C","%","","","uV",""};
+    char value[6][20];
+    u32 gen;
+    int rc = api->gfx2_adapter_gen(a, &gen);
+    if (rc) return rc;
+    for (int i = 0; i < 6; ++i) {
+        u32 v = 0;
+        GFX2_Prop p = {.h={GFX2_EXT_PROP,sizeof(p)}, .item=items[i], .out=(u32)&v};
+        rc = api->gfx2_extended(a, gen, &p.h);
+        if (rc == OS32_ERR_NOSYS) strcpy(value[i], "-");
+        else if (rc) return rc;
+        else if (!i) {
+            u32 tenths = ((long)v < 0 ? 0-v : v)/100;
+            snprintf(value[i], sizeof(value[i]), "%s%lu.%luC",
+                     (long)v < 0 && tenths ? "-" : "", tenths/10, tenths%10);
+        } else snprintf(value[i], sizeof(value[i]), "%lu%s", v, suffix[i]);
+    }
+    snprintf(properties, sizeof(properties),
+             "gfxdiag dev temp=%s\ngfxdiag dev fan=%s\ngfxdiag dev clock=%s/%skHz\n"
+             "gfxdiag dev volt=%s\ngfxdiag dev level=%s\n",
+             value[0], value[1], value[2], value[3], value[4], value[5]);
+    return 0;
 }
 
 static int run(GX *g, const char *item)
@@ -304,15 +380,13 @@ static int run(GX *g, const char *item)
         int rc = api->gfx2_adapter_info(a, &info);
         if (rc) return rc;
         if (!(info.flags & GFX2_AF_ACTIVE)) continue;
-        if (!strcmp(item, "3d")) {
-            rc = reserved_3d(a, &info);
-            snprintf(driver_line, sizeof(driver_line), "gfxdiag 3d driver=%s\n", info.driver);
-            return rc;
-        }
+        if (!strcmp(item, "3d")) return check_3d(g, info.driver);
+        if (!strcmp(item, "dev")) return device(a);
         rc = api->gfx2_session_info(a, &session);
         if (!rc && !strcmp(item, "video")) return video(g, a, session.colors);
         if (!rc) rc = api->gfx2_head_info(a, 0, &head);
         if (rc) return rc;
+        if (!strcmp(item, "scroll")) return scroll(g, info.driver, head.w, head.h);
         if (session.transfer_fmt != GFX2_FMT_INDEX8) return 1;
         if (!strcmp(item, "mode")) return mode(g, a, session.display_fmt, head.mode_id);
         if (!strcmp(item, "surface") || !strcmp(item, "rotate"))
@@ -343,9 +417,10 @@ int main(int argc, char **argv, KernelAPI *kernel)
         return !!rc;
     }
     int is_video = !strcmp(item, "video");
-    if (argc > 2 || (!is_video && strcmp(item, "3d") && strcmp(item, "display") && strcmp(item, "owner") &&
-                     strcmp(item, "surface") && strcmp(item, "mode") && strcmp(item, "rotate"))) {
-        print("Usage: gfxdiag [display|owner|surface|mode|rotate|video|mpeg|3d|legacy [step]] [-t seconds]\n");
+    if (argc > 2 || (!is_video && strcmp(item, "dev") && strcmp(item, "3d") && strcmp(item, "display") && strcmp(item, "owner") &&
+                     strcmp(item, "surface") && strcmp(item, "mode") && strcmp(item, "rotate") &&
+                     strcmp(item, "scroll"))) {
+        print("Usage: gfxdiag [display|owner|surface|mode|rotate|video|mpeg|3d|dev|scroll|legacy [step]] [-t seconds]\n");
         return 2;
     }
     GX *g;
@@ -361,6 +436,8 @@ int main(int argc, char **argv, KernelAPI *kernel)
         print(line);
     }
     if (driver_line[0]) print(driver_line);
+    if (properties[0]) print(properties);
+    if (detail[0]) { print(detail); return 1; }
     if (rc && is_video) snprintf(line, sizeof(line), "gfxdiag video FAIL %s rc=%d\n", stage, rc);
     else if (rc) snprintf(line, sizeof(line), "gfxdiag %s FAIL rc=%d\n", item, rc);
     else snprintf(line, sizeof(line), "gfxdiag %s OK\n", item);

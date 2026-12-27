@@ -1378,7 +1378,7 @@ msgstr "GUI シェルへ切り替え・起動時の GUI を設定"
 
 msgctxt "app:sh"
 msgid "help_gfxmode"
-msgstr "次回の描画方式を選択・GUI モードの一覧表示、試験、保存"
+msgstr "次回の描画方式、GUI モードの一覧・試験・保存、端子・帰線・ガンマ・電源の確認"
 
 msgctxt "app:sh"
 msgid "help_gfinit"
@@ -1534,7 +1534,7 @@ msgstr "映らなくなった時の戻し方:"
 
 msgctxt "app:gshell"
 msgid "recover_1"
-msgstr " 1. インストール FD で起動して mount /hd0/ hd0 ext2"
+msgstr " 1. インストール用ディスクで起動して mount /hd0/ hd0 ext2"
 
 msgctxt "app:gshell"
 msgid "recover_2"
@@ -1542,7 +1542,7 @@ msgstr " 2. rm /hd0/etc/system.cfg (起動の設定が全部既定に戻る)"
 
 msgctxt "app:gshell"
 msgid "recover_3"
-msgstr " 3. FD を抜いて HDD から再起動"
+msgstr " 3. ディスクを抜いて HDD から再起動"
 
 msgctxt "app:gshell"
 msgid "boot_next"
@@ -3170,3 +3170,23 @@ msgstr "  番号変更 %1$d -> %2$d: %3$s"
 msgctxt "app:fdisk"
 msgid "blank"
 msgstr "fdisk: 拒否: hd%d に区画表がありません。先に hdprep を実行してください。"
+
+msgctxt "app:g3ddemo"
+msgid "no_cpu"
+msgstr "この CPU では 3D は使えません\n"
+
+msgctxt "app:g3ddemo"
+msgid "no_device"
+msgstr "この装置では使えません\n"
+
+msgctxt "app:g3ddemo"
+msgid "usage"
+msgstr "使い方: g3ddemo [-t] [-p]\n"
+
+msgctxt "app:g3ddemo"
+msgid "failed"
+msgstr "g3ddemo: %1$s に失敗しました (%2$d)\n"
+
+msgctxt "app:g3ddemo"
+msgid "timing"
+msgstr "g3ddemo: 100 枚 %1$lu ms route=%2$s\n"

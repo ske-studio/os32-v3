@@ -1,9 +1,9 @@
 #include "kstring.h"
+#include "r128_disp.h"
 #include "r128.h"
 #include "kprintf.h"
 
 const struct rage128_context *r128;
-static GfxMode mode;
 
 int rage128_module_init(GfxBackend *out, const struct rage128_context *ctx)
 {
@@ -19,10 +19,13 @@ int rage128_module_init(GfxBackend *out, const struct rage128_context *ctx)
         return 1;
     }
     r128 = ctx;
-    mode = (GfxMode){.width = ctx->of_width, .height = ctx->of_height,
-                     .pitch = ctx->of_width, .format = GFX_FMT_PACKED8, .dac_bits = 8};
     kmemcpy(out, &r128_v1, sizeof(*out));
-    out->modes = &mode;
+    if (r128_mode_build(out)) {
+        kprintf(KLOG_ATTR, "[rage128] no OF row -> of_fb\n");
+        return 1;
+    }
+    if (!r128_edid_load())
+        r128_edid_filter((GfxMode *)out->modes, out->mode_count, out->default_mode);
     out->native_provider = ctx->backend;
     return 0;
 }

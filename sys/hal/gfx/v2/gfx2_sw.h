@@ -52,6 +52,13 @@ struct gfx2_exec {                    /* 走査 1 が作り、走査 2・check�
     const struct gfx2_ext *ext; /* 非 NULL の時 op は NULL。後端は ext を先に見る */
     u32 how;                          /* GFX2_HOW_* */
 };
+/* PROP only. The backend may need the original policy or a paired value. */
+struct gfx2_prop_record {
+    GFX2_Prop p;
+    const i32 *saved;
+    u32 dirty;
+    bool restoring;
+};
 struct gfx2_ext_exec {
     struct gfx2_exec ex;
     struct gfx2_surf *aux;

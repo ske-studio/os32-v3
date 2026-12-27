@@ -184,6 +184,7 @@ static void gart_flush(const struct gfx2_surf *s, int to_device)
 
 int gfx2_cpu_begin(struct gfx2_surf *s, u32 access, u32 dl_us)
 {
+    if (s->raw) return OS32_ERR_NOSYS;
     struct gfx2_adapter *a = gfx2_adapter_get(s->adapter);
     int rc;
     if (s->state == GFX2_ST_LOST) return OS32_ERR_STALE;
@@ -238,4 +239,24 @@ int gfx2_fence_query(u32 adapter, u32 *completed, u32 *failed_upto)
     *completed = a->fence.completed;
     *failed_upto = a->fence.failed_upto;
     return 0;
+}
+
+static void note_refs(u32 f, const struct gfx2_ext_ref *ref, u32 n)
+{
+    for (u32 i = 0; i < n; i++)
+        note((ref[i].access & GFX2_CPU_W) ? ref[i].s : NULL,
+             (ref[i].access & GFX2_CPU_R) ? ref[i].s : NULL, f);
+}
+
+int gfx2_fence_commit_refs(struct gfx2_adapter *a, u32 f, const struct gfx2_ext_ref *ref, u32 n)
+{
+    note_refs(f, ref, n);
+    return gfx2_fence_commit(a, f, NULL, NULL);
+}
+
+void gfx2_fence_commit_fail_refs(struct gfx2_adapter *a, u32 f, const struct gfx2_ext_ref *ref,
+                                 u32 n, int rc)
+{
+    note_refs(f, ref, n);
+    gfx2_fence_commit_fail(a, f, NULL, NULL, rc);
 }

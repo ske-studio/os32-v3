@@ -12,7 +12,7 @@ def verify(config):
     units = [*UNITS, "sys/hal/gfx/pc98_display.c", "sys/platform/pc98/video/legacy_display.c"]
     units += ["userland/system/gfxdiag_legacy.c", "userland/lib/pc98/display.c"]
     units += [f"userland/lib/gfx/v2/{name}.c" for name in
-              ("context", "exclusive", "surface", "queue", "transfer", "color", "fallback", "band")]
+              ("context", "draw_display", "exclusive", "surface", "queue", "transfer", "color", "fallback", "band")]
     cross = os.environ.get("CROSS_DIR", "/home/hight/opt/cross")
     flags = [*FLAGS, "-isystem", cross + "/i386-elf/include", "-Isdk/include",
              "-DPC98_TWO_PAGES", "-Wl,--wrap=display_planar_plane",

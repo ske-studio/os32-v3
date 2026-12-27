@@ -60,7 +60,9 @@ struct gfx2_adapter {
     struct gfx2_fence_st fence;          /* C3 だけが書く (reserved は reserve、issued は commit) */
     struct gfx2_heap heap;               /* C5 だけが書く */
     u32 heads; struct gfx2_head head[2]; /* C12・C13 だけが書く */
-    u32 query_owner[32]; u32 prop_owner, prop_dirty; i32 prop_saved[9]; u32 prop_head;
+    u32 query_owner[32];
+    u32 prop_owner, prop_dirty[2];
+    i32 prop_saved[2][9];
     u32 restore_on_leave;                /* C12 */
 };   /* 同期層の ctx は持たない。gfx2_sync_get で毎回引く (P1-2) */
 #define GFX2_REF_CPU 4u                   /* access の bit。中核が emit の前に CPU で読める所まで待つ */
@@ -109,6 +111,8 @@ struct gfx2_surf *gfx2_find_alias(u32 adapter, u32 head, u32 role);
 void gfx2_draw_publish(struct gfx2_surf *s, const struct gfx2_alias_desc *desc);
 int gfx2_binding_get(struct gfx2_adapter *a, u32 head, struct gfx2_binding **out);
 int gfx2_planar_bound(void);
+int gfx_hardware_scroll(struct gfx2_binding *b, int top);
+void gfx2_scroll_end(struct gfx2_binding *b);
 void gfx2_binding_invalidate(struct gfx2_binding *b);
 void gfx2_binding_release(struct gfx2_adapter *a, struct gfx2_binding *b);
 int gfx2_palette_apply(u32 id, u32 first, u32 count, const u32 *rgb);
@@ -202,5 +206,14 @@ int v1_bridge_rebind(void);
 int v1_bridge_retire(struct gfx2_adapter *a);
 void gfx2_scan_ref_get(struct gfx2_surf *);
 void gfx2_scan_ref_put(struct gfx2_surf *);
+
+u32 gfx2_fmt_bytes(u32 fmt);
+void gfx2_prop_owner_exit(u32 owner);
+
+/* Physical stop closes the backend before address-space reclamation. */
+static inline void gfx2_prop_before_stop(struct gfx2_adapter *a)
+{
+    if (a && a->prop_owner) gfx2_prop_owner_exit(a->prop_owner);
+}
 
 #endif

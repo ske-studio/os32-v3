@@ -85,6 +85,7 @@ int pc98_display(u32 op, u32 sid, u32 addr, u32 bytes)
     } else if (!exclusive_sid || sid != exclusive_sid) return OS32_ERR_BUSY;
     PC98Args args;
     if (!valid(op, addr, bytes, b->alias->h, &args)) return OS32_ERR_INVAL;
+    if (op == PC98_BEGIN) gfx2_scroll_end(b);
     rc = ops->run(op, &args);
     if (!rc) exclusive_sid = op == PC98_END ? 0 : sid;
     return rc;

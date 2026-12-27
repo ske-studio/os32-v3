@@ -5,6 +5,7 @@ use os32api::gfx2::*;
 #[repr(C)]
 pub(crate) struct ModeWant {
     pub w: u16, pub h: u16, pub bpp: u16, pub hz: u16,
+    pub head: u8, pub conn: u8, pub zero: [u8; 2],
 }
 
 extern "C" {
@@ -20,7 +21,7 @@ pub(crate) fn saved_mode(key: &[u8]) -> Option<u32> {
         if bootjson_mode(key.as_ptr(), n as u32, &mut w, &mut h, &mut bpp, &mut hz) != 1 {
             return None;
         }
-        let want = ModeWant { w: w as u16, h: h as u16, bpp: bpp as u16, hz: hz as u16 };
+        let want = ModeWant { w: w as u16, h: h as u16, bpp: bpp as u16, hz: hz as u16, head: 0, conn: 0, zero: [0; 2] };
         let mut mode = core::mem::zeroed();
         (gfx2_draw_mode_pick(gx::current().g, &want, &mut mode) == 0).then_some(mode.id)
     }

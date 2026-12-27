@@ -26,6 +26,10 @@ struct GX {
     GX *owner, *borrowers, *next;
     u32 app, ledger, generation, a, ag;
     GFX2_HeadInfo head;
+    u32 flip_home, vbl[2], gamma_set, dpms_set;
+    GXSurface *second;
+    u32 second_sid;
+    u8 vbl_ok[2];
     GFX2_SessionInfo session;
     GXSurface *surfaces, *screen;
     struct gx_queue *queue;

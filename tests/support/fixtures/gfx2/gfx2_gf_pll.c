@@ -100,10 +100,6 @@ i32 gf4_pllsel_calc(const struct gf4_head_image h[GF4_HEADS], u32 *out)
 }
 int gf_load_state(const struct gfinit_mode *m, void *image, const struct gf_load_io *io) { return 0; }
 const struct gf_mode_row gf_mode_rows[1];
-int gf_load_row(struct gf_display_context *c, const struct gfinit_mode *m, u32 row)
-{
-    return GF4_ESTATE;
-}
 int gf_init_wait(struct gf_init_context *c, u32 us) { return GF4_ESTATE; }
 i32 gf4_lut_load(struct gf4_ctx *c, u8 h) { return 0; }
 #ifndef GF_CURSOR_LAYER_TEST
@@ -191,7 +187,7 @@ static int probe(int fault,int home,int fail_lut)
     ops.ctx=&ctx;ops.set_mode=gf4_set_mode;foundation.io.timing.clock_us=clock_us;
     foundation.io.read=read_reg; foundation.io.write=write_reg; foundation.io.timing.wait_us=wait_us;
     GFX2_ModeInfo m={.id=new_mode.id};
-    struct gfx2_surf s={.fmt=fail_lut?GFX2_FMT_INDEX8:GFX2_FMT_RGB565,.flags=home?GFX2_SF_ALIAS:0,
+    struct gfx2_surf s={.pool=GFX2_POOL_VRAM,.fmt=fail_lut?GFX2_FMT_INDEX8:GFX2_FMT_RGB565,.flags=home?GFX2_SF_ALIAS:0,
                        .gpu_off=new_front.off,.bytes=new_front.bytes,
                        .priv={new_front.reservation_id,new_front.generation}};
     dpms_calls=pll_calls=0;recovery_fail=fault;

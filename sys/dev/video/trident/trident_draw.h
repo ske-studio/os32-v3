@@ -12,6 +12,9 @@ struct tri_draw {
     struct tri_vram_block block;
     struct tri_surface v;
     struct GfxSyncCtx *vsync;
+    struct tri_vram_block mirror_block;
+    struct tri_surface mirror;
+    struct GfxSyncCtx *mirror_sync;
     struct { u16 l, r; } stale[TRI_HEIGHT];
 };
 

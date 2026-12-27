@@ -11,7 +11,8 @@ def verify(config):
     units = ["userland/lib/gfx/v2/video_frame.c"]
     if config == "pc98":
         units.extend([*gfx2_pixel_ops.SOURCES, "sys/hal/gfx/v2/caps.c",
-                      "tests/support/fixtures/gfx2/gfx2_pixel_gf_caps.c"])
+                      "tests/support/fixtures/gfx2/gfx2_pixel_gf_caps.c",
+                      "sys/dev/video/geforce/gf_v2_tables.c"])
         flags = ["-fdata-sections"]
     else:
         units.extend(gfx2_of_session.SOURCES[1:])

@@ -20,6 +20,7 @@ struct output {
 static struct output *outputs;
 static u32 active_mask;
 static int noutputs;
+static int connector = -1, second;
 
 static int read_outputs(int a, const GFX2_AdapterInfo *info)
 {
@@ -65,8 +66,9 @@ static void monitor(int i)
     const GFX2_ModeInfo *m = &outputs[i].preferred;
     int active = active_mask & (1u << i);
     if (!active && c->status != GFX2_CONN_ON) return;
+    printf("%d", i);
     if (c->range_src == GFX2_RANGE_DEVICE) {
-        printf("this device has fixed modes\n");
+        printf(" this device has fixed modes\n");
         return;
     }
     printf("%c %-6s ", active ? '*' : ' ', c->type < sizeof(names) / sizeof(names[0]) ? names[c->type] : "?");
@@ -107,7 +109,9 @@ static int collect(int test, int show_monitor)
     if (show_monitor) return read_outputs(a, &info);
     rc = api->gfx2_head_info(a, 0, &head);
     if (rc) return rc;
+    if (connector >= info.connectors) return OS32_ERR_INVAL;
     if (!test) {
+        if (connector >= 0) head.connector_mask = 1u << connector;
         for (int i = 0; i < info.connectors; i++) {
             if (!(head.connector_mask & (1u << i))) continue;
             rc = api->gfx2_connector_info(a, i, &current);
@@ -179,11 +183,10 @@ static int box(GXSurface *s, int x, int y, int w, int h, u32 rgb)
     return gfx2_draw_fill(s, (GXRect){x,y,w,h}, (GXColor){GX_COLOR_ARGB, 0xff000000 | rgb});
 }
 
-static int pattern(GX *g, const GFX2_ModeInfo *m)
+static int pattern(GXSurface *s, const GFX2_ModeInfo *m)
 {
     static const u32 colors[] = {0xff0000,0x00ff00,0x0000ff,0xffff00,0x00ffff,0xff00ff,0xffffff,0};
-    GXSurface *s;
-    int w = m->w, h = m->h, rc = gfx2_draw_screen(g, &s);
+    int w = m->w, h = m->h, rc = 0;
     for (int i = 0; !rc && i < 8; i++)
         rc = box(s, i*w/8, 0, (i+1)*w/8-i*w/8, h/2, colors[i]);
     for (int i = 0; !rc && i < 256; i++)
@@ -214,7 +217,9 @@ static int pick(GX *g, const char *key, GFX2_ModeInfo *mode)
 {
     unsigned w, h, bpp, hz;
     if (!bootjson_mode(key,strlen(key),&w,&h,&bpp,&hz)) return OS32_ERR_NOSYS;
-    GFX2_ModeWant want = {w,h,bpp,hz};
+    GFX2_ModeWant want = {.w=w, .h=h, .bpp=bpp, .hz=hz};
+    if (second) want.head = 2;
+    want.conn = connector + 1;
     return gfx2_draw_mode_pick(g,&want,mode);
 }
 
@@ -285,62 +290,147 @@ static int valid_monitor(char **argv)
 int main(int argc, char **argv, KernelAPI *kernel)
 {
     api = kernel;
-    int show_monitor = argc >= 2 && !strcmp(argv[1], "monitor");
+    if (argc < 2) goto usage;
+    int vblank = !strcmp(argv[1], "vblank");
+    int gamma = !strcmp(argv[1], "gamma");
+    int dpms = !strcmp(argv[1], "dpms");
+    int show_monitor = !strcmp(argv[1], "monitor");
     int clear = show_monitor && argc == 3 && !strcmp(argv[2],"none");
-    int test = argc > 1 && !strcmp(argv[1], "test");
-    int set = argc > 1 && !strcmp(argv[1], "set");
-    int bpp = argc == 3 ? diag_decimal(argv[2],32) : 0;
+    int test = !strcmp(argv[1], "test");
+    int set = !strcmp(argv[1], "set");
+    int listing = !strcmp(argv[1], "list");
+    int state = 0, rgb[3], bpp = 0;
+    u32 blanks = 0;
+    second = !strcmp(argv[1], "second");
+    if (second) {
+        if (argc < 4 || argc > 6 || (connector = diag_decimal(argv[2],31)) < 0) goto usage;
+        const char *size = argv[3];
+        while (*size >= '0' && *size <= '9') size++;
+        if (size == argv[3] || *size != 'x' || diag_decimal(size+1,65535) < 0) goto usage;
+        argc--;
+        argv++;
+    }
+    if ((listing || test) && argc >= 4 && !strcmp(argv[argc-2], "on")) {
+        connector = diag_decimal(argv[argc-1],31);
+        if (connector < 0) goto usage;
+        argc -= 2;
+    }
     if (set && argc == 3 && !strcmp(argv[2],"default")) return save(NULL);
-    if (argc < 2 || (show_monitor ? argc != 2 && !clear && !(argc == 5 && valid_monitor(argv)) :
-        set || (test && (argc > 3 || bpp < 0)) ? argc < 3 || argc > 5 :
-        (argc > 3 || (!test && strcmp(argv[1], "list")) ||
-         ((test || argc == 3) && bpp != 4 && bpp != 8 && bpp != 16 && bpp != 32)))) {
-        printf("Usage: gfxmode list [bpp] | monitor [<h-h> <v-v> <MHz>|none] | test <bpp>|<WxH> [bpp] [Hz] | set <bpp>|<WxH> [bpp] [Hz]|default\n");
-        return 2;
+    if (gamma) {
+        if (argc != 5) goto usage;
+        for (int i = 0; i < 3; i++)
+            if ((rgb[i] = diag_decimal(argv[i+2],100)) < 0) goto usage;
+    } else if (dpms) {
+        if (argc != 3) goto usage;
+        if (!strcmp(argv[2],"standby")) state = 1;
+        else if (!strcmp(argv[2],"suspend")) state = 2;
+        else if (!strcmp(argv[2],"off")) state = 3;
+        else goto usage;
+    } else if (vblank) {
+        if (argc != 2) goto usage;
+    } else if (show_monitor) {
+        if (argc != 2 && !clear && !(argc == 5 && valid_monitor(argv))) goto usage;
+    } else {
+        bpp = argc == 3 ? diag_decimal(argv[2],32) : 0;
+        if (second || set || (test && (argc > 3 || bpp < 0))) {
+            if (argc < 3 || argc > 5) goto usage;
+            for (int i = 2; i < argc; i++)
+                if (!strcmp(argv[i], "on")) goto usage;
+        } else if (argc > 3 || (!test && !listing) ||
+                   ((test || argc == 3) && bpp != 4 && bpp != 8 && bpp != 16 && bpp != 32)) {
+            goto usage;
+        }
     }
     GX *g = NULL;
     GFX2_ModeInfo choice, *m = NULL;
-    int key = -1, close_rc = 0, outcome = 0;
+    int key = -1, close_rc = 0, outcome = 0, missing = 0;
     int rc = gfx2_draw_enter(0, &g);
     if (!rc) {
         stage = "enumerate modes";
-        rc = collect(test || set, show_monitor);
+        if (vblank) {
+            stage = "vblank";
+            u32 start = api->get_tick();
+            while (api->get_tick() - start < OS32_TICK_HZ) {
+                rc = gfx2_draw_vblank(g, 0);
+                if (rc) break;
+                blanks++;
+            }
+        } else if (gamma || dpms) {
+            if (gamma) {
+                u16 table[768];
+                for (int i = 0; i < 768; i++)
+                    table[i] = (i % 256) * 257 * rgb[i/256] / 100;
+                GXSurface *s;
+                rc = collect(1, 0);
+                if (!rc) {
+                    m = home;
+                    if (!m || bits[m->fmt] <= 8) {
+                        m = NULL;
+                        for (int depth = 32; !m && depth >= 16; depth /= 2) {
+                            m = choose(depth);
+                            for (int i = 0; !m && i < count; i++)
+                                if (bits[rows[i].fmt] == depth) m = &rows[i];
+                        }
+                        rc = m ? gfx2_draw_mode(g, m->id) : OS32_ERR_NOSYS;
+                    }
+                }
+                if (!rc) rc = gfx2_draw_screen(g, &s);
+                if (!rc) rc = pattern(s, m);
+                if (!rc) rc = gfx2_draw_present(g, NULL);
+                if (!rc) rc = gfx2_draw_gamma(g, 0, table);
+            } else rc = gfx2_draw_dpms(g, 0, state);
+            if (!rc) diag_wait_key(api, 10);
+        } else rc = collect(test || second || set, show_monitor);
         if (!rc && set) {
             rc = requested(g,argc,argv,&choice);
-        } else if (!rc && !test && !show_monitor) {
+        } else if (!rc && listing) {
             char saved[32];
             if (api->bootcfg_get("GFXMODE",saved,sizeof(saved)) == 1 && !pick(g,saved,&choice))
                 m = &choice;
-        } else if (!rc && test) {
-            if (argc == 3 && bpp > 0) m = choose(bpp);
+        } else if (!rc && (test || second)) {
+            if (connector < 0 && argc == 3 && bpp > 0) m = choose(bpp);
             else if (!requested(g,argc,argv,&choice)) {
                 m = &choice;
                 bpp = bits[m->fmt];
             }
             if (!m) {
+                missing = 1;
                 stage = "not in the mode list of this device and monitor";
                 rc = OS32_ERR_NOSYS;
             } else {
                 stage = "set mode";
-                rc = gfx2_draw_mode(g, m->id);
-                if (!rc) { stage = "draw"; rc = pattern(g, m); }
-                if (!rc) { stage = "present"; rc = gfx2_draw_present(g, NULL); }
+                GXSurface *s;
+                if (connector >= 0)
+                    rc = gfx2_draw_head(g, second, 1u << connector, m->id, &s);
+                else {
+                    rc = gfx2_draw_mode(g, m->id);
+                    if (!rc) rc = gfx2_draw_screen(g, &s);
+                }
+                if (!rc) { stage = "draw"; rc = pattern(s, m); }
+                if (!rc) { stage = "present"; rc = second ? gfx2_draw_flush(g) : gfx2_draw_present(g, NULL); }
                 if (!rc) key = diag_wait_key(api, 10);
             }
         }
         close_rc = gfx2_draw_close(g);
         if (!rc && close_rc) { stage = "close"; rc = close_rc; }
     }
-    if (set && rc == OS32_ERR_NOSYS && !close_rc)
+    if (vblank && rc == OS32_ERR_NOSYS)
+        printf("gfxmode: vblank is not available on this device\n");
+    else if (rc && (gamma || dpms))
+        printf("gfxmode: %s failed (%d)\n", gamma ? "gamma" : "dpms", rc);
+    else if (set && rc == OS32_ERR_NOSYS && !close_rc)
         printf("gfxmode: not in the mode list of this device and monitor\n");
+    else if (second && rc && !missing)
+        printf("gfxmode: second screen failed (%d)\n", rc);
     else if (rc) printf("gfxmode: %s (%d), back to console (close %d)\n", stage, rc, close_rc);
+    else if (vblank) printf("gfxmode: %lu vblanks per second\n", blanks);
     else if (show_monitor) {
         if (argc > 2) rc = save_monitor(clear,argv);
         else for (int i = 0; i < noutputs; i++) monitor(i);
     }
     else if (set) rc = save(&choice);
-    else if (!test) list(bpp,m);
-    else {
+    else if (listing) list(bpp,m);
+    else if (test) {
         char hz[24];
         frequency(hz, (m->refresh_mhz + 50) / 100, "Hz");
         int ch = key & 255;
@@ -352,4 +442,7 @@ int main(int argc, char **argv, KernelAPI *kernel)
     free(outputs);
     free(rows);
     return rc ? 1 : outcome;
+usage:
+    printf("Usage: gfxmode list [bpp] [on <n>] | monitor [<h-h> <v-v> <MHz>|none] | test <bpp>|<WxH> [bpp] [Hz] [on <n>] | set <bpp>|<WxH> [bpp] [Hz]|default | second <n> <WxH> [bpp] [Hz] | vblank | gamma <r> <g> <b> | dpms standby|suspend|off\n");
+    return 2;
 }

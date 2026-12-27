@@ -23,16 +23,39 @@ int gx_bound_identity(GXSurface *s,u32 *a,u32 *ag,u32 *sid,u32 *sg)
     return 0;
 }
 
+int gfx2_draw_ident(GX *g, GXSurface *s, unsigned long *a, unsigned long *ag, unsigned long *sid, unsigned long *sgen)
+{
+    if (!g || !a || !ag || !sid || !sgen) return OS32_ERR_INVAL;
+    if (s) {
+        if (s->gx->owner != g->owner) return OS32_ERR_INVAL;
+        return gx_bound_identity(s,a,ag,sid,sgen);
+    }
+    int rc = gx_live(g);
+    if (rc) return rc;
+    *a = g->a;
+    *ag = g->ag;
+    *sid = *sgen = 0;
+    return 0;
+}
+
 int gfx2_draw_create(GX *g,int w,int h,u32 fmt,u32 usage,GXSurface **out)
 {
     int rc = gx_live(g);
     if (rc) return rc;
     if (!out || w <= 0 || h <= 0 || w > 65535 || h > 65535 ||
-        !fmt || fmt > GFX2_FMT_UYVY || usage > GX_USAGE_REUSE) return OS32_ERR_INVAL;
+        !fmt || fmt > GFX2_FMT_UYVY || usage > GX_USAGE_SCANOUT) return OS32_ERR_INVAL;
+    if (usage == GX_USAGE_SCANOUT) {
+        GXSurface *screen = g->owner->screen;
+        if (!screen || screen->desc.w != w || screen->desc.h != h || screen->desc.fmt != fmt)
+            return OS32_ERR_INVAL;
+    }
     GXSurface *s = gx_alloc_zero(sizeof(*s));
     if (!s) return OS32_ERR_NOSPC;
     u32 sid;
-    if (usage == GX_USAGE_REUSE) {
+    if (usage == GX_USAGE_SCANOUT)
+        rc = GX_CALL(g, surface_create, g->a,w,h,fmt,GFX2_POOL_VRAM,
+                     GFX2_USE_RENDER2D | GFX2_USE_SCANOUT,&sid);
+    else if (usage == GX_USAGE_REUSE) {
         rc = GX_CALL(g, surface_create, g->a,w,h,fmt,GFX2_POOL_VRAM,GFX2_USE_RENDER2D,&sid);
         if (!rc) {
             u32 how;
@@ -56,7 +79,7 @@ int gfx2_draw_create(GX *g,int w,int h,u32 fmt,u32 usage,GXSurface **out)
             if (rc) GX_CALL(g, surface_free, sid);
         }
     }
-    if (usage == GX_USAGE_CPU || rc == OS32_ERR_NOSYS || rc == OS32_ERR_NOSPC)
+    if (usage == GX_USAGE_CPU || (usage == GX_USAGE_REUSE && (rc == OS32_ERR_NOSYS || rc == OS32_ERR_NOSPC)))
         rc = GX_CALL(g, surface_create, g->a,w,h,fmt,GFX2_POOL_SYSMEM,GFX2_USE_RENDER2D,&sid);
     if (!rc) {
         rc = GX_CALL(g, surface_desc, sid, &s->desc);
@@ -75,7 +98,7 @@ int gfx2_draw_free(GXSurface *s)
 {
     int rc = gx_surface_live(s);
     if (rc) return rc;
-    if (s->screen) return OS32_ERR_INVAL;
+    if (s->screen || s == s->gx->second) return OS32_ERR_INVAL;
     GX *g = s->gx;
     rc = gx_sync(g);
     if (!rc) rc = GX_CALL(g, surface_free, s->desc.sid);

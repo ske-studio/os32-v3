@@ -56,9 +56,6 @@ i32  gfx_screen_owner(void);
 void gfx_shutdown(void);   /* テキスト復帰 */
 int  gfx_get_height(void); /* 現在のGFX高さ (planar は 200/400、packed は選択モードの高さ)、終了後は後端・機種の復帰が書く */
 
-/* ======== ハードウェアスクロール ======== */
-void gfx_hardware_scroll(int lines);
-
 /* ======== 画面更新 (SDL_RenderPresent相当) ======== */
 /* バックバッファ → VRAM 一括転送 (rep movsw) */
 void gfx_present(void);

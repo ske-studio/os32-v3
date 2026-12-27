@@ -313,14 +313,8 @@ static u32 muldiv(u32 a,u32 b,u32 d)
 static bool in_range(const struct gf4_edid_state *s,const struct gf4_timing *t)
 {
     if(!s->range_valid) return true;
-    /* Generated standard timings are progressive. Compare exact products,
-     * as B0 modes.c:timing_fits does; rounding must not admit out-of-range
-     * clocks. E-EDID table 3.26 supplies the limits. */
-    u64 pixels=(u64)t->ht*t->vt, hz=(u64)t->khz*1000U;
-    return t->khz>=(u64)s->min_h_khz*t->ht &&
-        t->khz<=(u64)s->max_h_khz*t->ht &&
-        hz>=pixels*s->min_v_hz && hz<=pixels*s->max_v_hz &&
-        t->khz<=s->max_khz;
+    struct gfx_monitor_range r={s->min_h_khz,s->max_h_khz,s->min_v_hz,s->max_v_hz,s->max_khz};
+    return gfx_range_ok(&r,t->khz,t->ht,t->vt);
 }
 void gf4_range_modes(const struct gfx_monitor_range *r,struct gf4_edid_state *s)
 {
@@ -401,32 +395,10 @@ static bool cvt(u32 w,u32 h,u32 hz,struct gf4_timing *t)
                           h+CVT_FRONT+vsync,vt,GF4_NEG_H};
     return true;
 }
-/* E-EDID table 3.26-3.28, drm_edid.c:1970-2043. Descriptor pointer is
- * local to block0 parsing; no ROM/EDID pointer survives the call. */
-static bool range(struct gfx_monitor_range *out,const u8 *p,u32 revision)
-{
-    u32 offsets=revision>=4 ? p[4] : 0;
-    u32 vmin=p[5]+((offsets&1U) ? 255U : 0U);
-    u32 vmax=p[6]+((offsets&2U) ? 255U : 0U);
-    u32 hmin=p[7]+((offsets&4U) ? 255U : 0U);
-    u32 hmax=p[8]+((offsets&8U) ? 255U : 0U);
-    if(!vmin || vmin>vmax || !hmin || hmin>hmax) return false;
-    u32 max=p[9]*10000U;
-    if(revision>=4 && p[10]==CVT && p[9]) {
-        u32 extra=(p[12]>>2)*CVT_CLOCK_STEP;
-        if(extra>=max) return false;
-        max-=extra;
-    }
-    *out=(struct gfx_monitor_range){hmin,hmax,vmin,vmax,max};
-    return true;
-}
 /* The caller has checked the base header and checksum. */
 void gf4_edid_range(const u8 block[128],struct gfx_monitor_range *out)
 {
-    *out=(struct gfx_monitor_range){0};
-    for(const u8 *p=block+54;p<block+126;p+=EDID_DTD)
-        if(!p[0] && !p[1] && !p[2] && p[3]==0xfd)
-            range(out,p,block[19]);
+    gfx_edid_range(block,out);
 }
 static void standard(struct gf4_edid_state *s,const u8 *p,const u8 *r,u32 revision)
 {
@@ -516,7 +488,7 @@ static i32 base(struct gf4_edid_state *s,const u8 *p)
         if(rc<0) s->last_rc=rc;
         if(!p[i] && !p[i+1] && p[i+3]==0xfd) {
             struct gfx_monitor_range limits;
-            if(p[i+2] || !range(&limits,p+i,p[19])) return GF4_EEDID;
+            if(p[i+2] || !gfx_edid_descriptor(&limits,p+i,p[19])) return GF4_EEDID;
             s->min_h_khz=limits.h_min_khz; s->max_h_khz=limits.h_max_khz;
             s->min_v_hz=limits.v_min_hz; s->max_v_hz=limits.v_max_hz;
             s->max_khz=limits.pixclk_max_khz ? limits.pixclk_max_khz : ~(u32)0;

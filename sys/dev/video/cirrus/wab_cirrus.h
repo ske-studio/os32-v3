@@ -38,6 +38,7 @@ u8   wab_cirrus_chip_id(WabGlue *g);
 /* 640x480 / 8bpp パックドピクセルを立ち上げる。pitch は表示面の 1 ライン
  * バイト数 (= 640)、start は表示面の VRAM 先頭オフセット (バイト)。
  * 戻り値 0 = 成功。 */
+void wab_cirrus_start(WabGlue *g, u32 pitch, u32 start);
 int  wab_cirrus_setup_8bpp(WabGlue *g, int width, int height,
                            u32 pitch, u32 start);
 

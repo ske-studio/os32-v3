@@ -246,3 +246,5 @@ void _start(void)
 GfxBackend *g_backend = &v1[0];
 u32 devres_current(void) { return 1; }
 u32 display_provider_key(const GfxBackend *be) { return 1; }
+/* No adapter here has a property owner. */
+void gfx2_prop_owner_exit(u32 owner) { __builtin_trap(); }

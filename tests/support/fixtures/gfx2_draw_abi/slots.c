@@ -267,20 +267,20 @@ static SHELL_TEXT int get_wm_table(void)
 #define WM_CALLER(attr, name) \
     static attr int name(int valid) \
     { \
-        GFX2_ExtHeader header = {GFX2_EXT_3D_DRAW, sizeof(header)}; \
+        GFX2_ExtHeader header = {GFX2_EXT_MPEG_BLOCK, 412}; \
         GFX2_ExtCaps out = {11, 22, 33, 44}; \
         u32 reserved[2] = {0x12345678, 0xabcdef01}; \
         wm_header = &header; \
         wm_out = &out; \
         lookups = reads = writes = 0; \
         int ext_rc = wm->extended(3, 17, &header); \
-        int caps_rc = wm->ext_caps(3, 17, GFX2_EXT_3D_DRAW, &out); \
+        int caps_rc = wm->ext_caps(3, 17, GFX2_EXT_MPEG_BLOCK, &out); \
         unsigned ext_lookups = lookups; \
         int gen_rc = wm->adapter_gen(3, reserved); \
         int absent_rc = wm->adapter_gen(0, reserved + 1); \
         wm_header = wm_out = 0; \
         if (gen_rc || absent_rc != OS32_ERR_INVAL || reserved[0] != 17 || reserved[1] != 0xabcdef01 || \
-            header.code != GFX2_EXT_3D_DRAW || header.bytes != sizeof(header)) return 1; \
+            header.code != GFX2_EXT_MPEG_BLOCK || header.bytes != 412) return 1; \
         if (valid) \
             return ext_rc != OS32_ERR_NOSYS || caps_rc || \
                    ext_lookups != 2 || reads != 1 || writes != 1 || \
@@ -298,6 +298,7 @@ WM_CALLER(__attribute__((noipa)), call_outside_shell)
 /* Keep the GF readback hook in the caller probe. The separate packet probe
  * exercises the DMA engine below this boundary. */
 #include "sys/dev/video/geforce/gf_v2_ops.c"
+#include "../gfx2/gf_v2_no3d.c"
 int gf_v2_deadline(struct gf2_chan *c, u32 us, u32 *dl) { *dl = us; return 0; }
 int gf_v2_rc(int rc) { return rc; }
 int gf_vram_next(struct gf2_chan *c, u32 *cursor, struct gf_vram_reservation *out)
@@ -384,7 +385,7 @@ static SHELL_TEXT int readback_probe(int resident, int short_output)
 
 static const u32 mpeg_caps[] = {
     0x10510, 0x10520, 0x10530, 0x10540, 0x10550,
-    0x20510, 0x20520, 0x20530, 0x20540, 0x20550,
+    0x20510, 0x20520, 0x20530, 0x20550,
     0x30510, 0x30520, 0x30530, 0x30540, 0x30550,
     0x40510, 0x40520, 0x40530, 0x40540, 0x40550,
 };
@@ -420,6 +421,7 @@ static SHELL_TEXT int wm_video_lengths(void)
     GFX2_ExtCaps out = {11, 22, 33, 44};
     wm_out = &out;
     if (wm->ext_caps(3, 17, 6, &out) || out.hw || out.now_hw || out.now_sw || out.exact) return 5;
+    if (wm->ext_caps(3, 17, 0x20540, &out) || out.hw || out.now_hw || out.now_sw || out.exact) return 5;
     for (u32 i = 0; i < sizeof(mpeg_caps) / sizeof(mpeg_caps[0]); i++) {
         out = (GFX2_ExtCaps){11, 22, 33, 44};
         if (wm->ext_caps(3, 17, mpeg_caps[i], &out) != OS32_ERR_INVAL || !caps_unchanged(&out))
@@ -614,24 +616,26 @@ int probe(void)
     if (table.gfx2_present_draw(3, 1, -7, 11, 13, 17) != OS32_ERR_INVAL) return 23;
     const u32 lengths[] = {0, 7, 8, 9, 15, 16, 17, 67, 68, 69, 87, 88, 89, 91, 92, 93, 95, 96, 97, 147, 148, 149, 411, 412, 413, U32_MAX};
     for (u32 code = 1; code <= 43; code++) {
-        int reserved = code <= 7 || (code >= 32 && code <= 42);
+        int fixed = code <= 7;
         u32 expected = code == 1 ? 92 : code == 2 ? 68 : code == 3 ? 96 :
                        code == 4 ? 88 : code == 5 ? 16 : code == 6 ? 412 : code == 7 ? 148 : 8;
         for (u32 i = 0; i < sizeof(lengths) / sizeof(lengths[0]); i++) {
             if (code == 3 || code == 7) video_payload(code);
-            if (code == 4 || code == 5) available = 8;
+            if (code == 4 || code == 5 || code == 43) available = 8;
             payload.h = (GFX2_ExtHeader){code, lengths[i]};
-            int want = code > 2 && reserved && lengths[i] == expected ? OS32_ERR_NOSYS : OS32_ERR_INVAL;
+            int want = code > 2 && fixed && lengths[i] == expected ? OS32_ERR_NOSYS : OS32_ERR_INVAL;
             if ((code == 3 || code == 7) && lengths[i] == expected) want = OS32_ERR_STALE;
             if (code == 4 || code == 5) want = OS32_ERR_INVAL;
             reads = 0;
             if (extended(0, code) != want || (code == 6 && reads != 1)) return 4;
         }
         slot_caps = (GFX2_ExtCaps){11, 22, 33, 44};
-        if (reserved || code == 8) {
-            if (extended(1, code) || slot_caps.hw || slot_caps.now_hw || slot_caps.now_sw != (code <= 3 || code == 7) || slot_caps.exact != (code <= 3 || code == 7)) return 5;
+        if (fixed || code == GFX2_EXT_LIST) {
+            if (extended(1, code) || slot_caps.hw || slot_caps.now_hw || slot_caps.now_sw != (code <= 3 || code == 7 || code == GFX2_EXT_LIST) || slot_caps.exact != (code <= 3 || code == 7)) return 5;
         } else if (extended(1, code) != OS32_ERR_INVAL || !caps_unchanged(&slot_caps)) return 6;
     }
+    if (extended(1, 0x20540) || slot_caps.hw || slot_caps.now_hw || slot_caps.now_sw || slot_caps.exact)
+        return 5;
     for (u32 i = 0; i < sizeof(mpeg_caps) / sizeof(mpeg_caps[0]); i++) {
         slot_caps = (GFX2_ExtCaps){11, 22, 33, 44};
         if (extended(1, mpeg_caps[i]) != OS32_ERR_INVAL || !caps_unchanged(&slot_caps)) return 6;

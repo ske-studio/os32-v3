@@ -93,3 +93,9 @@ void _start(void)
     CHECK(readback(&g, &ex, output) == OS32_ERR_TIMEOUT);
     finish(0);
 }
+
+/* The readback path never draws. */
+int gf3_fill_emit(struct gf3_ctx *, const struct gf3_surface *, struct gf3_rect, u32, u8, u32, u32) { __builtin_trap(); }
+int gf3_rop_set(struct gf3_ctx *, u8, u8, u32, enum gf3_fmt, u32) { __builtin_trap(); }
+int gf3_rop3_set(struct gf3_ctx *, u8, u8, const struct gf3_pattern *, enum gf3_fmt, u32) { __builtin_trap(); }
+int gf3_mono_emit(struct gf3_ctx *, const struct gf3_surface *, struct gf3_rect, const struct gf3_ram *bits, u32 fg, u32 bg, bool transparent, struct gf3_rect clip, u32 dl) { __builtin_trap(); }

@@ -17,7 +17,7 @@ def check_boot(*flags):
 
 def run_order(*flags):
     run_host(
-        "gfx2_video_order", (*BACKING_SOURCES, "sys/hal/gfx/v2/video_plan.c",
+        "gfx2_video_order", (*BACKING_SOURCES, "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/extended.c",
                              "sys/hal/gfx/v2/video_snapshot.c", "sys/kern/mm/physmem.c",
                              "sys/platform/pc98/gfx_surfaces.c",
                              "sys/dev/video/geforce/geforce_platform.c",

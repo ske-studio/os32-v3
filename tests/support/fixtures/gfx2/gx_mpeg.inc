@@ -109,6 +109,8 @@ static int sdk_mode_get(u32 a,u32 h,u32 fmt,u32 i,GFX2_ModeInfo *m)
     return 0;
 }
 
+/* A mode change ends scrolling, which these probes never start. */
+static int sdk_scroll_off(u32 a, u32 h, u32 sid, u32 flags, u32 timeout) { return 0; }
 static int sdk_mode_set(u32 a,u32 h,u32 mask,u32 id,u32 sid)
 {
     sdk_mode_calls++;
@@ -138,7 +140,7 @@ static KernelAPI sdk_api = {
     .gfx2_session_info=sdk_session,.gfx2_caps=sdk_caps,.gfx2_head_info=sdk_head,
     .gfx2_screen_surface=sdk_screen,.gfx2_surface_desc=gfx2_surface_desc,
     .gfx2_submit=sdk_submit,.gfx2_fence_wait=sdk_wait,.gfx2_fence_query=gfx2_fence_query,
-    .gfx2_palette_get=sdk_palette,.gfx2_present_draw=sdk_present,
+    .gfx2_palette_get=sdk_palette,.gfx2_present_draw=sdk_present,.gfx2_flip=sdk_scroll_off,
     .gfx2_surface_create=gfx2_surface_create,.gfx2_surface_free=gfx2_surface_free,
     .gfx2_lock=gfx2_lock,.gfx2_unlock=sdk_unlock,
     .gfx2_mode_count=sdk_mode_count,.gfx2_mode_get=sdk_mode_get,.gfx2_mode_set=sdk_mode_set,

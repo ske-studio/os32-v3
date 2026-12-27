@@ -4,6 +4,7 @@
  * permanent MMIO adapter (§2): no PCI, window changes, waits or IRQ logging.
  */
 #include "foundation.h"
+#include "gf_mpeg.h"
 #include "../../../kern/irq/irq.h"
 #include "../../../include/io.h"
 #include "../../pci/pci.h"
@@ -34,11 +35,12 @@
 #define GF_IRQ_HEAD_STRIDE RECOVER_HEAD_STRIDE
 #define GF_IRQ_HEADS 2U
 #define GF_IRQ_VBLANK 1U
+#define GF_IRQ_PMC_MPEG 0x00000001U
 #define GF_IRQ_PMC_FIFO 0x00000100U
 #define GF_IRQ_PMC_GRAPH 0x00001000U
 #define GF_IRQ_PMC_VIDEO 0x00010000U
 #define GF_IRQ_PMC_DISPLAY 0x03010000U
-#define GF_IRQ_PMC_KNOWN (GF_IRQ_PMC_FIFO | GF_IRQ_PMC_GRAPH | GF_IRQ_PMC_DISPLAY)
+#define GF_IRQ_PMC_KNOWN (GF_IRQ_PMC_MPEG | GF_IRQ_PMC_FIFO | GF_IRQ_PMC_GRAPH | GF_IRQ_PMC_DISPLAY)
 /* PVIDEO, PTIMER, PBUS, PMPEG: never enabled in layer 1.
  * dispnv04/hw.c:665 nv_load_state_ext (:683 PVIDEO mask),
  * dispnv04/nvreg.h:468 NV_PVIDEO_INTR_EN. */
@@ -68,6 +70,7 @@ static int unused_drain(struct gf_foundation *f, bool initial, u32 *left)
 {
     for (u32 i = 0; i < GF_IRQ_UNUSED_COUNT; i++) {
         u32 status;
+        if (!initial && unused_status[i] == 0x00b100U) continue;
         if (wr(f, unused_status[i] + GF_IRQ_ENABLE_DELTA, 0) ||
             rd(f, unused_status[i], &status) ||
             wr(f, unused_status[i], initial ? GF_IRQ_ALL : status) ||
@@ -256,6 +259,7 @@ static int drain(struct gf_foundation *f, bool poll)
     f->stats.unknown |= pmc & ~GF_IRQ_PMC_KNOWN;
     if ((poll || (pmc & GF_IRQ_PMC_FIFO)) && fifo_drain(f, poll, &left)) goto io_error;
     if ((poll || (pmc & GF_IRQ_PMC_GRAPH)) && graph_drain(f, poll, &left, &resume)) goto io_error;
+    if (poll || (pmc & GF_IRQ_PMC_MPEG)) gf_mpeg_irq(f);
     if ((poll || (pmc & GF_IRQ_PMC_DISPLAY)) && display_drain(f, poll, &left)) goto io_error;
     if (poll) {
         if (unused_drain(f, false, &left)) goto io_error;

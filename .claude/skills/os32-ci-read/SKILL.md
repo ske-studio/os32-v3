@@ -21,7 +21,7 @@ gh run watch "$run_id" --interval 300 --exit-status   # Bash の run_in_backgrou
 
 ## 失敗を調べる
 
-`gh run view "$run_id" --json attempt,jobs` で最新 attempt と落ちたジョブを特定し、`gh run view "$run_id" --log-failed` で登録 ID と失敗理由を読む。手元では `python3 -B -m tests.infra.ci run --check <id>` を回す。変異の再現には `--mutate` を付ける。回し直しは run 全体 (`gh run rerun <id>`) — `--failed` は成果物 plan-2 が見つからずに落ちる (2026-12-01)。B-0 の項目 8 では、最新・試行別のどちらのジョブ一覧でも未再実行の行に新しい試行番号と id が付き、番号から実際に動いた最後の試行を特定できなかった。回し直したら同じ run の最新 attempt を確認し、その成果物で計画の各機種を起動し直す。
+`gh api "repos/{owner}/{repo}/actions/runs/$run_id" -q .run_attempt` で最新 attempt を、`gh run view "$run_id" --json jobs` で落ちたジョブを特定し、`gh run view "$run_id" --log-failed` で登録 ID と失敗理由を読む。手元では `python3 -B -m tests.infra.ci run --check <id>` を回す。変異の再現には `--mutate` を付ける。回し直しは run 全体 (`gh run rerun <id>`) — `--failed` は成果物 plan-2 が見つからずに落ちる (2026-12-01)。B-0 の項目 8 では、最新・試行別のどちらのジョブ一覧でも未再実行の行に新しい試行番号と id が付き、番号から実際に動いた最後の試行を特定できなかった。回し直したら同じ run の最新 attempt を確認し、その成果物で計画の各機種を起動し直す。
 
 候補 SHA を `wt/int-*` に push し、`restructure-build` の同じ run の最新 attempt が選択計画の集計まで成功したことを確かめる。計画が選んだ機種の起動記録を揃えて `python3 -B tools/ci/land_gate.py <SHA> --evidence <JSON>` を回す。文書だけの候補は `"boots": []` ([os32-land-docs](../os32-land-docs/SKILL.md))。JSON の例は [os32-land](../os32-land/SKILL.md)。
 

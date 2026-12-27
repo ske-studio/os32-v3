@@ -8,6 +8,7 @@ from tests.support.gfx2_host import host_check
 
 if __name__ == "__main__":
     host_check("gfx2_gf_cursor_layer", [
+        "tests/support/fixtures/gfx2/layer_unused.c",
         "sys/dev/video/geforce/layer_cursor.c", "sys/dev/video/geforce/display/cursor.c",
         "sys/dev/video/geforce/display/dpms.c", "sys/kern/kstring_c.c",
         "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/layer_present.c",

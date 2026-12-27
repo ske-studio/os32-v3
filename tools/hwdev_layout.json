@@ -373,9 +373,12 @@
     ],
     "GFX2_ModeWant": [
       "bpp",
+      "conn",
       "h",
+      "head",
       "hz",
-      "w"
+      "w",
+      "zero"
     ],
     "GFX2_Op": [
       "bg",
@@ -1829,6 +1832,7 @@
       "push_dma",
       "push_extent",
       "put",
+      "rsvd",
       "seen",
       "seq",
       "staging",
@@ -1991,6 +1995,7 @@
       "off",
       "pitch",
       "reservation_id",
+      "swz",
       "width"
     ],
     "struct gf3_test_ops": [
@@ -2497,20 +2502,16 @@
       "blank",
       "display4",
       "engaged",
-      "fp_on",
       "identity",
       "init",
       "initialized",
       "io",
       "last_rc",
       "limits",
-      "load_context",
       "mode",
       "ordinal",
       "owner",
       "palette",
-      "pll_gate",
-      "pll_gate_valid",
       "program",
       "reusable",
       "rom_crc",

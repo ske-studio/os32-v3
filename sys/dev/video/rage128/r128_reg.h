@@ -30,11 +30,30 @@
  * Read list per RAGE128_DRV_DESIGN §5.4. */
 #ifndef R128_REG_H
 #define R128_REG_H
+#define GEN_RESET_CNTL 0x00f0
+#define SRC_PITCH_OFFSET 0x1428
+#define DST_PITCH_OFFSET 0x142c
+#define DP_GUI_MASTER_CNTL 0x146c
+#define DP_BRUSH_FRGD_CLR 0x147c
+#define SRC_X_Y 0x1590
+#define DST_X_Y 0x1594
+#define DST_WIDTH_HEIGHT 0x1598
+#define CLR_CMP_CLR_SRC 0x15c4
+#define CLR_CMP_MASK 0x15cc
+#define DP_SRC_FRGD_CLR 0x15d8
+#define DP_SRC_BKGD_CLR 0x15dc
+#define GUI_SCRATCH_REG0 0x15e0
+#define DP_CNTL 0x16c0
+#define DEFAULT_SC_BOTTOM_RIGHT 0x16e8
+#define GUI_STAT 0x1740
+#define HOST_DATA0 0x17c0
+#define GPIO_MONID       0x0068
 #define CLOCK_CNTL_INDEX 0x0008
 #define CLOCK_CNTL_DATA  0x000c
 #define PALETTE_INDEX    0x00b0
 #define PALETTE_DATA     0x00b4
 #define CRTC_VLINE       0x0210
+#define CRTC_GEN_CNTL    0x0050
 #define CRTC_EXT_CNTL    0x0054
 #define CONFIG_CNTL      0x00e0
 #define CONFIG_MEMSIZE   0x00f8
@@ -42,6 +61,12 @@
 #define CRTC_OFFSET      0x0224
 #define CRTC_OFFSET_CNTL 0x0228
 #define CRTC_PITCH       0x022c
+#define OVR_CLR          0x0230
+#define CUR_OFFSET       0x0260
+#define CUR_HORZ_VERT_POSN 0x0264
+#define CUR_HORZ_VERT_OFF 0x0268
+#define CUR_CLR0         0x026c
+#define CUR_CLR1         0x0270
 #define CLR_CMP_CNTL     0x15c0
 #define AUX_SC_CNTL      0x1660
 #define DP_DATATYPE      0x16c4

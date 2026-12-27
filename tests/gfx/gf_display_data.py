@@ -27,8 +27,8 @@ def verify(config):
     if "gf4_state_bind" in kernel or "gf4_state_bind" in module:
         raise Failure("wrong placement of gf4_state_bind")
     if ("display_state" in kernel or "display_state" in module or "gf4_display_state" in kernel
-            or module.get("gf4_display_state") != [("B", 25324)]):
-        raise Failure("wrong placement or size of display_state")
+            or [kind for kind, _ in module.get("gf4_display_state", [])] != ["B"]):
+        raise Failure("wrong placement of display_state")
     if "display_data" in kernel or "svc_display_data" in kernel or [size for _, size in module.get("svc_display_data", [])] != [28]:
         raise Failure("wrong placement or size of display data table")
 

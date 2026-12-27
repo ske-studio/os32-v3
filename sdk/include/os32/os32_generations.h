@@ -2,8 +2,12 @@
 #ifndef OS32_GENERATIONS_H
 #define OS32_GENERATIONS_H
 #define OS32X_HDR_VERSION 5UL
-#define OS32_KAPI_ABI_GENERATION 8UL
+#define OS32_KAPI_ABI_GENERATION 9UL
 #define OS32_MEMORY_LAYOUT_GENERATION 4UL
 #define OS32_SHLIB_PROTOCOL 4UL
 #define OS32X_MIN_API 120UL
+#define OS32_GENERATIONS_STAMP() \
+    static const unsigned long os32_generations[] \
+    __attribute__((section(".os32_generations"), used, aligned(4))) = { \
+        OS32X_HDR_VERSION, OS32_KAPI_ABI_GENERATION, OS32_MEMORY_LAYOUT_GENERATION, OS32_SHLIB_PROTOCOL }
 #endif

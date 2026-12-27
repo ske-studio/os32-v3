@@ -72,7 +72,8 @@ def verify(config):
                 marks += ["-DOF_FIXTURE=1", f'-DGFX2_PROVIDER_BODY="{body}"']
             else:
                 marks.append("-DOF_FIXTURE=0")
-            sources = [*UNITS, "sys/hal/gfx/v2/palette_state.c"]
+            sources = ["tests/support/fixtures/gfx2/layer_unused.c",
+                       *UNITS, "sys/hal/gfx/v2/palette_state.c"]
             if case == 10:
                 sources.append("sys/input/input_interrupt.c")
                 flags = [*flags, "-include", "tests/support/fixtures/gfx2/interrupt_irq.h"]

@@ -103,3 +103,10 @@ int pc98_native_present(void *ptr, const struct gfx2_rect *r)
     _out(GDC_ACCESS_PAGE, gfx_display_page ^ 1);
     return 0;
 }
+
+int pc98_native_origin(void *ctx, int row)
+{
+    struct pc98_planar_ctx *screen = ctx;
+    pc98_select_origin(row < 0 ? 0 : row, screen->height, gfx_display_page);
+    return GFX2_HOW_HW;
+}

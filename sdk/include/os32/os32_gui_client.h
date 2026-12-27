@@ -15,6 +15,7 @@ int os32gui_win_destroy(u32 window);
 int os32gui_win_client_rect(u32 window, GuiRect16 *out);
 u32 os32gui_create_window_surface(GuiRect16 rect);
 u32 os32gui_window_surface(u32 window);
+int os32gui_surface_copy_sid(u32 surface, int x, int y, unsigned long sid);
 void os32gui_fill_rect(u32 surface, GuiRect16 rect, u32 style);
 
 #endif

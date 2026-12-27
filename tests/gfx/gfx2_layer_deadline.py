@@ -10,6 +10,7 @@ if __name__ == "__main__":
     host_check(
         "gfx2_layer_deadline",
         [
+            "tests/support/fixtures/gfx2/layer_unused.c",
             "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/display.c",
             "sys/dev/video/geforce/display/flip.c",
             "sys/dev/video/geforce/gf_v2_display.c",

@@ -1,4 +1,5 @@
 /* A0 placeholders; replaced by strong definitions in the owning stages. */
+#include "redir_access.h"
 #include "layer_private.h"
 #include "gfx2_sw.h"
 #include "gfx2_exec.h"
@@ -754,4 +755,81 @@ __attribute__((weak)) void gfx2_layer_lost(struct gfx2_adapter *a)
 __attribute__((weak)) void gfx2_layer_owner_exit(u32 owner)
 {
     (void)owner;
+}
+__attribute__((weak)) void gfx2_prop_owner_exit(u32 owner)
+{
+    (void)owner;
+}
+
+/* Standalone extended command fixtures have no page allocator or layer service. */
+__attribute__((weak)) int layer_raw_busy(struct gfx2_adapter *a, const struct gfx2_surf *s)
+{
+    (void)a;
+    (void)s;
+    return 0;
+}
+__attribute__((weak)) int gfx2_fence_commit_refs(struct gfx2_adapter *a, u32 f,
+                                                 const struct gfx2_ext_ref *ref, u32 n)
+{
+    (void)a;
+    (void)f;
+    (void)ref;
+    (void)n;
+    return 0;
+}
+__attribute__((weak)) void gfx2_fence_commit_fail_refs(struct gfx2_adapter *a, u32 f,
+    const struct gfx2_ext_ref *ref, u32 n, int rc)
+{
+    (void)a;
+    (void)f;
+    (void)ref;
+    (void)n;
+    (void)rc;
+}
+__attribute__((weak)) int gfx2_surf_layout(struct gfx2_adapter *a, const struct gfx2_surf *s,
+                                           struct gfx2_surf_layout *layout)
+{
+    (void)a;
+    (void)s;
+    (void)layout;
+    return OS32_ERR_NOSYS;
+}
+__attribute__((weak)) u32 gfx2_fmt_bytes(u32 fmt) { (void)fmt; return 0; }
+__attribute__((weak)) int check_caller_write_range(const struct caller_access *c, void *dst, u32 len)
+{
+    (void)c;
+    (void)dst;
+    (void)len;
+    return 1;
+}
+__attribute__((weak)) u32 pgalloc_limit_pfn(void) { return 0; }
+__attribute__((weak)) int pgalloc_alloc_n_owner(u32 owner, int n, u32 first, u32 end, u32 flags,
+                                                u32 *pfn)
+{
+    (void)owner;
+    (void)first;
+    (void)end;
+    (void)flags;
+    static u8 pages[17 * 4096] __attribute__((aligned(4096)));
+    if (n > 17) return 0;
+    *pfn = (uptr)pages >> 12;
+    return 1;
+}
+__attribute__((weak)) int pgalloc_free_n_owner(u32 owner, u32 pfn, int n)
+{
+    (void)owner;
+    (void)pfn;
+    (void)n;
+    return 1;
+}
+
+/* Input-only fixtures never request query results. */
+__attribute__((weak)) int copy_to_caller(const struct caller_access *c, void *dst,
+                                          const void *src, u32 len)
+{
+    (void)c;
+    (void)dst;
+    (void)src;
+    (void)len;
+    __builtin_trap();
 }

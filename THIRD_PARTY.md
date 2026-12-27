@@ -10,6 +10,7 @@ OS32 本体は MIT ([LICENSE](LICENSE))。ここに挙げるのはリポジト�
 |---|---|---|---|---|---|
 | nouveau・xf86-video-nouveau ほか | nouveau c03c1a14507dfaf8b856c2608f9ac216021fc222、xf86-video-nouveau は不明 | MIT 系・XFree86 系 | `sys/dev/video/geforce/` | 描画・表示制御・診断を OS32 に移植 | `LICENSES/pc98-drivers.txt` |
 | DRM drm_edid.c の DMT・CEA 数値表 | Linux v4.4 | MIT (移植元の注による) | `sys/dev/video/geforce/edid.c` | 独自の EDID 解析器に数値を転記 | `LICENSES/pc98-drivers.txt` |
+| ATI Rage 128 CCE microcode | FreeBSD stable/12 r128_cce.c | MIT | `sys/dev/video/rage128/r128_microcode.h` | 表の名前と const 指定のみ変更 | `LICENSES/powermac-bsd.txt` |
 | xf86-video-r128・NetBSD r128fb.c (参照だけ) | xf86-video-r128 524f48c4f7c8、r128fb.c 1.51 (a6460a59a9ea) | MIT/X11、BSD 2 条項 | `docs/decisions/ppc/rage128/` | 無改変。読むための写しで、ビルドにも配布物にも入らない。SHA-256 は同じ所の README | 各ファイルの頭書き、`docs/decisions/ppc/rage128/COPYING` |
 | Trident・XFree86・vgaHW | Trident は不明、vgaHW の許諾は xorg-server 21.1.13 | XFree86 系・MIT 系 | `sys/dev/video/trident/`、`sys/platform/pc98/video/route_ra266.c` | 9682 の描画と Ra266 の表示切替に使用 | `LICENSES/pc98-drivers.txt` |
 | FreeBSD umass.c・usb_msctest.c | f22d6599 | BSD-2-Clause | `sys/dev/usb/umass_bbb.c`・`sys/dev/usb/scsi_cmd.c` | BOT と SCSI の手順 | `LICENSES/pc98-drivers.txt`、PowerMac は `LICENSES/powermac-bsd.txt` |

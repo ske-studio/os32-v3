@@ -63,6 +63,26 @@ static int prepare_composite(struct gfx2_adapter *a, const GFX2_Composite *c,
     return rc;
 }
 
+static int composite_hw(struct gfx2_adapter *a, const GFX2_Composite *c,
+                        const struct gfx2_ext_exec *r, int check, u32 *how)
+{
+    GFX2_Composite copy = *c;
+    struct gfx2_surf *surf[] = {r->ex.dst, r->ex.src, r->aux};
+    unsigned long *sid[] = {&copy.dst, &copy.src, &copy.mask};
+    struct gfx2_ext_ref ref[3];
+    u32 n = 0;
+    *how = GFX2_HOW_NOSUPPORT;
+    for (u32 i = 0; i < 3; i++) {
+        struct gfx2_surf *s = surf[i];
+        if (!s) continue;
+        if (is_draw(s)) s = a->head[s->head].binding.backing;
+        if (!s || (i && s == ref[0].s)) return 0;
+        ref[n] = (struct gfx2_ext_ref){.s = s, .access = i ? GFX2_CPU_R : GFX2_CPU_W};
+        *sid[i] = ++n;
+    }
+    return gfx2_ext_single(a, &copy.h, ref, n, &r->ex.clip, check, how);
+}
+
 int gfx2_plan_ext(struct gfx2_adapter *a, const GFX2_ExtHeader *cmd,
                   const struct gfx2_caller *caller, int user, struct gfx2_ext_exec *r)
 {
@@ -96,6 +116,14 @@ int gfx2_plan_ext(struct gfx2_adapter *a, const GFX2_ExtHeader *cmd,
         const GFX2_Composite *c = (const GFX2_Composite *)cmd;
         rc = prepare_composite(a, c, caller, r);
         if (rc || !e->clip.w || !e->clip.h) return rc;
+        u32 how;
+        rc = composite_hw(a, c, r, 1, &how);
+        if (rc) return rc;
+        if (how == GFX2_HOW_HW) {
+            e->plan.route = ROUTE_HW;
+            e->how = how;
+            return 0;
+        }
         if (!is_draw(e->dst) && gfx2_cpu_visible(e->dst) &&
             (!e->src || (!is_draw(e->src) && gfx2_cpu_visible(e->src))) &&
             (!r->aux || (!is_draw(r->aux) && gfx2_cpu_visible(r->aux)))) {
@@ -301,6 +329,13 @@ int gfx2_ext_2d(const struct gfx2_ext_caller *caller, struct gfx2_adapter *a,
     struct gfx2_ext_exec r;
     int rc = gfx2_plan_ext(a, &local.h, &planner, caller->access.origin == CALLER_USER, &r);
     if (rc || r.ex.plan.route == ROUTE_NONE) return rc;
+    if (local.h.code == GFX2_EXT_COMPOSITE && r.ex.plan.route == ROUTE_HW) {
+        u32 how;
+        rc = composite_hw(a, &local.c, &r, 0, &how);
+        if (!rc && is_draw(r.ex.dst))
+            gfx2_dirty_mark(&a->head[r.ex.dst->head].binding, &r.ex.clip);
+        return rc;
+    }
     struct gfx2_need need = {0};
     struct gfx2_work work;
     gfx2_need_add(&need, &r.ex.plan);

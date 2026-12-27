@@ -105,7 +105,6 @@ struct SplashRaster *pc98_splash_raster_state(void) { __builtin_trap(); }
 int pc98_splash_raster_table(struct SplashRaster *state, const GFX_RasterPalTable *table)
 { __builtin_trap(); }
 #else
-void display_scroll(int y, int height, int flip, int page) { __builtin_trap(); }
 void display_flip_pages(int display, int access) { __builtin_trap(); }
 #endif
 
@@ -218,14 +217,15 @@ static int enum_conn(void *ctx, u32 conn, GFX2_ConnectorInfo *out)
     return gfx2_v1_enum_conn(provider.v1, conn, out);
 }
 #endif
+static int dpms(void *ctx, u32 head, u32 state) { return 0; }
 static int enum_mode(void *ctx, u32 head, u32 fmt, u32 index, GFX2_ModeInfo *out)
 {
     return gfx2_v1_enum_mode(provider.v1, CASE == 9 ? 0 : head, fmt, index, out);
 }
 #ifdef GFX2_PACKED_CORE
-static GfxBackendV2 v2 = {.stop=stop, .enum_head=enum_head, .enum_mode=enum_mode,
+static GfxBackendV2 v2 = {.stop=stop, .dpms=dpms, .enum_head=enum_head, .enum_mode=enum_mode,
 #else
-static const GfxBackendV2 v2 = {.stop=stop, .enum_head=enum_head, .enum_mode=enum_mode,
+static const GfxBackendV2 v2 = {.stop=stop, .dpms=dpms, .enum_head=enum_head, .enum_mode=enum_mode,
 #endif
 #if CASE >= 36
     .palette=apply_legacy_palette, .enum_conn=enum_conn,
@@ -568,6 +568,7 @@ int gfx2_heap_free(struct gfx2_heap *h, u32 off) { __builtin_trap(); }
 int gfx2_gart_free(struct gfx2_adapter *a, struct gfx2_surf *s) { __builtin_trap(); }
 int gfx2_sysmem_free(struct gfx2_surf *s) { __builtin_trap(); }
 int gfx2_surf_quarantine(struct gfx2_surf *s) { __builtin_trap(); }
+void gfx2_prop_owner_exit(u32 owner) { __builtin_trap(); }
 void gfx2_quarantine_drain(struct gfx2_adapter *a) { __builtin_trap(); }
 int gfx2_check_exec(struct gfx2_adapter *a, const struct gfx2_exec *e, u32 *how) { __builtin_trap(); }
 int gfx2_emit_hw(struct gfx2_adapter *a, const struct gfx2_exec *e, bool batch) { __builtin_trap(); }

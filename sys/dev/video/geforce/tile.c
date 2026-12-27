@@ -185,6 +185,13 @@ static int tile_io_valid(struct gf5 *g)
 }
 
 /* X nv_accel_common.c:94-100: accept only fixed points of its generator. */
+u32 gf5_tile_pitch(u32 row_bytes)
+{
+    u32 p = (row_bytes + 63) & ~63u, a = TILE_PITCH_MIN;
+    while (a <= p / 8) a *= 2;
+    return (p + a - 1) & ~(a - 1);
+}
+
 static int tile_pitch_valid(u32 pitch)
 {
     u32 a=1U, q=pitch/4U;

@@ -35,7 +35,7 @@ static int set_mode(struct gf4_ctx *c, const struct gf4_route *r, u32 id,
     c->state->head[r->head].front = *front;
     return palette ? gf4_palette_set(c,r->head,0,256,palette) : 0;
 }
-static const struct gf4_test_ops display_ops = {.ctx=&disp,.set_mode=set_mode};
+static const struct gf4_test_ops display_ops = {.ctx=&disp,.set_mode=set_mode,.cursor_show=gf4_cursor_show};
 static const struct gf4_test_ops *slot=&display_ops;
 static int point(void *ctx) { ++points; return 0; }
 static struct geforce_platform platform = {.point=point};

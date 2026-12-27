@@ -204,3 +204,15 @@ int gfx2_draw_mono(GXSurface *d,GXRect r,const void *bits,u32 pitch,GXColor fg,c
     if (!bg) op.bg.x = GFX2_CX_TRANSPARENT;
     return rc ? rc : transfer(d,r,bits,pitch,op);
 }
+
+int gfx2_draw_copy_sid(GXSurface *d, GXRect dr, u32 sid, GXRect sr)
+{
+    int rc = gx_surface_live(d);
+    if (rc) return rc;
+    GXSurface view = {.gx = d->gx};
+    rc = GX_CALL(d->gx, surface_desc, sid, &view.desc);
+    if (rc) return rc;
+    if (view.desc.fmt != d->desc.fmt) return OS32_ERR_INVAL;
+    rc = gfx2_draw_copy(d, dr, &view, sr, NULL);
+    return rc ? rc : gfx2_draw_flush(d->gx);
+}

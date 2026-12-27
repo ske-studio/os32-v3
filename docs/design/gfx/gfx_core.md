@@ -95,6 +95,6 @@ static int gfx_select_mode(GfxBackend *be, int legacy200);
 
 - `gfx_lease_palette(first, count, rgb)`: `count <= 0`・`first < 0`・rgb が NULL は `OS32_ERR_INVAL`。256 色機 (lease の範囲がある) は `[lease_first, lease_first + lease_count)` の中だけ、16 色機は `first < 16` かつ `count <= 16 - first`。和 (`first + count`) を作ってから比べず、`count <= limit - first` の形で桁あふれを避ける。
 - 矩形のクリップは `gfx_clip_screen` に集める。PEGC・Cirrus の backend (`sys/platform/pc98/video/backend_pegc.c`・`sys/dev/video/cirrus/backend_cirrus.c`) と dirty の登録はこれを通し、画面の外の矩形は転送しない・巨大な幅と高さは最終画素へ切る。Cirrus のエンジンへ渡す引数は画面の中に収まる。
-- スクロール量は `sys/hal/gfx/gfx_scroll.c` で現在の高さの剰余にしてから足す (`INT_MIN`・`INT_MAX` でも表示の範囲に収まる)。
+- 縦スクロールは `gfx_hardware_scroll` (`sys/hal/gfx/v2/display.c`) が -1 (普通の表示へ戻す) か 0 以上・高さ未満の行を受け、外れた値は INVAL で断る。
 
 検査は `test_kapi_bounds.py (旧版 9543608bb83e)` と `test_gfx_bounds.py (旧版 3fdad642c2b8)` (`test_gfx_kernel_fb.py` の 3 backend・台帳・paging の足場を再利用し、PEGC の面の後方 16 B の番兵が変わらないことまで見る)。

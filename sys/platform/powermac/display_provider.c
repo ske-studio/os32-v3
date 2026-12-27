@@ -62,7 +62,7 @@ int pm_rage128_load(void) __attribute__((weak));
 static const struct gfx_provider providers[] = {
     { .v1 = &gfx_backend_rage128, .kind = LEDGER_SF_RAGE128, .load = pm_rage128_load,
       .driver = "rage128", .ver_name = "Rage128", .auto_probe = false,
-      .client_before_init = true, .scan_pool = GFX2_POOL_SYSMEM, .leave_on_switch = true,
+      .client_before_init = true, .scan_pool = GFX2_POOL_VRAM, .leave_on_switch = true,
       .bundle_role = LEDGER_ROLE_CLIENT, .connector_type = GFX2_CONN_VGA,
       .sync = rage_sync, .apply_palette = session_palette },
     { .leave_on_switch = true, .v1 = DISPLAY_FALLBACK_BACKEND, .kind = LEDGER_SF_OF_FB, .sync = of_fb_sync,

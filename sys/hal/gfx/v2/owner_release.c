@@ -1,6 +1,7 @@
 /* HAL v2 AS teardown and quarantine: HAL_V2_DESIGN §7-3. */
 #include "gfx2_int.h"
 #include "gfx2_exec.h"
+#include "gfx2_sw.h"
 #include "paging.h"
 
 #define GFX2_RELEASE_DL 1000000u
@@ -34,6 +35,7 @@ static int retain_surface(struct gfx2_surf *s, struct addrspace *as)
 
 int gfx2_owner_release(struct addrspace *as)
 {
+    gfx2_ext_owner_exit(as->owner);
     gfx2_layer_owner_exit(as->owner);
     int held = 0;
     for (u32 i = 0; i < GFX2_MAX_SURFACES; i++) {
@@ -127,5 +129,43 @@ void gfx2_quarantine_drain(struct gfx2_adapter *a)
             continue;
         if (gfx2_fence_done(a, s->last_write) && gfx2_fence_done(a, s->last_read))
             (void)gfx2_surf_destroy(s);
+    }
+}
+
+void gfx2_ext_owner_exit(u32 owner)
+{
+    for (u32 i = 0; i < GFX2_MAX_ADAPTERS; i++) {
+        struct gfx2_adapter *a = gfx2_adapter_get(i);
+        if (!a) continue;
+        for (u32 id = 0; id < 32; id++)
+            if (a->query_owner[id] == owner) a->query_owner[id] = 0;
+    }
+    gfx2_prop_owner_exit(owner);
+}
+
+void gfx2_prop_owner_exit(u32 owner)
+{
+    static const u8 order[] = {4, 2, 5, 3, 6, 7};
+    for (u32 i = 0; i < GFX2_MAX_ADAPTERS; i++) {
+        struct gfx2_adapter *a = gfx2_adapter_get(i);
+        if (!a || a->prop_owner != owner) continue;
+        if (a->state == GFX2_AD_OK) {
+            for (u32 head = 0; head < 2; head++) {
+                struct gfx2_prop_record prop = {
+                    .p = {.h = {GFX2_EXT_PROP, sizeof(prop.p)}, .set = 1, .head = head},
+                    .saved = a->prop_saved[head], .dirty = a->prop_dirty[head], .restoring = true
+                };
+                struct gfx2_ext x = {&prop.p.h, sizeof(prop.p), NULL, 0};
+                struct gfx2_exec ex = {.ext = &x};
+                for (u32 j = 0; j < sizeof(order); j++) {
+                    u32 item = order[j];
+                    if (!(a->prop_dirty[head] & (1u << item))) continue;
+                    prop.p.item = item;
+                    prop.p.value = prop.saved[item];
+                    (void)a->be->emit(a->ctx, &ex, 0);
+                }
+            }
+        }
+        a->prop_owner = a->prop_dirty[0] = a->prop_dirty[1] = 0;
     }
 }

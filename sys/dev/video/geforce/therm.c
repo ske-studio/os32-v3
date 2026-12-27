@@ -650,6 +650,22 @@ i32 gf5_fan_mode_set(struct gf5 *g,enum gf5_fan_mode mode)
     if (!rc) rc=th_mode(g,mode,now);
     return th_exit(g,rc);
 }
+/* A manual request is an immediate duty, independent of AUTO's cstate. */
+i32 gf5_fan_manual(struct gf5 *g,u32 percent)
+{
+    if (g) g->source_rc=0;
+    i32 rc=th_check(g); u64 now;
+    if (!rc && (!percent || percent>TH_PERCENT)) rc=GF5_EINVAL;
+    if (!rc) rc=th_fan_prepare(g);
+    if (!rc && (percent<g->fan.min_duty || !g->fan.max_duty)) rc=GF5_EINVAL;
+    if (!rc) rc=th_now(g,&now);
+    if (!rc) rc=th_update(g,percent,true,now);
+    if (!rc) {
+        g->fan.mode=GF5_FAN_MANUAL;
+        g->next_auto=g->next_step=0;
+    }
+    return th_exit(g,rc);
+}
 i32 gf5_fan_cstate(struct gf5 *g,u8 percent,i32 dir)
 {
     if (g) g->source_rc=0;

@@ -51,10 +51,13 @@ int probe(void)
     provider.caps = pixel_gf_caps;
     device->be = &provider;
     gfx2_caps_refresh(device);
+    const u32 yuv = (1u << GFX2_FMT_YUY2) | (1u << GFX2_FMT_UYVY);   /* 拡大の元として VRAM・GART に置ける */
+#else
+    const u32 yuv = 0;
 #endif
     GFX2_Caps caps;
-    if (gfx2_caps(device->index, &caps, sizeof(caps)) || caps.fmt_surface != 0x1fe ||
-        caps.fmt_render2d != 0x1fe || caps.fmt_src_stretch != 0x1fe) return 12;
+    if (gfx2_caps(device->index, &caps, sizeof(caps)) || caps.fmt_surface != (0x1fe | yuv) ||
+        caps.fmt_render2d != 0x1fe || caps.fmt_src_stretch != (0x1fe | yuv)) return 12;
     int rc = roundtrip();
     if (rc) return rc;
     u32 sid;
@@ -63,7 +66,8 @@ int probe(void)
             create(GFX2_FMT_UYVY + 1, pool, &sid) != OS32_ERR_INVAL) return 13;
         u8 first = pool == GFX2_POOL_SYSMEM ? GFX2_FMT_YUY2 : GFX2_FMT_XRGB1555;
         for (u8 fmt = first; fmt <= GFX2_FMT_UYVY; fmt++)
-            if (create(fmt, pool, &sid) != OS32_ERR_NOSYS || heap_calls) return 14;
+            if (!(pool != GFX2_POOL_SYSMEM && (yuv & (1u << fmt))) &&
+                (create(fmt, pool, &sid) != OS32_ERR_NOSYS || heap_calls)) return 14;
     }
     /* The model exposes an empty VRAM heap. A supported format reaches it. */
     if (create(GFX2_FMT_INDEX8, GFX2_POOL_VRAM, &sid) != OS32_ERR_NOSPC ||

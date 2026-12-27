@@ -228,6 +228,7 @@ void gf5_plan_invalidate(struct gf5 *);
 i32 gf5_perf_count(struct gf5 *, u32 *);
 i32 gf5_perf_get(struct gf5 *, u32 index, struct gf5_perf_entry *);
 i32 gf5_perf_select(struct gf5 *, u8 index);
+i32 gf5_perf_check_voltage(struct gf5 *, u32 core, u32 uv, bool readback);
 /* perf.c: every successful one-second sample, including active downclock.
  * Shutdown wins; critical defers recovery. Temperatures are milli-Celsius. */
 i32 gf5_heat_step(struct gf5 *, const struct gf5_thermal *, u64 now);
@@ -239,15 +240,17 @@ i32 gf5_therm_monitor_restart(struct gf5 *);
 i32 gf5_therm_resume(struct gf5 *, const struct gf5_fan_saved *saved);
 i32 gf5_fan_mode_set(struct gf5 *, enum gf5_fan_mode);
 i32 gf5_fan_get(struct gf5 *, u32 *percent);
+i32 gf5_fan_manual(struct gf5 *, u32 percent);
 i32 gf5_fan_cstate(struct gf5 *, u8 percent, i32 dir);
 /* Preflight table/request support, without MMIO writes. Only ENODEV is
  * optional; unsupported existing components are ENOTSUP, damage EBIOS. */
 i32 gf5_fan_check_cstate(struct gf5 *, u8 percent);
 void gf5_fan_tick(struct gf5 *, u64 now_us);
 i32 gf5_volt_get(struct gf5 *, u32 *requested_uv);
+i32 gf5_volt_check_uv(struct gf5 *, u32 uv);
 i32 gf5_volt_set(struct gf5 *, u32 requested_uv);
 i32 gf5_volt_id(struct gf5 *, u8 id, u8 min_id, i32 condition);
-i32 gf5_volt_check_id(struct gf5 *, u8 id, u8 min_id);
+i32 gf5_volt_check_id(struct gf5 *, u8 id, u8 min_id, u32 *uv);
 i32 gf5_gpio_find(struct gf5 *, u8 tag, u8 *line, u8 log[2]);
 i32 gf5_gpio_get(struct gf5 *, u8 line, const u8 log[2], bool *);
 i32 gf5_gpio_set(struct gf5 *, u8 line, const u8 log[2], bool);
@@ -262,6 +265,7 @@ i32 gf5_tiles_init(struct gf5 *);
  * loans; successful slot puts loans then becomes FREE. End F5 save/free
  * before retire even when SAVED (final R2-2); OWNED never crosses leave. */
 i32 gf5_tiles_retire(struct gf5 *);
+u32 gf5_tile_pitch(u32 row_bytes);
 i32 gf5_tile_find(struct gf5 *, u32 *slot);
 i32 gf5_tile_set(struct gf5 *, u32 slot, const struct gf5_tile *);
 i32 gf5_tile_clear(struct gf5 *, u32 slot);
@@ -276,7 +280,6 @@ i32 gf5_state_boot_target(struct gf5 *g, struct gf5_image *dst,
                           const struct gf5_image *boot);
 
 i32 gf5_rom_acquire(struct gf5 *, const u8 *, u32, const struct gf_init_program *);
-void gf5_rom_release(struct gf5 *);
 i32 gf5_rc_map(i32 lower);
 struct gf5_links *gf5_links_table(void);
 i32 gf5_link_drain_pause(void *owner);

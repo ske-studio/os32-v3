@@ -115,6 +115,8 @@ static int release(u32 sid)
     releases++; prior_released=released; released=sid;
     return 0;
 }
+/* A mode change ends scrolling, which these probes never start. */
+static int scroll_off(u32 a, u32 h, u32 sid, u32 flags, u32 timeout) { return 0; }
 static int set_mode(u32 a,u32 h,u32 mask,u32 id,u32 sid)
 {
     mode_calls++;
@@ -346,7 +348,7 @@ static int fixed_modes(void)
         .gfx2_display_enter=enter,.gfx2_display_leave=leave,.gfx2_session_info=session,
         .gfx2_caps=caps,.gfx2_head_info=head,.gfx2_screen_surface=screen,.gfx2_surface_desc=describe,
         .gfx2_mode_count=count,.gfx2_mode_get=mode,.gfx2_mode_set=set_mode,
-        .gfx2_surface_create=create,.gfx2_surface_free=release,.gfx2_present_draw=present};
+        .gfx2_surface_create=create,.gfx2_surface_free=release,.gfx2_present_draw=present,.gfx2_flip=scroll_off};
     u32 creates=create_calls, frees=free_calls;
     kapi=&user;
     selected_head=1;

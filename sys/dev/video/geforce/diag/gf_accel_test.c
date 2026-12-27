@@ -570,13 +570,10 @@ static u32 rgba(enum gf3_fmt fmt, u32 x, u32 y)
 }
 static u32 filtered(enum gf3_fmt fmt, u32 fx, u32 fy, bool bilinear)
 {
-    /* SIFM uses ORIGIN_CENTER (nv04_xv_blit.c:151-152). Point
-     * sampling selects the nearest center, not the preceding center.
-     * gf-accept4 fmt=4/trial=1 confirms that 2.5 selects row 3.
-     * Bilinear's ideal still interpolates between the adjacent centers. */
-    u32 point_bias = bilinear ? 0U : TEST_FRAC_ONE / 2U;
-    u32 x = (fx + point_bias) >> TEST_FRAC_BITS;
-    u32 y = (fy + point_bias) >> TEST_FRAC_BITS;
+    /* gf-accept4 fmt=4/trial=1: CENTER point sampling rounded 2.5 to 3.
+     * Point now uses CORNER with the destination half-step included. */
+    u32 x = fx >> TEST_FRAC_BITS;
+    u32 y = fy >> TEST_FRAC_BITS;
     if (x > 15U) x = 15U;
     if (y > 15U) y = 15U;
     if (!bilinear) return rgba(fmt, x, y);
@@ -701,10 +698,13 @@ static int scale_case(void)
         if (!rc) rc = o->scale(o->ctx, &src, &dst, sr, dr, clip, bilinear, dl);
         if (rc) return rc;
         u32 du = (sr.w << TEST_FRAC_BITS)/dr.w, dv = (sr.h << TEST_FRAC_BITS)/dr.h;
+        /* The card takes the start in 1/16 pixel, rounded up. */
+        u32 u0 = bilinear ? 0 : (du/2 + 0xffffU) & ~0xffffU;
+        u32 v0 = bilinear ? 0 : (dv/2 + 0xffffU) & ~0xffffU;
         for (u32 y = clip.y; y < clip.y + clip.h; y++)
         for (u32 x = clip.x; x < clip.x + clip.w; x++) {
-            u32 v = filtered(fmt, (sr.x << TEST_FRAC_BITS) + (x - dr.x)*du,
-                                 (sr.y << TEST_FRAC_BITS) + (y - dr.y)*dv, bilinear);
+            u32 v = filtered(fmt, (sr.x << TEST_FRAC_BITS) + (x - dr.x)*du + u0,
+                                 (sr.y << TEST_FRAC_BITS) + (y - dr.y)*dv + v0, bilinear);
             u32 r = v & 255U, g = (v >> 8) & 255U, b = (v >> 16) & 255U;
             u32 packed = dst_fmt == GF3_RGB565 ?
                 ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3) :

@@ -22,9 +22,9 @@ def verify_cli(cross):
                         "userland/lib/gfx/v2/modekey.c",
                         "tests/support/fixtures/utils/runtime.c", "-lc", "-lgcc", "-o", exe], check=True)
         for cmd, want in [
-            ('0 monitor', '* VGA    range unknown: 640x480@60 only\n'
-                          '  DVI-I  KH245V  1920x1080  60Hz  30-83kHz  48-76Hz  170MHz  (EDID)\n'
-                          '  TV     no EDID\nrc 0 writes 0'),
+            ('0 monitor', '0* VGA    range unknown: 640x480@60 only\n'
+                          '1  DVI-I  KH245V  1920x1080  60Hz  30-83kHz  48-76Hz  170MHz  (EDID)\n'
+                          '2  TV     no EDID\nrc 0 writes 0'),
             ('0 monitor 30-81 56-76 110', 'range [30-81 56-76 110]'),
             ('0 monitor 30-81 56-76', 'rc 2 writes 0'),
             ('0 monitor 30-81 76-56 110', 'rc 2 writes 0'),
@@ -60,7 +60,7 @@ def verify(config):
              "-U_FORTIFY_SOURCE", "-isystem", str(headers)]
     units = [*UNITS, "userland/system/gfxmodes.c", "sys/hal/gfx/v2/caps.c",
              *(f"userland/lib/gfx/v2/{name}.c" for name in
-               ("modekey", "context", "exclusive", "band", "fallback", "queue", "surface", "transfer", "color"))]
+               ("modekey", "context", "draw_display", "exclusive", "band", "fallback", "queue", "surface", "transfer", "color"))]
     cases = [(units, flags, [f"-DDEPTH={depth}", f"-DEXHAUST={fail}", f"-DOUTCOME={code}"])
              for depth, fail, code in ((16, 0, 10), (32, 0, 11), (16, 1, 1), (16, 0, 12))]
     for result in run_cases("gfx2_gf_user_mode", cases, gc_sections=True):

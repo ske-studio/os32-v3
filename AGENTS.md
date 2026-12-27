@@ -48,7 +48,7 @@ Worktrees have no `.env`. Before anything else, export
 | 設計に書かれていない場合 | **前提 (前景 1 本・協調切替、攻撃者なし、届かない一周、装置の故障への手当ては要らない) の下で起きるか。** 起きない場合 (同時の呼び手、途中で他者が状態を変える、わざと壊した入力、届かない一周、装置の故障) の扱いが無いのは欠けではない: 作らず、報告の「前提で扱わない場合」に 1 行ずつ挙げて進む。起きる場合 (確保の失敗・誤った引数・終了・mode の切替) で設計が決めていない物だけ、止まって「設計の欠け」として報告する。欠けを自分で埋めない | U71、POLICY_DEV §10 |
 | 仕組みを足すか | **シングルタスク・協調切替で実際に起きる事か。** 並行・横取り・悪意の相手・起きない番号の一周への備えは足さない。観測のための仕組みは製品の経路でなく kdebug の側に置く。**速さや回数を測る処理は、カーネル・ドライバ・部品に足さない** (外から測れる物はユーザーランドの診断とホストの道具、中に要る物は kdebug の側、U103) | POLICY_DEV §10 |
 | 形を変えてよいか | **前の版との互換は考えない** (U152)。番地・表の並び・旗・ファイルの形は今いちばん素直な形にし、呼び手を全部同じ変更で直す。古い形の受け口・移行の処理・版の交渉・その試験を作らない。作り直し忘れを止める今ある照合 (版・ABI の世代) は残して更新する | POLICY_DEV §10、CONSTRAINTS [ABI] |
-| 生成されたファイル | **そのファイルを生成する元 (`sdk/kapi.json`・生成の道具) があるか。** あれば元を直して作り直す。KAPI は末尾追加・版上げ・`make clean` → `make all` | [ABI]、KAPI_SPEC §3-1 |
+| 生成されたファイル | **そのファイルを生成する元 (`sdk/kapi.json`・生成の道具) があるか。** あれば元を直して作り直す。KAPI は、足すだけなら末尾へ・版上げ。並べ替え・削除・引数の変更は ABI の世代も上げる (U152)。どちらも `make clean` → `make all` | [ABI]、KAPI_SPEC §3-1 |
 | ビルドの規則 | **シンボルの名前が、ソースと像で同じに読めるか。** `-D` でシンボルを付け替えない形を選ぶ | 既存の規則 |
 | 読んでよい資料・写してよいコード | **ライセンスと出所。** GPL・LGPL (fmgen・`~/np21w-src`・Linux 等) は読まない・写さない。新しいハードはメーカー資料と BSD/MIT の実装を手本に、出所を書く。`.env` の中身と `docs/hw/` (著作権物) は出力・コミットに入れない。`docs/archive/` は、ユーザー (または依頼が引くユーザーの言葉) が指した時だけ根拠にする | [HW3]・[L1]・[D3]・[D4] |
 | 音・速さの直し | **前後の出力が一致するか (PCM のバイト一致など依頼が決める物差し)。** 一致を保証できない変形は入れずに理由を書く。音や体感の良し悪しは、ユーザーが NP21/W で確かめる | ROLES §6 のクリティカルなチューニング |
@@ -60,7 +60,7 @@ The PM pushes the candidate to `wt/int-*` and fetches origin/main in the clean c
 
 Match surrounding formatting; C typically uses four-space indentation, while Make recipes require tabs. Internal C is GNU11 ([C1]): `//`, mid-block declarations, `_Static_assert` (via `STATIC_ASSERT`), `<stdbool.h>` for pure booleans and designated initializers are allowed, but keep existing code as it is unless the task needs the change (see 判断の基準); implicit declarations, implicit int and VLAs are errors. Public SDK headers (`sdk/include/os32/*.h`, including `sdk/include/os32/os32_kapi_shared.h`) must stay C89/GNU89-compatible, and SQLite keeps GNU89. Use `snake_case` functions, uppercase constants, and `libos32*` library names. Use kernel `kstring` helpers instead of libc equivalents. `kprintf` is the kernel diagnostic output and each machine chooses where it goes; call `console_printf` only for output that must reach the terminal (`docs/design/lib/kprintf.md`).
 
-Generated KAPI files are rebuilt from `sdk/kapi.json` (see 判断の基準). Follow [docs/KAPI_SPEC.md](docs/KAPI_SPEC.md) for append-only API changes and regeneration; rebuild with `make clean` followed by `make all` after ABI changes.
+Generated KAPI files are rebuilt from `sdk/kapi.json` (see 判断の基準). Follow [docs/KAPI_SPEC.md](docs/KAPI_SPEC.md) for API changes (additions go at the end; reordering, removing or changing a slot also raises the ABI generation) and regeneration; rebuild with `make clean` followed by `make all` after ABI changes.
 
 ## Testing Guidelines
 

@@ -7,7 +7,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from tests.support.gfx2_host import BACKING_SOURCES, run_host
+from tests.support.gfx2_host import BACKING_SOURCES, layer_sources, run_host
 from tests.support.media import Failure, main
 from tools.ops.kernel_includes import include_flags
 
@@ -36,7 +36,7 @@ def verify_sdk(config, name, errors, sources=SOURCES):
                         "-std=gnu11", "-ffreestanding", "-O2", "-nostdlib", "-ffunction-sections",
                         "-Wl,--gc-sections", "-I.", "-Isys/hal/gfx/v2", "-Isys/platform/powermac", "-Isys/arch/ppc",
                         *include_flags(ROOT), f"tests/support/fixtures/gfx2/{name}.c",
-                        *sources, "-lgcc", "-o", exe], check=True)
+                        *layer_sources(sources), "-lgcc", "-o", exe], check=True)
         rc = subprocess.run(["qemu-ppc", exe], timeout=30).returncode
         if rc:
             raise Failure("FAIL " + errors.get(rc, f"probe exit {rc}"))

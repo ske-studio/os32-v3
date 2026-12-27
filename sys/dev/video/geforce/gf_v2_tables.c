@@ -2,8 +2,9 @@
 
 bool gf_v2_scale_registered(u32 fmt)
 {
-    (void)fmt;
-    return false;
+    static const u32 sources = (1u << GFX2_FMT_RGB565) | (1u << GFX2_FMT_XRGB8888) |
+                               (1u << GFX2_FMT_YUY2) | (1u << GFX2_FMT_UYVY);
+    return fmt <= GFX2_FMT_UYVY && (sources & (1u << fmt));
 }
 
 bool gf_v2_mask_registered(u32 fmt, u32 op, u8 alu)

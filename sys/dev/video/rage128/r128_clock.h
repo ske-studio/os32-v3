@@ -7,7 +7,7 @@ struct r128_mode {
     unsigned hneg, vneg, double_scan;
 };
 struct r128_regs {
-    u32 div, dda, on_off, htotal, hsync, vtotal, vsync, pitch, gen, ext, offset;
+    u32 div, dda, on_off, htotal, hsync, vtotal, vsync, gen, ext, offset;
 };
 extern const struct r128_mode r128_native;
 int r128_clock(const struct r128_mode *m, unsigned bpp, u32 rd, u32 ref, u32 xclk,

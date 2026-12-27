@@ -1,4 +1,5 @@
 #include "gf_v2.h"
+#include "gf3d.h"
 #include "geforce_module.h"
 #include "sys/dev/video/geforce/display/api.h"
 
@@ -47,6 +48,8 @@ int gf_v2_start(struct gf_v2 *g, u32 dl)
     gf3_range_query_set(g->g3, gf_v2_gart_range, g);
     rc = gf_v2_gart_start(g, dl);
     if (rc) return rc;
+    (void)gf3d_init(g->g3, g->ch, dl);
+    if (g->ch->state != GF2_RUN) return OS32_ERR_IO;
     g->lost = 0;
     return 0;
 }

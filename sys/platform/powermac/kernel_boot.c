@@ -1,3 +1,4 @@
+#include "platform_vram.h"
 #include "platform_kernel_takeover.h"
 #include "machcfg_contract.h"
 #include "ide_boot.h"
@@ -60,6 +61,17 @@ static unsigned boot_root_ready;
 static struct ppc_boot_devices boot_devices;
 /* Valid after arch_boot_after_paging(): mapped I/G aliases and the snapshot. */
 const struct ppc_boot_devices *ppc_boot_devices(void) { return &boot_devices; }
+
+void *platform_vram_va(u32 phys)
+{
+    const struct pm_rh_fb *fb = pm_rh_full_framebuffer();
+    if (!fb || !boot_devices.fb_va || boot_devices.fb_full_rc != PM_RH_FULL_OK) return NULL;
+    /* The ledger names the first mapped page, including its leading bytes. */
+    u32 offset = fb->pa % MEM_PAGE_SIZE;
+    u32 delta = phys - (fb->pa - offset);
+    if (delta >= fb->bytes + offset) return NULL;
+    return (void *)(uptr)(boot_devices.fb_va - offset + delta);
+}
 const struct pm_kboot_info *ppc_boot_info(void) { return boot_info; }
 void ppc_kernel_exception_enable(void);
 void ppc_boot_walk_stop(void) __attribute__((noreturn));

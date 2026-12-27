@@ -25,7 +25,6 @@ struct gf4_hw_saved {
 /* S1 / S4a: save once, access for restore, reset on module unload. */
 void gf4_hw_save(struct gf4_ctx *,struct gf_io *);
 struct gf4_hw_saved *gf4_hw_saved_get(void);
-void gf4_hw_state_reset(void);
 int gf4_hw_restore_nodeadline(struct gf4_ctx *);
 int gf4_hw_crtc_save(struct gf_io *,u8,u32,struct gf4_hw_saved *);
 /* S1b: fonts_save allocates; fonts_reset releases the pages. */

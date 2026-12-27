@@ -3,8 +3,7 @@
 #include "gfx2_sw.h"
 #ifdef __PPC__
 /* The PowerPC pixel probes use only SYSMEM. */
-const struct ppc_boot_devices *ppc_boot_devices(void) { __builtin_trap(); }
-const struct pm_rh_fb *pm_rh_full_framebuffer(void) { __builtin_trap(); }
+void *platform_vram_va(u32 phys) { __builtin_trap(); }
 void arch_dma_flush(void *va, u32 bytes, int to_device) { __builtin_trap(); }
 #endif
 

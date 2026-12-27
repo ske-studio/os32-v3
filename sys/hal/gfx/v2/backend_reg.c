@@ -187,6 +187,7 @@ int gfx2_adapter_activate(struct gfx2_adapter *a)
         old->flags &= ~GFX2_AF_ACTIVE;
         bool held = old->v1 == g_backend && devres_current() &&
                     devres_current() == display_provider_key(old->v1);
+        if (held) gfx2_prop_before_stop(old);
         if (held && old->provider && old->provider->shutdown_on_switch && old->v1->shutdown) old->v1->shutdown();
         stop_rc = detach_stopped_heads(old, held);
         old->gen = gen + 1;

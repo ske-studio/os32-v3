@@ -576,7 +576,9 @@ int trident_state_restore(struct trident_device *d);
 int trident_capacity_plan(struct trident_device *d);
 /* D:3490-3491,1182-1190; X/trident_video.c:225-270,1332-1343. */
 int trident_screen_blank(struct trident_device *, bool blank);
+int tri_scan_start(struct trident_device *d, u32 start);
 int trident_adjust_frame(struct trident_device *);
+int trident_wait_vblank(struct trident_device *);
 int trident_video_reset(struct trident_device *);
 /* D:1299-1340; F10 registers the head0 HAL adapter above. */
 enum trident_dpms { TRI_DPMS_ON, TRI_DPMS_STANDBY, TRI_DPMS_SUSPEND, TRI_DPMS_OFF };

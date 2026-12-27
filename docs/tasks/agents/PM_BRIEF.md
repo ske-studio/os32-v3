@@ -57,5 +57,5 @@
 
 ## 10. os32powerpc (substream の PM) の読み替え
 - ビルドを伴う依頼は 1 本 (U89)。NP21/W・実機は触らず、要る項目は PR に書いて os32pm へ。main への取り込みを待たず枝に続きを積み、載せ直しは PR の直前の 1 回だけ。PR は「1 つの事ができる」大きさ (U129)。
-- 手元は 6 構成 (core・link・sh・link-sh・powermac・neg1) を組む事と週次専用でない触った検査まで。週次は `--weekly-rows` を PR に付ける。
+- 手元は 5 構成 (core・link・link-sh・powermac・neg1) を組む事と週次専用でない触った検査まで。週次は `--weekly-rows` を PR に付ける。
 - 渡すのは main の上の一直線の枝の PR まで。候補の組み立て・pc98emu への依頼・取り込みは os32pm。

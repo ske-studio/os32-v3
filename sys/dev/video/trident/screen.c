@@ -67,15 +67,21 @@ int trident_screen_blank(struct trident_device *d, bool blank)
     TRY(pair(d, TRI_SR_INDEX, 1, scrn));
     return pair(d, TRI_SR_INDEX, 0, 3);
 }
-int trident_adjust_frame(struct trident_device *d)
+int tri_scan_start(struct trident_device *d, u32 start)
 {
     u8 temp;
     if (!d) return TRI_E_INVAL;
-    u16 base = d->cur_vga_base;
-    TRY(trident_indexed_write(d, base, 0x0C, 0));
-    TRY(trident_indexed_write(d, base, 0x0D, 0));
-    TRY(trident_indexed_read(d, base, 0x1E, &temp));
-    TRY(trident_write8(d, TRI_SPACE_REGS, base + 1, temp & 0xDF));
-    TRY(trident_indexed_read(d, base, 0x27, &temp));
-    return trident_write8(d, TRI_SPACE_REGS, base + 1, temp & 0xF8);
+    u16 port = d->cur_vga_base;
+    u32 base = start >> 2;
+    TRY(trident_indexed_write(d, port, 0x0C, base >> 8));
+    TRY(trident_indexed_write(d, port, 0x0D, base));
+    TRY(trident_indexed_read(d, port, 0x1E, &temp));
+    TRY(trident_write8(d, TRI_SPACE_REGS, port + 1, (temp & 0xDF) | ((base >> 11) & 0x20)));
+    TRY(trident_indexed_read(d, port, 0x27, &temp));
+    return trident_write8(d, TRI_SPACE_REGS, port + 1, (temp & 0xF8) | ((base >> 17) & 7));
+}
+
+int trident_adjust_frame(struct trident_device *d)
+{
+    return tri_scan_start(d, 0);
 }

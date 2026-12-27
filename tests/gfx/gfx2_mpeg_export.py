@@ -63,9 +63,7 @@ def corrupted_product_headers(work, raw, elf, version, count):
 
 def independent_probe(work, tree, names):
     source, obj, elf, raw = [work / ("probe." + ext) for ext in ("c", "o", "elf", "raw")]
-    symbols = [*names]
-    if len(symbols) == MPEG_SLOT:
-        symbols.append(MPEG_SYMBOL)
+    symbols = [*names[:MPEG_SLOT], MPEG_SYMBOL]
     asm = ['.section .shlib_hdr,"a"', '.globl __os32_shlib_header', '__os32_shlib_header:',
            '.long 0x42494c53,4,126,__shlib_data_start,0,0,0,0', *['.long ' + name for name in symbols], '.text']
     for i, name in enumerate(symbols):
@@ -122,12 +120,11 @@ def verify(config):
     if current is None:
         raise Failure("product export table invalid")
     names, version, count = current
-    if (version, count) == (4, 126):
-        if names[MPEG_SLOT] != MPEG_SYMBOL:
-            raise Failure("product slot 125 has the wrong export symbol")
-    elif (version, count) != (3, 125):
+    # GFX3D_LIB §7.4 reserves product slot 125 for copying a surface.
+    if (version, count) != (3, 126):
         raise Failure("unexpected product export version or slot count")
-    for slot, symbol in [(16, "reserved_16"), (47, "reserved_47"), (124, "shlib_borrow")]:
+    for slot, symbol in [(16, "reserved_16"), (47, "reserved_47"), (124, "shlib_borrow"),
+                         (125, "surface_copy_sid")]:
         if names[slot] != "os32gui_" + symbol:
             raise Failure(f"wrong product export at slot {slot}")
     # Rebuild the product after source mutations, once the table is valid.

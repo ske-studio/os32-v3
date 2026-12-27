@@ -45,6 +45,7 @@ static int test(void)
     struct gf_v2 *g=&gf_v2_inst; struct gfx2_surf s={0}, alias={0}; GFX2_ModeInfo m={0}; u32 retired, colors[2]={0x123456,0xabcdef};
     ops.ctx=&c; ops.set_mode=set_mode; ops.flip=flip; c.ch=&ch; ch.f=&foundation; c.state=&state; c.routes=&route; c.nroutes=1; route.head_mask=3;
     state.head[0].enabled=1; state.head[0].front=(struct gf3_surface){.off=3,.fmt=GF3_INDEX8,.reservation_id=8,.generation=9}; state.head[0].mode.id=17; state.head[0].palette[30]=91;
+    s.pool=alias.pool=GFX2_POOL_VRAM;
     s.sid=7; s.fmt=GFX2_FMT_RGB565; s.gpu_off=10; s.priv[0]=11; s.priv[1]=12; m.id=19;
     CHECK(!gf_v2_mode_set(g,0,1,&m,&s) && g->home.valid && g->home.mode_id==17 && g->home.front.off==3 && g->home.pal[30]==91 && saved_off==10 && saved_id==11 && saved_gen==12,1);
     alias.flags=GFX2_SF_ALIAS; CHECK(!gf_v2_mode_set(g,0,1,&m,&alias) && !g->home.valid && mode_id==17 && saved_off==3 && palette[30]==91,2);

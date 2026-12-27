@@ -15,10 +15,10 @@ int gf_draw_plan(struct gf_v2 *g, const struct gfx2_exec *ex,
     struct gf3_format fmt;
     int rc;
     if (op->op == GFX2_OP_STRETCH) {
-        u32 du, dv;
         rc = gf3_scale_check(g->g3, src, dst,
             (struct gf3_rect){op->sx, op->sy, op->sw, op->sh},
-            (struct gf3_rect){op->dx, op->dy, op->dw, op->dh}, r, &fmt, &du, &dv);
+            (struct gf3_rect){op->dx, op->dy, op->dw, op->dh}, r,
+            !!(op->flags & GFX2_F_FILTER));
     } else if (!src->dma && !dst->dma) {
         rc = gf3_copy_check(g->g3, src, dst, sr, r.x, r.y);
     } else {
@@ -76,12 +76,14 @@ int gf_draw_rows(const struct gfx2_surf *draw, bool write, struct gf3_rect r,
 
 /* A byte-addressable front can still be unsuitable for both BLIT and IFC. */
 static int present_bands(struct gf4_ctx *c, const struct gf3_surface *v,
-                         const struct gf3_surface *front, struct gf3_rect r)
+                         const struct gf3_surface *front, struct gf3_rect r, u32 dy)
 {
     struct gf3_format fmt;
     struct gf3_span span;
+    struct gf3_rect dst = r;
+    dst.y += dy;
     if (v->fmt != front->fmt) return OS32_ERR_NOSYS;
-    int rc = gf3_surface_check(c->accel, front, r, GF3_USE_BYTES, &fmt, &span);
+    int rc = gf3_surface_check(c->accel, front, dst, GF3_USE_BYTES, &fmt, &span);
     if (rc == GF3_ERANGE || rc == GF3_EFORMAT) return OS32_ERR_NOSYS;
     if (rc) return gf_v2_rc(rc);
     if (!c->ch->staging_live) return OS32_ERR_NOSPC;
@@ -97,7 +99,9 @@ static int present_bands(struct gf4_ctx *c, const struct gf3_surface *v,
         rc = gf_v2_deadline(c->ch, GF3_TIMEOUT_US, &dl);
         if (!rc) rc = gf3_download(c->accel, v, r, &band, dl);
         if (!rc) rc = gf_v2_deadline(c->ch, GF3_TIMEOUT_US, &dl);
-        if (!rc && front->off) rc = gf3_upload(c->accel, front, r, &band, true, dl);
+        dst.y = r.y + dy;
+        dst.h = r.h;
+        if (!rc && front->off) rc = gf3_upload(c->accel, front, dst, &band, true, dl);
         if (rc) rc = gf_v2_rc(rc);
         else if (!front->off) {
             span.rows = r.h;
@@ -111,31 +115,27 @@ static int present_bands(struct gf4_ctx *c, const struct gf3_surface *v,
     return rc;
 }
 
-/* The confirmed front of the head is read on every call. */
-static int front_rows(u32 head, const struct gfx2_surf *draw, struct gf3_rect r,
-                      const void *in)
+struct gf_mirror gf_mirror[GF4_HEADS];
+
+static int front_rows(struct gf4_ctx *c, const struct gfx2_surf *draw, struct gf3_rect r,
+                      const void *in, const struct gf3_surface *front, u32 dy)
 {
-    const struct gf4_test_ops *ops = gf_v2_disp();
-    if (!ops || !ops->ctx || !ops->ctx->state || head >= GF4_HEADS ||
-        !ops->ctx->state->head[head].enabled) return OS32_ERR_NOSYS;
-    struct gf4_ctx *c = ops->ctx;
-    const struct gf3_surface *front = &c->state->head[head].front;
     if (front->fmt != GF3_INDEX8 && front->fmt != GF3_RGB565 &&
         front->fmt != GF3_XRGB8888) return OS32_ERR_NOSYS;
     struct gf3_surface v;
     int rc = draw ? draw_view(draw, r, &v) : 0;
     if (rc || !r.w || !r.h) return rc;
     if (draw && draw->pool == GFX2_POOL_VRAM) {
-        rc = gf3_copy_check(c->accel, &v, front, r, r.x, r.y);
+        rc = gf3_copy_check(c->accel, &v, front, r, r.x, r.y + dy);
         if (rc == GF3_ERANGE || rc == GF3_EFORMAT || rc == GF3_EUNSUPPORTED)
-            return present_bands(c, &v, front, r);
+            return present_bands(c, &v, front, r, dy);
         if (rc) return gf_v2_rc(rc);
     }
     u32 dl;
     rc = gf_v2_deadline(c->ch, GF3_TIMEOUT_US, &dl);
     if (rc) return gf_v2_rc(rc);
     if (draw && draw->pool == GFX2_POOL_VRAM)
-        return gf_v2_rc(gf3_copy(c->accel, &v, front, r, r.x, r.y, 3, U32_MAX, dl));
+        return gf_v2_rc(gf3_copy(c->accel, &v, front, r, r.x, r.y + dy, 3, U32_MAX, dl));
     if (draw && (draw->pool != GFX2_POOL_SYSMEM || !draw->kva)) return OS32_ERR_NOSYS;
 
     struct gf3_format fmt;
@@ -147,6 +147,7 @@ static int front_rows(u32 head, const struct gfx2_surf *draw, struct gf3_rect r,
         u32 first = r.y*draw->pitch + r.x*fmt.cpp;
         ram = (struct gf3_ram){draw->kva + first, draw->bytes - first, draw->pitch};
     }
+    r.y += dy;
     if (front->off) {
         rc = gf_v2_rc(gf3_upload(c->accel, front, r, &ram, false, dl));
         KDEBUG_ACCOUNT(if (!rc) geforce_context->counters->present_bytes += r.w * r.h * fmt.cpp);
@@ -160,12 +161,35 @@ static int front_rows(u32 head, const struct gfx2_surf *draw, struct gf3_rect r,
     return rc;
 }
 
+int gf_draw_restore(struct gf4_ctx *c, u32 head, const struct gfx2_surf *draw)
+{
+    struct gf3_rect full = {0, 0, draw->w, draw->h};
+    return front_rows(c, draw, full, NULL, &gf_mirror[head].home, 0);
+}
+
+static int write_front(u32 head, const struct gfx2_surf *draw, struct gf3_rect r,
+                      const void *in)
+{
+    const struct gf4_test_ops *ops = gf_v2_disp();
+    if (!ops || !ops->ctx || !ops->ctx->state || head >= GF4_HEADS ||
+        !ops->ctx->state->head[head].enabled) return OS32_ERR_NOSYS;
+    struct gf4_ctx *c = ops->ctx;
+    const struct gf3_surface *front = &c->state->head[head].front;
+    const struct gfx2_surf *s = gf_mirror[head].surf;
+    if (!s) return front_rows(c, draw, r, in, front, 0);
+    struct gf3_surface both;
+    int rc = draw_view(s, r, &both);
+    if (!rc) rc = front_rows(c, draw, r, in, &both, 0);
+    if (!rc) rc = front_rows(c, draw, r, in, &both, s->h / 2);
+    return rc;
+}
+
 int gf_draw_present(u32 head, const struct gfx2_surf *draw, struct gf3_rect r)
 {
-    return front_rows(head, draw, r, NULL);
+    return write_front(head, draw, r, NULL);
 }
 
 int gf_draw_front(u32 head, struct gf3_rect r, const void *in)
 {
-    return front_rows(head, NULL, r, in);
+    return write_front(head, NULL, r, in);
 }

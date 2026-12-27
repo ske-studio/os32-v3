@@ -262,9 +262,10 @@ pub const E_FONT_STATS: usize = 121;
 pub const E_SCROLL: usize = 122;
 pub const E_W_TEXTAREA_SCROLL: usize = 123;
 pub const E_SHLIB_BORROW: usize = 124;
+pub const E_SURFACE_COPY_SID: usize = 125;
 
 /// ジャンプ表の本数 (末尾追記のたびに増やす)。
-pub const SHLIB_NFUNC: usize = 125;
+pub const SHLIB_NFUNC: usize = 126;
 
 const _: () = assert!(SHLIB_NFUNC <= OS32_SHLIB_MAX_FUNC);
 
@@ -719,4 +720,8 @@ pub mod extra {
             open(parent, x, y, items.as_ptr(), items.len())
         }
     }
+}
+
+pub unsafe fn surface_copy_sid(surface: u32, x: i32, y: i32, sid: u32) -> i32 {
+    fp::<extern "C" fn(u32, i32, i32, u32) -> i32>(E_SURFACE_COPY_SID)(surface, x, y, sid)
 }

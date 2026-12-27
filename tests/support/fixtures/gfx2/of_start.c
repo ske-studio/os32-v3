@@ -1,8 +1,7 @@
 #include "sys/hal/gfx/gfx_core.c"
 #include "sys/dev/video/of_fb/backend_of_fb.h"
 /* This probe binds only a RAM client. */
-const struct ppc_boot_devices *ppc_boot_devices(void) { __builtin_trap(); }
-const struct pm_rh_fb *pm_rh_full_framebuffer(void) { __builtin_trap(); }
+void *platform_vram_va(u32 phys) { __builtin_trap(); }
 void kprintf(u8 attr, const char *fmt, ...) {}
 static int ready, inits, enters, regs, binds, bad;
 static int palette_result, palette_steps;

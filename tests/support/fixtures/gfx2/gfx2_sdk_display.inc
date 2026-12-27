@@ -13,6 +13,7 @@ const struct ppc_boot_devices *ppc_boot_devices(void)
     static const struct ppc_boot_devices dev = {.fb_va=(uptr)physical, .fb_full_rc=PM_RH_FULL_OK};
     return &dev;
 }
+void *platform_vram_va(u32 phys) { return (void *)(uptr)phys; }
 void fixture_firmware(struct of_fb_desc *);
 void display_text_hide(void) {}
 int pgalloc_page_owned(u32 pfn,u32 who) { __builtin_trap(); }

@@ -106,6 +106,6 @@ void _start(void)
     check(!install(id) && scan[W+66]==2 && base_live==1 && !gfx2_surface_free(id), "replace");
     check(!gfx2_cursor_move(0,0,-63,0) && scan[0]==2 && !gfx2_cursor_show(0,0,0) &&
           scan[0]==11 && !gfx2_cursor_show(0,0,1) && scan[0]==2, "clip hide show");
-    check(images==1 && moves==1 && shows_cursor==1, "bound routing");
+    check(images==1 && moves==1 && shows_cursor==2, "bound routing"); /* + the first bind hides it */
     passed();
 }

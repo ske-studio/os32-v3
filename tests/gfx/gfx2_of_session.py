@@ -8,6 +8,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tests.support.media import main
+from tests.support.gfx2_host import layer_sources
 from tools.ops.kernel_includes import include_flags
 
 SOURCES = [
@@ -52,7 +53,7 @@ def run_cases(cases, extra=()):
         wrap += ",--wrap=display_provider_raster_reset,--wrap=of_fb_unbind,--wrap=gfx_kernel_framebuffer"
         headers = Path(os.environ.get("CROSS_DIR", "/home/hight/opt/cross")) / "i386-elf/include"
         subprocess.run(["gcc", *FLAGS, "-DGX_SHLIB", "-isystem", str(headers),
-                        "-DMODE_LAYERS", *extra, wrap, *units, "-o", exe], cwd=ROOT, check=True)
+                        "-DMODE_LAYERS", *extra, wrap, *layer_sources(units), "-o", exe], cwd=ROOT, check=True)
         failed = []
         for case in cases:
             result = subprocess.run(["qemu-i386", exe, case], timeout=30)

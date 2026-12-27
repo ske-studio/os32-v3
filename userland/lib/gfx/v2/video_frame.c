@@ -4,6 +4,7 @@
 
 extern KernelAPI *kapi;
 
+/* STUB(C5b): pool の引数を足す */
 int gfx2_video_create(u32 a, u32 ag, u32 fmt, u32 w, u32 h, GFX2_VideoAllocation *out)
 {
     struct gfx2_video_plane planes[3];

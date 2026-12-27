@@ -21,5 +21,5 @@ trial は HDD1FILE・FDD の取り外し・`e_resume=false` のみ扱う。basel
 派生 ini は `NP21W_DIR` を明示し、既存名を上書きしない。対応する操作・キーと例は `tools/np21w_ini.py --help`、live の復元は `tools/np21w_ini_live.py --help` を参照する。未知・欠落・重複キーは推測して追記しない。
 派生の操作 (`tools/np21w_ini.py` の `DERIVE_OPERATIONS`): `cirrus-on`・`cirrus-off`・`pegc-on`・`pegc-off`・`ram-8mb`・`ram-64mb`・`snd118-on`・`e_resume=false`・`cpu-386`・`cpu-486sx` (FPU なしの CPU)・`crt31k-on`・`crt31k-off`。
 一覧に無い構成 (LGY-98 など) は派生で作れない。道具に操作を足す段を出すか、台帳の行に「構成を作る手段が無い」と書く。キーを推測して足さない。
-pc98emu の枠で使う時は、操作の名前で頼み、原本の sha256 の一致を記録させる。向こうでユーザーの直接の承認が要る (ROLES §6、スキル os32-emu-remote §2)。
+pc98emu の枠で使う時は、操作の名前で頼み、原本の sha256 の一致を記録させる。試験のための一時の変更は承認が要らない (写しで行い、終わったら戻す)。恒久の変更だけ、向こうでユーザーの直接の承認が要る (ROLES §6、スキル os32-emu-remote §2)。
 停止・起動は `np21w_ctl.py` を使う (trial と live-apply は道具自身が停止)。強制終了に落ちた場合は記録する。元の GFX と実 backend を復帰後に確認する。

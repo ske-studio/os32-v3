@@ -1,5 +1,5 @@
 /* A0 placeholders; replaced by strong definitions in the owning stages. */
-#include "gf_v2.h"
+#include "sys/dev/video/geforce/gf_v2.h"
 /* G1 replaces this placeholder with the adapter instance. */
 __attribute__((weak)) struct gf_v2 gf_v2_inst;
 __attribute__((weak)) int gf_v2_fence_idle(struct gf_v2 *a, u32 dl)
@@ -206,7 +206,7 @@ __attribute__((weak)) int gf3_copy_emit(struct gf3_ctx * a0, const struct gf3_su
     (void)dl;
     return OS32_ERR_NOSYS;
 }
-__attribute__((weak)) int gf3_scale_emit(struct gf3_ctx * a0, const struct gf3_surface * a1, const struct gf3_surface * a2, struct gf3_rect a3, struct gf3_rect a4, struct gf3_rect a5, bool a6, u32 dl)
+__attribute__((weak)) int gf3_scale_emit(struct gf3_ctx * a0, const struct gf3_surface * a1, const struct gf3_surface * a2, struct gf3_rect a3, struct gf3_rect a4, struct gf3_rect a5, u32 a6, u32 dl)
 {
     (void)a0;
     (void)a1;

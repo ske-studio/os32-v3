@@ -57,7 +57,7 @@ static void record(const struct gfx2_exec *e, bool issue)
     else offered[offers++]=t;
 }
 static int observe_check(void *ctx,const struct gfx2_exec *e)
-{ record(e,false); return gf_backend_v2.check(ctx,e); }
+{ if (!e->ext) record(e,false); return gf_backend_v2.check(ctx,e); }
 static int observe_emit(void *ctx,const struct gfx2_exec *e,u32 f)
 { record(e,true); return gf_backend_v2.emit(ctx,e,f); }
 static int observe_read(void *ctx,const struct gfx2_exec *e,u8 *buf)

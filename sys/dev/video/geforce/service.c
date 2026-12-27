@@ -392,45 +392,7 @@ static int gf_start(void *v, u32 mode_id, const u8 *rgb)
         c->last_rc=rc;
         return rc;
     }
-    if (!c->reusable) return -1;
-    if (c->bars[GF_MODE_VRAM_BAR].length<GF_MODE_VRAM_BYTES) return OS32_ERR_INVAL;
-    for (u32 i=0;i<VIDEO_PALETTE_BYTES;i++) c->palette[i]=rgb[i];
-    c->engaged=true;c->stop_ok=false;
-    if (!c->initialized) {
-        /* acquire supplies borrowed init/program and limits; no retained ROM. */
-        c->section=GF_DISPLAY_INIT;
-        int rc=c->owner->acquire(c);
-        if (!rc) rc=gf_init_run(c->init,c->program);
-        if (!rc) {c->section=GF_DISPLAY_BASELINE;rc=gf_display_baseline(c);}
-        c->owner->release(c);
-        c->init=0;c->program=0;
-        if (rc) goto fail;
-        c->initialized=true;
-    } else if (c->owner->validate(c)) goto fail;
-    c->section=GF_DISPLAY_CALC;
-    if (gfinit_mode_calc(&c->limits,&c->baseline,&c->mode) ||
-        !gfinit_mode_pll_ok(&c->mode) || gf_display_modeset(c)) goto fail;
-    c->section=GF_DISPLAY_CHECK;
-    if (gf_display_checks(c) || c->owner->foundation_start(c)) goto fail;
-    struct gf_foundation *f=0;
-    struct gf2_chan *ch=c->owner->command_get ? c->owner->command_get(c,&f) : 0;
-    int rc;
-    if (ch && (rc=gf2_start(ch,f))) {c->last_rc=rc;goto fail;}
-    struct gf3_service *service = gf3_service_get(ch);
-    if (service) {
-        u32 now;
-        if (!f || !f->io.timing.clock_us || f->io.timing.clock_us(f->io.opaque,&now)) {
-            c->last_rc=service_result(service,GF2_EIO);goto fail;
-        }
-        rc=gf3_service_start(service,now+GF3_TIMEOUT_US);
-        if (rc && !(rc==GF2_ENOSPC && service->production->accel.ready)) {
-            c->last_rc=rc;goto fail;
-        }
-    }
-    c->active=true;c->blank=false;c->last_rc=0;
-    return 0;
-fail:
-    return gf_failure(c);
+    return -1;
 }
 static int gf_palette(void *v, u32 first, u32 count, const u8 *rgb)
 {
@@ -459,11 +421,6 @@ const struct video_ops gf_video_ops={
     gf_palette,gf_display_start,gf_blank,gf_display_stop
 };
 /* Generic internal facade. Tables contain eight non-NULL entries (P0). */
-int video_query(struct video_device *d, struct video_info *out)
-{
-    if (out) *out=(struct video_info){0};
-    return d ? d->ops->query(d->context,out) : OS32_ERR_INVAL;
-}
 int video_mode_info(struct video_device *d, u32 i, struct video_mode *out)
 {
     if (out) *out=(struct video_mode){0};
@@ -478,9 +435,5 @@ int video_start(struct video_device *d, u32 id, const u8 *rgb)
 { return d ? d->ops->start(d->context,id,rgb) : OS32_ERR_INVAL; }
 int video_palette(struct video_device *d, u32 first, u32 count, const u8 *rgb)
 { return d ? d->ops->palette(d->context,first,count,rgb) : OS32_ERR_INVAL; }
-int video_display_start(struct video_device *d, u32 offset)
-{ return d ? d->ops->display_start(d->context,offset) : OS32_ERR_INVAL; }
-int video_blank(struct video_device *d, int blank)
-{ return d ? d->ops->blank(d->context,blank) : OS32_ERR_INVAL; }
 int video_stop(struct video_device *d)
 { return d ? d->ops->stop(d->context) : OS32_ERR_INVAL; }

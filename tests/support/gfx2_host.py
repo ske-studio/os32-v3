@@ -24,10 +24,18 @@ def _compiler(gc_sections):
 
 def layer_sources(sources):
     paths = set(map(str, sources))
+    gf = "sys/dev/video/geforce/"
+    if paths.intersection((gf + "gf_v2_life.c", gf + "gf_v2_ops.c",
+                           "tests/support/fixtures/gfx2/gfx2_pixel_gf_caps.c")):
+        sources = [*sources, "tests/support/fixtures/gfx2/gf_v2_no3d.c"]
     root = "sys/hal/gfx/v2/"
+    if gf + "edid.c" in paths and root + "edid_range.c" not in paths:
+        sources = [*sources, root + "edid_range.c"]
     if not paths.intersection(root + name + ".c" for name in ("extended", "layer_head", "layer_present")):
         return sources
     units = ("overlay", "video_snapshot", "video_sample", "video_plan")
+    if root + "extended.c" in paths:
+        units += ("ext_list", "a0_weak")
     return [*sources, *(root + name + ".c" for name in units if root + name + ".c" not in paths)]
 
 

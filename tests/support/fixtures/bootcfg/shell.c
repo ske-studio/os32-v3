@@ -163,7 +163,9 @@ int main(void)
     CHECK(run(cmd_gfxmode, 3, list, 0, 0, 0, 0) && !expected_launch && !writes);
     expected_launch = "/bin/gfxmodes.bin test 16";
     CHECK(run(cmd_gfxmode, 3, test, 1, 1, 0, 0) && !expected_launch && !writes);
-    CHECK(run(cmd_gfxmode, 2, test, 0, 2, 0, 0) && !writes);
+    /* gfxmodes checks the arguments and prints the usage. */
+    expected_launch = "/bin/gfxmodes.bin test";
+    CHECK(run(cmd_gfxmode, 2, test, 2, 2, 0, 0) && !expected_launch && !writes);
     for (int code = 12; code >= 10; code--) {
         expected_launch = "/bin/gfxmodes.bin test 16";
         CHECK(run(cmd_gfxmode, 3, test, code, 0, 0, 0) && !expected_launch && asked == (code == 10));

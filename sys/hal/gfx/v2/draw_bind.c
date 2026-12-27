@@ -17,7 +17,7 @@ int gfx2_draw_wait(struct gfx2_binding *b)
     return gfx2_cpu_begin(v, GFX2_CPU_W, DRAW_WAIT_US);
 }
 
-static void release_backing(struct gfx2_surf *v)
+void gfx2_mirror_drop(struct gfx2_surf *v)
 {
     if (v && gfx2_surf_destroy(v)) gfx2_surf_quarantine(v);
 }
@@ -64,12 +64,12 @@ static int prepare_backing(struct gfx2_adapter *a, const GFX2_ModeInfo *m,
     }
     if (!rc) rc = check_backing(a, v, &ex, &op, GFX2_OP_FILL, v->w, v->h);
     if (rc) {
-        release_backing(v);
+        gfx2_mirror_drop(v);
         return rc == OS32_ERR_IO ? rc : 0;
     }
     rc = gfx2_emit_hw(a, &ex, true);
     if (a->state == GFX2_AD_OK && (rc == OS32_ERR_NOSYS || rc == OS32_ERR_INVAL)) {
-        release_backing(v);
+        gfx2_mirror_drop(v);
         return 0;
     }
     if (!rc) {
@@ -79,7 +79,7 @@ static int prepare_backing(struct gfx2_adapter *a, const GFX2_ModeInfo *m,
         else rc = gfx2_fence_wait_k(a, f, DRAW_WAIT_US);
     }
     if (rc) {
-        release_backing(v);
+        gfx2_mirror_drop(v);
         return OS32_ERR_IO;
     }
     *out = v;
@@ -100,9 +100,20 @@ int gfx2_planar_bound(void)
     return a && a->head[0].binding.alias && !a->head[0].binding.screen.display_fmt;
 }
 
+void gfx2_scroll_end(struct gfx2_binding *b)
+{
+    if (!b->top_how) return;
+    if (!b->top_copy && gfx2_adapters[b->alias->adapter].state == GFX2_AD_OK)
+        b->ops->origin(b->screen.ctx, -1);
+    if (b->top_copy)
+        gfx2_dirty_mark(b, &(struct gfx2_rect){0, 0, b->screen.draw.w, b->screen.draw.h});
+    b->top = b->top_how = b->top_copy = 0;
+}
+
 void gfx2_binding_invalidate(struct gfx2_binding *b)
 {
     if (!b->alias) return;
+    gfx2_scroll_end(b);
     layer_head_free(b);
     gfx2_surf_alias_discard(b->alias);
     b->alias = NULL;
@@ -113,7 +124,7 @@ void gfx2_binding_release(struct gfx2_adapter *a, struct gfx2_binding *b)
 {
     if (!b->ops || a->state == GFX2_AD_LOST_HELD) return;
     a->v1->native_release(b->screen.ctx);
-    release_backing(b->backing);
+    gfx2_mirror_drop(b->backing);
     *b = (struct gfx2_binding){0};
 }
 
@@ -187,7 +198,7 @@ int gfx2_bind_prepare(struct gfx2_adapter *a, u32 head, const GFX2_ModeInfo *m,
         rc = next->ops->bind_screen(a->v1->native_provider, head, m, &next->screen);
         if (!rc && next->screen.draw.pool == GFX2_POOL_VRAM) next->backing = v;
         else {
-            release_backing(v);
+            gfx2_mirror_drop(v);
             next->screen.backing = NULL;
         }
     }
@@ -202,7 +213,7 @@ void gfx2_bind_abort(struct gfx2_adapter *a, struct gfx2_binding *next)
 {
     gfx2_binding_invalidate(next);
     a->v1->native_release(next->screen.ctx);
-    release_backing(next->backing);
+    gfx2_mirror_drop(next->backing);
 }
 
 static void bind_layers(struct gfx2_adapter *a, struct gfx2_binding *b)
@@ -286,4 +297,11 @@ unchanged:
     gfx2_binding_invalidate(&next);
     if (changing) (void)gfx_reinit_surface_roles(1, 0);
     return rc;
+}
+
+int gfx2_mirror_new(u32 w, u32 h, u32 fmt, struct gfx2_surf **out)
+{
+    int rc = gfx2_surf_new(gfx2_active(), w, 2*h, fmt, GFX2_POOL_VRAM,
+                           GFX2_USE_SCANOUT | GFX2_USE_RENDER2D, LEDGER_OWNER_KERNEL, out);
+    return rc == OS32_ERR_INVAL || rc == OS32_ERR_FULL ? OS32_ERR_NOSPC : rc;
 }

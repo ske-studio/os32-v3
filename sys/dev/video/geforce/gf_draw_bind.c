@@ -35,9 +35,16 @@ static int bind_screen(void *provider, u32 head, const GFX2_ModeInfo *m, struct 
     return 0;
 }
 
+static void drop_mirror(struct gf_mirror *m)
+{
+    gfx2_mirror_drop(m->surf);
+    m->surf = NULL;
+}
+
 void gf_draw_release(void *ctx)
 {
     struct gf_draw *d = ctx;
+    drop_mirror(&gf_mirror[d->head]);
     if (d->surf == &d->ram) gfx2_sysmem_free(&d->ram);
     kfree(d);
 }
@@ -73,8 +80,53 @@ static int front_row(void *ctx, int x, int y, u32 n, const void *in)
     return gf_draw_front(d->head, (struct gf3_rect){x, y, n, 1}, in);
 }
 
+static int complete(struct gf4_ctx *c, u32 head)
+{
+    u32 dl;
+    int rc = gf_v2_deadline(c->ch, GF3_TIMEOUT_US, &dl);
+    return rc ? rc : gf4_flip_complete(c, head, dl);
+}
+
+static int origin(void *ctx, int row)
+{
+    struct gf_draw *d = ctx;
+    u32 head = d->head, dl;
+    const struct gf4_test_ops *ops = gf_v2_disp();
+    if (!ops || !ops->ctx || !ops->flip) return OS32_ERR_NOSYS;
+    struct gf4_ctx *c = ops->ctx;
+    struct gf_mirror *m = &gf_mirror[head];
+    const struct gfx2_surf *s = d->surf;
+    bool first = !m->surf;
+    int rc = 0;
+    if (c->hold[head].pending && complete(c, head)) return OS32_ERR_IO;
+    if (first) {
+        if (row < 0) return GFX2_HOW_HW;
+        m->home = c->state->head[head].front;
+        rc = gfx2_mirror_new(s->w, s->h, s->fmt, &m->surf);
+        if (rc) return rc;
+        rc = gf_draw_present(head, s, (struct gf3_rect){0, 0, s->w, s->h});
+    }
+    struct gf3_surface front = m->home;
+    if (row < 0) {
+        rc = gf_draw_restore(c, head, s);
+    } else {
+        const struct gfx2_surf *v = m->surf;
+        front = (struct gf3_surface){v->gpu_off + row*v->pitch, s->h*v->pitch,
+            v->pitch, s->w, s->h, v->fmt - GFX2_FMT_INDEX8, v->priv[0], v->priv[1]};
+    }
+    if (!rc) {
+        rc = gf_v2_deadline(c->ch, GF3_TIMEOUT_US, &dl);
+        if (!rc) rc = ops->flip(c, head, &front, true, dl);
+        if (rc == OS32_ERR_AGAIN)
+            rc = complete(c, head) ? OS32_ERR_IO : 0;
+        else if (rc) rc = gf_v2_rc(rc);
+    }
+    if ((first && rc) || (row < 0 && !rc)) drop_mirror(m);
+    return rc ? rc : GFX2_HOW_HW;
+}
+
 const struct native_ops gf_draw_ops = {
     .native_mode=native_mode, .bind_screen=bind_screen, .check_native=check_native,
     .run_native=run_native, .rows=rows, .present = present,
-    .front_row = front_row, .palette=gf_v2_apply_palette
+    .front_row = front_row, .origin = origin, .palette=gf_v2_apply_palette
 };

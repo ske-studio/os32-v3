@@ -59,6 +59,58 @@ void gfx2_head_detach(struct gfx2_adapter *a, u32 head)
     gfx2_scan_ref_swap(a, head, NULL);
 }
 
+static int flip_layers(struct gfx2_binding *b)
+{
+    if (b->alias && !gfx_fullscreen_owner()) return OS32_ERR_BUSY;
+    if (b->layers) {
+        const struct layer_candidate *layers = b->layers->current;
+        if (layers[0].visible || (layers[1].visible && layers[1].how == GFX2_HOW_SW))
+            return OS32_ERR_BUSY;
+    }
+    return 0;
+}
+
+static int scroll_commit(struct gfx2_binding *b)
+{
+    int w = b->screen.draw.w, h = b->screen.draw.h;
+    gfx2_dirty_mark(b, &(struct gfx2_rect){0, 0, w, h});
+    return gfx2_commit_bound(b, (GXRect){0, 0, w, h});
+}
+
+int gfx_hardware_scroll(struct gfx2_binding *b, int top)
+{
+    const struct native_ops *ops = b->ops;
+    int rc;
+    if (top < -1 || top >= b->screen.draw.h) return OS32_ERR_INVAL;
+    if (top == -1) {
+        if (!b->top_how) return 0;
+        int copied = b->top_copy;
+        rc = copied ? 0 : ops->origin(b->screen.ctx, -1);
+        if (rc < 0) return rc;
+        b->top = b->top_how = b->top_copy = 0;
+        return copied ? scroll_commit(b) : 0;
+    }
+    if (b->top_how && b->top == top) return b->top_how;
+    rc = gfx2_draw_wait(b);
+    if (rc < 0) return rc;
+    if (!b->top_copy) {
+        rc = ops->origin ? ops->origin(b->screen.ctx, top) : OS32_ERR_NOSYS;
+        if (rc > 0) {
+            b->top = top;
+            b->top_how = rc;
+            return rc;
+        }
+        if (b->top_how || (rc != OS32_ERR_NOSYS && rc != OS32_ERR_NOSPC)) return rc;
+    }
+    if (!ops->rows || !ops->front_row || b->screen.draw.fmt == GFX2_FMT_PLANAR4)
+        return OS32_ERR_NOSYS;
+    b->top = top;
+    b->top_how = GFX2_HOW_SW;
+    b->top_copy = 1;
+    rc = scroll_commit(b);
+    return rc ? rc : GFX2_HOW_SW;
+}
+
 int gfx2_flip(u32 id, u32 head, u32 sid, u32 flags, u32 deadline_ms)
 {
     struct gfx2_adapter *a; struct gfx2_caller c; struct gfx2_surf *s;
@@ -66,21 +118,25 @@ int gfx2_flip(u32 id, u32 head, u32 sid, u32 flags, u32 deadline_ms)
     unsigned long long us = (unsigned long long)deadline_ms * 1000u;
     u32 dl = us > 0x7fffffffu ? 0x7fffffffu : (u32)us;
     if (rc) return rc;
+    struct gfx2_binding *b = &a->head[head].binding;
+    if (flags >> 8 && b->alias && sid == b->alias->sid) {
+        gfx2_flip_poll(a);
+        if (a->head[head].pend_sid) return OS32_ERR_BUSY;
+        if (flags & 0xffu & ~GFX2_FLIP_VBLANK) return OS32_ERR_INVAL;
+        if (!gfx2_surf_get(sid, c.owner, &rc)) return rc;       /* 持ち主・世代 */
+        rc = flip_layers(b);
+        return rc ? rc : gfx_hardware_scroll(b, (int)(flags >> 8) - 2);
+    }
     if (!a->head[head].scan_sid) return OS32_ERR_INVAL;
     gfx2_flip_poll(a);
-    if (a->head[head].pend_sid) return OS32_ERR_BUSY;
+    if (a->head[head].pend_sid || b->top_how) return OS32_ERR_BUSY;
     if (flags & ~GFX2_FLIP_VBLANK) return OS32_ERR_INVAL;
     s = gfx2_surf_get(sid, c.owner, &rc);
     if (!s) return rc;
     if (s->raw) return OS32_ERR_NOSYS;
     if (s->adapter != id || !(s->usage & GFX2_USE_SCANOUT)) return OS32_ERR_INVAL;
-    struct gfx2_binding *b = &a->head[head].binding;
-    if (b->alias && !gfx_fullscreen_owner()) return OS32_ERR_BUSY;
-    if (b->layers) {
-        const struct layer_candidate *layers = b->layers->current;
-        if (layers[0].visible || (layers[1].visible && layers[1].how == GFX2_HOW_SW))
-            return OS32_ERR_BUSY;
-    }
+    rc = flip_layers(b);
+    if (rc) return rc;
     u32 sibling;
     if (layer_scan_head(a, s, head, &sibling)) return OS32_ERR_BUSY;
     rc = gfx2_surf_quiesce(s, dl);

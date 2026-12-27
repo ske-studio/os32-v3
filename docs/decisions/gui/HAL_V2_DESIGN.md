@@ -418,7 +418,7 @@ typedef struct { u32 sid, gen; u16 w, h; u8 fmt, pool, usage, tiling; u32 pitch,
 
 ## 11. 今の版との関係と A0 (宣言だけを先に置く段)
 
-v1 の INDEX8 の口・`GFX_ScreenInfo`・`GFX_CAP_*` は変えない。weak の仮の実体 (`a0_weak.c`・`gf_v2_weak.c`) は、部品だけを組む host 試験のためのもので、配布の像では全部が強い実体に解決する (gfx2_final_i1〜i3 が最終の ELF と map で見る)。
+v1 の INDEX8 の口・`GFX_ScreenInfo`・`GFX_CAP_*` は変えない。weak の仮の実体 (`a0_weak.c`・`gf_v2_weak.c`) は、部品だけを組む host 試験のためのもので、配布の像では全部が強い実体に解決する (gfx2_final_i1〜i3 が最終の ELF と map で見る)。`gf_v2_weak.c` は `tests/support/fixtures/gfx2/` に置く。
 
 ### 11-1. 公開 (sdk/include/os32/os32_gfx2.h)
 - C89、u32 だけで組む (u64 は使わない。ppc の整列 8 と offset を両立させる)。大きさは Color 8・Op 80・Caps 256・SurfaceDesc 32・AdapterInfo 128・HeadInfo 64・ConnectorInfo 64・ModeInfo 40 で、offset は §4-1・§5-1・§7-1・§9-1 の表。

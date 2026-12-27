@@ -6,6 +6,8 @@
 #include "display/api.h"
 #include "geforce_module.h"
 #include "feature5.h"
+#include "gf3d.h"
+#include "gf_prop.h"
 #include "sys/hal/gfx/v2/video.h"
 
 /* GFX_LIB2_D4 §2: physical combinations only, independent of execution. */
@@ -65,6 +67,14 @@ static int caps(void *ctx, GFX2_Caps *o)
     o->caps2d_sw = GF_V2_OP_MASK;
     o->exact = GF_V2_OP_MASK & ~(GFX2_CAP2D(GFX2_OP_STRETCH) | GFX2_CAP2D(GFX2_OP_ALPHA));
     o->fmt_surface = o->fmt_render2d = GF_V2_FMT_MASK;
+    for (u32 fmt = GFX2_FMT_INDEX8; fmt <= GFX2_FMT_UYVY; ++fmt)
+        if (gf_v2_scale_registered(fmt)) o->fmt_src_stretch |= 1u << fmt;
+    if (o->fmt_src_stretch) {
+        o->caps2d_hw |= GFX2_CAP2D(GFX2_OP_STRETCH);
+        o->fmt_surface |= o->fmt_src_stretch;
+        o->stretch_min_q16 = 1;
+        o->stretch_max_q16 = 0x1000000u;
+    }
     o->fmt_scanout = GF_V2_FMT_MASK & ~(1u << GFX2_FMT_ARGB8888);
     o->max_w = o->max_h = GF_V2_MAX_DIM; o->max_pitch = 0xffffu;
     o->pitch_align = GF_V2_PITCH_ALIGN; o->offset_align = 256u;
@@ -80,10 +90,12 @@ static int caps(void *ctx, GFX2_Caps *o)
     o->cursor_w = o->cursor_h = 64; o->cursor_fmt = 1u << GFX2_FMT_ARGB8888;
     o->flip_vblank = 1;
     o->vblank_irq = 1;
-    const struct gf5_test_ops *features = geforce_context && geforce_context->feature5_out
-        ? *geforce_context->feature5_out : NULL;
+    const struct gf5_test_ops *features = gf_v2_features();
     struct gf5_thermal sample;
     o->thermal = features && features->therm_read && !features->therm_read(features->ctx, &sample);
+    gf3d_caps(g, o);
+    if (o->tier3d_now)
+        o->fmt_surface |= (1u << GFX2_FMT_A8) | (1u << GFX2_FMT_L8) | (1u << GFX2_FMT_ARGB1555);
     return 0;
 }
 
@@ -136,6 +148,11 @@ int surface_for_gf3(struct gf_v2 *g, const struct gfx2_surf *in, struct gf3_surf
     struct gf3_surface s = {in->gpu_off, in->bytes, in->pitch, in->w, in->h,
         (enum gf3_fmt)(in->fmt - GFX2_FMT_INDEX8), in->priv[0], in->priv[1],
         in->pool == GFX2_POOL_GART ? GF3_HANDLE_GART_DMA : 0};
+    /* CPU band transfers preserve the packed bytes of texture-only formats. */
+    if (in->fmt == GFX2_FMT_A8 || in->fmt == GFX2_FMT_L8) s.fmt = GF3_INDEX8;
+    if (in->fmt == GFX2_FMT_ARGB1555) s.fmt = GF3_RGB565;
+    if (in->fmt == GFX2_FMT_YUY2) s.fmt = GF3_YUY2;
+    if (in->fmt == GFX2_FMT_UYVY) s.fmt = GF3_UYVY;
     if ((in->flags & GFX2_SF_ALIAS) && in->pool == GFX2_POOL_VRAM) {
         struct gf_vram_reservation v;
         u32 cursor = 0;
@@ -182,9 +199,47 @@ static int reduce_draw(struct gfx2_exec *e, GFX2_Op *op)
     return 0;
 }
 
+static int emit(void *, const struct gfx2_exec *, u32);
+
+static int masked_copy(void *ctx, const struct gfx2_exec *ex, bool issue, u32 fence)
+{
+    const struct gfx2_surf *d = ex->dst, *s = ex->src;
+    GFX2_Op op = *ex->op;
+    struct gfx2_exec draw = *ex;
+    struct gf_draw_copy copy;
+    if (!d || !s || s == d || d->fmt != s->fmt ||
+        d->pool != GFX2_POOL_VRAM || s->pool != GFX2_POOL_VRAM ||
+        (op.flags & (GFX2_F_PAT | GFX2_F_SRCKEY | GFX2_F_DSTKEY | GFX2_F_FILTER)) ||
+        (~ex->planemask & gf_v2_fullmask(d->fmt))) return OS32_ERR_NOSYS;
+    draw.op = &op;
+    op.rop = 0x66;
+    op.fg.v = 0;
+    op.bg.x = GFX2_CX_TRANSPARENT;
+    for (int i = 0; i < 3; ++i) {
+        op.op = i == 1 ? GFX2_OP_MONO : GFX2_OP_COPY;
+        int rc = issue ? emit(ctx, &draw, fence) : gf_v2_plan(ctx, &draw, &copy);
+        if (rc) return rc;
+    }
+    return 0;
+}
+
 static int check(void *ctx, const struct gfx2_exec *ex)
 {
+    if (ex->ext) {
+        const struct gfx2_ext *x = ex->ext;
+        switch (x->rec->code) {
+        case GFX2_EXT_LIST: return gf3d_check(ctx, x);
+        case GFX2_EXT_PROP: return gf_prop_check(ctx, (const void *)x->rec);
+        case GFX2_EXT_COMPOSITE:
+        case GFX2_EXT_VIDEO_BLIT:
+        case GFX2_EXT_OVERLAY_SET: return gf3d_quad_check(ctx, ex);
+        default: return OS32_ERR_NOSYS;
+        }
+    }
     struct gf_draw_copy copy;
+    if (gf3d_quad_op(ex->op)) return gf3d_quad_check(ctx, ex);
+    if (ex->op->op == GFX2_OP_ROP4 && ex->op->rop == 0xaacc)
+        return masked_copy(ctx, ex, false, 0);
     if (ex->op->op == GFX2_OP_LINE || ex->op->op == GFX2_OP_ROP4) {
         struct gfx2_exec draw = *ex;
         GFX2_Op op;
@@ -208,10 +263,28 @@ static struct gf3_pattern pattern(const struct gfx2_exec *ex)
 
 static int emit(void *ctx, const struct gfx2_exec *ex, u32 fence)
 {
+    if (ex->ext) {
+        const struct gfx2_ext *x = ex->ext;
+        switch (x->rec->code) {
+        case GFX2_EXT_LIST: return gf3d_emit(ctx, x);
+        case GFX2_EXT_PROP: return gf_prop_set(ctx, (const void *)x->rec);
+        case GFX2_EXT_COMPOSITE:
+        case GFX2_EXT_VIDEO_BLIT:
+        case GFX2_EXT_OVERLAY_SET: {
+            struct gf_v2 *g = ctx;
+            u32 dl;
+            if (gf_v2_deadline(g->ch, GF3_TIMEOUT_US, &dl)) return OS32_ERR_IO;
+            return gf3d_quad_emit(g, ex, dl) ? OS32_ERR_IO : 0;
+        }
+        default: return OS32_ERR_IO;
+        }
+    }
     struct gf_v2 *g = ctx;
     struct gfx2_exec draw;
     GFX2_Op reduced;
-    if (ex->op->op == GFX2_OP_LINE || ex->op->op == GFX2_OP_ROP4) {
+    if (ex->op->op == GFX2_OP_ROP4 && ex->op->rop == 0xaacc)
+        return masked_copy(ctx, ex, true, fence);
+    if ((ex->op->op == GFX2_OP_LINE && !gf3d_quad_op(ex->op)) || ex->op->op == GFX2_OP_ROP4) {
         draw = *ex;
         int rc = reduce_draw(&draw, &reduced);
         if (rc) return rc;
@@ -227,6 +300,7 @@ static int emit(void *ctx, const struct gfx2_exec *ex, u32 fence)
     if (ex->clip.w <= 0 || ex->clip.h <= 0) return 0;
     int rc = gf_v2_deadline(g->ch, GF3_TIMEOUT_US, &dl);
     if (rc) return gf_v2_rc(rc);
+    if (gf3d_quad_op(op)) return gf3d_quad_emit(g, ex, dl) ? OS32_ERR_IO : 0;
     rc = surface_for_gf3(g, ex->dst, &dst);
     if (rc) return gf_v2_rc(rc);
     struct gf3_rect r = rect(ex->clip);
@@ -283,6 +357,14 @@ static int emit(void *ctx, const struct gfx2_exec *ex, u32 fence)
 
 static int readback(void *ctx, const struct gfx2_exec *ex, u8 *buf)
 {
+    if (ex->ext) {
+        const struct gfx2_ext *x = ex->ext;
+        switch (x->rec->code) {
+        case GFX2_EXT_LIST: return gf3d_query_read(ctx, x, buf);
+        case GFX2_EXT_PROP: return gf_prop_get(ctx, (const void *)x->rec, (i32 *)buf);
+        default: return OS32_ERR_NOSYS;
+        }
+    }
     struct gf_v2 *g = ctx;
     u32 dl;
     int rc = gf_v2_deadline(g->ch, GF3_TIMEOUT_US, &dl);
@@ -310,6 +392,7 @@ static int fence_wait(void *c, u32 f, u32 us)
 static int fence_state(void *c, u32 *done, u32 *failed)
 { return gf_v2_rc(gf_v2_fence_state(c, done, failed)); }
 const GfxBackendV2 gf_backend_v2 = {
+    .layout = gf3d_layout,
     .abi = GFX_HAL2_ABI, .ctx = &gf_v2_inst,
     .caps = caps, .check = check, .heap_range = heap_range,
     .alloc = alloc, .release = release, .kva = kva, .gart_bind = gart_bind, .gart_unbind = gart_unbind,

@@ -8,7 +8,7 @@ void cursor_blend(struct layer_head *, const struct layer_candidate *, int, int,
 
 static int hit(const struct layer_candidate *c, u32 how, int y0, int y1)
 {
-    return c->visible && c->how == how && c->box.w && c->box.h &&
+    return c->visible && !c->blit && c->how == how && c->box.w && c->box.h &&
            y0 < c->box.y + c->box.h && y1 > c->box.y;
 }
 
@@ -22,7 +22,7 @@ int layer_rows_hit(const struct layer_head *h, int y0, int y1)
 static void compose(struct layer_head *h, const struct layer_candidate *layers,
                     int x, int y, u32 n, u8 *px)
 {
-    if (hit(&layers[0], GFX2_HOW_HW, y, y + 1)) {
+    if (!layers[0].params.key_mode && hit(&layers[0], GFX2_HOW_HW, y, y + 1)) {
         GXRect b = layers[0].box;
         int l = b.x > x ? b.x : x, r = b.x + b.w;
         if (r > x + (int)n) r = x + (int)n;
@@ -37,12 +37,17 @@ static void compose(struct layer_head *h, const struct layer_candidate *layers,
         if (r > x + (int)n) r = x + (int)n;
         u32 fmt = h->cpp == 1 ? GFX2_FMT_INDEX8 : h->bind->alias->fmt;
         const struct layer_colors *colors = layers[0].colors;
+        /* The X bits of a pixel are not part of its color. */
+        u32 mask = fmt == GFX2_FMT_XRGB8888 || fmt == GFX2_FMT_ARGB8888 ? 0xffffffu :
+                   fmt == GFX2_FMT_XRGB1555 ? 0x7fffu : ~0u;
         while (l < r) {
             u32 argb[GFX2_VIDEO_BAND];
             int count = r - l > GFX2_VIDEO_BAND ? GFX2_VIDEO_BAND : r - l;
             video_sample_row(NULL, v, &s->blit, l, y, count, argb);
             for (int i = 0; i < count; ++i, ++l) {
                 u32 raw;
+                if (layers[0].params.key_mode &&
+                    ((gfx2_px_read(px + (l - x) * h->cpp, fmt) ^ layers[0].params.key) & mask)) continue;
                 if (h->cpp == 1) raw = gfx2_px_quantize(argb[i], colors->logical, colors->count);
                 else gfx2_from_argb(fmt, argb[i], &raw);
                 gfx2_px_write(px + (l - x) * h->cpp, fmt, raw);
@@ -112,7 +117,14 @@ int layer_repaint_change(struct layer_head *h, const struct layer_candidate *lay
             if (b.x == previous.x && b.y == previous.y &&
                 b.w == previous.w && b.h == previous.h) continue;
             previous = b;
-            int rc = repaint(h, layers, &b);
+            int rc;
+            if (layers[0].blit && !(layers[1].visible && layers[1].how == GFX2_HOW_SW &&
+                                    overlay_overlap(layers[1].box, b))) {
+                struct gfx2_rect band = {b.x, b.y, b.w, b.h};
+                rc = h->bind->ops->present(h->bind_ctx, &band);
+            } else {
+                rc = repaint(h, layers, &b);
+            }
             if (rc) return rc;
         }
     }
@@ -122,11 +134,22 @@ int layer_repaint_change(struct layer_head *h, const struct layer_candidate *lay
 int layer_present(struct layer_head *h, const GXRect *r)
 {
     const struct native_ops *ops = h->bind->ops;
+    int rc;
     h->done = 0;
     while (h->done < (u32)r->h) {
         struct gfx2_rect band = {r->x, r->y + (int)h->done, r->w, 1};
-        int y = band.y, rc;
-        if (h->bind->alias->fmt && layer_rows_hit(h, y, y + 1)) {
+        int y = band.y;
+        if (h->bind->top_copy) {
+            u32 pitch = r->w * h->cpp;
+            int rows = h->row_bytes / pitch, H = h->bind->screen.draw.h;
+            band.h = r->y + r->h - y < rows ? r->y + r->h - y : rows;
+            rc = ops->rows(h->bind_ctx, 0, &band, h->row, pitch);
+            for (int i = 0; !rc && i < band.h; ++i) {
+                rc = ops->front_row(h->bind_ctx, r->x, (y + i + H - h->bind->top) % H,
+                                    r->w, h->row + i * pitch);
+                if (rc) h->done += i;
+            }
+        } else if (h->bind->alias->fmt && layer_rows_hit(h, y, y + 1)) {
             u32 pitch = r->w * h->cpp;
             int rows = h->row_bytes / pitch;
             while (band.h < rows && y + band.h < r->y + r->h &&
@@ -149,13 +172,21 @@ int layer_present(struct layer_head *h, const GXRect *r)
             band.h = end - y;
             rc = ops->present(h->bind_ctx, &band);
         }
-        if (rc) {
-            if (rc != OS32_ERR_INVAL && rc != OS32_ERR_NOSYS &&
-                rc != OS32_ERR_BUSY && rc != OS32_ERR_NOSPC)
-                gfx2_adapter_lost(&gfx2_adapters[h->a], 0);
-            return rc;
-        }
+        if (rc) goto failed;
         h->done += band.h;
     }
+    if (h->current[0].visible && h->current[0].blit) {
+        rc = overlay_blit_emit(h, &h->current[0], r);
+        if (rc) {
+            h->done = 0;
+            goto failed;
+        }
+    }
     return 0;
+
+failed:
+    if (rc != OS32_ERR_INVAL && rc != OS32_ERR_NOSYS &&
+        rc != OS32_ERR_BUSY && rc != OS32_ERR_NOSPC)
+        gfx2_adapter_lost(&gfx2_adapters[h->a], 0);
+    return rc;
 }

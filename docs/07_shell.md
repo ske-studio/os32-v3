@@ -315,6 +315,14 @@ Start → Settings... → Boot : GFX... でも次回起動の GFX を選べる�
 
 ### gfxmode list と test
 
+`gfxmode monitor` の行頭は 0 から始まる端子番号。例えば `0* VGA` は端子 0 が表示中。`gfxmode list [bpp] on <n>` は端子 n で使えるモードに絞る。端子は保存しない。
+
+- `gfxmode test <bpp>|<WxH> [bpp] [Hz] on <n>` は monitor の端子番号 n で試す。終了時に元の端子とモードへ戻り、保存する場合も端子番号は残さない。
+- `gfxmode second <n> <WxH> [bpp] [Hz]` は 2 つ目の画面を端子 n に出し、キー入力か 10 秒で閉じる。
+- `gfxmode vblank` は 1 秒間の垂直帰線の回数を表示する。非対応なら `gfxmode: vblank is not available on this device` と表示する。
+- `gfxmode gamma <r> <g> <b>` は赤・緑・青を各 0〜100 % で指定する。例えば `gfxmode gamma 100 70 70` は緑と青を弱める。
+- `gfxmode dpms standby|suspend|off` は画面の省電力状態を試す。gamma と dpms はキー入力か 10 秒で終了し、ガンマは直線、電源はオンに戻る。失敗時は操作名とエラー番号を表示する。
+
 両機種の通常インストールで `gfxmode list [bpp]` はモード番号・大きさ・深さ・垂直 Hz・水平 kHz を表示する。深さは 4・8・16・32。周波数不明は `-`、現在は `*`、推奨は `+`、インターレースは `i`、ダブルスキャンは `d`。現在の接続で使える行と、接続を限定しない行を表示する。Trident は 400 行で 70.1 Hz、480 行で 59.9 Hz。
 
 `gfxmode monitor` は表示中の端子と接続を検出した端子を 1 行ずつ表示し、表示中の端子に `*` を付ける。端子の種類、モニタ名、推奨モードの解像度と周波数、水平・垂直周波数の範囲、最大画素クロック（未記載は `-`）、出所を表示する。GeForce の VGA・DVI は EDID で接続を見分けるので、線がつながっていても EDID が読めなければ行が出ない。名前や推奨モードを取得できないときはその項目を省く。範囲の記述子がなければ `EDID (no range given)`、表示中のモニタの範囲が不明なら `range unknown: 640x480@60 only`、接続を検出できてもモニタの情報が読めない端子は `no EDID`、固定の装置では `this device has fixed modes` と表示する。設定は変更しない。

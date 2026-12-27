@@ -1,4 +1,5 @@
-#include "rage128_module.h"
+#include "kstring.h"
+#include "r128.h"
 #include "r128_reg.h"
 #include "r128_clock.h"
 #include "endian_dma.h"
@@ -7,11 +8,20 @@
 #define LOG(fmt, ...) kprintf(KLOG_ATTR, "[rage128] " fmt "\n", __VA_ARGS__)
 #define COUNT(a) (sizeof(a) / sizeof((a)[0]))
 
-static u32 pll_read(volatile u8 *base, u8 index)
+static struct r128_regs native;
+static int valid;
+static u32 reference, memory_clock, ram;
+u32 r128_rd;
+
+int r128_saved_regs(struct r128_regs *out)
 {
-    u32 word = mmio_rd32_le(base + CLOCK_CNTL_INDEX);
-    mmio_wr32_le(base + CLOCK_CNTL_INDEX, (word & ~0xffu) | (index & 0x7f));
-    return mmio_rd32_le(base + CLOCK_CNTL_DATA);
+    if (valid) kmemcpy(out, &native, sizeof(native));
+    return valid;
+}
+
+int r128_calculate(const struct r128_mode *m, u32 bpp, struct r128_regs *out)
+{
+    return r128_clock(m, bpp, r128_rd, reference, memory_clock, ram, out);
 }
 
 static void palette(const struct rage128_context *ctx, u32 dac)
@@ -73,6 +83,8 @@ static void check(const struct rage128_context *ctx, u32 sel, const u32 *pll,
     u32 div = pll[4 + sel], rd = pll[3] & 0x3ff, fb = div & 0x7ff;
     u32 pd = post[(div >> 16) & 7], ref = (ctx->ref_khz + 5) / 10;
     u32 nx = (pll[10] >> 8) & 255, m = pll[10] & 255, xp = xpost[pll[13] & 7];
+    valid = 0;
+    r128_rd = 0;
     if (!pd || !rd || !fb || !ref || !nx || !m || !xp) {
         LOG("compare skipped: pd=%u rd=%u fb=%u ref=%u nx=%u m=%u xp=%u", pd, rd, fb, ref, nx, m, xp);
         return;
@@ -94,12 +106,32 @@ static void check(const struct rage128_context *ctx, u32 sel, const u32 *pll,
             d[2]+d[3]+((d[4]>>4)+(d[4]&15))*256,
             d[5]+d[6]+((d[7]>>4)+(d[7]&15))*256);
     }
-    struct r128_regs r;
-    r.gen = r.ext = 0;
-    if (!r128_clock(&r128_native, 8, rd, ref, xclk, reg[MEM_CNTL/4], &r)) {
+    reference = ref;
+    r128_rd = rd;
+    memory_clock = xclk;
+    ram = reg[MEM_CNTL/4] & 3;
+    struct r128_regs r, wide;
+    kmemset(&r, 0, sizeof(r));
+    kmemset(&wide, 0, sizeof(wide));
+    int match = (reg[0x50/4] & (1u << 25)) &&
+            ((reg[H_TOTAL_DISP/4] >> 16 & 255) + 1) * 8 == r128_native.width &&
+            ((reg[V_TOTAL_DISP/4] >> 16 & 2047) + 1) == r128_native.height;
+    if (match && r128_clock(&r128_native, 8, rd, ref, xclk, 4, &wide) &&
+        wide.dda == reg[DDA_CONFIG/4] && wide.on_off == reg[DDA_ON_OFF/4])
+        ram = 4;
+    if (!r128_calculate(&r128_native, 8, &r)) {
         LOG("compare skipped: clock rd=%u XCLK_10kHz=%u mem=%08x", rd, xclk, reg[MEM_CNTL/4]);
         return;
     }
+    valid = match;
+    kmemcpy(&native, &r, sizeof(r));
+    native.div = div;
+    native.dda = reg[DDA_CONFIG/4];
+    native.on_off = reg[DDA_ON_OFF/4];
+    native.htotal = reg[H_TOTAL_DISP/4];
+    native.hsync = reg[H_SYNC/4];
+    native.vtotal = reg[V_TOTAL_DISP/4];
+    native.vsync = reg[V_SYNC/4];
     compare(4 + sel, r.div, div);
     compare(DDA_CONFIG, r.dda, reg[DDA_CONFIG/4]);
     compare(DDA_ON_OFF, r.on_off, reg[DDA_ON_OFF/4]);
@@ -115,7 +147,7 @@ void r128_snapshot(const struct rage128_context *ctx)
     u32 saved = mmio_rd32_le(base + CLOCK_CNTL_INDEX), sel = (saved >> 8) & 3;
     u32 pll[0x2e];
     for (unsigned i = 0; i < COUNT(pll_indices); i++)
-        pll[pll_indices[i]] = pll_read(base, pll_indices[i]);
+        pll[pll_indices[i]] = r128_pll_read(base, pll_indices[i]);
     mmio_wr32_le(base + CLOCK_CNTL_INDEX, saved);
 
     LOG("command=%04x bar0=%08x bar2=%08x ref_kHz=%u", ctx->pci_command,

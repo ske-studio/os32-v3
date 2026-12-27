@@ -71,16 +71,20 @@ static int video_out(struct trident_device *d, u8 index, u8 value)
 }
 
 /* V:1332-1343: each start/stop waits for two complete low->high edges. */
-static int video_vblank(struct trident_device *d)
+int trident_wait_vblank(struct trident_device *d)
 {
     u8 status;
-    for (u32 frame = 0; frame < 2; ++frame) {
-        do { TRY(trident_read8(d, TRI_SPACE_REGS, d->cur_vga_base + 6u, &status)); }
-        while (status & VIDEO_VSYNC);
-        do { TRY(trident_read8(d, TRI_SPACE_REGS, d->cur_vga_base + 6u, &status)); }
-        while (!(status & VIDEO_VSYNC));
-    }
+    do { TRY(trident_read8(d, TRI_SPACE_REGS, d->cur_vga_base + 6u, &status)); }
+    while (status & VIDEO_VSYNC);
+    do { TRY(trident_read8(d, TRI_SPACE_REGS, d->cur_vga_base + 6u, &status)); }
+    while (!(status & VIDEO_VSYNC));
     return 0;
+}
+
+static int video_vblank(struct trident_device *d)
+{
+    TRY(trident_wait_vblank(d));
+    return trident_wait_vblank(d);
 }
 
 static u32 video_depth(const struct trident_device *d)

@@ -117,6 +117,8 @@ static int run(void)
     if (gf_v2_flip_done(&backend, 0, &retired) || retired != 1024 ||
         !vblank || backend.head[0].pend_sid || state.head[0].front.off != base) return 4;
     if (gf_v2_flip_done(&backend, 0, &retired) || retired) return 4;
+    /* Retirement waits only when the reservation changes. */
+    backend.node[0].value.generation = ++target.priv[1];
     if (gf_v2_flip(&backend, 0, &target, 0, 100) ||
         gf_v2_flip_done(&backend, 0, &retired) != OS32_ERR_BUSY) return 5;
     ++vblank;

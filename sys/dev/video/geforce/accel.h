@@ -88,6 +88,7 @@ struct gf3_surface {
     enum gf3_fmt fmt;
     u32 reservation_id, generation;
     u32 dma;
+    u32 swz;
 };
 struct gf3_rect { u32 x, y, w, h; };
 struct gf3_ram { void *ptr; u32 bytes, pitch; }; /* borrowed kernel RAM */
@@ -137,7 +138,7 @@ int gf3_span_check(u32 off, u32 capacity, u32 pitch, u32 rowbytes,
  * BYTES accepts all formats without packed-field limits. 2D/GDI/IFC require
  * sf/sf_gdi/ifc respectively (NONE is EFORMAT), 16bit pitch and packed
  * coordinates/dimensions. SIFM_SRC requires sifm, 16bit pitch/full geometry,
- * 12.4 start points and even YUV width/r.x/r.w. No new pitch/width alignment.
+ * even YUV width/r.x/r.w. Scale checks the rebased 12.4 point.
  * Both outputs remain unchanged on failure. Ready/epoch/RUN/fault checks
  * belong to drawing entries; IFC transfer limits belong to B6.
  * Entries handle zero rectangles after required pointer/state checks,
@@ -245,10 +246,9 @@ int gf3_fill_emit(struct gf3_ctx *, const struct gf3_surface *, struct gf3_rect,
 int gf3_copy_check(struct gf3_ctx *, const struct gf3_surface *, const struct gf3_surface *,
                    struct gf3_rect, u32 dx, u32 dy);
 int gf3_scale_check(struct gf3_ctx *, const struct gf3_surface *, const struct gf3_surface *,
-                    struct gf3_rect, struct gf3_rect, struct gf3_rect,
-                    struct gf3_format *, u32 *du, u32 *dv);
+                    struct gf3_rect, struct gf3_rect, struct gf3_rect, u32 filter);
 int gf3_copy_emit(struct gf3_ctx *, const struct gf3_surface *, const struct gf3_surface *, struct gf3_rect, u32 dx, u32 dy, u8 alu, u32 mask, u32 dl);
-int gf3_scale_emit(struct gf3_ctx *, const struct gf3_surface *, const struct gf3_surface *, struct gf3_rect, struct gf3_rect, struct gf3_rect, bool, u32 dl);
+int gf3_scale_emit(struct gf3_ctx *, const struct gf3_surface *, const struct gf3_surface *, struct gf3_rect, struct gf3_rect, struct gf3_rect, u32 filter, u32 dl);
 /* Install the GART range validator; NULL rejects all GART surfaces. */
 void gf3_range_query_set(struct gf3_ctx *, gf3_range_fn, void *opaque);
 /* Pattern data for monochrome or color ROP3 operations. */

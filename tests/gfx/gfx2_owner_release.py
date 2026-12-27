@@ -30,7 +30,8 @@ def verify(config):
     with tempfile.TemporaryDirectory() as directory:
         body = Path(directory) / "teardown.inc"
         body.write_text(teardown_body())
-        run_host("gfx2_backing", [*BACKING_SOURCES, owner_release, "sys/kern/exec/shell_service.c"],
+        run_host("gfx2_backing", [*BACKING_SOURCES, "tests/support/fixtures/gfx2/layer_unused.c",
+                                  owner_release, "sys/kern/exec/shell_service.c"],
                  {9: "NULL layers registration", 15: "shell retire releases WM surfaces", 13: "exit releases locked pages", 14: "failed unmap retains AS until master retry"},
                  gc_sections=True, cflags=[f'-DGFX2_TEARDOWN_BODY="{body}"'])
 

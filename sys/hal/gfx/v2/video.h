@@ -48,6 +48,7 @@ struct video_read_view {
 int gfx2_ext_video_upload(const struct gfx2_ext_caller *, struct gfx2_adapter *, const GFX2_ExtHeader *);
 int gfx2_ext_video_blit(const struct gfx2_ext_caller *, struct gfx2_adapter *, const GFX2_ExtHeader *);
 int video_upload(const struct video_request *, const struct video_plan *);
+int video_blit_hw(const struct video_request *, const struct video_plan *, int check, u32 *how);
 int video_blit(const struct video_request *, struct video_plan *);
 int video_plan(const struct video_request *req, struct video_plan *out);
 int video_plan_input(u32 a, u32 ag, const struct caller_access *caller,
@@ -63,5 +64,8 @@ int video_snapshot_fill(const struct video_plan *p, const GFX2_VideoFrame *f,
 int video_drop_snapshot(struct video_read_view *v);
 int video_sample_row(const struct caller_access *caller, const struct video_read_view *src,
                      const GFX2_VideoBlit *b, i32 x, i32 y, u32 count, u32 *argb);
+
+int video_snapshot_check(const struct video_plan *p);
+int video_snapshot_frames(struct video_read_view *v);
 
 #endif

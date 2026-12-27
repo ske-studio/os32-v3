@@ -36,6 +36,7 @@ struct native_ops {
     int (*palette)(void *provider, u32 first, u32 count, const u32 *effective_rgb);
     int (*base_row)(void *ctx, int x, int y, u32 n, void *out);
     int (*front_row)(void *ctx, int x, int y, u32 n, const void *in);
+    int (*origin)(void *ctx, int row);  /* -1 restores up-to-date normal scanout */
 };
 
 struct gfx2_binding {
@@ -47,8 +48,13 @@ struct gfx2_binding {
     struct layer_pages dirty_pages;
     struct gfx2_surf *backing;   /* owned by HAL */
     struct layer_head *layers;
+    int top;
+    u8 top_how;   /* zero when scrolling is off */
+    u8 top_copy;  /* rotate rows in layer_present */
 };
 
+void gfx2_mirror_drop(struct gfx2_surf *s);
+int gfx2_mirror_new(u32 w, u32 h, u32 fmt, struct gfx2_surf **out);
 int gfx2_draw_wait(struct gfx2_binding *b);
 
 #endif

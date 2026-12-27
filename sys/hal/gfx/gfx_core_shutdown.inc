@@ -28,6 +28,7 @@ int shutdown_display(bool started)
     /* 表示出力を戻し (leave)、バックエンドのハードウェア終了処理へ。
      * 9801 では leave は空、shutdown がフリップ解除 + GDC 表示停止を行う
      * (旧 gfx_shutdown の本体は backend_pc98.c の pc98_shutdown に移設)。 */
+    gfx2_prop_before_stop(a0);
     if (g_backend && g_backend->leave) g_backend->leave();
     if (g_backend && g_backend->shutdown) g_backend->shutdown();
     bool fallback = display_provider_restore_fallback(g_backend);

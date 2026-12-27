@@ -79,10 +79,9 @@ int gf3_surface_check(struct gf3_ctx *c, const struct gf3_surface *s,
     if (use != GF3_USE_BYTES) {
         if (s->pitch > U16_MAX ||
             (s->pitch & (GF3_DRAW_PITCH_ALIGN - 1U)) ||
-            (s->off & (GF3_DRAW_BASE_ALIGN - 1U))) return GF3_ERANGE;
+            (s->off & ((use == GF3_USE_SIFM_SRC ? GF3_DRAW_PITCH_ALIGN : GF3_DRAW_BASE_ALIGN) - 1U))) return GF3_ERANGE;
         if (use == GF3_USE_SIFM_SRC) {
-            if (s->width > U16_MAX || s->height > U16_MAX ||
-                r.x > (U16_MAX >> 4) || r.y > (U16_MAX >> 4)) return GF3_ERANGE;
+            if (s->width > U16_MAX || s->height > U16_MAX) return GF3_ERANGE;
             if ((s->fmt == GF3_YUY2 || s->fmt == GF3_UYVY) &&
                 ((s->width | r.x | r.w) & 1U)) return GF3_ERANGE;
         } else if (r.x > U16_MAX || r.y > U16_MAX || r.w > U16_MAX || r.h > U16_MAX)

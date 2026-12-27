@@ -42,7 +42,6 @@ struct video_device { void *context; const struct video_ops *ops; };
  * 8-bit inputs even when a device reports a narrower DAC in mode_info.
  * Inputs are borrowed only during the call; copy retained mode/palette data.
  */
-int video_query(struct video_device *d, struct video_info *out);
 int video_mode_info(struct video_device *d, u32 index, struct video_mode *out);
 /* First start: devinit then modeset. After a successful stop, revalidate
  * identity/BAR/Command/legacy/PMC before modeset, never repeat devinit.
@@ -53,10 +52,6 @@ int video_start(struct video_device *d, u32 mode_id, const u8 *rgb256);
 int video_framebuffer(struct video_device *d, struct video_fb *out);
 /* first < 256, 0 < count <= 256-first, rgb non-NULL; shadow partial updates. */
 int video_palette(struct video_device *d, u32 first, u32 count, const u8 *rgb);
-/* GF: BAR1-relative byte offset 0 succeeds; every nonzero value is NOSYS. */
-int video_display_start(struct video_device *d, u32 byte_offset);
-/* blank is 0/1; same value succeeds without I/O. Trident may return NOSYS. */
-int video_blank(struct video_device *d, int blank);
 /* Stopped stop succeeds. Local cleanup then quiesce; the upper layer owns
  * PC-98 routing/restoration. No full timing/state-blob restore or public DPMS. */
 int video_stop(struct video_device *d);

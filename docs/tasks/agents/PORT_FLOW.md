@@ -57,7 +57,7 @@ PM の解釈:
 | ゲストかホストか | 移す部品が、ゲスト (newlib nano) で組むものか、ホストの試験 (libc なし) で組むものか | 層 2 の試験の一部が 32bit glibc を前提にした |
 | 宣言の段に入れる範囲 | 型と関数だけでなく、(a) 部品の段の host 試験が使う試験の土台の API (stub の選び方・失敗注入・参照像)、(b) 段どうしで共有する表・検査の宣言、(c) 結線の段が部品の状態 (予約・窓・受付・slot) に触る口、(d) 範囲・所有の責任の境界、(e) 部品の段が使う番地の定数・台帳の識別子 (memmap.h・pgalloc.h、[C4])、共有の状態の欄 (IME_State の FepStore など) と部品の関数の表の欄、(f) 段どうしで受け渡すファイルの形式 (manifest の JSON など)、(g) 部品が新しく呼ぶ関数の import の宣言 (`tools/prototypes/<名>_imports.def`・`sys/kern/module/kdebug_imports.def`) と、それで変わる照合の固定値 (`l01.json (旧版 8f0af0167c2f)` など)、まで決めてから部品の段を出す | 層 3 で宣言の段の後に欠けが 3 回 (第 1 波 G1〜G3、B4 の alias、結線 C1/C2/C4 の 5 件)。試験の土台 A1 を部品の段と並べて出したので、部品の段の試験が書けなかった 2026-11-06: DICT_META の段 A の後に C・C2 が共有の状態の欄と関数の表の欄の無さで止まり、E・E2 は manifest の形が食い違った。Trident の段 3a は資源の段が要る番地の定数・識別子が無く、Opus が P1 で止めた。 |
 | 既存のファイルと型 | 設計が「新」と書くファイル・CHECK の名前が既にないか、置き換える型の既存の利用者 (offsetof・位置指定の初期化・契約の STATIC_ASSERT) を grep で列挙 | 層 4 の点検で、既存の test_gf_display.py を「新」と書いていた・gfinit_mode の差し替えで 8 か所が壊れる |
-| 型と算術 | 使う型が sys/include/types.h にあるか (u64/i64 は無い)、64bit の除算・剰余が -nostdlib の host でリンクできるか (__udivdi3)。カーネル・部品・kdebug・ブートローダーも libgcc を使わず、自前の helper か乗算の比較にする ([L1](../../CONSTRAINTS.md#l1-gpl--lgpl-の物は-os-の外のユーザーランドに置く)) | 層 3 A1 の ref_scale、層 4・5 の PLL・vmap |
+| 型と算術 | 使う型が sys/include/types.h にあるか、64bit の除算・剰余が -nostdlib の host でリンクできるか (__udivdi3)。カーネル・部品・kdebug・ブートローダーも libgcc を使わず、自前の helper か乗算の比較にする ([L1](../../CONSTRAINTS.md#l1-gpl--lgpl-の物は-os-の外のユーザーランドに置く)) | 層 3 A1 の ref_scale、層 4・5 の PLL・vmap |
 | 追記の後の宣言の段 | 確定設計への追記 (欠けの埋め・前提の点検) が共有の宣言 (下の層の口・ctx の欄・callback の実体の名前) を足すなら、部品の段を出す前に宣言の段を挟む | 層 4 で X1〜X4 の追記の後に宣言の段を挟まずに C2 の 6 段を出し、6 段とも宣言の欠けで止まった |
 | 下の層が入った後の前提 | 下の層が main に入ったら、上の層の確定設計の前提 (型・所有・公開・期限) を実物と照らす点検を設計者にさせる (ユーザー指示 2026-11-04「GeForce層３が終わったら層４、５の前提が変わっていないかをチェック」) | 層 3 の後の点検で層 4・5 に食い違い 4 件 (X1〜X4) |
 | 呼び出しの回数と手本の関数の対応 | OS32 の口 (HAL の init・enter・leave・shutdown、2 回目の init) ごとに、手本のどの関数 (ScreenInit・EnterVT・LeaveVT・CloseScreen) に当たり、何を 1 回だけ・何を毎回流すかの表 | Trident 段 3 の r1 が、全画面アプリに入るたびに PC-98 の初期化・保存・VRAM の書き込み確認を流す形だった (手本の EnterVT はモード設定と Enable だけ)。leave の後の shutdown でもう一度 Restore を流した (手本は `vtSema` で何もしない) |
@@ -77,7 +77,7 @@ PM の解釈:
 - **素の環境で通す** — この PC と CI に無い道具・ライブラリ (32bit glibc など) を作業用の場所に展開したり PATH に足したりしない。host 試験は libc なし (`-nostdlib`・自前の `_start`) で、共有の土台のヘッダーに寄せる (ユーザー指示 2026-11-03「libcなしで」)。
 - **型の名前** — `s32` は無い。`i32` を使う (`sys/include/types.h`)。
 - **import を足すとき** — `sys/dev/hwdev/hwdev_imports.def` だけでなく、`docs/design/hwdev/hwdev_imports.md` §3 の表と件数、`tools/gen_hwdev_contract.py` の件数を同時に (生成器が完全一致で照合する)。取得元は kdebug と同じヘッダー。
-- **部品を足すときに追従が要る試験** — HWDEV の import の宣言とレイアウトの固定値 (`hwdev_contract_fixture.py (旧版 54003f375ca6)`・`test_dep_dir_a_l02.py`)、shell をホストで組む試験のソースの一覧 (`sh_status_host.c`・`sh_shell_host.c`・`sh_truncation_host.c`)、`recover_virtual_fixture_host.inc` の写し、`hwdev_audit.py`。どの試験が当たるかを報告に書く。
+- **部品を足すときに追従が要る試験** — HWDEV の import の宣言とレイアウトの固定値を見る検査。当たる検査は、スキル os32-touched-checks で差分から引き、報告に書く。
 - **固定値はマジックナンバーにしない** — 試験の中のハッシュ・CRC・件数は、元から求められるなら求める形に、求められない値は何の値かと作り直し方を名前と注記で残す (ユーザー指示 2026-11-03)。
 - **止める欠けの範囲** — 止めて報告するのは、宣言・試験の土台への追加か、既存の状態の持ち主の変更が要る欠けだけ。ほかの細かな判断は設計の節と手本に沿って実装者が決め、報告の「実装者が決めたこと」に 1 行ずつ (レビューで確かめる)。カードの行数は目安で、超えても止めずに書き切る。
 - **変異の項目の形** — `('<名前>', '<製品のファイル>', '<置き換える前 — 一意>', '<置き換えた後>', '<RED になる試験>')` を報告に。置き換えでコンパイルが失敗する変異 (唯一の呼出しを消すなど) は RED に届かないので避ける。
@@ -94,7 +94,7 @@ PM の解釈:
 - **優先の順は 1 つに書く** — 共通の依頼に「台本の列が正」と「手本どおり全部」を並べて書くと、部品の段ごとに解釈が割れる。「順序・値・対象は台本と手本を照らし、食い違ったら手本を正として差を注記と報告に書く。台本は実機で動いた証拠」と 1 文で決める (2026-11-06、Trident 3b で保護の基点が pc98_init と route で割れた)。
 - **入口の共有のファイルに呼び出しを足したら、同じ種類の落ちをまとめて直す** — `sys/kern/exec/exec_syscall.inc` のような入口は、関数を切り出して組む host 試験が 50 本を超える。CI で 1 本落ちたら、その 1 本だけ直して push し直さない。旧手順（c34d1a09f62a の記録） で当たる試験を挙げ、同じ切り出しの形の試験を grep でまとめて直してから push し、CI で全部を確かめる。手元で選ばれた検査を全部回すことはしない (時間がかかる。検査は CI に任せる、ROLES §0「検査」) (2026-11-06、gf-cui の `exec_cui_display_abort` で CI が 3 回続けて 1 本ずつ落ち、その後に手元で 71 本を回させた依頼が 1 時間を超えた)。
 - **新しい部品の生成ヘッダーは clang の検査にも見せる** — 部品の `<名>_imports.h` は生成物なので、`tools/prototypes/<名>_imports.def` と各検査 (arch-asm・p2v・c-dialect) の covers・`tools/source_roots.py` を cirrus と同じ形で足す (2026-11-06、Trident の枝で 3 本の検査が `trident_imports.h` を見つけられず落ちた)。
-- **並列の段がどちらも共有の構造体に欄を足したら、統合で生成物と固定値を作り直す** — `hwdev/generated/` の契約と `hwdev_contract_fixture.py (旧版 54003f375ca6)` の固定値は手で衝突を解かない。片方を取って `make all` で作り直し、`--snapshot` の値を入れて、`test_dep_dir_a_l01/l02`・`test_ci_stab` を回す (2026-11-06、ガードの第 1 波の gw-stage と gw-irq)。
+- **並列の段がどちらも共有の構造体に欄を足したら、統合で生成物と固定値を作り直す** — `hwdev/generated/` の契約は手で衝突を解かない。片方を取って `make all` で作り直し、os32-touched-checks が出す検査を回す (2026-11-06、ガードの第 1 波の gw-stage と gw-irq)。
 - **止める条件は項目ごとに書く** — 「〜と重なるなら止める」を依頼の 1 項目に書くと、実装者が依頼全体を止める。重なる部分を名指しで範囲の外に置き、残りは続けるよう書く (2026-11-06、gf-cui の直し 7 が 3 項目とも止まった)。
 - **共有の試験の土台に定義を足したら、取り込む試験を grep で全部見る** — `gfx_kernel_fb_host.c` のような土台を `#include` する試験が自分の定義を持っていると二重定義になる。取り込む側が外せる形 (`#ifndef HOST_OWN_<名>`) にする (2026-11-06、`pc98_route_safe` で geforce-host・trident-emergency が順に落ちた)。
 - **出す前に、設計のファイルの表と出した段を突き合わせる** — 並列の波に分けて出すと、表の 1 行を出し忘れる (2026-11-06、Trident 3b の 12 ファイルのうち vram.c を出し忘れ、統合のときに気づいた)。
@@ -106,7 +106,7 @@ PM の解釈:
 - **製品の関数の呼び出しを 1 つ足したら、その関数の兄弟の stub を持つ試験の土台を全部洗う** — `vfs_fd_invalidate_mount` の stub を持つ土台は、新しい `vfs_fd_stale_mount` も要る。`#include` で取り込む土台だけでなく、python が切り出して組む試験 (`*_host_source.c`・`index('static ...')`) も含める。触ったファイルを組む試験を 1 本ずつ手元で回してから push する (2026-11-07、Host Services の D の統合で、kernel-shell・hostsvc-serialfs・kapi-ranges を CI で 1 本ずつ落とした)。
 - **ゲストの SQL は、製品の SQLite の OMIT の設定 (lib/sqlite3/os32_sqlite_config.h) で通る形だけ使う** — CAST・CTE・window 関数などは prepare で必ず誤りになる。host の普通の SQLite では通るので気づけない。`test_sqlite_product_sql.py (旧版 482e526b6bca)` に新しい SQL の置き場を足す。KAPI の `db_column_text` は INTEGER の列を文字にしないので、整数は `db_column_int` か SQL の `''||列` で読む (2026-11-07、hsync の CAST で実機の同期が全部止まり、fep_meta_test は CAST と INTEGER の読み方で 2 回落ちた)。
 - **新しいソースを足す段・その枝を合わせるときは、ソースの一覧を揃える** — 揃える物は ROLES §4-3 の表。一覧が分かれる前に作った枝は `build/kernel.mk` の行が衝突するので、`kernel.mk` は main 側を取り、新しいソースを一覧へ写す (2026-11-07、kdebug の採取点の段 A1 の `debug_probe.c` でリンクの未定義と CI の build の選択の試験を順に落とした)。
-- **共有の形式 (sdk/kapi.json・OS32X ヘッダ・部品の表) を変える段は、push の前にその形を固定で持つ試験を手元で全部回す** — KAPI の指紋の一覧は ROLES §4-3 の表。
+- **共有の形式 (sdk/kapi.json・OS32X ヘッダ・部品の表) を変える段は、push の前にその形を固定で持つ試験を回す** — 当たる検査は os32-touched-checks で引く。KAPI の生成物だけが理由の物は `push_candidate.sh` が回す。
 - **相手が止まって再開する部品 (LAN のサーバ・ホストの agent・媒体) は、host の試験の偽物に「再起動」と「止まっている間に溜まった要求」を持たせる** — 実機で初めて見つかった (2026-11-08、Host Services の ESTALE と SYN の 89 回)。
 - **レビューの指摘を次の依頼に回す前に、PM が「動くアプリは 1 つだけ」で読み直す** — 依頼文に前提を書いても、指摘をそのまま流すと持ち主の区別・並行の再入の守りが入り込む (2026-11-07、GeForce の熱の停止。ユーザー「なんかシングルタスクOSって忘れてませんか？」)。
 

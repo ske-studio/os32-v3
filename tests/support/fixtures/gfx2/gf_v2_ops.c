@@ -58,7 +58,7 @@ int gf3_copy_emit(struct gf3_ctx *c,const struct gf3_surface *s,const struct gf3
 { if (valid_surface(s)) return GF3_ESTATE; CHECK(x==2 && y==3 && r.x==6 && r.y==8); return gf3_fill_emit(c,d,r,0,alu,mask,dl); }
 int gf3_m2mf(struct gf3_ctx *c,u32 ih,u32 oh,u32 io,u32 oo,u32 ip,u32 op,u32 bytes,u32 rows,u32 dl)
 { (void)c; m2mf_calls++; CHECK(ih==(reverse_gart?GF3_HANDLE_GART_DMA:GF3_HANDLE_VRAM_DMA) && oh==(reverse_gart?GF3_HANDLE_VRAM_DMA:GF3_HANDLE_GART_DMA)); CHECK(io==8*64+6*2 && oo==3*64+2*2 && ip==64 && op==64 && bytes==8 && rows==5); last_dl=dl; draw_at=++count; return draw_rc; }
-int gf3_scale_emit(struct gf3_ctx *c,const struct gf3_surface *s,const struct gf3_surface *d,struct gf3_rect sr,struct gf3_rect dr,struct gf3_rect cl,bool b,u32 dl)
+int gf3_scale_emit(struct gf3_ctx *c,const struct gf3_surface *s,const struct gf3_surface *d,struct gf3_rect sr,struct gf3_rect dr,struct gf3_rect cl,u32 b,u32 dl)
 { (void)c;(void)sr;(void)dr;(void)cl;(void)b;(void)dl; return valid_surface(s) ? GF3_ESTATE : valid_surface(d); }
 int gf3_mono_emit(struct gf3_ctx *c,const struct gf3_surface *s,struct gf3_rect r,const struct gf3_ram *b,u32 fg,u32 bg,bool transparent,struct gf3_rect clip,u32 dl)
 { (void)c; if (valid_surface(s)) return GF3_ESTATE; (void)r;(void)b;(void)fg;(void)bg;(void)transparent;(void)clip; last_dl=dl; draw_at=++count; return draw_rc; }
@@ -151,12 +151,12 @@ void _start(void)
     CHECK(!gf_backend_v2.check(g,&ex) && !gf_backend_v2.readback(g,&ex,0));
     d.pool=GFX2_POOL_GART; op.op=GFX2_OP_COPY; op.sx=5; op.sy=6; op.dx=1; op.dy=1; op.rop=0xcc;
     CHECK(!gf_backend_v2.check(g,&ex) && !gf_backend_v2.emit(g,&ex,7) && m2mf_calls==1);
-    s.pool=GFX2_POOL_GART; CHECK(gf_backend_v2.check(g,&ex)==OS32_ERR_NOSYS); s.pool=GFX2_POOL_VRAM;
+    s.pool=GFX2_POOL_GART; CHECK(!gf_backend_v2.check(g,&ex)); s.pool=GFX2_POOL_VRAM;
     d.pool=GFX2_POOL_VRAM; s.pool=GFX2_POOL_GART; reverse_gart=1;
     CHECK(!gf_backend_v2.check(g,&ex) && !gf_backend_v2.emit(g,&ex,7) && m2mf_calls==2);
     op.rop=0x66; CHECK(gf_backend_v2.check(g,&ex)==OS32_ERR_NOSYS); op.rop=0xcc;
     op.flags=GFX2_F_PAT; CHECK(gf_backend_v2.check(g,&ex)==OS32_ERR_NOSYS); op.flags=0;
-    op.op=GFX2_OP_STRETCH; op.sw=op.sh=8; CHECK(gf_backend_v2.check(g,&ex)==OS32_ERR_NOSYS);
+    op.op=GFX2_OP_STRETCH; op.sw=op.sh=8; CHECK(!gf_backend_v2.check(g,&ex));
     op.op=GFX2_OP_COPY; reverse_gart=0; d.pool=GFX2_POOL_GART; s.pool=GFX2_POOL_VRAM;
     s.fmt=GFX2_FMT_INDEX8; CHECK(gf_backend_v2.check(g,&ex)==OS32_ERR_NOSYS); s.fmt=d.fmt;
     op.rop=0x66; CHECK(gf_backend_v2.check(g,&ex)==OS32_ERR_NOSYS); op.rop=0xcc;

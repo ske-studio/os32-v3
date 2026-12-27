@@ -43,7 +43,8 @@ int cursor_layer_image(struct layer_head *h, u32 owner, u32 sid)
 
     struct layer_candidate next = h->current[1];
     struct layer_pages old = next.cursor;
-    if (gfx2_cpu_begin(s, GFX2_CPU_R, CURSOR_DL_US) < 0) return OS32_ERR_IO;
+    rc = gfx2_cpu_begin(s, GFX2_CPU_R, CURSOR_DL_US);
+    if (rc < 0) return rc == OS32_ERR_NOSYS ? rc : OS32_ERR_IO;
     rc = s->kva ? copy_image(s, &next.cursor) : OS32_ERR_INVAL;
     gfx2_cpu_end(s, GFX2_CPU_R, NULL);
     if (rc) return rc;

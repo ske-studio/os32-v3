@@ -1768,6 +1768,7 @@ spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1-10. 表�
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video.h", "sys/hal/gfx/v2/video_snapshot.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_sample.c",
+  "tests/support/fixtures/gfx2/layer_unused.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/extended.h", "sys/kern/mm/pgalloc.h",
   "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/layer_private.h",
   "sys/hal/gfx/gfx_internal.h","sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/v2/session.h", "sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/enum.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/modeset.c", "sys/include/display_provider.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/include/gfx_sync.h", "tests/support/fixtures/gfx2/gfx2_scan_release.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
@@ -1878,7 +1879,7 @@ sources = [
   "sys/kern/module/module_image.h",
   "sys/kern/module/module_runtime.h",
   "sys/kern/module/module_schema.h",
-  "tests/support/fixtures/gfx2/gfx2_gf_flip.c",
+  "tests/support/fixtures/gfx2/gfx2_gf_flip.c", "tests/support/fixtures/gfx2/layer_unused.c",
   "tests/support/gfx2_host.py",
   "tools/ops/kernel_includes.py",
 ]
@@ -1975,6 +1976,7 @@ spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1-10. 表�
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video.h", "sys/hal/gfx/v2/video_snapshot.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_sample.c",
+  "tests/support/fixtures/gfx2/layer_unused.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/extended.h",
   "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/layer_private.h",
   "sdk/include/os32/os32_generations.h",
   "sdk/include/os32/os32_gfx2.h",
@@ -2046,6 +2048,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "5.2　mod
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video.h", "sys/hal/gfx/v2/video_snapshot.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_sample.c",
+  "tests/support/fixtures/gfx2/layer_unused.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/extended.h",
   "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/layer_private.h",
   "sys/platform/powermac/platform_display_fallback.h",
   "sdk/include/os32/os32_generations.h",
@@ -2119,6 +2122,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "5.2　mod
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video.h", "sys/hal/gfx/v2/video_snapshot.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_sample.c",
+  "tests/support/fixtures/gfx2/layer_unused.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/extended.h",
   "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/layer_private.h",
   "sdk/include/os32/os32_generations.h",
   "sdk/include/os32/os32_gfx2.h",
@@ -2443,6 +2447,7 @@ spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1-7. AS の
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video.h", "sys/hal/gfx/v2/video_snapshot.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_sample.c",
+  "tests/support/fixtures/gfx2/layer_unused.c", "sys/hal/gfx/v2/extended.h", "sys/include/gfx_sync.h", "sys/kern/mm/pgalloc.h",
   "sys/hal/gfx/v2/cursor_blend.c", "sys/hal/gfx/v2/layer_present.c", "sys/hal/gfx/v2/layer_head.c",
   "sys/hal/gfx/v2/a0_weak.c", "sys/hal/gfx/v2/layer_private.h", "sys/hal/gfx/v2/gfx2_sw.h", "sys/hal/gfx/v2/gfx2_fmt.h","sys/kern/exec/shell_service.c", "sys/hal/gfx/v2/gfx2_exec.h", "sys/hal/gfx/v2/session_palette.c", "lib/gfx2_pixel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/v2/session.h", "sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/gfx_hal2.h", "sys/include/display_provider.h", "lib/divdi3.c", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/transfer_rows.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/v1_shim.c", "sys/hal/gfx/v2/vram_heap.c", "sys/kern/exec/appslot.h", "sys/kern/exec/exec_finish.inc", "sys/kern/exec/exec_schedule.inc", "tests/support/fixtures/gfx2/gfx2_backing.c", "tests/support/fixtures/gfx2/gfx2_exec_teardown.inc", "sys/hal/gfx/v2/owner_release.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_owner_release.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
@@ -2644,6 +2649,7 @@ sources = [
   "sys/dev/video/geforce/gf_load_state.h",
   "sys/dev/video/geforce/gf_v2.h",
   "sys/dev/video/geforce/edid.c",
+  "sys/hal/gfx/v2/edid_range.c",
   "sys/dev/video/geforce/display/modes.c",
   "sys/dev/video/geforce/gf_v2_enum.c",
   "sys/dev/video/geforce/gfinit_mode.h",
@@ -2729,6 +2735,7 @@ sources = [
   "sys/dev/video/geforce/gf_load_state.h",
   "sys/dev/video/geforce/gf_v2.h",
   "sys/dev/video/geforce/edid.c",
+  "sys/hal/gfx/v2/edid_range.c",
   "sys/dev/video/geforce/display/modes.c",
   "sys/dev/video/geforce/gf_v2_enum.c",
   "sys/dev/video/geforce/gfinit_mode.h",
@@ -3415,7 +3422,7 @@ level = "L2"
 sources = ["sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video_snapshot.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_sample.c",
   "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/layer_present.c", "sys/hal/gfx/v2/layer_private.h",
   "sys/hal/gfx/v2/video.h", "sdk/include/os32/os32_gfx2_video.h",
-  "sys/dev/video/geforce/gf_draw_transfer.c", "sys/dev/video/geforce/accel_copy.c", "sys/dev/video/geforce/accel_scale.c", "sys/dev/video/geforce/accel_surface.c", "sys/dev/video/geforce/gf_draw_transfer.h", "sys/dev/video/geforce/accel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/transfer_rows.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/sw_table.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_submit.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py", "tests/gfx/gfx2_gf_channel.py", "tests/support/fixtures/gfx2/gf_v2_ops.c", "sys/dev/video/geforce/gf_v2_preflight.c", "sys/dev/video/geforce/gf_v2_tables.c", "sys/dev/video/geforce/gf_v2_ops.c", "sys/dev/video/geforce/gf_v2_weak.c", "sys/dev/video/geforce/gf_v2_fence.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/accel_rop3.c", "sys/dev/video/geforce/accel_rop.c", "sys/dev/video/geforce/vram_view.c", "lib/gfx2_pixel.h", "sys/hal/gfx/v2/session_palette.c"]
+  "sys/dev/video/geforce/gf_draw_transfer.c", "sys/dev/video/geforce/accel_copy.c", "sys/dev/video/geforce/accel_scale.c", "sys/dev/video/geforce/accel_surface.c", "sys/dev/video/geforce/gf_draw_transfer.h", "sys/dev/video/geforce/accel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/transfer_rows.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/sw_table.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_submit.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py", "tests/gfx/gfx2_gf_channel.py", "tests/support/fixtures/gfx2/gf_v2_ops.c", "sys/dev/video/geforce/gf_v2_preflight.c", "sys/dev/video/geforce/gf_v2_tables.c", "sys/dev/video/geforce/gf_v2_ops.c", "tests/support/fixtures/gfx2/gf_v2_weak.c", "sys/dev/video/geforce/gf_v2_fence.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/accel_rop3.c", "sys/dev/video/geforce/accel_rop.c", "sys/dev/video/geforce/vram_view.c", "lib/gfx2_pixel.h", "sys/hal/gfx/v2/session_palette.c"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -3455,7 +3462,7 @@ subsystem = "gfx"
 level = "L2"
 sources = [
   "sys/hal/gfx/v2/video.h", "sdk/include/os32/os32_gfx2_video.h",
-  "sys/dev/video/geforce/gf_draw_transfer.c", "sys/dev/video/geforce/accel_copy.c", "sys/dev/video/geforce/accel_scale.c", "sys/dev/video/geforce/accel_surface.c", "sys/dev/video/geforce/gf_draw_transfer.h", "sys/dev/video/geforce/accel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/kern/mm/pgalloc.h", "sys/dev/video/geforce/gf_v2_preflight.c", "sys/dev/video/geforce/gf_v2_tables.c", "sys/dev/video/geforce/gf_v2_ops.c", "sys/dev/video/geforce/gf_v2_weak.c", "sys/dev/video/geforce/gf_v2_fence.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/accel_rop3.c", "sys/dev/video/geforce/accel_rop.c", "sys/dev/video/geforce/vram_view.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gf_v2_ops.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py", "sys/hal/gfx/v2/check_op.c"]
+  "sys/dev/video/geforce/gf_draw_transfer.c", "sys/dev/video/geforce/accel_copy.c", "sys/dev/video/geforce/accel_scale.c", "sys/dev/video/geforce/accel_surface.c", "sys/dev/video/geforce/gf_draw_transfer.h", "sys/dev/video/geforce/accel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/kern/mm/pgalloc.h", "sys/dev/video/geforce/gf_v2_preflight.c", "sys/dev/video/geforce/gf_v2_tables.c", "sys/dev/video/geforce/gf_v2_ops.c", "tests/support/fixtures/gfx2/gf_v2_weak.c", "sys/dev/video/geforce/gf_v2_fence.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/accel_rop3.c", "sys/dev/video/geforce/accel_rop.c", "sys/dev/video/geforce/vram_view.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gf_v2_ops.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py", "sys/hal/gfx/v2/check_op.c"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -3464,7 +3471,7 @@ expect = "custom emit restores default ROP on failure"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
 gates = ["push", "main"]
 mutations = [
-  { id = "gfx2_gf_mono_accepts_surface_edge", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_preflight.c", old = "if ((op->op == GFX2_OP_MONO || op->op == GFX2_OP_STRETCH) &&", new = "if (op->op == GFX2_OP_STRETCH &&", fail = "FAIL clipped opaque MONO selects SW" },
+  { id = "gfx2_gf_mono_accepts_surface_edge", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_preflight.c", old = "if (op->op == GFX2_OP_MONO &&", new = "if (false &&", fail = "FAIL clipped opaque MONO selects SW" },
   { id = "gfx2_gf_channel_skip", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_ops.c", old = "if (custom) {\n            int restore", new = "if (custom && !rc) {\n            int restore", fail = "FAIL custom emit restores default ROP on failure" },
 ]
 
@@ -3497,7 +3504,7 @@ subsystem = "gfx"
 level = "L2"
 sources = [
   "sys/hal/gfx/v2/video.h", "sdk/include/os32/os32_gfx2_video.h",
-  "sys/dev/video/geforce/gf_draw_transfer.c", "sys/dev/video/geforce/accel_copy.c", "sys/dev/video/geforce/accel_scale.c", "sys/dev/video/geforce/gf_draw_transfer.h", "sys/dev/video/geforce/accel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/kern/mm/pgalloc.h", "sys/dev/video/geforce/gf_v2_weak.c", "sys/dev/video/geforce/gf_v2_fence.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/accel_rop3.c", "sys/dev/video/geforce/accel_rop.c", "sys/dev/video/geforce/vram_view.c", "sys/dev/video/geforce/gf_v2_preflight.c", "sys/dev/video/geforce/gf_v2_tables.c", "sys/dev/video/geforce/gf_v2_ops.c", "tests/support/fixtures/gfx2/gf_v2_ops.c", "sys/dev/video/geforce/accel_surface.c", "sys/dev/video/geforce/accel_fill.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_gf_geometry.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py", "tests/gfx/gfx2_gf_channel.py", "sys/hal/gfx/v2/check_op.c"]
+  "sys/dev/video/geforce/gf_draw_transfer.c", "sys/dev/video/geforce/accel_copy.c", "sys/dev/video/geforce/accel_scale.c", "sys/dev/video/geforce/gf_draw_transfer.h", "sys/dev/video/geforce/accel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/kern/mm/pgalloc.h", "tests/support/fixtures/gfx2/gf_v2_weak.c", "sys/dev/video/geforce/gf_v2_fence.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/accel_rop3.c", "sys/dev/video/geforce/accel_rop.c", "sys/dev/video/geforce/vram_view.c", "sys/dev/video/geforce/gf_v2_preflight.c", "sys/dev/video/geforce/gf_v2_tables.c", "sys/dev/video/geforce/gf_v2_ops.c", "tests/support/fixtures/gfx2/gf_v2_ops.c", "sys/dev/video/geforce/accel_surface.c", "sys/dev/video/geforce/accel_fill.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_gf_geometry.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py", "tests/gfx/gfx2_gf_channel.py", "sys/hal/gfx/v2/check_op.c"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -7780,6 +7787,7 @@ sources = [
   "tests/support/fixtures/gfx2/gfx2_of_model.inc",
   "tests/support/fixtures/gfx2/gfx2_of_platform.c",
   "tests/support/fixtures/gfx2/gfx2_of_session.c",
+  "sys/dev/video/geforce/gf_v2_tables.c",
   "tests/support/fixtures/gfx2/gfx2_pixel_gf_caps.c",
   "tests/support/fixtures/gfx2/gfx2_video_alloc.c",
   "tests/support/fixtures/gfx2/pixel_surface.h",
@@ -7874,9 +7882,8 @@ sources = ["tests/support/fixtures/fail.h", "sdk/include/os32/os32_kapi_slots.h"
   "sys/kapi/kapi_generated.c",
   "sys/kern/exec/exec_kapi_init.inc",
   "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/ext_list.c", "sys/hal/gfx/v2/gfx2_3d.h",
   "sys/hal/gfx/v2/extended.h",
-  "sys/hal/gfx/v2/reserved_caps.c",
-  "sys/hal/gfx/v2/reserved_caps.h",
   "sys/arch/ppc/kapi_call.c",
   "sdk/kapi_target_ppc.py",
   "sdk/kapi_rust_gen.py",
@@ -7975,8 +7982,8 @@ mutations = [
   { id = "gfx2_slot_swap_powermac", config = "powermac", when = "after_build", replace = "sys/kern/exec/exec_kapi_init.inc", old = "    kapi->gfx2_extended = wrap_gfx2_extended;\n    kapi->gfx2_ext_caps = wrap_gfx2_ext_caps;", new = "    kapi->gfx2_extended = (__typeof__(kapi->gfx2_extended))(void (*)(void))wrap_gfx2_ext_caps;\n    kapi->gfx2_ext_caps = (__typeof__(kapi->gfx2_ext_caps))(void (*)(void))wrap_gfx2_extended;", fail = "gfx2_extended address mismatch" },
   { id = "gfx2_ext_offset_powermac", config = "powermac", when = "after_build", replace = "sdk/rust/os32api/src/gfx2.rs", old = "    pub now_hw: u32,\n    pub now_sw: u32,", new = "    pub now_sw: u32,\n    pub now_hw: u32,", fail = "ExtCaps.now_hw offset" },
   { id = "gfx2_ppc_caps_code", config = "powermac", when = "after_build", replace = "build/out/ppc-powermac/gen/sys/include/ppc_kapi_adapter_generated.h", old = "api->gfx2_ext_caps((u32)values->value[0], (u32)values->value[1], (u32)values->value[2]", new = "api->gfx2_ext_caps((u32)values->value[0], (u32)values->value[1], (u32)values->value[1]", fail = "gfx2_ext_caps code mismatch" },
-  { id = "gfx2_reserved_first", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "code >= GFX2_EXT_MASKED_ROP", new = "code > GFX2_EXT_MASKED_ROP", fail = "gfx2_ext_caps code mismatch" },
-  { id = "gfx2_reserved_last", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "code <= GFX2_EXT_VIDEO_BLIT", new = "code < GFX2_EXT_VIDEO_BLIT", fail = "extended command length or code" },
+  { id = "gfx2_reserved_first", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "} else if (code == GFX2_EXT_MASKED_ROP || code == GFX2_EXT_COMPOSITE)", new = "} else if (code == GFX2_EXT_COMPOSITE)", fail = "gfx2_ext_caps code mismatch" },
+  { id = "gfx2_reserved_last", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "header.code > GFX2_EXT_VIDEO_BLIT", new = "header.code >= GFX2_EXT_VIDEO_BLIT", fail = "extended command length or code" },
   { id = "gfx2_reserved_length", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "header.bytes != command_bytes(header.code)", new = "header.bytes != command_bytes(header.code) && header.bytes != 9", fail = "extended command length or code" },
   { id = "gfx2_original_cpu", config = "pc98", when = "after_build", replace = "tools/mkshlib.py", old = "H.build_header(flags, 0,", new = "H.build_header(flags | H.OS32X_FLAG_PPC32, 0,", fail = "loop lifecycle step 46" },
   { id = "gfx2_boot_loader", config = "pc98", when = "after_build", replace = "sys/platform/pc98/kernel.c", old = "    shlib_init();", new = "    (void)0;", fail = "PC-98 boot loader call" },
@@ -8025,7 +8032,8 @@ x86_seconds = { pc98 = 14 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D3_DESIGN.md", section = "5　受入　順序・host fixture・変異" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/extended.c", "sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video.h", "sys/hal/gfx/v2/video_snapshot.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_sample.c",
+sources = ["sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/ext_list.c", "sys/hal/gfx/v2/gfx2_3d.h", "sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video.h", "sys/hal/gfx/v2/video_snapshot.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_sample.c",
   "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/layer_present.c", "sys/hal/gfx/v2/cursor_blend.c",
   "sys/hal/gfx/v2/a0_weak.c", "sys/hal/gfx/v2/layer_private.h", "sys/hal/gfx/v2/gfx2_sw.h", "sys/hal/gfx/v2/gfx2_exec.h", "sys/hal/gfx/v2/gfx2_fmt.h","tests/support/fixtures/gfx2/gfx2_submit_fault.c", "sys/hal/gfx/v2/session_palette.c", "lib/gfx2_pixel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/v2/session.h", "sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/gfx_hal2.h", "sys/include/display_provider.h", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/v1_shim.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/transfer_rows.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/vram_heap.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c", "lib/divdi3.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_backing.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
@@ -8053,6 +8061,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D3_DESIGN.md", section = "5　受�
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video_snapshot.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_sample.c",
+  "tests/support/fixtures/gfx2/layer_unused.c", "sys/hal/gfx/v2/extended.h", "sys/include/gfx_sync.h", "sys/kern/mm/pgalloc.h",
   "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/layer_present.c", "sys/hal/gfx/v2/cursor_blend.c",
   "sys/hal/gfx/v2/a0_weak.c", "sys/hal/gfx/v2/layer_private.h", "sys/hal/gfx/v2/gfx2_sw.h", "sys/hal/gfx/v2/gfx2_exec.h", "sys/hal/gfx/v2/gfx2_fmt.h",
   "sys/hal/gfx/v2/video.h", "sdk/include/os32/os32_gfx2_video.h",
@@ -8083,7 +8092,8 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h",
   "sys/hal/gfx/v2/a0_weak.c", "sys/hal/gfx/v2/layer_private.h", "sys/hal/gfx/v2/gfx2_exec.h",
   "sys/hal/gfx/v2/video_ext.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_blit.c", "sys/hal/gfx/v2/video_sample.c", "sys/hal/gfx/v2/video_upload.c", "lib/gfx2_video.h", "sys/hal/gfx/v2/video_snapshot.c", "sys/kern/mm/pgalloc.c", "sys/kern/mm/pgalloc_owner.inc", "sys/kern/mm/pgalloc.h", "sys/kern/mm/physmem.c", "tests/support/fixtures/gfx2/pgalloc_host_fixture.h", "sys/hal/gfx/v2/session_palette.c", "sys/hal/gfx/v2/session.h", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/transfer_rows.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/vram_heap.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c", "lib/divdi3.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/v1_shim.c", "tests/support/fixtures/gfx2/gfx2_backing.c", "sys/hal/gfx/v2/extended_2d.c", "sys/hal/gfx/v2/masked_rop.c", "sys/hal/gfx/v2/composite.c",
   "sys/hal/gfx/v2/video.h",
-  "lib/gfx2_pixel.h", "sdk/include/os32/os32_gfx2_ext2d.h", "sdk/include/os32/os32_gfx2_video.h", "sdk/include/os32/os32_gfx2_mpeg.h", "sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sdk/include/os32/os32_gfx2.h", "sys/hal/gfx/v2/extended.c", "sys/hal/gfx/v2/extended.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/include/redir_access.h", "tests/support/fixtures/gfx2/gfx2_upload_copy.c", "tests/support/gfx2_host.py", "tests/support/media.py", "tools/ops/kernel_includes.py", "sys/hal/gfx/v2/gfx2_sw.h", "sys/hal/gfx/v2/reserved_caps.h", "sys/hal/gfx/v2/gfx2_fmt.h"]
+  "lib/gfx2_pixel.h", "sdk/include/os32/os32_gfx2_ext2d.h", "sdk/include/os32/os32_gfx2_video.h", "sdk/include/os32/os32_gfx2_mpeg.h", "sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sdk/include/os32/os32_gfx2.h", "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/ext_list.c", "sys/hal/gfx/v2/gfx2_3d.h", "sys/hal/gfx/v2/extended.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/include/redir_access.h", "tests/support/fixtures/gfx2/gfx2_upload_copy.c", "tests/support/gfx2_host.py", "tests/support/media.py", "tools/ops/kernel_includes.py", "sys/hal/gfx/v2/gfx2_sw.h", "sys/hal/gfx/v2/gfx2_fmt.h"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -8109,7 +8119,8 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h",
   "sys/hal/gfx/v2/video_caps.c", "sys/hal/gfx/v2/draw_bind.c",
   "sys/hal/gfx/v2/video_ext.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_blit.c", "sys/hal/gfx/v2/video_sample.c", "sys/hal/gfx/v2/video_upload.c", "lib/gfx2_video.h", "sys/hal/gfx/v2/video_snapshot.c", "sys/hal/gfx/v2/session_palette.c", "sys/hal/gfx/v2/session.h", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/transfer_rows.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/vram_heap.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c", "lib/divdi3.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/v1_shim.c", "tests/support/fixtures/gfx2/gfx2_backing.c", "sys/hal/gfx/v2/extended_2d.c", "sys/hal/gfx/v2/masked_rop.c", "sys/hal/gfx/v2/composite.c",
   "sys/hal/gfx/v2/video.h",
-  "lib/gfx2_pixel.h", "sdk/include/os32/os32_gfx2_ext2d.h", "sdk/include/os32/os32_gfx2_video.h", "sdk/include/os32/os32_gfx2_mpeg.h", "sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sdk/include/os32/os32_gfx2.h", "sys/hal/gfx/v2/extended.c", "sys/hal/gfx/v2/extended.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/include/redir_access.h", "tests/support/fixtures/gfx2/gfx2_video_blit.c", "tests/support/gfx2_host.py", "tests/support/media.py", "tools/ops/kernel_includes.py", "sys/hal/gfx/v2/gfx2_sw.h", "sys/hal/gfx/v2/reserved_caps.h", "sys/hal/gfx/v2/gfx2_fmt.h"]
+  "lib/gfx2_pixel.h", "sdk/include/os32/os32_gfx2_ext2d.h", "sdk/include/os32/os32_gfx2_video.h", "sdk/include/os32/os32_gfx2_mpeg.h", "sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sdk/include/os32/os32_gfx2.h", "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/ext_list.c", "sys/hal/gfx/v2/gfx2_3d.h", "sys/hal/gfx/v2/extended.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/include/redir_access.h", "tests/support/fixtures/gfx2/gfx2_video_blit.c", "tests/support/gfx2_host.py", "tests/support/media.py", "tools/ops/kernel_includes.py", "sys/hal/gfx/v2/gfx2_sw.h", "sys/hal/gfx/v2/gfx2_fmt.h"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -8122,7 +8133,7 @@ mutations = [
   { id = "gfx2_blit_grant", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/video_plan.c", old = "if (!DISPLAY_V1_PRESENT_OK())", new = "if (0)", fail = "FAIL grant" },
   { id = "gfx2_blit_empty", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/video_ext.c", old = "if (req->code == GFX2_EXT_VIDEO_BLIT &&", new = "if (plan.how && req->code == GFX2_EXT_VIDEO_BLIT &&", fail = "FAIL empty clip" },
   { id = "gfx2_blit_continue", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/video_blit.c", old = "return OS32_ERR_IO;", new = "continue;", fail = "FAIL continued rows" },
-  { id = "gfx2_blit_dirty", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/video_blit.c", old = "rc = draw->ops->rows(draw->screen.ctx, 1, &band, bytes, pitch);\n                if (rc < 0) {\n                    gfx2_adapter_lost(gfx2_adapter_get(req->a), 0);\n                    return OS32_ERR_IO;\n                }\n                gfx2_dirty_mark(draw, &band);", new = "gfx2_dirty_mark(draw, &band);\n                rc = draw->ops->rows(draw->screen.ctx, 1, &band, bytes, pitch);\n                if (rc < 0) {\n                    gfx2_adapter_lost(gfx2_adapter_get(req->a), 0);\n                    return OS32_ERR_IO;\n                }", fail = "FAIL dirty bands" },
+  { id = "gfx2_blit_dirty", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/video_blit.c", old = "rc = draw->ops->rows(draw->screen.ctx, 1, &band, bytes, pitch);\n                if (rc < 0) {\n                    gfx2_adapter_lost(gfx2_adapter_get(req->a), 0);\n                    video_drop_snapshot(&src);\n                    return OS32_ERR_IO;\n                }\n                gfx2_dirty_mark(draw, &band);", new = "gfx2_dirty_mark(draw, &band);\n                rc = draw->ops->rows(draw->screen.ctx, 1, &band, bytes, pitch);\n                if (rc < 0) {\n                    gfx2_adapter_lost(gfx2_adapter_get(req->a), 0);\n                    video_drop_snapshot(&src);\n                    return OS32_ERR_IO;\n                }", fail = "FAIL dirty bands" },
   { id = "gfx2_blit_wait", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/video_blit.c", old = "if (rc) return rc;", new = "if (rc && rc != OS32_ERR_IO) return rc;", fail = "FAIL failed wait" },
   { id = "gfx2_blit_matrix", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/video_sample.c", old = "argb[i] = b->correct ? correct(pixel, b->matrix) : pixel;", new = "if (b->correct && b->op == GFX2_VIDEO_OP_CONVERT) {\n            u32 raw;\n            gfx2_from_argb(GFX2_FMT_RGB565, pixel, &raw);\n            pixel = gfx2_to_argb(GFX2_FMT_RGB565, raw, NULL);\n        }\n        argb[i] = b->correct ? correct(pixel, b->matrix) : pixel;", fail = "FAIL corrected pixels" },
   { id = "gfx2_blit_draw_wait", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/video_blit.c", old = "draw ? gfx2_draw_wait(draw) :", new = "draw ? 0 :", fail = "FAIL draw wait" },
@@ -8143,7 +8154,8 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h",
   "sys/hal/gfx/v2/a0_weak.c", "sys/hal/gfx/v2/layer_private.h", "sys/hal/gfx/v2/gfx2_exec.h",
   "sys/hal/gfx/v2/video_ext.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_blit.c", "sys/hal/gfx/v2/video_sample.c", "sys/hal/gfx/v2/video_upload.c", "lib/gfx2_video.h", "sys/hal/gfx/v2/video_snapshot.c", "sys/hal/gfx/v2/session_palette.c", "sys/hal/gfx/v2/session.h", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/transfer_rows.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/vram_heap.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c", "lib/divdi3.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/v1_shim.c", "tests/support/fixtures/gfx2/gfx2_backing.c", "sys/hal/gfx/v2/extended_2d.c", "sys/hal/gfx/v2/masked_rop.c", "sys/hal/gfx/v2/composite.c",
   "sys/hal/gfx/v2/video.h",
-  "lib/gfx2_pixel.h", "sdk/include/os32/os32_gfx2_ext2d.h", "sdk/include/os32/os32_gfx2_video.h", "sdk/include/os32/os32_gfx2_mpeg.h", "sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sdk/include/os32/os32_gfx2.h", "sys/hal/gfx/v2/extended.c", "sys/hal/gfx/v2/extended.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/include/redir_access.h", "tests/support/fixtures/gfx2/gfx2_video_upload.c", "tests/support/gfx2_host.py", "tests/support/media.py", "tools/ops/kernel_includes.py", "sys/hal/gfx/v2/gfx2_sw.h", "sys/hal/gfx/v2/reserved_caps.h", "sys/hal/gfx/v2/gfx2_fmt.h"]
+  "lib/gfx2_pixel.h", "sdk/include/os32/os32_gfx2_ext2d.h", "sdk/include/os32/os32_gfx2_video.h", "sdk/include/os32/os32_gfx2_mpeg.h", "sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sdk/include/os32/os32_gfx2.h", "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/ext_list.c", "sys/hal/gfx/v2/gfx2_3d.h", "sys/hal/gfx/v2/extended.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/include/redir_access.h", "tests/support/fixtures/gfx2/gfx2_video_upload.c", "tests/support/gfx2_host.py", "tests/support/media.py", "tools/ops/kernel_includes.py", "sys/hal/gfx/v2/gfx2_sw.h", "sys/hal/gfx/v2/gfx2_fmt.h"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -8165,7 +8177,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D4_DESIGN.md", section = "5　順�
 subsystem = "gfx"
 level = "L2"
 sources = [
-  "sys/platform/pc98/gfx_surfaces.c",
+  "sys/hal/gfx/v2/extended.c", "sys/platform/pc98/gfx_surfaces.c",
   "sys/dev/video/geforce/geforce_platform.c",
   "sys/dev/video/geforce/geforce_module.c",
   "sys/dev/video/geforce/gf_wc.c",
@@ -8192,7 +8204,7 @@ mutations = [
   { id = "gfx2_video_short_input", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/video_plan.c", old = "end > in->bytes", new = "end > in->bytes + 1ULL", fail = "FAIL input extent" },
   { id = "gfx2_video_unused_ref", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/video_plan.c", old = "unused_plane(f->fmt, i) &&", new = "0 &&", fail = "FAIL snapshot grammar" },
   { id = "gfx2_video_defer_source_free", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/surface.c", old = "if (s->scan_ref || !surf_done(s))", new = "if (s->fmt == GFX2_FMT_INDEX8 || s->scan_ref || !surf_done(s))", fail = "FAIL snapshot lifetime" },
-  { id = "gfx2_video_snapshot_no_wait", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/video_snapshot.c", old = "rc = video_begin(p.plane[begun].s, GFX2_CPU_R);", new = "rc = 0;", fail = "FAIL snapshot wait" },
+  { id = "gfx2_video_snapshot_no_wait", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/video_snapshot.c", old = "rc = video_begin(p->plane[begun].s, GFX2_CPU_R);", new = "rc = 0;", fail = "FAIL snapshot wait" },
   { id = "gfx2_video_snapshot_no_drop", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/video_snapshot.c", old = "int ok = pgalloc_free_n_owner(v->alloc_owner, v->pfn, (int)v->npages);", new = "int ok = 1;", fail = "FAIL snapshot drop" },
 ]
 
@@ -8204,6 +8216,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D1_DESIGN.md", section = "5　順�
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video.h", "sys/hal/gfx/v2/video_snapshot.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_sample.c",
+  "tests/support/fixtures/gfx2/layer_unused.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/extended.h",
   "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/layer_private.h",
   "sys/hal/gfx/v2/draw_bind.h",
   "sys/hal/gfx/v2/session.h",
@@ -8256,6 +8269,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D1_DESIGN.md", section = "5　順�
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video.h", "sys/hal/gfx/v2/video_snapshot.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_sample.c",
+  "tests/support/fixtures/gfx2/layer_unused.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/extended.h",
   "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/layer_private.h",
   "sys/hal/gfx/gfx_internal.h",
   "sys/hal/gfx/v2/draw_bind.h",
@@ -8295,7 +8309,9 @@ x86_seconds = { pc98 = 4 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D1_DESIGN.md", section = "5　順序 + host の fixture の試験、変異と受入" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video_snapshot.c",
+sources = [
+  "tests/support/fixtures/gfx2/layer_unused.c",
+  "sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video_snapshot.c",
   "sys/hal/gfx/v2/format.c",
   "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/layer_present.c", "sys/hal/gfx/v2/cursor_blend.c", "sys/hal/gfx/v2/layer_private.h",
   "sys/hal/gfx/v2/video_ext.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_blit.c", "sys/hal/gfx/v2/video_sample.c", "sys/hal/gfx/v2/video_upload.c", "lib/gfx2_video.h",
@@ -8314,10 +8330,11 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
   "sys/arch/x86/kernel/tss.h",  "sys/arch/x86/x86_flags.h",  "sys/dev/video/cirrus/cirrus_display.h",
   "sys/dev/video/trident/trident_display.h",  "sys/hal/gfx/gfx.h",
   "sys/hal/gfx/gfx_emergency.h",  "sys/hal/gfx/gfx_hal2.h",  "sys/hal/gfx/gfx_internal.h",
-  "sys/hal/gfx/gfx_policy.h",  "sys/hal/gfx/palette.h",  "sys/hal/gfx/v2/display.c",
-  "sys/hal/gfx/v2/extended.c",  "sys/hal/gfx/v2/extended.h",  "sys/hal/gfx/v2/fence.c",
+  "sys/hal/gfx/gfx_present_contract.h",  "sys/hal/gfx/gfx_policy.h",  "sys/hal/gfx/palette.h",  "sys/hal/gfx/v2/display.c",
+  "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/ext_list.c", "sys/hal/gfx/v2/gfx2_3d.h", "sys/hal/gfx/v2/a0_weak.c",  "sys/hal/gfx/v2/extended.h",  "sys/hal/gfx/v2/fence.c",
   "sys/hal/gfx/v2/gfx2_fmt.h",  "sys/hal/gfx/v2/gfx2_int.h",  "sys/hal/gfx/v2/gfx2_sw.h",
-  "sys/hal/gfx/v2/modeset.c",  "sys/hal/gfx/v2/reserved_caps.h",  "sys/hal/gfx/v2/surface.c",
+  "sys/hal/gfx/v2/modeset.c",  "sys/hal/gfx/v2/surface.c",
   "sys/include/appmem_types.h",  "sys/include/callconv.h",  "sys/include/copy_units.h",
   "sys/include/display_provider.h",  "sys/include/geforce_contract.h",  "sys/include/gfx_format.h",
   "sys/include/gfx_hal.h",  "sys/include/gfx_lifecycle.h",  "sys/include/gfx_mode.h",  "sys/include/gfx_sync.h",
@@ -8362,7 +8379,9 @@ x86_seconds = { pc98 = 7 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D1_DESIGN.md", section = "5　順序 + host の fixture の試験、変異と受入" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video_snapshot.c",
+sources = [
+  "tests/support/fixtures/gfx2/layer_unused.c",
+  "sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video_snapshot.c",
   "sys/hal/gfx/v2/format.c",
   "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/layer_present.c", "sys/hal/gfx/v2/cursor_blend.c", "sys/hal/gfx/v2/layer_private.h",
   "sys/hal/gfx/v2/video_ext.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_blit.c", "sys/hal/gfx/v2/video_sample.c", "sys/hal/gfx/v2/video_upload.c", "lib/gfx2_video.h",
@@ -8379,9 +8398,10 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
   "sys/arch/x86/arch_exec_storage.h",  "sys/arch/x86/arch_io.h",  "sys/arch/x86/arch_jmp_storage.h",
   "sys/fs/vfs_stdin.h",  "sys/hal/gfx/gfx.h",  "sys/hal/gfx/gfx_hal2.h",  "sys/hal/gfx/gfx_internal.h",
   "sys/hal/gfx/gfx_policy.c",  "sys/hal/gfx/gfx_policy.h",  "sys/hal/gfx/palette.h",  "sys/hal/gfx/v2/display.c",
-  "sys/hal/gfx/v2/extended.c",  "sys/hal/gfx/v2/extended.h",  "sys/hal/gfx/v2/gfx2_fmt.h",
+  "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/ext_list.c", "sys/hal/gfx/v2/gfx2_3d.h", "sys/hal/gfx/v2/a0_weak.c",  "sys/hal/gfx/v2/extended.h",  "sys/hal/gfx/v2/gfx2_fmt.h",
   "sys/hal/gfx/v2/gfx2_int.h",  "sys/hal/gfx/v2/gfx2_sw.h",  "sys/hal/gfx/v2/modeset.c",
-  "sys/hal/gfx/v2/reserved_caps.h",  "sys/hal/gfx/v2/surface.c",  "sys/include/app_ids.h",
+  "sys/hal/gfx/v2/surface.c",  "sys/include/app_ids.h",
   "sys/include/appmem_types.h",  "sys/include/callconv.h",  "sys/include/con_sink.h",
   "sys/include/copy_units.h",  "sys/include/display_provider.h",  "sys/include/exec_arch.h",
   "sys/include/gfx_format.h",  "sys/include/gfx_hal.h",  "sys/include/gfx_mode.h",  "sys/include/gfx_sync.h",
@@ -8430,6 +8450,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "5.10　�
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video.h", "sys/hal/gfx/v2/video_snapshot.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_sample.c",
+  "tests/support/fixtures/gfx2/layer_unused.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/extended.h",
   "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/layer_private.h",
   "sys/hal/gfx/gfx_internal.h",
   "sys/hal/gfx/v2/draw_bind.h",
@@ -8574,6 +8595,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "5.10　�
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video.h", "sys/hal/gfx/v2/video_snapshot.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_sample.c",
+  "tests/support/fixtures/gfx2/layer_unused.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/extended.h",
   "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/layer_private.h",
   "sys/hal/gfx/gfx_internal.h",
   "sys/hal/gfx/v2/draw_bind.h",
@@ -8831,6 +8853,7 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
   "sys/hal/gfx/v2/draw_dirty.c",
   "sys/hal/gfx/v2/enum.c",
   "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/ext_list.c", "sys/hal/gfx/v2/gfx2_3d.h",
   "sys/hal/gfx/v2/extended.h",
   "sys/hal/gfx/v2/extended_2d.c",
   "sys/hal/gfx/v2/format.c",
@@ -8840,7 +8863,6 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
   "sys/hal/gfx/v2/owner_release.c",
   "sys/hal/gfx/v2/palette_state.c",
   "sys/hal/gfx/v2/plan_actual.c",
-  "sys/hal/gfx/v2/reserved_caps.h",
   "sys/hal/gfx/v2/session.c",
   "sys/hal/gfx/v2/session.h",
   "sys/hal/gfx/v2/session_palette.c",
@@ -8946,7 +8968,7 @@ gates = ["push", "main"]
 mutations = [
   { id = "gfx2_layer_completion_clean", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/draw_dirty.c", old = "clean.h = b->layers->done;", new = "clean.h = r->h;", fail = "FAIL layer lifetime" },
   { id = "gfx2_layer_completion_hole", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/draw_dirty.c", old = "if (run_end(b, y, r.x, right, 1) != right) goto runs;", new = "if (0) goto runs;", fail = "FAIL layer lifetime" },
-  { id = "gfx2_layer_completion_rollback", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/layer_present.c", old = "if (rc) {", new = "if (rc) { h->done = 0;", fail = "FAIL layer lifetime" },
+  { id = "gfx2_layer_completion_rollback", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/layer_present.c", old = "failed:", new = "failed: h->done = 0;", fail = "FAIL layer lifetime" },
   { id = "gfx2_layer_completion_skip_completed", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/fence.c", old = "a->fence.completed = completed;", new = "(void)completed;", fail = "FAIL confirmed DRAW precedes scan failure" },
   { id = "gfx2_layer_completion_close_draw", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/fence.c", old = "!reached(a->fence.completed, s->last_write) &&", new = "1 &&", fail = "FAIL confirmed DRAW precedes scan failure" },
 ]
@@ -9143,7 +9165,7 @@ sources = [
   "tests/support/gfx2_host.py",
   "tests/support/media.py",
   "tools/ops/kernel_includes.py",
-  "userland/lib/gfx/v2/context.c", "userland/lib/gfx/v2/exclusive.c",
+  "userland/lib/gfx/v2/context.c", "userland/lib/gfx/v2/draw_display.c", "userland/lib/gfx/v2/exclusive.c",
   "userland/lib/gfx/v2/gx_internal.h",
   "userland/lib/gfx/v2/mpeg_block.c",
   "userland/lib/gfx/v2/mpeg_int.h",
@@ -9268,9 +9290,10 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
   "sys/arch/x86/kernel/tss.h", "sys/arch/x86/x86_flags.h", "sys/fs/fd_redirect.h", "sys/fs/vfs.h",
   "sys/fs/vfs_stdin.h", "sys/hal/gfx/gfx.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/gfx_policy.h",
   "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/display.c",
-  "sys/hal/gfx/v2/extended.c", "sys/hal/gfx/v2/extended.h", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/format.c",
+  "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/ext_list.c", "sys/hal/gfx/v2/gfx2_3d.h", "sys/hal/gfx/v2/extended.h", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/format.c",
   "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/gfx2_fmt.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h",
-  "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/reserved_caps.c", "sys/hal/gfx/v2/reserved_caps.h",
+  "sys/hal/gfx/v2/lock.c",
   "sys/hal/gfx/v2/session.h", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/transfer_rows.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/surface.c",
   "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c",
   "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c",
@@ -9294,7 +9317,7 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
   "tests/support/fixtures/gfx2/gx_heap.c", "tests/support/fixtures/gfx2/gx_mpeg.inc",
   "tests/support/fixtures/gfx2/mpeg_block_input.h", "tests/support/fixtures/gfx2/wm_endpoint.h",
   "tests/support/gfx2_host.py", "tests/support/media.py", "tools/ops/kernel_includes.py",
-  "userland/lib/gfx/v2/affine.c", "userland/lib/gfx/v2/canvas200.c", "userland/lib/gfx/v2/color.c", "userland/lib/gfx/v2/context.c", "userland/lib/gfx/v2/exclusive.c", "userland/lib/gfx/v2/fallback.c", "userland/lib/gfx/v2/gx_internal.h",
+  "userland/lib/gfx/v2/affine.c", "userland/lib/gfx/v2/canvas200.c", "userland/lib/gfx/v2/color.c", "userland/lib/gfx/v2/context.c", "userland/lib/gfx/v2/draw_display.c", "userland/lib/gfx/v2/exclusive.c", "userland/lib/gfx/v2/fallback.c", "userland/lib/gfx/v2/gx_internal.h",
   "userland/lib/gfx/v2/os32gfx2u.h", "userland/lib/gfx/v2/queue.c", "userland/lib/gfx/v2/surface.c",
   "userland/lib/gfx/v2/raster.c", "userland/lib/gfx/v2/transfer.c",
   "userland/lib/math/libos32math.h", "userland/lib/math/trig.c",
@@ -9367,7 +9390,7 @@ mutations = [
 id = "gfx2_reserved_status"
 class = "device"
 x86_seconds = { pc98 = 5 }
-spec = { path = "docs/decisions/gui/GFX_LIB2_D7_DESIGN.md", section = "2.1　順序 + host の fixture の試験" }
+spec = { path = "docs/decisions/gui/GFX3D_DESIGN.md", section = "8. 受入 (利用者の入口から、両機種で同じ手順)" }
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video_snapshot.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_sample.c",
@@ -9389,8 +9412,9 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
   "sdk/include/os32/os32_ver_info.h", "sys/arch/x86/arch_exec_storage.h",
   "sys/arch/x86/arch_jmp_storage.h", "sys/fs/fd_redirect.h", "sys/fs/vfs.h", "sys/fs/vfs_stdin.h",
   "sys/hal/gfx/gfx.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/ext_list.c", "sys/hal/gfx/v2/gfx2_3d.h",
   "sys/hal/gfx/v2/extended.h", "sys/hal/gfx/v2/gfx2_fmt.h", "sys/hal/gfx/v2/gfx2_int.h",
-  "sys/hal/gfx/v2/gfx2_sw.h", "sys/hal/gfx/v2/reserved_caps.c", "sys/hal/gfx/v2/reserved_caps.h", "sys/hal/gfx/v2/session.h",
+  "sys/hal/gfx/v2/gfx2_sw.h", "sys/hal/gfx/v2/session.h",
   "sys/include/app_ids.h", "sys/include/appmem_types.h", "sys/include/callconv.h",
   "sys/include/display_provider.h", "sys/include/exec_arch.h", "sys/include/exec_caller_contract.h",
   "sys/include/font_fault_contract.h", "sys/include/gfx_format.h", "sys/include/gfx_hal.h",
@@ -9409,23 +9433,19 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "実 gfx2_extended/gfx2_ext_capsの状態・capability 転送、USER/WM で SET/OFF の長さと check・資源と queue の不変、MPEG の8 B拒否・412 B予約と副作用なし、UPLOAD の誤長拒否と基本能力を照合。gfx2_extended の番号・長さの境界と、注入なしの実 gfx2_ext_capsで提供者の独立した能力欄から得る全12件の四つ組を照合。"
+expect = "状態と世代の検査、単独の 32〜42 の拒否、頂点が面を越える束の INVAL と emit なし、SET/OFF・MPEG・UPLOAD の長さと副作用を照合。"
 limits = "SET/OFF は正長の全体の写しと無効 head まで。表示と回収は gfx2_overlay。"
 gates = ["push", "main"]
 mutations = [
   { id = "gfx2_reserved_status_lost_before_gen", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "if (adapter->gen != gen) return OS32_ERR_STALE;", new = "if (adapter->state != GFX2_AD_OK) return OS32_ERR_IO;\n    if (adapter->gen != gen) return OS32_ERR_STALE;", fail = "FAIL reserved command status or input reads" },
   { id = "gfx2_reserved_status_early_output", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "    GFX2_ExtCaps caps = {0};\n    struct gfx2_adapter *adapter = gfx2_adapter_get(a);\n    int rc = adapter_status(adapter, gen);", new = "    GFX2_ExtCaps caps = {0};\n    struct gfx2_adapter *adapter = gfx2_adapter_get(a);\n    int rc = adapter_status(adapter, gen);\n    if (rc) copy_to_caller(&caller->access, out, &caps, sizeof(caps));", fail = "FAIL reserved query status or output writes" },
-  { id = "gfx2_reserved_status_accept_tile", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "!reserved_command(header.code)", new = "(header.code != 8 && !reserved_command(header.code))", fail = "FAIL reserved command status or input reads" },
-  { id = "gfx2_reserved_status_bad_3d_length", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "header.bytes != command_bytes(header.code)", new = "((header.code < 32 || header.code > 42) && header.bytes != command_bytes(header.code))", fail = "FAIL reserved command status or input reads" },
-  { id = "gfx2_reserved_status_bit0", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/reserved_caps.c", old = "(code - GFX2_EXT_3D_DRAW)", new = "0", fail = "FAIL provider capability routing" },
-  { id = "gfx2_reserved_status_now", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/reserved_caps.c", old = ".hw = hw", new = ".hw = hw, .now_hw = hw", fail = "FAIL provider capability routing" },
-  { id = "gfx2_reserved_status_texture_alias", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "gfx2_reserved_caps(adapter->provider, code, &caps);", new = "gfx2_reserved_caps(adapter->provider, code == 8 ? 35 : code, &caps);", fail = "FAIL provider capability routing" },
+  { id = "gfx2_reserved_status_accept_tile", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "header.code > GFX2_EXT_VIDEO_BLIT", new = "header.code > GFX2_EXT_TILED_SURFACE", fail = "FAIL reserved command status or input reads" },
   { id = "gfx2_reserved_status_overlay_size", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "return sizeof(GFX2_VideoOverlaySet);", new = "return sizeof(GFX2_ExtHeader);", fail = "FAIL overlay length read residual" },
   { id = "gfx2_reserved_status_overlay_tail", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "return gfx2_overlay_command(caller, adapter, cmd);", new = "return OS32_ERR_INVAL;", fail = "FAIL overlay length read residual" },
   { id = "gfx2_reserved_status_overlay_heap", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "return gfx2_overlay_command(caller, adapter, cmd);", new = "{ adapter->heap.n++; return gfx2_overlay_command(caller, adapter, cmd); }", fail = "FAIL overlay state changed" },
-  { id = "gfx2_reserved_3d_issue", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "    return OS32_ERR_NOSYS;\n}\n\nint gfx2_ext_caps_for", new = "    if (header.code == GFX2_EXT_3D_QUERY) {\n        struct gfx2_adapter *adapter = gfx2_adapter_get(a);\n        adapter->be->emit(adapter->ctx, 0, 0);\n    }\n    return OS32_ERR_NOSYS;\n}\n\nint gfx2_ext_caps_for", fail = "FAIL reserved fence side effect" },
-  { id = "gfx2_reserved_status_allocate", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "header.bytes != command_bytes(header.code) || !reserved_command(header.code))\n        return OS32_ERR_INVAL;\n    if (header.code == GFX2_EXT_MASKED_ROP || header.code == GFX2_EXT_COMPOSITE)", new = "header.bytes != command_bytes(header.code) || !reserved_command(header.code))\n        return OS32_ERR_INVAL;\n    if (header.code == 42) gfx2_adapter_get(a)->fence.issued++;\n    if (header.code == GFX2_EXT_MASKED_ROP || header.code == GFX2_EXT_COMPOSITE)", fail = "FAIL reserved fence side effect" },
-  { id = "gfx2_reserved_status_rejected_provider_call", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "    GFX2_ExtCaps caps = {0};\n    struct gfx2_adapter *adapter = gfx2_adapter_get(a);\n    int rc = adapter_status(adapter, gen);\n    if (rc) return rc;", new = "    GFX2_ExtCaps caps = {0};\n    struct gfx2_adapter *adapter = gfx2_adapter_get(a);\n    int rc = adapter_status(adapter, gen);\n    if (rc) { gfx2_reserved_caps(adapter ? adapter->provider : NULL, code, &caps); return rc; }", fail = "FAIL reserved query status or output writes" },
+  { id = "gfx2_reserved_3d_issue", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "    if (header.code < GFX2_EXT_MASKED_ROP", new = "    if (header.code == 42) adapter->be->emit(adapter->ctx, 0, 0);\n    if (header.code < GFX2_EXT_MASKED_ROP", fail = "FAIL reserved fence side effect" },
+  { id = "gfx2_reserved_status_allocate", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "    if (header.code < GFX2_EXT_MASKED_ROP", new = "    if (header.code == 42) adapter->fence.issued++;\n    if (header.code < GFX2_EXT_MASKED_ROP", fail = "FAIL reserved fence side effect" },
+  { id = "gfx2_reserved_status_rejected_provider_call", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "    if (rc) return rc;\n    if (code == GFX2_EXT_OVERLAY_SET", new = "    if (rc && adapter && adapter->provider) return OS32_ERR_INVAL;\n    if (rc) return rc;\n    if (code == GFX2_EXT_OVERLAY_SET", fail = "FAIL reserved query status or output writes" },
 ]
 
 [[check]]
@@ -9621,7 +9641,8 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
   "sys/kern/module/module_image.h", "sys/kern/module/module_runtime.h",
   "sys/kern/module/module_schema.h", "sys/platform/pc98/platform_display_fallback.h",
   "tests/support/fixtures/gfx2/expected_red.h", "tests/support/fixtures/gfx2/gfx2_gf_flip.c",
-  "tests/support/fixtures/gfx2/gfx2_layer_deadline.c", "tests/support/fixtures/fail.h", "tests/support/gfx2_host.py",
+  "tests/support/fixtures/gfx2/gfx2_layer_deadline.c", "tests/support/fixtures/gfx2/layer_unused.c",
+  "tests/support/fixtures/fail.h", "tests/support/gfx2_host.py",
   "tests/support/media.py", "tools/ops/kernel_includes.py",
 ]
 environment = "linux-x86-cross"
@@ -9631,7 +9652,7 @@ expect = "binding 中は静止待ち前に BUSY。公開 flip の ms を符号�
 limits = "時計と vblank は host 模型。"
 gates = ["push", "main"]
 mutations = [
-  { id = "gf_bound_flip_quiesce", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/display.c", old = "if (b->alias && !gfx_fullscreen_owner()) return OS32_ERR_BUSY;", new = "if (b->alias && !gfx_fullscreen_owner()) { gfx2_surf_quiesce(s, dl); return OS32_ERR_BUSY; }", fail = "FAIL bound flip issued" },
+  { id = "gf_bound_flip_quiesce", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/display.c", old = "rc = flip_layers(b);\n    if (rc) return rc;", new = "rc = flip_layers(b);\n    if (rc) { gfx2_surf_quiesce(s, dl); return rc; }", fail = "FAIL bound flip issued" },
   { id = "gfx2_layer_deadline_ms_overflow", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/display.c", old = "unsigned long long us = (unsigned long long)deadline_ms * 1000u;", new = "unsigned long long us = deadline_ms * 1000u;", fail = "FAIL long flip budget" },
   { id = "gfx2_layer_deadline_unsigned_clock", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/display/flip.c", old = "(i32)(*now - dl) >= 0", new = "*now >= dl", fail = "FAIL original deadline across wrap" },
   { id = "gfx2_layer_deadline_recovery_end_changed", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/display/flip.c", old = "rc = sync ? gf4_flip_complete(c, head, dl) : 0;", new = "if (sync) { io->timing.clock_us(io->opaque, &dl); dl += GF3_TIMEOUT_US; } rc = sync ? gf4_flip_complete(c, head, dl) : 0;", fail = "FAIL original deadline across wrap" },
@@ -9676,7 +9697,7 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
   "sys/dev/video/geforce/geforce_module.h", "sys/dev/video/geforce/gf_load_state.h",
   "sys/dev/video/geforce/gf_v2.h", "sys/dev/video/geforce/gf_v2_fence.c",
   "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/gf_v2_preflight.c", "sys/dev/video/geforce/gf_v2_tables.c", "sys/dev/video/geforce/gf_v2_ops.c",
-  "sys/dev/video/geforce/gf_v2_weak.c", "sys/dev/video/geforce/gfinit_mode.h",
+  "tests/support/fixtures/gfx2/gf_v2_weak.c", "sys/dev/video/geforce/gfinit_mode.h",
   "sys/dev/video/geforce/internal.h", "sys/dev/video/geforce/scripts.h",
   "sys/dev/video/geforce/stop_state.h", "sys/dev/video/geforce/vram_layout.h",
   "sys/dev/video/geforce/vram_view.h", "sys/hal/gfx/gfx.h", "sys/hal/gfx/gfx_hal2.h",
@@ -9715,7 +9736,7 @@ mutations = [
   { id = "gfx2_direct_completed", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/fence.c", old = "    a->fence.completed = completed;", new = "    if (!rc) a->fence.completed = completed;", fail = "FAIL completed prefix lost" },
   { id = "gfx2_layer_issue_prefix_reservation", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "gfx2_fence_commit_fail(a, f, ex->dst, ex->src, rc);\n        return rc;", new = "gfx2_fence_commit_fail(a, f, ex->dst, ex->src, rc);\n        if (a->fence.issued) a->fence.issued = ex->dst->last_write = f;\n        return rc;", fail = "FAIL unissued packet replaced prefix fence" },
   { id = "gfx2_layer_issue_accept_io", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "gfx2_fence_commit_fail(a, f, ex->dst, ex->src, rc);\n        return rc;", new = "gfx2_fence_commit_fail(a, f, ex->dst, ex->src, rc);\n        return 0;", fail = "FAIL emit IO or progress" },
-  { id = "gfx2_layer_issue_clock_error_ignored", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_ops.c", old = "int rc = gf_v2_deadline(g->ch, GF3_TIMEOUT_US, &dl);\n    if (rc) return gf_v2_rc(rc);\n    rc = surface", new = "int rc = gf_v2_deadline(g->ch, GF3_TIMEOUT_US, &dl);\n    if (rc) dl = 0;\n    rc = surface", fail = "FAIL emit IO or progress" },
+  { id = "gfx2_layer_issue_clock_error_ignored", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_ops.c", old = "int rc = gf_v2_deadline(g->ch, GF3_TIMEOUT_US, &dl);\n    if (rc) return gf_v2_rc(rc);\n    if (gf3d_quad_op(op))", new = "int rc = gf_v2_deadline(g->ch, GF3_TIMEOUT_US, &dl);\n    if (rc) dl = 0;\n    if (gf3d_quad_op(op))", fail = "FAIL emit IO or progress" },
   { id = "gfx2_layer_issue_first_setting_skipped", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/accel_fill.c", old = "if (alu != GF3_ALU_KEEP) {", new = "if (alu != GF3_ALU_KEEP && alu != 3) {", fail = "FAIL emit IO or progress" },
 ]
 
@@ -9726,7 +9747,9 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D6_DESIGN.md", section = "取り込み済みの入口と核" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video_snapshot.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_sample.c",
+sources = [
+  "tests/support/fixtures/gfx2/layer_unused.c",
+  "sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video_snapshot.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_sample.c",
   "sys/hal/gfx/v2/layer_private.h", "sys/hal/gfx/v2/gfx2_exec.h",
   "sys/hal/gfx/v2/video.h", "sys/hal/gfx/v2/video_caps.c",
   "sys/include/display_provider.h",
@@ -9747,9 +9770,10 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
   "sys/arch/x86/arch_jmp_storage.h", "sys/arch/x86/kernel/gdt.h", "sys/arch/x86/kernel/tss.h",
   "sys/arch/x86/x86_flags.h", "sys/fs/fd_redirect.h", "sys/fs/vfs.h", "sys/fs/vfs_stdin.h",
   "sys/hal/gfx/gfx.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/gfx_policy.h",
-  "sys/hal/gfx/v2/extended.c", "sys/hal/gfx/v2/extended.h", "sys/hal/gfx/v2/fence.c",
+  "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/ext_list.c", "sys/hal/gfx/v2/gfx2_3d.h", "sys/hal/gfx/v2/extended.h", "sys/hal/gfx/v2/fence.c",
   "sys/hal/gfx/v2/gfx2_fmt.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h",
-  "sys/hal/gfx/v2/reserved_caps.c", "sys/hal/gfx/v2/reserved_caps.h", "sys/hal/gfx/v2/session.h", "sys/include/app_ids.h",
+  "sys/hal/gfx/v2/session.h", "sys/include/app_ids.h",
   "sys/include/appmem_types.h", "sys/include/callconv.h", "sys/include/exec_arch.h",
   "sys/include/exec_caller_contract.h", "sys/include/font_fault_contract.h",
   "sys/include/gfx_format.h", "sys/include/gfx_hal.h", "sys/include/gfx_mode.h",
@@ -9932,7 +9956,6 @@ mutations = [
   { id = "gfx2_layer_module_inputs_cirrus_draw_bind", config = "pc98", when = "after_build", replace = "tools/prototypes/cirrus_imports.def", old = "\"sys/hal/gfx/v2/draw_bind.h\"", new = "\"sys/include/gfx_mode.h\"", fail = "cirrus ABI header dependency draw_bind.h" },
   { id = "gfx2_layer_module_inputs_trident_draw_bind", config = "pc98", when = "after_build", replace = "tools/prototypes/trident_imports.def", old = "\"sys/hal/gfx/v2/draw_bind.h\"", new = "\"sys/include/gfx_mode.h\"", fail = "trident ABI header dependency draw_bind.h" },
   { id = "gfx2_layer_module_inputs_trident_layer_private", config = "pc98", when = "after_build", replace = "tools/prototypes/trident_imports.def", old = "\"sys/hal/gfx/v2/layer_private.h\"", new = "\"sys/include/gfx_mode.h\"", fail = "trident ABI header dependency layer_private.h" },
-  { id = "gfx2_layer_module_inputs_geforce_draw_bind", config = "pc98", when = "after_build", replace = "tools/prototypes/geforce_imports.def", old = "\"sys/hal/gfx/v2/draw_bind.h\"", new = "\"sys/include/gfx_mode.h\"", fail = "geforce ABI header dependency draw_bind.h" },
   { id = "gfx2_layer_module_inputs_geforce_layer_private", config = "pc98", when = "after_build", replace = "tools/prototypes/geforce_imports.def", old = "\"sys/hal/gfx/v2/layer_private.h\"", new = "\"sys/include/gfx_mode.h\"", fail = "geforce ABI header dependency layer_private.h" },
 ]
 
@@ -10032,7 +10055,9 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D8_DESIGN.md", section = "5　受�
 x86_seconds = { pc98 = 158 }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/input/input_interrupt.c", "tests/support/fixtures/gfx2/interrupt_irq.h", "sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video.h", "sys/hal/gfx/v2/video_snapshot.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_sample.c",
+sources = [
+  "tests/support/fixtures/gfx2/layer_unused.c",
+  "sys/input/input_interrupt.c", "tests/support/fixtures/gfx2/interrupt_irq.h", "sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video.h", "sys/hal/gfx/v2/video_snapshot.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_sample.c",
   "lib/gfx2_video.h",
   "sdk/include/os32/os32_gfx2_video.h",
   "sdk/include/os32/pc98_display_abi.h",
@@ -10242,11 +10267,12 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
   "sys/hal/gfx/palette.h",
   "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/caps.c", "sys/hal/gfx/v2/check_op.c",
   "sys/hal/gfx/v2/composite.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/draw_bind.h",
-  "sys/hal/gfx/v2/enum.c", "sys/hal/gfx/v2/extended.c", "sys/hal/gfx/v2/extended.h",
+  "sys/hal/gfx/v2/enum.c", "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/ext_list.c", "sys/hal/gfx/v2/gfx2_3d.h", "sys/hal/gfx/v2/extended.h",
   "sys/hal/gfx/v2/extended_2d.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/gart.c",
   "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "sys/hal/gfx/v2/lock.c",
   "sys/hal/gfx/v2/masked_rop.c", "sys/hal/gfx/v2/palette_state.c", "sys/hal/gfx/v2/plan_actual.c",
-  "sys/hal/gfx/v2/reserved_caps.h", "sys/hal/gfx/v2/session.c", "sys/hal/gfx/v2/session.h",
+  "sys/hal/gfx/v2/session.c", "sys/hal/gfx/v2/session.h",
   "sys/hal/gfx/v2/session_palette.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/surface.c",
   "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c",
   "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c",
@@ -10267,7 +10293,7 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
   "sys/platform/pc98/platform_display_fallback.h",
   "sys/platform/powermac/platform_display_fallback.h", "sys/platform/powermac/platform_kernel_entry.h",
   "tests/support/fixtures/gfx2/gfx2_backing.c", "tests/support/fixtures/gfx2/gfx2_transfer_edges.c",
-  "tests/support/gfx2_ext2d.py", "sys/hal/gfx/v2/reserved_caps.c",
+  "tests/support/gfx2_ext2d.py",
   "lib/gfx2_pixel.h",
   "build/config.mk", "sdk/include/os32/os32_generations.h", "sdk/include/os32/os32_gfx2.h",
   "sdk/include/os32/os32_gfx2_draw.h", "sdk/include/os32/os32_host_notice.h", "sdk/include/os32/os32_in2.h",
@@ -10327,11 +10353,12 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
   "sys/hal/gfx/palette.h",
   "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/caps.c", "sys/hal/gfx/v2/check_op.c",
   "sys/hal/gfx/v2/composite.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/draw_bind.h",
-  "sys/hal/gfx/v2/enum.c", "sys/hal/gfx/v2/extended.c", "sys/hal/gfx/v2/extended.h",
+  "sys/hal/gfx/v2/enum.c", "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/ext_list.c", "sys/hal/gfx/v2/gfx2_3d.h", "sys/hal/gfx/v2/extended.h",
   "sys/hal/gfx/v2/extended_2d.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/gart.c",
   "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "sys/hal/gfx/v2/lock.c",
   "sys/hal/gfx/v2/masked_rop.c", "sys/hal/gfx/v2/palette_state.c", "sys/hal/gfx/v2/plan_actual.c",
-  "sys/hal/gfx/v2/reserved_caps.h", "sys/hal/gfx/v2/session.c", "sys/hal/gfx/v2/session.h",
+  "sys/hal/gfx/v2/session.c", "sys/hal/gfx/v2/session.h",
   "sys/hal/gfx/v2/session_palette.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/surface.c",
   "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c",
   "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c",
@@ -10431,11 +10458,12 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
   "sys/hal/gfx/palette.h",
   "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/caps.c", "sys/hal/gfx/v2/check_op.c",
   "sys/hal/gfx/v2/composite.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/draw_bind.h",
-  "sys/hal/gfx/v2/enum.c", "sys/hal/gfx/v2/extended.c", "sys/hal/gfx/v2/extended.h",
+  "sys/hal/gfx/v2/enum.c", "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/ext_list.c", "sys/hal/gfx/v2/gfx2_3d.h", "sys/hal/gfx/v2/extended.h",
   "sys/hal/gfx/v2/extended_2d.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/gart.c",
   "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "sys/hal/gfx/v2/lock.c",
   "sys/hal/gfx/v2/masked_rop.c", "sys/hal/gfx/v2/palette_state.c", "sys/hal/gfx/v2/plan_actual.c",
-  "sys/hal/gfx/v2/reserved_caps.h", "sys/hal/gfx/v2/session.c", "sys/hal/gfx/v2/session.h",
+  "sys/hal/gfx/v2/session.c", "sys/hal/gfx/v2/session.h",
   "sys/hal/gfx/v2/session_palette.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/surface.c",
   "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c",
   "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c",
@@ -10539,13 +10567,14 @@ sources = [
   "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/caps.c", "sys/hal/gfx/v2/check_op.c",
   "sys/hal/gfx/v2/composite.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/draw_bind.c",
   "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/v2/draw_dirty.c", "sys/hal/gfx/v2/enum.c",
-  "sys/hal/gfx/v2/extended.c", "sys/hal/gfx/v2/extended.h", "sys/hal/gfx/v2/extended_2d.c",
+  "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/ext_list.c", "sys/hal/gfx/v2/gfx2_3d.h", "sys/hal/gfx/v2/extended.h", "sys/hal/gfx/v2/extended_2d.c",
   "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/gfx2_exec.h",
   "sys/hal/gfx/v2/gfx2_fmt.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h",
   "sys/hal/gfx/v2/gfx2_v1_display.h", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/map_audit.c",
   "sys/hal/gfx/v2/masked_rop.c", "sys/hal/gfx/v2/modeset.c", "sys/hal/gfx/v2/owner_release.c",
-  "sys/hal/gfx/v2/palette_state.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/reserved_caps.c",
-  "sys/hal/gfx/v2/reserved_caps.h", "sys/hal/gfx/v2/session.c", "sys/hal/gfx/v2/session.h",
+  "sys/hal/gfx/v2/palette_state.c", "sys/hal/gfx/v2/plan_actual.c",
+  "sys/hal/gfx/v2/session.c", "sys/hal/gfx/v2/session.h",
   "sys/hal/gfx/v2/session_palette.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/surface.c",
   "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c",
   "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c",
@@ -10672,13 +10701,14 @@ sources = [
   "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/caps.c", "sys/hal/gfx/v2/check_op.c",
   "sys/hal/gfx/v2/composite.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/draw_bind.c",
   "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/v2/draw_dirty.c", "sys/hal/gfx/v2/enum.c",
-  "sys/hal/gfx/v2/extended.c", "sys/hal/gfx/v2/extended.h", "sys/hal/gfx/v2/extended_2d.c",
+  "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/ext_list.c", "sys/hal/gfx/v2/gfx2_3d.h", "sys/hal/gfx/v2/extended.h", "sys/hal/gfx/v2/extended_2d.c",
   "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/gfx2_exec.h",
   "sys/hal/gfx/v2/gfx2_fmt.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h",
   "sys/hal/gfx/v2/gfx2_v1_display.h", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/map_audit.c",
   "sys/hal/gfx/v2/masked_rop.c", "sys/hal/gfx/v2/modeset.c", "sys/hal/gfx/v2/owner_release.c",
-  "sys/hal/gfx/v2/palette_state.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/reserved_caps.c",
-  "sys/hal/gfx/v2/reserved_caps.h", "sys/hal/gfx/v2/session.c", "sys/hal/gfx/v2/session.h",
+  "sys/hal/gfx/v2/palette_state.c", "sys/hal/gfx/v2/plan_actual.c",
+  "sys/hal/gfx/v2/session.c", "sys/hal/gfx/v2/session.h",
   "sys/hal/gfx/v2/session_palette.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/surface.c",
   "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c",
   "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c",
@@ -10812,7 +10842,7 @@ sources = [
   "sys/hal/gfx/v2/gfx2_fmt.h", "sys/include/callconv.h", "sys/include/types.h", "sys/kern/exec/shell_service.h",
   "tests/support/fixtures/gfx2/gfx2_draw_l0.c", "tests/support/fixtures/fail.h", "tests/support/fixtures/gfx2/gx_heap.c",
   "tests/support/gfx2_host.py", "tests/support/media.py", "tools/ops/kernel_includes.py",
-  "userland/lib/gfx/v2/affine.c", "userland/lib/gfx/v2/color.c", "userland/lib/gfx/v2/context.c", "userland/lib/gfx/v2/exclusive.c",
+  "userland/lib/gfx/v2/affine.c", "userland/lib/gfx/v2/color.c", "userland/lib/gfx/v2/context.c", "userland/lib/gfx/v2/draw_display.c", "userland/lib/gfx/v2/exclusive.c",
   "userland/lib/gfx/v2/fallback.c", "userland/lib/gfx/v2/gx_internal.h", "userland/lib/gfx/v2/os32gfx2u.h", "userland/lib/gfx/v2/queue.c",
   "userland/lib/gfx/v2/surface.c", "userland/lib/gfx/v2/transfer.c", "userland/lib/math/libos32math.h",
   "userland/lib/math/trig.c",
@@ -10833,19 +10863,19 @@ mutations = [
   { id = "gfx2_draw_l0_check_range", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/extended.c", old = "check > 1", new = "check > 2", fail = "FAIL overlay check and execute order" },
   { id = "gfx2_draw_l0_flush_check", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/extended.c", old = "check == 0 ? gx_sync(g) : gx_live(g)", new = "gx_sync(g)", fail = "FAIL overlay check and execute order (check)" },
   { id = "gfx2_draw_l0_dispatch_failed", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/extended.c", old = "if (rc) return rc;", new = "if (rc && !overlay) return rc;", fail = "FAIL overlay failed wait stops dispatch" },
-  { id = "gfx2_keep_rejected_candidate", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "if (!refresh) refresh = retire_candidates(g, head.scanout_sid);", new = "if (!refresh && !rc) refresh = retire_candidates(g, head.scanout_sid);", fail = "FAIL mode and borrowed lifetimes" },
+  { id = "gfx2_keep_rejected_candidate", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "if (!refresh) refresh = retire_candidates(g, head->scanout_sid);", new = "if (!refresh && !rc) refresh = retire_candidates(g, head->scanout_sid);", fail = "FAIL mode and borrowed lifetimes" },
   { id = "gfx2_read_lost_head", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "if (!refresh && ag != g->ag) refresh = OS32_ERR_STALE;", new = "(void)ag;", fail = "FAIL lost mode set reads no head and frees no candidate" },
   { id = "gfx2_draw_l0_stale_mode", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "if (ag != g->ag) return close_only(g, OS32_ERR_STALE);", new = "/* Ignore generation before candidate allocation. */", fail = "FAIL stale GX cannot allocate a candidate or set mode" },
-  { id = "gfx2_draw_l0_rejected_head", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "rc = find_mode(g, &head, id, &mode);", new = "g->head = head; rc = find_mode(g, &head, id, &mode);", fail = "FAIL present changes head only on successful mode" },
+  { id = "gfx2_draw_l0_rejected_head", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "rc = find_mode(g, &head, id, NULL, &mode);", new = "g->head = head; rc = find_mode(g, &head, id, NULL, &mode);", fail = "FAIL present changes head only on successful mode" },
   { id = "gfx2_draw_l0_lost_close", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "int discard = first != 0 || !g->owner;", new = "int discard = first != 0;", fail = "FAIL invalidated GX leaves despite VRAM free failure" },
-  { id = "gfx2_draw_l0_drop_pending", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "if (!refresh) refresh = retire_candidates(g, head.scanout_sid);", new = "if (!refresh) refresh = retire_candidates(g, head.scanout_sid);\n    else retire_candidates(g, 0);", fail = "FAIL mode failure retires candidates only with a known scan" },
-  { id = "gfx2_draw_l0_fixed_candidate", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "if (scan_pool) {", new = "if (mode.fmt) {", fail = "FAIL fixed packed mode through USER and WM (select)" },
+  { id = "gfx2_draw_l0_drop_pending", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "if (!refresh) refresh = retire_candidates(g, head->scanout_sid);", new = "if (!refresh) refresh = retire_candidates(g, head->scanout_sid);\n    else retire_candidates(g, 0);", fail = "FAIL mode failure retires candidates only with a known scan" },
+  { id = "gfx2_draw_l0_fixed_candidate", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "if (m->reserved) rc = create_scan", new = "if (m->fmt) rc = create_scan", fail = "FAIL fixed packed mode through USER and WM" },
   { id = "gfx2_draw_l0_current_screen", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/surface.c", old = "s != s->gx->screen", new = "!s->gx->screen", fail = "FAIL mode and borrowed lifetimes (stale borrow)" },
   { id = "gfx2_draw_l0_repeat_leave", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "if (rc && !discard) return rc;\n            s->locked = 0;", new = "if (rc) return rc;\n            s->locked = 0;", fail = "FAIL stale flush still unlocks frees and leaves" },
   { id = "gfx2_draw_l0_rebind_borrow", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "        invalidate_borrowers(g);\n        g->screen = NULL;", new = "        g->screen = NULL;", fail = "FAIL rebind preserves or invalidates GX resources by generation" },
   { id = "gfx2_draw_l0_wm_head", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "        if (g->wm) break;", new = "        /* Select any attached head. */", fail = "FAIL WM requires head zero and USER selects attached head" },
   { id = "send_put_after_failed_fallback", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/queue.c", old = "rc = retry_one(g, q, &q->ops[at]);", new = "rc = retry_one(g, q, &q->ops[at]); if (rc == OS32_ERR_NOSYS && at+1 < q->count) submit(g,q,q->ops+at+1,1,&done);", fail = "FAIL NOSYS discards the unsent queue" },
-  { id = "gfx2_draw_l0_rejected_sid", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "if (!refresh && !rc) refresh = refresh_draw(g, &head);", new = "if (rc) g->screen->desc.sid++; if (!refresh && !rc) refresh = refresh_draw(g, &head);", fail = "FAIL mode and borrowed lifetimes" },
+  { id = "gfx2_draw_l0_rejected_sid", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "if (!refresh) refresh = retire_candidates(g, head->scanout_sid);", new = "if (rc) g->screen->desc.sid++; if (!refresh) refresh = retire_candidates(g, head->scanout_sid);", fail = "FAIL mode and borrowed lifetimes" },
   { id = "gfx2_draw_l0_false_success", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/fallback.c", old = "return gx_run_band(g, &b);", new = "return 0;", fail = "FAIL NOSYS discards the unsent queue" },
   { id = "gfx2_draw_l0_input_alias", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/queue.c", old = "op.data = (u32)memcpy(q->input + q->bytes, input, bytes);", new = "op.data = (u32)input;", fail = "FAIL owned band and synchronous readback" },
 ]
@@ -10927,6 +10957,7 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
   "sys/hal/gfx/v2/draw_dirty.c",
   "sys/hal/gfx/v2/enum.c",
   "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/ext_list.c", "sys/hal/gfx/v2/gfx2_3d.h",
   "sys/hal/gfx/v2/extended.h",
   "sys/hal/gfx/v2/fence.c",
   "sys/hal/gfx/v2/format.c",
@@ -10940,8 +10971,6 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
   "sys/hal/gfx/v2/modeset.c",
   "sys/hal/gfx/v2/owner_release.c",
   "sys/hal/gfx/v2/palette_state.c",
-  "sys/hal/gfx/v2/reserved_caps.c",
-  "sys/hal/gfx/v2/reserved_caps.h",
   "sys/hal/gfx/v2/session.c",
   "sys/hal/gfx/v2/session.h",
   "sys/hal/gfx/v2/session_palette.c",
@@ -11175,6 +11204,7 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
   "sys/hal/gfx/v2/draw_dirty.c",
   "sys/hal/gfx/v2/enum.c",
   "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/ext_list.c", "sys/hal/gfx/v2/gfx2_3d.h",
   "sys/hal/gfx/v2/extended.h",
   "sys/hal/gfx/v2/fence.c",
   "sys/hal/gfx/v2/format.c",
@@ -11189,8 +11219,6 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
   "sys/hal/gfx/v2/owner_release.c",
   "sys/hal/gfx/v2/palette_state.c",
   "sys/hal/gfx/v2/plan_actual.c",
-  "sys/hal/gfx/v2/reserved_caps.c",
-  "sys/hal/gfx/v2/reserved_caps.h",
   "sys/hal/gfx/v2/session.c",
   "sys/hal/gfx/v2/session.h",
   "sys/hal/gfx/v2/session_palette.c",
@@ -11406,6 +11434,7 @@ sources = [
   "sys/hal/gfx/v2/draw_dirty.c",
   "sys/hal/gfx/v2/enum.c",
   "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/ext_list.c", "sys/hal/gfx/v2/gfx2_3d.h",
   "sys/hal/gfx/v2/extended.h",
   "sys/hal/gfx/v2/fence.c",
   "sys/hal/gfx/v2/format.c",
@@ -11419,8 +11448,6 @@ sources = [
   "sys/hal/gfx/v2/modeset.c",
   "sys/hal/gfx/v2/owner_release.c",
   "sys/hal/gfx/v2/palette_state.c",
-  "sys/hal/gfx/v2/reserved_caps.c",
-  "sys/hal/gfx/v2/reserved_caps.h",
   "sys/hal/gfx/v2/session.c",
   "sys/hal/gfx/v2/session.h",
   "sys/hal/gfx/v2/session_palette.c",
@@ -11582,7 +11609,6 @@ mutations = [
   { id = "gfx2_pc98_partial_back", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/planar_present.c", old = "u8 right_mask = 0xffu << (7 - (last_x & 7));\n    _out(GDC_ACCESS_PAGE, gfx_display_page);", new = "u8 right_mask = 0xffu << (7 - (last_x & 7));\n    _out(GDC_ACCESS_PAGE, gfx_display_page ^ 1);", fail = "FAIL PC-98 partial present" },
   { id = "gfx2_pc98_legacy_back", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/gfx_vram.c", old = "if (c) _out(GDC_ACCESS_PAGE, gfx_display_page);", new = "/* leave the access bank selected */", fail = "FAIL PC-98 bound legacy entry" },
   { id = "gfx2_pc98_legacy_saved", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/gfx_vram.c", old = "if (c) {\n                _memcpy_w", new = "if (0) {\n                _memcpy_w", fail = "FAIL PC-98 bound legacy entry: adjacent bits after partial present" },
-  { id = "gfx2_pc98_legacy_scroll", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_scroll.c", old = "if (gfx2_planar_bound()) return;", new = "/* continue into legacy entry */", fail = "FAIL PC-98 bound legacy entry" },
   { id = "gfx2_pc98_legacy_raster", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_present.c", old = "if (gfx2_planar_bound()) return;", new = "/* continue into legacy entry */", fail = "FAIL PC-98 bound legacy entry" },
   { id = "gfx2_pc98_early_flip", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/planar_present.c", old = "for (int p = 0; p < GVRAM_PLANES; p++)\n            kmemcpy(display_planar_plane(p), ctx->draw[p], bytes);\n        KDEBUG_ACCOUNT(gfx_counters.present_bytes += bytes * GVRAM_PLANES);\n        for (int y = 0; y < ctx->height; ++y)\n            if (layer_rows_hit(h, y, y + 1))\n                compose_row(h, ctx->draw, 0, y, GFX_WIDTH);\n        gfx_vsync_wait();\n        gfx_display_page ^= 1;\n        display_flip_pages(gfx_display_page, gfx_display_page ^ 1);", new = "gfx_vsync_wait();\n        gfx_display_page ^= 1;\n        display_flip_pages(gfx_display_page, gfx_display_page ^ 1);\n        for (int p = 0; p < GVRAM_PLANES; p++)\n            kmemcpy(display_planar_plane(p), ctx->draw[p], bytes);\n        KDEBUG_ACCOUNT(gfx_counters.present_bytes += bytes * GVRAM_PLANES);", fail = "FAIL PC-98 full flip: bank contents or DP/WP at A4h" },
   { id = "gfx2_pc98_short_flip", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/planar_present.c", old = " && r->h == ctx->height", new = "/* ignore height */", fail = "FAIL PC-98 full flip" },
@@ -11662,6 +11688,7 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
   "sys/hal/gfx/v2/draw_dirty.c",
   "sys/hal/gfx/v2/enum.c",
   "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/ext_list.c", "sys/hal/gfx/v2/gfx2_3d.h",
   "sys/hal/gfx/v2/extended.h",
   "sys/hal/gfx/v2/fence.c",
   "sys/hal/gfx/v2/format.c",
@@ -11675,8 +11702,6 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
   "sys/hal/gfx/v2/modeset.c",
   "sys/hal/gfx/v2/owner_release.c",
   "sys/hal/gfx/v2/palette_state.c",
-  "sys/hal/gfx/v2/reserved_caps.c",
-  "sys/hal/gfx/v2/reserved_caps.h",
   "sys/hal/gfx/v2/session.c",
   "sys/hal/gfx/v2/session.h",
   "sys/hal/gfx/v2/session_palette.c",
@@ -11878,6 +11903,7 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
   "sys/hal/gfx/v2/draw_dirty.c",
   "sys/hal/gfx/v2/enum.c",
   "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/ext_list.c", "sys/hal/gfx/v2/gfx2_3d.h",
   "sys/hal/gfx/v2/extended.h",
   "sys/hal/gfx/v2/extended_2d.c",
   "sys/hal/gfx/v2/fence.c",
@@ -11892,7 +11918,6 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
   "sys/hal/gfx/v2/owner_release.c",
   "sys/hal/gfx/v2/palette_state.c",
   "sys/hal/gfx/v2/plan_actual.c",
-  "sys/hal/gfx/v2/reserved_caps.h",
   "sys/hal/gfx/v2/session.c",
   "sys/hal/gfx/v2/session.h",
   "sys/hal/gfx/v2/session_palette.c",
@@ -11990,10 +12015,10 @@ mutations = [
   { id = "gfx2_backing_old", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/draw_bind.c", old = "rc = gfx2_draw_wait(old);", new = "rc = 0;", fail = "FAIL DRAW backing" },
   { id = "gfx2_backing_stale", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/draw_bind.c", old = "if (a->state == GFX2_AD_OK && old->generation == a->gen)", new = "if (old->backing)", fail = "FAIL DRAW backing" },
   { id = "gfx2_backing_held", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/surface.c", old = "a->state == GFX2_AD_LOST_HELD)) return OS32_ERR_BUSY;", new = "0)) return OS32_ERR_BUSY;", fail = "FAIL DRAW backing" },
-  { id = "gfx2_backing_release", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/draw_bind.c", old = "release_backing(b->backing);", new = "gfx2_draw_wait(b); release_backing(b->backing);", fail = "FAIL DRAW backing" },
+  { id = "gfx2_backing_release", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/draw_bind.c", old = "gfx2_mirror_drop(b->backing);", new = "gfx2_draw_wait(b); gfx2_mirror_drop(b->backing);", fail = "FAIL DRAW backing" },
   { id = "gfx2_backing_dirty", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/submit.c", old = "if (b->backing == ex->dst) gfx2_dirty_mark(b, &ex->clip);", new = "(void)b;", fail = "FAIL DRAW backing" },
   { id = "gfx2_backing_rows", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/transfer_rows.c", old = "int rc = gfx2_draw_wait(b);", new = "int rc = 0;", fail = "FAIL DRAW backing" },
-  { id = "gfx2_backing_decline", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/draw_bind.c", old = "release_backing(v);\n            next->screen.backing = NULL;", new = "next->screen.backing = NULL;", fail = "FAIL DRAW backing" },
+  { id = "gfx2_backing_decline", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/draw_bind.c", old = "gfx2_mirror_drop(v);\n            next->screen.backing = NULL;", new = "next->screen.backing = NULL;", fail = "FAIL DRAW backing" },
   { id = "gfx2_backing_present", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/draw_dirty.c", old = "int wait = gfx2_draw_wait(b);", new = "int wait = 0;", fail = "FAIL DRAW backing" },
   { id = "gfx2_backing_packed", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/transfer_rows.c", old = "int rc = gfx2_draw_wait(b);", new = "int rc = r->ex.plan.route == ROUTE_BAND && !r->cmd ? 0 : gfx2_draw_wait(b);", fail = "FAIL DRAW backing" },
   { id = "gfx2_backing_masked", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended_2d.c", old = "rc = gfx2_plan_draw_hw(a, e);", new = "rc = 0;", fail = "FAIL DRAW backing" },
@@ -12008,7 +12033,7 @@ ppc_seconds = { powermac = 4 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D5_DESIGN.md", section = "5　順序 + host の fixture の試験" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/reserved_caps.c", "sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video_snapshot.c",
+sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video_snapshot.c",
   "tests/gfx/gfx2_draw_backing.py", "tests/support/fixtures/gfx2/gfx2_overlay.c",
   "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/layer_present.c", "sys/hal/gfx/v2/cursor_blend.c", "sys/hal/gfx/v2/layer_private.h",
   "sys/hal/gfx/v2/video_ext.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_blit.c", "sys/hal/gfx/v2/video_sample.c", "sys/hal/gfx/v2/video_upload.c", "lib/gfx2_video.h",
@@ -12068,6 +12093,7 @@ sources = ["sys/hal/gfx/v2/reserved_caps.c", "sys/hal/gfx/v2/overlay.c", "sys/ha
   "sys/hal/gfx/v2/draw_dirty.c",
   "sys/hal/gfx/v2/enum.c",
   "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/ext_list.c", "sys/hal/gfx/v2/gfx2_3d.h",
   "sys/hal/gfx/v2/extended.h",
   "sys/hal/gfx/v2/extended_2d.c",
   "sys/hal/gfx/v2/fence.c",
@@ -12082,7 +12108,6 @@ sources = ["sys/hal/gfx/v2/reserved_caps.c", "sys/hal/gfx/v2/overlay.c", "sys/ha
   "sys/hal/gfx/v2/owner_release.c",
   "sys/hal/gfx/v2/palette_state.c",
   "sys/hal/gfx/v2/plan_actual.c",
-  "sys/hal/gfx/v2/reserved_caps.h",
   "sys/hal/gfx/v2/session.c",
   "sys/hal/gfx/v2/session.h",
   "sys/hal/gfx/v2/session_palette.c",
@@ -12181,7 +12206,7 @@ mutations = [
   { id = "gfx2_overlay_unbound", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/overlay.c", old = "if (!attached(a, i) || !h) continue;", new = "if (!attached(a, i)) continue; if (!h) { out->now_sw = 1; continue; }", fail = "FAIL overlay contract" },
   { id = "gfx2_overlay_phase", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/overlay.c", old = ".target = t, .op", new = ".target = layer_clip(h, t), .op", fail = "FAIL overlay contract" },
   { id = "gfx2_overlay_live", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/overlay.c", old = "c.video = &next->image;", new = "next->image.snapshot[0] = p.plane[0].s->kva; c.video = &next->image;", fail = "FAIL overlay contract" },
-  { id = "gfx2_overlay_early", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/overlay.c", old = "u32 begun = 0;", new = "if (!p.how) return OS32_ERR_NOSYS; u32 begun = 0;", fail = "FAIL overlay contract" },
+  { id = "gfx2_overlay_early", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/overlay.c", old = "rc = video_snapshot_frames(&next->image);", new = "rc = !p.how ? OS32_ERR_NOSYS : video_snapshot_frames(&next->image);", fail = "FAIL overlay contract" },
   { id = "gfx2_overlay_lost", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/layer_head.c", old = "if (h) drop_current(h);", new = "if (h) h->cursor_owner = 0;", fail = "FAIL overlay contract" },
   { id = "gfx2_overlay_owner", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/layer_head.c", old = "h->overlay && h->overlay->owner == owner", new = "h->overlay", fail = "FAIL overlay contract" },
   { id = "gfx2_overlay_double_check", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/overlay.c", old = "c.video = &next->image;", new = "c.video = &next->image; if (h->io) h->io->check(h->bind_ctx, &c, &c.how);", fail = "FAIL overlay contract" },
@@ -12256,6 +12281,7 @@ sources = ["sys/hal/gfx/v2/cursor_layer.c", "sys/hal/gfx/v2/caps.c",
   "sys/hal/gfx/v2/draw_dirty.c",
   "sys/hal/gfx/v2/enum.c",
   "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/ext_list.c", "sys/hal/gfx/v2/gfx2_3d.h",
   "sys/hal/gfx/v2/extended.h",
   "sys/hal/gfx/v2/extended_2d.c",
   "sys/hal/gfx/v2/fence.c",
@@ -12270,7 +12296,6 @@ sources = ["sys/hal/gfx/v2/cursor_layer.c", "sys/hal/gfx/v2/caps.c",
   "sys/hal/gfx/v2/owner_release.c",
   "sys/hal/gfx/v2/palette_state.c",
   "sys/hal/gfx/v2/plan_actual.c",
-  "sys/hal/gfx/v2/reserved_caps.h",
   "sys/hal/gfx/v2/session.c",
   "sys/hal/gfx/v2/session.h",
   "sys/hal/gfx/v2/session_palette.c",
@@ -12436,6 +12461,7 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
   "sys/hal/gfx/v2/draw_dirty.c",
   "sys/hal/gfx/v2/enum.c",
   "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/ext_list.c", "sys/hal/gfx/v2/gfx2_3d.h",
   "sys/hal/gfx/v2/extended.h",
   "sys/hal/gfx/v2/extended_2d.c",
   "sys/hal/gfx/v2/fence.c",
@@ -12450,7 +12476,6 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
   "sys/hal/gfx/v2/owner_release.c",
   "sys/hal/gfx/v2/palette_state.c",
   "sys/hal/gfx/v2/plan_actual.c",
-  "sys/hal/gfx/v2/reserved_caps.h",
   "sys/hal/gfx/v2/session.c",
   "sys/hal/gfx/v2/session.h",
   "sys/hal/gfx/v2/session_palette.c",
@@ -12617,6 +12642,7 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
   "sys/hal/gfx/v2/draw_dirty.c",
   "sys/hal/gfx/v2/enum.c",
   "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/ext_list.c", "sys/hal/gfx/v2/gfx2_3d.h", "sys/hal/gfx/v2/a0_weak.c",
   "sys/hal/gfx/v2/extended.h",
   "sys/hal/gfx/v2/format.c",
   "sys/hal/gfx/v2/gfx2_exec.h",
@@ -12628,7 +12654,6 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
   "sys/hal/gfx/v2/owner_release.c",
   "sys/hal/gfx/v2/palette_state.c",
   "sys/hal/gfx/v2/plan_actual.c",
-  "sys/hal/gfx/v2/reserved_caps.h",
   "sys/hal/gfx/v2/session.c",
   "sys/hal/gfx/v2/session.h",
   "sys/hal/gfx/v2/session_palette.c",
@@ -12884,8 +12909,8 @@ x86_seconds = { pc98 = 20 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D5_DESIGN.md", section = "5　順序 + host の fixture の試験" }
 subsystem = "gfx"
 level = "L2"
-sources = [
-  "build/config.mk",
+sources = ["build/config.mk",
+  "tests/support/fixtures/gfx2/layer_unused.c", "sys/hal/gfx/v2/extended.h",
   "lib/divdi3.c",
   "lib/gfx2_pixel.h",
   "sdk/include/os32/os32_generations.h",
@@ -13366,6 +13391,7 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
   "sys/hal/gfx/v2/draw_bind.h",
   "sys/hal/gfx/v2/enum.c",
   "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/ext_list.c", "sys/hal/gfx/v2/gfx2_3d.h",
   "sys/hal/gfx/v2/extended.h",
   "sys/hal/gfx/v2/extended_2d.c",
   "sys/hal/gfx/v2/fence.c",
@@ -13378,8 +13404,6 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
   "sys/hal/gfx/v2/masked_rop.c",
   "sys/hal/gfx/v2/palette_state.c",
   "sys/hal/gfx/v2/plan_actual.c",
-  "sys/hal/gfx/v2/reserved_caps.c",
-  "sys/hal/gfx/v2/reserved_caps.h",
   "sys/hal/gfx/v2/session.c",
   "sys/hal/gfx/v2/session.h",
   "sys/hal/gfx/v2/session_palette.c",
@@ -13533,6 +13557,7 @@ sources = ["tests/support/fixtures/gfx2/overlay_row.h", "sys/hal/gfx/v2/overlay.
   "sys/hal/gfx/v2/draw_dirty.c",
   "sys/hal/gfx/v2/enum.c",
   "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/ext_list.c", "sys/hal/gfx/v2/gfx2_3d.h",
   "sys/hal/gfx/v2/extended.h",
   "sys/hal/gfx/v2/fence.c",
   "sys/hal/gfx/v2/format.c",
@@ -13546,8 +13571,6 @@ sources = ["tests/support/fixtures/gfx2/overlay_row.h", "sys/hal/gfx/v2/overlay.
   "sys/hal/gfx/v2/modeset.c",
   "sys/hal/gfx/v2/owner_release.c",
   "sys/hal/gfx/v2/palette_state.c",
-  "sys/hal/gfx/v2/reserved_caps.c",
-  "sys/hal/gfx/v2/reserved_caps.h",
   "sys/hal/gfx/v2/session.c",
   "sys/hal/gfx/v2/session.h",
   "sys/hal/gfx/v2/session_palette.c",
@@ -13688,9 +13711,9 @@ mutations = [
   { id = "cirrus_repeat_route", config = "pc98", when = "after_build", replace = "sys/dev/video/cirrus/backend_cirrus.c", old = "!s_active && s_glue->init", new = "s_glue->init", fail = "FAIL Cirrus relay" },
   { id = "cirrus_skip_pending_restore", config = "pc98", when = "after_build", replace = "sys/dev/video/cirrus/backend_cirrus.c", old = "if (s_relay == RELAY_98) return;", new = "if (s_relay != RELAY_EXTERNAL) return;", fail = "FAIL Cirrus relay" },
   { id = "cirrus_double_leave", config = "pc98", when = "after_build", replace = "sys/dev/video/cirrus/backend_cirrus.c", old = "if (s_relay == RELAY_98) return;", new = "if (!s_glue) return;", fail = "FAIL Cirrus relay" },
-  { id = "cirrus_draw_front_shift", config = "pc98", when = "after_build", replace = "sys/dev/video/cirrus/cirrus_draw.c", old = "CIRRUS_PITCH + x, in, n", new = "CIRRUS_PITCH + x - 1, in, n", fail = "FAIL Cirrus first bind" },
+  { id = "cirrus_draw_front_shift", config = "pc98", when = "after_build", replace = "sys/dev/video/cirrus/cirrus_draw.c", old = "kmemcpy(dst, in, n)", new = "kmemcpy(dst - 1, in, n)", fail = "FAIL Cirrus first bind" },
   { id = "cirrus_uncleared", config = "pc98", when = "after_build", replace = "sys/dev/video/cirrus/cirrus_draw.c", old = "kmemset(private_vram, 0, CIRRUS_SURFACE_SIZE);", new = "/* retain old DRAW */", fail = "FAIL Cirrus first bind" },
-  { id = "cirrus_wrong_present_pitch", config = "pc98", when = "after_build", replace = "sys/dev/video/cirrus/cirrus_draw.c", old = "CIRRUS_PITCH, CIRRUS_PITCH, r->w, r->h);\n}", new = "CIRRUS_PITCH, r->w, r->w, r->h);\n}", fail = "FAIL Cirrus partial pixels" },
+  { id = "cirrus_wrong_present_pitch", config = "pc98", when = "after_build", replace = "sys/dev/video/cirrus/cirrus_draw.c", old = "CIRRUS_PITCH, CIRRUS_PITCH, r->w, r->h);\n    if (rc || !mirror)", new = "CIRRUS_PITCH, r->w, r->w, r->h);\n    if (rc || !mirror)", fail = "FAIL Cirrus partial pixels" },
   { id = "cirrus_ignore_idle", config = "pc98", when = "after_build", replace = "sys/dev/video/cirrus/wab_cirrus.c", old = "(backwards ? BLTMODE_BACKWARDS : 0)));\n    blt_go(g);\n\n    return wab_cirrus_wait_idle(g) ? OS32_ERR_IO : 0;", new = "(backwards ? BLTMODE_BACKWARDS : 0)));\n    blt_go(g);\n    (void)wab_cirrus_wait_idle(g);\n    return 0;", fail = "FAIL Cirrus idle failure" },
   { id = "cirrus_sw_fill", config = "pc98", when = "after_build", replace = "sys/dev/video/cirrus/cirrus_draw.c", old = "*how = GFX2_HOW_HW;\n    } else", new = "*how = GFX2_HOW_NOSUPPORT;\n    } else", fail = "FAIL Cirrus native BLT" },
   { id = "cirrus_occupied_bind", config = "pc98", when = "after_build", replace = "sys/dev/video/cirrus/cirrus_draw.c", old = "if (private_vram || !d->front", new = "if (!d->front", fail = "FAIL Cirrus rebind" },
@@ -13789,6 +13812,7 @@ sources = [
   "sys/hal/gfx/v2/draw_dirty.c",
   "sys/hal/gfx/v2/enum.c",
   "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/ext_list.c", "sys/hal/gfx/v2/gfx2_3d.h",
   "sys/hal/gfx/v2/extended.h",
   "sys/hal/gfx/v2/fence.c",
   "sys/hal/gfx/v2/format.c",
@@ -13803,8 +13827,6 @@ sources = [
   "sys/hal/gfx/v2/modeset.c",
   "sys/hal/gfx/v2/owner_release.c",
   "sys/hal/gfx/v2/palette_state.c",
-  "sys/hal/gfx/v2/reserved_caps.c",
-  "sys/hal/gfx/v2/reserved_caps.h",
   "sys/hal/gfx/v2/session.c",
   "sys/hal/gfx/v2/session.h",
   "sys/hal/gfx/v2/session_palette.c",
@@ -14045,6 +14067,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "5.8　of_
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "tests/support/gfx2_host.py",
   "sys/kern/console/gfx_console.c", "sys/kern/console/fbcon.c",
   "sys/kern/gfx/osri/gfx_osri_boot.c", "sys/kern/gfx/osri/gfx_osri_boot.h",
   "sys/include/platform_splash.h",
@@ -14052,7 +14075,8 @@ sources = [
   "userland/lib/gfx/v2/gx_internal.h", "userland/lib/gfx/v2/os32gfx2u.h",
   "tests/support/fixtures/gfx2/of_host/arch_cpu.h", "tests/support/fixtures/gfx2/of_io.h",
   "sys/hal/gfx/v2/cursor_layer.c", "sys/kern/exec/shell_service.c", "sys/kern/exec/shell_service.h",
-  "sys/hal/gfx/v2/extended.c", "sys/hal/gfx/v2/extended.h", "sys/hal/gfx/v2/video_ext.c",
+  "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/ext_list.c", "sys/hal/gfx/v2/gfx2_3d.h", "sys/hal/gfx/v2/a0_weak.c", "sys/hal/gfx/v2/extended.h", "sys/hal/gfx/v2/video_ext.c",
   "sys/hal/gfx/v2/video_blit.c", "sys/hal/gfx/v2/video_upload.c", "sys/hal/gfx/v2/video_caps.c",
   "tests/support/fixtures/gfx2/overlay_row.h", "sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video.h", "sys/hal/gfx/v2/video_snapshot.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_sample.c",
   "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/layer_present.c", "sys/hal/gfx/v2/cursor_blend.c", "sys/hal/gfx/v2/layer_private.h",
@@ -14407,6 +14431,7 @@ sources = ["tests/gfx/gfx2_trident_draw.py", "tests/support/fixtures/gfx2/gfx2_t
   "sys/hal/gfx/v2/draw_dirty.c",
   "sys/hal/gfx/v2/enum.c",
   "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/ext_list.c", "sys/hal/gfx/v2/gfx2_3d.h",
   "sys/hal/gfx/v2/extended.h",
   "sys/hal/gfx/v2/fence.c",
   "sys/hal/gfx/v2/format.c",
@@ -14420,8 +14445,6 @@ sources = ["tests/gfx/gfx2_trident_draw.py", "tests/support/fixtures/gfx2/gfx2_t
   "sys/hal/gfx/v2/modeset.c",
   "sys/hal/gfx/v2/owner_release.c",
   "sys/hal/gfx/v2/palette_state.c",
-  "sys/hal/gfx/v2/reserved_caps.c",
-  "sys/hal/gfx/v2/reserved_caps.h",
   "sys/hal/gfx/v2/session.c",
   "sys/hal/gfx/v2/session.h",
   "sys/hal/gfx/v2/session_palette.c",
@@ -14563,7 +14586,7 @@ expect = "初回 DRAW で raw 表示が消え、層の画像設定後に表示�
 limits = "VRAM・DAC・レジスタは host 模型。実機の表示とタイミングは対象外。"
 gates = ["push", "main"]
 mutations = [
-  { id = "tri_raw_hide", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/layer_head.c", old = "if (a->v1->cursor_show) a->v1->cursor_show(h->head, 0);", new = "(void)a;", fail = "FAIL Trident cursor raw hide" },
+  { id = "tri_raw_hide", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/layer_head.c", old = "if (a->be->cursor_show) (void)a->be->cursor_show(a->ctx, h->head, 0);", new = "(void)a;", fail = "FAIL Trident cursor raw hide" },
   { id = "tri_layer_hide", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/layer_cursor.c", old = "device, false) ?", new = "device, true) ?", fail = "FAIL Trident cursor hide" },
   { id = "tri_layer_third", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/cursor.c", old = "if (count == 2) return TRI_E_NOSYS;", new = "if (count == 2) continue;", fail = "FAIL Trident cursor third" },
   { id = "tri_layer_dac", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/layer_cursor.c", old = "if (pair.pixel[i] !=", new = "if (0 && pair.pixel[i] !=", fail = "FAIL Trident cursor DAC" },
@@ -14680,6 +14703,7 @@ sources = [
   "sys/hal/gfx/v2/draw_dirty.c",
   "sys/hal/gfx/v2/enum.c",
   "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/ext_list.c", "sys/hal/gfx/v2/gfx2_3d.h",
   "sys/hal/gfx/v2/extended.h",
   "sys/hal/gfx/v2/fence.c",
   "sys/hal/gfx/v2/format.c",
@@ -14693,8 +14717,6 @@ sources = [
   "sys/hal/gfx/v2/modeset.c",
   "sys/hal/gfx/v2/owner_release.c",
   "sys/hal/gfx/v2/palette_state.c",
-  "sys/hal/gfx/v2/reserved_caps.c",
-  "sys/hal/gfx/v2/reserved_caps.h",
   "sys/hal/gfx/v2/session.c",
   "sys/hal/gfx/v2/session.h",
   "sys/hal/gfx/v2/session_palette.c",
@@ -15014,9 +15036,9 @@ limits = "bind より下の転送と front の画素を観測。公開の DRAW�
 gates = ["push", "main"]
 mutations = [
   { id = "gf_transfer_front_shift", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_draw_bind.c", old = "{x, y, n, 1}, in", new = "{x - 1, y, n, 1}, in", fail = "FAIL GF front pixels" },
-  { id = "gf_transfer_refuse_misfit", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_draw_transfer.c", old = "return present_bands(c, &v, front, r);", new = "return OS32_ERR_NOSYS;", fail = "FAIL GF misfit front" },
-  { id = "gf_transfer_skip_copy_check", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_draw_transfer.c", old = "rc = gf3_copy_check(c->accel, &v, front, r, r.x, r.y);", new = "rc = 0;", fail = "FAIL GF misfit front" },
-  { id = "gf_transfer_no_force", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_draw_transfer.c", old = "gf3_upload(c->accel, front, r, &band, true, dl)", new = "gf3_upload(c->accel, front, r, &band, false, dl)", fail = "FAIL GF misfit front" },
+  { id = "gf_transfer_refuse_misfit", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_draw_transfer.c", old = "return present_bands(c, &v, front, r, dy);", new = "return OS32_ERR_NOSYS;", fail = "FAIL GF misfit front" },
+  { id = "gf_transfer_skip_copy_check", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_draw_transfer.c", old = "rc = gf3_copy_check(c->accel, &v, front, r, r.x, r.y + dy);", new = "rc = 0;", fail = "FAIL GF misfit front" },
+  { id = "gf_transfer_no_force", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_draw_transfer.c", old = "gf3_upload(c->accel, front, dst, &band, true, dl)", new = "gf3_upload(c->accel, front, dst, &band, false, dl)", fail = "FAIL GF misfit front" },
   { id = "gf_transfer_early_unpack", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/accel_m2mf.c", old = "if (!rc) rc = gf2_fence_wait(ch, fence, dl);", new = "if (!rc && (out_handle != GF3_HANDLE_PCI_DMA || rowbytes < 1280)) rc = gf2_fence_wait(ch, fence, dl);", fail = "FAIL GF misfit front" },
   { id = "gf_transfer_dst_pitch", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_ops.c", old = "copy.src.off, copy.dst.off, copy.src.pitch, copy.dst.pitch", new = "copy.src.off, copy.dst.off, copy.dst.pitch, copy.dst.pitch", fail = "FAIL GF band bytes and fences" },
   { id = "gf_transfer_gart_to_vram_overrun", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_ops.c", old = "copy.src.rowbytes, copy.src.rows, dl", new = "copy.src.rowbytes + (copy.in_dma == GF3_HANDLE_GART_DMA), copy.src.rows, dl", fail = "FAIL GF band bytes and fences" },
@@ -15128,7 +15150,6 @@ sources = [
   "sys/dev/video/geforce/gf_v2_gart.c",
   "sys/dev/video/geforce/gf_v2_life.c",
   "sys/dev/video/geforce/gf_v2_preflight.c", "sys/dev/video/geforce/gf_v2_tables.c", "sys/dev/video/geforce/gf_v2_ops.c",
-  "sys/dev/video/geforce/gf_v2_weak.c",
   "sys/dev/video/geforce/gfinit_mode.h",
   "sys/dev/video/geforce/instmem.c",
   "sys/dev/video/geforce/internal.h",
@@ -15166,6 +15187,7 @@ sources = [
   "sys/hal/gfx/v2/draw_dirty.c",
   "sys/hal/gfx/v2/enum.c",
   "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/ext_list.c", "sys/hal/gfx/v2/gfx2_3d.h",
   "sys/hal/gfx/v2/extended.h",
   "sys/hal/gfx/v2/fence.c",
   "sys/hal/gfx/v2/format.c",
@@ -15177,7 +15199,6 @@ sources = [
   "sys/hal/gfx/v2/modeset.c",
   "sys/hal/gfx/v2/owner_release.c",
   "sys/hal/gfx/v2/palette_state.c",
-  "sys/hal/gfx/v2/reserved_caps.h",
   "sys/hal/gfx/v2/session.c",
   "sys/hal/gfx/v2/session.h",
   "sys/hal/gfx/v2/session_palette.c",
@@ -15283,7 +15304,7 @@ mutations = [
   { id = "gf_reject_hides_video", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/modeset.c", old = "if (gfx2_mode_find(a, head, mode_id, &mode)) return OS32_ERR_INVAL;", new = "if (gfx2_mode_find(a, head, mode_id, &mode)) { if (a->head[head].binding.layers) a->head[head].binding.layers->current[0].visible = 0; return OS32_ERR_INVAL; }", fail = "GF exchange" },
   { id = "gf_dpms_early", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/display.c", old = "rc = a->be->dpms(a->ctx, head, state);\n    struct layer_head *h = a->head[head].binding.layers;\n    return !rc && h ? layer_reeval(h, DISPLAY_DL_US) : rc;", new = "struct layer_head *h = a->head[head].binding.layers;\n    if (h) layer_reeval(h, DISPLAY_DL_US);\n    return a->be->dpms(a->ctx, head, state);", fail = "GF power" },
   { id = "gf_mode_old_clip", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/layer_head.c", old = "c[0].box = c[0].params.target;", new = "(void)0;", fail = "GF expand" },
-  { id = "gf_raw_hide", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/layer_head.c", old = "if (a->v1->cursor_show) a->v1->cursor_show(h->head, 0);", new = "(void)a;", fail = "FAIL GF display" },
+  { id = "gf_raw_hide", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/layer_head.c", old = "if (a->be->cursor_show) (void)a->be->cursor_show(a->ctx, h->head, 0);", new = "(void)a;", fail = "FAIL GF display" },
   { id = "gf_cursor_late_unbind", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/draw_bind.c", old = "layer_head_adopt(old, next);\n    gfx2_binding_invalidate(old);\n    gfx2_binding_release(a, old);\n    next->screen.draw.adapter = a->index;\n    next->screen.draw.head = head;\n    next->screen.draw.role = GFX2_ROLE_DRAW;\n    gfx2_draw_publish(next->alias, &next->screen.draw);\n    *old = *next;\n    bind_layers(a, old);", new = "layer_head_adopt(old, next);\n    bind_layers(a, next);\n    gfx2_binding_invalidate(old);\n    gfx2_binding_release(a, old);\n    next->screen.draw.adapter = a->index;\n    next->screen.draw.head = head;\n    next->screen.draw.role = GFX2_ROLE_DRAW;\n    gfx2_draw_publish(next->alias, &next->screen.draw);\n    *old = *next;", fail = "FAIL GF display" },
   { id = "gf_colour_keep", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_display.c", old = "return palette_write(provider, first, count, effective_rgb, true);", new = "return palette_write(provider, first, count, effective_rgb, false);", fail = "GF TrueColor parent palette" },
   { id = "gf_colour_zero_colors", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/display.c", old = "if (!info.colors) return OS32_ERR_NOSYS;", new = "(void)info;", fail = "GF no indexed head" },
@@ -15393,7 +15414,6 @@ sources = [
   "sys/dev/video/geforce/gf_v2_gart.c",
   "sys/dev/video/geforce/gf_v2_life.c",
   "sys/dev/video/geforce/gf_v2_preflight.c", "sys/dev/video/geforce/gf_v2_tables.c", "sys/dev/video/geforce/gf_v2_ops.c",
-  "sys/dev/video/geforce/gf_v2_weak.c",
   "sys/dev/video/geforce/gfinit_mode.h",
   "sys/dev/video/geforce/instmem.c",
   "sys/dev/video/geforce/internal.h",
@@ -15437,6 +15457,7 @@ sources = [
   "sys/hal/gfx/v2/draw_dirty.c",
   "sys/hal/gfx/v2/enum.c",
   "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/ext_list.c", "sys/hal/gfx/v2/gfx2_3d.h",
   "sys/hal/gfx/v2/extended.h",
   "sys/hal/gfx/v2/fence.c",
   "sys/hal/gfx/v2/format.c",
@@ -15450,8 +15471,6 @@ sources = [
   "sys/hal/gfx/v2/modeset.c",
   "sys/hal/gfx/v2/owner_release.c",
   "sys/hal/gfx/v2/palette_state.c",
-  "sys/hal/gfx/v2/reserved_caps.c",
-  "sys/hal/gfx/v2/reserved_caps.h",
   "sys/hal/gfx/v2/session.c",
   "sys/hal/gfx/v2/session.h",
   "sys/hal/gfx/v2/session_palette.c",
@@ -15689,7 +15708,6 @@ sources = [
   "sys/dev/video/geforce/gf_v2_preflight.c",
   "sys/dev/video/geforce/gf_v2_tables.c",
   "sys/dev/video/geforce/gf_v2_ops.c",
-  "sys/dev/video/geforce/gf_v2_weak.c",
   "sys/dev/video/geforce/gfinit_mode.h",
   "sys/dev/video/geforce/instmem.c",
   "sys/dev/video/geforce/internal.h",
@@ -15727,6 +15745,7 @@ sources = [
   "sys/hal/gfx/v2/draw_dirty.c",
   "sys/hal/gfx/v2/enum.c",
   "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/ext_list.c", "sys/hal/gfx/v2/gfx2_3d.h",
   "sys/hal/gfx/v2/extended.h",
   "sys/hal/gfx/v2/fence.c",
   "sys/hal/gfx/v2/format.c",
@@ -15738,7 +15757,6 @@ sources = [
   "sys/hal/gfx/v2/modeset.c",
   "sys/hal/gfx/v2/owner_release.c",
   "sys/hal/gfx/v2/palette_state.c",
-  "sys/hal/gfx/v2/reserved_caps.h",
   "sys/hal/gfx/v2/session.c",
   "sys/hal/gfx/v2/session.h",
   "sys/hal/gfx/v2/session_palette.c",
@@ -15846,9 +15864,9 @@ limits = "Host packet model. Physical pixel qualification is required before add
 gates = ["push", "main"]
 weekly_only = ["pc98"]
 mutations = [
-  { id = "gf_preflight_scale_origin_limit", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/accel_surface.c", old = "r.x > (U16_MAX >> 4)", new = "r.x > U16_MAX", fail = "FAIL GF preflight" },
-  { id = "gf_preflight_scale_backing", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/accel_scale.c", old = "dst->off - src->off < src->bytes", new = "dst->off - src->off < sr.w * sf->cpp", fail = "FAIL GF preflight" },
-  { id = "gf_preflight_scale_origin", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/accel_scale.c", old = "((sr.y << 4) << 16) | (sr.x << 4)", new = "0", fail = "FAIL GF preflight" },
+  { id = "gf_preflight_scale_origin_limit", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/accel_scale.c", old = "width >= SIFM_MAX", new = "width > SIFM_MAX", fail = "FAIL GF preflight" },
+  { id = "gf_preflight_scale_backing", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/accel_scale.c", old = "dst->off - src->off < src->bytes", new = "dst->off - src->off < sr->w * sf->cpp", fail = "FAIL GF preflight" },
+  { id = "gf_preflight_scale_origin", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/accel_scale.c", old = "(v_start << 16) | u", new = "((v_start & 15U) << 16) | (u & 15U)", fail = "FAIL GF preflight" },
   { id = "gf_preflight_mask_fixed", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_ops.c", old = "op->fg.v, copy.alu, mask, dl", new = "op->fg.v, copy.alu, ~0u, dl", fail = "FAIL GF preflight" },
   { id = "gf_preflight_mono_select", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/accel_rop.c", old = "value = 1; /* monochrome pattern */", new = "value = 2; /* color pattern */", fail = "FAIL GF preflight" },
   { id = "gf_preflight_ifc_total", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/accel_transfer.c", old = "(TRANSFER_IFC_BYTES - 1U) / span->rowbytes", new = "TRANSFER_IFC_BYTES / span->rowbytes", fail = "FAIL GF preflight" },
@@ -15868,6 +15886,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D3_DESIGN.md", section = "5　受�
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video_snapshot.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_sample.c",
+  "tests/support/fixtures/gfx2/layer_unused.c", "sys/hal/gfx/v2/extended.h",
   "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/layer_present.c", "sys/hal/gfx/v2/cursor_blend.c",
   "sys/hal/gfx/v2/a0_weak.c", "sys/hal/gfx/v2/layer_private.h", "sys/hal/gfx/v2/gfx2_exec.h",
   "sys/hal/gfx/v2/video.h", "sdk/include/os32/os32_gfx2_video.h",
@@ -15877,6 +15896,7 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
   "sys/hal/gfx/v2/caps.c",
   "sys/dev/video/geforce/gf_v2_ops.c",
   "tests/support/fixtures/input_policy/entry.S",
+  "sys/dev/video/geforce/gf_v2_tables.c",
   "tests/support/fixtures/gfx2/gfx2_pixel_gf_caps.c",
   "tests/support/fixtures/gfx2/gfx2_pixel_pool.c",
   "build/config.mk",
@@ -16004,6 +16024,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D3_DESIGN.md", section = "5　受�
 subsystem = "gfx"
 level = "L2"
 sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video.h", "sys/hal/gfx/v2/video_snapshot.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_sample.c",
+  "tests/support/fixtures/gfx2/layer_unused.c", "sys/hal/gfx/v2/extended.h",
   "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/layer_present.c", "sys/hal/gfx/v2/cursor_blend.c",
   "sys/hal/gfx/v2/a0_weak.c", "sys/hal/gfx/v2/layer_private.h", "sys/hal/gfx/v2/gfx2_exec.h",
   "sdk/include/os32/os32_gfx2_ext2d.h",
@@ -16198,6 +16219,7 @@ sources = ["sdk/include/os32/os32_kapi_slots.h", "sys/hal/gfx/v2/overlay.c", "sy
   "sys/hal/gfx/v2/draw_dirty.c",
   "sys/hal/gfx/v2/enum.c",
   "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/ext_list.c", "sys/hal/gfx/v2/gfx2_3d.h",
   "sys/hal/gfx/v2/extended.h",
   "sys/hal/gfx/v2/extended_2d.c",
   "sys/hal/gfx/v2/format.c",
@@ -16206,8 +16228,6 @@ sources = ["sdk/include/os32/os32_kapi_slots.h", "sys/hal/gfx/v2/overlay.c", "sy
   "sys/hal/gfx/v2/gfx2_sw.h",
   "sys/hal/gfx/v2/masked_rop.c",
   "sys/hal/gfx/v2/plan_actual.c",
-  "sys/hal/gfx/v2/reserved_caps.c",
-  "sys/hal/gfx/v2/reserved_caps.h",
   "sys/hal/gfx/v2/session.c",
   "sys/hal/gfx/v2/session.h",
   "sys/hal/gfx/v2/session_palette.c",
@@ -16316,6 +16336,7 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
   "sys/hal/gfx/v2/draw_bind.h",
   "sys/hal/gfx/v2/enum.c",
   "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/ext_list.c", "sys/hal/gfx/v2/gfx2_3d.h",
   "sys/hal/gfx/v2/extended.h",
   "sys/hal/gfx/v2/extended_2d.c",
   "sys/hal/gfx/v2/fence.c",
@@ -16328,8 +16349,6 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
   "sys/hal/gfx/v2/masked_rop.c",
   "sys/hal/gfx/v2/palette_state.c",
   "sys/hal/gfx/v2/plan_actual.c",
-  "sys/hal/gfx/v2/reserved_caps.c",
-  "sys/hal/gfx/v2/reserved_caps.h",
   "sys/hal/gfx/v2/session.c",
   "sys/hal/gfx/v2/session.h",
   "sys/hal/gfx/v2/session_palette.c",
@@ -16445,6 +16464,7 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
   "sys/arch/x86/x86_flags.h",
   "sys/dev/video/geforce/gf_draw_transfer.h",
   "sys/dev/video/geforce/gf_v2_preflight.c",
+  "tests/support/fixtures/gfx2/gf_v2_no3d.c",
   "sys/hal/gfx/gfx.h",
   "sys/hal/gfx/gfx_hal2.h",
   "sys/hal/gfx/gfx_policy.h",
@@ -16457,6 +16477,7 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
   "sys/hal/gfx/v2/draw_bind.h",
   "sys/hal/gfx/v2/enum.c",
   "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/ext_list.c", "sys/hal/gfx/v2/gfx2_3d.h",
   "sys/hal/gfx/v2/extended.h",
   "sys/hal/gfx/v2/extended_2d.c",
   "sys/hal/gfx/v2/fence.c",
@@ -16469,8 +16490,6 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
   "sys/hal/gfx/v2/masked_rop.c",
   "sys/hal/gfx/v2/palette_state.c",
   "sys/hal/gfx/v2/plan_actual.c",
-  "sys/hal/gfx/v2/reserved_caps.c",
-  "sys/hal/gfx/v2/reserved_caps.h",
   "sys/hal/gfx/v2/session.c",
   "sys/hal/gfx/v2/session.h",
   "sys/hal/gfx/v2/session_palette.c",
@@ -16538,7 +16557,7 @@ mutations = [
   { id = "gfx2_masked_rop_planar", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended_2d.c", old = "if (!valid_2d_format(e->dst, dst_fmt)) return OS32_ERR_INVAL;", new = "/* Normalize the mask before validating the destination format. */", fail = "FAIL planar masked ROP aliases" },
   { id = "gfx2_masked_rop_bypass", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/plan_actual.c", old = "(!a->provider || !(a->provider->ext2d_hw & (1u << GFX2_EXT_MASKED_ROP)))", new = "0", fail = "FAIL partial mask bypass" },
   { id = "gfx2_masked_rop_hw", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "caps.now_hw = (adapter->provider->ext2d_now >> code) & 1u;", new = "caps.now_hw = caps.hw;", fail = "FAIL physical and current caps" },
-  { id = "gfx2_masked_rop_issued", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_preflight.c", old = "&& gf_v2_mask_registered(ex->dst->fmt, op->op, alu)", new = "&& true", fail = "FAIL registered hardware and wait" },
+  { id = "gfx2_masked_rop_issued", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_preflight.c", old = "!gf_v2_mask_registered(ex->dst->fmt, op->op, alu)", new = "false", fail = "FAIL registered hardware and wait" },
   { id = "gfx2_masked_rop_draw", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/transfer_rows.c", old = "return b->ops->rows(b->screen.ctx, write, rect, buf, pitch);", new = "return r->cmd && write ? OS32_ERR_NOSYS : b->ops->rows(b->screen.ctx, write, rect, buf, pitch);", fail = "FAIL packed DRAW rows" },
   { id = "gfx2_masked_rop_fill", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/sw_rop.c", old = "if (masked) value = (value & ex->planemask) | (old & ~ex->planemask);", new = "/* Ignore the planemask. */", fail = "FAIL packed DRAW rows" },
   { id = "gfx2_masked_rop_endpoint", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/sw_line.c", old = "n < line.major; ++n", new = "n <= line.major; ++n", fail = "FAIL masked line pixels" },
@@ -16629,7 +16648,6 @@ sources = [
   "sys/dev/video/geforce/gf_v2_ops.c",
   "sys/dev/video/geforce/gf_v2_preflight.c",
   "sys/dev/video/geforce/gf_v2_tables.c",
-  "sys/dev/video/geforce/gf_v2_weak.c",
   "sys/dev/video/geforce/gfinit_mode.h",
   "sys/dev/video/geforce/instmem.c",
   "sys/dev/video/geforce/internal.h",
@@ -16671,6 +16689,7 @@ sources = [
   "sys/hal/gfx/v2/draw_dirty.c",
   "sys/hal/gfx/v2/enum.c",
   "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/ext_list.c", "sys/hal/gfx/v2/gfx2_3d.h",
   "sys/hal/gfx/v2/extended.h",
   "sys/hal/gfx/v2/extended_2d.c",
   "sys/hal/gfx/v2/fence.c",
@@ -16686,8 +16705,6 @@ sources = [
   "sys/hal/gfx/v2/owner_release.c",
   "sys/hal/gfx/v2/palette_state.c",
   "sys/hal/gfx/v2/plan_actual.c",
-  "sys/hal/gfx/v2/reserved_caps.c",
-  "sys/hal/gfx/v2/reserved_caps.h",
   "sys/hal/gfx/v2/session.c",
   "sys/hal/gfx/v2/session.h",
   "sys/hal/gfx/v2/session_palette.c",
@@ -16837,6 +16854,7 @@ sources = [
   "sys/dev/video/geforce/display/data.h",
   "sys/dev/video/geforce/display/service.c",
   "sys/dev/video/geforce/edid.c",
+  "sys/hal/gfx/v2/edid_range.c",
   "sys/dev/video/geforce/geforce_module.h",
   "sys/dev/video/geforce/tv_data.c",
   "sys/include/callconv.h",
@@ -16989,7 +17007,6 @@ sources = [
   "sys/dev/video/geforce/gf_v2_ops.c",
   "sys/dev/video/geforce/gf_v2_preflight.c",
   "sys/dev/video/geforce/gf_v2_tables.c",
-  "sys/dev/video/geforce/gf_v2_weak.c",
   "sys/dev/video/geforce/gfinit_mode.h",
   "sys/dev/video/geforce/instmem.c",
   "sys/dev/video/geforce/internal.h",
@@ -17033,6 +17050,7 @@ sources = [
   "sys/hal/gfx/v2/draw_dirty.c",
   "sys/hal/gfx/v2/enum.c",
   "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/ext_list.c", "sys/hal/gfx/v2/gfx2_3d.h",
   "sys/hal/gfx/v2/extended.h",
   "sys/hal/gfx/v2/fence.c",
   "sys/hal/gfx/v2/format.c",
@@ -17047,8 +17065,6 @@ sources = [
   "sys/hal/gfx/v2/owner_release.c",
   "sys/hal/gfx/v2/palette_state.c",
   "sys/hal/gfx/v2/plan_actual.c",
-  "sys/hal/gfx/v2/reserved_caps.c",
-  "sys/hal/gfx/v2/reserved_caps.h",
   "sys/hal/gfx/v2/session.c",
   "sys/hal/gfx/v2/session.h",
   "sys/hal/gfx/v2/session_palette.c",
@@ -17204,7 +17220,7 @@ mutations = [
   { id = "gf2_prepared", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/diag/gf_command_test.c", old = "p->prepared == 2", new = "p->prepared != 0", fail = "FAIL GF2 early read" },
   { id = "gf1_prepared", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/diag/gf_foundation_test.c", old = "p->prepared == 2", new = "p->prepared != 0", fail = "FAIL GF1 early read" },
   { id = "gfx2_video_caps_absent", config = "powermac", when = "after_build", replace = "sys/hal/gfx/v2/video_caps.c", old = "video_pci_id, code) : 0", new = "video_pci_id, code) : 1", fail = "FAIL no video table" },
-  { id = "gfx2_video_caps_aggregate", config = "powermac", when = "after_build", replace = "sys/hal/gfx/v2/video_caps.c", old = "                if (basic || code == detail) add_caps(a, op, detail, out);\n                if (code == detail) return 0;\n                if (op == GFX2_VIDEO_OP_UPLOAD) continue;\n                detail += GFX2_VIDEO_CAP_CORRECT;\n                if (basic || code == detail) add_caps(a, op, detail, out);", new = "                if (basic || code == detail) {\n                    u32 prev = out->hw;\n                    out->hw = 0;\n                    add_caps(a, op, detail, out);\n                    if (basic) out->hw &= prev;\n                }\n                if (code == detail) return 0;\n                if (op == GFX2_VIDEO_OP_UPLOAD) continue;\n                detail += GFX2_VIDEO_CAP_CORRECT;\n                if (basic || code == detail) {\n                    u32 prev = out->hw;\n                    out->hw = 0;\n                    add_caps(a, op, detail, out);\n                    if (basic) out->hw &= prev;\n                }", fail = "FAIL video aggregate" },
+  { id = "gfx2_video_caps_aggregate", config = "powermac", when = "after_build", replace = "sys/hal/gfx/v2/video_caps.c", old = "                if (basic || code == detail) add_caps(a, op, f, k, detail, out);\n                if (code == detail) return 0;\n                if (op == GFX2_VIDEO_OP_UPLOAD) continue;\n                detail += GFX2_VIDEO_CAP_CORRECT;\n                if (basic || code == detail) add_caps(a, op, f, k, detail, out);", new = "                if (basic || code == detail) {\n                    u32 prev = out->hw;\n                    out->hw = 0;\n                    add_caps(a, op, f, k, detail, out);\n                    if (basic) out->hw &= prev;\n                }\n                if (code == detail) return 0;\n                if (op == GFX2_VIDEO_OP_UPLOAD) continue;\n                detail += GFX2_VIDEO_CAP_CORRECT;\n                if (basic || code == detail) {\n                    u32 prev = out->hw;\n                    out->hw = 0;\n                    add_caps(a, op, f, k, detail, out);\n                    if (basic) out->hw &= prev;\n                }", fail = "FAIL video aggregate" },
   { id = "gfx2_video_caps_id", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_ops.c", old = "pci_id != 0x022110deu", new = "!pci_id", fail = "FAIL video detail" },
   { id = "gfx2_video_caps_table", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/backend_geforce.c", old = ".video_hw = &gf_video_hw_ops,", new = "/* omitted */", fail = "FAIL module video table" },
   { id = "gfx2_video_caps_resources", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/geforce_body.c", old = "out->video_pci_id = p->resources->identity.device;", new = "/* omitted */", fail = "FAIL module PCI ID" },
@@ -17602,7 +17618,7 @@ ppc_seconds = { powermac = 116 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D8_DESIGN.md", section = "M2・R1 の枝番ごとの受入" }
 subsystem = "gfx"
 level = "L2"
-sources = [
+sources = ["userland/lib/gfx/v2/draw_display.c", 
   "userland/rust/libos32gui/src", "userland/rust/libos32gui/Cargo.toml",
   "sdk/rust/os32api/src", "userland/lib/font/src",
   "sdk/rust/i686-os32-none.json", "sdk/rust/powerpc-os32-none.json", "sdk/rustc_stamp.py",
@@ -17705,59 +17721,6 @@ mutations = [
  { id = "ppc_diag_omit", config = "powermac", when = "after_build", replace = "userland/deploy.yaml", old = "    - host: \"{user}/diag/lanbench.bin\"\n      guest: /usr/bin/\n      tags: [test]\n      class: device", new = "    # omitted", fail = "missing or stale /usr/bin/lanbench.bin" },
   { id = "gfxdiag_pc98_omit", config = "pc98", when = "after_build", replace = "build/out/deploy-set.json", old = "/bin/gfxdiag.bin", new = "/bin/omitted.bin", fail = "missing /bin/gfxdiag.bin" },
   { id = "gfxdiag_ppc_decl", config = "powermac", when = "after_build", replace = "build/app.conf", old = "userland/system/gfxdiag                  104        0 gfx", new = "userland/system/gfxdiag                  104        0", fail = "gfxdiag OS32X GFX missing" },
-]
-
-[[check]]
-id = "gfx2_reserved_3d"
-class = "device"
-x86_seconds = { pc98 = 1 }
-ppc_seconds = { powermac = 1 }
-spec = { path = "docs/decisions/gui/GFX_LIB2_D7_DESIGN.md", section = "5　製品表の照合と変異" }
-subsystem = "gfx"
-level = "L2"
-sources = [
-  "tests/support/fixtures/gfx2/of_host/arch_cpu.h", "tests/support/fixtures/gfx2/of_io.h",
-  "sdk/include/os32/os32_generations.h", "sdk/include/os32/os32_gfx2.h",
-  "sdk/include/os32/os32_host_notice.h", "sdk/include/os32/os32_in2.h",
-  "sdk/include/os32/os32_kapi_generated.h", "sdk/include/os32/os32_kapi_shared.h",
-  "sdk/include/os32/os32_kbd_policy.h", "sdk/include/os32/os32_ls.h",
-  "sdk/include/os32/os32_opna_snapshot.h", "sdk/include/os32/os32_snd2.h",
-  "sdk/include/os32/os32_surface.h", "sdk/include/os32/os32_v86s.h", "sdk/include/os32/os32_ver_info.h",
-  "sdk/include/os32/pc98_display_abi.h", "sys/arch/ppc/arch_exec_storage.h",
-  "sys/arch/ppc/arch_jmp_storage.h", "sys/arch/ppc/kernel_boot.h", "sys/arch/ppc/ppc_boot.h",
-  "sys/dev/video/cirrus/cirrus_display.h",
-  "sys/dev/video/of_fb/backend_of_fb.h",
-  "sys/dev/video/trident/trident_display.h",
-  "sys/fs/vfs_stdin.h", "sys/hal/gfx/gfx.h",
-  "sys/hal/gfx/gfx_emergency.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/gfx_present_contract.h",
-  "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/reserved_caps.c",
-  "sys/hal/gfx/v2/reserved_caps.h", "sys/include/app_ids.h", "sys/include/appmem_types.h",
-  "sys/include/callconv.h", "sys/include/display_provider.h", "sys/include/exec_arch.h",
-  "sys/include/geforce_contract.h", "sys/include/gfx_format.h", "sys/include/gfx_hal.h",
-  "sys/include/gfx_lifecycle.h", "sys/include/gfx_mode.h", "sys/include/gfx_sync.h",
-  "sys/include/kcg_contract.h", "sys/include/kprintf.h", "sys/include/ksetjmp.h", "sys/include/memmap.h",
-  "sys/include/osri_view_contract.h", "sys/include/sys.h", "sys/include/types.h",
-  "sys/kern/console/display_restore.h", "sys/kern/exec/appslot.h", "sys/kern/exec/surface_limits.h",
-  "sys/kern/gfx/osri/gfx_osri_view.h", "sys/kern/kselftest.h", "sys/kern/kstring.h",
-  "sys/kern/mm/paging.h", "sys/kern/mm/physmem.h",
-  "sys/platform/pc98/gfx_config.h", "sys/hal/gfx/provider.c", "sys/platform/pc98/gfx_selector.c",
-  "sys/platform/pc98/gfx_selector_lifecycle.inc", "sys/platform/pc98/platform_display_fallback.h",
-  "sys/platform/pc98/video/pc98_route.h",
-  "sys/platform/pc98/video/pc98_video.h", "sys/kern/mm/pgalloc.h",
-  "sys/platform/pc98/video/planar_native.h", "sys/platform/pc98/video/splash_raster.h",
-  "sys/platform/powermac/display_provider.c", "sys/platform/powermac/platform_display_fallback.h",
-  "sys/platform/powermac/platform_kernel_entry.h", "sys/platform/powermac/rh_observe.h",
-  "tests/support/fixtures/gfx2/gfx2_reserved_3d.c",
-]
-environment = "linux-cross"
-arch = { x86 = ["pc98"], ppc = ["powermac"] }
-needs = []
-expect = "実製品表の6種の kind と driver、8 と32〜42の全四つ組を照合。GeForce のみ hw=1、残りの欄は全て0。"
-limits = "提供者の識別・選択・退避と実機動作はゲスト受入、359/360 の入口は gfx2_reserved_status で確認。"
-gates = ["push", "main"]
-mutations = [
-  { id = "gfx2_reserved_3d_query", config = "pc98", when = "after_build", replace = "sys/platform/pc98/gfx_selector.c", old = ".reserved_3d_hw = 0x7ffu", new = ".reserved_3d_hw = 0x3ffu", fail = "FAIL GeForce reserved caps" },
-  { id = "gfx2_reserved_3d_of", config = "powermac", when = "after_build", replace = "sys/platform/powermac/display_provider.c", old = '.driver = "of_fb",', new = '.driver = "of_fb", .tiled_surface_hw = 1u,', fail = "FAIL OF reserved caps" },
 ]
 
 [[check]]
@@ -18072,7 +18035,7 @@ class = "util"
 spec = { path = "docs/decisions/gui/PC98_LEGACY_DESIGN.md", section = "4　D8 §4〜6 への差込み" }
 subsystem = "gfx"
 level = "L2"
-sources = ["userland/lib/rt/diag_wait.h", "sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video_snapshot.c",
+sources = ["userland/lib/gfx/v2/draw_display.c", "userland/lib/rt/diag_wait.h", "sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video_snapshot.c",
   "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/layer_present.c", "sys/hal/gfx/v2/cursor_blend.c", "sys/hal/gfx/v2/layer_private.h",
   "sys/hal/gfx/v2/video_ext.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_blit.c", "sys/hal/gfx/v2/video_sample.c", "sys/hal/gfx/v2/video_upload.c", "lib/gfx2_video.h",
   "sys/hal/gfx/v2/video.h", "sys/hal/gfx/v2/video_caps.c",
@@ -18142,6 +18105,7 @@ sources = ["userland/lib/rt/diag_wait.h", "sys/hal/gfx/v2/overlay.c", "sys/hal/g
   "sys/hal/gfx/v2/draw_dirty.c",
   "sys/hal/gfx/v2/enum.c",
   "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/ext_list.c", "sys/hal/gfx/v2/gfx2_3d.h",
   "sys/hal/gfx/v2/extended.h",
   "sys/hal/gfx/v2/fence.c",
   "sys/hal/gfx/v2/format.c",
@@ -18155,8 +18119,6 @@ sources = ["userland/lib/rt/diag_wait.h", "sys/hal/gfx/v2/overlay.c", "sys/hal/g
   "sys/hal/gfx/v2/modeset.c",
   "sys/hal/gfx/v2/owner_release.c",
   "sys/hal/gfx/v2/palette_state.c",
-  "sys/hal/gfx/v2/reserved_caps.c",
-  "sys/hal/gfx/v2/reserved_caps.h",
   "sys/hal/gfx/v2/session.c",
   "sys/hal/gfx/v2/session.h",
   "sys/hal/gfx/v2/session_palette.c",
@@ -18640,7 +18602,6 @@ sources = [
   "sys/dev/video/geforce/gf_v2_ops.c",
   "sys/dev/video/geforce/gf_v2_preflight.c",
   "sys/dev/video/geforce/gf_v2_tables.c",
-  "sys/dev/video/geforce/gf_v2_weak.c",
   "sys/dev/video/geforce/gfinit_mode.h",
   "sys/dev/video/geforce/instmem.c",
   "sys/dev/video/geforce/internal.h",
@@ -18721,6 +18682,7 @@ sources = [
   "sys/hal/gfx/v2/draw_dirty.c",
   "sys/hal/gfx/v2/enum.c",
   "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/ext_list.c", "sys/hal/gfx/v2/gfx2_3d.h",
   "sys/hal/gfx/v2/extended.h",
   "sys/hal/gfx/v2/extended_2d.c",
   "sys/hal/gfx/v2/fence.c",
@@ -18742,8 +18704,6 @@ sources = [
   "sys/hal/gfx/v2/owner_release.c",
   "sys/hal/gfx/v2/palette_state.c",
   "sys/hal/gfx/v2/plan_actual.c",
-  "sys/hal/gfx/v2/reserved_caps.c",
-  "sys/hal/gfx/v2/reserved_caps.h",
   "sys/hal/gfx/v2/session.c",
   "sys/hal/gfx/v2/session.h",
   "sys/hal/gfx/v2/session_palette.c",
@@ -19042,6 +19002,7 @@ sources = [
   "sys/hal/gfx/v2/draw_dirty.c",
   "sys/hal/gfx/v2/enum.c",
   "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/ext_list.c", "sys/hal/gfx/v2/gfx2_3d.h",
   "sys/hal/gfx/v2/extended.h",
   "sys/hal/gfx/v2/fence.c",
   "sys/hal/gfx/v2/format.c",
@@ -19055,8 +19016,6 @@ sources = [
   "sys/hal/gfx/v2/modeset.c",
   "sys/hal/gfx/v2/owner_release.c",
   "sys/hal/gfx/v2/palette_state.c",
-  "sys/hal/gfx/v2/reserved_caps.c",
-  "sys/hal/gfx/v2/reserved_caps.h",
   "sys/hal/gfx/v2/session.c",
   "sys/hal/gfx/v2/session.h",
   "sys/hal/gfx/v2/session_palette.c",
@@ -19328,6 +19287,7 @@ sources = [
   "sys/hal/gfx/v2/draw_dirty.c",
   "sys/hal/gfx/v2/enum.c",
   "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/ext_list.c", "sys/hal/gfx/v2/gfx2_3d.h",
   "sys/hal/gfx/v2/extended.h",
   "sys/hal/gfx/v2/fence.c",
   "sys/hal/gfx/v2/format.c",
@@ -19341,8 +19301,6 @@ sources = [
   "sys/hal/gfx/v2/modeset.c",
   "sys/hal/gfx/v2/owner_release.c",
   "sys/hal/gfx/v2/palette_state.c",
-  "sys/hal/gfx/v2/reserved_caps.c",
-  "sys/hal/gfx/v2/reserved_caps.h",
   "sys/hal/gfx/v2/session.c",
   "sys/hal/gfx/v2/session.h",
   "sys/hal/gfx/v2/session_palette.c",
@@ -19496,7 +19454,7 @@ mutations = [
   { id = "tri_ge_source", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/trident_draw.c", old = "op->sx + r.x - op->dx", new = "op->sx", fail = "FAIL GE copy" },
   { id = "tri_ge_present", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/trident_draw.c", old = "tri_copy_direction(d->device, 1, 1)", new = "0", fail = "FAIL GE scan" },
   { id = "tri_ge_direction", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/trident_draw.c", old = "(sx < r.x && sy == r.y) ? -1 : 1, sy < r.y ? -1 : 1", new = "1, 1", fail = "FAIL GE copy" },
-  { id = "tri_ge_present_origin", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/trident_draw.c", old = "&d->device->mode.display, r->x, r->y,\n                     r->x, r->y, r->w, r->h, 3, 0, 0)", new = "&d->device->mode.display, 0, r->y,\n                     r->x, r->y, r->w, r->h, 3, 0, 0)", fail = "FAIL GE present" },
+  { id = "tri_ge_present_origin", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/trident_draw.c", old = "&d->v, dst, r->x, r->y, r->x, r->y + i", new = "&d->v, dst, 0, r->y, r->x, r->y + i", fail = "FAIL GE present" },
   { id = "tri_ge_length", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/trident_draw.c", old = "l.major, octant, 0, 0", new = "l.major + 1, octant, 0, 0", fail = "FAIL GE line" },
   { id = "tri_ge_error", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/trident_draw.c", old = "l.minor - l.major, l.major", new = "l.minor - l.major + 1, l.major", fail = "FAIL GE line" },
   { id = "tri_ge_error_minus", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/trident_draw.c", old = "l.minor - l.major, l.major", new = "l.minor - l.major - 1, l.major", fail = "FAIL GE line" },
@@ -19514,6 +19472,7 @@ spec = { path = "docs/decisions/ppc/PPC_PALETTE_DESIGN.md", section = "4. 登録
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "tests/support/gfx2_host.py",
   "sys/hal/gfx/palette.h", "lib/gfx2_pixel.h",
     "sys/hal/input/mouse_pointer_contract.h", "sys/hal/input/pointer_service.h",
   "sys/hal/gfx/provider.c", "sys/platform/powermac/display_provider.c", "sys/kern/init/sysconfig.h", "sys/kern/kstring.h", "lib/bootjson.h",
@@ -19626,7 +19585,6 @@ sources = [
   "sys/dev/video/geforce/gf_v2_ops.c",
   "sys/dev/video/geforce/gf_v2_preflight.c",
   "sys/dev/video/geforce/gf_v2_tables.c",
-  "sys/dev/video/geforce/gf_v2_weak.c",
   "sys/dev/video/geforce/gfinit_mode.h",
   "sys/dev/video/geforce/instmem.c",
   "sys/dev/video/geforce/internal.h",
@@ -19667,6 +19625,7 @@ sources = [
   "sys/hal/gfx/v2/draw_dirty.c",
   "sys/hal/gfx/v2/enum.c",
   "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/ext_list.c", "sys/hal/gfx/v2/gfx2_3d.h",
   "sys/hal/gfx/v2/extended.h",
   "sys/hal/gfx/v2/fence.c",
   "sys/hal/gfx/v2/format.c",
@@ -19684,7 +19643,6 @@ sources = [
   "sys/hal/gfx/v2/owner_release.c",
   "sys/hal/gfx/v2/palette_state.c",
   "sys/hal/gfx/v2/plan_actual.c",
-  "sys/hal/gfx/v2/reserved_caps.h",
   "sys/hal/gfx/v2/session.c",
   "sys/hal/gfx/v2/session.h",
   "sys/hal/gfx/v2/session_palette.c",
@@ -19793,6 +19751,7 @@ sources = [
   "userland/lib/gfx/v2/band.c",
   "userland/lib/gfx/v2/color.c",
   "userland/lib/gfx/v2/context.c",
+  "userland/lib/gfx/v2/draw_display.c",
   "userland/lib/gfx/v2/exclusive.c",
   "userland/lib/gfx/v2/fallback.c",
   "userland/lib/gfx/v2/gx_internal.h",

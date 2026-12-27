@@ -4,6 +4,9 @@
 #include "sys/dev/video/geforce/geforce_module.h"
 #include "sys/dev/video/geforce/vram_layout.h"
 
+int gfx2_mirror_new(u32 w, u32 h, u32 fmt, struct gfx2_surf **out) { __builtin_trap(); }
+void gfx2_mirror_drop(struct gfx2_surf *s) { if (s) __builtin_trap(); }
+i32 gf4_flip_complete(struct gf4_ctx *c, u8 h, u32 dl) { __builtin_trap(); }
 int gfx2_sysmem_alloc(struct gfx2_surf *s, u32 owner) { __builtin_trap(); }
 int gfx2_sysmem_free(struct gfx2_surf *s) { __builtin_trap(); }
 int gf_v2_apply_palette(void *provider, u32 first, u32 count, const u32 *rgb) { __builtin_trap(); }

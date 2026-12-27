@@ -208,7 +208,7 @@ PC-9801 の VRAM は各プレーンに物理 2 バンク (64KB) あり、A4h (�
 | `gfx_present_dirty()` | ダーティ矩形のみVRAM転送 (KernelAPI経由) |
 | `gfx_add_dirty_rect(x,y,w,h)` | ダーティ矩形の登録 (KernelAPI経由) |
 | `gfx_screen_info(si)` / `gfx_hw_fill_rect` / `gfx_hw_blit` / `gfx_stats` / `gfx_lease_palette` | HAL の問い合わせ / HW 塗り・転送 (無いバックエンドは `OS32_ERR_NOSYS`、`gfx_init` 前も NOSYS) / カウンタ / パレットリース (KernelAPI v40〜v42) |
-| `gfx_hardware_scroll(lines)` | GDCハードウェアスクロール |
+| `gfx_hardware_scroll(b, top)` | 縦スクロール (両機種。アプリは `gfx2_draw_scroll`) |
 | `gfx_clear(color)` | 画面クリア (カーネル内部用) |
 | `gfx_fill_rect(x,y,w,h,c)` | 矩形塗りつぶし (カーネル内部用) |
 | `gfx_draw_sprite(x,y,spr)` | スプライト描画 (カーネル内部用) |

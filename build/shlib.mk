@@ -8,7 +8,12 @@ sh_rules := build/shlib.mk $(if $(PPC_USER_OUT),build/ppc-user.mk,build/targets/
 sh_stamp := sdk/os32x_hdr.py sdk/os32_generations.py
 sh_snd := $(SHLIB_OBJDIR)/snd
 sh_entries := userland/lib/snd/entries.inc
-SHLIBS := snd gui gui2
+SHLIBS := snd gui gui2 g3d
+SHLIB_g3d_SRCS := $(addprefix userland/lib/g3d/,g3d_table.c g3d_list.c g3d_tl.c g3d_sw.c g3d_sw_tex.c g3d_sw_env.c g3d_asm.c g3d_asm_fp.c)
+SHLIB_g3d_CFLAGS := -Iuserland/lib/g3d
+SHLIB_g3d_ROOTS := __os32_shlib_header g3d_data_anchor
+SHLIB_g3d_PACK := --c-table sdk/include/os32/os32_g3d_table.h
+SHLIB_g3d_DEPS := sdk/include/os32/os32_g3d.h sdk/include/os32/os32_g3d_table.h userland/lib/g3d/g3d_int.h
 
 SHLIB_snd_SRCS := $(addprefix userland/lib/snd/,mix.c render.c pump.c chip.c midi.c midi_host.c) lib/divdi3.c
 SHLIB_snd_CFLAGS := $(SHLIB_SND_FLAGS)

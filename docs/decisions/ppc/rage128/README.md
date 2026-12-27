@@ -17,3 +17,11 @@
 - B: [NetBSD](https://github.com/NetBSD/src) の r128fb.c 1.51 (commit a6460a59a9ea)。BSD 2 条項。
 
 許諾文は各ファイルの頭書きにある。CCE の microcode、頭書きの無いファイル、広告条項つきのファイル、GPL の物は置かない。
+
+## CCE の microcode (R4b)
+
+この資料のディレクトリには置かず、`sys/dev/video/rage128/r128_microcode.h` に
+FreeBSD stable/12 の `sys/dev/drm/r128_cce.c` (最終変更 bc16536d36e2) から
+ATI 由来の 256 組を順序・値ともそのまま収録した。元の形のソースは無い。
+MIT 許諾文は同ヘッダと `LICENSES/powermac-bsd.txt` に収録した。
+参照ファイルの SHA-256 は `d2335e18bdd52c0a5e1fbafcba4339ad6449bf9f066001ec2ebc946a54e8db93`。

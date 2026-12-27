@@ -1,4 +1,6 @@
 /* Hardware, memory budget and console endpoints for the real display entry points. */
+/* Use the byte-based PowerPC MMIO model on the i386 host. */
+#define USB_TEST_SWAP 1
 #include "sys/hal/gfx/gfx_core.c"
 #include "sys/kern/mm/pgalloc.h"
 #include "sys/fs/fd_redirect.h"
@@ -19,7 +21,6 @@ static PaletteEntry palette[256];
 unsigned input_test_irq;
 u32 gfx_surface_unready;
 struct ledger_surface ledger_surfaces[LEDGER_MAX_SURFACES];
-void display_scroll(int y, int height, int flip, int page) { __builtin_trap(); }
 void display_flip_pages(int display, int access) { __builtin_trap(); }
 const GfxBackendV2 gfx2_v1_shim = {0};
 const GfxBackendV2 gfx2_lost_be = {0};

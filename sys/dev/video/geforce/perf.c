@@ -192,7 +192,7 @@ static bool heat_lower(const struct gf5_clock *a,const struct gf5_clock *b)
 /* Decode the planned source as clock.c:read_pll/read_source does. In
  * particular fixedgain2 actual is NOT the frequency after both stages.
  * Compare the programmed core/shader readback against this decoded value. */
-static i32 heat_decode(const struct gf5_plan *p,struct gf5_clock *c)
+static i32 plan_decode(const struct gf5_plan *p,struct gf5_clock *c)
 {
     u32 m=p->nn&255U,n=(p->nn>>8)&255U;
     if (!(p->nc&0x80000000U) || !m || !n) return GF5_ERANGE;
@@ -215,6 +215,42 @@ static i32 heat_decode(const struct gf5_plan *p,struct gf5_clock *c)
     return core && shader ? 0 : GF5_ERANGE;
 }
 
+/* PROP raises use a ROM frequency. For voltage drops also recognize the
+ * PLL readback of a ROM entry, using the same decoding as thermal control. */
+i32 gf5_perf_check_voltage(struct gf5 *g,u32 core,u32 uv,bool readback)
+{
+    u32 count,required=0;
+    if (!core || gf5_perf_count(g,&count)) return GF5_EINVAL;
+    for (u32 i=0;i<count;++i) {
+        struct gf5_perf_entry e;
+        if (entry_read(g,i,&e)) return GF5_EINVAL;
+        if (e.clock.core_khz!=core) {
+            if (!readback) continue;
+            struct gf5_plan plan;
+            struct gf5_clock actual;
+            if (gf5_clock_calc(g,&e.clock,&plan) || plan_decode(&plan,&actual) ||
+                actual.core_khz!=core) continue;
+        }
+        u32 request;
+        if (gf5_volt_check_id(g,e.voltage,e.voltage,&request) ||
+            (required && required!=request)) return GF5_EINVAL;
+        required=request;
+    }
+    return required && uv>=required ? 0 : GF5_EINVAL;
+}
+
+/* In MANUAL compare against the actual duty, not AUTO's last cstate.
+ * Keep performance changes on the correct side of core programming. */
+static i32 perf_fan(struct gf5 *g,u8 percent,i32 direction)
+{
+    if (g->fan.mode!=GF5_FAN_MANUAL) return gf5_fan_cstate(g,percent,direction);
+    u32 current;
+    i32 rc=gf5_fan_get(g,&current);
+    if (rc) return rc;
+    if (direction>0 ? percent<=current : percent>=current) return 0;
+    return gf5_fan_manual(g,percent);
+}
+
 /* service owns busy/phase admission checks and the outer absolute deadline.
  * Do not replace that deadline here: restore may nest performance work.
  * PM decision 15: clock_calc fills mc/mn too; RAM only programs the plan.
@@ -233,11 +269,7 @@ i32 gf5_perf_select(struct gf5 *g,u8 index)
         return finish(g,GF5_EBUSY);
     g->source_rc=0;
     rc=gf5_clock_calc(g,&e.clock,&plan);
-    if (rc) {
-        g->last_rc=gf5_rc_map(rc);
-        if (!g->source_rc) g->source_rc=rc;
-        goto lower;
-    }
+    if (rc) return rc;
     rc=gf5_plan_ceiling(g,&plan);
     if (rc) return finish(g,rc);
 #define OPTIONAL(call) do { \
@@ -248,18 +280,19 @@ i32 gf5_perf_select(struct gf5 *g,u8 index)
     /* clk/base.c:178-192 only tolerates a missing component. Resolve all
      * support before RAM changes hardware; unsupported tables are errors. */
     OPTIONAL(gf5_fan_check_cstate(g,e.fanspeed));
-    OPTIONAL(gf5_volt_check_id(g,e.voltage,e.voltage));
+    OPTIONAL(gf5_volt_check_id(g,e.voltage,e.voltage,0));
+    if (e.fanspeed<g->fan.min_duty) e.fanspeed=g->fan.min_duty;
     programming=true;
     g->source_rc=0; rc=gf5_ram_prog(g,&plan);
     if (rc) goto lower;
-    OPTIONAL(gf5_fan_cstate(g,e.fanspeed,+1));
+    OPTIONAL(perf_fan(g,e.fanspeed,+1));
     OPTIONAL(gf5_volt_id(g,e.voltage,e.voltage,+1));
     g->source_rc=0; rc=gf5_clock_prog(g,&plan);
 lower: {
     i32 saved_rc=rc, saved_source=g->source_rc;
-    /* clk/base.c:201-216: lowering errors do not replace calc/prog rc. */
+    /* clk/base.c:201-216: lowering errors do not replace prog rc. */
     (void)gf5_volt_id(g,e.voltage,e.voltage,-1);
-    (void)gf5_fan_cstate(g,e.fanspeed,-1);
+    (void)perf_fan(g,e.fanspeed,-1);
     rc=saved_rc; g->source_rc=saved_source;
     if (rc) goto fault;
 }
@@ -307,7 +340,7 @@ static i32 heat_next(struct gf5 *g,const struct gf5_clock *from,
         e.clock.mem_khz=g->heat.entry_clock.mem_khz;
         rc=gf5_clock_calc(g,&e.clock,&plan);
         if (rc) return rc;
-        rc=heat_decode(&plan,&actual);
+        rc=plan_decode(&plan,&actual);
         if (rc) return rc;
         if (!heat_lower(&actual,from)) continue;
         best=e; *decoded=actual; *found=true;
@@ -385,7 +418,7 @@ i32 gf5_heat_step(struct gf5 *g,const struct gf5_thermal *sample,u64 now)
     request.mem_khz=g->heat.entry_clock.mem_khz;
     struct gf5_plan plan;
     rc=gf5_clock_calc(g,&request,&plan);
-    if (!rc) { decoded=request; rc=heat_decode(&plan,&decoded); }
+    if (!rc) { decoded=request; rc=plan_decode(&plan,&decoded); }
     if (!rc && (!heat_le(&decoded,&g->heat.entry_clock) ||
         (lowering && !heat_lower(&decoded,&current)))) rc=GF5_ERANGE;
     if (rc) return heat_error(g,rc);

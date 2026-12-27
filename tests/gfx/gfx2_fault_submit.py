@@ -9,7 +9,8 @@ from tests.support.gfx2_host import BACKING_SOURCES, run_host
 from tests.support.media import main
 
 GF = "sys/dev/video/geforce/"
-SOURCES = [*BACKING_SOURCES, "tests/support/fixtures/gfx2/gfx2_fault_device.c",
+SOURCES = [*BACKING_SOURCES, "tests/support/fixtures/gfx2/layer_unused.c",
+           "tests/support/fixtures/gfx2/gfx2_fault_device.c",
            *(GF + name + ".c" for name in (
                "gf_draw_transfer", "gf_v2_preflight", "gf_v2_tables", "gf_v2_life", "gf_v2_fence", "command_platform", "push", "accel_surface", "accel_fill", "accel_copy",
                "accel_ifc", "accel_mono", "accel_rop", "accel_rop3", "accel_scale",

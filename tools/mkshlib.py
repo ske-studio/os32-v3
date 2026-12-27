@@ -189,6 +189,19 @@ def sound_table(path):
     return entries, int(version[1]), len(entries)
 
 
+def c_table(path):
+    with open(path, encoding='utf-8') as source:
+        text = source.read().replace('\\\n', ' ')
+    version = re.search(r'^#define (\w+)_SHLIB_VERSION (\d+)$', text, re.M)
+    if not version:
+        die("missing C table version")
+    entries = re.search(r'^#define ' + version[1] + r'_ENTRIES\(X\) (.*)$', text, re.M)
+    count = entries[1].count('X(') if entries else 0
+    if not 0 < count <= OS32_SHLIB_MAX_FUNC:
+        die("invalid C entry table")
+    return [], int(version[2]), count
+
+
 def gui_probe_table(path):
     """Independent test exports, packed at the regular GUI base."""
     with open(path, encoding='ascii') as source:
@@ -217,6 +230,7 @@ def main():
     in_path, out_path = argv[0], argv[1]
     elf_path = None
     entries = None
+    c_header = None
     gui_probe = None
     table = None
     target = "x86-pc98"
@@ -231,6 +245,9 @@ def main():
             i += 2
         elif argv[i] == '--entries' and i + 1 < len(argv):
             entries = argv[i + 1]
+            i += 2
+        elif argv[i] == '--c-table' and i + 1 < len(argv):
+            c_header = argv[i + 1]
             i += 2
         elif argv[i] == '--table' and i + 1 < len(argv):
             table = argv[i + 1]
@@ -253,6 +270,8 @@ def main():
         die("--entries and --gui-probe are mutually exclusive")
     if gui_probe:
         checked = gui_probe_table(gui_probe)
+    elif c_header:
+        checked = c_table(c_header)
     elif table:
         checked = parse_asm_table(table)
     elif entries:

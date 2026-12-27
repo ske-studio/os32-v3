@@ -260,6 +260,15 @@ static u8 entry_vid(const struct gf5 *g,const struct table *t,u32 i)
 }
 static u32 entry_uv(const struct gf5 *g,const struct table *t,u32 i)
 { return (u32)g->rom.bytes[t->off+t->hdr+i*t->len]*VOLT_UNIT_UV; }
+i32 gf5_volt_check_uv(struct gf5 *g,u32 uv)
+{
+    struct table t={0}; struct pin pins[VID_BITS];
+    i32 rc=voltage_table(g,&t,pins);
+    if (rc) return rc;
+    for (u32 i=0;i<t.cnt;++i) if (entry_uv(g,&t,i)==uv) return 0;
+    return GF5_ERANGE;
+}
+
 static i32 voltage_get(struct gf5 *g,u32 *out)
 {
     struct table t={0}; struct pin pins[VID_BITS]; u8 vid=0;
@@ -352,7 +361,7 @@ static i32 voltage_map_request(struct gf5 *g,u8 id,u32 *uv,bool optional_zero)
 }
 static i32 voltage_map(struct gf5 *g,u8 id,u32 *uv)
 { return voltage_map_request(g,id,uv,false); }
-i32 gf5_volt_check_id(struct gf5 *g,u8 id,u8 min_id)
+i32 gf5_volt_check_id(struct gf5 *g,u8 id,u8 min_id,u32 *uv)
 {
     if (!g) return GF5_EINVAL;
     g->source_rc=0;
@@ -366,6 +375,7 @@ i32 gf5_volt_check_id(struct gf5 *g,u8 id,u8 min_id)
         if (!rc && minimum>request) request=minimum;
     }
     if (!rc) rc=voltage_choice(g,&t,request,&vid);
+    if (!rc && uv) *uv=request;
     return done(g,rc);
 }
 i32 gf5_volt_id(struct gf5 *g,u8 id,u8 min_id,i32 condition)

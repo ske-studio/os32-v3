@@ -575,11 +575,11 @@ static int cmd_gfxmode(int argc, char **argv)
 {
     if (argc < 2) return gfx_usage(argv[0]);
     int test = str_eq(argv[1], "test"), set = str_eq(argv[1], "set");
-    if (str_eq(argv[1], "list") || test || set || str_eq(argv[1], "monitor")) {
+    if (str_eq(argv[1], "list") || test || set || str_eq(argv[1], "monitor") ||
+        str_eq(argv[1], "vblank") || str_eq(argv[1], "second") ||
+        str_eq(argv[1], "gamma") || str_eq(argv[1], "dpms")) {
         char cmd[64] = "/bin/gfxmodes.bin ";
         unsigned pos = sizeof("/bin/gfxmodes.bin ") - 1;
-        if (argc > (str_eq(argv[1], "list") ? 3 : 5) || ((set || test) && argc < 3) ||
-            (str_eq(argv[1], "monitor") && (argc == 4 || (argc == 3 && !str_eq(argv[2],"none"))))) return gfx_usage(argv[0]);
         for (int i = 1; i < argc; i++) {
             if (!*argv[i] || pos >= sizeof(cmd)-1) return gfx_usage(argv[0]);
             if (i > 1) cmd[pos++] = ' ';
@@ -592,6 +592,10 @@ static int cmd_gfxmode(int argc, char **argv)
         int kind, code;
         (void)sh_exec_result(cmd, &kind, &code);
         if (test && kind == EXEC_KIND_EXITED && code >= 10 && code <= 12) {
+            if (argc >= 5 && str_eq(argv[argc-2], "on")) {
+                cmd[pos - strlen(argv[argc-1]) - 4] = 0;
+                argc -= 2;
+            }
             const char *depth = argc >= 4 ? argv[3] : argv[2];
             while (*depth == '0') depth++;
             if (code != 10 || str_eq(depth, "4")) return 0;
@@ -770,7 +774,7 @@ static const ShellCmd sys_cmds[] = {
     { "ide",    cmd_ide,    "[0-3]",         M_HELP_IDE },
     { "format", cmd_format, "<0-3|hdN|lo0-lo3|ud0-ud1> [SECTORS] | hdUpN [ext2|fat]", M_HELP_FORMAT },
     { "os32gui",cmd_os32gui,"[on|off|-t seconds|mouse [real|keys]]", M_HELP_OS32GUI },
-    { "gfxmode",cmd_gfxmode,"<backend>|list [bpp]|monitor [<h-h> <v-v> <MHz>|none]|test <bpp>|test <WxH> [bpp] [Hz]|set <bpp>|set <WxH> [bpp] [Hz]|set default|diag stripes|altwin|off",M_HELP_GFXMODE },
+    { "gfxmode",cmd_gfxmode,"<backend>|list [bpp] [on <n>] | monitor [<h-h> <v-v> <MHz>|none] | test <bpp>|<WxH> [bpp] [Hz] [on <n>] | set <bpp>|<WxH> [bpp] [Hz]|default | second <n> <WxH> [bpp] [Hz] | vblank | gamma <r> <g> <b> | dpms standby|suspend|off|diag stripes|altwin|off",M_HELP_GFXMODE },
     { "gfinit", shell_cmd_gfinit, "inspect <sid> | abort <sid> --allow-write", M_HELP_GFINIT },
     { "gf2", shell_cmd_gf2, "status|start|reference|stop|recover|cycle|bad-handle|bad-method|vblank", M_HELP_GF2 },
     { "tri", shell_cmd_tri, "all|modes|mode <n>|dpms|cursor|cpu32|poll|ge mask <n>", M_HELP_TRI },

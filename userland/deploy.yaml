@@ -107,6 +107,9 @@ filesystem:
     - host: "{user}/libos32gui2.shlib"
       guest: /sys/lib/libos32gui2.shlib
       tags: [gui]
+    - host: "{user}/libos32g3d.shlib"
+      guest: /sys/lib/libos32g3d.shlib
+      tags: [gui]
     - host: "{user}/libos32snd.shlib"
       guest: /sys/lib/libos32snd.shlib
       tags: [programs]
@@ -159,6 +162,9 @@ filesystem:
       tags: [base]
     - host: "{user}/system/gfxmodes.bin"
       guest: /bin/
+      tags: [programs]
+    - host: "{user}/cmds/g3ddemo.bin"
+      guest: /bin/g3ddemo.bin
       tags: [programs]
     - host: "{user}/system/gfxdiag.bin"
       guest: /bin/

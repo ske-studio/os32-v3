@@ -132,7 +132,7 @@ int gf2_fifo_init(struct gf2_chan *ch)
     return wr(ch, FIFO_CACHES, 1);
 }
 
-int gf2_fifo_bind_gr(struct gf2_chan *ch, u32 ctx_off)
+static int bind_context(struct gf2_chan *ch, u32 ctx_off, u32 reg, u32 slot)
 {
     u32 active;
     TRY(gf2_fault_check(ch));
@@ -140,9 +140,19 @@ int gf2_fifo_bind_gr(struct gf2_chan *ch, u32 ctx_off)
     TRY(mask(ch, FIFO_CACHES, 1, 0));
     TRY(rd(ch, CACHE_PUSH1, &active));
     if ((active & GF2_CHID_INVALID) == GF2_CHID)
-        TRY(wr(ch, CACHE_GRCTX, ctx_off >> 4));
-    TRY(fc_write(ch, RAMFC_GRCTX, ctx_off >> 4));
+        TRY(wr(ch, reg, ctx_off >> 4));
+    TRY(fc_write(ch, slot, ctx_off >> 4));
     return mask(ch, FIFO_CACHES, 1, 1);
+}
+
+int gf2_fifo_bind_gr(struct gf2_chan *ch, u32 ctx_off)
+{
+    return bind_context(ch, ctx_off, CACHE_GRCTX, RAMFC_GRCTX);
+}
+
+int gf2_fifo_bind_mpeg(struct gf2_chan *ch, u32 ctx_off)
+{
+    return bind_context(ch, ctx_off, 0x330c, 0x54);
 }
 
 int gf2_fifo_start(struct gf2_chan *ch)

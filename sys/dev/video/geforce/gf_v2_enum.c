@@ -1,5 +1,6 @@
 /* HAL v2 GeForce display enumeration. */
 #include "gf_v2.h"
+#include "gfx_monitor.h"
 #include "sys/dev/video/geforce/display/api.h"
 
 u32 gf_v2_route_index(const struct gf4_ctx *c, const struct gf4_route *r)
@@ -92,19 +93,7 @@ int gf_v2_enum_conn(void *ctx, u32 conn, GFX2_ConnectorInfo *out)
             b[4] == 255 && b[5] == 255 && b[6] == 255 && b[7] == 0) {
             out->status = !pair || (!!(b[20] & 128) == (r->type == GF4_TMDS)) ? GFX2_CONN_ON : GFX2_CONN_OFF;
             known->blocks = out->status == GFX2_CONN_ON ? 1u + b[126] : 0;
-            /* EDID base block, display product name descriptor (0xfc). */
-            for (u32 pos = 54; known->blocks && pos < 126; pos += 18) {
-                const u8 *d = b + pos;
-                if (d[0] || d[1] || d[2] || d[3] != 0xfc) continue;
-                u32 n = 0;
-                while (n < 13 && d[5+n] >= ' ' && d[5+n] <= '~') {
-                    out->monitor_name[n] = d[5+n];
-                    n++;
-                }
-                while (n && out->monitor_name[n-1] == ' ') n--;
-                out->monitor_name[n] = 0;
-                break;
-            }
+            if (known->blocks) gfx_edid_name(b, out->monitor_name);
             if (known->blocks && c->data && c->data->edid_range)
                 c->data->edid_range(b, &ranges[conn]);
         }

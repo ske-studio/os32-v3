@@ -41,8 +41,6 @@ struct gfx_provider {
     u8 overlay_hw; /* bit 0: YUY2 nearest, bit 1: stop */
     int (*apply_palette)(void *provider, u32 first, u32 count, const u32 *effective_rgb);
     u32 native_hw;        /* GFX2_CAP2D bits */
-    u32 tiled_surface_hw; /* code 8 */
-    u32 reserved_3d_hw;   /* bit 0 = DRAW, bit 10 = QUERY */
 };
 
 extern const struct gfx_provider *const display_table;

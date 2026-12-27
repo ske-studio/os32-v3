@@ -111,6 +111,9 @@ int gf3_m2mf(struct gf3_ctx *c, u32 in_handle, u32 out_handle, u32 in_off,
             out_off += out_pitch * n;
         }
     }
+    /* VRAM copies retire in channel order under the submit fence. */
+    if (in_handle == GF3_HANDLE_VRAM_DMA && out_handle == GF3_HANDLE_VRAM_DMA)
+        return m2mf_result(c, GF3_OK);
     struct gf2_fence fence;
     rc = gf2_fence_emit(ch, &fence, dl);
     if (!rc) rc = gf2_fence_wait(ch, fence, dl);

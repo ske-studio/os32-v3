@@ -33,6 +33,7 @@ static u32 colors[256];
 
 static void write_colors(u32 first, u32 count)
 {
+    if (r128_mode_now()->format != GFX_FMT_PACKED8) return;
     reg_update(DAC_CNTL, 1u << 5, 1u << 8);
     for (u32 i = first; i < first + count; i++) {
         reg_write(PALETTE_INDEX, i);
@@ -64,4 +65,20 @@ int r128_palette(void *ctx, u32 first, u32 count, const u32 *rgb)
     for (u32 i = 0; i < count; i++) colors[first + i] = rgb[i] & 0xffffff;
     write_colors(first, count);
     return 0;
+}
+
+void r128_dac_reload(void)
+{
+    write_colors(0, 256);
+}
+
+void r128_dac_ramp(u32 bytes)
+{
+    reg_update(DAC_CNTL, 1u << 5, 1u << 8);
+    for (u32 i = 0; i < 256; i++) {
+        u32 rb = bytes == 2 ? ((i >> 3) * 255 + 15) / 31 : i;
+        u32 g = bytes == 2 ? ((i >> 2) * 255 + 31) / 63 : i;
+        reg_write(PALETTE_INDEX, i);
+        reg_write(PALETTE_DATA, rb << 16 | g << 8 | rb);
+    }
 }

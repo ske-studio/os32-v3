@@ -48,7 +48,8 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | 大きい画面の裏の面と文字の転送 | [BIGFB_DESIGN.md](decisions/gui/BIGFB_DESIGN.md) | [V3_PLAN](tasks/v3/V3_PLAN.md) の大きい画面の行 |
 | GUI の解像度・色の深さ・周波数の選択 | [GUI_MODES_DESIGN.md](decisions/gui/GUI_MODES_DESIGN.md) | [V3_PLAN](tasks/v3/V3_PLAN.md) の GUI の行 |
 | 表示のドライバの番号・部品の読み込み・供給 | [DISPLAY_PROVIDER_DESIGN.md](decisions/gui/DISPLAY_PROVIDER_DESIGN.md) | 両機種で共通の表 1 つ |
-| 表示の HAL の口・3D・動画の補助・装置の値 | [GFX3D_DESIGN.md](decisions/gui/GFX3D_DESIGN.md) | 形・土台・段の表。公開のヘッダの全文と装置ごとの訳は [GFX3D_RECORDS.md](decisions/gui/GFX3D_RECORDS.md) |
+| 表示の HAL の口・3D・動画の補助・装置の値 | [GFX3D_DESIGN.md](decisions/gui/GFX3D_DESIGN.md) | 形・土台・段の表。公開のヘッダの全文・記録の意味・Rage 128 は [GFX3D_RECORDS.md](decisions/gui/GFX3D_RECORDS.md)、GeForce 6200 は [GFX3D_GEFORCE.md](decisions/gui/GFX3D_GEFORCE.md)、ライブラリ・見本は [GFX3D_LIB.md](decisions/gui/GFX3D_LIB.md)、残りの段の関数の一覧は [GFX3D_STUBS.md](decisions/gui/GFX3D_STUBS.md) |
+| 画面の縦スクロール (表示の開始位置) の口 | [SCROLL_DESIGN.md](decisions/gui/SCROLL_DESIGN.md) | `gfx2_draw_scroll`、後端ごとの道、段の表、旧い入口の扱い |
 | 子の表示開始と直接色 (16・32 bpp の下地) | [GFX_DIRECT_DESIGN.md](decisions/gui/GFX_DIRECT_DESIGN.md) (本体と追記 2 つ、後の物が優先) | [V3_PLAN](tasks/v3/V3_PLAN.md) の GUI の行 |
 | 表示の多言語化 | [I18N_DESIGN.md](decisions/gui/I18N_DESIGN.md) | [TASK_I18N](tasks/gui/TASK_I18N.md) |
 | 日本語入力 (段 A: 単文節のまま直す / 連文節変換) | [FEP_A_DESIGN.md](decisions/fep/FEP_A_DESIGN.md)・[FEP_RENBUNSETSU_DESIGN.md](decisions/fep/FEP_RENBUNSETSU_DESIGN.md)・候補の表示の 1 本化 [IME_DISPLAY_DESIGN.md](decisions/fep/IME_DISPLAY_DESIGN.md) | [FEP の索引](tasks/fep/00_INDEX.md) |
@@ -90,7 +91,7 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | PowerMac の LAN | [PPC_GEM_MODULE_DESIGN.md](decisions/ppc/PPC_GEM_MODULE_DESIGN.md) | gem.mod の境界と起動順、割り込みの導入計画 |
 | PowerMac の装置割り込み | [PPC_IRQ_DESIGN.md](decisions/ppc/PPC_IRQ_DESIGN.md) | MPIC と共通 IRQ の境界、装置ごとの導入順 |
 | PowerMac の画面の大きさ | [PPC_FB_SCALE_DESIGN.md](decisions/ppc/PPC_FB_SCALE_DESIGN.md) | OF の画面を 960x600・640x400 から整数倍に広げる |
-| Rage 128 と表示の HAL | [RAGE128_HAL.md](decisions/ppc/RAGE128_HAL.md) | 足りない物の一覧と進める順。カードの手順と資料は [RAGE128_HW.md](decisions/ppc/RAGE128_HW.md) と [RAGE128_HW2.md](decisions/ppc/RAGE128_HW2.md) (CCE・割り込み・重ね合わせ・拡大・3D)、ドライバの設計は [RAGE128_DRV_DESIGN.md](decisions/ppc/RAGE128_DRV_DESIGN.md) |
+| Rage 128 と表示の HAL | [RAGE128_HAL.md](decisions/ppc/RAGE128_HAL.md) | 足りない物の一覧と進める順。カードの手順と資料は [RAGE128_HW.md](decisions/ppc/RAGE128_HW.md) と [RAGE128_HW2.md](decisions/ppc/RAGE128_HW2.md) (CCE・割り込み・重ね合わせ・拡大・3D)、ドライバの設計は [RAGE128_DRV_DESIGN.md](decisions/ppc/RAGE128_DRV_DESIGN.md)、関数の一覧は [RAGE128_STUBS.md](decisions/ppc/RAGE128_STUBS.md) |
 | PowerMac のカーネル例外 | [PPC_KERNEL_FAULT_DESIGN.md](decisions/ppc/PPC_KERNEL_FAULT_DESIGN.md) | syscall 中のアプリ終了、シェル復帰、停止時の表示 |
 | PowerMac の GUI 共有ライブラリ | [PPC_GUI_SHLIB_DESIGN.md](decisions/ppc/PPC_GUI_SHLIB_DESIGN.md) | 生成、読み込み、GUI の起動と配布の段取り |
 | PowerMac の SQLite 部品化 | [PPC_SQLITE_MODULE_DESIGN.md](decisions/ppc/PPC_SQLITE_MODULE_DESIGN.md) | ビルド、起動と像ごとの収録方針 |

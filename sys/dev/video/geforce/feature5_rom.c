@@ -51,15 +51,3 @@ i32 gf5_rom_acquire(struct gf5 *g, const u8 *rom, u32 size,
     g->rom = (struct gf5_rom_view){bytes, size, copy, pc};
     return GF5_OK;
 }
-
-void gf5_rom_release(struct gf5 *g)
-{
-    if (!g) return;
-    /* Do this before free callbacks, even for an already empty ROM. */
-    gf5_plan_invalidate(g); /* ROM release boundary */
-    ++g->rom_generation; /* release: never revive a guard on wrap */
-    if (g->rom.memory_program)
-        g->links.free(g->links.owner, (void *)g->rom.memory_program);
-    if (g->rom.bytes) g->links.free(g->links.owner, (void *)g->rom.bytes);
-    g->rom = (struct gf5_rom_view){0};
-}

@@ -83,7 +83,7 @@ S7 は「fm の旧い 6 口のうち中で使わない物」「np2 の 3 関数�
 | 直接描く道 (`gfx_hw_submit.c`・`gfx_hw_mono_cpu.*`、`GfxBackend` の描く欄、GeForce・Trident・Cirrus の描く関数) | 表と装置につながる。`direct_ok` と `policy` は今の本線 (`draw_bind.c`)。触ると実機のカード 3 枚が要る |
 | 入力の古い入口 (`input_merge_key` ほか) | 配列の登録が失敗した時の道 (`kbd_hal.c`) |
 | DSP の口 4 本と `snd2_dsp.c` | ユーザーの決定。能力で問える任意の口 |
-| `gfx_set_palette_hal`・`gfx_lease_palette`・`gfx_present_rect`・`gfx_kapi_init`・`gfx_hardware_scroll` | 後端の表を通る。試験 10 ファイルの入口で、直す量に見合わない |
+| `gfx_set_palette_hal`・`gfx_lease_palette`・`gfx_present_rect`・`gfx_kapi_init` | 後端の表を通る。試験 10 ファイルの入口で、直す量に見合わない |
 | `InputOps` の `.getchar`・`.has_key`、`KmAccent`、`ide_read_sectors`、`net_link_free_slots` | 表の欄、または試験の観測口 |
 | `serial_set_div4`・`serial_get_ext_ctrl`・`fdc_get_known_cyl`・GeForce の `video_*` 3 本 | 装置の操作 |
 | `km_source_unbind` | 使っている (`keymap_registry.c`) |

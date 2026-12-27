@@ -28,8 +28,8 @@ description: OS32 の KernelAPI (KAPI) を追加・変更するときに使う�
   `sdk/include/os32/os32_kapi_shared.h` の `KAPI_VERSION`。一致していないと検査 `kapi_sync` が落ちる (`python3 -B -m tests.infra.ci run --check kapi_sync`、KAPI_SPEC §3-5)。
 - **再生成のあとに `git diff --stat` を見る。** 意図した追加以外の行が動いていたら、
   生成物を手で触ったか、kapi.json の既存部分を動かしている。
-- **前の口は変えない。** 検査 `kapi_abi` (KAPI_SPEC §3-4) が CI の明示した基点の口の並びと比べる。定義のハッシュを固定する試験は無い (足すだけなら直す値は無い)。壊すのが正しい時 (ユーザーが決めた破断だけ — CONSTRAINTS [ABI]) は、KAPI の版上げ・ABI の世代・コミットの本文の `KAPI-Break: <対象の口・理由>` の行の 3 つを同じ差分に揃える (§3-4)。
-- **レビュー済みの指紋を追従させる。** KAPI を変えると、試験が固定で持つ指紋 (HWDEV・FEP) が変わる。一覧は [ROLES §4-3](../../../docs/tasks/agents/ROLES.md) の表。
+- **前の口の並び・引数・配置を変える時は 3 つを揃える** (足すだけなら末尾へ、版上げだけ)。検査 `kapi_abi` (KAPI_SPEC §3-4) が CI の明示した基点の口の並びと比べる。定義のハッシュを固定する試験は無い (足すだけなら直す値は無い)。前の口を変える・消す時は (U152、CONSTRAINTS [ABI])、KAPI の版上げ・ABI の世代・コミットの本文の `KAPI-Break: <対象の口・理由>` の行の 3 つを同じ差分に揃える (§3-4)。
+- **レビュー済みの指紋を追従させる。** KAPI を変えると、試験が固定で持つ指紋 (HWDEV・FEP) が変わる。当たる検査は os32-touched-checks で差分から引く。
 - **差分ビルドは無言で壊れる** ([ABI])。構造体が変わるので `make clean` → `make all`。PowerMac は `make ARCH=ppc PLATFORM=powermac all` (`PLATFORM=powermac` だけでは組めない)。両機種とも `make -j4 clean all` (PowerMac は `make -j4 ARCH=ppc PLATFORM=powermac clean all`) で、clean を終えてから all を組み直す。PowerMac に単独の `clean` は無い。
   古い `syscalls.o` が残ると `malloc` が全部 ENOMEM になる類の症状が出る ([CONSTRAINTS](../../../docs/CONSTRAINTS.md#abi-kernelapi))。
 - **外部 apps/game は H-7 で持越し中**。[再開条件](../../../docs/tasks/v3/T2H_EXTERNAL_GATE.md#再開前に揃える-8-項目) を満たし、

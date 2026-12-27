@@ -139,7 +139,7 @@ void _start(void)
     plane->flags |= GFX2_SF_KEEP;
     check(run(&set.h,1)==0 && run(&set.h,0)==OS32_ERR_NOSYS, "no transfer");
     dev->fence.failed_upto = plane->last_write = 1;
-    check(run(&set.h,0)==OS32_ERR_IO, "wait before unsupported");
+    check(run(&set.h,0)==OS32_ERR_STALE, "wait before unsupported");
     dev->fence.failed_upto = plane->last_write = 0;
     for (unsigned f=1; f<=5; ++f) for (unsigned k=1; k<=3; ++k) {
         frame(f,k);

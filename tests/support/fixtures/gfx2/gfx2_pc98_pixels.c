@@ -347,8 +347,6 @@ static void old_entries(u32 a, u32 gen, u32 draw)
     writes = output_count;
     unsigned calls = raster_calls;
     GFX_RasterPalTable table = {.count=1};
-    gfx_hardware_scroll(1);
-    gfx_hardware_scroll(0);
     gfx_present_raster(&table);
     if (output_count != writes || raster_calls != calls || !same_screen(ctx)) pc98_host_exit(12);
     one.dx = 1;
@@ -478,7 +476,7 @@ static void layered(u32 a, u32 gen, u32 draw)
     struct overlay_state video = {.image={.fmt=1,.w=1,.h=1,.n=1,.snapshot={pair},.pitch={4}},
         .blit={.src={0,0,1,1},.target={0,1,1,1},.op=3,.filter=1}};
     h->colors.logical[3] = 0xffffff;
-    struct layer_candidate c = {.visible=1,.box={0,1,1,1},.video=&video.image};
+    struct layer_candidate c = {.visible=1,.how=GFX2_HOW_SW,.box={0,1,1,1},.video=&video.image};
     if (layer_set(h,0,&c,1000000) || banks[dp][0][GFX_BPL]!=0x80 || ctx->saved[0][GFX_BPL] ||
         layer_set(h,0,&(struct layer_candidate){0},1000000) || banks[dp][0][GFX_BPL])
         pc98_host_exit(24);

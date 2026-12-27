@@ -7,6 +7,7 @@
 STATIC_ASSERT(CIRRUS_DRAW_OFF + CIRRUS_SURFACE_SIZE <= 1024 * 1024, cirrus_draw_fits);
 struct cirrus_display cirrus_display;
 static u8 *private_vram;
+static bool mirror;
 
 static int native_mode(void *provider, u32 head, u32 fmt, u32 index, GFX2_ModeInfo *out)
 {
@@ -31,6 +32,7 @@ static int bind_screen(void *provider, u32 head, const GFX2_ModeInfo *m, struct 
 
 void cirrus_draw_release(void *pixels)
 {
+    mirror = false;
     private_vram = NULL;
 }
 
@@ -77,10 +79,31 @@ static int rows(void *ctx, u32 write, const struct gfx2_rect *r, u8 *p, u32 pitc
     return 0;
 }
 
+static int origin(void *ctx, int row)
+{
+    WabGlue *g = cirrus_display.glue;
+    if (row < 0) {
+        wab_cirrus_start(g, CIRRUS_PITCH, 0);
+        mirror = false;
+        return GFX2_HOW_HW;
+    }
+    if (!mirror) {
+        int rc = wab_cirrus_copy(g, CIRRUS_CLIENT_OFF, CIRRUS_VIS_OFF,
+                                 CIRRUS_PITCH, CIRRUS_PITCH, CIRRUS_WIDTH, CIRRUS_HEIGHT);
+        if (rc) return rc;
+        mirror = true;
+    }
+    wab_cirrus_start(g, CIRRUS_PITCH, row * CIRRUS_PITCH);
+    return GFX2_HOW_HW;
+}
+
 static int present(void *ctx, const struct gfx2_rect *r)
 {
     u32 dst = r->y * CIRRUS_PITCH + r->x;
-    return wab_cirrus_copy(cirrus_display.glue, dst, CIRRUS_DRAW_OFF + dst,
+    int rc = wab_cirrus_copy(cirrus_display.glue, dst, CIRRUS_DRAW_OFF + dst,
+                             CIRRUS_PITCH, CIRRUS_PITCH, r->w, r->h);
+    if (rc || !mirror) return rc;
+    return wab_cirrus_copy(cirrus_display.glue, CIRRUS_CLIENT_OFF + dst, CIRRUS_DRAW_OFF + dst,
                            CIRRUS_PITCH, CIRRUS_PITCH, r->w, r->h);
 }
 
@@ -88,12 +111,14 @@ static int front_row(void *ctx, int x, int y, u32 n, const void *in)
 {
     int rc = wab_cirrus_wait_idle(cirrus_display.glue);
     if (rc) return rc;
-    kmemcpy(cirrus_display.front + y * CIRRUS_PITCH + x, in, n);
+    u8 *dst = cirrus_display.front + y * CIRRUS_PITCH + x;
+    kmemcpy(dst, in, n);
+    if (mirror) kmemcpy(dst + CIRRUS_CLIENT_OFF, in, n);
     return 0;
 }
 
 const struct native_ops cirrus_native_ops = {
     .native_mode = native_mode, .bind_screen = bind_screen, .check_native = check_native,
     .run_native = run_native, .rows = rows, .present = present,
-    .front_row = front_row, .palette = cirrus_apply_palette
+    .origin = origin, .front_row = front_row, .palette = cirrus_apply_palette
 };

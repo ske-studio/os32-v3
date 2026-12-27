@@ -164,7 +164,7 @@ def verify_slots(config, cc, flags, work):
     symbols = ["console_printf", *["wrap_" + row["name"] for row in spec if row["name"] not in names]]
     (work / "other_slots.S").write_text("".join(f".globl {name}\n.set {name},0\n" for name in symbols))
     inputs = []
-    sources = ["kapi_generated.c", "sys/hal/gfx/v2/extended.c", "sys/hal/gfx/v2/video_caps.c", "reserved_caps.c",
+    sources = ["kapi_generated.c", "sys/hal/gfx/v2/extended.c", "sys/hal/gfx/v2/video_caps.c", "sys/hal/gfx/v2/ext_list.c",
                *[f"sys/hal/gfx/v2/{name}.c" for name in
                  ("extended_2d", "masked_rop", "composite", "sw_line", "sw_readback", "sw_rop",
                   "format", "surface", "video_ext", "video_plan", "video_upload", "video_blit", "video_sample", "overlay", "video_snapshot")],

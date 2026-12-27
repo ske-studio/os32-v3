@@ -21,6 +21,7 @@ struct gf_v2_head { u32 scan_sid, pend_sid, retired_sid; };
 struct gf_v2_home { u32 valid, conn, mode_id; struct gf3_surface front; u8 pal[768]; };
 struct gf_v2 {                                   /* 実体は G1 */
     struct gf3_ctx *g3; struct gf2_chan *ch;     /* G11 */
+    struct gf5 *g5;
     struct gf_v2_ring ring;                      /* G4 だけが書く */
     u32 completed, failed_upto;                  /* G4 */
     struct gf_vram_reservation_node node[GFX2_MAX_SURFACES]; /* G9 (surf の priv[2] が番号) */
@@ -84,4 +85,5 @@ int gf_v2_deadline(struct gf2_chan *, u32, u32 *);
 int gf_v2_rc(int);
 u32 gf_v2_route_index(const struct gf4_ctx *, const struct gf4_route *);
 
+int gf_v2_fill_alu(u32 rop);
 #endif

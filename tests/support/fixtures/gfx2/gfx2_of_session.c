@@ -6,6 +6,28 @@
 #ifndef GFX2_VIDEO_ALLOC_OF
 #include "gfx2_child_sdk.inc"
 
+/* This child never changes gamma, power or the scanout surface. */
+int gfx2_draw_gamma(GX *g, unsigned long head, const unsigned short *rgb)
+{
+    (void)g; (void)head; (void)rgb;
+    check(0, "unexpected gamma restore");
+    return OS32_ERR_NOSYS;
+}
+
+int gfx2_draw_dpms(GX *g, unsigned long head, unsigned long state)
+{
+    (void)g; (void)head; (void)state;
+    check(0, "unexpected DPMS restore");
+    return OS32_ERR_NOSYS;
+}
+
+int gfx2_draw_flip(GX *g, GXSurface *next)
+{
+    (void)g; (void)next;
+    check(0, "unexpected flip restore");
+    return OS32_ERR_NOSYS;
+}
+
 /* Exercise reservation arithmetic without programming a synthetic OF mode. */
 static void direct_layout(u8 fmt, u32 cpp)
 {
@@ -610,6 +632,10 @@ const struct ppc_boot_devices *ppc_boot_devices(void)
 {
     return &boot_dev;
 }
+void *platform_vram_va(u32 phys)
+{
+    return (void *)(uptr)(phys - 0x40000000 + 0x50000000);
+}
 int ledger_device_commit(u32 group,const struct ledger_resource *r,u32 n,u32 *who,u32 *rid)
 {
     check(group == DEVRES_GROUP_FIXED && n == 1 && r->decode_first == 0x40000, "OF reservation");
@@ -838,7 +864,7 @@ void drive(int which)
         check(DISPLAY_V1_PRESENT_OK(), "present before stop");
         raster_reset = 0;
         check(!stop_display() && raster_reset, "raster reset on stop");
-        check(!DISPLAY_V1_PRESENT_OK() && !DISPLAY_V1_PALETTE_OK() && !DISPLAY_SCROLL_OK(),
+        check(!DISPLAY_V1_PRESENT_OK() && !DISPLAY_V1_PALETTE_OK(),
               "display gates after stop");
         passed();
     }

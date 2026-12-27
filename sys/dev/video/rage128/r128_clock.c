@@ -52,9 +52,9 @@ int r128_clock(const struct r128_mode *m, unsigned bpp, u32 rd, u32 ref, u32 xcl
     static const struct timing {
         unsigned mb, trcd, trp, twr, cl, tr2w, loop;
     } ram[] = {
-        {8,3,3,1,3,1,17}, {4,1,2,1,2,1,16}, {4,3,3,2,3,1,16}
+        {8,3,3,1,3,1,17}, {4,1,2,1,2,1,16}, {4,3,3,2,3,1,16}, {4,3,3,1,3,1,16}
     };
-    const struct timing *t = &ram[(mem & 3) == 3 ? 0 : mem & 3];
+    const struct timing *t = &ram[mem == 4 ? 3 : (mem & 3) == 3 ? 0 : mem & 3];
     u32 pixel = rounded(m->khz, 10), code, pll = 0;
     if (!rd || !ref || !xclk || (bpp != 8 && bpp != 16 && bpp != 32)) return 0;
     for (code = 0; code < sizeof(post); code++) {
@@ -86,6 +86,73 @@ int r128_clock(const struct r128_mode *m, unsigned bpp, u32 rd, u32 ref, u32 xcl
     r->hsync = (m->hs - 8 + adjust) | sync_width((m->he-m->hs)/8, 63) << 16 | m->hneg << 23;
     r->vtotal = (m->vt - 1) | (m->height - 1) << 16;
     r->vsync = (m->vs - 1) | sync_width(m->ve-m->vs, 31) << 16 | m->vneg << 23;
-    r->pitch = ((m->width + 63) & ~63u) / 8;
     return 1;
+}
+
+#include "r128.h"
+#include "r128_reg.h"
+#include "idle_work.h"
+
+static void select_pll(volatile u8 *base, u8 index)
+{
+    u32 word = mmio_rd32_le(base + CLOCK_CNTL_INDEX);
+    mmio_wr32_le(base + CLOCK_CNTL_INDEX, (word & ~255u) | index);
+}
+
+u32 r128_pll_read(volatile u8 *base, u8 index)
+{
+    select_pll(base, index);
+    return mmio_rd32_le(base + CLOCK_CNTL_DATA);
+}
+
+void r128_pll_store(u8 index, u32 value)
+{
+    select_pll(r128->mmio, index | 0x80);
+    reg_write(CLOCK_CNTL_DATA, value);
+}
+
+static void pll_update(u8 index, u32 mask, u32 value)
+{
+    u32 old = r128_pll_read(r128->mmio, index);
+    r128_pll_store(index, (old & ~mask) | (value & mask));
+}
+
+static int wait_update(void)
+{
+    u32 start = r128->now_us();
+    while (r128_pll_read(r128->mmio, 3) & 0x8000) {
+        u32 elapsed = r128->now_us() - start;
+        if (elapsed >= 10000) return OS32_ERR_IO;
+        if (elapsed >= 200) idle_wait_step();
+    }
+    return 0;
+}
+
+void r128_ecp(u32 khz)
+{
+    pll_update(8, 0x300, khz < 125000 ? 0 : khz < 250000 ? 0x100 : 0x200);
+}
+
+int r128_pll_write(const struct r128_regs *r)
+{
+    pll_update(8, 3, 0);
+    pll_update(2, 0x30001, 0x30001);
+    reg_update(CLOCK_CNTL_INDEX, 0x300, 0x300);
+    pll_update(3, 0x3ff, r128_rd);
+    pll_update(7, 0x7ff, r->div);
+    pll_update(7, 0x70000, r->div);
+    if (wait_update()) return OS32_ERR_IO;
+    pll_update(3, 0x8000, 0x8000);
+    if (wait_update()) return OS32_ERR_IO;
+    pll_update(9, ~0u, 0);
+    pll_update(2, 0x30003, 0);
+    u32 start = r128->now_us();
+    while (r128->now_us() - start < 5000)
+        if (r128->now_us() - start >= 200) idle_wait_step();
+    pll_update(8, 3, 3);
+    if ((mmio_rd32_le(r128->mmio + CLOCK_CNTL_INDEX) & 0x300) != 0x300 ||
+        (r128_pll_read(r128->mmio, 8) & 3) != 3 ||
+        (r128_pll_read(r128->mmio, 3) & 0x3ff) != r128_rd ||
+        ((r128_pll_read(r128->mmio, 7) ^ r->div) & 0x707ff)) return OS32_ERR_IO;
+    return 0;
 }

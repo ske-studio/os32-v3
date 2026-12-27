@@ -9,7 +9,7 @@ description: PM の定期の確認 (30 分ごと・待ちに入る前・取り�
 
 1. `~/os32-tmp/bin/pm_status.sh` — 依頼・CI・PM_PENDING の行数を集める。
 2. `ListAgents` で別の機械のセッション (pc98emu・実機ノート・os32powerpc) の状態を見る。
-   - 向こうで承認待ちなら、その場でユーザーに「どのセッションが何の承認を待っているか」を知らせる。pc98emu の枠の ini の変更は向こうでユーザーの直接の承認が要る (ROLES §6)。
+   - 向こうで承認待ちなら、その場でユーザーに「どのセッションが何の承認を待っているか」を知らせる。pc98emu の枠の ini は、恒久の変更だけ向こうでユーザーの直接の承認が要る (ROLES §6)。
    - 別の機械が 1 つも出ないなら、このセッションが Remote Control につながっていない。ユーザーに `/remote-control` を頼む (os32-realhw-update の冒頭)。
 3. pc98emu の最後の知らせ (SendMessage) から時間が空いていないかを見る。空いていれば pc98emu に聞く (ssh で progress.txt を読まない、U83)。
 4. 終わった依頼は `pm_take.sh` で受け取る。終わっていて次の手を出していない物は、すぐ出す (ROLES §2)。

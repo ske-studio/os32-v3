@@ -142,38 +142,63 @@ static int push_reserve(struct gf2_chan *ch, u32 words, u32 deadline)
     return GF2_OK;
 }
 
+int gf2_reserve(struct gf2_chan *ch, u32 words, u32 dl_us)
+{
+    if (!words || words > GF2_RESERVE_MAX) return GF2_EINVAL;
+    ch->rsvd = 0;
+    int rc = gf2_fault_check(ch);
+    if (rc) return rc;
+    if (ch->state != GF2_RUN) return GF2_ESTATE;
+    rc = push_reserve(ch, words, dl_us);
+    if (!rc) ch->rsvd = words;
+    return rc;
+}
+
 /* include/nvif/push006c.h:50-65: count/header and contiguous method data. */
+static int push_write(struct gf2_chan *ch, u8 subc, u16 method, bool noninc,
+                      const u32 *data, u16 count)
+{
+    ch->va[ch->cur++] = (noninc ? GF2_PUSH_NONINC : 0U) |
+                        ((u32)count << GF2_METHOD_COUNT_SHIFT) |
+                        ((u32)subc << GF2_METHOD_SUBCHANNEL_SHIFT) | method;
+    for (u32 i = 0; i < count; ++i) ch->va[ch->cur++] = data[i];
+    ch->free -= (u32)count + 1U;
+    return GF2_OK;
+}
+
 static int push_packet(struct gf2_chan *ch, u8 subc, u16 method, bool noninc,
                        const u32 *data, u16 count, u32 deadline)
 {
     u32 words = (u32)count + 1U;
     int rc = push_reserve(ch, words, deadline);
     if (rc) return rc;
-    ch->va[ch->cur++] = (noninc ? GF2_PUSH_NONINC : 0U) |
-                        ((u32)count << GF2_METHOD_COUNT_SHIFT) |
-                        ((u32)subc << GF2_METHOD_SUBCHANNEL_SHIFT) | method;
-    for (u32 i = 0; i < count; ++i) ch->va[ch->cur++] = data[i];
-    ch->free -= words;
-    return GF2_OK;
+    return push_write(ch, subc, method, noninc, data, count);
 }
 
 int gf2_emit(struct gf2_chan *ch, u8 subc, u16 method, bool noninc,
              const u32 *data, u16 count, u32 deadline_us)
 {
-    int rc = gf2_fault_check(ch);
-    if (rc) return rc;
-    if (ch->state != GF2_RUN) return GF2_ESTATE;
     if (!count || count > GF2_METHOD_COUNT_MAX ||
         subc > GF2_SUBCHANNEL_MAX || (method & (sizeof(u32) - 1U)) ||
         method > GF2_METHOD_MAX ||
         (!noninc && (u32)method + ((u32)count - 1U) * sizeof(u32) > GF2_METHOD_MAX))
         return GF2_EINVAL;
+    u32 words = (u32)count + 1U;
+    if (ch->state == GF2_RUN && ch->rsvd >= words) {
+        ch->rsvd -= words;
+        return push_write(ch, subc, method, noninc, data, count);
+    }
+    ch->rsvd = 0;
+    int rc = gf2_fault_check(ch);
+    if (rc) return rc;
+    if (ch->state != GF2_RUN) return GF2_ESTATE;
     return push_packet(ch, subc, method, noninc, data, count, deadline_us);
 }
 
 /* INIT/DRAIN emit only this fixed packet (nv10_fence.c:33-41). */
 int gf2_push_reference(struct gf2_chan *ch, u32 seq, u32 deadline_us)
 {
+    ch->rsvd = 0;
     int rc = gf2_fault_check(ch);
     if (rc) return rc;
     if (ch->state != GF2_INIT && ch->state != GF2_RUN && ch->state != GF2_DRAIN)

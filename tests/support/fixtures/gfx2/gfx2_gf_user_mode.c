@@ -69,6 +69,7 @@ static int key(void)
 static void message(u8 attr,const char *fmt,...) {}
 static KernelAPI calls = {
     .bootcfg_update=update,.kprintf=message,.caller_identity=identity,.get_tick=tick,.kbd_trygetkey=key,
+    .gfx2_flip=gfx2_flip,
     .gfx2_display_enter=gfx2_display_enter,.gfx2_display_leave=leave,
     .gfx2_adapter_count=gfx2_adapter_count,.gfx2_adapter_info=gfx2_adapter_info,
     .gfx2_adapter_gen=generation,.gfx2_caps=gfx2_caps,.gfx2_session_info=gfx2_session_info,
@@ -78,7 +79,7 @@ static KernelAPI calls = {
     .gfx2_surface_create=gfx2_surface_create,.gfx2_surface_free=gfx2_surface_free,
     .gfx2_check_actual=gfx2_check_actual,.gfx2_submit=gfx2_submit,
     .gfx2_fence_wait=gfx2_fence_wait,.gfx2_fence_query=gfx2_fence_query,
-    .gfx2_palette_get=gfx2_palette_get,.gfx2_present_draw=gfx2_present_draw,
+    .gfx2_palette_get=gfx2_palette_get,.gfx2_present_draw=gfx2_present_draw,.gfx2_flip=gfx2_flip,
 };
 KernelAPI *kapi=&calls;
 int main(int argc, char **argv, KernelAPI *kernel);

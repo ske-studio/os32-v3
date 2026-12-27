@@ -113,6 +113,7 @@ done:
     return rc;
 }
 
+/* STUB(C5b): 消して gfx2_mpeg_macroblocks にする */
 int gfx2_mpeg_block(GX *g, const GFX2_MpegBlock *cmd)
 {
     struct mpeg_shape sh;

@@ -7,12 +7,6 @@ static struct gf4_hw_saved hw_saved;
 static bool attempted;
 
 struct gf4_hw_saved *gf4_hw_saved_get(void) { return &hw_saved; }
-void gf4_hw_state_reset(void)
-{
-    gf4_hw_fonts_reset(&hw_saved);
-    hw_saved=(struct gf4_hw_saved){0};
-    attempted=false;
-}
 void gf4_hw_save(struct gf4_ctx *c,struct gf_io *io)
 {
     int rc,first=0; const char *stage="crtc";

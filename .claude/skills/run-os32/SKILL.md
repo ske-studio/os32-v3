@@ -18,7 +18,7 @@ NP21/W (ai-debug fork) の中で走る。** だから「起動する」はホス
 ## 前提
 
 エミュレータは**すでに動いている**必要がある。このスキルは NP21/W を起動しない
-(起動は ini の選択を伴い、[D2] の承認対象)。まず次を実行する。
+(止まっていれば PM が起動する。試験のための起動に承認は要らない、ROLES §6)。まず次を実行する。
 
 ```bash
 python3 .claude/skills/run-os32/driver.py doctor
@@ -52,14 +52,7 @@ python3 .claude/skills/run-os32/driver.py smoke /tmp/os32.png
 `ver` / `ls /bin` / `echo` をゲストで回し、最後に画面を PNG で保存する。
 **保存した PNG を実際に開いて見ること。** 真っ黒なら起動していない。
 
-実際に出た `ver`:
-
-```
-PC-9801 OS32 v2.0 (Ring3 Native)
-  CPU: Intel 386+ (Protected Mode + Paging)
-  API: v55
-  Build: Sep 16 2026 21:45:19
-```
+`ver` は Commit・Image CRC・API の版を、組んだ成果物と照らす。
 
 ### 短いコマンド
 
@@ -139,7 +132,7 @@ Windows 側で `np21x64w.exe` を起動すると窓が開く。WSL からは見�
 
 ## GUI 操作
 
-## 前提と GUI への入口
+### 前提と GUI への入口
 
 最初に `emu_status` (`GET /api/status`) を読む。98 面は
 `scrn_ymax == H && grph_disp == 1`、Cirrus は
@@ -318,9 +311,6 @@ Commit と Image CRC/size に一致する map を自動選択し、返事の `ke
   **腐ったセッションで見たことを「そういう仕様」と書かないこと** — 2026-09-17 に
   ここで実際にやってしまい、「`source` は rshell では動かない」という誤った注記を
   残した。開き直してから測り直すのが先。
-  `userland/shell/rshell.c` の注記にある「断った印が立ちっぱなしになると
-  **以降どのスクリプトも 1 行目で打ち切られる**」と症状が一致するので、
-  動いている常駐シェルがその修正 (2026-09-16) より前の版である可能性が高い。
   **おかしいと思ったら rshell を開き直す**: 画面で `exit` してから `rshell`
   (`/api/key` の `text=` と `seq=RETURN`)。常駐シェルは起動時に読まれたきり
   入れ替わらない (hsync は既定で `/sys` を外す) ので、再起動するまで直らない。

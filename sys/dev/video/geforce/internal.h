@@ -236,9 +236,8 @@ struct gf4_ctx;
 struct gf_display_context {
     struct gf_io io;
     const struct gf_display_owner *owner;
-    /* Borrowed from acquire through release only; load_context is stack-owned
-     * by modeset and used for the operation-local PLL transaction/waits. */
-    struct gf_init_context *init, *load_context;
+    /* Borrowed from acquire through release only. */
+    struct gf_init_context *init;
     struct gf_init_program *program;
     struct recover_identity identity; /* metadata only, no recover executor */
     struct recover_bar_extent bars[RECOVER_BAR_COUNT]; /* raw/base/length */
@@ -255,8 +254,7 @@ struct gf_display_context {
     /* Runtime row state: first C040 is kept, FP/LIVE predicates are not
      * precomputed. baseline_valid only after every main4 capture succeeds;
      * CR52 always derives from baseline, never from the last modeset. */
-    u32 section, ordinal, target, pll_gate;
-    bool pll_gate_valid, fp_on;
+    u32 section, ordinal, target;
     int last_rc;
     /* Layer 4 (GF_FEAT4 addendum 2026-11-04): C2-service binds this to the
      * gf4_ctx; the legacy blank/palette entries delegate through it.
@@ -264,11 +262,6 @@ struct gf_display_context {
      * video start/stop dispatch solely on this loan. */
     struct gf4_ctx *display4;
 };
-/* Connect via a thin void* adapter to gf_load_io.row; section/wait retain
- * gf_load_io's existing signatures and ms/fp_only semantics. gf_load_state
- * alone owns ordering/DPMS/waits; don't duplicate generated gf_mode_rows.
- * AR uses FF-reset/index/data; DAC is write-only auto-increment. */
-int gf_load_row(struct gf_display_context *, const struct gfinit_mode *, u32 ordinal);
 /* GF implementations of the eight video operations. */
 int gf_display_query(void *, struct video_info *);
 int gf_display_mode_info(void *, u32, struct video_mode *);
@@ -276,9 +269,7 @@ int gf_display_framebuffer(void *, struct video_fb *);
 int gf_display_start(void *, u32);
 int gf_display_palette(struct gf_display_context *, u32, u32, const u8 *);
 int gf_display_blank(struct gf_display_context *, int);
-int gf_display_modeset(struct gf_display_context *);
 int gf_display_baseline(struct gf_display_context *);
-int gf_display_checks(struct gf_display_context *);
 int gf_display_stop(void *);
 /* X3: foundation cleanup/local restore/quiesce rows only. No F3/F2 stop,
  * delegation, waits or reservation release. NULL: OS32_ERR_INVAL; preserve

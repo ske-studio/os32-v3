@@ -96,13 +96,18 @@ static u32 level_size(u32 n, u32 i)
     return (n >> i) ? n >> i : 1;
 }
 
-static int linear_layout(const struct gfx2_surf *s, u32 align, struct gfx2_surf_layout *l)
+u32 gfx2_fmt_bytes(u32 fmt)
 {
     static const u8 block_bytes[] = {2, 4, 2, 2, 8, 16, 16, 8, 16, 4, 4};
-    u32 fmt = s->fmt;
-    u32 cpp = fmt >= GFX2_FMT_Z16 ? block_bytes[fmt - GFX2_FMT_Z16] :
+    if (!fmt || (fmt > GFX2_FMT_UYVY && fmt < GFX2_FMT_Z16) || fmt > GFX2_FMT_GR16) return 0;
+    return fmt >= GFX2_FMT_Z16 ? block_bytes[fmt - GFX2_FMT_Z16] :
               (fmt == GFX2_FMT_XRGB8888 || fmt == GFX2_FMT_ARGB8888) ? 4 :
               (fmt == GFX2_FMT_INDEX8 || fmt == GFX2_FMT_A8 || fmt == GFX2_FMT_L8) ? 1 : 2;
+}
+
+static int linear_layout(const struct gfx2_surf *s, u32 align, struct gfx2_surf_layout *l)
+{
+    u32 fmt = s->fmt, cpp = gfx2_fmt_bytes(fmt);
     u32 block = fmt >= GFX2_FMT_DXT1 && fmt <= GFX2_FMT_DXT5 ? 4 : 1;
     unsigned long long total = 0;
     if (!align || (align & (align - 1))) return OS32_ERR_INVAL;
@@ -279,6 +284,7 @@ int gfx2_surf_alias(struct gfx2_adapter *a, const struct gfx2_alias_desc *d,
     s->owner = GFX2_OWNER_SCREEN;
     s->usage = GFX2_USE_SCANOUT | GFX2_USE_V1;
     s->flags = GFX2_SF_ALIAS;
+    s->d = s->levels = s->samples = 1;
     surf_alias_shape(s, d);
     surf_generation(s, s->gen ? s->gen : 1);
     s->state = GFX2_ST_IDLE;

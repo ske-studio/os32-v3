@@ -3,6 +3,13 @@
 #define GF_DRAW_TRANSFER_H
 #include "gf_v2.h"
 
+struct gf_mirror {
+    struct gfx2_surf *surf;
+    struct gf3_surface home;
+};
+extern struct gf_mirror gf_mirror[];
+int gf_draw_restore(struct gf4_ctx *c, u32 head, const struct gfx2_surf *draw);
+
 struct gf_draw {
     u32 head;
     struct gf4_ctx *display;

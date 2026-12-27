@@ -17,8 +17,14 @@ int gfx2_draw_mode_pick(GX *g, const GFX2_ModeWant *want, GFX2_ModeInfo *out)
     default: return OS32_ERR_NOSYS;
     }
     GFX2_HeadInfo head;
-    int rc = gx_head_now(g,&head);
+    if (want->conn > 32) return OS32_ERR_INVAL;
+    int rc;
+    if (want->head) {
+        rc = gx_live(g);
+        if (!rc) rc = GX_CALL(g,head_info,g->a,want->head-1,&head);
+    } else rc = gx_head_now(g,&head);
     if (rc) return rc;
+    u32 mask = want->conn ? 1u << (want->conn-1) : head.connector_mask;
     if (!(head.fmt_scanout & (1u << fmt))) return OS32_ERR_NOSYS;
     int count = GX_CALL(g,mode_count,g->a,head.head,fmt);
     if (count < 0) return count;
@@ -29,7 +35,7 @@ int gfx2_draw_mode_pick(GX *g, const GFX2_ModeWant *want, GFX2_ModeInfo *out)
         if (rc) return rc;
         if (m.w != want->w || m.h != want->h || m.fmt != fmt ||
             (m.flags & (GFX2_MODE_INTERLACE | GFX2_MODE_DBLSCAN)) ||
-            (m.conn_mask && !(m.conn_mask & head.connector_mask))) continue;
+            (m.conn_mask && !(m.conn_mask & mask))) continue;
         u32 hz = (m.refresh_mhz + 500) / 1000;
         if (m.refresh_mhz && (hz < 40 || hz > 200)) continue;
         if (want->hz && hz != want->hz) continue;

@@ -5,6 +5,7 @@ static volatile OS32Import library __attribute__((section(".os32_imports"), alig
     {"libos32gui", GUI_PROTO_VERSION, 0};
 
 #define E_WINDOW_SURFACE 81
+#define E_SURFACE_COPY_SID 125
 static const u32 *table;
 
 int os32gui_shlib_init(KernelAPI *api)
@@ -12,7 +13,7 @@ int os32gui_shlib_init(KernelAPI *api)
     const OS32ShlibHeader *header = (const OS32ShlibHeader *)library.base;
     table = 0;
     if (header->magic != OS32_SHLIB_MAGIC || header->version != GUI_PROTO_VERSION ||
-        header->_rsvd[0] != OS32_SHLIB_PROTOCOL || header->nfunc <= E_WINDOW_SURFACE) return OS32_ERR_VERSION;
+        header->_rsvd[0] != OS32_SHLIB_PROTOCOL || header->nfunc <= E_SURFACE_COPY_SID) return OS32_ERR_VERSION;
     const u32 *entries = (const u32 *)(header + 1);
     int rc = ((int (*)(KernelAPI *))entries[0])(api);
     if (!rc) table = entries;
@@ -77,4 +78,16 @@ u32 os32gui_window_surface(u32 window)
 {
     if (!table) return 0;
     return ((u32 (*)(u32))table[E_WINDOW_SURFACE])(window);
+}
+
+int os32gui_surface_copy_sid(u32 surface, int x, int y, u32 sid)
+{
+    if (!table) return -1;
+    return ((int (*)(u32, int, int, u32))table[E_SURFACE_COPY_SID])(surface, x, y, sid);
+}
+
+int os32gui_win_destroy(u32 window)
+{
+    if (!table) return -1;
+    return ((int (*)(u32))table[22])(window);
 }

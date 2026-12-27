@@ -25,7 +25,7 @@ model: haiku
 | [HW1] | EGC (0x4A0-0x4AE)・GRCG (0x7C/0x7E)・GDC の描画コマンドの直叩き |
 | [HW2] | DMA バッファの確保で 64KB 境界の考慮が見えない物 (推測と書く) |
 | [L1] | GPL / LGPL のヘッダ・注釈・出所、libgcc へのリンク (`-lgcc`、`__udivdi3` 等の 64bit 除算) をカーネル・部品・kdebug・ブートに入れる物 |
-| [ABI] | KAPI の生成物 (`.claude/hooks/protect_generated.sh` の一覧) の手編集、`sdk/kapi.json` の途中挿入・並べ替え |
+| [ABI] | KAPI の生成物 (`.claude/hooks/protect_generated.sh` の一覧) の手編集、`sdk/kapi.json` の途中挿入・並べ替え・削除・引数の変更で、版・ABI の世代・`KAPI-Break:` の行のどれかが揃っていない物 |
 
 ## 出力
 - 表: 規則・file:line・該当の行 (抜粋)・なぜ当たるか。確信が無い物は「推測」と書く。

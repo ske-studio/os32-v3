@@ -309,7 +309,7 @@ def verify_fixed_plans(rows, inventory):
     video_sdk = {(name, cfg) for name in ("gfx2_video_sdk", "gfx2_sdk_golden")
                  for cfg in ("pc98", "powermac")}
     display = {("gfx2_of_session", "powermac"), ("gfx2_of_dac", "powermac"), ("gfx_provider_boundary", "powermac"),
-               ("gfx2_reserved_3d", "powermac"), ("ppc_fb_band", "host")}
+               ("ppc_fb_band", "host")}
     packed = {("gfx2_packed_core", "pc98"), ("gfx2_draw_backing", "pc98"),
               ("gfx2_draw_backing", "powermac"), ("gfx2_transfer_edges", "pc98"),
               ("gfx2_transfer_edges", "powermac")}

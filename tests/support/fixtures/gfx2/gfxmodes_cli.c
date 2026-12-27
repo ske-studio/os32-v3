@@ -41,11 +41,17 @@ static KernelAPI api={.gfx2_adapter_count=count,.gfx2_adapter_info=info,.gfx2_he
 static GX mock={.api=&api,.owner=&mock};
 int gfx2_draw_enter(u32 m,GX **g){*g=&mock;live++;return 0;}
 int gfx2_draw_close(GX *g){live--;return 0;}
+int gx_live(GX *g){return 0;}
+int gfx2_draw_head(GX *g,u32 h,u32 mask,u32 id,GXSurface **s){return OS32_ERR_NOSPC;}
 int gx_head_now(GX *g,GFX2_HeadInfo *p){return head(0,0,p);}
 int gfx2_draw_mode(GX *g,u32 id){printf("selected mode %lu\n",id);return OS32_ERR_NOSPC;}
 int gfx2_draw_screen(GX *g,GXSurface **s){abort();}
 int gfx2_draw_fill(GXSurface *s,GXRect r,GXColor c){abort();}
+int gfx2_draw_flush(GX *g){abort();}
 int gfx2_draw_present(GX *g,const GXRect *r){abort();}
+int gfx2_draw_gamma(GX *g,u32 h,const u16 *rgb){abort();}
+int gfx2_draw_dpms(GX *g,u32 h,u32 state){abort();}
+int gfx2_draw_vblank(GX *g,u32 h){abort();}
 extern int main(int,char **,KernelAPI *);
 void cli(int argc,char **argv){
     fail=atoi(argv[1]);

@@ -352,7 +352,6 @@ int wab_cirrus_setup_8bpp(WabGlue *g, int width, int height,
 {
     u32 offset = pitch >> CIRRUS_PITCH_UNIT_SHIFT;   /* CR13 は「ピッチ / 8」 */
     u32 vde    = (u32)height - 1;
-    u32 sa     = start >> CIRRUS_START_UNIT_SHIFT;   /* 表示先頭は dword 単位 ([N] addroffset * 4) */
     u8  ov;
 
     if (!g || width <= 0 || height <= 0) return -1;
@@ -417,8 +416,6 @@ int wab_cirrus_setup_8bpp(WabGlue *g, int width, int height,
     cr_w(g, CR_CELLHEIGHT,   0x40);   /* 行倍化なし */
     cr_w(g, CR_CURSOR_START, 0x00);
     cr_w(g, CR_CURSOR_END,   0x00);
-    cr_w(g, CR_START_HI,     (u8)((sa >> 8) & 0xFF));
-    cr_w(g, CR_START_LO,     (u8)(sa & 0xFF));
     cr_w(g, CR_V_SYNCSTART,  0xEA);
     cr_w(g, CR_V_DISPEND,    (u8)(vde & 0xFF));
     cr_w(g, CR_OFFSET,       (u8)(offset & 0xFF));
@@ -430,17 +427,7 @@ int wab_cirrus_setup_8bpp(WabGlue *g, int width, int height,
     cr_w(g, CR_INTERLACE_END, 0x00);
     cr_w(g, CR_INTERLACE,    0x00);   /* bit0 = 0: 高さが 2 倍にならない */
 
-    /* CR1B: 表示先頭の上位 (bit0 = A16, bit3,2 = A18,A17) とピッチ bit8。
-     * bit1 は Cirrus の拡張表示アドレス有効。表示先頭 0 / ピッチ 640 の
-     * 現状ではどれも 0 だが、式どおりに組み立てておく。 */
-    {
-        u8 b1b = CR_EXT_DISP_BASE;
-        if (sa & CR_START_BIT16) b1b |= CR_EXT_DISP_START16;
-        b1b |= (u8)(((sa >> CR_START_PAIR_SHIFT) & CR_START_PAIR_MASK) << CR_EXT_DISP_START_PAIR_SHIFT);
-        if (offset & CR_PITCH_BIT8) b1b |= CR_EXT_DISP_PITCH8;
-        cr_w(g, CR_EXT_DISP, b1b);
-    }
-    cr_w(g, CR_OVERLAY, (u8)((sa & CR_START_BIT19) ? CR_OVERLAY_START19 : 0x00));
+    wab_cirrus_start(g, pitch, start);
 
     /* --- Attribute Controller ---
      * 3C0h は「索引 → データ」を 1 本のポートで交互に出す。トグルの位相は
@@ -582,4 +569,23 @@ int wab_cirrus_copy(WabGlue *g, u32 dst_off, u32 src_off,
     blt_go(g);
 
     return wab_cirrus_wait_idle(g) ? OS32_ERR_IO : 0;
+}
+
+void wab_cirrus_start(WabGlue *g, u32 pitch, u32 start)
+{
+    u32 offset = pitch >> CIRRUS_PITCH_UNIT_SHIFT;   /* CR13 は「ピッチ / 8」 */
+    u32 sa     = start >> CIRRUS_START_UNIT_SHIFT;   /* 表示先頭は dword 単位 ([N] addroffset * 4) */
+    cr_w(g, CR_START_HI,     (u8)((sa >> 8) & 0xFF));
+    cr_w(g, CR_START_LO,     (u8)(sa & 0xFF));
+    /* CR1B: 表示先頭の上位 (bit0 = A16, bit3,2 = A18,A17) とピッチ bit8。
+     * bit1 は Cirrus の拡張表示アドレス有効。表示先頭 0 / ピッチ 640 の
+     * 現状ではどれも 0 だが、式どおりに組み立てておく。 */
+    {
+        u8 b1b = CR_EXT_DISP_BASE;
+        if (sa & CR_START_BIT16) b1b |= CR_EXT_DISP_START16;
+        b1b |= (u8)(((sa >> CR_START_PAIR_SHIFT) & CR_START_PAIR_MASK) << CR_EXT_DISP_START_PAIR_SHIFT);
+        if (offset & CR_PITCH_BIT8) b1b |= CR_EXT_DISP_PITCH8;
+        cr_w(g, CR_EXT_DISP, b1b);
+    }
+    cr_w(g, CR_OVERLAY, (u8)((sa & CR_START_BIT19) ? CR_OVERLAY_START19 : 0x00));
 }

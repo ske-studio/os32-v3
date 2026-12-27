@@ -31,6 +31,7 @@ enum gf2_state { GF2_OFF, GF2_INIT, GF2_RUN, GF2_DRAIN, GF2_FAULT };
 #define GF2_PUSH_WORDS (GF2_PUSH_BYTES / sizeof(u32))
 #define GF2_PUSH_MAX (GF2_PUSH_WORDS - 2U)
 #define GF2_PUSH_SKIPS 32U
+#define GF2_RESERVE_MAX ((GF2_PUSH_MAX - GF2_PUSH_SKIPS) / 2U - 1U)
 #define GF2_PUSH_MIN_BASE \
     ((GF_MODE_VRAM_BYTES + GF2_PUSH_ALIGN - 1U) & ~(GF2_PUSH_ALIGN - 1U))
 #define GF2_PUSH_JUMP 0x20000000U
@@ -59,6 +60,7 @@ enum gf2_state { GF2_OFF, GF2_INIT, GF2_RUN, GF2_DRAIN, GF2_FAULT };
 #define GF2_RAMHT_BITMAP_BYTES (GF2_RAMHT_ENTRIES / 8U)
 #define GF2_RAMHT_ENGINE_DMA 0U
 #define GF2_RAMHT_ENGINE_GR 1U
+#define GF2_RAMHT_ENGINE_MPEG 2U
 #define GF2_HANDLE_PUSH_DMA 0x80000001U
 #define GF2_HANDLE_VRAM_DMA 0x80000002U
 #define GF2_HANDLE_PCI_DMA 0x80000003U
@@ -150,12 +152,14 @@ struct gf2_chan {
     int dma_rc, last_rc;
     const struct gf2_dma_ops *dma_ops;
     struct gf2_dma_buf staging;
+    u32 rsvd;
 };
 
 /* B0 / fifo.c, final decisions: FB init precedes PCI DMA descriptors and
  * follows the closed FIFO gates. IRQ ACK/enable always belongs to F1. */
 int  gf2_fb_init(struct gf2_chan *);
 int  gf2_fifo_init(struct gf2_chan *);
+int  gf2_fifo_bind_mpeg(struct gf2_chan *, u32 ctx_off);
 int  gf2_fifo_bind_gr(struct gf2_chan *, u32 ctx_off);
 int  gf2_fifo_start(struct gf2_chan *);
 void gf2_fifo_stop(struct gf2_chan *);
@@ -241,4 +245,7 @@ const struct gf2_dma_ops *geforce_dma_ops(void);
 int gf2_start(struct gf2_chan *, struct gf_foundation *);
 int gf2_stop(struct gf2_chan *);
 int gf2_recover(struct gf2_chan *);
+
+int gf2_reserve(struct gf2_chan *, u32 words, u32 dl_us);
+
 #endif

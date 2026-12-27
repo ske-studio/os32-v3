@@ -49,11 +49,11 @@ ini の変更が要る項目: os32-emu-config の派生の操作の名前 (例 `
 - **pc98emu は複数の候補を並列で回せる** (ユーザー 2026-12-03「複数の候補をpc98emuは並列で回せます。」)。候補の受入は push 時に、前の依頼の返事を待たずに出す (依頼番号は別々に)。main への取り込みは順に行う。
 - **依頼には並列に回せる範囲を明記する** (ユーザー 2026-12-16「受け入れは並列で回せることを pc98emu に伝えて」)。受入 (req) は並べて回し、NP21/W を使う項目どうしだけ順に回す。QEMU (下の同時 2 本までの枠の中で)・週次・成果物の照合・land_gate は、それぞれの開始条件が揃い次第、他の項目と重ねてよい。並列の負荷で期限切れになった項目は単独で回し直し、並列時と単独時の両方の結果を報告する。
 - **QEMU は同時に 2 本まで** (ユーザー 2026-12-03「qemuの枠を減らしましょうか。2にします」)。定型の受入の台本 (`acc.sh`)・枠 2〜5・負荷の目安・日曜の自動の週次は [reference.md](reference.md) §2。
-- **週次の登録検査も pc98emu で回す** (ユーザー 2026-12-03「本来は週次のCIもpc98emuで回すべきです。」、DECISIONS U62): `--gate weekly` の検査 (PowerMac のインストール・UDP の要る物など) は、PM の手元でなく pc98emu に候補の SHA と検査の id・構成・通常/--mutate の一覧で頼む。**候補で回すのは通常の回だけ。変異の回は月曜の週次にまとめる** (DECISIONS U98、U84 の後追いはやめた)。実行条件は 08_build §8-4。PC-98 の枠は同時に動く QEMU の本数に合わせる。
+- **週次の登録検査も pc98emu で回す** (ユーザー 2026-12-03「本来は週次のCIもpc98emuで回すべきです。」、DECISIONS U62): `--gate weekly` の検査 (PowerMac のインストール・UDP の要る物など) は、PM の手元でなく pc98emu に、main の先端の SHA と検査の id・構成の一覧で頼む (上の C、1 日 2 回)。**変異の回は月曜の週次にまとめる** (DECISIONS U98)。実行条件は 08_build §8-4。PC-98 の枠は同時に動く QEMU の本数に合わせる。
 
 両機種の Full でカーネルの試験は、文字のシェルで `source /test/kernel.sh`（GUI の端末では子を起こす試験が断られて FAIL になる。遠隔は `python3 tools/rshell.py --timeout 120 --status cmd 'source /test/kernel.sh'`）。終了値 0 と末尾の `kernel: PASS 本数` を照合する。
 
-PM が `land_gate.py --needs-boot origin/main` で不要と確認した時は両機種の毎回の項目を省く (U150)。必要な時は FD・HDD の ver、hsync、selftest、boot.log と PowerMac の起動を記録する。B1・B2・C1〜C11・S1・G1・M1 の最小一式は週次で回す (U65)。以下は変更箇所に応じた追加受入の目印。
+PM が `land_gate.py --needs-boot origin/main` で不要と確認した時は両機種の毎回の項目を省く (U150)。必要な時は FD・HDD の ver、hsync、selftest、boot.log と PowerMac の起動を記録する。B1・B2・C2・C4〜C11・S1・G1・M1 の最小一式は週次で回す (U65)。以下は変更箇所に応じた追加受入の目印。
 
 | 変更箇所 | pc98emu に頼む項目と合格の目印 |
 |---|---|

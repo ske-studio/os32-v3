@@ -181,6 +181,8 @@ static int geforce_return(void *opaque)
 {
     struct geforce_platform *p = opaque;
     if (!p->diag_held()) return 0;
+    struct gfx2_adapter *a = gfx2_active();
+    if (a && a->v1 == &gfx_backend_geforce) gfx2_prop_before_stop(a);
     struct gf_display_context *video = p->device ? p->device->context : 0;
     struct gf_io *leave_io = video ? &video->io : 0;
     int rc = p->stop ? p->stop() : 0;

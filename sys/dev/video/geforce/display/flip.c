@@ -215,7 +215,11 @@ int gf4_flip(struct gf4_ctx *c, u8 head, const struct gf3_surface *front,
     if (readback != front->off) { rc = GF4_ESTATE; goto done; }
     h->after = counter(c, head);
     h->base_verified = true;
-    rc = sync ? gf4_flip_complete(c, head, dl) : 0;
+    if (h->old_front.reservation_id == front->reservation_id &&
+        h->old_front.generation == front->generation)
+        rc = commit(c, head, front);
+    else
+        rc = sync ? gf4_flip_complete(c, head, dl) : 0;
 done:
     /* Serial output follows completion, including its final vblank wait. */
     KDEBUG_ACCOUNT(diagnostic(head, sync, &edge, &pre, &post, rc));

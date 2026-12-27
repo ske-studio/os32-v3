@@ -183,16 +183,17 @@ int gfx2_draw_screen_info(GX *g, int *w, int *h, unsigned long *colors)
     return 0;
 }
 
-static int find_mode(GX *g, const GFX2_HeadInfo *head, u32 id, GFX2_ModeInfo *mode)
+static int find_mode(GX *g, const GFX2_HeadInfo *head, u32 id, const GFX2_ModeInfo *size, GFX2_ModeInfo *mode)
 {
     for (u32 fmt = 0; fmt < 32; fmt++) {
+        if (size && fmt != GFX2_FMT_INDEX8) continue;
         if (!(head->fmt_scanout & (1ul << fmt))) continue;
         int n = GX_CALL(g, mode_count, g->a, head->head, fmt);
         if (n < 0) return n;
         for (int i = 0; i < n; i++) {
             int rc = GX_CALL(g, mode_get, g->a, head->head, fmt, i, mode);
             if (rc) return rc;
-            if (mode->id == id) return 0;
+            if (size ? mode->w == size->w && mode->h == size->h : mode->id == id) return 0;
         }
     }
     return OS32_ERR_INVAL;
@@ -247,41 +248,145 @@ static int close_only(GX *g, int rc)
     return rc;
 }
 
-int gfx2_draw_mode(GX *g, u32 id)
+static int apply_scan(GX *g, GFX2_HeadInfo *head, u32 id, u32 candidate)
 {
-    if (gx_exclusive(g)) return OS32_ERR_BUSY;
+    u32 ag;
+    int rc = GX_CALL(g, mode_set, g->a, head->head, head->connector_mask, id, candidate);
+    int refresh = GX_CALL(g, adapter_gen, g->a, &ag);
+    if (!refresh && ag != g->ag) refresh = OS32_ERR_STALE;
+    if (refresh) return close_only(g, rc ? rc : refresh);
+    refresh = GX_CALL(g, head_info, g->a, head->head, head);
+    if (!refresh) refresh = retire_candidates(g, head->scanout_sid);
+    if (refresh) return close_only(g, rc ? rc : refresh);
+    return rc;
+}
+
+static int create_scan(GX *g, const GFX2_ModeInfo *m, u32 pool)
+{
+    return GX_CALL(g, surface_create, g->a, m->w, m->h, m->fmt, pool,
+                   GFX2_USE_SCANOUT, &g->pending_candidate);
+}
+
+static int switch_scan(GX *g, GFX2_HeadInfo *head, const GFX2_ModeInfo *m, int *detour)
+{
+    int rc = 0;
+    if (m->reserved) rc = create_scan(g, m, m->reserved);
+    if (rc == OS32_ERR_NOSPC && m->reserved == GFX2_POOL_VRAM) {
+        GFX2_ModeInfo indexed;
+        if (find_mode(g, head, 0, m, &indexed) ||
+            create_scan(g, &indexed, GFX2_POOL_SYSMEM)) return rc;
+        if (apply_scan(g, head, indexed.id, g->pending_candidate)) return rc;
+        *detour = 1;
+        rc = create_scan(g, m, m->reserved);
+        if (rc == OS32_ERR_NOSPC) {
+            /* Move the indexed backing into the space freed by the old scan. */
+            rc = apply_scan(g, head, indexed.id, head->scanout_sid);
+            if (!rc) rc = create_scan(g, m, m->reserved);
+        }
+    }
+    if (rc) return rc;
+    rc = apply_scan(g, head, m->id, m->reserved ? g->pending_candidate : head->scanout_sid);
+    if (rc) return rc;
+    rc = refresh_draw(g, head);
+    if (!rc && m->reserved == GFX2_POOL_VRAM && g->screen->desc.pool != GFX2_POOL_VRAM) {
+        rc = apply_scan(g, head, m->id, head->scanout_sid);
+        /* A failed retry leaves a usable backing; read which one. */
+        if (g->owner) rc = refresh_draw(g, head);
+    }
+    return rc && !*detour ? close_only(g, rc) : rc;
+}
+
+static int mode_ready(GX *g)
+{
     int rc = gx_live(g);
     if (rc) return rc;
-    if (g->kind != GX_OWNER) return OS32_ERR_BUSY;
+    if (gx_exclusive(g) || g->kind != GX_OWNER) return OS32_ERR_BUSY;
     /* An empty queue does not check the adapter generation. */
     u32 ag;
     rc = GX_CALL(g, adapter_gen, g->a, &ag);
     if (rc) return rc;
     if (ag != g->ag) return close_only(g, OS32_ERR_STALE);
+    return g->flip_home ? gfx2_draw_flip(g, NULL) : 0;
+}
+
+static int mode_apply(GX *g, u32 mask, u32 id)
+{
+    int rc;
     GFX2_ModeInfo mode;
     GFX2_HeadInfo head;
     rc = read_head(g, &head);
     if (rc) return rc;
-    rc = find_mode(g, &head, id, &mode);
+    rc = find_mode(g, &head, id, NULL, &mode);
     if (!rc) rc = gx_quiesce(g);
     if (rc) return rc;
-    u32 candidate = head.scanout_sid;
-    u32 scan_pool = mode.reserved;
-    if (scan_pool) {
-        rc = GX_CALL(g, surface_create, g->a, mode.w, mode.h, mode.fmt, scan_pool,
-                     GFX2_USE_SCANOUT, &candidate);
-        if (rc) return rc;
-        g->pending_candidate = candidate;
+    (void)gfx2_draw_scroll(g, GFX2_DRAW_SCROLL_OFF);
+    u32 previous = head.mode_id, original = head.connector_mask;
+    head.connector_mask = mask;
+    int detour = 0;
+    rc = switch_scan(g, &head, &mode, &detour);
+    if (rc && detour && g->owner) {
+        head.connector_mask = original;
+        if (find_mode(g, &head, previous, NULL, &mode) ||
+            switch_scan(g, &head, &mode, &detour)) return close_only(g, rc);
     }
-    rc = GX_CALL(g, mode_set, g->a, head.head, head.connector_mask, id, candidate);
-    int refresh = GX_CALL(g, adapter_gen, g->a, &ag);
-    if (!refresh && ag != g->ag) refresh = OS32_ERR_STALE;
-    if (refresh) return close_only(g, rc ? rc : refresh);
-    refresh = GX_CALL(g, head_info, g->a, head.head, &head);
-    if (!refresh) refresh = retire_candidates(g, head.scanout_sid);
-    if (!refresh && !rc) refresh = refresh_draw(g, &head);
-    if (refresh) return close_only(g, rc ? rc : refresh);
     return rc;
+}
+
+int gfx2_draw_mode(GX *g, u32 id)
+{
+    int rc = mode_ready(g);
+    return rc ? rc : mode_apply(g, g->head.connector_mask, id);
+}
+
+int gfx2_draw_head(GX *g, u32 head, u32 mask, u32 id, GXSurface **screen)
+{
+    int rc = mode_ready(g);
+    if (rc) return rc;
+    if (!screen || !mask || !id) return OS32_ERR_INVAL;
+    if (head == g->head.head) {
+        rc = mode_apply(g, mask, id);
+        return rc ? rc : gfx2_draw_screen(g, screen);
+    }
+
+    GFX2_Caps caps;
+    GFX2_HeadInfo info;
+    GFX2_ModeInfo m;
+    rc = GX_CALL(g, caps, g->a, &caps, sizeof(caps));
+    if (rc) return rc;
+    if (head >= caps.heads) return OS32_ERR_INVAL;
+    rc = GX_CALL(g, head_info, g->a, head, &info);
+    if (!rc) rc = find_mode(g, &info, id, NULL, &m);
+    if (rc) return rc;
+    if (m.conn_mask && !(mask & m.conn_mask)) return OS32_ERR_INVAL;
+    if (!m.reserved) return OS32_ERR_NOSYS;
+    rc = gx_quiesce(g);
+    if (rc) return rc;
+
+    GXSurface *s = g->second ? g->second : gx_alloc_zero(sizeof(*s));
+    if (!s) return OS32_ERR_NOSPC;
+    GFX2_SurfaceDesc desc;
+    u32 sid;
+    rc = GX_CALL(g, surface_create, g->a, m.w, m.h, m.fmt, m.reserved, GFX2_USE_SCANOUT, &sid);
+    if (!rc) {
+        rc = GX_CALL(g, surface_desc, sid, &desc);
+        if (!rc) rc = GX_CALL(g, mode_set, g->a, head, mask, id, sid);
+        if (rc) GX_CALL(g, surface_free, sid);
+    }
+    if (rc) {
+        if (!g->second) gx_release(s);
+        return rc;
+    }
+    if (g->second) {
+        GX_CALL(g, surface_free, g->second_sid);
+    } else {
+        s->gx = g;
+        s->next = g->surfaces;
+        g->surfaces = g->second = s;
+    }
+    s->desc = desc;
+    g->second_sid = sid;
+    *screen = s;
+    return 0;
 }
 
 /* Keep the screen records for STALE checks until close. */
@@ -301,6 +406,7 @@ static int release_surfaces(GX *g, int discard)
         int rc = GX_CALL(g, surface_free, s->desc.sid);
         if (rc && !discard) return rc;
         if (!first) first = rc;
+        if (s == g->second) g->second = NULL;
         *p = s->next;
         gx_release(s);
     }
@@ -340,6 +446,15 @@ int gx_close(GX **handle)
     if (!g) return OS32_ERR_INVAL;
     int first = 0;
     if (g->owner && !g->closed) {
+        if (g->flip_home) (void)gfx2_draw_flip(g, NULL);
+        if (g->gamma_set) {
+            u16 linear[768];
+            for (int i = 0; i < 768; i++) linear[i] = (i % 256) * 257;
+            for (u32 i = 0; i < 2; i++)
+                if (g->gamma_set & (1u << i)) (void)gfx2_draw_gamma(g, i, linear);
+        }
+        for (u32 i = 0; i < 2; i++)
+            if (g->dpms_set & (1u << i)) (void)gfx2_draw_dpms(g, i, GFX2_DPMS_ON);
         first = gx_sync(g);
         if (first && first != OS32_ERR_STALE && first != OS32_ERR_IO) return first;
         if (first) g->owner->queue->count = g->owner->queue->bytes = 0;

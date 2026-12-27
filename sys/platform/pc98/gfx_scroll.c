@@ -1,6 +1,7 @@
 #include "pc98.h"
 #include "gfx_internal.h"
 #include "display_restore.h"
+#include "gfx_present_contract.h"
 
 void gfx_vsync_wait(void)
 {
@@ -58,6 +59,16 @@ static void program_origin(int y, int height, int flip, int page, int select_pag
 void display_scroll(int y, int height, int flip, int page)
 {
     program_origin(y, height, flip, page, 0);
+}
+
+/* Planar startup programs the initial scanout. Packed backends reset the
+ * origin when they install the initial frame in their enter hook. */
+void gfx_scroll_init(void)
+{
+    gfx_scroll_reset_origin();
+    if (!bb_b) return;
+    gfx_scroll_page = gfx_display_page;
+    display_scroll(0, gfx_current_height, gfx_flip_enabled, gfx_scroll_page);
 }
 
 void pc98_select_origin(int y, int height, int page)

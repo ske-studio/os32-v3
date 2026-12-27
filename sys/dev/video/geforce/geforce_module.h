@@ -91,6 +91,10 @@ typedef struct {
     const struct gfx_monitor_range *declared;
 } GeforceModuleContext;
 extern const GeforceModuleContext *geforce_context;
+static inline const struct gf5_test_ops *gf_v2_features(void)
+{
+    return geforce_context && geforce_context->feature5_out ? *geforce_context->feature5_out : NULL;
+}
 extern GfxBackend geforce_backend_ops;
 /* G1 definitions; G3 registers these and links gf_direct.o. */
 int gf_direct_ok(void);

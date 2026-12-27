@@ -12,7 +12,6 @@ if __name__ == "__main__":
         [
             "sys/hal/gfx/v2/extended.c", "sys/hal/gfx/v2/video_caps.c",
             "sys/hal/gfx/v2/a0_weak.c",
-            "sys/hal/gfx/v2/reserved_caps.c",
             "sys/kern/exec/shell_service.c",
         ],
         {
@@ -20,10 +19,8 @@ if __name__ == "__main__":
             2: "reserved query status or output writes",
             3: "reserved output sentinel",
             4: "reserved fence side effect",
-            5: "provider capability routing",
             7: "overlay length read residual",
             8: "overlay state changed",
         },
         gc_sections=True,
-        cflags=("-Wl,--wrap=gfx2_reserved_caps", "-fno-optimize-sibling-calls"),
     )

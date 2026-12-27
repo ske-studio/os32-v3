@@ -52,6 +52,7 @@
 #define GFX2_LOCK_READONLY 1
 #define GFX2_LOCK_DISCARD 2
 #define GFX2_LOCK_DONOTWAIT 4
+#define GFX2_FLIP_ROW(y) ((unsigned long)((y) + 2) << 8)
 #define GFX2_FLIP_VBLANK 1
 #define GFX2_ROLE_DISPLAY 1
 #define GFX2_ROLE_CLIENT 2

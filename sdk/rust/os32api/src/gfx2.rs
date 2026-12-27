@@ -239,6 +239,7 @@ extern "C" {
     pub fn gfx2_draw_fill(d: *mut GXSurface, r: GXRect, c: GXColor) -> i32;
     pub fn gfx2_draw_line(d: *mut GXSurface, x: i32, y: i32, u: i32, v: i32, c: GXColor) -> i32;
     pub fn gfx2_draw_copy(d: *mut GXSurface, dr: GXRect, s: *mut GXSurface, sr: GXRect, raw_key: *const GXColor) -> i32;
+    pub fn gfx2_draw_copy_sid(d: *mut GXSurface, dr: GXRect, sid: u32, sr: GXRect) -> i32;
     pub fn gfx2_draw_stretch(d: *mut GXSurface, dr: GXRect, s: *mut GXSurface, sr: GXRect, filter: i32) -> i32;
     pub fn gfx2_draw_alpha(d: *mut GXSurface, dr: GXRect, s: *mut GXSurface, sr: GXRect, opacity: u32) -> i32;
     pub fn gfx2_draw_mono(d: *mut GXSurface, r: GXRect, bits: *const core::ffi::c_void, pitch: u32, fg: GXColor, bg: *const GXColor) -> i32;
@@ -257,6 +258,7 @@ extern "C" {
     pub fn gfx2_draw_cursor_image(g: *mut GX, head: u32, image: *const GXSurface) -> i32;
     pub fn gfx2_draw_cursor_move(g: *mut GX, head: u32, x: i32, y: i32) -> i32;
     pub fn gfx2_draw_cursor_show(g: *mut GX, head: u32, show: u32) -> i32;
+    pub fn gfx2_draw_scroll(g: *mut GX, top: i32) -> i32;
     pub fn gfx2_draw_present(g: *mut GX, r: *const GXRect) -> i32;
 }
 

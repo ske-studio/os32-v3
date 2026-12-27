@@ -1378,7 +1378,7 @@ msgstr "Switch to GUI shell now, or set GUI at boot"
 
 msgctxt "app:sh"
 msgid "help_gfxmode"
-msgstr "Choose the next graphics backend, list, test or save GUI modes"
+msgstr "Choose graphics backend, list, test or save modes, check outputs, vblank, gamma and power"
 
 msgctxt "app:sh"
 msgid "help_gfinit"
@@ -1570,7 +1570,7 @@ msgstr "If the screen goes blank:"
 #. max-bytes: 127
 msgctxt "app:gshell"
 msgid "recover_1"
-msgstr " 1. Boot install FD and run mount /hd0/ hd0 ext2"
+msgstr " 1. Boot install disk and run mount /hd0/ hd0 ext2"
 
 #. max-cols: 60
 #. max-bytes: 127
@@ -1582,7 +1582,7 @@ msgstr " 2. rm /hd0/etc/system.cfg (resets all boot settings)"
 #. max-bytes: 127
 msgctxt "app:gshell"
 msgid "recover_3"
-msgstr " 3. Remove FD and reboot from HDD"
+msgstr " 3. Remove install disk and reboot from HDD"
 
 #. max-cols: 60
 #. max-bytes: 127
@@ -3254,3 +3254,23 @@ msgstr "  renumber %d -> %d: %s"
 msgctxt "app:fdisk"
 msgid "blank"
 msgstr "fdisk: refused: hd%d has no partition table. Run hdprep first."
+
+msgctxt "app:g3ddemo"
+msgid "no_cpu"
+msgstr "3D is not available on this CPU\n"
+
+msgctxt "app:g3ddemo"
+msgid "no_device"
+msgstr "not available on this device\n"
+
+msgctxt "app:g3ddemo"
+msgid "usage"
+msgstr "Usage: g3ddemo [-t] [-p]\n"
+
+msgctxt "app:g3ddemo"
+msgid "failed"
+msgstr "g3ddemo: %s failed (%d)\n"
+
+msgctxt "app:g3ddemo"
+msgid "timing"
+msgstr "g3ddemo: 100 frames %lu ms route=%s\n"

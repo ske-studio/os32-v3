@@ -11,7 +11,7 @@ SOURCES = [
     "sys/dev/video/geforce/accel_copy.c",
     "sys/dev/video/geforce/accel_scale.c",
     "sys/dev/video/geforce/accel_surface.c",
-    "sys/dev/video/geforce/gf_v2_weak.c",
+    "tests/support/fixtures/gfx2/gf_v2_weak.c",
     "sys/dev/video/geforce/gf_v2_fence.c",
     "sys/dev/video/geforce/gf_v2_life.c",
     "sys/dev/video/geforce/accel_rop3.c",

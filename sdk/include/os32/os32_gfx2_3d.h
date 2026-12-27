@@ -74,7 +74,7 @@ typedef struct { GFX2_ExtHeader h; unsigned long flags;
     unsigned long line_width;              /* 1/8 画素。0 = 8 */
     unsigned long sprite;                  /* 点の sprite で置き換える texture 座標の bit 0-7。0 = 切 */
     unsigned long fog_color;               /* 0xRRGGBB。固定の fragment だけ */
-    unsigned long stipple[32]; } GFX2_3dRaster;                                                                                  /* 33 */
+    unsigned long stipple[32]; /* 上から 32 行、bit 31 が左端 */ } GFX2_3dRaster;                                                                                  /* 33 */
 #define GFX2_RS_FLAT 0x1u
 #define GFX2_RS_FRONT_CCW 0x2u             /* 画面 (y は下向き) で反時計回りが表。無ければ時計回りが表 */
 #define GFX2_RS_SCISSOR 0x4u
@@ -96,7 +96,7 @@ typedef struct { unsigned long slot, sid, offset, stride, type, count; } GFX2_3d
 #define GFX2_ATTR_S16N 1                   /* 2 F32  3 F16  4 U8 正規化  5 S16  7 U8 (6 は無い) */
 #define GFX2_ATTR_F32 2
 typedef struct { GFX2_ExtHeader h; unsigned long n, inline_words;
-    GFX2_3dAttr a[1]; /* n 個、その後ろに inline_words 語 */ } GFX2_3dVertex;                                                    /* 34 */
+    GFX2_3dAttr a[1]; /* n 個、その後ろに inline_words 語。sid = 0 の offset はこの語の先頭からの byte */ } GFX2_3dVertex;                                                    /* 34 */
 typedef struct { GFX2_ExtHeader h; unsigned long unit, sid /* 0 = 外す */, wrap_s, wrap_t, wrap_r,
     min, mag /* 0 最近傍 1 双線形 */, mip /* 0 無し 1 最近傍 2 線形 */, aniso /* 0・1 = 切、2 4 6 8 10 12 16 */,
     border /* 0xAARRGGBB */, cmp, flags, key /* 0xRRGGBB */, env, env_color /* 0xAARRGGBB */;

@@ -11,7 +11,8 @@ from tests.support.gfx2_host import BACKING_SOURCES, layer_sources, run_host
 from tests.support.media import Failure, main
 from tools.ops.kernel_includes import include_flags
 
-SOURCES = layer_sources([*BACKING_SOURCES, "sys/hal/gfx/v2/palette_state.c", "sys/hal/gfx/palette.c",
+SOURCES = layer_sources([*BACKING_SOURCES, "tests/support/fixtures/gfx2/layer_unused.c",
+                         "sys/hal/gfx/v2/palette_state.c", "sys/hal/gfx/palette.c",
            "sys/hal/gfx/v2/session.c", "sys/hal/gfx/v2/enum.c"])
 POOL_ERRORS = {10: "SYSMEM format creation", 11: "SYSMEM pixel roundtrip", 12: "public format caps",
                13: "invalid format", 14: "unsupported pool format", 15: "exhausted VRAM"}
@@ -27,7 +28,8 @@ def verify(config):
                  4: "raw keys and pitch", 5: "converted source and ROP4 mask",
                  6: "indexed destination tie", 7: "bilinear center and clip",
                  8: "final alpha quantization"}, gc_sections=True)
-        run_host("gfx2_pixel_pool", [*units, fixture / "gfx2_pixel_gf_caps.c"], POOL_ERRORS,
+        run_host("gfx2_pixel_pool", [*units, fixture / "gfx2_pixel_gf_caps.c",
+                 "sys/dev/video/geforce/gf_v2_tables.c"], POOL_ERRORS,
                  gc_sections=True, cflags=flags)
         return
     cc = Path(os.environ.get("PPC_CROSS_DIR", "/home/hight/opt/cross-ppc")) / "bin/powerpc-elf-gcc"
