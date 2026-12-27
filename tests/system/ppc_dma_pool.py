@@ -76,9 +76,11 @@ def observe(fault):
             raise Failure(fatal[1])
         if "DMA running" not in text:
             return "DMA boot result"
-        for marker in ("DMA reserved", "DMA heap pfn=", "DMA root pfn=", "DMA shadow pfn=", "USB HC bdf="):
+        for marker in ("DMA reserved", "DMA heap pfn=", "DMA root pfn=", "DMA shadow pfn="):
             if fault or marker not in text:
                 raise Failure("unexpected boot or missing " + marker)
+        if not re.search(r"\[usb\] ohci \d+:\d+\.\d+ ports=", text):
+            raise Failure("missing OHCI start")
         print(*re.findall(r"DMA (?:heap|root|shadow) pfn=.*", text), sep="\n", flush=True)
 
     devices = ["-nic", "none", "-usb", "-device", "usb-kbd", "-device", "sungem,mac=52:54:00:12:34:56"]

@@ -3,7 +3,9 @@
 #include "gfx_config.h"
 #include "soft_opna_contract.h"
 #include "platform_kernel_entry.h"
-#include "usb_resident.h"
+#include "usb_probe.h"
+#include "sys/dev/usb/usb_core.h"
+#include "sys/dev/usb/usb_shell.h"
 #include "kernel_start.h"
 #include "legacy_guest.h"
 /* ============================================================
@@ -326,7 +328,7 @@ void platform_boot_services(void)
 
     /* TSC の校正は最初の idle から 2 秒で打ち切るので、絵と読み込みの後に始める。 */
     idle_work_run();
-    pc98_usb_flush_boot_log();
+    usb_shell_flush_boot_log();
 
     /* 最後の起動のログを /var/log/boot.log へ (前回分は .1、FAT は bootlog.1)。
      * ルートのマウントと自己試験・shlib の読み込みが済み、常駐シェルを

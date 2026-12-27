@@ -10,8 +10,8 @@ C_PLATFORM += sys/platform/pc98/pit.c sys/platform/pc98/tick_budget.c sys/platfo
 C_PLATFORM += sys/platform/pc98/module_pair.c sys/platform/pc98/bootinfo_capture.c sys/platform/pc98/bootinfo_geom.c sys/platform/pc98/bootinfo_report.c sys/platform/pc98/bootinfo_check.c sys/platform/pc98/bios_snapshot.c sys/platform/pc98/boot_capture.c
 C_PLATFORM += sys/platform/pc98/storage/pc98_part.c
 C_PLATFORM += sys/net/nic_irq.c
-C_PLATFORM += sys/platform/pc98/usb_config.c sys/platform/pc98/usb_platform.c sys/dev/usb/ehci_quiesce.c sys/dev/usb/ehci_handoff.c
-C_PLATFORM += sys/platform/pc98/usb_resident.c sys/platform/pc98/usb_load.c
+C_PLATFORM += sys/platform/pc98/usb_platform.c sys/dev/usb/ehci_quiesce.c sys/dev/usb/ehci_handoff.c
+C_PLATFORM += sys/platform/pc98/usb_load.c
 
 $(BUILD_OUT)/lgy98/ne2000_io.o: sys/dev/net/ne2000/ne2000_io.asm $(LAYOUT_HEADER)
 	mkdir -p $(@D)

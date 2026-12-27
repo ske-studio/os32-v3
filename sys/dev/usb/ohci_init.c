@@ -85,22 +85,8 @@ int ohci_start(struct usb_hc *hc)
     }
     m = hc->hcpriv;
     tree_init(hc);
-    /* NetBSD dev/usb/ohci.c:ohci_init saves firmware settings before reset. */
-    u32 control = ohci_rd(hc, OHCI_CONTROL);
     struct ohci_firmware saved = hc->firmware;
-    if (!saved.valid) saved = ohci_firmware_read(hc->regs, control);
     u32 rwc = saved.rwc ? OHCI_CTL_RWC : 0;
-    if (control & OHCI_CTL_IR) {
-        ohci_wr(hc, OHCI_COMMAND_STATUS, OHCI_CMD_OCR);
-        for (i = 0; i < 100; ++i) {
-            usbp_udelay(1000);
-            if (!(ohci_rd(hc, OHCI_CONTROL) & OHCI_CTL_IR)) break;
-        }
-        /* FreeBSD controller/ohci.c:ohci_controller_init continues with reset. */
-        if (i == 100)
-            usbp_log("[usb] %u:%u.%u warning: IR remains after OCR, forcing reset",
-                     hc->pci.bus, hc->pci.dev, hc->pci.fn);
-    }
     ohci_wr(hc, OHCI_CONTROL, rwc | OHCI_CTL_RESET);
     usbp_udelay(100000);
     ohci_wr(hc, OHCI_COMMAND_STATUS, OHCI_CMD_HCR);

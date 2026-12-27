@@ -17,7 +17,7 @@ MODEL = r'''
 
 int arch_fp_present(void) { return 0; }
 void platform_boot_diag(struct boot_diag *out) { *out = (struct boot_diag){0}; }
-void pc98_usb_tick_counts(struct usb_tick_counts *out) {}
+void usb_shell_tick_counts(struct usb_tick_counts *out) {}
 void services_ver_state(ServicesVerState *out) {}
 u32 input_irq(void) { return 1; }
 
