@@ -50,7 +50,7 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | 子の表示開始と直接色 (16・32 bpp の下地) | [GFX_DIRECT_DESIGN.md](decisions/gui/GFX_DIRECT_DESIGN.md) (本体と追記 2 つ、後の物が優先) | [V3_PLAN](tasks/v3/V3_PLAN.md) の GUI の行 |
 | 表示の多言語化 | [I18N_DESIGN.md](decisions/gui/I18N_DESIGN.md) | [TASK_I18N](tasks/gui/TASK_I18N.md) |
 | 日本語入力 (段 A: 単文節のまま直す / 連文節変換) | [FEP_A_DESIGN.md](decisions/fep/FEP_A_DESIGN.md)・[FEP_RENBUNSETSU_DESIGN.md](decisions/fep/FEP_RENBUNSETSU_DESIGN.md)・候補の表示の 1 本化 [IME_DISPLAY_DESIGN.md](decisions/fep/IME_DISPLAY_DESIGN.md) | [FEP の索引](tasks/fep/00_INDEX.md) |
-| カーネルの起動の流れ (両機種で 1 本) | [BOOT_FLOW_DESIGN.md](decisions/BOOT_FLOW_DESIGN.md) | [TASK_PPC_ALIGN_X86](tasks/ppc/TASK_PPC_ALIGN_X86.md) |
+| カーネルの起動の流れ (両機種で 1 本) | [BOOT_FLOW_DESIGN.md](decisions/BOOT_FLOW_DESIGN.md)・関数の一覧 [BOOT_FLOW_STUBS.md](decisions/BOOT_FLOW_STUBS.md) | [TASK_PPC_ALIGN_X86](tasks/ppc/TASK_PPC_ALIGN_X86.md) |
 | カーネルのソースの一覧・持ち主・検査の選び方 | [SOURCE_LIST_DESIGN.md](decisions/build/SOURCE_LIST_DESIGN.md) | [TASK_PPC_ALIGN_X86](tasks/ppc/TASK_PPC_ALIGN_X86.md) |
 | ディスクの初期化・インストールの作り (両機種で 1 本) | [INSTALL_ALIGN_DESIGN.md](decisions/fs/INSTALL_ALIGN_DESIGN.md) | [TASK_PPC_ALIGN_X86](tasks/ppc/TASK_PPC_ALIGN_X86.md) |
 | GUI 共有プロトコル (op / イベント / 構造体 / SHM 配置) | `sdk/include/os32/os32_gui_shared.h` (C が正典) → [os32_gui_shared.md](design/sdk/include/os32/os32_gui_shared.md) (契約) | `sdk/rust/os32api/src/gui/proto.rs` は写し、[tasks/gui/PROTO_LAYOUT.md](tasks/gui/PROTO_LAYOUT.md) |
