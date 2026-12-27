@@ -174,7 +174,7 @@ void display_provider_console_return(void)
     if (!rc) display_provider_fallback()->leave();
     if (!rc) rc = open_target();
     if (rc) { text_off("target", rc); return; }
-    mouse_set_bounds(0, 0, target.width - 1, target.height - 1);
+    pointer_set_bounds(0, 0, target.width - 1, target.height - 1);
     rc = pm_console_retarget(&target);
     if (rc) { text_off("retarget", rc); return; }
     pm_console_text_state(1, 1, 1, target.generation);

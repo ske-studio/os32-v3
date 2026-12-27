@@ -72,10 +72,10 @@ void b04_report(const char *stage)
         pm_usb_boot(info->tb_hz);
         meter.usb_complete++;
         kprintf(7, "B04 usb_done %u\r\n", meter.usb);'''),
-            ("        pm_input_boot();", '''        b04_report("initialized");
+            ("        soft_opna_register();", '''        soft_opna_register();
+        b04_report("initialized");
         idle_work_run();
-        b04_report("operating");
-        pm_input_boot();'''),
+        b04_report("operating");'''),
             ("    if (root_ready) {\n        int checking", '''    if (!root_ready) {
         b04_report("waiting");
         meter.waiting = 1;

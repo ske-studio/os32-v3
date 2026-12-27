@@ -93,6 +93,7 @@ static void mouse_pointer_text_cell(i16 x, i16 y, int *cx, int *cy)
 }
 
 const MousePointerBackend pc98_mouse_backend = {
+    .available = mouse_available,
     .snapshot = mouse_pointer_snapshot,
     .text_cell = mouse_pointer_text_cell,
 };

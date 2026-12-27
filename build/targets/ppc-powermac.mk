@@ -187,9 +187,6 @@ else
 KB_FLAGS += -DPM_RH_BAND=$(if $(filter 1-1,$(FEATURE_KDEBUG)-$(PPC_RH_BAND)),1,0)
 endif
 
-ifeq ($(FEATURE_USB),1)
-$(KB_OUT)/sys/hal/input/legacy_ring.o $(KB_OUT)/sys/hal/input/legacy_keymap.o: private KB_TU_FLAGS += -DINPUT_COOKED_MODS=1
-endif
 
 ifeq ($(FEATURE_SQLITE),1)
 KB_SQLITE_INC := -Ilib/sqlite3 -Ilib/softfloat
@@ -339,9 +336,9 @@ $(KB_OUT)/config/usb-key-trace.flags: ppc-layout-force
 	@mkdir -p $(@D)
 	@echo '$(filter 1,$(KBOOT_USB_KEY_TRACE))' > $@.tmp
 	@if cmp -s $@.tmp $@; then rm -f $@.tmp; else mv $@.tmp $@; fi
-$(KB_OUT)/sys/hal/input/usb_input.o $(KB_OUT)/sys/platform/powermac/usb_key_report.o $(KB_OUT)/sys/platform/powermac/input_boot.o: $(KB_OUT)/config/usb-key-trace.flags
+$(KB_OUT)/sys/hal/input/usb_input.o $(KB_OUT)/sys/platform/powermac/usb_key_report.o: $(KB_OUT)/config/usb-key-trace.flags
 ifeq ($(KBOOT_USB_KEY_TRACE),1)
-$(KB_OUT)/sys/hal/input/usb_input.o $(KB_OUT)/sys/platform/powermac/usb_key_report.o $(KB_OUT)/sys/platform/powermac/input_boot.o: private KB_TU_FLAGS += -DKBOOT_USB_KEY_TRACE=1
+$(KB_OUT)/sys/hal/input/usb_input.o $(KB_OUT)/sys/platform/powermac/usb_key_report.o: private KB_TU_FLAGS += -DKBOOT_USB_KEY_TRACE=1
 endif
 ifeq ($(IMAGE),powermac)
 $(KB_OUT)/sys/platform/powermac/ide_tree.o: private KB_TU_FLAGS += -DPM_INSTALL_MEDIA=1

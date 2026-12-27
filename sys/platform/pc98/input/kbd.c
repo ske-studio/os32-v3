@@ -21,7 +21,7 @@
 #include "../../../hal/input/keymap.h"
 #include "../../../input/input_context.h"
 #include "../../../input/input_policy.h"
-#include "con_sink.h"
+#include "input_service.h"
 #include "../legacy/v86_bios.h"
 #include "io.h"
 #include "kprintf.h"
@@ -29,7 +29,6 @@
 #include "pc98.h"        /* TATTR_WHITE */
 #include "../../../dev/char/serial.h"
 #include "../../../dev/char/serial_irq.h"
-#include "kbd_inject.h"   /* K7: GUI 中の打鍵は注入リングから来る */
 #include "kdebug_measure.h"
 #ifdef KDEBUG_MEASURE
 #include "../../../dev/input/kbd_dlog.h"     /* KAPI v67 kbd_diag_log: 受信のたびの記録 */
@@ -42,16 +41,6 @@ extern void irq_enable(unsigned int irq);
  * drivers/ は -Ikernel を持たないので、この 3 本だけここで宣言する
  * (irq_enable と同じ扱い)。ドライバが V86 の中身を知る必要はない。 */
 #include "legacy_guest.h"
-
-/* rshellモード判定用 (shell.cで定義) */
-extern int rshell_active;
-
-extern void ring3_abort_check(void);
-/* 外部: PIT の tick (sys/arch/x86/kernel/idt.c、100Hz)。D8 の間引き「10ms に 1 回まで」を
- * 数え、rshell のキー待ちの経過時間にも使う。drivers/ は -Ikernel を持たないので irq_enable と
- * 同じ流儀で extern 宣言する。 */
-extern volatile u32 tick_count;
-
 
 #ifdef KDEBUG_MEASURE
 /* ======== 診断カウンタ (KAPI v62 kbd_diag、シェルの `kbdstat`) ========
@@ -219,13 +208,10 @@ static void kbd_deliver(u8 scancode)
 /*  kbd_init — キーボード初期化                                             */
 /*  μPD8251Aの初期化とIRQ1有効化                                            */
 /* ======================================================================== */
-static const struct InputLegacyProvider kbd_legacy_provider;
 
 void kbd_init(void)
 {
     const u8 cmd = KBD_CMD_ERRRST_RXE_RTYHIGH;
-
-    input_legacy_register(&kbd_legacy_provider);
 
     /*
      * μPD8251A 初期化
@@ -369,41 +355,6 @@ int kbd_diag_log(u32 after_seq, KbdDiagLogEnt *out, int max)
 #endif
 }
 
-/* ======================================================================== */
-/*  公開API                                                                */
-/* ======================================================================== */
-
-int kbd_has_key(void)
-{
-    /* GUI 中の cooked リング (kbd_buf) は常に空なので、注入リングを見る
-     * (kbd_gui_mode の説明)。**譲らない**のが D8 との違い: この関数は KAPI に
-     * 無く CPL=3 から呼べないうえ、戻り値が「値か -1」ではなく真偽なので、
-     * exec_resume が EAX に書く -1 / 1 バイトのどちらとも噛み合わない
-     * (1 バイトを書けば、真を返しつつその 1 バイトを落とすことになる)。
-     * ポーリングで譲りたい呼び手は kbd_trygetchar / kbd_trygetkey を使う。 */
-    if (kbd_gui_mode) return kbd_inject_pending() > 0;
-    return legacy_cooked_pending() > 0;
-}
-
-/* GUI モード中の 1 バイト取り出し (票 K7 D2)。GUI 中の IRQ1 は cooked リング
- * に積まないので、打鍵は端末アプリが kbd_inject() で注ぐ注入リングから来る。
- * 取れたら 0..255、無ければ -1。 */
-static int kbd_gui_trygetbyte(void)
-{
-    u8 b = 0;
-    if (!kbd_inject_take(&b)) return -1;
-    return (int)b;
-}
-
-static int kbd_local_trykey(void) { return legacy_cooked_take(); }
-static int kbd_local_peekkey(void) { return legacy_cooked_peek(); }
-
-static int kbd_legacy_gui(void) { return kbd_gui_mode; }
-static int kbd_legacy_terminal_enabled(void)
-{
-    return rshell_active && !con_sink_capture_active();
-}
-
 /* IRQ4 binds CUI terminal input to the foreground before publishing bytes. */
 static int kbd_uart_capture(u8 byte)
 {
@@ -412,153 +363,6 @@ static int kbd_uart_capture(u8 byte)
 
 void serial_irq_handler(void)
 {
-    int terminal = !kbd_gui_mode && !legacy_active() && kbd_legacy_terminal_enabled();
+    int terminal = !kbd_gui_mode && !legacy_active() && input_terminal_enabled();
     serial_irq_drain(terminal ? kbd_uart_capture : 0);
-}
-
-static int kbd_legacy_inject_peek(void)
-{
-    u8 b = 0;
-    return kbd_inject_peek(&b) ? (int)b : -1;
-}
-/* The x86 adapter supplies its native PIT clock; the bridge has no clock. */
-static void kbd_foreground_poll(void);
-static u32 kbd_legacy_wait_ticks(void) { return tick_count; }
-static u32 kbd_legacy_wait_timeout(void) { return KBD_RSHELL_TIMEOUT_SEC * PIT_HZ; }
-
-static const struct InputLegacyProvider kbd_legacy_provider = {
-#if OS32_HOOK_IME
-    .capture_ime = input_capture_ime, .flush_actions = input_ime_action_flush,
-    .read_cooked = input_read_cooked,
-#endif
-    .terminal_try = serial_trygetchar, .terminal_peek = serial_peekchar,
-    .inject_try = kbd_gui_trygetbyte, .inject_peek = kbd_legacy_inject_peek,
-    .try_key = kbd_local_trykey, .peek_key = kbd_local_peekkey,
-    .gui_active = kbd_legacy_gui, .terminal_enabled = kbd_legacy_terminal_enabled,
-    .wait_ticks = kbd_legacy_wait_ticks, .wait_timeout_ticks = kbd_legacy_wait_timeout,
-    .wait_prepare = kbd_foreground_poll,
-};
-
-#include "kbd_fgpoll.inc"
-
-int kbd_trygetchar(void)
-{
-    kbd_foreground_poll();
-    return input_legacy_try(IL_CHAR);
-}
-
-/* ======================================================================== */
-/*  kbd_trygetchar_local — **ローカルの打鍵だけ**を取る                     */
-/*                                                                          */
-/*  `kbd_trygetchar()` は rshell 中 (`rshell_active`) シリアルも見るので、    */
-/*  「この 1 バイトはどこから来たか」を呼び手が知る方法が無かった。          */
-/*  rshell の番犬は「シリアル由来の行」だけを往復の証拠に数えるので、        */
-/*  **シリアルを見ない読み口**が要る (Codex レビュー往復 3 ④)。             */
-/*                                                                          */
-/*  これがあると rshell は「シリアルを 1 回読む → 空ならローカルを 1 回読む」 */
-/*  と書けて、2 度読みのあいだに届いたバイトが由来の印を落とす窓が消える。   */
-/*                                                                          */
-/*  cooked リングだけを見る。GUI 中 (`kbd_gui_mode`) の cooked リングは常に  */
-/*  空なので -1 を返す (注入リングは見ない — GUI の入力は WM の持ち物)。     */
-/*  **譲らない** (`exec_park_poll` を呼ばない): 由来を知るためだけの口で、    */
-/*  待つ意図は呼び手の側にある。                                            */
-/* ======================================================================== */
-int kbd_trygetchar_local(void)
-{
-    return input_legacy_try(IL_LOCAL_CHAR);
-}
-
-/* GUI モード中のブロッキング待ち (票 K7 D1 / §5 R1)。
- *
- *   1. 注入リングに文字があれば即返す (UTF-8 の続きバイトを含む)。
- *   2. 無ければ **第 2 の park 点**として exec_park_kbd() を試す。成立すれば
- *      戻らない — WM が起こすとき exec_resume が注入リングの 1 バイトを EAX に
- *      入れるので、アプリからは kbd_getchar() が普通に値を返したように見える。
- *   3. park できない文脈 (CPL=0 の呼び手 / syscall の外 / CUI の入れ子の子)
- *      だけ、従来どおり `hlt` で待つ。
- *
- *  `hlt` ループを GUI 中の CPL=3 アプリに残すと、syscall の中で止まったまま
- *  協調型の全体 (gshell と他の 3 本) が動かなくなる (票 §0)。 */
-static int kbd_getchar_wait(int interruptible)
-{
-    return input_legacy_wait(IL_CHAR, interruptible);
-}
-
-/* u16キーコードを返す (上位=スキャンコード, 下位=ASCII)。
- * GUI 中は下位 8bit だけが意味を持ち、スキャンコードは 0 (票 D7) —
- * 端末経由で届く打鍵にはスキャンコードが無い。 */
-int kbd_getkey_wait(int interruptible)
-{
-    return input_legacy_wait(IL_KEY, interruptible);
-}
-
-/* ノンブロッキング版: キーコードデータ(u16)を返す。なければ-1 */
-int kbd_trygetkey(void)
-{
-    kbd_foreground_poll();
-    return input_legacy_try(IL_KEY);
-}
-
-/* 取り出さずに次のキーを覗く (継承バグ「source が ESC 以外も食う」)。
- * 戻り値は kbd_trygetkey と同じ形 (上位=スキャンコード, 下位=ASCII。GUI 中は
- * 下位 8bit だけ)。無ければ -1。**キューは 1 バイトも動かさない**ので、
- * 「ESC なら打ち切る、ESC でなければ次の読み手に残す」が書ける。取り除きたい
- * ときは覗いた後に kbd_trygetkey を 1 回呼ぶ (ESC のときだけ)。
- *
- * 源の見る順番は kbd_trygetkey と 1 行も違えない (GUI の注入リング →
- * rshell のシリアル → cooked リング)。違えると「覗いたキー」と「次に
- * 取り出されるキー」が別物になり、ESC の取り除きが別のキーを消す。
- *
- * D8 のポーリング型 yield (exec_park_poll) は**呼ばない**。park は成立すると
- * 戻らず、WM が起こすときに exec_resume が注入リングの 1 バイトを取り出して
- * EAX に入れてしまう — 覗いただけのはずのキーが消える。覗きは「今そこに
- * あるか」を見るだけの口なので、譲りたい呼び手は kbd_trygetchar を使う。 */
-int kbd_peekkey(void)
-{
-    return input_legacy_peek(IL_KEY);
-}
-
-/* 修飾キー(Ctrl/Shift/Alt等)の押下状態を取得 */
-u32 kbd_get_modifiers(void)
-{
-    return (u32)kbd_shift_state;
-}
-
-/* 指定スキャンコードのキーが現在押されているかを返す (1=押下中, 0=離されている) */
-int kbd_is_pressed(int scancode)
-{
-    if (scancode < 0 || scancode >= KBD_KEY_COUNT) return 0;
-    return input_key_pressed((u8)scancode);
-}
-
-
-/* 生 make/break イベントを 1 件取り出す (レビュー ⑥)。無ければ -1。
- * 戻り値 = keycode | (down << 8) | (mods << KBD_RAW_MOD_SHIFT)。down=1 が押下 (make)、0 が離し
- * (break)。mods はそのイベント時点の修飾状態 (SHIFT_* の 7bit、レビュー #3 ②)。
- * GUI モード中 (kbd_set_gui_mode(1)) にしか積まれない。
- * WM (gshell) が Key down/up イベントを作るのに使う。 */
-int kbd_trygetrawkey(void)
-{
-    return legacy_raw_take();
-}
-
-/* 待ち行列が満杯で捨てた打鍵の累計を返す (契約 T3、GUI v1.1 の KAPI)。 */
-u32 kbd_dropped_count(void)
-{
-    return legacy_cooked_dropped() + legacy_raw_dropped();
-}
-
-int kbd_getchar(void) { return kbd_getchar_wait(0); }
-int kbd_getkey(void) { return kbd_getkey_wait(0); }
-int kbd_getchar_kapi(void)
-{
-    int c = kbd_getchar_wait(1);
-    if (c < 0) ring3_abort_check();
-    return c;
-}
-int kbd_getkey_kapi(void)
-{
-    int c = kbd_getkey_wait(1);
-    if (c < 0) ring3_abort_check();
-    return c;
 }

@@ -14,7 +14,7 @@ from tests.support.product import recipes
 def verify(config):
     pc98 = config == "pc98"
     provider = ("sys/platform/pc98/input/kbd.c" if pc98 else
-                "sys/platform/powermac/input_boot.c")
+                "sys/kern/input_bridge.c")
     cc, *recipe = next(args for src, args in recipes(config)[0].values() if src == provider)
     fixture = Path("tests/support/fixtures/input_policy")
     flags = [a for a in recipe if a.startswith(("-I", "-D", "-m")) and a != "-D__KERNEL_BUILD__"]
@@ -33,7 +33,7 @@ def verify(config):
                 if "kbd_dlog_push" in disassembly:
                     raise Failure("product IRQ records diagnostic ring")
             subprocess.run([*compile_flags, "-nostdlib", "-static", "-Wl,--gc-sections",
-                            "sys/hal/input/input_service.c", "sys/hal/input/legacy_mode.c", "-Wl,--wrap=input_stop_check",
+                            "sys/kern/input_bridge.c", "sys/hal/input/legacy_mode.c", "-Wl,--wrap=input_stop_check",
                             fixture / "kbd_diag.c", fixture / "entry.S", "sys/kern/kstring_c.c",
                             "-lgcc", "-o", exe], check=True)
             rc = subprocess.run(["qemu-i386" if pc98 else "qemu-ppc", exe], timeout=10).returncode

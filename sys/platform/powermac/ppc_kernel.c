@@ -71,7 +71,6 @@
 #include "text_screen.h"
 #include "shell_loop_ops.h"
 #include "sys/kern/gfx/osri/gfx_osri_boot.h"
-#include "input_boot.h"
 #include "hostfs.h"
 #include "bootlog.h"
 #include "kselftest.h"
@@ -580,7 +579,6 @@ void platform_boot_services(void)
                 ppc_pci_machine_checks());
         pm_snd_boot();
         soft_opna_register();
-        pm_input_boot();
     }
 }
 

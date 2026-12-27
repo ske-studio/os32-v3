@@ -13,11 +13,11 @@
 
 ## 設計の補足
 
-- `sys/platform/pc98/input/kbd.h` は `#include "../../include/kbd.h"` で共通定義を読む側へ反転（"kbd.h"では自己参照になる）。I/O、8251定義、リング容量・タイムアウト、init/IRQ・kbd_shift_state宣言はdriver内。guard名を別々にする。
+PC-98 の `pc98_boot_input` は共通の `input_bridge_boot` で本体配列、HID 配列、入力方針の順に登録する。続いて `kbd_init` で本体の入力元を確保し、世代番号を使って本体配列に結び付けてから IRQ1 を開く。PowerMac は `pm_usb_boot` で USB の準備と走査の間に同じ橋を初期化する。
 
-- 状態の持ち主: cooked/rawリング・STOP集約・押下/修飾・GUIモードはkbd driver。
+両機種とも `legacy_ring.c` の各打鍵に修飾を保存する。IME は `input_shift_state` で取り出した打鍵の修飾を読むので、SHIFT+SPACE の直後に SHIFT を先に離しても切り替わる。現在の押下状態は `input_get_modifiers` で読む。
 
-その先で溢れた打鍵は**カーネルが捨てて数える** (`kbd.c` の満杯分岐に `kbd_dropped` を足す。KAPI `kbd_dropped_count()` で読む)。
+その先で溢れた打鍵は**カーネルが捨てて数える** (`legacy_ring.c` の満杯分岐で `kbd_dropped` を増やす。KAPI `kbd_dropped_count()` で読む)。
 
 raw 満杯時の CTRL+STOP make は末尾を置換し、捨てた1件を数える。
 
@@ -26,4 +26,4 @@ raw 満杯時の CTRL+STOP make は末尾を置換し、捨てた1件を数え�
 事実: カーネルのキー待ち行列は `(scancode << 8) | ascii` の 16bit (sys/platform/pc98/input/kbd.c)。scancode は
 PC-98 の 7bit コード (`sys/platform/pc98/input/kbd.h` の `KEY_*`: F1〜F10 = 62h〜6Bh、VF1〜5、ROLL UP/DOWN、
 INS/DEL、HELP、XFER/NFER、COPY、STOP、テンキー) で、ascii は変換後の文字 (無ければ 0)。
-修飾は `kbd_get_modifiers` の 5bit (SHIFT 01h / CAPS 02h / KANA 04h / GRPH 08h / CTRL 10h)。
+修飾は `input_get_modifiers` の 5bit (SHIFT 01h / CAPS 02h / KANA 04h / GRPH 08h / CTRL 10h)。

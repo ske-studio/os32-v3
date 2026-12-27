@@ -6,15 +6,8 @@
 #include "sys/platform/pc98/input/mouse.h"
 
 void pc98_d2_bind(void);
-static int key = 37;
 static int fallback = 1;
 int cpu_calibrate_used_fallback(void) { return fallback; }
-int kbd_trygetkey(void)
-{
-    int value = key;
-    key = -1;
-    return value;
-}
 static u8 sample(i16 *dx, i16 *dy, u8 *buttons, i16 *x, i16 *y)
 {
     *dx = 9;
@@ -38,15 +31,14 @@ void _start(void)
 {
     ClockDate date;
     MouseState state = {0};
-    int failed = input_trygetkey() != -1 || pointer_available() != 0;
+    int failed = pointer_available() != 0;
     pc98_d2_bind();
     failed |= clock_cpu_measured();
     fallback = 0;
     failed |= !clock_cpu_measured();
     pointer_poll(&state);
     clock_read_date(&date);
-    failed |= input_trygetkey() != 37 || input_trygetkey() != -1 ||
-                 state.dx != 9 || state.buttons != MOUSE_BTN_LEFT ||
+    failed |= state.dx != 9 || state.buttons != MOUSE_BTN_LEFT ||
                  date.year != 2026 || date.month != 5 || date.day != 17;
     __asm__ volatile("int $0x80" :: "a"(1), "b"(failed));
     __builtin_unreachable();

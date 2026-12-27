@@ -111,7 +111,7 @@ int bootcfg_get(const char *key, char *out, unsigned cap)
     (void)key; (void)out; (void)cap;
     return 0;
 }
-void mouse_set_bounds(i16 x_min, i16 y_min, i16 x_max, i16 y_max)
+void pointer_set_bounds(i16 x_min, i16 y_min, i16 x_max, i16 y_max)
 {
     (void)x_min; (void)y_min; (void)x_max; (void)y_max;
 }
