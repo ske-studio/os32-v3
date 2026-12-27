@@ -6,15 +6,7 @@
 
 static os_time_t wall_base;
 static u32 wall_tick;   /* 基点の時刻と、基点を取った時の tick_count */
-static int leap(int y)
-{
-    return y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
-}
-static int month_days(int y, int m)       /* m = 1..12 */
-{
-    static const u8 days[12] = {31,28,31,30,31,30,31,31,30,31,30,31};
-    return days[m - 1] + (m == 2 && leap(y));
-}
+
 static void rebase(os_time_t t)
 {
     wall_base = t;
@@ -37,24 +29,7 @@ os_time_t wall_time_now(void)
 }
 void wall_time_date(ClockDate *date)
 {
-    os_time_t t = wall_time_now();
-    u32 days = t / 86400u, rest = t % 86400u;
-    int year = 1970, month = 1;
-    date->wday = (u8)((days + 4) % 7);    /* 1970-01-01 は木曜。0 = 日曜 */
-    while (days >= 365u + leap(year)) {
-        days -= 365u + leap(year);
-        ++year;
-    }
-    while (days >= (u32)month_days(year, month)) {
-        days -= month_days(year, month);
-        ++month;
-    }
-    date->year = year;
-    date->month = (u8)month;
-    date->day = (u8)(days + 1);
-    date->hour = (u8)(rest / 3600);
-    date->min = (u8)(rest / 60 % 60);
-    date->sec = (u8)(rest % 60);
+    os_seconds_to_date(wall_time_now(), 1970, 4, date);
 }
 void wall_time_legacy(RTC_Time *time)
 {
@@ -80,7 +55,7 @@ int wall_time_set_text(const char *text)
         text[10] != ' ' || text[13] != ':' || text[16] != ':') return OS32_ERR_INVAL;
     int y = digits(text, 0, 4), mo = digits(text, 5, 2), dd = digits(text, 8, 2), h = digits(text, 11, 2), mi = digits(text, 14, 2), s = digits(text, 17, 2);
     if (y < WALL_YEAR_MIN || y > WALL_YEAR_MAX || mo < 1 || mo > 12 || dd < 1 ||
-        dd > month_days(y, mo) ||
+        dd > os_month_days(y, mo) ||
         h < 0 || h > 23 || mi < 0 || mi > 59 || s < 0 || s > 59) return OS32_ERR_INVAL;
     rebase(datetime_to_epoch(y, mo, dd, h, mi, s));
     wall_time_date(&d);   /* 曜日つきに直して */

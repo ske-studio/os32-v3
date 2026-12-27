@@ -23,11 +23,34 @@ static const int days_in_month[2][12] = {
     {31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31}
 };
 
+int os_month_days(int year, int month) {
+    return days_in_month[is_leap_year(year)][month - 1];
+}
+
+void os_seconds_to_date(u32 seconds, int epoch_year, unsigned epoch_wday, ClockDate *out) {
+    u32 days = seconds / SEC_PER_DAY, rest = seconds % SEC_PER_DAY;
+    int year = epoch_year, month = 1;
+    out->wday = (u8)((days + epoch_wday) % 7);
+    while (days >= (u32)DAYS_PER_YEAR + is_leap_year(year)) {
+        days -= (u32)DAYS_PER_YEAR + is_leap_year(year);
+        ++year;
+    }
+    while (days >= (u32)os_month_days(year, month)) {
+        days -= os_month_days(year, month);
+        ++month;
+    }
+    out->year = year;
+    out->month = (u8)month;
+    out->day = (u8)(days + 1);
+    out->hour = (u8)(rest / SEC_PER_HOUR);
+    out->min = (u8)(rest / SECS_PER_MIN % MINS_PER_HOUR);
+    out->sec = (u8)(rest % SECS_PER_MIN);
+}
+
 os_time_t datetime_to_epoch(int year, int month, int day, int hour, int min, int sec) {
     int y, m, i;
     u32 days = 0;
     os_time_t epoch;
-    int leap;
 
     /* 範囲外の値をクランプする。RTC の読み損ないや壊れた FAT の
      * タイムスタンプで負値が来ると、u32 演算に混ざって巨大な
@@ -44,9 +67,8 @@ os_time_t datetime_to_epoch(int year, int month, int day, int hour, int min, int
     
     /* 年内の経過日数を計算 */
     m = (month < 1) ? 1 : ((month > MONTHS_PER_YEAR) ? MONTHS_PER_YEAR : month);
-    leap = is_leap_year(year);
-    for (i = 0; i < m - 1; i++) {
-        days += days_in_month[leap][i];
+    for (i = 1; i < m; i++) {
+        days += os_month_days(year, i);
     }
     
     days += (day > 0 ? day - 1 : 0);

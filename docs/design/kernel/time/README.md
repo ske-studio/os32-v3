@@ -23,6 +23,8 @@
 
 ### wall_time と time_sync
 
+閏年・月の日数と秒から日付への換算は `lib/os_time.c` に集約する。壁時計は 1970 年元日 (木曜)、PowerMac の RTC は 1904 年元日 (金曜) を起点にする。
+
 起動時の RTC と tick_count を基点にローカル時刻を算出する。設定時は暦を検証し、基点と RTC を更新する。time_sync_poll は idle_work で旧 TIME を非同期に問い、成功後 5 分、失敗後 10 秒で再問い合わせする。
 
 ### cpu_calibrate

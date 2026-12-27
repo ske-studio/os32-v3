@@ -1,3 +1,4 @@
+#include "endian_be.h"
 #include "msg_inst.h"
 #include "msg/os32_msg.h"
 #include "sys/include/platform_install_boot.h"
@@ -11,11 +12,6 @@
 static HdprepGeom identified;
 static int identified_drive = -1;
 
-static u32 map_word(const u8 *p)
-{
-    return (u32)p[0] << 24 | (u32)p[1] << 16 | (u32)p[2] << 8 | p[3];
-}
-
 static int has_type(const u8 *block, const char *type)
 {
     unsigned i;
@@ -28,9 +24,9 @@ int platform_format_info(KernelAPI *api, int unit, unsigned number, unsigned *se
 {
     u8 block[512];
     if (api->ide_read_sector(unit, 1, block)) return -1;
-    if (number > map_word(block + 4)) return -3;
+    if (number > be32(block + 4)) return -3;
     if (api->ide_read_sector(unit, number, block)) return -1;
-    *sectors = map_word(block + 12);
+    *sectors = be32(block + 12);
     if (has_type(block, "Apple_UNIX_SVR2")) return 0;
     if (has_type(block, "DOS_FAT_16")) return 16;
     if (has_type(block, "DOS_FAT_32")) return 32;
@@ -55,14 +51,14 @@ static int inspect_map(KernelAPI *api, HdprepGeom *g, u8 *block)
     u32 count = 1;
     kept_parts = 0;
     if (block[0] != 'E' || block[1] != 'R' || block[2] != 2 || block[3] ||
-        map_word(block+4) != p->capacity) return HDPREP_E_PT_USED;
+        be32(block+4) != p->capacity) return HDPREP_E_PT_USED;
     for (u32 i = 0; i < count; ++i) {
         int rc = read_table(api, g->drive, i+1, block);
         if (rc) return rc;
-        if (!i) count = map_word(block+4);
-        u32 start = map_word(block+8), n = map_word(block+12);
+        if (!i) count = be32(block+4);
+        u32 start = be32(block+8), n = be32(block+12);
         if (block[0] != 'P' || block[1] != 'M' || !block[48] ||
-            count != map_word(block+4) || count < 3 || count > PM_APM_MAX_ENTRIES ||
+            count != be32(block+4) || count < 3 || count > PM_APM_MAX_ENTRIES ||
             !start || !n || start >= p->capacity || n > p->capacity-start)
             return HDPREP_E_PT_USED;
         for (u32 j = 0; j < i; ++j)
@@ -341,8 +337,8 @@ static int read_source(KernelAPI *api, const struct hfs_source *s, u32 pos, u8 *
 static int validate_source(KernelAPI *api, const struct hfs_source *s, const u8 *desc, u32 size)
 {
     static const u8 empty[20];
-    u32 a = map_word(desc+12), b = map_word(desc+16);
-    if (map_word(desc) != 0x504d4231 || map_word(desc+4) != size ||
+    u32 a = be32(desc+12), b = be32(desc+16);
+    if (be32(desc) != 0x504d4231 || be32(desc+4) != size ||
         ((a|b) & 3) || a < 1536 || b < 1536 || a > size-1044 || b > size-1044 ||
         (a < b ? b-a : a-b) < 20) return OS32_ERR_INVAL;
     u8 buf[4096], primary[512];
@@ -359,7 +355,7 @@ static int validate_source(KernelAPI *api, const struct hfs_source *s, const u8 
         crc = crc32_core_update(crc, buf, n);
         pos += n;
     }
-    return map_word(desc+8) == crc32_core_final(crc) ? 0 : OS32_ERR_INVAL;
+    return be32(desc+8) == crc32_core_final(crc) ? 0 : OS32_ERR_INVAL;
 }
 
 void pm_install_release_assets(KernelAPI *api)
@@ -428,7 +424,7 @@ static int write_hfs(KernelAPI *api, const InstTarget *t,
             }
             u8 *sector = block+within;
             for (unsigned slot = 0; slot < 2; ++slot) {
-                u32 pos = map_word(desc+12+slot*4);
+                u32 pos = be32(desc+12+slot*4);
                 if (pos+20 <= off || pos >= off+512) continue;
                 for (unsigned j = 0; j < 20; ++j)
                     if (pos+j >= off && pos+j < off+512) sector[pos+j-off] = plan[j];
@@ -441,7 +437,7 @@ static int write_hfs(KernelAPI *api, const InstTarget *t,
             }
             if (rc) return rc;
         }
-        if (crc32_core_final(crc) != map_word(desc+8)) return OS32_ERR_IO;
+        if (crc32_core_final(crc) != be32(desc+8)) return OS32_ERR_IO;
     }
     return 0;
 }
