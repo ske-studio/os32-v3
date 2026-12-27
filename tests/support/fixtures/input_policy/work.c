@@ -25,6 +25,8 @@ int v86_is_active(void);
 int check_v86(void);
 int legacy_active(void) { return guest || v86_is_active(); }
 #endif
+void usbp_log(const char *fmt, ...) { (void)fmt; }
+void mouse_ext_read_legacy(i16 *x, i16 *y) { *x = *y = 0; }
 u32 usbp_ms(void) { return milliseconds; }
 int usb_xfer_start(struct usb_xfer *x) { (void)x; return 0; }
 u32 in2_time_ms(void) { return milliseconds; }
@@ -188,7 +190,7 @@ int probe(void)
     io_clock_set_ops(&clock);
     if (km_backend_register(&hid_jp_backend)) return 1;
     for (unsigned i = 0; i < 4; ++i) {
-        interfaces[i].src = usb_input_alloc(USBP_INPUT_KBD);
+        interfaces[i].src = usbp_input_src_alloc(USBP_INPUT_KBD);
         if (interfaces[i].src != i + 1) return 2;
         interfaces[i].sc = &keyboards[i];
         keyboards[i].boot.iface = &interfaces[i];
@@ -246,8 +248,8 @@ int probe(void)
     if (take() != -1) return 17;
 #endif
     tick(1, milliseconds + 30);
-    if (!usb_input_release(USBP_INPUT_KBD, interfaces[1].src)) return 18;
-    if (usb_input_alloc(USBP_INPUT_KBD) != interfaces[1].src) return 19;
+    if (!usbp_input_release(USBP_INPUT_KBD, interfaces[1].src)) return 18;
+    if (usbp_input_src_alloc(USBP_INPUT_KBD) != interfaces[1].src) return 19;
     idle_work_run();
     if (take() != -1) return 20;
     int rc = check_edges();

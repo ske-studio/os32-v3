@@ -16,7 +16,7 @@ static int dmap_disjoint(const struct dma_buf *a, const struct dma_buf *b)
 static void test_dma_pool(void)
 {
     /* 起動順に LAN、全 OHCI、GeForce、最後に再生時の PCM。 */
-    enum { gf = 2 + PC98_USB_HCS * USB_HC_DMA_MAX, pcm = gf + 1 };
+    enum { gf = 2 + USB_HC_SLOTS * USB_HC_DMA_MAX, pcm = gf + 1 };
     struct dma_buf buffers[pcm + 1];
     unsigned count = 0;
     int fit = 1, apart = 1;

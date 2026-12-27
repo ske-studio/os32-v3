@@ -153,7 +153,7 @@ struct ehci_mem {                                   /* hc->hcpriv。kmalloc */
 - 芯のほかの直し (E0): usb_service.c の UE・RHSC の判定を `USB_HCI_ERR`・`USB_HCI_ROOT` に、RHSC の許可を `rh_idle` に。usb_explore.c の reset の期限を定数に、再 reset の後の ep0 の大きさを `speed == USB_SPEED_HIGH ? 64 : 8` に。
 ## 6. BIOS からの引き取り・共有 IRQ・DMA・キャッシュ
 - **引き取り**: 今の早い段のまま。`ehci_start` はやり直さず、「quiet」と出た機能だけを始める。PowerMac は同じ `ehci_early_quiesce` を `pm_usb_scan` から呼ぶ (OF は EHCI を使わない見込み)。
-- **共有 IRQ**: EHCI は線を取らない (D2)。USBINTR は早い段から 0 のままで、irq 3 に EHCI は 1 度も出ない。`PC98_USB_HCS` (割り込みの枠と tick の予約 90 μs) は **3 のまま変えない**。ポートの変化は service が USBSTS の PCD を読む。
+- **共有 IRQ**: EHCI は線を取らない (D2)。USBINTR は早い段から 0 のままで、irq 3 に EHCI は 1 度も出ない。`USB_HC_SLOTS` (割り込みの枠と tick の予約 90 μs) は **3 のまま変えない**。ポートの変化は service が USBSTS の PCD を読む。
 - **DMA**: PC-98 は EHCI 2 ページ。Ra266 は 19 → 21、大容量の 16 KB と音の 2 ページを足して 27 / 32。qTD の番地はページ単位で、池の割当は 64 KB をまたがない ([HW2])。PowerMac は専用 16 ページで、mac99 は OHCI 2 + EHCI 2 + usb-stor 4 = 8、QuickSilver は HC 5 台で 10 + 4、音の 2 を入れて 16 (残り 0)。機種ごとの表は [USB_AUDIO_DESIGN](USB_AUDIO_DESIGN.md) の大きさの節。
 - **キャッシュ (PowerMac)**: QH・qTD・緩衝は全部 `usbp_dma_alloc` の面 (キャッシュ禁止)。装置の欄は `dma_le32_put/get`、レジスタは `mmio_rd32_le/wr32_le`。列に繋ぐ前・doorbell の前・状態を読む前に `usbp_dma_sync`。足す仕組みは無い。
 ## 7. 挿し替え

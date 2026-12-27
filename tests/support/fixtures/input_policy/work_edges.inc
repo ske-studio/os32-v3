@@ -61,9 +61,9 @@ static int check_edges(void)
     if (take() != -1) return 50;
     send_modifiers(1, 2);
     tick(i, milliseconds + 30);
-    if (!usb_input_release(USBP_INPUT_KBD, interfaces[1].src)) return 51;
+    if (!usbp_input_release(USBP_INPUT_KBD, interfaces[1].src)) return 51;
     idle_work_run();
-    if (take() != -1 || usb_input_alloc(USBP_INPUT_KBD) != interfaces[1].src)
+    if (take() != -1 || usbp_input_src_alloc(USBP_INPUT_KBD) != interfaces[1].src)
         return 52;
     tick(i, milliseconds + 30);
     idle_work_run();

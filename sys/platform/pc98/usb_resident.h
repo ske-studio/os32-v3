@@ -2,7 +2,7 @@
 #define PC98_USB_RESIDENT_H
 #include "sys/dev/usb/usb_core.h"
 
-#include "platform_usb_irq.h"
+#include "usb_platform.h"
 void pc98_usb_resident_start(void);
 void pc98_usb_tick_vprintf(u8 attr, const char *fmt, const u32 *args);
 int pc98_usb_load(void);

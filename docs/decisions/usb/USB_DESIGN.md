@@ -205,7 +205,7 @@ r5 は、失敗・取り外し・番地・再試行の扱いを**独自の状態
 
 ```c
 /* sys/include/usb_platform.h — 契約。共通のコードは IF の状態を仮定しない */
-struct usb_dma { u32 bus; void *va; u32 size; u32 cookie; };
+struct usb_dma { u32 bus; void *va; u32 size; };
 int  usbp_dma_alloc(u32 size, u32 align, struct usb_dma *out); /* 頁単位、[HW2]、失敗 <0 */
 int  usbp_dma_free(struct usb_dma *d);
 int  usbp_dma_quarantine(struct usb_dma *d);       /* 停止を証明できない: 起動の寿命まで返さない */
@@ -215,7 +215,7 @@ void *usbp_mem_alloc(u32 bytes);  void usbp_mem_free(void *p);    /* 一般メ�
 int  usbp_mmio_map(const struct usb_pci_fn *f, u32 bar, volatile void **va);  /* §5-3 */
 void usbp_mmio_unmap(const struct usb_pci_fn *f, u32 bar);
 u32  usbp_cfg_read32(const struct usb_pci_fn *f, u32 reg);
-int  usbp_cfg_write8(const struct usb_pci_fn *f, u32 reg, u8 v);  /* LEGSUP の OS 旗だけ */
+int  usbp_cfg_write8(const struct usb_pci_fn *f, u32 reg, u8 v);  /* PC-98 の LEGSUP の OS 旗だけ */
 int  usbp_cfg_cmd(const struct usb_pci_fn *f, u16 set, u16 clear); /* MEM|BM の上げ下げ、読み戻し */
 int  usbp_irq_attach(const struct usb_pci_fn *f, int (*isr)(void *), void *arg); /* -1 = 無し */
 void usbp_irq_detach(const struct usb_pci_fn *f);   /* 前景 (部品の abort) だけ */
@@ -223,12 +223,13 @@ int  usbp_tick_attach(void (*fn)(void));
 u32  usbp_ms(void);                 /* 単調、tick 刻み */
 void usbp_udelay(u32 us);           /* 前景の起動・停止だけ。tick の中から呼ばない (§7) */
 u32  usbp_irq_save(void);  void usbp_irq_restore(u32 f);
-/* 入力への通知 (R2-12)。pc98 の実装は kbd_merge / mouse_ext を呼ぶ。IF=0 で呼ぶ */
+/* 入力への通知 (R2-12)。両機種で usb_input.c が受ける。IF=0 で呼ぶ */
 int  usbp_input_src_alloc(int kind);          /* kind: KBD/MOUSE。戻り 1..4、尽きたら <0 */
 void usbp_input_key(u8 src, u8 sc, int down); /* 押下数の 0→1 / 1→0 だけ (§4-8) */
 void usbp_input_key_repeat(u8 src, u8 sc);    /* 繰り返しの make */
-void usbp_input_mouse(u8 src, i16 dx, i16 dy, u8 buttons);
-void usbp_input_release(u8 src);              /* 抜去: その src の押下・ボタンを全部離す */
+int  usbp_input_mouse(u8 src, i16 dx, i16 dy, u8 buttons);
+void usbp_input_wheel(u8 src, i16 delta);
+int  usbp_input_release(int kind, u8 src);              /* 抜去: その src の押下・ボタンを全部離す */
 ```
 
 ```c
@@ -728,7 +729,9 @@ void usb_service(void)
 | xgip.mod | `sys/dev/usb/` の `xgip_body.c`・`xgip_pad.c` |
 | hidpad.mod | `sys/dev/usb/` の `hidpad_body.c`・`hid_pad.c` と、パッドの割り当ての `pad2_map.c`・`pad2_table.S` |
 | 常駐、共通の形 | `sys/dev/usb/usb_parts.c` (`usb_parts_load`・`usb_parts_hc_start` と、部品が芯を呼ぶ時の渡し役)・`usb_load.c` (部品の表と、割り込みの登録・配り)、契約 `sys/include/usb_driver_contract.h`、`sys/dev/usb/ehci_handoff.c`・`ehci_quiesce.c`、`sys/hal/input/usb_input.c` |
-| 常駐、PC-98 の口 | `sys/platform/pc98/` の `usb_load.c` (`pc98_usb_boot`・`pc98_usb_load`)・`usb_resident.c` (HC を探す・tick・DMA・遅延ログ)・`usb_module_runtime.c` (入力)・`usb_config.c`・`usb_platform.c` |
+| 常駐、両機種の DMA | `sys/dev/usb/usb_load.c` の確保・返却・隔離は共通の `dma_pool` を使う。同期だけは機種別。PowerMac は起動時に池全体をキャッシュ禁止にする |
+| 常駐、両機種の入力 | `sys/hal/input/usb_input.c` が usbp_input_src_alloc・mouse・wheel・release を直接提供。最後のマウスの解放時に差分を読み捨て、解放を USB RELEASE で記録する。HC と IRQ の枠数は `usb_platform.h` の `USB_HC_SLOTS` (3) |
+| 常駐、PC-98 の口 | `sys/platform/pc98/` の `usb_load.c` (`pc98_usb_boot`・`pc98_usb_load`)・`usb_resident.c` (HC を探す・tick・遅延ログ)・`usb_config.c`・`usb_platform.c` |
 
 段 1 は受入単位 1A〜1E。**1A (型と API) を設計レビューで固定してから** 1B〜1D を並列に出す。
 

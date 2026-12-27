@@ -3,7 +3,6 @@
 #endif
 #include "usb_resident.h"
 #include "sys/dev/usb/usb_parts.h"
-#include "sys/kern/mm/dma_pool.h"
 #include "sys/kern/mm/kmalloc.h"
 #include "sys/hal/input/in2_int.h"
 #include <stdarg.h>
@@ -22,7 +21,7 @@
 #include "arch_tick_budget.h"
 
 /* Provisional host model: allow 30 us per HC for completion and port scan. */
-#define USB_SCAN_RESERVE_US (PC98_USB_HCS * 30u)
+#define USB_SCAN_RESERVE_US (USB_HC_SLOTS * 30u)
 static u32 scan_reserve_cnt;
 static int in_service;
 static void (*tick_target)(void);
@@ -217,27 +216,6 @@ void pc98_usb_resident_start(void)
     if (usb_resident_tick_set(usb_core.service))
         kprintf(KLOG_ATTR, "[usb] tick register failed\n");
     run_service(usb_core.service);
-}
-
-int usbp_dma_alloc(u32 size, u32 align, struct usb_dma *out)
-{
-    struct dma_buf buf;
-    int rc = dma_alloc(size, align, DMA_PHYS_LIMIT, &buf);
-    if (rc) return rc;
-    *out = (struct usb_dma){.bus = buf.pa, .va = buf.va, .size = buf.size};
-    return 0;
-}
-
-int usbp_dma_free(struct usb_dma *d)
-{
-    struct dma_buf buf = {.pa = d->bus, .va = d->va, .size = d->size};
-    return dma_free(&buf);
-}
-
-int usbp_dma_quarantine(struct usb_dma *d)
-{
-    struct dma_buf buf = {.pa = d->bus, .va = d->va, .size = d->size};
-    return dma_mark_leaked(&buf);
 }
 
 void usbp_dma_sync(struct usb_dma *d, u32 off, u32 len, int dir)
