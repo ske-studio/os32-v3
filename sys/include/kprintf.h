@@ -8,7 +8,7 @@
 #include "../../sdk/include/os32/os32_kapi_shared.h"
 #include "types.h"
 
-/* kprintf・kvprintf はカーネルの診断の出力。行き先は機種が決める。PC-98 はコンソール、PowerMac は登録済みログへ出す。
+/* kprintf・kvprintf はカーネルの診断の出力。両機種とも console_printf・console_vprintf の別名。
  * 端末 (コンソール) に必ず出す物 — ユーザープログラムの出力、利用者への知らせ — は
  * console_printf・console_vprintf を使う。 */
 void __cdecl kprintf(u8 attr, const char *fmt, ...);

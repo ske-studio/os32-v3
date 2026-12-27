@@ -31,7 +31,7 @@
 #include "hwb_resource.h"
 #include "kboot_info.h"
 #include "via_window.h"
-#include "kboot_log.h"
+#include "ofw.h"
 #include "lan_boot.h"
 #include "usb_boot.h"
 #include "sys/dev/usb/usb_shell.h"
@@ -161,6 +161,7 @@ static void check_dec_samples(const struct ppc_dec_sample *s0,
 void pm_trap_report(const struct ppc_frame *f, u32 reason, const char *status, int halt)
 {
     u32 addr = ppc_fault_address(f);
+    if (halt) pm_console_halt();
     kprintf(KBOOT_ATTR, "FATAL trap vector=0x%x reason=0x%x addr=0x%x\r\n",
             f->vector, reason, addr);
     kprintf(KBOOT_ATTR, "  frame srr0=0x%x srr1=0x%x lr=0x%x sp=0x%x\r\n",
@@ -306,13 +307,15 @@ void platform_boot_machine(void)
     pm_rh_bind(PM_RH_BAND ? dev->fb_va : 0);
     pm_rh_stage(1);
     if (!info) arch_cpu_stop();
-    if (dev->escc_csr_va && pm_log_escc_init(dev->escc_csr_va, dev->escc_data_va))
-        pm_rh_stage(PM_RH_ESCC_INIT);
+    if (dev->escc_csr_va) {
+        if (pm_escc_port_init(dev->escc_csr_va, dev->escc_data_va))
+            pm_rh_stage(PM_RH_ESCC_INIT);
+        else
+            bootlog_mirror_start();
+    }
 #if PM_RH_BAND == 2
     pm_rh_stage(10);
 #endif
-
-    pm_console_stream_init();
 
 #if PPC_FD_PROFILE
     report_regions("reg", &info->ram);

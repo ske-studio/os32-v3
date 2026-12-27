@@ -1,14 +1,13 @@
 #include "kboot_info.h"
 #include "kernel_boot.h"
-#include "kboot_log.h"
+#include "console_output.h"
 #include "mpic_tree.h"
 #include "port_service.h"
 #include "rh_observe.h"
 #include "kstring.h"
 #include "tests/support/fixtures/fm_control/check.h"
 
-/* 0 success, 1 prepare failed, 2 drain timeout, 3 sink registry full,
- * 4 transmission stalls after registration. */
+/* 0 success, 1 prepare failed, 2 drain timeout, 3 transmission stalls after registration. */
 static unsigned drains, reads, writes, ports, receivers;
 static struct pm_kboot_info info;
 u32 ppc_read_pvr(void) { return 0x000c0209; }
@@ -54,13 +53,13 @@ int pm_escc_prepare(const struct ofw_env *e, struct pm_escc *s)
 int pm_escc_drain(const struct pm_escc *s) { drains++; return FAILURE == 2 ? -1 : 0; }
 unsigned ppc_load8(unsigned va) { reads++; return 0; }
 void ppc_store8(unsigned va, unsigned value) {}
-void port_register(const PortOps *ops) { ports++; }
+static const PortOps *port;
+void port_register(const PortOps *ops) { port = ops; ports++; }
 void pm_escc_rx_bind(const struct pm_escc *s) { receivers++; }
-int pm_escc_write(const struct pm_escc *s, const char *p, unsigned n) { writes++; return FAILURE == 4 ? -1 : 0; }
+int pm_escc_write(const struct pm_escc *s, const char *p, unsigned n) { writes++; return FAILURE == 3 ? -1 : 0; }
 int pm_escc_trygetchar(void) { return -1; }
 int pm_escc_getchar_kapi(void) { return -1; }
 void pm_escc_diag(u32 *a, u32 *b, u32 *c, u32 *d) {}
-static int discard(void *ctx, const char *p, u32 n) { return 0; }
 
 void pm_kernel_takeover(const struct pm_kboot_info *i)
 {
@@ -70,19 +69,15 @@ void pm_kernel_takeover(const struct pm_kboot_info *i)
     check(d->fb_full_rc == PM_RH_FULL_OK && fb->bytes == 0x258000 &&
           d->fb_va == 0xfe000000 && ppc_boot_alias_plan(fb->pa, fb->bytes, d->fb_va, &a) &&
           a.bytes == fb->bytes && a.va + a.bytes <= PPC_BOOT_ESCC_VA, "G4 framebuffer");
-    int mapped = FAILURE == 0 || FAILURE >= 3, live = FAILURE == 0 || FAILURE == 4;
+    int mapped = FAILURE == 0 || FAILURE == 3;
     check(drains == (FAILURE != 1) && reads == 2 * drains, "ESCC probes");
     check(!!d->escc_csr_va == mapped && !!d->escc_data_va == mapped &&
           !!i->escc_pa == mapped, "ESCC alias");
-    if (FAILURE == 3) {
-        static const struct pm_log_sink full[] = {{discard}, {discard}};
-        for (unsigned j = 0; j < 2; j++) pm_log_add_sink(&full[j]);
-    }
-    int rc = pm_log_escc_init(d->escc_csr_va, d->escc_data_va);
-    pm_log_write("log", 3);
-    pm_log_escc_write("x", 1);
-    check((!rc) == live && ports == live && receivers == live &&
-          writes == (FAILURE == 4 ? 1U : 2U * live), "serial registration or polling");
+    int rc = pm_escc_port_init(d->escc_csr_va, d->escc_data_va);
+    if (port) port->puts("log");
+    emergency_output.puts_polled("x");
+    check((!rc) == mapped && ports == mapped && receivers == mapped &&
+          writes == (FAILURE == 3 ? 1U : 2U * mapped), "serial registration or polling");
     passed();
     __builtin_unreachable();
 }

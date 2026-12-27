@@ -23,7 +23,7 @@ def verify(iso):
         vm.network = io
         with peer(vm, root) as op:
             op.enabled = False
-            vm.wait(lambda text: None if "Loading /sys/shell.bin" in text else "shell")
+            vm.wait(lambda text: None if "Loading shell..." in text else "shell")
             op.agent.allow_write = ("write",)
             op.enabled = True
             boot = None

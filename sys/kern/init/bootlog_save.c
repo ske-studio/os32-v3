@@ -9,6 +9,8 @@
 /* ======================================================================== */
 
 #include "bootlog.h"
+#include "port_service.h"
+#include "console.h"
 #include "vfs.h"
 #include "kprintf.h"
 #include "bootinfo.h"
@@ -64,4 +66,12 @@ void bootlog_save(void)
         kprintf(KLOG_ATTR, "[bootlog] %s %u bytes (dropped %u)\n", SYS_BOOTLOG_FILE,
                 (unsigned)len, (unsigned)bootlog_dropped());
     }
+}
+
+void bootlog_mirror_start(void)
+{
+    const char *text;
+    u32 len = bootlog_text(0, &text);
+    for (u32 i = 0; i < len; i++) port_putchar(text[i]);
+    boot_serial_mirror = 1;
 }

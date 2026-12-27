@@ -108,4 +108,5 @@ char kprintf_spec(const char **cursor, int *width, int *left_align,
 #define KPRINTF_NAME console_printf
 #include "kprintf_format.inc"
 
-#include "platform_kprintf.h"
+void kvprintf(u8 attr, const char *fmt, const u32 *args) __attribute__((alias("console_vprintf")));
+void __cdecl kprintf(u8 attr, const char *fmt, ...) __attribute__((alias("console_printf")));

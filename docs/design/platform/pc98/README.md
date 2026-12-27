@@ -58,13 +58,13 @@ CPUのPTEビット生成・CR3・TLB操作はkernel所有。
 - 単一利用者・単一タスク・協調切替。バグ・機器誤動作からの復帰を維持。権限分離、攻撃者対策、9801互換は追加しない。
 - C11、整数演算、既存定数の三層、P2V系を維持。KAPI番号・ABI・モジュールのimport契約は不変。
 
-- 確定境界だけ継承: D2 §2/4のConOutputOps・EmergencyOps、D3 §3のboot_context/step、B §2/8の固定口・基点列、C §2の固定名ヘッダstatic const。
+- 確定境界だけ継承: D2 §2/4のPortOps・EmergencyOps、D3 §3のboot_context/step、B §2/8の固定口・基点列、C §2の固定名ヘッダstatic const。
 
 ## 2. 共通境界・所有・呼出文脈
 
 - 今回はBの形を採用し、外部関数をPC98実装1個へリンクする。新規登録関数0、ops構造体0、起動step追加0。
 - 通常consoleにも固定口を使う。初期clear/カーソルとkprintf純粋変換が登録状態に依存せず、既存利用者のリンク差し替えも容易。
-- D2の`con_output_register(const ConOutputOps *)`と固定`const EmergencyOps emergency_output`はそのまま。TVRAM障害口をどちらにも混ぜない。
+- 直列の写しは `PortOps`、非常時の出力は固定の `EmergencyOps` を使う。TVRAM 障害口は別に保つ。
 - D3の`boot_platform_register(const struct boot_platform *)`／`boot_platform_run(...)`、PC98 bindの呼出位置・順序は変更しない。
 - 新ヘッダに機種の物理定数を漏らさない。表示用の新しいstatic const記述表は不要。既存Cのmemory記述は変更しない。
 

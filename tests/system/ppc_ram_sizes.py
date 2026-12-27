@@ -35,7 +35,7 @@ def check_size(iso, cpu, machine, size, directory):
         devices += ["-prom-env", "boot-command=setenv load-base 2000000\nboot"]
     with guest(iso, cpu, directory, devices=devices, machine=machine, memory=f"{size}M",
                deadline=time.monotonic() + 240) as vm:
-        vm.wait(lambda log: None if "Loading /sys/shell.bin" in log else "shell")
+        vm.wait(lambda log: None if "Loading shell..." in log else "shell")
         observe(vm, "prompt", lambda s: s.endswith(PROMPT))
         log = whole_lines((directory / "boot-serial.log").read_text(errors="replace"))
         physical, ram = expected(log)

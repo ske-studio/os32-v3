@@ -37,7 +37,7 @@
     },
     {
       "symbol": "usbp_log",
-      "source": "sys/include/usb_platform.h",
+      "source": "sys/include/usb_driver_contract.h",
       "context": "normal",
       "irq": true
     },

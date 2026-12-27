@@ -9,11 +9,7 @@
 #include "sys.h"
 #include "vfs.h"
 
-/* PC-98 aliases kprintf to console_printf. PowerMac logs separately. */
-#define NOTICE(...) do { \
-    console_printf(KLOG_ATTR, "[BOOT] fsck: " __VA_ARGS__); \
-    if (kprintf != console_printf) kprintf(KLOG_ATTR, "[BOOT] fsck: " __VA_ARGS__); \
-} while (0)
+#define NOTICE(...) console_printf(KLOG_ATTR, "[BOOT] fsck: " __VA_ARGS__)
 
 int boot_root_pending(void)
 {

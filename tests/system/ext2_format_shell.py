@@ -131,7 +131,7 @@ def product(folder):
 
 
 def wait_shell(vm):
-    vm.wait(lambda out: None if "Loading /sys/shell.bin" in out else "resident shell")
+    vm.wait(lambda out: None if "Loading shell..." in out else "resident shell")
     while not screen(vm, vm.deadline).endswith(PROMPT):
         if vm.word("rshell_active", 0, vm.deadline):
             vm.key("esc", (), vm.deadline)
