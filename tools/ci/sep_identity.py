@@ -17,9 +17,10 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 TARGETS = ('x86', 'ppc')
-# PowerMac の既定・試験像・診断の指定。比較対象は ppc-kboot 以下で、製品出力 ppc-powermac は含まない。
-PPC_IMAGES = (['KBOOT_LINK=0'], ['KBOOT_LINK=1'], ['KBOOT_SH=1'],
-              [], ['NEGATIVE=1', 'KBOOT_LINK=0'])
+sys.path.insert(0, str(ROOT))
+from tests.support import media
+
+PPC_IMAGES = tuple(flags for name, (flags, _) in media.PPC.items() if name != "powermac")
 # RAM root の ISO は同じ入力でも作るたびに変わる (時刻)。カーネルのコードではない。
 VOLATILE = ('root_image_blob.o',)
 
