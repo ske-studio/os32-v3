@@ -274,7 +274,7 @@ void services_boot(void)
 rollback:;
     enum services_stage failed_stage = services_stage;
     services_public = 0;
-    cleanup_blocked = fep_boot_rollback(&sqlite_handle, rc);
+    cleanup_blocked = fep_boot_rollback();
     int isolated = module_abort(sqlite_handle);
     sqlite_module_api = &sqlite_stub_api;
     services_stage = isolated || cleanup_blocked ? SERVICES_MINIMAL_QUARANTINED
@@ -305,7 +305,6 @@ static const char *services_state_name(void)
 {
     switch (services_stage) {
     case SERVICES_READY: return "SERVICES_READY";
-    case SERVICES_SQLITE_ONLY: return "SQLITE_ONLY";
     case SERVICES_MINIMAL: return "MINIMAL";
     case SERVICES_MINIMAL_QUARANTINED: return "MINIMAL_QUARANTINED";
     default: return "STARTING";

@@ -1,6 +1,8 @@
 static void model_halt(void);
 #define _halt model_halt
 #include "sys/dev/sound/cs4231/pcm_module.c"
+#include "os32_generations.h"
+#include "os32_kapi_shared.h"
 #include "sys/dev/sound/fm/opn_probe.h"
 
 static int available, reserved, route, id, family, fm_called, pcm_called, accepted;
@@ -135,6 +137,14 @@ static int previous_pcm, header_rc;
 const u32 pcm_kexports[PCM_IMPORT_COUNT];
 const struct module_symbol_contract pcm_import_contracts[PCM_IMPORT_COUNT];
 const struct module_symbol_contract pcm_export_contracts[1];
+const struct module_request pcm_request = {
+    .path = "/boot/pcm.mod", .name = "pcm",
+    .policy = { .kapi_abi_gen = KAPI_VERSION, .layout_gen = OS32_MEMORY_LAYOUT_GENERATION,
+        .module_abi_gen = PCM_MODULE_ABI_GEN, .ops_version = PCM_MODULE_OPS_VERSION,
+        .import_count = PCM_IMPORT_COUNT, .imports = pcm_import_contracts,
+        .exports = pcm_export_contracts, .module_id = MODULE_ID_PCM },
+    .imports = pcm_kexports
+};
 void tick_pcm_set(tick_fn fn) {}
 void *kmemcpy(void *dst, const void *src, u32 n)
 {
@@ -145,7 +155,9 @@ void *kmemcpy(void *dst, const void *src, u32 n)
 int module_load(const struct module_request *request, struct module_handle *handle)
 {
     if (!fm_called) return MODULE_INIT_FAILED;
-    const struct module_image_policy *p = &request->policy;
+    struct module_image_policy policy = request->policy;
+    policy.img_valid = platform_module_pair(&policy.pair_image_crc);
+    const struct module_image_policy *p = &policy;
     u32 imports = previous_pcm ? 27 : PCM_IMPORT_COUNT;
     u32 end = MODULE_HEADER_SIZE + imports * MODULE_RECORD_SIZE;
     u32 header[MI_WORDS] = {

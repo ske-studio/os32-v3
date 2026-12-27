@@ -2,17 +2,12 @@
 #include "v86_module.h"
 #include "v86_imports.h"
 #include "v86_mem.h"
-#include "platform_module_pair.h"
 #include "config.h"
-#include "os32_generations.h"
 #include "os32_kapi_shared.h"
 #include "kstring.h"
 #include "kprintf.h"
 #include "../../../dev/video/kcg/kcg_module.h"
 
-extern const u32 v86_kexports[];
-extern const struct module_symbol_contract v86_import_contracts[];
-extern const struct module_symbol_contract v86_export_contracts[];
 static struct module_handle v86_handle;
 static V86ModuleApi candidate;
 static int session_ref;
@@ -200,22 +195,8 @@ int v86_module_load(void)
 {
     if (v86_handle.generation) return MODULE_BUSY;
     if (!v86_call_init()) return MODULE_NO_PAGES;
-    u32 pair = 0;
-    int pair_valid = platform_module_pair(&pair);
-    const struct module_request request = {
-        .path = SYS_V86_MOD, .name = "v86",
-        .policy = {
-            KAPI_VERSION, OS32_MEMORY_LAYOUT_GENERATION, V86_MODULE_ABI_GEN,
-            pair, V86_MODULE_OPS_VERSION, pair_valid,
-            V86_IMPORT_COUNT, v86_import_contracts, v86_export_contracts,
-            MODULE_ID_V86
-        },
-        .imports = v86_kexports,
-        .lifecycle = {.start = v86_start, .quiesce = v86_quiesce}
-    };
-    int rc = module_load(&request, &v86_handle);
-    if (!rc) rc = module_start(v86_handle);
-    if (!rc && !module_exports(v86_handle)) rc = MODULE_INIT_FAILED;
-    kprintf(KLOG_ATTR, "[v86] module rc=%d pair=%08x\n", rc, pair);
+    int rc = module_part_load(&v86_request,
+        &(struct module_lifecycle){.start = v86_start, .quiesce = v86_quiesce}, 0, &v86_handle);
+    module_part_log("v86", rc);
     return rc;
 }
