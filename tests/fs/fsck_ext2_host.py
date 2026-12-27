@@ -452,7 +452,7 @@ def exercise(command):
 
 def verify(config):
     out = Path(os.environ["OS32_VERIFY_OUT"]).resolve()
-    subprocess.run(["make", "-j10", "-B", "-f", "build/fsck.mk", f"out={out}",
+    subprocess.run(["make", "-j10", "-B", "-f", "tests/fs/fsck.mk", f"out={out}",
                     f"config={config}"], check=True)
     with tempfile.TemporaryDirectory() as tmp:
         os.chdir(tmp)

@@ -35,7 +35,7 @@ typedef struct InputOps {
 | 構成 | キー・ポインタ | 暦時計 |
 |---|---|---|
 | PC-98 | pc98_d2_bind で両方必須 | 同じ初期化で必須 |
-| PowerMac sh・link-sh | pm_input_boot と pm_usb_platform_init で必須 | VIA 準備成功時に必須 |
+| PowerMac link-sh | pm_input_boot と pm_usb_platform_init で必須 | VIA 準備成功時に必須 |
 | PowerMac shell | 両表の登録要求なし | VIA 準備成功時に必須 |
 | PowerMac core・link・neg1 | 登録要求なし | 登録要求なし |
 

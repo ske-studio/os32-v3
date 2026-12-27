@@ -125,7 +125,7 @@ def product(folder):
         template.write_text(json.dumps(manifest))
     # The mutation driver restores the source and its original timestamp.
     # Recompile both providers, including the restored one, on every pass.
-    make(*PPC_MAKE, "-W", "sys/platform/powermac/install_backend.c",
+    make(*PPC_MAKE, "-W", "sys/fs/ext2/ext2_fmt.c",
          "-W", "sys/platform/powermac/loop_boot.c", "IMAGE=powermac", f"KB_OUT={folder}", f"ROOT_MANIFEST={template}", "private-iso")
     return folder / "boot.iso"
 
@@ -162,6 +162,8 @@ def exercise(iso, directory, case, seed):
         devices.extend(["-g", "1280x1024x8"])
     with guest(iso, "7450", directory, devices=devices, deadline=time.monotonic()+240) as vm:
         wait_shell(vm)
+        if case not in ("tiny", "broken", "empty", "spelling"):
+            command(vm, "umount /hd0", ())
         mounted = case == "long"
         if mounted or case == "busy":
             prepare_mounted(vm, 0, "/hd0")
@@ -226,7 +228,7 @@ def exercise_units(iso, media, scenario):
             vm.elf = iso.parent / "hdd/PRODUCT.ELF"
         wait_shell(vm)
         if scenario == "hd0-mounted":
-            prepare_mounted(vm, 0, "/hd0")
+            command(vm, "umount /hd1", ())
             original = media.parent / "hd0-mounted-before.raw"
             snapshot(disks[0][1], original)
             disks[0] = (original, disks[0][1])
@@ -234,14 +236,20 @@ def exercise_units(iso, media, scenario):
                 command(vm, *row)
             rows = shared.commands("short", unit=1, mountpoint="/hd1")
         elif scenario == "hd1-alias":
+            command(vm, "umount /hd1", ())
             prepare_mounted(vm, 1, "/alias")
             original = media.parent / "alias-before.raw"
             snapshot(disks[1][1], original)
             disks[1] = (original, disks[1][1])
             rows = shared.commands("busy", unit=1, mountpoint="/alias")
         else:
+            # The HDD boot has saved /var/log/boot.log on its own root.
+            original = media.parent / "hd1-root-before.raw"
+            snapshot(disks[1][1], original)
+            disks[1] = (original, disks[1][1])
             for row in shared.commands("busy", unit=1, mountpoint="/"):
                 command(vm, *row)
+            command(vm, "umount /hd0", ())
             rows = shared.commands("short")
         for row in rows:
             command(vm, *row)

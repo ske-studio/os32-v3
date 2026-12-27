@@ -1,5 +1,4 @@
 #include "ext2_priv.h"
-#include "platform_ext2.h"
 #include "kstring.h"
 #include "kmalloc.h"
 
@@ -447,7 +446,7 @@ static void *ext2_vfs_mount(int dev_id)
     ec = (Ext2Ctx *)kzalloc(sizeof(Ext2Ctx));
     if (!ec) return (void *)0;
     ext2_raw_reset();
-    if (platform_ext2_vfs_mount(ec, dev_id) != EXT2_OK) {
+    if (ext2_mount(ec, dev_id) != EXT2_OK) {
         kfree(ec);
         return (void *)0;
     }
@@ -514,7 +513,7 @@ static const VfsSqliteOps ext2_sqlite_ops = {
 static void ext2_part_range(void *ctx, u32 *start, u32 *sectors)
 {
     Ext2Ctx *ec = ctx;
-    *start = platform_ext2_physical(ec->drive_num, ec->base_lba);
+    *start = ec->base_lba;
     *sectors = ec->part_len;
 }
 

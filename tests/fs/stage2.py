@@ -18,7 +18,7 @@ def verify(config):
         exe = folder / "installer"
         compile_exe([*user_flags(folder, "pc98"), program(folder, "install", "pc98"),
                      FIX.parent / "stage2.c", *COMMON, "sys/platform/pc98/install_target.c",
-                     "sys/platform/pc98/install_plan.c", "sys/platform/pc98/install_disk.c",
+                     "sys/platform/pc98/install_hdprep.c", "sys/platform/pc98/install_plan.c", "sys/platform/pc98/install_disk.c",
                      "sys/fs/pc98pt.c", "-o", exe])
         exercise(folder, exe)
 

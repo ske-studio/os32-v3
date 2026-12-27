@@ -32,7 +32,7 @@ def verify(config):
         command(vm, "mount /u ud0 ext2", ())
         marker = (folder / "usb-marker").read_text()
         command(vm, f"echo {marker} > /u/probe", ())
-        command(vm, "format ud0", ("device busy or reservation unavailable (-17)",))
+        command(vm, "format ud0", ("device busy (-17)",))
         command(vm, "cat /u/probe", ("usbcheck",))
         command(vm, "umount /u", ())
     subprocess.run(["e2fsck", "-fn", disk], check=True)

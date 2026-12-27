@@ -4,7 +4,6 @@
 #include "arch_io.h"
 #include "usb_boot.h"
 #include "mpic.h"
-#include "sys/kern/irq/irq.h"
 #include "rh_observe.h"
 #include "via_window.h"
 #include "sys/hal/input/usb_input.h"
@@ -189,41 +188,9 @@ void usbp_mmio_unmap(const struct usb_pci_fn *f, u32 bar)
         }
 }
 
-static struct usb_irq_slot {
-    const struct usb_pci_fn *pci;
-    int (*isr)(void *);
-    void *arg;
-} slots[PM_USB_CONTROLLERS];
-
-static int dispatch(unsigned irq, void *arg)
+int usbp_irq_line(const struct usb_pci_fn *f)
 {
-    struct usb_irq_slot *s = arg;
-    (void)irq;
-    return s->isr(s->arg) == USBP_IRQ_HANDLED ? IRQ_HANDLED : IRQ_NONE;
-}
-
-int usbp_irq_attach(const struct usb_pci_fn *f, int (*isr)(void *), void *arg)
-{
-    struct usb_irq_slot *slot = NULL;
-    for (unsigned i = 0; i < PM_USB_CONTROLLERS; i++) {
-        if (slots[i].isr && slots[i].pci == f) return -1;
-        if (!slots[i].isr) slot = &slots[i];
-    }
-    if (!slot || !isr || f->irq == 0xff || pm_mpic_line_add(f->irq)) return -1;
-    *slot = (struct usb_irq_slot){f, isr, arg};
-    if (!irq_register(f->irq, dispatch, slot, IRQ_F_SHARED)) return 0;
-    slot->isr = NULL;
-    return -1;
-}
-
-void usbp_irq_detach(const struct usb_pci_fn *f)
-{
-    for (unsigned i = 0; i < PM_USB_CONTROLLERS; i++) {
-        struct usb_irq_slot *s = &slots[i];
-        if (!s->isr || s->pci != f) continue;
-        if (!irq_unregister(f->irq, dispatch, s)) s->isr = NULL;
-        return;
-    }
+    return f->irq == 0xff || pm_mpic_line_add(f->irq);
 }
 
 int usbp_tick_attach(void (*fn)(void)) { return tick_register(PM_TICK_USB, fn); }
@@ -237,7 +204,7 @@ static u64 tb(void)
     } while (hi != again);
     return ((u64)hi << 32) | lo;
 }
-/* lib/divdi3.c supplies the integer division, as in hostfs_io.c. */
+/* lib/divdi3.c supplies the integer division. */
 u32 usbp_ms(void) { return (u32)(tb() / (tb_frequency / 1000u)); }
 void usbp_udelay(u32 us)
 {

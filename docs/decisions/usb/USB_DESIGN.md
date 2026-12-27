@@ -727,8 +727,8 @@ void usb_service(void)
 | usbmouse.mod | `sys/dev/usb/` の `usbmouse_body.c`・`hid_mouse.c` |
 | xgip.mod | `sys/dev/usb/` の `xgip_body.c`・`xgip_pad.c` |
 | hidpad.mod | `sys/dev/usb/` の `hidpad_body.c`・`hid_pad.c` と、パッドの割り当ての `pad2_map.c`・`pad2_table.S` |
-| 常駐、共通の形 | `sys/dev/usb/usb_parts.c` (`usb_parts_load`・`usb_parts_hc_start` と、部品が芯を呼ぶ時の渡し役)、契約 `sys/include/usb_driver_contract.h`、`sys/dev/usb/ehci_handoff.c`・`ehci_quiesce.c`、`sys/hal/input/usb_input.c` |
-| 常駐、PC-98 の口 | `sys/platform/pc98/` の `usb_load.c` (`pc98_usb_boot`・`pc98_usb_load`)・`usb_resident.c` (HC を探す・IRQ・tick・DMA・遅延ログ)・`usb_module_runtime.c` (入力)・`usb_config.c`・`usb_platform.c` |
+| 常駐、共通の形 | `sys/dev/usb/usb_parts.c` (`usb_parts_load`・`usb_parts_hc_start` と、部品が芯を呼ぶ時の渡し役)・`usb_load.c` (部品の表と、割り込みの登録・配り)、契約 `sys/include/usb_driver_contract.h`、`sys/dev/usb/ehci_handoff.c`・`ehci_quiesce.c`、`sys/hal/input/usb_input.c` |
+| 常駐、PC-98 の口 | `sys/platform/pc98/` の `usb_load.c` (`pc98_usb_boot`・`pc98_usb_load`)・`usb_resident.c` (HC を探す・tick・DMA・遅延ログ)・`usb_module_runtime.c` (入力)・`usb_config.c`・`usb_platform.c` |
 
 段 1 は受入単位 1A〜1E。**1A (型と API) を設計レビューで固定してから** 1B〜1D を並列に出す。
 

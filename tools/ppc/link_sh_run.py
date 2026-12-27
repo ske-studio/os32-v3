@@ -128,9 +128,8 @@ P3_STIMULUS
         '    void *p = kheap_alloc(&kernel_heap, size);\n    if (!p && size) p3_alloc_failures++;')
     user = work/'rshell_lan.c'; user.write_text('#include <stdio.h>\n' + sources.pop(USER))
     user_out = work/'user'
-    # kb-user recursively uses these command-line variables. Separate object
-    # trees ensure no mutant can reuse a normal USER object (or vice versa).
-    opts = ['KBOOT_SH=1', 'KBOOT_LINK=1', 'KB_SH_OUT='+str(user_out),
+    # Separate object trees keep mutated USER objects apart from normal ones.
+    opts = ['KBOOT_SH=1', 'KBOOT_LINK=1', 'PPC_USER_OUT='+str(user_out),
             'PPC_SH_MUT_SRC='+USER, 'PPC_SH_MUT_FILE='+str(user),
             'KB_ROOT_BINS='+str(user_out/'hello.bin')+' '+str(user_out/'fault.bin')+' '+text_fixture(work)]
     for extra_user in ('userland/shell/rshell.c', 'userland/shell/main.c'):
@@ -776,7 +775,7 @@ def flow_settings(folder, case):
                          '.Lresident:\n    cmpwi 4,0\n    bne .Lwrong_root\n')
     (folder/'exec_enter.S').write_text(entry)
     user = folder/'user'
-    return ['IMAGE=kboot-link-sh', 'KB_SH_OUT='+str(user), 'KB_ROOT_BINS='+str(user/'hello.bin'),
+    return ['IMAGE=kboot-link-sh', 'PPC_USER_OUT='+str(user), 'KB_ROOT_BINS='+str(user/'hello.bin'),
             'KB_MUT_SRC=sys/kern/exec/exec.c', 'KB_MUT_FILE='+str(folder/'exec.c'),
             'KB_MUT_EXTRA_SRC=sys/arch/ppc/exec_enter.S', 'KB_MUT_EXTRA_FILE='+str(folder/'exec_enter.S'),
             'KB_KEEP_RESET=-Wl,--wrap=arch_entry_enter,--wrap=ppc_trap_dispatch,--wrap=exec_run']

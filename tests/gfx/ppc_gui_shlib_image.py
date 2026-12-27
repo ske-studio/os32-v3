@@ -9,7 +9,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "sdk")]
 from os32x_hdr import OS32X_FLAG_PPC32, parse_header
 from tests.support.media import Failure, PPC_MAKE, main, make
 
-LIB = Path("build/out/ppc-user/gui-shlib/libos32gui")
+LIB = Path("build/out/ppc-powermac/user/gui-shlib/libos32gui")
 CONTEXT = LIB.parent / "context.o"
 
 

@@ -116,24 +116,7 @@ void platform_hdprep_describe(KernelAPI *api, const HdprepPlan *plan)
                    "  area: LBA %u..%u (%u sectors = %u MiB), cyl %u..%u of %u/%u\n",
                    plan->start, plan->start + plan->len - 1UL, plan->len, plan->len / HDPREP_SECTORS_PER_MB,
                    plan->start / plan->cyl_sectors, plan->end_cyl, plan->heads, plan->spt);
-    api->kprintf(ATTR_WHITE,
-                   "  writes: probe LBA %u, ext2 in the area, partition table LBA 1\n",
-                   plan->probe_lba);
-}
-
-int platform_hdprep_probe(KernelAPI *api, const HdprepPlan *plan)
-{
-    int i, rc;
-
-    /* ---- 5. 探り: 予定域の最終セクタへ書いて読み戻す ---- */
-    for (i = 0; i < HDPREP_SECT; i++) hp_sect[i] = (u8)(0xA5 ^ i);
-    rc = api->ide_write_sector(plan->drive, plan->probe_lba, hp_sect);
-    if (rc == 0) rc = api->ide_read_sector(plan->drive, plan->probe_lba, hp_back);
-    if (rc != 0 || !disk_memeq(hp_sect, hp_back, HDPREP_SECT)) {
-        return HDPREP_E_PROBE;
-    }
-
-    return 0;
+    api->kprintf(ATTR_WHITE, "  writes: ext2 in the area, partition table LBA 1\n");
 }
 
 int platform_hdprep_partition(KernelAPI *api, const HdprepPlan *plan)

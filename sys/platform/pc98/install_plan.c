@@ -6,7 +6,7 @@ int hdprep_check_geom(const HdprepGeom *g)
     if (!g) return HDPREP_E_ARG;
     if (!g->ata_present) return HDPREP_E_NO_ATA;
     /* 総数が分からなければ書く範囲の上限が決まらない。ext2_format_at も断るので、
-     * 探りを書く前 (計画の段階) で断る (Codex C3) */
+     * 計画の段階で断る (Codex C3) */
     if (g->ata_total == 0) return HDPREP_E_NO_TOTAL;
     if (!g->cached_table && (!g->bios_queried || !g->bios_valid || !g->bios_cyl)) return HDPREP_E_NO_BIOS;
     if (!g->cached_table && g->bios_seclen != HDPREP_SECLEN) return HDPREP_E_SECLEN;
@@ -81,7 +81,6 @@ int hdprep_plan(const HdprepGeom *g, unsigned long mb, HdprepPlan *out)
 
     out->start = start;
     out->len = len;
-    out->probe_lba = start + len - 1UL;
     return HDPREP_OK;
 }
 

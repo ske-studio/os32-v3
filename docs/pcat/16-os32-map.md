@@ -58,8 +58,8 @@
 |`platform_display_fallback.h`・`platform_gfx_init.h`|PM の形|線形 FB の後端 (`display_provider.c`)|
 |`platform_bootgfx.h`|PM の形|選択肢は空から|
 |`platform_input_caps.h`|値|PC-98 と同じ 2 つの値から|
-|`platform_ext2.h`|PM の形|MBR の区画の始まりを足す解決|
-|`platform_install_layout.h`・`platform_install_management.h`|無しから|`PLATFORM_HAS_INSTALL_TARGET 0` の形が PM に在る|
+|`platform_device.h` の `platform_part_resolve`|機種で実装|MBR の区画の開始と長さを返す|
+|`platform_install_layout.h`|機種で定義|導入先の配置と起動資材|
 |`platform_osri.h`|PM の形|PCM が無い時は 0|
 |`platform_link_inline.h`|PC-98 の形|`tick_count` と割り込み禁止。tick の枠の番号だけ機種の物|
 |`platform_ledger.h`・`platform_usb_identity.h`・`platform_build_info.h`|共有の形|空か 1 行の定義|
@@ -83,7 +83,7 @@
 |`lan`|共有 + 分離|`e82557_module.c` は PC-98 の `tick_order.h` を引き、`PC98_TICK_E82557` と `PC98_TICK_COUNT` を使う。枠の番号を機種が渡す形に直す|
 |`ide`・`atapi`|共有|`sys/dev/ata/`。チャネルの選び方は `platform_ide_bus.h`・`platform_atapi_bus.h`|
 |`loop`|共有|losetup の像|
-|`ext2_medium`|PM の形|MBR の区画の媒体。PC-98 は `storage/ext2_medium_ide.c`|
+|`ext2_medium`|PM の形|MBR の区画の媒体。媒体の口は共通の `sys/dev/block/ext2_medium_ide.c`、表は PC-98 が `storage/pc98_part.c`|
 |`dma`|共有 + 新規|池と 64 KiB の検査は共有。8237 の表は [06-dma](06-dma.md)|
 |`serial`|新規|今の `sys/dev/char/serial.c` は PC-98 の 8251。16550 の実装は [07-serial](07-serial.md)|
 |`kbd`|新規|今は `sys/platform/pc98/input/kbd.c`。8042 の実装か USB だけの形 (PM の `input_boot.c`)|
@@ -122,7 +122,7 @@
 |キーボード・マウス|`input/`|`input_usb.c`・`input_boot.c`|新規 (8042) と PM の形 (USB)|
 |キー配列|`input_keymap.c` (`pc98_jp`・`hid_jp`)|`hid_jp`|`hid_jp` + 8042 の表|
 |IDE|`platform_ide_bus.h`・`platform_ide_ports.h`|`ide_tree.c`・`ide_boot.c`|組み直し (チャネルごとの基点)|
-|区画と root|`boot_disk.c`・`storage/`|`apm.c`・`partition_view.c`・`root_boot.c`|MBR の読み手は新規、root の登録は PM の形|
+|区画と root|`boot_disk.c`・`storage/`|`apm.c`・`root_boot.c`|MBR の読み手は新規、root の登録は PM の形|
 |PCI|`pci_config.c`・`pci_mmio.c`・`pci_resources.c`|`pci_*.c`|PC-98 の形|
 |USB|`usb_*.c`|`usb_*.c`|PC-98 の形。候補の条件を広げる|
 |部品の対と読み込み|`module_pair.c`・`usb_load.c`|同じ名前|PM の形|
@@ -173,7 +173,7 @@
 
 - コマンドは `userland/` を共有する。シェルのコマンド・表示・エラーの文は全機種で同じにする ([POLICY_DEV](../POLICY_DEV.md) §10)。
 - 使えない物: `v86` は載せない (口は `legacy_guest_absent.c` が `OS32_ERR_NOSYS` を返す)。`gfxdiag` と FM の実物の診断は入れない。
-- 機種の側のソースを読むコマンド: `fdisk` (`fdisk_backend.c`)、`install`・`inst_hdd` (`install_target.c` ほか)、`format`・`mount` の `hd0pN` の解決 (`platform_ext2_resolve`)。段 3 は `hd0p1` を mount できる所まで、書く側は後。
+- 機種の側のソースを読むコマンド: `fdisk` (`fdisk_backend.c`)、`install`・`inst_hdd` (`install_target.c` ほか)、`format`・`mount` の `hd0pN` の解決 (`platform_part_resolve`)。段 3 は `hd0p1` を mount できる所まで、書く側は後。
 - 荷物の表は `build/core.yaml`・`build/packages.yaml`・`userland/deploy.yaml`。どの行も PC-98 の像の前提で、`boot:` の `loader_hdd.bin` と PC-98 の許諾の束を PC/AT の物に替える仕組みが要る。PowerMac の側は `build/ppc-*.json` と `build/ppc-install-boot.mk` の別の道を使う。
 - 更新は LAN の hsync をそのまま使う。
 

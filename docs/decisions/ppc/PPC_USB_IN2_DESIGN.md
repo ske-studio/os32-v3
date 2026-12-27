@@ -97,10 +97,8 @@ A の実装では hid_kbd.c の新 usage 通知を既存の H-usbp で受ける�
 
 |IMAGE 指定|実効像と USB/EXEC/USERSHELL|B のリンクと受入|
 |---|---|---|
-|kboot-link-sh、kboot-sh、kboot-shell|現行 ppc-flags.mk ではすべて kboot-link-sh、1/1/1|C_COMMON_EXEC の共通 capture・legacy_ring と C_PLATFORM_USERSHELL の hid_jp.c を一度ずつ使う。USB 選択時に usb_input.c と input_keymap_backend.c を追加し、C_PLATFORM_USB の input_keymap.c を除く。初回 attach 後にシェルで USB 入力を消費する|
+|kboot-link-sh|1/1/1|C_COMMON_EXEC の共通 capture・legacy_ring と C_PLATFORM_USERSHELL の hid_jp.c を一度ずつ使う。USB 選択時に usb_input.c と input_keymap_backend.c を追加し、C_PLATFORM_USB の input_keymap.c を除く。初回 attach 後にシェルで USB 入力を消費する|
 |kboot-core、kboot-link|各診断像、0/0/0|新 USB ソースの追加なし。両方の PPCKERN.ELF をリンクし、USB・backend への未解決参照がないことを確認|
-
-kboot-sh の定義値は 1/1/1、kboot-shell は 0/1/0。正規化前の定義を独立した実行結果として数えない。非 LINK の端末先行分岐は provider 試験で検査する。
 
 C/D の GUI 受入にはビルド経路の追加が必要。現行の build/programs.mk の gshell リンクは elf_i386 固定で、build/ppc-user.mk の常駐物は shell.bin。PPC の同ファイルに gshell.bin 規則を追加する。userland/gshell を PPC SysV・big endian の OS32 Rust target と PPC 用 KAPI bindings で staticlib 化し、PPC 版 gfx・cfg、resident CRT と app_sys.ld で shell.elf と同じ常駐帯へリンクする。PPC 用 Rust target・依存ライブラリ・GUI サービスで不足するものはこの前提作業で実装する。ELF32 PowerPC と入口・配置を確認してから resident shell と同じ objcopy と mkos32x.py で包む。
 

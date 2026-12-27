@@ -1,9 +1,8 @@
 {
-  "generations": {"os32x_format": 5, "kapi_abi": 6, "memory_layout": 4, "shlib_protocol": 4},
-  "version": 119,
-  "min_api": 117,
+  "generations": {"os32x_format": 5, "kapi_abi": 7, "memory_layout": 4, "shlib_protocol": 4},
+  "version": 120,
   "func_capacity": 384,
-  "crt_kapi_symbol": "os32_kapi_v117",
+  "crt_kapi_symbol": "os32_kapi_v120",
   "data_fields": [
     {
       "name": "sbrk_heap_limit",
@@ -30,7 +29,6 @@
     "clock_service.h",
     "wall_time.h",
     "exec.h",
-    "install_management.h",
     "fm_contract.h",
     "av_contract.h",
     "ide_contract.h",
@@ -788,10 +786,6 @@
       "args": ["int exit_code"],
       "target": "platform_serialfs_session_end"
     },
-    {"name": "install_begin", "target": "install_begin", "ret": "int", "args": ["const InstallPlanV1 *plan", "u32 *handle"], "in": [{"arg": "plan", "size": "sizeof(InstallPlanV1)"}], "out": [{"arg": "handle", "size": "sizeof(u32)"}]},
-    {"name": "install_rescan", "target": "install_rescan", "ret": "int", "args": ["u32 handle"]},
-    {"name": "install_end", "target": "install_end", "ret": "int", "args": ["u32 handle", "u32 outcome"]},
-    {"name": "install_begin_replace", "target": "install_begin_replace", "ret": "int", "args": ["const InstallPlanV1 *plan", "u32 *handle"], "in": [{"arg": "plan", "size": "sizeof(InstallPlanV1)"}], "out": [{"arg": "handle", "size": "sizeof(u32)"}]},
     {"name": "ide_flush", "ret": "int", "args": ["int drv"], "body": "if (!exec_disk_write_allowed()) return -1;\nreturn platform_ide_flush(drv);"},
     {"name": "hd0_root_lba", "ret": "int", "args": ["u32 *out"], "out": [{"arg": "out", "size": "sizeof(u32)"}], "target": "ext2_hd0_root_lba"},
     {

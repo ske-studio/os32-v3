@@ -34,7 +34,6 @@ TYPE_MAP = {
     "char *":          "*mut u8",
     "KbdPolicyAction *": "*mut crate::kbd_policy::KbdPolicyAction",
     "KbdPolicyKey *": "*mut crate::kbd_policy::KbdPolicyKey",
-    "const InstallPlanV1 *": "*const crate::install::InstallPlanV1",
     "const void *":    "*const u8",
     "void *":          "*mut u8",
     "u8 *":            "*mut u8",

@@ -3,7 +3,7 @@
 #include "appslot.h"
 #include "con_sink.h"
 #include "selftest_internal.h"
-#include "../../platform/pc98/kdebug/generated/kdebug_import_macros.h"
+#include "platform_kdebug_kbd.h"
 
 u32 kst_kbd_inject(void)
 {

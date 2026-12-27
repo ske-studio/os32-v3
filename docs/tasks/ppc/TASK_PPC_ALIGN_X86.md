@@ -36,7 +36,7 @@
 | 4 | B12 | SFS の scope の実行の包み | 90–240 行、4–8 ファイル | 済み。rshell と `sfs run` は `userland/shell/rshell.c` の 1 本で、機種の分岐は無い |
 | 5 | B11 | ver/sysinfo とメモリの内訳 | 110–270 行、5–9 ファイル | 済み (2026-11-20、main fe906b179 — 共通の ver_info・ver_format・ver_backend_contract、x86 の関数差は許容の 4 つ、QEMU 3 本・NP21/W の mem_stat と互換の受入 PASS) |
 | 6 | B10 | ログの経路と起動の診断の出力 | 160–360 行、6–11 ファイル | 診断の出力は済み ([設計](../../decisions/ppc/PPC_ALIGN_B10_DESIGN.md))。boot.log も済み |
-| 7 | B09 | シェルの libc の接着・登録のコマンドと既定値 | 170–420 行、7–13 ファイル | 済み。両機種とも同じシェルのソースと命令の組。`userland/ppc/sh/profile.h` に命令を絞る指定は無い |
+| 7 | B09 | シェルの libc の接着・登録のコマンドと既定値 | 170–420 行、7–13 ファイル | 済み。両機種とも同じシェルのソースと命令の組。機種専用の設定は無い |
 | 8 | B08 | SQLite の初期化とリンク (module か静的か) | 210–450 行、6–11 ファイル | 済み。sqlite.mod・fep.mod とも部品 (U106)。組み方の規則は 2 本 (§7 の 14) |
 | 9 | B07 | ビルド・配布・試験の像の作り方 | 240–520 行、8–15 ファイル | 済み。CD で起動し、[HDD に入れて HDD から起動する](../../decisions/ppc/PPC_HDD_INSTALL_DESIGN.md)。網の第 2 段 (段 C) は未実装で、`of_loader.c` は断る。要ると決まるまで作らない |
 | 10 | B06 | 端末・入力の接続の方針 | 250–560 行、7–12 ファイル | 済み。入力は共通の `input_register`・`input_legacy_register` に各機種の後端が登録する。端末の装置の違いは残す (物理) |
@@ -57,7 +57,7 @@ C01 GUI シェルと共有ライブラリ、C02 製品の記憶装置と ext2/FA
 | ID | 結果 |
 |---|---|
 | C01・C02・C07・C12・C15 | 済み。GUI、ext2/FAT、system.cfg、子の実行、試験の荷物 (DEBUG) は同じ一覧から。x86 だけの試験は `userland/diag/x86`・`pc98` に置く (U138) |
-| C03 | FEP・日本語入力は済み (N6)。字形の部品は残り (§7 の 9) |
+| C03 | FEP・日本語入力は済み (N6)。字形の部品は片方のままでよい (§7 の 9) |
 | C04 | loader と kdebug の窓口は済み。中の命令は残り (§7 の 6)。hwdev は PC-98 の装置の診断なので片方のまま |
 | C05・C13 | 残り (§7 の 6) |
 | C06 | 残りはブザーだけ (§7 の 7)。ほかの不在は物理の理由 (ARCH_COMPAT_CONTRACT §9) |
@@ -98,13 +98,13 @@ G2 で GUI.PKG を両機種の Normal 以上に揃えた。G3 の [製品受入]
 | 5 | G0〜G3・G5 | 済み。GUI の起動 (`GUI=1`)、gshell・filer・edit_gui・about・端末・フォント。libos32gui は shlib (ユーザー 2026-12-23「PC-98 と同じ共有」)。大きい画面 (1920x1200) は N9 で済み | 大 | — |
 | 6 | N4 | 済み。hsync での更新 (`hsync boot` → 再起動 → `hsync`) | 中〜大 | — |
 | 7 | N6 | 実装済み。USB の鍵盤での日本語入力 (ローマ字の FEP、PC-98 と同じ操作)。[設計](../../decisions/ppc/PPC_USB_IME_DESIGN.md) | 中 | G4 は PPC-IME-RH |
-| 8 | N7 | 残り: 字形の部品 kcg.mod (§7 の 9)。パッドは H7 と xgip.mod で済み | 中 | — |
+| 8 | N7 | 閉じた。字形の部品 kcg.mod は揃えない (物理、§7 の 9)。パッドは H7 と xgip.mod で済み | — | — |
 | 9 | N8 | 残り: 診断の部品 (§7 の 6) | 中〜大 | — |
 | 10 | B06・B12・B13・B02 | 照合した (§2)。残りは §7 の 5・8 | 小〜中 | — |
 | 11 | N9 | 16 MB を超えるメモリと、1920x1200 の GUI の面 | 大 | 済み ([RAM](../../decisions/ppc/PPC_HIGH_RAM_DESIGN.md)、[面](../../decisions/ppc/GFX_HIGH_SURFACE_DESIGN.md))。G4 の確かめ待ち |
 | 12 | N12・ブザー | G4 の実パレットと画面モード、ブザー | 中〜大 | G4 の HDD 起動、音の出口 |
 | 13 | N10 | 済み。[loop 用 FAT](../../decisions/fs/FAT_MODULE_DESIGN.md) は fatx.mod、USB メモリは usbstor.mod | — | — |
-| 13 | N11 | [装置の割り込みの配送](../../decisions/ppc/PPC_IRQ_DESIGN.md) は段 1〜3 済み。残りは GEM と音の DBDMA (§7 の 10・11) | 中 | DBDMA は G4 の音の後 |
+| 13 | N11 | [装置の割り込みの配送](../../decisions/ppc/PPC_IRQ_DESIGN.md) は段 1〜3 済み。残りは GEM (保留) と音の DBDMA (§7 の 10・11) | 中 | どちらも G4 の後 |
 | 最後 | 片付け | 旧い kboot-* の像、起動の骨格の共通化 (2026-11-24「実装はしないでね」なので始める前にユーザーに確かめる) | 中〜大 | 全部 |
 
 ## 7. 「揃った」と言うまでの残り (2026-12-26、main 279607c2c と照合)
@@ -118,18 +118,20 @@ G2 で GUI.PKG を両機種の Normal 以上に揃えた。G3 の [製品受入]
 | 3 | `kbdstat` | 差ではない。PC-98 の製品も、計測の像 (KDEBUG_MEASURE) でなければ NOSYS (`kbd.c` の kbd_diag・kbd_diag_log) | — | — |
 | 4 | 起動の固定 2 秒 | PowerMac の `platform_boot_services` は、LAN の見回りと時計の確かめで必ず 2 秒回る。PC-98 に無い | 小 | G4 の起動の後 |
 | 5 | カーネル内の例外からの復帰 | 済み。[確定設計](../../decisions/ppc/PPC_KERNEL_FAULT_DESIGN.md) に従い、syscall 中の例外はアプリだけを終了し、停止時は理由を表示する | — | — |
-| 6 | 診断の部品 (N8) | PowerMac の `module_diag.c` は hw・probe の一覧・計測だけ。peek・recover・自己試験・kaudit は無い | 中〜大 | — |
+| 6 | 診断の部品 (N8) | peek・自己試験は済み。残りは観測点・kaudit ([棚卸し](../../design/kdebug/README.md)) | 中〜大 | — |
+| 6b | `peek -m` の範囲 | PC-98 は任意の物理番地、PowerMac は `hw` が許すレジスタの 1 語だけ。起動の写像の再設計の後に見直す | 小 | 起動の写像 |
+| 6c | 自己試験の `time_now` | 待ちの口 `cpu_delay_us` の実体が PC-98 だけにあり、PowerMac では外している。機械の違いではない。18 の設計で時計の口として両機種に置けるかを見る | 小 | 18 |
 | 7 | ブザー | `kapi_target_ppc.py` で buz_on・buz_off が不在 | 小 | G4 の音 |
 | 8 | G4 のパレットと画面モード (N12) | `of_fb_v2.c` は OF の画面 1 つ・256 色に固定 | 中〜大 | G4 の HDD 起動 |
-| 9 | 字形の部品 (N7) | PC-98 は kcg.mod、PowerMac は常駐の `kcg.c` | 中 | — |
-| 10 | GEM の割り込み (N11-4) | PC-98 の LAN は `nic_host_irq_register`、GEM は見回りだけ | 中 | — |
+| 9 | 字形の部品 (N7) | 片方のままでよい。kcg.mod は CG ROM を読む装置のドライバで、PowerMac にその ROM は無い (U146 の例外) | — | — |
+| 10 | GEM の割り込み (N11-4) | 保留 (2026-12-27)。PC-98 の LAN は `nic_host_irq_register`、GEM は見回りだけ。今も受信の後 5 ms は眠らず、待つ時も 1 ms 以内に拾うので、体感の速さは変わらない見込み (測っていない)。**再開の条件**: G4 で LAN が動いた事。**その時に実機で見る事**: STATUS の読みで要因が消えて線が下がるか、線の番号。**設計**: 起草だけでレビュー前 (PowerPC の機械の ~/os32-tmp/run/ppc-gem-irq/DESIGN.r1.md) — 確定した設計として扱わない | 中 | G4 の LAN |
 | 11 | 音の DBDMA の割り込み | AWACS は tick の見回り | 中 | G4 の音 |
 | 12 | 導入命令の heap (N2 の C2) | 済み。install 262144・cdinst 2097152 (`build/app.conf`) | — | — |
 | 13 | フォントの守り | 済み。[確定設計](../../decisions/ppc/PPC_KERNEL_FAULT_DESIGN.md) に従い、フォント処理の二重呼び出しを断り、例外時は理由を表示して停止する | — | — |
 | 14 | 組み方の 2 重 | sqlite・fep・kdebug の部品の規則が機種ごとに 2 本。担当は本線 | 中 | 6 |
-| 15 | USB の読み込み表と割り込みの殻 | `usb_load.c` の要求の表と `usbp_irq_attach` が 2 本 | 中 | — |
-| 16 | 試験の 2 重 | `userland/ppc` の探りの試験 (28 本) と `userland/diag`。同じ役目の物を 1 本に寄せる | 中 | — |
-| 17 | 旧い道の片付け | PLN1 (`lan_wire.c`・`lan_terminal.c`・`hostfs_io.c`・`hostfs_peer.c`)、kboot-* の像 | 中〜大 | 1〜16 |
+| 15 | USB の読み込み表と割り込みの殻 | 要求表と IRQ 登録・解除を共通化。DMA 等は機種側に残す | 中 | 済み |
+| 16 | 試験の 2 重 | `userland/ppc` の未使用・重複分 23 本を削除 | 中 | 済み。hello・fault はリンク試験、sndl_fault・fp_probe は CPU 固有の確認、guiprob は両機種の GUI 受入に残す |
+| 17 | 旧い道の片付け | どの像にも入らない物と、像 sh (link-sh の別名) は消した。残りは、像を powermac と link-sh の 2 本にする段 (core・link・neg1・PLN1・PDIAG を消す) と、手動の受入道具 | 中〜大 | — |
 | 18 | 起動の骨格の共通化 (B01) | `ppc_kernel.c` と PC-98 の `kernel.c` が別の段取り。ユーザー (2026-12-27)「なるべく機種依存のない形で。」(2026-11-24 の「実装はしないでね」に替わる)。段取りは共通の 1 本に置き、機種の側は違う所の関数だけにする。設計から始める | 大 | 17 |
 | 19 | エラーの文の色 | PowerMac の文字画面でも PC-98 と同じくエラーを赤で表示する | 小 | 済み |
 
@@ -140,7 +142,7 @@ G2 で GUI.PKG を両機種の Normal 以上に揃えた。G3 の [製品受入]
 | 起動のログを LAN でホストへ送る (`link_log.c`) | 片方のままでよい。G4 は直列の端子が無い。PC-98 は boot.log と直列で足りる |
 | 起動の媒体の RAM root | 台帳 PC98-FD-RAMROOT で決める (PC-98 を寄せる候補) |
 
-片方だけの部品 15 個: kdebug・fep は両機種にあり、規則だけが別 (14)。kcg は 9。fm・pcm86・pcm・v86・e82557・lgy98・cirrus・geforce・trident・hwdev は PC-98 の装置か CPU、awacs・gem は PowerMac の装置なので片方のまま。
+片方だけの部品 15 個: kdebug・fep は両機種にあり、規則だけが別 (14)。kcg は 9 (PC-98 の装置)。fm・pcm86・pcm・v86・e82557・lgy98・cirrus・geforce・trident・hwdev は PC-98 の装置か CPU、awacs・gem は PowerMac の装置なので片方のまま。
 
 ## 8. ソースが 2 本ある所 (2026-12-27、main 435b441b6 を読んだ見込み)
 

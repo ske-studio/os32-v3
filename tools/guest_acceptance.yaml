@@ -2336,7 +2336,7 @@
   contract: docs/design/include/gfx_hal.md
   mode: manual
   prereq: "PC-98 は PEGC、PowerMac は framebuffer を使い、製品像と対応する診断 RUNNING 像で比較する。"
-  entry: "hal_test、gdi_test、PC-98 は gfxmode diag、PowerMac は dispprb と gfx2prob"
+  entry: "hal_test、gdi_test、PC-98 は gfxmode diag、PowerMac は gxfull"
   observe:
   - "両像の描画結果、番兵、再試行、終了時の CUI 復帰。PEGC の模様と同期の復帰を画面で確認する。"
   - "診断 RUNNING で present_bytes と commits の差分、PEGC の alias と enter/exit ログを確認する。gfxmode diag の stripes/altwin/off を保存し、診断像の再起動後の表示と照合する。"

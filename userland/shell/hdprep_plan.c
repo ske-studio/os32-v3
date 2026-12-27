@@ -60,7 +60,7 @@ const char *hdprep_reason(int code)
     case HDPREP_E_AMBIGUOUS:     return "multiple HDDs found; specify a drive";
     case HDPREP_E_UNSUPPORTED:   return "drive not supported";
     case HDPREP_E_DENIED:        return "disk write not allowed (-1)";
-    case HDPREP_E_BUSY:          return "device busy or reservation unavailable (-17)";
+    case HDPREP_E_BUSY:          return "device busy (-17)";
     case HDPREP_E_INVAL:         return "invalid partition or length";
     case HDPREP_E_IO:            return "I/O error (-1)";
     case HDPREP_OK:              return "ok";
@@ -71,11 +71,11 @@ const char *hdprep_reason(int code)
     case HDPREP_E_ADDR:          return "unsupported addressing mode";
     case HDPREP_E_PT_USED:       return "disk layout is not usable";
     case HDPREP_E_MBR_SIG:       return "disk layout is not usable";
-    case HDPREP_E_ROOT:          return "device busy or reservation unavailable (-17)";
+    case HDPREP_E_ROOT:          return "device busy (-17)";
     case HDPREP_E_SIZE:          return "size must be 8..131072 (MiB)";
     case HDPREP_E_TOO_SMALL:     return "insufficient space";
     case HDPREP_E_CYL:           return "invalid partition or length";
-    case HDPREP_E_STILL_MOUNTED: return "device busy or reservation unavailable (-17)";
+    case HDPREP_E_STILL_MOUNTED: return "device busy (-17)";
     case HDPREP_E_NO_TOTAL:      return "drive capacity unavailable";
     default:                     return "bad argument";
     }

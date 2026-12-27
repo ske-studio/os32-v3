@@ -6,24 +6,13 @@
 #include "ide_boot.h"
 #if OS32_FEATURE_IDE
 #include "kprintf.h"
-#include "apm.h"
-#include "platform_ext2.h"
+#include "sys/fs/ext2/ext2.h"
 #endif
 #include "sys/fs/vfs.h"
 #include "sys/kern/module/module.h"
 #include "sys/fs/vfs_device.h"
 #include "sys/kern/dev/dev_name.h"
 #include "lib/path.h"
-
-
-#if OS32_FEATURE_IDE
-int platform_ext2_vfs_mount(Ext2Ctx *ctx, int drive)
-{
-    int rc = ext2_mount(ctx, drive);
-    if (rc && VFS_MOUNT_DEV_TYPE(drive) != VFS_DEV_USB) kprintf(KLOG_ATTR, "HDD root hd%d ext2_mount rc=%d\r\n", drive, rc);
-    return rc;
-}
-#endif
 
 int pm_root_boot(const struct boot_root_image *image, int *registered)
 {
@@ -48,8 +37,9 @@ int pm_root_boot(const struct boot_root_image *image, int *registered)
     if (!image) {
         rc = boot_root_fs_init();   /* /cd0 と losetup の ISO も HDD 起動で読む */
         if (!rc) rc = ext2_init();
-        if (!rc) rc = vfs_mount("/", pm_partition_name(pm_root_unit), "ext2");
-        if (!rc) pm_partition_enable_writes();
+        char name[] = "hd0";
+        name[2] += pm_root_unit;
+        if (!rc) rc = vfs_mount("/", name, "ext2");
     } else
 #endif
     {

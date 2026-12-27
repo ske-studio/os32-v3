@@ -88,7 +88,7 @@
 - 心配: `reboot` (PC-98 は 0F0h = CPU のリセット) が IDE の RESET- を引かなければ、HDD は外れたまま BIOS に渡る [未]。
 - 回 2 で 1 回足す試し: 台本で外す → **戻さずに `reboot`**。見る物は 3 つ: (1) BIOS が HDD を認めて IPL まで進むか、(2) 起動の記録の `[hdd] bios da=…` の C/H/S が前と同じか (C が増えても不合格: 起動用の上限が冷たい起動の BIOS より広がる)、(3) `[hdd] ata0 … total=` が 16,514,063 に戻っているか。止まったら電源の入れ直しで戻る。リセットボタンでも同じ 3 つを見る。
 - 判定: (1) 通る かつ (2) 同じ → hook は入れない ((3) が外れたままでも、手順 3 が何も出さずそのまま使う)。どちらかが駄目 → hook を足す。リセットボタンだけ駄目な時は hook では救えないので、RA266.md に「止まったら電源を入れ直す」を書く。
-- 足す時の差分 (約 25 行、ide_device.c と ide_hpa.inc): 外した時に元の総数を `hpa_stored[drive]` に覚え、最初の 1 回だけ `sys_register_reboot`。hook は外した HDD ごとに `ide_install_flush` → `ide_set_max(drive, hpa_stored − 1)` (手順 3 は外す時だけなので通る)。hook の後に HDD へ書く物は無い [確: Opus]。模型に 1 件 (E7h → F8h → F9h か 27h → 37h、総数が元)。
+- 足す時の差分 (約 25 行、ide_device.c と ide_hpa.inc): 外した時に元の総数を `hpa_stored[drive]` に覚え、最初の 1 回だけ `sys_register_reboot`。hook は外した HDD ごとに `ide_flush` → `ide_set_max(drive, hpa_stored − 1)` (手順 3 は外す時だけなので通る)。hook の後に HDD へ書く物は無い [確: Opus]。模型に 1 件 (E7h → F8h → F9h か 27h → 37h、総数が元)。
 
 ## 7 検査
 

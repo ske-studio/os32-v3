@@ -107,20 +107,13 @@ int ide_hpa_lift(int drive);
 /* Internal reset notification: invalidate the bank's two HDD settings before SRST. */
 void ide_multiple_reset_bank(int bank);
 
-/* CHS ネイティブ 1セクタ読み書き */
-int ide_read_sector_chs(int drive, u16 cyl, u8 head, u8 sect, void *buf);
-int ide_write_sector_chs(int drive, u16 cyl, u8 head, u8 sect,
-                         const void *buf);
-
 /* そのドライブのセクタ指定の方式 (IDE_AMODE_*、sys/dev/ata/ide_addr.h)。 */
 int ide_addr_mode_of(int drive);
 
-int ide_install_identify(u32 unit, IdeInfo *info, char serial[IDE_SERIAL_LEN]);
-int ide_install_read(u32 unit, u32 lba, void *sector);
-int ide_install_read_many(u32 unit, u32 lba, u32 count, void *sectors);
-int ide_install_write(u32 unit, u32 lba, u32 count, const void *sectors);
+int ide_request(int drive, u32 lba, u32 count, void *read_buf, const void *write_buf);
+int ide_read_one(int drive, u32 lba, void *buf);
 int ide_write_one(int drive, u32 lba, const void *buf);
-int ide_install_flush(u32 unit);
+int ide_flush(u32 unit);
 int ide_check_flush(u32 unit);
 
 #endif /* IDE_H */

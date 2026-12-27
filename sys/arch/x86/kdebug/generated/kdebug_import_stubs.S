@@ -1646,4 +1646,9 @@ con_sink_is_enabled:
 gfx_is_started:
     jmp *kdebug_import_slots+1312
 .size gfx_is_started, .-gfx_is_started
+.globl console_get_size
+.type console_get_size, @function
+console_get_size:
+    jmp *kdebug_import_slots+1316
+.size console_get_size, .-console_get_size
 .section .note.GNU-stack,"",@progbits

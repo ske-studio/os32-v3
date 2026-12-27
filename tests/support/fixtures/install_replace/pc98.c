@@ -30,12 +30,6 @@ static int raw_io(int writing, u32 sector, u32 count, void *buf)
     return 0;
 }
 
-static int detach(const char *path)
-{
-    if (strcmp(path, "/hd0") || !mounted || !shell_copied || syncs != 1) abort();
-    mounted = 0;
-    return 0;
-}
 int cdinst(int argc, char **argv, KernelAPI *api);
 void dbg_serial_init(KernelAPI *api) {}
 void dbg_serial_puts(const char *s) {}
@@ -161,7 +155,6 @@ static int write_file(int fd, const void *buf, u32 n)
 static int mount_disk(const char *path, const char *dev, const char *fs)
 {
     if (!strcmp(path, "/hd0")) {
-        if (syncs && strcmp(dev, "hd0p1")) abort();
         mounted = 1;
         return 0;
     }
@@ -222,7 +215,7 @@ int main(int argc, char **argv)
         .hdd_geom_info=geom, .ext2_format_at=format, .sys_stat64=stat_file, .sys_open=open_file,
         .sys_read=read_file, .sys_write=write_file, .sys_close=close_file, .sys_mount=mount_disk,
         .vfs_devname=devname, .dev_mount_count=mount_count, .sys_is_mounted=is_mounted,
-        .ext2_raw_open=raw_open, .ext2_raw_io=raw_io, .sys_umount_checked=detach,
+        .ext2_raw_open=raw_open, .ext2_raw_io=raw_io,
         .sys_mkdir=mkdir_disk, .vfs_sync=sync_ok};
     char *args[] = {"cdinst", "-u", argv[3]};
     int rc = from_cd ? cdinst(split ? 3 : 0, args, &api) : install(0, NULL, &api);

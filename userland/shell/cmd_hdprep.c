@@ -105,9 +105,6 @@ static int hp_refuse(int code)
 
 static int hp_incomplete(int drive, const char *stage)
 {
-#ifdef PLATFORM_HDPREP_FINISH
-    PLATFORM_HDPREP_FINISH(g_api, 0);
-#endif
     sh_msg(ATTR_RED, M_HD_INCOMPLETE, drive, stage);
     return SH_STATUS_ERROR;
 }
@@ -168,7 +165,8 @@ static int cmd_hdprep(int argc, char **argv)
 
     mounts = g_api->dev_mount_count(drive);
     if (mounts < 0) return hp_refuse(HDPREP_E_IO);
-    const char *mdev = g_api->vfs_devname(HDPREP_MOUNT_POINT);
+    char umount[5];
+    const char *mdev = hdprep_mount_device(g_api, device, umount);
     if (mdev && *mdev && !hp_streq(mdev, device)) return hp_refuse(HDPREP_E_BUSY);
     if (mounts > 1 || (mounts == 1 && (!mdev || !*mdev)))
         return hp_refuse(HDPREP_E_BUSY);
@@ -180,7 +178,7 @@ static int cmd_hdprep(int argc, char **argv)
     if (rc != HDPREP_OK) return hp_refuse(rc);
     platform_hdprep_describe(g_api, &p);
     if (mounts == 1)
-        sh_msg(ATTR_YELLOW, M_HD_UNMOUNT, device);
+        sh_msg(ATTR_YELLOW, M_HD_UNMOUNT, device, umount);
 
     if (!hp_ask_yes(drive)) {
         sh_msg(ATTR_YELLOW, M_HD_CANCEL);
@@ -189,16 +187,12 @@ static int cmd_hdprep(int argc, char **argv)
 
     /* ---- 4. アンマウント (書く前の最後の検査) ---- */
     if (mounts == 1) {
-        int urc = g_api->sys_umount_checked(HDPREP_MOUNT_POINT);
+        int urc = g_api->sys_umount_checked(umount);
         if (urc < 0) return hp_refuse(urc == OS32_ERR_BUSY ? HDPREP_E_BUSY : HDPREP_E_IO);
         if (g_api->dev_mount_count(drive) != 0) {
             return hp_refuse(HDPREP_E_STILL_MOUNTED);
         }
     }
-
-    rc = platform_hdprep_probe(g_api, &p);
-    if (rc == HDPREP_E_PROBE) return hp_incomplete(drive, "probe");
-    if (rc) return hp_refuse(rc);
 
     /* ---- 6. ext2 (区画表を読まずに範囲だけ) ---- */
     sh_msg(ATTR_CYAN, M_HD_FORMAT);
@@ -210,9 +204,6 @@ static int cmd_hdprep(int argc, char **argv)
     /* ---- 8. 通常のマウントで確認 ---- */
     if (hp_verify_mount(hdprep_device_name(p.drive)) != 0) return hp_incomplete(drive, "verify");
 
-#ifdef PLATFORM_HDPREP_FINISH
-    if (PLATFORM_HDPREP_FINISH(g_api, 1)) return hp_incomplete(drive, "finish");
-#endif
     sh_msg(ATTR_GREEN, M_HD_VERIFY,
                    drive, p.start, p.len);
     return SH_STATUS_OK;

@@ -76,7 +76,7 @@ def inventory(prefix, ledger):
         c.write_text("\n".join("extern char " + name + ";" for name in symbols)
                      + "\nvoid *probes[] = {" + ",".join("&" + name for name in symbols) + "};\n")
         command(prefix, "gcc", *ABI, "-c", c, "-o", work / "probe.o")
-        command(prefix, "ld", "-m", "elf32ppc", "-r", "-L" + str(ROOT / "build/out/ppc-user/lib"),
+        command(prefix, "ld", "-m", "elf32ppc", "-r", "-L" + str(ROOT / "build/out/ppc-powermac/user/lib"),
                 "-L" + str(lib), work / "probe.o", "-lc", "-o", work / "probe.elf",
                 "-Map=" + str(work / "probe.map"))
         link_map = (work / "probe.map").read_text()

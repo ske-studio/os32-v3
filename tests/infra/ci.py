@@ -57,7 +57,7 @@ def prerequisites(environment, cpu, config, sources):
         files.append(Path(os.environ.get("LIBFAKETIME", Path("/usr/lib") /
                           sysconfig.get_config_var("MULTIARCH") / "faketime/libfaketime.so.1")))
         modules.append("lz4")
-        if config in ("sh", "link-sh", "powermac"):
+        if config in ("link-sh", "powermac"):
             modules.extend(["PIL", "fontTools"])
     for module in set(modules):
         if importlib.util.find_spec(module) is None:

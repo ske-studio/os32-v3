@@ -11,10 +11,6 @@ static int truncations, writes, fail_append;
 /* This fixture mounts only a synthetic non-USB filesystem. */
 Device *dev_find(const char *name) { __builtin_trap(); }
 
-#ifdef __PPC__
-const struct install_medium *platform_install_medium(void) { return 0; }
-int install_mount_visible(u32 unit) { return 1; }
-#endif
 int redir_access_capture(RedirAccess *out) { *out = (RedirAccess){0}; return 1; }
 int redir_access_copy(const RedirAccess *a, u8 *base, u32 *pos, void *peer, u32 len, int write)
 {

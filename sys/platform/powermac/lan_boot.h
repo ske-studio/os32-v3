@@ -45,10 +45,6 @@ enum pln1_status {
 #define PLN1_TYPE_RSP 4
 enum { PLN1_TERM_OPEN = 5, PLN1_TERM_IN = 6,
        PLN1_TERM_OUT = 7, PLN1_TERM_STATE = 8 };
-#define PLN1_FS_OPEN 9
-#define PLN1_FS_REQ 10
-#define PLN1_FS_RSP 11
-#define PLN1_FS_FRAME_MAX 1044
 #define PLN1_HEADER_BYTES 80
 #define PLN1_ETHERTYPE 0x88b6
 #define PLN1_PAYLOAD_MAX 256
@@ -154,12 +150,8 @@ void pm_term_write(const u8 *, u32 bytes);
 int pm_term_tx_peek(struct lan_message *);
 void pm_term_tx_complete(void); /* Only after gem_tx accepts the message. */
 int pm_term_state(struct lan_message *out);
-int pm_term_connected(void);
 const u8 *pm_term_peer(void);
 void pm_terminal_poll(void);
-#if KBOOT_SH
-int pm_terminal_work_register(void);
-#endif
 struct pm_lan_range { u32 base, size; };
 /* The service supplies valid fields and excludes RX buffers from peek_ok. */
 struct pm_lan_diag {

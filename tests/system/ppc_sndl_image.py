@@ -13,7 +13,7 @@ import os32x_hdr as H
 from link_guard import check_note
 from tests.support.media import Failure, PPC_MAKE, main, make
 
-OUT = Path("build/out/ppc-user")
+OUT = Path("build/out/ppc-powermac/user")
 LIB = OUT / "snd/libos32snd"
 ARCHIVE = OUT / "libos32sndl.a"
 LINK_BASE = 0

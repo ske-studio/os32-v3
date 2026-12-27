@@ -4,6 +4,3 @@ build/out/messages.db $(MSG_HEADERS) &: tools/gen_messages.py assets/i18n/en.po 
 	python3 $< --out build/out $(if $(wildcard os32-userland/Makefile),--also os32-userland)
 
 .PHONY: messages-force
-
-SHELL_MSG_OBJ := main.o cmd_base.o cmd_dir.o cmd_env.o cmd_file.o cmd_filer.o cmd_hdprep.o \
-                 cmd_mnt.o cmd_pci.o cmd_script.o cmd_sys.o rshell.o cmd_fs_shared.o bootcfg.o

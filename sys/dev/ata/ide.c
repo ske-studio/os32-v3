@@ -26,7 +26,6 @@
 #define IDE_SASI_HEADS_SMALL  4
 #define IDE_SASI_HEADS_MEDIUM 6
 #define IDE_SASI_HEADS_LARGE  8
-static char identify_serial[IDE_MAX_DRIVES][IDE_SERIAL_LEN];
 static int drive_present[IDE_MAX_DRIVES] = { 0, 0, 0, 0 };
 static IdeInfo drive_info[IDE_MAX_DRIVES];
 /* IdeInfo に無い IDENTIFY の語 (word 53-56 ほか)。IdeInfo は KAPI の並びなので
@@ -127,17 +126,6 @@ static void ide_set_addr(const IdeAddr *a, u8 count)
     ide_bus_out(IDE_REG_CYL_LO, a->cyl_lo);
     ide_bus_out(IDE_REG_CYL_HI, a->cyl_hi);
     ide_bus_out(IDE_REG_DRV_HEAD, a->drv_head);
-}
-
-/* CHS をそのまま IdeAddr にする (ide_read_sector_chs 系の入口) */
-static void ide_chs_addr(int drive, u16 cyl, u8 head, u8 sect, IdeAddr *a)
-{
-    a->mode     = IDE_AMODE_CHS_DEF;
-    a->sect_num = sect;
-    a->cyl_lo   = (u8)(cyl & 0xFF);
-    a->cyl_hi   = (u8)((cyl >> 8) & 0xFF);
-    a->drv_head = (u8)(IDE_DRVHEAD_BASE | (head & IDE_DRVHEAD_ADDR_MASK)
-                       | ((drive % IDE_DRIVES_PER_BANK) ? IDE_DRVHEAD_SLAVE : 0x00));
 }
 
 static void ide_pio_settle(void);
@@ -323,7 +311,6 @@ int ide_identify(int drive, IdeInfo *info)
         info->serial[i * 2]     = (char)(buf[IDE_ID_SERIAL_WORD + i] >> 8);
         info->serial[i * 2 + 1] = (char)(buf[IDE_ID_SERIAL_WORD + i] & 0xFF);
     }
-    __builtin_memcpy(identify_serial[drive & (IDE_MAX_DRIVES-1)], info->serial, IDE_SERIAL_LEN);
     info->serial[IDE_SERIAL_LEN] = '\0';
     for (i = IDE_SERIAL_LEN - 1; i >= 0 && info->serial[i] == ' '; i--) {
         info->serial[i] = '\0';
@@ -397,34 +384,6 @@ int ide_range_ok(int drive, u32 lba, u32 count)
 
 #include "ide_request.inc"
 
-/* Reservation callbacks have already passed admission. Do not enter public
- * dispatch again while the unit is being prepared or recovered. */
-int ide_install_identify(u32 unit, IdeInfo *info, char serial[IDE_SERIAL_LEN])
-{
-    if (unit >= IDE_MAX_DRIVES) return IDE_ERR_RANGE;
-    int rc = ide_identify(unit, info);
-    if (!rc) __builtin_memcpy(serial, identify_serial[unit], IDE_SERIAL_LEN);
-    return rc;
-}
-
-int ide_install_read(u32 unit, u32 lba, void *sector)
-{
-    if (unit >= IDE_MAX_DRIVES) return IDE_ERR_RANGE;
-    return ide_read_one(unit, lba, sector);
-}
-
-int ide_install_read_many(u32 unit, u32 lba, u32 count, void *sectors)
-{
-    if (unit >= IDE_MAX_DRIVES) return IDE_ERR_RANGE;
-    return ide_request(unit, lba, count, sectors, 0);
-}
-
-int ide_install_write(u32 unit, u32 lba, u32 count, const void *sectors)
-{
-    if (unit >= IDE_MAX_DRIVES) return IDE_ERR_RANGE;
-    return ide_request(unit, lba, count, 0, sectors);
-}
-
 /* Read fresh command support without changing the geometry used for readback.
  * Seagate Pulsar.2 SATA Product Manual 100666808B, p. 36, words 82-83.
  * Word 82 bit 5 describes the write cache, not the E7h command. */
@@ -441,7 +400,7 @@ int ide_check_flush(u32 unit)
     return IDE_OK;
 }
 
-int ide_install_flush(u32 unit)
+int ide_flush(u32 unit)
 {
     if (unit >= IDE_MAX_DRIVES || !drive_present[unit]) return IDE_ERR_NO_DRIVE;
     ide_select_drive(unit);

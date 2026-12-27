@@ -9,7 +9,7 @@
 static void installer(void)
 {
     unsigned char sector[512];
-    InstallPlanPartitionV1 parts[] = {
+    PmApmPartition parts[] = {
         {1, 1, PM_MAP_SECTORS, 1}, {2, PM_HFS_START, PM_HFS_SECTORS, 2},
         {3, PM_ROOT_START, 524288, 3}
     };

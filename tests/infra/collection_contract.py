@@ -47,8 +47,8 @@ def verify_deleted_paths(rows):
 
         git("init", "-q")
         write("build/sources/ownership.mk",
-              "OWN_DIRECTORY += docs|文書|-\nOWN_PLACEMENT += docs|文書\n"
-              "OWN_DIRECTORY += .claude/skills|文書|-\nOWN_PLACEMENT += .claude/skills|文書\n")
+              "OWN_DIRECTORY += docs|文書|-\n"
+              "OWN_DIRECTORY += .claude/skills|文書|-\n")
         write("build/sdk.mk", "")
         for path in ("build/core.yaml", "userland/deploy.yaml"):
             write(path, "filesystem: {files: [{host: docs/product.md}]}\n")
@@ -81,7 +81,8 @@ def verify_deleted_paths(rows):
         write(".claude/skills/guide.md", "edited guide")
         write(".claude/skills/tool.py", "edited script")
         result = plan()
-        check(result["paths"][".claude/skills/tool.py"] == "full" and result["pc98"] == "distribution" and len(result["powerpc"]) == 6,
+        check(result["paths"][".claude/skills/tool.py"] == "full" and result["pc98"] == "distribution"
+              and set(result["powerpc"]) == {"core", "link", "link-sh", "powermac", "neg1"},
               "mixed Claude docs and script selected reduced plan")
 
         for path in (".claude/skills/tool.py", "unknown/file"):
@@ -124,7 +125,7 @@ FIXED_MUTATIONS = {
     ("high_ram", "host"): ["omit_exclude", "omit_trim", "omit_hpt", "zero_probe"],
     ("hsync_boot", "pc98"): ["omit_machine_gate", "omit_boot_precheck"],
     ("ppc_sndl_product", "powermac"): (
-        "hdd_cmd_missing snd_pkg_lib snd_pkg_diag snd_dep_lib snd_dep_diag"
+        "hdd_cmd_missing snd_pkg_lib snd_pkg_diag"
     ).split(),
     ("ppc_install_media", "powermac"): (
         "missing_gui_library missing_sh_launcher normal_unsplit missing_sndl_test missing_gui_fonts product_format_manual_missing "
@@ -172,8 +173,8 @@ FIXED_MUTATIONS = {
         "gfx_of_direct_palette gfx_of_skip_register gfx2_of_scan_pool"
     ).split(),
     ("input_shell_policy", "pc98"): (
-        "redirect_no_pop redirect_skip_probe drop_done_code yield_stale_tick sync_missing_mnt terminal_unset "
-        "terminal_late stale_interrupt terminal_begin terminal_no_child terminal_sync "
+        "redirect_no_pop redirect_skip_probe drop_done_code yield_stale_tick terminal_unset "
+        "terminal_late stale_interrupt terminal_begin terminal_no_child "
         "bypass_builtin skip_end keep_outer_remote_generation"
     ).split(),
     ("input_shell_prompt", "pc98"): "path_partial terminal_force_action drop_queued_sub resident_yield_on_empty no_cancel immediate_sub".split(),
@@ -193,9 +194,8 @@ FIXED_MUTATIONS = {
         "reserve_resident_bitmaps extra_hd_read reuse_loop_device loop_fd_reclaimed skip_iso flat_chs_size"
     ).split(),
     ("install_replace", "pc98"): (
-        "installer_accept_other cd_split_target flush_denied installer_repeat_commit_failure installer_ignore_partition view_offset_twice "
-        "view_write_before_admission restore_public_write cd_skip_old_layout skip_replace_confirmation "
-        "rewrite_kept_pt reject_duplicate_types powermac_root_cap"
+        "installer_accept_other cd_split_target flush_denied installer_ignore_partition "
+        "cd_skip_old_layout skip_replace_confirmation rewrite_kept_pt powermac_root_cap"
     ).split(),
     ("docs_links", "local"): (
         "docs_links_invalid docs_links_arch_missing"
@@ -261,7 +261,7 @@ FIXED_MUTATIONS = {
         "route_slash_pc98 mount_hd00_prefix mount_duplicate mount_next_same_name usr_relative usr_retry"
     ).split(),
     ("vfs_mount_route", "powermac"): (
-        "route_slash_powermac install_exact_root mount_grandchild usr_unmounted usr_fat"
+        "route_slash_powermac mount_grandchild usr_unmounted usr_fat"
     ).split(),
     ("fdisk_table_host", "powermac"): ["fdisk_drop_raw"],
     ("fdisk_table_host", "pc98"): ["fdisk_visible_end", "fdisk_hidden_gap", "fdisk_skip_mount", "fdisk_skip_yes"],
@@ -318,7 +318,7 @@ def verify_fixed_plans(rows, inventory):
     bind = {("gfx2_handoff_devices", "pc98"), ("pc98_legacy", "pc98"), ("gfx2_plan_actual", "pc98"), ("gfx2_pc98_bind", "pc98"), ("gfx2_pc98_pixels", "pc98"),
             ("gfx2_pc98_window", "pc98"), ("gfx2_pegc_draw", "pc98"), ("gfx2_cirrus_draw", "pc98"),
             ("ra266_bwce", "pc98"), ("gfx2_trident_draw", "pc98"), ("gfx2_trident_ge", "pc98"), ("gfx2_trident_layer", "pc98"), ("gfx2_gf_display", "pc98"), ("gfx2_gf_user_mode", "pc98"), ("gfx2_gf_route", "pc98")}
-    H, P, T = "distribution", list(PPC), ["sh", "link-sh", "powermac"]
+    H, P, T = "distribution", list(PPC), ["link-sh", "powermac"]
     all_keys = {(r["id"], cfg) for r in rows if r["gates"] for configs in r["arch"].values() for cfg in configs}
     weekly = weekly_configurations(rows)
     install = {("ppc_hdd_install_7450", "powermac")}
@@ -611,7 +611,7 @@ def verify_fixed_plans(rows, inventory):
                     plan(base, head, all_keys, full_products, "weekly")
                 if paths == "sys/platform/powermac/system.c":
                     selected = {c for n, c in result["entries"] if n == "hal_contracts"}
-                    check(selected == {"sh", "link-sh", "powermac"}, "HAL input configurations")
+                    check(selected == {"link-sh", "powermac"}, "HAL input configurations")
             for manual, automatic in ((False, True), (True, False), (True, True)):
                 reset()
                 expected = set(R)
@@ -944,7 +944,7 @@ def verify_selection():
                                  ("third_party_licenses", "local"), ("irq12_delivery", "pc98"),
                                  ("v86_clock_guest", "pc98")}, "userland checks")
     result, entries = plan("userland/shell/cmd_dir.c")
-    check(result["pc98"] == "distribution" and set(result["powerpc"]) == {"sh", "link-sh", "powermac"}
+    check(result["pc98"] == "distribution" and set(result["powerpc"]) == {"link-sh", "powermac"}
           and ("ppc_boot", "powermac") in entries and ("ppc_boot", "core") not in entries,
           "shared userland media")
     check({cfg for name, cfg in entries if name == "net_fixture"} == set(result["powerpc"]),
@@ -952,7 +952,7 @@ def verify_selection():
     result, entries = plan("sys/kern/av_focus.c")
     check(result["pc98"] == "distribution" and result["powerpc"] == list(PPC)
           and not result["userland"] and not result["sdk"], "kernel products")
-    check({("link_layers", "pc98"), ("kapi_abi", "core"), ("ppc_boot", "sh")} <= entries
+    check({("link_layers", "pc98"), ("kapi_abi", "core"), ("ppc_boot", "link-sh")} <= entries
           and ("ring3_instructions", "pc98") not in entries, "kernel checks")
     for path in ("lib/lz4.c", "lib/utf8.c"):
         result, entries = plan(path)

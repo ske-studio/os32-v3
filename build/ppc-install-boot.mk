@@ -1,8 +1,8 @@
 # The HDD executable shares the selected product objects except for the entry,
 # root selection and media-specific pair provider.
 HD_DIR := $(KB_OUT)/hdd
-HD_SPECIAL := sys/platform/powermac/apm.o sys/arch/ppc/kernel_entry.o sys/platform/powermac/kboot_capture.o \
- sys/platform/powermac/ide_tree.o sys/platform/powermac/partition_view.o sys/platform/powermac/ppc_kernel.o
+HD_SPECIAL := sys/arch/ppc/kernel_entry.o sys/platform/powermac/kboot_capture.o \
+ sys/platform/powermac/ide_tree.o sys/platform/powermac/ppc_kernel.o
 HD_SHARED := $(filter-out $(addprefix $(KB_OUT)/,$(HD_SPECIAL) sys/platform/powermac/module_pair.o),$(KB_OBJ))
 HD_OBJECTS := $(addprefix $(HD_DIR)/,$(HD_SPECIAL) sys/platform/powermac/product_boot.o)
 HD_FLAGS := $(filter-out -DPM_ROOT_FRAME=%,$(KB_FLAGS)) -DPM_PRODUCT_BOOT=1 -DPM_ROOT_FRAME=0
@@ -73,7 +73,7 @@ $(HD_PKG_LIST): $(HD_USERLAND)
 $(HD_PKG_LIST): tests/support/registry.py | guest-test-scripts
 $(HD_PKG_LIST): build/out/messages.db $(HD_DATA) build/out/licenses/powermac-bsd.lz4 build/out/licenses/rust.lz4 build/out/licenses/newlib.lz4 lib/corejson/LICENSE lib/microtar/LICENSE $(KB_OUT)/splash.osri $(HD_MEDIA_FILES) $(KB_ELF) $(KB_SND_BINS) build/out/licenses/utils.lz4 docs/manpages $(wildcard docs/manpages/*.1) tools/ppc/root_pair.py tools/ppc/root_lz4_layout.py tools/ppc/install_packages.py tools/mkpkg.py tools/mkmod.py tools/module_schema.py sdk/include/os32/os32_kapi_shared.h \
   build/packages.yaml build/core.yaml userland/deploy.yaml tools/deploy_manifests.py $(GUI_FONT_FILES) $(GUI_FONT_G16) build/ppc-install-boot.mk
-	python3 -B tools/mkpkg.py --plan build/packages.yaml --machine powermac --dir user=$(KB_SH_OUT) --dir out=$(KB_OUT) --dir bound=$(HD_DIR)/bound --output $(HD_DIR)
+	python3 -B tools/mkpkg.py --plan build/packages.yaml --machine powermac --dir user=$(PPC_USER_OUT) --dir out=$(KB_OUT) --dir bound=$(HD_DIR)/bound --output $(HD_DIR)
 	python3 -B tools/ppc/install_packages.py $(wordlist 1,4,$(HD_MEDIA_FILES)) $(KB_ELF)
 ifneq ($(PPC_C_GUI),1)
 $(BOOT_ISO): $(HD_PKG_LIST) $(HD_MEDIA_FILES)

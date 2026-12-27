@@ -57,8 +57,8 @@ path はどちらも 256 バイト（最長 255 文字）。v2 は v1 と同じ�
 image_size、予約 2 語を足す。LOAD の下限は 256 + 引渡しの長さ。
 `sys/arch/ppc/kernel_entry.S` の ppc_kernel_entry は引数の長さとヘッダを照合する。
 `sys/platform/powermac/product_boot.c` の pm_validate_product は両方を受け続ける。
-pm_boot_plan を介して partition_view.c の pm_partition_register と apm.c の apm_entry
-が実際の APM の番号、開始、長さ、種別と照合する。v2 のみ boot_common に CRC とサイズを
+pm_boot_plan が返す計画を引渡しと照合する。root の開始と長さは mount 時に
+apm.c の platform_part_resolve が実際の APM から得る。v2 のみ boot_common に CRC とサイズを
 渡し、boot_image_info と ver の Image CRC が控えの判定に使える。v1 は crc_valid=0。
 組の印 pm_distribution_pair は root 入りの CD カーネル由来で、控えの CRC と別。
 

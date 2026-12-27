@@ -115,7 +115,6 @@ static i32 idle(void)
 }
 
 #define IGNORE_OWNER(name) void name(int id) {}
-IGNORE_OWNER(install_reclaim_owner)
 IGNORE_OWNER(exec_input_owner_exit)
 IGNORE_OWNER(kapi_strings_cleanup_owned)
 IGNORE_OWNER(exec_db_cleanup_owned)

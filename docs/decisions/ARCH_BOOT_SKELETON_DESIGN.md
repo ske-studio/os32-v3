@@ -158,11 +158,9 @@ sys/conf/images/ppc-flags.mk が入力を正規化し、ppc-powermac.mk と buil
 |kboot-core|シェルなし、link なし|保持。代用 user_gate 1 頁、trap/時計/MPIC 観測、LAN poll|
 |kboot-link|シェルなし、link あり|保持。core の初期列と link の観測・poll|
 |kboot-link-sh|診断 SH+LINK|保持。HDD または埋込み RAM、root 成功は製品と同じシェル。RAM 失敗時は LAN poll、HDD 選択・mount/path 失敗または解放異常は停止|
-|kboot-sh|link-sh へ正規化|指定名を残し同じ診断入口に畳む。単独 SH として再実装しない|
-|kboot-shell|link-sh へ正規化|指定名を残し同じ入口に畳む。旧 CLI を起動しない|
 
 - core の NEGATIVE=1 は KBOOT MEMORY 後に DSI（vector=0x300 reason=0x2 addr=0x80000）、2 は SC（0xc00, 0x108, 0x0）。両方 ppc_trap_stop に到達すること。
-- PM_PRODUCT_BOOT は製品オブジェクト選択に、KBOOT_LINK は transport 選択に、SH/SHELL はメイク入力の互換に閉じる。
+- PM_PRODUCT_BOOT は製品オブジェクト選択に、KBOOT_LINK は transport 選択に、KBOOT_SH はシェルの有無に使う。
 - trap 負試験、layout 表示、self-IPI、時計測定、時限 LAN poll は観測専用入口へ抽出。製品にも現に出る行・停止条件は製品用の機種フックから同じ実装を呼ぶ。
 - PPCKERN.ELF と link-sh は S3/S4 の RAM 出口を共有。frame なしは直接 LAN poll。検証・登録・mount/path 失敗は取得済み媒体を §3 の registered に従い片付け、LAN poll に入り S5 以降を呼ばない。解放異常は常に優先して停止。HDD 選択・mount/path 失敗は両 ELF・link-sh とも停止。
 - 旧 shell_boot.c/.h と cli_boot.c/.h は製品参照 0 を各像の map と未解決参照で再確認して削除。

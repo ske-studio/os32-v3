@@ -165,7 +165,7 @@ extern const struct ext2_medium_ops ext2_medium_usb_ops;
  * find_part: 全体 (start 0、len = total_sects)。512 以外は EXT2_ERR_INVAL。dev: dev_find。after_write: 0。min_lba: 0 */
 #define EXT2_MEDIUM_USB 2   /* sys/include/ext2_medium_contract.h。登録は両機種の boot (pc98/boot.c と powermac/loop_boot.c の LOOP の登録の隣) */
 ```
-- ext2_fmt.c の媒体の表を 3 に。`ext2_loop_medium` を「claims を持つ媒体 (LOOP・USB) を順に聞く」に。両機種の `platform_ext2_resolve` (pc98/storage/ext2_medium_ide.c、powermac/partition_view.c の `platform_ext2_resolve`) はこれを先に呼んでいるので、機種の側は登録の 1 行だけ。
+- ext2_fmt.c の媒体の表を 3 に。`ext2_loop_medium` を「claims を持つ媒体 (LOOP・USB) を順に聞く」に。両機種で共通の `platform_ext2_resolve` (sys/dev/block/ext2_medium_ide.c) はこれを先に呼んでいるので、機種の側は登録の 1 行だけ。
 - ext2_vfs.c の媒体の種類の検査に VFS_DEV_USB。`vfs_dev_mount_count` (vfs.c) に USB の範囲。入口は `mount /u ud0 ext2`。2048 B の媒体は mount が失敗する。
 - **範囲 (PM 決定)**: 区画なしの全体だけ + `format ud0`。MBR の区画は読まない。`format` は userland/shell/cmd_sys.c の `cmd_format` に `ud0`・`ud1` を足し (`OS32_DRV_USB(n)` = 0x0700 + n を sdk/include/os32/os32_kapi_shared.h の OS32_DRV_* の隣に新設し、ext2_vfs.c と同じ STATIC_ASSERT で mount の番号と揃える。KAPI の関数は足さない)、使い方の文 (cmd_sys.c) と案内の文を両方の言語で直す。大きさを省いた時は媒体の全体 (今の既定 2880 は `ud` に使わない — 実装の段で format の道を確かめる)。format の終わりに、USB の媒体の時だけ `DEV_BLOCK_FLUSH` を 1 回 (負は format の失敗)。
 - 全体または指定した長さを媒体長と既存の上限で切り、512 MiB 超なら 4 KiB、ほかは 1 KiB ブロックで作る。USB も HD と同じく書込権限がなければ確認前に断る。

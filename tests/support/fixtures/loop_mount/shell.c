@@ -26,7 +26,7 @@ void sh_msg(u8 attr, unsigned long id, const char *fmt, ...)
     __builtin_va_start(args, fmt);
     if (!strcmp(fmt, "Format failed: %s (%d)\n"))
         busy_shown = !strcmp(__builtin_va_arg(args, const char *),
-                             "device busy or reservation unavailable");
+                             "device busy");
     __builtin_va_end(args);
 }
 

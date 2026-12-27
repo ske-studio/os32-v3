@@ -1,14 +1,10 @@
 #ifndef PLATFORM_INSTALL_LAYOUT_H
 #define PLATFORM_INSTALL_LAYOUT_H
 
-#include "os32_kapi_shared.h"
+#include "install_apm.h"
 
 #if OS32_FEATURE_IDE
 #define PLATFORM_HAS_INSTALL_TARGET 1
-#define PLATFORM_INSTALL_FINISH pm_install_finish
-int pm_install_finish(KernelAPI *api, int success);
-#define PLATFORM_HDPREP_FINISH pm_hdprep_finish
-int pm_hdprep_finish(KernelAPI *api, int success);
 #else
 #define PLATFORM_HAS_INSTALL_TARGET 0
 #endif
@@ -16,7 +12,7 @@ int pm_hdprep_finish(KernelAPI *api, int success);
 typedef struct {
     int replace;
     int drive;
-    InstallPlanV1 media;
+    PmApmPlan media;
     u32 table_writes;      /* Changed sectors among DDR and OS32 map entries 1..3. */
 } HdprepGeom;
 
@@ -24,7 +20,7 @@ typedef struct {
     int drive;
     unsigned long start;
     unsigned long len;
-    InstallPlanV1 media;
+    PmApmPlan media;
     u32 table_writes;      /* Changed sectors among DDR and OS32 map entries 1..3. */
 } HdprepPlan;
 
@@ -40,6 +36,5 @@ typedef struct {
 int pm_install_check_directory(KernelAPI *api, const u32 *sizes);
 int pm_install_stage_package(KernelAPI *api, const char *path, const u32 *offsets, const u32 *sizes);
 void pm_install_release_assets(KernelAPI *api);
-#define PLATFORM_BOOT_AFTER_FILES 1
 
 #endif

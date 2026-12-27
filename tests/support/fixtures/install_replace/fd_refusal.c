@@ -45,14 +45,12 @@ static int probe(int unit, u32 lba, u32 count, const void *buf)
     if (count || unit != 1) finish(2);
     return 0;
 }
-static int begin(const InstallPlanV1 *p, u32 *handle) { *handle = 1; return 0; }
 static int format(int unit, u32 start, u32 sectors)
 {
     if (unit != 1 || start != PM_ROOT_START || sectors != CAPACITY-start) finish(2);
     memset(disk[start], 0x55, 512);
     return OS32_ERR_IO;
 }
-static int end(u32 handle, u32 outcome) { return 0; }
 static int mounts(int unit) { return 0; }
 static const char *device(const char *p) { return "fd0"; }
 
@@ -98,7 +96,7 @@ void _start(void)
         .sys_read=read_file, .sys_lseek=seek_file, .sys_mount=mount_cd,
         .ide_drive_present=present, .ide_identify=identify, .ide_read_sector=read_sector,
         .ide_write_sectors=probe, .vfs_devname=device, .dev_mount_count=mounts,
-        .install_begin_replace=begin, .ext2_format_at=format, .install_end=end};
+        .ext2_format_at=format};
     size[0] = boot_end-boot_pkg;
     size[1] = minimal_end-minimal_pkg;
     disk[0][510] = 0x55;

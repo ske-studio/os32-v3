@@ -51,7 +51,7 @@ cyl は H×S、Cb は BIOS のシリンダ数 (情報がない場合は総数を
 65,536 で頭打ちにした値。bios は Cb×cyl。limit は総数と 2^28 の小さい方をシリンダに
 切り下げた値。CHS 専用では現在の CHS の上限も守る。
 `sys/platform/pc98/install_plan.c` の pc98_partition_limit は起動用だけ hdprep_disk_limit
-の 65,536 シリンダ制限を残す。`sys/platform/pc98/storage/ext2_medium_ide.c` の
+の 65,536 シリンダ制限を残す。`sys/platform/pc98/storage/pc98_part.c` の
 platform_part_resolve も E2h の終端を pc98pt_os32_limit と照合する。
 
 - limit > bios なら split = bios − cyl、それ以外は split = limit。

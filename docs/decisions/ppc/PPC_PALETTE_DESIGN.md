@@ -37,7 +37,7 @@ HAL には BAR も番地も出さない。書き手は常駐に置く (PM 決定
 - 1234:1111 の BAR2 (memory32、レジスタ 0x18、4096 バイト) を `assigned-addresses` から採り、親の橋の `ranges` で CPU の物理番地にする。GMAC・MPIC・IDE・VIA の捕捉と同じ形。
 - OF の `config-w@`・`config-l@` では確かめない。QEMU の OpenBIOS の PCI の node にこの口は無い (2026-12-22 の観測)。Memory Space Enable は BAR0 の画面と同じ bit で、画面に字が出ていれば立っている。手本: NetBSD sys/arch/macppc/dev/ofb.c の ofbattach、OpenBSD sys/arch/macppc/pci/vgafb.c の vgafb_mapregs。
 - 1 ページを cache-inhibited・guarded で `PPC_BOOT_DAC_VA` に写像し、番地と属性を照合してから公開する。失敗しても起動は続け、固定の色表で動く。
-- シェルを持つ構成 (sh・link-sh・powermac) だけに入る。
+- シェルを持つ構成 (link-sh・powermac) だけに入る。
 - 窓を採るのは、全画面の INDEX8 の捕捉が成功し、起動時の 256 色の表が全部できた時だけ。揃わない時は窓も登録も無く、色の口は従来どおり NOSYS を返す (約束 3 の「失敗にしない」は、表はできているが書き手が無い機体の事)。
 
 ## 4. 登録と色の書き込み

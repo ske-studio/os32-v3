@@ -48,8 +48,7 @@ def cases():
             yield replace(hd, providers=providers, rc=IO)
         for drv in (-1, 0x104, 0x604, 0x100, 0x10000, *range(0x600, 0x604)):
             providers = 1 if 0x600 <= drv < 0x604 else 3
-            rc = IO if implicit and (drv & 255) > 3 else INVAL
-            yield replace(hd, drv=drv, providers=providers, rc=rc)
+            yield replace(hd, drv=drv, providers=providers, rc=INVAL)
         # The group count no longer ends here (ext2 up to 128 GiB). Cross the old boundary.
         for length in (GROUPS_32-2, GROUPS_32, GROUPS_32+2):
             yield replace(hd, length=length, capacity=GROUPS_32+64)
@@ -69,16 +68,16 @@ def cases():
     for start, length in ((17, 128), (18, 0), (340, 128)):
         yield Case(start=start, length=length, rc=INVAL)
     yield Case(start=18, capacity=0, rc=INVAL)
-    yield Case(drv=0x100, length=126, rc=NOSPC)
-    for state, rc in (("no-part", NOPART), ("read-error", IO), ("identify", INVAL)):
-        yield Case(drv=0x100, state=state, rc=rc)
+    yield Case(drv=0x100, length=126, rc=INVAL)
+    for state in ("no-part", "read-error", "identify"):
+        yield Case(drv=0x100, state=state, rc=INVAL)
 
 
 def compile_fixture(root, exe):
     includes = ("sys/include", "sys/fs", "sys/fs/ext2", "sys/kern", "sys/kern/mm", "sys/hal/block",
                 "sys/platform/pc98", "lib", "sdk/include/os32")
     sources = ("sys/fs/ext2/ext2_fmt.c", "sys/fs/ext2/ext2_layout.c", "sys/fs/pc98pt.c",
-               "sys/platform/pc98/storage/ext2_medium_ide.c", "sys/dev/block/loop_dev.c",
+               "sys/dev/block/ext2_medium_ide.c", "sys/platform/pc98/storage/pc98_part.c", "sys/dev/block/loop_dev.c",
                "sys/dev/block/ext2_medium_loop.c", "sys/dev/block/ext2_medium_usb.c")
     subprocess.run(["gcc", "-std=gnu11", "-O1", "-D__cdecl=", *["-I"+i for i in includes],
                     FIXTURE, *sources, "-o", exe], cwd=root, check=True)

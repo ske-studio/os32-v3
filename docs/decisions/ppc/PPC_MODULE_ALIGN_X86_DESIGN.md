@@ -3,6 +3,7 @@
 
 > 状態: **確定 (2026-11-20)** — PowerPC でも x86 と同じ部品 (module) の読み込みで FEP・KCG を使う (票 TASK_PPC_ALIGN_X86 の B08・C04)。末尾の「確定」の節は本文に優先する。
 > 部品の組み方の注 (2026-12-23): KCG の部品を足す時は build/ppc-kcg-module.mk を作らず、sys/conf/modules.mk の行で組む ([MODULE_BUILD_DESIGN](../build/MODULE_BUILD_DESIGN.md))。
+> KCG の部品は作らない (2026-12-27): PC-98 の kcg.mod は CG ROM の装置のドライバで、PowerMac にその ROM は無い。本文の KCG の段は取り下げ。
 
 # B08・C04　PowerMac の部品読み込みを PC-98 に揃える（設計 r3）
 

@@ -19,7 +19,7 @@ PAGE = 4096
 
 def products(ppc):
     for kind, directory in (("gui", "gui-shlib"), ("snd", "snd"), ("gui2", "gui2-shlib")):
-        root = Path("build/out/ppc-user") / directory if ppc else Path("userland")
+        root = Path("build/out/ppc-powermac/user") / directory if ppc else Path("userland")
         yield root / ("libos32" + kind + ".shlib"), {"gui": 0, "snd": 1, "gui2": 2}[kind]
 
 

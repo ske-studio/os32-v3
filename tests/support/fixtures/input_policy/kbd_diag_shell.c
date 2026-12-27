@@ -1,7 +1,4 @@
 /* Run both commands with the shared shell and a writable system.cfg fixture. */
-#if defined(__PPC__) && defined(SHELL_AS_APP)
-#include "userland/ppc/sh/profile.h"
-#endif
 #include "platform_mem_stat.h"
 #include "userland/shell/bootcfg.c"
 #include "userland/shell/cmd_sys.c"

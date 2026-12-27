@@ -69,7 +69,6 @@ static int kauai(int node)
  * package, ATA target and one-based APM entry in the explicit bootarg
  * os32-root=/absolute/controller/path/disk@0:3. */
 int pm_root_unit = -1;
-u32 pm_root_partition;
 static int root_controller, root_target;
 static int cd_controller;
 int pm_cd_bank = -1;
@@ -139,7 +138,6 @@ static void capture_root(void)
         }
         if (child || matches != 1) return;
         root_controller = controller;
-        pm_root_partition = number;
     }
 }
 

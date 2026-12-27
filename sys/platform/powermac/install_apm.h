@@ -4,6 +4,15 @@
 /* TN1189 block-zero driver descriptor and 512-byte partition map entries. */
 #include "os32_kapi_shared.h"
 
+typedef struct {
+    u32 entry, start_lba, sectors, type;
+} PmApmPartition;
+
+typedef struct {
+    u32 capacity, original_table_sectors, lba0_sectors;
+    PmApmPartition map, boot_hfs, root_ext2;
+} PmApmPlan;
+
 enum { PM_MAP_SECTORS = 63, PM_HFS_START = 1 + PM_MAP_SECTORS,
        PM_HFS_SECTORS = 8 * 2048, PM_ROOT_START = PM_HFS_START + PM_HFS_SECTORS };
 
@@ -29,7 +38,7 @@ static inline void pm_apm_header(u8 *s, u32 capacity)
 
 static const char *const pm_types[] = {"Apple_partition_map", "Apple_HFS", "Apple_UNIX_SVR2"};
 
-static inline void pm_apm_entry(u8 *s, u32 entries, const InstallPlanPartitionV1 *part)
+static inline void pm_apm_entry(u8 *s, u32 entries, const PmApmPartition *part)
 {
     const char *type = pm_types[part->type-1];
     __builtin_memset(s, 0, 512);

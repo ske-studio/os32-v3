@@ -17,7 +17,7 @@ make clean
 
 PC-98 は `make libs programs`、PowerMac は `make ARCH=ppc PLATFORM=powermac libs programs` で組む。両方とも `all` に含む。
 静的ライブラリは `build/libs.mk` の同じ一覧から作る。PC-98 は `build/out/lib/` にアーカイブを置き、オブジェクトはソースの隣に置く。
-PowerMac は `PPC_USER_OUT` (既定は `build/out/ppc-user/`) とその下の `obj/` に分ける。製品の像を組む時の置き場は `build/out/ppc-powermac/user/`。
+PowerMac は `PPC_USER_OUT` (既定は `build/out/ppc-powermac/user/`) とその下の `obj/` に分ける。
 tilemap の x86 アセンブリは PC-98 だけで組む。
 
 `build/apps.mk` は命令と診断の直下・対象 CPU・対象機種の C ソースを拾う。別の入口と Rust の試験もここに登録する。
@@ -160,7 +160,7 @@ GUI アプリ      → libos32gui_stub (ジャンプ表への薄いスタブ) �
 [部品表](../sys/conf/modules.mk) の ON と NEED で機種と機能を選び、[共通規則](../build/module.mk) が SRCS の本体と import 用の slots・stubs をリンクする。
 GEN_EXTRA は標準の生成物に加えるファイル名、PRE_OBJS は先頭にリンクする既存のオブジェクト (PowerMac の FEP が割り込み操作に使う mmu.o)。
 RESIDENT は生成ヘッダを使う常駐側、OWNER は生成物の所属を指定する。常駐側の出力だけ所属が違うときは EXPORT_OWNER を使う。PC-98 の kdebug・hwdev は MK で個別規則を読む。GeForce のように同名のソースを含む組は TREE_SRCS に書くと、出力にディレクトリの階層が残る。
-SQLite は両機種とも出力先の sqlite/ で組む。PowerMac の `$(KB_OUT)/sqlite.mod` は sh・link-sh の root に入れる。製品は配布用の pair を付けて MINIMAL.PKG の `/boot/sqlite.mod` に入れ、CD と C-GUI の RAM root には載せない。
+SQLite は両機種とも出力先の sqlite/ で組む。PowerMac の `$(KB_OUT)/sqlite.mod` は link-sh の root に入れる。製品は配布用の pair を付けて MINIMAL.PKG の `/boot/sqlite.mod` に入れ、CD と C-GUI の RAM root には載せない。
 PC-98 では選択結果 MOD_BUILT を配布順に並べ、通常と R1 で同じ部品をそれぞれの VK32 に合わせて詰める。
 `make kernel` は [KERNEL_PAIRED_MODULES](../build/kernel.mk) の部品を組み、VK32 の CRC と対にする。
 SQLite は既存 VA0/module 生成器で GNU89 の engine/VFS を組み、typed facade を
@@ -949,12 +949,12 @@ GUI アプリは `os32-userland/userland/rust/<名前>/` に置き、同じ木�
 配備先は `userland/deploy.yaml` に命令ごとに 1 行追加する。
 CPU・機種専用の命令と診断は、それぞれの下の `<CPU>/`・`<機種>/` に置く。
 追加のコンパイルフラグ・リンク入力・依存は `build/apps.mk` に書く。
-検査を通すには、`build/sources/ownership.mk` の `OWN_COMPILE` の行 (組む構成) も書く。
+所属は最も近いディレクトリの既定を使い、例外だけを `build/sources/ownership.mk` に書く。
 そのうえで、§8-6 の手順で生成表を更新する。
 
 #### `build/app.conf` (OS32X ヘッダ設定)
 
-`sdk/mkos32x.py` に渡す引数をプログラムごとに決めるデータファイル。`build/programs.mk` の
+`sdk/mkos32x.py` に渡す引数をプログラムごとに決めるデータファイル。`build/app-rules.mk` の
 `userland/%.bin` ルールが `awk` で引き、キーはリポジトリルートからの拡張子なしパス
 (例: `userland/diag/gfx200_test`)。`#` 始まりはコメント、行が無いプログラムは既定値。
 

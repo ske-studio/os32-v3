@@ -36,6 +36,9 @@ struct fat_part {
     u16 heads, spt;
     u8 fat32;
 };
+/* number 0 selects the first OS32 partition. Failure leaves start and len unchanged. */
+int platform_part_resolve(int unit, unsigned number, int formatting,
+                          u32 *start, u32 *len, int *later);
 int platform_fat_part(int unit, unsigned number, int formatting, struct fat_part *out);
 int platform_fat_format(int drv);
 int platform_ext2_format(int drv, u32 sectors);

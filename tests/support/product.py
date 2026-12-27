@@ -118,12 +118,9 @@ def layer_inventory(config):
     return inventory
 
 
-def declared_sources(inventory, config):
-    explicit = {name for name, configs in inventory.tables["OWN_COMPILE"].items() if config in configs}
-    groups = [name for name, configs in inventory.tables["OWN_COMPILE_SET"].items() if config in configs]
-    for entries in make_values(config, groups).values():
-        explicit.update(entries)
-    return explicit
+def product_recipes(config):
+    media = {"pc98": "pc98-dev-iso", "powermac": "private-iso"}[product_target(config)[1]]
+    return recipes(config, ("all", media))
 
 
 def private_imports(config, inventory):

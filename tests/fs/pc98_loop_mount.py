@@ -30,7 +30,7 @@ def probe(flags, *, extra_sources=(), output=None, stdin=None):
                "sys/fs/isofs/iso9660.c", "sys/fs/isofs/iso9660_media.c",
                "sys/platform/pc98/hd_drive.c", "sys/fs/pc98pt.c", "sys/hal/block/dev.c", "sys/dev/block/loop_dev.c",
                "sys/dev/block/ext2_medium_loop.c", "sys/platform/pc98/boot_names.c",
-               "sys/platform/pc98/storage/ext2_medium_ide.c", "sys/kern/mm/kmalloc.c",
+               "sys/dev/block/ext2_medium_ide.c", "sys/platform/pc98/storage/pc98_part.c", "sys/kern/mm/kmalloc.c",
                "sys/kern/kstring.c", "sys/kern/kstring_c.c"]
     if "-DGFX2_ABI_PROBE" not in flags:  # its loader has its own page allocator
         sources.append("tests/support/fixtures/ext2_pages.c")

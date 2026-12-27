@@ -9,7 +9,6 @@
 /* ======================================================================== */
 
 #include "config.h"
-#include "install_access.h"
 #include "dev.h"
 #include "loop_contract.h"    /* LOOP_MAX_SLOTS */
 #include "vfs_device.h"
@@ -376,11 +375,6 @@ static MountPoint *vfs_find_mount(const char *path, const char **out_relpath)
     }
 
     if (best_idx >= 0) {
-        const struct install_medium *medium = platform_install_medium();
-        u32 unit;
-        if (platform_install_medium() && mounts[best_idx].dev_type == VFS_DEV_HD &&
-            medium->view_unit(mounts[best_idx].dev_id, &unit) &&
-            !install_mount_visible(unit)) return 0;
         if (out_relpath) {
             *out_relpath = path + (mounts[best_idx].usr ? offset : best_len);
             if (**out_relpath == '/') (*out_relpath)++; 
@@ -506,7 +500,7 @@ const char *vfs_part_prefix(int slot)
 }
 
 static int vfs_register_mount(const char *prefix, const char *dev_name, const char *fstype,
-                              const struct install_access *access, int usr)
+                              int usr)
 {
     int dev_type, dev_id, rc, i, slot;
     VfsOps *ops = (VfsOps *)0;
@@ -594,12 +588,6 @@ static int vfs_register_mount(const char *prefix, const char *dev_name, const ch
             }
         }
     }
-    unsigned flags = 0;
-    if (platform_install_medium() && access && install_mount_lock(access, &flags)) {
-        ops->umount(fs_ctx);
-        dev_block_ioctl(dev_find(dev_name), DEV_BLOCK_UNMOUNTED, 0);
-        return OS32_ERR_STALE;
-    }
     mounts[slot].usr = usr;
     mounts[slot].refresh_pending = 0;
     mounts[slot].resource_valid = 0;
@@ -615,16 +603,11 @@ static int vfs_register_mount(const char *prefix, const char *dev_name, const ch
     kstrncpy(mounts[slot].dev_name, dev_name, VFS_MAX_DEVNAME);
 
     kstrncpy(cwd, "/", VFS_MAX_PATH);
-    if (platform_install_medium() && access) install_mount_unlock(flags);
     return VFS_OK;
 }
 
 int vfs_mount(const char *prefix, const char *dev_name, const char *fstype)
 {
-    const struct install_medium *medium = platform_install_medium();
-    struct install_access access;
-    int type, id, rc;
-    u32 unit;
     int usr = 0;
     if (usr_rule && prefix && dev_name && fstype && !kstrcmp(fstype, "ext2")) {
         int n = vfs_prefix_length(prefix);
@@ -633,85 +616,7 @@ int vfs_mount(const char *prefix, const char *dev_name, const char *fstype)
             if (usr < 0) return usr;
         }
     }
-    if (!platform_install_medium() || !dev_name || vfs_dev_parse(dev_name, &type, &id) ||
-        type != VFS_DEV_HD || !medium->view_unit(id, &unit))
-        return vfs_register_mount(prefix, dev_name, fstype, 0, usr);
-    rc = install_admit(&access, unit, INSTALL_MOUNT, 0, 0, 0);
-    if (rc) return rc;
-    const char target[] = {'h', 'd', (char)('0' + unit), 0};
-    if (access.generation && (!prefix || !fstype || !vfs_prefix_same(prefix, "/hd0") ||
-        kstrcmp(fstype, "ext2") || kstrcmp(dev_name, target))) {
-        install_complete(&access);
-        return VFS_ERR_INVAL;
-    }
-    rc = vfs_register_mount(prefix, dev_name, fstype, access.generation ? &access : 0, usr);
-    install_complete(&access);
-    return rc;
-}
-
-int vfs_install_visible(void *ctx)
-{
-    const struct install_medium *medium = platform_install_medium();
-    if (!platform_install_medium()) return 1;
-    for (int i = 0; i < VFS_MAX_FS; i++) {
-        MountPoint *mp = &mounts[i];
-        u32 unit;
-        if (mp->in_use && mp->fs_ctx == ctx && mp->dev_type == VFS_DEV_HD &&
-            medium->view_unit(mp->dev_id, &unit))
-            return install_mount_visible(unit);
-    }
-    return 1;
-}
-
-void vfs_install_discard(u32 unit)
-{
-    if (!platform_install_medium()) return;
-    const struct install_medium *medium = platform_install_medium();
-    for (int i = 0; i < VFS_MAX_FS; i++) {
-        MountPoint *mp = &mounts[i];
-        u32 raw;
-        if (!mp->in_use || mp->dev_type != VFS_DEV_HD ||
-            !medium->view_unit(mp->dev_id, &raw) || raw != unit) continue;
-        vfs_fd_invalidate_mount(mp->fs_ctx);
-        mp->ops->umount(mp->fs_ctx);
-        mp->in_use = 0;
-        mp->fs_ctx = 0;
-        mp->ops = 0;
-    }
-}
-
-static int vfs_umount_checked_internal(const char *prefix, int management);
-
-int vfs_install_precheck(u32 unit)
-{
-    if (!platform_install_medium()) return 0;
-    const struct install_medium *medium = platform_install_medium();
-    u32 raw;
-    for (int i = 0; i < VFS_MAX_FS; i++) {
-        MountPoint *mp = &mounts[i];
-        if (!mp->in_use || mp->dev_type != VFS_DEV_HD ||
-            !medium->view_unit(mp->dev_id, &raw) || raw != unit) continue;
-        if (vfs_prefix_same(mp->prefix, "/") || vfs_fd_mount_busy(mp->fs_ctx, 0))
-            return VFS_ERR_BUSY;
-    }
-    return 0;
-}
-
-int vfs_install_detach(u32 unit)
-{
-    if (!platform_install_medium()) return 0;
-    const struct install_medium *medium = platform_install_medium();
-    u32 raw;
-    int rc = vfs_install_precheck(unit);
-    if (rc) return rc;
-    for (int i = 0; i < VFS_MAX_FS; i++) {
-        MountPoint *mp = &mounts[i];
-        if (!mp->in_use || mp->dev_type != VFS_DEV_HD ||
-            !medium->view_unit(mp->dev_id, &raw) || raw != unit) continue;
-        int rc = vfs_umount_checked_internal(mp->prefix, 1);
-        if (rc) return rc;
-    }
-    return 0;
+    return vfs_register_mount(prefix, dev_name, fstype, usr);
 }
 
 void vfs_umount(const char *prefix)
@@ -723,7 +628,6 @@ void vfs_umount(const char *prefix)
                 (void)vfs_umount_checked(prefix);
                 return;
             }
-            if (platform_install_medium() && !vfs_install_visible(mounts[i].fs_ctx)) return;
             /* そのマウントの FD 全部に失効の印を付けてから fs_ctx を解放する
              * (票 TASK_VFS_FD_PATH)。印を先に見るので、以後の read / write /
              * fstat / seek が解放済みの fs_ctx を触らない。 */
@@ -769,7 +673,7 @@ static int sync_mount(int i)
     return rc == VFS_OK ? flush_rc : rc;
 }
 
-static int vfs_umount_checked_internal(const char *prefix, int management)
+int vfs_umount_checked(const char *prefix)
 {
     int i, rc;
 
@@ -777,8 +681,6 @@ static int vfs_umount_checked_internal(const char *prefix, int management)
     for (i = 0; i < VFS_MAX_FS; i++) {
         if (!mounts[i].in_use || !vfs_prefix_same(mounts[i].prefix, prefix))
             continue;
-        if (platform_install_medium() && !management && !vfs_install_visible(mounts[i].fs_ctx))
-            return VFS_ERR_BUSY;
         if (vfs_fd_mount_busy(mounts[i].fs_ctx, 1)) return VFS_ERR_BUSY;
         /* ルートを外すと以後のパスが全部行き先を失う (シェル・ライブラリも)。 */
         if (vfs_prefix_same(mounts[i].prefix, "/"))
@@ -803,11 +705,6 @@ static int vfs_umount_checked_internal(const char *prefix, int management)
         return VFS_OK;
     }
     return VFS_ERR_NOTFOUND;
-}
-
-int vfs_umount_checked(const char *prefix)
-{
-    return vfs_umount_checked_internal(prefix, 0);
 }
 
 int vfs_dev_mount_count(int drive)
@@ -999,7 +896,6 @@ int vfs_ls(const char *path, vfs_dir_cb cb, void *ctx, int (*stop)(void))
         MountPoint *m = &mounts[i];
         if (stop && stop()) return VFS_ERR_IO;
         if (!m->in_use || !vfs_mount_child(m, resolved, entry.name)) continue;
-        if (platform_install_medium() && !vfs_install_visible(m->fs_ctx)) continue;
         int n = vfs_prefix_length(rel_path);
         if (n == 1) n = 0;
         for (int j = 0; !j || (m->usr && usr_names[j]); j++) {

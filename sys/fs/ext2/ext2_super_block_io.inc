@@ -19,11 +19,6 @@ static int ext2_block_range_lba(const Ext2Ctx *ctx, u32 first, u32 blocks,
 static int ext2_device_transfer(Ext2Ctx *ctx, u32 sector, u32 count,
                                 void *dst, const void *src)
 {
-    if (platform_install_medium()) {
-        int handled;
-        int rc = install_dirty_transfer(ctx, ctx->dev, sector, count, dst, src, &handled);
-        if (handled) return rc;
-    }
     if (src) return dev_blk_write_lba(ctx->dev, sector, count, src);
     return dev_blk_read_lba(ctx->dev, sector, count, dst);
 }

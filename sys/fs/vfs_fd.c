@@ -6,7 +6,6 @@
 /* ======================================================================== */
 
 #include "vfs.h"
-#include "platform_install_management.h"
 #include "fd_redirect.h"
 #include "os32_kapi_shared.h" /* O_RDONLY, SEEK_SET 等 */
 #include "console.h"
@@ -107,7 +106,6 @@ static int fd_resource_check(VfsFile *f)
 {
     u32 generation;
     int rc;
-    if (platform_install_medium() && !vfs_install_visible(f->fs_ctx)) return VFS_ERR_BUSY;
     if (f->stale) return VFS_ERR_STALE;
     if (!f->ops->resource_check) return VFS_OK;
     rc = f->ops->resource_check(f->fs_ctx, &generation);

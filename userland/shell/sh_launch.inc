@@ -121,9 +121,6 @@ int sh_launch(const char *cmdline)
         return EXEC_ERR_GENERAL;
     }
 
-#ifdef SH_LAUNCH_SYNC
-    if (!sh_terminal_input) return EXEC_SUCCESS; /* 拒否を通過。同期起動は sh_exec_result が行う。 */
-#endif
     token = g_api->launch_req(cmdline);
     if (token <= 0) {
         if (token == OS32_ERR_INVAL) {
@@ -202,10 +199,6 @@ int sh_exec_result(const char *cmdline, int *kind, int *code)
     sh_launch_kind = EXEC_KIND_NONE;
     sh_launch_code = 0;
     rc = sh_launch(cmdline);
-#ifdef SH_LAUNCH_SYNC
-    if (!sh_terminal_input && sh_launch_kind == EXEC_KIND_NONE && rc == EXEC_SUCCESS)
-        rc = sh_exec_sync_result(cmdline, &sh_launch_kind, &sh_launch_code);
-#endif
     if (kind) *kind = sh_launch_kind;
     if (code) *code = sh_launch_code;
     return rc;

@@ -1,6 +1,5 @@
 # Stage C standalone command, linked with the selected USER CRT.
 ifeq ($(SDK_TARGET_CALL_ABI),powerpc-sysv)
-MUCOM_MSG = $(PPC_MSG_OBJ)
 MUCOM_CPU := powerpc
 MUCOM_DIR := $(PPC_USER_OUT)/mucom-build
 MUCOM_CFLAGS := $(PPC_USER_FLAGS)
@@ -11,7 +10,6 @@ MUCOM_EXTRA := $(PPC_USER_NANO)
 # rustc_stamp.py runs powerpc-elf-ar/objcopy by name; the cross tools are not on the CI PATH.
 MUCOM_PATH := PATH="$(PPC_CROSS_DIR)/bin:$$PATH"
 else
-MUCOM_MSG = $(LIBMSG_OBJ)
 MUCOM_CPU := i686
 MUCOM_DIR := $(BUILD_OUT)/mucom-build
 MUCOM_CFLAGS := $(PROGRAM_FLAGS)
@@ -33,7 +31,7 @@ $(MUCOM_DIR)/play.o: userland/cmds/mucom/play.c userland/cmds/mucom/compile.h li
 	@mkdir -p $(@D)
 	$(CC) $(MUCOM_CFLAGS) -Iuserland/lib -Ibuild/out/gen/i18n -ffunction-sections -DMUCOM_PLAYER -c $< -o $@
 
-$(MUCOM_DIR)/mucom.elf: $(MUCOM_CRT) $(MUCOM_DIR)/play.o $(MUCOM_DIR)/compile.o $(MUCOM_LIB) $(if $(filter powerpc,$(MUCOM_CPU)),$(PPC_USER_OUT),$(LIBDIR))/libos32sndl.a $(MUCOM_MSG) $(SDK_TARGET_APP_LINK) $(MUCOM_EXTRA)
+$(MUCOM_DIR)/mucom.elf: $(MUCOM_CRT) $(MUCOM_DIR)/play.o $(MUCOM_DIR)/compile.o $(MUCOM_LIB) $(if $(filter powerpc,$(MUCOM_CPU)),$(PPC_USER_OUT),$(LIBDIR))/libos32sndl.a $(LIBMSG_OBJ) $(SDK_TARGET_APP_LINK) $(MUCOM_EXTRA)
 	$(MUCOM_LINK) -o $@ $(filter-out $(MUCOM_EXTRA),$(filter %.o %.a,$^)) $(MUCOM_LIBS)
 
 $(MUCOM_DIR)/mucom.bin: $(MUCOM_DIR)/mucom.elf sdk/mkos32x.py

@@ -1,5 +1,5 @@
 """HDD installation design §3, §6 and final P1-1/P1-2. Exercise real installer
-entry points with disposable media, and the real management/backend with IDE I/O doubles.
+entry points with disposable media and IDE I/O doubles.
 """
 from functools import lru_cache
 from pathlib import Path
@@ -51,10 +51,9 @@ def pc98(folder):
     exe = folder / "pc98"
     compile_exe([*user_flags(folder, "pc98"), program(folder, "install", "pc98"),
                  program(folder, "cdinst", "pc98"), "userland/lib/rt/pkg.c", FIX / "pc98.c",
-                 *COMMON, "sys/platform/pc98/install_target.c", "sys/platform/pc98/install_plan.c",
+                 *COMMON, "sys/platform/pc98/install_target.c", "sys/platform/pc98/install_hdprep.c", "sys/platform/pc98/install_plan.c",
                  "sys/platform/pc98/install_disk.c", "sys/fs/pc98pt.c", "-o", exe])
-    # Transcripts captured from 1e282a8213fa273b502fa4d97dd5bc2e172437e5 with
-    # this fixture. Each kprintf call carries its original terminal attribute.
+    # Each kprintf call carries its original terminal attribute.
     transcripts = json.loads((FIX / "pc98.json").read_text())
     original = bytes(510) + b"\x55\xaa" + bytes((40960-1)*512)
     image = folder / "pc98.img"
@@ -166,27 +165,8 @@ def pc98_wrapper(folder):
                  "-I.", FIX / "nosys.c", "sys/kapi/kapi_generated.c",
                  "sys/kern/kstring.c", "sys/kern/kstring_c.c", "-o", exe])
     rc = subprocess.run(["qemu-i386", exe], timeout=30).returncode
-    if rc == 2:
-        raise Failure("PC-98 flush authorization or result")
     if rc:
-        raise Failure("PC-98 replacement slot changed state or did not return NOSYS")
-
-
-def management(folder):
-    override = folder / "platform_install_management.h"
-    override.symlink_to(ROOT / "sys/platform/powermac/platform_install_management.h")
-    flags = ["-fno-builtin", "-DOS32_FEATURE_IDE=1", "-I" + str(folder),
-             "-Itests/support/fixtures/input_policy", *include_flags(ROOT),
-             "-Isys/platform/powermac", "-I."]
-    obj = folder / "management.o"
-    compile_exe([*flags, "-finstrument-functions", "-c", FIX / "management.c", "-o", obj])
-    exe = folder / "management"
-    compile_exe([*flags, obj, FIX / "host.c", "sys/hal/block/dev.c", "sys/platform/powermac/partition_view.c",
-                 "sys/platform/powermac/install_backend.c", "sys/fs/ext2/ext2_layout.c",
-                 "sys/kern/kstring.c", "sys/kern/kstring_c.c", "-o", exe])
-    result = subprocess.run(["qemu-i386", exe], timeout=30)
-    if result.returncode:
-        raise Failure(f"COMMIT recovery mismatch: {result.returncode}")
+        raise Failure("PC-98 flush authorization or result")
 
 
 def packages(folder):
@@ -234,24 +214,12 @@ def powermac(folder):
         expected = (FIX / f"powermac_{case}.txt").read_text()
         if result.returncode != 1 or result.stdout != expected:
             raise Failure(f"PowerMac {case} install refusal mismatch: {result.returncode} {result.stdout}")
-    expected = (FIX / "powermac_reserve.txt").read_text()
-    for medium in ("mounted-apm", "apm"):
-        result = subprocess.run(["qemu-i386", exe, "cdinst", medium, "reserve"], cwd=folder,
-                                capture_output=True, text=True, timeout=60)
-        if medium == "apm":
-            expected = expected.split(" (code -1).\n", 1)[0] + " (code -1). Nothing was written.\n"
-        if result.returncode != 1 or result.stdout != expected:
-            raise Failure(f"cdinst {medium}: reservation refusal transcript or exit mismatch")
-    result = subprocess.run(["qemu-i386", exe, "install", "apm", "reserve"], cwd=folder,
-                            capture_output=True, text=True, timeout=60)
-    if result.returncode != 1 or "could not reserve the installation disk (code -1). Nothing was written." not in result.stdout:
-        raise Failure("install reservation refusal transcript or exit mismatch")
     reasons = {
         "absent": "Refused: no HDD found (code -1).",
         "multiple": "Refused: multiple HDDs found (code -17).",
         "identify": "Refused: could not identify or read the installation disk (code -1).",
         "io": "Refused: could not identify or read the installation disk (code -1).",
-        "mounted": "Refused: the installation disk is mounted (code -17).",
+        "mounted": "Refused: cannot unmount hd1 automatically (1 mount(s)). Unmount it first.",
         "small": "Refused: disk is too small for the area (code -9).",
         "denied": "Disk write not authorized.",
     }
@@ -270,7 +238,7 @@ def powermac(folder):
         raise Failure(f"cdinst corrupt boot package: {result.stdout}")
     boot.write_bytes(original)
     for command in ("install", "cdinst"):
-        for medium, replies in (("foreign", ("cancel", "refuse", "approve", "partition", "rescan", "commit")),
+        for medium, replies in (("foreign", ("cancel", "refuse", "approve", "partition")),
                                 ("residue", ("refuse", "approve")), ("blank", ("approve",)),
                                 ("io", ("refuse",))):
             for reply in replies:
@@ -282,17 +250,8 @@ def powermac(folder):
                     raise Failure(f"{command} {medium} {reply}: {result.returncode} {result.stdout}")
                 if reply == "refuse" and medium != "io" and "Not erased. Nothing was written." not in result.stdout:
                     raise Failure(f"{command}: missing ERASE refusal")
-                if reply == "partition" and result.stdout.count("install: INCOMPLETE: APM readback") != 1:
+                if reply == "partition" and result.stdout.count("INCOMPLETE: partition table write/readback failed") != 1:
                     raise Failure(f"{command}: missing partition failure")
-                if command == "install" and reply == "commit":
-                    if ((folder / "hd0/db/kkc.dic").read_bytes() != b"words" or
-                            (folder / "hd0/db/kkc.con").read_bytes() != b"costs"):
-                        raise Failure("PowerMac dictionary destination mismatch")
-                if reply == "commit":
-                    failures = [line for line in result.stdout.splitlines() if "INCOMPLETE:" in line]
-                    if (failures != ["install: INCOMPLETE: end reservation (-1)"] or
-                            "installation complete" in result.stdout.lower()):
-                        raise Failure(f"{command}: incorrect output on COMMIT failure: {failures}")
                 warning = ("WARNING: The OS32 area on hd1" if command == "install" else
                            "WARNING: This will format the OS32 area of hd1")
                 if medium != "io" and warning not in result.stdout:
@@ -462,7 +421,6 @@ def verify(config):
         powermac(mac)
         pc98(folder)
         pc98_wrapper(folder)
-        management(folder)
 
 
 if __name__ == "__main__":

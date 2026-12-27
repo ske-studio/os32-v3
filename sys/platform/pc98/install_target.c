@@ -39,12 +39,6 @@ static u8 ih_lba1[IH_SECT];
 static u8 ih_sect[IH_SECT];
 static u8 ih_back[IH_SECT];
 
-/* この実行で ERASE を受けて LBA 0/1 を消したか (消す書き込みを始めた時点で 1)、
- * その後で区画表 (LBA 1) を書きに行ったか。inst_hdd_check が毎回 0 に戻す。
- * 失敗の案内 (空のディスクとして入れ直せる / OS32 の区域を作り直せる) を選ぶ */
-static int ih_erased;
-static int ih_pt_written;
-
 static int ih_memeq(const u8 *a, const u8 *b, int n)
 {
     int i;
@@ -58,21 +52,13 @@ static int target_streq(const char *a, const char *b)
     return *a == *b;
 }
 
-/* ERASE で消した後に止まったときの案内 (区画表は消した、もう一度実行すれば
- * 空のディスクとして入れられる) */
-static void ih_erased_hint(KernelAPI *api)
-{
-    api->kprintf(ATTR_YELLOW, "%s",
-                 os32_msg(M_INST_ERASED));
-}
-
 /* 書く前に断る (umount も呼んでいないので「何も書いていない」と言える) */
 static void target_refuse(KernelAPI *api, int code)
 {
     inst_hdd_refused(api, inst_reason(code), code);
 }
 
-/* 他の OS の区画・起動域がある: そのままでは入れない。消す道は y の後の ERASE */
+/* 他の OS の区画・起動域がある: そのままでは入れない。置き換えには y の後に ERASE が要る */
 static void ih_foreign_hint(KernelAPI *api)
 {
     api->kprintf(ATTR_YELLOW, "%s",
@@ -86,22 +72,11 @@ static void ih_host_hint(KernelAPI *api)
                  os32_msg(M_INST_REPAIR));
 }
 
-void inst_hdd_incomplete(KernelAPI *api, const char *what, int rc)
-{
-    inst_print(api->kprintf, ATTR_RED, M_INST_INCOMPLETE, what, rc);
-    /* 同じ起動のまま再実行すると通らないことがある (ext2 の fs_error・古い
-     * マウントの状態)。再起動してから入れ直す */
-    api->kprintf(ATTR_RED, "%s",
-                 os32_msg(M_INST_RETRY));
-    /* ERASE の後、区画表を書く前に止まった: LBA 0/1 は 0 のまま */
-    if (ih_erased && !ih_pt_written) ih_erased_hint(api);
-}
-
 /* 1 セクタを書いて読み戻して比べる */
-static int ih_write_verify(KernelAPI *api, u32 lba, const u8 *buf)
+static int ih_write_verify(KernelAPI *api, int drive, u32 lba, const u8 *buf)
 {
-    int rc = api->ide_write_sector(INST_DRIVE, lba, buf);
-    if (rc == 0) rc = api->ide_read_sector(INST_DRIVE, lba, ih_back);
+    int rc = api->ide_write_sector(drive, lba, buf);
+    if (rc == 0) rc = api->ide_read_sector(drive, lba, ih_back);
     if (rc != 0) return rc;
     return ih_memeq(buf, ih_back, IH_SECT) ? 0 : -1;
 }
@@ -381,7 +356,7 @@ int platform_install_stage2(KernelAPI *api, int restore, const char *image,
         }
     }
     for (u32 off = 0; off < INST_LOADER_MAX; off += IH_SECT)
-        if (ih_write_verify(api, INST_LOADER_LBA + off / IH_SECT, data + off))
+        if (ih_write_verify(api, INST_DRIVE, INST_LOADER_LBA + off / IH_SECT, data + off))
             goto failed;
     int flush = api->ide_flush(INST_DRIVE);
     if (flush == IDE_OK)
@@ -412,33 +387,6 @@ failed:
     else
         api->kprintf(ATTR_RED, "%s", os32_msg(M_INST_KEEP_FD));
     return 1;
-}
-
-static void ih_refused_after_umount(KernelAPI *api)
-{
-    api->kprintf(ATTR_RED, "%s",
-                 os32_msg(M_INST_NO_ERASE));
-}
-
-/* /hd0 の hd0 を外す (N6)。外れなければ負 (消去・format はまだ始めていない。
- * umount を呼ぶ前に断ったときだけ「何も書いていない」) */
-static int ih_umount_hd0(KernelAPI *api)
-{
-    const char *dev = api->sys_is_mounted(INST_MOUNT) ? api->vfs_devname(INST_MOUNT) : 0;
-    int rc;
-
-    if (!dev || !target_streq(dev, INST_DEV)) {
-        api->kprintf(ATTR_RED, "%s",
-                     os32_msg(M_INST_CHANGED));
-        return HDPREP_E_STILL_MOUNTED;
-    }
-    rc = api->sys_umount_checked(INST_MOUNT);
-    if (rc < 0) {
-        api->kprintf(ATTR_RED, os32_msg(M_INST_UMOUNT), rc);
-        ih_refused_after_umount(api);
-        return rc;
-    }
-    return 0;
 }
 
 /* LBA 0 と LBA 1 の要約 (写真で何が入っていたか分かるように、区画の項目は
@@ -482,34 +430,11 @@ static void ih_show_disk(KernelAPI *api, const InstTarget *t, u32 total)
     }
 }
 
-/* 断る理由のうち、ERASE で空のディスクにできるもの */
+/* 断る理由のうち、ERASE で表を置き換えられるもの */
 static int ih_erasable(int code)
 {
     return code == INST_E_FOREIGN || code == INST_E_MULTI || code == HDPREP_E_MBR_SIG ||
            code == INST_E_BROKEN || code == INST_E_START;
-}
-
-/* LBA 0 → LBA 1 をゼロで埋め、それぞれ読み戻して全部 0 を確かめる
- * (ih_write_verify が 512 B を比べる)。0 の LBA 0/1 は inst_classify で
- * 空のディスク (項目 0、55AA 無し)。マウントの検査 (inst_hdd_release) の後 */
-static int ih_erase(KernelAPI *api, InstTarget *t)
-{
-    int rc, i;
-
-    ih_erased = 1;
-    t->erased = 1;
-    for (i = 0; i < IH_SECT; i++) ih_sect[i] = 0;
-    rc = ih_write_verify(api, 0, ih_sect);
-    if (rc == 0) rc = ih_write_verify(api, PC98PT_LBA, ih_sect);
-    if (rc != 0) {
-        api->kprintf(ATTR_RED, os32_msg(M_INST_ERASE_FAIL), rc);
-        api->kprintf(ATTR_YELLOW, "%s",
-                     os32_msg(M_INST_PARTIAL));
-        return rc < 0 ? rc : -1;
-    }
-    api->kprintf(ATTR_GREEN, "%s",
-                 os32_msg(M_INST_ZERO));
-    return 0;
 }
 
 int platform_install_target(KernelAPI *api, InstTarget *t)
@@ -527,8 +452,6 @@ int platform_install_target(KernelAPI *api, InstTarget *t)
         return -1;
     }
 
-    ih_erased = 0;
-    ih_pt_written = 0;
     rc = api->hdd_geom_info(t->plan.drive, &hg);
     if (rc != 0) {
         api->kprintf(ATTR_RED, "  hdd_geom_info(hd0) = %d\n", rc);
@@ -549,8 +472,8 @@ int platform_install_target(KernelAPI *api, InstTarget *t)
     rc = hdprep_plan(&geometry, INST_PART_MB, &t->plan);
     if (rc != HDPREP_OK) { target_refuse(api, rc); return rc; }
 
-    rc = api->ide_read_sector(INST_DRIVE, 0, ih_lba0);
-    if (rc == 0) rc = api->ide_read_sector(INST_DRIVE, PC98PT_LBA, ih_lba1);
+    rc = api->ide_read_sector(t->plan.drive, 0, ih_lba0);
+    if (rc == 0) rc = api->ide_read_sector(t->plan.drive, PC98PT_LBA, ih_lba1);
     if (rc != 0) {
         api->kprintf(ATTR_RED,
                      os32_msg(M_INST_READ_TABLE), rc);
@@ -567,15 +490,12 @@ int platform_install_target(KernelAPI *api, InstTarget *t)
             rc = pc98pt_count_used(ih_lba1) > 1 ? INST_E_MULTI : INST_E_BROKEN;
         } else {
             t->root_number = root_index + 1;
-            p->probe_lba = p->start + p->len - 1;
-            p->end_cyl = p->probe_lba / p->cyl_sectors;
+            p->end_cyl = (p->start + p->len - 1) / p->cyl_sectors;
         }
     }
     if (rc != 0) {
         if (!ih_erasable(rc)) { target_refuse(api, rc); return rc; }
-        /* 消す道 (N4 の例外): まだ消さない。要約を出し、消した後の空のディスクと
-         * して残りの検査 (マウント・大きさ・容量) と確認画面まで進む。消すのは
-         * y と ERASE の後 (inst_hdd_release) */
+        /* y と ERASE の承認後、format が済んでから表を置き換える。 */
         inst_print(api->kprintf, ATTR_RED, M_INST_UNUSABLE,
                      inst_reason(rc), rc);
         if (rc == INST_E_FOREIGN || rc == INST_E_MULTI || rc == HDPREP_E_MBR_SIG)
@@ -635,67 +555,8 @@ void inst_hdd_describe(KernelAPI *api, const InstTarget *t)
     if (t->mode != INST_MODE_EMPTY)
         api->kprintf(ATTR_RED, "%s",
                      os32_msg(M_INST_LOSE));
-    if (t->umount_hd0)
-        api->kprintf(ATTR_YELLOW, "%s", os32_msg(M_INST_UNMOUNT));
-}
-
-int inst_hdd_release(KernelAPI *api, InstTarget *t)
-{
-    int rc, unmounted = 0;
-
-    /* ---- 使用中の検査 (N6): 消去・format の前の最後の検査。失敗なら消さず
-     * format もしない (umount を呼ぶ前なら何も書いていない。呼んだ後は umount の
-     * sync が書き出し得る: ih_refused_after_umount)。ERASE の打鍵を待つ間に
-     * マウントが増えた・/hd0 の相手が替わったのもここで分かる ---- */
-    if (t->umount_hd0) {
-        rc = ih_umount_hd0(api);
-        if (rc != 0) return rc;
-        t->umount_hd0 = 0;
-        unmounted = 1;
-    }
-    if (api->dev_mount_count(INST_DRIVE) != 0) {
-        if (unmounted) {
-            inst_print(api->kprintf, ATTR_RED, M_INST_REFUSE,
-                         inst_reason(HDPREP_E_STILL_MOUNTED), HDPREP_E_STILL_MOUNTED);
-            ih_refused_after_umount(api);
-        } else {
-            target_refuse(api, HDPREP_E_STILL_MOUNTED);
-        }
-        return HDPREP_E_STILL_MOUNTED;
-    }
-    t->mounts = 0;
-    /* ---- 消す (N4 の例外): 全検査・y・ERASE・マウントの検査の後。インストーラ
-     * 自身の最初の書き込み (その前に書き得るのは umount の sync だけ) ---- */
-    if (t->erase_needed) return ih_erase(api, t);
-    return 0;
-}
-
-int platform_install_partition(KernelAPI *api, const InstTarget *t)
-{
-    int rc;
-
-    if (t->mode == INST_MODE_RECREATE) return 0;
-
-    /* ---- 区画表 → 読み戻し比較 ---- */
-    rc = inst_build_pt(ih_sect, &t->plan);
-    if (rc != 0) {
-        inst_hdd_incomplete(api, os32_msg(M_INST_PARTITION), rc);
-        return rc < 0 ? rc : -1;
-    }
-    ih_pt_written = 1;
-    rc = api->ide_write_sector(INST_DRIVE, PC98PT_LBA, ih_sect);
-    if (rc == 0) rc = api->ide_read_sector(INST_DRIVE, PC98PT_LBA, ih_back);
-    if (rc != 0 || !ih_memeq(ih_sect, ih_back, IH_SECT)) {
-        inst_hdd_incomplete(api, os32_msg(M_INST_TABLE), rc);
-        /* 表が中途半端なら次の実行は「OS32 の項目ではない」と断る */
-        api->kprintf(ATTR_YELLOW, "%s",
-                     os32_msg(M_INST_CLEAR));
-        ih_host_hint(api);
-        return rc < 0 ? rc : -1;
-    }
-    api->kprintf(ATTR_GREEN, "%s", os32_msg(M_INST_VERIFIED));
-
-    return 0;
+    if (t->umount[0])
+        api->kprintf(ATTR_YELLOW, os32_msg(M_INST_UNMOUNT), t->umount);
 }
 
 static int write_boot(KernelAPI *api, const InstTarget *t,
@@ -716,7 +577,7 @@ static int write_boot(KernelAPI *api, const InstTarget *t,
         n = loader_len - off;
         if (n > IH_SECT) n = IH_SECT;
         for (i = 0; i < IH_SECT; i++) ih_sect[i] = (i < n) ? loader[off + i] : 0;
-        rc = ih_write_verify(api, INST_LOADER_LBA + off / IH_SECT, ih_sect);
+        rc = ih_write_verify(api, t->plan.drive, INST_LOADER_LBA + off / IH_SECT, ih_sect);
         if (rc != 0) {
             inst_hdd_incomplete(api, os32_msg(M_INST_WRITE_LOADER), rc);
             return rc < 0 ? rc : -1;
@@ -726,7 +587,7 @@ static int write_boot(KernelAPI *api, const InstTarget *t,
     /* ---- IPL → LBA 0 (BIOS 幾何を [8]/[9] に、末尾 55AA) ---- */
     for (i = 0; i < IH_SECT; i++) ih_sect[i] = (i < ipl_len) ? ipl[i] : 0;
     inst_patch_ipl(ih_sect, t->plan.heads, t->plan.spt);
-    rc = ih_write_verify(api, 0, ih_sect);
+    rc = ih_write_verify(api, t->plan.drive, 0, ih_sect);
     if (rc != 0) {
         inst_hdd_incomplete(api, os32_msg(M_INST_WRITE_IPL), rc);
         return rc < 0 ? rc : -1;

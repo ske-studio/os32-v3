@@ -24,7 +24,7 @@ def run_disk(fixture, *, extra_sources=(), include_file=False, inputs=None):
                     *extra_sources,
                     "sys/fs/vfs.c", "sys/fs/vfs_fd.c", "sys/platform/pc98/hd_drive.c",
                     "sys/fs/pc98pt.c", "sys/hal/block/dev.c", "sys/platform/pc98/boot_names.c",
-                    "sys/platform/pc98/storage/ext2_medium_ide.c", "sys/kern/mm/kmalloc.c",
+                    "sys/dev/block/ext2_medium_ide.c", "sys/platform/pc98/storage/pc98_part.c", "sys/kern/mm/kmalloc.c",
                     "sys/kern/kstring.c", "sys/kern/kstring_c.c",
                     "-Wl,--gc-sections", "-lc", "-lgcc", "-o", exe], check=True)
     def run(data):

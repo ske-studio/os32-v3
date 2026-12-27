@@ -262,8 +262,7 @@ def plan():
     recipes_by_src = expand()
     jobs = {}
     excluded = {}
-    registrations = inventory.tables["OWN_COMPILE"]
-    for image, config in IMAGES.items():
+    for image in IMAGES:
         q = configs[image]
         f = {k: q["FEATURE_"+k][0] for k in FEATURES}
         common = set(q["C_COMMON"])
@@ -271,10 +270,9 @@ def plan():
         check(common <= selected, "selection missing common sources")
         if f["EXEC"] == "1":
             common.update(f"sys/kern/exec/absent/exec_{k}.c" for k, v in hooks(f).items() if v == "0")
-        for src in selected | registrations.keys():
+        built = recipes_by_src.keys() if image == "pc98" else set()
+        for src in selected | built:
             if not src.endswith(".c") or src not in inventory.paths:
-                continue
-            if src not in selected and config not in registrations.get(src, []):
                 continue
             kind = inventory.lookup(src)["kind"]
             if dedicated(src) or kind in ("機種固有実装", "CPU固有実装", "第三者の物"):
@@ -517,7 +515,7 @@ def report(rows, excluded, targets):
     lines += ["## 契約別の到達状況", ""]
     for names in ("io pic irq_limits boot_layout memory_desc paging_window ledger mem_stat",
                   "console display_fallback gfx_init input_caps kprintf osri",
-                  "atapi_bus ide_bus ext2 install_layout install_management fm_probe",
+                  "atapi_bus ide_bus install_layout fm_probe",
                   "hwb hwb_pci hwb_session usb_identity link_inline build_info ver",
                   "fault_screen kernel_entry v86_isr ide_ports"):
         counts = Counter(r[phase][1] for phase in ("first", "second") for r in rows if phase in r)
@@ -548,7 +546,7 @@ POWER_MAC = ("ppc", "powermac", "ppc-powermac", "powerpc-sysv", "powermac", "可
 EXPECTED_TARGETS = {
     "pc98": ("x86", "pc98", "x86-pc98", "i386-cdecl", "pc98", "可", "なし"),
     "pcat": ("x86", "pcat", "x86-pcat", "未登録", "未登録", "否", "SDK 未登録"),
-    "core": POWER_MAC, "link": POWER_MAC, "sh": POWER_MAC, "link-sh": POWER_MAC,
+    "core": POWER_MAC, "link": POWER_MAC, "link-sh": POWER_MAC,
     "powermac": POWER_MAC, "neg1": POWER_MAC,
 }
 

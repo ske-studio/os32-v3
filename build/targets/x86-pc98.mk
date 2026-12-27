@@ -26,8 +26,21 @@ endif
 include build/kernel.mk
 $(BUILD_OUT)/kernel.elf $(R1_OUT)/kernel.elf: sys/conf/modules.mk
 include build/libs.mk
-include build/os32snd.mk
+include build/opna.mk
 include build/programs.mk
+SHLIB_OUT := userland
+SHLIB_OBJDIR := $(BUILD_OUT)
+SHLIB_CFLAGS = $(filter-out -ffunction-sections -fdata-sections,$(PROGRAM_FLAGS))
+SHLIB_LD = $(LD)
+SHLIB_LDSCRIPT := $(SDK_TARGET_SHLIB_LINK)
+SHLIB_HEADER_SRC := userland/lib/snd/header.asm
+# Without the GOT, snd has only BSS past rodata and raw ends before __shlib_data_start.
+SHLIB_SND_FLAGS := -fPIC
+SHLIB_RUST := $(SDK_TARGET_RUST)
+SHLIB_CARGO := userland/rust/target
+SHLIB_LIBC := $(CROSS_DIR)/i386-elf/lib/libc.a
+SHLIB_LIBGCC := $(CROSS_DIR)/lib/gcc/i386-elf/13.2.0/libgcc.a
+include build/shlib.mk
 include build/deploy.mk
 include build/image.mk
 include build/sdk.mk
@@ -37,14 +50,11 @@ include build/assets.mk
 $(C_KERNEL_OBJ) $(ASM_KERNEL_OBJ) $(BUILD_ID_OBJ) $(R1_OBJECTS) \
     $(KDEBUG_OBJS) $(MOD_OBJS) \
     $(ALL_LIB_OBJ) $(CRT0_USER_OBJ) $(CRT0_RESIDENT_OBJ) $(DBG_OBJ) \
-    $(SHELL_OBJ) $(SH_OBJ) $(PCI_DECODE_USER_OBJ) $(PC98PT_USER_OBJ) \
-    $(SH_PCI_DECODE_OBJ) $(SH_PC98PT_OBJ) $(INST_OBJ) \
-    $(FAULTPROBE_OBJ) \
+    $(SHELL_OBJ) $(SH_OBJ) $(INST_OBJ) \
     userland/diag/x86/kstr_asm_a.o userland/diag/x86/kstr_c_c.o \
     userland/diag/in2_test.o \
     $(patsubst %.c,%.o,$(C_CMDS) $(C_TESTS) $(wildcard userland/system/*.c)) \
-    lib/utf8_prog.o lib/lz4_prog.o userland/lib/rt/pkg.o \
-    userland/lib/gfx/ui.o \
+    lib/utf8_prog.o lib/lz4_prog.o \
     $(RUST_LZ4_LIB) $(RUST_KAPI_RS) $(SDK_KAPI_HDR) sdk: | $(KAPI_GENERATED)
 
 $(GSHELL_LIB) sdk: | $(RUST_KAPI_RS)

@@ -16,7 +16,7 @@ def verify(config):
                 "sys/fs", "sys/fs/ext2", "sys/kern", "lib")
     sources = ("tests/fs/hdprep_pc98.c", "userland/shell/cmd_hdprep.c", "tests/support/fixtures/input_policy/entry.S", "sys/platform/pc98/install_hdprep.c",
                "sys/platform/pc98/hd_drive.c", "sys/platform/pc98/install_plan.c", "userland/shell/hdprep_plan.c",
-               "sys/fs/pc98pt.c", "sys/platform/pc98/storage/ext2_medium_ide.c")
+               "sys/fs/pc98pt.c", "sys/dev/block/ext2_medium_ide.c", "sys/platform/pc98/storage/pc98_part.c")
     with tempfile.TemporaryDirectory() as tmp:
         exe = Path(tmp) / "hdprep"
         cc = Path(os.environ["CROSS_DIR"]) / "bin/i386-elf-gcc"

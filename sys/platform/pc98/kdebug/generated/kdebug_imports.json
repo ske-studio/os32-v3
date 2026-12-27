@@ -1,7 +1,7 @@
 {
-  "module_abi_gen": 2728974728,
+  "module_abi_gen": 1246883527,
   "stage": "S6",
-  "count": 329,
+  "count": 330,
   "imports": [
     {
       "stage": "S1",
@@ -4979,6 +4979,21 @@
       "type_ver": 1,
       "signature": "int gfx_is_started(void);",
       "source_declaration": "int gfx_is_started(void);",
+      "dtype": null,
+      "array": false
+    },
+    {
+      "index": 329,
+      "symbol": "console_get_size",
+      "source": "sys/include/console.h",
+      "kind": 1,
+      "stage": "S6",
+      "context_safe": false,
+      "name": "console_get_size",
+      "kind_name": "FUNC",
+      "type_ver": 1,
+      "signature": "void console_get_size(int *w, int *h);",
+      "source_declaration": "void console_get_size(int *w, int *h);",
       "dtype": null,
       "array": false
     }

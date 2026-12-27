@@ -257,7 +257,6 @@ jobs:
           case "$PPC_SEL" in
             core) flags=(KBOOT_LINK=0); dir=ppc-kboot ;;
             link) flags=(KBOOT_LINK=1); dir=ppc-kboot/link ;;
-            sh) flags=(KBOOT_SH=1 KBOOT_LINK=0); dir=ppc-kboot/link-sh ;;
             link-sh) flags=(KBOOT_SH=1); dir=ppc-kboot/link-sh ;;
             powermac) flags=(IMAGE=powermac); dir=ppc-powermac ;;
             neg1) flags=(NEGATIVE=1 KBOOT_LINK=0); dir=ppc-kboot/neg1 ;;

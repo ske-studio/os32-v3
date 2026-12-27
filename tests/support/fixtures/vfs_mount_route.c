@@ -1,6 +1,5 @@
 #include "fail.h"
 #include "dev.h"
-#include "install_access.h"
 #include "kstring.h"
 #include "ls.h"
 #include "os32api.h"
@@ -136,34 +135,6 @@ static int mkdir_fs(void *ctx, const char *path)
     return VFS_ERR_IO;
 }
 
-#if defined(__PPC__)
-static int view_unit(unsigned logical, u32 *unit)
-{
-    if (logical != 0) return 0;
-    *unit = 1;
-    return 1;
-}
-
-const struct install_medium *platform_install_medium(void)
-{
-    static const struct install_medium medium = {.view_unit = view_unit};
-    return &medium;
-}
-
-int install_admit(struct install_access *access, u32 unit, enum install_op op,
-                  u32 lba, u32 count, const void *bytes)
-{
-    if (unit != 1 || op != INSTALL_MOUNT) __builtin_trap();
-    *access = (struct install_access){0};
-    return VFS_OK;
-}
-
-void install_complete(struct install_access *access) {}
-int install_mount_visible(u32 unit) { return unit == 1; }
-int install_mount_lock(const struct install_access *access, unsigned *flags) { __builtin_trap(); }
-void install_mount_unlock(unsigned flags) { __builtin_trap(); }
-#endif
-
 static int real, rows, failed;
 static const char *expected;
 
@@ -298,11 +269,6 @@ int probe(void)
 
     vfs_device_names_register(names, sizeof(names) / sizeof(names[0]));
     if (vfs_register_fs(&fat) || vfs_register_fs(&fs)) return 1;
-#if defined(__PPC__)
-    if (vfs_mount("//", "hd0", "ext2") || vfs_install_precheck(0) ||
-        vfs_install_precheck(1) != VFS_ERR_BUSY || syncs) return 4;
-    vfs_umount("//");
-#endif
     if (vfs_mount("/", "fd0", "fat") || vfs_mount("/hd0/", "hd0", "ext2")) return 1;
     if (main(2, argv, &api) != 1 || allocations != 1 ||
         !checked_device || kstrcmp(checked_device, "hd0") ||

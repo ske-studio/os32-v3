@@ -74,7 +74,7 @@ def rust_layout(cpu, measured):
     crate = root / "sdk/rust/os32api"
     target = "i686" if cpu == "pc98" else "powerpc"
     expected = []
-    for module in ("av", "install", "kapi_generated"):
+    for module in ("av", "kapi_generated"):
         body = (crate / "src" / (module + ".rs")).read_text()
         for name, definition in re.findall(r"pub struct (\w+)\s*\{(.*?)^\}", body, re.S | re.M):
             if name not in measured:

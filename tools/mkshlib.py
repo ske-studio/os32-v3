@@ -24,7 +24,7 @@ mkshlib.py — 共有ライブラリ (OS32X_FLAG_SHLIB) の先頭ページを検
      `min_api_ver` は 63 未満なら 63 に引き上げる (票 TASK_KAPI_DATA_FIELDS)。
 
 使い方:
-    python3 tools/mkshlib.py <in.raw> <out.shlib> --elf <lib.elf> --alt <alt.raw> [--api VER]
+    python3 tools/mkshlib.py <in.raw> <out.shlib> --elf <lib.elf> --alt <alt.raw> [--api VER] [--table lib.rs]
     python3 tools/mkshlib.py --check            # 番号表の突き合わせだけ
 """
 
@@ -59,20 +59,20 @@ PROTO_RS = os.path.join(REPO, 'sdk', 'rust', 'os32api', 'src', 'gui', 'proto.rs'
 # ====================================================================
 
 def parse_asm_table(path):
-    """shlib.rs の global_asm! から (names, version, nfunc) を取り出す。"""
+    """Rust の global_asm! から (names, version, nfunc) を取り出す。"""
     with open(path, 'r', encoding='utf-8') as f:
         src = f.read()
     m = re.search(r'global_asm!\s*\(\s*r#"(.*?)"#\s*\)', src, re.S)
     if not m:
         raise SystemExit(f"mkshlib: {path} に global_asm! が見つかりません")
     body = m.group(1)
-    names = re.findall(
-        r'^\s*\.long\s+(os32gui_[A-Za-z0-9_]+)\s*(?:/\*.*?\*/)?\s*$', body, re.M)
-    ver = re.search(r'\.long\s+(\d+)\s*/\*\s*0x04\s+version', body)
-    nfn = re.search(r'\.long\s+(\d+)\s*/\*\s*0x08\s+nfunc', body)
+    # The header and entries use either one .long per word or comma-separated words.
+    words = [word.strip() for row in re.findall(r'^\s*\.long\s+([^/\n]+)', body, re.M)
+             for word in row.split(',')]
+    names = words[OS32_SHLIB_ENTRY_OFF // 4:]
     if not names:
-        raise SystemExit(f"mkshlib: {path} の表に `.long os32gui_*` がありません")
-    return names, int(ver.group(1)) if ver else None, int(nfn.group(1)) if nfn else None
+        raise SystemExit(f"mkshlib: {path} の表に関数がありません")
+    return names, int(words[1]), int(words[2])
 
 
 def parse_stub_consts(path):
@@ -218,6 +218,7 @@ def main():
     elf_path = None
     entries = None
     gui_probe = None
+    table = None
     target = "x86-pc98"
     min_api = 1
     i = 2
@@ -230,6 +231,9 @@ def main():
             i += 2
         elif argv[i] == '--entries' and i + 1 < len(argv):
             entries = argv[i + 1]
+            i += 2
+        elif argv[i] == '--table' and i + 1 < len(argv):
+            table = argv[i + 1]
             i += 2
         elif argv[i] == '--gui-probe' and i + 1 < len(argv):
             gui_probe = argv[i + 1]
@@ -249,8 +253,8 @@ def main():
         die("--entries and --gui-probe are mutually exclusive")
     if gui_probe:
         checked = gui_probe_table(gui_probe)
-    elif os.path.basename(out_path) == "libos32gui2.shlib":
-        checked = (["gui2_init", "gui2_run", "gui2_menu_open"], 1, 3)
+    elif table:
+        checked = parse_asm_table(table)
     elif entries:
         checked = sound_table(entries)
     else:

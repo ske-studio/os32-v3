@@ -78,11 +78,11 @@
 #include "input_boot.h"
 #include "hostfs.h"
 #include "bootlog.h"
+#include "kselftest.h"
+#include "kdebug_resident_contract.h"
 #include "kstring.h"
 #include "sys/fs/serialfs/serialfs.h"
-#if KBOOT_LINK
 #include "sys/platform/powermac/link_platform.h"
-#endif
 #endif
 #include "exec_boot.h"
 #include "exec.h"
@@ -556,11 +556,11 @@ void platform_boot_services(void)
 #if KBOOT_SH
     wall_time_start();
 #endif
-#if KBOOT_SH && KBOOT_LINK
+#if KBOOT_SH
     work_rc = idle_work_register(pm_link_service_once);
     if (work_rc) kprintf(KBOOT_ATTR, "TERMINAL WORK error rc=%d\r\n", work_rc);
 #endif
-#if KBOOT_SH && KBOOT_LINK
+#if KBOOT_SH
     int lan_started = 0;
 #endif
 #if KBOOT_SH
@@ -570,13 +570,7 @@ void platform_boot_services(void)
     if (pm_root_unit != -1) {
         int registered;
         pm_ide_boot();
-        int rc = pm_root_select();
-        if (rc) {
-            kprintf(KBOOT_ATTR, "HDD root unit=%d partition=%u select rc=%d\r\n",
-                    pm_root_unit, pm_root_partition, rc);
-            kboot_stop("HDD select");
-        }
-        rc = pm_root_boot(0, &registered);
+        int rc = pm_root_boot(0, &registered);
         if (rc) {
             kprintf(KBOOT_ATTR, "HDD root hd%d mount/path rc=%d\r\n", pm_root_unit, rc);
             kboot_stop("HDD root");
@@ -608,16 +602,14 @@ void platform_boot_services(void)
 #if KBOOT_SH
     int hostfs_rc = 0;
     struct sfs_lan_config lan = { .enabled = 1 };
-#if KBOOT_LINK
     if (root_ready) {
         hostfs_rc = sfs_lan_config_read(1, &lan);
         if (!hostfs_rc && lan.fixed)
             kmemcpy(lan_boot.peer_mac, lan.peer, sizeof(lan.peer));
     }
 #endif
-#endif
     if (!work_rc && dev->gmac_ready && lan_log_rc == 0) {
-#if KBOOT_SH && KBOOT_LINK
+#if KBOOT_SH
         lan_started = pm_lan_start(&lan_boot) == LAN_OK;
 #else
         (void)pm_lan_start(&lan_boot);
@@ -633,7 +625,7 @@ void platform_boot_services(void)
     unsigned long long now;
     do {
         now = ppc_read_tb64();
-#if KBOOT_SH && KBOOT_LINK
+#if KBOOT_SH
         if (lan_started) pm_lan_poll(now);
 #else
         pm_lan_poll(now);
@@ -644,7 +636,7 @@ void platform_boot_services(void)
 #endif
     } while (now - start < 2ULL * info->tb_hz);
     pm_report_alive(now, start, tick0, info);
-#if KBOOT_SH && KBOOT_LINK
+#if KBOOT_SH
     if (lan_started) pm_link_enable_lan();
 #endif
 #if KBOOT_SH
@@ -657,9 +649,6 @@ void platform_boot_services(void)
 #endif
         pm_loop_boot();
         kernel_mount_children(vfs_devname("/"));
-#if OS32_FEATURE_IDE && !PM_PRODUCT_BOOT
-        if (pm_root_unit == -1) pm_media_disks();
-#endif
 #if PM_RH_BAND == 2
         pm_rh_stage(13);
 #endif
@@ -675,12 +664,7 @@ void platform_boot_services(void)
                 ppc_pci_machine_checks());
         pm_snd_boot();
         soft_opna_register();
-#if KBOOT_LINK
         if (!work_rc) pm_link_enable_usb();
-#else
-        work_rc = pm_terminal_work_register();
-        if (work_rc) kprintf(KBOOT_ATTR, "TERMINAL WORK error rc=%d\r\n", work_rc);
-#endif
         pm_input_boot();
     }
 #else
@@ -708,11 +692,13 @@ void platform_boot_run(void)
         if (!checking) pm_exec_boot();
         boot_splash_end();
         idle_work_run();
+        if (kdebug.ops.selftest_run) kdebug.ops.selftest_run();
+        else kselftest_skipped();
         bootlog_save();
         shell_loop_run(&pm_shell_loop_ops);
     }
 #endif
-#if KBOOT_SH && KBOOT_LINK
+#if KBOOT_SH
     for (;;) idle_wait_step();
 #else
     for (;;) {

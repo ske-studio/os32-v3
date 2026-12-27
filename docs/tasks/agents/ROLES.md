@@ -137,7 +137,7 @@ PM は着地の前に worktree の `git log -1` を確かめる。参照先が�
 
 | 変更の種類 | 追従させるもの | 確かめ方 |
 |---|---|---|
-| カーネル・部品に新しいソースを足す | `build/sources/ownership.mk` に所属を宣言し、`OWN_COMPILE_SET` の対象集合またはファイル単位の `OWN_COMPILE` でコンパイルする構成を登録し、対象の像のソース一覧とリンク順に追加する | 登録検査 `build_sources`・`src_owner`、対象の像のビルド |
+| カーネル・部品に新しいソースを足す | 所属は最も近いディレクトリの既定を使い、例外だけを `build/sources/ownership.mk` に書く。対象の像のソース一覧に追加する | 登録検査 `build_sources`・`src_owner`、対象の像のビルド |
 | KAPI を足す・変える (`sdk/kapi.json`) | 版の 2 か所 (kapi.json・`os32_kapi_shared.h`) と、版を書いた文書 (README・INDEX・KAPI_SPEC)。前の口は変えない (末尾追加だけ、`kapi_abi` が基点と比べる。壊す時はコミットの本文に `KAPI-Break: <理由>`)。 | 登録検査 `kapi_abi`・`kapi_sync`、`make clean && make all` |
 | 共通の場所（`sys/kern/`・`sys/net/`・`sys/fs/`・`sys/include/` など）を触る | 共通ソースの PowerPC コンパイルと、CI の `powerpc` ジョブで各構成の像のリンクを確かめる | 登録検査 `ppc_common_compile`・`ppc_media_build` |
 | 製品の関数の呼び出しを 1 つ足す | その関数の兄弟の stub を持つ試験の土台 (`#include` で取り込む土台と、python が切り出して組む試験の両方) | grep で呼び手と stub を全部見る |

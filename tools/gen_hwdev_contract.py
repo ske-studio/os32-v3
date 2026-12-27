@@ -140,7 +140,7 @@ def generate(cc, flags, includes, out=None, inventory=INVENTORY, seed=False, *,
                 if p.name != 'gfinit_wire.h']
     headers += ['sys/dev/video/geforce/diag/gf_command_test.h', 'sys/dev/video/geforce/diag/gf_foundation_test.h',
                 'sys/dev/video/geforce/gf1_test.h', 'sys/dev/video/geforce/gf2_test.h',
-                'sys/dev/video/geforce/production.h', 'sys/platform/pc98/kdebug/kpeek.h', 'sys/dev/hwdev/hwdev_private.h']
+                'sys/dev/video/geforce/production.h', 'sys/kern/kdebug/kpeek.h', 'sys/dev/hwdev/hwdev_private.h']
     headers += sorted({e['source'] for e in entries if e['group'] == 'kernel'})
     umbrella = ''.join(f'#include "{h}"\n' for h in dict.fromkeys(headers))
     table = 'struct hwdev_core_api {\n    u32 abi, size, contract_crc, layout_crc;\n'

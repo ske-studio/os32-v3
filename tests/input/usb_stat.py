@@ -10,12 +10,6 @@ from tests.support.media import Failure, main
 
 
 def check(config):
-    contract = "sys/include/usb_stat_contract.h"
-    deps = subprocess.check_output(["make", "-s", "--no-print-directory", "-f", "-",
-                                    "usb-stat-deps"], text=True, input=(
-        "include build/programs.mk\nusb-stat-deps:\n\t@echo $(SHELL_DEPS)\n"))
-    if contract not in deps.split():
-        raise Failure("USB shell contract dependency")
     for plan in ("docs/tasks/realhw/TASK_USB.md", "docs/decisions/INPUT_HAL_DESIGN.md"):
         content = Path(plan).read_text()
         if "usb_stat_get" in content or "USB-STAT-1" not in content or "usbstat" not in content:

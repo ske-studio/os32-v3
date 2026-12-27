@@ -16,9 +16,6 @@ void os32_yield_tick(void) {}
 static int at_context, at_run, profile_status, notice, reads, requests, sync_calls, yields;
 static char request[LAUNCH_CMDLINE_MAX];
 int setvbuf(FILE *stream, char *buffer, int mode, size_t size) { return 0; }
-#ifdef SH_NEWLIB_RUNTIME
-KernelAPI *sh_runtime_init(KernelAPI *api) { return api; }
-#endif
 static unsigned groups;
 void env_init(void) { groups = 0; }
 void shell_cmd_base_init(void) { groups |= 1u << 0; }
@@ -180,10 +177,6 @@ int probe(void)
     sh_terminal_input = 1;
     if (main(1, plain, &api) || at_context || at_run || notice ||
         profile_status != 17 || trace != 123) return 22;
-#ifdef SH_LAUNCH_SYNC
-    if (try_exec("sh.bin", 1, child, &kind, &code) != EXEC_SUCCESS ||
-        sync_calls != 1 || code != 7 || requests != 3) return 23;
-#endif
     trace = 0;
 #endif
     if (sh_enter_prompt()) return 6;

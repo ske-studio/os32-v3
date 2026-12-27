@@ -223,12 +223,6 @@ PROGRAM_FLAGS = $(USER_CFLAGS) -ffunction-sections -fdata-sections $(call inc_ba
 PROGRAM_LDFLAGS = -m $(ELF_EMULATION) -T $(SDK_TARGET_APP_LINK) -nostdlib --nmagic --gc-sections \
 	-L$(LIBDIR) -L$(CROSS_DIR)/i386-elf/lib -L$(CROSS_DIR)/lib/gcc/i386-elf/13.2.0
 
-# ライブラリアーカイブは --start-group で囲む。アーカイブは左から順に
-# 一度しか走査されないため、並び順が依存順と食い違うと未解決シンボルになる。
-# グループで囲めば解決しなくなるまで反復するので、並び順を気にしなくてよい。
-LGRP_BEG = --start-group
-LGRP_END = --end-group
-
 # === CRT0 / デバッグオブジェクト ===
 # 並びと中身は sdk/target_profile.py の crt_user・crt_resident (build/sdk-target.mk が引く)。
 CRT0_USER_OBJ = $(SDK_TARGET_CRT_USER) $(SDK_USER_LIBC)

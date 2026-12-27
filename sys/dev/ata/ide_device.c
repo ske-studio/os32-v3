@@ -5,12 +5,12 @@ _Static_assert((int)DEV_BLOCK_ATA_GEOM > (int)DEV_BLOCK_CD_READY, "ATA ioctl num
 
 static int read_many(Device *dev, u32 lba, int count, void *dst)
 {
-    return ide_install_read_many(dev->bus_id, lba, count, dst);
+    return ide_request(dev->bus_id, lba, count, dst, 0);
 }
 
 static int write_many(Device *dev, u32 lba, int count, const void *src)
 {
-    return ide_install_write(dev->bus_id, lba, count, src);
+    return ide_request(dev->bus_id, lba, count, 0, src);
 }
 
 static int disk_ioctl(Device *dev, int cmd, void *arg)
@@ -26,10 +26,8 @@ static int disk_ioctl(Device *dev, int cmd, void *arg)
         return rc;
     case DEV_BLOCK_INFO:
         return ide_get_info(unit, arg);
-    case DEV_BLOCK_IDENTIFY: {
-        struct dev_identify *id = arg;
-        return ide_install_identify(unit, &id->info, id->serial);
-    }
+    case DEV_BLOCK_IDENTIFY:
+        return ide_identify(unit, arg);
     case DEV_BLOCK_ATA_GEOM: {
         IdeGeom g;
         rc = ide_get_geom(unit, &g);
@@ -44,7 +42,7 @@ static int disk_ioctl(Device *dev, int cmd, void *arg)
     }
     case DEV_BLOCK_READ_ONE: {
         struct dev_one *r = arg;
-        return ide_install_read(unit, r->lba, r->dst);
+        return ide_read_one(unit, r->lba, r->dst);
     }
     case DEV_BLOCK_WRITE_ONE: {
         struct dev_one *r = arg;
@@ -53,7 +51,7 @@ static int disk_ioctl(Device *dev, int cmd, void *arg)
     case DEV_BLOCK_ATA_CHECK_FLUSH:
         return ide_check_flush(unit);
     case DEV_BLOCK_FLUSH:
-        return ide_install_flush(unit);
+        return ide_flush(unit);
     default:
         return -1;
     }

@@ -431,7 +431,7 @@ libos32math  (依存なし — 最も基底のライブラリ)
 
 PCI の OHCI につないだ鍵盤・マウス・Xbox の GIP のパッド・一般の HID のパッド・USB 大容量記憶装置を使う。PC-98 では装置と機器の種類ごとに部品を分ける。
 [部品表](../sys/conf/modules.mk) の usb・ohci・usbkbd・usbstor・usbmouse・xgip・hidpad はすべて [共通規則](../build/module.mk) で組む。
-usb.mod は芯の各 .o を直接リンクする。7 部品の生成物は装置 usb に属し、常駐側の usb_load.c が各 import ヘッダを使う。
+usb.mod は芯の各 .o を直接リンクする。7 部品の生成物は装置 usb に属し、常駐側の sys/dev/usb/usb_load.c が各 import ヘッダを使う。
 設計は [USB_PARTS_DESIGN](decisions/usb/USB_PARTS_DESIGN.md) (部品の分け方)・[USB_DESIGN](decisions/usb/USB_DESIGN.md) (列挙・転送・故障の扱い)・[USB_HID2_DESIGN](decisions/usb/USB_HID2_DESIGN.md) (boot を名乗らない HID の選び方・ホイール・一般のパッド)。
 
 | 部品 (番号) | 中身 |

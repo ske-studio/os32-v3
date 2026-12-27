@@ -13,7 +13,6 @@ EXCEPTIONS = [
      ["kbd_getchar", "kbd_getkey", "ime_getkey", "serial_getchar"], "待ち中の終了"),
     ("userland/diag/x86/raw_wait_test.c", "parent_run", ["ime_getkey"], "終了後の IME 回収"),
     ("userland/diag/audit_test.c", "main", ["serial_getchar", "ime_getkey"], "ブロック中の監査"),
-    ("userland/ppc/in2prob.c", "probe", ["kbd_getkey"], "最終待ちで STOP による回収を観測"),
 ]
 SKIP = re.compile(r"""//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'""", re.S)
 TOKEN = re.compile(r"\b((?:kbd|ime)_get(?:key|char)|serial_getchar|getchar|getch)\s*\("

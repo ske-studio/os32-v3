@@ -68,7 +68,7 @@ def packages(config, links):
         copy = re.search(r'\b[\w/-]*objcopy -O binary (\S+) (\S+)', line)
         if copy:
             raw_sources[copy[2]] = copy[1]
-        pack = re.search(r'\bpython3 (?:sdk/mkos32x|tools/mkshlib)\.py (\S+) (\S+) --elf (\S+)', line)
+        pack = re.search(r'\bpython3 (?:-B )?(?:sdk/mkos32x|tools/mkshlib)\.py (\S+) (\S+) .*?--elf (\S+)', line)
         if pack:
             raw, image, elf = pack.groups()
             if raw_sources.get(raw) != elf or elf not in links:

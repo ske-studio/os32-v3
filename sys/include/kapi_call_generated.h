@@ -99,10 +99,6 @@ static const u8 kapi_fixed_count[] = {
     1, /* boot_image_info */
     0, /* sfs_begin */
     1, /* sfs_end */
-    2, /* install_begin */
-    1, /* install_rescan */
-    2, /* install_end */
-    2, /* install_begin_replace */
     1, /* ide_flush */
     1, /* hd0_root_lba */
     1, /* db_open */
@@ -407,10 +403,6 @@ static const u8 kapi_fixed_kind[][KAPI_FIXED_MAX] = {
     { KAPI_VALUE_POINTER }, /* boot_image_info */
     { 0 }, /* sfs_begin */
     { KAPI_VALUE_INTEGER }, /* sfs_end */
-    { KAPI_VALUE_POINTER, KAPI_VALUE_POINTER }, /* install_begin */
-    { KAPI_VALUE_INTEGER }, /* install_rescan */
-    { KAPI_VALUE_INTEGER, KAPI_VALUE_INTEGER }, /* install_end */
-    { KAPI_VALUE_POINTER, KAPI_VALUE_POINTER }, /* install_begin_replace */
     { KAPI_VALUE_INTEGER }, /* ide_flush */
     { KAPI_VALUE_POINTER }, /* hd0_root_lba */
     { KAPI_VALUE_POINTER }, /* db_open */

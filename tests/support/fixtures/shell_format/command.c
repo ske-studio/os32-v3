@@ -145,7 +145,7 @@ int probe(void)
     denied = 0;
     static const struct { int rc; const char *message; } errors[] = {
         {-1, "I/O error"}, {-5, "insufficient space"}, {-10, "invalid partition or length"},
-        {-13, "no approved partition"}, {-17, "device busy or reservation unavailable"},
+        {-13, "no approved partition"}, {-17, "device busy"},
     };
     for (unsigned i = 0; i < sizeof errors / sizeof errors[0]; ++i) {
         format_rc = errors[i].rc;

@@ -4,10 +4,6 @@
 
 #include "userland/system/inst_hdd.h"
 
-/* Read-only inspection precedes confirmation. Probe and partition consume
- * the same plan whose drive/start/len the caller passes to ext2_format_at. */
-/* Probe attempted a media write before failing. Other probe errors precede writes. */
-#define HDPREP_E_PROBE (-27)
 /* Read the partition length for confirmation. FAT returns 16 or 32. */
 int platform_format_info(KernelAPI *api, int unit, unsigned number, unsigned *sectors);
 int platform_hdprep_select(KernelAPI *api, int requested, int *drive);
@@ -20,13 +16,28 @@ static inline int platform_hdprep_select_default(KernelAPI *api, int *drive)
     return rc;
 }
 
+/* /hd0 に載っていなければ、自動マウント先 /hdN を調べる。 */
+static inline const char *hdprep_mount_device(KernelAPI *api, const char *device,
+                                               char prefix[5])
+{
+    prefix[0] = '/';
+    prefix[1] = device[0];
+    prefix[2] = device[1];
+    prefix[3] = '0';
+    prefix[4] = 0;
+    const char *dev = api->vfs_devname(prefix);
+    if ((!dev || !*dev) && device[2] != '0') {
+        prefix[3] = device[2];
+        dev = api->vfs_devname(prefix);
+    }
+    return dev;
+}
+
 int platform_hdprep_check(KernelAPI *api, int drive, HdprepGeom *geometry);
 void platform_hdprep_describe(KernelAPI *api, const HdprepPlan *plan);
-int platform_hdprep_probe(KernelAPI *api, const HdprepPlan *plan);
 int platform_hdprep_partition(KernelAPI *api, const HdprepPlan *plan);
 /* Both installer front ends share this target and its verified partition. */
 int platform_install_target(KernelAPI *api, InstTarget *target);
-int platform_install_partition(KernelAPI *api, const InstTarget *target);
 
 int platform_install_check_media(KernelAPI *api, const u32 *sizes, u32 kernel_len);
 int platform_install_identify(KernelAPI *api);

@@ -214,7 +214,7 @@ ext2 は走査ブロックの私有バッファで対策済み。FatFs / HostDrv
 名前を追加すると親の INDEX_FL を落とす。切り詰め時は外部属性の 1 ブロックを数に残すが、削除時に属性ブロックは解放しない。
 詳しくは [mount の判定と受入](decisions/fs/EXT2_FEATURES_DESIGN.md) を参照。
 
-IDE HDD上のLinux ext2ファイルシステムを読み書きする。パーティション開始位置は PC-98 パーティションテーブル (LBA 1) を `ext2_find_partition()` で解釈して動的に決定する (現行 NHD イメージではシリンダ12 = LBA 1632 開始。詳細は [NHD_FORMAT.md](NHD_FORMAT.md))。マルチインスタンス方式 (Ext2Ctx) により、複数デバイスの同時ext2マウントが可能。ext2フォーマット (`ext2_format`) によるmkfs相当の機能も備える。
+IDE HDD上のLinux ext2ファイルシステムを読み書きする。パーティション開始位置は PC-98 パーティションテーブル (LBA 1) を `platform_part_resolve()` で解釈して動的に決定する (現行 NHD イメージではシリンダ12 = LBA 1632 開始。詳細は [NHD_FORMAT.md](NHD_FORMAT.md))。マルチインスタンス方式 (Ext2Ctx) により、複数デバイスの同時ext2マウントが可能。ext2フォーマット (`ext2_format`) によるmkfs相当の機能も備える。
 
 | 項目 | 値 |
 |------|-----|

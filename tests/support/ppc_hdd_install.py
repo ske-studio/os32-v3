@@ -73,7 +73,7 @@ def exit_status(vm, op, expected):
 
 
 def install(cpu, machine, directory, drive, iso, *, existing=False, erase=False, interrupt=False,
-            recovery_disk=None, choice="3"):
+            choice="3"):
     start = time.monotonic()
     deadline = start + 900
     with network(icount=False) as (io, devices), guest(
@@ -105,30 +105,6 @@ def install(cpu, machine, directory, drive, iso, *, existing=False, erase=False,
                 raise Failure("missing FD loader boot")
             observe(vm, "foreground", lambda s: s.endswith(PROMPT), op)
             start = elapsed(cpu, "FD boot and media", start)
-            if recovery_disk is not None:
-                with recovery_disk.open("rb") as image:
-                    original = image.read(4 * 512)
-                confirm_install(vm, op, existing, erase, choice)
-
-                def failed(display):
-                    if "=== Installation Complete ===" in display:
-                        raise Failure("cdinst reported completion after HFS write error")
-                    return "install: INCOMPLETE: package installation failed" in display and display.endswith(PROMPT)
-
-                observe(vm, "failed", failed, op)
-                exit_status(vm, op, 1)
-                with recovery_disk.open("rb") as image:
-                    if image.read(4 * 512) != original:
-                        raise Failure("cdinst did not restore LBA 0-3")
-                    image.seek(66 * 512)
-                    if image.read(2) != b"BD":
-                        raise Failure("cdinst did not reach the HFS header")
-                with (directory / "qmp.log").open() as log:
-                    errors = sum('"event": "BLOCK_IO_ERROR"' in line and
-                                 '"device": "install-hdd"' in line and '"operation": "write"' in line
-                                 for line in log)
-                if errors != 1:
-                    raise Failure("expected one failed HDD write")
             confirm_install(vm, op, existing, erase, choice)
             if interrupt:
                 observe(vm, "writing", lambda s: "Mounted /hd0." in s and
@@ -291,8 +267,8 @@ def product_shell(cpu, machine, directory, drive, product, license_text, *, soun
 
         def startup(serial):
             nonlocal shown, sent
-            if "ext2_mount rc=" in serial:
-                raise Failure("ext2_mount rc=" + serial.split("ext2_mount rc=")[1].splitlines()[0])
+            if "HDD root hd0 mount/path rc=" in serial:
+                raise Failure("HDD root hd0 mount/path rc=" + serial.split("HDD root hd0 mount/path rc=")[1].splitlines()[0])
             if shown is None and "[splash] /boot/splash.osri shown" in serial:
                 shown = time.monotonic()
                 path = vm.directory / "splash.ppm"

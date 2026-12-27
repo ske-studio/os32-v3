@@ -30,7 +30,7 @@
 /*    [8]/[9] と区画の CHS は BIOS 幾何、区画は LBA 1632 以上の最初の BIOS    */
 /*    シリンダ境界から 置けるだけ。空のディスクか OS32 の項目 1 つ (再作成) */
 /*    だけを扱い、全検査 (媒体の大きさ・容量を含む) → 確認と y/N → (表が    */
-/*    使えなければ ERASE の打鍵 → LBA 0/1 の消去) → ext2_format_at →        */
+/*    使えなければ ERASE で置き換えを承認) → ext2_format_at →        */
 /*    区画表 → 読み戻し → マウント → ローダ / IPL → 展開 → sync の順。       */
 /* ======================================================================== */
 
@@ -39,9 +39,6 @@
 #include "inst_hdd.h"
 
 #include "sys/include/platform_install_boot.h"
-#ifdef OS32_VERIFY_INSTALLED_FILES
-#include "inst_verify.h"
-#endif
 
 /* IOバッファ (ヒープから確保する) */
 static u8 *file_buf;
@@ -192,9 +189,6 @@ static void ls_cb(const DirEntry_Ext *entry, void *ctx) {
 static int copy_file(const char *src, const char *dst) {
     int fd_src, fd_dst;
     int read_len;
-#ifdef OS32_VERIFY_INSTALLED_FILES
-    u32 crc = CRC32_INIT;
-#endif
     int total = 0;
     int rc = 0;
 
@@ -215,17 +209,11 @@ static int copy_file(const char *src, const char *dst) {
             rc = -3;
             break;
         }
-#ifdef OS32_VERIFY_INSTALLED_FILES
-        crc = crc32_core_update(crc, file_buf, read_len);
-#endif
         total += read_len;
     }
 
     g_api->sys_close(fd_src);
     g_api->sys_close(fd_dst);
-#ifdef OS32_VERIFY_INSTALLED_FILES
-    if (!rc && inst_verify_file(g_api, dst, crc, total)) rc = -5;
-#endif
     return rc != 0 ? rc : total;
 }
 
@@ -658,14 +646,13 @@ int __cdecl main(int argc, char **argv, KernelAPI *api)
         goto end;
     }
 
-    /* === Phase 1: (ERASE なら LBA 0/1 の消去 →) ext2 → 区画表 → 読み戻し →
+    /* === Phase 1: ext2 → 区画表 → 読み戻し →
      * マウント (R3-1) === */
     api->kprintf(ATTR_YELLOW, os32_msg(M_PREPARE), hdprep_device_name(tgt.plan.drive));
     if (inst_hdd_release(api, &tgt) != 0) goto end;
     if (inst_hdd_prepare(api, &tgt) != 0) goto end;
 
-    if (!PLATFORM_BOOT_AFTER_FILES &&
-        platform_install_directory_boot(api, &tgt, &sizes[MEDIA_BOOT], file_buf, FILE_BUF_SIZE) != 0)
+    if (platform_install_directory_boot(api, &tgt, &sizes[MEDIA_BOOT], file_buf, FILE_BUF_SIZE) != 0)
         goto end;
 
     /* === Phase 3: ファイルコピー === */
@@ -731,14 +718,6 @@ int __cdecl main(int argc, char **argv, KernelAPI *api)
         }
     }
 
-    if (PLATFORM_BOOT_AFTER_FILES) {
-        ret = platform_install_directory_boot(api, &tgt, &sizes[MEDIA_BOOT], file_buf, FILE_BUF_SIZE);
-        if (ret) {
-            inst_hdd_incomplete(api, os32_msg(M_BOOT_VERIFY), ret);
-            goto end;
-        }
-    }
-
     /* ファイルシステム同期 */
     api->kprintf(ATTR_CYAN, "%s", os32_msg(M_SYNCING));
     ret = api->vfs_sync();
@@ -748,9 +727,6 @@ int __cdecl main(int argc, char **argv, KernelAPI *api)
         goto end;
     }
 
-#ifdef PLATFORM_INSTALL_FINISH
-    if (PLATFORM_INSTALL_FINISH(api, 1)) goto end;
-#endif
     api->kprintf(0x7E, "%s", "\n========================================\n");
     api->kprintf(ATTR_CYAN, "%s", os32_msg(M_COMPLETE));
     api->kprintf(ATTR_CYAN, "%s", os32_msg(M_REBOOT));
@@ -763,7 +739,6 @@ missing_media:
 end:
 #ifdef PLATFORM_INSTALL_RELEASE_ASSETS
     PLATFORM_INSTALL_RELEASE_ASSETS(api);
-    if (rc) PLATFORM_INSTALL_FINISH(api, 0);
 #endif
     api->mem_free(file_buf);
     file_buf = 0;

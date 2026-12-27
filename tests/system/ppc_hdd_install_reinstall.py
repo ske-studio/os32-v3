@@ -31,9 +31,6 @@ def verify(config):
     with disk.open("rb") as image:
         if image.read(2) != b"ER":
             raise Failure("interrupted cdinst did not write the new table")
-        image.seek(64 * 512 + 1024)
-        if image.read(2) == b"BD":
-            raise Failure("cdinst passed the interruption point")
     install(CPU, "mac99", directory / "fd", drive, iso, existing=True)
     verify_disk(config, CPU, "mac99", disk, directory)
 

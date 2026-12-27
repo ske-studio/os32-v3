@@ -2,7 +2,7 @@
 /*  PC98PT.H — PC-98 区画表 (LBA 1) の読み書きの共有部                      */
 /*                                                                          */
 /*  票 TASK_HDD_INSTALL 段 1-4 (F10)。区画表を触る全員がここを通す:         */
-/*    カーネル   sys/fs/ext2/ext2_super.c の ext2_find_partition                      */
+/*    カーネル   pc98_part.c の platform_part_resolve                      */
 /*    カーネル   sys/fs/fat/fatfs_vfs.c の FAT 区画探索 (PC98PartEntry を共有)       */
 /*    ローダ     boot/boot_main.c の find_partition (loader_hdd.bin)         */
 /*    シェル     userland/shell/cmd_hdprep.c (hdprep)                        */

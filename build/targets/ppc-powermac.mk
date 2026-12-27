@@ -1,6 +1,6 @@
 # PowerPC (PowerMac) の製品の規則。最上位の Makefile が ARCH=ppc PLATFORM=powermac の時に読む。
 #   make ARCH=ppc PLATFORM=powermac [IMAGE=kboot-*] [kernel]       -> build/out/ppc-kboot/<像>/PPCKERN.ELF
-#   make ARCH=ppc PLATFORM=powermac KBOOT_SH=1 KBOOT_LINK=0 …      (道具は旗でも像を選べる)
+#   make ARCH=ppc PLATFORM=powermac KBOOT_SH=1 …      (道具は旗でも像を選べる)
 #   make ARCH=ppc PLATFORM=powermac KBOOT_LINK=0 NEGATIVE=1        -> build/out/ppc-kboot/neg1/PPCKERN.ELF
 # ソースは x86 と同じ所有者集合 (build/select.mk) から像の構成で選ぶ。像の選び方は
 # sys/conf/images/ppc-flags.mk。libc・libgcc は使わず、未解決のシンボルはビルドの失敗。
@@ -19,9 +19,8 @@ ifeq ($(IMAGE),powermac)
 KB_OUT ?= build/out/ppc-powermac
 else ifeq ($(origin KB_OUT),undefined)
 KB_OUT := build/out/ppc-kboot$(if $(filter kboot-link kboot-link-sh,$(IMAGE)),/$(IMAGE:kboot-%=%),$(if $(filter-out 0,$(NEGATIVE)),/neg$(NEGATIVE)))
-KB_SH_OUT ?= build/out/ppc-user$(if $(filter 1,$(FEATURE_LINK)),/link-sh)
 endif
-KB_SH_OUT ?= $(KB_OUT)/user
+PPC_USER_OUT ?= $(KB_OUT)/user
 KB_ELF := $(KB_OUT)/PPCKERN.ELF
 
 ROOT_ISO := $(KB_OUT)/root-input.iso
@@ -30,7 +29,7 @@ ROOT_ISO_FLAGS := --fixed-dates
 # Only the C-GUI acceptance root boots the resident window manager.
 ifeq ($(PPC_C_GUI),1)
 $(KB_OUT)/sys/platform/powermac/shell_loop_ops.o: private KB_TU_FLAGS += -DOS32_C_GUI=1
-KB_GUI_BINS ?= $(KB_SH_OUT)/gshell.bin
+KB_GUI_BINS ?= $(PPC_USER_OUT)/gshell.bin
 endif
 ifeq ($(origin ROOT_MANIFEST),undefined)
 KB_ROOT_DEFAULT := 1
@@ -40,28 +39,28 @@ include build/rhythm.mk
 ifeq ($(filter 1,$(PPC_C_GUI) $(if $(filter 1,$(PPC_FD_PROFILE)),,$(PPC_ROOT_DIAG))),)
 KB_INSTALL_ROOT := $(KB_ROOT_DEFAULT)
 else
-KB_GFXDIAG_BIN := $(KB_SH_OUT)/system/gfxdiag.bin
+KB_GFXDIAG_BIN := $(PPC_USER_OUT)/system/gfxdiag.bin
 ifeq ($(PPC_ROOT_DIAG)-$(KB_ROOT_DEFAULT),1-1)
-KB_ROOT_BINS += $(KB_SH_OUT)/diag/lanbench.bin
+KB_ROOT_BINS += $(PPC_USER_OUT)/diag/lanbench.bin
 endif
 endif
 endif
 ROOT_BINS = $(strip $(KB_ROOT_BINS) $(KB_GUI_BINS) $(KB_GFXDIAG_BIN))
-KB_INSTALLERS := $(if $(filter 1,$(FEATURE_IDE)),$(addprefix $(KB_SH_OUT)/,install.bin cdinst.bin))
+KB_INSTALLERS = $(if $(filter 1,$(FEATURE_IDE)),$(addprefix $(PPC_USER_OUT)/,$(addsuffix .bin,$(INSTALL_APPS))))
 include build/apps.mk
 ifeq ($(IMAGE),powermac)
-KB_SND_BINS := $(addprefix $(KB_SH_OUT)/,libos32snd.shlib diag/sndl_test.bin)
+KB_SND_BINS := $(addprefix $(PPC_USER_OUT)/,libos32snd.shlib diag/sndl_test.bin)
 # The burned CD boots the rescue root; an HDD root can only be repaired from there.
 ifneq ($(PPC_C_GUI),1)
-KB_INSTALLERS += $(KB_SH_OUT)/cmds/fsck.bin
+KB_INSTALLERS += $(PPC_USER_OUT)/cmds/fsck.bin
 endif
 ifeq ($(KB_INSTALL_ROOT),1)
-KB_INSTALL_TOOLS := $(addprefix $(KB_SH_OUT)/cmds/,less.bin grep.bin hexdump.bin)
+KB_INSTALL_TOOLS := $(addprefix $(PPC_USER_OUT)/cmds/,less.bin grep.bin hexdump.bin)
 # Partition an HDD, or read its partition numbers, before installing.
-KB_INSTALLERS += $(KB_SH_OUT)/cmds/fdisk.bin
+KB_INSTALLERS += $(PPC_USER_OUT)/cmds/fdisk.bin
 endif
 endif
-KB_ROOT_SHELL = $(KB_SH_OUT)/shell.bin
+KB_ROOT_SHELL = $(PPC_USER_OUT)/shell.bin
 ROOT_OBJCOPY := $(KB_OBJCOPY)
 ROOT_ELF_FORMAT := elf32-powerpc
 ROOT_CPU := powerpc
@@ -76,7 +75,7 @@ ROOT_DEPS += $(KB_INSTALL_TOOLS) docs/manpages/format.1 docs/manpages/hdprep.1 d
   LICENSES/fdisk.txt build/out/licenses/utils.lz4 build/out/licenses/newlib.lz4 lib/corejson/LICENSE build/out/licenses/powermac-bsd.lz4
 $(ROOT_MANIFEST): build/packages.yaml build/core.yaml userland/deploy.yaml tools/mkpkg.py tools/deploy_manifests.py build/targets/ppc-powermac.mk
 	@mkdir -p $(@D)
-	python3 -B tools/mkpkg.py --plan build/packages.yaml --machine powermac --dir user=$(KB_SH_OUT) --root-json fdroot > $@.tmp
+	python3 -B tools/mkpkg.py --plan build/packages.yaml --machine powermac --dir user=$(PPC_USER_OUT) --root-json fdroot > $@.tmp
 	mv $@.tmp $@
 else
 $(ROOT_MANIFEST): build/ppc-test-root.json build/targets/ppc-powermac.mk
@@ -98,13 +97,13 @@ endif
 ifneq ($(filter %/hidpad.mod,$(KB_ROOT_USB)),)
 KB_PADMAP_NOTICES := assets/padmap/LICENSE assets/padmap/README.OS32
 endif
-KB_ROOT_SQLITE := $(if $(filter kboot-sh kboot-link-sh,$(IMAGE)),$(KB_OUT)/sqlite.mod)
+KB_ROOT_SQLITE := $(if $(filter kboot-link-sh,$(IMAGE)),$(KB_OUT)/sqlite.mod)
 KB_ROOT_AWACS := $(if $(KB_EXEC),$(KB_OUT)/awacs.mod)
 # C-GUI の像は sqlite.mod を持たず MINIMAL なので、fep.mod は読まれない。
 KB_ROOT_FEP := $(if $(KB_EXEC),$(if $(filter 1,$(PPC_C_GUI)),,$(KB_OUT)/fep.mod))
 # Sound is played from the installed system; only the test roots carry opna.mod.
 # A test that brings its own root list has filled the 1 MiB frame for another purpose.
-KB_ROOT_OPNA := $(if $(KB_ROOT_DEFAULT),$(if $(filter kboot-sh kboot-link-sh,$(IMAGE)),$(KB_OUT)/opna.mod))
+KB_ROOT_OPNA := $(if $(KB_ROOT_DEFAULT),$(if $(filter kboot-link-sh,$(IMAGE)),$(KB_OUT)/opna.mod))
 else
 KB_ROOT_USB := $(if $(filter 1,$(FEATURE_USB)),$(addprefix $(KB_OUT)/,usb.mod ohci.mod usbkbd.mod))
 endif
@@ -123,9 +122,8 @@ $(KB_ROOT_TEMPLATE): $(KB_OUT)/root-template.json build/targets/ppc-powermac.mk
 $(KB_ELF): $(KB_ROOT_TEMPLATE)
 endif
 endif
-ifneq ($(filter-out build/out/ppc-user/link-sh,$(KB_SH_OUT))$(KB_ROOT_DIAG)$(KB_ROOT_FEP)$(KB_ROOT_GEM)$(KB_ROOT_ATAPI)$(KB_ROOT_USB)$(KB_INSTALLERS)$(PPC_SYSTEM_CFG),)
 override ROOT_MANIFEST := $(KB_OUT)/root-manifest.json
-$(ROOT_MANIFEST): $(KB_ROOT_TEMPLATE) $(PPC_SYSTEM_CFG) $(KB_ROOT_SHELL) $(KB_INSTALLERS) $(KB_ROOT_DIAG) $(KB_ROOT_FEP) $(KB_ROOT_AWACS) $(KB_ROOT_SQLITE) $(KB_ROOT_GEM) $(KB_ROOT_ATAPI) $(KB_ROOT_USB) $(KB_PADMAP_NOTICES) $(KB_ROOT_FATX) $(KB_ROOT_OPNA) $(KB_OUT)/root-shell.config build/targets/ppc-powermac.mk
+$(ROOT_MANIFEST): $(KB_ROOT_TEMPLATE) $(PPC_SYSTEM_CFG) $(KB_ROOT_SHELL) $(KB_ROOT_DIAG) $(KB_ROOT_FEP) $(KB_ROOT_AWACS) $(KB_ROOT_SQLITE) $(KB_ROOT_GEM) $(KB_ROOT_ATAPI) $(KB_ROOT_USB) $(KB_PADMAP_NOTICES) $(KB_ROOT_FATX) $(KB_ROOT_OPNA) $(KB_OUT)/root-shell.config build/targets/ppc-powermac.mk
 	@mkdir -p $(@D)
 	python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d.update((p,s) for p,s in (arg.split("=",1) for arg in sys.argv[2:]) if s); print(json.dumps(d))' "$<" \
 	  /sys/shell.bin=$(KB_ROOT_SHELL) /etc/system.cfg=$(PPC_SYSTEM_CFG) /boot/kdebug.bin=$(KB_ROOT_DIAG) \
@@ -133,7 +131,6 @@ $(ROOT_MANIFEST): $(KB_ROOT_TEMPLATE) $(PPC_SYSTEM_CFG) $(KB_ROOT_SHELL) $(KB_IN
 	  $(if $(KB_PADMAP_NOTICES),/sys/licenses/padmap/license=$(firstword $(KB_PADMAP_NOTICES)) /sys/licenses/padmap/os32.txt=$(lastword $(KB_PADMAP_NOTICES))) \
 	  $(foreach b,$(KB_INSTALLERS),/sbin/$(notdir $(b))=$(b)) > $@.tmp
 	mv $@.tmp $@
-endif
 
 # RAW fixture: byte at offset i is i modulo 256 (320 sectors of 512 bytes).
 PPC_LOOP_SAMPLE ?= build/out/ppc-loop/sample.img
@@ -143,11 +140,6 @@ $(PPC_LOOP_SAMPLE): build/targets/ppc-powermac.mk
 	mv $@.tmp $@
 
 include build/font-fetch.mk
-
-$(PPC_UNICODE): tools/gen_unicode.c lib/unicode_jis_table.h sys/kern/console/unicode_file.h sys/include/endian_le.h sys/include/types.h sys/include/callconv.h
-	@mkdir -p $(dir $@)
-	gcc -std=gnu11 -O2 -I. -Iinclude -Isys/include -Isys/hal/time -Isys/hal/gfx -Isys/hal/input -Isys/hal/sound tools/gen_unicode.c -o $(dir $@)gen_unicode
-	$(dir $@)gen_unicode --pairs $@
 
 include build/ram-root.mk
 
@@ -409,7 +401,7 @@ $(addprefix $(KB_OUT)/sqlite/,os32_sqlite_vfs.o os32_sqlite_module.o softfloat_a
     f64_to_i64.o f64_to_ui64.o s_roundPackToF64.o s_normRoundPackToF64.o): private KB_FLAGS += -O2
 # The RAM root does not carry all of them, but the layer and source checks read the kernel target.
 kernel: $(addsuffix .mod,$(addprefix $(KB_OUT)/,$(MOD_BUILT)))
-$(KB_OUT)/sys/platform/powermac/snd_boot.o: private KB_TU_FLAGS += $(if $(filter kboot-sh kboot-link-sh,$(IMAGE)),-DPM_SND_LOAD_TEST)
+$(KB_OUT)/sys/platform/powermac/snd_boot.o: private KB_TU_FLAGS += $(if $(filter kboot-link-sh,$(IMAGE)),-DPM_SND_LOAD_TEST)
 include build/ppc-root-pair.mk
 KB_LINK_PREFIX = python3 -B $(KB_PAIR_TOOL) $(ROOT_ISO) $(KB_ELF) --
 else
@@ -445,52 +437,37 @@ kdebug: $(KB_OUT)/kdebug.bin
 $(KB_OUT)/diag.o: sys/platform/powermac/module_diag.c
 	@mkdir -p $(@D)
 	$(KB_CC) $(KB_FLAGS) -Ikernel/module -Isys/kern/module -c $< -o $@
-$(KB_OUT)/kdebug.elf: $(KB_OUT)/diag.o $(KB_OUT)/sys/kern/kdebug/hwb_access.o $(KB_OUT)/sys/dev/pci/pci_hwb.o $(KB_OUT)/sys/kern/kstring_c.o build/ppc-module.ld sdk/link/generations.ld
+KB_SELFTEST := $(KB_OUT)/sys/platform/powermac/kdebug_selftest.o $(KB_OUT)/sys/kern/kdebug/selftest_kbd_inject.o
+$(KB_OUT)/kdebug.elf: $(KB_OUT)/diag.o $(KB_SELFTEST) $(KB_OUT)/sys/kern/kdebug/hwb_access.o $(KB_OUT)/sys/kern/kdebug/kpeek.o $(KB_OUT)/sys/dev/pci/pci_hwb.o $(KB_OUT)/sys/kern/kstring_c.o build/ppc-module.ld sdk/link/generations.ld
 	$(PPC_CROSS_DIR)/bin/powerpc-elf-ld --emit-relocs --gc-sections -u kdebug_ops -e kdebug_init -T build/ppc-module.ld $(filter %.o,$^) -o $@
 KB_DIAG_METADATA ?= sys/platform/powermac/kdebug_imports.json
 $(KB_OUT)/kdebug.bin: $(KB_OUT)/kdebug.elf $(KB_DIAG_METADATA) tools/mkmod.py tools/ppc/module_rela.py tools/module_schema.py sdk/kapi.json sdk/include/os32/os32_generations.h
 	python3 -B tools/mkmod.py --target ppc-powermac --elf $< --metadata $(KB_DIAG_METADATA) --kapi-abi-gen $(shell python3 -c 'import json; print(json.load(open("sdk/kapi.json"))["version"])') --layout-gen $(shell sed -n 's/^\#define OS32_MEMORY_LAYOUT_GENERATION \([0-9]*\).*/\1/p' sdk/include/os32/os32_generations.h) -o $@
--include $(KB_OUT)/diag.d $(KB_OUT)/kdebug/hwb_access.d $(KB_OUT)/drivers/pci/pci_hwb.d
+-include $(KB_SELFTEST:.o=.d) $(KB_OUT)/sys/kern/kdebug/kpeek.d $(KB_OUT)/diag.d $(KB_OUT)/kdebug/hwb_access.d $(KB_OUT)/drivers/pci/pci_hwb.d
 
 %-module deploy-%:
 	@echo 'unsupported product target ppc-powermac: $@' >&2; exit 1
 
 
 include build/ppc-user.mk
+$(KB_OUT)/root-manifest.json: $(KB_INSTALLERS)
 include build/sdk.mk
 include build/mucom.mk
 ifeq ($(IMAGE),powermac)
 ifneq ($(filter 1,$(PPC_FD_PROFILE) $(PPC_C_GUI)),1)
 # What the package plan takes from the tables, plus the files named only by a deploy row.
-HD_APPS := $(foreach n,$(APP_NAMES),$(KB_SH_OUT)/$(patsubst userland/%,%,$(APP_DIR_$(n)))/$(n).bin)
-HD_APPS += $(KB_SH_OUT)/cmds/fsck.bin $(KB_SH_OUT)/cmds/fdisk.bin
-HD_APPS += $(addprefix $(KB_SH_OUT)/diag/,$(addsuffix .bin,$(foreach n,$(PPC_DIAG),$(if $(filter userland/diag,$(APP_DIR_$(n))),$(n))) $(RUST_TESTS)))
-HD_APPS += $(KB_SH_OUT)/sh.bin $(KB_SH_OUT)/mucom-build/mucom.bin
-HD_APPS += $(KB_SH_OUT)/gshell.bin $(KB_SH_OUT)/libos32gui.shlib $(KB_SH_OUT)/libos32gui2.shlib $(PPC_GUI_BINS:$(PPC_USER_OUT)/%=$(KB_SH_OUT)/%)
+HD_APPS := $(APP_BINS) $(RUST_BINS) $(SHLIB_FILES) $(addprefix $(PPC_USER_OUT)/,$(addsuffix .bin,$(SHELL_APPS))) $(PPC_USER_OUT)/mucom-build/mucom.bin
 HD_USER := $(filter-out $(KB_SND_BINS),$(HD_APPS))
 HD_MODULES := $(addsuffix .mod,$(MOD_BUILT)) kdebug.bin
 kernel: $(addprefix $(KB_OUT)/,$(HD_MODULES))
 $(HD_PKG_LIST): $(HD_USER) $(addprefix $(HD_DIR)/bound/,$(HD_MODULES))
 endif
 endif
-ifneq ($(KB_SH_OUT),)
-KB_GENERATED_OWNERS += $(KB_SH_OUT)/crt0-stamped.S|CPU固有実装|ppc
-endif
+KB_GENERATED_OWNERS += $(PPC_USER_OUT)/crt0-stamped.S|CPU固有実装|ppc
 
-# root の像に入るユーザーのバイナリ。この make の規則 (build/ppc-user.mk、置き場 PPC_USER_OUT) が像の置き場
-# KB_SH_OUT に出すなら、そのまま組む。置き場が違う時 (link の像は置き場と profile が別) は、置き場と profile を
-# 替えて同じ Makefile を呼ぶ (呼ばれた側は置き場が一致するので、そのまま組む)。
 KB_USER_FILES := $(sort $(ROOT_BINS) $(KB_ROOT_SHELL) $(KB_INSTALLERS) $(KB_INSTALL_TOOLS) $(KB_SND_BINS) $(HD_USER))
 .PHONY: kb-user
-ifeq ($(KB_SH_OUT),$(PPC_USER_OUT))
 kb-user: $(KB_USER_FILES)
-else
-kb-user:
-	$(MAKE) ARCH=ppc PLATFORM=powermac IMAGE=$(IMAGE) PPC_USER_OUT=$(KB_SH_OUT) $(KB_USER_FILES)
-
-# 並列時も再帰 make が更新した実ファイルの時刻を親で読み直す。
-$(KB_USER_FILES): kb-user ;
-endif
 
 ifeq ($(IMAGE),powermac)
 ifeq ($(PPC_FD_PROFILE),1)
@@ -501,11 +478,11 @@ PPC_PHYSICAL_OUT ?= $(KB_OUT)-physical
 PPC_RESCUE_FLAGS := IMAGE=powermac PPC_FD_PROFILE=1 FEATURE_SQLITE=0 FEATURE_FEP=0 FEATURE_KDEBUG=0 PPC_SYSTEM_CFG=assets/ppc-fd-system.cfg
 .PHONY: fd-media physical-install-elfs
 fd-media:
-	$(MAKE) $(PPC_RESCUE_FLAGS) KB_OUT=$(PPC_FD_OUT) KB_SH_OUT=$(PPC_FD_OUT)/user kernel $(PPC_FD_OUT)/fd.iso
+	$(MAKE) $(PPC_RESCUE_FLAGS) KB_OUT=$(PPC_FD_OUT) PPC_USER_OUT=$(PPC_FD_OUT)/user kernel $(PPC_FD_OUT)/fd.iso
 
 # The burned CD draws the boot stage digits: a G4 has no serial port to show where it stopped.
 physical-install-elfs:
-	$(MAKE) $(PPC_RESCUE_FLAGS) PPC_RH_BAND=1 INSTALL_CD_PHYSICAL=1 KB_OUT=$(PPC_PHYSICAL_OUT) KB_SH_OUT=$(PPC_PHYSICAL_OUT)/user \
+	$(MAKE) $(PPC_RESCUE_FLAGS) PPC_RH_BAND=1 INSTALL_CD_PHYSICAL=1 KB_OUT=$(PPC_PHYSICAL_OUT) PPC_USER_OUT=$(PPC_PHYSICAL_OUT)/user \
 	  $(PPC_PHYSICAL_OUT)/PPCKERN.ELF $(PPC_PHYSICAL_OUT)/LOADER.ELF
 
 $(KB_OUT)/fd.iso: $(KB_ELF) $(KB_OUT)/LOADER.ELF tools/ppc/boot_media.py

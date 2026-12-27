@@ -614,7 +614,7 @@ msgstr "許可されたパーティションがありません"
 
 msgctxt "app:sh"
 msgid "format_busy"
-msgstr "装置が使用中か、予約できません"
+msgstr "装置が使用中"
 
 msgctxt "app:sh"
 msgid "format_changed"
@@ -774,7 +774,7 @@ msgstr "hdprep: 未完了: hd%1$d の %2$s に失敗しました\n"
 
 msgctxt "app:sh"
 msgid "hd_unmount"
-msgstr "  まず /hd0 の %s のマウントを解除します\n"
+msgstr "  %2$s にある %1$s のマウントを先に解除します。\n"
 
 msgctxt "app:sh"
 msgid "hd_cancel"
@@ -1122,7 +1122,7 @@ msgstr "ディスクへの書き込みは禁止されています (-1)"
 
 msgctxt "app:sh"
 msgid "hd_busy"
-msgstr "装置が使用中 (-17) か、予約に必要な枠またはメモリが足りません"
+msgstr "装置が使用中 (-17)"
 
 msgctxt "app:sh"
 msgid "hd_io"
@@ -2461,7 +2461,7 @@ msgstr "エラー: パッケージを使えません。何も書き込んでい�
 
 msgctxt "app:inst"
 msgid "inst_other_mount"
-msgstr "中止: hd0 が /hd0 以外にマウントされています (%d か所)。\n先にアンマウントしてください。何も書き込んでいません。\n"
+msgstr "中止: %1$s のマウントを自動解除できません (%2$d か所)。先に解除してください。何も書き込んでいません。\n"
 
 msgctxt "app:inst"
 msgid "inst_erase_all"
@@ -2580,10 +2580,6 @@ msgid "inst_target"
 msgstr "対象ドライブ: %s\n"
 
 msgctxt "app:inst"
-msgid "inst_erased"
-msgstr "  hd0 の区画表を消去しました (LBA 0 と 1 はゼロ)。\n  再実行すると hd0 を空のディスクとしてインストールします。\n"
-
-msgctxt "app:inst"
 msgid "inst_refused"
 msgstr "中止: %1$s\n(コード %2$d)\n何も書き込んでいません。\n"
 
@@ -2601,7 +2597,7 @@ msgstr "未完了: %1$s (rc=%2$d)\n"
 
 msgctxt "app:inst"
 msgid "inst_retry"
-msgstr "  hd0 は OS32 用として使えない状態です。再起動してインストーラを\n  再実行してください (OS32 領域を作り直します)。\n"
+msgstr "  再起動してインストーラを再実行してください。\n"
 
 msgctxt "app:inst"
 msgid "inst_bios"
@@ -2685,31 +2681,15 @@ msgstr "未完了。救済 FD とバックアップを保管し、--stage2 hd0 r
 
 msgctxt "app:inst"
 msgid "inst_no_erase"
-msgstr "  消去もフォーマットもしていません。ただし通常の umount と同様、\n  解除時に hd0 のファイルシステムのデータが書き出された可能性があります。\n"
-
-msgctxt "app:inst"
-msgid "inst_changed"
-msgstr "中止: /hd0 の接続先が hd0 から変わりました。何も書き込んでいません。\n"
+msgstr "  消去もフォーマットもしていません。\n"
 
 msgctxt "app:inst"
 msgid "inst_umount"
-msgstr "中止: umount /hd0 に失敗しました (rc=%d)。\n"
+msgstr "中止: umount %1$s に失敗しました (rc=%2$d)。\n"
 
 msgctxt "app:inst"
 msgid "inst_range"
 msgstr "       %1$u ヘッド x %2$u セクタでは範囲が不正です (%3$d)\n"
-
-msgctxt "app:inst"
-msgid "inst_erase_fail"
-msgstr "未完了: hd0 の LBA 0 と 1 の消去に失敗しました (rc=%d)\n"
-
-msgctxt "app:inst"
-msgid "inst_partial"
-msgstr "  hd0 の区画表が一部消えている可能性があります。\n  再実行して y と答え、もう一度 ERASE と入力してください。\n"
-
-msgctxt "app:inst"
-msgid "inst_zero"
-msgstr "  hd0 の LBA 0 と 1 を消去し、全てゼロと確認しました。hd0 は空のディスクです。\n"
 
 msgctxt "app:inst"
 msgid "inst_authorize_cui"
@@ -2729,11 +2709,11 @@ msgstr "hd0 の現在の内容:\n"
 
 msgctxt "app:inst"
 msgid "inst_erase_hint"
-msgstr "  hd0 の区画表全体 (LBA 0 と 1) を消去し、空のディスクとして導入できます。\n  下の確認で y と答え、続いて ERASE と入力しない限り消去しません。\n"
+msgstr "  hd0 の区画表全体を置き換えて導入できます。\n  置き換えるには下の確認で y と答え、続いて ERASE と入力してください。\n"
 
 msgctxt "app:inst"
 msgid "inst_erase_first"
-msgstr "  最初に hd0 の区画表全体 (LBA 0 と 1) を消去します。\n"
+msgstr "  hd0 の区画表全体を置き換えます。\n"
 
 msgctxt "app:inst"
 msgid "inst_drive"
@@ -2765,7 +2745,7 @@ msgstr "  hd0 に他のシステムの区画か OS32 が使えない区画表が
 
 msgctxt "app:inst"
 msgid "inst_erase_after"
-msgstr "  y の後に ERASE と入力すると区画表 (LBA 0 と 1) を消去し、\n  hd0 を空のディスクとして導入します。hd0 の内容はすべて失われます。\n  ERASE 以外では何も書き込みません。\n"
+msgstr "  y の後に ERASE と入力すると hd0 の区画表を置き換えます。\n  hd0 の内容はすべて失われます。ERASE 以外では何も書き込みません。\n"
 
 msgctxt "app:inst"
 msgid "inst_lose"
@@ -2773,23 +2753,15 @@ msgstr "  既存の OS32 領域 (一時保存先 /hd0) を作り直します。\
 
 msgctxt "app:inst"
 msgid "inst_unmount"
-msgstr "  hd0 は /hd0 にマウントされています。先にアンマウントします。\n"
+msgstr "  先に %s のマウントを解除します。\n"
 
 msgctxt "app:inst"
 msgid "inst_refuse"
 msgstr "中止: %1$s\n(コード %2$d)\n"
 
 msgctxt "app:inst"
-msgid "inst_partition"
-msgstr "区画情報を作成できません"
-
-msgctxt "app:inst"
 msgid "inst_table"
 msgstr "区画表の書き込みまたは読み戻しに失敗しました"
-
-msgctxt "app:inst"
-msgid "inst_clear"
-msgstr "  次回 hd0 の区画表が使えない場合は y と答え、指示に従って ERASE と入力し、\n  消去してください (ゲストでは修復できません)。または次の方法があります。\n"
 
 msgctxt "app:inst"
 msgid "inst_verified"
@@ -2824,20 +2796,8 @@ msgid "inst_new_apm"
 msgstr "IDE %d: APM を新規作成し、DDR と項目 1-3 を書き込みます。\n"
 
 msgctxt "app:inst"
-msgid "inst_reservation"
-msgstr "install: 未完了: 予約終了 (%d)\n"
-
-msgctxt "app:inst"
-msgid "inst_busy"
-msgstr "導入先ディスクは使用中です"
-
-msgctxt "app:inst"
 msgid "inst_read_disk"
 msgstr "導入先ディスクを識別または読み取りできません"
-
-msgctxt "app:inst"
-msgid "inst_already_mounted"
-msgstr "導入先ディスクはマウントされています"
 
 msgctxt "app:inst"
 msgid "inst_many"
@@ -2864,22 +2824,6 @@ msgid "inst_hfs"
 msgstr "  Apple_HFS 起動区画全体を上書きします。\n"
 
 msgctxt "app:inst"
-msgid "inst_pm_incomplete"
-msgstr "install: 未完了: %1$s (%2$d)\n"
-
-msgctxt "app:inst"
-msgid "inst_reserve_fail"
-msgstr "中止: 導入先ディスクを予約できません (コード %d)。\n"
-
-msgctxt "app:inst"
-msgid "inst_reserve"
-msgstr "導入先ディスクを予約できません"
-
-msgctxt "app:inst"
-msgid "inst_apm"
-msgstr "APM の読み戻し"
-
-msgctxt "app:inst"
 msgid "inst_invalid"
 msgstr "起動イメージまたは計画記述子が不正か、カーネルが空です"
 
@@ -2894,10 +2838,6 @@ msgstr "対応していないドライブです"
 msgctxt "app:inst"
 msgid "inst_denied"
 msgstr "ディスクへの書き込みが許可されていません (-1)"
-
-msgctxt "app:inst"
-msgid "inst_unavailable"
-msgstr "装置が使用中か予約できません (-17)"
 
 msgctxt "app:inst"
 msgid "inst_partition_size"
@@ -2941,7 +2881,7 @@ msgstr "LBA 0 が 55AA で終わっています (空のディスクではあり�
 
 msgctxt "app:inst"
 msgid "inst_root"
-msgstr "hd0 はルートファイルシステムです"
+msgstr "HDD はルートファイルシステムです"
 
 msgctxt "app:inst"
 msgid "inst_small"
@@ -2953,7 +2893,7 @@ msgstr "終了シリンダが 16 ビットに収まりません"
 
 msgctxt "app:inst"
 msgid "inst_still_mounted"
-msgstr "umount 後も hd0 がマウントされています"
+msgstr "umount 後も HDD がマウントされています"
 
 msgctxt "app:inst"
 msgid "inst_total"

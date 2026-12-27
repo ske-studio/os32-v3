@@ -14,7 +14,7 @@
 | 対象 | 比べ方 |
 |---|---|
 | `x86` | `tools/build_compare.py <基点> <HEAD>` (2 つの写しを組んで、出荷する生成物を比べる。build ID と日時は固定される) |
-| `ppc` | 基点と HEAD を `git archive` で写し、それぞれ PowerPC の 6 像 (core・link・sh・link-sh・shell・neg1) を `make ARCH=ppc PLATFORM=powermac` で組んで、`build/out/ppc-kboot` の下の `.o` の sha256 を比べる |
+| `ppc` | 基点と HEAD を `git archive` で写し、それぞれ PowerPC の 5 像 (core・link・link-sh・powermac・neg1) を `make ARCH=ppc PLATFORM=powermac` で組んで、`build/out/ppc-kboot` の下の `.o` の sha256 を比べる |
 
 - PowerPC の `.o` は「像・ソースのパス」で対にする。`git diff --name-status -M90` が移動と見たソースは、古いパスの `.o` と対にする (置き場だけ変えた段で「消えた・増えた」にならない)。
 - `root_image_blob.o` (RAM root の ISO) は同じ入力でも作るたびに変わるので比べない。カーネルのコードではない。
@@ -51,7 +51,7 @@ P2-0 が採った全像の一覧を `sha256sum` の形式 (小文字の SHA-256�
     python3 -B tools/build_compare.py --baseline-build --tree BASE_TREE --base v3-pre-restructure -- make all kernel-r1
     python3 -B tools/ci/sep_identity.py --manifest BASE/SHA256SUMS --move-map tools/ci/replay/move_map.json --tree TREE --base v3-pre-restructure -- make all kernel-r1
 
-1 行目はタグをチェックアウトした空のビルド木での採取、2 行目は候補の比較。両方とも基点 SHA の先頭 12 桁を OS32_BUILD_COMMIT、基点のコミット時刻（Unix 秒）を SOURCE_DATE_EPOCH に設定し、TZ=UTC・LC_ALL=C で GCC の __DATE__・__TIME__ を固定する。末尾のコマンドは木を組む工程 (例は x86 部分のみ)。全件の関門では配布物と PowerPC の 6 像まで作る工程を渡す。組み済みの木を比べ直す入口は `tools/build_compare.py` で、同じオプションから末尾のビルドコマンドを除く。どちらも基点を組み直さない。像のディレクトリを保って移動元のソースに対応するオブジェクトを探す。一覧と同じ場所の `PRESENCE` は、存在だけを確認する基点相対パスを 1 行に 1 本ずつ記す。ハッシュ一覧と重なる物も存在だけを見る（G11）。
+1 行目はタグをチェックアウトした空のビルド木での採取、2 行目は候補の比較。両方とも基点 SHA の先頭 12 桁を OS32_BUILD_COMMIT、基点のコミット時刻（Unix 秒）を SOURCE_DATE_EPOCH に設定し、TZ=UTC・LC_ALL=C で GCC の __DATE__・__TIME__ を固定する。末尾のコマンドは木を組む工程 (例は x86 部分のみ)。全件の関門では配布物と PowerPC の 5 像まで作る工程を渡す。組み済みの木を比べ直す入口は `tools/build_compare.py` で、同じオプションから末尾のビルドコマンドを除く。どちらも基点を組み直さない。像のディレクトリを保って移動元のソースに対応するオブジェクトを探す。一覧と同じ場所の `PRESENCE` は、存在だけを確認する基点相対パスを 1 行に 1 本ずつ記す。ハッシュ一覧と重なる物も存在だけを見る（G11）。
 
 一致は終了 0、バイト差・余分な生成物は 1、ビルド失敗・入力の誤りは 2、一覧の生成物の欠けは 3。欠けと差が混在すれば両方を印字して 3 で終わる。
 ビルド時は `--base`（既定は `v3-pre-restructure`）、組み済みの木では明示した `--base` から HEAD までのコミット本文を読む。差を許す宣言は 1 行に生成物 1 本とパス 1 本を記す。

@@ -21,8 +21,6 @@ HEADER_BYTES = 80
 PAYLOAD_MAX = 256
 BEACON, LOG, REQ, RSP = 1, 2, 3, 4
 TERM_OPEN, TERM_IN, TERM_OUT, TERM_STATE = 5, 6, 7, 8
-FS_OPEN, FS_REQ, FS_RSP = 9, 10, 11
-FS_FRAME_MAX = 1044
 STATUS, CLOCK, MEMORY, READ_DIAG, PEEK = 1, 2, 3, 4, 5
 STATUS_NAMES = ('OK', 'UNSUPPORTED', 'BAD_LENGTH', 'RANGE', 'CONFLICT', 'STALE', 'BUSY', 'FAULT')
 HEADER = struct.Struct('!IBBH16sQQQIHHHHI16s')
@@ -37,10 +35,8 @@ def mac(text):
 
 def encode(kind, boot, *, seq=0, drop_records=0, drop_bytes=0, request_id=0,
            opcode=0, status=0, flags=0, nonce=bytes(16), payload=b''):
-    if kind not in range(1, 12) or len(payload) > (FS_FRAME_MAX if kind in (FS_REQ, FS_RSP) else PAYLOAD_MAX):
+    if kind not in range(1, 9) or len(payload) > PAYLOAD_MAX:
         raise ValueError('invalid message')
-    if kind >= FS_OPEN and (seq or drop_records or drop_bytes or request_id or opcode or status or flags or (kind == FS_OPEN and payload)):
-        raise ValueError('invalid FS fields')
     if kind in (BEACON, LOG) and nonce != bytes(16):
         raise ValueError('unexpected nonce')
     return HEADER.pack(MAGIC, VERSION, kind, HEADER_BYTES, boot, seq,
@@ -54,11 +50,9 @@ def decode(data):
     (magic, version, kind, header, boot, seq, records, dropped, request_id,
      opcode, status, size, flags, reserved, nonce) = HEADER.unpack_from(data)
     if (magic != MAGIC or version != VERSION or header != HEADER_BYTES or
-            kind not in range(1, 12) or reserved or size > (FS_FRAME_MAX if kind in (FS_REQ, FS_RSP) else PAYLOAD_MAX) or
+            kind not in range(1, 9) or reserved or size > PAYLOAD_MAX or
             size > len(data) - HEADER_BYTES):
         raise ValueError('invalid header')
-    if kind >= FS_OPEN and (seq or records or dropped or request_id or opcode or status or flags or (kind == FS_OPEN and size)):
-        raise ValueError('invalid FS fields')
     # A PLN1 header alone exceeds the minimum Ethernet payload, so no padding is due.
     if len(data) != HEADER_BYTES + size:
         raise ValueError('extra bytes')
@@ -111,7 +105,7 @@ class Packet:
 
 
 class Host:
-    def __init__(self, io, peer, out, boot=None, *, nonce=None, clock=time.monotonic, output=print, root=None, allow_write=()):
+    def __init__(self, io, peer, out, boot=None, *, nonce=None, clock=time.monotonic, output=print):
         self.io, self.peer, self.out = io, peer, pathlib.Path(out)
         self.out.mkdir(parents=True, exist_ok=True)
         self.boot, self.constraint = None, boot
@@ -124,11 +118,6 @@ class Host:
         self.generation = 0
         self.retired = set()
         self.terminal = None
-        self.fs = None
-        if root is not None:
-            import ppc_hostfs
-            self.fs = ppc_hostfs.HostFS(root, allow_write, io.local_mac, peer)
-        self.fs_nonce = secrets.token_bytes(16)
 
     def receive(self, frame):
         if len(frame) < 14 or frame[6:12] != self.peer or frame[12:14] != struct.pack('!H', ETHERTYPE):
@@ -139,7 +128,7 @@ class Host:
             return
         if m['kind'] in (LOG, BEACON) and frame[:6] not in (self.io.local_mac, b'\xff' * 6):
             return
-        if m['kind'] in (RSP, FS_REQ) and frame[:6] != self.io.local_mac:
+        if m['kind'] == RSP and frame[:6] != self.io.local_mac:
             return
         boot = m['boot']
         if self.constraint is not None and boot != self.constraint:
@@ -154,12 +143,6 @@ class Host:
             self.retired.add(self.boot)
             self.boot = boot
             self.reset_boot()
-        if m['kind'] == FS_REQ:
-            if self.fs is not None:
-                response = self.fs.handle_complete_sfs(m['payload'], frame[6:12])
-                if response is not None:
-                    self.send_fs(FS_RSP, response)
-            return
         if m['kind'] == RSP:
             pending = self.pending.get(m['request_id'])
             if m['nonce'] != self.nonce or pending is None or m['opcode'] != pending[1]:
@@ -191,26 +174,18 @@ class Host:
         elif seq < self.max_next_seq:
             self.output('possible restart: sequence rollback')
             self.generation += 1
-            if self.fs is not None:
-                self.fs.reset()
             self.high = None
             self.max_next_seq = 0
             self.seen.clear()
         elif seq > (0 if self.high is None else self.high + 1):
             self.output(f'beacon gap: {seq - (0 if self.high is None else self.high + 1)}')
         if m['kind'] == BEACON:
-            if self.fs is not None:
-                self.send_fs(FS_OPEN)
             self.max_next_seq = max(self.max_next_seq, seq)
         self.output(f"{('beacon' if m['kind'] == BEACON else 'log')} seq={seq} drop_records={m['drop_records']} drop_bytes={m['drop_bytes']}; loss after last frame unknown until next beacon")
         metadata = dict(seq=seq, drop_records=m['drop_records'], drop_bytes=m['drop_bytes'],
                         time=time.time(), kind='beacon' if m['kind'] == BEACON else 'log')
         with (self.storage(boot) / (boot.hex() + '.jsonl')).open('a', encoding='utf-8') as f:
             f.write(json.dumps(metadata) + '\n')
-
-    def send_fs(self, kind, payload=b''):
-        message = encode(kind, self.boot, nonce=self.fs_nonce, payload=payload)
-        self.io.send(self.peer + self.io.local_mac + struct.pack('!H', ETHERTYPE) + message)
 
     def reset_boot(self):
         self.pending.clear()
@@ -220,9 +195,6 @@ class Host:
         self.seen.clear()
         self.generation = 0
         self.nonce = secrets.token_bytes(16)
-        self.fs_nonce = secrets.token_bytes(16)
-        if self.fs is not None:
-            self.fs.reset()
         if self.terminal is not None:
             self.terminal.open()
 
@@ -437,22 +409,20 @@ def main():
     parser.add_argument('--out', required=True)
     parser.add_argument('--boot-id')
     parser.add_argument('--terminal', action='store_true')
-    parser.add_argument('--root')
-    parser.add_argument('--allow-write', action='append', default=[])
     args = parser.parse_args()
     try:
         boot = bytes.fromhex(args.boot_id.replace('-', '')) if args.boot_id else None
         if boot is not None and len(boot) != 16:
             raise ValueError('boot-id must be 16 bytes')
         if args.agent:
-            if args.terminal or args.root or args.allow_write:
+            if args.terminal:
                 raise ValueError('--agent supports LOG capture only')
             return agent_loop(args, boot)
         if args.peer is None:
             raise ValueError('--peer is required for PLN1')
         peer = mac(args.peer)
         io = UDP(args.udp, mac(args.mac)) if args.udp else Packet(args.iface)
-        host = Host(io, peer, args.out, boot, output=(lambda text: print(text, file=sys.stderr)) if args.terminal else print, root=args.root, allow_write=args.allow_write)
+        host = Host(io, peer, args.out, boot, output=(lambda text: print(text, file=sys.stderr)) if args.terminal else print)
         stdin = sys.stdin.fileno()
         if args.terminal:
             return terminal_loop(host, stdin)

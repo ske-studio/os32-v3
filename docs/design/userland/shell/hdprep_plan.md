@@ -30,15 +30,15 @@ hdprep は**空のディスク専用**で、`--force` は無い。
   (`sys/dev/ata/ide_addr.c` と同じ規則)。上限 ≤ 開始なら `E_TOO_SMALL`。
 - 長さ = min(mb MiB, 上限 - 開始) をシリンダへ切り下げ。8MiB 未満になれば `E_TOO_SMALL`。終了シリンダが 16 ビットを
   超えれば `E_CYL`。
-- `probe_lba` = 予定域の最終セクタ。計画した区画は `pc98pt_make_os32` と固定点 (`ext2_layout_plan`) をそのまま通る。
+- 計画した区画は `pc98pt_make_os32` と固定点 (`ext2_layout_plan`) をそのまま通る。
 
 ## `hdprep` の順序 (`cmd_hdprep.c`)
 
 幾何 → ディスクが空か (LBA 0/1 の生の中身を見せる) → マウント → 計画と表示 → `yes` の打鍵 (rshell の `/api/cmd` からは
-答えられない) → アンマウント (失敗・外しても残るなら断る) → 探り (`probe_lba` へ書いて読み戻す) → `ext2_format_at` →
+答えられない) → アンマウント (失敗・外しても残るなら断る) → `ext2_format_at` →
 区画表を**最後に**書いて読み戻し比較 → 通常のマウントで確認。書いた後の失敗は「未完了」と出して止まる。
 
 ## 確かめ
 
 `make check-hdd-stage1-host` (`test_hdd_stage1.py (旧版 6201b26bccf0)`) のケース `hdprep_geom`・`hdprep_disk`・`hdprep_mounts`・`hdprep_plan`。
-`make check-hdprep-command-host MUTATE=1` は登録された実コマンドをメモリ媒体に対して実行する。空ディスク検査と確認拒否で全セクタが等しいこと、試し書きの照合失敗で整形前に止まること、成功時の試し書き・整形・表更新・マウント検読の順を確認する。
+`make check-hdprep-command-host MUTATE=1` は登録された実コマンドをメモリ媒体に対して実行する。空ディスク検査と確認拒否で全セクタが等しいこと、成功時の整形・表更新・マウント検読の順を確認する。

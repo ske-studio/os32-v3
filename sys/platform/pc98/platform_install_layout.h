@@ -30,7 +30,6 @@ typedef struct {
     unsigned long start;           /* 区画の開始 LBA (シリンダ境界) */
     unsigned long len;             /* 区画の長さ (シリンダの倍数) */
     unsigned long end_cyl;         /* 終了シリンダ (含む) */
-    unsigned long probe_lba;       /* 書き込みの探り = 区画の最終セクタ */
     unsigned long disk_limit;      /* 置ける上限 (BIOS 幾何・IDENTIFY の総数・ATA の方式の上限の最小) */
 } HdprepPlan;
 
@@ -59,6 +58,5 @@ typedef struct {
 #define PLATFORM_INSTALL_CD_DIR "PC98"
 #define PLATFORM_INSTALL_MISSING_MEDIA os32_msg(M_FLOPPY)
 #define PLATFORM_BOOT_COUNT 2
-#define PLATFORM_BOOT_AFTER_FILES 0
 
 #endif

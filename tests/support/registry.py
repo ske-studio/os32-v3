@@ -28,8 +28,6 @@ CLASS_PATHS = {
 
 
 def class_owns(group, path):
-    if group == "app" and path.startswith("userland/ppc/sh/"):
-        return False
     if group == "device" and re.fullmatch(r"(lib/gfx2_|sys/include/gfx_|sdk/include/os32/os32_gfx2)[^/]*[.]h", path):
         return True
     if group in ("lib", "gui") and path.startswith("sdk/"):

@@ -17,7 +17,6 @@ pub mod gfx2;
 pub mod gfx2_ext2d;
 pub mod gfx2_video;
 pub mod gfx2_mpeg;
-pub mod install;
 pub mod kbd_policy;
 pub mod kapi_generated;
 pub use kapi_generated::*;

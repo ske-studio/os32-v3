@@ -1,8 +1,6 @@
 #include "ext2_priv.h"
 #include "boot_fsck.h"
 #include "config.h"
-#include "platform_ext2.h"
-#include "install_access.h"
 #include "vfs_device.h"
 #include "../fail.h"
 
@@ -55,21 +53,6 @@ void vfs_fd_invalidate_mount(void *ctx) {}
 void console_printf(u8 attr, const char *fmt, ...) {}
 Device *dev_find(const char *name) { return 0; }
 
-#if defined(__PPC__)
-const struct install_medium *platform_install_medium(void) { return 0; }
-int install_admit(struct install_access *access, u32 unit, enum install_op op,
-                  u32 lba, u32 count, const void *bytes) { __builtin_trap(); }
-void install_complete(struct install_access *access) { __builtin_trap(); }
-int install_mount_visible(u32 unit) { __builtin_trap(); }
-int install_mount_lock(const struct install_access *access, unsigned *flags) { __builtin_trap(); }
-void install_mount_unlock(unsigned flags) { __builtin_trap(); }
-
-u32 platform_ext2_physical(int drive, u32 base)
-{
-    return VFS_HD_PART(drive) ? base : 11 + base;
-}
-#endif
-
 static void *mount_ext2(int drive) { return &mount_ctx; }
 static void *mount_fat(int drive) { return &fat_ctx; }
 static void unmount_fs(void *ctx) {}
@@ -92,9 +75,6 @@ int platform_ext2_resolve(int drive, Device **dev, u32 *base, u32 *len)
     if (drive == OS32_DRV_LOOP(0)) return EXT2_ERR_INVAL;
     *dev = &disk;
     *base = drive == OS32_DRV_HDPART(0, 2) ? 64 : 11;
-#if defined(__PPC__)
-    if (drive == 0) *base = 0;
-#endif
     *len = 9;
     return 0;
 }

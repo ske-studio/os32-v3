@@ -39,7 +39,7 @@ OS32カーネルは内蔵シェルを持たず、起動時に外部プログラ�
 | `gfxmode` | `gfxmode [候補]` | 引数なしで Settings の起動ページと同じ表から一覧または理由を表示。候補を指定すると次回起動のグラフィクスバックエンドを `/etc/system.cfg` の `GFX`（文字列） に書く (GUI v1.1 H2b) |
 | `lang` | `lang [en\|ja]` | 表示の言語を見る / `/etc/system.cfg` の `LANG`（文字列）に書く。次に始めるプログラムから効く。未設定と辞書の無い時は英語 ([os32_msg](design/lib/os32_msg.md)) |
 | `kdebug` | `kdebug [on\|off]` | 設定値と部品の実状態を表示 / 次回起動の `KDEBUG`（整数 1・0） を `/etc/system.cfg` に書く (KAPI v75) |
-| `peek` | `peek [-k\|-p\|-m] [-w1\|-w2\|-w4] [-l[<mac>]\|--lan] addr [len]` | kdebug 部品でメモリを読んで 16 進で出す (`KDEBUG=1` のときだけ、読むだけ、KAPI v78 `kdebug_call`)。番地空間・拒否は [kpeek.c](../sys/platform/pc98/kdebug/kpeek.c)、ホストの採取・照合は [rshell_peek.py](../tools/rshell_peek.py) 冒頭 |
+| `peek` | `peek [-k\|-p\|-m] [-w1\|-w2\|-w4] [-l[<mac>]\|--lan] addr [len]` | kdebug 部品でメモリを読んで 16 進で出す (`KDEBUG=1` のときだけ、読むだけ、KAPI v78 `kdebug_call`)。PowerMac の `-m` は `hw` が許すレジスタを 1 語ずつだけ (今は OHCI と GEM の数語)。`-l` は使えず文字で続ける。番地空間・拒否は [kpeek.c](../sys/kern/kdebug/kpeek.c)、ホストの採取・照合は [rshell_peek.py](../tools/rshell_peek.py) 冒頭 |
 | `kbdstat` | `kbdstat [-w]` | キーボード 8251 の診断カウンタ (IRQ1 回数・空 IRQ・エラー・オーバーラン・起動時の 0043h・書いたコマンド語・直近のステータスとスキャンコード・いまの 0043h) を 1 行で。KAPI v62 `kbd_diag`。**`-w`** は受信 1 バイトごとの行 (`seq` / 生の `code` と make・break / 処理後の修飾) を ESC か 30 秒まで出し続ける (KAPI v67 `kbd_diag_log`、seq が飛べば `LOST` 行)。rshell から読める。読み方は [POLICY_DEBUG §4-57](POLICY_DEBUG.md#4-57-キーボード-8251-の信号線) |
 
 HDD の区画と ext2 の検査は `/sbin` の外部コマンド: [`fdisk [-l] [DRIVE]`](manpages/fdisk.1)、[`fsck [-n\|-p\|-y] [-b sector] target`](manpages/fsck.1)。

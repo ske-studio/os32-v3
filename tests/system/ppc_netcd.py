@@ -57,7 +57,7 @@ def media(case):
     }
 '''
         modified.write_text(edit(source.read_text(), site, probe + site))
-        args += [f"KB_SH_OUT={OUT}/user", f"PPC_RES_MUT_SRC={source}", f"PPC_RES_MUT_FILE={modified}"]
+        args += [f"PPC_USER_OUT={OUT}/user", f"PPC_RES_MUT_SRC={source}", f"PPC_RES_MUT_FILE={modified}"]
     if case in ("sfs", "register"):
         source = Path("sys/platform/powermac/hostfs_boot.c")
         old = "rc = sfs_persistent_start(&cfg)" if case == "sfs" else "netcd_register(alias)"

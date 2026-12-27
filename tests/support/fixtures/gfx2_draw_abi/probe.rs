@@ -21,8 +21,6 @@ use gfx2::{GXColor, GXRect, GXSurface};
 pub mod av;
 #[path = "../../../../sdk/rust/os32api/src/kbd_policy.rs"]
 pub mod kbd_policy;
-#[path = "../../../../sdk/rust/os32api/src/install.rs"]
-pub mod install;
 #[path = "../../../../sdk/rust/os32api/src/kapi_generated.rs"]
 pub mod kapi_generated;
 

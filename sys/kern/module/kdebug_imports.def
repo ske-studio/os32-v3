@@ -2676,6 +2676,14 @@
       "kind": "FUNC",
       "stage": "S6",
       "context_safe": false
+    },
+    {
+      "index": 329,
+      "symbol": "console_get_size",
+      "source": "sys/include/console.h",
+      "kind": "FUNC",
+      "stage": "S6",
+      "context_safe": false
     }
   ]
 }

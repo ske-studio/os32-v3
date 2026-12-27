@@ -127,8 +127,8 @@ void shell_loop_run(const struct shell_loop_ops *ops); /* 新設 */
 - PPC 常駐 CRT の syscalls と allocator は OS32_CRT_RESIDENT（build/programs.mk の sdk/crt/resident/nano_adapter.o・sdk/crt/resident/syscalls.o）。生成物を USER のオブジェクトと分ける。x86 の build/programs.mk の sdk/crt/resident/nano_adapter.o・sdk/crt/resident/syscalls.o と同じく常駐 syscalls.o と常駐 nano_adapter.o を直接入力とし、ターゲット libc、libgcc をリンクする。USER 専用 nano archive と USER syscalls.o（build/ppc-user.mk の PPC_USER_CRT）は子用。map で void *_sbrk(int incr)（sdk/crt/syscalls.c の _sbrk）が常駐 syscalls.o、void *os32_nano_crt_sbrk(struct _reent *r, ptrdiff_t incr)（sdk/allocator/nano_adapter.c の os32_nano_crt_sbrk）が常駐 adapter に一意に解決することを確認。C は整列済み _end から char __os32_shell_sbrk_limit[]（同ファイルのヒープの境界）まで伸ばし、上限を1 B 越える要求が失敗して break が動かないことを実像で確認する。
 - sdk/mkos32x.py の main に ELF を渡し、静的、shlib_protocol=0、resident heap 指定は x86 同様 0。現行 build/ppc-user.mk の USER stack/heap 指定を引き継がない。
 - root manifest で /sys/shell.bin に配置。build/targets/ppc-powermac.mk の ROOT_ISO・ROOT_DEPS の bin 用一覧と区別し、実ファイルも root の依存に加える。
-- 製品像は LAN・USB・FB を併せ持つ現行 kboot-link-sh の機能集合を採用し、既定の選択を揃える。core・診断は B07 に残し、旧名を使う受入も同じ製品バイナリを使う。
-- sys/conf/images/ppc-flags.mk の IMAGE で入力を解く。引数なしは製品、明示の kboot-link/core は診断。旧 kboot-sh、kboot-shell、kboot-link-sh と各名に対応した有効な旧旗組はすべて kboot-link-sh に写し、有効旗も LINK/SH/SHELL=1/1/0 に揃える。明示名と旗は双方を正規化して不一致を拒否し、禁止の旗組・NEGATIVE の検査を保つ。出力先・前処理・依存規則にも正規化後の旗を使う。C/D の受入では既定、各旧名、旧旗による起動ごとに KB_EXEC、ROOT_BINS/ROOT_DEPS、root manifest と /sys/shell.bin の内容、カーネルのリンク入力と map を正準製品と照合する（build/targets/ppc-powermac.mk の KB_EXEC・ROOT_DEPS・KB_INC_EXTRA・KB_INC）。診断の二像も明示選択で表の閉包を確認する。
+- 製品像は LAN・USB・FB を併せ持つ現行 kboot-link-sh の機能集合を採用し、既定の選択を揃える。core・診断は B07 に残す。
+- sys/conf/images/ppc-flags.mk の IMAGE で入力を解く。引数なしは製品、明示の kboot-link/core は診断。試験像は kboot-link-sh で LINK/SH=1/1。明示名と旗は双方を正規化して不一致を拒否し、禁止の旗組・NEGATIVE の検査を保つ。出力先・前処理・依存規則にも正規化後の旗を使う。C/D の受入では既定、試験像の名前、旗による起動ごとに KB_EXEC、ROOT_BINS/ROOT_DEPS、root manifest と /sys/shell.bin の内容、カーネルのリンク入力と map を正準製品と照合する（build/targets/ppc-powermac.mk の KB_EXEC・ROOT_DEPS・KB_INC_EXTRA・KB_INC）。診断の二像も明示選択で表の閉包を確認する。
 - userland/ppc/sh/profile.h の SHELL_AS_APP・SH_DEFAULT_SHELL の制限、userland/ppc/sh/link_profile.h の SHELL_REMOTE_APP・SHELL_REMOTE_SFS の迂回と userland/ppc/sh/newlib_runtime.c の sh_runtime_init の表コピーを除去。x86 の app 用ブロックは build/programs.mk のアプリ用リンク規則の利用が残る。
 - userland/shell/main.c の main・SH_REGISTER の通常経路を選び、標準出力の行バッファと環境初期化の順を保存。PATH は sys/include/config.h の SYS_DEFAULT_PATH、HOME と SHELL は cmd_env.c の通常既定。
 - userland/shell/ui.c の shell_run は自動で rshell に入る。userland/shell/rshell.c の cmd_rshell_resident の UART 初期化必須条件を「UART が使用可、又は LAN の通知提供あり」に一般化する。提供の判定は実際の endpoint の能力で行う。
@@ -145,8 +145,7 @@ void shell_loop_run(const struct shell_loop_ops *ops); /* 新設 */
 |像（現行の選択は build/images/ 各像の機能選択）|移行後の役目と consumer|GUI / IME の提供|F の切替枠|
 |---|---|---|---|
 |pc98|従来の HDD/FD、共通ループから gui.c を消費|両フック実体、既存 IME|既存|
-|kboot-link-sh|既定製品、共通ループと gui.c|GUI 実体、IME absent|公開|
-|kboot-sh、kboot-shell|旧製品受入名、同じ製品像へ解決|製品と同じ|公開|
+|powermac、kboot-link-sh|製品と試験像、共通ループと gui.c|GUI 実体、IME absent|公開|
 |kboot-link|LAN 診断、ループ・gui.c ともに選択しない|両方 absent|非提供|
 |kboot-core|核の診断、ループ・gui.c ともに選択しない|両方 absent|非提供|
 
@@ -293,13 +292,13 @@ void shell_loop_run(const struct shell_loop_ops *ops); /* 新設 */
 
 基点 27f597802。§9 の C2・C4・C5 は収録済み。製品 root の入力は `build/ppc-ram-root.json` の `/sys/shell.bin`、常駐の起動は `build/platform/powermac.mk` の C_PLATFORM_USERSHELL と `sys/kern/init/shell_loop.c` の共通ループ `shell_loop_run` を通る。旧 CLI と USER 起動接着の撤去は製品起動の受入後に行う。
 
-### 製品媒体と互換名
+### 製品媒体と試験像
 
-既定と IMAGE=powermac は build/out/ppc-powermac に出力する。sh・shell・link-sh の旧名と旗は kboot-link-sh と build/out/ppc-kboot/link-sh に正規化する。LINK/SH/SHELL=0/0/1 と NEGATIVE=0 は成功し、NEGATIVE=1 は正規化前に KBOOT_SHELL does not support NEGATIVE で拒否する。core/link/neg1 は診断像。全像の常駐終端は 0x375000 以下、chain は 0x3e0000 以下。製品・互換の root は 0x500000 の独立 LOAD、1 MiB 以下で root.iso と一致する。旧測定の常駐終端 0x396000・chain 0x401000 は /bin/sh.bin などと常駐 shell.bin を併載した像の値。各像の frame と ISO サイズを採取する。
+既定と IMAGE=powermac は build/out/ppc-powermac に出力する。IMAGE=kboot-link-sh と KBOOT_SH=1 は build/out/ppc-kboot/link-sh に出力する。core/link/neg1 は診断像。全像の常駐終端は 0x375000 以下、chain は 0x3e0000 以下。製品・試験像の root は 0x500000 の独立 LOAD、1 MiB 以下で root.iso と一致する。旧測定の常駐終端 0x396000・chain 0x401000 は /bin/sh.bin などと常駐 shell.bin を併載した像の値。各像の frame と ISO サイズを採取する。
 
 ### 製品の無入力起動
 
-製品と sh/link-sh は 7450・7455 の各 CPU で Loading /sys/shell.bin、EOT、LINK HEAP の順に到達する。core は READY、link は READY・LAN・HEAP、neg1 は READY に達する前の TRAP を観測する。
+製品と link-sh は 7450・7455 の各 CPU で Loading /sys/shell.bin、EOT、LINK HEAP の順に到達する。core は READY、link は READY・LAN・HEAP、neg1 は READY に達する前の TRAP を観測する。
 
 ### 製品のコンパイル集合
 
@@ -319,11 +318,11 @@ IMAGE=powermac の common-compile が選択する各入力に対し、製品出�
 
 ### 製品の収集計画
 
-共有シェルの変更は PC-98 配布、sh、link-sh、powermac と ppc_boot/powermac を選ぶ。製品 all iso は既存の辞書入力から FEP.DB と導入パッケージ、HDD 起動媒体を生成し、PPCKERN.ELF と boot.iso を配布する。
+共有シェルの変更は PC-98 配布、link-sh、powermac と ppc_boot/powermac を選ぶ。製品 all iso は既存の辞書入力から FEP.DB と導入パッケージ、HDD 起動媒体を生成し、PPCKERN.ELF と boot.iso を配布する。
 
 ### 撤去前の検査登録
 
-各検査を現行の registry に登録し、製品媒体の正常系、媒体欠落と旧旗の誤受理を検出する変異を宣言する。
+各検査を現行の registry に登録し、製品媒体の正常系を確かめ、媒体欠落を検出する変異を宣言する。
 
 登録・変異は `tests/registry.toml`、無入力の起動は `tests/system/ppc_boot.py` の missing_marker を参照する。旧 CLI の os32> と自動 outprobe は今回の起動条件から外す。`build/ppc-install-boot.mk` の HD_MEDIA_FILES と HD_PKG_LIST が辞書と導入媒体の入力を持ち、`tools/ppc/boot_media.py` の package が製品 CD に収録する。
 

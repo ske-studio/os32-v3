@@ -1,5 +1,4 @@
 #include "kmalloc.h"
-#include "install_access.h"
 #include "kprintf.h"
 #include "ext2_priv.h"
 #include "ext2_layout.h"   /* 大きさの固定点 (票 TASK_HDD_INSTALL N7) */
@@ -41,7 +40,6 @@ typedef struct {
     u32 base_lba, part_len, spb;
     const Ext2Layout *layout;
     u8 *buf;
-    const struct install_access *access;
 } FormatIO;
 
 /* The primary SB is always two sectors, even inside block zero. */
@@ -52,9 +50,7 @@ static int fmt_transfer(const FormatIO *ctx, u32 offset, u32 n, void *dst, const
     if (offset < ctx->part_len && n <= ctx->part_len - offset &&
         offset <= U32_MAX - ctx->base_lba && n - 1 <= U32_MAX - (ctx->base_lba + offset)) {
         u32 sector = ctx->base_lba + offset;
-        if (platform_install_medium() && ctx->access && ctx->access->generation)
-            ret = install_format_transfer(ctx->access, sector, n, dst, src);
-        else if (src) ret = dev_blk_write_lba(ctx->dev, sector, n, src);
+        if (src) ret = dev_blk_write_lba(ctx->dev, sector, n, src);
         else ret = dev_blk_read_lba(ctx->dev, sector, n, dst);
     }
     if (ret && ctx->ops->after_write) {
@@ -207,7 +203,7 @@ static inline int fmt_write_root(const FormatIO *ctx, u32 gdt_blocks,
  * 大きさは ext2_layout_plan の固定点 — 最終グループに全メタデータが
  * 収まらなければそのグループを落として計算し直す (N7 / F12)。 */
 static int format_range(int later, const struct ext2_medium_ops *ops, int ide_drive, u32 base_lba, u32 part_len,
-                             u32 sectors, const struct install_access *access)
+                        u32 sectors)
 {
     int ret;
     Ext2Layout lay;
@@ -226,7 +222,6 @@ static int format_range(int later, const struct ext2_medium_ops *ops, int ide_dr
         return EXT2_ERR_INVAL;
 
     fmt_ctx.ops = ops;
-    fmt_ctx.access = access;
     fmt_ctx.dev = ops->dev(ide_drive);
     if (!fmt_ctx.dev) return EXT2_ERR_IO;
     fmt_ctx.base_lba = base_lba;
@@ -257,12 +252,6 @@ static int format_range(int later, const struct ext2_medium_ops *ops, int ide_dr
     return ret ? EXT2_ERR_IO : EXT2_OK;
 }
 
-int ext2_format_range(const struct ext2_medium_ops *ops, int drive, u32 base, u32 length,
-                      u32 sectors, const struct install_access *access)
-{
-    return format_range(0, ops, drive, base, length, sectors, access);
-}
-
 /* ======================================================================== */
 /*  入口                                                                    */
 /* ======================================================================== */
@@ -284,19 +273,6 @@ static const struct ext2_medium_ops *format_medium(int drv)
     return media[EXT2_MEDIUM_HD];
 }
 
-/* The previous managed provider accepts only a whole, pre-approved root.
- * Keep that ABI until its platform header selects the automatic reservation. */
-#ifndef PLATFORM_INSTALL_FORMAT_HD
-static int platform_install_format_hd(int drv, u32 sectors)
-{
-    u32 start, length;
-    int rc = media[EXT2_MEDIUM_HD]->find_part(drv, &start, &length, NULL);
-    if (rc != EXT2_OK) return rc;
-    if (sectors != length) return EXT2_ERR_INVAL;
-    return ext2_format_at(drv, start, length);
-}
-#endif
-
 static int mounted_medium(const struct ext2_medium_ops *ops, int drive)
 {
     return ops != media[EXT2_MEDIUM_HD] && vfs_dev_mount_count(drive) > 0;
@@ -314,7 +290,7 @@ static int format_usb(const struct ext2_medium_ops *ops, int drive, u32 sectors)
         if (!sectors || sectors > len) sectors = len;
         if (sectors > EXT2L_MAX_SECTORS(EXT2_MAX_GROUPS))
             sectors = EXT2L_MAX_SECTORS(EXT2_MAX_GROUPS);
-        rc = format_range(1, ops, drive, start, len, sectors, NULL);
+        rc = format_range(1, ops, drive, start, len, sectors);
         if (dev_block_ioctl(dev, DEV_BLOCK_FLUSH, NULL) < 0) rc = EXT2_ERR_IO;
         /* A swapped or removed medium shows up as an I/O failure above. */
         if (rc == EXT2_ERR_IO && dev_block_ioctl(dev, DEV_BLOCK_BACKING_STALE, NULL) > 0)
@@ -333,9 +309,6 @@ int ext2_format(int ide_drive, u32 total_sectors)
     if (ops && ops == media[EXT2_MEDIUM_USB]) return format_usb(ops, ide_drive, total_sectors);
     if (!ops || !ops->present(ide_drive)) return EXT2_ERR_IO;
     if (mounted_medium(ops, ide_drive)) return EXT2_ERR_BUSY;
-    if (ops == media[EXT2_MEDIUM_HD] && (unsigned)ide_drive < VFS_DEV_UNIT_MAX &&
-        platform_install_medium())
-        return platform_install_format_hd(ide_drive, total_sectors);
     /* 区画表の OS32 区画に作る。区画が無ければ作らない (以前は LBA 1088 を
      * 仮定して書き始めた、F12)。長さは区画で頭打ち — インストーラは
      * 「総数 - 1632」を渡すが、区画はシリンダ単位で切り下げてある。 */
@@ -350,7 +323,7 @@ int ext2_format(int ide_drive, u32 total_sectors)
      * (m2)。format_at は大きすぎる範囲を断る (hdprep は上限の内側で計画する)。 */
     if (total_sectors > EXT2L_MAX_SECTORS(EXT2_MAX_GROUPS))
         total_sectors = EXT2L_MAX_SECTORS(EXT2_MAX_GROUPS);
-    return format_range(later, ops, ide_drive, start, len, total_sectors, 0);
+    return format_range(later, ops, ide_drive, start, len, total_sectors);
 }
 
 int ext2_format_at(int ide_drive, u32 start_lba, u32 length)
@@ -378,12 +351,5 @@ int ext2_format_at(int ide_drive, u32 start_lba, u32 length)
         if ((unsigned)ide_drive >= VFS_DEV_UNIT_MAX) return EXT2_ERR_INVAL;
         if (vfs_part_busy(ide_drive, start_lba, length) >= 0) return EXT2_ERR_BUSY;
     }
-    if (platform_install_medium() && (unsigned)ide_drive < VFS_DEV_UNIT_MAX) {
-        struct install_access access;
-        int rc = install_format_begin(&access, ide_drive, start_lba, length);
-        if (rc) return rc;
-        rc = ext2_format_range(ops, ide_drive, start_lba, length, length, &access);
-        return install_format_finish(&access, rc);
-    }
-    return ext2_format_range(ops, ide_drive, start_lba, length, length, 0);
+    return format_range(0, ops, ide_drive, start_lba, length, length);
 }

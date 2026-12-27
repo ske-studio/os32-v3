@@ -1,5 +1,4 @@
 #include "ext2_priv.h"
-#include "platform_ext2.h"
 #include "sys/kern/exec/exec.h"
 
 /* One foreground check. Never keep a mount context across umount. */
@@ -36,7 +35,7 @@ int ext2_raw_open(const char *dev, int write, u32 *sectors)
         int rc = platform_ext2_resolve(drive, &disk, &start, &length);
         if (rc) return rc == EXT2_ERR_IO ? VFS_ERR_IO : VFS_ERR_INVAL;
         if (type == VFS_DEV_HD) {
-            int slot = vfs_part_busy(VFS_HD_UNIT(id), platform_ext2_physical(drive, start), length);
+            int slot = vfs_part_busy(VFS_HD_UNIT(id), start, length);
             if (slot >= 0) {
                 const char *mounted = vfs_part_prefix(slot);
                 if (mounted && !kstrcmp(mounted, "/")) {

@@ -19,7 +19,7 @@
 /*    シリンダ境界から 置けるだけ。空のディスクか OS32 の項目 1 つ (再作成) */
 /*    だけを扱う。**全検査** (パッケージの必須の中身・ローダ ≤ 8192 B・      */
 /*    vmkernel.lz4 の上限・展開先の容量・hd0 の幾何とモードとマウント) → */
-/*    確認画面と y/N → (表が使えなければ ERASE の打鍵 → LBA 0/1 の消去) →   */
+/*    確認画面と y/N → (表が使えなければ ERASE で置き換えを承認) →   */
 /*    ext2_format_at → 区画表 → 読み戻し → マウント → ローダ / IPL → 展開 →  */
 /*    sync の順。どこかで失敗すれば「完了」とは言わない。                    */
 /* ======================================================================== */
@@ -233,10 +233,7 @@ int __cdecl main(int argc, char **argv, KernelAPI *_api)
     print(COL_NORMAL, "\n");
     println(COL_GREEN, os32_msg(M_INSTALLING));
 
-    /* hd0 のマウントを外す (起動時の自動マウントの ctx は旧 FS の
-     * スーパーブロック / GDT を持ったまま)。外れなければ消去も format もしない
-     * (umount 自身の sync は書き出し得る)。ERASE を受けていればここで LBA 0/1 を
-     * 消す (インストーラ自身の最初の書き込み) */
+    /* 対象盤を外せなければ format しない。umount 自身の sync は書き出し得る。 */
     if (inst_hdd_release(api, &tgt) != 0) {
         boot_img_free(&boot);
         return 1;
@@ -246,7 +243,7 @@ int __cdecl main(int argc, char **argv, KernelAPI *_api)
         boot_img_free(&boot);
         return 1;
     }
-    if (!PLATFORM_BOOT_AFTER_FILES && !usr_dev) {
+    if (!usr_dev) {
         ret = platform_install_package_boot(api, &tgt, boot.assets, boot.sizes);
         boot_img_free(&boot);
         if (ret != 0) return 1;
@@ -256,7 +253,7 @@ int __cdecl main(int argc, char **argv, KernelAPI *_api)
     print(COL_CYAN, os32_msg(M_CREATING));
     int mr = make_dirs(0);
     if (mr) {
-        if (PLATFORM_BOOT_AFTER_FILES || usr_dev) boot_img_free(&boot);
+        if (usr_dev) boot_img_free(&boot);
         inst_hdd_incomplete(api, os32_msg(M_INST_NO_DIRS), mr);
         return 1;
     }
@@ -265,12 +262,11 @@ int __cdecl main(int argc, char **argv, KernelAPI *_api)
     /* パッケージの展開・同期・完了表示。展開の後の必須の実物は install_packages が
      * 完了を出す前に見る (required_on_hd0) */
     ret = install_packages(choice, &tgt, &boot);
-    if (PLATFORM_BOOT_AFTER_FILES || usr_dev) boot_img_free(&boot);
+    if (usr_dev) boot_img_free(&boot);
     if (ret != PKG_OK && committed) {
         api->kprintf(COL_RED, os32_msg(M_CD_RETRY), usr_dev);
         return 1;
     }
-    if (ret != PKG_OK) inst_hdd_incomplete(api, os32_msg(M_PACKAGE_FAILED), ret);
     return ret == PKG_OK ? 0 : 1;
 }
 
@@ -899,20 +895,6 @@ static int sync_files(void)
     return PKG_OK;
 }
 
-static int finish_root(const InstTarget *target, const BootImg *boot)
-{
-    if (PLATFORM_BOOT_AFTER_FILES || usr_dev) {
-        int ret = platform_install_package_boot(api, target, boot->assets, boot->sizes);
-        if (ret != 0) return ret;
-    }
-    int rc = sync_files();
-    if (rc) return rc;
-#ifdef PLATFORM_INSTALL_FINISH
-    if (PLATFORM_INSTALL_FINISH(api, 1)) return PKG_ERR_IO;
-#endif
-    return PKG_OK;
-}
-
 static int install_extra(int choice)
 {
     int ret;
@@ -951,40 +933,38 @@ static int install_packages(int choice, const InstTarget *target, const BootImg 
 
     /* 2. MINIMAL → /hd0 配下に展開 (全タイプ) */
     ret = install_series(PKG_BASE_MINIMAL);
-    if (ret != PKG_OK) return ret;
+    if (ret != PKG_OK) goto failed;
 
     if (usr_dev) {
-        if (!required_on_hd0()) return PKG_ERR_CORRUPT;
+        if (!required_on_hd0()) {
+            ret = PKG_ERR_CORRUPT;
+            goto failed;
+        }
         if (set_usr_device()) {
             println(COL_RED, os32_msg(M_CD_CFG));
-            return PKG_ERR_IO;
+            ret = PKG_ERR_IO;
+            goto failed;
         }
-        ret = finish_root(target, boot);
+        ret = platform_install_package_boot(api, target, boot->assets, boot->sizes);
         if (ret) return ret;
+        ret = sync_files();
+        if (ret) goto failed;
         committed = 1;
-#ifndef PLATFORM_INSTALL_FINISH
-        if (api->sys_umount_checked(HDD_MOUNT)) return PKG_ERR_IO;
-#endif
-        /* The published PowerMac hdN view is read-only. Use the numbered
-         * partition for ordinary writes after the reservation ends. */
-        int n = target->root_number;
-        char root[] = "hd0p00";
-        root[2] = usr_dev[2];
-        root[4] = '0' + (n < 10 ? n : n / 10);
-        root[5] = n < 10 ? 0 : '0' + n % 10;
-        if (api->sys_mount(HDD_MOUNT, root, "ext2") ||
-            api->sys_mount(HDD_MOUNT "/usr", usr_dev, "ext2")) return PKG_ERR_IO;
+        if (api->sys_mount(HDD_MOUNT "/usr", usr_dev, "ext2")) return PKG_ERR_IO;
         if (make_dirs(1)) return PKG_ERR_IO;
     }
     ret = install_extra(choice);
-    if (ret) return ret;
-    ret = usr_dev ? sync_files() : finish_root(target, boot);
-    if (ret) return ret;
+    if (!ret) ret = sync_files();
+    if (ret) goto failed;
     /* 完了 */
     print(COL_NORMAL, "\n");
     println(COL_GREEN, os32_msg(M_CD_COMPLETE));
     println(COL_NORMAL, os32_msg(M_CD_REBOOT));
     return PKG_OK;
+
+failed:
+    if (!committed) inst_hdd_incomplete(api, os32_msg(M_PACKAGE_FAILED), ret);
+    return ret;
 }
 
 /* 書く前の全検査。0 = 通る (b にブート像、t に hd0 の計画) */

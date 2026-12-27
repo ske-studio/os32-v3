@@ -29,7 +29,7 @@ def stripe(path):
 
 
 def verify(config):
-    # Rebuild the product after the partition_view.c mutation.
+    # Rebuild the product after the apm.c mutation.
     DIRECTORY.mkdir(parents=True, exist_ok=True)
     splash = DIRECTORY / "stripe.osri"
     stripe(splash)

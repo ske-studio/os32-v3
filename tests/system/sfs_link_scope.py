@@ -17,7 +17,6 @@ def verify(config):
         subprocess.run([cc, "-nostdlib", "-std=gnu11", "-O2", "-I.", "-ffreestanding",
                         "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
                         "-D__cdecl=", "-I" + str(FIX / "sfs_stale_peer"), "-Isys/platform/powermac",
-                        "-include", "sys/platform/pc98/platform_install_management.h",
                         *include_flags(ROOT), "sys/net/link_notify.c", "sys/kern/kstring_c.c",
                         "sys/fs/vfs.c",
                         "sys/kern/dev/device_host.c", "lib/crc32.c",

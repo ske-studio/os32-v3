@@ -56,7 +56,7 @@ def diagnostic_media(case):
     template = directory / "root-template.json"
     template.write_text(json.dumps(manifest))
     args = ["make", "-j" + os.getenv("OS32_BUILD_JOBS", "8"), *PPC_MAKE,
-            "IMAGE=kboot-sh", f"KB_OUT={directory}", f"KB_SH_OUT={user}",
+            "IMAGE=kboot-link-sh", f"KB_OUT={directory}", f"PPC_USER_OUT={user}",
             f"BUILD_OUT={directory / 'build'}",
             f"ROOT_MANIFEST={template}", f"PPC_UNICODE={unicode_bin}"]
     copies = {}
@@ -91,8 +91,9 @@ void ata_wait_probe(void)
         report = (FIXTURE / "read.inc").read_text()
         adapter = edit(boot.read_text(), "    ide_detect_devices();", r'''    ata_wait_probe();
     kprintf(7, "ATA pa=%08x\r\n", ata_first_pa);
-    ide_detect_devices();
-    ata_read_report();''')
+    ide_detect_devices();''')
+        site = "    ext2_medium_register(EXT2_MEDIUM_HD, &ext2_medium_ide_ops);"
+        adapter = edit(adapter, site, site + "\n    ata_read_report();")
         adapter = edit(adapter, "void pm_ide_boot", report + "\nvoid pm_ide_boot")
         tree = PM / "ide_tree.c"
         walk = "walk(ofw_child(root), root, 0, 0, &left, &bank, pa);"
@@ -104,23 +105,9 @@ void ata_wait_probe(void)
         target = directory / "ide_pio.inc"
         target.write_text(edit(pio, site, "    if (src) ++ata_commands;\n" + site))
         copies[target.name] = hashlib.sha256(target.read_bytes()).hexdigest()
-        source = "unsigned ata_commands;\nint ata_changed_identity;\n" + source
-        source = edit(source, "int ide_install_flush(u32 unit)\n{",
-                      "int ide_install_flush(u32 unit)\n{\n    if (ata_changed_identity) return IDE_ERR_IO;")
-        source = edit(source, "    return rc;\n}\n\nint ide_install_read(",
-                      "    if (!rc && ata_changed_identity) serial[0] ^= 1;\n"
-                      "    return rc;\n}\n\nint ide_install_read(")
+        source = "unsigned ata_commands;\n" + source
         boot = PM / "ppc_kernel.c"
-        report = (FIXTURE / "write.inc").read_text().replace(
-            "/* Replacement guest report. */", (FIXTURE / "replace.inc").read_text())
-        manager = Path("sys/kern/dev/install_management.c")
-        site = "static int restore(struct reservation *r)\n{"
-        substitute("KB_MUT_FOURTH", manager, "install-management.c", edit(
-            manager.read_text(), site, "unsigned ata_restore_calls;\n" + site + "\n    ++ata_restore_calls;"))
-        site = "int ide_install_read(u32 unit, u32 lba, void *sector)\n{"
-        source = edit(source, site, "int ata_fail_super_read;\n" + site +
-                      "\n    if (ata_fail_super_read && lba == PM_ROOT_START + 2) return IDE_ERR_IO;")
-        source = '#include "install_apm.h"\n' + source
+        report = (FIXTURE / "write.inc").read_text()
         adapter = edit(boot.read_text(), "void platform_boot_run", report + "\nvoid platform_boot_run")
         adapter = "static unsigned char *ata_heap_base;\n" + edit(
             adapter, "    int heap_ok = heap", "    if (heap) ata_heap_base = (u8 *)heap - BLK_HDR_SIZE;\n    int heap_ok = heap")
@@ -158,7 +145,7 @@ def clock_media():
     staging = directory / "tmp"
     staging.mkdir(parents=True)
     args = ["make", "-j" + os.getenv("OS32_BUILD_JOBS", "8"), *PPC_MAKE,
-            "KBOOT_LINK=0", f"KB_OUT={directory}", f"KB_SH_OUT={directory / 'user'}",
+            "KBOOT_LINK=0", f"KB_OUT={directory}", f"PPC_USER_OUT={directory / 'user'}",
             f"BUILD_OUT={directory / 'build'}"]
     hashes = {}
     for slot, original in (("KB_MUT", Path("sys/arch/ppc/kernel_dec.c")),
@@ -282,7 +269,7 @@ def link_media(*, usb_trace=False, overflow=False, rpc_trace=False, switch=False
     temp.mkdir()
     args = ["make", "-j" + os.getenv("OS32_BUILD_JOBS", "8"), *PPC_MAKE,
             "IMAGE=kboot-link-sh", "KBOOT_SH=1", "KBOOT_LINK=1",
-            f"KB_OUT={directory}", f"KB_SH_OUT={user}", f"BUILD_OUT={directory / 'build'}"]
+            f"KB_OUT={directory}", f"PPC_USER_OUT={user}", f"BUILD_OUT={directory / 'build'}"]
     if usb_trace:
         args.append("KBOOT_USB_KEY_TRACE=1")
     unicode_bin = directory / "unicode.bin"
@@ -291,8 +278,8 @@ def link_media(*, usb_trace=False, overflow=False, rpc_trace=False, switch=False
     if switch:
         second = directory / "second"
         source = Path("tests/support/fixtures/ppc_link/second.c")
-        subprocess.run([*args, f"PPC_USER_OUT={second}", f"KB_SH_OUT={second}",
-                        f"PPC_RES_SRC={source} sdk/crt/syscalls.c sdk/allocator/nano_adapter.c",
+        subprocess.run([*args, f"PPC_USER_OUT={second}",
+                        f"RES_SRC={source}",
                         str(second / "shell.bin")], check=True)
         manifest["/bin/second.bin"] = str(second / "shell.bin")
     template = directory / "root-template.json"
@@ -396,7 +383,7 @@ def hwb_media():
 }"""))
     args = ["make", "-j" + os.getenv("OS32_BUILD_JOBS", "8"), *PPC_MAKE,
             "IMAGE=kboot-link-sh", "FEATURE_KDEBUG=1", f"KB_OUT={directory}",
-            f"KB_SH_OUT={directory}/user", f"BUILD_OUT={directory}/build",
+            f"PPC_USER_OUT={directory}/user", f"BUILD_OUT={directory}/build",
             f"PPC_UNICODE={directory}/unicode.bin",
             f"ROOT_MANIFEST={template}", f"PPC_SYSTEM_CFG={cfg}",
             f"KB_MUT_EXTRA_SRC={source}", f"KB_MUT_EXTRA_FILE={executor}",
@@ -443,7 +430,7 @@ def hfs_cancel_media():
                  '        if (!checking) pm_exec_boot();')
     args = ["make", "-j" + os.getenv("OS32_BUILD_JOBS", "8"), *PPC_MAKE,
             "IMAGE=kboot-link-sh", "KBOOT_SH=1", "KBOOT_LINK=1",
-            f"KB_OUT={directory}", f"KB_SH_OUT={directory / 'user'}",
+            f"KB_OUT={directory}", f"PPC_USER_OUT={directory / 'user'}",
             f"BUILD_OUT={directory / 'build'}"]
     for slot, path, content in (("KB_MUT", transport, source + "\nstatic void probe_cancel" + probe),
                                 ("KB_MUT_EXTRA", boot, entry)):
@@ -464,7 +451,7 @@ def palette_media(directory):
     template = directory / "template.json"
     template.write_text(json.dumps(manifest))
     args = ["make", "-j" + os.getenv("OS32_BUILD_JOBS", "8"), *PPC_MAKE, "IMAGE=powermac",
-            f"KB_OUT={directory}", f"KB_SH_OUT={user}", f"PPC_USER_OUT={user}",
+            f"KB_OUT={directory}", f"PPC_USER_OUT={user}",
             f"BUILD_OUT={directory}/build",
             f"PPC_UNICODE={directory}/unicode.bin", f"ROOT_MANIFEST={template}",
             "KB_ROOT_BINS=", "PPC_ROOT_DIAG=1"]

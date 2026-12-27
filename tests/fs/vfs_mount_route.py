@@ -27,7 +27,6 @@ def verify(config):
             1: "mount setup",
             2: "hsync hd0 destination disagrees with mkdir",
             3: "hd00 is not a registered mount",
-            4: "install precheck did not protect root //",
         }.get(rc, f"mount route fixture exited with {rc}"))
 
 

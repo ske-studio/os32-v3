@@ -45,7 +45,7 @@ SerialFS の入口 `serialfs_session.c` は USERSHELL で共有する。前景�
 | kboot-core | KBOOT_LINK=0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | ppc-kboot (NEGATIVE=1 は neg1) |
 | kboot-link | KBOOT_LINK=1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | ppc-kboot/link |
 
-互換名 `kboot-sh`・`kboot-shell` と旧旗 `KBOOT_LINK=0` に `KBOOT_SH=1` または `KBOOT_SHELL=1` を加えた指定は、いずれも kboot-link-sh に正規化する。旗の衝突と NEGATIVE の併用は正規化前に検査する。
+KBOOT_SH=1 は LINK を有効にする。USERSHELL は LINK を必要とする。
 像の機能はコマンドラインから上書きできない。USERSHELL・USB・LOOP は EXEC を必要とする。
 
 - `KNOWN_FEATURE_VARIABLES` は今の 15 個のまま変えない (`build/targets/x86-pc98.mk` の「0 があれば止める」が読む。このファイルは `test_sep5_boot.py (旧版 31277df0731b)` が基点 `3ebbd208` とバイト単位で固定しているので触らない)。像の機能は `IMAGE_FEATURE_VARIABLES` に持ち、未知の `FEATURE_*` の検査は両方を見る。`kernel-objects.mk` の SELECTION_STAMP には `IMAGE=<名>` を足す。
@@ -96,8 +96,8 @@ ASM_KERNEL = $(ASM_ARCH) $(ASM_FEATURES)
 
   ```make
   # sys/conf/images/ppc-flags.mk
-  KB_IMAGE := $(if $(filter 1,$(KBOOT_SH)),$(if $(filter 1,$(KBOOT_LINK)),kboot-link-sh,kboot-sh),$(if $(filter 1,$(KBOOT_SHELL)),kboot-shell,$(if $(filter 1,$(KBOOT_LINK)),kboot-link,kboot-core)))
-  override IMAGE := $(KB_IMAGE)
+  KB_IMAGE := $(if $(filter 1,$(KBOOT_SH)),kboot-link-sh,$(if $(filter 1,$(KBOOT_LINK)),kboot-link,kboot-core))
+  override IMAGE := $(if $(KB_PRODUCT),powermac,$(KB_IMAGE))
   # build/targets/ppc-powermac.mk
   KB_ASM := $(GAS_KERNEL)
   KB_C := $(C_KERNEL)
@@ -115,7 +115,7 @@ ASM_KERNEL = $(ASM_ARCH) $(ASM_FEATURES)
 
 - compile だけの計測は持たない。共通のソースが機種のヘッダを読まないことは層の検査 `include_layers` が、PowerPC でも組めることは 登録検査 `python3 -B -m tests.infra.ci run --check ppc_common_compile` が見る。
 - 最上位の `make ARCH=ppc PLATFORM=powermac [IMAGE=kboot-*] [旗] [kernel]` が製品の入口。最上位の `Makefile` が `build/config.mk` (→ `select.mk`) と `build/targets/ppc-powermac.mk` を 1 回ずつ読む (別の Makefile への sub-make は挟まない)。
-- root の像に入るユーザーのバイナリ (`kb-user`) は、この make の `build/ppc-user.mk` の置き場 `PPC_USER_OUT` が像の置き場 `KB_SH_OUT` と同じならそのまま組む。違う時 (link の像は置き場と profile が別) は、置き場と profile を替えて同じ `Makefile` を呼ぶ。
+- root の像に入るユーザーのバイナリ (`kb-user`) は同じ make で `build/ppc-user.mk` が組む。置き場は `PPC_USER_OUT` (既定は `$(KB_OUT)/user`)。
 - 最上位の ARCH=ppc の `kernel-compile` は拒否する (像を組むのは `kernel` の旗と出力だけ。`build/targets/ppc-powermac.mk` は `build/kernel-objects.mk` を読まない)。x86 の式から、定義する所が無くなった `C_PLATFORM_NEW` を外した。
 - 確かめ: `test_build_selection.py` (最上位の ARCH=ppc の `C_KERNEL`・`GAS_KERNEL` が `kboot-link` の固定した並びと同じ、ARCH=ppc に `IMAGE=pc98` は拒否)、PowerPC の 6 像の `.o` が前と同じ、CI の ppc-compile・ppc-qemu。
 

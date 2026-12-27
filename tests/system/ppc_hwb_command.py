@@ -57,8 +57,37 @@ def ohci(vm, deadline):
         if (mmio and int(mmio[1], 16) == int(addr, 16) and rev and
                 int(revision[1], 16) & 255 == int(rev[1], 16) and
                 set(re.findall(r'op=pciread32[^\n]*?bdf=(\d+:\d+\.\d+)', screen)) == {bdf}):
-            return
+            return int(addr, 16), int(revision[1], 16)
     raise Failure("OHCI controller or revision mismatch")
+
+
+def peek(vm, deadline, ohci_addr, revision):
+    # The monitor reads the terminal geometry independently of the shell.
+    cols = vm.word("terminal", 16, deadline)
+    addr = vm.symbols["terminal"] + 16
+    for space, address, length, expected in (
+            ("k", addr, 4, cols), ("k", 0x70000000, 4, "NOMAP"),
+            ("m", ohci_addr, 4, revision), ("m", ohci_addr, 8, "DENY"),
+            ("m", 0, 4, "DENY")):
+        cmd = f"peek -{space} -w4 {address:08x} {length}"
+        limit = min(deadline, time.monotonic() + 20)
+        vm.keys(cmd + "\n", limit)
+
+        def result():
+            _, seen, output = screen_text(vm, limit).rpartition(cmd)
+            if seen and re.search(r"peek: (ok|err).*\n" + PROMPT, output):
+                return output
+
+        output = until(vm, limit, f"peek missing {expected}", result)
+        with (vm.directory / "peek.txt").open("a") as log:
+            log.write(cmd + output.rstrip() + "\n")
+        if isinstance(expected, str):
+            if f"peek: err {expected} at {address:08X}" not in output:
+                raise Failure(f"peek expected {expected} for {cmd}")
+        else:
+            data = expected.to_bytes(4, "little").hex(" ").upper()
+            if f"{address:08X}: {data}  |" not in output or "peek: ok len=00000004" not in output:
+                raise Failure(f"peek expected {data} for {cmd}")
 
 
 def record_run(vm, ident, op, **fields):
@@ -138,8 +167,14 @@ def observe(media, devices, connect=None, network_io=None):
             until(vm, deadline, "remote shell startup", lambda:
                   "initial read=" in (directory / "boot-serial.log").read_text(errors="replace") and
                   "Waiting for commands via serial" in screen_text(vm, deadline))
+            serial = (directory / "boot-serial.log").read_text(errors="replace")
+            results = [line for line in serial.splitlines() if line.startswith("[selftest]")]
+            if any("FAILED" in line for line in results):
+                raise Failure("boot selftest FAILED")
+            if results != ["[selftest] 13/13 passed"]:
+                raise Failure(f"missing boot selftest summary: {results}")
             vm.key("esc", (), deadline)
-            ohci(vm, deadline)
+            peek(vm, deadline, *ohci(vm, deadline))
             runs = set()
             for via in (("lan", "usb") if connect else ("usb",)):
                 for op in ("wait", "poll"):

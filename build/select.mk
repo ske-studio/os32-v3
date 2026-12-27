@@ -21,6 +21,7 @@ IMAGE_FEATURES = LINK EXEC USERSHELL USB PC98_PENDING LOOP IDE
 $(foreach f,$(IMAGE_FEATURES),$(if $(findstring command,$(origin FEATURE_$(f))),$(error FEATURE_$(f) is fixed by IMAGE $(IMAGE); choose another IMAGE)))
 $(foreach f,$(IMAGE_FEATURES),$(if $(filter-out 1,$(words $(filter 0 1,$(FEATURE_$(f))))),$(error invalid FEATURE_$(f))))
 $(foreach f,USERSHELL USB LOOP,$(if $(filter 1,$(FEATURE_$(f))),$(if $(filter 1,$(FEATURE_EXEC)),,$(error FEATURE_$(f) requires FEATURE_EXEC))))
+$(if $(filter 1,$(FEATURE_USERSHELL)),$(if $(filter 1,$(FEATURE_LINK)),,$(error FEATURE_USERSHELL requires FEATURE_LINK)))
 include build/sources/common.mk
 include build/arch/$(ARCH)-sources.mk
 include build/platform/$(PLATFORM).mk

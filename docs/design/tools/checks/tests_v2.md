@@ -26,7 +26,7 @@ kapi_sync は target 名・rustc の版・target JSON の内容で検査専用�
 
 ## 最初の登録例 — PowerPC の配布像を組めること
 
-登録検査 `ppc_media_build` は core・link・sh・link-sh・powermac・neg1 の各構成で `make ARCH=ppc PLATFORM=powermac` の all と iso を組む。verify は PPCKERN.ELF と boot.iso、構成名・出力先、旧旗の拒否理由、実像の帯と root を照合する。構成と互換指定は [製品媒体と互換名](../../../decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md#製品媒体と互換名) に従う。
+登録検査 `ppc_media_build` は core・link・link-sh・powermac・neg1 の各構成で `make ARCH=ppc PLATFORM=powermac` の all と iso を組む。verify は PPCKERN.ELF と boot.iso、構成名・出力先、実像の帯と root を照合する。構成と指定方法は [製品媒体と試験像](../../../decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md#製品媒体と試験像) に従う。
 
 変異の実行器は隔離した core の木で build が成功した直後（after_build）に、登録で指定した boot.iso を削除し、通常時と同じ verify を呼ぶ。終了値 1 と診断 `missing boot.iso` が揃えば検出となる。登録の全文は[登録設計の見本](registry_v2.md)に置く。当面は適用対象を毎回実行し、REUSED は使わない（U11）。バイト再現性と起動到達は別の検査が判定する。
 
@@ -50,7 +50,7 @@ PowerPC の common-compile は ppc-ci-image と同じ KBOOT_SH=1・KBOOT_LINK=1 
 
 各構成の同じ boot.iso を QEMU mac99・128 MiB の 7450 と 7455 で並列に起動し、各 CPU で 40 秒以内に到達点を確認する。core はシリアルの
 `KBOOT READY stage=pre-user`、link はその後の LAN link=1 と `LINK HEAP used=`、
-sh・link-sh・shell は `Loading /sys/shell.bin` に続くシェルのコマンド待ち通知（シリアル EOT）と `LINK HEAP used=`
+link-sh・powermac は `Loading /sys/shell.bin` に続くシェルのコマンド待ち通知（シリアル EOT）と `LINK HEAP used=`
 までを確認する。neg1 は `FATAL trap vector=0x300 reason=0x2 addr=0x80000`
 と ` System halted.` で停止し、READY に進まないことを確認する。PC-98 は配布媒体を pc98emu が手で受け入れる。
 
@@ -60,7 +60,7 @@ CI の媒体検査と PowerMac 起動は同じ attempt の配布物を読む。�
 
 ## PowerMac の ATA ゲスト完了
 
-ppc_ata_guest は sh の診断像で 7450・7455 を各6回起動する。書込み・置換は各300秒、それ以外は各90秒以内に完了を観測する。
+ppc_ata_guest は link-sh の診断像で 7450・7455 を各6回起動する。書込み・置換は各300秒、それ以外は各90秒以内に完了を観測する。
 normal は BAR、BSY から ready までの読出し2回、IDENTIFY と単一セクタ 0・1024・2047 の内容を照合し、absent はドライブも登録も0件とする。
 normal は APM の hd0 を公開し、IDENTIFY が一時的に失敗して回復する前後の物理表、固定親と公開区画の同一性、区画内読取の内容と区画外拒否を照合する。
 write は予約した媒体への非整列バッファからの書込み、複数セクタ1コマンド、範囲拒否、読戻し3件、終了、metadata CRC と raw 全体を照合する。
@@ -101,6 +101,8 @@ UART trace、QMP 履歴、画面、要求と世代ごとの出力を evidence �
 
 ## PowerMac の HW run 中断
 
+同じ起動で peek -k の端末列数を QEMU の物理読みと、-m の HcRevision を hw の値と照合する。未写像は NOMAP、窓外と HcRevision の末尾を越える要求は DENY とし、応答が途絶えても失敗とする。
+
 7450 の KDEBUG 付き link-sh を 1 台起動し、300 秒以内に OHCI の正常読出しと wait・poll の LAN・USB 救済、USB Ctrl+C での wait の通常中断を観測する。poll は実 PCI 読出しの進行を要求する。各中断で先に打った e を残し、同一 run の ABORT とプロンプト復帰後に cho retained-… を送り、20 秒内に retained-… の単独行を確認する。LAN・USB 救済では再 load の終了値を 0、中断と再 load の POINT を順に 1、0 とする。再 load に中断印が残る変異と、組込の通常中断確認を外す変異を検出する。
 
 ## PowerMac の USB と RPC
@@ -111,4 +113,4 @@ UART trace、QMP 履歴、画面、要求と世代ごとの出力を evidence �
 
 ### ext2 formatter の媒体選択
 
-`ext2_medium_select_host` は PC-98 の二入口を実 formatter、HD・loop 提供者、実 loop ドライバに通す。基点と同じ入力で、戻り値、在否・幾何の問い合わせと装置名の解決からキャッシュ破棄・入出力までの呼び出し順、装置、位置、長さ、媒体の最終内容を照合する。未装着 lo0 を hd0 に流す変異と、明示入口の生番号 0x0100 を hd0 に丸める変異、明示入口で 0x0604 を問い合わせ前に拒否する変異を識別する。入力と境界は[媒体解決の設計](../../../decisions/fs/EXT2_MEDIUM_RESOLVE_DESIGN.md) §3 に従う。
+`ext2_medium_select_host` は PC-98 の二入口を実 formatter、HD・loop 提供者、実 loop ドライバに通す。基点と同じ入力で、戻り値、在否・幾何の問い合わせと装置名の解決からキャッシュ破棄・入出力までの呼び出し順、装置、位置、長さ、媒体の最終内容を照合する。未装着 lo0 を hd0 に流す変異と、明示入口の生番号 0x0100 を hd0 に丸める変異、明示入口で 0x0604 を問い合わせ前に拒否する変異を識別する。入力と境界は[媒体解決の設計](../../../decisions/fs/EXT2_MEDIUM_RESOLVE_DESIGN.md) §1・§2 に従う。

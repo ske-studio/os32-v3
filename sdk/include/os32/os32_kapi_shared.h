@@ -32,30 +32,6 @@ typedef signed char    i8;
 typedef signed short   i16;
 typedef signed long    i32;
 
-#define OS32_INSTALL_END_COMMIT 0u
-#define OS32_INSTALL_END_ABORT  1u
-
-/* Installation plan V1, B05 section 5. All words use native byte order. */
-typedef struct {
-    unsigned int entry, start_lba, sectors, type;
-} InstallPlanPartitionV1;
-
-typedef struct {
-    unsigned int version, size, raw_unit, sector_bytes;
-    unsigned int capacity, original_table_sectors, original_table_crc, serial_crc;
-    InstallPlanPartitionV1 map, boot_hfs, root_ext2;
-    unsigned int lba0_start, lba0_sectors;
-    unsigned int reserved[10];
-} InstallPlanV1;
-
-typedef char InstallPlanV1_layout[
-    sizeof(InstallPlanV1) == 128 &&
-    __builtin_offsetof(InstallPlanV1, map) == 32 &&
-    __builtin_offsetof(InstallPlanV1, boot_hfs) == 48 &&
-    __builtin_offsetof(InstallPlanV1, root_ext2) == 64 &&
-    __builtin_offsetof(InstallPlanV1, lba0_start) == 80 &&
-    __builtin_offsetof(InstallPlanV1, reserved) == 88 ? 1 : -1];
-
 #ifndef NULL
 #define NULL ((void *)0)
 #endif
@@ -71,7 +47,7 @@ typedef char InstallPlanV1_layout[
 #include "os32_ver_info.h"
 #include "os32_host_notice.h"
 
-#define KAPI_VERSION      119   /* 版ごとの変更は docs/KAPI_SPEC.md §3-2 と git */
+#define KAPI_VERSION      120   /* 版ごとの変更は docs/KAPI_SPEC.md §3-2 と git */
 
 /* ======================================================================== */
 /*  SQLite DB API 共有定数・構造体                                           */

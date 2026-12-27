@@ -18,7 +18,7 @@
 #include "gfinit_budget.inc"
 #include "gfinit_resources.h"
 #include "recover_gf_expand.h"
-#include "../../../../platform/pc98/kdebug/kpeek.h"
+#include "sys/kern/kdebug/kpeek.h"
 #include "sys/kern/mm/pgalloc.h"
 #include "sys/kern/kstring.h"
 #include "sys/kern/module/module.h"

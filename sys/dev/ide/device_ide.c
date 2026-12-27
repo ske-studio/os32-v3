@@ -1,7 +1,6 @@
 #include "platform_device.h"
 #include "ide_contract.h"
 #include "dev.h"
-#include "install_access.h"
 
 void platform_ide_init(void)
 {
@@ -20,27 +19,13 @@ int platform_ide_drive_present(int drv)
 
 int platform_ide_identify(int drv, void *info)
 {
-    struct dev_identify id = {0};
-    int rc = dev_block_ioctl(ide_probe_device(unit_of(drv)), DEV_BLOCK_IDENTIFY, &id);
-    if (!rc) *(IdeInfo *)info = id.info;
-    return rc;
+    return dev_block_ioctl(ide_probe_device(unit_of(drv)), DEV_BLOCK_IDENTIFY, info);
 }
 
 static int raw_request(unsigned unit, u32 lba, u32 count, void *dst,
                        const void *src, int single, int writing)
 {
-    struct install_access access;
-    const struct install_medium *medium = platform_install_medium();
     int rc;
-    if (medium) {
-        int handled;
-        rc = install_raw_io(&access, unit, lba, count, dst, src, writing, &handled);
-        if (handled) return rc;
-        if (!install_transfer_allowed(&access, lba, count)) {
-            install_complete(&access);
-            return IDE_ERR_RANGE;
-        }
-    }
     Device *parent = dev_raw_disk(unit);
     if (!parent) rc = IDE_ERR_NO_DRIVE;
     else if (single) {
@@ -49,7 +34,6 @@ static int raw_request(unsigned unit, u32 lba, u32 count, void *dst,
     } else if (count > S32_MAX) rc = IDE_ERR_RANGE;
     else if (writing) rc = parent->blk_write_u32(parent, lba, count, src);
     else rc = parent->blk_read_u32(parent, lba, count, dst);
-    if (medium) install_complete(&access);
     return rc;
 }
 
@@ -75,8 +59,6 @@ int platform_ide_write_sectors(int drv, u32 lba, u32 cnt, const void *buf)
 
 int platform_ide_flush(int drv)
 {
-    /* Managed installation media flush through their own backend. */
-    if (platform_install_medium()) return OS32_ERR_NOSYS;
     Device *d = dev_raw_disk(drv);
     if (!d) return IDE_ERR_NO_DRIVE;
     int rc = dev_block_ioctl(d, DEV_BLOCK_ATA_CHECK_FLUSH, 0);

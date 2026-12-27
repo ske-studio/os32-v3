@@ -6,10 +6,8 @@
 #include "apm.h"
 #include "lib/crc32_core.inc"
 
-static u32 handle;
-static int commit_failure_reported;
 /* Directory install inspects before checking its source files. Keep this
- * read-only result until target preparation; begin validates it on the disk. */
+ * read-only result until target preparation. */
 static HdprepGeom identified;
 static int identified_drive = -1;
 
@@ -42,27 +40,25 @@ int platform_format_info(KernelAPI *api, int unit, unsigned number, unsigned *se
 static int read_table(KernelAPI *api, int unit, u32 lba, u8 *block)
 {
     int rc = api->ide_read_sector(unit, lba, block);
-    if (rc == OS32_ERR_BUSY) return HDPREP_E_BUSY;
     return rc ? HDPREP_E_IO : 0;
 }
 
 /* Reuse the two OS32 slots in an existing map. Other entries, including
- * their table bytes, are left alone. begin independently checks this plan. */
+ * their table bytes, are left alone. */
 /* Other partitions in the map that a reinstall leaves alone. Free space does not count. */
 static u32 kept_parts;
 
-static int inspect_map(KernelAPI *api, HdprepGeom *g, u8 *block, u32 *crc)
+static int inspect_map(KernelAPI *api, HdprepGeom *g, u8 *block)
 {
-    InstallPlanV1 *p = &g->media;
+    PmApmPlan *p = &g->media;
     struct pm_partition seen[PM_APM_MAX_ENTRIES];
     u32 count = 1;
     kept_parts = 0;
     if (block[0] != 'E' || block[1] != 'R' || block[2] != 2 || block[3] ||
         map_word(block+4) != p->capacity) return HDPREP_E_PT_USED;
     for (u32 i = 0; i < count; ++i) {
-        int rc = read_table(api, p->raw_unit, i+1, block);
+        int rc = read_table(api, g->drive, i+1, block);
         if (rc) return rc;
-        *crc = crc32_core_update(*crc, block, 512);
         if (!i) count = map_word(block+4);
         u32 start = map_word(block+8), n = map_word(block+12);
         if (block[0] != 'P' || block[1] != 'M' || !block[48] ||
@@ -76,13 +72,13 @@ static int inspect_map(KernelAPI *api, HdprepGeom *g, u8 *block, u32 *crc)
         if (has_type(block, pm_types[0]) != (i == 0)) return HDPREP_E_PT_USED;
         if (i == 0) {
             if (start != 1 || n < count) return HDPREP_E_PT_USED;
-            p->map = (InstallPlanPartitionV1){1, start, n, 1};
+            p->map = (PmApmPartition){1, start, n, 1};
         } else if (i <= 2) {
             if (!has_type(block, pm_types[i])) {
                 if (!has_type(block, "Apple_Free")) return HDPREP_E_PT_USED;
                 g->table_writes |= 1u << (i+1);
             }
-            InstallPlanPartitionV1 part = {i+1, start, n, i+1};
+            PmApmPartition part = {i+1, start, n, i+1};
             if (i == 1) {
                 if (n != PM_HFS_SECTORS) return HDPREP_E_PT_USED;
                 p->boot_hfs = part;
@@ -119,22 +115,18 @@ static int inspect(KernelAPI *api, int selected, HdprepGeom *g, int installer)
     u8 block[512];
     if (api->ide_identify(selected, &info)) return HDPREP_E_IO;
     if (info.phys_sector_size != 512) return HDPREP_E_SECLEN;
-    for (int i = IDE_SERIAL_LEN-1; i >= 0 && !info.serial[i]; --i) info.serial[i] = ' ';
     g->drive = selected;
     g->table_writes = 0;
-    g->media = (InstallPlanV1){
-        .version = 1, .size = sizeof(g->media), .raw_unit = selected,
-        .capacity = info.total_sectors, .sector_bytes = 512, .original_table_sectors = 2,
-        .serial_crc = crc32_core_final(crc32_core_update(CRC32_INIT, info.serial, IDE_SERIAL_LEN)),
+    g->media = (PmApmPlan){
+        .capacity = info.total_sectors,
         .map = {1, 1, PM_MAP_SECTORS, 1}, .boot_hfs = {2, PM_HFS_START, PM_HFS_SECTORS, 2}, .lba0_sectors = 1
     };
     int rc = read_table(api, selected, 0, block);
     if (rc) return rc;
-    u32 crc = crc32_core_update(CRC32_INIT, block, sizeof(block));
-    InstallPlanV1 fresh = g->media;
+    PmApmPlan fresh = g->media;
     int foreign = 0;
     if (block[0] == 'E') {
-        rc = inspect_map(api, g, block, &crc);
+        rc = inspect_map(api, g, block);
         if (rc && (rc != HDPREP_E_PT_USED || !installer)) return rc;
         foreign = rc != 0;
         if (!rc && installer) {
@@ -153,7 +145,6 @@ static int inspect(KernelAPI *api, int selected, HdprepGeom *g, int installer)
                 rc = read_table(api, selected, i, block);
                 if (rc) return rc;
             }
-            if (i == 1) crc = crc32_core_update(crc, block, sizeof(block));
             for (unsigned j = 0; j < sizeof(block); ++j) {
                 if (block[j]) {
                     if (!installer) return HDPREP_E_PT_USED;
@@ -165,19 +156,10 @@ static int inspect(KernelAPI *api, int selected, HdprepGeom *g, int installer)
     }
     g->replace = foreign;
     if (foreign) {
-        if (api->dev_mount_count(selected) != 0) return OS32_ERR_BUSY;
         if (fresh.capacity < 4) return HDPREP_E_TOO_SMALL;
         g->media = fresh;
-        g->media.original_table_sectors = 4;
         g->table_writes = 0xf;
-        crc = CRC32_INIT;
-        for (u32 i = 0; i < 4; ++i) {
-            rc = read_table(api, selected, i, block);
-            if (rc) return rc;
-            crc = crc32_core_update(crc, block, sizeof(block));
-        }
     }
-    g->media.original_table_crc = crc32_core_final(crc);
     return 0;
 }
 
@@ -197,7 +179,7 @@ int hdprep_plan(const HdprepGeom *g, unsigned long mb, HdprepPlan *out)
     if (length < HDPREP_MIN_MB * HDPREP_SECTORS_PER_MB) return HDPREP_E_TOO_SMALL;
     *out = (HdprepPlan){.drive = g->drive, .start = start, .len = length,
                         .media = g->media, .table_writes = g->table_writes};
-    out->media.root_ext2 = (InstallPlanPartitionV1){3, start, length, 3};
+    out->media.root_ext2 = (PmApmPartition){3, start, length, 3};
     return 0;
 }
 
@@ -208,12 +190,12 @@ int platform_hdprep_check(KernelAPI *api, int drive, HdprepGeom *g)
 
 void platform_hdprep_describe(KernelAPI *api, const HdprepPlan *p)
 {
-    const InstallPlanV1 *m = &p->media;
+    const PmApmPlan *m = &p->media;
     if (m->lba0_sectors) {
         api->kprintf(0xe1, os32_msg(M_INST_NEW_APM), p->drive);
     } else {
-        api->kprintf(0xe1, "IDE %d: existing APM (%u entries), original table CRC %08x.\n",
-                     p->drive, m->original_table_sectors-1, m->original_table_crc);
+        api->kprintf(0xe1, "IDE %d: existing APM (%u entries).\n",
+                     p->drive, m->original_table_sectors-1);
         for (unsigned i = 2; i <= 3; ++i)
             if (p->table_writes & (1u << i))
                 api->kprintf(0xe1, "  %s #%u %s %s.\n", os32_msg(M_INST_APPLE_FREE),
@@ -226,78 +208,45 @@ void platform_hdprep_describe(KernelAPI *api, const HdprepPlan *p)
                  p->start, p->len, p->len / HDPREP_SECTORS_PER_MB, os32_msg(M_INST_ROOT_LOSS));
 }
 
-static int reserve(KernelAPI *api, const HdprepPlan *p, int replace)
+static int same(const u8 *a, const u8 *b, u32 bytes)
 {
-    commit_failure_reported = 0;
-    return replace ? api->install_begin_replace(&p->media, &handle) :
-                     api->install_begin(&p->media, &handle);
+    for (u32 i = 0; i < bytes; ++i)
+        if (a[i] != b[i]) return 0;
+    return 1;
 }
 
-int platform_hdprep_probe(KernelAPI *api, const HdprepPlan *p)
+static int write_table(KernelAPI *api, int drive, u32 lba, u8 *sector)
 {
-    int rc = reserve(api, p, 0);
-    switch (rc) {
-    case 0: return 0;
-    case OS32_ERR_BUSY:
-    case OS32_ERR_FULL:
-    case OS32_ERR_NOSPC: rc = HDPREP_E_BUSY; break;
-    case OS32_ERR_INVAL: rc = HDPREP_E_INVAL; break;
-    default:             rc = HDPREP_E_IO; break;
-    }
-    return rc;
-}
-
-int pm_hdprep_finish(KernelAPI *api, int success)
-{
-    if (!handle) return 0;
-    int rc = api->install_end(handle, success ? OS32_INSTALL_END_COMMIT : OS32_INSTALL_END_ABORT);
-    if (rc && success) {
-        api->install_end(handle, OS32_INSTALL_END_ABORT);
-    }
-    handle = 0;
-    return rc;
-}
-
-int pm_install_finish(KernelAPI *api, int success)
-{
-    int rc = pm_hdprep_finish(api, success);
-    if (rc && success) {
-        api->kprintf(ATTR_RED, os32_msg(M_INST_RESERVATION), rc);
-        commit_failure_reported = 1;
-    }
+    u8 check[512];
+    int rc = api->ide_write_sector(drive, lba, sector);
+    if (!rc) rc = api->ide_read_sector(drive, lba, check);
+    if (!rc && !same(check, sector, sizeof(check))) return OS32_ERR_IO;
     return rc;
 }
 
 int platform_hdprep_partition(KernelAPI *api, const HdprepPlan *p)
 {
     u8 sector[512];
-    const InstallPlanPartitionV1 *parts[] = {&p->media.map, &p->media.boot_hfs, &p->media.root_ext2};
+    const PmApmPartition *parts[] = {&p->media.map, &p->media.boot_hfs, &p->media.root_ext2};
     int rc = 0;
     u32 count = p->media.original_table_sectors-1;
     if (p->media.lba0_sectors) {
         count = 3;
         pm_apm_header(sector, p->media.capacity);
-        rc = api->ide_write_sector(p->drive, 0, sector);
+        rc = write_table(api, p->drive, 0, sector);
     }
     for (unsigned i = 0; !rc && i < 3; ++i) {
         if (!(p->table_writes & (1u << parts[i]->entry))) continue;
         pm_apm_entry(sector, count, parts[i]);
-        rc = api->ide_write_sector(p->drive, parts[i]->entry, sector);
-    }
-    if (!rc) {
-        rc = api->install_rescan(handle);
-        if (rc) handle = 0;
+        rc = write_table(api, p->drive, parts[i]->entry, sector);
     }
     return rc;
 }
 
 static int target_refused(KernelAPI *api, int rc)
 {
-    if (rc == HDPREP_E_BUSY)
-        return inst_hdd_refused(api, os32_msg(M_INST_BUSY), OS32_ERR_BUSY);
     if (rc == HDPREP_E_IO || rc == HDPREP_E_SECLEN) rc = OS32_ERR_IO;
-    const char *reason = rc == OS32_ERR_IO ? os32_msg(M_INST_READ_DISK) :
-                         rc == OS32_ERR_BUSY ? os32_msg(M_INST_ALREADY_MOUNTED) : inst_reason(rc);
+    const char *reason = rc == OS32_ERR_IO ? os32_msg(M_INST_READ_DISK) : inst_reason(rc);
     return inst_hdd_refused(api, reason, rc);
 }
 
@@ -334,6 +283,7 @@ int platform_install_target(KernelAPI *api, InstTarget *t)
     }
     rc = hdprep_plan(&g, INST_PART_MB, &t->plan);
     if (rc) return target_refused(api, rc);
+    t->mode = g.media.root_ext2.entry ? INST_MODE_RECREATE : INST_MODE_EMPTY;
     t->root_number = g.media.root_ext2.entry;
     if (g.replace) {
         t->erase_code = HDPREP_E_PT_USED;
@@ -352,45 +302,13 @@ void inst_hdd_describe(KernelAPI *api, const InstTarget *t)
     if (!t->erase_needed && kept_parts)
         api->kprintf(0xe1, os32_msg(M_INST_KEPT), kept_parts);
     api->kprintf(0xe1, "%s", os32_msg(M_INST_HFS));
-}
-
-void inst_hdd_incomplete(KernelAPI *api, const char *what, int rc)
-{
-    if (commit_failure_reported) return;
-    pm_hdprep_finish(api, 0);
-    inst_print(api->kprintf, 0x41, M_INST_PM_INCOMPLETE, what, rc);
-}
-
-int inst_hdd_release(KernelAPI *api, InstTarget *t)
-{
-    int rc = reserve(api, &t->plan, t->erase_needed);
-    if (rc && t->umount_hd0) {
-        api->kprintf(ATTR_RED, os32_msg(M_INST_RESERVE_FAIL), rc);
-        api->kprintf(ATTR_RED, "%s",
-                     os32_msg(M_INST_NO_ERASE));
-        return rc;
-    }
-    if (rc) return inst_hdd_refused(api, os32_msg(M_INST_RESERVE), rc);
-    return rc;
-}
-
-int platform_install_partition(KernelAPI *api, const InstTarget *t)
-{
-    int rc = platform_hdprep_partition(api, &t->plan);
-    if (rc) inst_hdd_incomplete(api, os32_msg(M_INST_APM), rc);
-    return rc;
+    if (t->umount[0])
+        api->kprintf(ATTR_YELLOW, os32_msg(M_INST_UNMOUNT), t->umount);
 }
 
 /* PLAN.BIN identifies both reserved ELF fields in the exact distributed HFS. */
 const char *const platform_boot_paths[] = {"/cd0/BOOT.HFS", "/cd0/PLAN.BIN"};
 const char *const platform_boot_entries[] = {"/boot/boot.hfs", "/boot/plan.bin"};
-
-static int same(const u8 *a, const u8 *b, u32 bytes)
-{
-    for (u32 i = 0; i < bytes; ++i)
-        if (a[i] != b[i]) return 0;
-    return 1;
-}
 
 int platform_install_check_media(KernelAPI *api, const u32 *sizes, u32 kernel_len)
 {
@@ -484,11 +402,10 @@ int pm_install_stage_package(KernelAPI *api, const char *path, const u32 *offset
     return stage(api, path, offsets[0], sizes);
 }
 
-int platform_install_package_boot(KernelAPI *api, const InstTarget *t,
-                                  const u8 *const *assets, const u32 *sizes)
+static int write_hfs(KernelAPI *api, const InstTarget *t,
+                     const u32 *sizes)
 {
-    const InstallPlanV1 *p = &t->plan.media;
-    (void)assets; /* The package extents stay on the opened medium. */
+    const PmApmPlan *p = &t->plan.media;
     const u8 *desc = descriptor;
     if (platform_install_check_media(api, sizes, 1) || p->boot_hfs.sectors > PM_HFS_SECTORS ||
         sizes[0]/512 != p->boot_hfs.sectors || staged.fd < 0) return OS32_ERR_INVAL;
@@ -496,10 +413,7 @@ int platform_install_package_boot(KernelAPI *api, const InstTarget *t,
     const u32 values[] = {p->boot_hfs.entry, p->root_ext2.entry, p->root_ext2.start_lba,
                           p->root_ext2.sectors, p->root_ext2.type};
     for (unsigned i = 0; i < 5; ++i) pm_put_word(plan+i*4, values[i]);
-    int rc = api->vfs_sync();
-    if (rc) return rc;
-    rc = api->sys_umount_checked("/hd0");
-    if (rc && rc != OS32_ERR_NOTFOUND) return rc;
+    int rc;
     u32 count = p->boot_hfs.sectors;
     for (unsigned pass = 0; pass < 2; ++pass) {
         u32 crc = crc32_core_update(CRC32_INIT, desc+12, 8);
@@ -520,9 +434,9 @@ int platform_install_package_boot(KernelAPI *api, const InstTarget *t,
                     if (pos+j >= off && pos+j < off+512) sector[pos+j-off] = plan[j];
             }
             u32 lba = p->boot_hfs.start_lba+i;
-            if (!pass) rc = api->ide_write_sector(p->raw_unit, lba, sector);
+            if (!pass) rc = api->ide_write_sector(t->plan.drive, lba, sector);
             else {
-                rc = api->ide_read_sector(p->raw_unit, lba, check);
+                rc = api->ide_read_sector(t->plan.drive, lba, check);
                 if (!rc && !same(check, sector, sizeof(check))) rc = OS32_ERR_IO;
             }
             if (rc) return rc;
@@ -530,6 +444,15 @@ int platform_install_package_boot(KernelAPI *api, const InstTarget *t,
         if (crc32_core_final(crc) != map_word(desc+8)) return OS32_ERR_IO;
     }
     return 0;
+}
+
+int platform_install_package_boot(KernelAPI *api, const InstTarget *t,
+                                  const u8 *const *assets, const u32 *sizes)
+{
+    (void)assets; /* The package extents stay on the opened medium. */
+    int rc = write_hfs(api, t, sizes);
+    if (rc) inst_hdd_incomplete(api, os32_msg(M_BOOT_VERIFY), rc);
+    return rc;
 }
 
 int platform_install_directory_boot(KernelAPI *api, const InstTarget *t,

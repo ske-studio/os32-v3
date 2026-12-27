@@ -139,7 +139,7 @@ def verify_boot_inputs(root, write, commit):
     # Use real Git statuses and the same ownership lookup as the candidate.
     with (root / "build/sources/ownership.mk").open("a") as table:
         for directory in ("userland", "sys", "sdk", "tools", "boot", "assets"):
-            table.write(f"OWN_DIRECTORY += {directory}|共通実装|-\nOWN_PLACEMENT += {directory}|共通実装\n")
+            table.write(f"OWN_DIRECTORY += {directory}|共通実装|-\n")
     kernel = "sys/kern/main.c"
     write(kernel, "initial")
     start = commit("kernel")
@@ -196,8 +196,8 @@ def verify_media_ancestor():
 
         git("init", "-q")
         write("build/sources/ownership.mk",
-              "OWN_DIRECTORY += docs|文書|-\nOWN_PLACEMENT += docs|文書\n"
-              "OWN_DIRECTORY += .claude/skills|文書|-\nOWN_PLACEMENT += .claude/skills|文書\n")
+              "OWN_DIRECTORY += docs|文書|-\n"
+              "OWN_DIRECTORY += .claude/skills|文書|-\n")
         write("build/sdk.mk", "")
         for path in ("build/core.yaml", "userland/deploy.yaml"):
             write(path, "filesystem: {files: [{host: docs/product.md}]}\n")
@@ -293,8 +293,8 @@ def verify_candidate_fetch():
         write(main_tree, verifier, 'raise SystemExit("base verifier")\n')
         write(main_tree, "tools/ci_fetch.sh", (ROOT / "tools/ci_fetch.sh").read_text())
         write(main_tree, "build/sources/ownership.mk",
-              "OWN_DIRECTORY += docs|文書|-\nOWN_PLACEMENT += docs|文書\n"
-              "OWN_DIRECTORY += tools|開発・検査用実装|-\nOWN_PLACEMENT += tools|開発・検査用実装\n")
+              "OWN_DIRECTORY += docs|文書|-\n"
+              "OWN_DIRECTORY += tools|開発・検査用実装|-\n")
         comparator = "tools/ci/compare_install_iso.py"
         write(main_tree, comparator, "pass\n")
         write(main_tree, "build/sdk.mk", "")
@@ -486,7 +486,7 @@ def verify_trial(tree, folder, write, commit, run, boots, media_archives, publis
         before += template.replace("example", name)
     (tree / "tests/tools/example.py").unlink()
     owner = tree / "build/sources/ownership.mk"
-    owner.write_text(owner.read_text() + "OWN_DIRECTORY += tests|開発・検査用実装|-\nOWN_PLACEMENT += tests|開発・検査用実装\n")
+    owner.write_text(owner.read_text() + "OWN_DIRECTORY += tests|開発・検査用実装|-\n")
     registry.write_text(before)
     (tree / "module").mkdir()
     git(tree, "update-index", "--add", "--cacheinfo", "160000", git(tree, "rev-parse", "HEAD").strip(), "module")
@@ -510,7 +510,7 @@ def verify_trial(tree, folder, write, commit, run, boots, media_archives, publis
             rows=[dict(e, status="PASS", mutations={e["id"]+"_bad":dict(result="RED")}) for e in entries])
         lists[rid] = media_archives(rid, sha, str(rid))
         lists[rid].extend(dict(id=rid+i, name=f"ppc-{p}-{sha}-a2", expired=False)
-                          for i, p in enumerate(("core", "link", "sh", "link-sh", "neg1"), 2))
+                          for i, p in enumerate(("core", "link", "link-sh", "neg1"), 2))
         records[rid] = dict(sha=sha, run_id=rid, attempt=2, boots=[
             dict(boot, sha=sha, run_id=rid, artifact_id=rid+i, media=str(source/"media"), log="log",
                  sha256=hashlib.sha256(str(rid).encode()).hexdigest()) for i,boot in enumerate(boots)])

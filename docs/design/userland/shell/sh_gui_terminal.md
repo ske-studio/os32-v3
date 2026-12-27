@@ -7,7 +7,7 @@ GUI の端末 (t5a_display) から起動した sh.bin が「sh: input policy err
 
 ## r1→r2 の変更
 
-- P1-1 PowerMac の端末配下は非同期、CUI は同期を維持する。
+- P1-1 両機種とも sh は GUI 端末の外では外部命令を断る。
 - P1-2 子の sh に内部引数を引き継ぐ。
 - P2-1 前景本人なら内部引数を無視する。
 - P2-2 C-GUI 受入像に限って端末と起動権限付き sh を収録する。
@@ -56,7 +56,6 @@ docs/design/`userland/shell/sh_redraw.md` と sh_launch.md:6 が想定する端�
 
 依頼の想定との差は 1 件。PowerMac で同じ端末を起動できる標準構成を確認できない。
 build/ppc-ram-root.json にも端末の記載なし。同条件なら同じ前景判定で止まるが実機再現は未確認。
-`userland/ppc/sh/profile.h` は組み込みを絞り、外部起動は同期（sh_launch.inc:132–135）。
 GUI アプリの exec_run は exec.c:603–605 で拒否されるため、端末配下は要求表を使う。
 tri は cmd_sys.c:723–732 の機種固有例。共通試験には cmd_base.c:314,326–329 の tick と exit を使う。
 入力 HAL・WM・注入を共有したまま既存のシェル境界で揃える。端末の収録範囲は §6。
@@ -127,8 +126,7 @@ sh_policy.inc:19–26 の Action 読みもない。通常は外側だけ成功�
 ### 子の起動
 
 sh_launch.inc の sh_launch_nogui、sh_launch_name と要求・待機部を両機種でコンパイルする。
-長さ・パイプ・リダイレクトの拒否後、SH_LAUNCH_SYNC の早期成功を !sh_terminal_input に限る。
-sh_exec_result の sh_exec_sync_result 呼出にも同じ条件を加える。端末配下の全外部コマンドは
+両機種とも GUI 端末の外では外部命令を断る（終了値 126）。端末配下の外部命令は
 launch_req → sys_yield → launch_poll を通し、DONE はコード 0、FAILED は従来の種別を返す。
 
 要求直前、印ありの親だけが元の cmdline の先頭語を末尾まで調べる（診断用64 B名は使わない）。
@@ -169,7 +167,7 @@ launch_req → sys_yield → launch_poll を通し、DONE はコード 0、FAILE
   印なしと本人前景＋印は通常配送・begin/end を確認。app と owner は異なる値にする。
   代入削除、sh_enter_prompt 後への移動、本人比較削除を各々検出する。
 - sh_launch の要求文字列と同期呼出数を記録。子 sh のパス・引数・既存印・長さ境界と非 sh を照合。
-  SH_LAUNCH_SYNC 有無で端末配下の同期0回、PowerMac CUI で同期1回を確認。継承削除と同期固定で失敗。
+  端末配下で同期呼出しが 0 回であることを確認する。
 - shell.c は begin が BUSY を返す設定で印ありの入れ子と exit を実行し、handler の結果・終了印と
   begin/end/read 各 0 回を照合。迂回削除で失敗。印なしの拒否、世代の対、NOSYS を維持。
 - prompt.c:16,204–249 は app 用に印の実体を用意。配送呼出を数え、kbd_getkey から tick と
@@ -180,7 +178,7 @@ launch_req → sys_yield → launch_poll を通し、DONE はコード 0、FAILE
 
 1. PC-98 は make all（`build/programs.mk`）で userland/sh.bin と userland/diag/t5a_display.bin。
    PowerMac は make ARCH=ppc PLATFORM=powermac all と同指定の sh。`build/ppc-user.mk` の
-   build/out/ppc-user/sh.bin（既定）。両機種の常駐 shell.bin に印を入れない。
+   build/out/ppc-powermac/user/sh.bin（既定）。両機種の常駐 shell.bin に印を入れない。
 2. 通常は §5c と src_owner、build_sources、include_layers、link_layers。変更検査は
    python3 -B -m tests.infra.ci run --check 各ID --mutate。既知4本の小計312秒に
    ビルド・変異・層検査を加える。週次専用 link-sh は PM が pc98emu で実施。追加所要は未測定。
@@ -207,7 +205,7 @@ launch_req → sys_yield → launch_poll を通し、DONE はコード 0、FAILE
 |2–3 input_shell_policy（2 秒）|main.c と sh_policy.inc。4120–4139 の skip_end、ignore_begin_error 等の置換元を保ち迂回削除を追加|
 |2 input_policy_abi（145 秒）|3434 以下、常駐 legacy_shell.c の NOSYS と ime_getkey は変更なし|
 |2 input_exec_command（159 秒）|4406 以下、停止・終了印の変異 ex_exit_shell の置換元を保持|
-|2 ppc_ata_guest|632 以下、main.c を読む。引数と登録の既存部分を保持し週次 sh（690 秒）を PM が確認|
+|2 ppc_ata_guest|632 以下、main.c を読む。引数と登録の既存部分を保持し週次 link-sh（690 秒）を PM が確認|
 |2 shell.h|input_rshell_repeat、shell_format、pc98_loop_mount、pc98_loop_mount_regress、hdprep_default、hdprep_pc98、input_kbd_diag|
 |4 PowerMac|両 mk を入力にする登録を変更検査の選択結果で追加し、週次専用は PM に列挙|
 
@@ -216,7 +214,7 @@ launch_req → sys_yield → launch_poll を通し、DONE はコード 0、FAILE
 shell.h と fixture を補う。通常 pc98、週次 link-sh で resident と sh を各々 QEMU で走らせる。
 ## 6. PowerMac の受入像（PM 決定、未決なし）
 
-PPC_C_GUI=1 の KB_GUI_BINS に gshell.bin と並べて $(KB_SH_OUT)/c-gui/term.bin と
+PPC_C_GUI=1 の KB_GUI_BINS に gshell.bin と並べて $(PPC_USER_OUT)/c-gui/term.bin と
 同ディレクトリの sh.bin を追加。ROOT_BINS → ram-root.mk の --bin で /bin/term.bin、
 /bin/sh.bin に配置する（ISO 8.3）。製品の既定リスト・通常 sh.bin の規則には加えない。
 

@@ -27,7 +27,7 @@ def package(product, first=False):
     if first:
         # make echoes recipes on stdout. Cargo can repeat MAKEFLAGS in stderr warnings.
         lines = proc.stdout.splitlines()
-        for marker in (f"PPC_USER_OUT={user} ", f" -o {user}/crt0.o", f" -o {user}/crt0_c.o",
+        for marker in (f" -o {user}/crt0.o", f" -o {user}/crt0_c.o",
                        f" -o {user}/syscalls.o", f" -o {user}/help.o",
                        f" {user}/nano --crt {user}/syscalls.o"):
             hits = [line for line in lines if marker in line]

@@ -134,7 +134,6 @@ const char *inst_reason(int code)
     case HDPREP_E_AMBIGUOUS:     return os32_msg(M_INST_SPECIFY);
     case HDPREP_E_UNSUPPORTED:   return os32_msg(M_INST_UNSUPPORTED);
     case HDPREP_E_DENIED:        return os32_msg(M_INST_DENIED);
-    case HDPREP_E_BUSY:          return os32_msg(M_INST_UNAVAILABLE);
     case HDPREP_E_INVAL:         return os32_msg(M_INST_PARTITION_SIZE);
     case HDPREP_E_IO:            return os32_msg(M_INST_IO);
     case HDPREP_OK:              return "ok";

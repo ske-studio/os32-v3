@@ -614,7 +614,7 @@ msgstr "no approved partition"
 
 msgctxt "app:sh"
 msgid "format_busy"
-msgstr "device busy or reservation unavailable"
+msgstr "device busy"
 
 msgctxt "app:sh"
 msgid "format_changed"
@@ -774,7 +774,7 @@ msgstr "hdprep: INCOMPLETE: hd%d: %s failed\n"
 
 msgctxt "app:sh"
 msgid "hd_unmount"
-msgstr "  %s is mounted at /hd0 and will be unmounted first\n"
+msgstr "  %s is mounted at %s and will be unmounted first\n"
 
 msgctxt "app:sh"
 msgid "hd_cancel"
@@ -1122,7 +1122,7 @@ msgstr "disk write not allowed (-1)"
 
 msgctxt "app:sh"
 msgid "hd_busy"
-msgstr "device busy (-17) or not enough slots or memory for the reservation"
+msgstr "device busy (-17)"
 
 msgctxt "app:sh"
 msgid "hd_io"
@@ -2545,7 +2545,7 @@ msgstr "ERROR: the packages are not usable. Nothing was written."
 
 msgctxt "app:inst"
 msgid "inst_other_mount"
-msgstr "Refused: hd0 is mounted somewhere other than /hd0 (%d mount(s)). Unmount it first. Nothing was written.\n"
+msgstr "Refused: cannot unmount %s automatically (%d mount(s)). Unmount it first. Nothing was written.\n"
 
 msgctxt "app:inst"
 msgid "inst_erase_all"
@@ -2664,10 +2664,6 @@ msgid "inst_target"
 msgstr "Target Drive Found: %s\n"
 
 msgctxt "app:inst"
-msgid "inst_erased"
-msgstr "  hd0's partition table was ERASED (LBA 0 and 1 are zero). Run the\n  installer again: it installs onto hd0 as an empty disk.\n"
-
-msgctxt "app:inst"
 msgid "inst_refused"
 msgstr "Refused: %s (code %d). Nothing was written.\n"
 
@@ -2685,7 +2681,7 @@ msgstr "INCOMPLETE: %s (rc=%d)\n"
 
 msgctxt "app:inst"
 msgid "inst_retry"
-msgstr "  hd0 is not a usable OS32 disk. REBOOT, then run the installer again\n  (it re-creates the OS32 area).\n"
+msgstr "  REBOOT, then run the installer again.\n"
 
 msgctxt "app:inst"
 msgid "inst_bios"
@@ -2769,31 +2765,15 @@ msgstr "INCOMPLETE. Keep rescue FD and backup. Use --stage2 hd0 restore.\n"
 
 msgctxt "app:inst"
 msgid "inst_no_erase"
-msgstr "  Nothing was erased or formatted. (Unmounting may have flushed\n  hd0's file system data, as any umount does.)\n"
-
-msgctxt "app:inst"
-msgid "inst_changed"
-msgstr "Refused: /hd0 no longer holds hd0. Nothing was written.\n"
+msgstr "  Nothing was erased or formatted.\n"
 
 msgctxt "app:inst"
 msgid "inst_umount"
-msgstr "Refused: umount /hd0 failed (rc=%d).\n"
+msgstr "Refused: umount %s failed (rc=%d).\n"
 
 msgctxt "app:inst"
 msgid "inst_range"
 msgstr "       not a valid range at %u heads x %u sectors (%d)\n"
-
-msgctxt "app:inst"
-msgid "inst_erase_fail"
-msgstr "INCOMPLETE: erasing LBA 0 and 1 of hd0 failed (rc=%d)\n"
-
-msgctxt "app:inst"
-msgid "inst_partial"
-msgstr "  hd0's partition table may be partly erased. Run the installer again,\n  answer y and type ERASE again.\n"
-
-msgctxt "app:inst"
-msgid "inst_zero"
-msgstr "  LBA 0 and 1 of hd0 erased and verified (all zero). hd0 is now an empty disk.\n"
 
 msgctxt "app:inst"
 msgid "inst_authorize_cui"
@@ -2813,11 +2793,11 @@ msgstr "Current contents of hd0:\n"
 
 msgctxt "app:inst"
 msgid "inst_erase_hint"
-msgstr "  The installer can erase the whole partition table of hd0 (LBA 0 and 1)\n  and install onto it as an empty disk. Nothing is erased unless you\n  answer y at the confirmation below and then type ERASE.\n"
+msgstr "  The installer can replace the entire partition table on hd0.\n  To approve, answer y below and then type ERASE.\n"
 
 msgctxt "app:inst"
 msgid "inst_erase_first"
-msgstr "  hd0's whole partition table (LBA 0 and 1) will be erased first.\n"
+msgstr "  The installer will replace hd0's entire partition table.\n"
 
 msgctxt "app:inst"
 msgid "inst_drive"
@@ -2849,7 +2829,7 @@ msgstr "  hd0 holds another system's partitions or a table OS32 cannot use\n  (%
 
 msgctxt "app:inst"
 msgid "inst_erase_after"
-msgstr "  After y, type ERASE to erase the partition table (LBA 0 and 1) and\n  install onto hd0 as an empty disk. EVERYTHING ON hd0 WILL BE LOST.\n  Anything but ERASE writes nothing.\n"
+msgstr "  After y, type ERASE to replace hd0's partition table.\n  EVERYTHING ON hd0 WILL BE LOST. Anything but ERASE writes nothing.\n"
 
 msgctxt "app:inst"
 msgid "inst_lose"
@@ -2857,23 +2837,15 @@ msgstr "  The existing OS32 area (the temporary storage, /hd0) is re-created: AL
 
 msgctxt "app:inst"
 msgid "inst_unmount"
-msgstr "  hd0 is mounted at /hd0 and will be unmounted first.\n"
+msgstr "  Will unmount %s first.\n"
 
 msgctxt "app:inst"
 msgid "inst_refuse"
 msgstr "Refused: %s (code %d).\n"
 
 msgctxt "app:inst"
-msgid "inst_partition"
-msgstr "cannot build the partition entry"
-
-msgctxt "app:inst"
 msgid "inst_table"
 msgstr "partition table write/readback failed"
-
-msgctxt "app:inst"
-msgid "inst_clear"
-msgstr "  If the next run finds hd0's partition table unusable, answer y and\n  type ERASE at its prompt to clear it (the guest cannot repair the\n  table), or:\n"
 
 msgctxt "app:inst"
 msgid "inst_verified"
@@ -2908,20 +2880,8 @@ msgid "inst_new_apm"
 msgstr "IDE %d: new APM, write DDR and entries 1-3.\n"
 
 msgctxt "app:inst"
-msgid "inst_reservation"
-msgstr "install: INCOMPLETE: end reservation (%d)\n"
-
-msgctxt "app:inst"
-msgid "inst_busy"
-msgstr "the installation disk is busy"
-
-msgctxt "app:inst"
 msgid "inst_read_disk"
 msgstr "could not identify or read the installation disk"
-
-msgctxt "app:inst"
-msgid "inst_already_mounted"
-msgstr "the installation disk is mounted"
 
 msgctxt "app:inst"
 msgid "inst_many"
@@ -2948,22 +2908,6 @@ msgid "inst_hfs"
 msgstr "  The installer will overwrite the entire Apple_HFS boot partition.\n"
 
 msgctxt "app:inst"
-msgid "inst_pm_incomplete"
-msgstr "install: INCOMPLETE: %s (%d)\n"
-
-msgctxt "app:inst"
-msgid "inst_reserve_fail"
-msgstr "Refused: could not reserve the installation disk (code %d).\n"
-
-msgctxt "app:inst"
-msgid "inst_reserve"
-msgstr "could not reserve the installation disk"
-
-msgctxt "app:inst"
-msgid "inst_apm"
-msgstr "APM readback"
-
-msgctxt "app:inst"
 msgid "inst_invalid"
 msgstr "invalid boot image, plan descriptor or empty kernel"
 
@@ -2978,10 +2922,6 @@ msgstr "drive not supported"
 msgctxt "app:inst"
 msgid "inst_denied"
 msgstr "disk write not allowed (-1)"
-
-msgctxt "app:inst"
-msgid "inst_unavailable"
-msgstr "device busy or reservation unavailable (-17)"
 
 msgctxt "app:inst"
 msgid "inst_partition_size"
@@ -3025,7 +2965,7 @@ msgstr "LBA 0 ends with 55AA (disk is not empty)"
 
 msgctxt "app:inst"
 msgid "inst_root"
-msgstr "hd0 is the root file system"
+msgstr "the HDD is the root file system"
 
 msgctxt "app:inst"
 msgid "inst_small"
@@ -3037,7 +2977,7 @@ msgstr "end cylinder does not fit in 16 bits"
 
 msgctxt "app:inst"
 msgid "inst_still_mounted"
-msgstr "hd0 is still mounted after umount"
+msgstr "the HDD is still mounted after umount"
 
 msgctxt "app:inst"
 msgid "inst_total"

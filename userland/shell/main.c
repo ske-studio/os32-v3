@@ -12,9 +12,6 @@
 #include <stdio.h>
 #include "sh_policy.inc"
 
-#ifdef SH_NEWLIB_RUNTIME
-#include "../ppc/sh/runtime.h"
-#endif
 
 KernelAPI *g_api;
 
@@ -106,11 +103,7 @@ const char *cmd_names[MAX_CMDS + 1];
 /* ======================================================================== */
 int main(int argc, char **argv, KernelAPI *api)
 {
-#ifdef SH_NEWLIB_RUNTIME
-    g_api = sh_runtime_init(api);
-#else
     g_api = api;
-#endif
 
     /* stdout は常に行バッファ。newlib は最初の出力時に isatty で
      * バッファ方式を一度だけ決めるので、最初の printf がリダイレクト中に

@@ -11,7 +11,7 @@
 /*                                                                          */
 /*  票  : docs/tasks/realhw/TASK_LAN_82557.md §2 L-A / §5-2                 */
 /*  復号: sys/dev/pci/pci_decode.c を**写さずに**リンクしている                  */
-/*        (build/programs.mk の PCI_DECODE_USER_OBJ)。BAR の種別と番地・    */
+/*        BAR の種別と番地・                                                */
 /*        クラス名・Header Type の切り出しがカーネルと食い違わないため。    */
 /* ======================================================================== */
 

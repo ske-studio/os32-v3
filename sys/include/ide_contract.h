@@ -45,8 +45,6 @@ typedef struct {
     u16  phys_sector_size; /* 物理セクタサイズ (SASI=256, IDE=512) */
 } IdeInfo;
 
-struct dev_identify { IdeInfo info; char serial[IDE_SERIAL_LEN]; };
-
 /* ATA-specific queries through Device.ioctl. */
 enum { DEV_BLOCK_ATA_GEOM = 0x100, DEV_BLOCK_ATA_CHECK_FLUSH };
 struct dev_ata_geom {

@@ -11,7 +11,7 @@ from tests.system.ext2_format_shell import command, compare, create_disk, create
 
 
 def build(config):
-    make(*PPC_MAKE, "IMAGE=" + config, "iso", "build/out/ppc-user/gxfull.bin")
+    make(*PPC_MAKE, "IMAGE=" + config, "iso")
 
 
 def capture(vm, name):
@@ -396,7 +396,7 @@ def exercise(product, cpu, machine, disk, evidence):
     if cpu == "7400":
         folder = disk.parent / "high"
         folder.mkdir()
-        seed = create_seed(folder, Path("build/out/ppc-user/gxfull.bin"))
+        seed = create_seed(folder, Path("build/out/ppc-powermac/user/diag/gxfull.bin"))
         high = folder / "test.img"
         create_disk(high, "gui", seed)
         devices[-1] = f"file={high},format=raw,if=ide,index=1"

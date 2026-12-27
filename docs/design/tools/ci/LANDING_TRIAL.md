@@ -98,7 +98,7 @@ tools/ci_fetch.sh の取り込みの判定は関門の終了値で ACCEPTED に�
 - 照合済み原本の run_id・attempt で B の通常検証を共用する。前回だけ内部で previous=B0、rows=B の検証済み登録を渡す。B0≠B、祖先関係、B0→B の再計算と計画・集計の一致を確認する。§1 により関門と選択コードは B と C で同一。両製品・SDK・userland の全選択と通常の両機 verify_boot（媒体 digest、ログ、HDD selftest 等）を要求し、例外も戻り値の失敗も拒否する。
 - **B・C 各々**について pages で当該 run の全 artifact を取得。枝名の / を - にした値を ref、当該 attempt を N とし、次の 7 名を生成する。各名に該当する行がちょうど 1 件で expired=false を求める。旧 attempt や別構成で補えない。未起動像は一覧で確かめ、ZIP の再取得は既存の起動照合分に限る。
   - `os32-<ref>-<SHA先頭7桁>-a<N>`
-  - `ppc-<image>-<完全SHA>-a<N>` の core、link、sh、link-sh、powermac、neg1
+  - `ppc-<image>-<完全SHA>-a<N>` の core、link、link-sh、powermac、neg1
 
 ### 模擬の終了
 

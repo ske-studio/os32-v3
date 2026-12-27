@@ -13,7 +13,6 @@
 #include "clock_service.h"
 #include "wall_time.h"
 #include "exec.h"
-#include "install_management.h"
 #include "fm_contract.h"
 #include "av_contract.h"
 #include "ide_contract.h"
@@ -69,7 +68,7 @@ extern int kapi_osri_show(const char *path, u32 duration_ms);
 #include "kapi_profile.h"
 
 #ifdef KAPI_PROFILE
-volatile u32 kapi_hits[306];
+volatile u32 kapi_hits[302];
 #endif
 
 /* 各スロットの cdecl 引数バイト数 (固定分)。int 0x80 ディスパッチャが
@@ -169,10 +168,6 @@ const u16 kapi_argsize[KAPI_FUNC_COUNT] = {
     4,  /* boot_image_info */
     0,  /* sfs_begin */
     4,  /* sfs_end */
-    8,  /* install_begin */
-    4,  /* install_rescan */
-    8,  /* install_end */
-    8,  /* install_begin_replace */
     4,  /* ide_flush */
     4,  /* hd0_root_lba */
     4,  /* db_open */
@@ -480,10 +475,6 @@ const u16 kapi_argptr[KAPI_FUNC_COUNT] = {
     0x0000,  /* boot_image_info */
     0x0000,  /* sfs_begin */
     0x0000,  /* sfs_end */
-    0x0000,  /* install_begin */
-    0x0000,  /* install_rescan */
-    0x0000,  /* install_end */
-    0x0000,  /* install_begin_replace */
     0x0000,  /* ide_flush */
     0x0000,  /* hd0_root_lba */
     0x0001,  /* db_open: path */
@@ -726,7 +717,7 @@ static int kapi_in_range(u32 p, u32 len)
 int kapi_v86s_check(u32 slot, const u32 *words)
 {
     switch (slot) {
-    case 288: { /* v86s_begin */
+    case 284: { /* v86s_begin */
         const V86_Begin *b = (const V86_Begin *)words[0];
         u32 *sid = (u32 *)words[1];
         /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
@@ -740,7 +731,7 @@ int kapi_v86s_check(u32 slot, const u32 *words)
         }
         break;
     }
-    case 289: { /* v86s_run */
+    case 285: { /* v86s_run */
         const V86_RunIn *in = (const V86_RunIn *)words[1];
         V86_Exit *ex = (V86_Exit *)words[2];
         /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
@@ -754,7 +745,7 @@ int kapi_v86s_check(u32 slot, const u32 *words)
         }
         break;
     }
-    case 291: { /* v86s_run_batch */
+    case 287: { /* v86s_run_batch */
         const void *in = (const void *)words[1];
         void *batch = (void *)words[2];
         /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
@@ -1475,58 +1466,16 @@ int __cdecl wrap_sfs_end(int exit_code)
     return platform_serialfs_session_end(exit_code);
 }
 
-int __cdecl wrap_install_begin(const InstallPlanV1 *plan, u32 *handle)
-{
-    KAPI_HIT(94);
-    /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
-    if (!ring3_user_ranges_writable((u32)handle, KAPI_OUT_LEN(handle, sizeof(u32)),
-                                    (u32)0, 0u)) {
-        ring3_fault_kill();   /* 戻らない */
-    }
-    /* 入力の全範囲を B1 で検査 (USER/read)。 */
-    if (!kapi_in_range((u32)plan, KAPI_OUT_LEN(plan, sizeof(InstallPlanV1)))) {
-        ring3_fault_kill();
-    }
-    return install_begin(plan, handle);
-}
-
-int __cdecl wrap_install_rescan(u32 handle)
-{
-    KAPI_HIT(95);
-    return install_rescan(handle);
-}
-
-int __cdecl wrap_install_end(u32 handle, u32 outcome)
-{
-    KAPI_HIT(96);
-    return install_end(handle, outcome);
-}
-
-int __cdecl wrap_install_begin_replace(const InstallPlanV1 *plan, u32 *handle)
-{
-    KAPI_HIT(97);
-    /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
-    if (!ring3_user_ranges_writable((u32)handle, KAPI_OUT_LEN(handle, sizeof(u32)),
-                                    (u32)0, 0u)) {
-        ring3_fault_kill();   /* 戻らない */
-    }
-    /* 入力の全範囲を B1 で検査 (USER/read)。 */
-    if (!kapi_in_range((u32)plan, KAPI_OUT_LEN(plan, sizeof(InstallPlanV1)))) {
-        ring3_fault_kill();
-    }
-    return install_begin_replace(plan, handle);
-}
-
 int __cdecl wrap_ide_flush(int drv)
 {
-    KAPI_HIT(98);
+    KAPI_HIT(94);
     if (!exec_disk_write_allowed()) return -1;
     return platform_ide_flush(drv);
 }
 
 int __cdecl wrap_hd0_root_lba(u32 *out)
 {
-    KAPI_HIT(99);
+    KAPI_HIT(95);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)out, KAPI_OUT_LEN(out, sizeof(u32)),
                                     (u32)0, 0u)) {
@@ -1537,145 +1486,145 @@ int __cdecl wrap_hd0_root_lba(u32 *out)
 
 int __cdecl wrap_db_open(const char *path)
 {
-    KAPI_HIT(100);
+    KAPI_HIT(96);
     return kapi_db_open(path);
 }
 
 int __cdecl wrap_db_close(int handle)
 {
-    KAPI_HIT(101);
+    KAPI_HIT(97);
     return kapi_db_close(handle);
 }
 
 int __cdecl wrap_db_exec(int handle, const char *sql)
 {
-    KAPI_HIT(102);
+    KAPI_HIT(98);
     return kapi_db_exec(handle, sql);
 }
 
 int __cdecl wrap_db_prepare(int handle, const char *sql)
 {
-    KAPI_HIT(103);
+    KAPI_HIT(99);
     return kapi_db_prepare(handle, sql);
 }
 
 int __cdecl wrap_db_step(int handle)
 {
-    KAPI_HIT(104);
+    KAPI_HIT(100);
     return kapi_db_step(handle);
 }
 
 int __cdecl wrap_db_column_int(int handle, int col)
 {
-    KAPI_HIT(105);
+    KAPI_HIT(101);
     return kapi_db_column_int(handle, col);
 }
 
 const char * __cdecl wrap_db_column_text(int handle, int col)
 {
-    KAPI_HIT(106);
+    KAPI_HIT(102);
     return kapi_db_column_text(handle, col);
 }
 
 int __cdecl wrap_db_finalize(int handle)
 {
-    KAPI_HIT(107);
+    KAPI_HIT(103);
     return kapi_db_finalize(handle);
 }
 
 const char * __cdecl wrap_db_last_error(int handle)
 {
-    KAPI_HIT(108);
+    KAPI_HIT(104);
     return kapi_db_last_error(handle);
 }
 
 u32 __cdecl wrap_db_mem_used(void)
 {
-    KAPI_HIT(109);
+    KAPI_HIT(105);
     return kapi_db_mem_used();
 }
 
 int __cdecl wrap_db_open_existing(const char *path, int writable)
 {
-    KAPI_HIT(110);
+    KAPI_HIT(106);
     return kapi_db_open_existing(path, writable);
 }
 
 int __cdecl wrap_db_prepare_only(int handle, const char *sql)
 {
-    KAPI_HIT(111);
+    KAPI_HIT(107);
     return kapi_db_prepare_only(handle, sql);
 }
 
 int __cdecl wrap_db_bind_int(int handle, int index, int value)
 {
-    KAPI_HIT(112);
+    KAPI_HIT(108);
     return kapi_db_bind_int(handle, index, value);
 }
 
 int __cdecl wrap_db_bind_text(int handle, int index, const char *text, int length)
 {
-    KAPI_HIT(113);
+    KAPI_HIT(109);
     return kapi_db_bind_text(handle, index, text, length);
 }
 
 int __cdecl wrap_db_bind_blob(int handle, int index, const void *data, int length)
 {
-    KAPI_HIT(114);
+    KAPI_HIT(110);
     return kapi_db_bind_blob(handle, index, data, length);
 }
 
 int __cdecl wrap_db_bind_null(int handle, int index)
 {
-    KAPI_HIT(115);
+    KAPI_HIT(111);
     return kapi_db_bind_null(handle, index);
 }
 
 int __cdecl wrap_db_error_code(int handle)
 {
-    KAPI_HIT(116);
+    KAPI_HIT(112);
     return kapi_db_error_code(handle);
 }
 
 void __cdecl wrap_serial_init(u32 baud)
 {
-    KAPI_HIT(117);
+    KAPI_HIT(113);
     port_init(baud);
 }
 
 void __cdecl wrap_serial_puts(const char *s)
 {
-    KAPI_HIT(118);
+    KAPI_HIT(114);
     port_puts_kapi(s);
 }
 
 int __cdecl wrap_serial_getchar(void)
 {
-    KAPI_HIT(119);
+    KAPI_HIT(115);
     return port_getchar_kapi();
 }
 
 int __cdecl wrap_serial_putchar(u8 ch)
 {
-    KAPI_HIT(120);
+    KAPI_HIT(116);
     return port_putchar_kapi(ch);
 }
 
 int __cdecl wrap_serial_trygetchar(void)
 {
-    KAPI_HIT(121);
+    KAPI_HIT(117);
     return port_trygetchar();
 }
 
 int __cdecl wrap_serial_is_initialized(void)
 {
-    KAPI_HIT(122);
+    KAPI_HIT(118);
     return port_is_initialized();
 }
 
 void __cdecl wrap_rshell_set_active(int active)
 {
-    KAPI_HIT(123);
+    KAPI_HIT(119);
     if (ring3_call_from_user()) return;
     rshell_active = active;
     if (active) boot_serial_mirror = 0;
@@ -1683,13 +1632,13 @@ void __cdecl wrap_rshell_set_active(int active)
 
 i32 __cdecl wrap_host_open(const char *req, u32 len)
 {
-    KAPI_HIT(124);
+    KAPI_HIT(120);
     return kapi_host_open(req, len);
 }
 
 i32 __cdecl wrap_host_status(i32 h, u32 *status, u32 *length)
 {
-    KAPI_HIT(125);
+    KAPI_HIT(121);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)status, KAPI_OUT_LEN(status, sizeof(u32)),
                                     (u32)length, KAPI_OUT_LEN(length, sizeof(u32)))) {
@@ -1700,7 +1649,7 @@ i32 __cdecl wrap_host_status(i32 h, u32 *status, u32 *length)
 
 i32 __cdecl wrap_host_read(i32 h, void *buf, u32 cap)
 {
-    KAPI_HIT(126);
+    KAPI_HIT(122);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)buf, KAPI_OUT_LEN(buf, cap),
                                     (u32)0, 0u)) {
@@ -1711,25 +1660,25 @@ i32 __cdecl wrap_host_read(i32 h, void *buf, u32 cap)
 
 i32 __cdecl wrap_host_write(i32 h, const void *buf, u32 len)
 {
-    KAPI_HIT(127);
+    KAPI_HIT(123);
     return kapi_host_write(h, buf, len);
 }
 
 i32 __cdecl wrap_host_close(i32 h)
 {
-    KAPI_HIT(128);
+    KAPI_HIT(124);
     return kapi_host_close(h);
 }
 
 int __cdecl wrap_serial_init_vfast(u32 baud)
 {
-    KAPI_HIT(129);
+    KAPI_HIT(125);
     return port_init_vfast(baud);
 }
 
 int __cdecl wrap_serial_get_status(u32 *mode, u32 *baud, u32 *fifo)
 {
-    KAPI_HIT(130);
+    KAPI_HIT(126);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)mode, KAPI_OUT_LEN(mode, sizeof(u32)),
                                     (u32)baud, KAPI_OUT_LEN(baud, sizeof(u32))) ||
@@ -1742,7 +1691,7 @@ int __cdecl wrap_serial_get_status(u32 *mode, u32 *baud, u32 *fifo)
 
 int __cdecl wrap_serial_diag(SerialDiag *out)
 {
-    KAPI_HIT(131);
+    KAPI_HIT(127);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)out, KAPI_OUT_LEN(out, sizeof(SerialDiag)),
                                     (u32)0, 0u)) {
@@ -1753,85 +1702,85 @@ int __cdecl wrap_serial_diag(SerialDiag *out)
 
 int __cdecl wrap_host_notice_read(u32 generation, u32 service, HostNotice *out)
 {
-    KAPI_HIT(132);
+    KAPI_HIT(128);
     return kapi_host_notice_read(generation, service, out);
 }
 
 u32 __cdecl wrap_host_notice_serial(void)
 {
-    KAPI_HIT(133);
+    KAPI_HIT(129);
     return kapi_host_notice_serial();
 }
 
 void __cdecl wrap_tvram_clear(void)
 {
-    KAPI_HIT(134);
+    KAPI_HIT(130);
     tvram_clear();
 }
 
 void __cdecl wrap_tvram_putchar_at(int x, int y, char ch, u8 attr)
 {
-    KAPI_HIT(135);
+    KAPI_HIT(131);
     tvram_putchar_at(x, y, ch, attr);
 }
 
 void __cdecl wrap_tvram_putkanji_at(int x, int y, u16 jis, u8 attr)
 {
-    KAPI_HIT(136);
+    KAPI_HIT(132);
     tvram_putkanji_at(x, y, jis, attr);
 }
 
 void __cdecl wrap_tvram_scroll(void)
 {
-    KAPI_HIT(137);
+    KAPI_HIT(133);
     tvram_scroll();
 }
 
 void __cdecl wrap_kcg_init(void)
 {
-    KAPI_HIT(138);
+    KAPI_HIT(134);
     platform_kcg_init();
 }
 
 void __cdecl wrap_kcg_set_scale(int s)
 {
-    KAPI_HIT(139);
+    KAPI_HIT(135);
     platform_kcg_set_scale(s);
 }
 
 void __cdecl wrap_shell_putchar(char ch, u8 attr)
 {
-    KAPI_HIT(140);
+    KAPI_HIT(136);
     shell_putchar(ch, attr);
 }
 
 void __cdecl wrap_shell_print_utf8(const char *utf8_str, u8 color)
 {
-    KAPI_HIT(141);
+    KAPI_HIT(137);
     shell_print_utf8(utf8_str, color);
 }
 
 int __cdecl wrap_console_get_cursor_x(void)
 {
-    KAPI_HIT(142);
+    KAPI_HIT(138);
     return console_get_cursor_x();
 }
 
 int __cdecl wrap_console_get_cursor_y(void)
 {
-    KAPI_HIT(143);
+    KAPI_HIT(139);
     return console_get_cursor_y();
 }
 
 void __cdecl wrap_console_set_cursor(int x, int y)
 {
-    KAPI_HIT(144);
+    KAPI_HIT(140);
     console_set_cursor(x, y);
 }
 
 void __cdecl wrap_console_get_size(int *w, int *h)
 {
-    KAPI_HIT(145);
+    KAPI_HIT(141);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)w, KAPI_OUT_LEN(w, sizeof(int)),
                                     (u32)h, KAPI_OUT_LEN(h, sizeof(int)))) {
@@ -1842,7 +1791,7 @@ void __cdecl wrap_console_get_size(int *w, int *h)
 
 void __cdecl wrap_kcg_read_ank(u8 ch, u8 *buf)
 {
-    KAPI_HIT(146);
+    KAPI_HIT(142);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)buf, KAPI_OUT_LEN(buf, KCG_ANK_H),
                                     (u32)0, 0u)) {
@@ -1853,7 +1802,7 @@ void __cdecl wrap_kcg_read_ank(u8 ch, u8 *buf)
 
 void __cdecl wrap_kcg_read_kanji(u16 jis_code, u8 *buf)
 {
-    KAPI_HIT(147);
+    KAPI_HIT(143);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)buf, KAPI_OUT_LEN(buf, (KCG_KANJI_H * 2)),
                                     (u32)0, 0u)) {
@@ -1864,7 +1813,7 @@ void __cdecl wrap_kcg_read_kanji(u16 jis_code, u8 *buf)
 
 void __cdecl wrap_tvram_readchar_at(int x, int y, u16 *code, u8 *attr)
 {
-    KAPI_HIT(148);
+    KAPI_HIT(144);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)code, KAPI_OUT_LEN(code, sizeof(u16)),
                                     (u32)attr, KAPI_OUT_LEN(attr, sizeof(u8)))) {
@@ -1876,19 +1825,19 @@ void __cdecl wrap_tvram_readchar_at(int x, int y, u16 *code, u8 *attr)
 
 int __cdecl wrap_tvram_reverse_cell(int x, int y)
 {
-    KAPI_HIT(149);
+    KAPI_HIT(145);
     return tvram_reverse_cell(x, y);
 }
 
 int __cdecl wrap_kcg_load_font(const char *path)
 {
-    KAPI_HIT(150);
+    KAPI_HIT(146);
     return platform_kcg_load_font(path);
 }
 
 i32 __cdecl wrap_con_sink_read(void *buf, u32 cap)
 {
-    KAPI_HIT(151);
+    KAPI_HIT(147);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)buf, KAPI_OUT_LEN(buf, cap),
                                     (u32)0, 0u)) {
@@ -1899,7 +1848,7 @@ i32 __cdecl wrap_con_sink_read(void *buf, u32 cap)
 
 i32 __cdecl wrap_con_sink_stat(u32 *pending, u32 *dropped)
 {
-    KAPI_HIT(152);
+    KAPI_HIT(148);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)pending, KAPI_OUT_LEN(pending, sizeof(u32)),
                                     (u32)dropped, KAPI_OUT_LEN(dropped, sizeof(u32)))) {
@@ -1910,13 +1859,13 @@ i32 __cdecl wrap_con_sink_stat(u32 *pending, u32 *dropped)
 
 u16 __cdecl wrap_unicode_to_jis(u32 cp)
 {
-    KAPI_HIT(153);
+    KAPI_HIT(149);
     return unicode_file_lookup(cp);
 }
 
 i32 __cdecl wrap_font_source_open(const char *path, u32 *out_id, u32 *out_size)
 {
-    KAPI_HIT(154);
+    KAPI_HIT(150);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)out_id, KAPI_OUT_LEN(out_id, 4u),
                                     (u32)out_size, KAPI_OUT_LEN(out_size, 4u))) {
@@ -1927,7 +1876,7 @@ i32 __cdecl wrap_font_source_open(const char *path, u32 *out_id, u32 *out_size)
 
 i32 __cdecl wrap_font_source_read_at(u32 id, u32 offset, void *dst, u32 len)
 {
-    KAPI_HIT(155);
+    KAPI_HIT(151);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)dst, KAPI_OUT_LEN(dst, len),
                                     (u32)0, 0u)) {
@@ -1938,85 +1887,85 @@ i32 __cdecl wrap_font_source_read_at(u32 id, u32 offset, void *dst, u32 len)
 
 i32 __cdecl wrap_font_source_close(u32 id)
 {
-    KAPI_HIT(156);
+    KAPI_HIT(152);
     return font_lease_app_close(id);
 }
 
 int __cdecl wrap_con_sink_capture(u32 op)
 {
-    KAPI_HIT(157);
+    KAPI_HIT(153);
     return con_sink_capture(op);
 }
 
 int __cdecl wrap_kbd_trygetchar(void)
 {
-    KAPI_HIT(158);
+    KAPI_HIT(154);
     return input_trygetchar();
 }
 
 int __cdecl wrap_kbd_getchar(void)
 {
-    KAPI_HIT(159);
+    KAPI_HIT(155);
     return input_getchar_kapi();
 }
 
 int __cdecl wrap_kbd_getkey(void)
 {
-    KAPI_HIT(160);
+    KAPI_HIT(156);
     return input_getkey_kapi();
 }
 
 int __cdecl wrap_kbd_trygetkey(void)
 {
-    KAPI_HIT(161);
+    KAPI_HIT(157);
     return input_trygetkey();
 }
 
 u32 __cdecl wrap_kbd_get_modifiers(void)
 {
-    KAPI_HIT(162);
+    KAPI_HIT(158);
     return input_get_modifiers();
 }
 
 void __cdecl wrap_ime_toggle(void)
 {
-    KAPI_HIT(163);
+    KAPI_HIT(159);
     ime_toggle();
 }
 
 int __cdecl wrap_ime_is_active(void)
 {
-    KAPI_HIT(164);
+    KAPI_HIT(160);
     return ime_is_active();
 }
 
 void __cdecl wrap_ime_set_mode(int mode)
 {
-    KAPI_HIT(165);
+    KAPI_HIT(161);
     ime_set_mode(mode);
 }
 
 int __cdecl wrap_ime_get_mode(void)
 {
-    KAPI_HIT(166);
+    KAPI_HIT(162);
     return ime_get_mode();
 }
 
 int __cdecl wrap_ime_getkey(void)
 {
-    KAPI_HIT(167);
+    KAPI_HIT(163);
     return ime_getkey_kapi();
 }
 
 int __cdecl wrap_kbd_is_pressed(int scancode)
 {
-    KAPI_HIT(168);
+    KAPI_HIT(164);
     return input_is_pressed(scancode);
 }
 
 void __cdecl wrap_mouse_poll(void *info)
 {
-    KAPI_HIT(169);
+    KAPI_HIT(165);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)info, KAPI_OUT_LEN(info, sizeof(MouseState)),
                                     (u32)0, 0u)) {
@@ -2027,91 +1976,91 @@ void __cdecl wrap_mouse_poll(void *info)
 
 int __cdecl wrap_mouse_available(void)
 {
-    KAPI_HIT(170);
+    KAPI_HIT(166);
     return pointer_available();
 }
 
 void __cdecl wrap_mouse_set_bounds(i16 x_min, i16 y_min, i16 x_max, i16 y_max)
 {
-    KAPI_HIT(171);
+    KAPI_HIT(167);
     pointer_set_bounds(x_min, y_min, x_max, y_max);
 }
 
 void __cdecl wrap_mouse_cursor_set_mode(int mode)
 {
-    KAPI_HIT(172);
+    KAPI_HIT(168);
     pointer_cursor_set_mode(mode);
 }
 
 void __cdecl wrap_mouse_cursor_show(void)
 {
-    KAPI_HIT(173);
+    KAPI_HIT(169);
     pointer_cursor_show();
 }
 
 void __cdecl wrap_mouse_cursor_hide(void)
 {
-    KAPI_HIT(174);
+    KAPI_HIT(170);
     pointer_cursor_hide();
 }
 
 int __cdecl wrap_ime_user_list(const char *yomi_prefix, void *out, int max)
 {
-    KAPI_HIT(175);
+    KAPI_HIT(171);
     return ime_user_list_facade(yomi_prefix, out, max);
 }
 
 int __cdecl wrap_ime_user_delete(const char *yomi, const char *kanji)
 {
-    KAPI_HIT(176);
+    KAPI_HIT(172);
     return ime_user_delete_facade(yomi, kanji);
 }
 
 int __cdecl wrap_ime_user_export(const char *path)
 {
-    KAPI_HIT(177);
+    KAPI_HIT(173);
     return ime_user_export_facade(path);
 }
 
 int __cdecl wrap_ime_user_clear(void)
 {
-    KAPI_HIT(178);
+    KAPI_HIT(174);
     return ime_user_clear_facade();
 }
 
 int __cdecl wrap_ime_trygetkey(void)
 {
-    KAPI_HIT(179);
+    KAPI_HIT(175);
     return ime_trygetkey();
 }
 
 u32 __cdecl wrap_kbd_dropped_count(void)
 {
-    KAPI_HIT(180);
+    KAPI_HIT(176);
     return input_dropped_count();
 }
 
 int __cdecl wrap_kbd_trygetrawkey(void)
 {
-    KAPI_HIT(181);
+    KAPI_HIT(177);
     return input_trygetrawkey();
 }
 
 int __cdecl wrap_ime_feed_key(int keydata)
 {
-    KAPI_HIT(182);
+    KAPI_HIT(178);
     return ime_feed_key(keydata);
 }
 
 void __cdecl wrap_ime_set_render(void *table)
 {
-    KAPI_HIT(183);
+    KAPI_HIT(179);
     gui_ime_set_render(table);
 }
 
 i32 __cdecl wrap_kbd_inject(const u8 *utf8, u32 len)
 {
-    KAPI_HIT(184);
+    KAPI_HIT(180);
     /* 入力の全範囲を B1 で検査 (USER/read)。 */
     if (!kapi_in_range((u32)utf8, KAPI_OUT_LEN(utf8, len))) {
         ring3_fault_kill();
@@ -2121,25 +2070,25 @@ i32 __cdecl wrap_kbd_inject(const u8 *utf8, u32 len)
 
 u32 __cdecl wrap_kbd_inject_pending(void)
 {
-    KAPI_HIT(185);
+    KAPI_HIT(181);
     return kbd_inject_pending();
 }
 
 int __cdecl wrap_kbd_peekkey(void)
 {
-    KAPI_HIT(186);
+    KAPI_HIT(182);
     return input_peekkey();
 }
 
 int __cdecl wrap_kbd_trygetchar_local(void)
 {
-    KAPI_HIT(187);
+    KAPI_HIT(183);
     return input_trygetchar_local();
 }
 
 int __cdecl wrap_kbd_diag(KbdDiag *out)
 {
-    KAPI_HIT(188);
+    KAPI_HIT(184);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)out, KAPI_OUT_LEN(out, sizeof(KbdDiag)),
                                     (u32)0, 0u)) {
@@ -2150,7 +2099,7 @@ int __cdecl wrap_kbd_diag(KbdDiag *out)
 
 int __cdecl wrap_kbd_diag_log(u32 after_seq, KbdDiagLogEnt *out, int max)
 {
-    KAPI_HIT(189);
+    KAPI_HIT(185);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable(
             (u32)out, kapi_out_mul(KAPI_OUT_LEN_S(out, max), (u32)(sizeof(KbdDiagLogEnt))),
@@ -2162,19 +2111,19 @@ int __cdecl wrap_kbd_diag_log(u32 after_seq, KbdDiagLogEnt *out, int max)
 
 int __cdecl wrap_ime_dict_info(int key, int offset, char *out, int capacity)
 {
-    KAPI_HIT(190);
+    KAPI_HIT(186);
     return ime_dict_info_facade(key, offset, out, capacity);
 }
 
 int __cdecl wrap_ime_dict_suspend(int on)
 {
-    KAPI_HIT(191);
+    KAPI_HIT(187);
     return ime_dict_suspend(on);
 }
 
 int __cdecl wrap_in2_pad_state(u32 slot, IN2_PadState *o)
 {
-    KAPI_HIT(192);
+    KAPI_HIT(188);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)o, KAPI_OUT_LEN(o, sizeof(IN2_PadState)),
                                     (u32)0, 0u)) {
@@ -2185,7 +2134,7 @@ int __cdecl wrap_in2_pad_state(u32 slot, IN2_PadState *o)
 
 int __cdecl wrap_in2_pad_caps(u32 slot, IN2_PadCaps *o)
 {
-    KAPI_HIT(193);
+    KAPI_HIT(189);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)o, KAPI_OUT_LEN(o, sizeof(IN2_PadCaps)),
                                     (u32)0, 0u)) {
@@ -2196,7 +2145,7 @@ int __cdecl wrap_in2_pad_caps(u32 slot, IN2_PadCaps *o)
 
 int __cdecl wrap_in2_pad_vibrate(u32 slot, const IN2_Vibration *v)
 {
-    KAPI_HIT(194);
+    KAPI_HIT(190);
     /* 入力の全範囲を B1 で検査 (USER/read)。 */
     if (!kapi_in_range((u32)v, KAPI_OUT_LEN(v, sizeof(IN2_Vibration)))) {
         ring3_fault_kill();
@@ -2206,13 +2155,13 @@ int __cdecl wrap_in2_pad_vibrate(u32 slot, const IN2_Vibration *v)
 
 int __cdecl wrap_in2_dev_count(void)
 {
-    KAPI_HIT(195);
+    KAPI_HIT(191);
     return in2_dev_count();
 }
 
 int __cdecl wrap_in2_dev_info(u32 i, IN2_DevInfo *o)
 {
-    KAPI_HIT(196);
+    KAPI_HIT(192);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)o, KAPI_OUT_LEN(o, sizeof(IN2_DevInfo)),
                                     (u32)0, 0u)) {
@@ -2223,7 +2172,7 @@ int __cdecl wrap_in2_dev_info(u32 i, IN2_DevInfo *o)
 
 int __cdecl wrap_in2_read(IN2_Event *out, u32 max)
 {
-    KAPI_HIT(197);
+    KAPI_HIT(193);
     if (max > 128 || (u32)out % __alignof__(IN2_Event)) return OS32_ERR_INVAL;
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)out, kapi_out_mul(KAPI_OUT_LEN(out, max), 16u),
@@ -2235,7 +2184,7 @@ int __cdecl wrap_in2_read(IN2_Event *out, u32 max)
 
 int __cdecl wrap_in2_key_state(u8 *out)
 {
-    KAPI_HIT(198);
+    KAPI_HIT(194);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)out, KAPI_OUT_LEN(out, 128u),
                                     (u32)0, 0u)) {
@@ -2246,7 +2195,7 @@ int __cdecl wrap_in2_key_state(u8 *out)
 
 int __cdecl wrap_in2_mouse_state(IN2_MouseState *o)
 {
-    KAPI_HIT(199);
+    KAPI_HIT(195);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)o, KAPI_OUT_LEN(o, sizeof(IN2_MouseState)),
                                     (u32)0, 0u)) {
@@ -2257,19 +2206,19 @@ int __cdecl wrap_in2_mouse_state(IN2_MouseState *o)
 
 int __cdecl wrap_in2_acquire(u32 flags)
 {
-    KAPI_HIT(200);
+    KAPI_HIT(196);
     return in2_acquire(flags);
 }
 
 int __cdecl wrap_in2_unacquire(void)
 {
-    KAPI_HIT(201);
+    KAPI_HIT(197);
     return in2_unacquire();
 }
 
 int __cdecl wrap_in2_status(IN2_Status *o)
 {
-    KAPI_HIT(202);
+    KAPI_HIT(198);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)o, KAPI_OUT_LEN(o, sizeof(IN2_Status)),
                                     (u32)0, 0u)) {
@@ -2280,7 +2229,7 @@ int __cdecl wrap_in2_status(IN2_Status *o)
 
 int __cdecl wrap_in2_wm_state(IN2_WmState *o)
 {
-    KAPI_HIT(203);
+    KAPI_HIT(199);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)o, KAPI_OUT_LEN(o, sizeof(IN2_WmState)),
                                     (u32)0, 0u)) {
@@ -2291,7 +2240,7 @@ int __cdecl wrap_in2_wm_state(IN2_WmState *o)
 
 int __cdecl wrap_kbd_policy_set(const void *wire, u32 length)
 {
-    KAPI_HIT(204);
+    KAPI_HIT(200);
     if (length < KBD_POLICY_HEADER_SIZE || length > KBD_POLICY_MAX_WIRE || (length - KBD_POLICY_HEADER_SIZE) % KBD_POLICY_ROW_SIZE || !wire || (u32)wire > U32_MAX - (length - 1u)) return OS32_ERR_INVAL;
     /* 入力の全範囲を B1 で検査 (USER/read)。 */
     if (!kapi_in_range((u32)wire, KAPI_OUT_LEN(wire, length))) {
@@ -2302,7 +2251,7 @@ int __cdecl wrap_kbd_policy_set(const void *wire, u32 length)
 
 int __cdecl wrap_kbd_policy_get(void *wire, u32 capacity, u32 *needed)
 {
-    KAPI_HIT(205);
+    KAPI_HIT(201);
     if (!needed || ((u32)needed & 3u) || (u32)needed > U32_MAX - 3u || capacity > KBD_POLICY_MAX_WIRE || (capacity && (!wire || (u32)wire > U32_MAX - (capacity - 1u) || ((u32)wire <= (u32)needed + 3u && (u32)needed <= (u32)wire + (capacity - 1u))))) return OS32_ERR_INVAL;
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)needed, KAPI_OUT_LEN(needed, sizeof(u32)),
@@ -2314,37 +2263,37 @@ int __cdecl wrap_kbd_policy_get(void *wire, u32 capacity, u32 *needed)
 
 int __cdecl wrap_kbd_policy_reset(void)
 {
-    KAPI_HIT(206);
+    KAPI_HIT(202);
     return input_provider_reset();
 }
 
 int __cdecl wrap_kbd_policy_context_set(u32 context, u32 flags)
 {
-    KAPI_HIT(207);
+    KAPI_HIT(203);
     return input_provider_context_set(context, flags);
 }
 
 int __cdecl wrap_kbd_policy_command_begin(void)
 {
-    KAPI_HIT(208);
+    KAPI_HIT(204);
     return input_provider_command_begin();
 }
 
 int __cdecl wrap_kbd_policy_command_end(void)
 {
-    KAPI_HIT(209);
+    KAPI_HIT(205);
     return input_provider_command_end();
 }
 
 int __cdecl wrap_kbd_policy_delivery_set(u32 mode)
 {
-    KAPI_HIT(210);
+    KAPI_HIT(206);
     return input_provider_delivery_set(mode);
 }
 
 int __cdecl wrap_kbd_policy_action_read(KbdPolicyAction *out, u32 max)
 {
-    KAPI_HIT(211);
+    KAPI_HIT(207);
     if (max > KBD_POLICY_READ_MAX || (max && (!out || ((u32)out & 3u) || (u32)out > U32_MAX - (max * sizeof(KbdPolicyAction) - 1u)))) return OS32_ERR_INVAL;
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable(
@@ -2357,7 +2306,7 @@ int __cdecl wrap_kbd_policy_action_read(KbdPolicyAction *out, u32 max)
 
 int __cdecl wrap_kbd_policy_key_read(KbdPolicyKey *out, u32 max)
 {
-    KAPI_HIT(212);
+    KAPI_HIT(208);
     if (max > KBD_POLICY_READ_MAX || (max && (!out || ((u32)out & 3u) || (u32)out > U32_MAX - (max * sizeof(KbdPolicyKey) - 1u)))) return OS32_ERR_INVAL;
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable(
@@ -2370,25 +2319,25 @@ int __cdecl wrap_kbd_policy_key_read(KbdPolicyKey *out, u32 max)
 
 void __cdecl wrap_buz_on(void)
 {
-    KAPI_HIT(213);
+    KAPI_HIT(209);
     buz_on();
 }
 
 void __cdecl wrap_buz_off(void)
 {
-    KAPI_HIT(214);
+    KAPI_HIT(210);
     buz_off();
 }
 
 int __cdecl wrap_snd2_dev_count(void)
 {
-    KAPI_HIT(215);
+    KAPI_HIT(211);
     return kapi_snd2_dev_count();
 }
 
 int __cdecl wrap_snd2_dev_info(u32 dev, SND2_DevInfo *o)
 {
-    KAPI_HIT(216);
+    KAPI_HIT(212);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)o, KAPI_OUT_LEN(o, sizeof(SND2_DevInfo)),
                                     (u32)0, 0u)) {
@@ -2399,7 +2348,7 @@ int __cdecl wrap_snd2_dev_info(u32 dev, SND2_DevInfo *o)
 
 int __cdecl wrap_snd2_caps(u32 dev, SND2_Caps *o, u32 size)
 {
-    KAPI_HIT(217);
+    KAPI_HIT(213);
     if (!size || size > 256 || (size & 3)) return OS32_ERR_INVAL;
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)o, KAPI_OUT_LEN(o, size),
@@ -2411,7 +2360,7 @@ int __cdecl wrap_snd2_caps(u32 dev, SND2_Caps *o, u32 size)
 
 int __cdecl wrap_snd2_dsp_unit(u32 dev, u32 unit, SND2_DspUnit *o)
 {
-    KAPI_HIT(218);
+    KAPI_HIT(214);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)o, KAPI_OUT_LEN(o, sizeof(SND2_DspUnit)),
                                     (u32)0, 0u)) {
@@ -2422,7 +2371,7 @@ int __cdecl wrap_snd2_dsp_unit(u32 dev, u32 unit, SND2_DspUnit *o)
 
 int __cdecl wrap_snd2_dsp_param(u32 dev, u32 unit, u32 i, SND2_DspParam *o)
 {
-    KAPI_HIT(219);
+    KAPI_HIT(215);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)o, KAPI_OUT_LEN(o, sizeof(SND2_DspParam)),
                                     (u32)0, 0u)) {
@@ -2433,7 +2382,7 @@ int __cdecl wrap_snd2_dsp_param(u32 dev, u32 unit, u32 i, SND2_DspParam *o)
 
 int __cdecl wrap_snd2_dsp_insert(u32 stream, u32 unit, const i32 *params, u32 n)
 {
-    KAPI_HIT(220);
+    KAPI_HIT(216);
     if (n > 16) return OS32_ERR_INVAL;
     /* 入力の全範囲を B1 で検査 (USER/read)。 */
     if (!kapi_in_range((u32)params, kapi_out_mul(KAPI_OUT_LEN(params, n), 4u))) {
@@ -2444,7 +2393,7 @@ int __cdecl wrap_snd2_dsp_insert(u32 stream, u32 unit, const i32 *params, u32 n)
 
 int __cdecl wrap_snd2_dsp_process(u32 dev, u32 unit, const i32 *params, u32 n, const void *in, void *out, u32 frames, u32 fmt_index)
 {
-    KAPI_HIT(221);
+    KAPI_HIT(217);
     if (n > 16) return OS32_ERR_INVAL;
     /* 入力の全範囲を B1 で検査 (USER/read)。 */
     if (!kapi_in_range((u32)params, kapi_out_mul(KAPI_OUT_LEN(params, n), 4u))) {
@@ -2455,7 +2404,7 @@ int __cdecl wrap_snd2_dsp_process(u32 dev, u32 unit, const i32 *params, u32 n, c
 
 int __cdecl wrap_snd2_stream_open(const SND2_StreamDesc *d, u32 *stream)
 {
-    KAPI_HIT(222);
+    KAPI_HIT(218);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)stream, KAPI_OUT_LEN(stream, sizeof(u32)),
                                     (u32)0, 0u)) {
@@ -2470,25 +2419,25 @@ int __cdecl wrap_snd2_stream_open(const SND2_StreamDesc *d, u32 *stream)
 
 int __cdecl wrap_snd2_stream_write(u32 stream, const void *buf, u32 bytes)
 {
-    KAPI_HIT(223);
+    KAPI_HIT(219);
     return kapi_snd2_stream_write(stream, buf, bytes);
 }
 
 int __cdecl wrap_snd2_stream_start(u32 stream)
 {
-    KAPI_HIT(224);
+    KAPI_HIT(220);
     return snd2_stream_start(stream);
 }
 
 int __cdecl wrap_snd2_stream_pause(u32 stream)
 {
-    KAPI_HIT(225);
+    KAPI_HIT(221);
     return snd2_stream_pause(stream);
 }
 
 int __cdecl wrap_snd2_stream_pos(u32 stream, SND2_Pos *o)
 {
-    KAPI_HIT(226);
+    KAPI_HIT(222);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)o, KAPI_OUT_LEN(o, sizeof(SND2_Pos)),
                                     (u32)0, 0u)) {
@@ -2499,37 +2448,37 @@ int __cdecl wrap_snd2_stream_pos(u32 stream, SND2_Pos *o)
 
 int __cdecl wrap_snd2_stream_wait(u32 stream, u32 frame, u32 timeout_ms)
 {
-    KAPI_HIT(227);
+    KAPI_HIT(223);
     return snd2_stream_wait(stream, frame, timeout_ms);
 }
 
 int __cdecl wrap_snd2_stream_volume(u32 stream, u32 left, u32 right)
 {
-    KAPI_HIT(228);
+    KAPI_HIT(224);
     return snd2_stream_volume(stream, left, right);
 }
 
 int __cdecl wrap_snd2_stream_close(u32 stream, u32 how)
 {
-    KAPI_HIT(229);
+    KAPI_HIT(225);
     return snd2_stream_close(stream, how);
 }
 
 int __cdecl wrap_av_focus_set(int owner)
 {
-    KAPI_HIT(230);
+    KAPI_HIT(226);
     return av_focus_set(owner);
 }
 
 int __cdecl wrap_av_focus_get(void)
 {
-    KAPI_HIT(231);
+    KAPI_HIT(227);
     return av_focus_get();
 }
 
 int __cdecl wrap_snd2_chip_caps(u32 dev, SND2_ChipCaps *o, u32 size)
 {
-    KAPI_HIT(232);
+    KAPI_HIT(228);
     if (!size || size > 64 || (size & 3)) return OS32_ERR_INVAL;
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)o, KAPI_OUT_LEN(o, size),
@@ -2541,7 +2490,7 @@ int __cdecl wrap_snd2_chip_caps(u32 dev, SND2_ChipCaps *o, u32 size)
 
 int __cdecl wrap_snd2_chip_open(u32 dev, u32 *h)
 {
-    KAPI_HIT(233);
+    KAPI_HIT(229);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)h, KAPI_OUT_LEN(h, sizeof(u32)),
                                     (u32)0, 0u)) {
@@ -2552,7 +2501,7 @@ int __cdecl wrap_snd2_chip_open(u32 dev, u32 *h)
 
 int __cdecl wrap_snd2_chip_write(u32 h, const SND2_RegW *w, u32 n)
 {
-    KAPI_HIT(234);
+    KAPI_HIT(230);
     if (n > 256) return OS32_ERR_INVAL;
     /* 入力の全範囲を B1 で検査 (USER/read)。 */
     if (!kapi_in_range((u32)w, kapi_out_mul(KAPI_OUT_LEN(w, n), 4u))) {
@@ -2563,43 +2512,43 @@ int __cdecl wrap_snd2_chip_write(u32 h, const SND2_RegW *w, u32 n)
 
 int __cdecl wrap_snd2_chip_read(u32 h, u32 bank, u32 what, u32 reg)
 {
-    KAPI_HIT(235);
+    KAPI_HIT(231);
     return snd2_chip_read(h, bank, what, reg);
 }
 
 int __cdecl wrap_snd2_chip_reset(u32 h)
 {
-    KAPI_HIT(236);
+    KAPI_HIT(232);
     return snd2_chip_reset(h);
 }
 
 int __cdecl wrap_snd2_chip_close(u32 h)
 {
-    KAPI_HIT(237);
+    KAPI_HIT(233);
     return snd2_chip_close(h);
 }
 
 int __cdecl wrap_snd2_chip_run(u32 h)
 {
-    KAPI_HIT(238);
+    KAPI_HIT(234);
     return snd2_chip_run(h);
 }
 
 int __cdecl wrap_gui_call(u32 op, u32 arg)
 {
-    KAPI_HIT(239);
+    KAPI_HIT(235);
     return gui_call(op, arg);
 }
 
 int __cdecl wrap_gui_register(void *handler, void *pump)
 {
-    KAPI_HIT(240);
+    KAPI_HIT(236);
     return gui_register(handler, pump);
 }
 
 int __cdecl wrap_surface_query(u32 role, OS32_SurfaceQueryResult *out)
 {
-    KAPI_HIT(241);
+    KAPI_HIT(237);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable(
             (u32)out, KAPI_OUT_LEN(out, sizeof(OS32_SurfaceQueryResult)),
@@ -2611,7 +2560,7 @@ int __cdecl wrap_surface_query(u32 role, OS32_SurfaceQueryResult *out)
 
 int __cdecl wrap_surface_lease(u32 role, const OS32_SurfaceRef *ref, u32 access, OS32_LeaseView *out)
 {
-    KAPI_HIT(242);
+    KAPI_HIT(238);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)out, KAPI_OUT_LEN(out, sizeof(OS32_LeaseView)),
                                     (u32)0, 0u)) {
@@ -2622,19 +2571,19 @@ int __cdecl wrap_surface_lease(u32 role, const OS32_SurfaceRef *ref, u32 access,
 
 int __cdecl wrap_surface_unlease(u32 token)
 {
-    KAPI_HIT(243);
+    KAPI_HIT(239);
     return surface_api_unlease(token);
 }
 
 int __cdecl wrap_gfx2_adapter_count(void)
 {
-    KAPI_HIT(244);
+    KAPI_HIT(240);
     return gfx2_adapter_count();
 }
 
 int __cdecl wrap_gfx2_adapter_info(u32 a, GFX2_AdapterInfo *o)
 {
-    KAPI_HIT(245);
+    KAPI_HIT(241);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)o, KAPI_OUT_LEN(o, sizeof(GFX2_AdapterInfo)),
                                     (u32)0, 0u)) {
@@ -2645,7 +2594,7 @@ int __cdecl wrap_gfx2_adapter_info(u32 a, GFX2_AdapterInfo *o)
 
 int __cdecl wrap_gfx2_adapter_gen(u32 a, u32 *gen)
 {
-    KAPI_HIT(246);
+    KAPI_HIT(242);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)gen, KAPI_OUT_LEN(gen, sizeof(u32)),
                                     (u32)0, 0u)) {
@@ -2656,7 +2605,7 @@ int __cdecl wrap_gfx2_adapter_gen(u32 a, u32 *gen)
 
 int __cdecl wrap_gfx2_caps(u32 a, GFX2_Caps *o, u32 size)
 {
-    KAPI_HIT(247);
+    KAPI_HIT(243);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)o, KAPI_OUT_LEN(o, size),
                                     (u32)0, 0u)) {
@@ -2667,7 +2616,7 @@ int __cdecl wrap_gfx2_caps(u32 a, GFX2_Caps *o, u32 size)
 
 int __cdecl wrap_gfx2_check_op(u32 a, const GFX2_Op *shape, u32 sfmt, u32 dfmt, u32 spool, u32 dpool, u32 *how)
 {
-    KAPI_HIT(248);
+    KAPI_HIT(244);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)how, KAPI_OUT_LEN(how, sizeof(u32)),
                                     (u32)0, 0u)) {
@@ -2682,7 +2631,7 @@ int __cdecl wrap_gfx2_check_op(u32 a, const GFX2_Op *shape, u32 sfmt, u32 dfmt, 
 
 int __cdecl wrap_gfx2_surface_create(u32 a, u16 w, u16 h, u8 fmt, u8 pool, u8 usage, u32 *sid)
 {
-    KAPI_HIT(249);
+    KAPI_HIT(245);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)sid, KAPI_OUT_LEN(sid, sizeof(u32)),
                                     (u32)0, 0u)) {
@@ -2693,13 +2642,13 @@ int __cdecl wrap_gfx2_surface_create(u32 a, u16 w, u16 h, u8 fmt, u8 pool, u8 us
 
 int __cdecl wrap_gfx2_surface_free(u32 sid)
 {
-    KAPI_HIT(250);
+    KAPI_HIT(246);
     return gfx2_surface_free(sid);
 }
 
 int __cdecl wrap_gfx2_surface_desc(u32 sid, GFX2_SurfaceDesc *o)
 {
-    KAPI_HIT(251);
+    KAPI_HIT(247);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)o, KAPI_OUT_LEN(o, sizeof(GFX2_SurfaceDesc)),
                                     (u32)0, 0u)) {
@@ -2710,7 +2659,7 @@ int __cdecl wrap_gfx2_surface_desc(u32 sid, GFX2_SurfaceDesc *o)
 
 int __cdecl wrap_gfx2_screen_surface(u32 a, u32 head, u32 role, u32 *sid)
 {
-    KAPI_HIT(252);
+    KAPI_HIT(248);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)sid, KAPI_OUT_LEN(sid, sizeof(u32)),
                                     (u32)0, 0u)) {
@@ -2721,7 +2670,7 @@ int __cdecl wrap_gfx2_screen_surface(u32 a, u32 head, u32 role, u32 *sid)
 
 int __cdecl wrap_gfx2_lock(u32 sid, u32 flags, void **va, u32 *pitch)
 {
-    KAPI_HIT(253);
+    KAPI_HIT(249);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)va, KAPI_OUT_LEN(va, sizeof(void *)),
                                     (u32)pitch, KAPI_OUT_LEN(pitch, sizeof(u32)))) {
@@ -2732,13 +2681,13 @@ int __cdecl wrap_gfx2_lock(u32 sid, u32 flags, void **va, u32 *pitch)
 
 int __cdecl wrap_gfx2_unlock(u32 sid)
 {
-    KAPI_HIT(254);
+    KAPI_HIT(250);
     return gfx2_unlock(sid);
 }
 
 int __cdecl wrap_gfx2_submit(u32 a, const GFX2_Op *ops, u32 n, u32 gen, u32 *done, u32 *fence)
 {
-    KAPI_HIT(255);
+    KAPI_HIT(251);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)done, KAPI_OUT_LEN(done, sizeof(u32)),
                                     (u32)fence, KAPI_OUT_LEN(fence, sizeof(u32)))) {
@@ -2753,13 +2702,13 @@ int __cdecl wrap_gfx2_submit(u32 a, const GFX2_Op *ops, u32 n, u32 gen, u32 *don
 
 int __cdecl wrap_gfx2_fence_wait(u32 a, u32 fence, u32 deadline_ms)
 {
-    KAPI_HIT(256);
+    KAPI_HIT(252);
     return gfx2_fence_wait(a, fence, deadline_ms);
 }
 
 int __cdecl wrap_gfx2_fence_query(u32 a, u32 *completed, u32 *failed_upto)
 {
-    KAPI_HIT(257);
+    KAPI_HIT(253);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)completed, KAPI_OUT_LEN(completed, sizeof(u32)),
                                     (u32)failed_upto, KAPI_OUT_LEN(failed_upto, sizeof(u32)))) {
@@ -2770,7 +2719,7 @@ int __cdecl wrap_gfx2_fence_query(u32 a, u32 *completed, u32 *failed_upto)
 
 int __cdecl wrap_gfx2_head_info(u32 a, u32 head, GFX2_HeadInfo *o)
 {
-    KAPI_HIT(258);
+    KAPI_HIT(254);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)o, KAPI_OUT_LEN(o, sizeof(GFX2_HeadInfo)),
                                     (u32)0, 0u)) {
@@ -2781,7 +2730,7 @@ int __cdecl wrap_gfx2_head_info(u32 a, u32 head, GFX2_HeadInfo *o)
 
 int __cdecl wrap_gfx2_connector_info(u32 a, u32 c, GFX2_ConnectorInfo *o)
 {
-    KAPI_HIT(259);
+    KAPI_HIT(255);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)o, KAPI_OUT_LEN(o, sizeof(GFX2_ConnectorInfo)),
                                     (u32)0, 0u)) {
@@ -2792,7 +2741,7 @@ int __cdecl wrap_gfx2_connector_info(u32 a, u32 c, GFX2_ConnectorInfo *o)
 
 int __cdecl wrap_gfx2_connector_edid(u32 a, u32 c, u32 block, u8 *out128)
 {
-    KAPI_HIT(260);
+    KAPI_HIT(256);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)out128, KAPI_OUT_LEN(out128, 128u),
                                     (u32)0, 0u)) {
@@ -2803,13 +2752,13 @@ int __cdecl wrap_gfx2_connector_edid(u32 a, u32 c, u32 block, u8 *out128)
 
 int __cdecl wrap_gfx2_mode_count(u32 a, u32 head, u32 fmt)
 {
-    KAPI_HIT(261);
+    KAPI_HIT(257);
     return gfx2_mode_count(a, head, fmt);
 }
 
 int __cdecl wrap_gfx2_mode_get(u32 a, u32 head, u32 fmt, u32 i, GFX2_ModeInfo *o)
 {
-    KAPI_HIT(262);
+    KAPI_HIT(258);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)o, KAPI_OUT_LEN(o, sizeof(GFX2_ModeInfo)),
                                     (u32)0, 0u)) {
@@ -2820,19 +2769,19 @@ int __cdecl wrap_gfx2_mode_get(u32 a, u32 head, u32 fmt, u32 i, GFX2_ModeInfo *o
 
 int __cdecl wrap_gfx2_mode_set(u32 a, u32 head, u32 conn_mask, u32 mode_id, u32 sid)
 {
-    KAPI_HIT(263);
+    KAPI_HIT(259);
     return gfx2_mode_set(a, head, conn_mask, mode_id, sid);
 }
 
 int __cdecl wrap_gfx2_flip(u32 a, u32 head, u32 sid, u32 flags, u32 deadline_ms)
 {
-    KAPI_HIT(264);
+    KAPI_HIT(260);
     return gfx2_flip(a, head, sid, flags, deadline_ms);
 }
 
 int __cdecl wrap_gfx2_vblank_wait(u32 a, u32 head, u32 after, u32 deadline_ms, u32 *seen)
 {
-    KAPI_HIT(265);
+    KAPI_HIT(261);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)seen, KAPI_OUT_LEN(seen, sizeof(u32)),
                                     (u32)0, 0u)) {
@@ -2843,7 +2792,7 @@ int __cdecl wrap_gfx2_vblank_wait(u32 a, u32 head, u32 after, u32 deadline_ms, u
 
 int __cdecl wrap_gfx2_palette(u32 a, u32 first, u32 count, const u32 *xrgb)
 {
-    KAPI_HIT(266);
+    KAPI_HIT(262);
     /* 入力の全範囲を B1 で検査 (USER/read)。 */
     if (!kapi_in_range((u32)xrgb, kapi_out_mul(KAPI_OUT_LEN(xrgb, count), 4u))) {
         ring3_fault_kill();
@@ -2853,7 +2802,7 @@ int __cdecl wrap_gfx2_palette(u32 a, u32 first, u32 count, const u32 *xrgb)
 
 int __cdecl wrap_gfx2_gamma(u32 a, u32 head, const u16 *rgb768)
 {
-    KAPI_HIT(267);
+    KAPI_HIT(263);
     /* 入力の全範囲を B1 で検査 (USER/read)。 */
     if (!kapi_in_range((u32)rgb768, KAPI_OUT_LEN(rgb768, 1536u))) {
         ring3_fault_kill();
@@ -2863,37 +2812,37 @@ int __cdecl wrap_gfx2_gamma(u32 a, u32 head, const u16 *rgb768)
 
 int __cdecl wrap_gfx2_cursor_image(u32 a, u32 head, u32 sid)
 {
-    KAPI_HIT(268);
+    KAPI_HIT(264);
     return gfx2_cursor_image(a, head, sid);
 }
 
 int __cdecl wrap_gfx2_cursor_move(u32 a, u32 head, i32 x, i32 y)
 {
-    KAPI_HIT(269);
+    KAPI_HIT(265);
     return gfx2_cursor_move(a, head, x, y);
 }
 
 int __cdecl wrap_gfx2_cursor_show(u32 a, u32 head, u32 show)
 {
-    KAPI_HIT(270);
+    KAPI_HIT(266);
     return gfx2_cursor_show(a, head, show);
 }
 
 int __cdecl wrap_gfx2_dpms(u32 a, u32 head, u32 state)
 {
-    KAPI_HIT(271);
+    KAPI_HIT(267);
     return gfx2_dpms(a, head, state);
 }
 
 int __cdecl wrap_gfx2_present(u32 a, u32 head, i16 x, i16 y, u16 w, u16 h)
 {
-    KAPI_HIT(272);
+    KAPI_HIT(268);
     return gfx2_present(a, head, x, y, w, h);
 }
 
 int __cdecl wrap_gfx2_display_enter(u32 mode, u32 *adapter, u32 *gen)
 {
-    KAPI_HIT(273);
+    KAPI_HIT(269);
     if ((u32)adapter - (u32)gen < 4 || (u32)gen - (u32)adapter < 4) return OS32_ERR_INVAL;
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)adapter, KAPI_OUT_LEN(adapter, 4u),
@@ -2905,13 +2854,13 @@ int __cdecl wrap_gfx2_display_enter(u32 mode, u32 *adapter, u32 *gen)
 
 int __cdecl wrap_gfx2_display_leave(u32 adapter)
 {
-    KAPI_HIT(274);
+    KAPI_HIT(270);
     return gfx2_display_leave(adapter);
 }
 
 int __cdecl wrap_gfx2_palette_get(u32 a, u32 first, u32 count, u32 *rgb)
 {
-    KAPI_HIT(275);
+    KAPI_HIT(271);
     if (count > 256) return OS32_ERR_INVAL;
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)rgb, kapi_out_mul(KAPI_OUT_LEN(rgb, count), 4u),
@@ -2923,7 +2872,7 @@ int __cdecl wrap_gfx2_palette_get(u32 a, u32 first, u32 count, u32 *rgb)
 
 int __cdecl wrap_gfx2_session_info(u32 a, GFX2_SessionInfo *out)
 {
-    KAPI_HIT(276);
+    KAPI_HIT(272);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)out, KAPI_OUT_LEN(out, 32u),
                                     (u32)0, 0u)) {
@@ -2934,13 +2883,13 @@ int __cdecl wrap_gfx2_session_info(u32 a, GFX2_SessionInfo *out)
 
 int __cdecl wrap_osri_show(const char *path, u32 duration_ms)
 {
-    KAPI_HIT(277);
+    KAPI_HIT(273);
     return kapi_osri_show(path, duration_ms);
 }
 
 int __cdecl wrap_gfx2_extended(u32 a, u32 gen, const GFX2_ExtHeader *cmd)
 {
-    KAPI_HIT(278);
+    KAPI_HIT(274);
     /* 入力の全範囲を B1 で検査 (USER/read)。 */
     if (!kapi_in_range((u32)cmd, KAPI_OUT_LEN(cmd, 8u))) {
         ring3_fault_kill();
@@ -2950,7 +2899,7 @@ int __cdecl wrap_gfx2_extended(u32 a, u32 gen, const GFX2_ExtHeader *cmd)
 
 int __cdecl wrap_gfx2_ext_caps(u32 a, u32 gen, u32 code, GFX2_ExtCaps *out)
 {
-    KAPI_HIT(279);
+    KAPI_HIT(275);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)out, KAPI_OUT_LEN(out, 16u),
                                     (u32)0, 0u)) {
@@ -2961,7 +2910,7 @@ int __cdecl wrap_gfx2_ext_caps(u32 a, u32 gen, u32 code, GFX2_ExtCaps *out)
 
 int __cdecl wrap_gfx2_check_actual(u32 a, u32 gen, const GFX2_Op *op, u32 *how)
 {
-    KAPI_HIT(280);
+    KAPI_HIT(276);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)how, KAPI_OUT_LEN(how, 4u),
                                     (u32)0, 0u)) {
@@ -2976,13 +2925,13 @@ int __cdecl wrap_gfx2_check_actual(u32 a, u32 gen, const GFX2_Op *op, u32 *how)
 
 int __cdecl wrap_gfx2_present_draw(u32 a, u32 head, i16 x, i16 y, u16 w, u16 h)
 {
-    KAPI_HIT(281);
+    KAPI_HIT(277);
     return gfx2_present_draw(a, head, x, y, w, h);
 }
 
 int __cdecl wrap_gfx2_surface_free_ref(u32 a, u32 alloc_ag, u32 sid, u32 sg, u32 *gone)
 {
-    KAPI_HIT(282);
+    KAPI_HIT(278);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)gone, KAPI_OUT_LEN(gone, 4u),
                                     (u32)0, 0u)) {
@@ -2993,31 +2942,31 @@ int __cdecl wrap_gfx2_surface_free_ref(u32 a, u32 alloc_ag, u32 sid, u32 sg, u32
 
 int __cdecl wrap_pc98_display(u32 op, u32 sid, u32 addr, u32 bytes)
 {
-    KAPI_HIT(283);
+    KAPI_HIT(279);
     return pc98_display(op, sid, addr, bytes);
 }
 
 int __cdecl wrap_v86_selftest(void)
 {
-    KAPI_HIT(284);
+    KAPI_HIT(280);
     return v86_smoke_test();
 }
 
 int __cdecl wrap_v86_disktest(const char *path)
 {
-    KAPI_HIT(285);
+    KAPI_HIT(281);
     return v86_disk_test(path);
 }
 
 int __cdecl wrap_v86_boot2(const char *path, const char *second)
 {
-    KAPI_HIT(286);
+    KAPI_HIT(282);
     return v86_boot2(path, second);
 }
 
 int __cdecl wrap_v86_gdc_capture(int mode, V86Gcap *out)
 {
-    KAPI_HIT(287);
+    KAPI_HIT(283);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)out, KAPI_OUT_LEN(out, sizeof(V86Gcap)),
                                     (u32)0, 0u)) {
@@ -3028,7 +2977,7 @@ int __cdecl wrap_v86_gdc_capture(int mode, V86Gcap *out)
 
 int __cdecl wrap_v86s_begin(const V86_Begin *b, u32 *sid)
 {
-    KAPI_HIT(288);
+    KAPI_HIT(284);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)sid, KAPI_OUT_LEN(sid, sizeof(u32)),
                                     (u32)0, 0u)) {
@@ -3043,7 +2992,7 @@ int __cdecl wrap_v86s_begin(const V86_Begin *b, u32 *sid)
 
 int __cdecl wrap_v86s_run(u32 sid, const V86_RunIn *in, V86_Exit *ex)
 {
-    KAPI_HIT(289);
+    KAPI_HIT(285);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)ex, KAPI_OUT_LEN(ex, sizeof(V86_Exit)),
                                     (u32)0, 0u)) {
@@ -3058,13 +3007,13 @@ int __cdecl wrap_v86s_run(u32 sid, const V86_RunIn *in, V86_Exit *ex)
 
 int __cdecl wrap_v86s_end(u32 sid)
 {
-    KAPI_HIT(290);
+    KAPI_HIT(286);
     return v86s_end(sid);
 }
 
 int __cdecl wrap_v86s_run_batch(u32 sid, const void *in, void *batch)
 {
-    KAPI_HIT(291);
+    KAPI_HIT(287);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)batch, KAPI_OUT_LEN(batch, sizeof(V86_Batch)),
                                     (u32)0, 0u)) {
@@ -3079,7 +3028,7 @@ int __cdecl wrap_v86s_run_batch(u32 sid, const void *in, void *batch)
 
 int __cdecl wrap_bootcfg_get(const char *key, char *out, u32 cap)
 {
-    KAPI_HIT(292);
+    KAPI_HIT(288);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)out, KAPI_OUT_LEN(out, cap),
                                     (u32)0, 0u)) {
@@ -3090,25 +3039,25 @@ int __cdecl wrap_bootcfg_get(const char *key, char *out, u32 cap)
 
 int __cdecl wrap_bootcfg_update(const char *key, const char *val, int only_existing)
 {
-    KAPI_HIT(293);
+    KAPI_HIT(289);
     return bootcfg_update(key, val, only_existing);
 }
 
 int __cdecl wrap_sys_time_set(const char *text)
 {
-    KAPI_HIT(294);
+    KAPI_HIT(290);
     return wall_time_set_text(text);
 }
 
 int __cdecl wrap_ime_user_add(const char *yomi, const char *kanji)
 {
-    KAPI_HIT(295);
+    KAPI_HIT(291);
     return ime_user_add_facade(yomi, kanji);
 }
 
 int __cdecl wrap_sys_fs_info(const char *path, u32 index, OS32_FsInfo *out, u32 size)
 {
-    KAPI_HIT(296);
+    KAPI_HIT(292);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)out, KAPI_OUT_LEN(out, size),
                                     (u32)0, 0u)) {
@@ -3119,7 +3068,7 @@ int __cdecl wrap_sys_fs_info(const char *path, u32 index, OS32_FsInfo *out, u32 
 
 int __cdecl wrap_ext2_raw_open(const char *dev, int write, u32 *sectors)
 {
-    KAPI_HIT(297);
+    KAPI_HIT(293);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)sectors, KAPI_OUT_LEN(sectors, sizeof(u32)),
                                     (u32)0, 0u)) {
@@ -3130,7 +3079,7 @@ int __cdecl wrap_ext2_raw_open(const char *dev, int write, u32 *sectors)
 
 int __cdecl wrap_ext2_raw_io(int write, u32 sector, u32 count, void *buf)
 {
-    KAPI_HIT(298);
+    KAPI_HIT(294);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)buf, KAPI_OUT_LEN(buf, kapi_out_mul(count, 512u)),
                                     (u32)0, 0u)) {
@@ -3141,13 +3090,13 @@ int __cdecl wrap_ext2_raw_io(int write, u32 sector, u32 count, void *buf)
 
 int __cdecl wrap_ext2_check_request(const char *dev, int mode)
 {
-    KAPI_HIT(299);
+    KAPI_HIT(295);
     return ext2_check_request(dev, mode);
 }
 
 int __cdecl wrap_sys_lseek64(int fd, const OS32_Off64 *off, int whence, OS32_Off64 *out)
 {
-    KAPI_HIT(300);
+    KAPI_HIT(296);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)out, KAPI_OUT_LEN(out, sizeof(OS32_Off64)),
                                     (u32)0, 0u)) {
@@ -3158,7 +3107,7 @@ int __cdecl wrap_sys_lseek64(int fd, const OS32_Off64 *off, int whence, OS32_Off
 
 int __cdecl wrap_sys_stat64(const char *path, OS32_Stat64 *buf, u32 size)
 {
-    KAPI_HIT(301);
+    KAPI_HIT(297);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)buf, KAPI_OUT_LEN(buf, size),
                                     (u32)0, 0u)) {
@@ -3169,7 +3118,7 @@ int __cdecl wrap_sys_stat64(const char *path, OS32_Stat64 *buf, u32 size)
 
 int __cdecl wrap_sys_fstat64(int fd, OS32_Stat64 *buf, u32 size)
 {
-    KAPI_HIT(302);
+    KAPI_HIT(298);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)buf, KAPI_OUT_LEN(buf, size),
                                     (u32)0, 0u)) {
@@ -3180,14 +3129,14 @@ int __cdecl wrap_sys_fstat64(int fd, OS32_Stat64 *buf, u32 size)
 
 int __cdecl wrap_fat_format(int drv)
 {
-    KAPI_HIT(303);
+    KAPI_HIT(299);
     if (!exec_disk_write_allowed()) return -1;
     return platform_fat_format(drv);
 }
 
 int __cdecl wrap_dev_info(int idx, OS32_DevInfo *out, u32 size)
 {
-    KAPI_HIT(304);
+    KAPI_HIT(300);
     /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
     if (!ring3_user_ranges_writable((u32)out, KAPI_OUT_LEN(out, size),
                                     (u32)0, 0u)) {
@@ -3198,7 +3147,7 @@ int __cdecl wrap_dev_info(int idx, OS32_DevInfo *out, u32 size)
 
 int __cdecl wrap_sys_redirect_push(int fd, int src_fd)
 {
-    KAPI_HIT(305);
+    KAPI_HIT(301);
     return fd_redirect_push(fd, src_fd);
 }
 

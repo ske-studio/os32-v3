@@ -280,6 +280,12 @@ static int stop_trial(void)
     api->serial_puts("M2 STOP ABORTED\n");
     /* Let the WM present the vacated desktop before gshell switches to CUI. */
     if (os32gui_shlib_init(api) < 0 || os32gui_client_init() < 0) return 55;
+    /* Only the family of the front window runs, so own one while waiting. */
+    GuiRect16 r;
+    int id = window("Stop", 500, 350);
+    if (id <= 0 || os32gui_win_client_rect(id, &r)) return 55;
+    r.x = r.y = 0;
+    if (!paint(id, r, r, r, GUI_COLOR_WINDOW, NULL)) return 55;
     if (!wait_key_state(1)) return 55;
     api->serial_puts("M2 DESKTOP ACK\n");
     if (!wait_key_state(0)) return 55;

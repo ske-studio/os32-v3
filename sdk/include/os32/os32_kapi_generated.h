@@ -101,10 +101,6 @@ typedef struct {
     int (__cdecl *boot_image_info)(BootImageInfo *out);
     int (__cdecl *sfs_begin)(void);
     int (__cdecl *sfs_end)(int exit_code);
-    int (__cdecl *install_begin)(const InstallPlanV1 *plan, u32 *handle);
-    int (__cdecl *install_rescan)(u32 handle);
-    int (__cdecl *install_end)(u32 handle, u32 outcome);
-    int (__cdecl *install_begin_replace)(const InstallPlanV1 *plan, u32 *handle);
     int (__cdecl *ide_flush)(int drv);
     int (__cdecl *hd0_root_lba)(u32 *out);
     int (__cdecl *db_open)(const char *path);
@@ -313,13 +309,13 @@ typedef struct {
     int (__cdecl *fat_format)(int drv);
     int (__cdecl *dev_info)(int idx, OS32_DevInfo *out, u32 size);
     int (__cdecl *sys_redirect_push)(int fd, int src_fd);
-    /* 予約 (KAPI_FUNC_COUNT..KAPI_FUNC_CAPACITY-1、78 本)。末尾追記はここを削って使う */
-    i32 (__cdecl *kapi_reserved[78])(void);
+    /* 予約 (KAPI_FUNC_COUNT..KAPI_FUNC_CAPACITY-1、82 本)。末尾追記はここを削って使う */
+    i32 (__cdecl *kapi_reserved[82])(void);
 } KernelAPI;
 
-#define KAPI_FUNC_COUNT 306
+#define KAPI_FUNC_COUNT 302
 #define KAPI_FUNC_CAPACITY 384
-#define KAPI_FUNC_RESERVED 78
+#define KAPI_FUNC_RESERVED 82
 #define KAPI_DATA_FIELDS_OFF 0x8
 #define KAPI_DATA_IDX_SBRK_HEAP_LIMIT 2
 #define KAPI_DATA_IDX_SHM_BASE 3
@@ -335,12 +331,12 @@ typedef struct {
 #define OS32_KAPI_LAYOUT_STAMP() __asm__(".pushsection .os32_kapi_layout,\"\",@progbits\n\t.p2align 2\n\t.long 0x8\n\t.popsection")
 
 /* 作り直し忘れの検出 (ユーザー決裁 2026-09-24)。crt の大域変数 `kapi` の
- * 実名を os32_kapi_v117 にする。v62 以前にコンパイルしたオブジェクトは
+ * 実名を os32_kapi_v120 にする。v62 以前にコンパイルしたオブジェクトは
  * `kapi` を参照したままなので、新しい crt とリンクすると未定義参照で落ちる。
  * カーネル (__KERNEL_BUILD__) は自前の kapi を持つので対象外。 */
 #ifndef __KERNEL_BUILD__
-#define OS32_KAPI_CRT_SYMBOL os32_kapi_v117
-#define kapi os32_kapi_v117
+#define OS32_KAPI_CRT_SYMBOL os32_kapi_v120
+#define kapi os32_kapi_v120
 #endif
 extern const u16 kapi_argsize[KAPI_FUNC_COUNT];
 extern const u16 kapi_argptr[KAPI_FUNC_COUNT];

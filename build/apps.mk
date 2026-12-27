@@ -1,3 +1,4 @@
+CRT_SYSCALLS_DEPS := sdk/allocator/nano_adapter.c sdk/allocator/nano_adapter.h
 # 両機種の命令と診断。APP_NAMES は既存の配布対象に限る。
 app_sources = $(wildcard $(1)/*.c $(1)/$(ARCH)/*.c $(1)/$(PLATFORM)/*.c)
 C_CMDS := $(call app_sources,userland/cmds)
@@ -8,46 +9,32 @@ APP_NAMES := $(basename $(notdir $(C_CMDS))) $(APPS_system) $(APPS_diag)
 $(foreach f,$(C_CMDS) $(DIAG_SOURCES),$(eval APP_DIR_$(basename $(notdir $(f))) := $(patsubst %/,%,$(dir $(f)))))
 $(foreach n,$(APPS_system),$(eval APP_DIR_$(n) := userland/system))
 
-APP_CF_cfg.pc98 = -Ibuild/out/gen/i18n $(INC_libos32cfg)
+APP_CF_cfg = -Ibuild/out/gen/i18n $(INC_libos32cfg)
 APP_GRP_cfg = $(LIBCFG_OBJ) $(LIBMSG_OBJ)
-APP_DEP_cfg.pc98 = userland/lib/cfg/libos32cfg.h $(MSG_HEADERS) userland/lib/msg/os32_msg.h
-APP_CF_cfg.powermac := -Ibuild/out/gen/i18n
-APP_DEP_cfg.powermac = $(MSG_HEADERS)
-
-APP_CF_hsync.powermac := -I. -Isys/arch/$(INC_CPU) -Isys/platform/$(INC_MACHINE) -Isys/include
-APP_IN_hsync.powermac = $(HSYNC_OBJ)
-
-APP_CF_lz4.pc98 := -Ilib -Isys/kern
+APP_DEP_cfg = userland/lib/cfg/libos32cfg.h $(MSG_HEADERS) userland/lib/msg/os32_msg.h
+APP_IN_hsync = $(HSYNC_OBJ)
+APP_DEP_hsync := userland/system/ext2_need.h userland/system/hsync_protect.inc userland/system/hsync_fep.inc \
+    lib/crc32_core.inc sys/kern/exec/os32x_hdr.c sys/kern/exec/os32x_hdr.h sys/include/endian_le.h sys/arch/$(ARCH)/arch_exec_image.h
+APP_CF_lz4 := -Ilib -Isys/kern
 APP_IN_lz4 = $(LIB_PREFIX)lib/lz4_prog.o
-APP_CF_lz4.powermac := -Ilib -Isys/include -O0
-
-APP_DEP_v86.pc98 := userland/lib/snd/sndreset.h
-APP_DEP_lanbench.powermac := userland/diag/lanbench_core.h lib/crc32_core.inc
-
+APP_DEP_v86 = userland/lib/snd/sndreset.h
+APP_DEP_lanbench := userland/diag/lanbench_core.h lib/crc32_core.inc
 APP_GRP_sndl_test = $(SNDL_FAULT) $(LIBDIR)/libos32sndl.a
-APP_DEP_sndl_test.pc98 := userland/diag/sndl_midi.inc
-APP_DEP_sndl_test.powermac := $(APP_DEP_sndl_test.pc98)
-
+APP_DEP_sndl_test := userland/diag/sndl_midi.inc
 APP_GRP_gfxmodes = $(GFX2_OBJ)
-APP_DEP_gfxmodes.powermac := userland/lib/rt/diag_wait.h sdk/include/os32/os32_gfx2_draw.h
-
-APP_GRP_gfxdiag = $(GFX_LEGACY) $(GFX2_OBJ)
-APP_DEP_gfxdiag.pc98 := sdk/include/os32/os32_gfx2_video.h userland/system/gfxdiag_mpeg.h
-APP_DEP_gfxdiag.powermac := $(APP_DEP_gfxdiag.pc98) sdk/include/os32/os32_gfx2_mpeg.h
+APP_DEP_gfxmodes := sdk/include/os32/os32_gfx2_draw.h
+APP_GRP_gfxdiag = $(GFX_LEGACY) $(GFX_LEGACY_LIB) $(GFX2_OBJ)
+APP_DEP_gfxdiag := sdk/include/os32/os32_gfx2_video.h userland/system/gfxdiag_mpeg.h sdk/include/os32/os32_gfx2_mpeg.h
 
 APP_MSG_NAMES := less hexdump grep fsck fdisk v86
 define APP_MESSAGES
-APP_CF_$(1).pc98 += -Ibuild/out/gen/i18n
+APP_CF_$(1) += -Ibuild/out/gen/i18n
 APP_GRP_$(1) += $$(LIBMSG_OBJ)
-APP_DEP_$(1).pc98 = $(APP_DEP_$(1).pc98) $$(MSG_HEADERS) userland/lib/msg/os32_msg.h
-APP_CF_$(1).powermac += -Ibuild/out/gen/i18n
-APP_DEP_$(1).powermac = $(APP_DEP_$(1).powermac) $$(MSG_HEADERS) userland/lib/msg/os32_msg.h
+APP_DEP_$(1) += $$(MSG_HEADERS) userland/lib/msg/os32_msg.h
 endef
 $(foreach n,$(APP_MSG_NAMES),$(eval $(call APP_MESSAGES,$(n))))
 
-APP_MK_sh.powermac := --stack 65536 --heap 131072
-
-# $(1) は拡張子なしのパス。PowerMac は要求版と宣言を使い、ヒープは別に指定する。
+# $(1) は userland 以下の拡張子なしのパス。
 define APP_CONF_SH
 _api=$$(awk '$$1 == "$(1)" { print $$2 }' build/app.conf); \
 _heap=$$(awk '$$1 == "$(1)" { print $$3 }' build/app.conf); \
@@ -69,10 +56,21 @@ DIAG_C := $(basename $(notdir $(DIAG_SOURCES)))
 # PC-98 は tickprobe を kernel-tick-probe の専用規則で組む。
 C_TESTS = $(filter-out userland/diag/tickprobe.c,$(DIAG_SOURCES))
 H2_STACK512_BYTES := 524288
+$(foreach n,$(DIAG_MAIN) h2_stack512,$(eval APP_DIR_$(n) := userland/diag))
+APP_SRC_h2_stack512 := h2_stack
+$(foreach n,$(DIAG_MAIN),$(eval APP_SRC_$(n) := $(n)/main))
+APP_MK_h2_stack512 := --stack $(H2_STACK512_BYTES)
+APP_MK_mem_stat_compat_test := --compat-api
+APP_MK_paldac := --gfx
+APP_LD_klibc_test := -u _printf_float
+APP_DEP_trim_front := sdk/allocator/nano_adapter.h
+APP_DEP_trim_back := sdk/allocator/nano_adapter.h
+APP_DEP_h2_stack := userland/diag/h2_stack_probe.h userland/diag/h2_stack_probe.inc sys/include/memmap.h sdk/include/os32/os32_gui_shared.h
+APP_DEP_h2_stack512 := $(APP_DEP_h2_stack)
 
 define TEST_LIBS
-DIAG_LIB_$(1) = $(2)
-DIAG_CF_$(1) = $(3)
+APP_GRP_$(1) = $(2)
+APP_CF_$(1) = $(3)
 DIAG_LINK += $(1)
 endef
 $(eval $(call TEST_LIBS,gxcur,$$(DIAG_GUI) $$(GFX2_OBJ),))
@@ -90,13 +88,14 @@ $(eval $(call TEST_LIBS,ecs_test,$$(LIBECS_OBJ) $$(LIBMATH_OBJ),$$(INC_libos32ec
 $(eval $(call TEST_LIBS,save_test,$$(LIBSAVE_OBJ),$$(INC_libos32save)))
 $(eval $(call TEST_LIBS,mgx_test,$$(LIBMGX_OBJ),$$(INC_libos32mgx)))
 
-DIAG_LIB_paldac = $(GFX2_OBJ)
-DIAG_CF_trim_front = -Isdk/allocator
-DIAG_CF_trim_back = -Isdk/allocator
-DIAG_CF_h2_stack512 = -DH2_STACK_BYTES=$(H2_STACK512_BYTES)
+APP_GRP_paldac = $(GFX2_OBJ)
+APP_CF_trim_front = -Isdk/allocator
+APP_CF_trim_back = -Isdk/allocator
+APP_CF_h2_stack512 = -DH2_STACK_BYTES=$(H2_STACK512_BYTES)
 
 RUST_TESTS := hello_gfx alloc_demo trim_back_rs math_test_rs gui_demo v12_api_test t5a_display lease_test
 RUST_ARCH_TESTS := $(notdir $(patsubst %/Cargo.toml,%,$(wildcard userland/rust/$(ARCH)/*/Cargo.toml)))
 RUST_TESTS += $(RUST_ARCH_TESTS)
 $(foreach n,hello_gfx gdi_test,$(eval RUST_LIB_$(n) = $$(GFX2_OBJ)))
 RUST_LIB_t5a_display = $(LIBMSG_OBJ)
+RUST_FLAGS_gdi_test = $(if $(KDEBUG_MEASURE_FLAG),--features kdebug-measure)

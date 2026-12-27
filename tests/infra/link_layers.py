@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.infra.include_layers import rule, target_wrong
 from tests.support.link_symbols import data_declarations, declarations, references, symbols
 from tests.support.media import Failure, main
-from tests.support.product import build, commands, declared_sources, layer_inventory, private_imports, recipe_lines, recipes
+from tests.support.product import build, commands, layer_inventory, private_imports, recipe_lines, recipes
 
 
 def source_owner(config, inventory, source, output):
@@ -23,7 +23,6 @@ def source_owner(config, inventory, source, output):
 
 
 def check_inputs(config, inventory, objects, links):
-    selected = declared_sources(inventory, config)
     indirect = {out for out, args in commands(config) if "-r" in args}
     generated = inventory.tables["OWN_GENERATED"]
     for line in recipe_lines(config):
@@ -54,8 +53,6 @@ def check_inputs(config, inventory, objects, links):
             source, _ = objects[obj]
             if target_wrong(config, source_owner(config, inventory, source, output)):
                 raise Failure(f"{config} incompatible link input {source} -> {obj} -> {output}")
-            if source not in selected:
-                raise Failure(f"{config} unselected link input {source} -> {output}")
         if not Path(output).is_file():
             raise OSError(f"{config} missing final link {output}")
 
@@ -165,10 +162,6 @@ def verify(config):
         if (inventory.tables["OWN_IMPORT_PROVIDER"].get(p) == [import_files.get(output)]
                 and symbol in imports.get(output, ())):
             continue
-        stub = inventory.tables["OWN_STUB"].get(p, [])
-        if (definition in ("W", "V") and config not in inventory.tables["OWN_OPTIONAL"].get(symbol, ())
-                and not (stub[:1] == [config] and symbol in stub[1:])):
-            errors.add(f"{config} {output}: weak provider {p} for {symbol} lacks optional contract")
         violation = rule(config, source_owner(config, inventory, r, output),
                          source_owner(config, inventory, p, output))
         for module, (directory, stub_source) in private.items():
@@ -244,7 +237,7 @@ def verify_metadata_scope():
             path.write_text(json.dumps({"imports": [{"name": symbol}]}))
             recipes.append((output + ".mod", ["mkmod", "--elf", output, "--metadata", str(path)]))
         tables = {"OWN_IMPORT_PROVIDER": {stub: [str(Path(tmp) / "first.elf.json")]},
-                  "OWN_CONTRACT": {}, "OWN_STUB": {}, "OWN_OPTIONAL": {}, "OWN_ASM_CONTRACT": {}}
+                  "OWN_CONTRACT": {}, "OWN_OPTIONAL": {}, "OWN_ASM_CONTRACT": {}}
         inventory = SimpleNamespace(paths=owners, tables=tables, lookup=owners.__getitem__)
         with patch.multiple(module, layer_inventory=lambda _: inventory,
                             recipes=lambda _: (objects, links), check_inputs=lambda *args: None,

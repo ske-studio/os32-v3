@@ -67,14 +67,14 @@ class Inventory:
         if name not in self.paths:
             raise OwnershipError(f"untracked path {name}")
         kind, target = self.tables["OWN_FILE"].get(name) or self.nearest("OWN_DIRECTORY", name)
-        permitted = self.nearest("OWN_PLACEMENT", name)
-        if kind not in permitted:
-            raise OwnershipError(f"misplaced {name}: {kind}, permitted {permitted}")
         for parent in Path(name).parents:
             placement = self.tables["OWN_LOCATION_TARGET"].get(str(parent))
             if placement and placement[0] == kind and placement[1] != target:
                 raise OwnershipError(f"misplaced {name}: {kind} {target}, expected {placement[1]}")
-        role = self.tables["OWN_HEADER"].get(name, ["ordinary" if name.endswith(".h") else None])[0]
+        role = self.tables["OWN_HEADER"].get(name, [None])[0]
+        if role is None and name.endswith(".h"):
+            fixed = re.fullmatch(r"sys/(platform/[^/]+/platform_|arch/[^/]+/arch_)[^/]*\.h", name)
+            role = "fixed_contract" if fixed else "ordinary"
         return dict(path=name, kind=kind, target=None if target == "-" else target,
                     header_role=role, public=name in self.public,
                     images=[dict(config=config, output=output)

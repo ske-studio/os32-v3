@@ -1,13 +1,10 @@
-/* HDD installation design §3, §6. Invoke install and cdinst with the same
- * HDPREP_DRIVE_DESIGN「PM の最終反映」 covers partition failure at both entries.
- * Use a writable raw disk. Final P1-2 requires COMMIT failure at both command entries. */
+/* INSTALL_ALIGN_DESIGN §3–4. Exercise both installers on a writable raw disk. */
 #include "ls.h"
 #include "host.h"
 #include "../fail.h"
 #include "ide_contract.h"
 #include "install_apm.h"
 #include "platform_install_boot.h"
-#include "lib/crc32_core.inc"
 
 KernelAPI *kapi;
 static int not_tty(int fd) { return 0; }
@@ -15,10 +12,8 @@ enum { CAPACITY = PM_ROOT_START + 32768 };
 static u32 reported_capacity = CAPACITY;
 static u8 disk[CAPACITY][512], original[sizeof(disk)];
 static int media_test, success, reuse;
-static int read_error, residue, ordinary, replace, writes;
+static int read_error, residue, writes;
 static int partition_failure, partition_writes;
-static int reserve_failure, hd0_mounted;
-static int commit_failure, commits, rescan_failure, aborts;
 static const char *keys, *medium = "";
 int install(int argc, char **argv, KernelAPI *api);
 int cdinst(int argc, char **argv, KernelAPI *api);
@@ -43,7 +38,7 @@ static int identify(int unit, void *buf)
 static int read_sector(int unit, u32 lba, void *buf)
 {
     if (unit != 1 || lba >= CAPACITY || (read_error && lba == 37)) return OS32_ERR_IO;
-    if (residue && !replace && lba > 37) abort();
+    if (residue && lba > 37) abort();
     memcpy(buf, disk[lba], 512);
     return 0;
 }
@@ -52,48 +47,13 @@ static int probe(int unit, u32 lba, u32 n, const void *bytes)
     if (unit != 1 || lba || n || bytes) abort();
     return !strcmp(medium, "denied");
 }
-static int begin(const InstallPlanV1 *p, u32 *h)
-{
-    ++ordinary;
-    if (reserve_failure) {
-        if (hd0_mounted) {
-            disk[PM_ROOT_START][0] = 1;
-            hd0_mounted = 0;
-        }
-        return OS32_ERR_IO;
-    }
-    *h = 1;
-    return 0;
-}
-static int begin_replace(const InstallPlanV1 *p, u32 *h)
-{
-    if (p->original_table_sectors != 4 || p->raw_unit != 1 || p->capacity != CAPACITY ||
-        p->sector_bytes != 512 || p->map.start_lba != 1 || p->boot_hfs.start_lba != PM_HFS_START ||
-        p->root_ext2.start_lba != PM_ROOT_START || p->root_ext2.sectors != CAPACITY-PM_ROOT_START ||
-        p->original_table_crc != crc32_core_final(crc32_core_update(CRC32_INIT, original, 2048)))
-        abort();
-    ++replace;
-    *h = 1;
-    return 0;
-}
 static int format(int unit, u32 start, u32 n)
 {
     if (unit != 1 || start != PM_ROOT_START || n != CAPACITY-start-(reuse ? 4096 : 0)) abort();
     ++writes;
     disk[start][0] ^= 0xdb;
-    return success || commit_failure || rescan_failure || partition_failure ? 0 : OS32_ERR_IO;
+    return success || partition_failure ? 0 : OS32_ERR_IO;
 }
-static int end(u32 h, u32 outcome)
-{
-    if (h != 1) abort();
-    if (outcome == OS32_INSTALL_END_COMMIT) {
-        ++commits;
-        return success ? 0 : OS32_ERR_IO;
-    }
-    ++aborts;
-    return commit_failure ? OS32_ERR_STALE : 0;
-}
-static int rescan(u32 h) { return rescan_failure ? OS32_ERR_IO : 0; }
 static int write_sector(int unit, u32 lba, const void *buf)
 {
     if (unit != 1 || lba >= CAPACITY) abort();
@@ -111,9 +71,9 @@ static int mkdir_disk(const char *path)
     return mkdir_host(path+1);
 }
 static int write_file(int fd, const void *buf, u32 n) { return write(fd, buf, n); }
-static int count(int unit) { return unit == 1 && (hd0_mounted || !strcmp(medium, "mounted")); }
-static int is_mounted(const char *path) { return hd0_mounted && !strcmp(path, "/hd0"); }
-static const char *devname(const char *path) { return hd0_mounted && !strcmp(path, "/hd0") ? "hd1" : "fd0"; }
+static int count(int unit) { return unit == 1 && !strcmp(medium, "mounted"); }
+static int is_mounted(const char *path) { return 0; }
+static const char *devname(const char *path) { return "fd0"; }
 static int mount_disk(const char *p, const char *d, const char *fs) {
     if (!strcmp(p, "/hd0")) return 0;
     if (strcmp(p, "/cd0") || strcmp(d, "cd0") || strcmp(fs, "iso9660")) abort();
@@ -165,7 +125,7 @@ static int check_root_capacity(void)
             return 1;
     }
     reported_capacity = CAPACITY;
-    const InstallPlanPartitionV1 parts[] = {
+    const PmApmPartition parts[] = {
         {1, 1, PM_MAP_SECTORS, 1}, {2, PM_HFS_START, PM_HFS_SECTORS, 2},
         {3, PM_ROOT_START, 8 * 2048, 3}
     };
@@ -189,21 +149,10 @@ int main(int argc, char **argv)
     residue = !strcmp(argv[2],"residue");
     read_error = !strcmp(argv[2],"io");
     int approve = !strcmp(argv[3],"approve"), cancel = !strcmp(argv[3],"cancel");
-    commit_failure = !strcmp(argv[3], "commit");
-    rescan_failure = !strcmp(argv[3], "rescan");
     partition_failure = !strcmp(argv[3], "partition");
-    approve |= commit_failure || rescan_failure || partition_failure;
-    reserve_failure = !strcmp(argv[3], "reserve");
-    if (reserve_failure) {
-        hd0_mounted = !strcmp(medium, "mounted-apm");
-        const InstallPlanPartitionV1 parts[] = {
-            {1, 1, PM_MAP_SECTORS, 1}, {2, PM_HFS_START, PM_HFS_SECTORS, 2},
-            {3, PM_ROOT_START, CAPACITY-PM_ROOT_START, 3}
-        };
-        pm_apm_header(disk[0], CAPACITY);
-        for (unsigned i = 0; i < 3; ++i) pm_apm_entry(disk[i+1], 3, &parts[i]);
-    } else if (reuse) {
-        const InstallPlanPartitionV1 parts[] = {
+    approve |= partition_failure;
+    if (reuse) {
+        const PmApmPartition parts[] = {
             {1, 1, PM_MAP_SECTORS, 1}, {2, PM_HFS_START, PM_HFS_SECTORS, 2},
             {3, PM_ROOT_START, CAPACITY-PM_ROOT_START-4096, 3},
             {4, CAPACITY-4096, 2048, 2}, {5, CAPACITY-2048, 2048, 3}
@@ -227,27 +176,21 @@ int main(int argc, char **argv)
         .sys_is_mounted=is_mounted, .vfs_devname=devname, .sys_mount=mount_disk, .sys_stat64=stat_file,
         .sys_open=open_file, .sys_read=read_file, .sys_lseek=seek_file, .sys_close=close_file,
         .sys_mkdir=mkdir_disk, .vfs_sync=sync_disk, .sys_umount_checked=unmount_disk,
-        .install_rescan=rescan, .ide_write_sector=write_sector, .sys_write=write_file,
-        .install_begin=begin, .install_begin_replace=begin_replace, .ext2_format_at=format, .install_end=end};
+        .ide_write_sector=write_sector, .sys_write=write_file,
+        .ext2_format_at=format};
     int rc = cd ? cdinst(0,NULL,&api) : install(0,NULL,&api);
     if (media_test) {
         if (reuse)
             FAIL_IF(memcmp(disk, original, PM_HFS_START*512) ||
                     memcmp(disk[CAPACITY-4096], original+(CAPACITY-4096)*512, 4096*512) ||
                     partition_writes != PM_HFS_SECTORS, "pm-preserved-partitions");
-        if (success) return rc || ordinary != 1 || writes != 1 || commits != 1;
-        if (memcmp(disk, original, sizeof(disk)) || ordinary || replace || writes) return 3;
-        return rc;
-    }
-    if (reserve_failure) {
-        if (ordinary != 1 || replace || writes || hd0_mounted) return 3;
+        if (success) return rc || writes != 1;
+        if (memcmp(disk, original, sizeof(disk)) || writes) return 3;
         return rc;
     }
     if (!approve || read_error) {
-        if (memcmp(disk,original,sizeof(disk)) || ordinary || replace || writes) return 3;
+        if (memcmp(disk,original,sizeof(disk)) || writes) return 3;
         return rc != (read_error || !strcmp(argv[3], "error"));
     }
-    return rc != 1 || commits != commit_failure || aborts != !rescan_failure ||
-           (partition_failure && partition_writes != 2) || writes != 1 || replace != (foreign || residue) ||
-           ordinary != !(foreign || residue);
+    return rc != 1 || (partition_failure && partition_writes != 2) || writes != 1;
 }

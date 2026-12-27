@@ -6,7 +6,7 @@
 
 PC-98 と PowerMac は共通の main で base・file・dir・mnt・sys・pci・hdprep・env・script・filer を登録する。
 常駐専用のリモート操作は登録しない。PATH は `/bin:/sbin:/usr/bin`、HOME は `/home/user`、SHELL は `/shell`。
-PowerMac の CUI では外部命令を同期起動する。GUI 端末の起動方式は [端末の設計](sh_gui_terminal.md) に従う。
+両機種とも sh は GUI 端末の外では外部命令を断る (終了値 126)。GUI 端末の起動方式は [端末の設計](sh_gui_terminal.md) に従う。
 
 ### cmd_base
 

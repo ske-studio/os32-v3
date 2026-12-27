@@ -14,12 +14,7 @@ static u32 ata_hash(const u8 *bytes)
 
 static void ata_rescan_report(Device *parent)
 {
-    int rc = pm_partition_register(0, parent->total_sects, 2);
-    if (rc) {
-        kprintf(7, "ATA failed=partition rc=%d\r\n", rc);
-        return;
-    }
-    Device *view = dev_find("hd0");
+    Device *disk = dev_find("hd0");
     for (int phase = 0; phase < 3; ++phase) {
         if (phase) {
             ata_hide_disk = phase == 1;
@@ -34,13 +29,13 @@ static void ata_rescan_report(Device *parent)
         }
         u8 bytes[512];
         Device *raw = dev_raw_disk(0);
-        int read = dev_blk_read_lba(view, 3, 1, bytes);
+        int read = dev_blk_read_lba(disk, 35, 1, bytes);
         u32 hash = read ? 0 : ata_hash(bytes);
-        int bound = dev_blk_read_lba(view, view->total_sects, 1, bytes);
-        kprintf(7, "ATA rescan=%d raw=%u public=%u fixed=%d view=%d sectors=%u read=%d hash=%08x bound=%d\r\n",
+        int bound = dev_blk_read_lba(disk, disk->total_sects, 1, bytes);
+        kprintf(7, "ATA rescan=%d raw=%u public=%u fixed=%d disk=%d sectors=%u read=%d hash=%08x bound=%d\r\n",
                 phase, present, registered, raw == parent,
-                view != parent && view == dev_find("hd0") && view->priv == parent,
-                view->total_sects, read, hash, bound);
+                disk != parent && disk == dev_find("hd0"),
+                disk->total_sects, read, hash, bound);
     }
 }
 

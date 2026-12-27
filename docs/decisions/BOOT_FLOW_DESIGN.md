@@ -43,7 +43,7 @@ PC-98 は `sys/platform/pc98/` の kernel.c (K)・kernel_boot_cpu.inc (C)・kern
 | PowerMac は DEC の受け口を許可より前、GMAC の DMA を台帳より前に止める | P:441-445、pci_boot_memory.inc:1-10 | 時計の口は許可の前。DMA は入口の契約に入れる (§3-1) |
 | PowerMac の絵は fsck の文の前に消す | P:697-702 | PowerMac の周辺の口の末尾で消す |
 | 絵の IF=0 の区間の後で壁時計を取り直す | K:325-326 | 仕上げの口 → wall_time_rebase_rtc |
-| 導入先の区画は子の mount に載せない | partition_view.c:161-163、kernel_mount_children.h:48。載ると install が断る (install_target.c:168・install_backend.c:144) | `pm_media_disks` は子の mount の後、画面の口の先頭 |
+| 導入媒体から起動しても HDD を子として載せる | pm_ide_boot で hdN を登録してから kernel_mount_children を呼ぶ | 導入時は確認後に inst_hdd_release が対象を外す |
 ## 2. 共通の起動の順 (`sys/kern/init/kernel_start.c` の全部、8 段)
 ```c
 void kernel_start(u32 mem_kb)
@@ -106,9 +106,9 @@ C が走る。例外の入口が生きている。カーネルの写像でペー
 | `platform_boot_irq_controller()` | 既存 (include/platform_boot.h:5)・必須 | 禁止・ヒープあり | なし | boot_irq.c:7 の pic_init (カスケードを開けるのもここ) | P:404-439 の実証 → P:449-452 (mpic.c:105 は中へ) |
 | `platform_clock_init(hz)` | 既存 (hal/time/clock_source.h:5)・必須 | 禁止 | 0 / 負で `boot_stop` | clock_source.c:57 に検出 (boot_irq.c:8) と tick の線 (boot_irq.c:11) を入れる。末尾に `rtc_init()` (B:207) | clock.c:60 に P:443-447 を入れる |
 | `cpu_delay_us(us)` | 既存 (hal/time/cpu_calibrate.h:40)・必須。PowerMac は新しい実装 | いつでも (禁止でも) | なし。上限 100 ms | time/cpu_calibrate.c:134 | clock.c:38 の read_tb と bound_hz で数える |
-| `platform_boot_devices()` | 新設・必須 | 有効・ヒープと台帳あり・VFS は空 | 0 = 成功 (`/` が載った)、ほかは root の mount の失敗。装置や root の像が無い時は中で `boot_stop` | 先頭で `cpu_calibrate` と C:69-81。B:40-184 (path の 2 行と B:70 を除く。表をやめ直に呼ぶ)、K:180・189-192・206-215、B:257-266 | 先頭で P:505-547。P:552-606 (時計・boot_token・machcfg の呼び出しを除く) と `pm_root_boot` (R:28-77 から path_init・検証の登録・kdebug_load を除く。書込みの許可 R:52、fatx R:63-66、`path_set_drive` R:69 は残す)。staging の返却と KBOOT ROOT の行もこの中 (行は `pm_root_release` の直後) |
-| `platform_boot_root_ready()` | 新設・必須 | `/` と設定が読める。子の mount の前 | なし。任意の装置は落として続ける | 先頭に自己試験の 2 行 (M:75-76)、続けて K:219、B:186-200、M:19-30・80-91・99-101 | **1 行目が `apply_machine_config()`** (P:458-467)、続けて P:608-658。`pm_media_disks` は入れない |
-| `platform_boot_display()` | 新設・必須 | Unicode 読み込み済み・exec の前 | なし。出せなければ文字の画面なしで続ける | boot_serial.inc:5、kernel_gfx_config.inc:3、K:239 の gfx_boot_reserve、末尾に `kaudit_boot_pages()` | **先頭で `pm_media_disks()`**、console_text.c:84 (:86 は共通へ)、P:666-672 |
+| `platform_boot_devices()` | 新設・必須 | 有効・ヒープと台帳あり・VFS は空 | 0 = 成功 (`/` が載った)、ほかは root の mount の失敗。装置や root の像が無い時は中で `boot_stop` | 先頭で `cpu_calibrate` と C:69-81。B:40-184 (path の 2 行と B:70 を除く。表をやめ直に呼ぶ)、K:180・189-192・206-215、B:257-266 | 先頭で P:505-547。P:552-606 (時計・boot_token・machcfg の呼び出しを除く) と `pm_root_boot` (R:28-77 から path_init・検証の登録・kdebug_load を除く。fatx R:63-66、`path_set_drive` R:69 は残す)。staging の返却と KBOOT ROOT の行もこの中 (行は `pm_root_release` の直後) |
+| `platform_boot_root_ready()` | 新設・必須 | `/` と設定が読める。子の mount の前 | なし。任意の装置は落として続ける | 先頭に自己試験の 2 行 (M:75-76)、続けて K:219、B:186-200、M:19-30・80-91・99-101 | **1 行目が `apply_machine_config()`** (P:458-467)、続けて P:608-658。媒体起動時は子の mount の前に `pm_ide_boot()` |
+| `platform_boot_display()` | 新設・必須 | Unicode 読み込み済み・exec の前 | なし。出せなければ文字の画面なしで続ける | boot_serial.inc:5、kernel_gfx_config.inc:3、K:239 の gfx_boot_reserve、末尾に `kaudit_boot_pages()` | console_text.c:84 (:86 は共通へ)、P:666-672 |
 | `platform_boot_peripherals()` | 新設・必須 | exec が使える・サービスの前 | なし | 先頭に `kaudit_post_exec()` → `selftest_post_exec` → `selftest_post_unicode` (K:247-251 の順のまま)、続けて K:263-278 | X:60、P:673-684 (P:677 を除く)、末尾に「fsck が要る時は絵を消す」(P:697-700) |
 | `platform_boot_finish()` | 新設・必須 | サービスの後・共有ライブラリの前 | なし | K:301-320 | P:709 |
 | `platform_shell_ops` | 既存の型 (include/shell_loop.h:4) を 7 → 3 本に | シェルを載せる度 | — | K:362-442 | shell_loop_ops.c:32-85 |

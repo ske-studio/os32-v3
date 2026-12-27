@@ -1,5 +1,5 @@
 /* ======================================================================== */
-/*  INST_HDD.C — インストーラの hd0 の検査と書き込み (cdinst / install 共通)  */
+/*  INST_HDD.C — インストーラの対象盤の検査と書き込み (cdinst / install 共通)  */
 /*                                                                          */
 /*  手順と規則は inst_hdd.h / inst_disk.h。「全検査 → 書く」の手本は         */
 /*  userland/shell/cmd_hdprep.c。                                            */
@@ -16,31 +16,20 @@ static int ih_streq(const char *a, const char *b)
     return *a == *b;
 }
 
-/* マウントの検査 (N6): ルートの hd0 は断る。外すのは /hd0 に hd0 がマウント
- * されているときだけ。別の prefix にもマウントされていれば、承認を取る前に
- * 断る (外す相手を取り違えない) */
+/* ルートと複数マウントを断り、承認後に外す prefix を記録する。 */
 static int ih_check_mounts(KernelAPI *api, InstTarget *t)
 {
-    const char *rootdev;
-    int rc, root_target;
-
-    rootdev = api->vfs_devname("/");
-    root_target = (rootdev && ih_streq(rootdev, hdprep_device_name(t->plan.drive))) ? 1 : 0;
+    const char *device = hdprep_device_name(t->plan.drive);
+    const char *rootdev = api->vfs_devname("/");
     t->mounts = api->dev_mount_count(t->plan.drive);
-    rc = hdprep_check_mounts(t->mounts, root_target);
+    int rc = hdprep_check_mounts(t->mounts, rootdev && ih_streq(rootdev, device));
     if (rc < 0) return inst_hdd_refused(api, inst_reason(rc), rc);
-    t->umount_hd0 = 0;
-    if (t->mounts > 0) {
-        const char *dev = api->sys_is_mounted(INST_MOUNT) ? api->vfs_devname(INST_MOUNT) : 0;
-        if (t->mounts == 1 && dev && ih_streq(dev, hdprep_device_name(t->plan.drive))) {
-            t->umount_hd0 = 1;
-        } else {
-            api->kprintf(ATTR_RED,
-                         os32_msg(M_INST_OTHER_MOUNT), t->mounts);
-            return HDPREP_E_STILL_MOUNTED;
-        }
-    }
-    return 0;
+    t->umount[0] = 0;
+    if (t->mounts == 0) return 0;
+    const char *dev = hdprep_mount_device(api, device, t->umount);
+    if (t->mounts == 1 && dev && ih_streq(dev, device)) return 0;
+    inst_print(api->kprintf, ATTR_RED, M_INST_OTHER_MOUNT, device, t->mounts);
+    return HDPREP_E_STILL_MOUNTED;
 }
 
 /* ---- 鍵 --------------------------------------------------------------- */
@@ -159,10 +148,8 @@ int inst_hdd_check(KernelAPI *api, InstTarget *t)
 {
     ih_last_cr = 0;
     ih_pushed = -1;
-    t->erased = 0;
     t->erase_needed = 0;
     t->erase_code = 0;
-    t->umount_hd0 = 0;
 
     int rc = platform_install_target(api, t);
     if (rc != 0) return rc;
@@ -186,6 +173,32 @@ int inst_hdd_check_media(KernelAPI *api, const InstTarget *t,
     return 0;
 }
 
+int inst_hdd_release(KernelAPI *api, InstTarget *t)
+{
+    if (t->umount[0]) {
+        int rc = api->sys_umount_checked(t->umount);
+        if (rc < 0) {
+            inst_print(api->kprintf, ATTR_RED, M_INST_UMOUNT, t->umount, rc);
+            api->kprintf(ATTR_RED, "%s", os32_msg(M_INST_NO_ERASE));
+            return rc;
+        }
+    }
+    if (api->dev_mount_count(t->plan.drive) != 0) {
+        int rc = HDPREP_E_STILL_MOUNTED;
+        if (!t->umount[0]) return inst_hdd_refused(api, inst_reason(rc), rc);
+        inst_print(api->kprintf, ATTR_RED, M_INST_REFUSE, inst_reason(rc), rc);
+        api->kprintf(ATTR_RED, "%s", os32_msg(M_INST_NO_ERASE));
+        return rc;
+    }
+    return 0;
+}
+
+void inst_hdd_incomplete(KernelAPI *api, const char *what, int rc)
+{
+    inst_print(api->kprintf, ATTR_RED, M_INST_INCOMPLETE, what, rc);
+    api->kprintf(ATTR_RED, "%s", os32_msg(M_INST_RETRY));
+}
+
 int inst_hdd_prepare(KernelAPI *api, const InstTarget *t)
 {
     int rc;
@@ -199,10 +212,16 @@ int inst_hdd_prepare(KernelAPI *api, const InstTarget *t)
         return rc < 0 ? rc : -1;
     }
 
-    rc = platform_install_partition(api, t);
-    if (rc != 0) return rc;
+    if (t->mode != INST_MODE_RECREATE) {
+        rc = platform_hdprep_partition(api, &t->plan);
+        if (rc != 0) {
+            inst_hdd_incomplete(api, os32_msg(M_INST_TABLE), rc);
+            return rc < 0 ? rc : -1;
+        }
+        api->kprintf(ATTR_GREEN, "%s", os32_msg(M_INST_VERIFIED));
+    }
 
-    /* ---- 通常のマウントで確認 (区画表 → ext2_find_partition → ext2) ---- */
+    /* ---- 通常のマウントで確認 (区画表 → platform_part_resolve → ext2) ---- */
     rc = api->sys_mount(INST_MOUNT, hdprep_device_name(t->plan.drive), "ext2");
     if (rc != 0) {
         inst_hdd_incomplete(api, os32_msg(M_INST_MOUNT_FAIL), rc);

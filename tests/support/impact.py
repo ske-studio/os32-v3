@@ -8,7 +8,7 @@ from subprocess import CalledProcessError
 from tests.support.registry import ALWAYS, class_owns, GENERATED, REGISTRY, exemption, joined, validate
 from tools.ownership import Inventory, OwnershipError, git
 
-PPC = ("core", "link", "sh", "link-sh", "powermac", "neg1")
+PPC = ("core", "link", "link-sh", "powermac", "neg1")
 DOC_SUFFIXES = (".md", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg")
 GATE_CHECKS = {"collection_contract", "landing_evidence", "registry_fields", "test_registration"}
 
@@ -50,7 +50,7 @@ def revision_media_inputs(root, revision, fd_inputs=None):
             path = "build/packages.yaml"
             plan = yaml.safe_load(read(path))
             inputs.append(path)
-            dirs = machine_dirs("powermac", {"user": "build/out/ppc-user/link-sh"}, plan)
+            dirs = machine_dirs("powermac", {}, plan)
             for name in plan["roots"]:
                 entries = root_files(plan, name, rows, "powermac", dirs)
                 inputs.extend(entries.values())
@@ -104,17 +104,12 @@ def scope(path, inventory, direct, product_inputs):
         if any(fnmatchcase(path, pattern) for pattern in product_inputs):
             return "full"
         return "docs"
-    if path.startswith("userland/") and set(inventory.tables["OWN_COMPILE"].get(path, ())) & set(PPC):
-        if "pc98" in inventory.tables["OWN_COMPILE"][path]:
-            return "shared-userland"
-        return "ppc-userland"
-    if path.startswith("userland/ppc/"):
-        return "ppc-userland"
     if path.startswith("userland/"):
-        if path.startswith(("userland/shell/", "userland/lib/", "userland/gshell/", "userland/rust/")):
-            if path not in inventory.tables["OWN_COMPILE"]:
-                return "shared-userland"
-        return "userland"
+        if owner["target"] in ("ppc", "powermac") or path.startswith("userland/ppc/"):
+            return "ppc-userland"
+        if owner["target"] in ("x86", "pc98"):
+            return "userland"
+        return "shared-userland"
     if owner["target"] in ("x86", "pc98") or path.startswith(("sys/platform/pc98/", "sys/arch/x86/")):
         return "x86"
     if owner["target"] in ("ppc", "powermac") or path.startswith(("sys/platform/powermac/", "sys/arch/ppc/")):
@@ -177,9 +172,6 @@ def impact(rows, paths, inventory, force=False, *, removed=None, media_paths=Non
     if shared_programs:
         kinds.add("userland")
     ppc_configs = declared_configs.intersection(PPC)
-    for path, kind in scopes.items():
-        if kind in ("ppc-userland", "shared-userland"):
-            ppc_configs.update(set(path_inventories[path].tables["OWN_COMPILE"].get(path, PPC)).intersection(PPC))
     if "shared-userland" in kinds:
         kinds.add("userland")
     full = force or not paths or "full" in kinds

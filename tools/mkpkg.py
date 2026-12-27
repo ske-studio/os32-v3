@@ -894,7 +894,6 @@ def main():
         if not args.plan:
             parser.error('--root-json requires --plan')
         plan = load_plan(args.plan)
-        dirs.setdefault('user', 'build/out/ppc-user/link-sh')
         dirs = dm.machine_dirs(args.machine, dirs, plan)
         manifest = dm.load_merged(dm.CORE_MANIFEST_RELPATHS, machine=args.machine, dirs=dirs)
         files = dm.root_files(plan, args.root_json, manifest['filesystem']['files'], args.machine, dirs)

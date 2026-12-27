@@ -8,17 +8,15 @@
 #include "ext2_medium_contract.h"
 #include "ext2.h"
 
-int ext2_find_partition(int unit, u32 *start, u32 *len);
 static int unit, wrong_unit, reads, writes;
 static HddGeom live;
 static IdeInfo cached;
 static Device disk;
-static u8 sectors[3][512]; /* LBA 0, table, planned probe */
-static u32 probe_lba;
+static u8 sectors[2][512]; /* LBA 0, table */
 
 static CmdHandler command;
 static const char *answer;
-static int refused, incomplete, fail_probe;
+static int refused;
 static const char *refusal, *root_device = "fd0", *mount_device = "";
 static int mounts, mount_queries, umounts, permission, inquiries, geometries;
 static int same(const char *a, const char *b)
@@ -36,8 +34,6 @@ void sh_msg(u8 attr, unsigned long id, const char *fmt, ...)
         refusal = va_arg(args, const char *);
         ++refused;
     }
-    if (same(fmt, "hdprep: INCOMPLETE: hd%d: %s failed\n") &&
-        va_arg(args, int) == 0 && same(va_arg(args, const char *), "probe")) ++incomplete;
     va_end(args);
 }
 void shell_register_cmds(const ShellCmd *cmds) { command = cmds[0].handler; }
@@ -74,17 +70,16 @@ static int info(int n, void *out)
 }
 static int read_sector(int n, u32 lba, void *out)
 {
-    if (!platform_ide_drive_present(n) || (lba > 1 && lba != probe_lba)) return -1;
+    if (!platform_ide_drive_present(n) || lba > 1) return -1;
     ++reads;
-    __builtin_memcpy(out, sectors[lba > 1 ? 2 : lba], 512);
+    __builtin_memcpy(out, sectors[lba], 512);
     return 0;
 }
 static int write_sector(int n, u32 lba, const void *in)
 {
-    if (!platform_ide_drive_present(n) || (lba != 1 && lba != probe_lba)) return -1;
+    if (!platform_ide_drive_present(n) || lba != 1) return -1;
     ++writes;
-    if (fail_probe) return -1;
-    __builtin_memcpy(sectors[lba == 1 ? 1 : 2], in, 512);
+    __builtin_memcpy(sectors[lba], in, 512);
     return 0;
 }
 static KernelAPI api = {.kprintf = kprintf, .ide_drive_present = platform_ide_drive_present,
@@ -148,10 +143,9 @@ static int check(void)
     if (pc98_partition_limit(&large, 0) != (1UL << 28) / cyl * cyl ||
         hdprep_plan(&large, HDPREP_DEFAULT_MB, &full) ||
         full.end_cyl != (unit < 2 ? 499 : 65535)) return 11;
-    probe_lba = plan.start + plan.len - 1;
-    if (platform_hdprep_probe(&api, &plan) || platform_hdprep_partition(&api, &plan) ||
-        reads != 4 || writes != 2) return 3;
-    if (ext2_find_partition(unit, &start, &len) || start != plan.start || len != plan.len)
+    if (platform_hdprep_partition(&api, &plan) ||
+        reads != 3 || writes != 1) return 3;
+    if (platform_part_resolve(unit, 0, 0, &start, &len, 0) || start != plan.start || len != plan.len)
         return 4;
     if (plan.start != expected || plan.len != (limit-expected)/cyl*cyl) return 2;
     if (unit >= 2 && ext2_medium_ide_ops.find_part(unit, &start, &len, 0) != EXT2_ERR_NOPART)
@@ -172,14 +166,14 @@ static int check(void)
     cached.heads = 5;
     cached.sectors = 0;
     if (platform_hdprep_check(&api, unit, &g) != HDPREP_E_NO_BIOS) return 10;
-    return wrong_unit || writes != 2 ? 11 : 0;
+    return wrong_unit || writes != 1 ? 11 : 0;
 }
 
 /* HDPREP_DRIVE_DESIGN「選択から書込みまで」: reject before inspecting or changing the medium. */
 static int check_refusals(char **argv)
 {
     const char *yes = "yes\n";
-    const char *busy = "device busy (-17) or not enough slots or memory for the reservation";
+    const char *busy = "device busy (-17)";
     for (int scenario = 0; scenario < 3; ++scenario) {
         root_device = scenario == 1 ? "hd0" : "fd0";
         mount_device = scenario == 0 ? "hd1" : scenario == 2 ? "hd0" : "";
@@ -212,10 +206,5 @@ int probe(void)
     rc = check();
     if (rc) return rc;
     live.bios_valid = 1;
-    fail_probe = 1;
-    rc = check_refusals(argv);
-    if (rc) return rc;
-    answer = "yes\n";
-    if (command(2, argv) != SH_STATUS_ERROR || incomplete != 1 || writes != 1) return 13;
-    return 0;
+    return check_refusals(argv);
 }

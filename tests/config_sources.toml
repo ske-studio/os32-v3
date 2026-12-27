@@ -84,8 +84,6 @@ common = [
   "sys/include/callconv.h",
   "sys/include/console.h",
   "sys/include/endian_le.h",
-  "sys/include/install_access.h",
-  "sys/include/install_medium.h",
   "sys/include/kprintf.h",
   "sys/include/loop_contract.h",
   "sys/include/memmap.h",
@@ -109,12 +107,10 @@ common = [
 pc98 = [
   "sys/arch/x86/arch_exec_image.h",
   "sys/platform/pc98/platform_hsync.h",
-  "sys/platform/pc98/platform_install_management.h",
 ]
 powermac = [
   "sys/arch/ppc/arch_exec_image.h",
   "sys/platform/powermac/platform_hsync.h",
-  "sys/platform/powermac/platform_install_management.h",
 ]
 
 # Inputs of the cross-compiled loader fixture.

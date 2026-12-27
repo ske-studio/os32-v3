@@ -3,7 +3,7 @@
 #include "lan_boot.h"
 #include "sys/arch/ppc/kernel_boot.h"
 #define PM_USB_ROOTS 3u
-#define PM_USB_CONTROLLERS 3u
+#include "platform_usb_irq.h"
 #define PM_USB_PAGE 4096u
 #define PM_USB_CFG_ADDR_OFFSET 0x800000u
 #define PM_USB_CFG_DATA_OFFSET 0xc00000u
@@ -20,7 +20,6 @@ extern struct pm_usb_root pm_usb_roots[PM_USB_ROOTS];
 extern u32 pm_usb_root_count;
 void pm_usb_capture(void);
 void pm_usb_boot(u32 tb_hz);
-int pm_usb_load(void);
 void pm_usb_scan(void);
 void pm_usb_poll(void);
 void pm_usb_platform_init(u32 tb_hz);

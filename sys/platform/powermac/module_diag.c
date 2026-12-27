@@ -3,6 +3,7 @@
 #include "sys/kern/kdebug/probe_validate.h"
 
 #include "diag_slots.h"
+#include "sys/kern/kdebug/kpeek.h"
 
 struct pm_diag_slots kdebug_import_slots __attribute__((section(".data.kdebug_import_slots")));
 
@@ -41,7 +42,7 @@ static i32 diag_call(u32 op, void *buf, u32 size)
         }
         return hwb_access(buf, size);
     }
-    if (op != PROBE_OP) return OS32_ERR_NOSYS;
+    if (op != PROBE_OP) return kpeek_call(op, buf, size);
     if (!w || size != sizeof(*w) || w->version != PROBE_VERSION ||
         w->size != sizeof(*w) || !wire_valid(w)) return OS32_ERR_INVAL;
     if (w->action != PROBE_CMD_LIST) {
@@ -63,7 +64,7 @@ static i32 diag_call(u32 op, void *buf, u32 size)
 }
 
 const struct kdebug_ops kdebug_ops = {
-    .version = KDEBUG_OPS_VERSION, .dbg_call = diag_call
+    .version = KDEBUG_OPS_VERSION, .selftest_run = pm_selftest_run, .dbg_call = diag_call
 };
 
 int kdebug_init(struct kdebug_ops *candidate)

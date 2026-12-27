@@ -65,7 +65,7 @@ def build(prefix, output, adapter=None, reuse=None, crt=None, receipt=None):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--cross-dir', type=Path, default=Path(os.environ.get('PPC_CROSS_DIR', '/home/hight/opt/cross-ppc')))
-    parser.add_argument('output', nargs='?', type=Path, default=ROOT / 'build/out/ppc-user/nano')
+    parser.add_argument('output', nargs='?', type=Path, default=ROOT / 'build/out/ppc-powermac/user/nano')
     parser.add_argument('--crt', type=Path)
     parser.add_argument('--receipt', type=Path)
     args = parser.parse_args()
