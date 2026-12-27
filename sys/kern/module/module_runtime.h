@@ -64,16 +64,16 @@ extern struct module_record module_records[MODULE_RECORD_CAP];
  * load reserves a record before opening/allocating. After reservation *out is
  * set even on failure for diagnostics; an ABSENT record's owner is retired.
  * No request, name/table or prefix pointers survive load. */
-int module_part_load(const struct module_request *part, const struct module_lifecycle *life,
-                     const struct module_handle *dep, struct module_handle *out);
-void module_part_log(const char *name, int rc);
 int module_load(const struct module_request *request, struct module_handle *out);
 struct module_record *module_record_get(struct module_handle handle);
 const u32 *module_exports(struct module_handle handle);
 /* Success means RUNNING; prefix-return failure is always nonzero. */
 int module_start(struct module_handle handle);
 int module_abort(struct module_handle handle);
-/* Boot transaction caller supplies successful loads in load order. */
+/* Load a generated request and start it; dep is NULL or one handle. */
+int module_part_load(const struct module_request *part, const struct module_lifecycle *life,
+                     const struct module_handle *dep, struct module_handle *out);
+void module_part_log(const char *name, int rc);
 /* Broker adapters use these before registration and after confirmed removal.
  * STARTING registrations work; handler must belong to this owner's text.
  * DMA/active/registration counts use handler=0. They do not replace hardware
