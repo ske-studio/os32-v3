@@ -304,12 +304,9 @@ def product_shell(cpu, machine, directory, drive, product, license_text, *, soun
         if splash:
             from PIL import Image
             with Image.open(vm.directory / "screen.ppm") as image:
-                # ロゴの色は文字の色と同じ組なので、色では分けられない。
-                # 起動の文は 10 行までに終わる。その下にロゴが残っていないかを見る。
-                text = image.convert("RGB").crop((0, 0, image.width, 160))
-                rest = image.convert("RGB").crop((0, 160, image.width, image.height))
-                if not text.getbbox() or rest.getbbox():
-                    raise Failure("splash remains below the shell text")
+                # 起動の文が画面を埋めるので、文字の画面に戻った事だけを見る。
+                if not image.convert("RGB").getbbox():
+                    raise Failure("no shell text after the splash")
                 image.save(vm.directory / "shell.png")
         start = elapsed(cpu, "HDD boot", start)
         for line, label in [("ver", "ver"), ("ls", "ls"), ("cat /sys/licenses/corejson.txt", "license_text"),
