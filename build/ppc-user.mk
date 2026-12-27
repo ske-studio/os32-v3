@@ -107,7 +107,7 @@ $(foreach n,gxcur gxfull,$(eval $(call DIAG_COPY,$(n),$(n))))
 DBG_OBJ := $(APP_OUT)/dbgserial.o
 INST_DIR := $(APP_OUT)
 INST_PLATFORM := install_target.c
-SHELL_PLATFORM := hd_drive.c $(if $(filter 1,$(FEATURE_IDE)),install_target.c)
+SHELL_PLATFORM := $(if $(filter 1,$(FEATURE_IDE)),install_target.c)
 RESIDENT_OUT := $(APP_OUT)
 SHELL_BUILD := $(APP_OUT)
 SHELL_LAYOUT := $(KB_OUT)/memmap_layout.h

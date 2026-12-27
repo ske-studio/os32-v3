@@ -78,8 +78,8 @@ def verify(config):
               7: "Trident GE timeout after reset", 8: "Trident GE poll and reset outcomes",
               9: "stats query contract", 10: "empty commit", 11: "full commit",
               12: "split commit", 13: "partial commit", 14: "failed second run"}
-    for measure, loader in ((0, 0), (0, 1), (1, 1)):
-        flags = ["-D__cdecl=", f"-DEXPECT_MEASURE={measure}", f"-DPM_LOAD_KDEBUG={loader}"]
+    for measure in (0, 1):
+        flags = ["-D__cdecl=", f"-DEXPECT_MEASURE={measure}"]
         if measure:
             flags.append("-DKDEBUG_MEASURE")
         run_host("kdebug_display", sources, errors, gc_sections=True, cflags=flags)

@@ -21,8 +21,8 @@ struct ver_backend {
     const char *head;
     void (*collect)(VerSnapshot *s);
     void (*devices)(const VerSnapshot *s, OS32_VerInfo *out);
-    void (*image)(const VerSnapshot *s, OS32_VerInfo *out);
-    void (*debug)(const VerSnapshot *s, OS32_VerInfo *out);
 };
+
+extern const struct ver_backend platform_ver_backend;
 
 #endif

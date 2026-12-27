@@ -1738,7 +1738,7 @@ ver / About 用に、実行中カーネルの版・装置の保存値・識別�
 - 版の正典は `sys/include/config.h` の SYS_VERSION (`3.0-dev`)。
   Build は旧 `sys_get_build_info` と同じコンパイル日時。
   保存値の取得と整形だけを行い、再検出・待ち・割当・印字は行わない。
-  旧 `sys_get_build_info` の sqlite stack / services の印字副作用は維持する。
+  日時だけを返し、印字しない。
 - 新ユーザーランドは新カーネル専用。生成済み OS32X_MIN_API により要求版が
   v79 に上がるため、この移行で app.conf は変更しない。旧ユーザーランドは
   新カーネルで動く。更新は boot を先に行う。

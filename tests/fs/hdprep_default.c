@@ -1,7 +1,6 @@
 /* HDPREP_DRIVE_DESIGN「機種が引き受ける判定」「共通表示と終了値」「PM の最終反映」「段 3 の取り込みで PM が決めたこと」。
  * 起動時に登録されない非 512 B HDD は選択で NO_HDD。4096 を返す模擬 IDENTIFY は提供者の値検査用。 */
 #include <stdarg.h>
-#include "sys/include/platform_hd_drive.h"
 #include "userland/shell/shell.h"
 #include "sys/include/platform_install_boot.h"
 
@@ -20,14 +19,7 @@ enum { CAPACITY = PM_ROOT_START + 32768 };
 /* 入力 E (E-x) の中断の問い合わせ — ホストの試験では中断しない (他の shell の fixture と同じ stub) */
 int exec_cmd_interrupted(void) { return 0; }
 static CmdHandler hdprep;
-static int lookups, lookup_unit, mounted_notice, usage, cancellations;
-
-int platform_hd_drive_lookup(int number, HdDriveTarget *out)
-{
-    ++lookups;
-    lookup_unit = number;
-    return HD_DRIVE_UNSUPPORTED;
-}
+static int mounted_notice, usage, cancellations;
 
 static int present(int drive)
 {
@@ -287,12 +279,12 @@ int main(void)
     for (unsigned i = 0; i < sizeof(extended)/sizeof(extended[0]); ++i) {
         char *words[] = {"hdprep", extended[i].name, "32"};
         int supported_syntax = extended[i].unit >= 4;
-        lookups = printed = usage = 0;
+        printed = usage = 0;
         int rc = hdprep(3, words);
         if (rc != (supported_syntax ? SH_STATUS_ERROR : SH_STATUS_USAGE) ||
-            inquiries || lookups != supported_syntax || usage != !supported_syntax ||
-            printed != supported_syntax || (printed && (lookup_unit != extended[i].unit ||
-            strcmp(printed_reason, "drive not supported")))) return 22;
+            inquiries || usage != !supported_syntax ||
+            printed != supported_syntax || (printed &&
+            strcmp(printed_reason, "drive not supported"))) return 22;
     }
     g_api = &api;
     for (int disks = 0; disks <= 2; disks += 2) {
