@@ -180,6 +180,21 @@ void pm_ide_capture(u32 pa[PM_IDE_BANKS])
         int target; /* The driver looks at both positions. */
         (void)disk_path(cd, &cd_controller, &target);
     }
+    /* Only firmware knows how to power the hard disk cell; the BSD drivers rely
+     * on it too, and a network or CD boot never asked. Open the controller, not
+     * a disk: the only disk may be unit 1, and waiting for unit 0 takes 30 s.
+     * The instance stays open: closing may switch the cell off. */
+    char hd[PM_KBOOT_PROP_BYTES + 1];
+    n = prop(ofw_finddevice("/aliases"), "hd", hd, sizeof(hd) - 1);
+    if (n > 0) {
+        hd[n] = 0;
+        int leaf = 0;
+        for (int i = 1; i < n && hd[i] != ':'; i++) if (hd[i] == '/') leaf = i;
+        if (leaf) {
+            hd[leaf] = 0;
+            (void)ofw_open(hd);
+        }
+    }
     capture_root();
     unsigned left = PM_KBOOT_TREE_LIMIT;
     int bank = 0;
