@@ -609,7 +609,7 @@ int atapi_init(void)
      * 1 セクタも読めなかった) */
     s_present_mask = 0;
     for (i = 0; i < ATAPI_DRIVE_COUNT; i++) {
-        if (ATAPI_PROBE_TARGET(i) && atapi_probe_sig(sels[i])) {
+        if (atapi_probe_sig(sels[i])) {
             found[n++] = sels[i];
             s_present_mask |= (u8)(1 << i);
         }
@@ -620,7 +620,7 @@ int atapi_init(void)
          * マスターが BSY のまま (31 秒) なら諦める (BSY の装置が選ばれている
          * あいだは DRV_HEAD を書いても届かない) */
         for (i = 0; i < ATAPI_DRIVE_COUNT; i++) {
-            if (ATAPI_PROBE_TARGET(i) && atapi_probe_sig(sels[i])) {
+            if (atapi_probe_sig(sels[i])) {
                 found[n++] = sels[i];
                 s_present_mask |= (u8)(1 << i);
             }

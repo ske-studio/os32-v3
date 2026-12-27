@@ -43,23 +43,19 @@ static u32 scalar(int node, const char *name, int *present)
     if (n!=4) { error=LAN_EINVAL; return 0; }
     return be32(prop);
 }
-/* RH0 supplies the measured model. Empty means no machine is approved. */
-static const char clock_model[] = "";
+/* NetBSD macppc/pci/uninorth.c:135-142 enables this clock on every UniNorth.
+ * Firmware leaves it on only when it opened the network itself. */
 #define UNINORTH_PA 0xf8000000u
 #define UNINORTH_CLOCK_OFFSET 0x20u
 static void clock_profile(int root, struct pm_gmac_boot *b)
 {
-    unsigned len = kstrlen(clock_model);
-    if (!len) return;
-    int n = get(root, "model");
-    if (!((n == (int)len || (n == (int)len + 1 && !prop[len])) &&
-          !kstrncmp((char *)prop, clock_model, len))) goto done;
     int node = ofw_finddevice("/uni-n"), present;
-    if (!node || node == -1 || ofw_parent(node) != root) goto done;
+    if (!node || node == -1 || ofw_parent(node) != root ||
+        !compat(node, "uni-north")) goto done;
     u32 ac = scalar(root, "#address-cells", &present); if (!present) ac = 2;
     u32 sc = scalar(root, "#size-cells", &present); if (!present) sc = 1;
     if (ac < 1 || ac > 2 || sc < 1 || sc > 2) goto done;
-    n = get(node, "reg");
+    int n = get(node, "reg");
     unsigned stride = (ac + sc) * 4;
     if (n <= 0 || (unsigned)n % stride) goto done;
     for (unsigned i = 0; i < (unsigned)n; i += stride) {

@@ -8,6 +8,7 @@
 #include "sys/kern/kdebug/hwb_wire.h"
 #define PCI_COMMAND 4u
 #define PCI_MASTER 4u
+#define PCI_MEMORY 2u
 #define GMAC_ID 0x0021106bu
 
 #ifndef PM_PCI_FAKE_MMIO
@@ -165,13 +166,15 @@ int pm_gmac_early_quiesce(void)
     if (id != b->vendor_device)
         return 0;
     if (pm_pci_access(&saved_pci, b->bdf, PCI_COMMAND, 2, 0, &command)) return LAN_EIO;
+    /* Firmware that never opened the network may leave the BAR closed. */
+    if (pm_pci_write32(&saved_pci, b->bdf, PCI_COMMAND, (command & ~PCI_MASTER) | PCI_MEMORY))
+        return LAN_EIO;
     if (rh_setup) {
         rh.command = command & 0xffffu;
         rh.tx_enable = le_read(PPC_BOOT_GMAC_VA + GEM_MAC_TX_CONFIG) & GEM_MAC_TX_ENABLE;
         rh.rx_enable = le_read(PPC_BOOT_GMAC_VA + GEM_MAC_RX_CONFIG) & GEM_MAC_RX_ENABLE;
         rh.valid = 1;
     }
-    if (pm_pci_write32(&saved_pci, b->bdf, PCI_COMMAND, command & ~PCI_MASTER)) return LAN_EIO;
     if (pm_pci_access(&saved_pci, b->bdf, PCI_COMMAND, 2, 0, &command)) return LAN_EIO;
     return (command & PCI_MASTER) ? LAN_EIO : 0;
 }

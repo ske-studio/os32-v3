@@ -24,7 +24,21 @@ static const char *select_file(char *path, unsigned size, struct pm_product_boot
     if (sep) *sep = ':';
     if (!device || device == -1 || !string_property(device, "device_type", type, sizeof(type)))
         return "unknown boot device";
-    if (!kstrcmp(type, "network")) return "network boot unsupported";
+    if (!kstrcmp(type, "network")) {
+        /* <device>:<server>,<file>[,<client>...]: ask the same server for the kernel. */
+        static const char target[] = "PPCKERN.ELF";
+        char *first = sep ? strchr(sep, ',') : 0;
+        if (!first || first[1] == 0) return "invalid network bootpath";
+        char *rest = strchr(first + 1, ',');
+        char tail[128];
+        if (rest && kstrlen(rest) >= sizeof(tail)) return "invalid network bootpath";
+        kstrcpy(tail, rest ? rest : "");
+        if ((unsigned)(first + 1 - path) + sizeof(target) + kstrlen(tail) > size)
+            return "filename too long";
+        kstrcpy(first + 1, target);
+        kstrcpy(first + 1 + sizeof(target) - 1, tail);
+        return 0;
+    }
     if (kstrcmp(type, "block") || !sep) return "invalid block bootpath";
     char *name = sep + 1;
     const char *target = "PPCKERN.ELF";
@@ -38,9 +52,14 @@ static const char *select_file(char *path, unsigned size, struct pm_product_boot
             p->root_partition > PM_APM_MAX_ENTRIES || p->root_partition == partition ||
             !p->root_sectors || p->root_start > ~0u - p->root_sectors || p->root_type != 3)
             return "invalid HDD plan";
-        int n = ofw_package_to_path(device, h->path, sizeof(h->path));
-        if (n <= 0 || (unsigned)n >= sizeof(h->path) || h->path[0] != '/') return "invalid disk path";
-        h->path[n] = 0;
+        /* Apple's disk package has no "reg", so package-to-path drops "@N".
+         * Keep the unit from the text the user or the alias named. */
+        *sep = 0;
+        if (*path == '/') kstrcpy(h->path, path);
+        else if (!string_property(ofw_finddevice("/aliases"), path, h->path, sizeof(h->path)))
+            h->path[0] = 0;
+        *sep = ':';
+        if (h->path[0] != '/') return "invalid disk path";
         h->path_bytes = kstrlen(h->path);
         h->kind = 1;
         ++name;
@@ -79,6 +98,25 @@ static void report_cd_map(int output, const struct loader_image *im)
     if (bytes <= 0 || bytes >= (int)sizeof(regions) || bytes % (2*sizeof(cell))) return;
     for (unsigned i = 0; i < (unsigned)bytes / sizeof(cell); i += 2)
         report_range(output, "LOADER available ", regions[i], regions[i] + regions[i+1]);
+}
+
+/* A network package has no seek; its "load" method fetches the whole file. */
+static int network_load(int ih, struct loader_source *src)
+{
+    /* Above both kernel LOAD ranges and the hash table. */
+    enum { AT = 32 << 20, LIMIT = 8 << 20 };
+    cell claim[4] = {AT, LIMIT, 0};
+    if (ofw_call("claim", 3, 1, claim) || claim[3] == (cell)-1) return 0;
+    cell load[5] = {ppc_ptr_cell("load"), (cell)ih, claim[3]};
+    if (ofw_call("call-method", 3, 2, load) || load[3] || !load[4] || load[4] > LIMIT) {
+        ofw_call("release", 2, 0, (cell[2]){claim[3], LIMIT});
+        return 0;
+    }
+    src->mem = (u8 *)claim[3];
+    src->size = load[4];
+    u32 used = (load[4] + MEM_PAGE_SIZE - 1) & ~(MEM_PAGE_SIZE - 1);
+    if (used < LIMIT) ofw_call("release", 2, 0, (cell[2]){claim[3] + used, LIMIT - used});
+    return 1;
 }
 
 static void publish(const struct loader_image *im)
@@ -144,6 +182,21 @@ void powermac_boot(ppc_ci ci)
     if (!src.mem) {
         src.ih = ofw_open(path);
         if (src.ih == -1) goto fail;
+        char type[16];
+        char *sep = strchr(path, ':');
+        *sep = 0;
+        int network = string_property(ofw_finddevice(path), "device_type", type, sizeof(type)) &&
+            !kstrcmp(type, "network");
+        *sep = ':';
+        if (network) {
+            if (console) ofw_write(output, "OS32 loader: fetching the kernel\r\n", 34);
+            int loaded = network_load(src.ih, &src);
+            cell close[1] = {src.ih};
+            ofw_call("close", 1, 0, close);
+            src.ih = 0;
+            error = "cannot fetch the kernel";
+            if (!loaded) goto fail;
+        }
     }
     error = load_image(&src, mmu, h.kind, &im);
 release:
