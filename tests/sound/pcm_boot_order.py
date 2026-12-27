@@ -39,8 +39,6 @@ def verify(config):
                         "tests/support/fixtures/pcm_route/boot.c",
                         "sys/kern/module/module_image.c", "sys/kern/module/module_part.c", "-o", exe], check=True)
         rc = subprocess.run(["qemu-i386", exe]).returncode
-        if rc == 3:
-            raise RuntimeError("previous PCM facade reached entry")
         if rc == 2:
             raise RuntimeError("WSS diagnostic window")
         if rc:

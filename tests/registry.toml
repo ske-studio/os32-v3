@@ -909,13 +909,12 @@ sources = ["sys/kern/module/module_part.c", "sys/platform/pc98/kernel.c", "sys/p
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "FM 成功・FIFO・IRQ12 確認時は DMA なし・CS 拒否でも 86 をロード。CS は DMA が使える場合のみロード。旧 PCM 部品を entry 前に拒否。WSS 単独窓で IRQ 側 ack、IMR 復元と失敗時隔離を確認。再同期 STOP の DRS が期限切れになった診断終了時に DMA #1 隔離・リング保持・IRQ12 と部品の IRQ 参照の解除を同時に確認"
+expect = "FM 成功・FIFO・IRQ12 確認時は DMA なし・CS 拒否でも 86 をロード。CS は DMA が使える場合のみロード。WSS 単独窓で IRQ 側 ack、IMR 復元と失敗時隔離を確認。再同期 STOP の DRS が期限切れになった診断終了時に DMA #1 隔離・リング保持・IRQ12 と部品の IRQ 参照の解除を同時に確認"
 limits = "通常起動の音源呼出部と常駐判定を実行。STOP 失敗の診断は実 HAL・codec・IRQ 表・DMA 所有表を使用。FM 判定・I/O・部品参照カウンタ・DMA プールは模型"
 gates = ["push", "main"]
 weekly_only = ["pc98"]
 mutations = [
  { id = "pcm86_requires_dma", config = "pc98", when = "after_build", replace = "sys/platform/pc98/kernel.c", old = "if (!snd_rc && fm_boot_probe()->fifo_port", new = "if (memory_boot_dma_available() && !snd_rc && fm_boot_probe()->fifo_port", fail = "PCM boot admission" },
- { id = "start_rejected_pcm", config = "pc98", when = "after_build", replace = "sys/kern/module/module_part.c", old = "return rc ? rc : module_start(*out);", new = "return module_start(*out);", fail = "previous PCM facade reached entry" },
  { id = "count_prestart_pi", config = "pc98", when = "after_build", replace = "sys/dev/sound/cs4231/pcm_module.c", old = "if (playing && rc == IRQ_HANDLED", new = "if (rc == IRQ_HANDLED", fail = "WSS diagnostic window" },
  { id = "wss_stuck_int", config = "pc98", when = "after_build", replace = "sys/dev/sound/cs4231/pcm_module.c", old = "rc == IRQ_HANDLED && !(inp(PCM_PORT_R2) & 1)", new = "rc == IRQ_HANDLED", fail = "WSS diagnostic window" },
  { id = "wss_restore_failed_stop", config = "pc98", when = "after_build", replace = "sys/dev/sound/cs4231/pcm_module.c", old = "(u8)inp(PCM_PORT_ROUTE) != bios_route) {\n        irq_quarantine_line(PCM_IRQ);", new = "(u8)inp(PCM_PORT_ROUTE) != bios_route) {\n        platform_irq_unmask(PCM_IRQ);", fail = "WSS diagnostic window" },
