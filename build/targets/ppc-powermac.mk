@@ -451,6 +451,7 @@ $(KB_OUT)/kdebug.bin: $(KB_OUT)/kdebug.elf $(KB_DIAG_METADATA) tools/mkmod.py to
 
 include build/ppc-user.mk
 $(KB_OUT)/root-manifest.json: $(KB_INSTALLERS)
+SDK_OUT = build/sdk-ppc
 include build/sdk.mk
 include build/mucom.mk
 ifeq ($(IMAGE),powermac)

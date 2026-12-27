@@ -8,8 +8,6 @@ import sys
 import tempfile
 import tomllib
 
-GENERATED = "tests/registry.config_sources.toml"
-
 
 def git(*args):
     return subprocess.check_output(["git", *args]).decode().strip()
@@ -25,8 +23,8 @@ def clean(sha):
             f"expected clean HEAD {sha}")
 
 
-def review(*args):
-    subprocess.run(["git", "diff", *args], check=True)
+def review():
+    subprocess.run(["git", "diff", "--cached"], check=True)
     require(input("確認した差分で続行しますか [yes] ") == "yes", "中止")
 
 
@@ -85,7 +83,6 @@ def main():
     require(origin == args.base, f"基点が origin/main ({origin}) と違う。最新の main から組み直す")
     clean(args.base)
     require(not git("branch", "--show-current"), "expected detached HEAD")
-    git("cat-file", "-e", f"{args.base}:{GENERATED}")
     for stage in args.stages:
         name, _, sha = stage.partition("=")
         require(name and len(sha) == len(args.base) and all(c in "0123456789abcdef" for c in sha), stage)
@@ -102,7 +99,7 @@ def main():
             print(stage, flush=True)
             with patch.open("wb") as stream:
                 subprocess.run(["git", "diff", "--binary", "--full-index", "--no-renames",
-                                sha+"^", sha, "--", ".", ":(exclude)"+GENERATED], stdout=stream, check=True)
+                                sha+"^", sha], stdout=stream, check=True)
             if not patch.stat().st_size:
                 print("empty", stage)
                 continue
@@ -110,35 +107,24 @@ def main():
                                  "--3way", "--index", patch]).returncode
             if rc and not (rc == 1 and resolve_registry()):
                 raise SystemExit(f"failed {stage}: restart from clean base with resolved commits")
-    # gitlink が進んだ時は、外の木も索引の版に合わせてから表を作る。
+    # gitlink が進んだ時は、外の木も索引の版に合わせて確認する。
     if git("ls-files", "-s", "os32-userland").startswith("160000"):
         subprocess.run(["git", "submodule", "update", "-q", "--init", "os32-userland"], check=True)
     require(not git("ls-files", "-u") and not git("ls-files", "--others", "--exclude-standard"),
             "unresolved or untracked inputs")
     git("diff", "--exit-code")
     tree = git("write-tree")
-    review("--cached")
-    generate = [sys.executable, "-B", "-m", "tools.ci.config_sources"]
-    subprocess.run(generate, check=True)
-    review("--", GENERATED)
+    review()
     require(git("write-tree") == tree and git("rev-parse", "HEAD") == args.base, "index or base changed")
-    git("add", "--", GENERATED)
     git("diff", "--exit-code")
-    tree = git("write-tree")
     message = os.environ.get("CANDIDATE_MSG")
     subprocess.run(["git", "commit", *(["-F", message] if message else [])], check=True)
     sha = git("rev-parse", "HEAD")
     require(git("rev-parse", "HEAD^") == args.base and git("rev-parse", "HEAD^{tree}") == tree,
             "unexpected commit")
-    clean(sha)
-    log = Path(git("rev-parse", "--absolute-git-dir")) / f"config_sources-{sha}.log"
-    with log.open("w") as stream:
-        result = subprocess.run([*generate, "--check"], stdout=stream, stderr=subprocess.STDOUT)
-        print(sha, "rc", result.returncode, file=stream)
-    print(sha, "rc", result.returncode, log, flush=True)
-    require(result.returncode == 0, "照合失敗。push 禁止")
+    git_dir = Path(git("rev-parse", "--absolute-git-dir"))
     for command in (["lint"], ["plan", "--base", args.base, "--gate", "push", "--output",
-                              str(log.parent / ("plan-"+sha))]):
+                              str(git_dir / ("plan-"+sha))]):
         clean(sha)
         subprocess.run([sys.executable, "-B", "-m", "tests.infra.ci", *command], check=True)
     clean(sha)

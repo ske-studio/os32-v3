@@ -17,7 +17,7 @@ from unittest.mock import patch
 from tests.infra import ci
 from tests.infra.ci import clear_selected_evidence, check_prerequisites, collect, job_errors, run_bundle, selection
 from tests.support.media import Failure, main
-from tests.support.registry import GENERATED, joined, validate
+from tests.support.registry import declarations, validate
 
 
 def check(value, why):
@@ -56,7 +56,6 @@ def verify_deleted_paths(rows):
         for path in ("docs/readme.md", "docs/product.md", "unknown/file",
                      ".claude/skills/guide.md", ".claude/skills/tool.py"):
             write(path, "initial\n")
-        write(GENERATED, Path(GENERATED).read_text())
         write("tests/registry.toml", Path("tests/registry.toml").read_text())
         base = commit()
         docs_checks = [[row["id"], "local"] for row in rows if row["id"].startswith("docs_")]
@@ -220,7 +219,7 @@ FIXED_MUTATIONS = {
         "restore_full_path ignore_forced_selection derive_media_from_rows drop_gdt_compile_input drop_nasm_link_input "
         "drop_descriptor_header skip_unwired_source drop_program_on_full_media hal_on_both_cpus "
         "assign_mixed_function use_candidate_for_deleted_source stop_on_old_declaration "
-        "allow_bad_candidate_declaration drop_new_include_layer drop_new_include_dialect drop_generated_scope candidate_base_table "
+        "allow_bad_candidate_declaration "
         "mute_weight_over mute_bundle_budget unordered_outcomes share_mutation_tree ignore_parallel_mark truthy_parallel_mark sum_mutation_seconds"
     ).split(),
     ("landing_trial_workflow", "pc98"): (
@@ -235,9 +234,8 @@ FIXED_MUTATIONS = {
         "trial_paths trial_blob trial_mode trial_record trial_digest trial_log trial_ordinary trial_image trial_b_core trial_c_core trial_b_failure trial_plan trial_red"
     ).split(),
     ("registry_fields", "local"): (
-        "extra_loop_code lint_stale_mutation lint_foreign_module allow_unsafe_config allow_oversized_weight lint_accepts_missing partial_config_sources "
-        "logical_config_source "
-        "parallel_without_name parallel_without_weekly parallel_without_environment parallel_on_cross extra_generated_id"
+        "extra_loop_code lint_stale_mutation lint_foreign_module allow_unsafe_config allow_oversized_weight lint_accepts_missing "
+        "parallel_without_name parallel_without_weekly parallel_without_environment parallel_on_cross"
     ).split(),
     ("test_registration", "local"): (
         "unregistered_test registered_body_missing host_qemu_allowed registered_section_missing"
@@ -358,20 +356,20 @@ def verify_fixed_plans(rows, inventory):
         ("tests/tools/package_machines.py", {("package_machines", "local")}, "none", [], False, False),
         ("tests/infra/x86_media_build.py", M, H, [], False, False),
         ("tests/infra/ci.py docs/INDEX.md", structural | trial, H, ["core"], False, False),
-        ("userland/rust/libos32gui/src/lib.rs", M | Q | gui_client | reloc, H, P, True, True),
+        ("userland/rust/libos32gui/src/lib.rs", M | C | Q | gui_client | reloc, H, P, True, True),
         ("tests/infra/include_layers.py", L | K, "none", [], False, False),
         (gdt, M | L | C | K, H, [], False, False),
-        ("sys/arch/x86/x86_desc.h", M | L | C, H, P, True, True),
-        ("sys/arch/x86/kernel/unwired.c", M | B, H, P, True, True),
-        ("sys/dev/net/ne2000/ne2000_io.asm", M | L | K, H, P, False, False),
-        ("sys/platform/powermac/system.c", M, H, P, False, False),
-        ("sys/platform/powermac/apm.c", M | install, H, P, False, False),
+        ("sys/arch/x86/x86_desc.h", M | L | C | K, H, P, True, True),
+        ("sys/arch/x86/kernel/unwired.c", M | B | L | C | K, H, P, True, True),
+        ("sys/dev/net/ne2000/ne2000_io.asm", M | L | C | K, H, P, False, False),
+        ("sys/platform/powermac/system.c", M | {("gfx_provider_boundary", "powermac")}, H, P, False, False),
+        ("sys/platform/powermac/apm.c", M | {("gfx_provider_boundary", "powermac")} | install, H, P, False, False),
         ("sys/platform/powermac/display_provider.c", M | display, H, P, False, False),
         ("sys/hal/gfx/gfx_scroll.c", M | L | C | K | gfx | session | bind | packed | video | layer, H, P, False, False),
         ("userland/diag/x86/faulttest.c", {("diag_wait", "local")} | M | Q | C, H, [], True, False),
         ("lib/lz4.c", {("lz4_command", "local")} | M | Q | L | C | K, H, P, True, False),
         ("userland/shell/cmd_dir.c", M | Q | L | C | {("input_exec_command", "pc98")}, H, T, True, False),
-        ("sys/include/ide_contract.h", {("fdisk_table_host", "powermac")} | M | Q | L | C | {(n, "pc98") for n in
+        ("sys/include/ide_contract.h", {("fdisk_table_host", "powermac")} | M | K | gfx | L | C | {(n, "pc98") for n in
          ("pc98_loop_mount", "input_exec_command", "install_replace", "stage2", "gfx2_layer_park",
           "fat_notdir", "fs_rename_replace", "ext2_big", "ext2_bigfile", "ext2_commit", "ext2_free_run", "part_name_host", "fdisk_table_host", "ext2_mount_features", "hwb_iotime")}, H, P, True, True),
         ("build/sources/ownership.mk", M | S, H, P, True, True),
@@ -392,18 +390,17 @@ def verify_fixed_plans(rows, inventory):
         ("tests/fs/fsck_root_gate.py", {("fsck_root_gate", c) for c in ("pc98", "powermac")}, "none", [], False, False),
         ("tests/input/input_exec_boundary.py", {("input_exec_boundary", c) for c in ("pc98", "link-sh")}, "none", [], False, False),
     ]
-    for path in ("tests/registry.toml", GENERATED):
-        cases.append((path, R, H, P, True, True))
+    cases.append(("tests/registry.toml", R, H, P, True, True))
     cases.append(("tests/registry.toml tests/support/product.py", broad("tests/support/product.py"), H, P, True, True))
     for path in ("sdk/kapi_rust_gen.py", "sdk/rust/os32api/src/kapi_generated.rs", "tools/gen_memmap.py",
                  "sdk/os32x_hdr.py", "sdk/include/os32/os32_kapi_generated.h", "unknown/path",
                  "tools/ci/image/key.sh", "tools/ci/image/registry.py", "tools/ci/image/inputs.txt"):
         cases.append((path, broad(path), H, P, True, True))
-    image = structural | Q | install | retired | pcat | {("gfx_provider_boundary", "pc98"), ("package_machines", "local")}
+    image = structural | install | retired | pcat | {("package_machines", "local")}
     cases.append(("build/image.mk", image, H, P, True, True))
     cases.append(("tools/ppc/boot_media.py", install, H, P, True, True))
     unwired = "sys/arch/x86/kernel/unwired.c"
-    cases.append((unwired + " build/sources/ownership.mk", M | S, H, P, True, True))
+    cases.append((unwired + " build/sources/ownership.mk", M | S | C, H, P, True, True))
     from tools.ownership import git
     import tomllib
 
@@ -427,10 +424,9 @@ def verify_fixed_plans(rows, inventory):
 
         registry_path = "tests/registry.toml"
         registry_text = Path(registry_path).read_text()
-        generated = Path(GENERATED).read_text()
 
-        def merged(text):
-            return validate(joined(text, (root / GENERATED).read_text()))
+        def parsed(text):
+            return validate(declarations(text))
 
         header = "sys/arch/x86/gdt_input.h"
         gfx_path = "sys/hal/gfx/gfx_scroll.c"
@@ -445,7 +441,7 @@ def verify_fixed_plans(rows, inventory):
         fixture_files.update(install_inputs)
         for path in fixture_files:
             write(path, "")
-        for path in (registry_path, GENERATED, "build/sources/ownership.mk", "build/sdk.mk", declaration,
+        for path in (registry_path, "build/sources/ownership.mk", "build/sdk.mk", declaration,
                      "build/core.yaml", "build/packages.yaml"):
             write(path, Path(path).read_text())
         write(header, "/* unused */")
@@ -612,21 +608,14 @@ def verify_fixed_plans(rows, inventory):
                 if paths == "sys/platform/powermac/system.c":
                     selected = {c for n, c in result["entries"] if n == "hal_contracts"}
                     check(selected == {"link-sh", "powermac"}, "HAL input configurations")
-            for manual, automatic in ((False, True), (True, False), (True, True)):
-                reset()
-                expected = set(R)
-                if manual:
-                    block = next(b for b in registry_text.split("[[check]]") if b.startswith('\nid = "docs_status"'))
-                    write(registry_path, registry_text.replace(block, block.replace('expect = "', 'expect = "updated ')))
-                    expected.add(("docs_status", "local"))
-                if automatic:
-                    write(GENERATED, generated.replace("[gfx_provider_boundary]\npc98 = [",
-                                                       '[gfx_provider_boundary]\npc98 = [\n  "extra.h",'))
-                    expected.update(("gfx_provider_boundary", cfg) for cfg in ("pc98", "powermac"))
-                head = commit()
-                candidate = merged((root / registry_path).read_text())
-                for gate in ("main", "push"):
-                    plan(base, head, expected - weekly, full_products, gate, candidate_rows=candidate)
+            reset()
+            block = next(b for b in registry_text.split("[[check]]") if b.startswith('\nid = "docs_status"'))
+            updated = registry_text.replace(block, block.replace('expect = "', 'expect = "updated '))
+            write(registry_path, updated)
+            head = commit()
+            candidate = parsed(updated)
+            for gate in ("main", "push"):
+                plan(base, head, R | {("docs_status", "local")}, full_products, gate, candidate_rows=candidate)
 
             for path, target, expected, products in (
                     (doc, None, M, full_products), (doc, "docs/note.md", M | D, full_products),
@@ -656,9 +645,8 @@ def verify_fixed_plans(rows, inventory):
                 changed.append(block)
             new_text = "[[check]]".join([blocks[0], *changed])
             write(registry_path, new_text)
-            write(GENERATED, generated.replace('  "' + gfx_path + '",\n', ''))
             head = commit()
-            new_rows = merged(new_text)
+            new_rows = parsed(new_text)
             result = plan(base, head, M | B | R | L | C | K | retired | pcat | gfx | session | bind | packed | video | video_sdk | layer,
                           full_products, candidate_rows=new_rows)
             deleted, _ = select_checks(new_rows, rows, {gfx_path:"D"}, read_inventory(root, head),
@@ -675,16 +663,10 @@ def verify_fixed_plans(rows, inventory):
 
             reset()
             write(gdt, '#include "../gdt_input.h"\n')
-            updated = generated
-            for name in ("c_dialect", "include_layers"):
-                marker = f"[{name}]\npc98 = [\n"
-                updated = updated.replace(marker, marker + f'  "{header}",\n', 1)
-            write(GENERATED, updated)
             b = commit()
-            new_rows = merged(registry_text)
-            plan(base, b, M | L | C | K | R | retired | pcat, full_products, candidate_rows=new_rows)
+            plan(base, b, M | L | C | K | retired | pcat, (H, [], False, False))
             write(header, "/* now used */")
-            plan(b, commit(), M | L | C | retired | pcat, full_products, candidate_rows=new_rows)
+            plan(b, commit(), M | L | C | K | retired | pcat, full_products)
 
             # Registration edits apply to the candidate, independent of body additions/deletions.
             fixture_block = next(block for block in blocks if block.startswith('\nid = "docs_status"'))
@@ -692,8 +674,8 @@ def verify_fixed_plans(rows, inventory):
                 return "[[check]]" + fixture_block.replace("docs_status", name).replace("unknown_status", "bad_" + name)
             fixture = "tests/tools/fixture_check.py"
             reset()
-            host_added = merged(registry_text + registration("fixture_check"))
-            host_next = merged(registry_text + registration("fixture_next"))
+            host_added = parsed(registry_text + registration("fixture_check"))
+            host_next = parsed(registry_text + registration("fixture_next"))
             for old, new, added_keys in ((rows, host_added, {("fixture_check", "local")}),
                                          (host_added, rows, set()), (host_added, host_next, {("fixture_next", "local")})):
                 result, _ = select_checks(new, old, {registry_path:"M"}, inventory, {}, dict(pc98=H),
@@ -703,16 +685,16 @@ def verify_fixed_plans(rows, inventory):
             write(registry_path, registry_text + registration("fixture_check"))
             write(fixture, "pass\n")
             added = commit()
-            fixture_rows = merged((root / registry_path).read_text())
+            fixture_rows = parsed((root / registry_path).read_text())
             plan(base, added, R | {("fixture_check", "local")}, full_products, candidate_rows=fixture_rows)
             write(registry_path, registry_text + registration("fixture_check").replace('level = "L0"', 'level = "L1"').replace('expect = "', 'expect = "updated '))
             updated = commit()
-            updated_rows = merged((root / registry_path).read_text())
+            updated_rows = parsed((root / registry_path).read_text())
             plan(added, updated, R | {("fixture_check", "local")}, full_products, candidate_rows=updated_rows)
             (root / fixture).rename(root / "tests/tools/fixture_next.py")
             write(registry_path, registry_text + registration("fixture_next"))
             head = commit()
-            renamed_rows = merged((root / registry_path).read_text())
+            renamed_rows = parsed((root / registry_path).read_text())
             plan(updated, head, R | {("fixture_next", "local")}, full_products, candidate_rows=renamed_rows)
             (root / "tests/tools/fixture_next.py").unlink()
             write(registry_path, registry_text)
@@ -723,76 +705,24 @@ def verify_fixed_plans(rows, inventory):
             new_text = "[[check]]".join(b.replace('expect = "', 'expect = "updated ', 1)
                        if b.startswith('\nid = "' + weekly_row["id"] + '"') else b for b in blocks)
             write(registry_path, new_text)
-            result = plan(base, commit(), R, full_products, candidate_rows=merged(new_text))
+            result = plan(base, commit(), R, full_products, candidate_rows=parsed(new_text))
             check({c for n, c in result["entries"] if n==weekly_row["id"]} == set(weekly_row["weekly_only"]),
                   "weekly registry update")
 
-            # Compare the next isolated edits after removing the last include,
-            # changing a generator input and moving the host probe to PowerMac.
+            # A deleted input still selects its consumer from the base registration.
             reset()
-            last = "sys/arch/x86/last_reader.h"
             first = "tests/support/fixtures/old_generator.c"
             second = "tests/support/fixtures/new_generator.c"
-            host = "tests/support/fixtures/host_probe.c"
-            for path in (last, first, second, host):
-                write(path, "/* fixture input */")
-            write(gdt, '#include "../last_reader.h"\n')
-            def host_registry(inputs):
-                values = "\n".join(f"{cfg} = {json.dumps(paths)}" for cfg, paths in inputs.items())
-                write(GENERATED, generated + "\n[fixture_route]\n" + values + "\n")
-                return (registry_text + registration("fixture_route")
-                        .replace('arch = { host = ["local"] }', 'arch = { x86 = ["pc98"], ppc = ["powermac"] }')
-                        .replace('config = "local"', 'config = "pc98"')
-                        + "\nconfig_sources = true\n")
-            def probe_body(generator, host_config):
-                return ("from pathlib import Path\nimport subprocess\n\n"
-                        "def probe(config, output):\n"
-                        f'    source = "{gdt}" if config == "pc98" else "sys/platform/powermac/probe.c"\n'
-                        '    subprocess.run(["cc", "-I.", "-fsyntax-only", source], check=True)\n'
-                        f'    if config == "pc98":\n        output.write_bytes(Path("{generator}").read_bytes())\n'
-                        f'    if config == "{host_config}":\n        subprocess.run(["cc", "-fsyntax-only", "{host}"], check=True)\n')
-            write("sys/platform/powermac/probe.c", f'#include "{last}"\n')
-            write("tests/tools/fixture_route.py", probe_body(first, "pc98"))
-            old_text = host_registry({"pc98": [gdt, last, first, host], "powermac": ["sys/platform/powermac/probe.c", last]})
+            write(first, "/* fixture input */")
+            write(second, "/* fixture input */")
+            write("tests/tools/fixture_route.py", "")
+            old_text = registry_text + registration("fixture_route").replace('sources = [', f'sources = ["{first}", ')
             write(registry_path, old_text)
             previous = commit()
-            write(gdt, "/* include removed */")
-            write("tests/tools/fixture_route.py", probe_body(second, "powermac"))
-            current_text = host_registry({"pc98": [gdt, second], "powermac": ["sys/platform/powermac/probe.c", last, host]})
-            write(registry_path, current_text)
-            b = commit()
-            moved_rows = merged(current_text)
-            reset(previous)
+            moved_rows = parsed(old_text.replace(first, second))
             (root / first).unlink()
             deleted = comparison(root, moved_rows, previous, commit(), False)
-            check({c for n, c in deleted["entries"] if n == "fixture_route"} == {"pc98"},
-                  "deleted route input")
-            for path, cfgs in ((last, ["powermac"]), (first, []), (second, ["pc98"]), (host, ["powermac"])):
-                reset(b)
-                write(path, "/* next change */")
-                head = commit()
-                result = comparison(root, moved_rows, b, head, False)
-                check({c for n, c in result["entries"] if n == "fixture_route"} == set(cfgs),
-                      f"moved input: {path}")
-                with patch("tests.support.product.recipes", side_effect=AssertionError("unexpected recipes")), \
-                     patch("tools.ownership_images.image_dependencies", side_effect=AssertionError("unexpected media graph")):
-                    direct = direct_checks(moved_rows, path)
-                check({c for n, c in direct if n == "fixture_route"} == set(cfgs), f"static input: {path}")
-                print("moved input", path, cfgs)
-
-            reset()
-            for invalid in (None, "["):
-                reset()
-                if invalid is None:
-                    (root / GENERATED).unlink()
-                else:
-                    write(GENERATED, invalid)
-                before = commit()
-                write("docs/INDEX.md", "# changed\n")
-                head = commit()
-                for gate in ("main", "push"):
-                    plan(before, head, exhaustive, (H, [], False, False), gate)
-                plan(before, head, all_keys, full_products, "weekly")
+            check(["fixture_route", "local"] in deleted["entries"], "old source registration lost")
 
             reset()
             (root / declaration).unlink()
@@ -823,7 +753,7 @@ def verify_fixed_plans(rows, inventory):
             write(registry_path, registry_text)
             plan(missing, commit(), exhaustive, full_products)
             reset()
-            write(registry_path, registry_text + '\nconfig_sources = { invalid = [] }\n')
+            write(registry_path, registry_text + '\ninvalid = []\n')
             invalid = commit()
             write(registry_path, registry_text)
             plan(invalid, commit(), exhaustive, full_products)
@@ -864,24 +794,13 @@ expect = "fixture"
 limits = "fixture"
 mutations = [{id="fixture_bad", config="local", when="after_build", remove="docs/spec.md", fail="fixture"}]
 """
-        enabled = good + "config_sources = true\n"
-        table = '[example]\nlocal = ["tests/tools/example.py"]\n'
-        path.write_text(enabled)
-        (root / GENERATED).write_text(table)
+        path.write_text(good)
         git(root, "add", ".")
         check(len(load(root)) == 1, "valid candidate rejected")
         argv = ["ci", "plan", "--base", "HEAD", "--full"]
-        for invalid, inputs in (
-                ("[[check", ""), ("other = 1\n" + good, ""), (good + good, ""),
-                (enabled, None), (enabled, ""), (enabled, table + "[extra]\n"),
-                (enabled, "[example]\n"), (enabled, '[example]\nlocal = [".."]'),
-                (good + 'config_sources = { local = [] }\n', table),
-                (good.replace('id = "example"', 'id = "missing_body"'), "")):
+        for invalid in ("[[check", "other = 1\n" + good, good + good,
+                        good.replace('id = "example"', 'id = "missing_body"')):
             path.write_text(invalid)
-            if inputs is None:
-                (root / GENERATED).unlink()
-            else:
-                (root / GENERATED).write_text(inputs)
             with patch.object(ci, "ROOT", root), patch.object(sys, "argv", argv), \
                     patch.object(ci, "comparison", side_effect=AssertionError("unvalidated candidate")):
                 try:
@@ -896,7 +815,7 @@ def verify_selection():
     from tools.ownership import Inventory
     root = Path.cwd()
     inventory = Inventory(root)
-    rows = validate(joined((root / "tests/registry.toml").read_text(), (root / GENERATED).read_text()))
+    rows = validate(declarations((root / "tests/registry.toml").read_text()))
 
     legacy_bodies = (
         "infra/ppc_media_build.py",

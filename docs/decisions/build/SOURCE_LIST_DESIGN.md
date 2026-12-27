@@ -123,7 +123,7 @@ PM の差分を当てる (段 1 は済み。`4a876dbb1` に当たる事と、下
 | include_layers | `sys` `lib` `sdk` `userland/shell` `userland/system` `userland/lib` |
 | link_layers | `sys` `lib` `sdk/crt` |
 | c_dialect | `sys` `lib` `sdk` `boot` `userland` |
-| ring3_instructions | `sdk` `lib` `userland` |
+| ring3_instructions | `sys` のうちユーザーランドにも入る `sys/dev/pci` `sys/fs` `sys/hal/gfx/v2` `sys/platform/pc98` と `sys/kern` の 3 本、組み方の `build/*.mk` 8 本 `sdk` `lib` `userland` `rust-toolchain.toml` `.cargo/config.toml` |
 | gfx_provider_boundary | `sys/hal/gfx` `sys/dev/video` `sys/platform` `sys/kern/exec` `sys/kern/gfx` `sys/include` と `lib/gfx2_pixel.h` `lib/gfx2_video.h` |
 | hal_contracts・vfs_mount_route・input_exec_boundary・gfx2_session_switch | フォルダにしない。生成表にあって `sources` に無いファイルを 1 回だけ写す (4・1・30・1 本) |
 

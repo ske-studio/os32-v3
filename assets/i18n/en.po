@@ -2533,7 +2533,7 @@ msgstr "Remove the installation media, then reboot from the HDD."
 
 msgctxt "app:inst"
 msgid "check"
-msgstr "Checking the packages and hd0 (nothing is written yet)..."
+msgstr "Checking the packages and the HDD (nothing is written yet)..."
 
 msgctxt "app:inst"
 msgid "boot_invalid"
@@ -2577,11 +2577,11 @@ msgstr "  Mounted /hd0.\n"
 
 msgctxt "app:inst"
 msgid "inst_foreign"
-msgstr "hd0 has a partition that OS32 did not create"
+msgstr "The HDD has a partition that OS32 did not create"
 
 msgctxt "app:inst"
 msgid "inst_multiple"
-msgstr "hd0 has two or more partitions"
+msgstr "The HDD has two or more partitions"
 
 msgctxt "app:inst"
 msgid "inst_start"
@@ -2633,7 +2633,7 @@ msgstr "a file is larger than ext2 can hold here (67,383,296 bytes)"
 
 msgctxt "app:inst"
 msgid "inst_geometry"
-msgstr "the kernel did not return the geometry of hd0 (hdd_geom_info)"
+msgstr "The kernel did not return the geometry of the HDD (hdd_geom_info)"
 
 msgctxt "app:inst"
 msgid "inst_empty"
@@ -2933,7 +2933,7 @@ msgstr "I/O error (-1)"
 
 msgctxt "app:inst"
 msgid "inst_mounted_first"
-msgstr "hd0 is mounted (will umount first)"
+msgstr "The HDD is mounted (will umount first)"
 
 msgctxt "app:inst"
 msgid "inst_size"
@@ -2941,7 +2941,7 @@ msgstr "size must be 8..131072 (MiB)"
 
 msgctxt "app:inst"
 msgid "inst_ata"
-msgstr "hd0 does not answer IDENTIFY"
+msgstr "The HDD does not answer IDENTIFY"
 
 msgctxt "app:inst"
 msgid "inst_no_geometry"

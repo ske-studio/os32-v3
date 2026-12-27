@@ -28,7 +28,7 @@ make OS32_TARGET=ppc-powermac
 `CF_<拡張子を除いたファイル名>` は追加のコンパイル旗、
 `MK_<命令名>` は mkos32x の引数を指定する。
 assets/i18n/en.po があれば SDK の common と合わせてヘッダを生成する。
-以下の hello と配布 tarball の例は PC-98 用。
+両機種とも `make sdk-dist` で `build/dist/os32-sdk-<KAPI>-<target>.tar.gz` を作る。
 
 ## Host MIDI の提供範囲
 
@@ -54,21 +54,23 @@ assets/i18n/en.po があれば SDK の common と合わせてヘッダを生成�
 | `rust/` | Rust ターゲット定義と `os32api` クレート |
 | `example/console/` と `command.mk` | 両機種の手本と共通規則 |
 | `KAPI_VERSION` | この SDK が対応する KernelAPI バージョン |
-| `SDK_MANIFEST` | PC-98 の tarball の収録ファイル一覧と SHA-256 |
+| `SDK_MANIFEST` | 配布 tarball の収録ファイル一覧と SHA-256 |
 
 ## はじめかた
 
 ```
-tar xzf os32-sdk-39.tar.gz
-cd os32-sdk-39/example/hello
-make OS32_SDK=../..
+target=x86-pc98   # PowerMac は ppc-powermac
+dir=os32-sdk-120-$target   # 120 は配布物の KAPI に合わせる
+tar xzf "$dir.tar.gz"
+cd "$dir/example/console"
+make OS32_TARGET="$target" OS32_SDK=../..
 ```
 
 `hello.bin` ができる。ゲストの `/bin/` に置いて実行する。
 
 ## 必要なもの
 
-- クロスコンパイラ `i386-elf-gcc` / `i386-elf-ld` / `i386-elf-objcopy`
+- 対象機種の gcc・ld・ar・objcopy（PC-98 は `i386-elf-`、PowerMac は `powerpc-elf-`）
   (binutils 2.41 + GCC 13.2.0 + newlib nano 構成)
 - `nasm` (アセンブリを書く場合)
 - Python 3 (`mkos32x.py` 用)
@@ -220,14 +222,12 @@ OS 側の `docs/KAPI_SPEC.md` の「API関数」の注記。)
 ## target の選択
 
 USER アプリの target は PC-98 が `x86-pc98`、PowerMac が `ppc-powermac` です。
-`python3 $(OS32_SDK)/bin/target_profile_cli.py --target <target> --make-user --root $(OS32_SDK)`
-で呼出し規約・ELF emulation・CRT・台本を引きます。PowerMac では
-手本のように CRT の後に syscalls.o と help.o を加えます。
-hello が使う `--make` は PC-98 専用です。
+`python3 $(OS32_SDK)/bin/target_profile_cli.py --target <target> --make --root $(OS32_SDK)`
+で呼出し規約・ELF emulation・CRT・台本・Rust 定義・ツールチェーン・旗を引きます。
+`command.mk` は USER の CRT 一式、アプリの入力、書庫と nano のグループ、`-lc -lgcc` の順でリンクします。
 
 Rust では `RUSTC_WRAPPER=$(OS32_SDK)/bin/rustc_stamp.py` を使い、
 `OS32_SDK_TARGET` に target を指定します（既定は `x86-pc98`）。
-PowerMac は本体と同じく `OS32_PPC_RESIDENT=1` も指定します。
 
 ## T2c の世代契約
 
@@ -238,7 +238,7 @@ PC-98 の asm には `-p $(OS32_SDK)/crt/generations.inc` を付ける。
 リンクは `python3 $(OS32_SDK)/bin/link_guard.py --target <target> <ld> ...`、Rust は
 `RUSTC_WRAPPER=$(OS32_SDK)/bin/rustc_stamp.py` を使う。
 生成器が記録した `.inputs.json` / `.generations.json` もビルド成果物として保つ。
-`example/hello/Makefile` が C の最小例。4世代の正典と形式は
+`example/console/Makefile` が C の最小例。4世代の正典と形式は
 [KAPI_SPEC の世代契約](../docs/KAPI_SPEC.md#t2c-os32x-v4-と生成する世代-kapi-v69)。
 
 USER の newlib 利用プログラムは `lib/libos32nano.a` を `-lc` より前にリンクする

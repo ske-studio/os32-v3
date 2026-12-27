@@ -5,7 +5,7 @@ import yaml
 from fnmatch import fnmatchcase
 from pathlib import Path
 from subprocess import CalledProcessError
-from tests.support.registry import ALWAYS, class_owns, GENERATED, REGISTRY, exemption, joined, validate
+from tests.support.registry import ALWAYS, class_owns, REGISTRY, declarations, exemption, validate
 from tools.ownership import Inventory, OwnershipError, git
 
 PPC = ("core", "link", "link-sh", "powermac", "neg1")
@@ -84,7 +84,7 @@ def scope(path, inventory, direct, product_inputs):
     name = Path(path).name
     if path.startswith(("tests/", "tools/ci/")):
         # A shared helper can have indirect consumers outside registry.sources.
-        if path in (REGISTRY, GENERATED) or path.startswith("tests/support/"):
+        if path == REGISTRY or path.startswith("tests/support/"):
             return "full"
         return "checks" if direct or path == "tests/infra/ci.py" else "full"
     if (owner["public"] or owner["header_role"] == "fixed_contract" or path in inventory.tables["OWN_CONTRACT"]
@@ -284,8 +284,7 @@ def direct_checks(rows, path, target=None, *, deleted=False):
             target_matches = not (cpu == "ppc" and target in ("x86", "pc98")
                                   or cpu == "x86" and target in ("ppc", "powermac"))
             for cfg in configs:
-                match = (path in row["config_sources"][cfg] if "config_sources" in row
-                         else legacy and target_matches)
+                match = legacy and target_matches
                 replaced = any(m.get("replace") == path and m["config"] == cfg for m in row["mutations"])
                 if not (body or match or replaced):
                     continue
@@ -360,7 +359,7 @@ def check_scope(path, owner, direct, deployed):
     if owner is None:
         return "full"
     name = Path(path).name
-    if path in (REGISTRY, GENERATED):
+    if path == REGISTRY:
         return "registry"
     if Path(path).parent == Path("build/sources") and name.endswith(".mk"):
         return "sources"
@@ -477,8 +476,7 @@ def comparison(root, rows, base, sha, force, gate="main", *, changes=None):
     unknown_registry = False
     try:
         text = git(root, "show", f"{base}:{REGISTRY}").decode()
-        generated = git(root, "show", f"{base}:{GENERATED}").decode()
-        old_rows = validate(joined(text, generated))
+        old_rows = validate(declarations(text))
     except (CalledProcessError, ValueError, TypeError, KeyError, AttributeError):
         old_rows = []
         unknown_registry = True

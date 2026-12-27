@@ -76,7 +76,7 @@ T2f f1b の単体接続は、上記 newlib nano の検証済み member 6 個を�
 [`nano_inputs.json`](sdk/allocator/nano_inputs.json) の `sdk_build`、ライセンス原文は
 [`nano.LICENSE`](sdk/allocator/nano.LICENSE) (変更なし)。
 SDK adapter 自体は OS32 の MIT。公開 SDK のアプリへのリンク経路には結線済み
-(`sdk/example/hello/Makefile:53` の `-los32nano -lc -lgcc`)。
+(`sdk/command.mk` で nano を `-lc -lgcc` の前に指定)。
 
 SoftFloat と x87 の許諾全文は配布媒体・インストール先にも `/sys/sfloat.txt` と `/sys/x87emu.txt` として同梱する (`build/core.yaml`)。整数 ABI helper と命令 decoder・OS 接続は OS32 の自作部分。
 

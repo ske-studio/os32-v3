@@ -6,7 +6,7 @@
 #  リポジトリを分割したときにビルドできなくなる。
 # ============================================================================
 
-SDK_OUT = build/sdk
+SDK_OUT ?= build/sdk
 
 .PHONY: userland-commands require-userland
 ifneq ($(wildcard os32-userland/Makefile),)
@@ -33,28 +33,12 @@ SDK_LIB_HEADER_DIRS = math gfx db input asset tilemap filer mgx save ecs cfg mmt
 # ヘッダ・Rust バインディング・ドキュメントはすべてここから導出する。
 KAPI_VERSION := $(shell python3 -c "import json;print(json.load(open('sdk/kapi.json'))['version'])")
 
-SDK_ARCHIVES = $(ALL_LIB_ARCHIVES)
-ifeq ($(SDK_TARGET),ppc-powermac)
-SDK_OUT = build/sdk-ppc
-SDK_ARCHIVES += $(PPC_USER_NANO)
-SDK_NANO_JSON = $(PPC_USER_NANO:.a=.json)
-SDK_RUST = sdk/rust/powerpc-os32-none.json
-sdk: $(SDK_ARCHIVES) $(SDK_NANO_JSON) $(PPC_USER_CRT) $(SDK_KAPI_HDR)
-else
-PC98_LIB = $(LIBDIR)/libos32pc98.a
-ALL_LIB_OBJ += userland/lib/pc98/display.o
-userland/lib/pc98/display.o: userland/lib/pc98/display.c | $(ABI_CONTRACT_ORDER)
-	$(CC) $(PROGRAM_FLAGS) $(INC_libos32gfx2) -Ilib -Isys/kern -c $< -o $@
+SDK_ARCHIVES = $(ALL_LIB_ARCHIVES) $(SDK_PLATFORM_ARCHIVES) $(NANO_LIB)
+SDK_NANO_JSON = $(NANO_LIB:.a=.json)
+SDK_CRT = $(sort $(SDK_TARGET_CRT_USER) $(SDK_TARGET_CRT_RESIDENT))
+SDK_FILES = $(SDK_TARGET_APP_LINK) $(SDK_TARGET_APP_SYS_LINK) $(SDK_TARGET_SHLIB_LINK) $(SDK_TARGET_RUST)
 
-$(PC98_LIB): userland/lib/pc98/display.o
-	$(AR) rcsD $@ $^
-
-SDK_ARCHIVES += $(PC98_LIB) $(NANO_LIB)
-SDK_NANO_JSON = $(LIBDIR)/libos32nano.json
-SDK_RUST = $(SDK_TARGET_RUST)
-sdk: $(SDK_ARCHIVES) $(CRT0_USER_OBJ) $(DBG_OBJ) $(SDK_KAPI_HDR)
-endif
-sdk:
+sdk: $(SDK_ARCHIVES) $(SDK_NANO_JSON) $(call sdk_crt_source,$(SDK_CRT)) $(SDK_FILES) $(DBG_OBJ) $(SDK_KAPI_HDR)
 	@rm -rf $(SDK_OUT)
 	@mkdir -p $(SDK_OUT)/include/os32 $(SDK_OUT)/lib $(SDK_OUT)/crt \
 	          $(SDK_OUT)/link $(SDK_OUT)/bin $(SDK_OUT)/rust
@@ -80,30 +64,18 @@ sdk:
 	cp -p $(SDK_NANO_JSON) sdk/allocator/nano.LICENSE $(SDK_OUT)/lib/
 	cp -p sdk/mkos32x.py sdk/link_guard.py sdk/rustc_stamp.py sdk/os32_generations.py \
 	   sdk/target_profile.py sdk/target_profile_cli.py sdk/os32x_hdr.py $(SDK_OUT)/bin/
-	cp -p $(SDK_RUST) $(SDK_OUT)/rust/
 	cp -rp sdk/rust/os32api $(SDK_OUT)/rust/
 	cp -rp userland/rust/libos32gui_stub $(SDK_OUT)/rust/
 	mkdir -p $(SDK_OUT)/rust/libos32gui/src
 	cp -p userland/rust/libos32gui/src/textcore.rs $(SDK_OUT)/rust/libos32gui/src/
 	cp -p userland/rust/msg.rs rust-toolchain.toml $(SDK_OUT)/rust/
 	@rm -rf $(SDK_OUT)/rust/os32api/target
-ifeq ($(SDK_TARGET),ppc-powermac)
-	@mkdir -p $(SDK_OUT)/crt/ppc $(SDK_OUT)/bin/allocator $(SDK_OUT)/tools
-	cp -p $(PPC_USER_CRT) $(SDK_OUT)/crt/ppc/
-	cp -rp sdk/link/ppc $(SDK_OUT)/link/
+	$(foreach f,$(SDK_CRT),install -Dp -m644 $(call sdk_crt_source,$(f)) $(SDK_OUT)/$(f:sdk/%=%) && ) true
+	cd sdk && cp -p --parents $(SDK_FILES:sdk/%=%) $(abspath $(SDK_OUT))/
+	cp -p $(DBG_OBJ) sdk/crt/generations.inc $(SDK_OUT)/crt/
+	@mkdir -p $(SDK_OUT)/bin/allocator $(SDK_OUT)/tools
 	cp -p sdk/allocator/check_link.py sdk/allocator/check_link_target.py $(SDK_OUT)/bin/allocator/
 	cp -p tools/check_nano_inputs.py tools/check_nano_inputs_target.py $(SDK_OUT)/tools/
-else
-	cp -p $(filter %.o,$(CRT0_USER_OBJ)) $(DBG_OBJ)            $(SDK_OUT)/crt/
-	cp -p sdk/crt/generations.inc            $(SDK_OUT)/crt/
-	cp -p sdk/link/*.ld                     $(SDK_OUT)/link/
-	cp -p sdk/allocator/check_link.py $(SDK_OUT)/bin/nano_check_link.py
-	@# 動くサンプル。SDK だけでビルドできることの実証も兼ねる。
-	@mkdir -p $(SDK_OUT)/example
-	cp -rp sdk/example/hello              $(SDK_OUT)/example/
-	@rm -f $(SDK_OUT)/example/hello/*.o $(SDK_OUT)/example/hello/*.elf \
-	       $(SDK_OUT)/example/hello/*.raw $(SDK_OUT)/example/hello/*.bin
-endif
 	@mkdir -p $(SDK_OUT)/example/console
 	cp -p sdk/example/console/Makefile userland/diag/hello.c $(SDK_OUT)/example/console/
 	cp -p sdk/command.mk sdk/README.md                     $(SDK_OUT)/
@@ -113,28 +85,11 @@ endif
 	@echo "  include/os32  $$(ls $(SDK_OUT)/include/os32 | wc -l) contract headers"
 	@echo "  include/rt    $$(ls $(SDK_OUT)/include/rt | wc -l) runtime headers"
 	@echo "  lib           $$(ls $(SDK_OUT)/lib | wc -l) archives"
-	@echo "  crt           $$(ls $(SDK_OUT)/crt | wc -l) objects"
-	@echo "  link          $$(ls $(SDK_OUT)/link | wc -l) linker scripts"
-ifeq ($(SDK_TARGET),ppc-powermac)
+	@echo "  crt           $$(find $(SDK_OUT)/crt -name '*.o' | wc -l) objects"
+	@echo "  link          $$(find $(SDK_OUT)/link -name '*.ld' | wc -l) linker scripts"
 	@echo "  example       console"
-else
-	@echo "  example       console, hello"
-endif
 
-ifneq ($(SDK_TARGET),ppc-powermac)
-
-# ----------------------------------------------------------------------------
-#  配布用 tarball
-#
-#  サードパーティが OS のソースを持たずにアプリを作れるようにするための
-#  成果物。KAPI バージョンをファイル名に入れてあるので、どの OS 世代向けに
-#  ビルドされたアプリかが一目で分かる。
-#
-#  展開して OS32_SDK を向けるだけで使える:
-#    tar xzf os32-sdk-39.tar.gz
-#    make -C myapp OS32_SDK=$(pwd)/os32-sdk-39
-# ----------------------------------------------------------------------------
-SDK_DIST_NAME = os32-sdk-$(KAPI_VERSION)
+SDK_DIST_NAME = os32-sdk-$(KAPI_VERSION)-$(SDK_TARGET)
 SDK_DIST_DIR  = build/dist
 
 sdk-dist: sdk
@@ -149,8 +104,7 @@ sdk-dist: sdk
 	      "($$(stat -c%s $(SDK_DIST_DIR)/$(SDK_DIST_NAME).tar.gz) bytes) ==="
 
 clean-sdk:
-	rm -rf $(SDK_OUT) $(SDK_DIST_DIR)
+	rm -rf $(SDK_OUT) $(SDK_DIST_DIR)/$(SDK_DIST_NAME) $(SDK_DIST_DIR)/$(SDK_DIST_NAME).tar.gz
 
 .PHONY: sdk-dist clean-sdk
-endif
 .PHONY: sdk

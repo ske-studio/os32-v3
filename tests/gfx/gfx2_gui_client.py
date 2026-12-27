@@ -47,7 +47,7 @@ def verify(config):
                            env=dict(env, CARGO_TARGET_DIR=str(gui / "target"),
                                     PATH=str(cc.parent) + os.pathsep + os.environ["PATH"],
                                     OS32_SDK_TARGET="ppc-powermac" if ppc else "x86-pc98",
-                                    OS32_SOURCE_ROOT=str(ROOT), OS32_PPC_RESIDENT=str(int(ppc)),
+                                    OS32_SOURCE_ROOT=str(ROOT),
                                     RUSTC_WRAPPER=str(ROOT / "sdk/rustc_stamp.py")), check=True)
             rust = gui / "target" / target / "release/liblibos32gui.a"
             subprocess.run([cc, *flags, "-nostdlib", "-Wl,--gc-sections", "-Wl,-e,_start",

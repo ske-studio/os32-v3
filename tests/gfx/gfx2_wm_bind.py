@@ -42,7 +42,7 @@ def verify(config, fixture="wm_bind", prepare=None):
                        env=dict(os.environ, CARGO_TARGET_DIR=str(target_dir),
                                 PATH=str(cc.parent) + os.pathsep + os.environ["PATH"],
                                 OS32_SDK_TARGET="ppc-powermac" if ppc else "x86-pc98",
-                                OS32_SOURCE_ROOT=str(ROOT), OS32_PPC_RESIDENT=str(int(ppc)),
+                                OS32_SOURCE_ROOT=str(ROOT),
                                 RUSTC_WRAPPER=str(ROOT / "sdk/rustc_stamp.py")), check=True)
         rust = target_dir / target / "release/libgshell.a"
         includes = include_flags(ROOT)

@@ -29,8 +29,6 @@ def check_target(args, kernel_specs=None):
     try:
         if kernel_specs is not None and target in kernel_specs:
             spec = kernel_specs[target]
-        elif target == 'ppc-powermac' and os.environ.get('OS32_PPC_RESIDENT') == '1':
-            spec = 'powerpc-os32-none.json'
         else:
             spec = pathlib.PurePosixPath(target_profile.sdk_values(target)['rust']).name
     except ValueError as error:

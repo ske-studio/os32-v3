@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tests.support.impact import PPC, comparison, comparison_inputs, weekly_configurations
 from tools.ownership import OwnershipError
-from tests.support.registry import GENERATED, exemption, joined, load, validate
+from tests.support.registry import declarations, exemption, load, validate
 
 
 def command(*args, timeout=30):
@@ -155,8 +155,7 @@ def trial_rows(previous, sha):
         raise ValueError("unexpected trial edit")
     versions = []
     for rev, blob, marked in ((previous, before, False), (sha, after, True)):
-        generated = command("git", "show", f"{rev}:{GENERATED}")
-        rows = validate(joined(blob.decode(), generated.decode()))
+        rows = validate(declarations(blob.decode()))
         row, = (r for r in rows if r["id"] == "landing_evidence")
         if (row["arch"] != {"host": ["local"]} or row["environment"] != "python-yaml"
                 or ("parallel_mutations" in row) != marked):

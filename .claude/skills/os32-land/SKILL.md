@@ -8,13 +8,13 @@ description: レビューを通った段 (作業木のブランチ) を push し
 規則の正典は [ROLES §0](../../../docs/tasks/agents/ROLES.md) (検査の段、全体検査は節目、検査中も main を編集してよい)。
 ここはその手順を 1 本にしたもの。文書だけの候補はスキル [os32-land-docs](../os32-land-docs/SKILL.md) の 1 枚で足りる。
 
-> 候補を push する前に [ビルド §8-6](../../../docs/08_build.md#候補の-push-前の照合) に従い、確定 SHA の構成別入力を全件照合する。文書だけ・載せ直しも対象。失敗時は push しない。
+> 候補を push する前に [ビルド §8-6](../../../docs/08_build.md#候補の-push-前の照合) に従い、確定 SHA で lint と plan を実行する。文書だけ・載せ直しも対象。失敗時は push しない。
 
 > **取り込み**は `wt/int-*` の候補 SHA を push し、`restructure-build` の同じ run の最新 attempt の plan で選んだジョブと検査の集計（変異込み）の成功で VERIFIED を確認する。起動受入を照合した媒体の状態は ACCEPTED。`python3 -B tools/ci/land_gate.py <SHA> --evidence <JSON>` に候補の sha・run_id・attempt・boots を渡す。boots は計画で選んだ機種の今回の媒体・sha256・artifact_id・到達点・ログ。文書だけなら文書検査の VERIFIED を確認し、`"boots": []` を渡す。ふだんは像のバイト比較も `Sep-Changes:` の宣言も求めない。問題が起きた時に `tools/build_compare.sh` などで調べる。[CI 設計 §4・§8](../../../docs/design/tools/ci/ci_v2.md)
 
 push 前に候補の作業木で `python3 -B tools/ci/land_gate.py --needs-boot origin/main` を実行する。U150 で不要なら両機種とも `"boots": []` でよい。一部だけ出しても照合する。起動が要る時 (U65) は FD・HDD の ver、hsync、selftest、boot.log と PowerMac の起動を確認する。PC-98 の最小一式 B1・B2・C1〜C11・S1・G1・M1 は pc98emu の週次で回す。
 
-候補で `--gate weekly` の検査 (PowerMac のインストール・UDP を使う物など) は、**main に入れた後に**、1 日 2 回にまとめて pc98emu に頼む (U130、U101、U62、ROLES §0「週次専用の登録検査は pc98emu の仕事」)。PM の手元では回さない。変異の回は候補ごとには回さず月曜の週次 (U98)。**週次専用の行も新しい機能の手の項目も取り込みの条件にしない** — VERIFIED と land_gate の ACCEPTED が揃ったらすぐ main に入れ、行と手の項目は入れた後に回し、出た物は U151 の 3 段で直す時期を決める (U100・U101)。push の前に、QEMU も UDP も使わない安い行を手元で 1 回回す (U98): `build_sources` の全構成は `push_candidate.sh` が、`config_sources_current`・`collection_contract_regress` は PM が回す。入れた後の行が落ちたら、検査・登録の側の誤りは次の候補に、製品の誤りは U151 の 3 段で直す時期を決める (U98・U101)。
+候補で `--gate weekly` の検査 (PowerMac のインストール・UDP を使う物など) は、**main に入れた後に**、1 日 2 回にまとめて pc98emu に頼む (U130、U101、U62、ROLES §0「週次専用の登録検査は pc98emu の仕事」)。PM の手元では回さない。変異の回は候補ごとには回さず月曜の週次 (U98)。**週次専用の行も新しい機能の手の項目も取り込みの条件にしない** — VERIFIED と land_gate の ACCEPTED が揃ったらすぐ main に入れ、行と手の項目は入れた後に回し、出た物は U151 の 3 段で直す時期を決める (U100・U101)。push の前に、QEMU も UDP も使わない安い行を手元で 1 回回す (U98): `build_sources` の全構成は `push_candidate.sh` が、`collection_contract_regress` は PM が回す。入れた後の行が落ちたら、検査・登録の側の誤りは次の候補に、製品の誤りは U151 の 3 段で直す時期を決める (U98・U101)。
 
 次は P4 の実測例。毎回、候補の実測値と読めるログ・媒体のパスに置き換える。PC-98 配布の HDD 起動の reached には selftest の成功数と失敗数 0 を記録する。land_gate.py は HDD 起動の boots に整数の `selftest_fail` があり、値が 0 であることを確かめる (U27・U30)。
 
@@ -100,16 +100,16 @@ CANDIDATE_MSG=<コミット文のファイル> TMPDIR=/home/hight/os32-tmp/run/<
 
 - `CANDIDATE_MSG` はコミット文の**ファイルのパス** (道具が `git commit -F` に渡す。無いとエディタが開いて止まる)。
 - `TMPDIR` は候補作業木の外 (中だと道具が断る)。
-- 差分の確認は 2 回。各回 `yes` を返す。
+- 差分の確認は 1 回。 `yes` を返す。
 - commit で落ちた時も、下の「停止したら」と同じく戻して最初から。手で commit して続けない (lint と plan が抜ける)。
 
-道具は各親との差分から `tests/registry.config_sources.toml` だけを除き、順に `git apply --3way --index` する。
+道具は各親との差分を順に `git apply --3way --index` する。
 
-- 衝突が `tests/registry.toml` だけで、全ての塊で diff3 の基点が空、両側が同じ位置に行を追加しただけなら、道具が候補側、適用する段の順に両方を残す。TOML を解析し、id の重複がないことを確認して続ける。`python3 -B -m tests.infra.ci lint` は全段の適用後に生成表を再生成し、候補を確定して全件照合に成功してから実行する。条件外の衝突や検査の失敗では停止する。
+- 衝突が `tests/registry.toml` だけで、全ての塊で diff3 の基点が空、両側が同じ位置に行を追加しただけなら、道具が候補側、適用する段の順に両方を残す。TOML を解析し、id の重複がないことを確認して続ける。`python3 -B -m tests.infra.ci lint` は全段を適用し、候補を確定してから実行する。条件外の衝突や検査の失敗では停止する。
 - 衝突などで停止したら、候補専用の detached HEAD の作業木で破棄する変更と未追跡ファイルを確認し、`git reset --hard <基点>`、`git clean -fd` の順で戻す。
-- 衝突した段の枝を前の段の先端（最初の段なら基点）に載せ直して衝突を解く。生成表は後で再生成するのでどちらを採ってもよい。解決後の完全 SHA で段の列を更新し、同じ基点から全段をやり直す。
+- 衝突した段の枝を前の段の先端（最初の段なら基点）に載せ直して衝突を解く。解決後の完全 SHA で段の列を更新し、同じ基点から全段をやり直す。
 
-全段の登録・補足・製品の追加削除を索引で確認し、全生成 1 回の差分を確認する (各回 `yes`)。PM は段・内容・実装者・レビュー結果と Co-Authored-By、Claude-Session を記してコミットする。文書だけでも全件照合・lint・plan が成功した末尾の `<SHA> OK` の SHA だけを §3 で使う。
+全段の登録・製品の追加削除を索引で確認する (`yes`)。PM は段・内容・実装者・レビュー結果と Co-Authored-By、Claude-Session を記してコミットする。文書だけでも lint・plan が成功した末尾の `<SHA> OK` の SHA だけを §3 で使う。
 
 ## 3. 検査
 

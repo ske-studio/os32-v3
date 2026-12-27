@@ -1,6 +1,7 @@
 # USER-only PowerPC applications use the selected SDK CRT and linker script.
 ifeq ($(SDK_TARGET_CALL_ABI),powerpc-sysv)
-PPC_USER_CRT := $(addprefix $(PPC_USER_OUT)/,$(notdir $(SDK_TARGET_CRT_USER)))
+APP_CRT_DIR := $(PPC_USER_OUT)
+PPC_USER_CRT := $(call sdk_crt_source,$(SDK_TARGET_CRT_USER))
 PPC_USER_FLAGS := \
 	$(filter-out -mcpu=7450 -msoft-float,$(USER_CFLAGS)) \
 	$(PPC_USER_ABI) \
@@ -17,12 +18,11 @@ SNDL_FAULT = $(PPC_USER_OUT)/sndl_fault.o
 GFX_LEGACY = $(PPC_USER_OUT)/gfxdiag_legacy_nosys.o
 
 # All USER links share one validated CRT/allocator closure.
-PPC_USER_CRT += $(PPC_USER_OUT)/syscalls.o $(PPC_USER_OUT)/help.o
-PPC_USER_NANO := $(PPC_USER_OUT)/nano/libos32nano.a
+NANO_LIB := $(PPC_USER_OUT)/nano/libos32nano.a
 # Recursive: parse must not run the compiler (unsupported targets reject with zero calls, test_sep5_boot).
 PPC_USER_LIBC = $(shell $(CC) $(PPC_USER_ABI) -print-file-name=libc.a)
 PPC_USER_LIBGCC = $(shell $(CC) $(PPC_USER_ABI) -print-libgcc-file-name)
-PPC_USER_LIBS = -L$(dir $(PPC_USER_LIBC)) -L$(dir $(PPC_USER_LIBGCC)) $(PPC_USER_NANO) -lc -lgcc
+PPC_USER_LIBS = -L$(dir $(PPC_USER_LIBC)) -L$(dir $(PPC_USER_LIBGCC)) $(NANO_LIB) -lc -lgcc
 PPC_GUARDED_LD = python3 sdk/link_guard.py --target $(SDK_TARGET) --ar $(LD:%-ld=%-ar) $(LD)
 PPC_USER_LINK = $(PPC_GUARDED_LD) -m $(SDK_TARGET_ELF_EMULATION) --gc-sections -z noexecstack -T $(SDK_TARGET_APP_LINK)
 APP_OUT := $(PPC_USER_OUT)
@@ -30,15 +30,14 @@ APP_CFLAGS_BASE = $(filter-out -mcpu=7450 -msoft-float -I$(CROSS_DIR)/i386-elf/i
 APP_LINK = $(PPC_USER_LINK) -nostdlib --nmagic
 APP_CRT := $(PPC_USER_CRT)
 APP_LIBS = $(PPC_USER_LIBS)
-APP_CRT_DIR := $(APP_OUT)
 PPC_USER_START_SRC ?= sdk/crt/ppc/start.c
 APP_START = $(PPC_USER_START_SRC)
 APP_CRT0 := sdk/crt/ppc/crt0.S
 APP_UNICODE := $(PPC_UNICODE)
 APP_CARGO := $(APP_OUT)/gui-apps
-APP_CARGO_ENV = PATH="$(PPC_CROSS_DIR)/bin:$$PATH" OS32_PPC_RESIDENT=1
+APP_CARGO_ENV = PATH="$(PPC_CROSS_DIR)/bin:$$PATH"
 APP_CARGO_FLAGS = --target ../../$(SHLIB_RUST) --target-dir $(abspath $(1))
-APP_LINK_DEPS := sdk/link_guard.py sdk/allocator/check_link_target.py $(PPC_USER_NANO) $(PPC_USER_NANO:.a=.json)
+APP_LINK_DEPS := sdk/link_guard.py sdk/allocator/check_link_target.py $(NANO_LIB) $(NANO_LIB:.a=.json)
 
 PPC_USER_APPS := \
 	$(addprefix $(PPC_USER_OUT)/, \
@@ -58,22 +57,22 @@ all: $(PPC_GUIPROB).bin
 KB_GENERATED_OWNERS += $(PPC_USER_OUT)/snd/header-stamped.S|共通実装|-
 endif
 PPC_CLIENT_DIR := $(PPC_USER_OUT)/gui-client
-PPC_CLIENT_LIB := $(PPC_CLIENT_DIR)/cargo/powerpc-os32-none/release/liblibos32gui.a
+PPC_CLIENT_LIB := $(PPC_CLIENT_DIR)/cargo/$(basename $(notdir $(SDK_TARGET_RUST)))/release/liblibos32gui.a
 PPC_CLIENT_OBJ := $(libos32cfg_OBJ) $(libos32host_OBJ) $(UTF8_OBJ)
 
 .PHONY: ppc-client-cargo
 $(PPC_CLIENT_LIB): ppc-client-cargo
-	cd userland/rust && PATH="$(PPC_CROSS_DIR)/bin:$$PATH" OS32_PPC_RESIDENT=1 OS32_SDK_TARGET=$(SDK_TARGET) RUSTC_WRAPPER=$(CURDIR)/sdk/rustc_stamp.py cargo build --release -p libos32gui --target ../../sdk/rust/powerpc-os32-none.json --target-dir $(abspath $(PPC_CLIENT_DIR)/cargo)
+	cd userland/rust && PATH="$(PPC_CROSS_DIR)/bin:$$PATH" OS32_SDK_TARGET=$(SDK_TARGET) RUSTC_WRAPPER=$(CURDIR)/sdk/rustc_stamp.py cargo build --release -p libos32gui --target ../../$(SDK_TARGET_RUST) --target-dir $(abspath $(PPC_CLIENT_DIR)/cargo)
 
 SHLIB_OUT := $(PPC_USER_OUT)
 SHLIB_OBJDIR := $(PPC_USER_OUT)
 SHLIB_CFLAGS = $(PPC_USER_FLAGS)
 SHLIB_LD = $(PPC_GUARDED_LD)
-SHLIB_LDSCRIPT := sdk/link/ppc/shlib.ld
+SHLIB_LDSCRIPT := $(SDK_TARGET_SHLIB_LINK)
 SHLIB_HEADER_SRC := userland/lib/snd/header_ppc.S
-SHLIB_RUST := sdk/rust/powerpc-os32-none.json
+SHLIB_RUST := $(SDK_TARGET_RUST)
 SHLIB_CARGO = $(sh_dir)/cargo
-SHLIB_CARGO_ENV = PATH="$(PPC_CROSS_DIR)/bin:$$PATH" OS32_PPC_RESIDENT=1
+SHLIB_CARGO_ENV = PATH="$(PPC_CROSS_DIR)/bin:$$PATH"
 SHLIB_LIBC = $(PPC_USER_LIBC)
 SHLIB_LIBGCC = $(PPC_USER_LIBGCC)
 include build/shlib.mk
@@ -87,7 +86,6 @@ APP_GRP_guiprob = $(PPC_CLIENT_OBJ) $(PPC_CLIENT_LIB) $(GFX2_OBJ)
 APP_LD_guiprob = -Map=$(@:.elf=.map)
 PPC_USER_APPS += $(PPC_GUIPROB)
 DIAG_GUI = $(PPC_CLIENT_OBJ) $(PPC_CLIENT_LIB)
-APP_NANO := $(PPC_USER_NANO)
 NANO_BUILD := sdk/allocator/build_nano_target.py
 NANO_ARGS := --cross-dir $(PPC_CROSS_DIR) $(APP_OUT)/nano
 NANO_DEPS := tools/check_nano_inputs_target.py
@@ -114,8 +112,8 @@ SHELL_PLATFORM := hd_drive.c $(if $(filter 1,$(FEATURE_IDE)),install_target.c)
 RESIDENT_OUT := $(APP_OUT)
 SHELL_BUILD := $(APP_OUT)
 SHELL_LAYOUT := $(KB_OUT)/memmap_layout.h
-RES_CRT := $(filter-out $(APP_OUT)/syscalls.o,$(APP_CRT)) $(addprefix $(APP_CRT_DIR)/resident/,syscalls.o nano_adapter.o)
-RES_SCRIPT := sdk/link/ppc/app_sys.ld
+RES_CRT := $(call sdk_crt_source,$(SDK_TARGET_CRT_RESIDENT))
+RES_SCRIPT := $(SDK_TARGET_APP_SYS_LINK)
 RES_LINK = $(PPC_GUARDED_LD) -m $(SDK_TARGET_ELF_EMULATION) -z noexecstack --gc-sections -nostdlib --nmagic -T $(SHELL_BUILD)/app_sys.ld -Map=$(@:.elf=.map) -L$(dir $(PPC_USER_LIBC)) -L$(dir $(PPC_USER_LIBGCC))
 GSHELL_CARGO := $(APP_OUT)/resident/cargo
 PPC_GUI_TRIAL ?= d-input

@@ -19,7 +19,6 @@ APP_START := sdk/crt/crt0_c.c
 APP_CRT0 := sdk/crt/crt0.asm
 APP_UNICODE := $(BUILD_OUT)/unicode.bin
 APP_CARGO := userland/rust/target
-APP_NANO := $(NANO_LIB)
 NANO_BUILD := sdk/allocator/build_nano.py
 NANO_ARGS := $(LIBDIR)/nano
 NANO_DEPS := sdk/allocator/check_link.py $(CROSS_DIR)/i386-elf/lib/libc.a

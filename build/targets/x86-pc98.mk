@@ -43,6 +43,15 @@ SHLIB_LIBGCC := $(CROSS_DIR)/lib/gcc/i386-elf/13.2.0/libgcc.a
 include build/shlib.mk
 include build/deploy.mk
 include build/image.mk
+PC98_LIB = $(LIBDIR)/libos32pc98.a
+ALL_LIB_OBJ += userland/lib/pc98/display.o
+userland/lib/pc98/display.o: userland/lib/pc98/display.c | $(ABI_CONTRACT_ORDER)
+	$(CC) $(PROGRAM_FLAGS) $(INC_libos32gfx2) -Ilib -Isys/kern -c $< -o $@
+
+$(PC98_LIB): userland/lib/pc98/display.o
+	$(AR) rcsD $@ $^
+
+SDK_PLATFORM_ARCHIVES := $(PC98_LIB)
 include build/sdk.mk
 include build/assets.mk
 

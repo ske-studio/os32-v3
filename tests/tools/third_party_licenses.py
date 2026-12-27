@@ -2,7 +2,6 @@
 from pathlib import Path
 import re
 import sys
-import tomllib
 
 import lz4.frame
 
@@ -14,6 +13,7 @@ from tests.support.tracked import paths
 from tools.deploy_manifests import CORE_MANIFEST_RELPATHS, load_merged
 
 PPC = ("sys/arch/ppc/", "sys/platform/powermac/")
+PC98_ONLY = ("sys/arch/x86/", "sys/platform/pc98/", "sys/dev/video/geforce/", "sys/dev/video/trident/")
 GRANT = re.compile(r"Redistribution and use|Permission to use, copy|Permission is hereby granted", re.I)
 OWNER = re.compile(r"Copyright\s*(?:\(c\)|©|\d).*|©\s*\d.*", re.I)
 
@@ -80,8 +80,6 @@ def verify(config):
         for name in names:
             if files.get(f"/sys/licenses/{name}.lz4") != OUT / f"{name}.lz4":
                 errors.append(f"{machine} の配布原文に {name}.lz4 がない")
-    ppc_sources = set(tomllib.loads(Path("tests/registry.config_sources.toml").read_text())
-                      ["include_layers"]["powermac"])
     for host in (*ppc_files.values(), Path("lib/softfloat/COPYING.txt")):
         ppc_available.update(owners(notice(host)))
 
@@ -111,7 +109,7 @@ def verify(config):
             distributions = []
             if not name.startswith(PPC):
                 distributions.append(("PC-98", available))
-            if name.startswith(PPC) or name in ppc_sources or name.startswith("os32-userland/"):
+            if not name.startswith(PC98_ONLY):
                 distributions.append(("PowerMac", ppc_available))
             for machine, notices in distributions:
                 for owner in sorted(set(owners(header)) - notices):

@@ -11,7 +11,7 @@ description: 文書だけの候補 (差分が docs/**・**.md・.claude/** の�
 ## 1. 出すか載せるか
 
 - 受入中の候補があるあいだは単独で出さず、文書の枝に溜めて次の候補に載せる (DECISIONS U74、os32-land §1)。急ぐ文書 (今の作業の前提を変える物) だけ単独の候補にする。
-- 両機種の `make all` は回さない。照合 (`config_sources --check`)・docs_* 4 本・lint で足り、媒体は CI が組む (DECISIONS U75)。
+- 両機種の `make all` は回さない。docs_* 4 本・lint で足り、媒体は CI が組む (DECISIONS U75)。
 - pc98emu への起動の依頼は要らない。計画が媒体を選ばないので、証拠の boots は空 (ROLES §0「検査」)。
 
 ## 2. 候補作業木を作る
@@ -32,8 +32,8 @@ CANDIDATE_MSG=<コミット文のファイルの絶対パス> TMPDIR=/home/hight
 ```
 
 - 段は親が 1 つのコミットごとに 1 つ (`段名=完全SHA`)。適用の順に並べる。帰属の 2 行もコミット文のファイルに書く。
-- 呼び方の注意 (`CANDIDATE_MSG` はファイルのパス・`TMPDIR` は候補の外・`yes` を 2 回・止まった時は手で commit せず戻して最初から) は os32-land §2。
-- 使うのは末尾の `<SHA> OK` の SHA だけ。道具は全件照合 (`config_sources --check`)・lint・plan まで回す。
+- 呼び方の注意 (`CANDIDATE_MSG` はファイルのパス・`TMPDIR` は候補の外・`yes` を 1 回・止まった時は手で commit せず戻して最初から) は os32-land §2。
+- 使うのは末尾の `<SHA> OK` の SHA だけ。道具はlint・plan まで回す。
 
 ## 4. 文書の検査 (候補作業木で)
 

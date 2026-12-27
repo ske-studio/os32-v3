@@ -468,7 +468,7 @@ main push は更新直前の SHA、枝は origin/main と候補の merge-base �
 
 | 差分 | 通常の検査行 |
 |---|---|
-| 製品ソース・内部ヘッダ・公開契約・配備文書 | 構成別の直接入力。PC-98 配布が要る場合は x86_media_build/pc98 を加える。programs の入力には ring3_instructions/pc98。 |
+| 製品ソース・内部ヘッダ・公開契約・配備文書 | パスと所属に一致する登録構成。PC-98 配布が要る場合は x86_media_build/pc98 を加える。SDK・lib・userland の PC-98 向けと共通の入力には ring3_instructions/pc98。 |
 | build/sources の .mk | src_owner/local、build_sources・include_layers・link_layers の pc98 と上記配布検査。所有宣言のソースルート内の翻訳単位の追加・削除にも build_sources/pc98。 |
 | 純文書 | docs_links・docs_navigation・docs_source_refs・docs_status。登録仕様の節に該当すれば test_registration/local。 |
 | 検査本体・個別道具・fixture | 入力の一致する構成。本体はその全構成。関門・ci-image 専用レシピ・登録入力のない共有 fixture には collection_contract・landing_evidence・registry_fields・test_registration の local。 |
@@ -479,9 +479,9 @@ main push は更新直前の SHA、枝は origin/main と候補の merge-base �
 
 通常の push・main で `ppc_hdd_install_7450/powermac` を選ぶのは、検査本体・登録入力・変異先・当該登録が変わった場合。削除は基点の登録で照合する。空差分・比較不能・明示全件・週次では含める。
 
-手書き登録と生成表の変更はともに登録として扱い、製品は全媒体を選ぶ。同じ基点 SHA の両表を結合して候補と比較する。基点の片方でも読取・解析・検証に失敗したら検査は全候補とし、媒体は独立に判定する。通常は週次専用を除く。
+登録を変更したら製品は全媒体を選び、基点 SHA の登録と候補の登録を比較する。基点の登録の読取・解析・検証に失敗したら検査は全候補とし、媒体は独立に判定する。通常は週次専用を除く。
 
-結合後の config_sources は全構成をキーとし、構成ごとの追跡相対パスに完全一致する。省略時は sources のファイル・ディレクトリ境界で照合する。固定変異先も対応構成の入力となる。include・生成元・ホスト試験の引数を追加、削除、移動したら同じ候補で登録を更新する。削除側には基点の所有・登録を使い、現在も登録された構成を選ぶ。媒体宣言は追加で候補、削除で基点、変更で双方を見る。候補の配備宣言不正は計画失敗、必要な旧宣言が読めない場合は全媒体・全候補となる。
+直接入力は `sources` のファイル・ディレクトリ境界とパスの所属機種で照合する。固定変異先も対応構成の入力となる。include・生成元・ホスト試験の引数を追加、削除、移動したら同じ候補で登録を更新する。削除側には基点の所有・登録を使い、現在も登録された構成を選ぶ。媒体宣言は追加で候補、削除で基点、変更で双方を見る。候補の配備宣言不正は計画失敗、必要な旧宣言が読めない場合は全媒体・全候補となる。
 
 ### ゲストの分類別試験
 
@@ -500,14 +500,7 @@ kout_test は、対象の無い項目（NP2 でない機械など）を飛ばし
 集計用に環境変数 `OS32_TEST_FAILED` を使い、集計後に消す。失敗時は `分類: FAIL` を表示し、
 最後の `/sbin/t_exit.bin -q 1` の値で呼び元に戻る。試験の作業用に書き込み可能な `/tmp` を用意する。
 
-### 構成別入力の更新
-
-PC-98 と PowerMac のクロス環境を用意し、入力ファイルを Git の追跡対象に加えてから `python3 -B -m tools.ci.config_sources` を実行する。構成ごとの Make レシピ、実際の前処理・最終リンク・Cargo の依存情報と `tests/config_sources.toml` の手書きの補足を合わせ、手書き登録で `config_sources = true` とした ID の入力を `tests/registry.config_sources.toml` に一括出力する。生成表は手で編集しない。補足には製品レシピから得られない検査・fixture の入力を置く。生成と Cargo ビルドは一時ディレクトリで行う。
-
-include_layers は kernel と PC-98 の両シェル、link_layers と gfx_provider_boundary は kernel、c_dialect は all、ring3_instructions は programs の依存に補足を加える。週次専用の link_layers/powermac (889 秒) は、依存のうち `sys/` の下で pc98 の link_layers が見ないソース (.mk を除く) と補足だけに絞る (DECISIONS U98)。共通ソースは毎回の pc98 の行、像の一覧と userland は月曜の週次が見る。所有の表 `build/sources/ownership.mk` は契約の正本で変異先でもあるので残る。hal_contracts、vfs_mount_route、input_exec_boundary、gfx2_session_switch は補足だけで生成するため、各表を必須とする。補足は common と構成名、PowerPC ではさらに ppc を合わせる。
-
-`--config` は複数指定でき、指定外の配列を保持する。既存表を結合できない場合や対象の増減時は全生成する。部分照合は候補全体の証拠には使えない。
-`--check` を付けると更新差分を出して失敗する。週次の `config_sources_current` もこの照合を構成ごとに行う。plan は登録済みの静的な入力を読む。
+### 選択結果の確認
 
 PM は変更した動作ごとに関係行の expect と検査内容を照合する。該当行がなければ候補 SHA・パス・利用入口・構成・期待・結果・ログを記録し、削除では旧入口の消失か移行を確認する。PowerMac system.c の HAL 動作は候補で hal_contracts/powermac を指定する。比較器 tools/ci/compare_install_iso.py の単独変更は通常の行と媒体が空になる。問題時には `python3 -B -m tests.infra.ci run --check install_iso_content --mutate` で比較器を確かめる。
 

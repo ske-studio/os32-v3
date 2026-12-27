@@ -2,6 +2,10 @@
 > 状態: **現行 (2026-10-31)** — 出所: DEP_DIR_A_DESIGN・DEP_DIR_D2_DESIGN・MEMMAP_V3・VER_INFO_DESIGN・API_CONTRACTS (D1 で移した)
 ソース: `sdk/`
 
+両機種の SDK は `sdk/target_profile.py` の同じ欄を使う。`build/sdk-target.mk` と配布先の `command.mk` はそれぞれ `--make` で一度に取得する。
+`build/sdk.mk` は USER・常駐用 CRT を `APP_CRT_DIR` から、リンク台本と Rust 定義をソースから、表の相対パスに写す。
+機種固有の書庫は機種の Makefile が `SDK_PLATFORM_ARCHIVES` に指定する。nano の検査は `bin/allocator/` と `tools/` に両機種分を収め、`link_guard.py` が表から選ぶ。
+
 **trim は常時ではなく、池が足りないときだけ裏のアプリへ通知して返してもらう**。処理は SDK (malloc とイベントループ) の中で行い、**アプリは意識しなくてよい** (大きなキャッシュを抱えるアプリは任意で捨ててよい)。CUI は裏にいないので対象外
 
 **(ii) 大きな塊** (メディアファイル・大きな文書・画像面) — **閾値は 64KB 固定** (D23): malloc は 64KB 以上をヒープではなく `mem_map` の別領域に回す。

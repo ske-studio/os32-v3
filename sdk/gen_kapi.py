@@ -335,7 +335,7 @@ LAYOUT_SECTION = ".os32_kapi_layout"
 # Validate logical kinds before writing any output, including --check.
 try:
     from target_profile import require
-    profile = require(args.target, 'sdk_user')
+    profile = require(args.target, 'sdk')
     KAPI_PROVIDERS = {'x86-pc98': 'pc98', 'ppc-powermac': 'powermac'}
     provider = KAPI_PROVIDERS.get(args.target)
     if provider is None:

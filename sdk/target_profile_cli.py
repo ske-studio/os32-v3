@@ -15,29 +15,23 @@ import sys
 
 import target_profile
 
-MAKE_NAMES = dict(call_abi='SDK_TARGET_CALL_ABI', elf_emulation='SDK_TARGET_ELF_EMULATION',
-                  crt_user='SDK_TARGET_CRT_USER', crt_resident='SDK_TARGET_CRT_RESIDENT',
-                  app_link='SDK_TARGET_APP_LINK', app_sys_link='SDK_TARGET_APP_SYS_LINK',
-                  shlib_link='SDK_TARGET_SHLIB_LINK', rust='SDK_TARGET_RUST')
 REFUSED = 3
 BROKEN = 2
 PATH_FIELDS = ('crt_user', 'crt_resident', 'app_link', 'app_sys_link', 'shlib_link', 'rust')
 
 
-def make_tokens(target, root, user=False):
-    values = (target_profile.sdk_user_values(target) if user
-              else target_profile.sdk_values(target))
+def make_tokens(target, root):
+    values = target_profile.sdk_values(target)
     prefix = root.rstrip('/') + '/' if root else ''
     tokens = []
-    for field in (target_profile.USER_SDK_FIELDS if user else target_profile.SDK_FIELDS):
-        value = values[field]
+    for field, value in values.items():
         items = list(value) if isinstance(value, (tuple, list)) else [value]
         if field in PATH_FIELDS:
             items = [prefix + item for item in items]
         text = ','.join(items)
-        if any(c in text for c in ' =$#\n\t') or not text:
+        if any(c in text for c in ' $#\n\t') or not text:
             raise ValueError('unprintable sdk value ' + field)
-        tokens.append(MAKE_NAMES[field] + '=' + text)
+        tokens.append('SDK_TARGET_' + field.upper() + '=' + text)
     return tokens
 
 
@@ -47,7 +41,6 @@ def main(argv=None):
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--require')
     mode.add_argument('--make', action='store_true')
-    mode.add_argument('--make-user', action='store_true')
     parser.add_argument('--root', default='')
     args = parser.parse_args(argv)
     try:
@@ -56,7 +49,7 @@ def main(argv=None):
                 raise ValueError('unknown capability ' + args.require)
             target_profile.require(args.target, args.require)
             return 0
-        tokens = make_tokens(args.target, args.root, args.make_user)
+        tokens = make_tokens(args.target, args.root)
     except target_profile.Unsupported as error:
         print(error, file=sys.stderr)
         return REFUSED

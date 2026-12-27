@@ -17,7 +17,7 @@ else
 $(APP_CRT_DIR)/crt0.o: $(APP_CRT0)
 	$(AS) -f elf32 $< -o $@
 endif
-$(APP_NANO) $(APP_NANO:.a=.json) &: $(CRT_SYSCALLS_DEPS) $(NANO_BUILD) $(NANO_DEPS) sdk/allocator/nano_inputs.json tools/check_nano_inputs.py $(APP_CRT_DIR)/syscalls.o $(SDK_KAPI_HDR)
+$(NANO_LIB) $(NANO_LIB:.a=.json) &: $(CRT_SYSCALLS_DEPS) $(NANO_BUILD) $(NANO_DEPS) sdk/allocator/nano_inputs.json tools/check_nano_inputs.py $(APP_CRT_DIR)/syscalls.o $(SDK_KAPI_HDR)
 	python3 -B $(NANO_BUILD) $(NANO_ARGS) --crt $(APP_CRT_DIR)/syscalls.o
 ifeq ($(ARCH),x86)
 	cp $(LIBDIR)/nano/libos32nano.a $(LIBDIR)/nano/libos32nano.json $(LIBDIR)/
@@ -79,7 +79,7 @@ APP_BINS += $(addprefix $(APP_OUT)/cmds/,$(addsuffix .bin,$(APP_MULTI)))
 
 RUST_PROGRAMS_DIR = userland/rust
 # target の spec の名前は SDK の profile が持つ (sdk/target_profile.py の rust)。
-RUST_TARGET_JSON = $(basename $(notdir $(or $(SDK_TARGET_RUST),$(SHLIB_RUST))))
+RUST_TARGET_JSON = $(basename $(notdir $(SDK_TARGET_RUST)))
 RUST_TARGET_DIR = $(APP_CARGO)/$(RUST_TARGET_JSON)/release
 RUST_KAPI_RS = sdk/rust/os32api/src/kapi_generated.rs
 

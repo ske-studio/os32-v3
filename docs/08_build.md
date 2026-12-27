@@ -150,7 +150,7 @@ GUI アプリ      → libos32gui_stub (ジャンプ表への薄いスタブ) �
 | ブートローダ (C) | i386-elf-gcc | 同じ言語指定 (`CFLAGS_BOOT`) + `-Os` |
 | SQLite | i386-elf-gcc | **`-std=gnu89`** (`C_STD_SQLITE`) + 機械の旗 + `-Os -ffunction-sections -fdata-sections` (サイズ優先)。userland の SQLite 単体も gnu89 |
 | userland・SDK の実装 | i386-elf-gcc | カーネルと同じ言語指定 + `sdk/link/app.ld` でリンク |
-| 外部プログラム (apps / game / `sdk/example/hello`) | i386-elf-gcc | 各 Makefile の `-std=gnu89` のまま (公開 SDK ヘッダの C89 互換の検証例) |
+| 外部プログラム (apps / game) | i386-elf-gcc | 各 Makefile の `-std=gnu89` のまま (公開 SDK ヘッダの C89 互換の検証例) |
 | アセンブラ | NASM | `-f elf32` (カーネル) / `-f bin` (ブートセクタ) |
 
 クロスコンパイラは `$CROSS_DIR` (既定 `/usr/local/cross`)。構築手順は §8-5。
@@ -340,6 +340,7 @@ Makefile ターゲットとの対応 (`build/deploy.mk`)。**このリポジト�
 | `make deploy-nhd` | deploy.yaml フルデプロイ + NHDコピー — **要NP21/W再起動** |
 | `make prune-source-extra` / `make prune-source-extra-delete` | HostDrv 配備元の名札外ファイルを一覧 (dry-run) / 削除。拡張子を限定せず、設定保護・allow-list は除外。正典は 票 T2H_EXTERNAL_GATE |
 | `make prune-stale` / `make prune-stale-delete` | 配備先 (HostDrv + NHD) に残ったマニフェストに無い *.bin を一覧 / 削除。deploy 系は既定で削除まで行う (`NO_PRUNE=1` で一覧のみ) |
+| `make sdk-dist` / `make clean-sdk` | 選択機種の `build/dist/os32-sdk-<KAPI>-<target>.tar.gz` を作る／その機種の SDK と配布物を削除する。両機種の見本は `sdk/example/console`。PowerMac は `ARCH=ppc PLATFORM=powermac` を付ける。 |
 | `make apps` / `make game` | 外部リポジトリ (git submodule `apps/` = os32-apps、`game/` = os32-game) を SDK 経由でビルド。空なら `git submodule update --init` を促す |
 | `make external` | H-7 の再開条件 (票 T2H_EXTERNAL_GATE) を満たし承認後に、上記 2 つをまとめてビルド。再開後は KAPI / SDK ライブラリ変更時にも再ビルドする。ポインタ更新条件は下記参照 |
 | `make clean-external` | 外部リポジトリの生成物を削除 |
@@ -438,13 +439,13 @@ python3 tools/gen_memmap.py --manifest --check
 <a id="検査の3段"></a>
 #### 登録検査の回し方
 
-手書き登録と生成表を同じ候補で更新する。追跡入力を揃えてから [構成別入力の更新](design/tools/ci/ci_v2.md#構成別入力の更新) を行う。
+検査の入力が変わったら同じ候補で `tests/registry.toml` の `sources` を更新する。
 
 登録検査の本数は `lint` が数える登録 ID の数。構成ごとの行数と変異の件数は別に数え、実行対象はその回の選択計画で確認する。
 
 対象の契約を [登録仕様](design/tools/checks/registry_v2.md) と `tests/registry.toml` で確認し、`python3 -B -m tests.infra.ci run --check <id>` を回す。追加・変更した検査は `--mutate` 付きで回し、登録は `python3 -B -m tests.infra.ci lint` で照合する。担当ごとの完了条件は [ROLES §0](tasks/agents/ROLES.md)。
 
-通常 CI はパスごとの構成別入力の和を選ぶ。媒体は製品宣言で計算する。取り込み時は清潔な候補 HEAD から同じ基点で照合する。
+通常 CI は変更パスと所属に合う登録構成の和を選ぶ。媒体は製品宣言で計算する。取り込み時は清潔な候補 HEAD から同じ基点で照合する。
 
 週次の全件は、pc98emu の Windows タスクスケジューラ「pc98emu weekly」が毎週月曜 01:00 JST に実行する（U63、初回 12-07、ログオン中のみ、スリープ解除なし）。GitHub では workflow_dispatch で手動実行できる。手元で週次の全構成を回すときは、リポジトリのルートで `python3 -B -m tests.infra.ci run --gate weekly` を実行する。変異も回すときは `--mutate` を付ける。
 - Ubuntu の apt 依存は [build-setup](../.github/actions/build-setup/action.yml) の一覧を参照。Python は `requirements.txt` と `markdown-it-py`、Rust は `rust-toolchain.toml`（`rust-src` を含む）に従い、フォントは `tools/preflight.sh --fix-fonts` で揃える。
@@ -950,7 +951,6 @@ GUI アプリは `os32-userland/userland/rust/<名前>/` に置き、同じ木�
 CPU・機種専用の命令と診断は、それぞれの下の `<CPU>/`・`<機種>/` に置く。
 追加のコンパイルフラグ・リンク入力・依存は `build/apps.mk` に書く。
 所属は最も近いディレクトリの既定を使い、例外だけを `build/sources/ownership.mk` に書く。
-そのうえで、§8-6 の手順で生成表を更新する。
 
 #### `build/app.conf` (OS32X ヘッダ設定)
 
@@ -1209,13 +1209,12 @@ GitHub Actionsでの新規構築はf1a作業中は未実施、PMがCI runで確�
 tools/ci/build_candidate.py "$candidate" "$base" "A=$sha_a" "B=$sha_b"
 ```
 
-1. 道具は段の通常コミットを順に適用する。各親との差分から `tests/registry.config_sources.toml` だけを除き、`git apply --3way --index` を使う。
-   - 衝突が `tests/registry.toml` だけで、全ての塊で diff3 の基点が空、両側が同じ位置に行を追加しただけなら、道具が候補側、適用する段の順に両方を残す。TOML を解析し、id の重複がないことを確認して続ける。`python3 -B -m tests.infra.ci lint` は全段の適用後に生成表を再生成し、候補を確定して全件照合に成功してから実行する。条件外の衝突や検査の失敗では停止する。
+1. 道具は段の通常コミットを順に適用する。各親との差分に `git apply --3way --index` を使う。
+   - 衝突が `tests/registry.toml` だけで、全ての塊で diff3 の基点が空、両側が同じ位置に行を追加しただけなら、道具が候補側、適用する段の順に両方を残す。TOML を解析し、id の重複がないことを確認して続ける。`python3 -B -m tests.infra.ci lint` は全段を適用し、候補を確定してから実行する。条件外の衝突や検査の失敗では停止する。
    - 衝突などで停止したら、候補専用の detached HEAD の作業木で破棄する変更と未追跡ファイルを確認し、`git reset --hard <基点>`、`git clean -fd` の順で戻す。
-   - 衝突した段の枝を前の段の先端（最初の段なら基点）に載せ直して衝突を解く。生成表は後で再生成するのでどちらを採ってもよい。解決後の完全 SHA で段の列を更新し、同じ基点から全段をやり直す。
-2. 索引の追加・削除と未反映の有無を確認し、両クロス環境で `python3 -B -m tools.ci.config_sources` を一度実行する。生成差分を確認して索引に加え、候補コミットを確定する。
-3. 文書だけの候補・載せ直しも、清潔な HEAD の完全 SHA を記録し、選択計画にかかわらず `python3 -B -m tools.ci.config_sources --check` を全件実行する。SHA・終了値・ログを残す。失敗時は push せず再生成と確認からやり直す。
-4. 同じ SHA で lint、plan まで成功したら、PM が末尾の `<SHA> OK` の SHA を同じ候補枝に push する。main が進んだら新基点の清潔な detached HEAD で全段を先頭から組み直し、全生成・全件照合を含む手順を繰り返す。途中の変更や SHA 不一致があれば照合をやり直す。
+   - 衝突した段の枝を前の段の先端（最初の段なら基点）に載せ直して衝突を解く。解決後の完全 SHA で段の列を更新し、同じ基点から全段をやり直す。
+2. 索引の追加・削除と未反映の有無を確認し、`yes` を返して候補コミットを確定する。
+3. 文書だけの候補・載せ直しも同じ SHA で lint、plan まで成功したら、PM が末尾の `<SHA> OK` の SHA を同じ候補枝に push する。main が進んだら新基点の清潔な detached HEAD で全段を先頭から組み直し、手順を繰り返す。途中の変更や SHA 不一致があれば照合をやり直す。
 
 GHCR イメージの公開は [CI イメージ設計](decisions/tools/CI_IMAGE_DESIGN.md) を参照。restructure-build の artifacts・powerpc・x86 と PPC の検査の束は、plan が照会したこのイメージのコンテナの中で動く (作業木は `/__w/os32-v3/os32-v3`)。イメージが引けない時と、入力の鍵 (`tools/ci/image/inputs.txt`) に合うタグが無い時は、plan のログに `ci_image=none (VM setup)` が出て、元の VM の setup で動く。host の束・plan・collect は VM のまま。
 
@@ -1223,7 +1222,7 @@ GHCR イメージの公開は [CI イメージ設計](decisions/tools/CI_IMAGE_D
 
 main への push では、同じ SHA・基点の `wt/int-*` の最新 attempt で計画と集計の成功を確認できれば、plan に候補の run ID を記録して残りを省く。`tools/ci_fetch.sh --sha <SHA>` はその候補から VERIFIED の媒体を取る。確認できなければ通常どおり実行する。
 
-[restructure-build.yml](../.github/workflows/restructure-build.yml) が変更の所属から媒体・検査・変異を選ぶ。文書だけの変更では文書に関わる検査を回し、媒体のビルドを省く。公開契約は構成別入力、登録更新は変更 ID と登録検査を選ぶ。共有機構・ABI・一般ビルド規則・影響不明は直接の行と構造の行、週次・手動全件では週次専用を含める。選び方は ci_v2 §10、取り込み条件は [ci_v2 §0](design/tools/ci/ci_v2.md)。選択計画の集計は同文書 §4 に従う。
+[restructure-build.yml](../.github/workflows/restructure-build.yml) が変更の所属から媒体・検査・変異を選ぶ。文書だけの変更では文書に関わる検査を回し、媒体のビルドを省く。公開契約はパスと所属に合う登録構成、登録更新は変更 ID と登録検査を選ぶ。共有機構・ABI・一般ビルド規則・影響不明は直接の行と構造の行、週次・手動全件では週次専用を含める。選び方は ci_v2 §10、取り込み条件は [ci_v2 §0](design/tools/ci/ci_v2.md)。選択計画の集計は同文書 §4 に従う。
 
 build-setup が時間切れになった時や、runner イメージの更新で apt のキャッシュが外れ始めた時は、PM が `gh workflow run cache-warm --ref main` を実行する。手動起動は workflow が既定枝の main に入ってから使える。main を指定すると、同じキーを使う `wt/int-*` のジョブから再利用できる。既定では `ubuntu-24.04` と `ubuntu-latest` の apt と、24.04 で構築する i386 を準備する。PPC のコンパイラも準備する場合は `-f warm_ppc=true` を付ける。
 

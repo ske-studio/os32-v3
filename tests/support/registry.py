@@ -71,7 +71,7 @@ def validate(checks, root=None):
         demand(isinstance(row, dict), "invalid check")
         missing = FIELDS - row.keys()
         demand(not missing, "missing field " + ", ".join(sorted(missing)))
-        demand(row.keys() <= FIELDS | {"pc98_distribution", "deferred", "x86_seconds", "ppc_seconds", "weekly_only", "config_sources", "parallel_mutations"}, "unexpected field")
+        demand(row.keys() <= FIELDS | {"pc98_distribution", "deferred", "x86_seconds", "ppc_seconds", "weekly_only", "parallel_mutations"}, "unexpected field")
         name = row["id"]
         demand(identifier(name) and name not in ids, f"invalid or duplicate id {name}")
         ids.add(name)
@@ -117,12 +117,6 @@ def validate(checks, root=None):
             consumers = row["pc98_distribution"]
             demand(strings(consumers) and set(consumers) <= set(arch.get("x86", ())),
                    "invalid pc98_distribution")
-        if "config_sources" in row:
-            inputs = row["config_sources"]
-            demand(isinstance(inputs, dict) and inputs.keys() == configs, f"{name}: invalid config_sources configs")
-            for paths in inputs.values():
-                demand(strings(paths, empty=True) and all(relative(p) and p != "."
-                       and not any(ch in p for ch in "\\*?[]:\0") for p in paths), f"{name}: invalid config_sources paths")
         if "weekly_only" in row:
             demand(strings(row["weekly_only"]) and set(row["weekly_only"]) <= configs, "invalid weekly_only")
         if "parallel_mutations" in row:
@@ -185,7 +179,6 @@ def exemption(row, config, gate):
 
 
 REGISTRY = "tests/registry.toml"
-GENERATED = "tests/registry.config_sources.toml"
 
 
 def declarations(text):
@@ -194,20 +187,7 @@ def declarations(text):
     demand(isinstance(data["check"], list), "expected [[check]]")
     for row in data["check"]:
         demand(isinstance(row, dict) and identifier(row.get("id")), "invalid check id")
-        if "config_sources" in row:
-            demand(row["config_sources"] is True, f"{REGISTRY}: {row['id']}: expected config_sources = true")
     return data["check"]
-
-
-def joined(text, generated):
-    rows = declarations(text)
-    tables = tomllib.loads(generated)
-    expected = {row["id"] for row in rows if "config_sources" in row}
-    demand(tables.keys() == expected, f"{GENERATED}: unexpected or missing IDs {sorted(expected ^ tables.keys())}")
-    for row in rows:
-        if "config_sources" in row:
-            row["config_sources"] = tables[row["id"]]
-    return rows
 
 
 def legacy_codes(root, rows, update=False):
@@ -239,11 +219,11 @@ def legacy_codes(root, rows, update=False):
 
 def load(root):
     try:
-        rows = joined((root / REGISTRY).read_text(), (root / GENERATED).read_text())
+        rows = declarations((root / REGISTRY).read_text())
         check_inventory(rows, root)
         return validate(rows, root)
     except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
-        raise ValueError(f"{REGISTRY} + {GENERATED}: {exc}") from exc
+        raise ValueError(f"{REGISTRY}: {exc}") from exc
 
 
 # Entrypoint and its isolated runner tests, which are not check bodies.

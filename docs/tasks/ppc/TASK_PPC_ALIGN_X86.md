@@ -128,7 +128,7 @@ G2 で GUI.PKG を両機種の Normal 以上に揃えた。G3 の [製品受入]
 | 11 | 音の DBDMA の割り込み | AWACS は tick の見回り | 中 | G4 の音 |
 | 12 | 導入命令の heap (N2 の C2) | 済み。install 262144・cdinst 2097152 (`build/app.conf`) | — | — |
 | 13 | フォントの守り | 済み。[確定設計](../../decisions/ppc/PPC_KERNEL_FAULT_DESIGN.md) に従い、フォント処理の二重呼び出しを断り、例外時は理由を表示して停止する | — | — |
-| 14 | 組み方の 2 重 | sqlite・fep・kdebug の部品の規則が機種ごとに 2 本。担当は本線 | 中 | 6 |
+| 14 | 組み方の 2 重 | 段 6 済み（SDK の表・リンク・配布を共通化）。sqlite・fep・kdebug の部品の規則が機種ごとに 2 本。担当は本線 | 中 | 6 |
 | 15 | USB の読み込み表と割り込みの殻 | 要求表と IRQ 登録・解除を共通化。DMA 等は機種側に残す | 中 | 済み |
 | 16 | 試験の 2 重 | `userland/ppc` の未使用・重複分 23 本を削除 | 中 | 済み。hello・fault はリンク試験、sndl_fault・fp_probe は CPU 固有の確認、guiprob は両機種の GUI 受入に残す |
 | 17 | 旧い道の片付け | どの像にも入らない物と、像 sh (link-sh の別名) は消した。残りは、像を powermac と link-sh の 2 本にする段 (core・link・neg1・PLN1・PDIAG を消す) と、手動の受入道具 | 中〜大 | — |

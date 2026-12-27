@@ -20,7 +20,6 @@ gnu11 の旗の組ごとに小さな本文をコンパイルし、**期待する
 
 - 公開 SDK ヘッダ (`sdk/include/os32/*.h`、`os32_kapi_shared.h` を含む) は gnu89 (`-Wc90-c99-compat -Wc99-c11-compat -Wdeclaration-after-statement -Wlong-long -Werror`) と gnu11 (`-Werror`) の両方で取り込めること。加えて clang の構文木と字句で、ヘッダ自身の行に C99/C11 の語 (`SDK_FORBIDDEN`: `_Bool`・`_Static_assert`・`restrict`・`<stdbool.h>` など) と行コメント `//` (行継続で割ったものも) が無いこと。この木で展開されないマクロの置換列も見る (外部アプリが展開すれば届くため)。ヘッダが 1 本も無ければ落ちる。
 - SDK が配るライブラリヘッダ (`build/sdk.mk` の `SDK_LIB_HEADER_DIRS` ほか) は gnu89 と gnu11 で取り込めること。
-- `sdk/example/hello` は gnu89 のまま in-tree の SDK ヘッダでコンパイルできること (外部の apps / game は組まない。その代わりの確認)。
 
 ## 4. 内部実装
 

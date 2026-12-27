@@ -68,7 +68,7 @@ def main():
             else:
                 ar = value
         profile = require_target(target, 'link_guard')
-        ar = ar or profile['ar']
+        ar = ar or profile['prefix'] + 'ar'
         linker, *args = args
     except ValueError as error:
         print('link_guard: ' + str(error), file=sys.stderr)
@@ -91,15 +91,11 @@ def main():
             return r.returncode
         try:
             nano_vendor = set()
-            if target in ('x86-pc98', 'ppc-powermac') and any(pathlib.Path(a).name == 'app.ld' for a in args):
-                module = pathlib.Path(__file__).parent / ('allocator/check_link_target.py'
-                    if target == 'ppc-powermac' else 'allocator/check_link.py')
-                if not module.exists():
-                    module = pathlib.Path(__file__).parent / 'nano_check_link.py'
-                spec = importlib.util.spec_from_file_location('nano_check_link', module)
+            if any(pathlib.Path(a).name == 'app.ld' for a in args):
+                module = pathlib.Path(__file__).parent / 'allocator' / profile['nano_check']
+                spec = importlib.util.spec_from_file_location(module.stem, module)
                 gate = importlib.util.module_from_spec(spec)
-                if target == 'ppc-powermac':
-                    sys.path.insert(0, str(module.parent))
+                sys.path.insert(0, str(module.parent))
                 spec.loader.exec_module(gate)
                 # Resolve the receipt from the actual selected archive, never a
                 # guessed object basename. SDK staging keeps it beside the lib.
@@ -107,7 +103,7 @@ def main():
                             if n.startswith('LOAD ') and pathlib.Path(n[5:]).name == 'libos32nano.a']
                 if len(archives) > 1:
                     raise H.HeaderError('USER link has duplicate libos32nano.a inputs')
-                cross = pathlib.Path(os.environ.get('PPC_CROSS_DIR' if target == 'ppc-powermac' else 'CROSS_DIR') or pathlib.Path(shutil.which(linker)).resolve().parent.parent)
+                cross = pathlib.Path(os.environ.get(profile['cross_dir']) or pathlib.Path(shutil.which(linker)).resolve().parent.parent)
                 nano_vendor = gate.validate_output(cross, mapfile, out, archives[0].with_suffix('.json') if archives else None)
             source = mapfile.read_text()
             selected = set(re.findall(r'(?m)^LOAD (.+)$', source))

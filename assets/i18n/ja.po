@@ -2449,7 +2449,7 @@ msgstr "導入メディアを取り出し、HDD から再起動してくださ�
 
 msgctxt "app:inst"
 msgid "check"
-msgstr "パッケージと hd0 を確認しています (まだ書き込んでいません)..."
+msgstr "パッケージと HDD を確認しています (まだ書き込んでいません)..."
 
 msgctxt "app:inst"
 msgid "boot_invalid"
@@ -2493,11 +2493,11 @@ msgstr "  /hd0 をマウントしました。\n"
 
 msgctxt "app:inst"
 msgid "inst_foreign"
-msgstr "hd0 に OS32 が作成していない区画があります"
+msgstr "HDD に OS32 が作成していない区画があります"
 
 msgctxt "app:inst"
 msgid "inst_multiple"
-msgstr "hd0 に区画が2つ以上あります"
+msgstr "HDD に区画が2つ以上あります"
 
 msgctxt "app:inst"
 msgid "inst_start"
@@ -2549,7 +2549,7 @@ msgstr "ext2 のファイルサイズ上限 (67,383,296 バイト) を超えて�
 
 msgctxt "app:inst"
 msgid "inst_geometry"
-msgstr "カーネルが hd0 のジオメトリを返しませんでした (hdd_geom_info)"
+msgstr "カーネルが HDD のジオメトリを返しませんでした (hdd_geom_info)"
 
 msgctxt "app:inst"
 msgid "inst_empty"
@@ -2849,7 +2849,7 @@ msgstr "入出力エラー (-1)"
 
 msgctxt "app:inst"
 msgid "inst_mounted_first"
-msgstr "hd0 はマウント済みです (先にアンマウントします)"
+msgstr "HDD はマウント済みです (先にアンマウントします)"
 
 msgctxt "app:inst"
 msgid "inst_size"
@@ -2857,7 +2857,7 @@ msgstr "サイズは 8..131072 (MiB) で指定してください"
 
 msgctxt "app:inst"
 msgid "inst_ata"
-msgstr "hd0 が IDENTIFY に応答しません"
+msgstr "HDD が IDENTIFY に応答しません"
 
 msgctxt "app:inst"
 msgid "inst_no_geometry"

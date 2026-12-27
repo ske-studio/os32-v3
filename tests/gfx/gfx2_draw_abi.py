@@ -498,7 +498,6 @@ def verify(config, media_dir=None, *, mut_target=None):
         env = dict(os.environ, OUT_DIR=directory,
                    PATH=str(cc.parent) + os.pathsep + os.environ["PATH"],
                    OS32_SDK_TARGET="ppc-powermac" if ppc else "x86-pc98",
-                   OS32_PPC_RESIDENT="1" if ppc else "0",
                    RUSTC_WRAPPER=str(ROOT / "sdk/rustc_stamp.py"))
         args = ["--offline", "--release", "-Zjson-target-spec", "--manifest-path", FIXTURE / "Cargo.toml",
                 "--target", target]

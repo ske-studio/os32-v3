@@ -3,7 +3,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from tests.support.registry import FIELDS, joined, legacy_codes, load, validate
+from tests.support.registry import FIELDS, legacy_codes, load, validate
 from tests.support.registry_lint import WORKFLOW, host_modules, mutation_targets
 from tests.support.media import Failure, main
 
@@ -67,14 +67,6 @@ def verify(config):
         legacy_codes(root, rows)
     except ValueError as exc:
         raise Failure(str(exc)) from exc
-    registration = '[[check]]\nid = "example"\nconfig_sources = '
-    for field, table in (("true", ""), ("true", "[example]\n[extra]"),
-                         ("false", ""), ("{ local = [] }", "[example]")):
-        try:
-            joined(registration + field, table)
-        except ValueError:
-            continue
-        raise Failure("unexpected generated IDs or declaration accepted")
     host = next(row for row in rows if row["id"] == "registry_fields")
     media = next(row for row in rows if row["id"] == "x86_media_build")
     for invalid in ("pc98", [], [1], ["pc98", "pc98"], ["core"]):
@@ -112,23 +104,6 @@ def verify(config):
                 continue
         raise Failure("invalid PPC weight accepted")
     configs = [c for values in row["arch"].values() for c in values]
-    inputs = dict.fromkeys(configs, [])
-    validate([dict(row, config_sources=inputs)], root)
-    for paths in ("a", [1], ["a", "a"], [""], ["/a"], ["."], ["../x"], ["a/./x"],
-                  ["a//x"], ["a/"], ["a\\x"], ["*.c"], ["a[1]"], ["make:all"]):
-        try:
-            validate([dict(row, config_sources=dict(inputs, **{configs[0]: paths}))], root)
-        except ValueError as exc:
-            if str(exc) == f"{row['id']}: invalid config_sources paths":
-                continue
-        raise Failure("invalid config_sources path accepted")
-    for invalid in (None, {}, dict(inputs, unknown=[])):
-        try:
-            validate([dict(row, config_sources=invalid)], root)
-        except ValueError as exc:
-            if str(exc) == f"{row['id']}: invalid config_sources configs":
-                continue
-        raise Failure("invalid config_sources keys accepted")
     validate([dict(row, weekly_only=configs)], root)
     for weekly in ([], ["unknown"], "core", [1]):
         try:
