@@ -6,8 +6,6 @@
 #include "nic_trace.h"
 #include "sys/kern/kselftest.h"
 #include "sys/platform/pc98/legacy/v86_gcap.h"
-#include "sys/kern/kdebug/kpeek.h"
-#include "../../../kern/kdebug/hwb_wire.h"
 #include "../../../kern/kdebug/probe_wire.h"
 #ifdef TICK_PROBE
 #include "tick_probe.h"
@@ -234,24 +232,13 @@ static u32 gfx_map_audit_runs;
 extern int gfx_transfer_bench(void);
 #endif
 
-#ifdef INPUT_MEASURE_DIAG
-#include "sys/kern/kdebug/input_measure.inc"
-#endif
-
 #ifdef USB_STAT_DIAG
 #include "sys/dev/usb/usb_stat.h"
 #endif
-
+#include "sys/kern/kdebug/diag_call.inc"
 
 static i32 recovery_call(u32 op, void *buf, u32 size)
 {
-#ifdef USB_STAT_DIAG
-    if (op == USB_STAT_OP) return usb_stat_read(buf, size);
-#endif
-#ifdef INPUT_MEASURE_DIAG
-    if (op == INPUT_MEASURE_USB || op == INPUT_MEASURE_FG1)
-        return input_measure_record(op, buf, size);
-#endif
 #ifdef GFX_MEASURE_DIAG
     if (op == GFX_MAP_AUDIT_DONE) {
         gfx_map_audit_runs++;
@@ -271,7 +258,6 @@ static i32 recovery_call(u32 op, void *buf, u32 size)
 #ifdef TICK_PROBE
     if (op == TP_OP) return tick_probe_call(buf, size);
 #endif
-    if (op == HW_OP) return hwb_access(buf, size);
     if (op == PROBE_OP) return probe_call(buf, size);
     struct recover *r = recover_owner();
     if ((op >= GF_OP_INSPECT && op <= GF_OP_ABORT) || op == GF_OP_MODESET ||
@@ -283,6 +269,10 @@ static i32 recovery_call(u32 op, void *buf, u32 size)
         return rc;
     }
     if (op == TRI_OP_COMMAND) return trident_command_call(buf, size);
+    if (op != KDEBUG_OP_RECOVER_VIRTUAL &&
+        op != KDEBUG_OP_RECOVER_STATUS && op != KDEBUG_OP_RECOVER_NOW &&
+        op != KDEBUG_OP_RECOVER_ROUTE_TEST && op != KDEBUG_OP_RECOVER_RESTORE)
+        return diag_common_call(op, buf, size, r->state == REC_PAUSED);
     const KdebugRecoverVirtual *req = 0;
     if (op == KDEBUG_OP_RECOVER_VIRTUAL) {
         req = buf;
@@ -303,9 +293,6 @@ static i32 recovery_call(u32 op, void *buf, u32 size)
         if (recovery_attach()) return -1;
         return recover_virtual_call(req, PIT_HZ);
     }
-    if (op != KDEBUG_OP_RECOVER_STATUS && op != KDEBUG_OP_RECOVER_NOW &&
-        op != KDEBUG_OP_RECOVER_ROUTE_TEST && op != KDEBUG_OP_RECOVER_RESTORE)
-        return kpeek_call(op, buf, size);
     if (!buf || size != sizeof(KdebugRecover)) return -1;
     KdebugRecover *out = buf;
     if (op == KDEBUG_OP_RECOVER_ROUTE_TEST &&
@@ -362,7 +349,6 @@ const struct kdebug_ops kdebug_ops = {
     .gcap_note_out = v86_gcap_note_emul_out,
     .gcap_detach = v86_gcap_detach,
     .gcap_release = v86_gcap_release,
-    .nic_selftest = 0,
     .nic_trace = nic_trace,
     .dbg_call = recovery_call,
     .hwdev_core_get = hwdev_core_get

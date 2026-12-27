@@ -1,4 +1,4 @@
-#include "debug_probe_snapshot.h"
+#include "debug_probe.h"
 #include "memmap.h"
 #include "kstring.h"
 #ifdef TICK_PROBE
@@ -175,7 +175,7 @@ static i32 attach(const struct probe_attach *a)
     return 0;
 }
 
-void debug_probe_snapshot(struct probe_list *list)
+static void debug_probe_snapshot(struct probe_list *list)
 {
     kmemset(list, 0, sizeof(*list));
     list->epoch = registry_epoch;

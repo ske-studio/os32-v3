@@ -118,7 +118,7 @@ G2 で GUI.PKG を両機種の Normal 以上に揃えた。G3 の [製品受入]
 | 3 | `kbdstat` | 差ではない。PC-98 の製品も、計測の像 (KDEBUG_MEASURE) でなければ NOSYS (`kbd.c` の kbd_diag・kbd_diag_log) | — | — |
 | 4 | 起動の固定 2 秒 | PowerMac の `platform_boot_services` は、LAN の見回りと時計の確かめで必ず 2 秒回る。PC-98 に無い | 小 | G4 の起動の後 |
 | 5 | カーネル内の例外からの復帰 | 済み。[確定設計](../../decisions/ppc/PPC_KERNEL_FAULT_DESIGN.md) に従い、syscall 中の例外はアプリだけを終了し、停止時は理由を表示する | — | — |
-| 6 | 診断の部品 (N8) | peek・自己試験は済み。残りは観測点・kaudit ([棚卸し](../../design/kdebug/README.md)) | 中〜大 | — |
+| 6 | 診断の部品 (N8) | peek・自己試験・共通 op の振り分けは済み。観測点を登録するのは PC-98 の GeForce・Trident だけ。残りは kaudit ([棚卸し](../../design/kdebug/README.md)) | 中〜大 | — |
 | 6b | `peek -m` の範囲 | PC-98 は任意の物理番地、PowerMac は `hw` が許すレジスタの 1 語だけ。起動の写像の再設計の後に見直す | 小 | 起動の写像 |
 | 6c | 自己試験の `time_now` | 待ちの口 `cpu_delay_us` の実体が PC-98 だけにあり、PowerMac では外している。機械の違いではない。18 の設計で時計の口として両機種に置けるかを見る | 小 | 18 |
 | 7 | ブザー | `kapi_target_ppc.py` で buz_on・buz_off が不在 | 小 | G4 の音 |

@@ -101,9 +101,17 @@ PowerMac の -m が読めるのは `hw` が許すレジスタだけで、1 回�
 
 | 判断 | 対象 | 理由 |
 |---|---|---|
-| 載せる 4 | peek・自己試験と合否数 (済み)、観測点・kaudit (残り) | 両機種で状態の採取と動作の確認に使う |
-| 片方 14 | LAN 直送、復帰と仮想復帰、GeForce、Trident、iotime、tick・描画・音の計測、HOST_EMU、CRT、V86 捕獲、NIC trace、HWDEV | PC-98 固有の装置・経路か専用の計測像に依存する |
-| 要らない 1 | nic_selftest | PC-98 でも呼び手がなく未接続 |
+| 載せる 3 | peek・自己試験と合否数 (済み)、kaudit (残り) | 両機種で状態の採取と動作の確認に使う |
+| 片方 15 | 観測点、LAN 直送、復帰と仮想復帰、GeForce、Trident、iotime、tick・描画・音の計測、HOST_EMU、CRT、V86 捕獲、NIC trace、HWDEV | PC-98 固有の装置・経路か専用の計測像に依存する |
+
+観測点を登録するのは PC-98 の GeForce と Trident だけ。PowerMac は PROBE_OP に OS32_ERR_NOSYS を返す。
+
+### 共通の op を足す時に直す所
+
+USB 統計・入力計測・HW・peek の振り分けは `sys/kern/kdebug/diag_call.inc` の `diag_common_call` に足す。
+PC-98 の復帰一時停止中にも使えるものは停止判定の前に置く。
+機種固有の op は PC-98 の `recovery_call` と PowerMac の `diag_call` が先に扱う。
+HW の範囲の引き当て (action 7) は PowerMac だけで扱う。
 
 ### 起動時の自己試験
 

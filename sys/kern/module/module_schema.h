@@ -59,7 +59,7 @@
 #define MODULE_ID_ATAPI 20U
 #define MODULE_ID_FATX 30U
 #define MODULE_ID_RAGE128 31U
-#define MODULE_RUNTIME_SLOTS 20U
+#define MODULE_RUNTIME_SLOTS 19U
 #define MODULE_RECORD_CAP 32U
 #define MODULE_REQUIRED_PATHS { "/boot/sqlite.mod", "/boot/fep.mod" }
 
@@ -67,7 +67,7 @@
 #define MODULE_IMAGE_MAX 262144U
 #define MODULE_RELOC_MAX 16384U
 #define MODULE_EXPORT_MAX 64U
-#define MODULE_OPS_SLOTS 20U
+#define MODULE_OPS_SLOTS 19U
 
 /* Wire word numbers; decode little-endian bytes explicitly. */
 #define MI_PAIR_STRIDE 2U
@@ -118,8 +118,8 @@ enum module_field {
         .required_flags = 1U, \
         .allowed_flags = 1U, \
         .stop_allowed = 0U, \
-        .ops_version = 4U, \
-        .ops_slots = 20U, \
+        .ops_version = 5U, \
+        .ops_slots = 19U, \
         .image_max = 262144U, \
         .mem_max = 262144U, \
         .reloc_max = 16384U, \
