@@ -83,7 +83,7 @@ static int stub_trygetchar(void)
     return c < 0 || !(c & 0xff) ? -1 : c & 0xff;
 }
 static const FepModuleApi stub_api = {
-    .boot_abort = stub_zero, .boot_bytes = stub_bytes,
+    .boot_abort = stub_zero,
     .toggle = stub_void, .feed_key = stub_feed_key, .set_render = stub_render,
     .is_active = stub_zero, .set_mode = stub_mode, .get_mode = stub_zero,
     .getchar = stub_getchar, .trygetchar = stub_trygetchar,
@@ -257,12 +257,6 @@ u32 fep_module_pages(void)
     struct module_record *r = module_record_get(fep_handle);
     return r && r->state != MODULE_ABSENT && r->owner ? ledger_owner_pages(r->owner) : 0;
 }
-u32 ime_boot_bytes(void)
-{
-    /* A failed close keeps the candidate body and its SQLite dependency. */
-    return candidate_valid ? candidate.boot_bytes() : 0;
-}
-
 /* Boot accounting runs before services_public opens. */
 u32 ime_boot_connections(void)
 {

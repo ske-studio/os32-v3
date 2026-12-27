@@ -24,7 +24,7 @@
 | 物 | 状態 | file:line |
 |---|---|---|
 | fep.mod・辞書・連文節 | 在る (HDD の荷物。CD・C-GUI の像は MINIMAL で読まない = PC-98 の FD と同じ) | build/ppc-fep-module.mk、build/ppc-install-boot.mk、build/targets/ppc-powermac.mk |
-| 未確定・候補の表示 (CUI) | 在る (80x25 の格子を画面の下端へ) | sys/platform/powermac/ime_display.c |
+| 未確定・候補の表示 (CUI) | 在る (80x25 の格子を画面の下端へ) | sys/kern/ime/ime_display.c |
 | USB の表 | PC-98 と同じ `hid_jp_backend` 1 枚 (機種で分けていない) | sys/platform/powermac/input_keymap_backend.c、sys/hal/input/usb_input.c |
 | Shift+Space (CUI) | 道は在る (cooked の修飾を `platform_fep_key_shift` で返す)。実走は未確認 | sys/platform/powermac/input_usb.c、input_boot.c |
 | **不足 1: CUI の かな/英数** | PowerMac の provider に `capture_ime`・`flush_actions`・`read_cooked` が無い。かな/英数は「消費するだけで何も起きない」。変換中の Ctrl+C の取消 (kbd_merge.c) も通らない | sys/platform/powermac/input_boot.c、sys/hal/input/kbd_merge.c、PC-98 側 sys/platform/pc98/input/kbd.c |

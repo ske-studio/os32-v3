@@ -252,7 +252,7 @@ class Macros(object):
 
 CONV = "コンベンショナルメモリ (0x00000-0xFFFFF)"
 KERN = "カーネル常駐鎖・固定PT枠"
-SHELL = "シェル常駐帯域 (MEM_SHELL_LOAD_ADDR〜MEM_SHELL_BAND_END)"
+SHELL = "シェル常駐帯域の既定の並び (MEM_SHELL_LOAD_ADDR〜MEM_SHELL_BAND_END)"
 APP = "仮想アプリ帯 (0x80000000-)"
 DEV = "物理 RAM とデバイス窓"
 

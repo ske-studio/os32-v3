@@ -59,7 +59,7 @@
 |0x100000〜0x3e0000|カーネルと後続の heap/KAPI/guard/SHM。sys/include/memmap.h の MEM_GUARD_SIZE・KHEAP_SIZE・MEM_KAPI_SIZE・MEM_SHM_SIZE・MEM_KERNEL_BAND_END・MEM_KERNEL_IMAGE_MAX。sys/arch/ppc/kernel.ld の ASSERT が __kernel_resident_end と __kernel_chain_end を検査|
 |0x3e1000〜0x3fb000|固定ページ表。前置 guard は 0x3e0000。sys/include/memmap.h の MEM_FIXED_PAGING_GUARD_BASE・MEM_FIXED_PAGING_BASE、sys/platform/powermac/kernel_boot.c の boot_walk_valid|
 |0x3fb000〜0x3fc000／0x3fc000〜0x400000|カーネル stack 下端の非 present guard／16 KiB のカーネル stack。sys/include/memmap.h の MEM_STACK_GUARD・MEM_KSTACK_TOP・MEM_KSTACK_SIZE の unsigned long 定数。初期 SP 用の値は 0x3ffffc|
-|0x400000〜0x4a5000|常駐 text＋data＋BSS 最大 660 KiB。その後 64 KiB 以上の libc 用余地。sys/include/memmap.h の MEM_SHELL_IMAGE_HEADROOM・MEM_SHELL_LOAD_ADDR・MEM_SHELL_HEAP_END、sys/kern/exec/exec.c の exec_shell_layout|
+|0x400000〜0x4a5000|常駐 text＋data＋BSS の既定の並び (660 KiB まで)。越えた分は後ろへずらす ([SHELL_EXTENT_DESIGN](../mm/SHELL_EXTENT_DESIGN.md))。その後 64 KiB 以上の libc 用余地。sys/include/memmap.h の MEM_SHELL_IMAGE_HEADROOM・MEM_SHELL_LOAD_ADDR・MEM_SHELL_HEAP_END、sys/kern/exec/shell_extent.c の shell_extent_layout|
 |0x4b5000〜0x4f5000|exec heap 256 KiB。CRT の break の上限は下端。sdk/link/app_sys.ld のヒープ境界|
 |0x4f5000〜0x4f6000／0x4f6000〜0x500000|非 present 4 KiB／stack 40 KiB。sys/kern/mm/paging_boot.inc の boot_layout_valid・paging_init。物理予約は sys/kern/mm/memory_boot.c の memory_boot_regions|
 |0x500000 以降|プールとの接点は sys/kern/mm/memory_boot.c の STATIC_ASSERT。PPC が上から取る動的ページも下限を使用（sys/platform/powermac/ppc_kernel.c の platform_boot_machine）|

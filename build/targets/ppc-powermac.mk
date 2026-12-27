@@ -169,9 +169,6 @@ ifneq ($(KB_EXEC),)
 ifneq ($(KBOOT_TERM),lan)
 $(error KBOOT_TERM must be lan)
 endif
-ifneq ($(filter-out $(KB_C),$(RAM_ROOT_C)),)
-$(error RAM root sources are not selected: $(filter-out $(KB_C),$(RAM_ROOT_C)))
-endif
 # settings.db uses the PC-98 generator default before the PowerMac media override.
 HD_SETTINGS_EPOCH := $(or $(SOURCE_DATE_EPOCH),0)
 export SOURCE_DATE_EPOCH ?= 946684800
@@ -210,9 +207,7 @@ $(KB_OUT)/sys/hal/input/legacy_ring.o $(KB_OUT)/sys/hal/input/legacy_keymap.o: p
 endif
 
 ifeq ($(FEATURE_SQLITE),1)
-include build/sqlite-gen.mk
 KB_SQLITE_INC := -Ilib/sqlite3 -Ilib/softfloat
-$(KB_OUT)/sys/kern/fep_boot.o $(KB_OUT)/sys/kern/sqlite_engine.o $(KB_OUT)/sys/kern/sqlite_outer.o $(KB_OUT)/lib/sqlite3/os32_sqlite_test.o $(KB_OUT)/sys/kapi/kapi_db.o: $(SQLITE_GENERATED)
 $(KB_OUT)/sys/kern/sqlite_outer.o: private KB_TU_FLAGS += -Ilib/sqlite3 -DOS32_SQLITE_STATIC
 # The bundled port hard-codes LITTLEENDIAN in three headers. Select the
 # upstream big-endian branches in a PPC-only quote include directory.
@@ -223,14 +218,17 @@ $(KB_SF_INC)/%.h: lib/softfloat/%.h
 	@mkdir -p $(@D)
 	sed 's/^#define LITTLEENDIAN 1$$/#undef LITTLEENDIAN/' $< > $@
 KB_SF_OBJS := $(addprefix $(KB_OUT)/,$(SOFTFLOAT_RESIDENT_SOURCES:.c=.o) lib/softfloat_bits.o)
-$(KB_SF_OBJS): $(KB_SF_HEADERS)
-$(KB_SF_OBJS): private KB_QUOTE_FLAGS := -I- -iquote $(KB_SF_INC) -iquote lib/softfloat
+SQLITE_FP_SRCS := $(SOFTFLOAT_CONV_SOURCES) $(SOFTFLOAT_RESIDENT_SOURCES) lib/shift_di.c sys/arch/ppc/sqlite_restore.S
+SQLITE_FP_CFLAGS := -mhard-float
+SQLITE_SF_OBJS := $(addprefix $(KB_OUT)/sqlite/,$(notdir $(filter lib/softfloat/%.o,$(SQLITE_FP_SRCS:.c=.o))) softfloat_abi.o)
+$(KB_SF_OBJS) $(SQLITE_SF_OBJS): $(KB_SF_HEADERS)
+$(KB_SF_OBJS) $(SQLITE_SF_OBJS): private KB_QUOTE_FLAGS := -I- -iquote $(KB_SF_INC) -iquote lib/softfloat
 
 endif
 
 KB_OBJ := $(addprefix $(KB_OUT)/,$(KB_ASM:.S=.o) $(KB_C:.c=.o))
 # The source lists and link order live in these files: a change there relinks the image.
-KB_SELECT_MK := build/select.mk build/sources/common.mk build/sources/order.mk build/sources/hooks.mk \
+KB_SELECT_MK := build/select.mk build/sources/common.mk build/sources/hooks.mk \
  build/arch/ppc-sources.mk build/platform/powermac.mk sys/conf/images/$(IMAGE).mk
 KB_SELECT_MK += sys/conf/modules.mk build/module.mk $(PPC_FLAGS_MK) build/targets/ppc-powermac.mk
 ifeq ($(IMAGE),kboot-link-sh)
@@ -275,11 +273,7 @@ endif
 # 共通の置き場のソースは、PowerPC の像にまだ入っていない物 (C_COMMON_PC98_PENDING) も PowerPC の
 # コンパイラを通す。機種の名前 (PC-98 の定数など) を間接に使っていれば、ここで未宣言になって止まる。
 # リンクはしない (像には入れない)。
-FEP_OUT := $(KB_OUT)/gen/fep
-include build/fep-common.mk
-$(KB_OUT)/sys/kern/ime/fep_module.o: $(FEP_GEN)
-$(KB_OUT)/sys/kern/ime/fep_module.o: private KB_TU_FLAGS += -I$(FEP_OUT)
-KB_PENDING_OBJ := $(addprefix $(KB_OUT)/,$(patsubst %.c,%.o,$(filter %.c,$(C_COMMON_PC98_PENDING) $(C_COMMON_COMPILE_ONLY_PPC))))
+KB_PENDING_OBJ := $(addprefix $(KB_OUT)/,$(patsubst %.c,%.o,$(filter %.c,$(C_COMMON_PC98_PENDING))))
 $(KB_OUT)/sys/kern/fep_boot.o $(KB_OUT)/sys/kern/sqlite_engine.o: KB_TU_FLAGS += -Ilib/sqlite3 -Ifs -Isys/fs
 $(KB_OUT)/sys/kapi/kapi_db.o: KB_TU_FLAGS += -Ilib/sqlite3
 .PHONY: common-compile
@@ -392,10 +386,12 @@ ifneq ($(KB_EXEC),)
 KB_KEEP_PAIR := -Wl,--undefined=platform_module_pair
 KB_PAIR_TOOL := tools/ppc/root_pair.py
 KB_PAIR_OUTPUT := $(KB_OUT)/root.iso
-include build/ppc-fep-module.mk
+FEP_RESIDENT_PLATFORM := sys/platform/powermac/fep_imports.c
+FEP_ARCH_OBJS := $(KB_OUT)/sys/arch/ppc/mmu.o
+$(KB_OUT)/fep/ime_dict.o: private KB_FLAGS += -Wno-type-limits
 MOD_OUT := $(KB_OUT)
 MOD_DEST := $(KB_OUT)
-MOD_CFLAGS = $(KB_FLAGS) -fno-common $(1)
+MOD_CFLAGS = $(KB_QUOTE_FLAGS) $(KB_FLAGS) -fno-common $(1)
 MOD_LDSCRIPT := build/ppc-module.ld
 MOD_STAMP := $(KB_GEN)/stamp build/targets/ppc-powermac.mk
 MOD_PACK_DEPS := tools/ppc/module_rela.py
@@ -406,6 +402,11 @@ $(foreach s,$(MOD_$(1)_RESIDENT),$(KB_OUT)/$(s:.c=.o)): private KB_TU_FLAGS += -
 endef
 include build/opna.mk
 include build/module.mk
+# Avoid out-of-line register restores on PPC.
+$(KB_OUT)/sqlite/%.o: private KB_FLAGS += -Os
+$(KB_OUT)/sqlite/s_roundPackToF64.o: private KB_FLAGS += -Wno-unused-label
+$(addprefix $(KB_OUT)/sqlite/,os32_sqlite_vfs.o os32_sqlite_module.o softfloat_abi.o divdi3.o \
+    f64_to_i64.o f64_to_ui64.o s_roundPackToF64.o s_normRoundPackToF64.o): private KB_FLAGS += -O2
 # The RAM root does not carry all of them, but the layer and source checks read the kernel target.
 kernel: $(addsuffix .mod,$(addprefix $(KB_OUT)/,$(MOD_BUILT)))
 $(KB_OUT)/sys/platform/powermac/snd_boot.o: private KB_TU_FLAGS += $(if $(filter kboot-sh kboot-link-sh,$(IMAGE)),-DPM_SND_LOAD_TEST)
@@ -426,7 +427,7 @@ KB_LINK_COMMAND = $(KB_LINK_PREFIX) $(KB_CC) $(KB_FLAGS) -MF $(KB_ELF).d -no-pie
 audit: $(KB_ELF)
 	@python3 -B tools/ppc/kboot_audit.py --elf $(KB_ELF) --map $(KB_ELF:.ELF=.map) --objects $(KB_OBJ) $(KB_EXTRA) $(if $(KB_ROOT_OPNA),$(KB_OUT)/opna/opna.elf) --fp-object $(KB_OUT)/sys/arch/ppc/fp_context.o --nm $(KB_NM) --objdump $(KB_OBJDUMP) \
 	 --sources $(filter-out sys/fs/isofs/iso9660.c,$(KB_C)) $(KB_ASM) $(foreach slot,$(kb_slots),$(if $($(slot)_SRC),--mutant $($(slot)_SRC) $($(slot)_FILE))) \
-	 -- $(KB_CC) $(KB_FLAGS) $(KB_SQLITE_INC) $(MOD_INCS) $(if $(filter 1,$(FEATURE_FEP)),-I$(FEP_OUT))
+	 -- $(KB_CC) $(KB_FLAGS) $(KB_SQLITE_INC) $(MOD_INCS)
 
 -include $(KB_OBJ:.o=.d)
 
@@ -436,7 +437,7 @@ kernel-link:
 # The image is compiled only through the kernel target (its flags and output tree).
 kernel-compile:
 	@echo 'unsupported compile-only target ppc-powermac: use kernel' >&2; exit 1
-module modules boot deploy deploy-kernel kernel-r1 sqlite-module-proto hwdev:
+module modules boot deploy deploy-kernel kernel-r1 hwdev:
 	@echo 'unsupported product target ppc-powermac: $@' >&2; exit 1
 .PHONY: kdebug
 kdebug: $(KB_OUT)/kdebug.bin
@@ -467,7 +468,7 @@ HD_APPS += $(addprefix $(KB_SH_OUT)/diag/,$(addsuffix .bin,$(foreach n,$(PPC_DIA
 HD_APPS += $(KB_SH_OUT)/sh.bin $(KB_SH_OUT)/mucom-build/mucom.bin
 HD_APPS += $(KB_SH_OUT)/gshell.bin $(KB_SH_OUT)/libos32gui.shlib $(KB_SH_OUT)/libos32gui2.shlib $(PPC_GUI_BINS:$(PPC_USER_OUT)/%=$(KB_SH_OUT)/%)
 HD_USER := $(filter-out $(KB_SND_BINS),$(HD_APPS))
-HD_MODULES := $(addsuffix .mod,$(MOD_BUILT) fep) kdebug.bin
+HD_MODULES := $(addsuffix .mod,$(MOD_BUILT)) kdebug.bin
 kernel: $(addprefix $(KB_OUT)/,$(HD_MODULES))
 $(HD_PKG_LIST): $(HD_USER) $(addprefix $(HD_DIR)/bound/,$(HD_MODULES))
 endif

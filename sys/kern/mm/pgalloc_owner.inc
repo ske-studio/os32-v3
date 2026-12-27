@@ -167,7 +167,7 @@ u32 ledger_owner_pages(u32 owner)
 
 /* 呼び手は IRQ 保存区間の中。[first, end) から n ページ連続の空きを探して
  * owner で取る。TOP_DOWN は上端から、BOTTOM_UP は下端からの最初適合。 */
-static int alloc_owner(u32 owner, u32 n, u32 first, u32 end, u32 dir, u32 *pfn)
+static int alloc_span(u32 owner, u32 n, u32 first, u32 end, u32 dir, u32 *pfn)
 {
     u32 s, i, b;
     if (!online || !owner_ram(owner) || !pfn || !n || first >= end ||
@@ -193,6 +193,20 @@ static int alloc_owner(u32 owner, u32 n, u32 first, u32 end, u32 dir, u32 *pfn)
     ledger_owners[owner].pages += n;
     *pfn = s;
     return 1;
+}
+
+/* 常駐シェルの伸び代は最後に上から使う。番地指定は分割しない。 */
+static int alloc_owner(u32 owner, u32 n, u32 first, u32 end, u32 dir, u32 *pfn)
+{
+    u32 lo = MEM_POOL_BASE / PAGE_SIZE, hi = MEM_DMA_POOL_BASE / PAGE_SIZE;
+    if (hi > limit_pfn) hi = limit_pfn;
+    if (end > limit_pfn || dir != LEDGER_BOTTOM_UP || first >= end || n == end - first ||
+        first >= hi || end <= lo)
+        return alloc_span(owner, n, first, end, dir, pfn);
+    return (first < lo && alloc_span(owner, n, first, lo, LEDGER_BOTTOM_UP, pfn)) ||
+           (end > hi && alloc_span(owner, n, hi, end, LEDGER_BOTTOM_UP, pfn)) ||
+           alloc_span(owner, n, first > lo ? first : lo, end < hi ? end : hi,
+                      LEDGER_TOP_DOWN, pfn);
 }
 
 int pgalloc_alloc_n_owner(u32 owner, int n, u32 first, u32 end, u32 dir,

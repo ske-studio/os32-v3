@@ -278,7 +278,6 @@ static int _dbg_is_blacklisted(u32 addr)
 {
     if (addr >= MEM_STACK_GUARD && addr <= MEM_STACK_GUARD_END) return 1;
     if (addr >= MEM_FIXED_PAGING_GUARD_BASE && addr < MEM_FIXED_PAGING_BASE) return 1;
-    if (addr >= MEM_SHELL_GUARD && addr - MEM_SHELL_GUARD < MEM_GUARD_SIZE) return 1;
     /* sbrk_heap_limit is the live exec_heap boundary, not a guard.
      * The PRESENT check below reads master PTs, not the caller's AS;
      * there is no in-tree USER caller of dbg_memdump today. */

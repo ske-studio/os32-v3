@@ -36,7 +36,7 @@ python3 -B -m tests.infra.ci run --check link_layers
 |---|---|---|
 | 置き場と持ち主の食い違い (機種のソースが共通の置き場にある、装置の接着が共通にある) | `docs/SRC_MOVE.md` の手順で持ち主の置き場へ移す。中身は変えない | 入口 `init/kernel.c` → `platform/pc98/`、V86 → `platform/pc98/legacy/`、`net/nic_*.c` → `drivers/net/`、`kernel/module/module.c` → `sys/kern/kdebug/kdebug_module.c`、`fs/fat/fatfs/diskio.c` → `sys/dev/block/fat_diskio.c` |
 | 共通が装置の関数・型を使う (R3) | 共通が要る宣言だけを `include/<名>_contract.h` に置き、装置のヘッダがそれを include する (宣言は 1 か所)。共通は contract だけを読む | `geforce_contract.h`・`kcg_contract.h`・`snd_contract.h`・`lan_contract.h`・`atapi_contract.h`・`serial_contract.h`・`kbd_contract.h`・`fdc_contract.h`・`v86_contract.h` |
-| 共通・arch が platform のヘッダを読む (R2・R7) で、機種ごとに実装を差し替える物 | 固定名 `platform_<名>.h` にする (`-Iplatform/$(PLATFORM)` が実装を選ぶ) | `platform_display_fallback.h`・`platform_link_inline.h`・`platform_ime_render.h`・`platform_pic.h`・`platform_of_layout.h`・`platform_kboot_layout.h` |
+| 共通・arch が platform のヘッダを読む (R2・R7) で、機種ごとに実装を差し替える物 | 固定名 `platform_<名>.h` にする (`-Iplatform/$(PLATFORM)` が実装を選ぶ) | `platform_display_fallback.h`・`platform_link_inline.h`・`platform_pic.h`・`platform_of_layout.h`・`platform_kboot_layout.h` |
 | 共通が arch の関数を使う (R1) | 契約 `sys/include/cpu.h` などに宣言を置く | `arch_fp_present` |
 | 共通が機種名のヘッダの定数を使う (R4・R6) | 共通の側に機種に依らない名前で値を持ち、機種の側のソースに `_Static_assert` で一致を固定する | `GFX_BB_PLANES` (`sys/platform/pc98/gfx_init.c`)、`GFX_PALETTE_COMPONENT_*` (`sys/platform/pc98/video/backend_pegc.c`) |
 | ドライバが arch のヘッダを読む (R5) | 共通の口を読む (`sys/kern/irq/irq.h`・`sys/include/irq_line.h`・`kernel_tick.h`) | ドライバ 10 本の `idt.h` |

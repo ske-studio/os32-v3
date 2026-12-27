@@ -1,5 +1,5 @@
 KKC_SPEC := $(abspath build/$(if $(filter ppc,$(ARCH)),powerpc-os32-kernel,i386-os32-opna-kernel).json)
-KKC_DIR := $(abspath $(dir $(FEP_OUT))kkc/target)
+KKC_DIR := $(abspath $(MOD_OUT)/kkc/target)
 KKC_ARCHIVE := $(KKC_DIR)/$(basename $(notdir $(KKC_SPEC)))/release/libos32_kkc.a
 # C does not call the single-segment lookup until the old dictionary goes away.
 KKC_KEEP := -u kkc_exact

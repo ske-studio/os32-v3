@@ -291,17 +291,16 @@ report:;
     services_reserve = reserve;
     struct module_record *r = module_record_get(sqlite_handle);
     u32 pages = r && r->state != MODULE_ABSENT && r->owner ? ledger_owner_pages(r->owner) : 0;
-    u32 fep = ime_boot_bytes();
     u32 fep_pages = fep_module_pages();
     struct memory_page_counts counts;
     memory_boot_page_counts(kdebug.pages ? kdebug.base_pa / PAGE_SIZE : 0,
                             kdebug.pages, &counts);
     /* Observation only: preserve kaudit's existing run count and classifications.
-     * Both module bodies remain in SLACK/pool; FEP buffers are in KHEAP. */
-    kprintf(KLOG_ATTR, "[services] %s public=%u sqlite_pages=%u fep_pages=%u fep_bytes=%u quarantine_bytes=%u diff=%d\n",
+     * Both module bodies remain in SLACK/pool. */
+    kprintf(KLOG_ATTR, "[services] %s public=%u sqlite_pages=%u fep_pages=%u quarantine_bytes=%u diff=%d\n",
             services_state_name(),
-            (u32)services_public, pages, fep_pages, fep,
-            services_stage == SERVICES_MINIMAL_QUARANTINED ? (pages + fep_pages) * PAGE_SIZE + fep : 0,
+            (u32)services_public, pages, fep_pages,
+            services_stage == SERVICES_MINIMAL_QUARANTINED ? (pages + fep_pages) * PAGE_SIZE : 0,
             counts.diff);
     kprintf(KLOG_ATTR, "[services] tick=%u..%u reserve=%d unicode=%08x\n",
             start_tick, tick_count, reserve, unicode_file_debug_phys());
@@ -332,9 +331,8 @@ void services_report(void)
     struct module_record *r = module_record_get(sqlite_handle);
     u32 pages = r && r->state != MODULE_ABSENT && r->owner ? ledger_owner_pages(r->owner) : 0;
     u32 fep_pages = fep_module_pages();
-    u32 fep = ime_boot_bytes();
     kprintf(KLOG_ATTR, "  services: %s public=%u sqlite_pages=%u fep_pages=%u quarantine_bytes=%u reserve=%d\n",
             services_state_name(), (u32)services_public, pages, fep_pages,
-            services_stage == SERVICES_MINIMAL_QUARANTINED ? (pages + fep_pages) * PAGE_SIZE + fep : 0,
+            services_stage == SERVICES_MINIMAL_QUARANTINED ? (pages + fep_pages) * PAGE_SIZE : 0,
             services_reserve);
 }

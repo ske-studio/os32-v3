@@ -4,6 +4,10 @@
 
 **カーネル・シェル・通常 RAM は恒等写像 (supervisor)**、**アプリだけ 0x80000000〜 の私有写像**
 
+常駐シェルは 0x400000 に置く。像が 660 KiB を越えると、池の先頭 0x500000 から
+超過分のページを連続で確保し、sbrk 上限からスタックまでを上げる。固定の 1 MiB は返さない。
+[配置と DMA の池による制限](../../decisions/mm/SHELL_EXTENT_DESIGN.md)を参照。
+
 物理池の境界定数とアプリ仮想配置定数を分離
 
 アプリ帯の起点 0x80000000 (RAM の登録上限 2GB)
@@ -36,7 +40,7 @@ KHEAP 192KB → KAPI 4KB → ガード → SHM 224KB (末尾 64KB GUI) → ガ�
 | 0x3E1000–0x3FAFFF | 0 | 固定 supervisor | 104KB | 画像外の固定 PD/PT 枠26枚。使用11枚 (PD 1 + boot PT 8 + device PT 1 + 最上位 MMIO PT 1)、予備15枚も恒久予約 |
 | 0x3FB000–0x3FBFFF | 0 | NP | 4KB | ガード |
 | 0x3FC000–0x3FFFFF | 0 | 固定 | 16KB | カーネルスタック |
-| **0x400000–0x4FFFFF** | 1 | 固定 supervisor | 1MB | **常駐シェル帯 (1 箱)**: シェル像 → sbrk ↑ … exec_heap ↓ ← ガード ← スタック 40KB。全 PD 共有。gshell は CPL=0 なので池・VRAM 窓を直接触れる (D8) |
+| **0x400000–0x4FFFFF** | 1 | 固定 supervisor | 1MB | **常駐シェル帯の既定の並び**: シェル像 → sbrk ↑ … exec_heap ↓ ← ガード ← スタック 40KB。全 PD 共有。gshell は CPL=0 なので池・VRAM 窓を直接触れる (D8) |
 
 | 番地 (物理 = 仮想。アプリ帯と lease 窓だけ仮想) | PDE | 種別 | 大きさ | 中身 |
 |---|---|---|---|---|

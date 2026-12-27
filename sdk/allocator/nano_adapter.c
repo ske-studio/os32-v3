@@ -20,18 +20,14 @@ static struct os32_nano_arena primary_arena;
 static int primary_initialized;
 #ifdef OS32_CRT_RESIDENT
 static uint32_t resident_sbrk_peak;
-extern char __os32_shell_sbrk_limit[]; /* app_sys.ld, fixed resident boundary */
 
-/* Private resident diagnostic, bytes since aligned _end, reset on shell load.
- * Use the link symbol before lazy initialization: the shared KAPI limit may
- * describe a USER child while the WM runs. Reading must not initialize CRT. */
+/* A USER child may own the shared KAPI limit. Report zero until the
+ * resident arena has captured its own limit, without initializing it. */
 void os32_resident_sbrk_stats(uint32_t out[3])
 {
-    uintptr_t initial = ((uintptr_t)&_end + CRT_CHUNK_ALIGN - 1u) & ~(uintptr_t)(CRT_CHUNK_ALIGN - 1u);
     out[0] = primary_initialized == 1 ? primary_arena.brk - primary_arena.initial : 0;
     out[1] = resident_sbrk_peak;
-    out[2] = primary_initialized == 1 ? primary_arena.limit - primary_arena.initial :
-        (uintptr_t)__os32_shell_sbrk_limit - initial;
+    out[2] = primary_initialized == 1 ? primary_arena.limit - primary_arena.initial : 0;
 }
 #endif
 #ifndef OS32_CRT_RESIDENT

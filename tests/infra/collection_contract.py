@@ -266,6 +266,7 @@ FIXED_MUTATIONS = {
     ("fdisk_table_host", "powermac"): ["fdisk_drop_raw"],
     ("fdisk_table_host", "pc98"): ["fdisk_visible_end", "fdisk_hidden_gap", "fdisk_skip_mount", "fdisk_skip_yes"],
     ("exec_heap", "pc98"): ["heap_skip_threshold"],
+    ("shell_extent", "pc98"): ["shell_bottom_up", "shell_leak"],
     ("ext2_bigfile", "pc98"): ["super_block_one", "private_cache_stale", "bigfile_leak_root", "bigfile_keep_high"],
     ("ext2_commit", "pc98"): ["commit_stop_early"],
     ("part_name_host", "pc98"): ["part_drop_number", "part_allow_overlap"],

@@ -33,7 +33,7 @@ imports を同じ像へリンク。kexports は kernel 側
 
 ### module
 
-部品 (.mod) は `sys/conf/modules.mk` の行で宣言し、`build/module.mk` の共通の規則で組む ([MODULE_BUILD_DESIGN](../../decisions/build/MODULE_BUILD_DESIGN.md))。import の生成が読むヘッダは depfile が持つので、依存の一覧を手で書かない。個別の mk で組むのは、行に `MK` の在る部品と PowerMac の fep・sqlite。
+部品 (.mod) は `sys/conf/modules.mk` の行で宣言し、`build/module.mk` の共通の規則で組む ([MODULE_BUILD_DESIGN](../../decisions/build/MODULE_BUILD_DESIGN.md))。import の生成が読むヘッダは depfile が持つので、依存の一覧を手で書かない。個別の mk で組むのは、`MK` を持つ PC-98 の kdebug と hwdev。SQLite は両機種とも共通の規則で組む。GeForce の起動用と受入用の規則は `build/geforce-pc98.mk` に置く。
 
 ### kernel
 

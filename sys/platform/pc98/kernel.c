@@ -4,7 +4,6 @@
 #include "soft_opna_contract.h"
 #include "platform_kernel_entry.h"
 #include "usb_resident.h"
-#include "boot_token.h"
 #include "kernel_start.h"
 #include "legacy_guest.h"
 /* ============================================================
@@ -124,7 +123,10 @@ extern u32 sys_mem_kb;
 
 
 /* 起動段の補助は同じ翻訳単位の .inc に置く。 */
-static void kernel_boot_cpu(u32 mem_kb, struct boot_context *boot);
+static void kernel_boot_cpu(u32 mem_kb);
+static void kernel_boot_clock(void);
+static void kernel_boot_calibrate(void);
+static void kernel_boot_root_ready(struct boot_context *boot);
 static void kernel_boot_memory(u32 mem_kb, struct boot_context *boot);
 static int boot_legacy_started;
 static void kernel_gfx_config(void);
@@ -166,10 +168,26 @@ void platform_boot_machine(void)
      * 表の大きさも、ここで決まった量から導かれる。 */
     mem_kb = memory_boot_detect(mem_kb);
     sys_mem_kb = mem_kb;
-    
-    kernel_boot_cpu(mem_kb, &boot);
-    machcfg_begin(platform_machcfg_seed());
 
+    kernel_boot_cpu(mem_kb);
+    kernel_boot_memory(mem_kb, &boot);
+
+    /* ヒープ初期化 (VFSマウントでkmalloc使用のため、マウント前に必要) */
+    tvram_print(24, 2, "HEAP...", TATTR_GREEN);
+    kmalloc_init((void *)KHEAP_BASE, KHEAP_SIZE);
+    {
+        /* KHEAP_SIZE から出す (決め打ちの "320K" が 2026-09-23 の切り直しで嘘になった) */
+        char hb[8];
+        kutoa_dec((u32)(KHEAP_SIZE / KIB), hb, (int)sizeof(hb));
+        kstrncat(hb, "K", sizeof(hb));
+        tvram_print(31, 2, hb, TATTR_WHITE);
+    }
+
+    kernel_boot_clock();
+    _enable();
+    boot_platform_run(BOOT_CLOCK, &boot);
+    kernel_boot_calibrate();
+    boot_platform_run(BOOT_DMA, &boot);
     boot_platform_run(BOOT_INPUT, &boot);
 
     boot_platform_run(BOOT_FLOPPY, &boot);
@@ -191,18 +209,7 @@ void platform_boot_machine(void)
      * (票 TASK_SERIAL_HOSTFS A-4 — 更新の証拠は Build ではなくこの CRC)。 */
     bootinfo_report_image();
 
-    /* ヒープ初期化 (VFSマウントでkmalloc使用のため、マウント前に必要) */
-    tvram_print(24, 2, "HEAP...", TATTR_GREEN);
-    kmalloc_init((void *)KHEAP_BASE, KHEAP_SIZE);
-    {
-        /* KHEAP_SIZE から出す (決め打ちの "320K" が 2026-09-23 の切り直しで嘘になった) */
-        char hb[8];
-        kutoa_dec((u32)(KHEAP_SIZE / KIB), hb, (int)sizeof(hb));
-        kstrncat(hb, "K", sizeof(hb));
-        tvram_print(31, 2, hb, TATTR_WHITE);
-    }
-
-    /* root と HostDrv の初期マウント (部品の読込より前) */
+    /* root の初期マウント (部品の読込より前) */
     tvram_print(14, 3, "MOUNT...", TATTR_GREEN);
     {
         int rc;
@@ -213,15 +220,9 @@ void platform_boot_machine(void)
             for (;;) _halt();
         }
         tvram_print(23, 3, "root OK", TATTR_WHITE);
-
-        boot_platform_run(BOOT_AUTO_MOUNT, &boot);
-        machcfg_load_root();
-        machcfg_report("pc98", 0, 0);
     }
-
-    boot_platform_run(BOOT_CLOCK, &boot);
-
-    kernel_boot_memory(mem_kb, &boot);
+    machcfg_load_root();
+    kernel_boot_root_ready(&boot);
 
     /* FDリダイレクト初期化 (プログラムローダーより前に) */
     fd_redirect_init();
@@ -250,10 +251,9 @@ void platform_boot_machine(void)
 
     if (kdebug.state == KDEBUG_RUNNING) kdebug.ops.selftest_post_unicode();
 
-    /* IME (FEP) 初期化 — 辞書は IRQ 有効化後、アプリ起動前に開く */
+    /* 空の ime_init の表示は段 5 まで残す。 */
     tvram_print(0, 4, "IME..", TATTR_GREEN);
     kprintf(KLOG_ATTR, "[BOOT] ime_init...\n");
-    ime_init();
     tvram_print(5, 4, "OK ", TATTR_WHITE);
     kprintf(KLOG_ATTR, "[BOOT] ime_init OK\n");
 
@@ -267,7 +267,6 @@ void platform_boot_machine(void)
         pcm_module_load();
     }
     snd2_refresh_fm_caps();
-    soft_opna_register();
     tvram_print(14, 4, snd_rc ? "-- " : "OK ", TATTR_WHITE);
     kprintf(KLOG_ATTR, "[BOOT] snd module rc=%d\n", snd_rc);
 
@@ -276,7 +275,7 @@ void platform_boot_machine(void)
     }
 
     pc98_usb_boot();
-    boot_token_init();
+    soft_opna_register();
 
     /* File-backed settings/FEP I/O needs IRQs; no application exists yet. */
     tvram_print(71, 2, "IRQ_EN", TATTR_YELLOW);
@@ -325,12 +324,14 @@ void platform_boot_services(void)
     /* スプラッシュの IF=0 区間で失った PIT tick を壁時計に持ち越さない。 */
     wall_time_rebase_rtc();
 
+    /* TSC の校正は最初の idle から 2 秒で打ち切るので、絵と読み込みの後に始める。 */
+    idle_work_run();
+    pc98_usb_flush_boot_log();
+
     /* 最後の起動のログを /var/log/boot.log へ (前回分は .1、FAT は bootlog.1)。
      * ルートのマウントと自己試験・shlib の読み込みが済み、常駐シェルを
      * exec する直前。溜めるのはここまで (以後の出力は入らない)。ルートが
      * ext2 / FAT でなければ書かない。どこで失敗しても起動は続ける。 */
-    idle_work_run();
-    pc98_usb_flush_boot_log();
     bootlog_save();
 }
 

@@ -80,7 +80,7 @@ def product(image, *args):
 
 
 def query(image):
-    keys = ["C_COMMON", "C_SELECTED", "C_COMMON_CORE", "C_COMMON_COMPILE_ONLY_PPC",
+    keys = ["C_COMMON", "C_SELECTED", "C_COMMON_CORE",
             "C_COMMON_PC98_PENDING", "C_COMMON_EXEC_HOOKS", "HOOK_DEFS", "EXEC_HOOKS",
             *["FEATURE_"+f for f in FEATURES]]
     if image == "pc98":
@@ -96,7 +96,7 @@ def query_lists(image, keys):
     args = ["-s", "--eval", rule, "probe-list"]
     if image == "pcat":
         text = subprocess.check_output(
-            ["make", "-f", "build/sources/order.mk", "-f", "build/sources/common.mk",
+            ["make", "-f", "build/sources/common.mk",
              "-f", "build/arch/x86-sources.mk", "ARCH=x86", "PLATFORM=pcat",
              "INC_CPU=x86", "INC_MACHINE=pcat", *args], cwd=OUT/"pc98", env=ENV, text=True)
     else:
@@ -107,8 +107,7 @@ def query_lists(image, keys):
 
 
 def check_order(clocks):
-    empty = ["C_PLATFORM", "C_FEATURES", "ASM_FEATURES", "C_ORDER_LEGACY",
-             "ASM_ORDER_LEGACY", "C_ORDER_TAIL"]
+    empty = ["C_PLATFORM", "C_FEATURES", "ASM_FEATURES"]
     q = query_lists("pcat", ["C_COMMON_CORE", "C_ARCH", "ASM_ARCH", "C_KERNEL", "ASM_KERNEL",
                              "ASM_EXTRA_OBJ", "KERNEL_SRC_DIRS", *empty])
     for key in ("C_ARCH", "ASM_ARCH"):
@@ -287,7 +286,7 @@ def plan():
                 common.add(src)
         groups = {"product": common}
         if image == "powermac":
-            groups["compile-only"] = set(q["C_COMMON_PC98_PENDING"] + q["C_COMMON_COMPILE_ONLY_PPC"])
+            groups["compile-only"] = set(q["C_COMMON_PC98_PENDING"])
         for purpose, sources in groups.items():
             for src in sorted(sources):
                 owner = inventory.lookup(src)["kind"]
@@ -419,9 +418,8 @@ def allowed(cwd, name, resident, option=""):
     check(not rel.startswith("sys/arch/") or rel.startswith("sys/arch/x86/") or rel == "sys/arch/x86",
           "foreign CPU "+name)
     if rel == "build/out" or rel.startswith("build/out/"):
-        check((option == "-I" and name == "build/out/gen/i18n") or (not option and rel in MESSAGES) or
-              resident and ((option == "-I" and name == "build/out/fep") or
-                            (not option and rel == RESIDENT)), "product output "+name)
+        check((option == "-I" and re.fullmatch(r"build/out/(gen/i18n|\w+)", name)) or
+              (not option and (rel in MESSAGES or resident and rel == RESIDENT)), "product output "+name)
     return rel
 
 
@@ -518,7 +516,7 @@ def report(rows, excluded, targets):
     lines.append("")
     lines += ["## 契約別の到達状況", ""]
     for names in ("io pic irq_limits boot_layout memory_desc paging_window ledger mem_stat",
-                  "console display_fallback gfx_init ime_render input_caps kprintf osri",
+                  "console display_fallback gfx_init input_caps kprintf osri",
                   "atapi_bus ide_bus ext2 install_layout install_management fm_probe",
                   "hwb hwb_pci hwb_session usb_identity link_inline build_info ver",
                   "fault_screen kernel_entry v86_isr ide_ports"):

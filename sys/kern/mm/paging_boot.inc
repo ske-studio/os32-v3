@@ -61,6 +61,17 @@ static int boot_slack_valid(void)
         boot_range_valid(guard + PAGE_SIZE, MEM_FIXED_PAGING_GUARD_BASE, 1);
 }
 
+/* 固定の 1 MiB。guard が池の側へ出た時は全部 present (guard は master の監査が見る)。 */
+static int boot_shell_valid(void)
+{
+    u32 g = paging_shell_guard;
+    if (g >= MEM_POOL_BASE)
+        return boot_range_valid(MEM_SHELL_LOAD_ADDR, MEM_POOL_BASE, 1);
+    return boot_range_valid(MEM_SHELL_LOAD_ADDR, g, 1) &&
+        boot_range_valid(g, g + PAGE_SIZE, 0) &&
+        boot_range_valid(g + PAGE_SIZE, MEM_POOL_BASE, 1);
+}
+
 /* 台帳の backing の型によらない supervisor 範囲。
  * SHM の属性は後で shm_init / boot_user_shared が張る。 */
 static int boot_layout_valid(void)
@@ -71,9 +82,7 @@ static int boot_layout_valid(void)
         boot_range_valid(MEM_FIXED_PAGING_GUARD_BASE, MEM_FIXED_PAGING_BASE, 0) &&
         boot_range_valid(MEM_STACK_GUARD, MEM_KSTACK_BASE, 0) &&
         boot_range_valid(MEM_KSTACK_BASE, MEM_SHELL_LOAD_ADDR, 1) &&
-        boot_range_valid(MEM_SHELL_LOAD_ADDR, MEM_SHELL_GUARD, 1) &&
-        boot_range_valid(MEM_SHELL_GUARD, MEM_SHELL_GUARD + PAGE_SIZE, 0) &&
-        boot_range_valid(MEM_SHELL_GUARD + PAGE_SIZE, MEM_SHELL_BAND_END + 1, 1);
+        boot_shell_valid();
 }
 
 /* ======================================================================== */

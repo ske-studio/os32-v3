@@ -64,7 +64,13 @@ void con_backend_readchar(int x, int y, u16 *code, u8 *attr)
 {
     if (x < 0 || x >= TVRAM_COLS || y < 0 || y >= TVRAM_ROWS) return;
     u32 offset = (u32)y * TVRAM_BPR + (u32)x * TVRAM_CELL_BYTES;
-    if (code) *code = *(volatile u16 *)P2V_IO((TVRAM_TEXT + offset));
+    if (code) {
+        u16 raw = *(volatile u16 *)P2V_IO(TVRAM_TEXT + offset);
+        /* 全角は左右とも同じ JIS を返す。 */
+        if (raw >> 8)
+            raw = (u16)(((raw & (TVRAM_KANJI_RIGHT - 1)) + TVRAM_JIS_HI_BIAS) << 8 | (raw >> 8));
+        *code = raw;
+    }
     if (attr) *attr = *(volatile u8 *)P2V_IO((TVRAM_ATTR + offset));
 }
 

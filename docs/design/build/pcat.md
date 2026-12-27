@@ -29,8 +29,8 @@ SDK 登録がなければ理由を「SDK 未登録」、あれば「なし」と
 全件の成功を求めるのは提供者の整備後とする。
 
 - `tests/infra/x86_pcat_common_compile.py` の `plan` では pc98 の写しで
-  `build/sources/order.mk`、`build/sources/common.mk`、`build/arch/x86-sources.mk` だけを
-  x86・pcat として読み、機種と機能の入力、PC-98 の本体・末尾・ASM・モジュールの順表が空であることを確かめる。
+  `build/sources/common.mk`、`build/arch/x86-sources.mk` だけを
+  x86・pcat として読み、機種と機能の入力 (`C_PLATFORM`・`C_FEATURES`・`ASM_FEATURES`)が空であることを確かめる。
   C は `C_COMMON_CORE` に `C_ARCH` を続けた順、ASM は `ASM_ARCH` の順で、両 CPU 群は空にしない。
   追加オブジェクトを含む入力に platform 配下、探索先に pc98 を含めない。
   `sys/platform/pc98/time/cpu_calibrate.c` と `sys/platform/pc98/sysclk.c` は

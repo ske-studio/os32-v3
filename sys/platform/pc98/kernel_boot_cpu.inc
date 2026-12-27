@@ -1,4 +1,4 @@
-static void kernel_boot_cpu(u32 mem_kb, struct boot_context *boot)
+static void kernel_boot_cpu(u32 mem_kb)
 {
     char tmp[BOOT_STATUS_NUM_BUFSIZE];
     int mb = mem_kb / KIB;
@@ -33,23 +33,18 @@ static void kernel_boot_cpu(u32 mem_kb, struct boot_context *boot)
      * ESP0 は V86 突入直前に v86_enter が実際の ESP へ差し替える。 */
     arch_boot_exception_stack();
 
-    /* IDT/PIC/PIT 初期化 */
+    /* IDT 初期化 */
     tvram_print(12, 1, "IDT...", TATTR_GREEN);
     arch_boot_vectors();
     tvram_print(18, 1, "OK  ", TATTR_WHITE);
+}
 
-
-
+static void kernel_boot_clock(void)
+{
     tvram_print(24, 1, "PIC...", TATTR_GREEN);
     platform_boot_irq_controller();
+    irq_topology_check();
     tvram_print(30, 1, "OK  ", TATTR_WHITE);
-
-    /* PIT の分周は機械のシステムクロック次第 (1.9968MHz / 2.4576MHz)。
-     * **pit_init より前に 1 回だけ** 0000:0501h を読む。paging_init より
-     * 前なので PG=0、低位物理がそのまま見える (票 §1-0、§4-54)。 */
-    platform_boot_clock_detect();
-
-    boot_platform_run(BOOT_DMA, boot);
 
     tvram_print(36, 1, "PIT...", TATTR_GREEN);
     platform_clock_init(PIT_IRQ_HZ);
@@ -59,12 +54,12 @@ static void kernel_boot_cpu(u32 mem_kb, struct boot_context *boot)
     tvram_print(11, 2, sysclk_is_8mhz() ? "PIT 1.9968M" : "PIT 2.4576M",
                 TATTR_WHITE);
 
-    /* タイマとカスケード有効化 */
-    platform_boot_irq_start();
+}
 
+static void kernel_boot_calibrate(void)
+{
     /* CPU速度キャリブレーション (PITベース) */
     tvram_print(0, 2, "CPU...", TATTR_GREEN);
-    _enable();  /* タイマー割り込み許可 (キャリブレーションに必要) */
     cpu_calibrate();
     {
         u32 lpt = cpu_loops_per_tick();

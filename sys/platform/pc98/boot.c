@@ -13,7 +13,6 @@
 #include "../../dev/dma/dma8237.h"
 #include "../../dev/ata/ide.h"
 #include "../../dev/pci/pci.h"
-#include "../../dev/char/rtc.h"
 #include "../../dev/video/kcg/kcg.h"
 #include "../../dev/net/ne2000/lgy98.h"
 #include "config.h"
@@ -67,7 +66,6 @@ static void pc98_boot_floppy(const struct boot_context *ctx)
 {
     /* FDC初期化 (I/Oポート直接制御) */
     tvram_print(60, 1, "FDC...", TATTR_GREEN);
-    _enable();  /* FDC初期化前にIRQを許可 */
     {
         int fdc_ret = fdc_init();
         if (fdc_ret == 0) {
@@ -128,13 +126,12 @@ static void pc98_boot_floppy(const struct boot_context *ctx)
 static void pc98_boot_dev_fs(const struct boot_context *ctx)
 {
     (void)ctx;
-    /* デバイス・パスシステム初期化 */
+    /* デバイス初期化 */
     tvram_print(58, 1, "DEV...", TATTR_GREEN);
     dev_init();
     int fdc_failed = fdc_register_devices() != 0;
     if (fdc_failed) kprintf(TATTR_WHITE, "[fdc] device registration failed\n");
     loop_dev_init();  /* lo0..lo3 ループバックデバイス登録 */
-    path_init();
     ext2_medium_register(EXT2_MEDIUM_HD, &ext2_medium_ide_ops);
     ext2_medium_register(EXT2_MEDIUM_LOOP, &ext2_medium_loop_ops);
     ext2_medium_register(EXT2_MEDIUM_USB, &ext2_medium_usb_ops);
@@ -144,7 +141,6 @@ static void pc98_boot_dev_fs(const struct boot_context *ctx)
     fs_registration_failed |= hostdrvfs_init() != VFS_OK;
     fs_registration_failed |= serialfs_init() != VFS_OK;
     serialfs_session_set_fg(&sfs_session_fg);
-    path_set_device_validator(dev_name_present);
     tvram_print(64, 1, (fdc_failed || fs_registration_failed) ? "NG" : "OK", TATTR_WHITE);
     if (fs_registration_failed)
         kprintf(TATTR_WHITE, "VFS: filesystem registration failed\n");
@@ -197,18 +193,18 @@ static void pc98_boot_auto_mount(const struct boot_context *ctx)
     } else {
         tvram_print(32, 3, "HDRV --", TATTR_CYAN);
     }
+
+    /* root・HDRV と桁が重なるので、RTC の表示は最後に残す。 */
+    tvram_print(26, 3, "RTC...", TATTR_GREEN);
+    tvram_print(32, 3, "OK", TATTR_WHITE);
 }
 
 static void pc98_boot_clock(const struct boot_context *ctx)
 {
     (void)ctx;
-    /* RTC初期化 */
-    tvram_print(26, 3, "RTC...", TATTR_GREEN);
-    rtc_init();
+    path_init();
+    path_set_device_validator(dev_name_present);
     wall_time_start();
-    tvram_print(32, 3, "OK", TATTR_WHITE);
-
-
 }
 
 static void pc98_boot_font(const struct boot_context *ctx)
@@ -222,7 +218,7 @@ static void pc98_boot_font(const struct boot_context *ctx)
 static void pc98_boot_resources(const struct boot_context *ctx)
 {
     (void)ctx;
-    /* ⑥-0 (TASK_T1_LEDGER §3-3、B4): pci_init は台帳より前に走るので、g_pci の
+    /* ⑥-0 (TASK_T1_LEDGER §3-3、B4): g_pci の
      * メモリ BAR をここで資源表へ RAW (採取値、予約権限なし) として取り込む。
      * 実機では [pci] の行のメモリ BAR の本数と raw= が一致し ovf=0 のこと。 */
     pc98_boot_pci_resources();

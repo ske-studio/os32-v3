@@ -135,16 +135,20 @@ stack_top - 0x90000000             宣言した shlib の text RO 共有 / data 
 
 実行中の libc EXACT 伸長・副 arena・大塊と exec_heap の追加領域は `mem_map` を使う。
 固定初期域と extent の回収を分け、終了後の leftover は0。
-resident shell/gshell は sbrk 上限0x4B5000、exec_heap 256KiB (小さい明示値のみ縮小) を維持する。
+resident shell/gshell は既定で sbrk 上限0x4B5000、exec_heap 256KiB (小さい明示値のみ縮小) を維持する。
 常駐の mem_alloc は 256 KiB 未満をこの枠から、256 KiB 以上をカーネル所有の連続ページから出す。
 後者は同時に 1 件だけで、2 件目や確保失敗は NULL。mem_free で全ページを返す。
 HDD 宛てのコピーは元が読み単位を超え、空きが 5 MiB 以上なら 1 MiB を借りる。
 確保できない場合は元のバッファを使う。
-像の上限は `MEM_SHELL_MAX_SIZE` (660KiB) で、像の末尾から sbrk 用に `MEM_SHELL_IMAGE_HEADROOM` (64KiB) を
-必ず残す (`sdk/link/app_sys.ld` の ASSERT と `exec_shell_layout`)。FONTPERF F3b (2026-10-20) で余裕を
-128→64KiB に下げ、像の上限を 596→660KiB に広げた: sbrk の実測 peak は gshell 0 B (Rust の割り当ては
-mem_alloc)・CUI shell 1,032 B (NP21/W、filer・edit_gui と FEP 変換・設定・trim の後)。実行時の境界
-(sbrk 上限 = exec_heap の起点) は変えないので、配置の世代は上げない。gshell の exec_heap peak は 131,656 B。
+両機種とも像は 0x400000 から置く。text + bss が 660 KiB を越えたら、像の末尾に
+sbrk 用の 64 KiB を足してページ境界へ切り上げ、そこを sbrk 上限とする。
+exec_heap・guard・40 KiB のスタックも同じ幅だけ上げる。
+追加分は 0x500000 から連続で取り、終了・切替・起動失敗で返す。
+通常の下からの確保は SLACK、DMA の池より上、最後に伸び代の上端からの順に探す。
+DMA の池が始まる 0x7E0000 まで空いていれば像は最大 3,604 KiB。
+gshell の追加分を取れなければ CUI へ戻る。
+[常駐シェルの配置設計](decisions/mm/SHELL_EXTENT_DESIGN.md)を参照。
+
 `mem` の `実測: Shell band sbrk上限` は CPL0 の常駐 shell だけに出る実際の上限値。
 `実測: ... resident heap total / used` は常駐 exec_heap の総量 / 使用量 (B) であり、
 定数の予約帯や USER の AS 側使用量とは別。表示の詳細は [mem.1](manpages/mem.1) を参照。
@@ -153,7 +157,7 @@ mem_alloc)・CUI shell 1,032 B (NP21/W、filer・edit_gui と FEP 変換・設�
 > 持つ。かつては両方が BSS 終端から始まり互いを上書きしていた
 > (`ls > file` の化け、`pipe: out of memory`、double free 警告)。
 > 2026-09-03 に exec_heap を 0x380000 (旧 NP ギャップ) へ分離した (今はシェル帯の
-> `MEM_SHELL_HEAP_BASE` から)。
+> 既定では `MEM_SHELL_HEAP_BASE` から)。
 > PTE に USER は立てないので CPL=3 のアプリからは見えない。
 
 #### ページング (H3b 2026-09-06 / K6-RAM 2026-09-11)

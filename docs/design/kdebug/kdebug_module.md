@@ -52,7 +52,7 @@ post-exec で対の kdebug 部品が `/etc/kdebug-weekly` を一度 stat する�
 
 受入は当該配布物の kernel.map の resident 終端と SLACK 上限 ASSERT の配置式から、下端を含み上端を含まない PFN の組を求める。短縮行の両端と試した PFN、週次の全頁行の両端をそれぞれ照合する。全頁では free + busy が期待頁数、taken が free、fail が 0。空範囲の省略は map の両端が同一の場合だけ認める。通常では全頁行があれば失敗とする。
 
-pc98emu は対象 main の checkout から、`pc98min.sh` の FD 導入と 16 項目を終えた HDD が稼働中の状態で次を一度呼ぶ。その段で選んだ配布物の展開ディレクトリと枠の API URL を渡し、終了値をその週の STATUS に含める。出力先は毎回新規とする。
+pc98emu は対象 main の checkout から、`pc98min.sh` の FD 導入と 14 項目を終えた HDD が稼働中の状態で次を一度呼ぶ。その段で選んだ配布物の展開ディレクトリと枠の API URL を渡し、終了値をその週の STATUS に含める。出力先は毎回新規とする。
 
 ```sh
 tools/ops/kselftest_weekly.sh "$artifact_dir" "$np21w_api" "$weekly_dir/slack"

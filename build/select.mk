@@ -21,14 +21,13 @@ IMAGE_FEATURES = LINK EXEC USERSHELL USB PC98_PENDING LOOP IDE
 $(foreach f,$(IMAGE_FEATURES),$(if $(findstring command,$(origin FEATURE_$(f))),$(error FEATURE_$(f) is fixed by IMAGE $(IMAGE); choose another IMAGE)))
 $(foreach f,$(IMAGE_FEATURES),$(if $(filter-out 1,$(words $(filter 0 1,$(FEATURE_$(f))))),$(error invalid FEATURE_$(f))))
 $(foreach f,USERSHELL USB LOOP,$(if $(filter 1,$(FEATURE_$(f))),$(if $(filter 1,$(FEATURE_EXEC)),,$(error FEATURE_$(f) requires FEATURE_EXEC))))
-include build/sources/order.mk
 include build/sources/common.mk
 include build/arch/$(ARCH)-sources.mk
 include build/platform/$(PLATFORM).mk
 ifneq ($(ARCH),$(SUPPORTED_ARCH))
 $(error unsupported ARCH/PLATFORM $(ARCH)/$(PLATFORM))
 endif
-FEATURES = v86 x87 pc98-devices geforce trident cirrus pcm fm lan kcg cd fep sqlite hwdev kdebug
+FEATURES = v86 x87 pc98-devices geforce trident cirrus pcm fm lan kcg fep sqlite hwdev kdebug
 FEATURE_V86 ?= $(DEFAULT_FEATURE_VALUE)
 ifneq ($(words $(filter 0 1,$(FEATURE_V86))),1)
 $(error invalid FEATURE_V86)
@@ -136,16 +135,6 @@ ifneq ($(words $(FEATURE_EXFAT)),1)
 $(error invalid FEATURE_EXFAT)
 endif
 
-FEATURE_CD ?= $(DEFAULT_FEATURE_VALUE)
-ifneq ($(words $(filter 0 1,$(FEATURE_CD))),1)
-$(error invalid FEATURE_CD)
-endif
-ifeq ($(FEATURE_CD),1)
-ifneq ($(ARCH)-$(PLATFORM),x86-pc98)
-$(error unsupported FEATURE_CD on $(ARCH)-$(PLATFORM))
-endif
-include sys/conf/features/cd.mk
-endif
 FEATURE_FEP ?= $(DEFAULT_FEATURE_VALUE)
 ifneq ($(words $(filter 0 1,$(FEATURE_FEP))),1)
 $(error invalid FEATURE_FEP)
@@ -184,14 +173,10 @@ ifneq ($(words $(filter 0 1,$(FEATURE_KDEBUG))),1)
 $(error invalid FEATURE_KDEBUG)
 endif
 ifeq ($(FEATURE_KDEBUG),1)
-ifeq ($(ARCH)-$(PLATFORM),ppc-powermac)
 ifneq ($(FEATURE_EXEC),1)
 $(error FEATURE_KDEBUG requires FEATURE_EXEC)
 endif
-C_FEATURES += sys/kern/kdebug/kdebug_module.c sys/kern/module/debug_probe.c
-else
 include sys/conf/features/kdebug.mk
-endif
 endif
 ifeq ($(FEATURE_V86),1)
 ifneq ($(FEATURE_PC98_DEVICES),1)
@@ -238,11 +223,6 @@ ifneq ($(FEATURE_PC98_DEVICES),1)
 $(error FEATURE_LAN requires FEATURE_PC98_DEVICES)
 endif
 endif
-ifeq ($(FEATURE_CD),1)
-ifneq ($(FEATURE_PC98_DEVICES),1)
-$(error FEATURE_CD requires FEATURE_PC98_DEVICES)
-endif
-endif
 ifeq ($(FEATURE_FEP),1)
 ifneq ($(FEATURE_SQLITE),1)
 $(error FEATURE_FEP requires FEATURE_SQLITE)
@@ -285,7 +265,7 @@ $(error tick probe requires x86-pc98 kdebug)
 endif
 DIAGNOSTIC_TICK_PROBE_BUILD = sys/kern/time/tick_probe.c
 endif
-# KNOWN_FEATURE_VARIABLES は今の 15 個のまま (build/targets/x86-pc98.mk の「0 があれば止める」が読む)。
+# KNOWN_FEATURE_VARIABLES は今のまま (build/targets/x86-pc98.mk の「0 があれば止める」が読む)。
 KNOWN_FEATURE_VARIABLES = $(addprefix FEATURE_,$(shell echo $(FEATURES) | tr 'a-z-' 'A-Z_'))
 IMAGE_FEATURE_VARIABLES = $(addprefix FEATURE_,$(IMAGE_FEATURES)) FEATURE_EXFAT
 ifeq ($(PLATFORM),powermac)

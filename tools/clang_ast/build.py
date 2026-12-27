@@ -222,7 +222,7 @@ def dry_run(root):
             env["PATH"] = tmp + os.pathsep + env.get("PATH", os.defpath)
     selection = pathlib.Path(tmp, "modules.mk")
     names = pathlib.Path(tmp, "modules.list")
-    selection.write_text(f"$(file >{names},$(filter-out sqlite,$(MOD_BUILT)))\n")
+    selection.write_text(f"$(file >{names},$(MOD_BUILT))\n")
     cmd += ["-f", str(selection)]
     r = subprocess.run(cmd, cwd=str(root), capture_output=True, text=True, env=env, stdin=subprocess.DEVNULL)
     # make -n does not run the paired modules' C/header generator.
@@ -233,8 +233,6 @@ def dry_run(root):
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         module.ROOT = pathlib.Path(root)
-        module.generate(pathlib.Path(out_dir, "sqlite-proto"),
-                        pathlib.Path(root, "tools/prototypes/sqlite_imports.def"))
         for component in names.read_text().split():
             definition = pathlib.Path(root, "tools/prototypes/" + component + "_imports.def")
             if definition.is_file():

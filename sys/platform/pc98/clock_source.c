@@ -1,3 +1,6 @@
+#include "sysclk.h"
+#include "irq_line.h"
+#include "../../dev/char/rtc.h"
 #include "clock_source.h"
 #include "sys/kern/irq/tick_budget.h"
 #include "pit.h"
@@ -56,6 +59,7 @@ static int io_clock_refresh(void)
 
 int platform_clock_init(u32 tick_hz)
 {
+    sysclk_detect();
     int rc = pit_init((unsigned int)tick_hz);
     const struct pit_setup *ps = pit_get_setup();
     clock_config_rc = OS32_ERR_NOSYS;
@@ -70,6 +74,8 @@ int platform_clock_init(u32 tick_hz)
         if (clock_config_rc == 0) (void)pc98_tsc_init();
     }
     if (clock_config_rc == 0) pc98_io_clock_install(); /* IO_TIER P6 */
+    irq_enable(0);
+    rtc_init();
     return rc;
 }
 void platform_clock_info(struct clock_info *out)

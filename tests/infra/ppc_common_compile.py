@@ -13,7 +13,7 @@ def build(config):
 
 def verify(config):
     # Expand the production input lists independently of the target prerequisites.
-    rule = "list-inputs: ; @echo $(addprefix $(KB_OUT)/,$(filter %.c,$(C_COMMON_PC98_PENDING) $(C_COMMON_COMPILE_ONLY_PPC)))"
+    rule = "list-inputs: ; @echo $(addprefix $(KB_OUT)/,$(filter %.c,$(C_COMMON_PC98_PENDING)))"
     names = subprocess.check_output(["make", "-s", *PPC_MAKE, "IMAGE=powermac",
                                      "--eval", rule, "list-inputs"], text=True).split()
     if not names:

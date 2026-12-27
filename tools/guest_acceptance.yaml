@@ -923,7 +923,7 @@
   - 'Record libc initial limit = page_up(img_end)+PAGE_SIZE; exec_heap heap_sz=0 is64KiB, explicit size is page-rounded with64KiB minimum; stack maps full exec_stack_bytes'
   - 'Require heap_test and sbrk_grow_test PASS; f9/f10 parent/child content and classification preserved; parent heap is restored without reinitialization'
   - 'Require f11 trim>=1page, EXACT remap of returned tail, malloc from primary and PASS196664/196664'
-  - 'CPL0常駐shellのプロンプトでmemを実行 (shからではない): 実測 Shell band sbrk上限=00375000 (g_api->sbrk_heap_limit == MEM_SHELL_GUARD)、実測システム行 resident_heap_total=462848 B (452KiB)。only smaller explicit request shrinks; record fault_kill_count delta0 and teardown leftover0'
+  - 'CPL0常駐shellのプロンプトでmemを実行 (shからではない): 実測 Shell band sbrk上限=004B5000 (g_api->sbrk_heap_limit == MEM_SHELL_HEAP_BASE)、実測システム行 resident_heap_total=262144 B (256KiB)。only smaller explicit request shrinks; record fault_kill_count delta0 and teardown leftover0'
   - '共通実手順: gfx_demo200はESC待ち。アプリへESCを届けて終了し、rshellへESCが届いて閉じた場合はCPL0 shellからrshellを開き直す。GUIはgshellのRunダイアログから起動 (tools/ops/gui_gate.py)。f12-consumersのinstall dry/cdinst dryはdry引数ではなくf13-f14-installer-cancelの画面拒否経路を指す'
   - 'extentの採取はtools/ops/as_extents_at_teardown.pyのteardown入口bp (f13-consumers observe参照): 終了直前の総数・kind別を保存。生存期間中の最大値はこの台本の観測ではない。resident usedはexec_heap+8とCPL0常駐shellから打つmemの実測システム行を前後照合する'
   expect:
@@ -1037,11 +1037,11 @@
   prereq: "matching deployed build; CPL0 resident shell prompt, not CPL3 sh; default resident heap request; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
   entry: CPL0常駐shellのプロンプトでmem (shからではない)
   observe:
-  - '実測 Shell band sbrk上限=00375000 が g_api->sbrk_heap_limit == MEM_SHELL_GUARD を示す。定数 Shell band 行だけでは合格にしない。実測システム行 resident heap total=462848 B (452KiB) を確認し、exec_heap+8のusedと前後比較'
+  - '実測 Shell band sbrk上限=004B5000 が g_api->sbrk_heap_limit == MEM_SHELL_HEAP_BASE を示す。定数 Shell band 行だけでは合格にしない。実測システム行 resident heap total=262144 B (256KiB) を確認し、exec_heap+8のusedと前後比較'
   - 'CPL3 shのlibc初/sbrk_heap_limitは自己sbrk_endでresident上限ではない。shell/gshell子起動と復帰後に再びCPL0 shellの実測を採り、kill差0/leftover0を確認'
   expect:
-    resident_sbrk_limit: 0x375000
-    resident_heap_total: 462848
+    resident_sbrk_limit: 0x4B5000
+    resident_heap_total: 262144
     kill_delta: 0
     leftover: 0
   evidence: ~/os32-tmp/evidence/<日付>/f13-f14-resident/
@@ -1474,7 +1474,7 @@
     の全 slot 行 (id/state/owner_pages/exec_heap_used/trim_pending)。owner-start/exit で owner・gen・pages/leftover・irq/exc の実測値、fault
     行の err= と終了種別。NP21/W の PTE は pt0_snapshot.py、freeze の深さは emu_read_mem、画面は emu_screenshot。'
   expect:
-    resident_heap_bytes: 462848
+    resident_heap_bytes: 262144
     resident_peak: 実測値を記録
     resident_fail: 実測値と区間差分を記録
     pd_pt: 不変

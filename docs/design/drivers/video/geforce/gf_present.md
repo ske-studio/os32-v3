@@ -8,5 +8,5 @@ present は矩形・pitch に従う CPU 転送、行間の中断点、read-safe 
 
 各行は宛先の実アドレスを 4 バイト境界に揃えるまで byte、続いて dword、残りを byte で転送する。RAM の非整列入力は 4 バイトの `__builtin_memcpy` で読み、矩形外にはアクセスしない。詳細は [高速化の確定設計](../../../../decisions/realhw/GF_ACCEL_DESIGN.md) §2。
 
-受入版だけ `GF_PRESENT_BYTE` で byte store を選ぶ。旗は build/geforce-module.mk の
+受入版だけ `GF_PRESENT_BYTE` で byte store を選ぶ。旗は build/geforce-pc98.mk の
 受入対象だけが渡す。既定の dword の .text は切替追加前と同じであることを比較する。

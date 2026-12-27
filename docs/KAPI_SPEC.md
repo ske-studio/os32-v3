@@ -1765,8 +1765,7 @@ ver / About 用に、実行中カーネルの版・装置の保存値・識別�
 - `ime_dict_info`: M 辞書の情報 (`IME_DICT_INFO_*`) を
   UTF-8 の文字列で `offset` から最大 `capacity - 1` byte 写す (NUL 込み、`IME_DICT_INFO_CAP` = 256 を
   超える capacity は 256 として扱う)。戻り = 写した byte 数 (0 = 終わり) / `NOSYS` (FEP なし) /
-  `AGAIN` (辞書なし) / `INVAL` / `NOTFOUND` (未収録) / `IO`。FEP 部品の ops slot 21 (`dict_info`、
-  `FEP_MODULE_OPS_VERSION` 4) へ渡す。正典は [ime_dict_info の設計](design/kernel/ime/ime_dict_info.md)。
+  `AGAIN` (辞書なし) / `INVAL` / `NOTFOUND` (未収録) / `IO`。FEP 部品の `dict_info` へ渡す。正典は [ime_dict_info の設計](design/kernel/ime/ime_dict_info.md)。
   STATUS は辞書ありで `meta`、なしで `unloaded`。FORMAT_VERSION、DICT_ID、VARIANT、ENTRY_COUNT を返し、他の未収録キーは NOTFOUND。
   形式 1 の必須キーが読めない・欠けた場合は IO、接続隔離中は BUSY。STATUS も STALE を返し、開き直さない。
 - `osri_show`: `.osri` をカーネルが全画面で再生する同期の口。`gfx_init` の後に呼ぶ。
@@ -1883,7 +1882,7 @@ v28で追加。PC-98バスマウスおよびNP21/Wシームレスマウスに対
 
 v28で追加。テキストVRAMの読み取りと属性操作を行う。マウスカーソル (テキストモード) の実装に使用。
 
-- `tvram_readchar_at(x, y, *code, *attr)` — TVRAM 1セルの文字コード＋属性を読み取る
+- `tvram_readchar_at(x, y, *code, *attr)` — TVRAM 1セルの文字コードと属性を読み取る。半角はそのまま、全角は左右どちらのセルでも同じ JIS コードを返す。
   - 読めるのは CUI の前景の呼び手だけ (常駐シェルの直呼び、CPL=3 の前景アプリ)。WM の中・コンソールの写し (con_sink) 中・GUI アプリの呼び出しは断り、`*code`・`*attr` を 0 で埋める (wire は不変、e11b1)
 - `tvram_reverse_cell(x, y)` — 属性反転トグル (PC-98属性ビット2 (0x04) のXOR)。漢字2セル自動対応。戻り値=セル幅 (ANK=1, 漢字=2)
 

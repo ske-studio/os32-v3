@@ -11,10 +11,8 @@
 #define IME_PAGE_COL        74
 /* "dd/dd)" after the opening parenthesis. */
 #define IME_COUNT_TEXT_COLS ((int)sizeof("00/00)") - 1)
-#include "memmap.h"
 #include "ime.h"
 #include "ime_display_private.h"
-#include <platform_ime_render.h>
 #include "../sqlite_engine.h"
 #include "sys/hal/input/input_service.h"
 #include "text_screen.h"
@@ -23,7 +21,6 @@
 #include "kprintf.h"
 #include "kstring.h"
 #include "os32_kapi_shared.h"
-#include "../mm/kmalloc.h"
 #include "exec.h"
 #include "con_sink.h"
 #include "fd_redirect.h"
@@ -107,16 +104,9 @@ void ime_init(void)
 
 }
 
-/* Dynamic FEP resources remain private until the shared service gate opens. */
-u32 ime_boot_bytes(void)
-{
-    return ime_display_bytes();
-}
-
 int ime_dict_boot(void)
 {
     if (g_ime.dict_loaded) return 0;
-    if (ime_display_boot(services_boot_fault)) return -1;
     if (services_boot_fault == SERVICES_FAULT_FEP_CRC ||
         services_boot_fault == SERVICES_FAULT_DICTIONARY) return -1;
     char user_path[OS32_MAX_PATH];
@@ -138,7 +128,6 @@ int ime_boot_abort(void)
     ime_kkc_close(1);
     if (fep_store_close(&g_ime.store)) return -1;
     g_ime.dict_loaded = 0;
-    ime_display_abort();
     return 0;
 }
 

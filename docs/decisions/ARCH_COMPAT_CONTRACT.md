@@ -210,7 +210,7 @@ POLICY_DEV §10「x86 に揃える」(ユーザー決定 2026-11-20、動作実�
 | GUI の端末からの format の受入 | GUI の端末で `format 0` を打ち、書込み許可なしの表示と媒体不変を照合 (HDD 起動の受入) | Normal の HDD から端末で別の試験用 HDD に format を要求し、拒否と媒体不変を照合する | 揃った | ppc_gui_product が ext2_format_shell の gui の手順を使う |
 | KAPI の不在 | 全部ある | 不在 (`sdk/kapi_target_ppc.py`) は V86・NP21/W の口・BIOS 幾何・旧 FM と SSG・ブザー | ブザーだけ未揃え、ほかは残す (物理、旧 FM・SSG は上の行) | ブザーは音の出口 (PPC_SOUND_DESIGN) の後に提供する |
 | 行の編集のキー | ESC で行を消す | Ctrl+C・Ctrl+U | 残す (ユーザー決定 2026-11-15「操作は各 arch の標準 OS」) | POLICY_DEV §10 |
-| 既定の起動先 (NVRAM) | BIOS の設定のまま | 導入の後も OF の既定の起動先を書き換えない | 残す (ユーザー決定 U49)。HDD の起動が安定した後にユーザーへ確かめる | G4 の HDD 起動の受入の後 |
+| 既定の起動先 (NVRAM) | BIOS の設定のまま | 導入の後も OF の既定の起動先を書き換えない | 残す (ユーザー決定 U49)。変える時はユーザーが自分で書き換える (2026-12-27、[G4_PROCEDURE §7](../tasks/ppc/G4_PROCEDURE.md)) | G4 の HDD 起動の受入の後 |
 | 直列の退避路 | シリアルの /host と rshell がある | 直列は記録だけ | 残す (物理) | G4 の ESCC は外に端子が無い |
 | 待ちの間の CPU | HLT | 7450 は NAP を使わず空回り | 残す (物理、CPU の errata) | 台帳 PPC-7450-IDLE-SPIN |
 | 起動の絵の色 | 実ラスタで行ごとに色を書く | 静止した絵を 256 色の表の近い色で出す | 残す (物理)。両機種とも最長 8 秒、Esc だけで打ち切る | N5 (U108) |

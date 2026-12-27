@@ -13,12 +13,31 @@ MOD_hwdev_MK := build/hwdev.mk
 MODULES += sqlite
 MOD_sqlite_ON := pc98 powermac
 MOD_sqlite_NEED := SQLITE
-MOD_sqlite_MK := $(if $(filter powermac,$(PLATFORM)),build/ppc-sqlite-module.mk,build/sqlite-proto.mk)
+ifeq ($(FEATURE_SQLITE),1)
+include build/sqlite-gen.mk
+endif
+MOD_sqlite_GEN_EXTRA := os32_sqlite_vfs.c
+MOD_sqlite_SRCS := lib/sqlite3/sqlite3.c $(MOD_OUT)/sqlite/os32_sqlite_vfs.c lib/sqlite3/os32_sqlite_module.c \
+    sys/kern/kstring.c sys/kern/kstring_c.c lib/kmath.c lib/divdi3.c lib/softfloat_abi.c $(SQLITE_FP_SRCS)
+MOD_sqlite_CFLAGS := $(SQLITE_FP_CFLAGS) -Ilib/sqlite3 -Ilib/softfloat -Ifs -Isys/fs -ffunction-sections -fdata-sections
+MOD_sqlite_LDFLAGS := --gc-sections -u sqlite_module_ops
+MOD_sqlite_OWNER := 共通実装|-
+MOD_sqlite_RESIDENT := sys/kern/fep_boot.c sys/kern/sqlite_engine.c sys/kern/sqlite_outer.c
+$(MOD_OUT)/sqlite/sqlite3.o $(MOD_OUT)/sqlite/os32_sqlite_vfs.o: private MOD_sqlite_CFLAGS += $(C_STD_SQLITE) -DNDEBUG -Wno-long-long -include lib/sqlite3/os32_sqlite_config.h
+$(MOD_OUT)/sqlite/sqlite3.o: private MOD_sqlite_CFLAGS += -w
 
 MODULES += fep
-MOD_fep_ON := pc98
+MOD_fep_ON := pc98 powermac
 MOD_fep_NEED := FEP
-MOD_fep_MK := build/fep-module.mk
+MOD_fep_SRCS := $(addprefix sys/kern/ime/,fep_body.c ime.c ime_dict.c ime_conn.c ime_user_store.c \
+    ime_dict_info.c ime_suspend.c ime_kkc.c ime_romkana.c ime_display.c)
+MOD_fep_PRE_OBJS := $(FEP_ARCH_OBJS)
+MOD_fep_CFLAGS := -DOS32_FEP_MODULE -Ilib/sqlite3
+MOD_fep_GEN_EXTRA := fep_resident.h fep_providers.h
+MOD_fep_EXPORT_OWNER := 共通実装|-
+MOD_fep_LDFLAGS := --gc-sections --defsym memcpy=kmemcpy --defsym memset=kmemset -u fep_module_ops
+MOD_fep_LIBS = $(KKC_KEEP) $(KKC_ARCHIVE)
+MOD_fep_RESIDENT := sys/kern/ime/fep_module.c $(FEP_RESIDENT_PLATFORM)
 
 MODULES += fatx
 MOD_fatx_ON := pc98 powermac
@@ -33,7 +52,7 @@ endif
 
 MODULES += atapi
 MOD_atapi_ON := pc98 powermac
-MOD_atapi_NEED := $(if $(filter powermac,$(PLATFORM)),IDE,CD)
+MOD_atapi_NEED := IDE
 MOD_atapi_SRCS := sys/dev/ata/atapi_body.c sys/dev/ata/atapi.c
 MOD_atapi_RESIDENT := sys/dev/ata/atapi_module.c
 
@@ -107,7 +126,37 @@ MOD_cirrus_RESIDENT := sys/dev/video/cirrus/cirrus_module.c
 MODULES += geforce
 MOD_geforce_ON := pc98
 MOD_geforce_NEED := GEFORCE
-MOD_geforce_MK := build/geforce-module.mk
+MOD_geforce_SRCS := $(addprefix sys/dev/video/geforce/,geforce_body.c backend_geforce.c gf_present.c \
+    gf_hook.c gf_direct.c gf_present_m2mf.c gf_draw_transfer.c gf_draw_bind.c layer_cursor.c \
+    gf_v2_alloc.c gf_v2_display.c gf_v2_enum.c gf_v2_fence.c gf_v2_gart.c gf_v2_life.c gf_v2_ops.c \
+    gf_v2_preflight.c gf_v2_tables.c gf_v2_weak.c)
+# Keep the service subdirectories (both fifo.c and display/fifo.c are linked).
+MOD_geforce_TREE_SRCS := sys/dev/pci/pci_locate.c sys/platform/pc98/geforce/resources.c \
+    $(addprefix sys/dev/video/geforce/,edid.c tv_data.c diag/recover_gf_locate.c accel_copy.c accel_fill.c accel_ifc.c accel_m2mf.c \
+    accel_mono.c accel_objects.c accel_rop.c accel_rop3.c accel_scale.c accel_surface.c \
+    accel_transfer.c bus.c clock.c command_test.c devinit.c engine_stop.c feature5_links.c \
+    feature5_rom.c feature5_service.c foundation.c foundation_test.c instmem.c instmem_map.c irq.c \
+    master.c mc.c native.c perf.c pll.c ramclock.c runner.c save.c service.c state.c therm.c tile.c \
+    volt.c vram_view.c fifo.c push.c dmaobj.c ramht.c grctx.c gr.c fence.c fault.c \
+    command_platform.c command.c display/baseline.c display/blank.c display/calc.c display/checks.c \
+    display/cursor.c display/dac_format.c display/dcb.c display/ddc.c display/dpms.c \
+    display/extended.c display/fifo.c display/flip.c display/format.c display/gamma.c \
+    display/heads.c display/links.c display/load_row.c display/modes.c display/modeset.c \
+    display/output.c display/palette.c display/pitch.c display/pll_program.c display/quiesce.c \
+    display/recover.c display/save.c display/scan.c display/service.c display/start.c \
+    display/timing.c display/tmds.c display/transaction.c display/tv.c op/op/compute_mem.c \
+    op/op/condition.c op/op/copy.c op/op/copy_nv_reg.c op/op/cr.c op/op/cr_index_address_latched.c \
+    op/op/done.c op/op/end_repeat.c op/op/index_io.c op/op/io_flag_condition.c \
+    op/op/io_restrict_pll2.c op/op/io_restrict_prog.c op/op/macro.c op/op/not.c op/op/nv_reg.c \
+    op/op/pll2.c op/op/repeat.c op/op/reset.c op/op/resume.c op/op/sub.c op/op/sub_direct.c \
+    op/op/time.c op/op/tmds_reg.c op/op/zm_cr.c op/op/zm_cr_group.c op/op/zm_index_io.c \
+    op/op/zm_reg.c op/op/zm_reg_sequence.c op/op/zm_tmds_group.c display/hw_state.c \
+    display/hw_state_crtc.c display/hw_fonts.c display/hw_load.c display/hw_pll.c \
+    display/enc_state.c gf_load_state.c diag/gfinit_decode.c diag/gfinit_pll.c \
+    diag/gfinit_resources.c)
+MOD_geforce_CFLAGS := -DOS32_GEFORCE_MODULE
+$(addprefix $(MOD_OUT)/geforce/,$(MOD_geforce_TREE_SRCS:.c=.o)): private MOD_geforce_CFLAGS := -DGF_PRODUCTION_MODULE -DGF_PRODUCTION -DGF_PRODUCTION_DECODE
+MOD_geforce_RESIDENT := sys/dev/video/geforce/geforce_module.c
 
 MODULES += trident
 MOD_trident_ON := pc98

@@ -57,7 +57,6 @@
 |`platform_console.h`・`platform_kprintf.h`|PM の形|文字を COM と画面へ流す。診断の書式の置き場|
 |`platform_display_fallback.h`・`platform_gfx_init.h`|PM の形|線形 FB の後端 (`display_provider.c`)|
 |`platform_bootgfx.h`|PM の形|選択肢は空から|
-|`platform_ime_render.h`|PM の形|`ime_display.c`。PC-98 のテキスト VRAM の描画は使わない|
 |`platform_input_caps.h`|値|PC-98 と同じ 2 つの値から|
 |`platform_ext2.h`|PM の形|MBR の区画の始まりを足す解決|
 |`platform_install_layout.h`・`platform_install_management.h`|無しから|`PLATFORM_HAS_INSTALL_TARGET 0` の形が PM に在る|

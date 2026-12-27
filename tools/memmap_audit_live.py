@@ -5,6 +5,7 @@
 Usage: python3 tools/memmap_audit_live.py SNAPSHOT_DIR [--root DEPLOYED_TREE]
 Each JSON is an emu_read_mem response with a 4096-byte `hex` member.
 Use the ELF/header from the deployed build, not another worktree's artifacts.
+Capture 4 bytes at paging_shell_guard as shell_guard.json or pass --shell-guard.
 Also capture the 4 bytes at paging_sqlite_stack_guard as sqlite_stack_guard.json,
 or pass --sqlite-guard with the address printed by the same boot's [sqlite] log
 (0 when no stack was allocated).
@@ -29,7 +30,7 @@ def pte_all(directory, count):
     return out
 
 
-def checks(k, symbols, sqlite_guard):
+def checks(k, symbols, sqlite_guard, g):
     """Inclusive intervals; every changing address comes from this build."""
     page_end = PAGE - 1
     # Page-aligned array containing the USER table and syscall code.
@@ -47,9 +48,9 @@ def checks(k, symbols, sqlite_guard):
         ("固定 paging 枠", k['MEM_FIXED_PAGING_BASE'], k['MEM_FIXED_PAGING_FRAME_END'] - 1, 1, 0),
         ("kernel stack guard", k['MEM_STACK_GUARD'], k['MEM_STACK_GUARD_END'], 0, None),
         ("kernel stack", k['MEM_KSTACK_BASE'], k['MEM_KSTACK_BASE'] + k['MEM_KSTACK_SIZE'] - 1, 1, 0),
-        ("shell image/sbrk/exec_heap", k['MEM_SHELL_LOAD_ADDR'], k['MEM_SHELL_GUARD'] - 1, 1, 0),
-        ("shell stack guard", k['MEM_SHELL_GUARD'], k['MEM_SHELL_GUARD'] + page_end, 0, None),
-        ("shell stack", k['MEM_SHELL_STACK_TOP'] - k['MEM_SHELL_STACK_SIZE'], k['MEM_SHELL_BAND_END'], 1, 0),
+        ("shell image/sbrk/exec_heap", k['MEM_SHELL_LOAD_ADDR'], g - 1, 1, 0),
+        ("shell stack guard", g, g + page_end, 0, None),
+        ("shell stack", g + PAGE, g + page_end + k['MEM_SHELL_STACK_SIZE'], 1, 0),
     ]
     lo, hi = k['MEM_SHM_RESV_START'], k['MEM_SHM_RESV_END']
     if sqlite_guard and lo <= sqlite_guard <= hi:
@@ -88,7 +89,16 @@ def main():
     parser.add_argument('snapshot_dir', type=Path)
     parser.add_argument('--root', type=Path, default=ROOT)
     parser.add_argument('--sqlite-guard', type=lambda value: int(value, 0))
+    parser.add_argument('--shell-guard', type=lambda value: int(value, 0))
     args = parser.parse_args()
+    shell = args.shell_guard
+    if shell is None:
+        capture = args.snapshot_dir / 'shell_guard.json'
+        if not capture.exists():
+            parser.error('capture paging_shell_guard or pass --shell-guard')
+        shell, = struct.unpack('<I', bytes.fromhex(json.loads(capture.read_text())['hex']))
+    if shell % PAGE:
+        parser.error('shell guard must be page aligned')
     guard = args.sqlite_guard
     if guard is None:
         capture = args.snapshot_dir / 'sqlite_stack_guard.json'
@@ -107,7 +117,7 @@ def main():
     k = {name: macros.get(name) for name in macros.defines}
     ptes = pte_all(args.snapshot_dir, k['MEM_FIXED_BOOT_PT_COUNT'])
     total = 0
-    for label, lo, hi, wp, wu in checks(k, symbols, guard):
+    for label, lo, hi, wp, wu in checks(k, symbols, guard, shell):
         print(f'--- {label} ({lo:08x}-{hi:08x})')
         total += show(ptes, lo, hi, wp, wu)
     print(f'食い違いのある区間: {total} 件')

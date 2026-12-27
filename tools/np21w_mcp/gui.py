@@ -336,8 +336,7 @@ def c_word_offsets(path, name, through):
 
 
 def module_elf(kernel_elf, name):
-    """Module ELFs are built once in build/out/<name>/ (build/module.mk or
-    build/fep-module.mk). The R1 image (build/out/r1/kernel.elf) packs the
+    """Module ELFs are built once in build/out/<name>/ (build/module.mk). The R1 image (build/out/r1/kernel.elf) packs the
     same ELF into r1/<name>.mod, so there is no r1/<name>/<name>.elf."""
     out = Path(kernel_elf).parent
     if out.name == 'r1':
@@ -509,7 +508,7 @@ class Gui:
     def ime_mode(self):
         """Read VA0 FEP state at its runtime base; MINIMAL has no FEP.
 
-        build/fep-module.ld links at zero, and module_runtime.c relocates the
+        build/x86-module.ld links at zero, and module_runtime.c relocates the
         payload to record.base. The resident fep_module.c facade holds function
         pointers only, so g_ime must come from build/out/fep/fep.elf.
         """

@@ -246,21 +246,15 @@ extern u32 __ledger_fixed_start, __ledger_fixed_end;
 #define MEM_LEDGER_META_END ((u32)&__ledger_fixed_end)
 
 /* ====================================================================== */
-/*  シェル常駐帯域 (0x400000-0x4FFFFF, 1MiB)                                */
-/*  image + sbrk は 0x4B5000 まで。画像末尾から 64KiB 以上を確保する。      */
-/*  exec_heap: 0x4B5000-0x4F4FFF、guard: 0x4F5000、stack: 0x4F6000-。       */
-/*  FONTPERF F3b (2026-10-20): sbrk の余裕 IMAGE_HEADROOM を 128→64KiB に   */
-/*  下げ、像の上限 MAX_SIZE を 596→660KiB に広げた。sbrk の実測 peak は      */
-/*  gshell 0 B (Rust は mem_alloc)・CUI shell 1,032 B。実行時の境界         */
-/*  (HEAP_BASE = sbrk 上限・exec_heap) は変えないので配置の世代は据え置き。 */
-/*                                                                          */
+/*  常駐シェルの既定の並び。像は常に 0x400000 から。像の後に sbrk 用の   */
+/*  64 KiB が残らない時は sbrk 上限・exec_heap・guard・stack をまとめて     */
+/*  ページ単位で上げる。追加分は池の先頭から DMA の池の手前まで。           */
 /*  sbrk ヒープと exec_heap は **必ず別領域** にすること。かつて両方が BSS   */
 /*  終端から始まっていたため、newlib の stdio バッファと mem_alloc のブロック */
 /*  ヘッダが互いを上書きし、`ls > file` の化け・`pipe: out of memory`・     */
 /*  double free 警告として現れていた (2026-09-03 実測)。                     */
 /* ====================================================================== */
 #define MEM_SHELL_LOAD_ADDR 0x400000UL
-#define MEM_SHELL_MAX_SIZE 0x0A5000UL
 #define MEM_SHELL_GUARD 0x4F5000UL
 #define MEM_SHELL_STACK_TOP 0x500000UL
 #define MEM_SHELL_STACK_SIZE  0x00A000UL  /* シェルスタックサイズ (40KB) */

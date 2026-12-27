@@ -14,3 +14,5 @@ int  con_backend_reverse(int x, int y);
 void con_backend_cursor_at(int x, int y);
 void con_backend_cursor_shape(int visible);
 ```
+
+`con_backend_readchar` の `*code` は半角ならその文字コード、全角なら左右どちらのセルでも同じ JIS コードになる。

@@ -1,7 +1,6 @@
 """KMOD v1 wire order and component policies (TASK_T4_T6_MODULES §2-1).
 
 gen_module_schema.py emits the C view; mkmod consumes this source directly.
-SQLite prototype limits are measured by tools/sqlite_module_proto.py.
 """
 
 # (ELF data encoding, ELF machine, KMOD version, target tag, fixup bytes)
@@ -96,7 +95,7 @@ COMPONENTS = (
         dependencies=(2,), required=True,
         module_id=3, phase=CONSTANTS['PHASE_POST_ROOT'],
         required_flags=CONSTANTS['FLAG_PAIR'], allowed_flags=CONSTANTS['FLAG_PAIR'],
-        stop_allowed=0, positional_imports=0, ops_version=8, ops_slots=1,
+        stop_allowed=0, positional_imports=0, ops_version=9, ops_slots=1,
         image_max=131072, mem_max=131072,
         reloc_max=4096, export_max=1, load_span_max=147456,
         init_symbol='fep_module_init', imports_symbol='fep_import_slots',

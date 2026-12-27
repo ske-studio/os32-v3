@@ -1,7 +1,7 @@
 /* Boot marks only unused stack. Diagnostics scan on demand, never per tick. */
 #include "kstack_hw.h"
 #include "memmap.h"
-#define KSTACK_MARK 0xA55A69C3UL
+#include "paging.h"
 #define SHELL_STACK_BASE (MEM_SHELL_STACK_TOP - MEM_SHELL_STACK_SIZE)
 #if MEM_KSTACK_TOP - MEM_KSTACK_BASE > 65535 || MEM_SHELL_STACK_SIZE > 65535
 #error "MemStat stack high-water halves must fit in 16 bits"
@@ -30,6 +30,13 @@ static u32 __attribute__((cold, noinline)) stack_water(u32 base, u32 top, unsign
 
 u32 __attribute__((cold)) kstack_high_water(void)
 {
+    static u32 previous_base = SHELL_STACK_BASE;
+    u32 base = paging_shell_guard + PAGE_SIZE;
+    u32 top = base + MEM_SHELL_STACK_SIZE;
+    if (base != previous_base) {
+        low[1] = P2V(top);
+        previous_base = base;
+    }
     return stack_water(MEM_KSTACK_BASE, MEM_KSTACK_TOP, 0) |
-           (stack_water(SHELL_STACK_BASE, MEM_SHELL_STACK_TOP, 1) << 16);
+           (stack_water(base, top, 1) << 16);
 }

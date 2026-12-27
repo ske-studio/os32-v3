@@ -45,7 +45,8 @@ static void candlist_save(void)
         g_cand_has_saved = 1;
         return;
     }
-    g_cand_has_saved = ime_display_save(top, rows);
+    ime_display_save(top, rows);
+    g_cand_has_saved = 1;
 }
 
 static void candlist_restore(void)
@@ -56,7 +57,8 @@ static void candlist_restore(void)
     if (!g_cand_has_saved) return;
     rows = (g_ime.per_page + IME_CAND_COLS - 1) / IME_CAND_COLS;
     top = ime_display_preedit_row() - rows;
-    if (ime_display_restore(top, rows)) g_cand_has_saved = 0;
+    ime_display_restore(top, rows);
+    g_cand_has_saved = 0;
 }
 
 static void candlist_clear(void)

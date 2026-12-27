@@ -302,7 +302,6 @@
 #define TVRAM_ROWS_30        30      /* 縦行数 (30行モード) */
 #define TVRAM_CELL_BYTES 2
 #define TVRAM_SPACE 0x0020
-#define TVRAM_JIS_REPLACEMENT 0x2222
 #define TVRAM_WIDE_COLS 2
 #define TVRAM_JIS_HI_BIAS 0x20
 #define TVRAM_KANJI_RIGHT 0x80

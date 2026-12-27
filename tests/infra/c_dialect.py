@@ -45,7 +45,7 @@ def verify(config):
 
 def check_objects(objects, inventory):
     groups = defaultdict(set)
-    sqlite = {"lib/sqlite3/sqlite3.c", "build/out/sqlite-proto/os32_sqlite_vfs.c",
+    sqlite = {"lib/sqlite3/sqlite3.c", "build/out/sqlite/os32_sqlite_vfs.c",
               "build/out/ppc-kboot/link-sh/sqlite/os32_sqlite_vfs.c",
               "build/out/ppc-powermac/sqlite/os32_sqlite_vfs.c"}
     for source, argv in objects.values():

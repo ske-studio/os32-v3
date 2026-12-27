@@ -220,7 +220,6 @@ static void candlist_draw(void)
 TVRAM ではリスト展開前に `candlist_save()` が候補領域の文字と属性を退避し、
 畳む / 確定する際に `candlist_clear()` → `candlist_restore()` で復元する
 (`sys/kern/ime/ime.c`、`sys/kern/ime/ime.c`、`sys/kern/ime/ime.c`)。退避済みフラグで二重退避を防ぐ。
-退避バッファが無い場合は保存しないため、その場合の復元は保証されない。
 スクロールの予約行制御は P2 (`docs/design/kernel/ime/README.md`「末尾の行の保護」)、
 未実装の GVRAM 退避・復元案は P5 §3 (`05_GFX_MODE.md`) を参照。
 

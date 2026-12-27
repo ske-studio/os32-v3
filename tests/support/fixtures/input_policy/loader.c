@@ -52,6 +52,8 @@ int as_va_to_pa(u32 pd, u32 va, u32 *pa)
 { *pa = (u32)child_pages + (va & (PAGE_SIZE - 1)); return pd != 2; }
 int as_va_to_pa_read(u32 pd, u32 va, u32 *pa)
 { (void)pd; *pa = va; return 0; }
+/* The fixture loads only images that fit the default band. */
+u32 paging_shell_guard = MEM_SHELL_GUARD;
 u32 paging_current_cr3(void) { return active_pd; }
 u32 paging_kernel_pd_phys(void) { return 1; }
 void paging_load_cr3(u32 pd) { active_pd = pd; }

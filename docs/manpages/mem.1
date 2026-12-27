@@ -32,6 +32,7 @@ kstack guard と kstack、Shell band のロード起点・sbrk 上限・stack、
 Shell exec_heap の予約範囲と KiB、image 起点、
 アプリ exec_heap の予約起点・stack 上限と既定サイズ (B)・lease 帯を示す。
 
+Shell band と Shell exec_heap の定数行は既定の並びを示す。像が 660 KiB を越えると、実測の sbrk 上限は 004B5000 からページ単位で上がる。
 CPL0 の常駐 `shell.bin` だけは、Shell band の定数行の直後に
 `実測: Shell band sbrk上限=...` を表示する。これは実際の KAPI の上限値。
 CPL3 の `sh.bin` にはこの実測行は出ない。両者とも定数行とシステムの実測行は出る。

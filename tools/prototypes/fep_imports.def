@@ -98,18 +98,6 @@
       "source": "sys/kern/mm/kmalloc.h"
     },
     {
-      "symbol": "kmalloc",
-      "context": "normal",
-      "irq": false,
-      "source": "sys/kern/mm/kmalloc.h"
-    },
-    {
-      "symbol": "kmalloc_block_size",
-      "context": "normal",
-      "irq": false,
-      "source": "sys/kern/mm/kmalloc.h"
-    },
-    {
       "symbol": "kmemcpy",
       "context": "normal",
       "irq": false,

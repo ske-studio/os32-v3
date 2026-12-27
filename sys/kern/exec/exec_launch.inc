@@ -141,13 +141,8 @@ static int exec_launch_image(const char *cmdline, int gui_arg, int line_edit, st
     if (is_shell) {
         /* 常駐シェル: 専用のシェル帯。 */
         load_base = MEM_SHELL_LOAD_ADDR;
-        max_size  = MEM_SHELL_MAX_SIZE;
-        stack_top = MEM_SHELL_STACK_TOP;
-        guard_a   = 0; /* 固定分割の両 heap 間には guard を置かない */
-        guard_b   = MEM_SHELL_GUARD;
-        sbrk_end  = 0;
-        exec_heap_base = 0;
-        exec_heap_size = 0;
+        max_size  = MEM_DMA_POOL_BASE - MEM_SHELL_LOAD_ADDR;
+        guard_a   = 0;
     } else {
         load_base = MEM_EXEC_LOAD_ADDR;
         stack_top = MEM_APP_STACK_TOP;
@@ -273,9 +268,18 @@ static int exec_launch_image(const char *cmdline, int gui_arg, int line_edit, st
         /* 加算と必要ページの算出より先に VA を検査する。 */
         if (sbrk_end + PAGE_SIZE > exec_heap_base || exec_heap_size > guard_b - exec_heap_base)
             return EXEC_ERR_NOMEM;
-    } else if (exec_shell_layout(text_sz, bss_sz, heap_sz,
-                                 &sbrk_end, &exec_heap_base, &exec_heap_size)) {
-        return EXEC_ERR_NOMEM;
+    } else {
+        struct shell_extent se;
+        if (shell_extent_layout(text_sz, bss_sz, heap_sz, &se))
+            return EXEC_ERR_NOMEM;
+        if (shell_extent_claim(se.shift)) {
+            shell_print("Error: not enough memory for resident shell\n", ATTR_RED);
+            return EXEC_ERR_NOMEM;
+        }
+        sbrk_end = exec_heap_base = se.base;
+        exec_heap_size = se.heap_size;
+        stack_top = MEM_SHELL_STACK_TOP + se.shift;
+        guard_b = MEM_SHELL_GUARD + se.shift;
     }
 
     /* ======== 物理の勘定 (D5)。入らなければ拒否、切り詰めない ======== */
@@ -458,8 +462,10 @@ static int exec_launch_image(const char *cmdline, int gui_arg, int line_edit, st
 static int exec_launch(const char *cmdline, int gui_arg, int line_edit)
 {
     struct exec_imports im = {0};
+    int shell = exec_nest_level == 0;
     int rc = exec_launch_image(cmdline, gui_arg, line_edit, &im);
     kfree(im.items);
     exec_shlib_release_unused();
+    if (shell) shell_extent_release();
     return rc;
 }

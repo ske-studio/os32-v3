@@ -190,7 +190,7 @@ launch_req → sys_yield → launch_poll を通し、DONE はコード 0、FAILE
    両機種で sh → sh → tick → exit → 親で tick → exit → 端末も確認。CUI は内部引数付きでも比較。
    CUI 常駐と直起動 sh で文字・BS・取消・長い組み込みの中断と次の入力を比較。画面、SHA、
    配備物のハッシュ、開始終了のシリアルを保存。PowerMac は §6 の構成で同じ共通操作を照合。
-4. 両機種の一般像は text+bss ≤ 0x88000000 − 0x80100000 = 127 MiB、常駐は 660 KiB
+4. 両機種の一般像は text+bss ≤ 0x88000000 − 0x80100000 = 127 MiB、常駐は約 3.6 MiB ([SHELL_EXTENT_DESIGN](../../../decisions/mm/SHELL_EXTENT_DESIGN.md))
    （`sys/include/memmap.h`、exec_launch.inc:91–102、exec_image_map.inc:68–78）。
    sh の追加コードは概算1 KiB、BSS は PC-98 4 B、PowerMac 8 B（nogui 込み）、子要求用スタック最大1行分。端末の変更は概算1 KiB。
    PowerMac は同一条件の変更前 C-GUI 像に対して端末・sh 各 bin 全量（各2 KiB単位切上げ）と

@@ -35,7 +35,7 @@ u32 recover_gf_second(void);                 /* U32_MAX = 2 枚目なし */
 
 | 像 | 組み込み (build) | 最初に呼ぶ所 |
 |---|---|---|
-| vmkernel | `build/geforce-module.mk` の `GEFORCE_BOOT_OBJS` (`boot_locate.o`・`boot_pci_locate.o`) | `geforce_platform.c` の `reserve()` の identify (`pci_init` の後) |
+| vmkernel | `build/geforce-pc98.mk` の `GEFORCE_BOOT_OBJS` (`boot_locate.o`・`boot_pci_locate.o`) | `geforce_platform.c` の `reserve()` の identify (`pci_init` の後) |
 | geforce.mod | `GEFORCE_SOURCES` | master / devinit / bus の最初の config の読み書き |
 | kdebug.bin | `build/kdebug.mk` の `KDEBUG_OBJS` | gfinit・gf1〜gf5 の診断の最初 |
 | hwdev.mod (+ VPLL probe の 2 像) | `build/hwdev.mk` の `HWDEV_SHARED` | HWDEV_GF の診断の最初 |

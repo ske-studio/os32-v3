@@ -1,13 +1,12 @@
 /* Internal display resources; outside the FEP import/export contracts. */
 #ifndef OS32_IME_DISPLAY_PRIVATE_H
 #define OS32_IME_DISPLAY_PRIVATE_H
-#include "types.h"
+#define IME_GRID_COLS 80
+#define IME_GRID_ROWS 25
+#define IME_DEFAULT_RENDER (&g_ime_render_tvram)
 #define IME_CANDLIST_SAVE_ROWS 3
 int ime_display_cols(void);
 int ime_display_preedit_row(void);
-int ime_display_save(int top, int rows);
-int ime_display_restore(int top, int rows);
-int ime_display_boot(u32 fault);
-u32 ime_display_bytes(void);
-void ime_display_abort(void);
+void ime_display_save(int top, int rows);
+void ime_display_restore(int top, int rows);
 #endif

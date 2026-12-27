@@ -225,6 +225,17 @@ static u32 boot_identity_end;
 
 STATIC_ASSERT((MEM_SHELL_BAND_END >> PDE_SHIFT) < APP_BAND_PDE, shell_outside_private_pt);
 
+u32 paging_shell_guard = MEM_SHELL_GUARD;
+
+int paging_shell_guard_move(u32 va)
+{
+    u32 old = paging_shell_guard;
+    if (va == old) return 0;
+    paging_set_page(old, V2P((void *)(uptr)old), PAGE_RW);
+    paging_shell_guard = va;
+    return paging_set_not_present(va, va + PAGE_SIZE - 1);
+}
+
 #include "paging_boot.inc"
 
 #include "paging_map.inc"
@@ -407,6 +418,7 @@ int paging_app_band_selftest(void)
  * しまい、この自己診断そのものが穴を隠す。 */
 static u8 memmap_want_at(u32 a, u32 tramp)
 {
+    if (a == paging_shell_guard) return MM_NP;
     if (paging_sqlite_stack_guard && a == paging_sqlite_stack_guard) return MM_NP;
     if (tramp == boot_user_base && paging_boot_user_page(a)) return MM_ROU;     /* exec.c の KAPI 踏み台 */
 
@@ -449,8 +461,6 @@ static u8 memmap_want_at(u32 a, u32 tramp)
     if (a >= MEM_DMA_POOL_BASE && a <= MEM_DMA_POOL_END) return MM_RW;
 
     /* シェル常駐帯域 */
-    if (a < MEM_SHELL_GUARD) return MM_RW;
-    if (a < MEM_SHELL_GUARD + PAGE_SIZE) return MM_NP;
     return MM_RW;                               /* スタック + heap + 固定PD/PT */
 }
 
@@ -563,6 +573,7 @@ int paging_master_audit(u32 tramp)
                         want = PAGE_RW | PTE_PCD;
                 }
             }
+            if (a == paging_shell_guard) want = 0;
             if (paging_sqlite_stack_guard && a == paging_sqlite_stack_guard) want = 0;
             if (!(want & PTE_PRESENT)) { if (e & PTE_PRESENT) bad++; continue; }
             if ((e & (~(u32)(PAGE_SIZE - 1) | PAGE_RW | PTE_USER | PTE_PCD | PTE_PWT)) !=

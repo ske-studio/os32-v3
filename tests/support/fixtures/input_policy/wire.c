@@ -431,7 +431,7 @@ Kkc *ime_kkc_active(void) { __builtin_trap(); }
 int kkc_text(const Kkc *k, u32 i, char *out, u32 cap) { __builtin_trap(); }
 int ime_display_preedit_row(void) { return 24; }
 int ime_display_cols(void) { return 80; }
-int ime_display_restore(int top, int rows) { (void)top; (void)rows; return 1; }
+void ime_display_restore(int top, int rows) { (void)top; (void)rows; }
 void tvram_set_scroll_reserve(int rows) { (void)rows; }
 int fep_services_public(void) { return 1; }
 static u32 applied_ime;

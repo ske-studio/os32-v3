@@ -15,9 +15,14 @@ C_KERNEL_OBJ += $(2)
 R1_OBJECTS += $(2)
 $(BUILD_OUT)/kernel.elf $(R1_OUT)/kernel.elf: $(2)
 $(foreach s,$(MOD_$(1)_RESIDENT),$(KERNEL_OBJ_PREFIX)$(s:.c=.o) $(R1_OBJ)/$(s:.c=.o)): $(mod_gen)
-$(foreach s,$(MOD_$(1)_RESIDENT),$(KERNEL_OBJ_PREFIX)$(s:.c=.o) $(R1_OBJ)/$(s:.c=.o)): private CFLAGS_BASE += $(call module_inc,$(mo))
+$(foreach s,$(MOD_$(1)_RESIDENT),$(KERNEL_OBJ_PREFIX)$(s:.c=.o) $(R1_OBJ)/$(s:.c=.o)): private CFLAGS_BASE += -I$(mo)
 endef
+SQLITE_FP_SRCS := $(SOFTFLOAT_SQLITE_SOURCES)
+SQLITE_FP_CFLAGS := $(SOFTFLOAT_FLAGS)
 include build/module.mk
+ifneq ($(filter geforce,$(MOD_BUILT)),)
+include build/geforce-pc98.mk
+endif
 include build/kernel.mk
 $(BUILD_OUT)/kernel.elf $(R1_OUT)/kernel.elf: sys/conf/modules.mk
 include build/libs.mk
@@ -29,12 +34,8 @@ include build/sdk.mk
 include build/assets.mk
 
 # First-build ordering, before compiler-generated .d files exist.
-MODULE_PROVIDER_OBJS := $(SQLITE_PROTO_OUT)/sqlite_provider_types.o \
-    $(FEP_OUT)/fep_provider_types.o \
-    $(GEFORCE_OUT)/geforce_provider_types.o
 $(C_KERNEL_OBJ) $(ASM_KERNEL_OBJ) $(BUILD_ID_OBJ) $(R1_OBJECTS) \
-    $(KDEBUG_OBJS) $(SQLITE_PROTO_OBJS) $(FEP_OBJS) $(MOD_OBJS) \
-    $(GEFORCE_OBJS) \
+    $(KDEBUG_OBJS) $(MOD_OBJS) \
     $(ALL_LIB_OBJ) $(CRT0_USER_OBJ) $(CRT0_RESIDENT_OBJ) $(DBG_OBJ) \
     $(SHELL_OBJ) $(SH_OBJ) $(PCI_DECODE_USER_OBJ) $(PC98PT_USER_OBJ) \
     $(SH_PCI_DECODE_OBJ) $(SH_PC98PT_OBJ) $(INST_OBJ) \
@@ -43,15 +44,14 @@ $(C_KERNEL_OBJ) $(ASM_KERNEL_OBJ) $(BUILD_ID_OBJ) $(R1_OBJECTS) \
     userland/diag/in2_test.o \
     $(patsubst %.c,%.o,$(C_CMDS) $(C_TESTS) $(wildcard userland/system/*.c)) \
     lib/utf8_prog.o lib/lz4_prog.o userland/lib/rt/pkg.o \
-    userland/lib/gfx/ui.o $(MODULE_PROVIDER_OBJS) \
+    userland/lib/gfx/ui.o \
     $(RUST_LZ4_LIB) $(RUST_KAPI_RS) $(SDK_KAPI_HDR) sdk: | $(KAPI_GENERATED)
 
 $(GSHELL_LIB) sdk: | $(RUST_KAPI_RS)
 
 # module_image.h is also included transitively by core and component units.
-$(C_KERNEL_OBJ) $(R1_OBJECTS) $(KDEBUG_OBJS) $(FEP_OBJS) \
-    $(MOD_OBJS) $(GEFORCE_OBJS) \
-    $(MODULE_PROVIDER_OBJS): | $(MODULE_SCHEMA)
+$(C_KERNEL_OBJ) $(R1_OBJECTS) $(KDEBUG_OBJS) \
+    $(MOD_OBJS): | $(MODULE_SCHEMA)
 
 # Profile changes are ordinary prerequisites, including component providers.
 ALL_TARGET_OBJECTS = $(sort $(foreach variable,$(filter %_OBJ %_OBJS %_OBJECTS,$(.VARIABLES)),$(if $(filter-out ALL_TARGET_OBJECTS,$(variable)),$($(variable)))))

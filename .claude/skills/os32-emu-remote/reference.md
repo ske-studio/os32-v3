@@ -9,7 +9,7 @@ PM の手順と依頼の型は [SKILL.md](SKILL.md)。ここは pc98emu の側�
 | セッション | Remote Control の `pc98emu` (名前は変わり得るので毎回 `ListAgents`)。役は受付・受入・ログの照合 |
 | 機械 | Windows 11 + WSL2 (mirrored)、16 コア。Smart App Control は Off (自前ビルドの無署名の NP21/W を動かすため、ユーザーが 2026-11-19 に切った) |
 | リポジトリ | 向こうの `~/os32-v3` (読むだけ、push しない)。GitHub は**読み取りだけの権限** (Contents・Actions を Read-only の fine-grained token。push・PR・CI の起動はしない) |
-| 像 | **restructure-build の配布物** (`os32-<枝>-<SHA7>-a<attempt>`) を `gh run download` で取る。向こうではビルドしない (クロスコンパイラは入れない) |
+| 像 | **restructure-build の配布物** (`os32-<枝>-<SHA7>-a<attempt>`) を `gh run download` で取る。受入に使う像は配布物だけ。クロスコンパイラは入っていて、週次の行と試験用のプログラムは向こうで組む |
 | NP21/W | `C:\np21w-rev108` (rev108β1、本線の機械から写した ai-debug 版の exe・ROM・ini。2026-11-19 の初めの置き場は `C:\np21w`)。ROM と NHD は著作権物・作業物なので**外へ出さない** (GitHub にも上げない) |
 | 枠 | 受入に使うのは枠 2〜5 (下の §2 の「PC-98 の枠 2〜5」)。枠 N の デバッグの API は `aidbport=8025+100(N-1)`、LAN の口は `NP2NETSOCK=127.0.0.1:8026+100(N-1)` (host agent の待ち受けも同じ番号)。**8025〜8028 の連番にしない** — mirrored の WSL は loopback を共有するので、枠 2 の API が 8026 で待つと枠 1 の LAN の口がそこへつながる (2026-11-19 の試しで判明)。 |
 | 元の NHD | `C:\np21w-rev108\base\os32.nhd` (読むだけ)。枠の NHD はここから戻す |
@@ -24,7 +24,7 @@ PM の手順と依頼の型は [SKILL.md](SKILL.md)。ここは pc98emu の側�
 - **日曜の深夜の自動の週次** (U63、2026-12-03 に pc98emu が作成): 台本 `~/art/weekly/weekly.sh` (origin/main の先端を `~/ppc-wt/weekly` に detach → plan `--gate weekly --mutate` → bundle ごとに run (並列 2、QEMU は qseat.sh の 2 席) → collect)。Windows タスクスケジューラ「pc98emu weekly」はユーザーが登録済み (12-04)。毎週月曜 01:00 JST (初回 12-07)、ログオン中だけ実行し、スリープは解除しない。`wsl.exe -d Ubuntu-26.04 -u hight -- ~/art/weekly/weekly_task.sh` が weekly.sh を呼ぶ。結果は `~/art/weekly/<日付>/` (STATUS・summary.md・failures.txt・bundles.tsv・logs/)。止め方: 次の回は `touch ~/art/weekly/DISABLED`、走っている回は `~/art/weekly/stop.sh`、二重の起動は flock で断る。知らせ: 月曜に pc98emu のセッションが STATUS を見て PM に送る (FAIL は回し直しでの切り分け付き、外向きの issue は使わない)。
 - **PC-98 の枠 2〜5** (2026-12-03 に pc98emu が用意、U62): どれも rev108β1・clk_mult=100・標準の構成。枠 N の aidbport は 8025+100(N-1)、NP2NETSOCK は 8026+100(N-1)、ini は `C:\np21w-rev108\np21x64w-iN.ini`、NHD・起動 FD は `C:\np21w-rev108\iN\` (base は `C:\np21w-rev108\base\os32.nhd`)、HostDrv は `C:\os32-N`。ソフト 86 の c41 の ini は枠 2 だけ。pc98emu の道具: `~/art/tools/s108.sh N` (枠 N の URL・HOSTDRV_DIR)、`~/art/tools/fdslot.sh N <d88> <out>` (枠 N で FD 起動の ver → 停止 → NHD を base に戻す)。
 
-週次の PC-98 段は `pc98min.sh`・`acc_min.py` で 16 項目を実行 (項目約 85 秒、段全体約 330 秒)。STATUS の 2 行目は `pc98-min`、`NOPC98=1` で省略。S1 は鍵盤で打ち、シリアルの owner-exit で判定する。週次診断は `tools/ops/kselftest_weekly.sh` で導入済み HDD の複製に印を置き 1 回起動する (約 37 秒、[設計](../../../docs/decisions/kdebug/KSELFTEST_SPLIT_DESIGN.md))。
+週次の PC-98 段は `pc98min.sh`・`acc_min.py` で 14 項目を実行 (項目約 85 秒、段全体約 330 秒)。STATUS の 2 行目は `pc98-min`、`NOPC98=1` で省略。S1 は鍵盤で打ち、シリアルの owner-exit で判定する。週次診断は `tools/ops/kselftest_weekly.sh` で導入済み HDD の複製に印を置き 1 回起動する (約 37 秒、[設計](../../../docs/decisions/kdebug/KSELFTEST_SPLIT_DESIGN.md))。
 
 hsync の終了は印のファイルを待って判定する (12-03 修正、HDD 段の実測 23 分から 3.5 分)。
 

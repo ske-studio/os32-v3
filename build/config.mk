@@ -108,9 +108,6 @@ INC_KAPI = $(INC_COMMON) -Ikapi -Isys/kapi $(KERNEL_SRC_INCLUDES) -Isys/dev -Ine
 # lib: 共通 + 自身 (汎用ライブラリ: カーネル依存なし)
 INC_LIB = $(INC_COMMON) -Ilib -Isys/kern
 
-# SQLite: カーネルFS/ドライバ + SQLiteヘッダ (VFS実装用)
-INC_SQLITE = $(INC_COMMON) -Ilib/sqlite3 -Ifs -Isys/fs -Isys/dev -Ilib -Isys/kern $(KERNEL_SRC_INCLUDES)
-
 # === コンパイルフラグ ===
 # -MMD -MP: ヘッダ依存を .d ファイルに出力する (Makefile 末尾で -include する)。
 #   これが無いと構造体定義を変えても .o が再ビルドされず、
@@ -253,6 +250,5 @@ RAW_CC := $(CC)
 ifneq ($(strip $(CCACHE)),)
 CC := $(CCACHE) compiler_check=content base_dir= sloppiness= hash_dir=true $(CC)
 endif
-SQLITE_CC = $(CC)
 
 SHLIB_ALT_BASE := 0x01000000

@@ -63,7 +63,7 @@ state を読む所は、部品の `display/*.c` (`c->state`)、`gf_hook_scan_cha
 ### 2.3 import とビルド
 
 - data ops は import でなく context の欄で渡っている。geforce.mod の import 45 本 (`tools/prototypes/geforce_imports.def`) にも hwdev.mod の import 51 本 (`sys/dev/hwdev/hwdev_imports.def`) にも gf4_* は無い。
-- `sys/conf/features/geforce.mk` の C_FEATURES が edid.c・tv_data.c・gf_display_data.c を核に入れ、`build/sources/order.mk` の C_ORDER_LEGACY が並びを決める。`build/geforce-module.mk` の GEFORCE_SOURCES には 2 本とも無い。hwdev.mod (`build/hwdev.mk`) も 2 本を組まない (`display/modes.c` は組むが `c->data` を通る)。
+- `sys/conf/features/geforce.mk` の C_FEATURES が edid.c・tv_data.c・gf_display_data.c を核に入れる。`sys/conf/modules.mk` の MOD_geforce_SRCS には 2 本とも無い。hwdev.mod (`build/hwdev.mk`) も 2 本を組まない (`display/modes.c` は組むが `c->data` を通る)。
 - edid.c と tv_data.c は `display/data.h` だけを include する。核の .o の未定義シンボルは世代の印 1 つだけで、MMIO・kprintf・kmem* を使わない。64 bit の割り算は自前 (libgcc を呼ばない)。浮動小数点は無い。
 - 核に置いた経緯。GF_FEAT4_DESIGN (アーカイブ: `docs/archive/realhw_v3/GF_FEAT4_DESIGN.md`) の決定「EDID/TV 表・生成と大型 state は初めから kernel 配置」(部品の大きさの予算のため。部品には MMIO の実行・小さい状態・ops だけを置いた)。部品の上限は今は image_max 256 KiB・mem_max 384 KiB (`tools/module_schema.py`、mem は 2026-11-11 の PM 決定) で、核の像の方が先に詰まる。
 
@@ -79,7 +79,7 @@ state を読む所は、部品の `display/*.c` (`c->state`)、`gf_hook_scan_cha
 
 ## 3. 移した後の形
 
-以下は sys/dev/video/geforce/ からの相対パス。核の gf_display_data.c と gf4_state_bind を廃止し、sys/conf/features/geforce.mk と build/sources/order.mk の入力から外す。部品内の display/service.c が計算表 svc_display_data と永続状態を所有する。初期子のない `struct gf4_state gf4_display_state` は BSS に 1 個だけ置き、display/api.h で extern 宣言する。部品の常駐期間と状態の寿命が一致し、初期値付き 25,276 B を核に格納する必要がなくなる。
+以下は sys/dev/video/geforce/ からの相対パス。核の gf_display_data.c と gf4_state_bind を廃止し、sys/conf/features/geforce.mk の入力から外す。部品内の display/service.c が計算表 svc_display_data と永続状態を所有する。初期子のない `struct gf4_state gf4_display_state` は BSS に 1 個だけ置き、display/api.h で extern 宣言する。部品の常駐期間と状態の寿命が一致し、初期値付き 25,276 B を核に格納する必要がなくなる。
 
 | 経路 | 状態と公開範囲 |
 |---|---|

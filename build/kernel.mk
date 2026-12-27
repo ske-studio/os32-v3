@@ -169,5 +169,5 @@ $(C_KERNEL_OBJ) $(filter %.o,$(R1_OBJECTS)): sys/include/kapi_call_generated.h
 # Keep objects, maps, compressed image and CRC-paired modules together.
 .PHONY: kernel-testnofpu testnofpu-image
 kernel-testnofpu:
-	$(MAKE) BUILD_OUT=$(BUILD_OUT)/testnofpu SQLITE_PROTO_OUT=$(BUILD_OUT)/testnofpu/sqlite-proto TEST_NOFPU_BUILD=1 testnofpu-image
+	$(MAKE) BUILD_OUT=$(BUILD_OUT)/testnofpu TEST_NOFPU_BUILD=1 testnofpu-image
 testnofpu-image: $(BUILD_OUT)/vmkernel.lz4 $(KERNEL_PAIRED_MODULES)

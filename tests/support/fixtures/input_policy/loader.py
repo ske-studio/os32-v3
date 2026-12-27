@@ -55,7 +55,7 @@ def run(config, folder, diagnostic=False, loader_source=None):
         flags.extend(["-msdata=none", "-msoft-float"])
 
     sources = [loader_source or fixture / "loader.c", fixture / "jump.S", fixture / "entry.S",
-               "sys/kern/exec/ring3_str.c", "sys/kern/av_focus.c", "sys/kern/init/shell_loop.c", "sys/kern/exec/appslot.c", "sys/kern/exec/os32x_hdr.c",
+               "sys/kern/exec/shell_extent.c", "sys/kern/exec/ring3_str.c", "sys/kern/av_focus.c", "sys/kern/init/shell_loop.c", "sys/kern/exec/appslot.c", "sys/kern/exec/os32x_hdr.c",
                "sys/kern/kstring_c.c", "sys/fs/fd_redirect.c", "sys/kern/exec/shell_service.c",
                "sys/input/input_context.c", "sys/input/input_interrupt.c", "sys/input/input_ime_gate.c",
                "sys/hal/input/input_work.c", "sys/input/input_delivery.c", "sys/input/input_policy.c", "sys/kapi/input_policy_provider.c",

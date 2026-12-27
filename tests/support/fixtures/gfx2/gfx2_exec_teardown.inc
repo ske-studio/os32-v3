@@ -23,6 +23,7 @@ static u32 exec_as_leftover_pages, destroys, reclaims, poisoned, freed_as;
 static void exec_serial_puts_polled(const char *s) {}
 static void exec_owner_diag(AppSlot *slot, int exiting, u32 pages, u32 leftover) {}
 static void exec_shlib_addrspace_detach(struct addrspace *as) {}
+static void exec_shlib_release_unused(void) {}
 static int exec_gfx_owner_release(struct addrspace *as) { return gfx2_owner_release(as); }
 int lease_revoke_all(struct addrspace *as) { return 0; }
 void paging_addrspace_poison(struct addrspace *as) { as->appmem_poisoned=1; poisoned++; }

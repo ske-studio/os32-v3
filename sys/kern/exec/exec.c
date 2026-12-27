@@ -18,6 +18,7 @@
 #include "os32x_hdr.h"
 #include "appslot.h"
 #include "exec_heap.h"
+#include "shell_extent.h"
 #include "io.h"
 #include "console.h"
 #include "kstring.h"
@@ -538,26 +539,6 @@ int ring3_user_output_words(u32 a, u32 b)
 #include "exec_stdin.inc"
 
 #include "exec_fault.inc"
-
-/* 常駐シェル帯の分割 (画像+sbrk / exec_heap)。文脈の公開と読み込みより前に
- * 1 回だけ決める。短い exec_heap の残りは予約のままで、sbrk には貸さない。 */
-static int exec_shell_layout(u32 text, u32 bss, u32 heap,
-                             u32 *sbrk_limit, u32 *exec_base, u32 *exec_size)
-{
-    if (text > MEM_SHELL_MAX_SIZE || bss > MEM_SHELL_MAX_SIZE - text)
-        return EXEC_ERR_NOMEM;
-    u32 image_end = (MEM_SHELL_LOAD_ADDR + text + bss + MEM_SHELL_HEAP_ALIGN - 1)
-                   & ~(MEM_SHELL_HEAP_ALIGN - 1);
-    u32 exec_end = MEM_SHELL_STACK_TOP - MEM_SHELL_STACK_SIZE - PAGE_SIZE;
-    u32 base = exec_end - MEM_SHELL_EXEC_HEAP_SIZE;
-    if (image_end > base || base - image_end < MEM_SHELL_IMAGE_HEADROOM ||
-        heap > MEM_SHELL_EXEC_HEAP_SIZE)
-        return EXEC_ERR_NOMEM;
-    *sbrk_limit = base;
-    *exec_base = base;
-    *exec_size = heap ? heap : MEM_SHELL_EXEC_HEAP_SIZE;
-    return 0;
-}
 
 #include "exec_image.inc"
 #include "exec_argv.inc"

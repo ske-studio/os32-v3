@@ -3,7 +3,6 @@ __os32_abi_6_mem_4_fmt_5 = 0;
 /* GENERATED GENERATION REF END */
 #include "memmap_layout.h"
 __os32_shell_load_addr = LAYOUT_MEM_SHELL_LOAD_ADDR;
-__os32_shell_sbrk_limit = LAYOUT_MEM_SHELL_HEAP_BASE;
 OUTPUT_FORMAT("elf32-powerpc")
 OUTPUT_ARCH(powerpc:common)
 ENTRY(_start)
@@ -45,8 +44,6 @@ SECTIONS
         __bss_end = .;
     }
     _end = .;
-    ASSERT(ALIGN(_end, LAYOUT_MEM_SHELL_HEAP_ALIGN) + LAYOUT_MEM_SHELL_IMAGE_HEADROOM
-           <= LAYOUT_MEM_SHELL_HEAP_BASE, "resident image leaves less than 64KiB sbrk")
     .os32_kapi_layout 0 (INFO) : { KEEP(*(.os32_kapi_layout)) }
     .os32_generations 0 (INFO) : { KEEP(*(.os32_generations)) }
     .os32_generation_ref 0 (INFO) : { KEEP(*(.os32_generation_ref)) }

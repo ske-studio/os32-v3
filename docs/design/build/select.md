@@ -52,42 +52,30 @@ SerialFS の入口 `serialfs_session.c` は USERSHELL で共有する。前景�
 
 ### 3-2. 持ち主
 
-共通の場所の物は `build/sources/common.mk` に機能ごとの組で宣言し、`C_COMMON` は選ばれた組の和にする (`C_SELECTED` の式は変えない)。
+両機種の像に入るソースは、像の機能で選ぶ組を `build/sources/common.mk` に、個別の機能で選ぶ組を `sys/conf/features/` に一度だけ宣言する。`build/platform/<機種>.mk` にはその機種だけのソースを置く。
 
-PowerMac の機種別集合は `build/platform/powermac.mk` が持つ。製品とシェル互換像では C_PLATFORM_USERSHELL が常駐シェルの起動・入力・HostFS を選ぶ。
-
-持ち主を決めた物:
-
-| ソース | x86 | PowerPC | 理由 |
-|---|---|---|---|
-| `sys/input/keymaps/hid_jp.c` | `C_PLATFORM` (pc98.mk、今のまま) | `C_PLATFORM_USERSHELL` (powermac.mk) | 今の x86 の持ち主が platform。置き場と持ち主の食い違いは置き場の段で直す |
-| `sys/platform/pc98/time/cpu_calibrate.c` | `C_ARCH` (x86-sources.mk、今のまま) | `C_ARCH_EXEC` (ppc-sources.mk) | 同上 (今の持ち主が arch) |
-| `sys/net/nic.c` | `C_COMMON_CORE` (pc98-devices.mk から外す) | 同じ | 両 arch の全部の像に入る |
-| `sys/net/link.c`・`link_notify.c`・`host_mailbox.c`・`nic_rx.c`、`sys/dev/base/dev.c`、`input/hal/legacy_*`、`sys/kern/port_service.c`・`serial_diag.c` | `C_COMMON_LINK`・`C_COMMON_EXEC` (pc98-devices.mk から外す) | 同じ | PowerPC の像も使う共通の物 |
-| `sys/net/rx_work.c` | `C_COMMON_LINK`。`kernel-objects.mk` の足しは消し、並びは §4 の末尾の一覧で保つ | 同じ | |
-| `sys/platform/pc98/tsc_math.c`・`tsc_clock.c` | `C_PLATFORM` (pc98.mk)。`kernel-objects.mk` の足しは消す | — | rx_work と同じ末尾の一覧で並びを保つ |
-| `sys/kern/kstring_c.c` | `C_COMMON_CORE` に在り、x86 は順の一覧に無いので今までどおり落ちる (`KSTRING_C_SRC` の仕組みは変えない) | kboot の順の一覧に在る | 今の振る舞いを保つ |
-| `sys/kapi/kapi_generated.c` | `C_COMMON_PC98_PENDING` | 入らない (生成した物を `KB_EXTRA` で組む、今のまま) | |
-| `sys/kern/exec/legacy_guest_absent.c` | `FEATURE_V86=0` かつ `FEATURE_EXEC=1` の時 (`select.mk` に EXEC の条件を足す) | 同じ式で powermac・kboot-link-sh に入る | core・link には今も入っていない |
-
-x86-pc98 の既定の `C_KERNEL` 376 本は並びごと変えない (`build_profile_x86.json` を 1 字も変えない)。`FEATURE_PC98_DEVICES=0` などを付けた問い合わせでは、移した 10 本が残る (機種の装置ではないので、それが正しい)。
+| 組 | 入る物の例 |
+|---|---|
+| `C_COMMON_CORE` | `KSTRING_C_SRC` (x86 は空、PowerPC は `sys/kern/kstring_c.c`) |
+| `C_COMMON_LINK` | `sys/net/rx_work.c` |
+| `C_COMMON_EXEC` | ISO 9660、OSRI、kdebug の呼び出し。LINK もある時は `nic_module.c` |
+| `C_COMMON_USERSHELL` | `hid_jp.c`、USB 入力。LINK もある時は `netcd.c` |
+| `C_COMMON_IDE` | ATAPI、ext2、`C_EXT2_FORMATTER` |
+| PC-98 の `C_PLATFORM` | `cpu_calibrate.c`、`sysclk.c`、`tsc_math.c`、`tsc_clock.c` |
 
 ## 4. 順の式
 
-`build/sources/order.mk` は実機種の `PLATFORM` で順を決める。探索先の `INC_MACHINE` を変えても順は変わらない。
-PC-98 の C は本体、診断、末尾の順で、本体と末尾は選択した語だけを表の順で通す。
-ASM とモジュールも PC-98 だけが順表を持つ。他機種は選択した集合の順を使う。
+両機種ともリンクと `-I` は宣言順で、順に意味を持たせない。入口はリンカスクリプトが先頭に置く。
+`build/sources/common.mk` で次のようにまとめる。
 
 ```make
 C_SELECTED = $(C_COMMON) $(C_COMMON_EXEC_HOOKS) $(C_ARCH) $(C_PLATFORM) $(C_FEATURES)
-ifeq ($(PLATFORM),pc98)
-C_KERNEL = $(filter $(C_SELECTED),$(C_ORDER_LEGACY)) $(C_DIAGNOSTICS) $(filter $(C_SELECTED),$(C_ORDER_TAIL))
-ASM_KERNEL = $(filter $(ASM_ARCH) $(ASM_FEATURES),$(ASM_ORDER_LEGACY))
-else
-C_KERNEL = $(C_SELECTED)
+C_KERNEL = $(C_SELECTED) $(C_DIAGNOSTICS)
 ASM_KERNEL = $(ASM_ARCH) $(ASM_FEATURES)
-endif
 ```
+
+`KERNEL_SRC_DIRS` は `INCLUDE_COMMON`、`INCLUDE_ARCH`、`INCLUDE_PLATFORM`、`INCLUDE_FEATURES` の順に並べる。
+`INC_MACHINE` が pc98 以外なら `sys/platform/pc98` とその下を除く。
 
 `build/select.mk` は `IMAGE_ORDER` が `kboot` の時に `image_owned` で CPU・機種の入力を選び、
 `GAS_KERNEL = $(GAS_SELECTED)` とする。PowerMac の ASM 列は空。
@@ -125,7 +113,6 @@ endif
 
 ### 段 1b — compile だけの計測を消し、`make ARCH=ppc` を製品の入口にする
 
-- `C_COMMON_COMPILE_ONLY_PPC` は PPC 製品外の共通ソースを `common-compile` で検査する。
 - compile だけの計測は持たない。共通のソースが機種のヘッダを読まないことは層の検査 `include_layers` が、PowerPC でも組めることは 登録検査 `python3 -B -m tests.infra.ci run --check ppc_common_compile` が見る。
 - 最上位の `make ARCH=ppc PLATFORM=powermac [IMAGE=kboot-*] [旗] [kernel]` が製品の入口。最上位の `Makefile` が `build/config.mk` (→ `select.mk`) と `build/targets/ppc-powermac.mk` を 1 回ずつ読む (別の Makefile への sub-make は挟まない)。
 - root の像に入るユーザーのバイナリ (`kb-user`) は、この make の `build/ppc-user.mk` の置き場 `PPC_USER_OUT` が像の置き場 `KB_SH_OUT` と同じならそのまま組む。違う時 (link の像は置き場と profile が別) は、置き場と profile を替えて同じ `Makefile` を呼ぶ。

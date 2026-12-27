@@ -20,7 +20,6 @@ static const FepModuleApi api = {
     .discard_input = ime_cancel_input,
     .apply_absolute = ime_apply_absolute,
     .boot_abort = ime_boot_abort,
-    .boot_bytes = ime_boot_bytes,
     .toggle = ime_toggle,
     .feed_key = ime_feed_key,
     .set_render = ime_set_render,
