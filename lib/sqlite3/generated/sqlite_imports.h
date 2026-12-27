@@ -37,5 +37,6 @@ int vfs_resize_fd(int fd, u32 size);
 int vfs_sync_fd(int fd);
 #define SQLITE_IMPORT_COUNT 29
 #define SQLITE_MODULE_ABI_GEN 0x5d1e8eceu
+extern const struct module_request sqlite_request;
 extern unsigned long sqlite_import_slots[SQLITE_IMPORT_COUNT];
 #endif

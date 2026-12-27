@@ -200,16 +200,6 @@ void fep_module_publish(void)
     fep_closed = 0;
 }
 
-int fep_module_load(struct module_handle sqlite)
-{
-    return fep_module_load_after_sql(&sqlite);
-}
-
-static int static_sql_ready(void)
-{
-    return services_stage == SERVICES_SQLITE_ONLY && services_public;
-}
-
 int fep_module_load_after_sql(const struct module_handle *sqlite)
 {
     if (fep_handle.generation) return MODULE_BUSY;
@@ -226,12 +216,10 @@ int fep_module_load_after_sql(const struct module_handle *sqlite)
             MODULE_ID_FEP
         },
         .imports = fep_kexports,
-        .dependencies = sqlite, .dependency_count = sqlite ? 1 : 0,
+        .dependencies = sqlite, .dependency_count = 1,
         .lifecycle = {.start = fep_start, .quiesce = fep_quiesce}
     };
-    if (!sqlite && !static_sql_ready()) return MODULE_BAD_DEPENDENCY;
     int rc = module_load(&request, &fep_handle);
-    if (!rc && !sqlite && !static_sql_ready()) rc = MODULE_BAD_DEPENDENCY;
     if (!rc) rc = module_start(fep_handle);
     if (!rc && !module_exports(fep_handle)) rc = MODULE_INIT_FAILED;
     kprintf(KLOG_ATTR, "[fep] module rc=%d pair=%08x pages=%u\n",

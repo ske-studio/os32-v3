@@ -7,8 +7,6 @@
 #include "sys/kern/mm/paging.h"
 #include "sys/dev/sound/awacs/awacs.h"
 #include "sys/kern/module/module_runtime.h"
-#include "platform_module_pair.h"
-#include "os32_generations.h"
 #include "os32_kapi_shared.h"
 #include "awacs_imports.h"
 #include "opna_module_contract.h"
@@ -16,10 +14,6 @@
 
 _Static_assert(PAGE_SIZE == AW_PAGE && PAGE_SIZE + AW_SLOTS * AW_BYTES ==
     PM_SND_PAGES * PAGE_SIZE, "command page and sample ring");
-
-extern const u32 awacs_kexports[];
-extern const struct module_symbol_contract awacs_import_contracts[];
-extern const struct module_symbol_contract awacs_export_contracts[];
 
 static const SndBackend *backend;
 
@@ -35,21 +29,7 @@ static int start(struct module_record *r, u32 entry, u32 *exports)
 static int load(void)
 {
     struct module_handle handle;
-    u32 pair = 0;
-    int pair_valid = platform_module_pair(&pair);
-    const struct module_request request = {
-        .path = PM_SND_MODULE_PATH, .name = "awacs",
-        .policy = {
-            KAPI_VERSION, OS32_MEMORY_LAYOUT_GENERATION, AWACS_MODULE_ABI_GEN,
-            pair, 1, pair_valid,
-            AWACS_IMPORT_COUNT, awacs_import_contracts, awacs_export_contracts,
-            MODULE_ID_AWACS
-        },
-        .imports = awacs_kexports,
-        .lifecycle = {.start = start}
-    };
-    int rc = module_load(&request, &handle);
-    return rc ? rc : module_start(handle);
+    return module_part_load(&awacs_request, &(struct module_lifecycle){.start = start}, 0, &handle);
 }
 
 static int prepare(const struct pm_snd_boot *s, struct awacs_context *ctx)
@@ -76,11 +56,9 @@ void pm_snd_boot(void)
     const struct pm_snd_boot *s = &ppc_boot_info()->snd;
     if (!s->found) {
 #ifdef PM_SND_LOAD_TEST
-        u32 pair = 0;
-        platform_module_pair(&pair);
         int rc = opna_module_need();
-        kprintf(KLOG_ATTR, "[opna] module rc=%d pair=%08x\n", rc < 0 ? -rc : rc, pair);
-        kprintf(KLOG_ATTR, "[awacs] module rc=%d\r\n", load());
+        module_part_log("opna", rc < 0 ? -rc : rc);
+        module_part_log("awacs", load());
 #endif
         return;
     }
@@ -91,11 +69,8 @@ void pm_snd_boot(void)
             .kind = SND2_KIND_PCM_OUT, .name = "Screamer", .driver = "awacs"
         };
         int dev = snd2_register(backend, &ctx, &info);
-        if (dev >= 0) {
-            ctx.dev = dev;
-            return;
-        }
-        rc = dev;
+        if (dev < 0) rc = dev;
+        else ctx.dev = dev;
     }
-    kprintf(KLOG_ATTR, "[awacs] boot rc=%d\r\n", rc);
+    module_part_log("awacs", rc);
 }

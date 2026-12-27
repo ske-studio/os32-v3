@@ -37,7 +37,7 @@ def verify(config):
         includes = include_flags(ROOT)
         subprocess.run([*cc, "-Itests/support/fixtures/fm_probe", *includes,
                         "tests/support/fixtures/pcm_route/boot.c",
-                        "sys/kern/module/module_image.c", "-o", exe], check=True)
+                        "sys/kern/module/module_image.c", "sys/kern/module/module_part.c", "-o", exe], check=True)
         rc = subprocess.run(["qemu-i386", exe]).returncode
         if rc == 3:
             raise RuntimeError("previous PCM facade reached entry")

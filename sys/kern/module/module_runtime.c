@@ -1,6 +1,7 @@
 #include "arch_exec_cache.h"
 #include "le_internal.h"
 #include "module_runtime.h"
+#include "platform_module_pair.h"
 #include "../mm/pgalloc.h"
 #include "memmap.h"
 #include "vfs.h"
@@ -50,6 +51,8 @@ int module_load(const struct module_request *q, struct module_handle *out)
         break;
     }
     if (!r) return MODULE_RECORD_FULL;
+    struct module_image_policy policy = q->policy;
+    policy.img_valid = platform_module_pair(&policy.pair_image_crc);
     kmemset(r, 0, sizeof(*r));
     r->generation = handle.generation;
     r->module_id = q->policy.module_id;
@@ -65,7 +68,7 @@ int module_load(const struct module_request *q, struct module_handle *out)
     if (vfs_fstat(fd, &st) < 0 ||
         vfs_read_fd(fd, header, sizeof(header)) != (int)sizeof(header)) goto rejected;
     r->pair_crc = le_read32(header + MI_PAIR_CRC * MODULE_WORD_BYTES);
-    rc = module_image_header(header, sizeof(header), st.st_size, &q->policy, &plan);
+    rc = module_image_header(header, sizeof(header), st.st_size, &policy, &plan);
     if (rc) goto rejected;
     r->state = MODULE_HEADER_CHECKED;
     const u32 *h = plan.word;
@@ -85,7 +88,7 @@ int module_load(const struct module_request *q, struct module_handle *out)
     fd = -1;
     u8 *body = image + h[MI_PAYLOAD_OFF];
     r->base = (u32)(uptr)body; /* kernel VA from P2V */
-    rc = module_image_relocate(image, st.st_size, &q->policy, r->base, &plan);
+    rc = module_image_relocate(image, st.st_size, &policy, r->base, &plan);
     if (rc) goto rejected;
     r->state = MODULE_VALIDATED;
     /* relocate validates export count/unique slots against generated policy. */
@@ -185,16 +188,6 @@ int module_abort(struct module_handle h)
 quarantined:
     r->state = MODULE_QUARANTINED;
     return MODULE_ISOLATED;
-}
-
-int module_abort_reverse(const struct module_handle *handles, u32 count)
-{
-    int rc = 0;
-    while (count) {
-        int result = module_abort(handles[--count]);
-        if (result) rc = result;
-    }
-    return rc;
 }
 
 static u32 *ref_count(struct module_record *r, enum module_ref_kind kind)

@@ -36,7 +36,6 @@ typedef struct {
 
 int ime_apply_absolute(u32 action);
 int fep_services_public(void);
-int fep_module_load(struct module_handle sqlite);
 int fep_module_abort(void);
 u32 fep_module_pages(void);
 #endif

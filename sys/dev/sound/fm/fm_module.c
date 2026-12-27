@@ -1,8 +1,6 @@
 #include "fm_module.h"
 #include "fm_imports.h"
-#include "platform_module_pair.h"
 #include "config.h"
-#include "os32_generations.h"
 #include "os32_kapi_shared.h"
 #include "kstring.h"
 #include "kprintf.h"
@@ -64,10 +62,6 @@ static void publish_probe_irq_policy(void)
         platform_fm_release_irq12();
     }
 }
-
-extern const u32 fm_kexports[];
-extern const struct module_symbol_contract fm_import_contracts[];
-extern const struct module_symbol_contract fm_export_contracts[];
 
 static struct module_handle fm_handle;
 static FmModuleApi candidate;
@@ -223,23 +217,9 @@ static void forget_absent_module(void)
 int fm_module_load(void)
 {
     if (fm_handle.generation) return MODULE_BUSY;
-    u32 pair = 0;
-    int pair_valid = platform_module_pair(&pair);
-    const struct module_request request = {
-        .path = SYS_FM_MOD, .name = "fm",
-        .policy = {
-            KAPI_VERSION, OS32_MEMORY_LAYOUT_GENERATION, FM_MODULE_ABI_GEN,
-            pair, FM_MODULE_OPS_VERSION, pair_valid,
-            FM_IMPORT_COUNT, fm_import_contracts, fm_export_contracts,
-            MODULE_ID_FM
-        },
-        .imports = fm_kexports,
-        .lifecycle = {.start = fm_start, .quiesce = fm_quiesce, .detach = fm_detach}
-    };
-    int rc = module_load(&request, &fm_handle);
-    if (!rc) rc = module_start(fm_handle);
-    if (!rc && !module_exports(fm_handle)) rc = MODULE_INIT_FAILED;
+    int rc = module_part_load(&fm_request,
+        &(struct module_lifecycle){.start = fm_start, .quiesce = fm_quiesce, .detach = fm_detach}, 0, &fm_handle);
     if (rc) forget_absent_module();
-    kprintf(KLOG_ATTR, "[fm] module rc=%d pair=%08x\n", rc, pair);
+    module_part_log("fm", rc);
     return rc;
 }
