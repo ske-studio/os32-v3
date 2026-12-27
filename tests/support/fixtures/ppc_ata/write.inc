@@ -43,7 +43,6 @@ static int live_allocations(void)
 static int ata_prepare(const KernelAPI *api, int unit, const char *device, u32 *handle)
 {
     static u8 map[4][512];
-    static u8 blocks[16 * 512];
     struct install_identity identity;
     InstallPlanV1 plan = {
         .version = 1, .size = sizeof(plan), .sector_bytes = 512, .capacity = CAPACITY, .raw_unit = unit,
@@ -86,17 +85,25 @@ static int ata_prepare(const KernelAPI *api, int unit, const char *device, u32 *
     if (rc) return ata_failed("map", rc);
     rc = api->install_rescan(*handle);
     if (rc) return ata_failed("rescan", rc);
-    u32 crc = crc32_core_update(CRC32_INIT, map, sizeof(map));
-    for (unsigned i = 0; i < ROOT_BLOCKS; i += 16) {
-        rc = ide_read_sectors(unit, PM_ROOT_START + i, 16, blocks);
-        if (rc) return ata_failed("metadata", rc);
-        crc = crc32_core_update(crc, blocks, sizeof(blocks));
-    }
-    kprintf(7, "ATA metadata=%08x\r\n", crc32_core_final(crc));
     rc = api->sys_mount("/hd0", device, "ext2");
     if (rc) return ata_failed("mount", rc);
     rc = api->sys_umount_checked("/hd0");
     return rc ? ata_failed("umount", rc) : 0;
+}
+
+/* Read after the last format: its timestamps are what the host sees. */
+static int ata_metadata(int unit)
+{
+    static u8 blocks[16 * 512] __attribute__((aligned(4)));
+    int rc = ide_read_sectors(unit, 0, 4, blocks);
+    u32 crc = crc32_core_update(CRC32_INIT, blocks, 4 * 512);
+    for (unsigned i = 0; !rc && i < ROOT_BLOCKS; i += 16) {
+        rc = ide_read_sectors(unit, PM_ROOT_START + i, 16, blocks);
+        crc = crc32_core_update(crc, blocks, sizeof(blocks));
+    }
+    if (rc) return ata_failed("metadata", rc);
+    kprintf(7, "ATA metadata=%08x\r\n", crc32_core_final(crc));
+    return 0;
 }
 
 void ata_write_report(int deny)
@@ -178,6 +185,7 @@ void ata_write_report(int deny)
         if (!i) live = now;
         if (now < 0 || live != now) { ata_failed("heap", i); return; }
     }
+    if (ata_metadata(unit)) return;
     kprintf(7, "ATA retry=0 heap=stable\r\n");
     if (unit == 1) {
         rc = api->install_begin(&plan, &handle);
