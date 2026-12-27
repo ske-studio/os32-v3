@@ -5,8 +5,6 @@
 
 #include "fd_redirect.h"
 
-void pm_selftest_run(void);
-
 struct pm_diag_slots {
     void (*snapshot)(struct probe_list *list);
     u32 (*abort_take)(void);

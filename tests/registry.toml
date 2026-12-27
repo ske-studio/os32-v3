@@ -1078,7 +1078,7 @@ subsystem = "system"
 level = "L4"
 sources = [
     "sys/platform/powermac/ppc_kernel.c",
-    "sys/platform/powermac/kdebug_selftest.c",
+    "sys/kern/kdebug/selftest_run.inc",
     "sys/platform/powermac/platform_kdebug_kbd.h",
     "sys/platform/powermac/platform_mem_stat.h",
     "sys/kern/kselftest_report.c",
