@@ -438,7 +438,7 @@ kdebug: $(KB_OUT)/kdebug.bin
 $(KB_OUT)/diag.o: sys/platform/powermac/module_diag.c
 	@mkdir -p $(@D)
 	$(KB_CC) $(KB_FLAGS) -Ikernel/module -Isys/kern/module -c $< -o $@
-KB_SELFTEST := $(KB_OUT)/sys/platform/powermac/kdebug_selftest.o $(KB_OUT)/sys/kern/kdebug/selftest_kbd_inject.o
+KB_SELFTEST := $(KB_OUT)/sys/kern/kdebug/selftest_kbd_inject.o
 $(KB_OUT)/kdebug.elf: $(KB_OUT)/diag.o $(KB_SELFTEST) $(KB_OUT)/sys/kern/kdebug/hwb_access.o $(KB_OUT)/sys/kern/kdebug/kpeek.o $(KB_OUT)/sys/dev/pci/pci_hwb.o $(KB_OUT)/sys/kern/kstring_c.o build/ppc-module.ld sdk/link/generations.ld
 	$(PPC_CROSS_DIR)/bin/powerpc-elf-ld --emit-relocs --gc-sections -u kdebug_ops -e kdebug_init -T build/ppc-module.ld $(filter %.o,$^) -o $@
 KB_DIAG_METADATA ?= sys/platform/powermac/kdebug_imports.json

@@ -1,3 +1,6 @@
+#include "kselftest.h"
+#include "kstring.h"
+#include "console_attr.h"
 #include "os32_kapi_shared.h"
 #include "kbd_inject.h"
 #include "appslot.h"
@@ -24,3 +27,5 @@ u32 kst_kbd_inject(void)
     kdi_set_kbd_inject_drop_count(saved_drop);
     return bad;
 }
+
+#include "selftest_run.inc"
