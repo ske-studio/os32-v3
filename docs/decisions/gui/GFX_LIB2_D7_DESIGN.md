@@ -50,7 +50,7 @@ hw はこの提供者で裏付けがある分類だけを示す。of_fb は firm
 
 ## 2　D7a の能力の組立て
 
-sys/include/display_provider.h の struct gfx_provider の apply_palette の後に次の内部欄を置く。PC-98 の GEFORCE 行だけ .tiled_surface_hw = 1u, .reserved_3d_hw = 0x7ffu と指定する。ほかは静的初期化の0を使う。ext2d_hw、ext2d_now、overlay_hw と共有しない。
+sys/include/display_provider.h の struct gfx_provider の apply_palette の後に次の内部欄を置く。PC-98 の GEFORCE 行だけ .tiled_surface_hw = 1u, .reserved_3d_hw = 0x7ffu と指定する。ほかは静的初期化の0を使う。ext2d_hw、ext2d_now、overlay_fmt、overlay_filter と共有しない。
 
 ```c
 u32 tiled_surface_hw; /* code 8 */

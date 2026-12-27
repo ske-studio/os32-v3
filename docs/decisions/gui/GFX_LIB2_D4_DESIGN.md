@@ -474,6 +474,8 @@ host fixture のリンクで設計に無い未定義の記号や模型が要る�
 - gfx2_mpeg_wait（4b-1）: 「4b の resolver・stop_lost・逆順解除」は設計から外れているので、fixture の期待 RED の 1 行（EXPECTED_RED）とその上の説明の注釈を外し、registry の limits を直す。その前の観測（code 6 の 412 B は header の後に拒否され、待ち・停止・画素の変化が 0）は通常の合格の条件として残す（戻りの値は詳細6 の 6a が NOSYS に替える）。待ちが読取りだけを見る事と、書込みの待ちが故障した後に読取りを待たない事は、同じ fixture の gfx2_cpu_begin の直呼びの 2 つの場合と変異 2 件（gfx2_mpeg_wait_read_only・gfx2_mpeg_wait_continue_after_fault）で今のまま見る。
 
 ### gfxdiag video（4e-3）
+gfxdiag の項目は `display|owner|surface|mode|rotate|video|overlay|mpeg|3d|dev|scroll|legacy [step]`。重ね合わせの 9 場面は [GFX_OVERLAY_DIAG](GFX_OVERLAY_DIAG.md) を参照。
+
 
 詳細8 の M2c-1 の gfxdiag（userland/system/gfxdiag.c。両機種で同じソース）に、引数 video のサブコマンドを足す。ほかの項目と同じく、成功は「gfxdiag video OK」と終了 0、失敗は「gfxdiag video FAIL <段の名前> rc=<値>」と終了 1。機種の分岐は入れない。
 1. gfx2_draw_enter(0) と gfx2_draw_screen で DRAW を得る。a は gfx2_adapter_info の flags に GFX2_AF_ACTIVE が立つ番号、ag は gfx2_adapter_gen。gfx2_session_info の colors が 0 でない時（番号の色表を使う session）だけ、gfx2_draw_palette で 0〜15 に既定の 16 色を入れる。

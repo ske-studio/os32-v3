@@ -159,8 +159,9 @@ int gfx2_overlay_caps(const struct gfx2_ext_caller *caller, struct gfx2_adapter 
     u32 fmt = (code >> 4) & 15, filter = code & 15;
     if (!off && !basic && (!fmt || fmt > 5 || !filter || filter > 3 ||
         code != GFX2_VIDEO_CAP(4, fmt, filter))) return OS32_ERR_INVAL;
-    u32 hw = a->provider ? a->provider->overlay_hw : 0;
-    out->hw = off ? (hw >> 1) & 1 : (basic || (fmt == 1 && filter == 1)) && (hw & 1);
+    u32 formats = a->provider ? a->provider->overlay_fmt : 0;
+    out->hw = off || basic ? formats != 0 :
+        ((formats >> fmt) & 1) && ((a->provider->overlay_filter >> filter) & 1);
     for (u32 i = 0; i < a->heads; ++i) {
         struct layer_head *h = a->head[i].binding.layers;
         if (!attached(a, i) || !h) continue;

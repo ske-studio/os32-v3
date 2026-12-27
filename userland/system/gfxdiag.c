@@ -202,6 +202,19 @@ static int video_column(GX *g, GXSurface *screen, GFX2_VideoFrame frame, const u
     return 0;
 }
 
+static int video_palette(GX *g)
+{
+    u32 rgb[16];
+    /* The default 4-plane palette uses intensity 7 or 15 out of 15. */
+    for (int i = 0; i < 16; i++)
+        rgb[i] = ((i & 2 ? 0x10000 : 0) | (i & 4 ? 0x100 : 0) | (i & 1)) * (i & 8 ? 255 : 119);
+    stage = "palette";
+    return gfx2_draw_palette(g, 0, 16, rgb);
+}
+
+#include "gfxdiag_overlay.h"
+static struct overlay_diag overlay;
+
 static int video(GX *g, u32 a, u32 colors)
 {
     GXSurface *screen;
@@ -211,12 +224,7 @@ static int video(GX *g, u32 a, u32 colors)
     if (!rc) rc = api->gfx2_adapter_gen(a, &ag);
     if (rc) return rc;
     if (colors) {
-        u32 rgb[16];
-        /* The default 4-plane palette uses intensity 7 or 15 out of 15. */
-        for (int i = 0; i < 16; i++)
-            rgb[i] = ((i & 2 ? 0x10000 : 0) | (i & 4 ? 0x100 : 0) | (i & 1)) * (i & 8 ? 255 : 119);
-        stage = "palette";
-        rc = gfx2_draw_palette(g, 0, 16, rgb);
+        rc = video_palette(g);
         if (rc) return rc;
     }
     stage = "caps";
@@ -386,6 +394,11 @@ static int run(GX *g, const char *item)
         if (!rc && !strcmp(item, "video")) return video(g, a, session.colors);
         if (!rc) rc = api->gfx2_head_info(a, 0, &head);
         if (rc) return rc;
+        if (!strcmp(item, "overlay")) {
+            u32 ag;
+            rc = api->gfx2_adapter_gen(a, &ag);
+            return rc ? rc : overlay_run(g, a, ag, head.w, head.h, info.driver, session.colors, &overlay);
+        }
         if (!strcmp(item, "scroll")) return scroll(g, info.driver, head.w, head.h);
         if (session.transfer_fmt != GFX2_FMT_INDEX8) return 1;
         if (!strcmp(item, "mode")) return mode(g, a, session.display_fmt, head.mode_id);
@@ -417,10 +430,11 @@ int main(int argc, char **argv, KernelAPI *kernel)
         return !!rc;
     }
     int is_video = !strcmp(item, "video");
-    if (argc > 2 || (!is_video && strcmp(item, "dev") && strcmp(item, "3d") && strcmp(item, "display") && strcmp(item, "owner") &&
+    int is_overlay = !strcmp(item, "overlay");
+    if (argc > 2 || (!is_overlay && !is_video && strcmp(item, "dev") && strcmp(item, "3d") && strcmp(item, "display") && strcmp(item, "owner") &&
                      strcmp(item, "surface") && strcmp(item, "mode") && strcmp(item, "rotate") &&
                      strcmp(item, "scroll"))) {
-        print("Usage: gfxdiag [display|owner|surface|mode|rotate|video|mpeg|3d|dev|scroll|legacy [step]] [-t seconds]\n");
+        print("Usage: gfxdiag [display|owner|surface|mode|rotate|video|overlay|mpeg|3d|dev|scroll|legacy [step]] [-t seconds]\n");
         return 2;
     }
     GX *g;
@@ -435,10 +449,11 @@ int main(int argc, char **argv, KernelAPI *kernel)
         snprintf(line, sizeof(line), "gfxdiag video caps hw=%d\n", video_hw);
         print(line);
     }
+    for (int i = 0; i < 4 && overlay.lines[i][0]; i++) print(overlay.lines[i]);
     if (driver_line[0]) print(driver_line);
     if (properties[0]) print(properties);
     if (detail[0]) { print(detail); return 1; }
-    if (rc && is_video) snprintf(line, sizeof(line), "gfxdiag video FAIL %s rc=%d\n", stage, rc);
+    if (rc && (is_video || is_overlay)) snprintf(line, sizeof(line), "gfxdiag %s FAIL %s rc=%d\n", item, stage, rc);
     else if (rc) snprintf(line, sizeof(line), "gfxdiag %s FAIL rc=%d\n", item, rc);
     else snprintf(line, sizeof(line), "gfxdiag %s OK\n", item);
     print(line);

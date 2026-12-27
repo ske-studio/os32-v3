@@ -129,7 +129,7 @@ typedef struct {
  *  12. 68h 08h、6Ah 07h/(69h|68h)/06h、6Eh 03h/(21h|20h)/02h、CRTC 70h〜7Ah
  *  13. VSYNC 待ち、68h 0Fh (画面表示)、6Eh 03h・68h 07h・68h 00h・6Eh 02h
  * 実機の ROM は両 GDC を**止めたまま**返す (表示の開始は呼び手の AH=40h / 0Ch
- * の仕事)。OS32 は呼び手を兼ねるので、START は呼び手 (pegc_enter_480_ports /
+ * の仕事)。OS32 は呼び手を兼ねるので、START は呼び手 (pegc_init /
  * pegc_text_sync_400) が出す。
  * 実機の列から**意図的に外したもの** (理由は票 §3-3):
  *   - 6Ah 07h・A0h DFh・A2h 28h・6Ah 06h: **未解明の差分**。A2h 28h は WRITE

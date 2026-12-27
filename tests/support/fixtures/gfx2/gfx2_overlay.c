@@ -123,7 +123,8 @@ void _start(void)
     struct layer_head *h = dev->head[0].binding.layers;
     h->io = &io;
     gfx2_pal[1] = 0xffffff;
-    provider.overlay_hw = 3;
+    provider.overlay_fmt = 1u << 1;
+    provider.overlay_filter = 1u << 1;
     mask = 0;
     caps(4,1,0);
     check(run(&set.h,1)==OS32_ERR_INVAL, "detached");

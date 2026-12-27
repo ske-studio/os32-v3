@@ -70,7 +70,7 @@ static const struct gfx_provider providers[] = {
       .native_hw = GFX2_CAP2D(GFX2_OP_FILL) | GFX2_CAP2D(GFX2_OP_COPY) | GFX2_CAP2D(GFX2_OP_LINE),
       .software_ops = &gfx2_v1_shim, .apply_palette = trident_session_palette,
       .driver = "trident", .connector_type = GFX2_CONN_VGA,
-      .overlay_hw = 3,
+      .overlay_fmt = 1u << 1, .overlay_filter = 1u << 1, /* YUY2, nearest */
       .shim_scanout_formats = (1UL << GFX2_FMT_INDEX8) | (1UL << GFX2_FMT_RGB565) | (1UL << GFX2_FMT_XRGB8888) }, /* Explicit selection only. */
     { .leave_on_switch = false, .v1 = &gfx_backend_cirrus, .kind = LEDGER_SF_CIRRUS, .sync = cirrus_sync, .fixed_scan = true,
       .ver_name = "Cirrus", .auto_probe = true, .load = cirrus_module_load,

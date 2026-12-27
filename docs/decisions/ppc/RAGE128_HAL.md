@@ -2,7 +2,7 @@
 
 > 出所: 調べ (Opus)、別の Opus の反証と直し、PM のまとめ (2026-12-27)。コードは main 81fcbc513 を読んだ。
 >
-> 状態: **現行 (2026-12-27)** — 調べだけ。実装の前に設計の往復をする。カードの手順は [RAGE128_HW.md](RAGE128_HW.md)、今の仮の画面は [PPC_FB_SCALE_DESIGN.md](PPC_FB_SCALE_DESIGN.md)。
+> 状態: **現行 (2026-12-27)** — 調べだけ。設計と実装の様子は [RAGE128_DRV_DESIGN.md](RAGE128_DRV_DESIGN.md)。カードの手順は [RAGE128_HW.md](RAGE128_HW.md)、今の仮の画面は [PPC_FB_SCALE_DESIGN.md](PPC_FB_SCALE_DESIGN.md)。
 
 ユーザー (2026-12-27)「本来の解像度はおいおい対応します。まず、rage128の、機能をHALに接続するにあたり、HAL側に足りない機能がないかを確認して資料をまず集めてください。独立してドキュメント化してね」
 

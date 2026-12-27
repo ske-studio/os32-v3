@@ -441,6 +441,7 @@ void __wrap_display_restore_98(void) {
 #endif
     ++restore_calls;
 }
+void con_backend_cursor_shape(int visible) {}
 void console_hw_cursor_enable(void) {
 #ifdef GF_ROUTE_TEST
     cursor_step = ++route_step;

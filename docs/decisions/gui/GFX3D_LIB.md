@@ -1,7 +1,7 @@
 # ライブラリ libos32g3d と、見本・診断・全画面の口 (4 冊目)
 
-> 状態: **確定**。1 冊目は [GFX3D_DESIGN.md](GFX3D_DESIGN.md)、記録の意味は [GFX3D_RECORDS.md](GFX3D_RECORDS.md) (以下「3d」)。
-節の番号は 2〜4 冊目で通し (この冊は §7。GeForce への訳は [GFX3D_GEFORCE.md](GFX3D_GEFORCE.md) の §4)。**動かして確かめた物は無い** (§7.6)。
+> 状態: **実装済み** (2026-12-28、L1〜L6)。本文の「スタブ」「後の段」は書いた時の順を示す記録。1 冊目は [GFX3D_DESIGN.md](GFX3D_DESIGN.md)、記録の意味は [GFX3D_RECORDS.md](GFX3D_RECORDS.md) (以下「3d」)。
+節の番号は 2〜4 冊目で通し (この冊は §7。GeForce への訳は [GFX3D_GEFORCE.md](GFX3D_GEFORCE.md) の §4)。CPU で描く道はエミュレータで動いた (`g3ddemo`)。**カードの道は実機で動かしていない** (§7.6)。
 略号: L/ = userland/lib/g3d、U/ = userland/lib/gfx/v2、M = Mesa nv30 (MIT、手本)、P・T・Z・M の面の名は §7.1 の B。
 
 ## 7. ライブラリ libos32g3d (L1〜L6)

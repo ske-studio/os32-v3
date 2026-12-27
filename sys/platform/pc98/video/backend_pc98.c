@@ -17,6 +17,9 @@
 
 #include "kdebug_measure.h"
 #include "pc98.h"
+#include "console.h"
+#include "console_backend.h"
+#include "con_sink.h"
 #include "platform_gfx_init.h"
 #include "kstring.h"
 #include "planar_native.h"
@@ -92,6 +95,7 @@ static void pc98_shutdown(void)
     gfx_backend_pc98.selected_mode = gfx_mode_pick(&gfx_backend_pc98, 0);
     gfx_current_height = gfx_backend_mode(&gfx_backend_pc98)->height;
     _out(GDC_GFX_CMD, GDC_CMD_STOP);
+    if (!con_sink_is_enabled()) console_hw_cursor_enable();
 }
 
 /* ------------------------------------------------------------------------ */
@@ -123,11 +127,11 @@ static void pc98_set_palette(int first, int count, const u8 *rgb)
     KDEBUG_ACCOUNT(if (count > 0) gfx_counters.io_accesses += (u32)count * PC98_PALETTE_IO_WRITES);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  enter / leave: 9801 標準グラフィックには表示出力の切替 (リレー) が無い。   */
-/*  アクセラレータ系 (Cirrus) だけがここでリレーを切り替える (DESIGN §8)。     */
-/* ------------------------------------------------------------------------ */
-static void pc98_enter(void) { }
+static void pc98_enter(void)
+{
+    /* 文字 VRAM を消しても GDC の下線カーソルは別に残る。 */
+    con_backend_cursor_shape(0);
+}
 static void pc98_leave(void) { }
 
 /* gfx_osri_show の hook の実体は backend_pc98_osri.c (1 機能 1 ファイル)。weak なので

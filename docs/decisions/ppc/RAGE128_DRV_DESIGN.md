@@ -1,6 +1,6 @@
 # PowerMac G4 の ATI Rage 128 Pro の表示ドライバ
 
-> 状態: **確定 (2026-12-27)**。起草 fable、レビュー Opus・sol、採否 Opus、確定 PM。R3 まで実装済み。R2c と R4a-1 から後は組んでも動かしてもいない。行数は見込み。
+> 状態: **確定 (2026-12-27)**。起草 fable、レビュー Opus・sol、採否 Opus、確定 PM。R7 と 3D (R8a〜R8d) まで実装済み (2026-12-28)。実機では動かしていない。本文の「スタブ」「まだ無い」は書いた時の記録で、行数は見込み。
 > 前に読む物: [RAGE128_HW.md](RAGE128_HW.md) (以下 HW)、[RAGE128_HAL.md](RAGE128_HAL.md)、[DISPLAY_PROVIDER_DESIGN.md](../gui/DISPLAY_PROVIDER_DESIGN.md) (以下 供給)。CCE・重ね合わせ・拡大・3D の手順は [RAGE128_HW2.md](RAGE128_HW2.md) (以下 HW2)。3D の口の設計は [GFX3D_DESIGN.md](../gui/GFX3D_DESIGN.md) と [GFX3D_RECORDS.md](../gui/GFX3D_RECORDS.md) (以下 3D)。
 > 出典の略号: X = xf86-video-r128 (524f48c4f7c8)、N = NetBSD r128fb.c 1.51、F = FreeBSD drm stable/12、K = xorg-server 1.5.0 の KDrive ATI、H = Haiku の ati、M = Mesa の r128、XO = xf86-video-r128 6.8.4 の r128_accel.c、K0 = K の前の版の r128_blendtmp.h。関数名で指す。ソースの略号: R/ = `sys/dev/video/rage128/`、P/ = `sys/platform/powermac/`、V/ = `sys/hal/gfx/v2/`、GF/ = `sys/dev/video/geforce/`。レジスタの番地と語の値は 16 進。「type 0 (番地, n)」は `(n−1)<<16 | 番地>>2` の頭と n 語。
 > メーカーの資料と GPL の実装は使わない (U162)。**食い違う所は、PowerMac で動いている N を先に採る。** モードの設定だけは N に無いので X。

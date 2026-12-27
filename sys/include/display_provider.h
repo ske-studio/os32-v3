@@ -38,7 +38,8 @@ struct gfx_provider {
     u8 scan_pool;
     bool shutdown_on_switch, stop_before_detach, fixed_scan, leave_on_switch;
     u8 ext2d_hw, ext2d_now; /* Bits indexed by GFX2_EXT_* code. */
-    u8 overlay_hw; /* bit 0: YUY2 nearest, bit 1: stop */
+    u8 overlay_fmt;    /* bit f: layer supports video format f */
+    u8 overlay_filter; /* bit k: layer supports filter k */
     int (*apply_palette)(void *provider, u32 first, u32 count, const u32 *effective_rgb);
     u32 native_hw;        /* GFX2_CAP2D bits */
 };

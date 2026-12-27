@@ -25,6 +25,7 @@ APP_GRP_gfxmodes = $(GFX2_OBJ)
 APP_DEP_gfxmodes := sdk/include/os32/os32_gfx2_draw.h
 APP_GRP_gfxdiag = $(GFX_LEGACY) $(GFX_LEGACY_LIB) $(GFX2_OBJ) $(LIBDIR)/libos32g3d.a
 APP_DEP_gfxdiag := sdk/include/os32/os32_gfx2_video.h userland/system/gfxdiag_mpeg.h sdk/include/os32/os32_gfx2_mpeg.h
+APP_DEP_gfxdiag += userland/system/gfxdiag_overlay.h
 
 APP_GRP_g3ddemo = $(DIAG_GUI) $(LIBDIR)/libos32g3d.a $(GFX2_OBJ) $(LIBMATH_OBJ)
 APP_CF_g3ddemo = $(INC_libos32math)

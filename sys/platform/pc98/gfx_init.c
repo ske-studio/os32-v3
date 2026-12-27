@@ -88,8 +88,9 @@ int pc98_start_selected_mode(int legacy200, u8 *const planes[], u32 plane_bytes)
             kmemset(planes[i], 0, plane_bytes);
         display_planar16();
     }
-    display_planar_start(legacy200);
+    /* 前の絵を見せないよう、消してから表示を始める。 */
     gfx_clear_planar_pages(plane_bytes);
+    display_planar_start(legacy200);
     display_flip_pages(0, 1);
     gfx_set_flip_enabled(1);
     if (legacy200) gfx_reset_page_history();

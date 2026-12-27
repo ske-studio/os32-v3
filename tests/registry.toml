@@ -12155,7 +12155,7 @@ gates = ["push", "main"]
 mutations = [
   { id = "gfx2_park_free_snapshot", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/layer_head.c", old = "parked[i] = (struct parked_layers){h->overlay", new = "drop_current(h);\n        parked[i] = (struct parked_layers){h->overlay", fail = "FAIL overlay contract" },
   { id = "gfx2_overlay_band", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/layer_present.c", old = "if (hit(&h->current[0], GFX2_HOW_SW, y, end)) end = h->current[0].box.y;", new = "(void)y;", fail = "FAIL overlay contract" },
-  { id = "gfx2_overlay_texture", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/overlay.c", old = "a->provider->overlay_hw : 0", new = "a->provider->overlay_hw | 1 : 0", fail = "FAIL overlay contract" },
+  { id = "gfx2_overlay_texture", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/overlay.c", old = "a->provider->overlay_fmt : 0", new = "a->provider->overlay_fmt | 1 : 0", fail = "FAIL overlay contract" },
   { id = "gfx2_overlay_last", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/video_plan.c", old = "if (s->gen != f->p[i].gen)", new = "if (i + 1 < out->n && s->gen != f->p[i].gen)", fail = "FAIL overlay contract" },
   { id = "gfx2_overlay_disabled", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/overlay.c", old = "!attached(a, i) || !h", new = "!h", fail = "FAIL overlay contract" },
   { id = "gfx2_overlay_unbound", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/overlay.c", old = "if (!attached(a, i) || !h) continue;", new = "if (!attached(a, i)) continue; if (!h) { out->now_sw = 1; continue; }", fail = "FAIL overlay contract" },
@@ -17645,6 +17645,7 @@ sources = [
   "make:all", "build/programs.mk", "build/apps.mk", "build/app.conf", "build/ppc-user.mk",
   "build/targets/ppc-powermac.mk", "userland/deploy.yaml", "userland/system/gfxdiag.c",
   "userland/system/gfxdiag_mpeg.h",
+  "userland/system/gfxdiag_overlay.h",
   "sdk/include/os32/os32_unit_stamp.h",
   "sdk/include/os32/os32api.h",
   "sdk/include/os32/os32_kapi_shared.h",
@@ -18248,7 +18249,7 @@ expect = "R1-2 の定義・生成表と利用側で旧23欄・slot・旧 wrapper
 limits = "ソースの名前を照合。R1-3 は C の関数本体を照合し、HWDEV 宣言と他の内部実体は許す。R1-4 は C の宣言を含む識別子を照合。製品のリンク結果は両機種の再構築時に照合。"
 gates = ["push", "main"]
 mutations = [
-  { id = "gfx2_r1_scan", config = "local", when = "after_build", replace = "sys/include/display_provider.h", old = "u8 overlay_hw;", new = "int (*session_read_scan)(u8 *pixels, u32 bytes);\n    u8 overlay_hw;", fail = "display_provider.h: retired name session_read_scan" },
+  { id = "gfx2_r1_scan", config = "local", when = "after_build", replace = "sys/include/display_provider.h", old = "u8 overlay_fmt;", new = "int (*session_read_scan)(u8 *pixels, u32 bytes);\n    u8 overlay_fmt;", fail = "display_provider.h: retired name session_read_scan" },
   { id = "gfx2_r1_parent", config = "local", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "static int restore_parent(", new = "static int restore_raw_parent(void) { return 0; }\nstatic int restore_parent(", fail = "gfx_core.c: retired name restore_raw_parent" },
   { id = "gfx2_r1_internal", config = "local", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "int gfx_enter_for(", new = "void gfx_kapi_init_200(void)\n{\n    (void)enter_display(1);\n}\n\nint gfx_enter_for(", fail = "gfx_core.c: retired implementation gfx_kapi_init_200" },
   { id = "gfx2_r1_fixture", config = "local", when = "after_build", replace = "tests/support/fixtures/gfx2_draw_abi/slots.c", old = "table.osri_show(path,", new = "table.gfx_osri_show(path,", fail = "slots.c: retired reference .gfx_osri_show" },

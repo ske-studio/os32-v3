@@ -17,17 +17,17 @@ static void *plane(u32 address)
 static void port(unsigned reg, unsigned value)
 {
     struct { unsigned reg, value; } expected[] = {
-        {MODE_FF2_PORT, MFF2_16COLOR}, {GDC_GFX_CMD, GDC_GFX_400LINE},
+        {MODE_FF2_PORT, MFF2_16COLOR}, {GDC_ACCESS_PAGE, GDC_PAGE_0},
+        {GDC_ACCESS_PAGE, GDC_PAGE_1}, {GDC_GFX_CMD, GDC_GFX_400LINE},
         {GDC_GFX_PARAM, legacy ? 1 : 0}, {MODE_FF1_PORT, legacy ? MFF1_200LINE : MFF1_HIRES},
-        {GDC_GFX_CMD, GDC_CMD_START}, {GDC_ACCESS_PAGE, GDC_PAGE_0},
-        {GDC_ACCESS_PAGE, GDC_PAGE_1}, {GDC_DISP_PAGE, GDC_PAGE_0},
+        {GDC_GFX_CMD, GDC_CMD_START}, {GDC_DISP_PAGE, GDC_PAGE_0},
         {GDC_ACCESS_PAGE, GDC_PAGE_1}
     };
     if (writes >= sizeof(expected)/sizeof(expected[0]) ||
         expected[writes].reg != reg || expected[writes].value != value) invalid++;
     if (!writes && (chars[0] || (attrs[0] & 255) || ram[3][0] || callbacks != 1)) invalid++;
-    if (writes == 6 && vram[0][3][0]) invalid++;
-    if (writes == 7 && vram[1][3][0]) invalid++;
+    if (writes == 2 && vram[0][3][0]) invalid++;
+    if (writes == 3 && vram[1][3][0]) invalid++;
     if (reg == GDC_ACCESS_PAGE) page = value == GDC_PAGE_1;
     writes++;
 }

@@ -418,18 +418,6 @@ static int pegc_reserve_backbuffer(void)
     return 1;
 }
 
-/* ------------------------------------------------------------------------ */
-/* 480 ラインへ入るポート操作の全部 (MMIO の前まで)。ホスト試験
- * (test_pegc_mode.py (旧版 ac277b2ce769)) はここを実物のまま回して OUT 列を見る。 */
-/* 実機の ROM が止めたまま返す両 GDC を、OS32 が呼び手 (AH=40h / 0Ch の役) と
- * して表示開始する — ROM の列に対する OS32 の追加 (票 §3-3)。 */
-static void pegc_enter_480_ports(void)
-{
-    pegc_apply_timing(&s_timing_480);
-    gdc_cmd(&s_gdc_gfx,  PEGC_GDC_CMD_START2);
-    gdc_cmd(&s_gdc_text, PEGC_GDC_CMD_START2);
-}
-
 #ifdef KDEBUG_MEASURE
 #include "backend_pegc_diag.inc"
 #endif
@@ -487,7 +475,7 @@ static void pegc_init(void)
      * gdcs.*disp に GDCSCRN_EXT が立ち (io/gdc_cmd.tbl gdc_dirtyflag)、次の
      * フレームで表示サイズが計算し直されるので、順序に依らず 480 ラインになる
      * (NP21/W の回帰で確かめる)。 */
-    pegc_enter_480_ports();
+    pegc_apply_timing(&s_timing_480);
 
     /* --- VRAM の見せ方: パックトピクセル + F00000h にリニア窓 --- */
     mmio_w8(PEGC_MMIO_PIXFMT, PEGC_PIXFMT_PACKED);
@@ -513,6 +501,10 @@ static void pegc_init(void)
     pegc_tvram_clear(0, PEGC_TEXT_ROWS_480);
 
     pegc_palette_init();
+
+    /* 前回の表示面を見せないよう、両 GDC は VRAM を消してから動かす。 */
+    gdc_cmd(&s_gdc_gfx,  PEGC_GDC_CMD_START2);
+    gdc_cmd(&s_gdc_text, PEGC_GDC_CMD_START2);
     KDEBUG_ACCOUNT(pegc_diag_stripes());
 
     /* グラフィック GDC の CSRFORM (L/R = 0)・PITCH・GDC クロックも

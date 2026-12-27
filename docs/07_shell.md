@@ -36,7 +36,7 @@ OS32カーネルは内蔵シェルを持たず、起動時に外部プログラ�
 | `usbstat` | `usbstat` | OHCI の状態を表示 (kdebug) |
 | `sndreset` | `sndreset` | 音源のリセット。詳細は [sndreset.1](manpages/sndreset.1) |
 | `os32gui` | `os32gui [on\|off\|-t 秒\|mouse [real\|keys]]` | GUI シェル (/bin/gshell.bin) へ切り替え / 起動時 GUI の既定を `/etc/system.cfg` に書く (GUI v1.1 K4) |
-| `gfxmode` | `gfxmode [候補]` | 引数なしで Settings の起動ページと同じ表から一覧または理由を表示。候補を指定すると次回起動のグラフィクスバックエンドを `/etc/system.cfg` の `GFX`（文字列） に書く (GUI v1.1 H2b) |
+| `gfxmode` | `gfxmode [候補]`、`gfxmode rage128 [1-4]` | 引数なしで Settings の起動ページと同じ表から一覧または理由を表示。候補を指定すると次回起動のグラフィクスバックエンドを `/etc/system.cfg` の `GFX`（文字列） に書く (GUI v1.1 H2b) |
 | `lang` | `lang [en\|ja]` | 表示の言語を見る / `/etc/system.cfg` の `LANG`（文字列）に書く。次に始めるプログラムから効く。未設定と辞書の無い時は英語 ([os32_msg](design/lib/os32_msg.md)) |
 | `kdebug` | `kdebug [on\|off]` | 設定値と部品の実状態を表示 / 次回起動の `KDEBUG`（整数 1・0） を `/etc/system.cfg` に書く (KAPI v75) |
 | `peek` | `peek [-k\|-p\|-m] [-w1\|-w2\|-w4] [-l[<mac>]\|--lan] addr [len]` | kdebug 部品でメモリを読んで 16 進で出す (`KDEBUG=1` のときだけ、読むだけ、KAPI v78 `kdebug_call`)。PowerMac の `-m` は `hw` が許すレジスタを 1 語ずつだけ (今は OHCI と GEM の数語)。`-l` は使えず文字で続ける。番地空間・拒否は [kpeek.c](../sys/kern/kdebug/kpeek.c)、ホストの採取・照合は [rshell_peek.py](../tools/rshell_peek.py) 冒頭 |
@@ -301,9 +301,9 @@ UTF-8マルチバイト文字の入力・表示 (`shell_print_utf8`) に対応�
 起動後は `cat /etc/system.cfg`、`ver`、`kdebug` で確認する。
 
 `os32gui -t 秒` は 0〜21474836 秒を保存して切り替える。引数なしなら既存の秒を 0 にする。
-`sfs lan peer auto` は空文字列を保存する。PowerMac では GFX は表示装置の選択に使われない。
+`sfs lan peer auto` は空文字列を保存する。PowerMac の GFX は `auto`・`of_fb` (どちらも OF の画面) と `rage128`。`rage128` は 1 回の起動だけ効き、次は `of_fb` に戻る。
 `RAGE128_STEP` は PowerMac の Rage 128 で、どこまで動かすかを決める実機の切り分け用の値。
-1 = MMIO だけ、2 = CCE の PIO まで、3 = 輪まで、4 = 帰線の割り込みまで。無い時とほかの値は 4。
+1 = MMIO だけ、2 = CCE の PIO まで、3 = 輪まで、4 = 帰線の割り込みまで。無い時とほかの値は 4。`gfxmode rage128 <1〜4>` で、次の起動の画面と一緒に書く。段を省くと、保存済みの値をそのまま使う。
 `os32gui mouse` は保存値を `real` / `keys` で表示し、`os32gui mouse real` / `os32gui mouse keys` は
 `/etc/system.cfg` の `GUI_MOUSE` に `REAL` / `KEYS` を保存する。成功時は `GUI_MOUSE=KEYS (system.cfg)` などの保存内容と、次の GUI 起動から有効になる旨を表示する。
 Start → Settings... の「ポインタ」は保存値を表示する。OK で保存に成功するとすぐ切り替わる。

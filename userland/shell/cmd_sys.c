@@ -630,11 +630,12 @@ static int cmd_gfxmode(int argc, char **argv)
         g_api->kprintf(ATTR_GREEN, "Graphics diagnostic = %s at next boot with a diagnostic image\n", argv[2]);
         return 0;
     }
-    if (argc != 2) return gfx_usage(argv[0]);
+    const char *step = argc == 3 && str_eq(argv[1], "rage128") ? argv[2] : 0;
+    if (argc != 2 && (!step || step[0] < '1' || step[0] > '4' || step[1])) return gfx_usage(argv[0]);
     int i = 0;
     while (bootcfg_gfx_option(i) && !str_eq(argv[1], bootcfg_gfx_option(i))) ++i;
     if (!bootcfg_gfx_option(i)) return gfx_usage(argv[0]);
-    if (cfg_set_key("GFX", argv[1]) == 0)
+    if ((!step || cfg_set_key("RAGE128_STEP", step) == 0) && cfg_set_key("GFX", argv[1]) == 0)
         sh_msg(ATTR_GREEN, M_GFX_SET, argv[1], argv[1]);
     else {
         sh_msg(ATTR_RED, M_GFX_WRITE);
@@ -774,7 +775,7 @@ static const ShellCmd sys_cmds[] = {
     { "ide",    cmd_ide,    "[0-3]",         M_HELP_IDE },
     { "format", cmd_format, "<0-3|hdN|lo0-lo3|ud0-ud1> [SECTORS] | hdUpN [ext2|fat]", M_HELP_FORMAT },
     { "os32gui",cmd_os32gui,"[on|off|-t seconds|mouse [real|keys]]", M_HELP_OS32GUI },
-    { "gfxmode",cmd_gfxmode,"<backend>|list [bpp] [on <n>] | monitor [<h-h> <v-v> <MHz>|none] | test <bpp>|<WxH> [bpp] [Hz] [on <n>] | set <bpp>|<WxH> [bpp] [Hz]|default | second <n> <WxH> [bpp] [Hz] | vblank | gamma <r> <g> <b> | dpms standby|suspend|off|diag stripes|altwin|off",M_HELP_GFXMODE },
+    { "gfxmode",cmd_gfxmode,"<backend>|rage128 [1-4]|list [bpp] [on <n>] | monitor [<h-h> <v-v> <MHz>|none] | test <bpp>|<WxH> [bpp] [Hz] [on <n>] | set <bpp>|<WxH> [bpp] [Hz]|default | second <n> <WxH> [bpp] [Hz] | vblank | gamma <r> <g> <b> | dpms standby|suspend|off|diag stripes|altwin|off",M_HELP_GFXMODE },
     { "gfinit", shell_cmd_gfinit, "inspect <sid> | abort <sid> --allow-write", M_HELP_GFINIT },
     { "gf2", shell_cmd_gf2, "status|start|reference|stop|recover|cycle|bad-handle|bad-method|vblank", M_HELP_GF2 },
     { "tri", shell_cmd_tri, "all|modes|mode <n>|dpms|cursor|cpu32|poll|ge mask <n>", M_HELP_TRI },

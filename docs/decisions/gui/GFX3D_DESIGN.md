@@ -1,9 +1,9 @@
 # 表示の HAL の口と 3D (1 冊目: HAL の形・土台・段)
 
-> 状態: **確定**。G0 のほかは組んでも動かしてもいない。行数は見込み。
+> 状態: **実装済み** (2026-12-28、G0〜L6)。両機種で組めて検査を通った。GeForce と Rage 128 のカードの側は、実機ではまだ動かしていない。本文の「後の段」「まだ無い」「仮の本体」は書いた時の順を示す記録で、行数は見込み。
 2 冊目は [GFX3D_RECORDS.md](GFX3D_RECORDS.md) (以下「3d」): 公開のヘッダの全文、記録の意味、Rage 128 Pro への訳、MPEG の記録と入口。
 3 冊目は [GFX3D_GEFORCE.md](GFX3D_GEFORCE.md) (以下「3g」、§4): GeForce 6200 への訳。4 冊目は [GFX3D_LIB.md](GFX3D_LIB.md) (以下「3l」、§7): ライブラリ libos32g3d・見本・全画面の口。節の番号は 2〜4 冊目で通し。
-対象の木は段 G0 が入った物。**組んでいない、動かしていない。** 決定の元: U86・U151・U152・U155・U156・U161・U162。
+対象の木は段 G0 が入った物。決定の元: U86・U151・U152・U155・U156・U161・U162。
 略号: V = sys/hal/gfx/v2、GF/ = sys/dev/video/geforce、R/ = sys/dev/video/rage128、GAP = GeForce の足りない物 31 件の番号。OS32 のソースはファイルと関数の名で指す。
 
 ## 1. 結論
@@ -475,7 +475,7 @@ static struct gart_table gart[GFX2_MAX_ADAPTERS];
 3. **`g3ddemo`**: texture を貼った立方体が照明つきで回り、ESC で終わる。GUI の端末から打てば 256 × 192 の窓、文字の画面のシェルから打てば全画面。窓を動かしても崩れない。`-t` は 100 枚描いて `g3ddemo: 100 枚 <ms> ms route=<道>` の 1 行。道の期待: NP21/W・Trident・PEGC・of_fb = cpu、GeForce = fixed (`-p` で program)、Rage 128 = fixed。`-p` が使えない装置では `この装置では使えません`、CPU が足りなければ `この CPU では 3D は使えません` と出て 1 (文は全機種で同じ)。
 4. **C3b の時** (3D の後端が無くても通る): `gfxdiag` の予約の行を、43 の `check` = 1 が NOSUPPORT を返す行に替える。gfx2_reserved_status は、3D を受ける仮の後端で「頂点の範囲が面を越える束は INVAL で、`emit` が 1 回も呼ばれない」に替える。新しい検査は足さない。
 5. **`gfxdiag dev`** (GeForce): 温度・ファン・クロック・電圧・段を 1 行ずつ。無い物は `-`。
-6. **重ね合わせ・MPEG**: 今の `gfxdiag mpeg` と動画の見本。使った道を `route=<layer|blit|cpu>`・`mpeg=<hw|sw>` で出す。`route` は SET の `check` = 1 の答えと `gfx2_ext_caps(GFX2_EXT_OVERLAY_SET)` から決める: 答えが HOW_SW → `cpu`、HOW_HW で `caps.hw` = 1 (装置に専用の層がある) → `layer`、HOW_HW で `caps.hw` = 0 → `blit`。`mpeg` は `gfx2_mpeg_macroblocks` の戻り値 (HOW_HW → `hw`、HOW_SW → `sw`)。
+6. **重ね合わせ・MPEG**: `gfxdiag mpeg` と `gfxdiag overlay` ([GFX_OVERLAY_DIAG](GFX_OVERLAY_DIAG.md))。重ね合わせは形式ごとに照会した道を、MPEG は実行した道を `route=<layer|blit|cpu>`・`mpeg=<hw|sw>` で出す。`route` は SET の `check` = 1 の答えと `gfx2_ext_caps(GFX2_VIDEO_CAP(4, 形式, NEAREST))` から決める: 答えが HOW_SW → `cpu`、HOW_HW で `caps.hw` = 1 (装置に専用の層がある) → `layer`、HOW_HW で `caps.hw` = 0 → `blit`。`mpeg` は `gfx2_mpeg_macroblocks` の戻り値 (HOW_HW → `hw`、HOW_SW → `sw`)。
 
 ## 9. 残す違いと、できない物
 
