@@ -88,7 +88,7 @@ FIELD(GFX2_VideoBlit, op, 88);
 FIELD(GFX2_VideoBlit, filter, 92);
 FIELD(GFX2_VideoBlit, correct, 96);
 FIELD(GFX2_VideoBlit, matrix, 100);
-_Static_assert(sizeof(GFX2_VideoOverlaySet) == 88, "GFX2_VideoOverlaySet");
+_Static_assert(sizeof(GFX2_VideoOverlaySet) == 96, "GFX2_VideoOverlaySet");
 FIELD(GFX2_VideoOverlaySet, h, 0);
 FIELD(GFX2_VideoOverlaySet, check, 8);
 FIELD(GFX2_VideoOverlaySet, f, 12);

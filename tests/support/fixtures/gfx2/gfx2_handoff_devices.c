@@ -285,6 +285,10 @@ static i32 scan_changed(void *p, u8 head, const struct gf3_surface *front)
 {
     __builtin_trap();
 }
+/* Stubs: no case here uses cloned outputs. */
+i32 gf4_analog_dpms(struct gf4_ctx *c, const struct gf4_route *r, enum gf4_dpms m, u32 dl) { (void)c; (void)r; (void)m; (void)dl; return 0; }
+i32 gf4_tmds_dpms(struct gf4_ctx *c, const struct gf4_route *r, enum gf4_dpms m, u32 dl) { (void)c; (void)r; (void)m; (void)dl; return 0; }
+i32 gf4_tv_dpms(struct gf4_ctx *c, const struct gf4_route *r, enum gf4_dpms m, u32 dl) { (void)c; (void)r; (void)m; (void)dl; return 0; }
 i32 gf4_surface_check(struct gf4_ctx *c, const struct gf3_surface *s, const struct gf4_mode *m)
 {
     return s->width == m->t.hd && s->height == m->t.vd && s->fmt == m->fmt ? 0 : GF4_EINVAL;

@@ -12,7 +12,7 @@ from tests.support.tracked import paths
 
 from tools.deploy_manifests import CORE_MANIFEST_RELPATHS, load_merged
 
-PPC = ("sys/arch/ppc/", "sys/platform/powermac/")
+PPC = ("sys/arch/ppc/", "sys/platform/powermac/", "sys/dev/video/rage128/")
 PC98_ONLY = ("sys/arch/x86/", "sys/platform/pc98/", "sys/dev/video/geforce/", "sys/dev/video/trident/")
 GRANT = re.compile(r"Redistribution and use|Permission to use, copy|Permission is hereby granted", re.I)
 OWNER = re.compile(r"Copyright\s*(?:\(c\)|©|\d).*|©\s*\d.*", re.I)

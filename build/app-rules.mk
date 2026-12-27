@@ -17,8 +17,9 @@ else
 $(APP_CRT_DIR)/crt0.o: $(APP_CRT0)
 	$(AS) -f elf32 $< -o $@
 endif
-$(NANO_LIB) $(NANO_LIB:.a=.json) &: $(CRT_SYSCALLS_DEPS) $(NANO_BUILD) $(NANO_DEPS) sdk/allocator/nano_inputs.json tools/check_nano_inputs.py $(APP_CRT_DIR)/syscalls.o $(SDK_KAPI_HDR)
-	python3 -B $(NANO_BUILD) $(NANO_ARGS) --crt $(APP_CRT_DIR)/syscalls.o
+NANO_BUILD := sdk/allocator/build_nano.py
+$(NANO_LIB) $(NANO_LIB:.a=.json) &: $(CRT_SYSCALLS_DEPS) $(NANO_BUILD) $(NANO_LIBC) sdk/allocator/check_link.py sdk/target_profile.py sdk/allocator/nano_inputs.json tools/check_nano_inputs.py $(APP_CRT_DIR)/syscalls.o $(SDK_KAPI_HDR)
+	python3 -B $(NANO_BUILD) --target $(SDK_TARGET) --cross-dir $($(SDK_TARGET_CROSS_DIR)) $(NANO_DIR) --crt $(APP_CRT_DIR)/syscalls.o
 ifeq ($(ARCH),x86)
 	cp $(LIBDIR)/nano/libos32nano.a $(LIBDIR)/nano/libos32nano.json $(LIBDIR)/
 endif

@@ -19,7 +19,7 @@ def verify(config):
                             "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
                             "-I.", message_include(tmp), "-Isys/include", "-Isdk/include", "-Isdk/include/os32",
                             "-Iuserland/lib", "-Isys/platform/" + machine,
-                            *(["-DEXPECT_NO_GFX"] if machine == "powermac" else []),
+                            *(["-DEXPECT_POWERMAC"] if machine == "powermac" else []),
                             "tests/support/fixtures/bootcfg/shell.c", "userland/shell/bootcfg.c",
                             "userland/lib/msg/os32_msg.c",
                             "-o", exe], check=True)

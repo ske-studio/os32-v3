@@ -1,6 +1,0 @@
-#ifndef OS32_GEFORCE_KIND_H
-#define OS32_GEFORCE_KIND_H
-
-#define GFX2_KIND_GEFORCE 4
-
-#endif

@@ -134,7 +134,7 @@ static int run_cursor(void)
     if (set(0,0,3) || prepares!=1 || maps || moves!=1 || writes!=1 || pos[0]!=0x20003) return 1;
     if (set(0,2,4) || maps!=1 || early || shows[0]!=1 || ram[0][0]!=pixels[2][0] ||
         pos[0]!=0x20004) return 1;
-    if (set(0,1,5) || (ctl[0]&1) || (front[0][2][5]&0xffffff)!=0x402010) return 1;
+    if (set(0,1,5) || !(ctl[0]&1) || ram[0][0]!=0x81402010) return 1;
     if (set(0,2,6) || !(ctl[0]&1) || front[0][2][5] || ram[0][0]!=pixels[2][0]) return 1;
     shows[0] = shows[1] = 0;
     if (gf4_set_mode(&c,&state.head[0].route,5,&state.head[0].front,NULL,1000000) ||
@@ -149,7 +149,7 @@ static int run_cursor(void)
     if (gf4_blank_set(&c,0,true,1000000) || gf4_blank_set(&c,0,false,1000000) ||
         shows[0]!=2 || shows[1]!=5) return 1;
     state.head[1].mode.t.flags |= GF4_DBLSCAN;
-    if (set(1,0,2) || layer[1].current[1].how!=GFX2_HOW_SW) return 1;
+    if (set(1,0,2) || layer[1].current[1].how!=GFX2_HOW_HW) return 1;
     if (gf4_blank_set(&c,0,true,1000000) || shows[1]!=5) return 1;
     /* Re-evaluation after power changes uses the current image. */
     if (gf4_blank_set(&c,0,false,1000000) || set(0,0,1) ||

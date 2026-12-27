@@ -101,7 +101,10 @@ pub struct GFX2_VideoOverlaySet {
     pub src: GXRect,
     pub target: GXRect,
     pub filter: u32,
+    pub key_mode: u32,
+    pub key: u32,
 }
+const _: () = assert!(core::mem::size_of::<GFX2_VideoOverlaySet>() == 96);
 
 #[repr(C)]
 pub struct GFX2_VideoOverlayOff {

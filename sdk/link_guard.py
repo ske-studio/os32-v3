@@ -3,7 +3,6 @@
 import pathlib
 import os
 import shutil
-import importlib.util
 import re
 import subprocess
 import sys
@@ -92,11 +91,7 @@ def main():
         try:
             nano_vendor = set()
             if any(pathlib.Path(a).name == 'app.ld' for a in args):
-                module = pathlib.Path(__file__).parent / 'allocator' / profile['nano_check']
-                spec = importlib.util.spec_from_file_location(module.stem, module)
-                gate = importlib.util.module_from_spec(spec)
-                sys.path.insert(0, str(module.parent))
-                spec.loader.exec_module(gate)
+                from allocator import check_link
                 # Resolve the receipt from the actual selected archive, never a
                 # guessed object basename. SDK staging keeps it beside the lib.
                 archives = [pathlib.Path(n[5:]) for n in mapfile.read_text().splitlines()
@@ -104,7 +99,7 @@ def main():
                 if len(archives) > 1:
                     raise H.HeaderError('USER link has duplicate libos32nano.a inputs')
                 cross = pathlib.Path(os.environ.get(profile['cross_dir']) or pathlib.Path(shutil.which(linker)).resolve().parent.parent)
-                nano_vendor = gate.validate_output(cross, mapfile, out, archives[0].with_suffix('.json') if archives else None)
+                nano_vendor = check_link.validate_output(profile, cross, mapfile, out, archives[0].with_suffix('.json') if archives else None)
             source = mapfile.read_text()
             selected = set(re.findall(r'(?m)^LOAD (.+)$', source))
             selected.update(re.findall(r'(?m)^([^\s]+\.a\([^\n)]+\))\s*(?:\n|\s)', source))

@@ -1,3 +1,4 @@
+#include "platform_vram.h"
 /* Kernel and legacy framebuffer access and CLIENT binding. */
 /* ======================================================================== */
 /*  KAPI: フレームバッファ取得                                              */
@@ -15,7 +16,7 @@ static int gfx_client_framebuffer(struct gfx_kernel_fb *out, int selected)
     u8 *base;
     u32 i;
     if (!out) return OS32_ERR_INVAL;
-    sf = ledger_surface_find(selected ? gfx_sf_backend() : display_provider_ledger(DISPLAY_FALLBACK_BACKEND),
+    sf = ledger_surface_find(selected ? gfx_sf_backend() : display_provider_ledger(display_provider_fallback()),
                              LEDGER_ROLE_CLIENT);
     fb.width = GFX_WIDTH;
     fb.height = GFX_HEIGHT;
@@ -33,7 +34,8 @@ static int gfx_client_framebuffer(struct gfx_kernel_fb *out, int selected)
             fb.format = mode->format;
         }
         base = (sf->backing == LEDGER_SB_MMIO || sf->backing == LEDGER_SB_VRAM)
-             ? (u8 *)P2V_IO(sf->first * PAGE_SIZE) : (u8 *)P2V(sf->first * PAGE_SIZE);
+             ? (u8 *)platform_vram_va(sf->first * PAGE_SIZE) : (u8 *)P2V(sf->first * PAGE_SIZE);
+        if (!base) return OS32_ERR_NOSYS;
         for (i = 0; i < sf->planes; i++) fb.planes[i] = base + sf->plane_offset[i];
     }
     *out = fb;
@@ -55,7 +57,7 @@ static void gfx_bind_client(void)
     u32 i;
     if (gfx_mode_ready && sf && !sf->closing)
         base = (sf->backing == LEDGER_SB_MMIO || sf->backing == LEDGER_SB_VRAM)
-             ? (u8 *)P2V_IO(sf->first * PAGE_SIZE) : (u8 *)P2V(sf->first * PAGE_SIZE);
+             ? (u8 *)platform_vram_va(sf->first * PAGE_SIZE) : (u8 *)P2V(sf->first * PAGE_SIZE);
     for (i = 0; i < SURFACE_QUERY_MAX; i++) bb[i] = base && i < sf->planes ? base + sf->plane_offset[i] : 0;
     bb_b = bb[0]; bb_r = bb[1]; bb_g = bb[2]; bb_i = bb[3];
     backend->bb_base = bb[0];

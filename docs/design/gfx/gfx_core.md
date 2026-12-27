@@ -29,9 +29,7 @@ BB は起動時 (§4-5 の識別 + 予約 + BB 確保の段、live AS = 0、D33 
 
 - gfx_ver_state は gfx_core.c 内で g_backend / gfx_started にアクセス。query 成功時に backend 種別を返す。
 - active=1 は現在寸法（gfx_current_height）、active=0 は選択済み GUI の目標寸法。既存 gfx_screen_info の契約は変えない。
-- gfx_kind は内部 enum UNKNOWN=0/PC98=1/PEGC=2/CIRRUS=3。backend の文字列や weak シンボルの非搭載を UI に漏らさない。
-
-> [要確認] gfx_kind は現行 sys/include/gfx_hal.h で GFX_VER_GEFORCE=4 も定義する。
+- gfx_kind は台帳の番号 (`LEDGER_SF_*`、0 は不明)。backend の文字列や weak シンボルの非搭載を UI に漏らさない。
 
 `screen_info() -> GFX_ScreenInfo`
 

@@ -58,7 +58,7 @@ static int probe(void)
     EXPECT(gfx2_caps(1, (GFX2_Caps *)data, 8) == OS32_ERR_INVAL && data[0] == 0xa5);
     EXPECT(gfx2_caps(0, 0, 8) == OS32_ERR_INVAL);
     if (gfx2_caps(0, (GFX2_Caps *)data, 8) || data[8] != 0xa5) return 55;
-    EXPECT(gfx2_caps(0, (GFX2_Caps *)data, 300) == 0 && data[255] != 0xa5 && data[256] == 0xa5);
+    EXPECT(gfx2_caps(0, (GFX2_Caps *)data, 300) == 0 && data[sizeof(GFX2_Caps) - 1] != 0xa5 && data[sizeof(GFX2_Caps)] == 0xa5);
     adapter.caps.cpu_direct = 7; adapter.caps.sync_mode = 7;
     adapter.caps.sync_profile[0] = 'x';
     EXPECT(gfx2_caps(0, &c, sizeof(c)) == 0);

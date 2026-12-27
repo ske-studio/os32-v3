@@ -4,6 +4,8 @@ extern crate self as os32api;
 
 #[path = "../../../../sdk/rust/os32api/src/gfx2.rs"]
 pub mod gfx2;
+#[path = "../../../../sdk/rust/os32api/src/gfx2_3d.rs"]
+mod gfx2_3d;
 #[path = "../../../../sdk/rust/os32api/src/gfx2_ext2d.rs"]
 mod gfx2_ext2d;
 use gfx2_ext2d::*;
@@ -156,7 +158,7 @@ const _: () = {
     assert!(core::mem::offset_of!(GFX2_VideoBlit, filter) == 92);
     assert!(core::mem::offset_of!(GFX2_VideoBlit, correct) == 96);
     assert!(core::mem::offset_of!(GFX2_VideoBlit, matrix) == 100);
-    assert!(core::mem::size_of::<GFX2_VideoOverlaySet>() == 88);
+    assert!(core::mem::size_of::<GFX2_VideoOverlaySet>() == 96);
     assert!(core::mem::offset_of!(GFX2_VideoOverlaySet, h) == 0);
     assert!(core::mem::offset_of!(GFX2_VideoOverlaySet, check) == 8);
     assert!(core::mem::offset_of!(GFX2_VideoOverlaySet, f) == 12);

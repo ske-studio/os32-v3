@@ -100,7 +100,8 @@ int gfx_selected_selfcheck(void)
     if (g_backend->bb_size != sf->npages * PAGE_SIZE &&
         !(sf->planes == 1 && g_backend->bb_size == (u32)sf->pitch * sf->height)) return 0;
     u8 *base = sf->backing >= LEDGER_SB_VRAM ?
-               (u8 *)P2V_IO(sf->first * PAGE_SIZE) : (u8 *)P2V(sf->first * PAGE_SIZE);
+               (u8 *)platform_vram_va(sf->first * PAGE_SIZE) : (u8 *)P2V(sf->first * PAGE_SIZE);
+    if (!base) return 0;
     for (u32 i = 0; i < SURFACE_QUERY_MAX; i++)
         if (bb[i] != (i < sf->planes ? base + sf->plane_offset[i] : 0)) return 0;
     return bb_b == bb[0] && bb_r == bb[1] && bb_g == bb[2] && bb_i == bb[3];

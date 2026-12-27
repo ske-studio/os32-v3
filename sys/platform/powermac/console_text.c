@@ -1,6 +1,6 @@
 #include "pm_console.h"
 #include "sys/arch/ppc/kernel_boot.h"
-#include "sys/dev/video/of_fb/backend_of_fb.h"
+#include "sys/dev/video/rage128/rage128_module.h"
 #include "gfx_hal.h"
 #include "display_provider.h"
 #include "console_backend.h"
@@ -30,9 +30,9 @@ static int pm_text_was_up;
 /* The display may belong to the GUI. Write directly to the boot mapping. */
 static void fault_line(const char *s, u32 row)
 {
-    const struct pm_rh_fb *fb = pm_rh_full_framebuffer();
+    const struct r128_scan_view *fb = &pm_scan_view;
     const struct pm_rh_colors *colors = pm_rh_full_colors();
-    volatile u8 *base = (volatile u8 *)ppc_boot_devices()->fb_va;
+    volatile u8 *base = fb->va;
     u32 scale = target.width ? fb->width / target.width : 1;
     u32 top = PM_RH_TOP + row * 16 * scale;
     if (top + 16 * scale > fb->height) return;
@@ -51,7 +51,7 @@ static void fault_line(const char *s, u32 row)
 void pm_console_fault(const char *title, u32 vector, u32 pc, u32 addr, const char *status, int halt)
 {
     if (!pm_text_was_up) return;
-    if (halt) of_fb_leave_palette();
+    if (halt) display_provider_fallback()->leave();
     char line[64];
     unsigned n = 0;
     while (*title && n < sizeof(line) - 28) line[n++] = *title++;
@@ -102,7 +102,7 @@ static void default_mode_from_config(void)
     if (bootcfg_get("GFXMODE", key, sizeof(key)) != 1 ||
         bootjson_mode(key, kstrlen(key), &w, &h, &bpp, &hz) != 1 ||
         bpp != 8 || hz != 0) return;
-    GfxBackend *be = &gfx_backend_of_fb;
+    GfxBackend *be = display_provider_fallback();
     for (u16 i = 0; i < be->mode_count; i++) {
         if (be->modes[i].width == w && be->modes[i].height == h) {
             be->default_mode = i;
@@ -113,6 +113,11 @@ static void default_mode_from_config(void)
 
 int pm_console_text_start(void)
 {
+    char driver[SYS_CFG_ARG_BYTES];
+    int pref = bootcfg_get("GFX", driver, sizeof(driver)) == 1 ?
+        display_provider_pref_named(driver) : GFX_PREF_AUTO;
+    gfx_set_backend_pref(pref);
+    display_provider_load_modules();
     unicode_file_load();
     int rc = kcg_file_load(SYS_FB_FONT);
     const char *step = "font";
@@ -125,7 +130,7 @@ int pm_console_text_start(void)
         gfx_boot_reserve();
         default_mode_from_config();
         rc = gfx_console_init();
-        if (!rc) of_fb_leave_palette();
+        if (!rc) display_provider_fallback()->leave();
         if (!rc) rc = open_target();
     }
     if (!rc) {
@@ -166,7 +171,7 @@ void display_provider_console_return(void)
         u8 i = text_index(colors, grb);
         rc = display_provider_restore_palette(g_backend, i, 1, colors->clut[i]);
     }
-    if (!rc) of_fb_leave_palette();
+    if (!rc) display_provider_fallback()->leave();
     if (!rc) rc = open_target();
     if (rc) { text_off("target", rc); return; }
     mouse_set_bounds(0, 0, target.width - 1, target.height - 1);

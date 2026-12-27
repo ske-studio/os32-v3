@@ -43,6 +43,9 @@ void gfx2_flip_poll(struct gfx2_adapter *a)
             gfx2_scan_ref_swap(a, h, s);
             if (s) gfx2_scan_ref_put(s);
             head->pend_sid = 0;
+            struct gfx2_binding *b = &head->binding;
+            if (b->dirty)
+                gfx2_dirty_mark(b, &(struct gfx2_rect){0, 0, b->screen.draw.w, b->screen.draw.h});
             gfx_policy_scan_changed();
         }
     }
@@ -69,8 +72,15 @@ int gfx2_flip(u32 id, u32 head, u32 sid, u32 flags, u32 deadline_ms)
     if (flags & ~GFX2_FLIP_VBLANK) return OS32_ERR_INVAL;
     s = gfx2_surf_get(sid, c.owner, &rc);
     if (!s) return rc;
+    if (s->raw) return OS32_ERR_NOSYS;
     if (s->adapter != id || !(s->usage & GFX2_USE_SCANOUT)) return OS32_ERR_INVAL;
-    if (a->head[head].binding.alias) return OS32_ERR_BUSY;
+    struct gfx2_binding *b = &a->head[head].binding;
+    if (b->alias && !gfx_fullscreen_owner()) return OS32_ERR_BUSY;
+    if (b->layers) {
+        const struct layer_candidate *layers = b->layers->current;
+        if (layers[0].visible || (layers[1].visible && layers[1].how == GFX2_HOW_SW))
+            return OS32_ERR_BUSY;
+    }
     u32 sibling;
     if (layer_scan_head(a, s, head, &sibling)) return OS32_ERR_BUSY;
     rc = gfx2_surf_quiesce(s, dl);
@@ -190,6 +200,8 @@ int gfx2_present(u32 id, u32 head, i16 x, i16 y, u16 w, u16 h)
     GfxSyncCtx *ctx; u32 mode, cpp; i32 l, t, r, b;
     int rc = context(id, head, 0, &a, &c);
     if (rc) return rc;
+    gfx2_flip_poll(a);
+    if (a->head[head].pend_sid) return OS32_ERR_BUSY;
     if (!DISPLAY_V1_PRESENT_OK()) return OS32_ERR_BUSY;
     if (a->head[head].binding.alias) return OS32_ERR_BUSY;
     for (u32 i = 0; i < GFX2_MAX_SURFACES; i++) {
@@ -238,13 +250,19 @@ int gfx2_head_restore_v1(struct gfx2_adapter *a, u32 head)
     struct gfx2_surf *s = NULL;
     GFX2_ModeInfo mode = {0};
     if (head >= a->heads) return OS32_ERR_IO;
-    if (!m) return OS32_ERR_IO;
     for (u32 i = 0; i < GFX2_MAX_SURFACES; i++) {
         struct gfx2_surf *p = &gfx2_surfs[i];
         if (p->state != GFX2_ST_FREE && (p->flags & GFX2_SF_ALIAS) && p->adapter == a->index &&
             p->head == head && p->role == GFX2_ROLE_DISPLAY) { s = p; break; }
     }
-    if (!s) return OS32_ERR_IO;
+    if (!s) {
+        int rc = a->be->mode_set(a->ctx, head, 0, NULL, NULL);
+        if (rc) return rc;
+        gfx2_head_detach(a, head);
+        gfx_policy_scan_changed();
+        return 0;
+    }
+    if (!m) return OS32_ERR_IO;
     mode.id = m->hw_mode; mode.w = m->width; mode.h = m->height; mode.fmt = s->fmt;
     if (a->be->mode_set(a->ctx, head, a->head[head].conn_mask, &mode, s))
         return OS32_ERR_IO;
@@ -261,6 +279,8 @@ int gfx2_present_draw(u32 id, u32 head, i16 x, i16 y, u16 w, u16 h)
     struct gfx2_binding *binding;
     int rc = context(id, head, 1, &a, &caller);
     if (rc) return rc;
+    gfx2_flip_poll(a);
+    if (a->head[head].pend_sid) return OS32_ERR_BUSY;
     rc = gfx2_binding_get(a, head, &binding);
     if (rc) return rc;
     return gfx2_commit_bound(binding, (GXRect){x, y, w, h});

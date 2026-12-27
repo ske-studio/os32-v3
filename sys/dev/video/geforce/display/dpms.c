@@ -4,6 +4,8 @@
 #include "../internal.h"
 #include "../foundation.h"
 
+#include "stage.h"
+
 #define DP_BAR 0U
 #define DP_CR 0x6013d4U
 #define DP_SR 0x0c03c4U
@@ -42,6 +44,10 @@ void gf4_stop_secondary(struct gf4_ctx *c)
 {
     gf4_cursor_apply(c, 1, false);
     dp_screen(&c->ch->f->io, 1, true);
+    const struct gf4_route *r=&c->state->head[1].route;
+    u32 dl;
+    if (r->clone_mask && !gf4_stage_deadline(c,c->ch->f,&dl))
+        ms_encoder(c,r,false,0,GF4_OFF,dl);
     c->hold[1] = (struct gf4_flip_hold){0};
     c->state->head[1] = (struct gf4_head_image){0};
 }
@@ -85,14 +91,7 @@ int gf4_dpms_set(struct gf4_ctx *ctx,u8 head,enum gf4_dpms mode,u32 dl)
     h->dpms=mode;
     struct gf_io *io=&ctx->ch->f->io;
     rc=dp_crtc(io,head,mode,h->blank,dl);
-    if (!rc) {
-        switch (h->route.type) {
-        case GF4_ANALOG: rc=gf4_analog_dpms(ctx,&h->route,mode,dl); break;
-        case GF4_TV: rc=gf4_tv_dpms(ctx,&h->route,mode,dl); break;
-        case GF4_TMDS: case GF4_LVDS: rc=gf4_tmds_dpms(ctx,&h->route,mode,dl); break;
-        default: rc=GF4_EUNSUPPORTED; break;
-        }
-    }
+    if (!rc) rc=ms_encoder(ctx,&h->route,false,0,mode,dl);
     if (!rc && !ctx->cursor_layer[head] && mode==GF4_ON && !h->blank && h->cursor_visible && h->cursor_valid)
         rc=gf4_cursor_apply(ctx,head,true);
     /* change_begin hid the cursor. HAL owns the request and reissues show. */

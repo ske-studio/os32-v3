@@ -3,11 +3,6 @@
 #include "video/pc98_route.h"
 #include "video/splash_raster.h"
 
-int display_provider_client_before_init(const GfxBackend *backend)
-{
-    return backend == &gfx_backend_geforce || backend == &gfx_backend_trident;
-}
-
 int display_provider_init_failed(GfxBackend *backend)
 {
     if (backend == &gfx_backend_trident) {
@@ -27,7 +22,7 @@ int display_provider_init_failed(GfxBackend *backend)
 
 int display_provider_idle_safe(int pref)
 {
-    return (pref != GFX_PREF_GEFORCE && pref != GFX_PREF_TRIDENT) ||
+    return (pref != LEDGER_SF_GEFORCE && pref != LEDGER_SF_TRIDENT) ||
            !pc98_route_safe || pc98_route_safe();
 }
 
@@ -44,15 +39,11 @@ int display_provider_restore_fallback(GfxBackend *backend)
 u32 display_provider_ver_kind(const GfxBackend *backend)
 {
     /* Boot prepared a fallback before the Cirrus module was loaded. */
-    int pref = gfx_get_backend_pref();
+    int pref = display_provider_preference();
     if (!gfx_cirrus_probed() &&
-        (pref == GFX_PREF_AUTO || pref == GFX_PREF_CIRRUS) &&
+        (pref == GFX_PREF_AUTO || pref == LEDGER_SF_CIRRUS) &&
         &gfx_backend_cirrus && gfx_backend_cirrus.init &&
         ledger_surface_find(LEDGER_SF_CIRRUS, LEDGER_ROLE_CLIENT))
         return GFX_VER_UNKNOWN;
-    return backend == &gfx_backend_pc98 ? GFX_VER_PC98 :
-           backend == &gfx_backend_pegc ? GFX_VER_PEGC :
-           backend == &gfx_backend_cirrus ? GFX_VER_CIRRUS :
-           backend == &gfx_backend_geforce ? GFX_VER_GEFORCE :
-           backend == &gfx_backend_trident ? GFX_VER_TRIDENT : GFX_VER_UNKNOWN;
+    return display_provider_ledger(backend);
 }

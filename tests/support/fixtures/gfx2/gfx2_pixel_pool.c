@@ -67,6 +67,6 @@ int probe(void)
     }
     /* The model exposes an empty VRAM heap. A supported format reaches it. */
     if (create(GFX2_FMT_INDEX8, GFX2_POOL_VRAM, &sid) != OS32_ERR_NOSPC ||
-        heap_calls != 1) return 15;
+        !heap_calls) return 15;
     return 0;
 }

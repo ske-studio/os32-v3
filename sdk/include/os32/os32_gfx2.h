@@ -117,7 +117,8 @@ unsigned long heads, connectors, palette_entries, gamma_bits, cursor_w, cursor_h
 unsigned long cpu_direct, sync_mode;
 char sync_profile[16];
 unsigned long vs_version, ps_version, max_tex_w, max_tex_h, max_tex_aspect, max_tex_stages, max_streams, max_prim, max_index, max_rt, tex_caps, raster_caps, zcmp_caps, blend_caps;
-unsigned long reserved[4];
+unsigned long max_tex_d, max_aniso, max_vp_const, max_samples;
+unsigned long max_inline_words, y_bias_256;
 } GFX2_Caps;
 typedef struct { unsigned long sid, gen; unsigned short w, h; unsigned char fmt, pool, usage, tiling; unsigned long pitch, bytes, gpu_off, state; } GFX2_SurfaceDesc;
 typedef struct { unsigned short vendor, device; unsigned long subsys; unsigned char revision, bus, dev, fn; char name[64], driver[32]; unsigned long driver_ver, vram_bytes, gart_bytes; unsigned char heads, connectors, backend_kind, flags; unsigned long reserved; } GFX2_AdapterInfo;
@@ -143,6 +144,7 @@ typedef struct { unsigned long hw, now_hw, now_sw, exact; } GFX2_ExtCaps;
 #define GFX2_EXT_MPEG_BLOCK 6u
 #define GFX2_EXT_VIDEO_BLIT 7u
 #define GFX2_EXT_TILED_SURFACE 8u
+#define GFX2_EXT_PROP 9u
 #define GFX2_EXT_3D_DRAW 32u
 #define GFX2_EXT_3D_RASTER 33u
 #define GFX2_EXT_3D_VERTEX 34u
@@ -154,6 +156,7 @@ typedef struct { unsigned long hw, now_hw, now_sw, exact; } GFX2_ExtCaps;
 #define GFX2_EXT_3D_DEPTH_STENCIL 40u
 #define GFX2_EXT_3D_BLEND 41u
 #define GFX2_EXT_3D_QUERY 42u
+#define GFX2_EXT_LIST 43u
 
 int gfx2_display_enter(unsigned long mode, unsigned long *adapter, unsigned long *gen);
 int gfx2_display_leave(unsigned long adapter);
@@ -200,7 +203,7 @@ int gfx2_present(unsigned long a, unsigned long head, signed short x, signed sho
  * pure-function tests; the target and gfx2 ABI probe enforce every size. */
 typedef char gfx2_chk_Color[sizeof(unsigned long) != 4 || sizeof(GFX2_Color) == 8 ? 1 : -1];
 typedef char gfx2_chk_Op[sizeof(unsigned long) != 4 || sizeof(GFX2_Op) == 80 ? 1 : -1];
-typedef char gfx2_chk_Caps[sizeof(unsigned long) != 4 || sizeof(GFX2_Caps) == 256 ? 1 : -1];
+typedef char gfx2_chk_Caps[sizeof(unsigned long) != 4 || sizeof(GFX2_Caps) == 264 ? 1 : -1];
 typedef char gfx2_chk_SurfaceDesc[sizeof(unsigned long) != 4 || sizeof(GFX2_SurfaceDesc) == 32 ? 1 : -1];
 typedef char gfx2_chk_AdapterInfo[sizeof(unsigned long) != 4 || sizeof(GFX2_AdapterInfo) == 128 ? 1 : -1];
 typedef char gfx2_chk_HeadInfo[sizeof(unsigned long) != 4 || sizeof(GFX2_HeadInfo) == 64 ? 1 : -1];

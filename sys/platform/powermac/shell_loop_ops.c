@@ -9,7 +9,7 @@
 #include "config.h"
 #include "gui_fallback.h"
 #include "sys/kern/init/sysconfig.h"
-#include "sys/dev/video/of_fb/backend_of_fb.h"
+#include "display_provider.h"
 #include "sys/kern/console/font_source_kcg.h"
 #include "rh_observe.h"
 #if PPC_FD_PROFILE
@@ -38,7 +38,7 @@ static int prepare(int gui)
         else if (!pm_rh_full_colors()->clut) why = 3;
         else {
             gfx_prepare_backend();
-            if (of_fb_ready() && g_backend == &gfx_backend_of_fb) {
+            if (display_provider_fallback()->probe() && g_backend == display_provider_fallback()) {
                 gfx_client_to_gshell();
                 shell_print("Loading gshell...\n", ATTR_WHITE);
                 console_text_gdc_stop();

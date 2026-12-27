@@ -65,7 +65,7 @@ runs:
           echo "CROSS_DIR=$HOME/opt/cross" >> "$GITHUB_ENV"
           gcc="$(sed -n 's/^GCC_VER=//p' tools/ci/build_cross.sh)"
           newlib="$(sed -n 's/^NEWLIB_VER=//p' tools/ci/build_cross.sh)"
-          k="$(python3 tools/check_nano_inputs.py --cache-key)"
+          k="$(python3 tools/check_nano_inputs.py --target x86-pc98 --cache-key)"
           key="cross-i386-elf-${{ runner.os }}-gcc${gcc}-newlib${newlib}-${k}"
           echo "key=$key" >> "$GITHUB_OUTPUT"
           echo "CROSS_CACHE_KEY=$key" >> "$GITHUB_ENV"

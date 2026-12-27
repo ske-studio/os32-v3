@@ -5,7 +5,7 @@
 #include "sys/dev/video/geforce/geforce_module.h"
 #include "sys/dev/video/geforce/display/api.h"
 #include "sys/dev/video/geforce/feature5.h"
-#include "sys/dev/video/geforce/geforce_kind.h"
+#include "sys/kern/mm/pgalloc.h"
 
 enum { W=640, H=480, DIRTY_PAGES=(W*H/8+PAGE_SIZE-1)/PAGE_SIZE };
 GfxBackend gfx_backend_geforce;
@@ -168,7 +168,7 @@ static void setup(void)
     ledger_surfaces[6].role=LEDGER_ROLE_DISPLAY;
     ledger_surfaces[6].backing=LEDGER_SB_VRAM;
     gfx_backend_geforce=geforce_backend_ops;
-    gfx_set_backend_pref(GFX_PREF_GEFORCE);
+    gfx_set_backend_pref(LEDGER_SF_GEFORCE);
     geforce_backend_bind(&device,geforce_pc98_safe,(u32)gf_bar0,point,0);
     geforce_backend_stop_bind(stop);
     gui=ROUTE_CASE>=4;
@@ -400,7 +400,7 @@ void _start(void)
             adapter->fence.completed!=adapter->fence.issued) pc98_host_exit(14);
         pc98_host_exit(0);
     }
-    if (ROUTE_CASE==5) channel.staging_live=false;
+    if (ROUTE_CASE!=4) channel.staging_live=false;
     unsigned allocated=next_page, reserved=reservations();
     struct gfx2_heap heap_before=adapter->heap;
     if (ROUTE_CASE!=2 && gfx2_screen_surface(a,0,GFX2_ROLE_DRAW,&d)) pc98_host_exit(2);

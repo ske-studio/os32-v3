@@ -457,7 +457,7 @@ void _start(void)
     ledger_surfaces[6].first = (u32)vram/PAGE_SIZE;
     ledger_surfaces[6].owner = LEDGER_OWNER_KERNEL;
     ledger_surfaces[6].role = LEDGER_ROLE_DISPLAY;
-    gfx_set_backend_pref(GFX_PREF_CIRRUS);
+    gfx_set_backend_pref(LEDGER_SF_CIRRUS);
     u32 a, gen, draw, display, current;
     if (CIRRUS_CASE == 5) {
         gfx_init();

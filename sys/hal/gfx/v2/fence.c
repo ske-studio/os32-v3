@@ -173,6 +173,15 @@ int gfx2_fence_wait_k(struct gfx2_adapter *a, u32 f, u32 dl_us)
     return refresh(a);
 }
 
+static void gart_flush(const struct gfx2_surf *s, int to_device)
+{
+    const u32 *pfns;
+    u32 n;
+    if (gfx2_gart_pfns(s, &pfns, &n)) return;
+    for (u32 i = 0; i < n; i++)
+        arch_dma_flush(P2V(pfns[i] * MEM_PAGE_SIZE), MEM_PAGE_SIZE, to_device);
+}
+
 int gfx2_cpu_begin(struct gfx2_surf *s, u32 access, u32 dl_us)
 {
     struct gfx2_adapter *a = gfx2_adapter_get(s->adapter);
@@ -181,6 +190,7 @@ int gfx2_cpu_begin(struct gfx2_surf *s, u32 access, u32 dl_us)
     rc = gfx2_fence_wait_k(a, s->last_write, dl_us);
     if (!rc && (access & GFX2_CPU_W)) rc = gfx2_fence_wait_k(a, s->last_read, dl_us);
     if (rc) return rc;
+    if (s->pool == GFX2_POOL_GART) gart_flush(s, 0); /* 一部だけ書く時も、隣の古い cache 行を戻さない */
     if (gfx2_fence_done(a, s->last_write)) s->last_write = 0;
     if (gfx2_fence_done(a, s->last_read)) s->last_read = 0;
     return 0;
@@ -199,6 +209,7 @@ void gfx2_cpu_end(struct gfx2_surf *s, u32 access, const struct gfx2_rect *r)
     GfxSyncCtx *ctx;
     u32 mode;
     if (!(access & GFX2_CPU_W)) return;
+    if (s->pool == GFX2_POOL_GART) gart_flush(s, 1);
     if ((s->flags & GFX2_SF_ALIAS) && !gfx2_sync_get(gfx2_adapter_get(s->adapter), s->head, &ctx, &mode)) {
         if (mode == GFXSYNC_DIRECT) { (void)gfxsync_flush(ctx); return; }
         if (mode == GFXSYNC_SHADOW) { gfx2_dirty_add(s, r); return; }

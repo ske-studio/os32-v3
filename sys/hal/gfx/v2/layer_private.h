@@ -7,11 +7,12 @@
 struct gfx2_surf; struct gfx2_rect; struct gfx2_adapter; struct gfx2_binding;
 struct video_read_view; struct overlay_state;   /* 中身は詳細4 の V/video.h と 5c-1 の V/overlay.h */
 struct layer_pages { u32 owner, pfn, n, bytes; };
-struct layer_video_params { GXRect src, target; u32 filter; }; /* SET 入力の値コピー */
+struct layer_video_params { GXRect src, target; u32 filter, key_mode, key; }; /* SET 入力の値コピー */
 struct layer_colors { u32 logical[256], dac[256], count; };
 struct layer_res { void *device_res; u32 issued; }; /* issued: 最初の表示レジスタ書込みを済ませた */
 struct layer_candidate { u32 mode, kind, how, visible; GXRect box, clip; struct layer_video_params params;
     int x, y; u32 w, h; const struct layer_colors *colors; const struct video_read_view *video;
+    struct gfx2_surf *frame[3]; /* 借りた面。video と片方だけ */
     struct layer_pages cursor; }; /* video は状態交換まで借用。cursor はカーソルの画像のページ（n が 0 なら画像なし）、w・h はその寸法 */
 struct layer_head;
 struct layer_io { /* 内部表、部品所有（HW の層）。bind_screen の ctx を各欄に渡す。dl_us は装置の待ちの上限 */

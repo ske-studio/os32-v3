@@ -111,11 +111,11 @@ pub fn quiesce() -> i32 { unsafe { gx_quiesce(current().g) } }
 
 pub const INDEX8: u32 = 1; // os32_gfx2.h
 pub fn is_pegc() -> bool {
-    const GFX2_KIND_PEGC: u32 = 2; // sys/platform/pc98/video/pegc_kind.h
+    const LEDGER_SF_PEGC: u32 = 2; // sys/kern/mm/pgalloc.h
     let x = current();
     let mut caps: GFX2_Caps = unsafe { core::mem::zeroed() };
     let rc = unsafe { (x.table.caps)(x.a, &mut caps, core::mem::size_of::<GFX2_Caps>() as u32) };
-    rc == 0 && caps.backend_kind == GFX2_KIND_PEGC
+    rc == 0 && caps.backend_kind == LEDGER_SF_PEGC
 }
 
 fn area(r: Rect) -> GXRect { GXRect { x: r.x, y: r.y, w: r.w, h: r.h } }

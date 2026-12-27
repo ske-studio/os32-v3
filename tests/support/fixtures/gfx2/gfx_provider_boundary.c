@@ -164,12 +164,12 @@ static int start_cases(void)
     for (unsigned i=0; i<LEDGER_MAX_SURFACES; i++) ledger_surfaces[i]=(struct ledger_surface){0};
     ledger_surfaces[0]=packed;
     ledger_surfaces[0].role=LEDGER_ROLE_DISPLAY;
-    gfx_set_backend_pref(GFX_PREF_PC98);
+    gfx_set_backend_pref(LEDGER_SF_PC98);
     gfx_prepare_backend();
     if (starts || registrations || enters || devres_current() != LEDGER_MAX_OWNERS) return 7;
     gfx_shutdown();
     if (devres_current() || devres_acquire(LEDGER_OWNER_GFX) ||
-        display_provider_select(GFX_PREF_PC98, 0, NULL, try_backend) != OS32_ERR_BUSY ||
+        display_provider_select(LEDGER_SF_PC98, 0, NULL, try_backend) != OS32_ERR_BUSY ||
         devres_current() != LEDGER_OWNER_GFX) return 7;
     devres_release(LEDGER_OWNER_GFX);
     for (unsigned i=0; i<6; i++) {
@@ -181,7 +181,7 @@ static int start_cases(void)
         client.closing=0;
         probes=0;
         prev_dirty.count=7;
-        gfx_set_backend_pref(fallback || packed_ok ? GFX_PREF_PEGC : GFX_PREF_PC98);
+        gfx_set_backend_pref(fallback || packed_ok ? LEDGER_SF_PEGC : LEDGER_SF_PC98);
         gfx_init_mode(i==1, NULL, false);
         if (fallback) {
             if (gfx_is_started() || devres_current() || registrations) return 8;
@@ -220,7 +220,9 @@ static void pegc_shutdown(void)
     if (devres_current() != LEDGER_OWNER_GFX) bad++;
     pegc_stops++;
 }
-static int cirrus_probe(void) { return cirrus_present; }
+int np2_detect(void) { return 1; }
+int cirrus_probe_allowed(void);
+static int cirrus_probe(void) { cirrus_probe_allowed(); return cirrus_present; }
 static void cirrus_init(void) { if (fail_cirrus_init) cirrus_present = 0; }
 
 static int has_gfx_line(const char *expected)
@@ -272,7 +274,7 @@ static int ver_target_cases(void)
     if (pegc_stops != 1 || devres_current() || bad) return 14;
     if (!has_gfx_line("GFX: PEGC 640x480x8 bpp; GUI target")) return 14;
 
-    gfx_set_backend_pref(GFX_PREF_CIRRUS);
+    gfx_set_backend_pref(LEDGER_SF_CIRRUS);
     gfx_init_mode(0, NULL, false);
     if (!has_gfx_line("GFX: 98 640x400x4 bpp; active")) return 15;
     gfx_shutdown();

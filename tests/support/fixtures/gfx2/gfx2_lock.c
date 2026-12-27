@@ -7,7 +7,8 @@ int gfx2_binding_get(struct gfx2_adapter *a, u32 head, struct gfx2_binding **out
 #include "os32_kapi_shared.h"
 
 #define T(x) do { if (!(x)) return __LINE__; } while (0)
-static struct gfx2_adapter adapter;
+static const GfxBackendV2 backend;
+static struct gfx2_adapter adapter = {.be = &backend};
 struct gfx2_surf gfx2_surfs[GFX2_MAX_SURFACES];
 #define surf gfx2_surfs[1]
 static struct addrspace spaces[5];
@@ -38,6 +39,7 @@ int gfx2_cpu_begin(struct gfx2_surf *s, u32 access, u32 dl)
 void gfx2_cpu_end(struct gfx2_surf *s, u32 access, const struct gfx2_rect *r)
 { (void)s; (void)access; (void)r; end_calls++; order = order * 10 + 2; }
 int gfx2_fence_done(struct gfx2_adapter *a, u32 f) { (void)a; return !f || !pending; }
+int gfx2_fence_query(u32 adapter, u32 *done, u32 *failed) { return 0; }
 u32 paging_current_cr3(void) { return current->pd_phys; }
 u32 paging_pte_flags(u32 va) { (void)va; return PAGE_RW | PTE_PCD; }
 int gfx2_gart_pfns(const struct gfx2_surf *s, const u32 **out, u32 *n)

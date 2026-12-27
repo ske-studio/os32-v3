@@ -239,9 +239,9 @@ typedef struct { u32 sid, gen; u16 w, h; u8 fmt, pool, usage, tiling; u32 pitch,
 
 ### 7-2. 確保と GF の予約
 - pool: VRAM・GART・SYSMEM。usage: RENDER2D・SCANOUT・CURSOR・STAGING・TEXTURE (欄だけ)。未定義の bit は INVAL。
-- 大きさ: w・h は 1〜caps の max。`pitch = (w·cpp + pitch_align − 1) & ~(pitch_align − 1)`、`bytes = pitch·h` のあふれと `pitch > max_pitch` は INVAL。形式は SYSMEM なら 1〜8、VRAM・GART なら caps の `fmt_surface`、外れは NOSYS。
+- 大きさ: w・h は 1〜caps の max (SYSMEM には caps の max_w・max_h・max_pitch を掛けない)。`pitch = (w·cpp + pitch_align − 1) & ~(pitch_align − 1)`、`bytes = pitch·h` のあふれと `pitch > max_pitch` は INVAL。形式は SYSMEM なら 1〜8、VRAM・GART なら caps の `fmt_surface`、外れは NOSYS。
 - 作る順は backing (heap・GART・SYSMEM) → `be->alloc` → `be->kva` (VRAM) → 持ち主の AS への写像 (GART)。途中の失敗は逆順に戻して **NOSPC** (表の満杯も NOSPC)、戻せなければ KEEP の面として残す。SYSMEM の面は backend を呼ばない。
-- VRAM の heap (§7-6) が置き場を決め、`be->alloc` が装置の予約を作る。SCANOUT の面は `scanout_align`、ほかは `offset_align` で整列する。GF は `gf_vram_reserve` の予約の id・世代を面の `priv` に持ち、層 3 の `gf3_surface_check` がそのまま通る。**GF の VRAM の面に kernel の写像は無い** (`kva` は NULL)。
+- VRAM の heap (§7-6) が置き場を決め、`be->alloc` が装置の予約を作る。SCANOUT の面は `scanout_align`、ほかは `offset_align` で、どちらも最低 1 頁で整列する。GF は `gf_vram_reserve` の予約の id・世代を面の `priv` に持ち、層 3 の `gf3_surface_check` がそのまま通る。**GF の VRAM の面に kernel の写像は無い** (`kva` は NULL)。
 - SYSMEM の面 (sys/hal/gfx/v2/sysmem.c):
 
 | 項目 | 決め |
@@ -560,7 +560,7 @@ NV44A の GART は nouveau の nv04 の経路 (N/nvkm/engine/device/base.c:677-6
 - LOST の adapter の再登録は、LOST_HELD なら `be->stop` が通った時だけ回復する。
 - v2 の表の無い backend は provider の `software_ops` = `gfx2_v1_shim` (v1_shim.c): VRAM の面は NOSPC、check は NOSYS、fence は常に完了、表示の口は v1 の hook (§9-2)、EDID は NOSYS。
 - `gfx2_adapter_unregister` (module の停止の道): adapter を LOST にし、表を `gfx2_lost_be` に替える (全 hook が STALE。kick・stop・release・gart_unbind は 0 で、解放の道を KEEP にしない。`fence_state` は未完了を全部失敗と報告)。停止を確かめられなければ IO を返す。
-- GeForce の表は module の中にあるので、`geforce_start` が表が module の ro の中・各 hook が .text の中にあることを確かめ、kernel 側の写し `gf_v2_kcopy` へ替える。`v2_mod` は module が何を書いても上書きする。
+- 表示部品の V2 表は `gfx_module.c` が部品の RO 内にあることを、`gfx2_backend_check` が ABI と各 hook の text 内所属を確かめる。登録参照で表を保持し、`v2_mod` に部品の記録を設定する。
 - module の大きさの上限は [容量の台帳](../../08_build.md#起動時に読む部品の大きさの上限と由来)。
 
 ## 12. 段の記号とファイル

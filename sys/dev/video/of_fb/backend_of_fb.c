@@ -1,3 +1,4 @@
+#include "index8_store.h"
 #include "kdebug_measure.h"
 #include "backend_of_fb.h"
 #include "kstring.h"
@@ -223,15 +224,8 @@ static void transfer(const u8 *src, u32 pitch, int x, int y, int w, int h)
                 }
                 dest[i] = word;
             }
-        } else if (!((u32)source & 3)) {
-            const u32 *aligned = (const u32 *)source;
-            for (u32 i = 0; i < words; i++) dest[i] = aligned[i];
         } else {
-            for (u32 i = 0; i < words; i++) {
-                u32 word;
-                kmemcpy(&word, source + i * sizeof(word), sizeof(word));
-                dest[i] = word;
-            }
+            index8_store(dest, source, words);
         }
         KDEBUG_ACCOUNT(gfx_counters.present_bytes += (end - first));
     }
@@ -298,12 +292,6 @@ static int nearest_clut(int red, int green, int blue)
     return best;
 }
 
-static void legacy_color(unsigned index, u32 rgb)
-{
-    palette_shadow_set(index, (((rgb >> 16) & 255) + 8) / 17,
-                       (((rgb >> 8) & 255) + 8) / 17, ((rgb & 255) + 8) / 17);
-}
-
 void of_fb_enter_frame(void)
 {
     if (fb.clut) {
@@ -317,7 +305,7 @@ void of_fb_enter_frame(void)
                 rgb = (u32)c[0] << 16 | (u32)c[1] << 8 | c[2];
             }
             gfx2_pal_set(i, 1, &rgb);
-            if (i < 16) legacy_color(i, rgb);
+            if (i < 16) palette_shadow_rgb(i, rgb);
             scan_index[i] = i;
         }
         remapped = 0;
@@ -359,7 +347,7 @@ int of_fb_apply_palette(void *ctx, u32 first, u32 count, const u32 *colors)
         changed |= map_color(first + i, (c >> 16) & 255, (c >> 8) & 255, c & 255);
     }
     repaint_palette(changed);
-    for (u32 i = 0; i < count && first + i < 16; ++i) legacy_color(first + i, colors[i]);
+    for (u32 i = 0; i < count && first + i < 16; ++i) palette_shadow_rgb(first + i, colors[i]);
     return 0;
 }
 

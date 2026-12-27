@@ -60,8 +60,8 @@ int gf3_m2mf(struct gf3_ctx *c,u32 ih,u32 oh,u32 io,u32 oo,u32 ip,u32 op,u32 byt
 { (void)c; m2mf_calls++; CHECK(ih==(reverse_gart?GF3_HANDLE_GART_DMA:GF3_HANDLE_VRAM_DMA) && oh==(reverse_gart?GF3_HANDLE_VRAM_DMA:GF3_HANDLE_GART_DMA)); CHECK(io==8*64+6*2 && oo==3*64+2*2 && ip==64 && op==64 && bytes==8 && rows==5); last_dl=dl; draw_at=++count; return draw_rc; }
 int gf3_scale_emit(struct gf3_ctx *c,const struct gf3_surface *s,const struct gf3_surface *d,struct gf3_rect sr,struct gf3_rect dr,struct gf3_rect cl,bool b,u32 dl)
 { (void)c;(void)sr;(void)dr;(void)cl;(void)b;(void)dl; return valid_surface(s) ? GF3_ESTATE : valid_surface(d); }
-int gf3_mono(struct gf3_ctx *c,const struct gf3_surface *s,struct gf3_rect r,const struct gf3_ram *b,u32 fg,u32 bg,struct gf3_rect clip,u32 dl)
-{ (void)c; if (valid_surface(s)) return GF3_ESTATE; (void)r;(void)b;(void)fg;(void)bg;(void)clip; last_dl=dl; draw_at=++count; return draw_rc; }
+int gf3_mono_emit(struct gf3_ctx *c,const struct gf3_surface *s,struct gf3_rect r,const struct gf3_ram *b,u32 fg,u32 bg,bool transparent,struct gf3_rect clip,u32 dl)
+{ (void)c; if (valid_surface(s)) return GF3_ESTATE; (void)r;(void)b;(void)fg;(void)bg;(void)transparent;(void)clip; last_dl=dl; draw_at=++count; return draw_rc; }
 int gf3_transfer_check(struct gf3_ctx *c, const struct gf3_surface *s, struct gf3_rect r,
                        bool upload, bool *staging)
 {

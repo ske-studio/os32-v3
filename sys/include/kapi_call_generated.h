@@ -307,6 +307,7 @@ static const u8 kapi_fixed_count[] = {
     1, /* fat_format */
     3, /* dev_info */
     2, /* sys_redirect_push */
+    4, /* gfx2_surface_create_ex */
 };
 static const u8 kapi_fixed_kind[][KAPI_FIXED_MAX] = {
     { 0 }, /* get_tick */
@@ -611,5 +612,6 @@ static const u8 kapi_fixed_kind[][KAPI_FIXED_MAX] = {
     { KAPI_VALUE_INTEGER }, /* fat_format */
     { KAPI_VALUE_INTEGER, KAPI_VALUE_POINTER, KAPI_VALUE_INTEGER }, /* dev_info */
     { KAPI_VALUE_INTEGER, KAPI_VALUE_INTEGER }, /* sys_redirect_push */
+    { KAPI_VALUE_INTEGER, KAPI_VALUE_POINTER, KAPI_VALUE_POINTER, KAPI_VALUE_POINTER }, /* gfx2_surface_create_ex */
 };
 #endif

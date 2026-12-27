@@ -46,6 +46,178 @@
       "pusher",
       "saved"
     ],
+    "GFX2_3dAttr": [
+      "count",
+      "offset",
+      "sid",
+      "slot",
+      "stride",
+      "type"
+    ],
+    "GFX2_3dBlend": [
+      "afunc",
+      "aref",
+      "color",
+      "dst_a",
+      "dst_rgb",
+      "eq_a",
+      "eq_rgb",
+      "flags",
+      "h",
+      "logic",
+      "mask_off",
+      "src_a",
+      "src_rgb"
+    ],
+    "GFX2_3dClear": [
+      "color",
+      "depth",
+      "h",
+      "mask",
+      "stencil"
+    ],
+    "GFX2_3dConstant": [
+      "count",
+      "first",
+      "h",
+      "v"
+    ],
+    "GFX2_3dCopy": [
+      "dh",
+      "dst",
+      "dw",
+      "dx",
+      "dy",
+      "filter",
+      "h",
+      "op",
+      "sh",
+      "src",
+      "sw",
+      "sx",
+      "sy"
+    ],
+    "GFX2_3dDepthStencil": [
+      "back",
+      "bounds_max",
+      "bounds_min",
+      "flags",
+      "front",
+      "h",
+      "zfunc"
+    ],
+    "GFX2_3dDraw": [
+      "count",
+      "first",
+      "h",
+      "index_bits",
+      "index_off",
+      "index_sid",
+      "prim",
+      "restart",
+      "restart_index"
+    ],
+    "GFX2_3dProgram": [
+      "code",
+      "control",
+      "h",
+      "in_mask",
+      "lang",
+      "offset",
+      "out_mask",
+      "sid",
+      "stage",
+      "words"
+    ],
+    "GFX2_3dQuery": [
+      "h",
+      "id",
+      "op",
+      "out",
+      "wait"
+    ],
+    "GFX2_3dRaster": [
+      "clip_planes",
+      "cull",
+      "fill_back",
+      "fill_front",
+      "flags",
+      "fog_color",
+      "h",
+      "line_width",
+      "offset_factor",
+      "offset_units",
+      "point_size",
+      "sample_off",
+      "scale",
+      "sh",
+      "sprite",
+      "stipple",
+      "sw",
+      "sx",
+      "sy",
+      "translate",
+      "vh",
+      "vw",
+      "vx",
+      "vy",
+      "zfar",
+      "znear"
+    ],
+    "GFX2_3dRef": [
+      "face",
+      "level",
+      "sid",
+      "slice"
+    ],
+    "GFX2_3dResult": [
+      "hi",
+      "lo",
+      "ready"
+    ],
+    "GFX2_3dStencil": [
+      "fail",
+      "func",
+      "mask",
+      "ref",
+      "wmask",
+      "zfail",
+      "zpass"
+    ],
+    "GFX2_3dTarget": [
+      "color",
+      "depth",
+      "h",
+      "ncolor",
+      "op"
+    ],
+    "GFX2_3dTexture": [
+      "aniso",
+      "border",
+      "cmp",
+      "env",
+      "env_color",
+      "flags",
+      "h",
+      "key",
+      "lod_bias",
+      "lod_max",
+      "lod_min",
+      "mag",
+      "min",
+      "mip",
+      "sid",
+      "unit",
+      "wrap_r",
+      "wrap_s",
+      "wrap_t"
+    ],
+    "GFX2_3dVertex": [
+      "a",
+      "h",
+      "inline_words",
+      "n"
+    ],
     "GFX2_AdapterInfo": [
       "backend_kind",
       "bus",
@@ -88,17 +260,22 @@
       "gart_bytes",
       "gart_page",
       "heads",
+      "max_aniso",
       "max_cmds",
       "max_h",
       "max_index",
+      "max_inline_words",
       "max_pitch",
       "max_prim",
       "max_rt",
+      "max_samples",
       "max_streams",
       "max_tex_aspect",
+      "max_tex_d",
       "max_tex_h",
       "max_tex_stages",
       "max_tex_w",
+      "max_vp_const",
       "max_w",
       "offset_align",
       "overlay_fmt",
@@ -108,7 +285,6 @@
       "pitch_align",
       "ps_version",
       "raster_caps",
-      "reserved",
       "scanout_align",
       "size",
       "stretch_max_q16",
@@ -123,6 +299,7 @@
       "vram_bytes",
       "vram_cpu_bytes",
       "vs_version",
+      "y_bias_256",
       "zcmp_caps"
     ],
     "GFX2_Color": [
@@ -158,6 +335,10 @@
       "bytes",
       "code"
     ],
+    "GFX2_ExtList": [
+      "check",
+      "h"
+    ],
     "GFX2_HeadInfo": [
       "attached",
       "connector_mask",
@@ -190,6 +371,12 @@
       "vtotal",
       "w"
     ],
+    "GFX2_ModeWant": [
+      "bpp",
+      "h",
+      "hz",
+      "w"
+    ],
     "GFX2_Op": [
       "bg",
       "ch",
@@ -215,6 +402,14 @@
       "sx",
       "sy"
     ],
+    "GFX2_Prop": [
+      "h",
+      "head",
+      "item",
+      "out",
+      "set",
+      "value"
+    ],
     "GFX2_SessionInfo": [
       "adapter_gen",
       "colors",
@@ -238,6 +433,97 @@
       "tiling",
       "usage",
       "w"
+    ],
+    "GFX2_SurfaceLayout": [
+      "bytes",
+      "face_bytes",
+      "flags",
+      "level",
+      "levels"
+    ],
+    "GFX2_SurfaceLevel": [
+      "off",
+      "pitch",
+      "slice_bytes"
+    ],
+    "GFX2_SurfaceSpec": [
+      "bytes",
+      "d",
+      "fmt",
+      "h",
+      "levels",
+      "pool",
+      "samples",
+      "shape",
+      "tiling",
+      "usage",
+      "w",
+      "zero"
+    ],
+    "GFX2_VideoAllocation": [
+      "a",
+      "ag",
+      "frame"
+    ],
+    "GFX2_VideoBlit": [
+      "check",
+      "correct",
+      "dst",
+      "f",
+      "filter",
+      "h",
+      "matrix",
+      "op",
+      "src",
+      "target"
+    ],
+    "GFX2_VideoBlitArgs": [
+      "check",
+      "correct",
+      "f",
+      "filter",
+      "matrix",
+      "op",
+      "src",
+      "target"
+    ],
+    "GFX2_VideoFrame": [
+      "fmt",
+      "h",
+      "p",
+      "w"
+    ],
+    "GFX2_VideoInput": [
+      "base",
+      "bytes",
+      "offset",
+      "pitch"
+    ],
+    "GFX2_VideoOverlayOff": [
+      "check",
+      "h",
+      "head"
+    ],
+    "GFX2_VideoOverlaySet": [
+      "check",
+      "f",
+      "filter",
+      "h",
+      "head",
+      "key",
+      "key_mode",
+      "src",
+      "target"
+    ],
+    "GFX2_VideoRef": [
+      "gen",
+      "sid"
+    ],
+    "GFX2_VideoUpload": [
+      "check",
+      "f",
+      "h",
+      "in"
     ],
     "GFX_Cmd": [
       "color",
@@ -314,6 +600,16 @@
       "pitch",
       "planes",
       "w"
+    ],
+    "GXColor": [
+      "kind",
+      "value"
+    ],
+    "GXRect": [
+      "h",
+      "w",
+      "x",
+      "y"
     ],
     "GeforceModuleContext": [
       "accel_out",
@@ -633,6 +929,7 @@
       "gfx2_session_info",
       "gfx2_submit",
       "gfx2_surface_create",
+      "gfx2_surface_create_ex",
       "gfx2_surface_desc",
       "gfx2_surface_free",
       "gfx2_surface_free_ref",
@@ -1717,6 +2014,7 @@
       "ch",
       "changing",
       "cleanup_pending",
+      "connected_routes",
       "cursor",
       "cursor_layer",
       "cursor_view",
@@ -1865,6 +2163,8 @@
       "saved_release"
     ],
     "struct gf4_route": [
+      "clone_mask",
+      "clone_outputs",
       "connector",
       "dual_link",
       "ext_type",
@@ -2241,6 +2541,7 @@
       "map_ops",
       "map_owner",
       "mapped",
+      "notify_wait",
       "registered",
       "revoked",
       "running",

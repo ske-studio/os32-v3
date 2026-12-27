@@ -1,5 +1,4 @@
-#include "sys/dev/video/geforce/geforce_kind.h"
-#include "sys/platform/pc98/video/pc98_kind.h"
+#include "sys/kern/mm/pgalloc.h"
 #include "pc98.h"
 #include "sys/kern/console/console_dual.h"
 #include "sys/hal/gfx/v2/gfx2_int.h"
@@ -54,7 +53,7 @@ int display_dual_outputs(struct con_out *o, int max)
     static int warned;
     struct gfx2_adapter *a = gfx2_active();
     if (!gfx_is_started() || max <= 0 || !o) return 0;
-    if (!a || a->kind != GFX2_KIND_GEFORCE) {
+    if (!a || a->kind != LEDGER_SF_GEFORCE) {
         if (con_dual_cfg() && !warned) {
             warned = 1;
             kprintf(KLOG_ATTR, "[con] CONSOLE_DUAL: %s is not a target -> off\n",
@@ -67,7 +66,7 @@ int display_dual_outputs(struct con_out *o, int max)
     u32 pc98 = 0;
     for (u32 i = 0; i < GFX2_MAX_ADAPTERS; i++) {
         struct gfx2_adapter *p = gfx2_adapter_get(i);
-        if (p && p->kind == GFX2_KIND_PC98) { pc98 = p->index; break; }
+        if (p && p->kind == LEDGER_SF_PC98) { pc98 = p->index; break; }
     }
     o[0] = (struct con_out){pc98, 0, 0, GFX2_CONN_PC98_ANALOG,
                             CON_CONN_ON, 1, CON_OUT_TEXT, 1};

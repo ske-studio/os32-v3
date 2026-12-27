@@ -85,6 +85,7 @@ typedef struct {
     unsigned long head;
     GXRect src, target;
     unsigned long filter;
+    unsigned long key_mode /* 0 無し 1 先の鍵 */, key;
 } GFX2_VideoOverlaySet;
 
 typedef struct {
@@ -92,7 +93,7 @@ typedef struct {
     unsigned long check, head;
 } GFX2_VideoOverlayOff;
 
-typedef char gfx2_chk_VideoOverlaySet[sizeof(unsigned long) != 4 || sizeof(GFX2_VideoOverlaySet) == 88 ? 1 : -1];
+typedef char gfx2_chk_VideoOverlaySet[sizeof(unsigned long) != 4 || sizeof(GFX2_VideoOverlaySet) == 96 ? 1 : -1];
 typedef char gfx2_chk_VideoOverlayOff[sizeof(unsigned long) != 4 || sizeof(GFX2_VideoOverlayOff) == 16 ? 1 : -1];
 
 #endif

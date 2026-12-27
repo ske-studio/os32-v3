@@ -1,9 +1,11 @@
 /* HAL_V2_DESIGN sections 4, 11-6: adapt checked HAL operations to layer 3.
  * ROP state/draw separation follows MIT xf86-video-nouveau nv04_exa.c:31-85,
  * 141-160. Hardware methods remain in hwdev/gf; no MMIO here. */
-#include "sys/dev/video/geforce/geforce_kind.h"
+#include "sys/kern/mm/pgalloc.h"
 #include "gf_draw_transfer.h"
 #include "display/api.h"
+#include "geforce_module.h"
+#include "feature5.h"
 #include "sys/hal/gfx/v2/video.h"
 
 /* GFX_LIB2_D4 §2: physical combinations only, independent of execution. */
@@ -25,7 +27,6 @@ static u32 gf_video_query(void *ctx, u32 pci_id, u32 code)
 const struct gfx2_video_hw_ops gf_video_hw_ops = {.query = gf_video_query};
 
 struct gf_v2 gf_v2_inst;
-#define GFX2_GART_KB 8192u
 #define GF_V2_MAX_DIM 4096u
 #define GF_V2_PITCH_ALIGN 64u
 #define GF_V2_FMT_MASK 0x1eu
@@ -56,23 +57,21 @@ static int caps(void *ctx, GFX2_Caps *o)
 {
     struct gf_v2 *g = ctx;
     *o = (GFX2_Caps){0};
-    o->size = sizeof(*o); o->backend_kind = GFX2_KIND_GEFORCE;
+    o->size = sizeof(*o); o->backend_kind = LEDGER_SF_GEFORCE;
     o->tier3d_hw = 3;
     o->caps2d_hw = GFX2_CAP2D(GFX2_OP_FILL) | GFX2_CAP2D(GFX2_OP_COPY) |
-        GFX2_CAP2D(GFX2_OP_STRETCH) | GFX2_CAP2D(GFX2_OP_MONO) |
+        GFX2_CAP2D(GFX2_OP_MONO) |
         GFX2_CAP2D(GFX2_OP_HOSTDATA) | GFX2_CAP2D(GFX2_OP_READBACK);
     o->caps2d_sw = GF_V2_OP_MASK;
     o->exact = GF_V2_OP_MASK & ~(GFX2_CAP2D(GFX2_OP_STRETCH) | GFX2_CAP2D(GFX2_OP_ALPHA));
     o->fmt_surface = o->fmt_render2d = GF_V2_FMT_MASK;
     o->fmt_scanout = GF_V2_FMT_MASK & ~(1u << GFX2_FMT_ARGB8888);
-    o->fmt_src_stretch = GF_V2_FMT_MASK;
     o->max_w = o->max_h = GF_V2_MAX_DIM; o->max_pitch = 0xffffu;
     o->pitch_align = GF_V2_PITCH_ALIGN; o->offset_align = 256u;
     o->scanout_align = MEM_PAGE_SIZE;
-    o->stretch_min_q16 = 1; o->stretch_max_q16 = 0x1000000u;
     o->max_cmds = GFX2_MAX_CMDS;
     if (g->ch && g->ch->f) o->vram_bytes = g->ch->f->imem.vram_bytes;
-    o->gart_bytes = GFX2_GART_KB * 1024u; o->gart_page = MEM_PAGE_SIZE;
+    o->gart_bytes = GF_V2_GART_PAGES * MEM_PAGE_SIZE; o->gart_page = MEM_PAGE_SIZE;
     o->fence_hw = o->async = 1; o->heads = GF4_HEADS;
     const struct gf4_test_ops *ops = gf_v2_disp();
     u32 routes = ops && ops->ctx ? ops->ctx->nroutes : 0;
@@ -80,6 +79,11 @@ static int caps(void *ctx, GFX2_Caps *o)
     o->palette_entries = 256; o->gamma_bits = 8;
     o->cursor_w = o->cursor_h = 64; o->cursor_fmt = 1u << GFX2_FMT_ARGB8888;
     o->flip_vblank = 1;
+    o->vblank_irq = 1;
+    const struct gf5_test_ops *features = geforce_context && geforce_context->feature5_out
+        ? *geforce_context->feature5_out : NULL;
+    struct gf5_thermal sample;
+    o->thermal = features && features->therm_read && !features->therm_read(features->ctx, &sample);
     return 0;
 }
 
@@ -152,9 +156,41 @@ int surface_for_gf3(struct gf_v2 *g, const struct gfx2_surf *in, struct gf3_surf
 static struct gf3_rect rect(struct gfx2_rect r)
 { return (struct gf3_rect){r.x, r.y, r.w, r.h}; }
 
+/* The core clips the inclusive line bounds. sw_line excludes the last pixel. */
+static int reduce_draw(struct gfx2_exec *e, GFX2_Op *op)
+{
+    *op = *e->op;
+    e->op = op;
+    if (op->op == GFX2_OP_ROP4) {
+        if ((op->rop >> 8) != (u8)op->rop) return OS32_ERR_NOSYS;
+        op->op = GFX2_OP_COPY;
+        op->rop &= 0xff;
+        return 0;
+    }
+    struct gfx2_rect *r = &e->clip;
+    if (!e->dst || (op->sx != op->dx && op->sy != op->dy)) return OS32_ERR_NOSYS;
+    if (r->w > 0 && r->h > 0) {
+        if (op->sy == op->dy) {
+            if (op->sx == r->x) { ++r->x; --r->w; }
+            else if (op->sx == r->x + r->w - 1) --r->w;
+        } else {
+            if (op->sy == r->y) { ++r->y; --r->h; }
+            else if (op->sy == r->y + r->h - 1) --r->h;
+        }
+    }
+    op->op = GFX2_OP_FILL;
+    return 0;
+}
+
 static int check(void *ctx, const struct gfx2_exec *ex)
 {
     struct gf_draw_copy copy;
+    if (ex->op->op == GFX2_OP_LINE || ex->op->op == GFX2_OP_ROP4) {
+        struct gfx2_exec draw = *ex;
+        GFX2_Op op;
+        int rc = reduce_draw(&draw, &op);
+        return rc ? rc : gf_v2_plan(ctx, &draw, &copy);
+    }
     return gf_v2_plan(ctx, ex, &copy);
 }
 
@@ -173,6 +209,14 @@ static struct gf3_pattern pattern(const struct gfx2_exec *ex)
 static int emit(void *ctx, const struct gfx2_exec *ex, u32 fence)
 {
     struct gf_v2 *g = ctx;
+    struct gfx2_exec draw;
+    GFX2_Op reduced;
+    if (ex->op->op == GFX2_OP_LINE || ex->op->op == GFX2_OP_ROP4) {
+        draw = *ex;
+        int rc = reduce_draw(&draw, &reduced);
+        if (rc) return rc;
+        ex = &draw;
+    }
     const GFX2_Op *op = ex->op;
     struct gf3_surface dst, src;
     u32 dl;
@@ -228,8 +272,8 @@ static int emit(void *ctx, const struct gfx2_exec *ex, u32 fence)
             (struct gf3_rect){op->dx, op->dy, op->dw, op->dh}, r, !!(op->flags & GFX2_F_FILTER), dl));
     struct gf3_ram ram = {(void *)ex->cpu, ex->cpu_pitch * op->dh, ex->cpu_pitch};
     if (op->op == GFX2_OP_MONO) {
-        return gf_v2_rc(gf3_mono(g->g3, &dst, (struct gf3_rect){op->dx, op->dy, op->dw, op->dh},
-            &ram, op->fg.v, op->bg.v, r, dl));
+        return gf_v2_rc(gf3_mono_emit(g->g3, &dst, (struct gf3_rect){op->dx, op->dy, op->dw, op->dh},
+            &ram, op->fg.v, op->bg.v, !!(op->bg.x & GFX2_CX_TRANSPARENT), r, dl));
     }
     u32 cpp = dst.fmt == GF3_INDEX8 ? 1 : dst.fmt == GF3_RGB565 ? 2 : 4;
     ram.ptr = (void *)(ex->cpu + (r.y - op->dy) * ex->cpu_pitch + (r.x - op->dx) * cpp);

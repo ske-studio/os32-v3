@@ -71,7 +71,14 @@ int gf_v2_fence_wait(struct gf_v2 *g, u32 v2, u32 dl)
         u32 at = (r->tail + i) % GF_V2_RING;
         if (r->e[at].v2 == v2) {
             int rc = gf2_kick(g->ch);
-            if (!rc) rc = gf2_fence_wait(g->ch, r->e[at].f, dl);
+            if (!rc) {
+                /* RUN already enables all PGRAPH sources. Arm before reading
+                 * the reference, without clearing a pending vblank. */
+                struct gf_foundation *f = g->ch->f;
+                f->notify_wait = f->running && f->wanted_graph;
+                rc = gf2_fence_wait(g->ch, r->e[at].f, dl);
+                f->notify_wait = false;
+            }
             if (rc) return gf_v2_fail(g, rc);
             g->completed = v2;
             r->tail = (at + 1) % GF_V2_RING;

@@ -322,7 +322,7 @@ int pegc_identify(void) { return 1; }
 int cirrus_identify(void) { return 1; }
 int trident_collect(void) { collected++; return 0; }
 int trident_map(void) { __builtin_trap(); }
-int gf_production_selected(void) { return preference == GFX_PREF_GEFORCE; }
+int gf_production_selected(void) { return preference == LEDGER_SF_GEFORCE; }
 u32 recover_gf_dev(void) { return 9; }
 u32 recover_gf_second(void) { return U32_MAX; }
 int gf_production_identify(struct gf_production_resources *out)
@@ -376,7 +376,7 @@ static int boot_case(int pref, int fail)
             !!ledger_surface_find(LEDGER_SF_CIRRUS, r) != (pref == GFX_PREF_AUTO) ||
             !ledger_surface_find(LEDGER_SF_PC98, r)) return 31;
     }
-    if (pref != GFX_PREF_GEFORCE) return maps == 3 && !ledger_resources[4].map_end ? 0 : 30;
+    if (pref != LEDGER_SF_GEFORCE) return maps == 3 && !ledger_resources[4].map_end ? 0 : 30;
     u32 who, rid;
     if (fail == 2)
         return ledger_resources[4].map_end && !ledger_resources[5].map_end &&
@@ -418,11 +418,11 @@ static int test_all(void)
     if (rc) return rc;
     if (host_call(93, fd, 3*1024*1024) || map_pages(MEM_PHYS_EXEC_FLOOR, 3*1024*1024, 0)) return 30;
 #ifdef GF_BOOT_TEST
-    if ((rc = boot_case(GFX_PREF_GEFORCE, 2))) return rc;
-    if ((rc = boot_case(GFX_PREF_GEFORCE, 3))) return rc;
-    return boot_case(GFX_PREF_GEFORCE, 0);
+    if ((rc = boot_case(LEDGER_SF_GEFORCE, 2))) return rc;
+    if ((rc = boot_case(LEDGER_SF_GEFORCE, 3))) return rc;
+    return boot_case(LEDGER_SF_GEFORCE, 0);
 #else
-    if ((rc = boot_case(GFX_PREF_PC98, 0)) || (rc = boot_case(GFX_PREF_AUTO, 1)) ||
+    if ((rc = boot_case(LEDGER_SF_PC98, 0)) || (rc = boot_case(GFX_PREF_AUTO, 1)) ||
         (rc = boot_case(GFX_PREF_AUTO, 3))) return rc;
     return boot_case(GFX_PREF_AUTO, 0);
 #endif

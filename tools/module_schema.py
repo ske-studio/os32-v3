@@ -342,6 +342,14 @@ COMPONENTS = (
         init_symbol='fatx_module_init', imports_symbol='fatx_import_slots',
         ops_symbol='fatx_module_ops', ops_names=('initialize',),
     ),
+    dict(name='RAGE128', path='/boot/rage128.mod', dependencies=(), required=False,
+         module_id=31, phase=CONSTANTS['PHASE_POST_ROOT'],
+         required_flags=CONSTANTS['FLAG_PAIR'], allowed_flags=CONSTANTS['FLAG_PAIR'],
+         stop_allowed=0, positional_imports=0, ops_version=1, ops_slots=1,
+         image_max=65536, mem_max=65536, load_span_max=81920,
+         reloc_max=2048, export_max=1,
+         init_symbol='rage128_module_init', imports_symbol='rage128_import_slots',
+         ops_symbol='rage128_module_ops', ops_names=('initialize',)),
 )
 
 

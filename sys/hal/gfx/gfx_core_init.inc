@@ -52,7 +52,7 @@ failed:
     if (!internal) devres_release(display_provider_key(g_backend));
     gfx_reinit_surfaces(1);
     KDEBUG_ACCOUNT(gfx_diag_init());
-    g_backend = DISPLAY_FALLBACK_BACKEND;
+    g_backend = display_provider_fallback();
     gfx_bind_client();
     if (!internal) display_provider_console_return();
     return OS32_ERR_IO;

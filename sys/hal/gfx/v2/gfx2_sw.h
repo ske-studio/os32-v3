@@ -32,6 +32,12 @@ static inline u8 *gfx2_view_at(const struct gfx2_view *v, i32 x, i32 y, u32 cpp)
     return v->base + (u32)(y - v->oy) * v->pitch + (u32)(x - v->ox) * cpp;
 }
 
+struct gfx2_ext {
+    const GFX2_ExtHeader *rec;            /* カーネルに写した記録。43 の時は束の全体 */
+    u32 bytes;
+    const struct gfx2_ext_ref *ref; u32 nref;
+};
+/* 写した記録の中の sid の欄は「ref の番号 + 1」に書き換えてある。0 = 無し */
 struct gfx2_exec {                    /* 走査 1 が作り、走査 2・check・emit が同じ物を見る */
     const GFX2_Op *op; struct gfx2_surf *dst, *src; struct gfx2_view dv, sv;
     struct gfx2_rect clip;            /* クリップ後の書き先 (面と CLIP の交わり) */
@@ -43,6 +49,7 @@ struct gfx2_exec {                    /* 走査 1 が作り、走査 2・check�
     const u32 *pal;
     u32 colors;
     const struct gfx2_runs *runs;
+    const struct gfx2_ext *ext; /* 非 NULL の時 op は NULL。後端は ext を先に見る */
     u32 how;                          /* GFX2_HOW_* */
 };
 struct gfx2_ext_exec {

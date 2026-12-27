@@ -23,6 +23,7 @@ struct gfx2_adapter *gfx2_adapter_get(u32 n) { return n < 1 ? gfx2_adapters : 0;
 int gfx2_caller_get(struct gfx2_caller *c) { if (caller_rc) return caller_rc; *c = caller; return 0; }
 i32 gfx_screen_owner(void) { return screen_owner; }
 int gfx2_fence_done(struct gfx2_adapter *a, u32 f) { (void)a; return !f || f <= completed; }
+int gfx2_fence_query(u32 adapter, u32 *done, u32 *failed) { return 0; }
 int gfx2_heap_alloc(struct gfx2_heap *h, u32 n, u32 align, u32 *off)
 { (void)h; (void)align; note('H'); *off = 64; heap_used += n; return 0; }
 int gfx2_heap_free(struct gfx2_heap *h, u32 off)
@@ -69,7 +70,7 @@ static int test_create(void)
     T(s == (void *)2 && heap_used == 0 && gfx2_surfs[0].state == GFX2_ST_FREE);
     T(nt == 3 && trace[0] == 'H' && trace[1] == 'A' && trace[2] == 'h');
     reset(); kva_rc = OS32_ERR_IO;
-    T(created(GFX2_POOL_VRAM, &s) == OS32_ERR_NOSPC);
+    T(created(GFX2_POOL_VRAM, &s) == OS32_ERR_IO);
     T(heap_used == 0 && nt == 5 && trace[3] == 'R' && trace[4] == 'h');
     reset(); map_rc = OS32_ERR_NOSPC;
     T(created(GFX2_POOL_GART, &s) == OS32_ERR_NOSPC);

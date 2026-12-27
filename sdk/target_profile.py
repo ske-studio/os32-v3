@@ -4,10 +4,16 @@
 # to the SDK root: sdk/ in the tree, $(OS32_SDK) in a staged SDK).
 SDK_FIELDS = ('call_abi', 'elf_emulation', 'crt_user', 'crt_resident',
               'app_link', 'app_sys_link', 'shlib_link', 'rust',
-              'prefix', 'cross_dir', 'cflags', 'ldflags', 'nano_check')
+              'prefix', 'cross_dir', 'cflags', 'ldflags')
+_X86_ARCH = ('-march=i386',)
+_PPC_CPU = ('-mcpu=750',)
+_PPC_ENDIAN = ('-mbig-endian',)
+_PPC_CALL = ('-mhard-float', '-mcall-sysv', '-mno-eabi')
+_PPC_DATA = ('-mno-altivec', '-msdata=none')
 _X86_SDK = dict(
-    prefix='i386-elf-', cross_dir='CROSS_DIR', nano_check='check_link.py',
-    cflags=('-march=i386', '-mno-red-zone', '-fcommon', '-ffunction-sections', '-fdata-sections'),
+    prefix='i386-elf-', cross_dir='CROSS_DIR',
+    nano_abi=_X86_ARCH,
+    cflags=_X86_ARCH + ('-mno-red-zone', '-fcommon', '-ffunction-sections', '-fdata-sections'),
     ldflags=('-nostdlib', '--nmagic'),
     call_abi='i386-cdecl', elf_emulation='elf_i386',
     crt_user=('crt/crt0.o', 'crt/crt0_c.o', 'crt/syscalls.o', 'crt/help.o'),
@@ -16,9 +22,9 @@ _X86_SDK = dict(
     app_link='link/app.ld', app_sys_link='link/app_sys.ld',
     shlib_link='link/shlib.ld', rust='rust/i686-os32-none.json')
 _PPC_SDK = dict(
-    prefix='powerpc-elf-', cross_dir='PPC_CROSS_DIR', nano_check='check_link_target.py',
-    cflags=('-mbig-endian', '-mno-altivec', '-msdata=none', '-mcpu=750',
-            '-mhard-float', '-mcall-sysv', '-mno-eabi', '-fno-common'),
+    prefix='powerpc-elf-', cross_dir='PPC_CROSS_DIR',
+    nano_abi=_PPC_CPU + ('-m32',) + _PPC_ENDIAN + _PPC_CALL + _PPC_DATA,
+    cflags=_PPC_ENDIAN + _PPC_DATA + _PPC_CPU + _PPC_CALL + ('-fno-common',),
     ldflags=('-z', 'noexecstack'),
     call_abi='powerpc-sysv', elf_emulation='elf32ppc',
     crt_user=('crt/ppc/crt0.o', 'crt/ppc/crt0_c.o', 'crt/ppc/syscalls.o', 'crt/ppc/help.o'),
@@ -28,9 +34,14 @@ _PPC_SDK = dict(
     shlib_link='link/ppc/shlib.ld', rust='rust/powerpc-os32-none.json')
 PROFILES = {
     'x86-pc98': dict(elf_identity=(1, 1, 3), module_codec=True,
+                     nano_builder='build_cross.sh', nano_receipt='os32-nano-build.json',
+                     nano_lib='build/out/lib',
                      layout=True, link_guard=True,
                      sdk=True, **_X86_SDK),
     'ppc-powermac': dict(elf_identity=(1, 2, 20), module_codec=True,
+                         nano_dry_run=True, nano_macros={b'#define __BIG_ENDIAN__ 1': True, b'_SOFT_FLOAT': False},
+                         nano_builder='build_cross_ppc.sh', nano_receipt='os32-nano-build-powerpc.json',
+                         nano_lib='build/out/ppc-powermac/user/lib',
                          layout=False, link_guard=True,
                          sdk=True, **_PPC_SDK),
 }

@@ -4,6 +4,10 @@
 #include "platform_of_layout.h"
 #define PM_SND_REG_VA 0xFE3C9000U
 #define PM_SND_ODMA_VA 0xFE3CA000U
+#define PM_RAGE_REG_VA 0xFE3CB000U
+#define PM_RAGE_CURSOR_VA 0xFE3CF000U
+#define PM_RAGE_WINDOW_VA 0xFE800000U
+#define PM_RAGE_REG_PAGES 4U
 #define PM_SND_POOL_BASE MEM_DMA_POOL_BASE
 #define PM_SND_PAGES 5U
 /* USB uses the upper half of the permanent DMA reservation. GEM follows it in boot-owned RAM. */

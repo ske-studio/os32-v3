@@ -1,6 +1,6 @@
 /* Hardware, memory budget and console endpoints for the real display entry points. */
 #include "sys/hal/gfx/gfx_core.c"
-#include "sys/dev/video/of_fb/of_fb_kind.h"
+#include "sys/kern/mm/pgalloc.h"
 #include "sys/fs/fd_redirect.h"
 #include "tests/support/fixtures/fm_control/check.h"
 
@@ -186,11 +186,15 @@ static void shutdown(void)
 #endif
 static void enter(void) { enters++; }
 #if OF_FIXTURE
+#include "sys/dev/video/of_fb/backend_of_fb.h"
 GfxBackend gfx_backend_of_fb =
 #else
 GfxBackend gfx_backend_pc98 =
 #endif
     {.name="fixture", .mode_count=1, .modes=&mode,
+#if OF_FIXTURE
+    .leave=of_fb_leave_palette, .probe=of_fb_ready,
+#endif
     .child_defaults=fixture_defaults, .init=initialize, .shutdown=shutdown, .enter=enter, .present_rect=present, .set_palette=set_palette};
 static int stop(void *ctx)
 {
@@ -264,6 +268,7 @@ int display_provider_select(int pref, int legacy, GfxBackend *only, display_try_
     return select((switch_devices || CASE == 5 || CASE == 6 || CASE == 30) && pref == 5 ? &alternate :
                   (CASE == 30 ? DISPLAY_FALLBACK_BACKEND : provider.v1), legacy);
 }
+GfxBackend *display_provider_fallback(void) { return DISPLAY_FALLBACK_BACKEND; }
 u32 display_provider_ledger(const GfxBackend *be) { return provider.kind; }
 int display_provider_client_before_init(const GfxBackend *be)
 {
@@ -567,6 +572,7 @@ void gfx2_quarantine_drain(struct gfx2_adapter *a) { __builtin_trap(); }
 int gfx2_check_exec(struct gfx2_adapter *a, const struct gfx2_exec *e, u32 *how) { __builtin_trap(); }
 int gfx2_emit_hw(struct gfx2_adapter *a, const struct gfx2_exec *e, bool batch) { __builtin_trap(); }
 int gfx2_fence_wait_k(struct gfx2_adapter *a, u32 f, u32 dl) { __builtin_trap(); }
+int gfx2_fence_query(u32 adapter, u32 *completed, u32 *failed) { return 0; }
 void gfx2_fence_commit_fail(struct gfx2_adapter *a, u32 f, struct gfx2_surf *d,
                             struct gfx2_surf *s, int rc) { __builtin_trap(); }
 #endif
@@ -601,12 +607,13 @@ void mouse_set_bounds(i16 x_min, i16 y_min, i16 x_max, i16 y_max)
 {
     (void)x_min; (void)y_min; (void)x_max; (void)y_max;
 }
-#include "sys/dev/video/of_fb/backend_of_fb.h"
 
 void of_fb_leave_palette(void) {}
 int of_fb_ready(void)
 {
     if (CASE == 8 && grant_fail) { grant_fail = 0; return 0; }
+    /* Case 24 fails only the grant, after the probes of a restart have passed. */
+    if (CASE == 24 && grant_fail) return !gfx_started;
     return bound && !grant_fail;
 }
 int of_fb_restore_palette(int first, int count, const u8 *rgb)
@@ -762,7 +769,7 @@ static void setup(unsigned bytes)
 {
     mode.height = bytes / mode.pitch;
     provider = (struct gfx_provider){.v1=DISPLAY_FALLBACK_BACKEND,
-        .kind=OF_FIXTURE ? GFX2_KIND_OF_FB : LEDGER_SF_PEGC};
+        .kind=OF_FIXTURE ? LEDGER_SF_OF_FB : LEDGER_SF_PEGC};
 #ifdef GF_HANDOFF
     provider.v1 = &alternate;
 #endif
@@ -824,7 +831,7 @@ static void setup(unsigned bytes)
     gfx2_adapters[0].heads = 2;
     gfx2_adapters[0].caps.connectors = 1;
     gfx2_adapters[1].index = 1;
-    gfx2_adapters[1].kind = GFX2_KIND_PC98;
+    gfx2_adapters[1].kind = LEDGER_SF_PC98;
 #endif
     if (CASE != 10) appslot_gui_registration(1);
     u32 a, gen;

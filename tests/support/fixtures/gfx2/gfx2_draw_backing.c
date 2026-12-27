@@ -1,5 +1,4 @@
 /* D3 §5 D-c. The model completes queued writes only on a fence wait. */
-#include "sys/platform/pc98/video/pc98_kind.h"
 #define GF_DISPLAY_FENCE
 #define GFX2_PACKED_CORE
 #define _start session_probe
@@ -35,6 +34,8 @@ static int hidden(void *ctx, const struct gfx2_surf *s, u8 **p) { return OS32_ER
 static int capable(void *ctx, const struct gfx2_exec *e)
 {
     if (check_error) return check_error;
+    /* finish models solid fills and copies. Exercise the row fallback for MONO. */
+    if (e->op->op == GFX2_OP_MONO) return OS32_ERR_NOSYS;
     if (e->op->op == GFX2_OP_HOSTDATA || e->op->op == GFX2_OP_READBACK) {
         check(e->clip.h == 1 && (e->clip.w == W || e->clip.w == 1), "transfer shape");
         probes |= (e->op->op == GFX2_OP_HOSTDATA ? 1u : 4u) << (e->clip.w == 1);
@@ -180,7 +181,6 @@ void _start(void)
     dev->caps = (GFX2_Caps){.connectors=1,.max_w=W,.max_h=H,.max_pitch=W,
         .pitch_align=1,.offset_align=1,.scanout_align=1,.fmt_surface=1u<<GFX2_FMT_INDEX8};
     provider.scan_pool=GFX2_POOL_VRAM;
-    provider.v1->policy=GFX_POLICY_DIRECT;
     /* setup reserves the DISPLAY alias at page 1. The candidate is not a scan until rebind. */
     check(!gfx2_heap_init(&dev->heap,HEAP_START,sizeof(vram)-HEAP_START) &&
           !gfx2_surface_create(0,W,H,GFX2_FMT_INDEX8,GFX2_POOL_VRAM,GFX2_USE_SCANOUT|GFX2_USE_RENDER2D,&scan_id),"scan");
@@ -232,7 +232,7 @@ void _start(void)
     copy.flags=GFX2_F_SRCKEY; copy.skey.v=copy.skey.x=9;
     before=emitted;
     row_count=rows;
-    check(!masked(copy,255) && emitted==before && rows==row_count+2,"keyed gfx2_extended");
+    check(!masked(copy,255) && emitted==before && rows==row_count+3,"keyed gfx2_extended");
     before=rows;
     check(!issue(fill) && !issue(copy) && rows>before && !pending,"keyed rows");
     u8 bit=0x80;
@@ -273,8 +273,7 @@ void _start(void)
     mode_error=0;
     check(!rebind(),"recover held");
     current(0);
-    for (unsigned i=0;i<8;i++) {
-        provider.v1->policy=i==0 ? GFX_POLICY_SHADOW : GFX_POLICY_DIRECT;
+    for (unsigned i=1;i<8;i++) {
         provider.scan_pool=i==1 ? GFX2_POOL_SYSMEM : GFX2_POOL_VRAM;
         reject=i==2 ? GFX2_OP_READBACK : i==3 ? GFX2_OP_HOSTDATA : 0;
         refuse=i==4;

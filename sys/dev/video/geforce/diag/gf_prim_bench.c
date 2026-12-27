@@ -82,7 +82,7 @@ static int operation(u32 item, u8 *pixels)
     if (r.h > rows) r.h = rows;
     struct gf3_ram ram = {pixels, pitch * r.h, pitch};
     if (item == 4U)
-        return o->mono ? o->mono(o->ctx, &s, r, &ram, 0xe3, 0x19, r, dl) : GF3_ESTATE;
+        return o->mono ? o->mono(o->ctx, &s, r, &ram, 0xe3, 0x19, false, r, dl) : GF3_ESTATE;
     return o->upload ? o->upload(o->ctx, &s, r, &ram, item == 6U, dl) : GF3_ESTATE;
 }
 static void number(const char *key, u32 value)

@@ -8,6 +8,7 @@ const GfxBackendV2 gfx2_lost_be = {0};
 /* The head owns no DRAW binding, takes ordinary VRAM candidates, is not the
  * software shim, and its mode failures are rejections before the switch. */
 #include "layer_private.h"
+void gfx2_dirty_mark(void *ctx, const struct gfx2_rect *r) { }
 int gfx2_fence_wait_k(struct gfx2_adapter *a, u32 f, u32 dl) { __builtin_trap(); }
 int layer_repaint_change(struct layer_head *h, const struct layer_candidate *c, u32 kind)
 { __builtin_trap(); }

@@ -122,6 +122,7 @@ void _start(void)
     device.gart_unbind=unbind;
     device.kva=kva;
     a->be=&device;
+    a->caps.gart_bytes = PAGES * PAGE_SIZE;
     a->caps.fmt_surface |= 1u<<GFX2_FMT_XRGB8888;
     a->caps.offset_align=PAGE_SIZE;
     check(!gfx2_heap_init(&a->heap,0,sizeof(vram)),"VRAM heap");

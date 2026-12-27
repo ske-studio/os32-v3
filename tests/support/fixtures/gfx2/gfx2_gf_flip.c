@@ -63,6 +63,8 @@ void gfx2_scan_ref_get(struct gfx2_surf *s) { s->scan_ref++; }
 void gfx2_scan_ref_put(struct gfx2_surf *s) { s->scan_ref--; }
 void gfx2_scan_ref_swap(struct gfx2_adapter *a, u32 h, struct gfx2_surf *s) {}
 void gfx_policy_scan_changed(void) {}
+int gfx_fullscreen_owner(void) { return 0; }
+void gfx2_dirty_mark(void *ctx, const struct gfx2_rect *r) { __builtin_trap(); }
 
 struct gfx2_surf *gfx2_find_alias(u32 a, u32 h, u32 role) { return NULL; }
 

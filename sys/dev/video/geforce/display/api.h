@@ -9,8 +9,8 @@
 #define GF4_MODES 96U
 #define GF4_CURSOR_BYTES 16384U
 #define GF4_CURSOR_ALIGN 4096U
-#define GF4_STATE_VERSION 2U
-#define GF4_SAVED_VERSION 2U
+#define GF4_STATE_VERSION 3U
+#define GF4_SAVED_VERSION 3U
 
 struct gf_display_context;
 struct gf_production;
@@ -85,10 +85,31 @@ struct gf4_ctx {
     /* Optional cold-start M preparation, retained after devinit release. */
     bool memory_prepare_attempted; i32 memory_prepare_rc;
     const struct gfx_monitor_range *declared;
-    u32 declared_routes;
+    u32 declared_routes,connected_routes;
     bool analog_only[GF4_MODES];
 };
 
+static inline bool gf4_timing_equal(const struct gf4_timing *a,const struct gf4_timing *b)
+{
+    return a->khz==b->khz && a->hd==b->hd && a->hs==b->hs &&
+        a->he==b->he && a->ht==b->ht && a->vd==b->vd && a->vs==b->vs &&
+        a->ve==b->ve && a->vt==b->vt && a->flags==b->flags;
+}
+
+static inline bool gf4_clone_pair(const struct gf4_route *a,const struct gf4_route *b)
+{
+    return a->type==b->type && a->connector!=b->connector &&
+        (a->head_mask & b->head_mask) && a->or_mask && b->or_mask &&
+        !(a->or_mask & (a->or_mask-1U)) && !(b->or_mask & (b->or_mask-1U)) &&
+        !(a->or_mask & b->or_mask) &&
+        !a->location && !b->location && !a->ext_type && !b->ext_type &&
+        (a->type!=GF4_LVDS || a->dual_link==b->dual_link) &&
+        (a->type!=GF4_TV || a->tv_norm==b->tv_norm);
+}
+static inline u8 gf4_outputs(const struct gf4_route *r)
+{
+    return r->or_mask | r->clone_outputs;
+}
 static inline bool gf4_mode_on_route(const struct gf4_ctx *c,u32 i,const struct gf4_route *r)
 {
     return c->state->mode_connector[i]==r->connector &&
@@ -130,6 +151,32 @@ i32 gf4_tv_sense(struct gf4_ctx *,const struct gf4_route *,u32 dl);
 i32 gf4_analog_dpms(struct gf4_ctx *,const struct gf4_route *,enum gf4_dpms,u32);
 i32 gf4_tmds_dpms(struct gf4_ctx *,const struct gf4_route *,enum gf4_dpms,u32);
 i32 gf4_tv_dpms(struct gf4_ctx *,const struct gf4_route *,enum gf4_dpms,u32);
+static inline int gf4_encoder(struct gf4_ctx *ctx,const struct gf4_route *r,bool load,
+                      const struct gfinit_mode *m,enum gf4_dpms dpms,u32 dl)
+{
+    switch (r->type) {
+    case GF4_ANALOG: return load ? gf4_analog_load(ctx,r,m,dl) : gf4_analog_dpms(ctx,r,dpms,dl);
+    case GF4_TMDS: case GF4_LVDS: return load ? gf4_tmds_load(ctx,r,m,dl) : gf4_tmds_dpms(ctx,r,dpms,dl);
+    case GF4_TV: return load ? gf4_tv_load(ctx,r,m,dl) : gf4_tv_dpms(ctx,r,dpms,dl);
+    default: return GF4_EUNSUPPORTED;
+    }
+}
+
+static inline int ms_encoder(struct gf4_ctx *c,const struct gf4_route *r,bool load,
+                               const struct gfinit_mode *m,enum gf4_dpms dpms,u32 dl)
+{
+    if (!r->clone_mask) return gf4_encoder(c,r,load,m,dpms,dl);
+    for (u32 i=0;i<c->nroutes;i++) {
+        u32 j=load || dpms==GF4_ON ? i : c->nroutes-1-i;
+        if (!(r->clone_mask & (1U<<j))) continue;
+        struct gf4_route member=c->routes[j];
+        member.head=r->head;
+        int rc=gf4_encoder(c,&member,load,m,dpms,dl);
+        if (rc) return rc;
+        if (load) dl=c->deadline;
+    }
+    return 0;
+}
 /* First-wave additions: GF_FEAT4_DESIGN, final 2026-11-04 addendum. */
 i32 gf4_detect(struct gf4_ctx *,u32 dl);
 i32 gf4_pllsel_calc(const struct gf4_head_image heads[GF4_HEADS],u32 *out);

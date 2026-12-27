@@ -68,6 +68,12 @@ void palette_set(int idx, u8 r, u8 g, u8 b);
  * バックエンドが、自分で書いた 0〜15 のシステム色を台帳へ反映するために使う。 */
 void palette_shadow_set(int idx, u8 r, u8 g, u8 b);
 
+static inline void palette_shadow_rgb(unsigned index, u32 rgb)
+{
+    palette_shadow_set(index, (((rgb >> 16) & 255) + 8) / 17,
+                       (((rgb >> 8) & 255) + 8) / 17, ((rgb & 255) + 8) / 17);
+}
+
 /* シャドウパレット取得 */
 void palette_get(int idx, u8 *r, u8 *g, u8 *b);
 

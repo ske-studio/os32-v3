@@ -271,7 +271,7 @@ static int check_service(void)
     struct gf4_ctx *ctx = legacy->display4;
     if (!ctx || ctx->state != &gf4_display_state || links.owner != ctx) FAIL("service wiring (owner)");
     struct gf4_state *state = ctx->state;
-    if (state->version != 2 || state->size != sizeof(*state) || state->nmodes) FAIL("service wiring (state)");
+    if (state->version != 3 || state->size != sizeof(*state) || state->nmodes) FAIL("service wiring (state)");
     state->nmodes = 1;
     state->modes[0].id = 7;
     const struct gf4_data_ops *data = ctx->data;

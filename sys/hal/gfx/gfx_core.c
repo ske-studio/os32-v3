@@ -298,7 +298,7 @@ static __attribute__((noinline)) int begin_display(u32 request, GfxBackend *only
     u32 key = display_provider_key(g_backend);
     if (!internal && key && devres_current() == key) {
         GfxBackend *want = only ? only :
-            ((request & GFX2_ENTER_BUILTIN) ? DISPLAY_FALLBACK_BACKEND : g_backend);
+            ((request & GFX2_ENTER_BUILTIN) ? display_provider_fallback() : g_backend);
         bool change = want != g_backend;
         if (!only && gfx_started && appslot_cur() == appslot_gfx_owner() && appslot_gui_present_ok()) {
             const GfxMode *mode = change ? gfx_mode_pick(want, request & 1) : reuse_mode(want, request & 1);
@@ -337,7 +337,7 @@ static int start_display(u32 request, GfxBackend *only)
 
 int gfx_console_init(void)
 {
-    return begin_display(0, DISPLAY_FALLBACK_BACKEND, true);
+    return begin_display(0, display_provider_fallback(), true);
 }
 
 void gfx_init(void)
@@ -683,7 +683,7 @@ failed:
 
 static int stop_session_display(void)
 {
-    if (g_backend == DISPLAY_FALLBACK_BACKEND)
+    if (g_backend == display_provider_fallback())
         return stop_for_switch();
     struct gfx2_adapter *a = gfx2_active();
     int id = appslot_gfx_owner();
@@ -708,7 +708,7 @@ static int stop_session_display(void)
 /* DRAW follows the head mode, independently of the fixed CLIENT. */
 static bool inherit_draw(struct gfx2_adapter *a, u32 request)
 {
-    GfxBackend *want = (request & GFX2_ENTER_BUILTIN) ? DISPLAY_FALLBACK_BACKEND : g_backend;
+    GfxBackend *want = (request & GFX2_ENTER_BUILTIN) ? display_provider_fallback() : g_backend;
     if (want != g_backend ||
         reuse_mode(want, request & 1) != gfx_backend_mode(want)) return false;
     for (u32 h = 0; h < a->heads; h++) {

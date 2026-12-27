@@ -68,7 +68,7 @@ extern int kapi_osri_show(const char *path, u32 duration_ms);
 #include "kapi_profile.h"
 
 #ifdef KAPI_PROFILE
-volatile u32 kapi_hits[302];
+volatile u32 kapi_hits[303];
 #endif
 
 /* 各スロットの cdecl 引数バイト数 (固定分)。int 0x80 ディスパッチャが
@@ -376,6 +376,7 @@ const u16 kapi_argsize[KAPI_FUNC_COUNT] = {
     4,  /* fat_format */
     12,  /* dev_info */
     8,  /* sys_redirect_push */
+    16,  /* gfx2_surface_create_ex */
 };
 
 /* 各スロットの固定引数のうち早期検査するポインタのビットマスク (bit k = 引数 k)。
@@ -683,6 +684,7 @@ const u16 kapi_argptr[KAPI_FUNC_COUNT] = {
     0x0000,  /* fat_format */
     0x0000,  /* dev_info */
     0x0000,  /* sys_redirect_push */
+    0x0000,  /* gfx2_surface_create_ex */
 };
 
 /* ---- 出力ポインタの書き込み可検査 (票 TASK_KAPI_OUTPUT_GUARD) --------
@@ -3149,5 +3151,21 @@ int __cdecl wrap_sys_redirect_push(int fd, int src_fd)
 {
     KAPI_HIT(301);
     return fd_redirect_push(fd, src_fd);
+}
+
+int __cdecl wrap_gfx2_surface_create_ex(u32 a, const GFX2_SurfaceSpec *spec, u32 *sid, GFX2_SurfaceLayout *layout)
+{
+    KAPI_HIT(302);
+    /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
+    if (!ring3_user_ranges_writable(
+            (u32)sid, KAPI_OUT_LEN(sid, sizeof(u32)),
+            (u32)layout, KAPI_OUT_LEN(layout, sizeof(GFX2_SurfaceLayout)))) {
+        ring3_fault_kill();   /* 戻らない */
+    }
+    /* 入力の全範囲を B1 で検査 (USER/read)。 */
+    if (!kapi_in_range((u32)spec, KAPI_OUT_LEN(spec, sizeof(GFX2_SurfaceSpec)))) {
+        ring3_fault_kill();
+    }
+    return gfx2_surface_create_ex(a, spec, sid, layout);
 }
 

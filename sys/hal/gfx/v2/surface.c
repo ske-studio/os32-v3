@@ -3,6 +3,7 @@
 #include "kstring.h"
 #include "sys/hal/gfx/v2/gfx2_exec.h"
 #include "pgalloc.h"
+#include "paging.h"
 
 #define SURF_SLOT_BITS 10
 #define SURF_GEN_MASK ((1UL << (32 - SURF_SLOT_BITS)) - 1)
@@ -64,36 +65,152 @@ static int surf_backing_free(struct gfx2_adapter *a, struct gfx2_surf *s)
 int gfx2_surf_new(struct gfx2_adapter *a, u16 w, u16 h, u8 fmt, u8 pool,
                   u8 usage, u32 owner, struct gfx2_surf **out)
 {
-    struct gfx2_surf *s;
+    GFX2_SurfaceSpec spec = {.w = w, .h = h, .d = 1, .fmt = fmt, .pool = pool,
+                             .usage = usage, .levels = 1, .samples = 1};
+    struct gfx2_surf_layout layout;
+    return gfx2_surf_new_ex(a, &spec, owner, out, &layout);
+}
+
+static int surf_spec_valid(const GFX2_SurfaceSpec *p)
+{
+    if (p->shape > GFX2_SHAPE_BUFFER || p->pool < GFX2_POOL_VRAM || p->pool > GFX2_POOL_SYSMEM ||
+        (p->usage & ~(SURF_USAGE | GFX2_USE_TARGET | GFX2_USE_BUFFER)) ||
+        ((p->usage & GFX2_USE_TARGET) && p->pool != GFX2_POOL_VRAM) ||
+        p->zero[0] || p->zero[1] || p->zero[2]) return 0;
+    if (p->shape == GFX2_SHAPE_BUFFER || (p->usage & GFX2_USE_BUFFER))
+        return p->shape == GFX2_SHAPE_BUFFER && p->usage == GFX2_USE_BUFFER &&
+               !p->w && !p->h && !p->d && !p->fmt && p->bytes &&
+               p->levels == 1 && p->samples == 1 && !p->tiling;
+    u32 size = p->w > p->h ? p->w : p->h;
+    if (p->d > size) size = p->d;
+    return p->w && p->h && p->d && (p->shape == GFX2_SHAPE_VOLUME || p->d == 1) &&
+           (p->shape != GFX2_SHAPE_CUBE || p->w == p->h) &&
+           ((p->fmt >= GFX2_FMT_INDEX8 && p->fmt <= GFX2_FMT_UYVY) ||
+            (p->fmt >= GFX2_FMT_Z16 && p->fmt <= GFX2_FMT_GR16)) &&
+           (p->samples == 1 || p->samples == 2 || p->samples == 4) && p->tiling <= 1 &&
+           p->levels && p->levels <= 13 && (size >> (p->levels - 1));
+}
+
+static u32 level_size(u32 n, u32 i)
+{
+    return (n >> i) ? n >> i : 1;
+}
+
+static int linear_layout(const struct gfx2_surf *s, u32 align, struct gfx2_surf_layout *l)
+{
+    static const u8 block_bytes[] = {2, 4, 2, 2, 8, 16, 16, 8, 16, 4, 4};
+    u32 fmt = s->fmt;
+    u32 cpp = fmt >= GFX2_FMT_Z16 ? block_bytes[fmt - GFX2_FMT_Z16] :
+              (fmt == GFX2_FMT_XRGB8888 || fmt == GFX2_FMT_ARGB8888) ? 4 :
+              (fmt == GFX2_FMT_INDEX8 || fmt == GFX2_FMT_A8 || fmt == GFX2_FMT_L8) ? 1 : 2;
+    u32 block = fmt >= GFX2_FMT_DXT1 && fmt <= GFX2_FMT_DXT5 ? 4 : 1;
+    unsigned long long total = 0;
+    if (!align || (align & (align - 1))) return OS32_ERR_INVAL;
+    for (u32 i = 0; i < s->levels; i++) {
+        u32 row = (level_size(s->w, i) + block - 1) / block * cpp;
+        u32 pitch = (row + align - 1) & ~(align - 1);
+        u32 rows = (level_size(s->h, i) + block - 1) / block;
+        unsigned long long slice = (unsigned long long)pitch * rows;
+        if (slice > ~0u) return OS32_ERR_INVAL;
+        l->level[i] = (GFX2_SurfaceLevel){total, pitch, slice};
+        total += slice * level_size(s->d, i);
+        if (total > ~0u) return OS32_ERR_INVAL;
+    }
+    if (s->shape == GFX2_SHAPE_CUBE) {
+        l->face_bytes = total;
+        total *= 6;
+        if (total > ~0u) return OS32_ERR_INVAL;
+    }
+    l->bytes = total;
+    return 0;
+}
+
+int gfx2_surf_layout(struct gfx2_adapter *a, const struct gfx2_surf *s,
+                     struct gfx2_surf_layout *l)
+{
+    int sys = s->pool == GFX2_POOL_SYSMEM;
+    int simple = s->shape == GFX2_SHAPE_2D && s->levels == 1 && s->samples == 1 &&
+                 !s->tiling && s->fmt < GFX2_FMT_Z16 && !(s->usage & GFX2_USE_TARGET);
+    kmemset(l, 0, sizeof(*l));
+    l->levels = s->levels;
+    l->align = (s->usage & GFX2_USE_SCANOUT) ? a->caps.scanout_align : a->caps.offset_align;
+    if ((s->flags & GFX2_SF_ALIAS) || (simple && s->pitch)) {
+        l->levels = 1;
+        l->bytes = s->bytes;
+        l->level[0] = (GFX2_SurfaceLevel){0, s->pitch, s->pitch * s->h};
+        return 0;
+    }
+    if (sys && (s->samples != 1 || s->tiling || s->fmt == GFX2_FMT_YUY2 ||
+                s->fmt == GFX2_FMT_UYVY)) return OS32_ERR_NOSYS;
+    if (s->shape == GFX2_SHAPE_BUFFER) {
+        l->bytes = s->bytes;
+        if (!sys && a->be->layout) {
+            int rc = a->be->layout(a->ctx, s, l);
+            if (rc) return rc;
+            if (l->bytes < s->bytes) return OS32_ERR_INVAL;
+            *l = (struct gfx2_surf_layout){.bytes = l->bytes, .align = l->align, .levels = 1};
+        }
+        l->level[0] = (GFX2_SurfaceLevel){0, l->bytes, l->bytes};
+        return 0;
+    }
+    if (!sys && !simple) {
+        if (!a->be->layout) return OS32_ERR_NOSYS;
+        int rc = a->be->layout(a->ctx, s, l);
+        if (rc) return rc;
+        int cube = s->shape == GFX2_SHAPE_CUBE;
+        if (l->levels != s->levels || (cube && 6ULL * l->face_bytes > l->bytes))
+            return OS32_ERR_INVAL;
+        for (u32 i = 0; i < s->levels; i++) {
+            GFX2_SurfaceLevel *v = &l->level[i];
+            if (v->off + (unsigned long long)v->slice_bytes * level_size(s->d, i) >
+                (cube ? l->face_bytes : l->bytes)) return OS32_ERR_INVAL;
+        }
+        return 0;
+    }
+    if (!sys && (s->w > a->caps.max_w || s->h > a->caps.max_h)) return OS32_ERR_INVAL;
+    if (!sys && !(a->caps.fmt_surface & (1UL << s->fmt))) return OS32_ERR_NOSYS;
+    int rc = linear_layout(s, a->caps.pitch_align, l);
+    if (!sys && l->level[0].pitch > a->caps.max_pitch) return OS32_ERR_INVAL;
+    return rc;
+}
+
+int gfx2_surf_new_ex(struct gfx2_adapter *a, const GFX2_SurfaceSpec *p, u32 owner,
+                     struct gfx2_surf **out, struct gfx2_surf_layout *layout)
+{
     struct gfx2_caller c;
-    struct gfx2_surf prior;
-    u32 cpp, row, pitch, bytes, align = a->caps.pitch_align;
-    int rc;
-    if (!w || !h || w > a->caps.max_w || h > a->caps.max_h ||
-        fmt < GFX2_FMT_INDEX8 || fmt > GFX2_FMT_UYVY ||
-        pool < GFX2_POOL_VRAM || pool > GFX2_POOL_SYSMEM || (usage & ~SURF_USAGE) ||
-        !align || (align & (align - 1))) return OS32_ERR_INVAL;
-    if (pool == GFX2_POOL_SYSMEM ? fmt > GFX2_FMT_L8 :
-        !(a->caps.fmt_surface & (1UL << fmt))) return OS32_ERR_NOSYS;
-    cpp = (fmt == GFX2_FMT_XRGB8888 || fmt == GFX2_FMT_ARGB8888) ? 4 :
-          (fmt == GFX2_FMT_INDEX8 || fmt == GFX2_FMT_A8 || fmt == GFX2_FMT_L8) ? 1 : 2;
-    row = (u32)w * cpp;
-    if (row > (~0UL - (align - 1))) return OS32_ERR_INVAL;
-    pitch = (row + align - 1) & ~(align - 1);
-    if (pitch > a->caps.max_pitch || pitch > ~0UL / h) return OS32_ERR_INVAL;
-    bytes = pitch * h;
+    if (!surf_spec_valid(p)) return OS32_ERR_INVAL;
+    u8 pool = p->pool;
+    struct gfx2_surf tmp = {.adapter = a->index, .alloc_ag = a->gen, .owner = owner,
+        .w = p->w, .h = p->h, .d = p->d, .fmt = p->fmt, .pool = pool, .usage = p->usage,
+        .shape = p->shape, .levels = p->levels, .samples = p->samples, .tiling = p->tiling,
+        .bytes = p->shape == GFX2_SHAPE_BUFFER ? p->bytes : 0};
+    int rc = gfx2_surf_layout(a, &tmp, layout);
+    if (rc) return rc;
     if (pool == GFX2_POOL_GART && (gfx2_caller_get(&c) || c.owner != owner || !c.as))
         return OS32_ERR_INVAL;
-    s = surf_slot();
-    if (!s) return OS32_ERR_NOSPC;
-    prior = *s;
-    /* Preserve the free slot's generation until creation commits. */
-    s->adapter = a->index; s->alloc_ag = a->gen; s->owner = owner;
-    s->w = w; s->h = h; s->fmt = fmt; s->pool = pool; s->usage = usage;
-    s->pitch = pitch; s->bytes = bytes;
+    struct gfx2_surf *s = surf_slot();
+    if (!s) {
+        u32 completed, failed;
+        rc = gfx2_fence_query(a->index, &completed, &failed);
+        if (rc) return rc;
+        s = surf_slot();
+        if (!s) return OS32_ERR_NOSPC;
+    }
+    struct gfx2_surf prior = *s;
+    *s = tmp;
+    s->gen = prior.gen;
+    s->pitch = layout->level[0].pitch;
+    s->bytes = layout->bytes;
+    s->raw = !!(layout->flags & GFX2_LAYOUT_RAW);
     if (pool == GFX2_POOL_VRAM) {
-        u32 offset_align = (usage & GFX2_USE_SCANOUT) ? a->caps.scanout_align : a->caps.offset_align;
-        rc = gfx2_heap_alloc(&a->heap, bytes, offset_align, &s->heap_off);
+        u32 offset_align = layout->align;
+        if (offset_align < PAGE_SIZE) offset_align = PAGE_SIZE;
+        rc = gfx2_heap_alloc(&a->heap, s->bytes, offset_align, &s->heap_off);
+        if (rc == OS32_ERR_NOSPC) {
+            u32 completed, failed;
+            rc = gfx2_fence_query(a->index, &completed, &failed);
+            if (!rc) rc = gfx2_heap_alloc(&a->heap, s->bytes, offset_align, &s->heap_off);
+        }
         s->gpu_off = s->heap_off;
     } else if (pool == GFX2_POOL_GART) rc = gfx2_gart_alloc(a, s, owner);
     else rc = gfx2_sysmem_alloc(s, owner);
@@ -122,13 +239,13 @@ backing:
     if (surf_backing_free(a, s)) goto keep; /* creation rollback */
 empty:
     *s = prior;
-    return OS32_ERR_NOSPC;
+    return rc;
 keep:
     /* Failed cleanup follows the same KEEP/owner-release path as destroy. */
     surf_generation(s, s->gen ? s->gen : 1);
     s->state = GFX2_ST_IDLE;
     s->flags |= GFX2_SF_KEEP;
-    return OS32_ERR_NOSPC;
+    return rc;
 }
 
 static void surf_alias_shape(struct gfx2_surf *s, const struct gfx2_alias_desc *d)
@@ -266,6 +383,24 @@ void gfx2_closing_sweep(struct gfx2_adapter *a)
             !s->scan_ref && surf_done(s)) (void)gfx2_surf_destroy(s);
     }
     gfx2_quarantine_drain(a);
+}
+
+int gfx2_surface_create_ex(u32 adapter, const GFX2_SurfaceSpec *spec,
+                           u32 *sid, GFX2_SurfaceLayout *layout)
+{
+    struct gfx2_caller c;
+    struct gfx2_surf *s;
+    struct gfx2_surf_layout result;
+    int rc = gfx2_caller_get(&c);
+    if (rc) return rc;
+    struct gfx2_adapter *a = gfx2_adapter_get(adapter);
+    if (!a || !spec || !sid || !layout) return OS32_ERR_INVAL;
+    if (!(a->flags & GFX2_AF_ACTIVE)) return OS32_ERR_NOSYS;
+    rc = gfx2_surf_new_ex(a, spec, c.owner, &s, &result);
+    if (rc) return rc;
+    *sid = s->sid;
+    kmemcpy(layout, &result, sizeof(*layout));
+    return 0;
 }
 
 int gfx2_surface_create(u32 adapter, u16 w, u16 h, u8 fmt, u8 pool, u8 usage, u32 *sid)

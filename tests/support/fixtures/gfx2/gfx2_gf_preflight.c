@@ -175,8 +175,8 @@ static void route_cases(struct gfx2_surf *s,struct gfx2_surf *d)
     check(!gfx2_check_op(0,&op,s->fmt,d->fmt,s->pool,d->pool,&how) && !how,"V shape");
     check(!gfx2_check_op(0,&op,s->fmt,d->fmt,GFX2_POOL_SYSMEM,GFX2_POOL_SYSMEM,&how) &&
           how==GFX2_HOW_SW,"S shape");
-    query(&op,0,0);
-    check(gfx2_submit(0,&op,1,gfx2_active()->gen,&done,&fence)==OS32_ERR_NOSYS && !done,"no route");
+    query(&op,0,GFX2_HOW_SW);
+    submit(op);
     op.flags=GFX2_F_CLIP; op.cx=16; op.cw=op.ch=1;
     for (int i=0;i<3;++i) {
         if (i==1) { op.op=GFX2_OP_COPY; op.dw=op.sw; }
@@ -242,27 +242,25 @@ static void scale_cases(struct gfx2_surf *s,struct gfx2_surf *d)
     struct gfx2_exec ex={.dst=d,.src=s,.op=&op,.clip={1,1,3,2},.planemask=65535};
     struct gf_draw_copy plan;
     check(gf_v2_plan(&gf_v2_inst,&ex,&plan)==(REGISTERED ? 0 : OS32_ERR_NOSYS),"scale table");
-    query(&op,0,REGISTERED ? GFX2_HOW_HW : 0);
-    if (REGISTERED) {
-        submit(op);
-        u16 got[4][5];
-        get_pixels(d,got,5,4,10);
-        for (int y=0;y<4;++y)
-            for (int x=0;x<5;++x)
-                check(got[y][x]==(y>=1 && y<=2 && x>=1 && x<=3 ?
-                      0x100*(y+1)+x+2 : 0x9393),"scale origin and guards");
-    }
+    query(&op,0,REGISTERED ? GFX2_HOW_HW : GFX2_HOW_SW);
+    submit(op);
+    u16 got[4][5];
+    get_pixels(d,got,5,4,10);
+    for (int y=0;y<4;++y)
+        for (int x=0;x<5;++x)
+            check(got[y][x]==(y>=1 && y<=2 && x>=1 && x<=3 ?
+                  0x100*(y+1)+x+2 : 0x9393),"scale origin and guards");
     struct gfx2_surf alias=*s;
     alias.flags |= GFX2_SF_ALIAS;
     ex.dst=&alias;
     unsigned packets=emits;
     check(gf_backend_v2.check(&gf_v2_inst,&ex)==OS32_ERR_NOSYS &&
           gf_backend_v2.emit(&gf_v2_inst,&ex,1)==OS32_ERR_NOSYS && emits==packets,"crossing alias");
-    op.flags=GFX2_F_FILTER; query(&op,0,0);
-    op.flags=GFX2_F_CLIP; op.cx=1; op.cy=1; op.cw=2; op.ch=2; query(&op,0,0);
-    op.flags=op.cx=op.cy=op.cw=op.ch=0; op.dx=-1; query(&op,0,0);
-    op.dx=1; op.dw=2; query(&op,0,0);
-    op.dw=3; op.dst=op.src; op.dx=0; op.dy=0; query(&op,0,0);
+    op.flags=GFX2_F_FILTER; query(&op,0,GFX2_HOW_SW);
+    op.flags=GFX2_F_CLIP; op.cx=1; op.cy=1; op.cw=2; op.ch=2; query(&op,0,GFX2_HOW_SW);
+    op.flags=op.cx=op.cy=op.cw=op.ch=0; op.dx=-1; query(&op,0,GFX2_HOW_SW);
+    op.dx=1; op.dw=2; query(&op,0,GFX2_HOW_SW);
+    op.dw=3; op.dst=op.src; op.dx=0; op.dy=0; query(&op,0,GFX2_HOW_SW);
 }
 
 static void patterned(struct gfx2_surf *d,u32 color)
@@ -312,6 +310,7 @@ static void masks(u32 fmt)
 {
     struct gfx2_surf *s=make_surface(fmt,8,1), *d=make_surface(fmt,8,1);
     u32 full=fmt==GFX2_FMT_INDEX8 ? 255 : 65535;
+    bool registered = REGISTERED || fmt == GFX2_FMT_RGB565;
     patterned(d,0x53);
     GFX2_Op op={.dst=d->sid,.dw=1,.dh=1};
     struct gfx2_exec ex={.op=&op,.dst=d,.clip={0,0,1,1}};
@@ -328,21 +327,23 @@ static void masks(u32 fmt)
                 gfx2_px_write(scan+d->gpu_off,fmt,dst);
                 op.fg.v=src; ex.planemask=mask;
                 unsigned before=draws, selects=mono_selects, colors=custom_sets;
-                probe_provider(&ex,REGISTERED ? 0 : OS32_ERR_NOSYS);
-                if (REGISTERED)
+                probe_provider(&ex,registered ? 0 : OS32_ERR_NOSYS);
+                if (registered)
                     check(draws==before+1 && last_alu==(xor ? 6 : 3) && last_mask==mask &&
                           mono_selects==selects+1 && custom_sets==colors,"masked ALU and SELECT");
                 u32 got=0;
                 get_pixels(d,&got,1,1,4);
                 u32 result=xor ? src^dst : src;
-                check(got==(REGISTERED ? (result&mask)|(dst&~mask) : dst),"selected and preserved bits");
+                check(got==(registered ? (result&mask)|(dst&~mask) : dst),"selected and preserved bits");
             }
         }
     }
     op.rop=0; probe_provider(&ex,OS32_ERR_NOSYS);
     op.rop=0xcc; op.flags=GFX2_F_SRCKEY; probe_provider(&ex,OS32_ERR_NOSYS);
     op.flags=GFX2_F_PAT; probe_provider(&ex,OS32_ERR_NOSYS);
-    op.flags=0; op.op=GFX2_OP_LINE; probe_provider(&ex,OS32_ERR_NOSYS);
+    op.flags=0; op.op=GFX2_OP_LINE; op.rop=0xf0; op.dx=1; ex.clip.w=2;
+    check(gf_backend_v2.check(&gf_v2_inst,&ex)==(registered ? 0 : OS32_ERR_NOSYS),"masked LINE");
+    op.dx=0; op.rop=0xcc; ex.clip.w=1;
     op.op=GFX2_OP_COPY; op.fg.v=0;
     query(&op,0,GFX2_HOW_HW); submit(op);
     u32 got=0;
@@ -350,7 +351,7 @@ static void masks(u32 fmt)
     patterned(d,0xac);
     struct gfx2_surf *wide=make_surface(GFX2_FMT_XRGB8888,8,1);
     ex.dst=wide; ex.src=NULL; op.op=GFX2_OP_FILL; op.rop=0xf0;
-    probe_provider(&ex,OS32_ERR_NOSYS);
+    probe_provider(&ex,REGISTERED ? OS32_ERR_NOSYS : 0);
 }
 
 static void visible_cases(struct gfx2_surf *s,struct gfx2_surf *d)

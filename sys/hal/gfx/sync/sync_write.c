@@ -1,6 +1,7 @@
 #include "sync_int.h"
 #include "os32_gfx2.h"
 #include "arch_cpu.h"
+#include "arch_vram.h"
 
 static u32 pixel_bytes(u8 fmt)
 {
@@ -23,10 +24,10 @@ int gfxsync_row_write(GfxSyncCtx *c, u32 off, const u8 *src, u32 bytes)
             n = 1;
         if (n == 4) {
             u32 v = (u32)src[i] | (u32)src[i+1] << 8 | (u32)src[i+2] << 16 | (u32)src[i+3] << 24;
-            *(volatile u32 *)(c->t.va + off + i) = v;
+            arch_vram_write32_le(c->t.va + off + i, v);
         } else if (n == 2) {
             u16 v = (u16)((u32)src[i] | (u32)src[i+1] << 8);
-            *(volatile u16 *)(c->t.va + off + i) = v;
+            arch_vram_write16_le(c->t.va + off + i, v);
         } else c->t.va[off + i] = src[i];
         i += n;
         if (c->cfg.method == GFXSYNC_M_GAP) {

@@ -175,7 +175,7 @@ echo "newlib: nano-formatted-io + nano-malloc を確認"
 
 # f1a: after source/config validation, seal this build's archive/member hashes.
 # DWARF paths differ from the pinned local build; never overwrite its ledger.
-python3 "$REPO_ROOT/tools/check_nano_inputs.py" --cross-dir "$PREFIX" --record-built \
+python3 "$REPO_ROOT/tools/check_nano_inputs.py" --target x86-pc98 --cross-dir "$PREFIX" --record-built \
     --source "$WORK/newlib-$NEWLIB_VER" --tarball "$SRC_DIR/$NEWLIB_TAR" \
     --config "$WORK/build-newlib/$TARGET/newlib/config.log"
 

@@ -23,8 +23,8 @@ def verify_object_boundary(config):
     # These are the static planar fallback entry points also supplied by PowerMac.
     planar_contract = {"gfx_planar_present_dirty", "gfx_planar_present_raster"}
     fallback = {
-        "pc98": ("sys/hal/gfx/gfx_core.c", "sys/platform/pc98/video/backend_pc98.c", "gfx_backend_pc98"),
-        "powermac": ("sys/hal/gfx/gfx_core.c", "sys/dev/video/of_fb/backend_of_fb.c", "gfx_backend_of_fb"),
+        "pc98": ("sys/platform/pc98/video/backend_pc98.c", "gfx_backend_pc98"),
+        "powermac": ("sys/dev/video/of_fb/backend_of_fb.c", "gfx_backend_of_fb"),
     }
     definitions = {}
     for obj in devices:
@@ -38,7 +38,8 @@ def verify_object_boundary(config):
         for name, kind in symbols(obj).items():
             if kind in ("U", "w", "v"):
                 for source in definitions.get(name, ()):
-                    if (objects[obj][0], source, name) != fallback[config]:
+                    if (objects[obj][0] not in ("sys/hal/gfx/gfx_core.c", "sys/hal/gfx/provider.c") or
+                            (source, name) != fallback[config]):
                         raise Failure(f"{config} display HAL device reference: {obj} -> {name} ({source})")
     print(f"{config} display object boundary: {len(hal)} HAL objects, {len(devices)} device objects")
 
@@ -46,14 +47,14 @@ def verify_object_boundary(config):
 def verify(config):
     verify_object_boundary(config)
     if config == "powermac":
-        run_host("of_start", ["sys/platform/powermac/display_provider.c"],
+        run_host("of_start", ["sys/hal/gfx/provider.c", "sys/platform/powermac/display_provider.c"],
                  {1: "unsupported start", 2: "OF packed start", 3: "OF palette status and update order"}, gc_sections=True,
                  cflags=["-D__cdecl=", "-fdata-sections", "-Itests/support/fixtures/input_policy",
                          "-Itests/support/fixtures/gfx2/of_host",
                          "-Isys/platform/powermac", "-Isys/arch/ppc", "-Isys/arch/ppc/boot", "-DKBOOT_SH=1",
                          "-include", "tests/support/fixtures/gfx2/of_io.h"])
         return
-    run_host("gfx_provider_boundary", ["sys/platform/pc98/gfx_selector.c", "sys/kern/exec/appslot.c",
+    run_host("gfx_provider_boundary", ["sys/hal/gfx/provider.c", "sys/platform/pc98/gfx_selector.c", "sys/kern/exec/appslot.c",
                                        "sys/kern/ver_format.c", "sys/kern/kstring_c.c"],
                {1: "planar capacity", 2: "short plane", 3: "packed capacity",
                 4: "inactive foreground poll", 5: "owner exit", 6: "font unavailable",

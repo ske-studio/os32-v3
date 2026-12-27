@@ -3,6 +3,16 @@
 #include "gfx2_of_model.inc"
 #include "sys/hal/gfx/sync/sync_int.h"
 static u8 physical[P*H], clut[256][3];
+const struct pm_rh_fb *pm_rh_full_framebuffer(void)
+{
+    static const struct pm_rh_fb fb = {.pa=(uptr)physical, .bytes=sizeof(physical)};
+    return &fb;
+}
+const struct ppc_boot_devices *ppc_boot_devices(void)
+{
+    static const struct ppc_boot_devices dev = {.fb_va=(uptr)physical, .fb_full_rc=PM_RH_FULL_OK};
+    return &dev;
+}
 void fixture_firmware(struct of_fb_desc *);
 void display_text_hide(void) {}
 int pgalloc_page_owned(u32 pfn,u32 who) { __builtin_trap(); }

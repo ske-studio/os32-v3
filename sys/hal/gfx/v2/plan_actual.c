@@ -111,6 +111,8 @@ int gfx2_plan_surface(struct gfx2_adapter *a, u32 sid, u32 owner, int write,
     u32 mode;
     struct gfx2_surf *s = gfx2_surf_get(sid, owner, &rc);
     if (!s) return rc == OS32_ERR_INVAL ? OS32_ERR_BUSY : rc;
+    if (s->raw) return OS32_ERR_NOSYS;
+    if (s->fmt >= GFX2_FMT_Z16) return OS32_ERR_INVAL;
     if (s->adapter != a->index) return OS32_ERR_INVAL;
     if (s->state == GFX2_ST_LOCKED_RW || (write && s->state == GFX2_ST_LOCKED_RO))
         return OS32_ERR_BUSY;
@@ -246,9 +248,13 @@ int gfx2_prepare_actual(struct gfx2_adapter *a, const GFX2_Op *o,
         rc = gfx2_plan_surface(a, o->dst, caller->owner, 1, &e->dst, &e->dv);
         if (rc) return rc;
         if (o->op != GFX2_OP_LINE && (!o->dw || !o->dh)) return OS32_ERR_INVAL;
-        e->clip = (struct gfx2_rect){0, 0, e->dst->w, e->dst->h};
-        if (o->op != GFX2_OP_LINE)
-            e->clip = intersect((struct gfx2_rect){o->dx, o->dy, o->dw, o->dh}, e->clip);
+        struct gfx2_rect bounds = {o->dx, o->dy, o->dw, o->dh};
+        if (o->op == GFX2_OP_LINE) {
+            struct gfx2_px_line l = gfx2_px_line_init(o->sx - o->dx, o->sy - o->dy);
+            bounds.x = l.sx < 0 ? o->sx : o->dx; bounds.w = (l.xmajor ? l.major : l.minor) + 1;
+            bounds.y = l.sy < 0 ? o->sy : o->dy; bounds.h = (l.xmajor ? l.minor : l.major) + 1;
+        }
+        e->clip = intersect(bounds, (struct gfx2_rect){0, 0, e->dst->w, e->dst->h});
         if (o->flags & GFX2_F_CLIP)
             e->clip = intersect(e->clip, (struct gfx2_rect){o->cx, o->cy, o->cw, o->ch});
     }
@@ -328,7 +334,11 @@ static bool dense_output(const struct gfx2_exec *e)
 /* Keep the aliases for rows unless the backend accepts the entire operation. */
 int gfx2_plan_draw_hw(struct gfx2_adapter *a, struct gfx2_exec *e)
 {
-    if (!dense_output(e)) return 0;
+    /* A sparse HW draw dirties the whole clip. Bands still need exact coverage. */
+    const GFX2_Op *o = e->op;
+    if (!dense_output(e) && !(e->dst && e->dst->role == GFX2_ROLE_DRAW &&
+        (o->op == GFX2_OP_LINE || o->op == GFX2_OP_ROP4 || o->op == GFX2_OP_MONO)))
+        return 0;
     struct gfx2_exec hw = *e;
     if (hw.dst->role == GFX2_ROLE_DRAW) {
         hw.dst = a->head[hw.dst->head].binding.backing;
@@ -349,6 +359,13 @@ int gfx2_plan_draw_hw(struct gfx2_adapter *a, struct gfx2_exec *e)
     return 0;
 }
 
+static bool band_surface(const struct gfx2_exec *e)   /* どちらかが VRAM で、両方が 2D の形式 */
+{
+    return ((e->dst && e->dst->pool == GFX2_POOL_VRAM) || (e->src && e->src->pool == GFX2_POOL_VRAM)) &&
+           (!e->dst || (e->dv.fmt >= GFX2_FMT_INDEX8 && e->dv.fmt <= GFX2_FMT_L8)) &&
+           (!e->src || (e->sv.fmt >= GFX2_FMT_INDEX8 && e->sv.fmt <= GFX2_FMT_L8));
+}
+
 int gfx2_plan_route(struct gfx2_adapter *a, struct gfx2_exec *e)
 {
     const GFX2_Op *o = e->op;
@@ -364,7 +381,8 @@ int gfx2_plan_route(struct gfx2_adapter *a, struct gfx2_exec *e)
         rc = gfx2_plan_draw_hw(a, e);
         if (rc || e->plan.route == ROUTE_HW) return rc;
         if (o->op == GFX2_OP_HOSTDATA || o->op == GFX2_OP_READBACK) {
-            e->plan.route = ROUTE_SYNC;
+            e->plan.route = o->op == GFX2_OP_HOSTDATA && (o->flags & GFX2_F_SRCKEY) &&
+                            binding->backing ? ROUTE_BAND : ROUTE_SYNC;
             e->how = GFX2_HOW_SW;
             return 0;
         }
@@ -393,13 +411,20 @@ int gfx2_plan_route(struct gfx2_adapter *a, struct gfx2_exec *e)
         if (gfx2_cpu_visible(e->dst) && (!e->src || gfx2_cpu_visible(e->src))) {
             e->how = GFX2_HOW_SW;
             e->plan.route = ROUTE_SW;
+            return 0;
         }
-        return 0;
+    } else {
+        rc = gfx2_check_exec(a, e, &e->how);
+        if (rc) return rc;
+        if (e->how == GFX2_HOW_HW) e->plan.route = ROUTE_HW;
+        if (e->how == GFX2_HOW_SW) e->plan.route = ROUTE_SW;
+        if (e->how != GFX2_HOW_NOSUPPORT) return 0;
     }
-    rc = gfx2_check_exec(a, e, &e->how);
-    if (!rc && e->how == GFX2_HOW_HW) e->plan.route = ROUTE_HW;
-    if (!rc && e->how == GFX2_HOW_SW) e->plan.route = ROUTE_SW;
-    return rc;
+    if (band_surface(e)) {
+        e->plan.route = ROUTE_BAND;
+        e->how = GFX2_HOW_SW;
+    }
+    return 0;
 }
 
 void gfx2_need_add(struct gfx2_need *n, const struct gfx2_plan *p)
@@ -573,6 +598,12 @@ int gfx2_plan_band(struct gfx2_adapter *a, struct gfx2_ext_exec *r)
             e->planemask != gfx2_surface_mask(a, e->dst) ||
             (depends & 0x5555)) p->get[2] = surface_edge(e->dst, 0);
         p->dense = dense_output(e);
+        if (!p->dense && !p->get[2] && o->op != GFX2_OP_LINE &&
+            (e->dst->role == GFX2_ROLE_DRAW ? a->head[e->dst->head].binding.backing != NULL :
+                                              e->dst->pool == GFX2_POOL_VRAM)) {
+            p->get[2] = surface_edge(e->dst, 0);
+            p->dense = 1;
+        }
         int rc = gfx2_plan_overlap(e);
         if (rc) return rc;
     } else {

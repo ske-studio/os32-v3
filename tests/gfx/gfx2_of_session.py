@@ -22,6 +22,7 @@ SOURCES = [
         "sw_table", "sw_line", "sw_stretch", "sw_alpha", "sw_rop4", "window_copy", "caps", "fence", "backend_reg", "vram_heap", "sysmem")],
     *[f"sys/dev/video/of_fb/{name}.c" for name in ("of_fb_v2", "backend_of_fb", "of_fb_draw")],
     *[f"sys/hal/gfx/sync/{name}.c" for name in ("sync_bind", "sync_gap", "sync_storage", "sync_write")],
+    "sys/hal/gfx/provider.c",
 ]
 FLAGS = ["-m32", "-march=i386", "-std=gnu11", "-O2", "-ffreestanding", "-fno-pie",
          "-no-pie", "-fno-stack-protector", "-nostdlib", "-static", "-ffunction-sections",

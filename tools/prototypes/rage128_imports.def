@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "contracts": [
+    "sys/dev/video/rage128/rage128_module.h",
+    "sys/include/gfx_hal.h",
+    "sys/include/gfx_mode.h",
+    "sys/hal/gfx/v2/draw_bind.h"
+  ],
+  "imports": [
+    {"symbol": "kprintf", "source": "sys/include/kprintf.h", "context": "normal", "irq": false},
+    {"symbol": "gfx2_adapter_get", "source": "sys/hal/gfx/v2/gfx2_int.h", "context": "normal", "irq": false},
+    {"symbol": "gfx2_caps_from_v1", "source": "sys/hal/gfx/v2/gfx2_int.h", "context": "normal", "irq": false},
+    {"symbol": "gfx2_v1_enum_head", "source": "sys/hal/gfx/v2/gfx2_int.h", "context": "normal", "irq": false},
+    {"symbol": "gfx2_v1_enum_conn", "source": "sys/hal/gfx/v2/gfx2_int.h", "context": "normal", "irq": false},
+    {"symbol": "gfx2_v1_enum_mode", "source": "sys/hal/gfx/v2/gfx2_int.h", "context": "normal", "irq": false},
+    {"symbol": "gfx2_pal_set", "source": "sys/hal/gfx/v2/gfx2_int.h", "context": "normal", "irq": false},
+    {"symbol": "gfx2_active", "source": "sys/hal/gfx/v2/gfx2_int.h", "context": "normal", "irq": false},
+    {"symbol": "gfx2_palette_update_v1", "source": "sys/hal/gfx/v2/gfx2_int.h", "context": "normal", "irq": false},
+    {"symbol": "pgalloc_alloc_n_owner", "source": "sys/kern/mm/pgalloc.h", "context": "normal", "irq": false},
+    {"symbol": "pgalloc_free_n_owner", "source": "sys/kern/mm/pgalloc.h", "context": "normal", "irq": false},
+    {"symbol": "pgalloc_limit_pfn", "source": "sys/kern/mm/pgalloc.h", "context": "normal", "irq": false},
+    {"symbol": "kmemcpy", "source": "sys/kern/kstring.h", "context": "normal", "irq": false},
+    {"symbol": "kmemset", "source": "sys/kern/kstring.h", "context": "normal", "irq": false},
+    {"symbol": "idle_wait_step", "source": "sys/kern/idle_work.h", "context": "normal", "irq": false},
+    {"symbol": "palette_shadow_set", "source": "sys/hal/gfx/palette.h", "context": "normal", "irq": false}
+  ]
+}

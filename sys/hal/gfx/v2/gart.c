@@ -1,12 +1,27 @@
 /* HAL v2 GART page table and ownership, HAL_V2_DESIGN §8. */
 #include "gfx2_int.h"
-#include "dma_contract.h"
 
-#define GFX2_GART_KB 8192u
-#define GART_SLOTS (GFX2_GART_KB * 1024u / MEM_PAGE_SIZE)
+struct gart_table {
+    struct layer_pages mem;
+    u32 n, *pfns, *owners;
+};
+static struct gart_table gart[GFX2_MAX_ADAPTERS];
 
-static u32 gart_pfns[GART_SLOTS];
-static u32 gart_owners[GART_SLOTS];
+static int gart_resize(struct gart_table *t, u32 slots)
+{
+    if (t->n == slots) return 0;
+    /* A backend may still hold a pointer into the old table. */
+    for (u32 i = 0; i < t->n; i++)
+        if (t->pfns[i]) return 0;
+    pages_free(&t->mem);
+    *t = (struct gart_table){0};
+    int rc = pages_alloc(&t->mem, slots * 2 * sizeof(u32));
+    if (rc) return rc;
+    t->n = slots;
+    t->pfns = P2V(t->mem.pfn * MEM_PAGE_SIZE);
+    t->owners = t->pfns + slots;
+    return 0;
+}
 
 int gfx2_gart_alloc(struct gfx2_adapter *a, struct gfx2_surf *s, u32 owner)
 {
@@ -15,15 +30,24 @@ int gfx2_gart_alloc(struct gfx2_adapter *a, struct gfx2_surf *s, u32 owner)
 
     if (!s->bytes) return OS32_ERR_INVAL;
     n = s->bytes / MEM_PAGE_SIZE + (s->bytes % MEM_PAGE_SIZE != 0);
-    if (n > GART_SLOTS) return OS32_ERR_NOSPC;
-    for (first = 0; first <= GART_SLOTS - n; first++) {
+    struct gart_table *t = &gart[a->index];
+    u32 slots = a->caps.gart_bytes / MEM_PAGE_SIZE;
+    if (n > slots) return OS32_ERR_NOSPC;
+    rc = gart_resize(t, slots);
+    if (rc) return rc;
+    if (slots > t->n) slots = t->n;
+    if (n > slots) return OS32_ERR_NOSPC;
+    u32 *gart_pfns = t->pfns, *gart_owners = t->owners;
+    u32 limit = a->be->gart_pfn_limit;
+    if (!limit) limit = pgalloc_limit_pfn();
+    for (first = 0; first <= slots - n; first++) {
         for (i = 0; i < n && !gart_pfns[first + i]; i++) {}
         if (i == n) break;
         first += i;
     }
-    if (first > GART_SLOTS - n) return OS32_ERR_NOSPC;
+    if (first > slots - n) return OS32_ERR_NOSPC;
     for (i = 0; i < n; i++) {
-        if (!pgalloc_alloc_n_owner(owner, 1, 0, DMA_PHYS_LIMIT / MEM_PAGE_SIZE,
+        if (!pgalloc_alloc_n_owner(owner, 1, 0, limit,
                                    LEDGER_BOTTOM_UP, &gart_pfns[first + i])) {
             rc = OS32_ERR_NOSPC;
             goto fail;
@@ -61,13 +85,15 @@ fail:
 int gfx2_gart_pfns(const struct gfx2_surf *s, const u32 **pfn, u32 *n)
 {
     if (s->pool != GFX2_POOL_GART || !s->gart_n) return OS32_ERR_INVAL;
-    *pfn = &gart_pfns[s->gart_first];
+    *pfn = &gart[s->adapter].pfns[s->gart_first];
     *n = s->gart_n;
     return 0;
 }
 
 int gfx2_gart_quarantine(struct gfx2_surf *s)
 {
+    struct gart_table *t = &gart[s->adapter];
+    u32 *gart_pfns = t->pfns, *gart_owners = t->owners;
     u32 i, first = s->gart_first, owner;
     if (!GFX2_QUAR_OWNER) return OS32_ERR_IO;
     if (s->gart_moved == s->gart_n) return 0;
@@ -86,6 +112,8 @@ int gfx2_gart_quarantine(struct gfx2_surf *s)
 
 int gfx2_gart_free(struct gfx2_adapter *a, struct gfx2_surf *s)
 {
+    struct gart_table *t = &gart[s->adapter];
+    u32 *gart_pfns = t->pfns, *gart_owners = t->owners;
     u32 i, first = s->gart_first;
     u32 release_n = s->state == GFX2_ST_QUAR ? s->gart_moved : s->gart_n;
     if (a->state == GFX2_AD_LOST_HELD) return OS32_ERR_BUSY;

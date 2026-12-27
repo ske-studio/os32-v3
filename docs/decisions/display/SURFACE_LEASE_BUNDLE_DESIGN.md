@@ -67,8 +67,8 @@ if (source->role == LEDGER_ROLE_DISPLAY)
 |---|---|---|
 |1|docs/decisions/ARCH_COMPAT_CONTRACT.md|束の原子性、機種別件数、共通試験を記載。|
 |2|sys/include/display_provider.h|既存の提供者インターフェースに display_provider_bundle_ok の宣言を追加。|
-|3|新 sys/platform/pc98/display_bundle.c (と build/platform/pc98.mk の 1 行)|`display_provider_bundle_ok` の PC-98 の定義 (DISPLAY かつ PC98 のときだけ真) を単独で組める小さなファイルに置く (確定 N3 (a))。|
-|3b|新 sys/platform/powermac/display_bundle.c (と build/platform/powermac.mk の 1 行)|PowerMac の定義 (CLIENT かつ OF_FB のときだけ真)。FEATURE_EXEC の PPC 像は surface_query.c を既に組み `--no-undefined` で link するので、本線の段 2〜4 と同じ取り込みに入れる (確定 N2)。|
+|3|sys/hal/gfx/provider.c と機種の表の `bundle_role`|`display_provider_bundle_ok` は共通の 1 本で、表の `bundle_role` と照合する。PC-98 は pc98 の行だけが DISPLAY。|
+|3b|PowerMac の表|of_fb の行が CLIENT。FEATURE_EXEC の PPC 像は surface_query.c を既に組み `--no-undefined` で link するので、本線の段 2〜4 と同じ取り込みに入れる (確定 N2)。|
 |4|sys/kern/exec/surface_query.c と、surface_query.c を組む host 試験のつなぎ (surface_query_host.c・public_surface_host.c・gfx_kernel_fb_host.c・memmap_audit_host.c など、grep で全部)|bundle のみ新しい口へ接続。つなぎには display_provider_bundle_ok の定義を足す (確定 N2b)。ここまでは x86 の 4 面制限が本体にも残る。段 2・3・3b・4 は同じ取り込みの単位。|
 |5・7（一括）|sys/kern/exec/lease.c、test_surface_bundle.py (旧版 03714882501b)|固定条件と入力長を一般化し、bridge を DISPLAY に限定。同時に旧条件を指す変異の目印と試験の依存を更新。|
 |6|surface_bundle_host.c (旧版 05931bb6a23d)|公開入口で後端の拒否を、本体で可変件数と復元を検証。|
@@ -79,7 +79,7 @@ if (source->role == LEDGER_ROLE_DISPLAY)
 
 - host では test_surface_lease.py と test_surface_bundle.py の通常・変異を実行。4 面と 1 件で query → bundle → 全 token の unlease、世代更新後の旧 ref は STALE。1 件入力は次ページが読めない境界に置き、未使用 views はゼロを確認。
 - 4 面の後半で map を失敗させ、PTE・slot・lease_count・次 token・出力の前後一致を検査。1 件では取得後の copyout 失敗を注入し同じ復元を検査。複数件途中の失敗は host の複数件 source で再現する。
-- 両機種の display_bundle.c を test_surface_bundle.py の TARGET_SRC と `extra_sources` に足し、role と backend の組合せごとの真偽表と照合する (gfx_surfaces.c・display_provider.c は加えない)。変異は各 display_bundle.c の 1 行 (制限の除去) と、surface_query.c の `display_provider_bundle_ok(` の呼び出しの除去 (確定 N3)。
+- 束の可否は `gfx2_planar_landing`・`gfx2_planar_reserve` (試験用の表) と `gfx2_pc98_bind` (PC-98 の表) が見る。
 - 変異の目印の置き換え (確定 N4): 旧 `count != SURFACE_QUERY_MAX)`・`source->backend != LEDGER_SF_PC98 ||`・`source->role != LEDGER_ROLE_DISPLAY ||` → 新 surface_query.c の `display_provider_bundle_ok(` の呼び出し、lease.c の `count != source->count` とコピー長 `count * sizeof`。
 - 変異はsurface_query.c の提供者判定・提供件数照合の除去、各機種の 1 行からの role/backend 制限除去、件数一致検査除去、入力長の 4 件固定、世代検査除去、取消 1 件省略。各変異に対応する試験が落ちること。CLIENT 取得は bridge 呼出数 0。
 - NP21/W は PC98 DISPLAY の query 順で 4 token を取得・解放し、順序交換と 3 件を INVAL とする。QEMU PowerMac G4 は OF_FB CLIENT の 1 token を取得・解放、DISPLAY は INVAL。QEMU は書ける出力先で件数の不一致を与え、入力を読む前の INVAL と、その後の正しい CLIENT 1 面での再取得を確認。取得後の巻き戻しは host だけで検証する。両方で再 query 後の世代と失敗後の再取得を確認。
@@ -95,7 +95,7 @@ if (source->role == LEDGER_ROLE_DISPLAY)
 - N1 (P1): 共通の surface_query.c から件数の照合と GVRAM_PLANES の参照を消し、display_provider_bundle_ok だけで判定 (§2)。
 - N2: PowerMac の定義 (段 3b) を本線の段 2〜4 と同じ取り込みに入れる。PPC の 5c は公開の配線だけ (§4)。
 - N2b: surface_query.c を組む host 試験のつなぎに定義を足す (§4 段 4)。
-- N3: 案 (a) — 両機種の 1 行を単独で組める platform/<機種>/display_bundle.c に切り出し、試験の TARGET_SRC と extra_sources に足して真偽表と変異で守る (§4 段 3・3b、§5)。
+- N3: 束の可否は共通の provider.c が機種の表の `bundle_role` から答える ([DISPLAY_PROVIDER_DESIGN](../gui/DISPLAY_PROVIDER_DESIGN.md) §4)。
 - N4: 変異の目印の置き換えを §5 に書いた。
 
 確定後の追記: 5c の QEMU の受入を件数の不一致の INVAL に (2026-11-19、PowerPC の PM の提案、本線 PM 決定、理由は wrapper の出力先の検査)

@@ -16,4 +16,5 @@ bool geforce_fg_due(u32 now_tick);
 u32 geforce_display_key(void);
 void gf_display_owner_exit(int id);
 
+int geforce_module_load(void) __attribute__((weak));
 #endif

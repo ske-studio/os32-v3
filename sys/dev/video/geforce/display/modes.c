@@ -130,13 +130,6 @@ static u32 mode_cpp(enum gf3_fmt fmt)
     }
 }
 
-static bool timing_equal(const struct gf4_timing *a,const struct gf4_timing *b)
-{
-    return a->khz==b->khz && a->hd==b->hd && a->hs==b->hs &&
-        a->he==b->he && a->ht==b->ht && a->vd==b->vd && a->vs==b->vs &&
-        a->ve==b->ve && a->vt==b->vt && a->flags==b->flags;
-}
-
 static bool timing_fits(const struct gf4_timing *t,const struct gf4_edid_state *e)
 {
     /* C:245-256 truncates horizontal pixels to character clocks and permits
@@ -377,7 +370,7 @@ i32 gf4_detect(struct gf4_ctx *c,u32 dl)
     if (c->accepting || c->changing || c->saved_closed) return GF4_EBUSY;
     for (u32 h=0;h<GF4_HEADS;h++)
         if (c->state->head[h].enabled || c->hold[h].pending) return GF4_EBUSY;
-    c->declared_routes=0;
+    c->declared_routes=0; c->connected_routes=0;
     c->state->nmodes=0;
     c->state->edid_connector=GF4_CONNECTORS;
     u32 n=0;
@@ -397,6 +390,11 @@ i32 gf4_detect(struct gf4_ctx *c,u32 dl)
         struct gf4_edid_state e;
         rc=connector_timings(c,(u8)connector,&e,&reason);
         if (rc) goto fail;
+        if (!tv && e.base_valid) for (u32 r=0;r<c->nroutes;r++) {
+            const struct gf4_route *p=&c->routes[r];
+            if (p->connector==connector && p->type==(e.digital ? GF4_TMDS : GF4_ANALOG))
+                c->connected_routes|=1U<<r;
+        }
         bool declared=!tv && analog && !e.base_valid && c->declared && c->data->range_modes;
         if (declared) {
             c->data->range_modes(c->declared,&e);
@@ -415,7 +413,7 @@ i32 gf4_detect(struct gf4_ctx *c,u32 dl)
                 t=&e.timing[next_timing(&e,used,tv)];
             }
             bool fallback=t==&gf4_default_timing;
-            bool analog_only=declared && !timing_equal(t,&gf4_default_timing);
+            bool analog_only=declared && !gf4_timing_equal(t,&gf4_default_timing);
             if (tv ? !tv_timing_fits(t,tv_norm) : !timing_fits(t,fallback ? NULL : &e)) {
                 reject_timing((u8)connector,t,-1,"timing/range",GF4_ERANGE);
                 continue;
@@ -434,7 +432,7 @@ i32 gf4_detect(struct gf4_ctx *c,u32 dl)
                 }
                 bool duplicate=false;
                 for (u32 i=0;i<n;i++) if (c->state->mode_connector[i]==connector &&
-                    c->state->modes[i].fmt==m.fmt && timing_equal(&c->state->modes[i].t,t)) {
+                    c->state->modes[i].fmt==m.fmt && gf4_timing_equal(&c->state->modes[i].t,t)) {
                     if (fallback) pinned[i]=true;
                     duplicate=true;
                     break;

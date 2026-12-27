@@ -37,7 +37,7 @@ APP_UNICODE := $(PPC_UNICODE)
 APP_CARGO := $(APP_OUT)/gui-apps
 APP_CARGO_ENV = PATH="$(PPC_CROSS_DIR)/bin:$$PATH"
 APP_CARGO_FLAGS = --target ../../$(SHLIB_RUST) --target-dir $(abspath $(1))
-APP_LINK_DEPS := sdk/link_guard.py sdk/allocator/check_link_target.py $(NANO_LIB) $(NANO_LIB:.a=.json)
+APP_LINK_DEPS := sdk/link_guard.py sdk/allocator/check_link.py $(NANO_LIB) $(NANO_LIB:.a=.json)
 
 PPC_USER_APPS := \
 	$(addprefix $(PPC_USER_OUT)/, \
@@ -86,9 +86,8 @@ APP_GRP_guiprob = $(PPC_CLIENT_OBJ) $(PPC_CLIENT_LIB) $(GFX2_OBJ)
 APP_LD_guiprob = -Map=$(@:.elf=.map)
 PPC_USER_APPS += $(PPC_GUIPROB)
 DIAG_GUI = $(PPC_CLIENT_OBJ) $(PPC_CLIENT_LIB)
-NANO_BUILD := sdk/allocator/build_nano_target.py
-NANO_ARGS := --cross-dir $(PPC_CROSS_DIR) $(APP_OUT)/nano
-NANO_DEPS := tools/check_nano_inputs_target.py
+NANO_DIR := $(APP_OUT)/nano
+NANO_LIBC := $(PPC_USER_LIBC)
 FDISK_SRC := lib/pdisk/partition_map.c sys/platform/powermac/install_target.c $(wildcard userland/cmds/fdisk/*.c)
 # pdisk の io.h を sys/include/io.h より先に引く。
 APP_INC_fdisk := -Ilib/pdisk -Iuserland/cmds/fdisk -Iuserland/cmds/fdisk/compat

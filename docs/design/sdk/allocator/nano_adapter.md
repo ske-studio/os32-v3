@@ -19,7 +19,7 @@ C の calloc 積 overflow も対象外。realloc は1回目失敗で旧内容を
 
 > 出所: TASK_T2D_T2H (§3-3・§3-4・§3-5 f1b・f6〜f8・f11) の契約を今のソースと照らして要約 (2026-11-18)
 
-newlib nano (私有化した member) の上に SDK の adapter を被せ、複数の arena へ振り分ける。システムの libc.a は手で書き換えない。入力の台帳は `tools/check_nano_inputs.py` が検査する。
+newlib nano (私有化した member) の上に SDK の adapter を被せ、複数の arena へ振り分ける。システムの libc.a は手で書き換えない。入力の台帳は `tools/check_nano_inputs.py` が検査する。両機種とも `sdk/allocator/build_nano.py` が同じ台帳から書庫と受領記録を作る。
 
 ### morecore (`os32_nano_morecore`)
 

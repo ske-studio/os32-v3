@@ -1,5 +1,5 @@
 /* PC-9821 boot splash: fixed PC98 backend and borrowed planar framebuffer. */
-#include "gfx_config.h"
+#include "display_provider.h"
 #include "pc98.h"
 #include "platform_splash.h"
 #include "gfx.h"
@@ -19,8 +19,8 @@ static struct gfx_kernel_fb splash_fb;
  * 起動中の同期呼び出し専用。設定ファイルや公開 ABI は変更しない。 */
 int platform_splash_begin(void)
 {
-    int saved_pref = gfx_get_backend_pref();
-    gfx_set_backend_pref(GFX_PREF_PC98);
+    int saved_pref = display_provider_preference();
+    gfx_set_backend_pref(LEDGER_SF_PC98);
     gfx_prepare_backend();
 #ifdef SPLASH_RASTER_DIAG
     platform_splash_probe_before();

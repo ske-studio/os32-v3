@@ -174,7 +174,7 @@ int gf3_copy(struct gf3_ctx *, const struct gf3_surface *src,
              const struct gf3_surface *dst, struct gf3_rect sr,
              u32 dx, u32 dy, u8 alu, u32 mask, u32 dl);
 int gf3_mono(struct gf3_ctx *, const struct gf3_surface *, struct gf3_rect,
-             const struct gf3_ram *bits, u32 fg, u32 bg,
+             const struct gf3_ram *bits, u32 fg, u32 bg, bool transparent,
              struct gf3_rect clip, u32 dl);
 int gf3_ifc(struct gf3_ctx *, const struct gf3_surface *, struct gf3_rect,
             const struct gf3_ram *, u32 dl);
@@ -238,6 +238,9 @@ struct gf3_test_ops {
     __typeof__(&gf_vram_view_unmap) unmap;
 };
 /* Emit drawing commands without inserting or waiting for a fence. */
+int gf3_mono_emit(struct gf3_ctx *, const struct gf3_surface *, struct gf3_rect,
+             const struct gf3_ram *bits, u32 fg, u32 bg, bool transparent,
+             struct gf3_rect clip, u32 dl);
 int gf3_fill_emit(struct gf3_ctx *, const struct gf3_surface *, struct gf3_rect, u32 color, u8 alu, u32 mask, u32 dl);
 int gf3_copy_check(struct gf3_ctx *, const struct gf3_surface *, const struct gf3_surface *,
                    struct gf3_rect, u32 dx, u32 dy);

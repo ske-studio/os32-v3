@@ -5,7 +5,8 @@
 #include "../../../sdk/include/os32/os32_gfx2.h"
 struct gfx2_exec;
 struct gfx2_surf;
-typedef struct GfxBackendV2 {   /* sys/hal/gfx/gfx_hal2.h (A0)。戻り値は OS32_ERR_*、第 1 引数は ctx。全部の hook は必須
+struct gfx2_surf_layout;
+typedef struct GfxBackendV2 {   /* sys/hal/gfx/gfx_hal2.h (A0)。戻り値は OS32_ERR_*、第 1 引数は ctx。layout 以外の hook は必須
                                    (使わない物は NOSYS を返す関数を置く。NULL は登録で拒む) */
     u32 abi; void *ctx;
     int (*caps)(void *, GFX2_Caps *);                                   /* 副作用なし */
@@ -17,13 +18,13 @@ typedef struct GfxBackendV2 {   /* sys/hal/gfx/gfx_hal2.h (A0)。戻り値は OS
     int (*gart_bind)(void *, const u32 *pfn, u32 n, u32 *gpu_off);
     int (*gart_unbind)(void *, u32 gpu_off, u32 n);
     int (*emit)(void *, const struct gfx2_exec *, u32 fence);           /* 検査済みの 1 命令の描画だけ積む。fence は記録用で印は積まない
-                                                                           (印は後の fence_emit)。INVAL・NOSYS は何も積まなかった時だけ返す */
+                                                                           (印は後の fence_emit)。INVAL・NOSYS は何も積まなかった時だけ返す。ext は 0 か IO だけ */
     int (*readback)(void *, const struct gfx2_exec *, u8 *kbuf);        /* 完了まで待って kbuf に */
     int (*kick)(void *);
     int (*fence_emit)(void *, u32 v2, u32 dl_us);
     /* Report confirmed completion even when returning a device fault. */
     int (*fence_state)(void *, u32 *completed, u32 *failed_upto);
-    int (*fence_wait)(void *, u32 v2, u32 dl_us);
+    int (*fence_wait)(void *, u32 v2, u32 dl_us); /* 未 kick の命令もここで送り出す */
     int (*enum_head)(void *, u32 head, GFX2_HeadInfo *);
     int (*enum_conn)(void *, u32 conn, GFX2_ConnectorInfo *);
     int (*enum_mode)(void *, u32 head, u32 fmt, u32 i, GFX2_ModeInfo *);
@@ -39,7 +40,11 @@ typedef struct GfxBackendV2 {   /* sys/hal/gfx/gfx_hal2.h (A0)。戻り値は OS
     int (*cursor_show)(void *, u32 head, u32 show);
     int (*dpms)(void *, u32 head, u32 state);
     int (*stop)(void *);                                                /* 喪失の時。失敗 = LOST_HELD */
+    /* layout は NULL なら中核の線形の式を使う。 */
+    int (*layout)(void *, const struct gfx2_surf *, struct gfx2_surf_layout *);  /* 副作用なし。0・INVAL・NOSYS */
+    u32 gart_pfn_limit;                   /* GART の頁の物理の上限 (頁の番号)。0 = 制限なし */
+    u32 vram_map_attr;                    /* VRAM を利用者へ写す時の PTE_PCD・PTE_PWT。0 = カーネルの写像から写す */
 } GfxBackendV2;
-#define GFX_HAL2_ABI 1
+#define GFX_HAL2_ABI 2
 
 #endif

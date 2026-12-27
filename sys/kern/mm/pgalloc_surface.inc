@@ -67,7 +67,7 @@ ledger_surface_create(const struct ledger_surface *sf, u32 *sid)
             /* TRIDENT_FULL_DESIGN §2: DISPLAY and CLIENT name one VRAM
              * drawing target. Only CLIENT is leased; neither owns RAM. */
             if (sf->owner != other->owner ||
-                sf->backend != LEDGER_SF_TRIDENT || other->backend != LEDGER_SF_TRIDENT ||
+                sf->backend != other->backend ||
                 sf->backing != LEDGER_SB_VRAM || other->backing != LEDGER_SB_VRAM ||
                 sf->cache != LEDGER_CACHE_UC || other->cache != LEDGER_CACHE_UC ||
                 !((sf->role == LEDGER_ROLE_DISPLAY && other->role == LEDGER_ROLE_CLIENT) ||

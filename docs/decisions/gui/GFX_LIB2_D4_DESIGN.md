@@ -31,7 +31,7 @@
 ### x86 と PowerPC
 
 PC-98 の提供者列は sys/platform/pc98/gfx_selector.c（g_backend_list）、PowerMac の表示は sys/dev/video/of_fb/backend_of_fb.c（saved・of_fb_bind）。画面の提供者を選んだ後は、SDK→同じ拡張口→共通 HAL の planner・整数標本化→現 DRAW の転送→部分 present。機種別の動画面 API は増やさない。画素バイト順は両 CPU とも sys/hal/gfx/v2/format.c（gfx2_fmt_info・gfx2_px_read・gfx2_px_write） に従う。可変 DAC と of_fb の固定 CLUT は詳細2の論理色で照合する。
-sys/dev/video/of_fb/of_fb_v2.c（shim_caps） は提供者の fmt_surface を INDEX8 に制限する。通常 S の形式は、詳細3 の段 C-2 が pool 別にした後の形を使う（sys/hal/gfx/v2/surface.c（gfx2_surf_new）。SYSMEM は提供者の caps に依らず形式 1..8、VRAM・GART は提供者の caps。公開の caps の和は sys/hal/gfx/v2/caps.c（gfx2_caps） が作る）。動画のセルの 3 形式（INDEX8・RGB565・XRGB8888）はその中にあり、全機種の S で作れる。4a は形式の判定に触らない。寸法の上限（caps の max_w・max_h・max_pitch と pitch_align）は今のとおり全 pool に同じ値が掛かる。V/G の割当には元の装置集合を使い、scan の判定（fmt_scanout、of_fb の mode/scanout は INDEX8）も今のまま触らない。
+sys/dev/video/of_fb/of_fb_v2.c（shim_caps） は提供者の fmt_surface を INDEX8 に制限する。通常 S の形式は、詳細3 の段 C-2 が pool 別にした後の形を使う（sys/hal/gfx/v2/surface.c（gfx2_surf_new）。SYSMEM は提供者の caps に依らず形式 1..8、VRAM・GART は提供者の caps。公開の caps の和は sys/hal/gfx/v2/caps.c（gfx2_caps） が作る）。動画のセルの 3 形式（INDEX8・RGB565・XRGB8888）はその中にあり、全機種の S で作れる。4a は形式の判定に触らない。寸法の上限（caps の max_w・max_h・max_pitch と pitch_align）はVRAM・GART だけに掛かり、SYSMEM には掛けない。V/G の割当には元の装置集合を使い、scan の判定（fmt_scanout、of_fb の mode/scanout は INDEX8）も今のまま触らない。
 
 ### 10de:0221 の能力の出所と採否
 

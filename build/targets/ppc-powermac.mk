@@ -99,6 +99,7 @@ KB_PADMAP_NOTICES := assets/padmap/LICENSE assets/padmap/README.OS32
 endif
 KB_ROOT_SQLITE := $(if $(filter kboot-link-sh,$(IMAGE)),$(KB_OUT)/sqlite.mod)
 KB_ROOT_AWACS := $(if $(KB_EXEC),$(KB_OUT)/awacs.mod)
+KB_ROOT_RAGE128 := $(if $(KB_EXEC),$(KB_OUT)/rage128.mod)
 # C-GUI の像は sqlite.mod を持たず MINIMAL なので、fep.mod は読まれない。
 KB_ROOT_FEP := $(if $(KB_EXEC),$(if $(filter 1,$(PPC_C_GUI)),,$(KB_OUT)/fep.mod))
 # Sound is played from the installed system; only the test roots carry opna.mod.
@@ -123,11 +124,11 @@ $(KB_ELF): $(KB_ROOT_TEMPLATE)
 endif
 endif
 override ROOT_MANIFEST := $(KB_OUT)/root-manifest.json
-$(ROOT_MANIFEST): $(KB_ROOT_TEMPLATE) $(PPC_SYSTEM_CFG) $(KB_ROOT_SHELL) $(KB_ROOT_DIAG) $(KB_ROOT_FEP) $(KB_ROOT_AWACS) $(KB_ROOT_SQLITE) $(KB_ROOT_GEM) $(KB_ROOT_ATAPI) $(KB_ROOT_USB) $(KB_PADMAP_NOTICES) $(KB_ROOT_FATX) $(KB_ROOT_OPNA) $(KB_OUT)/root-shell.config build/targets/ppc-powermac.mk
+$(ROOT_MANIFEST): $(KB_ROOT_TEMPLATE) $(PPC_SYSTEM_CFG) $(KB_ROOT_SHELL) $(KB_ROOT_DIAG) $(KB_ROOT_FEP) $(KB_ROOT_AWACS) $(KB_ROOT_RAGE128) $(KB_ROOT_SQLITE) $(KB_ROOT_GEM) $(KB_ROOT_ATAPI) $(KB_ROOT_USB) $(KB_PADMAP_NOTICES) $(KB_ROOT_FATX) $(KB_ROOT_OPNA) $(KB_OUT)/root-shell.config build/targets/ppc-powermac.mk
 	@mkdir -p $(@D)
 	python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d.update((p,s) for p,s in (arg.split("=",1) for arg in sys.argv[2:]) if s); print(json.dumps(d))' "$<" \
 	  /sys/shell.bin=$(KB_ROOT_SHELL) /etc/system.cfg=$(PPC_SYSTEM_CFG) /boot/kdebug.bin=$(KB_ROOT_DIAG) \
-	  $(foreach m,$(KB_ROOT_FEP) $(KB_ROOT_AWACS) $(KB_ROOT_SQLITE) $(KB_ROOT_GEM) $(KB_ROOT_ATAPI) $(KB_ROOT_USB) $(KB_ROOT_FATX) $(KB_ROOT_OPNA),/boot/$(notdir $(m))=$(m)) \
+	  $(foreach m,$(KB_ROOT_FEP) $(KB_ROOT_AWACS) $(KB_ROOT_RAGE128) $(KB_ROOT_SQLITE) $(KB_ROOT_GEM) $(KB_ROOT_ATAPI) $(KB_ROOT_USB) $(KB_ROOT_FATX) $(KB_ROOT_OPNA),/boot/$(notdir $(m))=$(m)) \
 	  $(if $(KB_PADMAP_NOTICES),/sys/licenses/padmap/license=$(firstword $(KB_PADMAP_NOTICES)) /sys/licenses/padmap/os32.txt=$(lastword $(KB_PADMAP_NOTICES))) \
 	  $(foreach b,$(KB_INSTALLERS),/sbin/$(notdir $(b))=$(b)) > $@.tmp
 	mv $@.tmp $@

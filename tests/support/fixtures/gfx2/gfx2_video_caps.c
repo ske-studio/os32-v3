@@ -101,7 +101,7 @@ void _start(void)
         platform.wc_stop = stop_wc;
         if (geforce_module_init(&gfx_backend_geforce, &init)) pc98_host_exit(1);
     }
-    struct gfx_provider provider = {.v1=&gfx_backend_geforce, .kind=gf ? GFX2_KIND_GEFORCE : 1, .software_ops=&gfx2_v1_shim};
+    struct gfx_provider provider = {.v1=&gfx_backend_geforce, .kind=gf ? LEDGER_SF_GEFORCE : 1, .software_ops=&gfx2_v1_shim};
     if (gfx2_adapter_register(&provider, GFX2_AF_ACTIVE)) pc98_host_exit(2);
     struct gfx2_adapter *a = gfx2_active();
     if (!a || a->v1 != provider.v1) pc98_host_exit(2);

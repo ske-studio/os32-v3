@@ -160,6 +160,24 @@ static void pci_irq_finish(void)
     info.irq.count = kept;
 }
 
+/* Optional display properties (NetBSD macppc, RAGE128_HW §9). */
+static void pci_rage_properties(int node, struct pm_pci_capture *c)
+{
+    static const char *const names[] = {"EDID", "EDID,A", "EDID,B"};
+    for (unsigned i = 0; i < 3; i++) {
+        int n = ofw_getprop(node, names[i], property, sizeof(property));
+        if (n < 0) continue;
+        if ((unsigned)n >= sizeof(c->rage_edid)) {
+            kmemcpy(c->rage_edid, property, sizeof(c->rage_edid));
+            c->rage_edid_bytes = sizeof(c->rage_edid);
+        }
+        break;
+    }
+    if (pci_read(node, "ATY,RefCLK", property, sizeof(property)) == 4 ||
+        pci_read(ofw_parent(node), "ATY,RefCLK", property, sizeof(property)) == 4)
+        c->rage_ref_khz = be32(property);
+}
+
 static void pci_function(int node, int parent)
 {
     struct pm_pci_capture *c = &info.pci;
@@ -171,6 +189,8 @@ static void pci_function(int node, int parent)
     struct pm_of_function *f = &c->function[index];
     f->id = node;
     f->bridge = parent;
+    if (vendor == PM_RAGE_VENDOR && device_id == PM_RAGE_DEVICE)
+        pci_rage_properties(node, c);
     f->vendor = vendor;
     f->device = device_id;
     f->class_code = pci_scalar(node, "class-code", parent, U32_MAX);

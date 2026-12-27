@@ -107,4 +107,16 @@ static inline int arch_cpu_has_mmx(void)
 static inline int arch_cpu_has_tsc(void)
 { return arch_cpu_has_feature(1UL << 4); }
 
+static inline int arch_cpu_3d_ok(void)
+{
+    return arch_cpu_pentium_or_later() && arch_cpu_has_mmx();
+}
+
+static inline void arch_dma_flush(void *va, u32 bytes, int to_device)
+{
+    (void)va;
+    (void)bytes;
+    (void)to_device;
+}
+
 #endif /* ARCH_CPU_H */

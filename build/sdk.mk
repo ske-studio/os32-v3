@@ -73,9 +73,8 @@ sdk: $(SDK_ARCHIVES) $(SDK_NANO_JSON) $(call sdk_crt_source,$(SDK_CRT)) $(SDK_FI
 	$(foreach f,$(SDK_CRT),install -Dp -m644 $(call sdk_crt_source,$(f)) $(SDK_OUT)/$(f:sdk/%=%) && ) true
 	cd sdk && cp -p --parents $(SDK_FILES:sdk/%=%) $(abspath $(SDK_OUT))/
 	cp -p $(DBG_OBJ) sdk/crt/generations.inc $(SDK_OUT)/crt/
-	@mkdir -p $(SDK_OUT)/bin/allocator $(SDK_OUT)/tools
-	cp -p sdk/allocator/check_link.py sdk/allocator/check_link_target.py $(SDK_OUT)/bin/allocator/
-	cp -p tools/check_nano_inputs.py tools/check_nano_inputs_target.py $(SDK_OUT)/tools/
+	@mkdir -p $(SDK_OUT)/bin/allocator
+	cp -p sdk/allocator/check_link.py $(SDK_OUT)/bin/allocator/
 	@mkdir -p $(SDK_OUT)/example/console
 	cp -p sdk/example/console/Makefile userland/diag/hello.c $(SDK_OUT)/example/console/
 	cp -p sdk/command.mk sdk/README.md                     $(SDK_OUT)/

@@ -38,6 +38,8 @@ TYPE_MAP = {
     "void *":          "*mut u8",
     "u8 *":            "*mut u8",
     "const u8 *":      "*const u8",
+    "const GFX2_SurfaceSpec *": "*const crate::gfx2_3d::GFX2_SurfaceSpec",
+    "GFX2_SurfaceLayout *": "*mut crate::gfx2_3d::GFX2_SurfaceLayout",
     "const GFX2_ExtHeader *": "*const crate::gfx2::GFX2_ExtHeader",
     "GFX2_ExtCaps *": "*mut crate::gfx2::GFX2_ExtCaps",
     "GFX2_SessionInfo *": "*mut crate::gfx2::GFX2_SessionInfo",

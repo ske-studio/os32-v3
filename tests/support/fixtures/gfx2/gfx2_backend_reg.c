@@ -4,6 +4,7 @@
 #include "module_runtime.h"
 #include "redir_access.h"
 #include "display_provider.h"
+struct gfx2_surf gfx2_surfs[GFX2_MAX_SURFACES] __attribute__((weak));
 static int failed;
 static void fail(const char *text, u32 len)
 {

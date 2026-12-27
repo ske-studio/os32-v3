@@ -1,4 +1,5 @@
 #include "platform_ver.h"
+#include "display_provider.h"
 #include "bootinfo.h"
 #if PPC_FD_PROFILE
 #include "kapi_table.h"
@@ -60,7 +61,8 @@ static void pm_ver_devices(const VerSnapshot *s, OS32_VerInfo *out)
     }
     if (s->gfx.width && s->gfx.height && s->gfx.bpp) {
         b = ver_line(out, kind, "GFX");
-        ver_gfx_value(&b, s, "OF-fb");
+        const struct gfx_provider *p = display_provider_by_kind(s->gfx_kind);
+        ver_gfx_value(&b, s, p ? p->ver_name : NULL);
         ver_end(&b);
     }
 }

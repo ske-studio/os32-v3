@@ -4,11 +4,11 @@ set -euo pipefail
 cd /src
 for target in i386-elf powerpc-elf; do
     prefix=/opt/cross
-    check=tools/check_nano_inputs.py
+    profile=x86-pc98
     receipt=os32-nano-build.json
     if [[ $target == powerpc-elf ]]; then
         prefix=/opt/cross-ppc
-        check=tools/check_nano_inputs_target.py
+        profile=ppc-powermac
         receipt=os32-nano-build-powerpc.json
     fi
     cc="$prefix/bin/$target-gcc"
@@ -19,7 +19,7 @@ for target in i386-elf powerpc-elf; do
     printf '#include <stdio.h>\n#include <string.h>\nint main(void){return (int)strlen("ok");}\n' |
         "$cc" -x c -fno-builtin - -nostartfiles -Wl,-e,main -o /tmp/probe
     test -s "$prefix/$receipt"
-    python3 -B "$check" --cross-dir "$prefix" | grep -Fx 'nano inputs PASS: build receipt'
+    python3 -B tools/check_nano_inputs.py --target "$profile" --cross-dir "$prefix" | grep -Fx 'nano inputs PASS: build receipt'
 done
 # Linux user-mode exit(0), using the cross tools to produce static ELF probes.
 printf '.global _start\n_start: mov $1,%%eax; xor %%ebx,%%ebx; int $0x80\n' > /tmp/i.S

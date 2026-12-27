@@ -20,6 +20,7 @@ static int run(void)
 {
     static const GfxBackendV2 backend = {.gart_bind = bind, .gart_unbind = unbind, .release = release};
     struct gfx2_surf *s = &gfx2_surfs[0];
+    adapter.caps.gart_bytes = TEST_GART_BYTES;
     adapter.be = &backend;
     s->state = GFX2_ST_IDLE;
     s->pool = GFX2_POOL_GART;

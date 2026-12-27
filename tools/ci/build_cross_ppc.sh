@@ -187,7 +187,7 @@ echo "prefix: $PREFIX ($(du -sh "$PREFIX" | cut -f1))"
 echo "newlib: nano-formatted-io + nano-malloc を確認"
 
 # Record verified source/configure inputs before the temporary build disappears.
-python3 "$SCRIPT_DIR/../check_nano_inputs_target.py" \
+python3 "$SCRIPT_DIR/../check_nano_inputs.py" --target ppc-powermac \
     --cross-dir "$PREFIX" --record-built \
     --source "$WORK/newlib-$NEWLIB_VER" --tarball "$SRC_DIR/$NEWLIB_TAR" \
     --config "$WORK/build-newlib/config.log"

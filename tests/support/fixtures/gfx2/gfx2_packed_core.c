@@ -1,5 +1,4 @@
 #include "layer_private.h"
-#include "sys/platform/pc98/video/pc98_kind.h"
 #define GFX2_PACKED_CORE
 #define _start session_probe
 #include "gfx2_session_switch.c"
@@ -170,6 +169,7 @@ static int flip_req(void *ctx,u32 h,const struct gfx2_surf *s,u32 fl,u32 dl){ret
 static int flip_done(void *ctx,u32 h,u32 *done){*done=retirement;return 0;}
 u32 paging_pte_flags(u32 va) {return 0;}
 int paging_gfx2_map(struct addrspace *space,u32 va,u32 pa,u32 n,u32 flags) {return 0;}
+int gfx2_fence_query(u32 adapter, u32 *completed, u32 *failed) { return 0; }
 int gfx2_gart_pfns(const struct gfx2_surf *s,const u32 **p,u32 *n) {__builtin_trap();}
 int gfxsync_read_rows(GfxSyncCtx *ctx,u32 x,u32 y,u32 w,u32 h,u8 *dst,u32 pitch) {return 0;}
 int gfxsync_write_rows(GfxSyncCtx *ctx,u32 x,u32 y,u32 w,u32 h,const u8 *src,u32 pitch) {return 0;}

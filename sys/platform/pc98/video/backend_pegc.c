@@ -30,7 +30,6 @@
 /*       (io/gdc.c gdc_work, vram/scrndraw.c scrndraw_draw)                  */
 /* ======================================================================== */
 
-#include "sys/platform/pc98/video/pegc_kind.h"
 #include "sys/platform/pc98/video/pc98_video.h"
 #include "kdebug_measure.h"
 #include "pc98.h"
@@ -439,7 +438,7 @@ static void pegc_enter_480_ports(void)
 static GfxSyncCtx *s_sync;
 static void pegc_sync_drop(void)
 {
-    gfx2_sync_publish(GFX2_KIND_PEGC, 0, NULL);
+    gfx2_sync_publish(LEDGER_SF_PEGC, 0, NULL);
     gfxsync_unbind(s_sync);
     s_sync = NULL;
 }
@@ -457,7 +456,7 @@ static int pegc_sync_bind(void)
         s_sync = NULL;
         return OS32_ERR_INVAL;
     }
-    rc = gfx2_sync_publish(GFX2_KIND_PEGC, 0, s_sync);
+    rc = gfx2_sync_publish(LEDGER_SF_PEGC, 0, s_sync);
     if (rc) {
         gfxsync_unbind(s_sync);
         s_sync = NULL;

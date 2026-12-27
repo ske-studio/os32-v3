@@ -30,18 +30,9 @@ static void kernel_gfx_config(void)
     }
 #endif
     if (sysconfig_get_str(SYS_SYSTEM_CFG, "GFX", gfxmode, (int)sizeof(gfxmode)) > 0) {
-        if (kstrcmp(gfxmode, "pc98") == 0) {
-            gfx_set_backend_pref(GFX_PREF_PC98);
-        } else if (kstrcmp(gfxmode, "pegc") == 0) {
-            gfx_set_backend_pref(GFX_PREF_PEGC);
-        } else if (kstrcmp(gfxmode, "geforce") == 0) {
-            gfx_set_backend_pref(gfx_geforce_pref(sysconfig_get_int(SYS_SYSTEM_CFG, "GUI", 0)));
-        } else if (kstrcmp(gfxmode, "trident") == 0) {
-            gfx_set_backend_pref(GFX_PREF_TRIDENT);
-        } else if (kstrcmp(gfxmode, "cirrus") == 0) {
-            gfx_set_backend_pref(GFX_PREF_CIRRUS);
-        } else {
-            gfx_set_backend_pref(GFX_PREF_AUTO);   /* auto / 未知の値 */
-        }
+        int pref = display_provider_pref_named(gfxmode);
+        if (pref == LEDGER_SF_GEFORCE)
+            pref = gfx_geforce_pref(sysconfig_get_int(SYS_SYSTEM_CFG, "GUI", 0));
+        gfx_set_backend_pref(pref);
     }
 }

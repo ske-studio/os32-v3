@@ -86,7 +86,7 @@ static void caps(u32 code, u32 hw, u32 sw)
 
 static void frame(u32 f, u32 k)
 {
-    set = (GFX2_VideoOverlaySet){.h={4,88}, .f={.fmt=f,.w=4,.h=2},
+    set = (GFX2_VideoOverlaySet){.h={4,sizeof(set)}, .f={.fmt=f,.w=4,.h=2},
         .src={1,0,3,2}, .target={-1,0,3,2}, .filter=k};
     unsigned n = f < 3 ? 1 : f == 5 ? 2 : 3;
     for (unsigned i = 0; i < n; ++i) {

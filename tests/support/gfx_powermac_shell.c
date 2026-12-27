@@ -14,7 +14,8 @@ void console_session_clear(void) { output[0] = 0; }
 
 static int sink, ready = 1;
 int rshell_active;
-GfxBackend gfx_backend_of_fb;
+GfxBackend gfx_backend_of_fb = {.probe = of_fb_ready};
+GfxBackend *display_provider_fallback(void) { return &gfx_backend_of_fb; }
 GfxBackend *g_backend = &gfx_backend_of_fb;
 
 const struct pm_rh_colors *pm_rh_full_colors(void)

@@ -11,6 +11,7 @@
 #include "config.h"
 #include "os32_generations.h"
 #include "gfx_internal.h"
+#include "sys/hal/gfx/gfx_module.h"
 #include "../../../kern/mm/pgalloc.h"
 #include "kstring.h"
 #include "kprintf.h"
@@ -26,9 +27,7 @@
 
 extern const u32 geforce_kexports[];
 extern const struct module_symbol_contract geforce_import_contracts[], geforce_export_contracts[];
-static struct module_handle geforce_handle;
-static GfxBackend candidate;
-static int registered;
+static struct gfx_module mod;
 static const struct gf3_test_ops *accel_slot;
 static const struct gf1_test_ops *foundation_slot;
 /* OS32 module loans, GF_FEAT4_DESIGN C3-slot. C2 owns publication and
@@ -37,15 +36,15 @@ static const struct gf4_test_ops *display_slot;
 static const struct gf4_restore_ops *display_restore_slot;
 static const struct gf5_test_ops *feature5_slot;
 const struct gf3_test_ops *geforce_accel_ops(void)
-{ return registered ? accel_slot : 0; }
+{ return mod.registered ? accel_slot : 0; }
 const struct gf1_test_ops *geforce_foundation_ops(void)
-{ return registered ? foundation_slot : 0; }
+{ return mod.registered ? foundation_slot : 0; }
 const struct gf4_test_ops *geforce_display_ops(void)
-{ return registered ? display_slot : 0; }
+{ return mod.registered ? display_slot : 0; }
 const struct gf4_restore_ops *geforce_display_restore_ops(void)
-{ return registered ? display_restore_slot : 0; }
+{ return mod.registered ? display_restore_slot : 0; }
 const struct gf5_test_ops *geforce_feature5_ops(void)
-{ return registered ? feature5_slot : 0; }
+{ return mod.registered ? feature5_slot : 0; }
 /* Thermal work runs only at cooperative foreground points. */
 static bool heat_notice_pending;
 static struct geforce_heat_bridge heat_bridge={.request=geforce_heat_stop_request};
@@ -89,7 +88,7 @@ void geforce_heat_stop_request(i32 reason,i32 milli_c,i32 source_rc)
 int geforce_heat_latch_clear(void)
 {
     if (heat_bridge.stop_state.state==GF5_STOP_NORMAL) return 0;
-    if (heat_bridge.stop_state.state==GF5_STOP_REQUESTED || !registered || !heat_bridge.clear)
+    if (heat_bridge.stop_state.state==GF5_STOP_REQUESTED || !mod.registered || !heat_bridge.clear)
         return GF5_ESTATE;
     int rc=heat_bridge.clear();
     if (!rc) heat_bridge.stop_state=(struct gf5_stop_state){0};
@@ -137,8 +136,7 @@ void geforce_foreground_poll(void)
     /* No module context is used after the common stop. */
     heat_stop_consume();
 }
-static int missing_probe(void) { return 0; }
-GfxBackend gfx_backend_geforce = {.name="geforce-unavailable", .probe=missing_probe};
+GfxBackend gfx_backend_geforce = GFX_BACKEND_ABSENT;
 static GeforceModuleContext context = {
     .backend=&gfx_backend_geforce, .counters=&gfx_counters,
     .height=&gfx_current_height, .flip=&gfx_flip_enabled, .page=&gfx_display_page,
@@ -191,137 +189,14 @@ static int geforce_return(void *opaque)
     if (pc98_route_to_98()) rc = -1;
     return rc;
 }
-static GfxBackendV2 gf_v2_kcopy;
-
-static int geforce_start(struct module_record *r, u32 entry, u32 *exports)
+static int started(struct module_record *r, u32 *exports)
 {
-    int (*init)(GfxBackend *, const GeforceModuleContext *) =
-        (int (*)(GfxBackend *, const GeforceModuleContext *))(uptr)entry;
-    int rc = init(&candidate, &context);
-    if (rc) goto failed;
-    const u32 entries[] = {
-        (u32)(uptr)candidate.probe, (u32)(uptr)candidate.init,
-        (u32)(uptr)candidate.child_defaults,
-        (u32)(uptr)candidate.query, (u32)(uptr)candidate.shutdown,
-        (u32)(uptr)candidate.present_rect, (u32)(uptr)candidate.set_palette,
-        (u32)(uptr)candidate.enter, (u32)(uptr)candidate.leave, (u32)(uptr)candidate.prepare
-    };
-    for (u32 i=0; i<sizeof(entries)/sizeof(entries[0]); i++)
-        if (!module_text_contains(r, entries[i])) {
-            rc=MODULE_INIT_FAILED;
-            goto failed;
-        }
-    /* Layer 3 hooks are optional, but must belong to the pinned module. */
-    if ((candidate.fill_rect && !module_text_contains(r, (u32)(uptr)candidate.fill_rect)) ||
-        (candidate.blit && !module_text_contains(r, (u32)(uptr)candidate.blit))) {
-        rc=MODULE_INIT_FAILED;
-        goto failed;
-    }
-    if (candidate.direct_ok &&
-        !module_text_contains(r, (u32)(uptr)candidate.direct_ok)) {
-        rc=MODULE_INIT_FAILED;
-        goto failed;
-    }
-    if (candidate.direct_ops) {
-        u32 address = (u32)(uptr)candidate.direct_ops;
-        if (address < r->ro || sizeof(GfxDirectOps) > r->ro_size ||
-            address - r->ro > r->ro_size - sizeof(GfxDirectOps)) {
-            rc=MODULE_INIT_FAILED;
-            goto failed;
-        }
-        const GfxDirectOps *d = candidate.direct_ops;
-        const u32 direct_entries[] = {
-            (u32)(uptr)d->fill_rect, (u32)(uptr)d->blit,
-            (u32)(uptr)d->fill_rop, (u32)(uptr)d->put,
-            (u32)(uptr)d->mono, (u32)(uptr)d->get
-        };
-        for (u32 i=0; i<sizeof(direct_entries)/sizeof(direct_entries[0]); i++)
-            if (direct_entries[i] && !module_text_contains(r, direct_entries[i])) {
-                rc=MODULE_INIT_FAILED;
-                goto failed;
-            }
-    }
-    const u32 display_entries[] = {
-        (u32)(uptr)candidate.fill_rop, (u32)(uptr)candidate.put,
-        (u32)(uptr)candidate.mono, (u32)(uptr)candidate.get,
-        (u32)(uptr)candidate.shadow_fill_rect, (u32)(uptr)candidate.shadow_blit,
-        (u32)(uptr)candidate.set_mode, (u32)(uptr)candidate.dpms,
-        (u32)(uptr)candidate.cursor_image, (u32)(uptr)candidate.cursor_move,
-        (u32)(uptr)candidate.cursor_show, (u32)(uptr)candidate.vsync,
-        (u32)(uptr)candidate.page_flip, (u32)(uptr)candidate.gamma
-    };
-    for (u32 i=0; i<sizeof(display_entries)/sizeof(display_entries[0]); i++)
-        if (display_entries[i] && !module_text_contains(r, display_entries[i])) {
-            rc=MODULE_INIT_FAILED;
-            goto failed;
-        }
-    if (candidate.v2) {
-        u32 address = (u32)(uptr)candidate.v2;
-        if (address < r->ro || sizeof(GfxBackendV2) > r->ro_size ||
-            address - r->ro > r->ro_size - sizeof(GfxBackendV2) ||
-            candidate.v2->abi != GFX_HAL2_ABI) {
-            rc = MODULE_INIT_FAILED;
-            goto failed;
-        }
-        const GfxBackendV2 *v = candidate.v2;
-        const u32 v2_entries[] = {
-            (u32)(uptr)v->caps,
-            (u32)(uptr)v->check,
-            (u32)(uptr)v->heap_range,
-            (u32)(uptr)v->alloc,
-            (u32)(uptr)v->release,
-            (u32)(uptr)v->kva,
-            (u32)(uptr)v->gart_bind,
-            (u32)(uptr)v->gart_unbind,
-            (u32)(uptr)v->emit,
-            (u32)(uptr)v->readback,
-            (u32)(uptr)v->kick,
-            (u32)(uptr)v->fence_emit,
-            (u32)(uptr)v->fence_state,
-            (u32)(uptr)v->fence_wait,
-            (u32)(uptr)v->enum_head,
-            (u32)(uptr)v->enum_conn,
-            (u32)(uptr)v->enum_mode,
-            (u32)(uptr)v->edid,
-            (u32)(uptr)v->mode_set,
-            (u32)(uptr)v->flip,
-            (u32)(uptr)v->flip_done,
-            (u32)(uptr)v->vblank_wait,
-            (u32)(uptr)v->palette,
-            (u32)(uptr)v->gamma,
-            (u32)(uptr)v->cursor_image,
-            (u32)(uptr)v->cursor_move,
-            (u32)(uptr)v->cursor_show,
-            (u32)(uptr)v->dpms,
-            (u32)(uptr)v->stop,
-        };
-        for (u32 i = 0; i < sizeof(v2_entries) / sizeof(v2_entries[0]); i++)
-            if (!module_text_contains(r, v2_entries[i])) {
-                rc = MODULE_INIT_FAILED;
-                goto failed;
-            }
-        gf_v2_kcopy = *v;
-        candidate.v2 = &gf_v2_kcopy;
-    }
-    candidate.v2_mod = r;
-    if (!exports || !module_text_contains(r, exports[2])) {
-        rc=MODULE_INIT_FAILED;
-        goto failed;
-    }
-    if (!module_ref_acquire(geforce_handle, r->owner, MODULE_REF_REGISTRATION, 0)) {
-        rc=MODULE_INIT_FAILED;
-        goto failed;
-    }
+    if (!module_text_contains(r, exports[2])) return MODULE_INIT_FAILED;
     const struct probe_decl *probe_table = 0;
     u32 probe_count = 0;
     probe_get_decls_fn get_decls = (probe_get_decls_fn)(uptr)exports[2];
     if (get_decls(&probe_table, &probe_count) ||
-        debug_probe_register(geforce_handle, probe_table, probe_count)) {
-        module_ref_release(geforce_handle, MODULE_REF_REGISTRATION);
-        rc=MODULE_INIT_FAILED;
-        goto failed;
-    }
-    registered=1;
+        debug_probe_register(mod.handle, probe_table, probe_count)) return MODULE_INIT_FAILED;
     if (context.platform) {
         /* The module and platform stay pinned until reboot. */
         static struct reboot_hook hook = { .run = geforce_return };
@@ -329,17 +204,16 @@ static int geforce_start(struct module_record *r, u32 entry, u32 *exports)
         sys_register_reboot(&hook);
     }
     return 0;
-failed:
-    accel_slot=0;
-    display_slot=0;
-    display_restore_slot=0;
-    feature5_slot=0;
-    return rc;
 }
+
+static struct gfx_module mod = {
+    .backend = &gfx_backend_geforce, .context = &context, .started = started
+};
+
 static int geforce_detach(struct module_record *r)
 {
     (void)r;
-    if (geforce_handle.generation && debug_probe_unregister(geforce_handle)) return 0;
+    if (mod.handle.generation && debug_probe_unregister(mod.handle)) return 0;
     int rc = gfx2_adapter_unregister(&gfx_backend_geforce);
     /* Close admission even when the module must retain its resources. */
     accel_slot=0;
@@ -350,7 +224,7 @@ static int geforce_detach(struct module_record *r)
     /* Device context and restoration callbacks live for the whole boot. */
     const struct geforce_platform *p=context.platform;
     const struct gf_production *owner=p ? p->opaque : 0;
-    if (rc || registered || (owner && (owner->foundation.registered ||
+    if (rc || mod.registered || (owner && (owner->foundation.registered ||
         owner->foundation.running || owner->foundation.bm ||
         owner->foundation.mapped || owner->foundation.imem.used ||
         owner->chan.state != GF2_OFF || owner->chan.fault.latched ||
@@ -369,7 +243,8 @@ static int geforce_detach(struct module_record *r)
 }
 int geforce_module_load(void)
 {
-    if (geforce_handle.generation) return MODULE_BUSY;
+    if (mod.handle.generation) return MODULE_BUSY;
+    foundation_slot=0;
     accel_slot=0;
     display_slot=0;
     display_restore_slot=0;
@@ -383,17 +258,14 @@ int geforce_module_load(void)
         .policy={KAPI_VERSION, OS32_MEMORY_LAYOUT_GENERATION, GEFORCE_MODULE_ABI_GEN,
             pair, GEFORCE_MODULE_OPS_VERSION, pair_valid,
             GEFORCE_IMPORT_COUNT, geforce_import_contracts, geforce_export_contracts, MODULE_ID_GEFORCE},
-        .imports=geforce_kexports, .lifecycle={.start=geforce_start, .detach=geforce_detach}
+        .imports=geforce_kexports, .lifecycle={.detach=geforce_detach}
     };
-    int rc=module_load(&request, &geforce_handle);
-    if (!rc) rc=module_start(geforce_handle);
-    if (!rc && !module_exports(geforce_handle)) rc=MODULE_INIT_FAILED;
-    if (!rc) gfx_backend_geforce=candidate;
-    else {
+    int rc = gfx_module_load(&mod, &request);
+    if (rc) {
         /* module_start can fail after registration, as can module_exports. */
         foundation_slot=0;accel_slot=0;
         display_slot=0;display_restore_slot=0;feature5_slot=0;
     }
-    kprintf(KLOG_ATTR, "[geforce] module rc=%d pair=%08x registered=%d\n", rc, pair, registered);
+    kprintf(KLOG_ATTR, "[geforce] module rc=%d pair=%08x registered=%d\n", rc, pair, mod.registered);
     return rc;
 }

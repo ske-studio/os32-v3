@@ -22,6 +22,8 @@ struct gf4_timing { u32 khz; u16 hd,hs,he,ht,vd,vs,ve,vt; u32 flags; };
 struct gf4_route {
     u8 connector,head,type,or_mask,i2c_index,location;
     u8 head_mask,ext_type; bool dual_link; u32 max_khz,tv_norm;
+    u32 clone_mask; /* DCB route indices, zero for a single output */
+    u8 clone_outputs;
 };
 struct gf4_edid_state {
     u32 version,size,ntiming,preferred,extensions,next_block,min_v_hz,max_v_hz;

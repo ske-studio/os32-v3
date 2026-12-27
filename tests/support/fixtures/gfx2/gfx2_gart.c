@@ -1,4 +1,15 @@
 #include "gfx2_int.h"
+#define TEST_GART_BYTES (8192u * 1024u)
+static u32 table[2 * TEST_GART_BYTES / MEM_PAGE_SIZE] __attribute__((aligned(MEM_PAGE_SIZE)));
+u32 pgalloc_limit_pfn(void) { return 128; }
+int pages_alloc(struct layer_pages *p, u32 bytes)
+{
+    if (bytes > sizeof(table)) return OS32_ERR_NOSPC;
+    p->pfn = V2P(table) / MEM_PAGE_SIZE;
+    return 0;
+}
+void pages_free(struct layer_pages *p) { (void)p; }
+
 static u32 owners[128], pins[128], next, calls, fail_alloc, fail_pin;
 static int bind_rc, unbind_rc, transfers, seq, unbind_at, unpin_at, free_at;
 u32 gfx2_quar_owner = 9;
@@ -44,6 +55,7 @@ static int test(void)
     static struct gfx2_adapter a;
     static struct gfx2_surf s;
     const u32 *p; u32 n, p0, p1, p2;
+    a.caps.gart_bytes = TEST_GART_BYTES;
     a.be = &be; s.bytes = 3 * MEM_PAGE_SIZE; s.pool = GFX2_POOL_GART;
     fail_alloc = 3;
     if (gfx2_gart_alloc(&a, &s, 3) != OS32_ERR_NOSPC || owners[2] || owners[4]) return 1;
@@ -71,7 +83,7 @@ static int test(void)
     if (gfx2_gart_quarantine(&s) != OS32_ERR_IO || gfx2_gart_free(&a, &s) || owners[2] != 3 || pins[2] != 1) return 12;
     s.bytes = 0;
     if (gfx2_gart_alloc(&a, &s, 3) != OS32_ERR_INVAL) return 10;
-    s.bytes = 8192u * 1024u + 1;
+    s.bytes = TEST_GART_BYTES + 1;
     if (gfx2_gart_alloc(&a, &s, 3) != OS32_ERR_NOSPC) return 11;
     return 0;
 }

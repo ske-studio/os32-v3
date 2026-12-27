@@ -2,7 +2,7 @@
 static struct gf3_ctx ctx;
 static struct gf2_chan ch;
 static struct gf3_pattern p;
-static struct { u8 subc; u16 method; u32 n, v[32]; } calls[7];
+static struct { u8 subc; u16 method; u32 n, v[64]; } calls[7];
 static u32 count, fail_at;
 int gf3_format_get(enum gf3_fmt fmt, struct gf3_format *f)
 {
@@ -16,7 +16,7 @@ int gf3_format_get(enum gf3_fmt fmt, struct gf3_format *f)
 int gf2_emit(struct gf2_chan *c, u8 subc, u16 method, bool noninc,
              const u32 *v, u16 n, u32 dl)
 {
-    if (c != &ch || noninc || dl != 42 || count >= 7 || n > 32) return -99;
+    if (c != &ch || noninc || dl != 42 || count >= 7 || n > 64) return -99;
     u32 i = count++;
     calls[i].subc = subc; calls[i].method = method; calls[i].n = n;
     for (u32 j = 0; j < n; j++) calls[i].v[j] = v[j];
@@ -51,7 +51,8 @@ void _start(void)
     common(3, 1, 0x310, 4); for (u32 i = 0; i < 4; i++) CHECK(calls[3].v[i] == ~0U);
     p.kind = 0; count = 0; CHECK(!gf3_rop3_set(&ctx, GF3_SUBC_BLIT, 0x5a, &p, GF3_INDEX8, 42));
     CHECK(calls[3].v[0] == ~0U);
-    count = 0; CHECK(gf3_rop3_set(&ctx, 0, 0, &p, GF3_XRGB8888, 42) == GF3_EUNSUPPORTED && !count);
+    p.kind = 2; count = 0; CHECK(!gf3_rop3_set(&ctx, GF3_SUBC_BLIT, 0x5a, &p, GF3_XRGB8888, 42));
+    common(3, 2, 0x700, 64); count = 0;
     CHECK(gf3_rop3_set(&ctx, 0, 0, &p, GF3_Y8, 42) == GF3_EFORMAT && !count);
     CHECK(gf3_rop3_set(&ctx, 0, 0, &p, (enum gf3_fmt)99, 42) == GF3_EFORMAT && !count);
     p.kind = 3; CHECK(gf3_rop3_set(&ctx, 0, 0, &p, GF3_INDEX8, 42) == GF3_EINVAL && !count);

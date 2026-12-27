@@ -16,9 +16,7 @@ static void wall_time_rebase_rtc(void) {}
 static void idle_work_run(void) {}
 static void pc98_usb_flush_boot_log(void) {}
 static void bootlog_save(void) {}
-static void trident_module_load(void) {}
-static void cirrus_module_load(void) {}
-static void geforce_module_load(void) {}
+void display_provider_load_modules(void) {}
 static void clear_shell_warning(const char *s) {}
 static void boot_diag_exec(const char *s, int rc, int gui, int streak) {}
 static void geforce_heat_notice(void) {}
@@ -28,7 +26,6 @@ static void tvram_print(int x,int y,const char *s,int attr) {}
 static void tvram_putchar_at(int x,int y,int c,int attr) {}
 static void console_set_cursor(int x,int y) {}
 static void shell_print(const char *s,int attr) {}
-int gfx_get_backend_pref(void) { return GFX_PREF_PEGC; }
 GfxBackend *g_backend;
 void gfx_prepare_backend(void) { prepared++; }
 void gfx_client_to_gshell(void)

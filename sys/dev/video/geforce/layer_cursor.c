@@ -40,15 +40,12 @@ static int prepare(void *ctx, const struct layer_candidate *p, struct layer_res 
     u32 dl;
     int rc = deadline(d, us, &dl);
     if (rc) return rc;
-    if (!h->enabled || h->dpms != GF4_ON || h->blank || (h->mode.t.flags & GF4_DBLSCAN) ||
-        h->mode.fmt != GF3_XRGB8888 || p->w != p->h || (p->w != 32 && p->w != 64) ||
+    if (!h->enabled || h->dpms != GF4_ON || h->blank ||
+        p->w != p->h || (p->w != 32 && p->w != 64) ||
         p->x < -32768 || p->x > 32767 || p->y < -32768 || p->y > 32767 ||
         !v->owner || v->bytes < GF4_CURSOR_BYTES || (v->off & (GF4_CURSOR_ALIGN - 1)) ||
         gf_vram_match(d->display->ch, v->owner, v->reservation_id, v->generation,
                       v->off, GF4_CURSOR_BYTES, &live)) return OS32_ERR_NOSYS;
-    const u32 *pixels = P2V(p->cursor.pfn << 12);
-    for (u32 i = 0; i < p->w * p->h; ++i)
-        if (pixels[i] && (pixels[i] >> 24) != 255) return OS32_ERR_NOSYS;
     return 0;
 }
 

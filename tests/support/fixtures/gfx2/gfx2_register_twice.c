@@ -124,6 +124,7 @@ static GfxBackend *cui_saved_backend;
 #define GFX_HEIGHT 400
 static int gfx_current_height, gfx_flip_enabled, gfx_display_page, gfx_started;
 static int finishes, returns;
+GfxBackend *display_provider_fallback(void) { return DISPLAY_FALLBACK_BACKEND; }
 u32 display_provider_ledger(const GfxBackend *be)
 { return be == &pc98 ? FIXTURE_KIND_PC98 : FIXTURE_KIND_CIRRUS; }
 int display_provider_register_selected(const struct gfx_provider *device)
@@ -143,6 +144,7 @@ static void gfx_bind_client(void) {}
 #include "sys/hal/gfx/pc98_display.h"
 #pragma weak pc98_display_stop
 #include "sys/hal/gfx/gfx_core_shutdown.inc"
+void gfx2_dirty_mark(void *ctx, const struct gfx2_rect *r) { }
 
 static int run(void)
 {

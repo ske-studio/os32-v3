@@ -4,7 +4,7 @@
 #define GFX2_PC98_DEFINE_BASE
 #include "gfx2_pc98_base.inc"
 #include "sys/hal/gfx/sync/sync_int.h"
-#include "pegc_kind.h"
+#include "sys/kern/mm/pgalloc.h"
 #include "pc98_video.h"
 
 void pegc_host_setup(void);
@@ -187,7 +187,7 @@ void _start(void)
     *scan = *bb;
     scan->role = LEDGER_ROLE_DISPLAY; scan->backing = LEDGER_SB_VRAM;
     scan->first = PEGC_LINEAR_BASE / PAGE_SIZE;
-    gfx_set_backend_pref(GFX_PREF_PEGC);
+    gfx_set_backend_pref(LEDGER_SF_PEGC);
     if (gfx_enter_for(owner, 1, &a, &gen) || gfx2_active()->v1 != &gfx_backend_pegc ||
         page_allocs) pc98_host_exit(1);
     GFX2_ModeInfo m;

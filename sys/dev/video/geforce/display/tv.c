@@ -461,7 +461,7 @@ static i32 tv_unbind_fp(struct gf4_ctx *ctx,u8 head)
         for (u32 h=0;h<GF4_HEADS;++h) {
             const struct gf4_head_image *image=tv_image(ctx,(u8)h);
             if (image->enabled && image->route.type==r->type &&
-                image->route.or_mask==r->or_mask) active=true;
+                (gf4_outputs(&image->route)&r->or_mask)) active=true;
         }
         if (active) continue;
         u32 ramdac=(r->or_mask&4U)>>2,delta=ramdac*TV_STRIDE,value;

@@ -16,7 +16,7 @@ SOURCES = [
     "sys/platform/pc98/video/planar_rows.c",
     "sys/platform/pc98/video/planar_draw.c",
     "sys/platform/pc98/video/backend_pc98.c", "sys/platform/pc98/video/gfx_vram.c",
-    "sys/platform/pc98/gfx_selector.c", "sys/platform/pc98/gfx_init.c",
+    "sys/hal/gfx/provider.c", "sys/platform/pc98/gfx_selector.c", "sys/platform/pc98/gfx_init.c",
     "sys/platform/pc98/gfx_scroll.c", "sys/platform/pc98/display.c",
     "lib/divdi3.c", "sys/kern/exec/ring3_str.c", "sys/kern/exec/appslot.c", "sys/kern/kstring_c.c",
 ]
@@ -26,7 +26,7 @@ FLAGS = ["-D__cdecl=", "-fdata-sections", "-Itests/support/fixtures/input_policy
 
 UNITS = [*SOURCES, "sys/platform/pc98/video/pc98_route.c",
          "sys/kern/exec/shell_service.c", "sys/kern/exec/surface_query.c",
-         "sys/kern/exec/lease.c", "sys/platform/pc98/display_bundle.c"]
+         "sys/kern/exec/lease.c"]
 
 
 def settle_case(case, result):

@@ -39,7 +39,7 @@ struct gfx2_adapter *gfx2_active(void)
     return NULL;
 }
 
-static int be_check(const GfxBackendV2 *be, const struct module_record *mod)
+int gfx2_backend_check(const GfxBackendV2 *be, const struct module_record *mod)
 {
     if (be->abi != GFX_HAL2_ABI) return OS32_ERR_INVAL;
 #define CHECK_HOOK(hook) do { \
@@ -83,6 +83,11 @@ static int be_check(const GfxBackendV2 *be, const struct module_record *mod)
 static void adapter_heap_init(struct gfx2_adapter *a)
 {
     u32 base = 0, size = 0, phys = 0;
+    for (u32 i = 0; i < GFX2_MAX_SURFACES; ++i) {
+        const struct gfx2_surf *s = &gfx2_surfs[i];
+        if (s->adapter == a->index && s->state != GFX2_ST_FREE &&
+            !(s->flags & GFX2_SF_ALIAS) && s->pool == GFX2_POOL_VRAM) return;
+    }
     int rc = a->be->heap_range(a->ctx, &base, &size, &phys);
     if (!rc) rc = gfx2_heap_init(&a->heap, base, size);
     heap_retry[a->index] = rc != 0;
@@ -111,7 +116,7 @@ int gfx2_adapter_register(const struct gfx_provider *device, u32 flags)
         return OS32_ERR_INVAL;
     be = v1->v2 ? v1->v2 : device->software_ops;
     if (!be) return OS32_ERR_INVAL;
-    if (v1->v2 && be_check(be, v1->v2_mod)) return OS32_ERR_INVAL;
+    if (v1->v2 && gfx2_backend_check(be, v1->v2_mod)) return OS32_ERR_INVAL;
     a = adapter_by_provider(device);
     if (a && a->be != be && a->be != &gfx2_lost_be)
         return OS32_ERR_INVAL;

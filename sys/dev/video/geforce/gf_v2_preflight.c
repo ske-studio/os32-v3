@@ -35,13 +35,16 @@ static int check_shape(const struct gf_v2 *g, const struct gfx2_exec *ex)
         /* fall through */
     case GFX2_OP_FILL:
         if (op->flags & GFX2_F_FILTER) return OS32_ERR_NOSYS;
+        /* The pattern object cannot preserve destination alpha. */
+        if (d->fmt == GFX2_FMT_ARGB8888 && ((op->flags & GFX2_F_PAT) ||
+            op->rop != (op->op == GFX2_OP_FILL ? GFX2_ROP_PATCOPY : GFX2_ROP_SRCCOPY)))
+            return OS32_ERR_NOSYS;
         if (ex->pat && (op->flags & GFX2_F_PAT) &&
             (ex->pat->kind > GF3_PAT_COLOR || (ex->pat->bg.x & GFX2_CX_TRANSPARENT)))
             return OS32_ERR_NOSYS;
-        if (!(op->flags & GFX2_F_PAT) && op->rop == (op->op == GFX2_OP_FILL ? 0xf0 : 0xcc)) return 0;
-        return d->fmt <= GFX2_FMT_RGB565 ? 0 : OS32_ERR_NOSYS;
+        return 0;
     case GFX2_OP_MONO:
-        return d->fmt <= GFX2_FMT_RGB565 && !(op->bg.x & GFX2_CX_TRANSPARENT) ? 0 : OS32_ERR_NOSYS;
+        return 0;
     case GFX2_OP_HOSTDATA:
         return d->pool == GFX2_POOL_VRAM ? 0 : OS32_ERR_NOSYS;
     default: return OS32_ERR_NOSYS;
@@ -60,7 +63,7 @@ static int masked(const struct gfx2_exec *ex, struct gf_draw_copy *copy)
     static const u8 blit[] = {0x00,0x88,0x44,0xcc,0x22,0xaa,0x66,0xee,
                               0x11,0x99,0x55,0xdd,0x33,0xbb,0x77,0xff};
     const GFX2_Op *op = ex->op;
-    if (ex->dst->fmt > GFX2_FMT_RGB565 || ex->dst->pool != GFX2_POOL_VRAM ||
+    if (ex->dst->fmt > GFX2_FMT_XRGB8888 || ex->dst->pool != GFX2_POOL_VRAM ||
         (op->flags & GFX2_F_PAT) || (op->op != GFX2_OP_FILL &&
         (op->op != GFX2_OP_COPY || ex->src->pool != GFX2_POOL_VRAM)))
         return OS32_ERR_NOSYS;

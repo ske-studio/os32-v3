@@ -2,15 +2,12 @@
 #include "display_provider.h"
 #include "gfx2_int.h"
 
+#include "sys/kern/mm/pgalloc.h"
+struct ledger_surface *ledger_surface_find(u32 backend, u32 role) { return NULL; }
 #ifdef TEST_OF
-#include "sys/dev/video/of_fb/of_fb_kind.h"
 GfxBackend gfx_backend_of_fb;
+int of_fb_ready(void) { return 0; }
 #else
-#include "sys/platform/pc98/video/pc98_kind.h"
-#include "sys/platform/pc98/video/pegc_kind.h"
-#include "sys/dev/video/cirrus/cirrus_kind.h"
-#include "sys/dev/video/trident/trident_kind.h"
-#include "sys/dev/video/geforce/geforce_kind.h"
 
 GfxBackend gfx_backend_pc98, gfx_backend_pegc, gfx_backend_cirrus;
 GfxBackend gfx_backend_trident, gfx_backend_geforce;
@@ -54,13 +51,13 @@ static int matches(u32 kind, const char *driver, u32 hw)
 static int verify(void)
 {
 #ifdef TEST_OF
-    if (!matches(GFX2_KIND_OF_FB, "of_fb", 0)) return 6;
+    if (!matches(LEDGER_SF_OF_FB, "of_fb", 0)) return 6;
 #else
-    if (!matches(GFX2_KIND_PC98, "pc98", 0)) return 1;
-    if (!matches(GFX2_KIND_PEGC, "pegc", 0)) return 2;
-    if (!matches(GFX2_KIND_CIRRUS, "cirrus", 0)) return 3;
-    if (!matches(GFX2_KIND_TRIDENT, "trident", 0)) return 4;
-    if (!matches(GFX2_KIND_GEFORCE, "geforce", 1)) return 5;
+    if (!matches(LEDGER_SF_PC98, "pc98", 0)) return 1;
+    if (!matches(LEDGER_SF_PEGC, "pegc", 0)) return 2;
+    if (!matches(LEDGER_SF_CIRRUS, "cirrus", 0)) return 3;
+    if (!matches(LEDGER_SF_TRIDENT, "trident", 0)) return 4;
+    if (!matches(LEDGER_SF_GEFORCE, "geforce", 1)) return 5;
 #endif
     return 0;
 }

@@ -10,7 +10,6 @@
 extern KernelAPI *kapi;
 #endif
 
-#ifndef OS32_NANO_FIXTURE
 #include "os32api.h"
 extern KernelAPI *kapi;
 extern char _end[];
@@ -47,7 +46,6 @@ static int crt_unmap(void *opaque, uintptr_t base, size_t bytes)
     (void)opaque;
     return kapi->mem_unmap ? kapi->mem_unmap((void *)base, bytes) : -1;
 }
-#endif
 #endif
 
 #ifndef OS32_CRT_RESIDENT
@@ -105,15 +103,6 @@ uint32_t os32_gui_trim_serve(uint32_t epoch, uint32_t (*hook)(void))
     return pages;
 }
 
-#ifdef OS32_NANO_FIXTURE
-int os32_nano_select(struct os32_nano_arena *arena)
-{
-    if (busy) return 0;
-    selected = arena;
-    return 1;
-}
-
-#endif
 
 int os32_nano_configure(struct os32_nano_arena *primary,
                         void *(*map)(void *, size_t, unsigned),
@@ -128,7 +117,6 @@ int os32_nano_configure(struct os32_nano_arena *primary,
 }
 #endif
 
-#ifndef OS32_NANO_FIXTURE
 static int initialize(struct _reent *r)
 {
     if (!primary_initialized) {
@@ -174,7 +162,6 @@ void *os32_nano_crt_sbrk(struct _reent *r, ptrdiff_t incr)
     return p;
 #endif
 }
-#endif
 
 void *os32_nano_morecore(struct os32_nano_arena *a, struct _reent *r, ptrdiff_t incr)
 {
@@ -220,9 +207,7 @@ static void save_state(void)
 }
 static int enter(struct _reent *r)
 {
-#ifndef OS32_NANO_FIXTURE
     if (!busy && !initialize(r)) return 0;
-#endif
     if (busy || selected == NULL) {
         r->_errno = ENOMEM;
         return 0;
@@ -318,9 +303,7 @@ size_t os32_nano_trim(void)
     struct os32_nano_arena **link;
     size_t pages = 0;
     if (busy || !arenas || !selected) return 0;
-#ifndef OS32_NANO_FIXTURE
     if (primary_initialized != 1) return 0;
-#endif
     busy = 1;
     load_state();
     save_state();
@@ -397,10 +380,6 @@ static struct large_block **large_link(const void *p)
 }
 static int large_valid(struct _reent *r, struct large_block *b)
 {
-#ifdef OS32_NANO_FIXTURE
-    extern void os32_nano_prefix_check(const void *);
-    os32_nano_prefix_check(b);
-#endif
     if (b->magic == LARGE_MAGIC && b->kind == LARGE_KIND &&
         b->alignment == 8u && b->base == (uintptr_t)b &&
         b->requested >= OS32_NANO_LARGE &&
@@ -624,16 +603,6 @@ void *_realloc_r(struct _reent *r, void *old, size_t size)
     }
     return p;
 }
-#ifdef OS32_NANO_FIXTURE
-struct mallinfo os32_nano_info(struct _reent *r)
-{
-    struct mallinfo info = {0};
-    if (!enter(r)) return info;
-    info = os32_private_mallinfo_r(r);
-    leave();
-    return info;
-}
-#endif
 void *malloc(size_t size) { return _malloc_r(_impure_ptr, size); }
 void free(void *p) { _free_r(_impure_ptr, p); }
 void *calloc(size_t n, size_t size) { return _calloc_r(_impure_ptr, n, size); }

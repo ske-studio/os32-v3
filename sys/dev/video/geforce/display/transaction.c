@@ -122,17 +122,6 @@ i32 gf4_change_begin(struct gf4_ctx *c,u32 dl)
     }
     return 0;
 }
-static int tx_encoder(struct gf4_ctx *c,const struct gf4_route *r,
-                       const struct gfinit_mode *m,enum gf4_dpms mode)
-{
-    u32 dl=c->deadline;
-    switch (r->type) {
-    case GF4_ANALOG: return m ? gf4_analog_load(c,r,m,dl) : gf4_analog_dpms(c,r,mode,dl);
-    case GF4_TMDS: case GF4_LVDS: return m ? gf4_tmds_load(c,r,m,dl) : gf4_tmds_dpms(c,r,mode,dl);
-    case GF4_TV: return m ? gf4_tv_load(c,r,m,dl) : gf4_tv_dpms(c,r,mode,dl);
-    default: return GF4_EUNSUPPORTED;
-    }
-}
 static int tx_restore(struct gf4_ctx *c)
 {
     struct gf4_state *s=c->state;
@@ -140,7 +129,8 @@ static int tx_restore(struct gf4_ctx *c)
     if (!rc) rc=tx_admission(c,false);
     /* Shut down candidate encoders, including a head enabled by a failed start. */
     for (u8 i=0;!rc && i<GF4_HEADS;i++)
-        if (s->next[i].enabled) rc=tx_encoder(c,&s->next[i].route,0,GF4_OFF);
+        if (s->next[i].enabled)
+            rc=ms_encoder(c,&s->next[i].route,false,0,GF4_OFF,c->deadline);
     if (rc) return rc;
     for (u8 i=0;i<GF4_HEADS;i++) {
         s->next[i]=s->rollback.head[i]; s->tv[i]=s->rollback_tv[i];
@@ -163,8 +153,8 @@ static int tx_restore(struct gf4_ctx *c)
             s->work[i].sel_clk=s->committed[i].sel_clk;
             rc=gf4_mode_load(c,i,&s->work[i],c->deadline);
         }
-        if (!rc) rc=tx_encoder(c,&h->route,&s->work[i],h->dpms);
-        if (!rc) rc=tx_encoder(c,&h->route,0,h->dpms);
+        if (!rc) rc=ms_encoder(c,&h->route,true,&s->work[i],GF4_ON,c->deadline);
+        if (!rc) rc=ms_encoder(c,&h->route,false,0,h->dpms,c->deadline);
         if (!rc) rc=tx_cursor(c,i,GF4_HEADS);
     }
     if (!rc) {

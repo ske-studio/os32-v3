@@ -1,6 +1,10 @@
 #include "layer_private.h"
 #include "gfx2_int.h"
 #include "display_provider.h"
+void gfx2_scan_ref_put(struct gfx2_surf *s) { __builtin_trap(); }
+void gfx2_scan_ref_swap(struct gfx2_adapter *a, u32 head, struct gfx2_surf *s) { __builtin_trap(); }
+void gfx2_dirty_mark(void *ctx, const struct gfx2_rect *r) { __builtin_trap(); }
+void gfx_policy_scan_changed(void) { __builtin_trap(); }
 
 struct gfx2_surf gfx2_surfs[GFX2_MAX_SURFACES];
 static struct gfx2_adapter adapter;

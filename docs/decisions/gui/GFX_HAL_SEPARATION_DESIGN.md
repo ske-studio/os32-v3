@@ -97,16 +97,7 @@ int gfx2_adapter_register(const struct gfx_provider *device, u32 flags);  /* 変
 - kind の数値対応と台帳との static assert は各提供者側へ。同期は既存 publish(kind,head,ctx) の部品 ABI を保ち、機種側が既知番号を記述子に解決、提供者ごとの静的な2 head 分の同期参照を更新する。共通 get は adapter の記述子経由。登録前の publish・NULL 解除を保持し、未知番号・head 範囲外は INVAL。gfx2_int.h の番号列と backend_reg.c の KIND_MAX 配列を外し、共通の adapter 数上限4を維持。Trident の imports、PEGC、OF と a0_weak.c の署名・省略動作を照合する。
 ### E3 の番号宣言と既存利用元
 
-各行のヘッダに当該 GFX2_KIND_* を一度だけ宣言する（以下の *_kind.h は新設）。記述子の定義側で同名の LEDGER_SF_* と静的照合する。機種の selector と by_kind は自機の提供者の宣言を読む。
-
-|番号|所有ヘッダ|同段で移す参照|
-|---|---|---|
-|PC98 = 1|sys/platform/pc98/video/pc98_kind.h|planar 記述子、pc98/display_dual.c の復帰先探索|
-|PEGC = 2|sys/platform/pc98/video/pegc_kind.h|backend_pegc.c の同期 publish・解除、pegc_v2.c の能力報告|
-|CIRRUS = 3|sys/dev/video/cirrus/cirrus_kind.h|Cirrus 記述子|
-|GEFORCE = 4|sys/dev/video/geforce/geforce_kind.h|gf_v2_ops.c の能力報告、pc98/display_dual.c の ACTIVE 判定|
-|TRIDENT = 5|sys/dev/video/trident/trident_kind.h|present.c の同期 publish・解除|
-|OF_FB = 6|sys/dev/video/of_fb/of_fb_kind.h|powermac/display_provider.c の世代更新・同期 publish・解除・稼働判定、powermac/display_dual.c の稼働判定|
+種別の番号は `sys/kern/mm/pgalloc.h` の `LEDGER_SF_*` の 1 か所に置く ([DISPLAY_PROVIDER_DESIGN](DISPLAY_PROVIDER_DESIGN.md) §2)。
 
 E3 着手時に D 採用 SHA から全参照を検索し、移動済みの PEGC/OF の操作・同期にも同じ宣言を配線する。共通 caps・enum・registry は記述子の属性を読む。CONSOLE_DUAL は判定値と復帰先を維持する。fixture は模型の番号を自分で宣言する。E1 と同じく E3 でも部品 imports.def の世代入力に部品が使う番号ヘッダを含め、生成・組更新・旧組拒否・新組成功を通常像で検査し、縮小像では weak の登録・解除までリンクする。
 
@@ -119,7 +110,7 @@ E3 着手時に D 採用 SHA から全参照を検索し、移動済みの PEGC/
 |PC98 planar|常駐、shim|shim|部品解除なし|再選択も shim|
 |PEGC|常駐、native|pegc_backend_v2、ctx=&gfx_backend_pegc|部品解除なし|再選択も同表|
 |Cirrus|未検出なら列挙外、v2 が空の登録は shim|shim|解除口を通った既登録枠は lost|shim、同じ a|
-|GeForce|非選択は列挙外、v2 が空の登録は shim|検証済み gf_v2_kcopy、ctx は元表の gf_v2_inst。v2 を提供しない組は shim|解除口を通った既登録枠は lost|新しく検証した表と ctx。v2 が空なら shim|
+|GeForce|非選択は列挙外、v2 が空の登録は shim|検証済みの部品の表、ctx は元表の gf_v2_inst。v2 を提供しない組は shim|解除口を通った既登録枠は lost|新しく検証した表と ctx。v2 が空なら shim|
 |Trident|非選択は列挙外、v2 が空の登録は shim|shim|既登録枠は解除で lost|shim、同じ a|
 |OF framebuffer|ready の時だけ native|of_fb_v2、ctx=&gfx_backend_of_fb|部品解除なし|再選択も同表|
 |unsupported|kind 0、登録なし|同左|対象外|対象外|

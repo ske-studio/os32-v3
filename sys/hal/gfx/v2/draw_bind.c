@@ -3,6 +3,9 @@
 #include "display_provider.h"
 #include "gfx_internal.h"
 #include "kstring.h"
+#ifdef KDEBUG_MEASURE
+#include "kprintf.h"
+#endif
 
 #define DRAW_WAIT_US 1000000u
 
@@ -46,7 +49,7 @@ static int prepare_backing(struct gfx2_adapter *a, const GFX2_ModeInfo *m,
                            struct gfx2_surf **out)
 {
     if (a->state != GFX2_AD_OK || !a->provider || a->provider->scan_pool != GFX2_POOL_VRAM ||
-        !a->heap.size || a->v1->policy != GFX_POLICY_DIRECT) return 0;
+        !a->heap.size) return 0;
     struct gfx2_surf *v;
     if (gfx2_surf_new(a, m->w, m->h, m->fmt, GFX2_POOL_VRAM, GFX2_USE_RENDER2D,
                       LEDGER_OWNER_KERNEL, &v)) return 0;
@@ -189,6 +192,9 @@ int gfx2_bind_prepare(struct gfx2_adapter *a, u32 head, const GFX2_ModeInfo *m,
         }
     }
     if (rc) gfx2_binding_invalidate(next);
+#ifdef KDEBUG_MEASURE
+    else kprintf(KLOG_ATTR, "[gfx2] head=%u DRAW pool=%u\n", head, next->screen.draw.pool);
+#endif
     return rc;
 }
 

@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-24.04
     container: ${{ inputs.ci_image }}
     defaults: {run: {shell: bash}}
-    timeout-minutes: 150
+    timeout-minutes: ${{ github.event_name == 'push' && 45 || 150 }}
     env:
       BUNDLE: ${{ inputs.bundle }}
       OS32_CI_BASE: ${{ inputs.kapi_base }}

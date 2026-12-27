@@ -321,16 +321,6 @@ int gf4_mode_load(struct gf4_ctx *ctx,u8 head,const struct gfinit_mode *mode,u32
     ctx->state->work[head]=image;
     return 0;
 }
-static int ms_encoder(struct gf4_ctx *ctx,const struct gf4_route *r,bool load,
-                      const struct gfinit_mode *m,enum gf4_dpms dpms,u32 dl)
-{
-    switch (r->type) {
-    case GF4_ANALOG: return load ? gf4_analog_load(ctx,r,m,dl) : gf4_analog_dpms(ctx,r,dpms,dl);
-    case GF4_TMDS: case GF4_LVDS: return load ? gf4_tmds_load(ctx,r,m,dl) : gf4_tmds_dpms(ctx,r,dpms,dl);
-    case GF4_TV: return load ? gf4_tv_load(ctx,r,m,dl) : gf4_tv_dpms(ctx,r,dpms,dl);
-    default: return GF4_EUNSUPPORTED;
-    }
-}
 int gf4_set_mode(struct gf4_ctx *ctx,const struct gf4_route *route,u32 id,
                  const struct gf3_surface *front,const u8 *palette,u32 dl)
 {
@@ -365,7 +355,8 @@ int gf4_set_mode(struct gf4_ctx *ctx,const struct gf4_route *route,u32 id,
     for (u32 i=0;i<GF4_HEADS;i++) {
         const struct gf4_head_image *n=&s->next[i];
         if (n->enabled && (n->route.type==GF4_TMDS || n->route.type==GF4_LVDS) && n->route.head)
-            sel|=(n->route.or_mask&1U ? MS_SEL_A : MS_SEL_B);
+            sel|=(n->route.clone_mask && (n->route.clone_outputs&1U)) ? MS_SEL_A|MS_SEL_B :
+                (n->route.or_mask&1U ? MS_SEL_A : MS_SEL_B);
         /* dfp.c:235-240: LVDS spread spectrum follows the saved mode pair. */
         if (n->enabled && n->route.type==GF4_LVDS && (ctx->legacy->baseline.sel_clk&0xf0U)) {
             u32 shift=(ctx->legacy->baseline.sel_clk&0x50U) ? 0 : 1;

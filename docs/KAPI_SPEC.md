@@ -1,4 +1,4 @@
-# KernelAPI v120 仕様書
+# KernelAPI v121 仕様書
 
 外部プログラム (OS32X) がカーネル機能を利用するためのAPIテーブル仕様。
 
@@ -16,8 +16,8 @@
 | 最大プログラムサイズ | 仮想配置で決まる: image・BSS・libc の初期域は 0x80100000 から、exec_heap の予約起点 0x88000000 の手前まで (配置と検査は [09_exec.md](09_exec.md)「Ring3 の USER 写像」) |
 | プログラム専用ヒープ | exec_heap 0x88000000〜 (既定 64KB だけ map、`mem_map` で伸長) と libc の sbrk |
 | プログラム専用スタック | 宣言した共有ライブラリの最小 base (宣言なしなら 0x90000000) の直下に可変量 (既定 256KiB、OS32X ヘッダの `stack_size`)、その下に guard 1 ページ |
-| 現在のバージョン | **120** |
-| 合計エントリ数 | **388** (ヘッダ 2 + データ欄 2 + 関数表 384、うち定義済み 302・空き 82)。データ欄は **0x08 に固定** (§4-0) |
+| 現在のバージョン | **121** |
+| 合計エントリ数 | **388** (ヘッダ 2 + データ欄 2 + 関数表 384、うち定義済み 303・空き 81)。データ欄は **0x08 に固定** (§4-0) |
 
 ---
 
@@ -89,7 +89,8 @@ make programs
 
 ### §3-2 版番号と前方互換
 
-現行は v120、KAPI ABI 世代 7。番号と署名は §3-5 の生成表を参照する。
+現行は v121、KAPI ABI 世代 8。番号と署名は §3-5 の生成表を参照する。
+v121 で `gfx2_surface_create_ex` を末尾に追加。`min_api` は 120 のまま。
 v120 で導入予約の 4 口と公開計画型を削除。min_api は省略し、要求版を 120 に揃えた。
 v119 で `sys_redirect_push` を末尾に追加。shell と sh の要求版を 119 に上げ、`min_api` は 117 のまま。
 
@@ -604,6 +605,7 @@ CI が比較元を明示する。main 取り込み候補は直前の main の SH
 | 0x4BC | fat_format | `int(int drv)` |
 | 0x4C0 | dev_info | `int(int idx, OS32_DevInfo *out, u32 size)` |
 | 0x4C4 | sys_redirect_push | `int(int fd, int src_fd)` |
+| 0x4C8 | gfx2_surface_create_ex | `int(u32 a, const GFX2_SurfaceSpec *spec, u32 *sid, GFX2_SurfaceLayout *layout)` |
 
 <!-- KAPI functions end -->
 
@@ -1615,9 +1617,8 @@ CPL=3 は生成 wrap が全出力範囲を検査してから target を呼ぶ。
 `OS32_SurfaceRef` は sid/generation の 8B、`OS32_SurfaceDesc` は 60B、`OS32_SurfaceQueryResult` は 244B、
 `OS32_LeaseView` は token/base/bytes/planes[4] の **28B**、`OS32_LeaseResult` は count + 4 view の **116B**。
 物理番地・kernel ポインタ・cache 指定は公開しない。base/planes は呼び手の lease VA。
-公開 role/backend/access/format の `OS32_SURFACE_*` 定数は kernel と静的照合する。
-backend は PC98=1、PEGC=2、CIRRUS=3、GEFORCE=4、TRIDENT=5 (`OS32_SURFACE_TRIDENT`)。
-OF_FB=6 (`OS32_SURFACE_OF_FB`) を末尾に追加する。
+公開 role/access/format の `OS32_SURFACE_*` 定数は kernel と静的照合する。
+backend は `sys/kern/mm/pgalloc.h` の `LEDGER_SF_*` に従う。
 TRIDENT・OF_FB は番号だけの追加で構造体・スロットを変えないため、§3-2 の番号追加と同じく版数を据え置く。
 `OS32_PAGE_SIZE=4096`、`OS32_SHM_BLOCK_SIZE=16384` も kernel と静的照合する。
 

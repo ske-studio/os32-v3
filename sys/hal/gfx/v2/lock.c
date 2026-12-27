@@ -1,3 +1,4 @@
+#include "platform_vram.h"
 /* HAL v2 C7: CPU mappings and DIRECT alias staging (§7-4, §7-5). */
 #include "gfx2_int.h"
 #include "layer_private.h"
@@ -54,7 +55,10 @@ int gfx2_surf_page(const struct gfx2_surf *s, u32 k, u32 *pa, u32 *attr)
             k > (~0U - a->vram_phys - s->gpu_off) / PAGE_SIZE) return OS32_ERR_INVAL;
         phys = a->vram_phys + s->gpu_off + k * PAGE_SIZE;
         /* Match the supervisor alias, including effective WC via MTRR. */
-        cache = paging_pte_flags((u32)(uptr)P2V_IO(phys)) & (PTE_PCD | PTE_PWT);
+        void *va = platform_vram_va(phys);
+        if (!va) return OS32_ERR_NOSYS;
+        cache = a->be->vram_map_attr;
+        if (!cache) cache = paging_pte_flags((u32)(uptr)va) & (PTE_PCD | PTE_PWT);
     } else return OS32_ERR_INVAL;
     if (phys & (PAGE_SIZE - 1)) return OS32_ERR_INVAL;
     *pa = phys; *attr = cache;
@@ -162,6 +166,12 @@ int gfx2_lock_revoke(struct gfx2_surf *s)
     return rc;
 }
 
+static bool access_pending(struct gfx2_adapter *a, const struct gfx2_surf *s, u32 access)
+{
+    return !gfx2_fence_done(a, s->last_write) ||
+           ((access & GFX2_CPU_W) && !gfx2_fence_done(a, s->last_read));
+}
+
 int gfx2_lock(u32 sid, u32 flags, void **va, u32 *pitch)
 {
     if (display_busy(sid)) return OS32_ERR_BUSY;
@@ -177,6 +187,7 @@ int gfx2_lock(u32 sid, u32 flags, void **va, u32 *pitch)
     if (gfx2_caller_get(&c)) return OS32_ERR_INVAL;
     s = gfx2_surf_get(sid, c.owner, &rc);
     if (!s) return rc;
+    if (s->raw) return OS32_ERR_NOSYS;
     if (s->state == GFX2_ST_LOCKED_RO || s->state == GFX2_ST_LOCKED_RW) return OS32_ERR_BUSY;
     if (s->state != GFX2_ST_IDLE) return OS32_ERR_STALE;
     a = gfx2_adapter_get(s->adapter);
@@ -192,9 +203,12 @@ int gfx2_lock(u32 sid, u32 flags, void **va, u32 *pitch)
     }
     if (layer_raw_busy(a, s)) return OS32_ERR_BUSY;
     if (!c.as && (ctx || !s->kva)) return OS32_ERR_NOSYS;
-    if ((flags & GFX2_LOCK_DONOTWAIT) &&
-        (!gfx2_fence_done(a, s->last_write) ||
-         ((access & GFX2_CPU_W) && !gfx2_fence_done(a, s->last_read)))) return OS32_ERR_BUSY;
+    if ((flags & GFX2_LOCK_DONOTWAIT) && access_pending(a, s, access)) {
+        u32 completed, failed;
+        rc = gfx2_fence_query(a->index, &completed, &failed);
+        if (rc) return rc;
+        if (access_pending(a, s, access)) return OS32_ERR_BUSY;
+    }
     rc = gfx2_cpu_begin(s, access, GFX2_LOCK_DL_US); /* DISCARD still waits. */
     if (rc) return rc;
     if (ctx) {

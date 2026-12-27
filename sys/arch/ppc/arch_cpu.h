@@ -20,4 +20,7 @@ static inline void arch_cpu_serialize(void)
 }
 static inline int arch_cpu_has_mmx(void) { return 0; }
 
+static inline int arch_cpu_3d_ok(void) { return 1; }
+void arch_dma_flush(void *va, u32 bytes, int to_device);
+
 #endif

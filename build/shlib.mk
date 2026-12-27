@@ -49,7 +49,7 @@ endef
 
 # $(1) is the full stem, including .alt for the second link.
 define sh_link
-$(1).elf $(1).inputs.json $(1).map &: $(2) $(SHLIB_LDSCRIPT) sdk/link_guard.py sdk/allocator/check_link_target.py sdk/target_profile.py $(sh_rules)
+$(1).elf $(1).inputs.json $(1).map &: $(2) $(SHLIB_LDSCRIPT) sdk/link_guard.py sdk/allocator/check_link.py sdk/target_profile.py $(sh_rules)
 	$$(SHLIB_LD) -m $(SDK_TARGET_ELF_EMULATION) --no-undefined --gc-sections -z noexecstack \
 	    $(if $(filter %.alt,$(1)),--defsym=__os32_shlib_base=$(SHLIB_ALT_BASE)) -T $(SHLIB_LDSCRIPT) \
 	    -Map=$(1).map -o $(1).elf $(addprefix -u ,$(3)) --start-group $(2) --end-group \

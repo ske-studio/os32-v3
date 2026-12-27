@@ -1,32 +1,8 @@
 /* Fixed INDEX8 OF scanout. CPU rendering uses common sysmem surfaces. */
-#include "sys/hal/gfx/v2/gfx2_v1_display.h"
+#include "index8_v2.h"
 #include "backend_of_fb.h"
 
 extern int gfx_current_height;
-
-/* Native backends carry their v1 backend as context. */
-static struct gfx2_adapter *adapter_for(void *c)
-{
-    for (u32 i = 0; i < GFX2_MAX_ADAPTERS; i++) {
-        struct gfx2_adapter *a = gfx2_adapter_get(i);
-        if (a && a->v1 == c) return a;
-    }
-    return 0;
-}
-
-static int shim_caps(void *c, GFX2_Caps *out)
-{
-    int rc = gfx2_caps_from_v1(adapter_for(c), out);
-    out->fmt_surface = out->fmt_render2d = out->fmt_src_stretch =
-        out->fmt_scanout = 1u << GFX2_FMT_INDEX8;
-    out->palette_entries = 0;
-    /* modes[0] is the full screen; the selected mode may be smaller. */
-    const GfxMode *full = &gfx_backend_of_fb.modes[0];
-    out->max_w = full->width;
-    out->max_h = full->height;
-    out->max_pitch = out->max_w * sizeof(u32);
-    return rc;
-}
 
 /* No surface pointer survives a call: core owns scan references, detach and
  * LOST. v1_shim discards s at mode_set and needs a page_flip hook, so it
@@ -63,37 +39,6 @@ static int shim_flip(void *c, u32 head, const struct gfx2_surf *s, u32 flags, u3
     int rc = surface_check(c, head, s, gfx_backend_mode(c));
     if (rc) return rc;
     return of_fb_replace(s->kva, s->pitch, s->bytes);
-}
-
-static int shim_alloc(void *c, struct gfx2_surf *s)
-{
-    (void)c;
-    (void)s;
-    return OS32_ERR_NOSYS;
-}
-
-static int shim_kva(void *c, const struct gfx2_surf *s, u8 **va)
-{
-    (void)c;
-    (void)s;
-    (void)va;
-    return OS32_ERR_NOSYS;
-}
-
-static int shim_fence(void *c, u32 fence, u32 dl)
-{
-    (void)c;
-    (void)fence;
-    (void)dl;
-    return OS32_ERR_NOSYS;
-}
-
-static int shim_flip_done(void *c, u32 head, u32 *retired)
-{
-    (void)c;
-    if (head) return OS32_ERR_INVAL;
-    *retired = 1;
-    return 0;
 }
 
 static int shim_stop(void *c)

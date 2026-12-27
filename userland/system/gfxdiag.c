@@ -255,9 +255,6 @@ static int reserved_3d(u32 a, const GFX2_AdapterInfo *info)
 {
     const char *driver = info->driver;
     u32 hw = !strcmp(driver, "geforce");
-    if (!hw && strcmp(driver, "pc98") && strcmp(driver, "pegc") &&
-        strcmp(driver, "cirrus") && strcmp(driver, "trident") && strcmp(driver, "of_fb"))
-        return 1;
 
     u32 sid, gen, completed, failed, after, failed_after;
     GFX2_SurfaceDesc desc;

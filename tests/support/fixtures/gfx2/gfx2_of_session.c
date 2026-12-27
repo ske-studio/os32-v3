@@ -796,7 +796,7 @@ void drive(int which)
         struct surface_query_source source;
         ledger_surfaces[0] = (struct ledger_surface){
             .first=V2P(draw)/PAGE_SIZE, .npages=(S*H+PAGE_SIZE-1)/PAGE_SIZE, .planes=1,
-            .format=GFX_FMT_PACKED8, .backing=LEDGER_SB_RAM, .backend=GFX2_KIND_OF_FB,
+            .format=GFX_FMT_PACKED8, .backing=LEDGER_SB_RAM, .backend=LEDGER_SF_OF_FB,
             .role=LEDGER_ROLE_CLIENT, .pitch=S, .perm_max=LEDGER_PERM_RW,
         };
         ledger_surfaces[1] = ledger_surfaces[0];
@@ -1090,7 +1090,7 @@ void drive(int which)
         u32 seen;
         check(gfx2_vblank_wait(0,0,0,1,&seen)==OS32_ERR_NOSYS,"public wait");
         GFX2_Caps caps;
-        check(!gfx2_caps(0,&caps,sizeof(caps)) && caps.heads==1 && caps.connectors==1 && !caps.palette_entries &&
+        check(!gfx2_caps(0,&caps,sizeof(caps)) && caps.heads==1 && caps.connectors==1 && caps.palette_entries==256 &&
               !caps.gamma_bits && !caps.flip_vblank && !caps.vblank_irq,"fixed caps");
     } else if(which=='i'){
         GFX2_ModeInfo m;

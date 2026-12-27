@@ -12,7 +12,7 @@ if __name__ == "__main__":
                                 "sys/hal/gfx/gfx_policy.c", "sys/hal/gfx/v2/enum.c", "sys/hal/gfx/v2/draw_bind.c", "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/layer_present.c", "sys/hal/gfx/v2/cursor_blend.c", "sys/hal/gfx/v2/format.c",
                                 "sys/hal/gfx/v2/draw_dirty.c", "sys/hal/gfx/v2/session.c",
                                 "sys/kern/exec/surface_query.c", "sys/kern/exec/lease.c",
-                                "sys/platform/pc98/display_bundle.c"],
+                                "sys/hal/gfx/provider.c"],
         {},
         gc_sections=True,
         cflags=("-Wl,--wrap=gfx2_bind_draw", "-Wl,--wrap=gfx_policy_scan_changed", "-include", "tests/support/fixtures/gfx2/host_irq.h"))

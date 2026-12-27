@@ -188,7 +188,7 @@ DP_GUI_MASTER_CNTL (146c) の共通の部分 = 深さ << 8 | bit 28 (色の比�
 - host data の byte の順: X は DP_DATATYPE の bit 29 を立て、入れ替え無しで書く。NetBSD は bit 29 に触らず、同じく入れ替え無し (stream) で書く。NetBSD は OF の残した値で動く事になる。自前では値を決めて書き、非対称な文字の形で確かめる。
 - 塗りと写しは PowerMac で動いている実装 (NetBSD) があるので、危険が最も小さい。
 ## 12. CCE と DMA
-- 命令の輪を使う道。レジスタに直に書く道 (PM4 の方式 0) だけで §11 は全部できる。**最初の実装には要らない見込み。**
+- 命令の輪を使う道。レジスタに直に書く道 (PM4 の方式 0) だけでも §11 は全部できるが、OS32 では最初からこの道で作る (U161)。
 - 起動 (F r128_cce.c:182-249・314-350): idle → microcode 256 組を PM4_MICROCODE_ADDR/DATAH/DATAL へ → PM4_BUFFER_OFFSET (0700) = 輪の位置 | 0x02000000 → 読み書きの位置を 0 → 水位 → BUS_CNTL (0030) の bit 6 (bus master 禁止) を落とす → PM4_BUFFER_CNTL (0704) に方式と大きさ → PM4_MICRO_CNTL (07fc) の bit 30。
 - 止め: PM4_MICRO_CNTL = 0 → PM4_BUFFER_CNTL = 方式 0 (同 266-273)。
 - 癖: 輪の頭の 32 語を、輪の終わりの後ろにも写す (F r128_drv.h:484-500)。

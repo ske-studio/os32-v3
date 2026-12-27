@@ -76,6 +76,318 @@ offset	FdRedirectState.pusher	30
 member_size	FdRedirectState.pusher	24
 offset	FdRedirectState.saved	6
 member_size	FdRedirectState.saved	24
+size	GFX2_3dAttr	24
+align	GFX2_3dAttr	4
+offset	GFX2_3dAttr.count	20
+member_size	GFX2_3dAttr.count	4
+offset	GFX2_3dAttr.offset	8
+member_size	GFX2_3dAttr.offset	4
+offset	GFX2_3dAttr.sid	4
+member_size	GFX2_3dAttr.sid	4
+offset	GFX2_3dAttr.slot	0
+member_size	GFX2_3dAttr.slot	4
+offset	GFX2_3dAttr.stride	12
+member_size	GFX2_3dAttr.stride	4
+offset	GFX2_3dAttr.type	16
+member_size	GFX2_3dAttr.type	4
+size	GFX2_3dBlend	56
+align	GFX2_3dBlend	4
+offset	GFX2_3dBlend.afunc	12
+member_size	GFX2_3dBlend.afunc	4
+offset	GFX2_3dBlend.aref	16
+member_size	GFX2_3dBlend.aref	4
+offset	GFX2_3dBlend.color	44
+member_size	GFX2_3dBlend.color	4
+offset	GFX2_3dBlend.dst_a	32
+member_size	GFX2_3dBlend.dst_a	4
+offset	GFX2_3dBlend.dst_rgb	24
+member_size	GFX2_3dBlend.dst_rgb	4
+offset	GFX2_3dBlend.eq_a	40
+member_size	GFX2_3dBlend.eq_a	4
+offset	GFX2_3dBlend.eq_rgb	36
+member_size	GFX2_3dBlend.eq_rgb	4
+offset	GFX2_3dBlend.flags	8
+member_size	GFX2_3dBlend.flags	4
+offset	GFX2_3dBlend.h	0
+member_size	GFX2_3dBlend.h	8
+offset	GFX2_3dBlend.logic	48
+member_size	GFX2_3dBlend.logic	4
+offset	GFX2_3dBlend.mask_off	52
+member_size	GFX2_3dBlend.mask_off	4
+offset	GFX2_3dBlend.src_a	28
+member_size	GFX2_3dBlend.src_a	4
+offset	GFX2_3dBlend.src_rgb	20
+member_size	GFX2_3dBlend.src_rgb	4
+size	GFX2_3dClear	24
+align	GFX2_3dClear	4
+offset	GFX2_3dClear.color	12
+member_size	GFX2_3dClear.color	4
+offset	GFX2_3dClear.depth	16
+member_size	GFX2_3dClear.depth	4
+offset	GFX2_3dClear.h	0
+member_size	GFX2_3dClear.h	8
+offset	GFX2_3dClear.mask	8
+member_size	GFX2_3dClear.mask	4
+offset	GFX2_3dClear.stencil	20
+member_size	GFX2_3dClear.stencil	4
+size	GFX2_3dConstant	32
+align	GFX2_3dConstant	4
+offset	GFX2_3dConstant.count	12
+member_size	GFX2_3dConstant.count	4
+offset	GFX2_3dConstant.first	8
+member_size	GFX2_3dConstant.first	4
+offset	GFX2_3dConstant.h	0
+member_size	GFX2_3dConstant.h	8
+offset	GFX2_3dConstant.v	16
+member_size	GFX2_3dConstant.v	16
+size	GFX2_3dCopy	80
+align	GFX2_3dCopy	4
+offset	GFX2_3dCopy.dh	76
+member_size	GFX2_3dCopy.dh	4
+offset	GFX2_3dCopy.dst	32
+member_size	GFX2_3dCopy.dst	16
+offset	GFX2_3dCopy.dw	72
+member_size	GFX2_3dCopy.dw	4
+offset	GFX2_3dCopy.dx	64
+member_size	GFX2_3dCopy.dx	4
+offset	GFX2_3dCopy.dy	68
+member_size	GFX2_3dCopy.dy	4
+offset	GFX2_3dCopy.filter	12
+member_size	GFX2_3dCopy.filter	4
+offset	GFX2_3dCopy.h	0
+member_size	GFX2_3dCopy.h	8
+offset	GFX2_3dCopy.op	8
+member_size	GFX2_3dCopy.op	4
+offset	GFX2_3dCopy.sh	60
+member_size	GFX2_3dCopy.sh	4
+offset	GFX2_3dCopy.src	16
+member_size	GFX2_3dCopy.src	16
+offset	GFX2_3dCopy.sw	56
+member_size	GFX2_3dCopy.sw	4
+offset	GFX2_3dCopy.sx	48
+member_size	GFX2_3dCopy.sx	4
+offset	GFX2_3dCopy.sy	52
+member_size	GFX2_3dCopy.sy	4
+size	GFX2_3dDepthStencil	80
+align	GFX2_3dDepthStencil	4
+offset	GFX2_3dDepthStencil.back	44
+member_size	GFX2_3dDepthStencil.back	28
+offset	GFX2_3dDepthStencil.bounds_max	76
+member_size	GFX2_3dDepthStencil.bounds_max	4
+offset	GFX2_3dDepthStencil.bounds_min	72
+member_size	GFX2_3dDepthStencil.bounds_min	4
+offset	GFX2_3dDepthStencil.flags	8
+member_size	GFX2_3dDepthStencil.flags	4
+offset	GFX2_3dDepthStencil.front	16
+member_size	GFX2_3dDepthStencil.front	28
+offset	GFX2_3dDepthStencil.h	0
+member_size	GFX2_3dDepthStencil.h	8
+offset	GFX2_3dDepthStencil.zfunc	12
+member_size	GFX2_3dDepthStencil.zfunc	4
+size	GFX2_3dDraw	40
+align	GFX2_3dDraw	4
+offset	GFX2_3dDraw.count	16
+member_size	GFX2_3dDraw.count	4
+offset	GFX2_3dDraw.first	12
+member_size	GFX2_3dDraw.first	4
+offset	GFX2_3dDraw.h	0
+member_size	GFX2_3dDraw.h	8
+offset	GFX2_3dDraw.index_bits	28
+member_size	GFX2_3dDraw.index_bits	4
+offset	GFX2_3dDraw.index_off	24
+member_size	GFX2_3dDraw.index_off	4
+offset	GFX2_3dDraw.index_sid	20
+member_size	GFX2_3dDraw.index_sid	4
+offset	GFX2_3dDraw.prim	8
+member_size	GFX2_3dDraw.prim	4
+offset	GFX2_3dDraw.restart	32
+member_size	GFX2_3dDraw.restart	4
+offset	GFX2_3dDraw.restart_index	36
+member_size	GFX2_3dDraw.restart_index	4
+size	GFX2_3dProgram	44
+align	GFX2_3dProgram	4
+offset	GFX2_3dProgram.code	40
+member_size	GFX2_3dProgram.code	4
+offset	GFX2_3dProgram.control	36
+member_size	GFX2_3dProgram.control	4
+offset	GFX2_3dProgram.h	0
+member_size	GFX2_3dProgram.h	8
+offset	GFX2_3dProgram.in_mask	28
+member_size	GFX2_3dProgram.in_mask	4
+offset	GFX2_3dProgram.lang	12
+member_size	GFX2_3dProgram.lang	4
+offset	GFX2_3dProgram.offset	20
+member_size	GFX2_3dProgram.offset	4
+offset	GFX2_3dProgram.out_mask	32
+member_size	GFX2_3dProgram.out_mask	4
+offset	GFX2_3dProgram.sid	16
+member_size	GFX2_3dProgram.sid	4
+offset	GFX2_3dProgram.stage	8
+member_size	GFX2_3dProgram.stage	4
+offset	GFX2_3dProgram.words	24
+member_size	GFX2_3dProgram.words	4
+size	GFX2_3dQuery	24
+align	GFX2_3dQuery	4
+offset	GFX2_3dQuery.h	0
+member_size	GFX2_3dQuery.h	8
+offset	GFX2_3dQuery.id	12
+member_size	GFX2_3dQuery.id	4
+offset	GFX2_3dQuery.op	8
+member_size	GFX2_3dQuery.op	4
+offset	GFX2_3dQuery.out	20
+member_size	GFX2_3dQuery.out	4
+offset	GFX2_3dQuery.wait	16
+member_size	GFX2_3dQuery.wait	4
+size	GFX2_3dRaster	256
+align	GFX2_3dRaster	4
+offset	GFX2_3dRaster.clip_planes	96
+member_size	GFX2_3dRaster.clip_planes	4
+offset	GFX2_3dRaster.cull	84
+member_size	GFX2_3dRaster.cull	4
+offset	GFX2_3dRaster.fill_back	92
+member_size	GFX2_3dRaster.fill_back	4
+offset	GFX2_3dRaster.fill_front	88
+member_size	GFX2_3dRaster.fill_front	4
+offset	GFX2_3dRaster.flags	8
+member_size	GFX2_3dRaster.flags	4
+offset	GFX2_3dRaster.fog_color	124
+member_size	GFX2_3dRaster.fog_color	4
+offset	GFX2_3dRaster.h	0
+member_size	GFX2_3dRaster.h	8
+offset	GFX2_3dRaster.line_width	116
+member_size	GFX2_3dRaster.line_width	4
+offset	GFX2_3dRaster.offset_factor	104
+member_size	GFX2_3dRaster.offset_factor	4
+offset	GFX2_3dRaster.offset_units	108
+member_size	GFX2_3dRaster.offset_units	4
+offset	GFX2_3dRaster.point_size	112
+member_size	GFX2_3dRaster.point_size	4
+offset	GFX2_3dRaster.sample_off	100
+member_size	GFX2_3dRaster.sample_off	4
+offset	GFX2_3dRaster.scale	28
+member_size	GFX2_3dRaster.scale	16
+offset	GFX2_3dRaster.sh	80
+member_size	GFX2_3dRaster.sh	4
+offset	GFX2_3dRaster.sprite	120
+member_size	GFX2_3dRaster.sprite	4
+offset	GFX2_3dRaster.stipple	128
+member_size	GFX2_3dRaster.stipple	128
+offset	GFX2_3dRaster.sw	76
+member_size	GFX2_3dRaster.sw	4
+offset	GFX2_3dRaster.sx	68
+member_size	GFX2_3dRaster.sx	4
+offset	GFX2_3dRaster.sy	72
+member_size	GFX2_3dRaster.sy	4
+offset	GFX2_3dRaster.translate	44
+member_size	GFX2_3dRaster.translate	16
+offset	GFX2_3dRaster.vh	24
+member_size	GFX2_3dRaster.vh	4
+offset	GFX2_3dRaster.vw	20
+member_size	GFX2_3dRaster.vw	4
+offset	GFX2_3dRaster.vx	12
+member_size	GFX2_3dRaster.vx	4
+offset	GFX2_3dRaster.vy	16
+member_size	GFX2_3dRaster.vy	4
+offset	GFX2_3dRaster.zfar	64
+member_size	GFX2_3dRaster.zfar	4
+offset	GFX2_3dRaster.znear	60
+member_size	GFX2_3dRaster.znear	4
+size	GFX2_3dRef	16
+align	GFX2_3dRef	4
+offset	GFX2_3dRef.face	8
+member_size	GFX2_3dRef.face	4
+offset	GFX2_3dRef.level	4
+member_size	GFX2_3dRef.level	4
+offset	GFX2_3dRef.sid	0
+member_size	GFX2_3dRef.sid	4
+offset	GFX2_3dRef.slice	12
+member_size	GFX2_3dRef.slice	4
+size	GFX2_3dResult	12
+align	GFX2_3dResult	4
+offset	GFX2_3dResult.hi	8
+member_size	GFX2_3dResult.hi	4
+offset	GFX2_3dResult.lo	4
+member_size	GFX2_3dResult.lo	4
+offset	GFX2_3dResult.ready	0
+member_size	GFX2_3dResult.ready	4
+size	GFX2_3dStencil	28
+align	GFX2_3dStencil	4
+offset	GFX2_3dStencil.fail	16
+member_size	GFX2_3dStencil.fail	4
+offset	GFX2_3dStencil.func	0
+member_size	GFX2_3dStencil.func	4
+offset	GFX2_3dStencil.mask	8
+member_size	GFX2_3dStencil.mask	4
+offset	GFX2_3dStencil.ref	4
+member_size	GFX2_3dStencil.ref	4
+offset	GFX2_3dStencil.wmask	12
+member_size	GFX2_3dStencil.wmask	4
+offset	GFX2_3dStencil.zfail	20
+member_size	GFX2_3dStencil.zfail	4
+offset	GFX2_3dStencil.zpass	24
+member_size	GFX2_3dStencil.zpass	4
+size	GFX2_3dTarget	96
+align	GFX2_3dTarget	4
+offset	GFX2_3dTarget.color	16
+member_size	GFX2_3dTarget.color	64
+offset	GFX2_3dTarget.depth	80
+member_size	GFX2_3dTarget.depth	16
+offset	GFX2_3dTarget.h	0
+member_size	GFX2_3dTarget.h	8
+offset	GFX2_3dTarget.ncolor	12
+member_size	GFX2_3dTarget.ncolor	4
+offset	GFX2_3dTarget.op	8
+member_size	GFX2_3dTarget.op	4
+size	GFX2_3dTexture	80
+align	GFX2_3dTexture	4
+offset	GFX2_3dTexture.aniso	40
+member_size	GFX2_3dTexture.aniso	4
+offset	GFX2_3dTexture.border	44
+member_size	GFX2_3dTexture.border	4
+offset	GFX2_3dTexture.cmp	48
+member_size	GFX2_3dTexture.cmp	4
+offset	GFX2_3dTexture.env	60
+member_size	GFX2_3dTexture.env	4
+offset	GFX2_3dTexture.env_color	64
+member_size	GFX2_3dTexture.env_color	4
+offset	GFX2_3dTexture.flags	52
+member_size	GFX2_3dTexture.flags	4
+offset	GFX2_3dTexture.h	0
+member_size	GFX2_3dTexture.h	8
+offset	GFX2_3dTexture.key	56
+member_size	GFX2_3dTexture.key	4
+offset	GFX2_3dTexture.lod_bias	68
+member_size	GFX2_3dTexture.lod_bias	4
+offset	GFX2_3dTexture.lod_max	76
+member_size	GFX2_3dTexture.lod_max	4
+offset	GFX2_3dTexture.lod_min	72
+member_size	GFX2_3dTexture.lod_min	4
+offset	GFX2_3dTexture.mag	32
+member_size	GFX2_3dTexture.mag	4
+offset	GFX2_3dTexture.min	28
+member_size	GFX2_3dTexture.min	4
+offset	GFX2_3dTexture.mip	36
+member_size	GFX2_3dTexture.mip	4
+offset	GFX2_3dTexture.sid	12
+member_size	GFX2_3dTexture.sid	4
+offset	GFX2_3dTexture.unit	8
+member_size	GFX2_3dTexture.unit	4
+offset	GFX2_3dTexture.wrap_r	24
+member_size	GFX2_3dTexture.wrap_r	4
+offset	GFX2_3dTexture.wrap_s	16
+member_size	GFX2_3dTexture.wrap_s	4
+offset	GFX2_3dTexture.wrap_t	20
+member_size	GFX2_3dTexture.wrap_t	4
+size	GFX2_3dVertex	40
+align	GFX2_3dVertex	4
+offset	GFX2_3dVertex.a	16
+member_size	GFX2_3dVertex.a	24
+offset	GFX2_3dVertex.h	0
+member_size	GFX2_3dVertex.h	8
+offset	GFX2_3dVertex.inline_words	12
+member_size	GFX2_3dVertex.inline_words	4
+offset	GFX2_3dVertex.n	8
+member_size	GFX2_3dVertex.n	4
 size	GFX2_AdapterInfo	128
 align	GFX2_AdapterInfo	4
 offset	GFX2_AdapterInfo.backend_kind	122
@@ -112,7 +424,7 @@ offset	GFX2_AdapterInfo.vendor	0
 member_size	GFX2_AdapterInfo.vendor	2
 offset	GFX2_AdapterInfo.vram_bytes	112
 member_size	GFX2_AdapterInfo.vram_bytes	4
-size	GFX2_Caps	256
+size	GFX2_Caps	264
 align	GFX2_Caps	4
 offset	GFX2_Caps.adapter	4
 member_size	GFX2_Caps.adapter	4
@@ -158,28 +470,38 @@ offset	GFX2_Caps.gart_page	108
 member_size	GFX2_Caps.gart_page	4
 offset	GFX2_Caps.heads	120
 member_size	GFX2_Caps.heads	4
+offset	GFX2_Caps.max_aniso	244
+member_size	GFX2_Caps.max_aniso	4
 offset	GFX2_Caps.max_cmds	92
 member_size	GFX2_Caps.max_cmds	4
 offset	GFX2_Caps.max_h	64
 member_size	GFX2_Caps.max_h	4
 offset	GFX2_Caps.max_index	216
 member_size	GFX2_Caps.max_index	4
+offset	GFX2_Caps.max_inline_words	256
+member_size	GFX2_Caps.max_inline_words	4
 offset	GFX2_Caps.max_pitch	68
 member_size	GFX2_Caps.max_pitch	4
 offset	GFX2_Caps.max_prim	212
 member_size	GFX2_Caps.max_prim	4
 offset	GFX2_Caps.max_rt	220
 member_size	GFX2_Caps.max_rt	4
+offset	GFX2_Caps.max_samples	252
+member_size	GFX2_Caps.max_samples	4
 offset	GFX2_Caps.max_streams	208
 member_size	GFX2_Caps.max_streams	4
 offset	GFX2_Caps.max_tex_aspect	200
 member_size	GFX2_Caps.max_tex_aspect	4
+offset	GFX2_Caps.max_tex_d	240
+member_size	GFX2_Caps.max_tex_d	4
 offset	GFX2_Caps.max_tex_h	196
 member_size	GFX2_Caps.max_tex_h	4
 offset	GFX2_Caps.max_tex_stages	204
 member_size	GFX2_Caps.max_tex_stages	4
 offset	GFX2_Caps.max_tex_w	192
 member_size	GFX2_Caps.max_tex_w	4
+offset	GFX2_Caps.max_vp_const	248
+member_size	GFX2_Caps.max_vp_const	4
 offset	GFX2_Caps.max_w	60
 member_size	GFX2_Caps.max_w	4
 offset	GFX2_Caps.offset_align	76
@@ -198,8 +520,6 @@ offset	GFX2_Caps.ps_version	188
 member_size	GFX2_Caps.ps_version	4
 offset	GFX2_Caps.raster_caps	228
 member_size	GFX2_Caps.raster_caps	4
-offset	GFX2_Caps.reserved	240
-member_size	GFX2_Caps.reserved	16
 offset	GFX2_Caps.scanout_align	80
 member_size	GFX2_Caps.scanout_align	4
 offset	GFX2_Caps.size	0
@@ -228,6 +548,8 @@ offset	GFX2_Caps.vram_cpu_bytes	100
 member_size	GFX2_Caps.vram_cpu_bytes	4
 offset	GFX2_Caps.vs_version	184
 member_size	GFX2_Caps.vs_version	4
+offset	GFX2_Caps.y_bias_256	260
+member_size	GFX2_Caps.y_bias_256	4
 offset	GFX2_Caps.zcmp_caps	232
 member_size	GFX2_Caps.zcmp_caps	4
 size	GFX2_Color	8
@@ -288,6 +610,12 @@ offset	GFX2_ExtHeader.bytes	4
 member_size	GFX2_ExtHeader.bytes	4
 offset	GFX2_ExtHeader.code	0
 member_size	GFX2_ExtHeader.code	4
+size	GFX2_ExtList	12
+align	GFX2_ExtList	4
+offset	GFX2_ExtList.check	8
+member_size	GFX2_ExtList.check	4
+offset	GFX2_ExtList.h	0
+member_size	GFX2_ExtList.h	8
 size	GFX2_HeadInfo	64
 align	GFX2_HeadInfo	4
 offset	GFX2_HeadInfo.attached	4
@@ -348,6 +676,16 @@ offset	GFX2_ModeInfo.vtotal	22
 member_size	GFX2_ModeInfo.vtotal	2
 offset	GFX2_ModeInfo.w	4
 member_size	GFX2_ModeInfo.w	2
+size	GFX2_ModeWant	8
+align	GFX2_ModeWant	2
+offset	GFX2_ModeWant.bpp	4
+member_size	GFX2_ModeWant.bpp	2
+offset	GFX2_ModeWant.h	2
+member_size	GFX2_ModeWant.h	2
+offset	GFX2_ModeWant.hz	6
+member_size	GFX2_ModeWant.hz	2
+offset	GFX2_ModeWant.w	0
+member_size	GFX2_ModeWant.w	2
 size	GFX2_Op	80
 align	GFX2_Op	4
 offset	GFX2_Op.bg	40
@@ -396,6 +734,20 @@ offset	GFX2_Op.sx	24
 member_size	GFX2_Op.sx	2
 offset	GFX2_Op.sy	26
 member_size	GFX2_Op.sy	2
+size	GFX2_Prop	28
+align	GFX2_Prop	4
+offset	GFX2_Prop.h	0
+member_size	GFX2_Prop.h	8
+offset	GFX2_Prop.head	8
+member_size	GFX2_Prop.head	4
+offset	GFX2_Prop.item	12
+member_size	GFX2_Prop.item	4
+offset	GFX2_Prop.out	24
+member_size	GFX2_Prop.out	4
+offset	GFX2_Prop.set	16
+member_size	GFX2_Prop.set	4
+offset	GFX2_Prop.value	20
+member_size	GFX2_Prop.value	4
 size	GFX2_SessionInfo	32
 align	GFX2_SessionInfo	4
 offset	GFX2_SessionInfo.adapter_gen	4
@@ -440,6 +792,164 @@ offset	GFX2_SurfaceDesc.usage	14
 member_size	GFX2_SurfaceDesc.usage	1
 offset	GFX2_SurfaceDesc.w	8
 member_size	GFX2_SurfaceDesc.w	2
+size	GFX2_SurfaceLayout	172
+align	GFX2_SurfaceLayout	4
+offset	GFX2_SurfaceLayout.bytes	0
+member_size	GFX2_SurfaceLayout.bytes	4
+offset	GFX2_SurfaceLayout.face_bytes	4
+member_size	GFX2_SurfaceLayout.face_bytes	4
+offset	GFX2_SurfaceLayout.flags	12
+member_size	GFX2_SurfaceLayout.flags	4
+offset	GFX2_SurfaceLayout.level	16
+member_size	GFX2_SurfaceLayout.level	156
+offset	GFX2_SurfaceLayout.levels	8
+member_size	GFX2_SurfaceLayout.levels	4
+size	GFX2_SurfaceLevel	12
+align	GFX2_SurfaceLevel	4
+offset	GFX2_SurfaceLevel.off	0
+member_size	GFX2_SurfaceLevel.off	4
+offset	GFX2_SurfaceLevel.pitch	4
+member_size	GFX2_SurfaceLevel.pitch	4
+offset	GFX2_SurfaceLevel.slice_bytes	8
+member_size	GFX2_SurfaceLevel.slice_bytes	4
+size	GFX2_SurfaceSpec	20
+align	GFX2_SurfaceSpec	4
+offset	GFX2_SurfaceSpec.bytes	16
+member_size	GFX2_SurfaceSpec.bytes	4
+offset	GFX2_SurfaceSpec.d	4
+member_size	GFX2_SurfaceSpec.d	2
+offset	GFX2_SurfaceSpec.fmt	6
+member_size	GFX2_SurfaceSpec.fmt	1
+offset	GFX2_SurfaceSpec.h	2
+member_size	GFX2_SurfaceSpec.h	2
+offset	GFX2_SurfaceSpec.levels	10
+member_size	GFX2_SurfaceSpec.levels	1
+offset	GFX2_SurfaceSpec.pool	7
+member_size	GFX2_SurfaceSpec.pool	1
+offset	GFX2_SurfaceSpec.samples	11
+member_size	GFX2_SurfaceSpec.samples	1
+offset	GFX2_SurfaceSpec.shape	9
+member_size	GFX2_SurfaceSpec.shape	1
+offset	GFX2_SurfaceSpec.tiling	12
+member_size	GFX2_SurfaceSpec.tiling	1
+offset	GFX2_SurfaceSpec.usage	8
+member_size	GFX2_SurfaceSpec.usage	1
+offset	GFX2_SurfaceSpec.w	0
+member_size	GFX2_SurfaceSpec.w	2
+offset	GFX2_SurfaceSpec.zero	13
+member_size	GFX2_SurfaceSpec.zero	3
+size	GFX2_VideoAllocation	44
+align	GFX2_VideoAllocation	4
+offset	GFX2_VideoAllocation.a	0
+member_size	GFX2_VideoAllocation.a	4
+offset	GFX2_VideoAllocation.ag	4
+member_size	GFX2_VideoAllocation.ag	4
+offset	GFX2_VideoAllocation.frame	8
+member_size	GFX2_VideoAllocation.frame	36
+size	GFX2_VideoBlit	148
+align	GFX2_VideoBlit	4
+offset	GFX2_VideoBlit.check	8
+member_size	GFX2_VideoBlit.check	4
+offset	GFX2_VideoBlit.correct	96
+member_size	GFX2_VideoBlit.correct	4
+offset	GFX2_VideoBlit.dst	48
+member_size	GFX2_VideoBlit.dst	8
+offset	GFX2_VideoBlit.f	12
+member_size	GFX2_VideoBlit.f	36
+offset	GFX2_VideoBlit.filter	92
+member_size	GFX2_VideoBlit.filter	4
+offset	GFX2_VideoBlit.h	0
+member_size	GFX2_VideoBlit.h	8
+offset	GFX2_VideoBlit.matrix	100
+member_size	GFX2_VideoBlit.matrix	48
+offset	GFX2_VideoBlit.op	88
+member_size	GFX2_VideoBlit.op	4
+offset	GFX2_VideoBlit.src	56
+member_size	GFX2_VideoBlit.src	16
+offset	GFX2_VideoBlit.target	72
+member_size	GFX2_VideoBlit.target	16
+size	GFX2_VideoBlitArgs	132
+align	GFX2_VideoBlitArgs	4
+offset	GFX2_VideoBlitArgs.check	0
+member_size	GFX2_VideoBlitArgs.check	4
+offset	GFX2_VideoBlitArgs.correct	80
+member_size	GFX2_VideoBlitArgs.correct	4
+offset	GFX2_VideoBlitArgs.f	4
+member_size	GFX2_VideoBlitArgs.f	36
+offset	GFX2_VideoBlitArgs.filter	76
+member_size	GFX2_VideoBlitArgs.filter	4
+offset	GFX2_VideoBlitArgs.matrix	84
+member_size	GFX2_VideoBlitArgs.matrix	48
+offset	GFX2_VideoBlitArgs.op	72
+member_size	GFX2_VideoBlitArgs.op	4
+offset	GFX2_VideoBlitArgs.src	40
+member_size	GFX2_VideoBlitArgs.src	16
+offset	GFX2_VideoBlitArgs.target	56
+member_size	GFX2_VideoBlitArgs.target	16
+size	GFX2_VideoFrame	36
+align	GFX2_VideoFrame	4
+offset	GFX2_VideoFrame.fmt	0
+member_size	GFX2_VideoFrame.fmt	4
+offset	GFX2_VideoFrame.h	8
+member_size	GFX2_VideoFrame.h	4
+offset	GFX2_VideoFrame.p	12
+member_size	GFX2_VideoFrame.p	24
+offset	GFX2_VideoFrame.w	4
+member_size	GFX2_VideoFrame.w	4
+size	GFX2_VideoInput	16
+align	GFX2_VideoInput	4
+offset	GFX2_VideoInput.base	0
+member_size	GFX2_VideoInput.base	4
+offset	GFX2_VideoInput.bytes	12
+member_size	GFX2_VideoInput.bytes	4
+offset	GFX2_VideoInput.offset	4
+member_size	GFX2_VideoInput.offset	4
+offset	GFX2_VideoInput.pitch	8
+member_size	GFX2_VideoInput.pitch	4
+size	GFX2_VideoOverlayOff	16
+align	GFX2_VideoOverlayOff	4
+offset	GFX2_VideoOverlayOff.check	8
+member_size	GFX2_VideoOverlayOff.check	4
+offset	GFX2_VideoOverlayOff.h	0
+member_size	GFX2_VideoOverlayOff.h	8
+offset	GFX2_VideoOverlayOff.head	12
+member_size	GFX2_VideoOverlayOff.head	4
+size	GFX2_VideoOverlaySet	96
+align	GFX2_VideoOverlaySet	4
+offset	GFX2_VideoOverlaySet.check	8
+member_size	GFX2_VideoOverlaySet.check	4
+offset	GFX2_VideoOverlaySet.f	12
+member_size	GFX2_VideoOverlaySet.f	36
+offset	GFX2_VideoOverlaySet.filter	84
+member_size	GFX2_VideoOverlaySet.filter	4
+offset	GFX2_VideoOverlaySet.h	0
+member_size	GFX2_VideoOverlaySet.h	8
+offset	GFX2_VideoOverlaySet.head	48
+member_size	GFX2_VideoOverlaySet.head	4
+offset	GFX2_VideoOverlaySet.key	92
+member_size	GFX2_VideoOverlaySet.key	4
+offset	GFX2_VideoOverlaySet.key_mode	88
+member_size	GFX2_VideoOverlaySet.key_mode	4
+offset	GFX2_VideoOverlaySet.src	52
+member_size	GFX2_VideoOverlaySet.src	16
+offset	GFX2_VideoOverlaySet.target	68
+member_size	GFX2_VideoOverlaySet.target	16
+size	GFX2_VideoRef	8
+align	GFX2_VideoRef	4
+offset	GFX2_VideoRef.gen	4
+member_size	GFX2_VideoRef.gen	4
+offset	GFX2_VideoRef.sid	0
+member_size	GFX2_VideoRef.sid	4
+size	GFX2_VideoUpload	96
+align	GFX2_VideoUpload	4
+offset	GFX2_VideoUpload.check	8
+member_size	GFX2_VideoUpload.check	4
+offset	GFX2_VideoUpload.f	12
+member_size	GFX2_VideoUpload.f	36
+offset	GFX2_VideoUpload.h	0
+member_size	GFX2_VideoUpload.h	8
+offset	GFX2_VideoUpload.in	48
+member_size	GFX2_VideoUpload.in	48
 size	GFX_Cmd	32
 align	GFX_Cmd	4
 offset	GFX_Cmd.color	16
@@ -572,6 +1082,22 @@ offset	GFX_Surface.planes	12
 member_size	GFX_Surface.planes	16
 offset	GFX_Surface.w	0
 member_size	GFX_Surface.w	4
+size	GXColor	8
+align	GXColor	4
+offset	GXColor.kind	0
+member_size	GXColor.kind	4
+offset	GXColor.value	4
+member_size	GXColor.value	4
+size	GXRect	16
+align	GXRect	4
+offset	GXRect.h	12
+member_size	GXRect.h	4
+offset	GXRect.w	8
+member_size	GXRect.w	4
+offset	GXRect.x	0
+member_size	GXRect.x	4
+offset	GXRect.y	4
+member_size	GXRect.y	4
 size	GeforceModuleContext	52
 align	GeforceModuleContext	4
 offset	GeforceModuleContext.accel_out	24
@@ -1152,6 +1678,8 @@ offset	KernelAPI.gfx2_submit	1020
 member_size	KernelAPI.gfx2_submit	4
 offset	KernelAPI.gfx2_surface_create	996
 member_size	KernelAPI.gfx2_surface_create	4
+offset	KernelAPI.gfx2_surface_create_ex	1224
+member_size	KernelAPI.gfx2_surface_create_ex	4
 offset	KernelAPI.gfx2_surface_desc	1004
 member_size	KernelAPI.gfx2_surface_desc	4
 offset	KernelAPI.gfx2_surface_free	1000
@@ -1256,8 +1784,8 @@ offset	KernelAPI.in2_wm_state	812
 member_size	KernelAPI.in2_wm_state	4
 offset	KernelAPI.io_pump	64
 member_size	KernelAPI.io_pump	4
-offset	KernelAPI.kapi_reserved	1224
-member_size	KernelAPI.kapi_reserved	328
+offset	KernelAPI.kapi_reserved	1228
+member_size	KernelAPI.kapi_reserved	324
 offset	KernelAPI.kbd_diag	752
 member_size	KernelAPI.kbd_diag	4
 offset	KernelAPI.kbd_diag_log	756
@@ -3138,20 +3666,22 @@ offset	struct gf3_test_ops.unmap	44
 member_size	struct gf3_test_ops.unmap	4
 offset	struct gf3_test_ops.upload	24
 member_size	struct gf3_test_ops.upload	4
-size	struct gf4_ctx	6892
+size	struct gf4_ctx	7168
 align	struct gf4_ctx	4
 offset	struct gf4_ctx.accel	4
 member_size	struct gf4_ctx.accel	4
 offset	struct gf4_ctx.accepting	41
 member_size	struct gf4_ctx.accepting	1
-offset	struct gf4_ctx.analog_only	6796
+offset	struct gf4_ctx.analog_only	7072
 member_size	struct gf4_ctx.analog_only	96
 offset	struct gf4_ctx.ch	0
 member_size	struct gf4_ctx.ch	4
 offset	struct gf4_ctx.changing	742
 member_size	struct gf4_ctx.changing	1
-offset	struct gf4_ctx.cleanup_pending	6780
+offset	struct gf4_ctx.cleanup_pending	7052
 member_size	struct gf4_ctx.cleanup_pending	1
+offset	struct gf4_ctx.connected_routes	7068
+member_size	struct gf4_ctx.connected_routes	4
 offset	struct gf4_ctx.cursor	140
 member_size	struct gf4_ctx.cursor	48
 offset	struct gf4_ctx.cursor_layer	212
@@ -3161,14 +3691,14 @@ member_size	struct gf4_ctx.cursor_view	192
 offset	struct gf4_ctx.data	12
 member_size	struct gf4_ctx.data	4
 offset	struct gf4_ctx.dcb	852
-member_size	struct gf4_ctx.dcb	748
+member_size	struct gf4_ctx.dcb	1004
 offset	struct gf4_ctx.deadline	32
 member_size	struct gf4_ctx.deadline	4
-offset	struct gf4_ctx.declared	6788
+offset	struct gf4_ctx.declared	7060
 member_size	struct gf4_ctx.declared	4
-offset	struct gf4_ctx.declared_routes	6792
+offset	struct gf4_ctx.declared_routes	7064
 member_size	struct gf4_ctx.declared_routes	4
-offset	struct gf4_ctx.diagnostic_saved	1600
+offset	struct gf4_ctx.diagnostic_saved	1856
 member_size	struct gf4_ctx.diagnostic_saved	4
 offset	struct gf4_ctx.epoch	28
 member_size	struct gf4_ctx.epoch	4
@@ -3176,8 +3706,8 @@ offset	struct gf4_ctx.exec	16
 member_size	struct gf4_ctx.exec	4
 offset	struct gf4_ctx.hold	412
 member_size	struct gf4_ctx.hold	168
-offset	struct gf4_ctx.hold_saved	1608
-member_size	struct gf4_ctx.hold_saved	5172
+offset	struct gf4_ctx.hold_saved	1864
+member_size	struct gf4_ctx.hold_saved	5188
 offset	struct gf4_ctx.last_rc	36
 member_size	struct gf4_ctx.last_rc	4
 offset	struct gf4_ctx.legacy	584
@@ -3188,9 +3718,9 @@ offset	struct gf4_ctx.limits_valid	740
 member_size	struct gf4_ctx.limits_valid	2
 offset	struct gf4_ctx.links	580
 member_size	struct gf4_ctx.links	4
-offset	struct gf4_ctx.memory_prepare_attempted	6781
+offset	struct gf4_ctx.memory_prepare_attempted	7053
 member_size	struct gf4_ctx.memory_prepare_attempted	1
-offset	struct gf4_ctx.memory_prepare_rc	6784
+offset	struct gf4_ctx.memory_prepare_rc	7056
 member_size	struct gf4_ctx.memory_prepare_rc	4
 offset	struct gf4_ctx.next_mode_id	748
 member_size	struct gf4_ctx.next_mode_id	4
@@ -3216,11 +3746,11 @@ offset	struct gf4_ctx.state	8
 member_size	struct gf4_ctx.state	4
 offset	struct gf4_ctx.test	188
 member_size	struct gf4_ctx.test	24
-offset	struct gf4_ctx.tv_pin_mask	1604
+offset	struct gf4_ctx.tv_pin_mask	1860
 member_size	struct gf4_ctx.tv_pin_mask	1
-offset	struct gf4_ctx.tv_sense_valid	1606
+offset	struct gf4_ctx.tv_sense_valid	1862
 member_size	struct gf4_ctx.tv_sense_valid	1
-offset	struct gf4_ctx.tv_subconnector	1605
+offset	struct gf4_ctx.tv_subconnector	1861
 member_size	struct gf4_ctx.tv_subconnector	1
 size	struct gf4_cursor	28
 align	struct gf4_cursor	4
@@ -3254,17 +3784,17 @@ offset	struct gf4_data_ops.tv_state	12
 member_size	struct gf4_data_ops.tv_state	4
 offset	struct gf4_data_ops.version	0
 member_size	struct gf4_data_ops.version	4
-size	struct gf4_dcb_values	748
+size	struct gf4_dcb_values	1004
 align	struct gf4_dcb_values	4
-offset	struct gf4_dcb_values.i2c	644
+offset	struct gf4_dcb_values.i2c	900
 member_size	struct gf4_dcb_values.i2c	32
-offset	struct gf4_dcb_values.i2c_rc	676
+offset	struct gf4_dcb_values.i2c_rc	932
 member_size	struct gf4_dcb_values.i2c_rc	64
-offset	struct gf4_dcb_values.nroutes	640
+offset	struct gf4_dcb_values.nroutes	896
 member_size	struct gf4_dcb_values.nroutes	4
 offset	struct gf4_dcb_values.routes	0
-member_size	struct gf4_dcb_values.routes	640
-offset	struct gf4_dcb_values.tvdac	740
+member_size	struct gf4_dcb_values.routes	896
+offset	struct gf4_dcb_values.tvdac	996
 member_size	struct gf4_dcb_values.tvdac	8
 size	struct gf4_edid_state	824
 align	struct gf4_edid_state	4
@@ -3338,47 +3868,47 @@ offset	struct gf4_gpio_value.log	2
 member_size	struct gf4_gpio_value.log	2
 offset	struct gf4_gpio_value.present	0
 member_size	struct gf4_gpio_value.present	1
-size	struct gf4_head_image	2492
+size	struct gf4_head_image	2500
 align	struct gf4_head_image	4
-offset	struct gf4_head_image.back	96
+offset	struct gf4_head_image.back	104
 member_size	struct gf4_head_image.back	36
 offset	struct gf4_head_image.blank	1
 member_size	struct gf4_head_image.blank	1
-offset	struct gf4_head_image.cursor	132
+offset	struct gf4_head_image.cursor	140
 member_size	struct gf4_head_image.cursor	20
-offset	struct gf4_head_image.cursor_h	172
+offset	struct gf4_head_image.cursor_h	180
 member_size	struct gf4_head_image.cursor_h	4
-offset	struct gf4_head_image.cursor_valid	2488
+offset	struct gf4_head_image.cursor_valid	2496
 member_size	struct gf4_head_image.cursor_valid	1
 offset	struct gf4_head_image.cursor_visible	2
 member_size	struct gf4_head_image.cursor_visible	1
-offset	struct gf4_head_image.cursor_w	168
+offset	struct gf4_head_image.cursor_w	176
 member_size	struct gf4_head_image.cursor_w	4
-offset	struct gf4_head_image.dpms	180
+offset	struct gf4_head_image.dpms	188
 member_size	struct gf4_head_image.dpms	4
 offset	struct gf4_head_image.enabled	0
 member_size	struct gf4_head_image.enabled	1
-offset	struct gf4_head_image.fp_on	176
+offset	struct gf4_head_image.fp_on	184
 member_size	struct gf4_head_image.fp_on	4
-offset	struct gf4_head_image.front	60
+offset	struct gf4_head_image.front	68
 member_size	struct gf4_head_image.front	36
-offset	struct gf4_head_image.gamma	952
+offset	struct gf4_head_image.gamma	960
 member_size	struct gf4_head_image.gamma	1536
-offset	struct gf4_head_image.hot_x	160
+offset	struct gf4_head_image.hot_x	168
 member_size	struct gf4_head_image.hot_x	4
-offset	struct gf4_head_image.hot_y	164
+offset	struct gf4_head_image.hot_y	172
 member_size	struct gf4_head_image.hot_y	4
 offset	struct gf4_head_image.lut_dirty	3
 member_size	struct gf4_head_image.lut_dirty	1
 offset	struct gf4_head_image.mode	4
 member_size	struct gf4_head_image.mode	36
-offset	struct gf4_head_image.palette	184
+offset	struct gf4_head_image.palette	192
 member_size	struct gf4_head_image.palette	768
 offset	struct gf4_head_image.route	40
-member_size	struct gf4_head_image.route	20
-offset	struct gf4_head_image.x	152
+member_size	struct gf4_head_image.route	28
+offset	struct gf4_head_image.x	160
 member_size	struct gf4_head_image.x	4
-offset	struct gf4_head_image.y	156
+offset	struct gf4_head_image.y	164
 member_size	struct gf4_head_image.y	4
 size	struct gf4_i2c_port	2
 align	struct gf4_i2c_port	1
@@ -3420,8 +3950,12 @@ offset	struct gf4_restore_ops.restore	4
 member_size	struct gf4_restore_ops.restore	4
 offset	struct gf4_restore_ops.saved_release	12
 member_size	struct gf4_restore_ops.saved_release	4
-size	struct gf4_route	20
+size	struct gf4_route	28
 align	struct gf4_route	4
+offset	struct gf4_route.clone_mask	20
+member_size	struct gf4_route.clone_mask	4
+offset	struct gf4_route.clone_outputs	24
+member_size	struct gf4_route.clone_outputs	1
 offset	struct gf4_route.connector	0
 member_size	struct gf4_route.connector	1
 offset	struct gf4_route.dual_link	8
@@ -3444,11 +3978,11 @@ offset	struct gf4_route.tv_norm	16
 member_size	struct gf4_route.tv_norm	4
 offset	struct gf4_route.type	2
 member_size	struct gf4_route.type	1
-size	struct gf4_saved	5172
+size	struct gf4_saved	5188
 align	struct gf4_saved	4
 offset	struct gf4_saved.head	20
-member_size	struct gf4_saved.head	4984
-offset	struct gf4_saved.hold	5004
+member_size	struct gf4_saved.head	5000
+offset	struct gf4_saved.hold	5020
 member_size	struct gf4_saved.hold	168
 offset	struct gf4_saved.size	4
 member_size	struct gf4_saved.size	4
@@ -3460,35 +3994,35 @@ offset	struct gf4_saved.wanted_graph	12
 member_size	struct gf4_saved.wanted_graph	4
 offset	struct gf4_saved.wanted_heads	16
 member_size	struct gf4_saved.wanted_heads	4
-size	struct gf4_state	25276
+size	struct gf4_state	25324
 align	struct gf4_state	4
-offset	struct gf4_state.committed	22404
+offset	struct gf4_state.committed	22452
 member_size	struct gf4_state.committed	1632
 offset	struct gf4_state.edid	3564
 member_size	struct gf4_state.edid	824
 offset	struct gf4_state.edid_connector	4388
 member_size	struct gf4_state.edid_connector	4
 offset	struct gf4_state.head	4392
-member_size	struct gf4_state.head	4984
+member_size	struct gf4_state.head	5000
 offset	struct gf4_state.mode_connector	3468
 member_size	struct gf4_state.mode_connector	96
 offset	struct gf4_state.modes	12
 member_size	struct gf4_state.modes	3456
-offset	struct gf4_state.next	17420
-member_size	struct gf4_state.next	4984
+offset	struct gf4_state.next	17452
+member_size	struct gf4_state.next	5000
 offset	struct gf4_state.nmodes	8
 member_size	struct gf4_state.nmodes	4
-offset	struct gf4_state.rollback	12248
-member_size	struct gf4_state.rollback	5172
-offset	struct gf4_state.rollback_tv	24036
+offset	struct gf4_state.rollback	12264
+member_size	struct gf4_state.rollback	5188
+offset	struct gf4_state.rollback_tv	24084
 member_size	struct gf4_state.rollback_tv	1240
 offset	struct gf4_state.size	4
 member_size	struct gf4_state.size	4
-offset	struct gf4_state.tv	9376
+offset	struct gf4_state.tv	9392
 member_size	struct gf4_state.tv	1240
 offset	struct gf4_state.version	0
 member_size	struct gf4_state.version	4
-offset	struct gf4_state.work	10616
+offset	struct gf4_state.work	10632
 member_size	struct gf4_state.work	1632
 size	struct gf4_test_ops	76
 align	struct gf4_test_ops	4
@@ -3750,25 +4284,25 @@ offset	struct gf5_heat_state.entry_clock	12
 member_size	struct gf5_heat_state.entry_clock	12
 offset	struct gf5_heat_state.epoch	8
 member_size	struct gf5_heat_state.epoch	4
-size	struct gf5_image	5812
+size	struct gf5_image	5828
 align	struct gf5_image	4
 offset	struct gf5_image.bytes	4
 member_size	struct gf5_image.bytes	4
 offset	struct gf5_image.clock	16
 member_size	struct gf5_image.clock	12
-offset	struct gf5_image.clock_available	5795
+offset	struct gf5_image.clock_available	5811
 member_size	struct gf5_image.clock_available	1
-offset	struct gf5_image.clock_raw	5796
+offset	struct gf5_image.clock_raw	5812
 member_size	struct gf5_image.clock_raw	16
-offset	struct gf5_image.complete	5792
+offset	struct gf5_image.complete	5808
 member_size	struct gf5_image.complete	1
 offset	struct gf5_image.display	616
-member_size	struct gf5_image.display	5172
-offset	struct gf5_image.extent	5788
+member_size	struct gf5_image.display	5188
+offset	struct gf5_image.extent	5804
 member_size	struct gf5_image.extent	4
 offset	struct gf5_image.fan	36
 member_size	struct gf5_image.fan	136
-offset	struct gf5_image.fan_available	5793
+offset	struct gf5_image.fan_available	5809
 member_size	struct gf5_image.fan_available	1
 offset	struct gf5_image.nextent	8
 member_size	struct gf5_image.nextent	4
@@ -3786,7 +4320,7 @@ offset	struct gf5_image.version	0
 member_size	struct gf5_image.version	4
 offset	struct gf5_image.vid	32
 member_size	struct gf5_image.vid	1
-offset	struct gf5_image.volt_available	5794
+offset	struct gf5_image.volt_available	5810
 member_size	struct gf5_image.volt_available	1
 size	struct gf5_links	56
 align	struct gf5_links	4
@@ -4114,9 +4648,11 @@ offset	struct gf_foundation.map_owner	36
 member_size	struct gf_foundation.map_owner	4
 offset	struct gf_foundation.mapped	232
 member_size	struct gf_foundation.mapped	1
+offset	struct gf_foundation.notify_wait	240
+member_size	struct gf_foundation.notify_wait	1
 offset	struct gf_foundation.registered	233
 member_size	struct gf_foundation.registered	1
-offset	struct gf_foundation.revoked	240
+offset	struct gf_foundation.revoked	241
 member_size	struct gf_foundation.revoked	1
 offset	struct gf_foundation.running	234
 member_size	struct gf_foundation.running	1

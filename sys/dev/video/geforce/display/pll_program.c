@@ -63,7 +63,7 @@ i32 gf4_pllsel_calc(const struct gf4_head_image heads[GF4_HEADS], u32 *out)
         i32 rc = gf4_pll_route(&heads[head].route, head);
         if (rc) return rc;
         if (head && heads[0].enabled &&
-            (heads[0].route.or_mask & heads[head].route.or_mask)) return GF4_EBUSY;
+            (gf4_outputs(&heads[0].route) & gf4_outputs(&heads[head].route))) return GF4_EBUSY;
         /* Internal nv17 TV contributes no TV PLLSEL bits: tvnv17.c:403-577. */
         value |= head ? GF4_PLLSEL_HEAD_B : GF4_PLLSEL_HEAD_A;
     }
@@ -86,8 +86,7 @@ i32 gf4_pll_calc(const struct gf4_mode *mode, const struct gf4_route *route,
     result.limits = *limits;
     result.single = mode->t.khz <= limits->vco1.max_freq / 2;
     if (result.single) result.limits.vco2 = (struct gfinit_pll_vco){0};
-    if (gfinit_pll_solve(&result.limits, mode->t.khz, &result.pll) ||
-        (unsigned long long)result.pll.error * 200U > mode->t.khz)
+    if (gfinit_pll_solve(&result.limits, mode->t.khz, &result.pll))
         return GF4_EPLL;
     if (gfinit_pll_sequence(route->head ? GF4_PLL_VIDEO_B : GF_PLL_VIDEO,
                             &result.limits, &result.pll, &result.sequence)) return GF4_EPLL;

@@ -23,9 +23,9 @@ int gfx2_ext_2d(const struct gfx2_ext_caller *c, struct gfx2_adapter *a, const G
 }
 static struct {
     GFX2_ExtHeader header;
-    u32 check, body[19];
+    u32 check, body[21];
 } overlay;
-_Static_assert(sizeof(overlay) == 88, "SET size");
+_Static_assert(sizeof(overlay) == 96, "SET size");
 
 static const u8 *wire;
 static u32 available, residual, tail_reads, bad_copy, expected_origin;
@@ -262,7 +262,7 @@ static int overlay_length(void)
     const u32 origins[] = {CALLER_USER, CALLER_TRUSTED};
     for (u32 i = 0; i < 2; i++) {
         for (u32 code = GFX2_EXT_OVERLAY_SET; code <= GFX2_EXT_OVERLAY_OFF; code++) {
-            const u32 size = code == GFX2_EXT_OVERLAY_SET ? 88 : 16;
+            const u32 size = code == GFX2_EXT_OVERLAY_SET ? sizeof(overlay) : 16;
             const u32 lengths[] = {8, size - 1, size, size};
             for (u32 check = 0; check <= 2; check++) {
                 for (u32 n = 0; n < 4; n++) {

@@ -134,7 +134,7 @@ DRAW の経路が新設したのは面の指定と同期結果の受渡しだけ
 | PEGC head 0、INDEX8 | 独立の S | 選択済みの線形窓へ行転送。同期先が無ければ NOSYS (成功を返さない) |
 | Cirrus head 0、INDEX8 | 私有の V 1 つ (CLIENT・VIS・pattern と重ならない) | VIS (offset 0) へ BLT → idle |
 | Trident head 0、INDEX8・565・XRGB | 独立の S が正。GE を使う間だけ隠れた V を併せ持つ (TRIDENT_GE_DESIGN) | device.mode.display の V。隠れた V が在れば GE の写し、無ければ S→V の CPU 行転送。DRAW と表示の pitch・base は別 |
-| GF の enabled の head ごと、同 3 形式 | RAM の設定は独立の S。実効の DIRECT は HAL が取った V、取れない・適合しない時は S (詳細3 §2.4) | その head の実 scan。home (off 0) は検証済みの CPU 窓＋同期、予約 V は転送→fence、V→V は COPY |
+| GF の enabled の head ごと、同 3 形式 | v1 の policy によらず HAL が取った V、取れない・適合しない時は S (詳細3 §2.4) | その head の実 scan。home (off 0) は検証済みの CPU 窓＋同期、予約 V は転送→fence、V→V は COPY |
 | of_fb head 0、firmware の INDEX8 | 独立の S (pitch = 幅) | saved (論理番号) を更新してから固定 FB へ (§2.8) |
 
 raw の CLIENT・DISPLAY は従来の backing と確定経路のままで、DRAW と重ならない。どちらの確定も自分の元から確定先だけを更新し、相手の未確定の内容を残す。

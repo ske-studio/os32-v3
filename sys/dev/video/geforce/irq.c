@@ -14,6 +14,10 @@
 #define GF_IRQ_PMC_ENABLE 0x000140U
 #define GF_IRQ_FIFO_STATUS 0x002100U
 #define GF_IRQ_FIFO_ENABLE 0x002140U
+/* MIT nouveau nvkm/engine/gr/regs.h:21,42,172; nv40.c:267-268. */
+#define GF_IRQ_GRAPH_NOTIFY 1U
+#define GF_IRQ_NSOURCE_NOTIFICATION 1U
+#define GF_IRQ_GRAPH_FIFO 0x400720U
 #define GF_IRQ_GRAPH_STATUS 0x400100U
 #define GF_IRQ_GRAPH_ENABLE 0x40013cU
 #define GF_IRQ_GRAPH_NSOURCE 0x400108U
@@ -172,9 +176,9 @@ static int fifo_drain(struct gf_foundation *f, bool poll, u32 *left)
 }
 
 /* nvkm/engine/gr/nv40.c:232 nv40_gr_intr (:238-240,267).
- * Do not write 400720h: channel execution restart belongs to layer 2.
+ * Only a lone notification asks drain() to restart the FIFO.
  */
-static int graph_drain(struct gf_foundation *f, bool poll, u32 *left)
+static int graph_drain(struct gf_foundation *f, bool poll, u32 *left, bool *resume)
 {
     u32 status, mask, residual, nsource, nstatus;
     if (rd(f, GF_IRQ_GRAPH_STATUS, &status) ||
@@ -184,7 +188,8 @@ static int graph_drain(struct gf_foundation *f, bool poll, u32 *left)
     f->stats.pgraph = status;
     f->stats.nsource = nsource;
     f->stats.nstatus = nstatus;
-    if (status) {
+    bool notify = (status & GF_IRQ_GRAPH_NOTIFY) && nsource == GF_IRQ_NSOURCE_NOTIFICATION;
+    if (status & ~(notify ? GF_IRQ_GRAPH_NOTIFY : 0U)) {
         if (!f->stats.first.graph_latched) {
             u32 trap, addr, data, class;
             if (rd(f, GF_IRQ_GRAPH_CTX, &trap) ||
@@ -205,12 +210,14 @@ static int graph_drain(struct gf_foundation *f, bool poll, u32 *left)
         }
         f->stats.graph++;
     }
-    if (wr(f, GF_IRQ_GRAPH_STATUS, status) ||
-        rd(f, GF_IRQ_GRAPH_STATUS, &residual)) return -1;
+    if (wr(f, GF_IRQ_GRAPH_STATUS, status)) return -1;
+    if (notify) f->notify_wait = false;
+    if (rd(f, GF_IRQ_GRAPH_STATUS, &residual)) return -1;
     if (poll) mask = f->wanted_graph;
     else if (rd(f, GF_IRQ_GRAPH_ENABLE, &mask)) return -1;
     residual &= poll ? f->wanted_graph : GF_IRQ_ALL;
     *left |= residual;
+    *resume = notify && status == GF_IRQ_GRAPH_NOTIFY;
     return wr(f, GF_IRQ_GRAPH_ENABLE, mask & ~residual);
 }
 
@@ -243,11 +250,12 @@ static int display_drain(struct gf_foundation *f, bool poll, u32 *left)
 static int drain(struct gf_foundation *f, bool poll)
 {
     u32 pmc, left = 0, after;
+    bool resume = false;
     if (unarm(f) || rd(f, GF_IRQ_PMC_STATUS, &pmc)) goto io_error;
     f->stats.pmc = pmc;
     f->stats.unknown |= pmc & ~GF_IRQ_PMC_KNOWN;
     if ((poll || (pmc & GF_IRQ_PMC_FIFO)) && fifo_drain(f, poll, &left)) goto io_error;
-    if ((poll || (pmc & GF_IRQ_PMC_GRAPH)) && graph_drain(f, poll, &left)) goto io_error;
+    if ((poll || (pmc & GF_IRQ_PMC_GRAPH)) && graph_drain(f, poll, &left, &resume)) goto io_error;
     if ((poll || (pmc & GF_IRQ_PMC_DISPLAY)) && display_drain(f, poll, &left)) goto io_error;
     if (poll) {
         if (unused_drain(f, false, &left)) goto io_error;
@@ -259,8 +267,10 @@ static int drain(struct gf_foundation *f, bool poll)
     }
     if (rd(f, GF_IRQ_PMC_STATUS, &after)) goto io_error;
     f->stats.unknown |= after & ~GF_IRQ_PMC_KNOWN;
+    if (!left && !after && wr(f, GF_IRQ_PMC_ENABLE, 1)) goto io_error; /* gf1 rearm anchor */
+    /* Restart last: the next notification must not look like residual status. */
+    if (resume && wr(f, GF_IRQ_GRAPH_FIFO, 1)) goto io_error;
     if (left || after) return IRQ_DEFERRED;
-    if (wr(f, GF_IRQ_PMC_ENABLE, 1)) goto io_error; /* gf1 rearm anchor */
     return pmc || poll ? IRQ_HANDLED : IRQ_NONE;
 io_error:
     f->last_rc = GF1_EIO;

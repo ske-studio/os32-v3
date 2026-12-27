@@ -57,8 +57,7 @@ static void print(u8 attr, const char *fmt, ...)
     if (!strcmp(fmt, "%s") || !strcmp(fmt, "%s\n")) {
         const char *s = __builtin_va_arg(ap, const char *);
         shown = !strcmp(s, "keys") ? 1 : !strcmp(s, "real") ? 2 : 0;
-        notice += !strcmp(s, "With GUI=1, auto-start uses pc98 even with GFX=geforce") ||
-                  !strcmp(s, "GFX does not select the display on this system");
+        notice += !strcmp(s, "With GUI=1, auto-start uses pc98 even with GFX=geforce");
     }
     __builtin_va_end(ap);
 }
@@ -178,24 +177,21 @@ int main(void)
     gfx[1] = "bogus";
     CHECK(run(cmd_gfxmode, 2, gfx, 0, 2, 0, 0) && !writes);
     CHECK(run(cmd_gfxmode, 1, gfx, 0, 2, 0, 0) && !writes);
-#ifdef EXPECT_NO_GFX
-    CHECK(notice && !options);
+#ifdef EXPECT_POWERMAC
+    char *names[] = {"auto", "of_fb", "rage128"};
 #else
-    CHECK(options == 6);
-#endif
     char *names[] = {"auto", "pc98", "pegc", "cirrus", "geforce", "trident"};
-    for (int i = 0; i < 6; ++i) {
-        gfx[1] = names[i];
-#ifdef EXPECT_NO_GFX
-        CHECK(run(cmd_gfxmode, 2, gfx, 0, 2, 0, 0) && notice && !writes);
-#else
-        CHECK(run(cmd_gfxmode, 2, gfx, 0, 0, 0, 0) && writes && !strcmp(value, names[i]));
-        if (i == 4) CHECK(notice);
 #endif
+    int count = sizeof(names) / sizeof(names[0]);
+    CHECK(options == count);
+    for (int i = 0; i < count; ++i) {
+        gfx[1] = names[i];
+        CHECK(run(cmd_gfxmode, 2, gfx, 0, 0, 0, 0) && writes && !strcmp(value, names[i]));
+        if (!strcmp(names[i], "geforce")) CHECK(notice);
     }
     gfx[1] = "geforce";
     CHECK(run(cmd_gfxmode, 3, gfx, 0, 2, 0, 0) && !writes);
-#ifndef EXPECT_NO_GFX
+#ifndef EXPECT_POWERMAC
     CHECK(run(cmd_gfxmode, 2, gfx, 1023, 1, 1, 0));
     CHECK(run(cmd_gfxmode, 2, gfx, -1, 1, 0, 0));
 #endif

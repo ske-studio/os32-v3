@@ -183,6 +183,12 @@ MOD_awacs_NEED := EXEC
 MOD_awacs_SRCS := $(addprefix sys/dev/sound/awacs/,awacs_body.c awacs_codec.c awacs_hw.c)
 MOD_awacs_LDFLAGS := --gc-sections -u awacs_module_ops
 MOD_awacs_RESIDENT := sys/platform/powermac/snd_boot.c
+MODULES += rage128
+MOD_rage128_ON := powermac
+MOD_rage128_NEED := EXEC
+MOD_rage128_SRCS := $(addprefix sys/dev/video/rage128/,rage128_body.c r128_clock.c r128_snapshot.c r128_v1.c r128_v2.c r128_draw.c r128_dac.c)
+MOD_rage128_LDFLAGS := --gc-sections -u rage128_module_ops
+MOD_rage128_RESIDENT := sys/dev/video/rage128/rage128_module.c sys/platform/powermac/rage128_boot.c
 
 MODULES += gem
 MOD_gem_ON := powermac

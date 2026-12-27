@@ -2,6 +2,7 @@
 #ifndef GFX_V2_GFX2_INT_H
 #define GFX_V2_GFX2_INT_H
 #include "types.h"
+#include "os32_gfx2_3d.h"
 /* Standalone HAL fixtures may omit the optional display service. */
 extern int gfx_display_exclusive(u32 sid) __attribute__((weak));
 static inline int display_busy(u32 sid)
@@ -53,16 +54,21 @@ struct gfx2_adapter {
     u32 vram_phys;                       /* C1 (be->heap_range の phys。VRAM の面の PTE の元) */
     const struct gfx_provider *provider;
     GfxBackend *v1;                      /* C1。hook は呼ぶたびに a->v1-> から読む (H4 が書き換える、D2) */
-    const struct GfxBackendV2 *be; void *ctx;   /* C1 (be は kernel の中の表、常に非 NULL: v2 の表・C16 の shim・C16 の lost の表のどれか、§11-7) */
+    const struct GfxBackendV2 *be; void *ctx;   /* C1 (be は kernel または登録中の部品の表、常に非 NULL: v2 の表・C16 の shim・C16 の lost の表のどれか、§11-7) */
     u32 kind;                            /* Provider ledger identifier. */
     GFX2_Caps caps;                      /* C10 */
     struct gfx2_fence_st fence;          /* C3 だけが書く (reserved は reserve、issued は commit) */
     struct gfx2_heap heap;               /* C5 だけが書く */
     u32 heads; struct gfx2_head head[2]; /* C12・C13 だけが書く */
+    u32 query_owner[32]; u32 prop_owner, prop_dirty; i32 prop_saved[9]; u32 prop_head;
     u32 restore_on_leave;                /* C12 */
 };   /* 同期層の ctx は持たない。gfx2_sync_get で毎回引く (P1-2) */
+#define GFX2_REF_CPU 4u                   /* access の bit。中核が emit の前に CPU で読める所まで待つ */
+struct gfx2_surf_layout {                 /* 公開の GFX2_SurfaceLayout + align */
+    u32 bytes, face_bytes, levels, flags; GFX2_SurfaceLevel level[13]; u32 align; };
 struct gfx2_surf {
     u32 sid, gen, adapter, alloc_ag, owner, state; /* C4 だけが書く (state は C7 の lock/unlock も gfx2_surf_state_set 経由で) */
+    u16 d; u8 shape, levels, samples, raw; /* 作成の時だけ */
     u16 w, h; u8 fmt, pool, usage, tiling; u32 pitch, bytes, gpu_off;  /* C4 (作成の時だけ) */
     u32 last_write, last_read;           /* C3 だけ (gfx2_fence_note) */
     u16 scan_ref, flags;                 /* C4 (scan_ref_get/put)。flags: GFX2_SF_ALIAS 1 (C4)・GFX2_SF_KEEP 2 (C4・C15) */
@@ -94,6 +100,7 @@ int gfx2_adapter_register(const struct gfx_provider *device, u32 flags);
 void gfx2_detach_stopped_heads(struct gfx2_adapter *);
 int gfx2_adapter_activate(struct gfx2_adapter *);
 struct gfx2_adapter *gfx2_active(void);
+int gfx2_backend_check(const GfxBackendV2 *be, const struct module_record *mod);
 int gfx2_adapter_unregister(GfxBackend *v1);
 int gfx2_caller_get(struct gfx2_caller *);
 int gfx2_caps_from_v1(struct gfx2_adapter *, GFX2_Caps *);
@@ -134,6 +141,13 @@ int gfx2_v1_enum_mode(const GfxBackend *v1, u32 head, u32 fmt, u32 i, GFX2_ModeI
 int gfx2_sync_publish(u32 kind, u32 head, GfxSyncCtx *ctx);
 int gfx2_sync_get(const struct gfx2_adapter *, u32 head, GfxSyncCtx **ctx, u32 *mode);
 struct gfx2_surf *gfx2_surf_get(u32 sid, u32 caller_owner, int *rc);
+struct gfx2_ext_ref { struct gfx2_surf *s; u32 access; /* GFX2_CPU_R | GFX2_CPU_W | GFX2_REF_CPU */
+    const u8 *kva; const u32 *pfn; };     /* GFX2_REF_CPU の時だけ、どちらか片方 */
+int  gfx2_surf_new_ex(struct gfx2_adapter *, const GFX2_SurfaceSpec *, u32 owner, struct gfx2_surf **, struct gfx2_surf_layout *);
+int  gfx2_surf_layout(struct gfx2_adapter *, const struct gfx2_surf *, struct gfx2_surf_layout *);
+int  gfx2_fence_commit_refs(struct gfx2_adapter *, u32 f, const struct gfx2_ext_ref *, u32 n);
+void gfx2_fence_commit_fail_refs(struct gfx2_adapter *, u32 f, const struct gfx2_ext_ref *, u32 n, int rc);
+void gfx2_ext_owner_exit(u32 owner);      /* query の返却と装置の値の書き戻し */
 int gfx2_surf_new(struct gfx2_adapter *, u16 w, u16 h, u8 fmt, u8 pool, u8 usage, u32 owner, struct gfx2_surf **out);
 int gfx2_surf_alias(struct gfx2_adapter *, const struct gfx2_alias_desc *, struct gfx2_surf **out);
 void gfx2_surf_alias_discard(struct gfx2_surf *);

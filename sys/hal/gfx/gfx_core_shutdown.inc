@@ -37,8 +37,8 @@ int shutdown_display(bool started)
         gfx_current_height = GFX_HEIGHT;
         gfx_flip_enabled = gfx_display_page = 0;
         /* The selected output is now 98 even while GeForce remains usable. */
-        gfx_select_mode(DISPLAY_FALLBACK_BACKEND, 0);
-        g_backend = DISPLAY_FALLBACK_BACKEND;
+        gfx_select_mode(display_provider_fallback(), 0);
+        g_backend = display_provider_fallback();
         int rc = gfx2_register_selected();
         gfx_bind_client();
         if (rc) {

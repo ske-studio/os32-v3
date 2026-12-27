@@ -2,9 +2,13 @@
  * nv17_fence.c:90-93 selects these operations. Absolute deadlines, epochs
  * and INIT/DRAIN routing follow GF_FEAT2_DESIGN sections 6 and the addendum.
  * Sequence distance and deadline horizon are each below 2^31 by contract. */
-#include "command.h"
+#include "accel.h"
 #include "wait_diag.h"
 
+/* GFX3D_DESIGN §6 Ge, accel_m2mf.c M2MF_NOP. */
+#define M2MF_NOTIFY 0x0104U
+#define M2MF_WRITE_INTERRUPT 1U
+#define M2MF_NOP 0x0100U
 #define GF2_FENCE_BAR 0U
 #define GF2_FENCE_WIDTH 4U
 #define GF2_FENCE_REFERENCE \
@@ -42,6 +46,14 @@ int gf2_fence_wait(struct gf2_chan *ch, struct gf2_fence fence, u32 deadline_us)
 {
     struct gf_io *io = &ch->f->io;
 
+    bool notify = ch->f->notify_wait;
+    if (notify) {
+        const u32 interrupt = M2MF_WRITE_INTERRUPT, zero = 0;
+        int rc = gf2_emit(ch, GF3_SUBC_M2MF, M2MF_NOTIFY, false, &interrupt, 1, deadline_us);
+        if (!rc) rc = gf2_emit(ch, GF3_SUBC_M2MF, M2MF_NOP, false, &zero, 1, deadline_us);
+        if (!rc) rc = gf2_kick(ch);
+        if (rc) return rc;
+    }
     for (;;) {
         u32 now, observed, delay;
         int rc = fence_state(ch);
@@ -61,7 +73,14 @@ int gf2_fence_wait(struct gf2_chan *ch, struct gf2_fence fence, u32 deadline_us)
         if ((i32)(observed - fence.seq) >= 0) return GF2_OK;
         delay = deadline_us - now;
         if (delay > GF2_WAIT_MAX_US) delay = GF2_WAIT_MAX_US;
-        if (io->timing.wait_us(io->opaque, delay)) return GF2_EIO;
+        if (notify) {
+            /* Like gf_production_wait, but interruptible. No timer tick
+             * is short enough to bound a halt by GF2_WAIT_MAX_US. */
+            u32 start = now;
+            while (ch->f->notify_wait && now - start < delay)
+                if (io->timing.clock_us(io->opaque, &now)) return GF2_EIO;
+            notify = ch->f->notify_wait;
+        } else if (io->timing.wait_us(io->opaque, delay)) return GF2_EIO;
     }
 }
 

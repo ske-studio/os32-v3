@@ -80,9 +80,6 @@ const char *bootjson_value(const char *key, const char *val)
     if (!valid(kind, val, kstrlen(val))) return NULL;
     if (kind == SECONDS)
         while (*val == '0' && val[1]) val++;
-    if (kind == GFX_NAME && kstrcmp(val, "auto") && kstrcmp(val, "pc98") &&
-        kstrcmp(val, "pegc") && kstrcmp(val, "cirrus") &&
-        kstrcmp(val, "geforce") && kstrcmp(val, "trident")) return NULL;
     if (kind == DIAG_NAME && kstrcmp(val, "stripes") &&
         kstrcmp(val, "altwin") && kstrcmp(val, "off")) return NULL;
     return val;

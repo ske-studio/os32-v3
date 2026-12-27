@@ -345,7 +345,7 @@ static void pc98_base_init(void)
             .role = LEDGER_ROLE_DISPLAY, .format = GFX_BB_PLANAR4, .planes = 1,
             .cache = LEDGER_CACHE_UC, .perm_max = LEDGER_PERM_RW
         };
-    gfx_set_backend_pref(GFX_PREF_PC98);
+    gfx_set_backend_pref(LEDGER_SF_PC98);
 }
 
 #ifndef TRIDENT_HOST_DRAW

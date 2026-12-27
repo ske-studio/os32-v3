@@ -46,6 +46,7 @@ struct gf_foundation {
     u8 irq_line;
     bool bm, mapped, registered, running;
     int last_rc;
+    volatile bool notify_wait; /* IRQ clears this to end the reference delay. */
     bool revoked; /* sticky until reboot; not a successful hardware stop */
 };
 /* Production owns adapter/owner; fake MMIO supplies the same contract.

@@ -1,6 +1,7 @@
 #include "gfx2_int.h"
 
 /* These packed endpoints have no native DRAW. */
+int gfx2_fence_query(u32 adapter, u32 *completed, u32 *failed) { return 0; }
 int gfx2_binding_get(struct gfx2_adapter *a, u32 head, struct gfx2_binding **out)
 { __builtin_trap(); }
 #include "paging.h"

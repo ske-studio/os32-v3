@@ -48,3 +48,8 @@ int ppc_dma_sync(void *cpu, u32 bytes, enum dma_sync op)
     ppc_sync();
     return GEM_OK;
 }
+
+void arch_dma_flush(void *va, u32 bytes, int to_device)
+{
+    ppc_dma_sync(va, bytes, to_device ? DMA_PREWRITE : DMA_PREREAD);
+}

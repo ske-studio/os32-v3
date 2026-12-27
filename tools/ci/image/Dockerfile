@@ -14,7 +14,8 @@ RUN --mount=type=bind,source=tools/ci/image/builder.txt,target=/tmp/builder \
     DEBIAN_FRONTEND=noninteractive xargs -a /tmp/builder apt-get -o Acquire::Retries=8 install -y --no-install-recommends
 WORKDIR /src
 COPY tools/ci/build_cross.sh tools/ci/build_cross_ppc.sh tools/ci/
-COPY tools/check_nano_inputs.py tools/check_nano_inputs_target.py tools/fetch_fonts.py tools/
+COPY sdk/target_profile.py sdk/
+COPY tools/check_nano_inputs.py tools/fetch_fonts.py tools/
 COPY sdk/allocator/nano_inputs.json sdk/allocator/nano.LICENSE sdk/allocator/
 COPY requirements.txt rust-toolchain.toml ./
 COPY tools/ci/image/Dockerfile tools/ci/image/notice.py tools/ci/image/build.sh tools/ci/image/

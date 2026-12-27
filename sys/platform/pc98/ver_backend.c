@@ -1,4 +1,4 @@
-#include "gfx_config.h"
+#include "display_provider.h"
 #include "platform_ver.h"
 #include "boot_diag.h"
 #include "cpu.h"
@@ -32,12 +32,6 @@ static void pc98_ver_collect(VerSnapshot *s)
     services_ver_state(&s->services);
 }
 
-/* Internal backend values specified by VER_INFO_DESIGN §3. */
-#define VER_GFX_PC98 1u
-#define VER_GFX_PEGC 2u
-#define VER_GFX_CIRRUS 3u
-#define VER_GFX_GEFORCE 4u
-#define VER_GFX_TRIDENT GFX_VER_TRIDENT
 #define VER_VERSION_MAX 20u
 #define VER_DEVICE (OS32_VER_DEVICE | OS32_VER_INDENT)
 STATIC_ASSERT(sizeof(SYS_VERSION) - 1 <= VER_VERSION_MAX, ver_version_length);
@@ -45,11 +39,7 @@ STATIC_ASSERT(sizeof(SYS_VERSION) - 1 <= VER_VERSION_MAX, ver_version_length);
 static void __attribute__((cold)) pc98_ver_devices(const VerSnapshot *s, OS32_VerInfo *out)
 {
     VerLineBuilder b;
-    const char *backend = s->gfx_kind == VER_GFX_PC98 ? "98" :
-                          s->gfx_kind == VER_GFX_PEGC ? "PEGC" :
-                          s->gfx_kind == VER_GFX_CIRRUS ? "Cirrus" :
-                          s->gfx_kind == VER_GFX_GEFORCE ? "GeForce" :
-                          s->gfx_kind == VER_GFX_TRIDENT ? "Trident" : NULL;
+    const struct gfx_provider *p = display_provider_by_kind(s->gfx_kind);
     b = ver_line(out, VER_DEVICE, "CPU");
     ver_text(&b, "x86 32-bit; calib=");
     ver_text(&b, s->cpu_measured ? "measured" : "default");
@@ -102,7 +92,7 @@ static void __attribute__((cold)) pc98_ver_devices(const VerSnapshot *s, OS32_Ve
         ver_end(&b);
     }
     b = ver_line(out, VER_DEVICE, "GFX");
-    ver_gfx_value(&b, s, backend);
+    ver_gfx_value(&b, s, p ? p->ver_name : NULL);
     ver_end(&b);
 }
 

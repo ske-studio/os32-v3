@@ -166,6 +166,7 @@ static int cases(void)
     device.fence_state = state;
     device.fence_wait = timeout;
     a->be = &device;
+    a->caps.gart_bytes = PAGES * PAGE_SIZE;
     a->caps.fmt_surface |= (1u << GFX2_FMT_RGB565) | (1u << GFX2_FMT_XRGB8888);
     a->caps.pitch_align = 16;
     a->caps.offset_align = PAGE_SIZE;

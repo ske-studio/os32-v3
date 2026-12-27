@@ -169,7 +169,7 @@ int geforce_mono(int x, int y, int w, int h, const u8 *bits, u32 pitch,
         int rc = hook_feature5_poll();
         if (rc) return rc;
         if (hook_deadline(&dl)) return OS32_ERR_IO;
-        rc = gf3_mono(hook_ctx, &hook_scan, r, &ram, fg, (u32)bg, r, dl);
+        rc = gf3_mono(hook_ctx, &hook_scan, r, &ram, fg, (u32)bg, false, r, dl);
         KDEBUG_ACCOUNT(gfx_counters.hw_ops++);
         hook_ctx->last_rc = rc;
         if (rc) return OS32_ERR_IO;

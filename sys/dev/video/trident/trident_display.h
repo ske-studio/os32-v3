@@ -9,4 +9,5 @@ int trident_collect(void) __attribute__((weak));
 int trident_map(void) __attribute__((weak));
 struct trident_resources;
 const struct trident_resources *trident_resources_get(void) __attribute__((weak));
+int trident_module_load(void) __attribute__((weak));
 #endif

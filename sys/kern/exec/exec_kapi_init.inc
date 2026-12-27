@@ -300,9 +300,10 @@ extern int __cdecl wrap_sys_fstat64(int fd, OS32_Stat64 *buf, u32 size);
 extern int __cdecl wrap_fat_format(int drv);
 extern int __cdecl wrap_dev_info(int idx, OS32_DevInfo *out, u32 size);
 extern int __cdecl wrap_sys_redirect_push(int fd, int src_fd);
+extern int __cdecl wrap_gfx2_surface_create_ex(u32 a, const GFX2_SurfaceSpec *spec, u32 *sid, GFX2_SurfaceLayout *layout);
 
 kapi->magic = 0x4B415049UL;
-kapi->version = 120;
+kapi->version = 121;
 
     kapi->get_tick = wrap_get_tick;
     kapi->kprintf = (void *)console_printf;
@@ -606,6 +607,7 @@ kapi->version = 120;
     kapi->fat_format = wrap_fat_format;
     kapi->dev_info = wrap_dev_info;
     kapi->sys_redirect_push = wrap_sys_redirect_push;
+    kapi->gfx2_surface_create_ex = wrap_gfx2_surface_create_ex;
     {
         u32 _kr;
         for (_kr = 0; _kr < (u32)KAPI_FUNC_RESERVED; _kr++)

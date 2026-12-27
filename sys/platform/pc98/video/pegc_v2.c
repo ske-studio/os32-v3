@@ -1,5 +1,5 @@
 /* HAL_V2_DESIGN P1: PEGC has CPU rendering and a SHADOW scanout. */
-#include "sys/platform/pc98/video/pegc_kind.h"
+#include "sys/kern/mm/pgalloc.h"
 #include "sys/platform/pc98/video/pc98_video.h"
 #include "sys/hal/gfx/v2/gfx2_v1_display.h"
 #include "pegc.h"
@@ -12,7 +12,7 @@ static int pegc2_caps(void *c, GFX2_Caps *out)
                         (1u << GFX2_FMT_XRGB8888) | (1u << GFX2_FMT_ARGB8888);
     const u32 ops = ((1u << (GFX2_OP_MAX + 1)) - 1u) & ~1u;
     out->size = sizeof(*out);
-    out->backend_kind = GFX2_KIND_PEGC;
+    out->backend_kind = LEDGER_SF_PEGC;
     out->caps2d_sw = ops;
     out->exact = ops & ~(GFX2_CAP2D(GFX2_OP_STRETCH) | GFX2_CAP2D(GFX2_OP_ALPHA));
     out->fmt_surface = out->fmt_render2d = out->fmt_src_stretch = formats;

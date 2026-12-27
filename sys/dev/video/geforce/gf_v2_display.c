@@ -49,6 +49,11 @@ int gf_v2_mode_set(void *ctx, u32 head, u32 mask, const GFX2_ModeInfo *m,
     struct gf4_ctx *c; struct gf3_surface front; struct gf4_route route;
     struct gf_v2_home home = {0}; u32 dl = 0, conn; int rc;
     if (!ops) return OS32_ERR_IO;
+    if (head == 1 && !mask && !m && !s) {
+        ops->stop_secondary(ops->ctx);
+        g->head[head] = (struct gf_v2_head){0};
+        return 0;
+    }
     if (head >= GF4_HEADS || !s || !m) return OS32_ERR_INVAL;
     c = ops->ctx;
     rc = gf_v2_deadline(c->ch, GF3_TIMEOUT_US, &dl);
@@ -70,11 +75,37 @@ int gf_v2_mode_set(void *ctx, u32 head, u32 mask, const GFX2_ModeInfo *m,
         g->head[head] = (struct gf_v2_head){0};
         return 0;
     }
-    if (!mask || (mask & (mask - 1))) return OS32_ERR_INVAL;
+    if (!mask || (c->nroutes < 32 && (mask >> c->nroutes))) return OS32_ERR_INVAL;
     for (conn = 0; conn < 32 && !(mask & (1u << conn)); conn++) {}
     if (conn >= c->nroutes || !(c->routes[conn].head_mask & (1u << head))) return OS32_ERR_INVAL;
     rc = surface(s, &front); if (rc) return rc;
     route = c->routes[conn]; route.head = head;
+    u32 mode_id = m->id;
+    if (mask & (mask - 1)) {
+        const struct gf4_mode *wanted = NULL;
+        for (u32 i = 0; i < c->state->nmodes; i++)
+            if (c->state->modes[i].id == mode_id) wanted = &c->state->modes[i];
+        if (!wanted) return OS32_ERR_INVAL;
+        route.clone_mask = mask;
+        for (u32 j = conn; j < c->nroutes; j++) {
+            if (!(mask & (1u << j))) continue;
+            const struct gf4_route *r = &c->routes[j];
+            if (!(r->head_mask & (1u << head))) return OS32_ERR_INVAL;
+            for (u32 k = conn; k < j; k++)
+                if ((mask & (1u << k)) && !gf4_clone_pair(r, &c->routes[k]))
+                    return OS32_ERR_NOSYS;
+            if (r->max_khz && wanted->t.khz > r->max_khz) return OS32_ERR_NOSYS;
+            u32 i;
+            for (i = 0; i < c->state->nmodes; i++) {
+                const struct gf4_mode *other = &c->state->modes[i];
+                if (gf4_mode_on_route(c,i,r) && other->fmt == wanted->fmt &&
+                    gf4_timing_equal(&other->t, &wanted->t)) break;
+            }
+            if (i == c->state->nmodes) return OS32_ERR_NOSYS;
+            if (j == conn) mode_id = c->state->modes[i].id;
+            route.clone_outputs |= r->or_mask;
+        }
+    }
     if (!head && c->state->head[0].enabled && !gf_v2_owns(&c->state->head[0].front)) {
         const struct gf4_head_image *h = &c->state->head[0];
         home.valid = 1; home.conn = gf_v2_route_index(c, &h->route);
@@ -82,7 +113,7 @@ int gf_v2_mode_set(void *ctx, u32 head, u32 mask, const GFX2_ModeInfo *m,
         for (u32 i = 0; i < 768; i++) home.pal[i] = h->palette[i];
     }
     const u8 *palette = front.fmt == GF3_INDEX8 && g->pal_set ? g->pal : NULL;
-    rc = ops->set_mode(c, &route, m->id, &front, palette, dl);
+    rc = ops->set_mode(c, &route, mode_id, &front, palette, dl);
     if (rc) return c->recovery_rc ? OS32_ERR_IO : gf_v2_rc(rc);
     if (home.valid) g->home = home;
     g->head[head] = (struct gf_v2_head){s->sid, 0, 0};

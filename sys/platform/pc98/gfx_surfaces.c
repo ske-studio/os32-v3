@@ -164,11 +164,11 @@ void __attribute__((cold)) display_provider_boot_reserve(int pref, void (*bind_c
     if (n && ledger_device_commit(DEVRES_GROUP_FIXED, rec, n, &owner, ids)) m = 0;
     if (m) for (i = 0; i < n; ++i) resource_ids[src[i]] = ids[i];
     int gf = geforce_collect && !geforce_collect();
-    if (pref == GFX_PREF_GEFORCE && geforce_collect && !gf)
+    if (pref == LEDGER_SF_GEFORCE && geforce_collect && !gf)
         kprintf(KLOG_ATTR, "[gfx] geforce boot_reserve failed\n");
     int rc = 0;
     int tri = trident_collect && !(rc = trident_collect());
-    if (pref == GFX_PREF_TRIDENT && rc)
+    if (pref == LEDGER_SF_TRIDENT && rc)
         kprintf(KLOG_ATTR, "[gfx] trident stage=collect rc=%d\n", rc);
     /* 3. 写像範囲だけを supervisor + PCD。落ちた候補は外す (予約は残る)。 */
     for (i = 0; i < GFX_RES_COUNT; i++) {
@@ -184,14 +184,14 @@ void __attribute__((cold)) display_provider_boot_reserve(int pref, void (*bind_c
                 m &= ~gfx_cand_of(i);
         }
     }
-    gf = gf && pref == GFX_PREF_GEFORCE && geforce_map && !geforce_map();
-    if (tri && pref == GFX_PREF_TRIDENT && trident_map) {
+    gf = gf && pref == LEDGER_SF_GEFORCE && geforce_map && !geforce_map();
+    if (tri && pref == LEDGER_SF_TRIDENT && trident_map) {
         rc = trident_map();
         if (rc) kprintf(KLOG_ATTR, "[gfx] trident stage=map rc=%d\n", rc);
     }
     if (pref != GFX_PREF_AUTO)
-        m &= pref == GFX_PREF_PEGC ? GFX_CAND_PEGC :
-             pref == GFX_PREF_CIRRUS ? GFX_CAND_CIRRUS : 0;
+        m &= pref == LEDGER_SF_PEGC ? GFX_CAND_PEGC :
+             pref == LEDGER_SF_CIRRUS ? GFX_CAND_CIRRUS : 0;
 
     u32 sid;
     if (m & GFX_CAND_PEGC) {

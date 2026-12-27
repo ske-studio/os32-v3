@@ -31,7 +31,7 @@ int gf_v2_enum_head(void *ctx, u32 head, GFX2_HeadInfo *out)
     if (h->enabled) {
         u32 route = gf_v2_route_index(ops->ctx, &h->route);
         v.attached = 1;
-        if (route < 32) v.connector_mask = 1u << route;
+        if (route < 32) v.connector_mask = h->route.clone_mask ? h->route.clone_mask : 1u << route;
         v.w = h->mode.t.hd; v.h = h->mode.t.vd; v.mode_id = h->mode.id;
     }
     *out = v;
@@ -73,6 +73,8 @@ int gf_v2_enum_conn(void *ctx, u32 conn, GFX2_ConnectorInfo *out)
         known->type != r->type || known->head_mask != r->head_mask)
         *known = (struct edid_range){r->connector,r->i2c_index,r->type,r->head_mask,0};
     *out = (GFX2_ConnectorInfo){0};
+    for (i = 0; i < c->nroutes; i++)
+        if (gf4_clone_pair(r, &c->routes[i])) out->clone_mask |= 1u << i;
     pair = paired(c, r);
     out->id = conn; out->possible_heads = r->head_mask & 3;
     if (r->type == GF4_TV) {

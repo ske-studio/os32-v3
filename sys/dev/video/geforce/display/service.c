@@ -316,21 +316,36 @@ static i32 svc_initial(struct gf4_ctx *c,u32 dl,const char **stage)
     const struct gf4_route *route=0;
     const struct gf4_mode *mode=0;
     *stage="initial_mode";
+    const struct gf4_route *fallback=0;
     for (u32 i=0;i<c->nroutes;++i) {
         const struct gf4_route *r=&c->routes[i];
-        if (r->type==GF4_ANALOG && !r->location && (r->head_mask&1U) && r->or_mask==1U) {
+        if (r->location || !(r->head_mask&1U)) continue;
+        if (!fallback && r->type==GF4_ANALOG && r->or_mask==1U) fallback=r;
+        if (!(c->connected_routes & (1U<<i)) || r->ext_type) continue;
+        if (r->type==GF4_TMDS) { route=r; break; }
+        if (!route && r->type==GF4_ANALOG) route=r;
+    }
+    if (!route) for (u32 i=0;i<c->nroutes;++i) {
+        const struct gf4_route *r=&c->routes[i];
+        if (r->type!=GF4_TV || r->location || r->ext_type || !(r->head_mask&1U)) continue;
+        int rc=gf4_tv_sense(c,r,dl);
+        if (gf4_stage_deadline(c,c->ch->f,&dl)) return GF2_EIO;
+        /* A terminated VGA monitor can also look like SCART (14). */
+        if (!rc && (c->tv_pin_mask==2U || c->tv_pin_mask==4U || c->tv_pin_mask==12U)) {
             route=r; break;
         }
     }
+    if (!route) route=fallback;
     if (!route) return GF4_ENODEV;
     for (u32 i=0;i<c->state->nmodes;++i) {
         const struct gf4_mode *m=&c->state->modes[i];
         if (c->state->mode_connector[i]==route->connector && m->fmt==GF3_INDEX8 &&
-            m->t.khz==GF_MODE_CLOCK_KHZ && m->t.hd==GF_MODE_WIDTH &&
+            m->t.hd==GF_MODE_WIDTH && m->t.vd==GF_MODE_HEIGHT &&
+            (route->type==GF4_TV || (m->t.khz==GF_MODE_CLOCK_KHZ &&
             m->t.hs==GF_MODE_HSYNC_START && m->t.he==GF_MODE_HSYNC_END &&
-            m->t.ht==GF_MODE_HTOTAL && m->t.vd==GF_MODE_HEIGHT &&
+            m->t.ht==GF_MODE_HTOTAL &&
             m->t.vs==GF_MODE_VSYNC_START && m->t.ve==GF_MODE_VSYNC_END &&
-            m->t.vt==GF_MODE_VTOTAL && m->t.flags==(GF4_NEG_H|GF4_NEG_V)) { mode=m; break; }
+            m->t.vt==GF_MODE_VTOTAL && m->t.flags==(GF4_NEG_H|GF4_NEG_V)))) { mode=m; break; }
     }
     if (!mode) return GF4_ENODEV;
     struct gf4_saved *initial=&c->state->rollback;
@@ -713,13 +728,7 @@ i32 gf4_service_stop(struct gf4_ctx *c,u32 dl)
             i32 rc=0;
             if (!image->enabled || image->dpms==GF4_OFF) continue;
             rc=gf4_stage_deadline(c,f,&dl);
-            if (!rc) switch (image->route.type) {
-            case GF4_ANALOG: rc=gf4_analog_dpms(c,&image->route,GF4_OFF,dl); break;
-            case GF4_TMDS: case GF4_LVDS:
-                rc=gf4_tmds_dpms(c,&image->route,GF4_OFF,dl); break;
-            case GF4_TV: rc=gf4_tv_dpms(c,&image->route,GF4_OFF,dl); break;
-            default: rc=GF4_EUNSUPPORTED; break;
-            }
+            if (!rc) rc=ms_encoder(c,&image->route,false,0,GF4_OFF,dl);
             if (rc && !first) first=rc;
         }
         i32 rc=gf4_hw_enc_restore(c,&l->io,c->dcb.routes,c->dcb.nroutes,saved,true,dl);

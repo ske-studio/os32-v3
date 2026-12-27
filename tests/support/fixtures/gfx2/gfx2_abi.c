@@ -31,7 +31,7 @@ static int probe(void)
     if (offsetof(GFX2_Op, cy) != 74) FAIL("probe exit 2 GFX2_Op.cy");
     if (offsetof(GFX2_Op, cw) != 76) FAIL("probe exit 2 GFX2_Op.cw");
     if (offsetof(GFX2_Op, ch) != 78) FAIL("probe exit 2 GFX2_Op.ch");
-    if (sizeof(GFX2_Caps) != 256) FAIL("probe exit 3 sizeof(GFX2_Caps)");
+    if (sizeof(GFX2_Caps) != 264) FAIL("probe exit 3 sizeof(GFX2_Caps)");
     if (offsetof(GFX2_Caps, size) != 0) FAIL("probe exit 3 GFX2_Caps.size");
     if (offsetof(GFX2_Caps, adapter) != 4) FAIL("probe exit 3 GFX2_Caps.adapter");
     if (offsetof(GFX2_Caps, backend_kind) != 8) FAIL("probe exit 3 GFX2_Caps.backend_kind");
@@ -89,7 +89,7 @@ static int probe(void)
     if (offsetof(GFX2_Caps, raster_caps) != 228) FAIL("probe exit 3 GFX2_Caps.raster_caps");
     if (offsetof(GFX2_Caps, zcmp_caps) != 232) FAIL("probe exit 3 GFX2_Caps.zcmp_caps");
     if (offsetof(GFX2_Caps, blend_caps) != 236) FAIL("probe exit 3 GFX2_Caps.blend_caps");
-    if (offsetof(GFX2_Caps, reserved) != 240) FAIL("probe exit 3 GFX2_Caps.reserved");
+    if (offsetof(GFX2_Caps, max_tex_d) != 240) FAIL("probe exit 3 GFX2_Caps.max_tex_d");
     if (sizeof(GFX2_SurfaceDesc) != 32) FAIL("probe exit 4 sizeof(GFX2_SurfaceDesc)");
     if (offsetof(GFX2_SurfaceDesc, sid) != 0) FAIL("probe exit 4 GFX2_SurfaceDesc.sid");
     if (offsetof(GFX2_SurfaceDesc, gen) != 4) FAIL("probe exit 4 GFX2_SurfaceDesc.gen");

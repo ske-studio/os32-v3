@@ -1,5 +1,9 @@
 #include "sys/hal/gfx/gfx_core.c"
 #include "sys/dev/video/of_fb/backend_of_fb.h"
+/* This probe binds only a RAM client. */
+const struct ppc_boot_devices *ppc_boot_devices(void) { __builtin_trap(); }
+const struct pm_rh_fb *pm_rh_full_framebuffer(void) { __builtin_trap(); }
+void kprintf(u8 attr, const char *fmt, ...) {}
 static int ready, inits, enters, regs, binds, bad;
 static int palette_result, palette_steps;
 static const u8 colors[] = {1, 2, 3, 4, 5, 6};
@@ -38,6 +42,10 @@ int of_fb_bind(const struct of_fb_desc *d) { return -1; }
 void of_fb_unbind(void) {}
 void gfxsync_unbind(GfxSyncCtx *c) {}
 int gfx2_sync_publish(u32 kind,u32 head,GfxSyncCtx *ctx) {return 0;}
+int appslot_gui_present_ok(void) { return 0; }
+int appslot_present_owner(void) { return 0; }
+int gfx2_palette_update_v1(struct gfx2_adapter *a, int first, int count, const u8 *rgb)
+{ bad++; return OS32_ERR_NOSYS; }
 struct gfx2_adapter *gfx2_active(void) { return 0; }
 int gfx2_adapter_register(const struct gfx_provider *device, u32 flags)
 {

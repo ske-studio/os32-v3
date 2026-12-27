@@ -1124,14 +1124,14 @@ python3 -B -m tests.infra.ci run --check docs_links
 #### nano allocator の入力台帳 (T2f f1a)
 
 SDK用nano/adapterの入力は [`sdk/allocator/nano_inputs.json`](../sdk/allocator/nano_inputs.json)
-に置く。SDK実装入力を `sdk/` に集める既存の構成に合わせ、将来のadapterと隣接して
-由来・版・ソースhash・configure・patch列を追跡する。`toolchain` 節は構築入力 (patch禁止)、`sdk_build` 節はf1bのソース・patch・表示用。
-構築検査/receiptは前者だけを見るため、SDK入力の追記はtoolchain再構築を要求しない。
-f1bの単体archive生成では `sdk_build.sources` のSDKファイルhash、`upstream` の
-元ソースhashとtoolchain台帳の一致、member名を別に照合する。
-`local.members` の名前集合を増やした後、既存receiptで `members SHA256 differs` が出る場合は、
+に置く。schema 3 では両機種共通の構築入力を `toolchain`、SDK のソースと member の変換規則を
+`sdk_build` に置き、ABI と構築済みの hash だけを `targets` の各 target に記録する。
+`sdk/target_profile.py` から `--target x86-pc98` (PC-98、`CROSS_DIR`) または
+`--target ppc-powermac` (PowerMac、`PPC_CROSS_DIR`) で一組を選ぶ。
+`sdk/allocator/build_nano.py` は入力検査の後に SDK のソースと元ソースの hash、member 名を照合する。
+構築用 receipt は target と ABI を含む。構築スクリプトの変更後や member の追加後は、
 保存した構築入力で `--record-built --source --tarball --config` を再実行するか、
-`tools/ci/build_cross.sh` で再構築する (receipt形式は変更していない)。
+機種に合う構築スクリプトで再構築する。以下は PC-98 の例。
 ARM Ltd (2012, 2013) のnanoファイルのBSD 3-clause表示を
 [`nano.LICENSE`](../sdk/allocator/nano.LICENSE) に全文保持し、配布全体の
 `COPYING.NEWLIB` もhashで記録した。f1bで追加のソース/patchを使う際はその入力と表示も追加する。
@@ -1162,7 +1162,7 @@ morecore だけを持つ。USER の `_sbrk` と malloc は adapter の primary �
 unmap 成功時だけ list から確定除去し、失敗時は復元する。primary/BSS は返さない。
 65536 bytes 以上も f7 では nano 経路で、大塊の直接 map は f8 で切り替える。
 
-`python3 tools/check_nano_inputs.py --cross-dir "$CROSS_DIR"` は実アーカイブ/memberのhash、提供symbol、
+`python3 tools/check_nano_inputs.py --target x86-pc98 --cross-dir "$CROSS_DIR"` は実アーカイブ/memberのhash、提供symbol、
 実 `-lc` リンクmapを検査する。i386出力はrelocatableとして検査し、実行はしない。
 receiptの無いtoolchainは **f1a参照ホスト (PMの開発ホストで採取した構築)** の固定台帳と照合する。
 他ホストや手作り/旧build_cross.sh構築では、同じ入力でもDWARFのbuild path差により
@@ -1171,7 +1171,7 @@ receiptの無いtoolchainは **f1a参照ホスト (PMの開発ホストで採取
 その構築固有のreceiptを作る (台帳/hashを手修正して通さない):
 
 ```bash
-python3 tools/check_nano_inputs.py --cross-dir "$CROSS_DIR" --record-built \
+python3 tools/check_nano_inputs.py --target x86-pc98 --cross-dir "$CROSS_DIR" --record-built \
   --source "$NEWLIB_SOURCE" --tarball "$NEWLIB_TARBALL" \
   --config "$NEWLIB_BUILD/i386-elf/newlib/config.log"
 ```
@@ -1190,8 +1190,8 @@ CI再構築ではDWARF内のbuild path等が異なり得るため、手元のア
 SHA256 (正規化なし) なので、コメントだけの変更も両方を無効化する。
 これは署名や再現可能ビルドの証明ではなく、信頼するCI構築における入力と出力の記録。
 構築後の改変は失敗する。台帳をCIの出力で上書きしない。
-CIキャッシュキーは `check_nano_inputs.py --cache-key` が、toolchainの
-upstream/configure/GCC/target/CFLAGS/patchesとbuilder内容を正規化JSONからSHA256化する。
+CIキャッシュキーは `check_nano_inputs.py --target x86-pc98 --cache-key` が、toolchainの
+upstream/configure/GCC/target/ABI/multilib/CFLAGS/patchesとbuilder内容を正規化JSONからSHA256化する。
 さらに `sorted(local.members)` / `sorted(local.archives)` の名前だけを含める。
 名前を追加すると古いreceiptを持つキャッシュを作り直し、hash値だけの変更ではキーは変わらない。
 SDK節・local hash値・symbolsは除外する。OS/GCC/newlib版をキーのprefixにも付ける。
@@ -1229,7 +1229,7 @@ build-setup が時間切れになった時や、runner イメージの更新で 
 1. 手動実行の各 runner のログで、ジョブ末尾の `Cache saved with key: apt-debs-v1-…` を確認し、キー全体を控える。既にヒットしていた場合は `Cache apt archives` の `Cache restored from key:` で確認する。
 2. 次の候補 CI で、対応する runner の `Cache apt archives` に同じキーの `Cache restored from key:` が出ることを確認する。キーには ImageVersion が入るため、イメージ更新で違うキーになった場合は対象のイメージで再度準備する。
 
-外のリポジトリ (os32-zsnes など) が os32-v3 を別のパスに置いて `.github/actions/build-setup` を呼ぶと、入れ子のローカルの composite action (`.github/actions/cache`) の後始末が `Input required and not supplied: path` になり、クロスコンパイラのキャッシュの保存が空振りする (os32-v3 本体の run では起きない)。キャッシュはリポジトリごとなので、外のリポジトリはワークフローの側で同じキー (`build_cross.sh` の GCC_VER・NEWLIB_VER と `check_nano_inputs.py --cache-key`) を計算し、`actions/cache/save@v4` で `~/opt/cross` を保存する (os32-zsnes e9c08f7、run 47116795424 で保存を確認)。
+外のリポジトリ (os32-zsnes など) が os32-v3 を別のパスに置いて `.github/actions/build-setup` を呼ぶと、入れ子のローカルの composite action (`.github/actions/cache`) の後始末が `Input required and not supplied: path` になり、クロスコンパイラのキャッシュの保存が空振りする (os32-v3 本体の run では起きない)。キャッシュはリポジトリごとなので、外のリポジトリはワークフローの側で同じキー (`build_cross.sh` の GCC_VER・NEWLIB_VER と `check_nano_inputs.py --target x86-pc98 --cache-key`) を計算し、`actions/cache/save@v4` で `~/opt/cross` を保存する (os32-zsnes e9c08f7、run 47116795424 で保存を確認)。
 
 媒体の無い main の SHA は、Git 履歴と PyYAML がある作業木で `tools/ci_fetch.sh --sha <SHA> --media-ancestor` を使う。
 文書差分だけを第一親へたどり、直近の取得可能な PC-98 媒体の SHA と run を表示する。`--dry-run` で取得前に確認できる。

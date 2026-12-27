@@ -80,7 +80,7 @@ int con_dual_active(void)
 int display_dual_outputs(struct con_out *o, int max)
 {
     struct gfx2_adapter *a = gfx2_active();
-    if (!a || a->kind != GFX2_KIND_GEFORCE || !gfx_is_started()) return 0;  /* 98・PEGC・Trident・Cirrus は対象外 */
+    if (!a || a->kind != LEDGER_SF_GEFORCE || !gfx_is_started()) return 0;  /* 98・PEGC・Trident・Cirrus は対象外 */
     if (!pc98_route_safe() || pc98_route_cell_check()) return 0;  /* 0FACh=98 かつ GF が A0000 を decode しない */
     display_dual_text_on();   /* 98 のグラフィック GDC STOP・FF1 表示 ON・テキスト GDC START だけ。gfx_current_height・flip に触らない */
     /* o[0] = 98 の TEXT、o[1..] = a の head 0..a->heads-1 を gfx2_head_info から §2-1 の規則で (max を超えない) */
@@ -190,7 +190,7 @@ int pc98_route_to_gf(void)
 
 ## 確定の後の追記 (2026-11-12、main 15738b50 との照らし直し、PM 決定)
 - **D1g を廃止し、HAL v2 の K1 を D2 に吸収する**: HAL v2 の C1・C11・G10 が main にあり、I3 は実機で PASS しているので、gf_outputs.[ch] は作らない。display_dual.c は最初から gfx2 の列挙で表を作る。HAL v2 の段 K1 はこれで閉じた。
-  - 対象の判定: `gfx2_active()` (sys/hal/gfx/v2/gfx2_int.h) の adapter が `kind == GFX2_KIND_GEFORCE` で、かつ `gfx_is_started()`。adapter が 0 なら GF の行を出さない (HAL v2 の旧段 K1 の決め)。
+  - 対象の判定: `gfx2_active()` (sys/hal/gfx/v2/gfx2_int.h) の adapter が `kind == LEDGER_SF_GEFORCE` で、かつ `gfx_is_started()`。adapter が 0 なら GF の行を出さない (HAL v2 の旧段 K1 の決め)。
   - 行の作り方: 98 の TEXT の行を 1 行目に置き、続けて `h < a->heads` の各 head を 1 行ずつ足す。head の欄は `gfx2_head_info(a->index, h, &v)` (sys/hal/gfx/v2/enum.c、I/O なし) から取る。
     - running = `v.attached`。dpms は gfx2 から見えないので、attached をそのまま使う。
     - connector = `v.connector_mask` の最下位 bit。

@@ -30,7 +30,7 @@ int pc98_display(u32 op, u32 sid, u32 addr, u32 bytes);
 
 /* GF_FEAT4_DESIGN §2: HAL types; conversion to gf3_surface stays in GF. */
 struct GfxCursorImage {
-    const u32 *argb_pm;
+    const u32 *argb_pm; /* LE の語 */
     u32 bytes, pitch, width, height;
     i32 hot_x, hot_y;
 };

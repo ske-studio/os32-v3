@@ -147,8 +147,14 @@ pub struct GFX2_Caps {
     pub raster_caps: u32,
     pub zcmp_caps: u32,
     pub blend_caps: u32,
-    pub reserved: [u32; 4],
+    pub max_tex_d: u32,
+    pub max_aniso: u32,
+    pub max_vp_const: u32,
+    pub max_samples: u32,
+    pub max_inline_words: u32,
+    pub y_bias_256: u32,
 }
+const _: () = assert!(core::mem::size_of::<GFX2_Caps>() == 264);
 
 #[repr(C)]
 pub struct GFX2_ModeInfo {
@@ -213,6 +219,8 @@ pub const GFX2_EXT_3D_CLEAR: u32 = 39;
 pub const GFX2_EXT_3D_DEPTH_STENCIL: u32 = 40;
 pub const GFX2_EXT_3D_BLEND: u32 = 41;
 pub const GFX2_EXT_3D_QUERY: u32 = 42;
+pub const GFX2_EXT_LIST: u32 = 43;
+pub const GFX2_EXT_PROP: u32 = 9;
 pub const GX_COLOR_ARGB: u32 = 0;
 pub const GX_COLOR_INDEX: u32 = 1;
 pub const GX_USAGE_CPU: u32 = 0;

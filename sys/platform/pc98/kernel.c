@@ -1,6 +1,7 @@
 #include "boot_usr.h"
 #include "boot_fsck.h"
 #include "gfx_config.h"
+#include "display_provider.h"
 #include "soft_opna_contract.h"
 #include "platform_kernel_entry.h"
 #include "usb_resident.h"
@@ -79,9 +80,7 @@
 #include "../../dev/sound/pcm86/pcm86_module.h"
 #include "../../dev/sound/cs4231/pcm_module.h"
 #include "../../dev/net/e82557/e82557_module.h"
-#include "../../dev/video/cirrus/cirrus_module.h"
 #include "../../dev/video/geforce/geforce_module.h"
-#include "../../dev/video/trident/trident_module.h"
 #include "os32_sqlite_vfs.h"
 #include "os32_sqlite_outer.h"
 #include "../../kern/sqlite_engine.h"
@@ -313,9 +312,7 @@ void platform_boot_services(void)
 #endif
 
     if (kdebug.ops.crt_diag_bootlog) kdebug.ops.crt_diag_bootlog();
-    if (gfx_get_backend_pref() == GFX_PREF_TRIDENT) trident_module_load();
-    cirrus_module_load();
-    if (gfx_get_backend_pref() == GFX_PREF_GEFORCE) geforce_module_load();
+    display_provider_load_modules();
     observe_first_display = true;
 
     /* GUI 共有ライブラリを起動時に常駐させる。無ければ CUI で続行する。 */

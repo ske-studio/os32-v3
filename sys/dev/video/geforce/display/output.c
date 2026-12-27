@@ -79,7 +79,7 @@ i32 gf4_route_check(struct gf4_ctx *ctx,const struct gf4_route *route)
     if (route->location || route->ext_type || route->type>GF4_LVDS) return GF4_EUNSUPPORTED;
     const struct gf4_head_image *heads=ctx->changing ? ctx->state->next : ctx->state->head;
     for (u32 i=0;i<GF4_HEADS;i++)
-        if (i!=route->head && heads[i].enabled && (heads[i].route.or_mask & route->or_mask))
+        if (i!=route->head && heads[i].enabled && (gf4_outputs(&heads[i].route) & gf4_outputs(route)))
             return GF4_EBUSY;
     return 0;
 }
@@ -95,7 +95,7 @@ i32 gf4_dac_set(struct gf4_ctx *ctx,const struct gf4_route *route,bool on)
     bool used=on;
     for (u32 i=0;i<GF4_HEADS;i++)
         if (i!=route->head && heads[i].enabled && heads[i].dpms==GF4_ON &&
-            (heads[i].route.or_mask & route->or_mask) &&
+            (gf4_outputs(&heads[i].route) & gf4_outputs(route)) &&
             (heads[i].route.type==GF4_ANALOG || heads[i].route.type==GF4_TV)) used=true;
     u32 value,off=OUT_DACCLK+output_offset(route->or_mask);
     int rc=io->read(io->opaque,OUT_BAR,off,4,&value);

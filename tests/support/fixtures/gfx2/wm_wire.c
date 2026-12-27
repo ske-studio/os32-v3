@@ -11,7 +11,7 @@ void os32_msg_walk(const char *fmt, const void *args, int n, const void *sink, v
     __builtin_trap();
 }
 int gx_head_now(void *gx, void *head) { __builtin_trap(); }
-int gfx2_draw_mode_pick(void *gx, const void *want, void *out) { __builtin_trap(); }
+int gfx2_draw_mode_pick(GX *g, const GFX2_ModeWant *want, GFX2_ModeInfo *out) { __builtin_trap(); }
 int bootjson_mode(const char *key, unsigned n, unsigned *w, unsigned *h, unsigned *bpp, unsigned *hz)
 {
     __builtin_trap();

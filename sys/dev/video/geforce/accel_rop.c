@@ -59,9 +59,8 @@ int gf3_rop_set(struct gf3_ctx *c, u8 subc, u8 alu, u32 mask,
         mask |= 0xffffff00U;
     else if (format.cpp == 2)
         mask |= 0xffff0000U;
-    else if (format.cpp == 4 &&
-             (alu != GF3_GX_COPY || mask != GF3_FULL_MASK))
-        return GF3_EUNSUPPORTED;
+    else if (fmt == GF3_XRGB8888)
+        mask |= 0xff000000U;
     value = format.pat;
 
     if (alu == GF3_GX_COPY && mask == GF3_FULL_MASK) {

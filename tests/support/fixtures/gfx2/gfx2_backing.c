@@ -1,6 +1,12 @@
 /* Each allocator page has its own offset in a shared host memory file.
  * Inspect its physical alias independently of the VA installed by C7. */
 #include "gfx2_sw.h"
+#ifdef __PPC__
+/* The PowerPC pixel probes use only SYSMEM. */
+const struct ppc_boot_devices *ppc_boot_devices(void) { __builtin_trap(); }
+const struct pm_rh_fb *pm_rh_full_framebuffer(void) { __builtin_trap(); }
+void arch_dma_flush(void *va, u32 bytes, int to_device) { __builtin_trap(); }
+#endif
 
 #ifndef GFX2_FIXTURE_REAL_DISPLAY
 #include "layer_private.h"
@@ -200,13 +206,17 @@ static int exercise(struct gfx2_adapter *a, u32 pool)
     if (gfx2_submit(a->index,ops,2,gen,&done,&fence) || done!=2) return 3;
     for (u32 i=0;i<sizeof(readback);i++) {
         u32 page=i/PAGE_SIZE, offset=i%PAGE_SIZE;
-        u32 phys=PHYS+(pool==GFX2_POOL_GART ? 2*page : page)*PAGE_SIZE;
+        u32 phys=PHYS+(pool==GFX2_POOL_GART ? 2*(page+1) : page)*PAGE_SIZE;
         if (readback[i]!=0x5a || *(u8 *)(uptr)(phys+offset)!=0x5a) return 4;
     }
     u32 completed, failed;
     if (gfx2_fence_query(a->index,&completed,&failed) || failed || completed!=a->fence.issued) return 8;
     if (gfx2_surface_free(sid)) return 5;
-    for (u32 i=0;i<PAGES;i++) if (owners[i] || pins[i]) return 5;
+    /* The adapter keeps the first page for its GART table. */
+    for (u32 i=0;i<PAGES;i++) {
+        u32 expected = pool==GFX2_POOL_GART && !i ? LEDGER_OWNER_KERNEL : 0;
+        if (owners[i]!=expected || pins[i]) return 5;
+    }
     {
         gfx2_adapter_unregister(a->v1);
         if (a->be!=&gfx2_lost_be) return 6;
@@ -326,6 +336,7 @@ static int run(void)
     gart_device.alloc=surf_ok; gart_device.release=surf_ok;
     gart_device.gart_bind=bind; gart_device.gart_unbind=unbind; gart_device.stop=stop;
     a->be=&gart_device;
+    a->caps.gart_bytes=3*PAGE_SIZE;
     kmemset((void *)(uptr)PHYS,0,PAGES*PAGE_SIZE);
     return exercise(a,GFX2_POOL_GART);
 }

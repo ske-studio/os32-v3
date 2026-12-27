@@ -35,7 +35,11 @@ struct pm_of_assignment {
     u32 hi;
     unsigned long long base, bytes;
 };
+#define PM_RAGE_VENDOR 0x1002
+#define PM_RAGE_DEVICE 0x5046
 struct pm_pci_capture {
+    u32 rage_ref_khz, rage_edid_bytes;
+    u8 rage_edid[128];
     unsigned bridges, functions, ranges, assigned, incomplete, gmac_known;
     struct pm_of_bridge bridge[PM_PCI_BRIDGES];
     struct pm_of_range range[PM_PCI_RANGES];

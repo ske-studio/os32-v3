@@ -1,7 +1,7 @@
 #include "lease_endpoint.h"
 #include "expected_red.h"
 #include "sys/dev/video/trident/trident.h"
-#include "sys/dev/video/trident/trident_kind.h"
+#include "sys/kern/mm/pgalloc.h"
 #include "sys/dev/video/trident/backend_trident.c"
 #include "sys/hal/gfx/sync/sync_int.h"
 
@@ -131,7 +131,7 @@ int gfxsync_bind(const char *key, const GfxSyncTarget *target, GfxSyncCtx **out)
 void gfxsync_unbind(GfxSyncCtx *ctx) { ++unbinds; }
 int gfx2_sync_publish(u32 kind, u32 head, GfxSyncCtx *ctx)
 {
-    if (kind != GFX2_KIND_TRIDENT || head) return TRI_E_INVAL;
+    if (kind != LEDGER_SF_TRIDENT || head) return TRI_E_INVAL;
     if (ctx) ++publishes;
     published = ctx;
     return 0;

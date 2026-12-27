@@ -4,7 +4,7 @@
 
 両機種の SDK は `sdk/target_profile.py` の同じ欄を使う。`build/sdk-target.mk` と配布先の `command.mk` はそれぞれ `--make` で一度に取得する。
 `build/sdk.mk` は USER・常駐用 CRT を `APP_CRT_DIR` から、リンク台本と Rust 定義をソースから、表の相対パスに写す。
-機種固有の書庫は機種の Makefile が `SDK_PLATFORM_ARCHIVES` に指定する。nano の検査は `bin/allocator/` と `tools/` に両機種分を収め、`link_guard.py` が表から選ぶ。
+機種固有の書庫は機種の Makefile が `SDK_PLATFORM_ARCHIVES` に指定する。配布 SDK には共通の `bin/allocator/check_link.py` を収める。`link_guard.py` が選んだ機種の target と ABI で受領記録を照合する。
 
 **trim は常時ではなく、池が足りないときだけ裏のアプリへ通知して返してもらう**。処理は SDK (malloc とイベントループ) の中で行い、**アプリは意識しなくてよい** (大きなキャッシュを抱えるアプリは任意で捨ててよい)。CUI は裏にいないので対象外
 

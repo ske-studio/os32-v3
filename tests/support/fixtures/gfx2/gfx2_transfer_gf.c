@@ -147,14 +147,13 @@ static void keyed(struct gfx2_surf *d)
         .src=s->sid,.dst=d->sid,.sw=90,.dw=90,.sh=1,.dh=1,.rop=0xcc,.flags=GFX2_F_SRCKEY}};
     channel.staging_live=false;
     execute(&m.h,OS32_ERR_NOSPC,0);
-    check(offers==2 && offered[0].op==GFX2_OP_HOSTDATA && offered[0].pitch==180 &&
-          offered[1].op==GFX2_OP_HOSTDATA && offered[1].pitch==2,"shortest PUT");
+    check(offers==1 && offered[0].op==GFX2_OP_READBACK && offered[0].pitch==180,"keyed GET needs staging");
     channel.staging_live=true;
-    execute(&m.h,0,1);
-    check(offers==2 && issued[0].op==GFX2_OP_HOSTDATA && issued[0].rect.x==8 &&
-          issued[0].pitch==2 && dma_packets==1 && !ifc_packets &&
-          scan[d->gpu_off+16]==0x34 && scan[d->gpu_off+17]==0x12 &&
-          scan[d->gpu_off+15]==0xf8 && !scan[d->gpu_off+18],"one pixel PCI");
+    execute(&m.h,0,2);
+    matching();
+    check(issued[0].op==GFX2_OP_READBACK && issued[1].op==GFX2_OP_HOSTDATA && issued[1].pitch==180 &&
+          dma_packets && ifc_packets && scan[d->gpu_off+16]==0x34 && scan[d->gpu_off+17]==0x12 &&
+          scan[d->gpu_off+15]==0xf8 && !scan[d->gpu_off+18],"keyed band keeps its neighbours");
 }
 
 static void conversion(void)

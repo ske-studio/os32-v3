@@ -46,8 +46,8 @@ int gf3_download(struct gf3_ctx *c, const struct gf3_surface *s, struct gf3_rect
 int gf3_m2mf(struct gf3_ctx *c, u32 src, u32 dst, u32 so, u32 doff,
              u32 sp, u32 dp, u32 row, u32 rows, u32 dl)
 { __builtin_trap(); }
-int gf3_mono(struct gf3_ctx *c, const struct gf3_surface *s, struct gf3_rect r,
-             const struct gf3_ram *bits, u32 fg, u32 bg, struct gf3_rect clip, u32 dl)
+int gf3_mono_emit(struct gf3_ctx *c, const struct gf3_surface *s, struct gf3_rect r,
+             const struct gf3_ram *bits, u32 fg, u32 bg, bool transparent, struct gf3_rect clip, u32 dl)
 { __builtin_trap(); }
 
 int gf2_emit(struct gf2_chan *ch, u8 subc, u16 method, bool noninc,

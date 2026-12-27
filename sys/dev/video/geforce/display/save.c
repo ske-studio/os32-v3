@@ -195,12 +195,7 @@ static i32 save_matches(struct gf4_ctx *c,const struct gf4_saved *s)
 static i32 save_encoder(struct gf4_ctx *c,const struct gf4_head_image *v,
                         enum gf4_dpms dpms,u32 dl)
 {
-    switch (v->route.type) {
-    case GF4_ANALOG: return gf4_analog_dpms(c,&v->route,dpms,dl);
-    case GF4_TMDS: case GF4_LVDS: return gf4_tmds_dpms(c,&v->route,dpms,dl);
-    case GF4_TV: return gf4_tv_dpms(c,&v->route,dpms,dl);
-    default: return GF4_EUNSUPPORTED;
-    }
+    return ms_encoder(c,&v->route,false,0,dpms,dl);
 }
 static i32 save_dpms(struct gf4_ctx *c,u8 h,const struct gf4_head_image *v,u32 dl)
 {
@@ -293,7 +288,8 @@ i32 gf4_display_restore_stage(struct gf4_ctx *c,const struct gf4_saved *s,u32 dl
         const struct gf4_head_image *v=&c->state->next[h];
         if (!v->enabled || v->route.location ||
             (v->route.type!=GF4_TMDS && v->route.type!=GF4_LVDS)) continue;
-        u32 binding=(v->route.or_mask&1U) ? (1U<<16) : (1U<<18);
+        u32 binding=(v->route.clone_mask && (v->route.clone_outputs&1U)) ?
+            (1U<<16)|(1U<<18) : (v->route.or_mask&1U) ? (1U<<16) : (1U<<18);
         if (h) sel_clk|=binding;
         else sel_clk&=~binding;
         if (v->route.type==GF4_LVDS && (c->legacy->baseline.sel_clk&0xf0U)) {
@@ -324,7 +320,9 @@ i32 gf4_display_restore_stage(struct gf4_ctx *c,const struct gf4_saved *s,u32 dl
         if (!rc) { *stage="mode_load"; rc=gf4_mode_load(c,h,&c->state->work[h],dl); }
         if (!rc) {
             *stage="encoder_load";
-            switch (v->route.type) {
+            if (v->route.clone_mask)
+                rc=ms_encoder(c,&v->route,true,&c->state->work[h],GF4_ON,dl);
+            else switch (v->route.type) {
             case GF4_ANALOG: *stage="analog_load"; rc=gf4_analog_load(c,&v->route,&c->state->work[h],dl); break;
             case GF4_TMDS: case GF4_LVDS: *stage="tmds_load"; rc=gf4_tmds_load(c,&v->route,&c->state->work[h],dl); break;
             case GF4_TV: *stage="tv_load"; rc=gf4_tv_load(c,&v->route,&c->state->work[h],dl); break;

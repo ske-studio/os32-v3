@@ -418,7 +418,7 @@ static int mono_case(void)
         struct gf3_surface s;
         if (!o || !o->mono) return GF3_ESTATE;
         rc = surface(o, &s, GF3_INDEX8, 0, 64, 128, 64);
-        if (!rc) rc = o->mono(o->ctx, &s, r, &ram, 0xe3, 0x19, clip, dl);
+        if (!rc) rc = o->mono(o->ctx, &s, r, &ram, 0xe3, 0x19, false, clip, dl);
         if (rc) return rc;
         for (u32 y = clip.y; y < clip.y + clip.h; y++)
         for (u32 x = clip.x; x < r.x + r.w; x++) {

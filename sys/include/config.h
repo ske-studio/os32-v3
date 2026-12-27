@@ -28,6 +28,7 @@
 #define SYS_GEFORCE_MOD       "/boot/geforce.mod"
 #define SYS_TRIDENT_MOD       "/boot/trident.mod"
 #define SYS_CIRRUS_MOD        "/boot/cirrus.mod"
+#define SYS_RAGE128_MOD       "/boot/rage128.mod"
 #define SYS_PCM86_MOD         "/boot/pcm86.mod"
 #define SYS_PCM_MOD           "/boot/pcm.mod"
 #define SYS_USB_MOD           "/boot/usb.mod"

@@ -213,6 +213,10 @@ filesystem:
       machines: [powermac]
       guest: /boot/awacs.mod
       tags: [core]
+    - host: "{bound}/rage128.mod"
+      machines: [powermac]
+      guest: /boot/rage128.mod
+      tags: [core]
     - host: "{bound}/gem.mod"
       machines: [powermac]
       guest: /boot/gem.mod

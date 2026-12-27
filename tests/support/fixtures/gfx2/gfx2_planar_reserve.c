@@ -5,6 +5,12 @@ int gfx2_planar_bound(void) { return 0; }
 #include "surface_endpoint.h"
 #include "expected_red.h"
 
+static const struct gfx_provider providers[] = {
+    { .v1 = &packed_v1, .kind = LEDGER_SF_PC98, .bundle_role = LEDGER_ROLE_DISPLAY }
+};
+const struct gfx_provider *const display_table = providers;
+const u32 display_table_count = 1;
+
 struct gfx2_adapter *gfx2_active(void) { return &adapter; }
 
 static const struct surface_ref client = {0, 7}, expired_client = {0, 6};

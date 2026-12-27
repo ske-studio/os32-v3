@@ -2,7 +2,7 @@
 #ifndef OS32_DISPLAY_FALLBACK_H
 #define OS32_DISPLAY_FALLBACK_H
 #include "gfx_config.h"
-#define DISPLAY_BUILTIN_PREF GFX_PREF_PC98
+#define DISPLAY_BUILTIN_PREF LEDGER_SF_PC98
 extern GfxBackend gfx_backend_pc98;
 #define DISPLAY_FALLBACK_BACKEND (&gfx_backend_pc98)
 static inline int display_provider_set_palette(GfxBackend *be, int first, int count, const u8 *rgb)

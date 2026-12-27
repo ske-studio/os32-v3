@@ -766,7 +766,7 @@ void _start(void)
         .resources=&resources, .arm=arm, .height=&gfx_current_height, .flip=&gfx_flip_enabled, .page=&gfx_display_page,
         .display_owner=res_owner_get, .size=sizeof(context), .diagnostic_out=&diag};
     if (trident_module_init(&gfx_backend_trident, &context)) pc98_host_exit(1);
-    gfx_set_backend_pref(GFX_PREF_TRIDENT);
+    gfx_set_backend_pref(LEDGER_SF_TRIDENT);
     u32 a, gen, draw, display;
 #ifdef TRI_DECLINE
     gfx_prepare_backend();
@@ -914,7 +914,7 @@ void _start(void)
             b->ops->rows(b->screen.ctx, 0, &mark, pixel, 2) || pixel[0] != 31 ||
             (DIRECT_PARENT && (pixel[1] != 32 || b->screen.draw.pitch != 1280)) ||
             last_mode_id != (DIRECT_PARENT ? 8 : 1)) pc98_host_exit(19);
-        if (route_value != 2 || gfx_get_backend_pref() != GFX_PREF_TRIDENT) pc98_host_exit(19);
+        if (route_value != 2 || display_provider_preference() != LEDGER_SF_TRIDENT) pc98_host_exit(19);
         if (gfx2_active()->v1 != &gfx_backend_trident ||
             gfx2_palette_get(a, 0, 0, NULL) != (DIRECT_PARENT ? 0 : 256))
             pc98_host_exit(23);

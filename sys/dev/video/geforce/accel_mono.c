@@ -28,7 +28,11 @@
 /* nv04_fbcon.c:105-124,246-252: GDI mono methods, SRCCOPY and CGA6.
  * Field masks: xf86-video-nouveau/src/hwdefs/nv01_2d.xml.h:1278-1314. */
 #define MONO_OPERATION 0x02fcU
+#define MONO_COLOR_FORMAT 0x0300U
 #define MONO_FORMAT 0x0304U
+/* X.Org nv01_2d.xml.h, NV04_GDI_CLIP_C_POINT0 and MONOCHROME_COLOR1_C. */
+#define MONO_SETUP_C 0x07ecU
+#define MONO_DATA_C 0x0800U
 #define MONO_SETUP 0x0be4U
 #define MONO_DATA 0x0c00U
 #define MONO_SRCCOPY 3U
@@ -36,9 +40,9 @@
 #define MONO_BYTE_BITS 8U
 #define MONO_FIELD_MAX 0xffffU
 
-int gf3_mono(struct gf3_ctx *c, const struct gf3_surface *s,
-             struct gf3_rect r, const struct gf3_ram *bits, u32 fg, u32 bg,
-             struct gf3_rect clip, u32 dl)
+static int mono(struct gf3_ctx *c, const struct gf3_surface *s,
+             struct gf3_rect r, const struct gf3_ram *bits, u32 fg, u32 bg, bool transparent,
+             struct gf3_rect clip, u32 dl, bool wait)
 {
     struct gf3_format fmt;
     struct gf3_span dst, ram;
@@ -85,17 +89,23 @@ int gf3_mono(struct gf3_ctx *c, const struct gf3_surface *s,
     v[0] = MONO_SRCCOPY;
     rc = gf2_emit(c->ch, GF3_SUBC_GDI, MONO_OPERATION, false, v, 1, dl);
     if (rc) goto done;
+    v[0] = fmt.gdi;
+    rc = gf2_emit(c->ch, GF3_SUBC_GDI, MONO_COLOR_FORMAT, false, v, 1, dl);
+    if (rc) goto done;
     v[0] = MONO_CGA6;
     rc = gf2_emit(c->ch, GF3_SUBC_GDI, MONO_FORMAT, false, v, 1, dl);
     if (rc) goto done;
+    /* A zero top byte makes the engine drop the pixel. */
+    if (s->fmt == GF3_XRGB8888) { fg |= 0xff000000U; bg |= 0xff000000U; }
     v[0] = (top << 16) | left;
     v[1] = (bottom << 16) | right;
-    v[2] = bg;
-    v[3] = fg;
-    v[4] = (r.h << 16) | padded;
-    v[5] = (r.h << 16) | r.w;
-    v[6] = (r.y << 16) | r.x;
-    rc = gf2_emit(c->ch, GF3_SUBC_GDI, MONO_SETUP, false, v, 7, dl);
+    u32 n = 2;
+    if (!transparent) v[n++] = bg;
+    v[n++] = fg;
+    v[n++] = (r.h << 16) | padded;
+    if (!transparent) v[n++] = (r.h << 16) | r.w;
+    v[n++] = (r.y << 16) | r.x;
+    rc = gf2_emit(c->ch, GF3_SUBC_GDI, transparent ? MONO_SETUP_C : MONO_SETUP, false, v, n, dl);
     if (rc) goto done;
 
     /* surface_check bounds w/h to 16 bits, so this product fits u32.
@@ -111,13 +121,28 @@ int gf3_mono(struct gf3_ctx *c, const struct gf3_surface *s,
             }
             c->scratch[i] = word;
         }
-        rc = gf2_emit(c->ch, GF3_SUBC_GDI, MONO_DATA, false, c->scratch, count, dl);
+        rc = gf2_emit(c->ch, GF3_SUBC_GDI, transparent ? MONO_DATA_C : MONO_DATA, false, c->scratch, count, dl);
         if (rc) goto done;
         words -= count;
     }
+    if (!wait) goto done;
     rc = gf2_fence_emit(c->ch, &fence, dl);
     if (!rc) rc = gf2_fence_wait(c->ch, fence, dl);
 done:
     c->last_rc = rc;
     return rc;
+}
+
+int gf3_mono_emit(struct gf3_ctx *c, const struct gf3_surface *s,
+             struct gf3_rect r, const struct gf3_ram *bits, u32 fg, u32 bg, bool transparent,
+             struct gf3_rect clip, u32 dl)
+{
+    return mono(c, s, r, bits, fg, bg, transparent, clip, dl, false);
+}
+
+int gf3_mono(struct gf3_ctx *c, const struct gf3_surface *s,
+             struct gf3_rect r, const struct gf3_ram *bits, u32 fg, u32 bg, bool transparent,
+             struct gf3_rect clip, u32 dl)
+{
+    return mono(c, s, r, bits, fg, bg, transparent, clip, dl, true);
 }

@@ -4,9 +4,11 @@
 #include "mode_endpoint.h"
 #include "expected_red.h"
 #include "display_provider.h"
-#include "sys/platform/pc98/video/pc98_kind.h"
+#include "sys/kern/mm/pgalloc.h"
 #include "pc98.h"
 #include "gfx_internal.h"
+
+struct ledger_surface *ledger_surface_find(u32 backend, u32 role) { return NULL; }
 
 enum { STATUS = 256, SCROLL = 512 };
 static u32 trace[32], events, reads;
@@ -41,6 +43,7 @@ static u32 capture_in(u32 port)
 #define _out(port, val) capture_out(port, val)
 #define _in(port) capture_in(port)
 #include "sys/platform/pc98/gfx_scroll.c"
+int gfx2_gart_pfns(const struct gfx2_surf *s, const u32 **out, u32 *n) { __builtin_trap(); }
 
 static int scroll_trial(void)
 {
@@ -137,7 +140,7 @@ static int trial(void)
     gfx2_surfs[NEXT_SCAN].role = GFX2_ROLE_DISPLAY;
     int rc = scroll_trial();
     if (rc) return rc;
-    adapter.provider = display_provider_by_kind(GFX2_KIND_PC98);
+    adapter.provider = display_provider_by_kind(LEDGER_SF_PC98);
     if (!adapter.provider || adapter.provider->v1 != &gfx_backend_pc98) FAIL("stop callbacks (provider)");
     endpoint.fence_state = fence_state;
     endpoint.fence_wait = fence_wait;

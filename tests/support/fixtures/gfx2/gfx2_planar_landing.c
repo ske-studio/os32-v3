@@ -5,6 +5,13 @@
 #include "surface_endpoint.h"
 #include "expected_red.h"
 
+int gfx2_fence_query(u32 adapter, u32 *completed, u32 *failed) { return 0; }
+static const struct gfx_provider providers[] = {
+    { .v1 = &packed_v1, .kind = LEDGER_SF_PC98, .bundle_role = LEDGER_ROLE_DISPLAY }
+};
+const struct gfx_provider *const display_table = providers;
+const u32 display_table_count = 1;
+
 struct gfx2_adapter *gfx2_active(void) { return &adapter; }
 /* The linked bind entries are never reached: no head owns a DRAW binding. */
 void *kzalloc(u32 bytes) { __builtin_trap(); }

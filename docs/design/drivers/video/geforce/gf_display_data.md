@@ -209,7 +209,7 @@ E・T の期待は、設計者が移す前の main 628b89af3 のソースを 32 
 |---|---|
 | gf4_edid_modes・gf4_tv_modes・gf4_tv_state_calc | kernel.elf に無い。geforce.elf に 3 つとも居る |
 | gf4_state_bind・display_state | 両像とも無し |
-| gf4_display_state | kernel.elf に無く、geforce.elf に種別 B・25,276 B が 1 件 |
+| gf4_display_state | kernel.elf に無く、geforce.elf に種別 B・25,324 B が 1 件 |
 | 表 (ローカルのシンボル) | kernel.elf に `display_data` が無い。geforce.elf に `svc_display_data` が居て大きさ 24 B |
 
 nm -S でローカルも含めて調べる。

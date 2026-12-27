@@ -1,3 +1,4 @@
+#include "platform_vram.h"
 /* HAL v2 C14: borrowed v1 surfaces and synchronous access boundaries. */
 #include "gfx2_int.h"
 #include "paging.h"
@@ -31,9 +32,9 @@ static int v1_alias_desc(u32 role, struct gfx2_alias_desc *d)
         .fmt = sf->format, .pool = vram ? GFX2_POOL_VRAM : GFX2_POOL_SYSMEM,
         .head = 0, .role = role, .pitch = sf->pitch, .bytes = sf->npages * PAGE_SIZE,
         .gpu_off = vram ? phys - a->vram_phys : 0,
-        .kva = vram ? (u8 *)P2V_IO(phys) : (u8 *)P2V(phys)
+        .kva = vram ? (u8 *)platform_vram_va(phys) : (u8 *)P2V(phys)
     };
-    return 0;
+    return d->kva ? 0 : OS32_ERR_NOSYS;
 }
 
 static int revoke_alias(struct gfx2_surf *s)

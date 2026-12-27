@@ -1,6 +1,6 @@
 /* Hardware, memory budget and console endpoints for the real display entry points. */
 #include "sys/hal/gfx/gfx_core.c"
-#include "sys/dev/video/of_fb/of_fb_kind.h"
+#include "sys/kern/mm/pgalloc.h"
 #include "sys/fs/fd_redirect.h"
 #include "tests/support/fixtures/fm_control/check.h"
 #include "tests/support/fixtures/fail.h"
@@ -165,7 +165,7 @@ static void setup_surfaces(unsigned bytes)
 {
     ledger_surfaces[0] = (struct ledger_surface){
         .first=V2P(draw)/PAGE_SIZE,.npages=(bytes+PAGE_SIZE-1)/PAGE_SIZE,.planes=1,
-        .format=GFX_FMT_PACKED8,.backing=LEDGER_SB_RAM,.backend=GFX2_KIND_OF_FB,
+        .format=GFX_FMT_PACKED8,.backing=LEDGER_SB_RAM,.backend=LEDGER_SF_OF_FB,
         .role=LEDGER_ROLE_CLIENT,.pitch=S,
         .width=W,.height=H,
     };

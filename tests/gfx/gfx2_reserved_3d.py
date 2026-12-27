@@ -7,7 +7,7 @@ from tests.support.gfx2_host import main, run_host
 
 
 def verify(config):
-    sources = ["sys/hal/gfx/v2/reserved_caps.c"]
+    sources = ["sys/hal/gfx/provider.c", "sys/hal/gfx/v2/reserved_caps.c"]
     flags = ["-D__cdecl=", "-fdata-sections", "-Itests/support/fixtures/input_policy"]
     if config == "powermac":
         sources.append("sys/platform/powermac/display_provider.c")

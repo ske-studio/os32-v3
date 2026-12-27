@@ -1,5 +1,5 @@
 /* RAM CLIENT transfer policy; direct VRAM CLIENT only synchronizes. */
-#include "sys/dev/video/trident/trident_kind.h"
+#include "sys/kern/mm/pgalloc.h"
 #include "trident.h"
 #include "pc98.h"
 #include "sys/hal/gfx/gfx_internal.h"
@@ -57,7 +57,7 @@ static int flush(void *opaque)
 void trident_sync_unbind(struct trident_device *d)
 {
     if (!d->sync_ctx) return;
-    gfx2_sync_publish(GFX2_KIND_TRIDENT, 0, NULL);
+    gfx2_sync_publish(LEDGER_SF_TRIDENT, 0, NULL);
     gfxsync_unbind(d->sync_ctx);
     d->sync_ctx = NULL;
     d->sync_generation = 0;
@@ -94,7 +94,7 @@ int trident_sync_bind(struct trident_device *d)
         return TRI_E_CAP_TOO_SMALL;
     int rc = bind_target(d, v, true, &d->sync_ctx);
     if (rc) return rc;
-    rc = gfx2_sync_publish(GFX2_KIND_TRIDENT, 0, d->sync_ctx);
+    rc = gfx2_sync_publish(LEDGER_SF_TRIDENT, 0, d->sync_ctx);
     if (rc) { trident_sync_unbind(d); return rc; }
     d->sync_generation = d->res->generation;
     return 0;

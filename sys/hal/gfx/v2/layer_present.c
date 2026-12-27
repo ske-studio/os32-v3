@@ -127,10 +127,17 @@ int layer_present(struct layer_head *h, const GXRect *r)
         struct gfx2_rect band = {r->x, r->y + (int)h->done, r->w, 1};
         int y = band.y, rc;
         if (h->bind->alias->fmt && layer_rows_hit(h, y, y + 1)) {
-            rc = ops->rows(h->bind_ctx, 0, &band, h->row, r->w * h->cpp);
-            if (!rc) {
-                layer_compose_row(h, r->x, y, r->w, h->row);
-                rc = ops->front_row(h->bind_ctx, r->x, y, r->w, h->row);
+            u32 pitch = r->w * h->cpp;
+            int rows = h->row_bytes / pitch;
+            while (band.h < rows && y + band.h < r->y + r->h &&
+                   layer_rows_hit(h, y + band.h, y + band.h + 1))
+                ++band.h;
+            rc = ops->rows(h->bind_ctx, 0, &band, h->row, pitch);
+            for (int i = 0; !rc && i < band.h; ++i) {
+                u8 *line = h->row + i * pitch;
+                layer_compose_row(h, r->x, y + i, r->w, line);
+                rc = ops->front_row(h->bind_ctx, r->x, y + i, r->w, line);
+                if (rc) h->done += i;
             }
         } else {
             int end = r->y + r->h;

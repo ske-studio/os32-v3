@@ -63,12 +63,6 @@ STATIC_ASSERT(OS32_SURFACE_DISPLAY == LEDGER_ROLE_DISPLAY, abi_surface_display);
 STATIC_ASSERT(OS32_SURFACE_TVRAM == LEDGER_ROLE_TVRAM, abi_surface_tvram);
 STATIC_ASSERT(OS32_SURFACE_RO == LEDGER_PERM_RO, abi_surface_ro);
 STATIC_ASSERT(OS32_SURFACE_RW == LEDGER_PERM_RW, abi_surface_rw);
-STATIC_ASSERT(OS32_SURFACE_PC98 == LEDGER_SF_PC98, abi_surface_pc98);
-STATIC_ASSERT(OS32_SURFACE_PEGC == LEDGER_SF_PEGC, abi_surface_pegc);
-STATIC_ASSERT(OS32_SURFACE_CIRRUS == LEDGER_SF_CIRRUS, abi_surface_cirrus);
-STATIC_ASSERT(OS32_SURFACE_GEFORCE == LEDGER_SF_GEFORCE, abi_surface_geforce);
-STATIC_ASSERT(OS32_SURFACE_TRIDENT == LEDGER_SF_TRIDENT, abi_surface_trident);
-STATIC_ASSERT(OS32_SURFACE_OF_FB == LEDGER_SF_OF_FB, abi_surface_of_fb);
 STATIC_ASSERT(OS32_SURFACE_TABLE == LEDGER_FMT_TABLE, abi_surface_table);
 STATIC_ASSERT(OS32_SURFACE_TEXT == LEDGER_FMT_TEXT, abi_surface_text);
 
@@ -110,8 +104,7 @@ int surface_query_authorize(const struct surface_query_source *s,
         return OS32_ERR_INVAL;
     }
     if (s->role == LEDGER_ROLE_CLIENT || s->role == LEDGER_ROLE_DISPLAY) {
-        if (s->backend < LEDGER_SF_PC98 || s->backend > LEDGER_SF_OF_FB)
-            return OS32_ERR_INVAL;
+        if (!s->backend) return OS32_ERR_INVAL;
     } else if (s->backend) return OS32_ERR_INVAL;
     *out = c;
     return 0;

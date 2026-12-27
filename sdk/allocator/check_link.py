@@ -21,8 +21,12 @@ def selected_inputs(mapfile):
     return selected
 
 
-def check(prefix, mapfile, receipt):
+def check(profile, prefix, mapfile, receipt):
     trusted = json.loads(Path(receipt).read_text()) if receipt else None
+    if trusted is not None and (trusted['target'] != profile['prefix'].rstrip('-') or
+                                trusted['abi'] != list(profile['nano_abi'])):
+        raise ValueError('receipt target/ABI differs')
+    tool = prefix / 'bin' / profile['prefix']
     definitions, hashes, symbols = {}, {}, {}
     for name in sorted(selected_inputs(mapfile)):
         match = re.fullmatch(r'(.+\.a)\((.+)\)', name)
@@ -30,7 +34,7 @@ def check(prefix, mapfile, receipt):
         if not match and path.suffix != '.o':
             continue
         if path not in symbols:
-            data = subprocess.check_output([str(prefix / 'bin/i386-elf-nm'), '-g', str(path)], text=True)
+            data = subprocess.check_output([str(tool) + 'nm', '-g', str(path)], text=True)
             member = None
             table = {}
             for line in data.splitlines():
@@ -41,7 +45,7 @@ def check(prefix, mapfile, receipt):
                 if len(fields) == 3 and fields[1] in ('T', 'D', 'B', 'C', 'W', 'V', 'R', 'A'):
                     table.setdefault(member, []).append(fields[2])
             symbols[path] = table
-        body = (subprocess.check_output([str(prefix / 'bin/i386-elf-ar'), 'p', str(path), match[2]])
+        body = (subprocess.check_output([str(tool) + 'ar', 'p', str(path), match[2]])
                 if match else path.read_bytes())
         hashes[name] = hashlib.sha256(body).hexdigest()
         for symbol in symbols[path].get(match[2] if match else None, []):
@@ -75,10 +79,10 @@ def check(prefix, mapfile, receipt):
     return {name for name, digest in hashes.items() if digest in trusted['nano'].values()}
 
 
-def validate_output(prefix, mapfile, output, receipt):
+def validate_output(profile, prefix, mapfile, output, receipt):
     """A rejected link must not leave an executable artifact."""
     try:
-        return check(prefix, mapfile, receipt)
+        return check(profile, prefix, mapfile, receipt)
     except (ValueError, KeyError, OSError, subprocess.CalledProcessError):
         Path(output).unlink(missing_ok=True)
         raise
@@ -87,13 +91,19 @@ def validate_output(prefix, mapfile, output, receipt):
 if __name__ == '__main__':
     import argparse
     import os
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    import target_profile
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--cross-dir', type=Path, default=Path(os.environ.get('CROSS_DIR', '/usr/local/cross')))
+    parser.add_argument('--target', required=True, choices=target_profile.PROFILES)
+    parser.add_argument('--cross-dir', type=Path)
     parser.add_argument('--map', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--receipt', type=Path, required=True)
     args = parser.parse_args()
     try:
-        validate_output(args.cross_dir, args.map, args.output, args.receipt)
+        profile = target_profile.require(args.target, 'sdk')
+        cross = args.cross_dir or Path(os.environ.get(profile['cross_dir'], ''))
+        validate_output(profile, cross, args.map, args.output, args.receipt)
     except (ValueError, KeyError, OSError, subprocess.CalledProcessError) as exc:
         parser.exit(1, 'nano link rejected: ' + str(exc) + '\n')

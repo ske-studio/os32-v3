@@ -14,6 +14,7 @@ extern crate alloc;
 /* kapi_rust_gen.py で自動生成されたKernelAPIバインディング */
 pub mod av;
 pub mod gfx2;
+pub mod gfx2_3d;
 pub mod gfx2_ext2d;
 pub mod gfx2_video;
 pub mod gfx2_mpeg;

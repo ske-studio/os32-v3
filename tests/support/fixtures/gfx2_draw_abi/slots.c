@@ -154,6 +154,7 @@ void *kmemset(void *dst, int value, u32 n) { return __builtin_memset(dst, value,
 void *kmemcpy(void *dst, const void *src, u32 n) { return __builtin_memcpy(dst, src, n); }
 int display_provider_shadow_push(int, int, int, int) { __builtin_trap(); }
 int appslot_gui_present_ok(void) { return 1; }
+void gfx_policy_scan_changed(void) {}
 int display_provider_present_ok(void) { return 1; }
 int gfxsync_mode(const GfxSyncCtx *) { __builtin_trap(); }
 void *kmalloc(u32 n) {

@@ -47,7 +47,7 @@ static int put(int x, int y, int w, int h, const u8 *src, u32 pitch, int key)
     return 0;
 }
 int gf3_mono(struct gf3_ctx *c, const struct gf3_surface *s, struct gf3_rect r,
-             const struct gf3_ram *ram, u32 fg, u32 bg, struct gf3_rect clip, u32 dl)
+             const struct gf3_ram *ram, u32 fg, u32 bg, bool transparent, struct gf3_rect clip, u32 dl)
 {
     calls++;
     if (calls == fail_at) return GF2_EIO;

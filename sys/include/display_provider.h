@@ -15,7 +15,18 @@
 #define DISPLAY_BUILTIN_PREF (-1)
 #endif
 
+GfxBackend *display_provider_fallback(void);
+void display_provider_set_fallback(GfxBackend *be);
+
+#define GFX_PREF_AUTO 0
+
 struct gfx_provider {
+    const char *ver_name;
+    u8 bundle_role;
+    bool client_before_init, auto_probe, init_by_query;
+    u32 (*key)(void);
+    void (*cancel)(void);
+    int (*load)(void);
     GfxBackend *v1;
     u32 kind;
     const struct GfxBackendV2 *software_ops;
@@ -29,9 +40,17 @@ struct gfx_provider {
     u8 ext2d_hw, ext2d_now; /* Bits indexed by GFX2_EXT_* code. */
     u8 overlay_hw; /* bit 0: YUY2 nearest, bit 1: stop */
     int (*apply_palette)(void *provider, u32 first, u32 count, const u32 *effective_rgb);
+    u32 native_hw;        /* GFX2_CAP2D bits */
     u32 tiled_surface_hw; /* code 8 */
     u32 reserved_3d_hw;   /* bit 0 = DRAW, bit 10 = QUERY */
 };
+
+extern const struct gfx_provider *const display_table;
+extern const u32 display_table_count;
+void gfx_set_backend_pref(int pref);
+int display_provider_pref_named(const char *name);
+int display_surfaces_ready(u32 kind);
+void display_provider_load_modules(void);
 
 const struct gfx_provider *display_provider_for(const GfxBackend *backend);
 const struct gfx_provider *display_provider_by_kind(u32 kind);

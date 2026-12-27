@@ -1,7 +1,6 @@
 #include "overlay_row.h"
 #include "layer_private.h"
 /* Exercise the public DRAW entry points using the GeForce device callbacks. */
-#include "sys/platform/pc98/video/pc98_kind.h"
 #define GF_DISPLAY_FENCE
 #define GFX2_PACKED_CORE
 #define _start session_probe
@@ -369,6 +368,12 @@ int copy_caller_bytes(const struct caller_access *c,const void *src,void *dst,u3
 }
 #endif
 
+/* This model has no readback path, so DRAW stays in RAM. */
+static int ram_draw_check(void *ctx, const struct gfx2_exec *ex)
+{
+    return ex->op->op == GFX2_OP_READBACK ? OS32_ERR_NOSYS : gf_backend_v2.check(ctx, ex);
+}
+
 static void setup_gf_display(void)
 {
     GfxBackend *backend=DISPLAY_FALLBACK_BACKEND;
@@ -432,6 +437,7 @@ static void setup_gf_display(void)
         backend->native_provider=&gf_v2_inst;
         backend->native_release=gf_draw_release;
     }
+    v2.check=ram_draw_check;
     home_image=state.head[0];
     backend->enter=enter_home;
     backend->query=query_palette;

@@ -39,7 +39,7 @@ hw=1 はその分類で下記の機能を確認した意味。数値は資料が
 
 gfx2_ext_caps の四つ組は (hw, now_hw, now_sw, exact) 順。code 8 と32〜42 の計12件について、基点の仮本体では全提供者で全12件が (0,0,0,0)。D7a 以降は GeForce の全12件が (1,0,0,0)、他の全提供者の全12件が (0,0,0,0)。D7b でも D7a と同じ値を使う。gfx2_extended の結果は全段共通。
 
-|機種と製品表|GFX2_KIND_ 以下（driver）|D7a・D7b のgfx2_ext_caps の code 8 と 32〜42 各々|gfx2_extended の code 8 / 32〜42（8B）|
+|機種と製品表|LEDGER_SF_ 以下（driver）|D7a・D7b のgfx2_ext_caps の code 8 と 32〜42 各々|gfx2_extended の code 8 / 32〜42（8B）|
 |---|---|---|---|
 |PC-98、sys/platform/pc98/gfx_selector.c の g_backend_list|PC98（pc98、4面）|0,0,0,0|INVAL / NOSYS|
 |同、packed|PEGC（pegc）、CIRRUS（cirrus）、TRIDENT（trident）|0,0,0,0|INVAL / NOSYS|

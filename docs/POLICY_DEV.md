@@ -31,7 +31,7 @@ main に入れた後に見つかった不具合は、3 段で直す時期を分�
 - ユーザーランドの C ライブラリは、どのアーキテクチャでも newlib nano にする。x86 と同じ版・同じ作り方にそろえる。
   - 版: `tools/ci/build_cross.sh` の NEWLIB_VER と SHA256。
   - configure: `--disable-newlib-supplied-syscalls --enable-newlib-nano-malloc --enable-newlib-nano-formatted-io` (理由は [08_build](08_build.md) の newlib の節)。
-  - 改変しない: [THIRD_PARTY](../THIRD_PARTY.md) と `sdk/allocator/nano_inputs.json` の `patches: []`。
+  - 改変しない: [THIRD_PARTY](../THIRD_PARTY.md) と `sdk/allocator/nano_inputs.json` の共通欄 `toolchain.patches` と `sdk_build.patches` を空に保つ。
 - 自前の小さな libc や、アプリごとの代用の関数で置き換えない。足りない関数があれば、newlib のものを使う形に直す。
 - OS32 との境目は、x86 と同じ部品をアーキテクチャごとに用意する。
   - syscall の入口: `sdk/crt/syscalls.c` の KAPI の関数表 (`_read`・`_write`・`_sbrk` など)。
@@ -42,6 +42,15 @@ main に入れた後に見つかった不具合は、3 段で直す時期を分�
   - 移植先でカーネルの文字列操作や SQLite の別スタックが要るときは、カーネルの部品として移植する。PowerPC の `sys/arch/ppc/setjmp.S` も同じ扱い。
 - ユーザーランドの SQLite (`build/programs.mk` の単体版) は newlib をリンクする。カーネルの SQLite は newlib を使わない ([CONSTRAINTS](CONSTRAINTS.md) の「カーネルは newlib とリンクされない」)。
 - 移植の設計の §1 で、newlib の入れ方 (版・multilib・浮動小数点の旗・syscalls.c と crt0 と allocator の adapter の置き場) を書く。互換の約束は [ARCH_COMPAT_CONTRACT](decisions/ARCH_COMPAT_CONTRACT.md) の AC-LIBC-1。
+
+### 設計が決まったら、先にスタブを全部置く (ユーザー 2026-12-27、U163)
+
+段を重ねるうちに、要る実装を見失わないため。2 段以上に分かれる設計に当てる。
+1. 確定の後の最初の段は、設計に出てくる新しい関数を全部、置くファイルに宣言とスタブで置く。設計と突き合わせ、どの段も書かない関数・2 つの段が書く関数・呼び手の無い関数があれば、中身を書く前に設計を直す。
+2. スタブは NOSYS など「まだ無い」を返す。成功を返さない。能力の答えも「無い」のまま。戻り値の無い関数は何もしない。
+3. スタブの行に `/* STUB(<段>): <する事> */` を付ける。残りの一覧は `git grep -n 'STUB(' -- sys userland sdk`。
+4. 段は、自分の印を全部消したら終わり。途中で一覧に無い関数が要ると分かったら設計の抜けなので、設計を直してスタブを足してから書く。小さな static の補助関数は数えない。
+5. 検査の側のスタブも同じ段で足し、リンクが通る所までを最初の段の完了条件にする。
 
 ### 別のアーキテクチャで機能を作るときは、統合して作れるかを先に判断する (ユーザー決定 2026-11-14)
 
