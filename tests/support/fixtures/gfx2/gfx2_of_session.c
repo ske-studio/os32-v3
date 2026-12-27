@@ -1095,7 +1095,8 @@ void drive(int which)
     } else if(which=='i'){
         GFX2_ModeInfo m;
         check(!gfx2_mode_get(0,0,1,0,&m) && m.id==1 && m.reserved==GFX2_POOL_SYSMEM &&
-              gfx2_mode_get(0,0,1,1,&m)==OS32_ERR_INVAL,"mode enumeration");
+              !gfx2_mode_get(0,0,1,1,&m) && m.id==2 && m.w==640 && m.h==400 &&
+              gfx2_mode_get(0,0,1,2,&m)==OS32_ERR_INVAL,"mode enumeration");
         u16 gamma[3*256]={0}; u32 seen=0;
         check(of_fb_v2.gamma(a->ctx,0,gamma)==OS32_ERR_NOSYS && of_fb_v2.dpms(a->ctx,0,0)==OS32_ERR_NOSYS &&
               of_fb_v2.vblank_wait(a->ctx,0,0,0,&seen)==OS32_ERR_NOSYS,"fixed capabilities");

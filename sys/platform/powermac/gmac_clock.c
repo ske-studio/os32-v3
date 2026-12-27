@@ -25,6 +25,7 @@ int pm_gmac_clock(const struct pm_gmac_boot *b, u32 clock_va)
         return LAN_EUNSUPPORTED;
     value = pm_clock_read(clock_va);
     pm_clock_write(clock_va, value | 2u);
-    if (!(pm_clock_read(clock_va) & 2u)) return LAN_EIO;
+    /* Not every bridge reads the bit back; the chip ID read that follows decides. */
+    (void)pm_clock_read(clock_va);
     return LAN_OK;
 }

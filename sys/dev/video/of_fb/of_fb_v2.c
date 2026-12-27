@@ -2,6 +2,8 @@
 #include "sys/hal/gfx/v2/gfx2_v1_display.h"
 #include "backend_of_fb.h"
 
+extern int gfx_current_height;
+
 /* Native backends carry their v1 backend as context. */
 static struct gfx2_adapter *adapter_for(void *c)
 {
@@ -18,37 +20,49 @@ static int shim_caps(void *c, GFX2_Caps *out)
     out->fmt_surface = out->fmt_render2d = out->fmt_src_stretch =
         out->fmt_scanout = 1u << GFX2_FMT_INDEX8;
     out->palette_entries = 0;
+    /* modes[0] is the full screen; the selected mode may be smaller. */
+    const GfxMode *full = &gfx_backend_of_fb.modes[0];
+    out->max_w = full->width;
+    out->max_h = full->height;
+    out->max_pitch = out->max_w * sizeof(u32);
     return rc;
 }
 
 /* No surface pointer survives a call: core owns scan references, detach and
  * LOST. v1_shim discards s at mode_set and needs a page_flip hook, so it
  * cannot connect an ordinary sysmem scanout (design N6). */
-static int surface_copy(void *c, u32 head, const struct gfx2_surf *s)
+static int surface_check(void *c, u32 head, const struct gfx2_surf *s, const GfxMode *m)
 {
     struct gfx2_adapter *a = adapter_for(c);
     if (!a || a->state != GFX2_AD_OK || !of_fb_ready()) return OS32_ERR_STALE;
-    const GfxMode *m = gfx_backend_mode(a->v1);
     if (head || !s || !m || s->adapter != a->index ||
         s->state == GFX2_ST_LOST || s->state == GFX2_ST_FREE ||
         s->pool != GFX2_POOL_SYSMEM || !s->kva ||
         s->fmt != GFX2_FMT_INDEX8 || s->w != m->width || s->h != m->height)
         return OS32_ERR_INVAL;
-    return of_fb_replace(s->kva, s->pitch, s->bytes);
+    return 0;
 }
 static int shim_mode_set(void *c, u32 head, u32 cm,
                          const GFX2_ModeInfo *m, const struct gfx2_surf *s)
 {
-    const GfxMode *fixed = gfx_backend_mode(c);
-    if (!m || !fixed || m->id != 1 || cm != 1 || m->w != fixed->width ||
-        m->h != fixed->height || m->fmt != GFX2_FMT_INDEX8) return OS32_ERR_NOSYS;
-    return surface_copy(c, head, s);
+    const GfxBackend *be = c;
+    if (!m || cm != 1 || m->fmt != GFX2_FMT_INDEX8 || m->id - 1u >= be->mode_count)
+        return OS32_ERR_NOSYS;
+    const GfxMode *next = &be->modes[m->id - 1];
+    if (m->w != next->width || m->h != next->height) return OS32_ERR_NOSYS;
+    int rc = surface_check(c, head, s, next);
+    if (rc) return rc;
+    of_fb_select(next);
+    gfx_current_height = next->height;
+    return of_fb_replace(s->kva, s->pitch, s->bytes);
 }
 static int shim_flip(void *c, u32 head, const struct gfx2_surf *s, u32 flags, u32 dl)
 {
     (void)dl;
     if (flags) return OS32_ERR_NOSYS;
-    return surface_copy(c, head, s);
+    int rc = surface_check(c, head, s, gfx_backend_mode(c));
+    if (rc) return rc;
+    return of_fb_replace(s->kva, s->pitch, s->bytes);
 }
 
 static int shim_alloc(void *c, struct gfx2_surf *s)

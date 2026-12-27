@@ -105,6 +105,16 @@ void gfx_policy_scan_changed(void) {}
 int gfx_fullscreen_owner(void) { return appslot_gfx_owner() != APP_ID_SHELL; }
 int paging_lease_unmap(struct addrspace *mapped, u32 base, u32 pages) { return 0; }
 #include "sys/platform/powermac/console_text.c"
+extern int bootjson_mode(const char *, unsigned, unsigned *, unsigned *, unsigned *, unsigned *);
+int bootcfg_get(const char *key, char *out, unsigned cap)
+{
+    (void)key; (void)out; (void)cap;
+    return 0;
+}
+void mouse_set_bounds(i16 x_min, i16 y_min, i16 x_max, i16 y_max)
+{
+    (void)x_min; (void)y_min; (void)x_max; (void)y_max;
+}
 #include "sys/dev/video/of_fb/backend_of_fb.h"
 
 int pm_console_text_ready(void) { return cui; }

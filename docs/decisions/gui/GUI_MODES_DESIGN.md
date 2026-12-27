@@ -115,7 +115,7 @@ GS/screenmode.rs (新設、約 70 行) の `enter_screen(st, fresh)` を lib.rs 
 
 - 当てられない時は鍵を残す。一覧に無い時は従来の文、設定失敗で refresh_info が通る時は `GFXMODE 1024x768-32bpp@60: cannot set mode (rc=-1), using the default` の形で実際の戻り値を出す。既定の DRAW を開けない時や refresh_info も失敗した時は別の 1 行を出して CUI へ戻る。
 - 全画面の子から戻った時 (lib.rs): kernel が親の保存した mode を当て直す (HO §4、GD ADDENDUM 確定)。gshell は当て直さない。
-- CUI の文字の画面と、CUI から起動した全画面アプリは変えない。GFXMODE を読むのは gshell だけ。
+- CUI の文字の画面と、CUI から起動した全画面アプリは変えない。GFXMODE を読むのは gshell だけ。 PowerMac だけは例外で、カーネルも起動の時に読み、文字の画面と CUI のアプリも同じ大きさにする (U160、[PPC_FB_SCALE_DESIGN](../ppc/PPC_FB_SCALE_DESIGN.md))。
 
 ### 3-4 Settings の Screen ページ (G4)
 
@@ -222,7 +222,7 @@ Start → Settings... の 5 行目 `Screen : 1024x768 32bit 60Hz...`。起動ペ
 | 640×480 の絵を中央に置く・拡大する | 口が増える。拡大は速さの仕組み |
 | 直接色で、描いた後の色の書き替えを絵に反映する | 全部の画素の描き直しが要る |
 | 16〜255 の既定の色を立方体・灰に揃える | M2 の決めの範囲。GUI は 0〜15 だけ |
-| kernel が GFXMODE を読む、CUI のアプリに当てる、映らない時に自動で戻す仕掛け | ユーザー決定。試す時は 10 秒で戻り、保存は答えた後だけ |
+| kernel が GFXMODE を読む、CUI のアプリに当てる、映らない時に自動で戻す仕掛け | ユーザー決定。試す時は 10 秒で戻り、保存は答えた後だけ。1 つ目と 2 つ目は、PowerMac だけ行う (U160) |
 | 親が gamma を変えた時の退避、GeForce の戻りの切替を減らす工夫 | 親 (gshell) は gamma を変えない。速さの工夫 |
 | 装置の名つきの鍵、4・15 bit と 24 bit 詰め、外のリポジトリの直し | 一覧に無ければ既定で始める。見せ方は決定済み。H-7 |
 

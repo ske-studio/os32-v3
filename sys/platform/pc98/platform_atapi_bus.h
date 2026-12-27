@@ -1,7 +1,6 @@
 #pragma once
 #include "cpu_calibrate.h"
 
-#define ATAPI_PROBE_TARGET(i) 1
 #define ATAPI_CONTROLLER 1
 #define atapi_bus_delay cpu_delay_us
 #define ATAPI_DELAY_MAX CPU_DELAY_US_MAX

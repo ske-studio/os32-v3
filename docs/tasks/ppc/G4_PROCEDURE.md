@@ -2,12 +2,23 @@
 
 > 上位: [TASK_PPC_REALHW](TASK_PPC_REALHW.md)
 
-> 状態: **現行 (2026-12-27)** — CD-R 1 枚で起動し、HDD に入れ、HDD から起動するまで。実機ではまだ始めていない。
+> 状態: **現行 (2026-12-27)** — 導入と HDD からの起動は、CD でなく網からの起動で通った (下の「実機の結果」)。残りは 5 章 (音・GUI・鍵盤など)、電源を切った状態からの起動、7 章。
 
-> 完了の基準: 写真 ①〜⑧ がそろい、HDD からの起動で `ver` が `Commit: 2d55b57` を出す
+> 完了の基準: 写真 ①〜⑧ がそろい、HDD からの起動で `ver` が導入した版の `Commit:` を出す
+
+## 実機の結果（2026-12-27）
+
+| 段 | 結果 |
+|---|---|
+| CD（2d55b57）で起動 | シェルまで進んだ。CD と LAN が使えず、導入はできなかった |
+| 網からの起動（0581307、LOADER.ELF を TFTP で渡す） | シェル・LAN・rshell・losetup まで通った |
+| 導入 | HDD は線の **1 番**に居るので、OS32 では `hd1`、OF では `ultra1`。Full を入れて `fsck -n hd1` は clean |
+| HDD からの起動 | `boot ultra1:2,\LOADER.ELF` で 2 回。`ver` は `Commit: 0581307`、画面は 1920x1200、LAN と `/host`、`fsck -n /` が clean |
+
+この文書の 1〜4 章は CD の時の手順。**この G4 では `hd0` を `hd1`、`hd:2` を `ultra1:2` と読み替える。** CD の版（2d55b57）は使わない。
+OF の telnet から起動すると、OF の出力が telnet に向くので、画面が灰色のままになる。動きは同じで、LAN から操作できる。
 
 機体: PowerMac3,3（G4 400 MHz、RAM 1.5 GB、画面 1920x1200）。USB の鍵盤は日本語配列。CD-R は 1 枚だけ使う。
-OS32 はこの機体でまだ一度も起動していない。
 
 | 使う像 | |
 |---|---|
@@ -124,14 +135,14 @@ LAN は動くが HDD から起動しない時は、CD で起動してから入�
 
 ## 7. 電源を入れるだけで HDD から起動するようにする（NVRAM。ユーザーが自分で打つ）
 
-**4 章の手で打つ起動で、HDD から `OS32:/$` まで進んだ後だけ行う。** OS32 とほかのセッションは、NVRAM を書かない。
+**条件は満たした（2026-12-27、手で打つ起動で HDD から 2 回起動）。** HDD は `ultra1` に居る。手順書の前の版の `hd:2` では起動しない。OS32 とほかのセッションは、NVRAM を書かない。
 
 | | する事 | 正しい見え方 | 違った時 |
 |---|---|---|---|
 | 7-1 | `reboot` → すぐ `Command + Option + O + F` | `0 >` | 電源を入れ直す |
 | 7-2 | `printenv boot-device` と `printenv auto-boot?` を打つ | 今の値が出る。**写真 ⑨（戻す時に使う。必ず撮る）** | 撮れるまで先へ進まない |
-| 7-3 | `setenv boot-device hd:2,\LOADER.ELF` を打つ | `ok` | 打ち直す |
-| 7-4 | `printenv boot-device` を打つ | `hd:2,\LOADER.ELF` | 7-3 からやり直す |
+| 7-3 | `setenv boot-device ultra1:2,\LOADER.ELF` を打つ | `ok` | 打ち直す |
+| 7-4 | `printenv boot-device` を打つ | `ultra1:2,\LOADER.ELF` | 7-3 からやり直す |
 | 7-5 | 7-2 で `auto-boot?` が `false` だった時だけ、`setenv auto-boot? true` を打つ | `ok` | — |
 | 7-6 | `reset-all` を打つ。何も押さない | 自分で再起動し、起動の絵 → `Remote shell active` まで進む。**写真 ⑩** | 下の「戻し方」 |
 
@@ -140,7 +151,7 @@ LAN は動くが HDD から起動しない時は、CD で起動してから入�
 ### 戻し方（起動しない時・元に戻したい時）
 
 1. 電源を入れ、すぐ `Command + Option + O + F` を押し続けて `0 >` を出す。値が間違っていても、ここには入れる。
-2. HDD から 1 回だけ起動して様子を見るなら `boot hd:2,\LOADER.ELF`、CD からなら `boot cd:,\PPC\LOADER.ELF`。
+2. HDD から 1 回だけ起動して様子を見るなら `boot ultra1:2,\LOADER.ELF`、CD からなら `boot cd:,\PPC\LOADER.ELF`。
 3. 元の値に戻す行。**写真 ⑨ の値を優先する。** 次は 2026-12-01 の控えで、今と同じとは限らない。
 ```
 setenv boot-device enet:192.168.2.12,os32-telnet.of,192.168.2.201,192.168.2.12 hd:,\\:tbxi
@@ -154,7 +165,9 @@ reset-all
 
 | 事 | QEMU（OpenBIOS） | G4 の実機 |
 |---|---|---|
-| `setenv boot-device hd:2,\LOADER.ELF` の後、`boot` だけで HDD から起動する | 確認（2026-12-27） | 未確認 |
+| 手で `boot ultra1:2,\LOADER.ELF` を打つと HDD から起動する | — | **確認（2026-12-27、2 回）** |
+| `setenv boot-device` の後、`boot` だけで HDD から起動する | 確認（値は `hd:2` で） | 未確認 |
+| 電源を切った状態から HDD で起動する | 確かめられない | 未確認 |
 | この値と `auto-boot?` の `true` で、何も打たずに HDD から起動する | 確認（値は起動の引数で渡した） | 未確認 |
 | `setenv` の値が、`reset-all` や電源を切った後も残る | 確かめられない（値が残らない構成） | 未確認 |
 | 元の値の 1 行を `setenv` で受け取る | 受け取る。表示が途中で切れるので、全部入ったかは見えない | 未確認 |

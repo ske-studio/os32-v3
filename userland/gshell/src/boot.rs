@@ -135,7 +135,7 @@ pub fn page() -> Page {
     boot_state().page
 }
 
-pub(super) fn writable() -> bool { boot_state().writable() }
+pub(super) fn cfg_usable() -> bool { boot_state().usable }
 
 pub(super) const RECOVERY: [crate::msg::Msg;4] = [m::RECOVER_0, m::RECOVER_1, m::RECOVER_2, m::RECOVER_3];
 

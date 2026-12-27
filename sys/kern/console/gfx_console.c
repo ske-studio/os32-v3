@@ -37,7 +37,7 @@ int gfx_console_open(u32 adapter, u32 head, struct gfx_console_target *t)
     /* The boot v1 bridge may already own scanout. Normal application surfaces
      * are exclusive; only the borrowed v1 alias may be replaced here. */
     if (previous && !(previous->flags & GFX2_SF_ALIAS)) return OS32_ERR_BUSY;
-    rc = a->be->enum_mode(a->ctx, head, GFX2_FMT_INDEX8, 0, &mode);
+    rc = gfx2_mode_find(a, head, a->head[head].mode_id, &mode);
     if (rc) return rc;
     if (!console_owner &&
         !ledger_owner_new(LEDGER_KIND_MODULE, 0, "fbconsole", &console_owner)) return OS32_ERR_NOSPC;

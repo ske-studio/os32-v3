@@ -8,10 +8,9 @@ u32 pm_ide_pci_phys(int device, u32 address, u32 bytes);
 void pm_ide_capture(u32 pa[PM_IDE_BANKS]);
 #if OS32_FEATURE_IDE
 extern int pm_root_unit;
-extern int pm_cd_bank, pm_cd_target;
+extern int pm_cd_bank;
 u32 pm_ide_window(int bank);
 int pm_atapi_bank(void);
-int pm_atapi_target(void);
 void pm_atapi_delay(u32 us);
 void pm_ide_boot(void);
 void pm_cd_boot(void);

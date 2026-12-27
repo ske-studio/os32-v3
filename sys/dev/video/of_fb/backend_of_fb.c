@@ -8,7 +8,8 @@
 
 enum { OF_FB_LEASE_FIRST = 16, OF_FB_LEASE_COUNT = 240 };
 static struct of_fb_desc fb;
-static GfxMode mode;
+static GfxMode modes[3];
+static u32 scale, x0, y0;
 static int live;
 /* Full V2 flips may scan a surface independent of the v1 CLIENT. saved then
  * retains that committed image, including subsequent partial presents. */
@@ -29,8 +30,44 @@ static void reset_origin(void)
     gfx_scroll_reset_origin();
 }
 
+static void use_mode(void)
+{
+    const GfxMode *m = gfx_backend_mode(&gfx_backend_of_fb);
+    fb.width = m->width;
+    fb.height = m->height;
+    u32 sx = modes[0].width / fb.width, sy = modes[0].height / fb.height;
+    scale = sx < sy ? sx : sy;
+    x0 = ((modes[0].width - scale * fb.width) / 2) & ~3u;
+    y0 = (modes[0].height - scale * fb.height) / 2;
+}
+
+static void clear_margins(void)
+{
+    u32 width = scale * fb.width, height = scale * fb.height;
+    if (width == modes[0].width && height == modes[0].height) return;
+    u32 black = scan_index[0] * 0x01010101u;
+    for (u32 y = fb.protected_rows; y < modes[0].height; y++) {
+        volatile u32 *dest = (volatile u32 *)(fb.display + y * fb.pitch);
+        u32 right = 0;
+        if (y >= y0 && y < y0 + height) {
+            for (u32 x = 0; x < x0 / 4; x++) dest[x] = black;
+            right = x0 + width;
+        }
+        for (u32 x = right / 4; x < modes[0].width / 4; x++) dest[x] = black;
+    }
+}
+
+void of_fb_select(const GfxMode *m)
+{
+    gfx_backend_of_fb.selected_mode = m;
+    use_mode();
+    clear_margins();
+}
+
 void of_fb_reset_frame(void)
 {
+    use_mode();
+    clear_margins();
     external_scanout = 0;
     reset_origin();
     kmemset(saved, 0, fb.width * fb.height);
@@ -97,12 +134,27 @@ int of_fb_bind(const struct of_fb_desc *d)
     fb = *d;
     for (int i = 0; i < 256; i++) scan_index[i] = i;
     remapped = 0;
-    mode = (GfxMode){.width = d->width, .height = d->height,
-                    .format = GFX_FMT_PACKED8, .pitch = d->shadow_pitch};
+    modes[0] = (GfxMode){.width = d->width, .height = d->height,
+                        .format = GFX_FMT_PACKED8, .pitch = d->shadow_pitch};
     gfx_backend_of_fb.bb_base = d->shadow;
     gfx_backend_of_fb.bb_pitch = d->shadow_pitch;
     gfx_backend_of_fb.bb_size = d->shadow_bytes;
     gfx_backend_of_fb.mode_count = 1;
+    if (!(d->width % 8) && !(d->height % 2) &&
+        d->width / 2 >= OF_FB_HALF_MIN_W && d->height / 2 >= OF_FB_HALF_MIN_H) {
+        modes[1] = (GfxMode){.width = d->width / 2, .height = d->height / 2,
+                            .format = GFX_FMT_PACKED8, .pitch = d->shadow_pitch, .hw_mode = 2};
+        gfx_backend_of_fb.mode_count = 2;
+    }
+    u32 count = gfx_backend_of_fb.mode_count;
+    if (d->width >= OF_FB_HALF_MIN_W && d->height >= OF_FB_HALF_MIN_H &&
+        (modes[count - 1].width != OF_FB_HALF_MIN_W ||
+         modes[count - 1].height != OF_FB_HALF_MIN_H)) {
+        modes[count] = (GfxMode){.width = OF_FB_HALF_MIN_W, .height = OF_FB_HALF_MIN_H,
+                                .format = GFX_FMT_PACKED8, .pitch = d->shadow_pitch,
+                                .hw_mode = count + 1};
+        gfx_backend_of_fb.mode_count++;
+    }
     if (fb.write_color) send_boot_colors(0, 256);
     of_fb_reset_frame();
     live = 1;
@@ -114,6 +166,25 @@ static int validate_source(const u8 *src, u32 pitch, u32 bytes)
     if (!src || src == fb.display || pitch < fb.width ||
         fb.height > bytes / pitch) return OS32_ERR_INVAL;
     return 0;
+}
+
+static void transfer_scaled(u32 row, u32 dest_row, u32 first, u32 end)
+{
+    const u8 *in = saved + row * fb.width + first;
+    /* Stage one physical span after the committed logical image. */
+    u8 *line = saved + fb.width * fb.height;
+    u32 bytes = 0;
+    for (u32 i = 0; i < end - first; i++) {
+        u8 pixel = scan_index[in[i]];
+        for (u32 j = 0; j < scale; j++) line[bytes++] = pixel;
+    }
+    for (u32 k = 0; k < scale; k++) {
+        u32 y = y0 + scale * dest_row + k;
+        if (y < fb.protected_rows) continue;
+        volatile u32 *dest = (volatile u32 *)(fb.display + y * fb.pitch + x0 + scale * first);
+        for (u32 i = 0; i < bytes / 4; i++) dest[i] = ((const u32 *)line)[i];
+        KDEBUG_ACCOUNT(gfx_counters.present_bytes += bytes);
+    }
 }
 
 static void transfer(const u8 *src, u32 pitch, int x, int y, int w, int h)
@@ -132,6 +203,10 @@ static void transfer(const u8 *src, u32 pitch, int x, int y, int w, int h)
         if (src) kmemcpy(saved + row * fb.width + x, src + row * pitch + x, right - x);
         int dest_row = (int)row - origin;
         if (dest_row < 0) dest_row += fb.height;
+        if (fb.width * fb.height < (u32)modes[0].width * modes[0].height) {
+            transfer_scaled(row, dest_row, first, end);
+            continue;
+        }
         if ((u32)dest_row < fb.protected_rows) continue;
         const u8 *source = indices;
         volatile u32 *dest = (volatile u32 *)(fb.display + dest_row * fb.pitch + first);
@@ -187,7 +262,8 @@ static int query(GFX_ScreenInfo *out)
         *out = (GFX_ScreenInfo){0};
         return OS32_ERR_STALE;
     }
-    *out = (GFX_ScreenInfo){.width = mode.width, .height = mode.height,
+    const GfxMode *m = gfx_backend_mode(&gfx_backend_of_fb);
+    *out = (GFX_ScreenInfo){.width = m->width, .height = m->height,
                             .lease_first = fb.clut ? OF_FB_LEASE_FIRST : 0,
                             .lease_count = fb.clut ? OF_FB_LEASE_COUNT : 0,
                             .bpp = 8, .format = GFX_FMT_PACKED8};
@@ -266,6 +342,7 @@ static void repaint_palette(int changed)
 {
     if (changed) {
         transfer(0, 0, 0, 0, fb.width, fb.height);
+        clear_margins();
         KDEBUG_ACCOUNT(gfx_counters.commits++);
     }
 }
@@ -331,5 +408,5 @@ GfxBackend gfx_backend_of_fb = {
     .name = "of_fb", .probe = of_fb_ready, .prepare = noop, .init = noop,
     .query = query, .shutdown = of_fb_unbind, .enter = noop, .leave = noop,
     .present_rect = of_fb_present, .set_palette = palette, .set_mode = set_mode,
-    .bb_format = GFX_BB_PACKED8, .modes = &mode, .v2 = &of_fb_v2,
+    .bb_format = GFX_BB_PACKED8, .modes = modes, .v2 = &of_fb_v2,
 };

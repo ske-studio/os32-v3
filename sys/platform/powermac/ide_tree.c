@@ -72,7 +72,26 @@ int pm_root_unit = -1;
 static int root_controller, root_target;
 static int cd_controller;
 int pm_cd_bank = -1;
-int pm_cd_target;
+
+/* Split "<controller>/disk@N[:...]" in place. Apple firmware keeps one wildcard
+ * node without "reg" under each ATA bus, so the unit comes from the path. */
+static int disk_path(char *path, int *controller, int *target)
+{
+    char *leaf = 0;
+    if (*path != '/') return 0;
+    for (char *q = path; *q && *q != ':'; ++q) if (*q == '/') leaf = q;
+    char *at = leaf;
+    while (*at && *at != '@' && *at != ':') ++at;
+    if (leaf == path || *at != '@' || (at[1] != '0' && at[1] != '1') ||
+        (at[2] && at[2] != ':')) return 0;
+    *leaf = 0;
+    int node = ofw_finddevice(path);
+    *leaf = '/';
+    if (!node || node == -1) return 0;
+    *controller = node;
+    *target = at[1] - '0';
+    return 1;
+}
 
 static void capture_root(void)
 {
@@ -110,34 +129,16 @@ static void capture_root(void)
         if (kstrncmp(token, "os32-root=", 10)) continue;
         if (pm_root_unit != -1) { root_controller = 0; return; }
         pm_root_unit = -2;
-        char *path = token + 10, *leaf = path;
-        if (*path != '/') return;
-        for (char *q = path; *q; ++q) if (*q == '/') leaf = q;
-        if (kstrncmp(leaf, "/disk@", 6) || (leaf[6] != '0' && leaf[6] != '1') ||
-            leaf[7] != ':') return;
-        root_target = leaf[6] - '0';
+        char *path = token + 10, *colon = path;
+        while (*colon && *colon != ':') ++colon;
+        if (!*colon) return;
         u32 number = 0;
-        for (char *q = leaf + 8; *q; ++q) {
+        for (char *q = colon + 1; *q; ++q) {
             if (*q < '0' || *q > '9' || number > PM_APM_MAX_ENTRIES) return;
             number = number * 10 + *q - '0';
         }
         if (!number || number > PM_APM_MAX_ENTRIES) return;
-        leaf[7] = 0;
-        int disk = ofw_finddevice(path);
-        if (!disk || disk == -1) return;
-        int controller = ofw_parent(disk);
-        *leaf = 0;
-        if (!controller || controller == -1 || controller != ofw_finddevice(path)) return;
-        int matches = 0;
-        unsigned left = PM_KBOOT_TREE_LIMIT;
-        int child = ofw_child(controller);
-        for (; child && child != -1 && left; child = ofw_peer(child), --left) {
-            if (!value(child, "reg", root_target)) continue;
-            if (child != disk) return;
-            ++matches;
-        }
-        if (child || matches != 1) return;
-        root_controller = controller;
+        if (!disk_path(path, &root_controller, &root_target)) return;
     }
 }
 
@@ -172,12 +173,26 @@ static void walk(int node, int parent, int macio, unsigned depth, unsigned *left
 
 void pm_ide_capture(u32 pa[PM_IDE_BANKS])
 {
-    int cd = ofw_finddevice("cd");
-    if (cd && cd != -1) {
-        cell target;
-        if (prop(cd, "reg", &target, sizeof(target)) == sizeof(target) && target < 2) {
-            cd_controller = ofw_parent(cd);
-            pm_cd_target = target;
+    char cd[PM_KBOOT_PROP_BYTES + 1];
+    int n = prop(ofw_finddevice("/aliases"), "cd", cd, sizeof(cd) - 1);
+    if (n > 0) {
+        cd[n] = 0;
+        int target; /* The driver looks at both positions. */
+        (void)disk_path(cd, &cd_controller, &target);
+    }
+    /* Only firmware knows how to power the hard disk cell; the BSD drivers rely
+     * on it too, and a network or CD boot never asked. Open the controller, not
+     * a disk: the only disk may be unit 1, and waiting for unit 0 takes 30 s.
+     * The instance stays open: closing may switch the cell off. */
+    char hd[PM_KBOOT_PROP_BYTES + 1];
+    n = prop(ofw_finddevice("/aliases"), "hd", hd, sizeof(hd) - 1);
+    if (n > 0) {
+        hd[n] = 0;
+        int leaf = 0;
+        for (int i = 1; i < n && hd[i] != ':'; i++) if (hd[i] == '/') leaf = i;
+        if (leaf) {
+            hd[leaf] = 0;
+            (void)ofw_open(hd);
         }
     }
     capture_root();

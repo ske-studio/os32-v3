@@ -1,5 +1,7 @@
 /* The aperture has two protected rows and padding on every row. A separate
  * CLIENT permits distinguishing dirty DRAW pixels from committed neighbours. */
+#define OF_FB_HALF_MIN_W 4
+#define OF_FB_HALF_MIN_H 2
 #include "sys/dev/video/of_fb/backend_of_fb.c"
 #include "sys/hal/gfx/v2/gfx2_int.h"
 #include "tests/support/fixtures/fm_control/check.h"
@@ -13,6 +15,7 @@ static u8 pages[2][PAGE_SIZE] __attribute__((aligned(PAGE_SIZE)));
 static unsigned used;
 GfxCounters gfx_counters;
 int vram_scroll_y;
+int gfx_current_height;
 volatile u32 tick_count;
 
 u32 pgalloc_arena_end(void) { return ~0u; }
@@ -141,5 +144,44 @@ void _start(void)
     be->native_release(out.ctx);
     of_fb_unbind();
     check(!used, "released unprotected pages");
+
+    d.height = 4;
+    d.protected_rows = 2;
+    kmemset(aperture, 0xab, sizeof(aperture));
+    check(!of_fb_bind(&d) && be->mode_count == 2, "OF half mode");
+    struct gfx2_surf scan = {.fmt = GFX2_FMT_INDEX8, .pool = GFX2_POOL_SYSMEM,
+        .state = GFX2_ST_IDLE, .kva = pixels[0], .pitch = sizeof(pixels[0]),
+        .bytes = sizeof(pixels)};
+    for (unsigned y = 0; y < d.height; y++)
+        for (unsigned x = 0; x < WIDTH; x++)
+            pixels[y][x] = 1 + y * WIDTH + x;
+    for (unsigned scale = 2; scale; scale--) {
+        mode.id = scale;
+        mode.w = scan.w = WIDTH / scale;
+        mode.h = scan.h = d.height / scale;
+        check(!be->v2->mode_set(be->v2->ctx, 0, 1, &mode, &scan) &&
+              gfx_current_height == (int)mode.h, "OF mode switch");
+        for (unsigned y = 0; y < d.height; y++)
+            for (unsigned x = 0; x < PITCH; x++) {
+                u8 want = y < 2 || x >= WIDTH ? 0xab : pixels[y / scale][x / scale];
+                check(aperture[y][x] == want, "OF scaled aperture");
+            }
+    }
+    of_fb_unbind();
+
+    d.width = OF_FB_HALF_MIN_W;
+    d.protected_rows = 0;
+    check(!of_fb_bind(&d) && be->mode_count == 2, "OF centered mode");
+    kmemset(aperture, 0xab, sizeof(aperture));
+    mode.id = 2;
+    mode.w = scan.w = OF_FB_HALF_MIN_W;
+    mode.h = scan.h = OF_FB_HALF_MIN_H;
+    check(!be->v2->mode_set(be->v2->ctx, 0, 1, &mode, &scan), "OF centered switch");
+    for (unsigned y = 0; y < d.height; y++)
+        for (unsigned x = 0; x < PITCH; x++) {
+            u8 want = x >= d.width ? 0xab : y == 0 || y == 3 ? 0 : pixels[y - 1][x];
+            check(aperture[y][x] == want, "OF centered aperture");
+        }
+    of_fb_unbind();
     passed();
 }

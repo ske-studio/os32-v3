@@ -10,8 +10,12 @@
 #include "sys/hal/gfx/gfx.h"
 #include "sys/kern/console/gfx_console.h"
 #include "sys/hal/gfx/v2/gfx2_int.h"
+#include "sys/hal/input/mouse_pointer_contract.h"
 #include "platform_display_fallback.h"
 #include "config.h"
+#include "sys/kern/init/sysconfig.h"
+#include "sys/kern/kstring.h"
+#include "lib/bootjson.h"
 #include "console.h"
 #include "text_screen.h"
 #include "kprintf.h"
@@ -24,19 +28,22 @@ static struct gfx_console_target target;
 static int pm_text_was_up;
 
 /* The display may belong to the GUI. Write directly to the boot mapping. */
-static void fault_line(const char *s, u32 top)
+static void fault_line(const char *s, u32 row)
 {
     const struct pm_rh_fb *fb = pm_rh_full_framebuffer();
     const struct pm_rh_colors *colors = pm_rh_full_colors();
     volatile u8 *base = (volatile u8 *)ppc_boot_devices()->fb_va;
-    if (top + 16 > fb->height) return;
-    for (u32 x = 0; *s && x + 8 <= fb->width; x += 8) {
+    u32 scale = target.width ? fb->width / target.width : 1;
+    u32 top = PM_RH_TOP + row * 16 * scale;
+    if (top + 16 * scale > fb->height) return;
+    for (u32 x = 0; *s && x + 8 * scale <= fb->width; x += 8 * scale) {
         u8 glyph[16];
         kcg_file_api.read_ank(*s++, glyph);
-        for (u32 y = 0; y < 16; y++) {
+        for (u32 y = 0; y < 16 * scale; y++) {
             volatile u8 *dst = base + (top + y) * fb->stride + x;
-            for (u32 i = 0; i < 8; i++)
-                dst[i] = glyph[y] & (0x80 >> i) ? colors->foreground : colors->background;
+            for (u32 i = 0; i < 8 * scale; i++)
+                dst[i] = glyph[y / scale] & (0x80 >> (i / scale)) ?
+                         colors->foreground : colors->background;
         }
     }
 }
@@ -55,8 +62,8 @@ void pm_console_fault(const char *title, u32 vector, u32 pc, u32 addr, const cha
             line[n++] = "0123456789ABCDEF"[(values[i] >> shift) & 15];
     }
     line[n] = 0;
-    fault_line(line, PM_RH_TOP);
-    fault_line(status, PM_RH_TOP + 16);
+    fault_line(line, 0);
+    fault_line(status, 1);
 }
 
 void pm_console_text_size(u32 *width, u32 *height)
@@ -88,6 +95,22 @@ static u8 text_index(const struct pm_rh_colors *colors, unsigned grb)
     return colors->foreground == 255 ? v : 255 - v;
 }
 
+static void default_mode_from_config(void)
+{
+    char key[32];
+    unsigned w, h, bpp, hz;
+    if (bootcfg_get("GFXMODE", key, sizeof(key)) != 1 ||
+        bootjson_mode(key, kstrlen(key), &w, &h, &bpp, &hz) != 1 ||
+        bpp != 8 || hz != 0) return;
+    GfxBackend *be = &gfx_backend_of_fb;
+    for (u16 i = 0; i < be->mode_count; i++) {
+        if (be->modes[i].width == w && be->modes[i].height == h) {
+            be->default_mode = i;
+            return;
+        }
+    }
+}
+
 int pm_console_text_start(void)
 {
     unicode_file_load();
@@ -100,6 +123,7 @@ int pm_console_text_start(void)
     if (!rc) {
         step = "target";
         gfx_boot_reserve();
+        default_mode_from_config();
         rc = gfx_console_init();
         if (!rc) of_fb_leave_palette();
         if (!rc) rc = open_target();
@@ -145,6 +169,7 @@ void display_provider_console_return(void)
     if (!rc) of_fb_leave_palette();
     if (!rc) rc = open_target();
     if (rc) { text_off("target", rc); return; }
+    mouse_set_bounds(0, 0, target.width - 1, target.height - 1);
     rc = pm_console_retarget(&target);
     if (rc) { text_off("retarget", rc); return; }
     pm_console_text_state(1, 1, 1, target.generation);

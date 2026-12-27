@@ -143,7 +143,7 @@ fn collect_modes(st: &GuiState) -> Page {
         .or(current).or(first).unwrap_or(s.now);
     if !multiple {
         Page::Fixed
-    } else if !boot::writable() {
+    } else if !boot::cfg_usable() {
         Page::NoCfg
     } else if crate::os32x::classify_path(PROGRAM) != crate::os32x::Kind::FullScreen {
         Page::NoTest
