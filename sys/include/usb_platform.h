@@ -1,5 +1,6 @@
 #ifndef USB_PLATFORM_H
 #define USB_PLATFORM_H
+#include "usb_driver_contract.h"
 #include "types.h"
 #define USB_HC_SLOTS 3u
 #if __has_include("platform_usb_identity.h")
@@ -63,7 +64,4 @@ void usbp_input_key_trace(u8 src, u8 usage, int down, int repeat);
 int usbp_input_mouse(u8 src, i16 dx, i16 dy, u8 buttons);
 void usbp_input_wheel(u8 src, i16 delta);
 int usbp_input_release(int kind, u8 src);
-/* One-line startup/change diagnostics, also used by usbstat. */
-void usbp_log_emit(const char *fmt, const u32 *args);
-void usbp_log(const char *fmt, ...);
 #endif

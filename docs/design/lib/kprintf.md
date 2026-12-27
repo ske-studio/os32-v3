@@ -1,13 +1,13 @@
 # sys/kern/kprintf.c — 書式つきの出力と、診断の行き先
 
-> 状態: **現行 (2026-11-22)** — 機種依存の分離 (PowerPC の像の `-D` の名前の差し替えを口に替えた)。
-ソース: `sys/kern/kprintf.c`・`sys/kern/kprintf_format.inc`・`sys/include/kprintf.h`・`platform/<機種>/platform_kprintf.h`・`platform/<機種>/platform_console.h`・`sys/platform/powermac/log_printf.c`
+> 状態: **現行 (2026-12-27)** — 両機種の診断と端末出力を共通化。
+ソース: `sys/kern/kprintf.c`・`sys/kern/kprintf_format.inc`・`sys/include/kprintf.h`・`sys/kern/console/console.c`
 
 ## 2 つの名前
 
 | 名前 | 意味 | 行き先 |
 |---|---|---|
-| `kprintf`・`kvprintf` | カーネルの診断の出力 | 機種が決める。PC-98 はコンソール。PowerMac は全像で ESCC と起動ログ (LAN はその本文だけ) (`pm_diag_write`) |
+| `kprintf`・`kvprintf` | カーネルの診断の出力 | 両機種ともコンソール |
 | `console_printf`・`console_vprintf` | 端末 (コンソール) に必ず出す物 — ユーザープログラムの出力 (KAPI の `kprintf`)、利用者への知らせ | 常にコンソール (`console_write`・`shell_print`・`shell_print_utf8`) |
 
 新しく書くカーネルの中の出力は `kprintf`。端末に出なければ意味が無い物だけ `console_printf` にする。
@@ -20,8 +20,8 @@
 - 書式の処理の本体は雛形 `sys/kern/kprintf_format.inc`。取り込む側が出力先 (`KPRINTF_WRITE`・`KPRINTF_PRINT`・
   `KPRINTF_PRINT_UTF8`) と関数の名前 (`KPRINTF_VNAME`・`KPRINTF_NAME`) を決める。数値の変換 (`kutoa_dec`・`kutoa_hex`) と
   書式の解析 (`kprintf_spec`) は `sys/kern/kprintf.c` に 1 つだけ在る。
-- `sys/kern/kprintf.c` はコンソール向けの実体 (`console_printf`・`console_vprintf`) を作る。PC-98 の `platform_kprintf.h` は `kprintf`・`kvprintf` を同じ関数の別名にする (機械語は増えない)。
-- PowerMac は全像に共通のソースで雛形を取り込んで `kprintf`・`kvprintf` を作る (`sys/platform/powermac/log_printf.c`)。
+- `sys/kern/kprintf.c` は `console_printf`・`console_vprintf` の別名として `kprintf`・`kvprintf` を定義する。
+- USB のサービス中に溜めた行は `usb_shell.c` が同じ雛形で整形する。USBDIAG=1 で起動ログの収集が終わり、割り込みが有効なら `console_write`、それ以外は `console_keep` を使う。
 - ビルドの規則は名前を差し替えない (`-Dkprintf=…` を使わない)。ソースが呼ぶ名前がそのまま行き先を決める。
 
 ## 機種ごとの方針 `platform_console.h` (固定名)

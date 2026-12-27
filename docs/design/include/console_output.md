@@ -2,11 +2,9 @@
 > 状態: **現行 (2026-10-31)** — 出所: DEP_DIR_D2_DESIGN (D1 で移した)
 ソース: `sys/include/console_output.h`
 
-- 緊急出力は後述のリンク時固定表。登録以前の例外でも従来のUART既定ポートで出力できる。
+- 通常の直列出力は `port_putchar` を使う。緊急出力はリンク時に固定する。PC-98 は登録前も既定の UART に出し、PowerMac は ESCC の登録後だけ直書きする。
 
 ```c
-typedef struct ConOutputOps { int (*putchar)(char); } ConOutputOps;
-void con_output_register(const ConOutputOps *); /* 1出力先、bootのみ */
 typedef struct EmergencyOps {
     void (*puts_polled)(const char *);
     int (*gate_active)(void);

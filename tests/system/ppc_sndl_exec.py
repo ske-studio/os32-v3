@@ -152,7 +152,7 @@ def exercise(product, directory, image, failure=None):
                "-chardev", f"pipe,id=debug,path={path}", "-gdb", "chardev:debug"]
     with guest(None, "7450", directory, devices=devices, deadline=deadline,
                boot_device=r"hd:2,\LOADER.ELF", elf=directory / "PRODUCT.ELF") as vm:
-        vm.wait(lambda s: None if "Loading /sys/shell.bin" in s else "HDD shell")
+        vm.wait(lambda s: None if "Loading shell..." in s else "HDD shell")
         while not vm.word("terminal", 20, deadline):
             time.sleep(.1)
         observe(vm, "prompt", lambda s: s.endswith(PROMPT))

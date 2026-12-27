@@ -90,6 +90,7 @@
 #include "../../arch/x86/kernel/double_fault.h"
 #include "kapi_db.h"
 #include "bootlog.h"
+#include "port_service.h"
 #include "idle_work.h"
 #include "../../kern/module/module.h"
 
@@ -132,7 +133,6 @@ static void kernel_boot_root_ready(struct boot_context *boot);
 static void kernel_boot_memory(u32 mem_kb, struct boot_context *boot);
 static int boot_legacy_started;
 static void kernel_gfx_config(void);
-static void kernel_boot_serial(void);
 static inline void kernel_shell_loop(void);
 static inline void kernel_mount_children(const char *root_dev);
 
@@ -232,7 +232,10 @@ void platform_boot_machine(void)
     /* パイプバッファ初期化 */
     pipe_buffer_init();
 
-    kernel_boot_serial();
+    if (sysconfig_get_int(SYS_SYSTEM_CFG, "BOOTSERIAL", 0) == 1) {
+        port_init(SYS_SERIAL_BAUD);
+        bootlog_mirror_start();
+    }
     kernel_gfx_config();
 
     /* ⑥ gfx の識別 → 候補の窓の一括予約 (owner = DEVICE gfx) → 写像 → PEGC の
@@ -345,7 +348,6 @@ void platform_boot_run(void)
 
 #include "kernel_boot_cpu.inc"
 #include "kernel_boot_memory.inc"
-#include "boot_serial.inc"
 #include "kernel_gfx_config.inc"
 
 #include "kernel_mount_children.h"

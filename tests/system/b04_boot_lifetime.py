@@ -156,6 +156,9 @@ def observe(config, case):
     with instrument(case):
         options = ["KB_ROOT_GEM="] if case == "no_gem" else []
         if case == "device":
+            cfg = Path("device-system.cfg")
+            cfg.write_text('{"USBDIAG":1}\n')
+            options.append(f"PPC_SYSTEM_CFG={cfg}")
             options.append("KB_ROOT_USB=$(addprefix $(KB_OUT)/,usb.mod ohci.mod)")
             # The HDD packager requires usbkbd.mod. Boot the RAM root alone.
             make(*PPC_MAKE, f"IMAGE={image}", *options, "kernel")
@@ -218,10 +221,10 @@ def observe(config, case):
                 check(stages["media"][1:5] == [0, 0, 2, 2], "media dispatch")
                 check("link" not in stages, "foreground link dispatch without root")
             elif case == "no_gem":
-                if "Loading /sys/shell.bin" not in text:
+                if "Loading shell..." not in text:
                     return "local shell"
             else:
-                if not row("operating", 11) or "Loading /sys/shell.bin" not in text:
+                if not row("operating", 11) or "Loading shell..." not in text:
                     return "local shell"
                 available = case not in ("last", "full")
                 check(stages.get("host") == ([0, 1] if available else [-13, 0]), "host publication")

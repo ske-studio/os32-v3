@@ -44,4 +44,8 @@ int usbstor_module_init(const struct usb_class **out);
 int usbmouse_module_init(const struct usb_class **out);
 int xgip_module_init(const struct usb_class **out);
 int hidpad_module_init(const struct usb_class **out);
+
+/* The input HAL reports a released device; USB owns the log queue. */
+void usbp_log(const char *fmt, ...);
+
 #endif

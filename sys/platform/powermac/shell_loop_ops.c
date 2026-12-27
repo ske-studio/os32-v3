@@ -61,27 +61,29 @@ static int prepare(int gui)
 
 static void loading(const char *path, int gui)
 {
-    kprintf(0x07, "Loading %s\n", path);
+    (void)path;
     /* GUI の行は、文字の画面を止める前に prepare が出す。 */
-    if (gui) return;
-    if (pending.warning) {
-        shell_print(pending.warning, ATTR_RED);
-        shell_print("\n", ATTR_RED);
-        if (pending.help) {
-            shell_print(pending.help, ATTR_RED);
+    if (!gui) {
+        if (pending.warning) {
+            shell_print(pending.warning, ATTR_RED);
             shell_print("\n", ATTR_RED);
+            if (pending.help) {
+                shell_print(pending.help, ATTR_RED);
+                shell_print("\n", ATTR_RED);
+            }
+            pending = (struct gui_fallback){0};
         }
-        pending = (struct gui_fallback){0};
-    }
 #if PPC_FD_PROFILE
-    /* The CD has no log to read back: this line is for the photo of a real machine. */
-    char count[12];
-    kutoa_dec(ppc_pci_machine_checks(), count, sizeof(count));
-    shell_print("[pci] empty slots by machine check: ", ATTR_WHITE);
-    shell_print(count, ATTR_WHITE);
-    shell_print("\n", ATTR_WHITE);
+        /* The CD has no log to read back: this line is for the photo of a real machine. */
+        char count[12];
+        kutoa_dec(ppc_pci_machine_checks(), count, sizeof(count));
+        shell_print("[pci] empty slots by machine check: ", ATTR_WHITE);
+        shell_print(count, ATTR_WHITE);
+        shell_print("\n", ATTR_WHITE);
 #endif
-    shell_print("Loading shell...\n", ATTR_WHITE);
+        shell_print("Loading shell...\n", ATTR_WHITE);
+    }
+    if (sysconfig_get_int(SYS_SYSTEM_CFG, "BOOTSERIAL", 0) != 1) boot_serial_mirror = 0;
 }
 
 static void delay_clear(void)
@@ -96,7 +98,8 @@ static void result(const char *path, int rc, int gui, int streak)
         (void)shutdown_display(gfx_is_started());
     (void)streak;
     rshell_active = 0;
-    kprintf(0x07, "%s returned %d\n", path, rc);
+    (void)path;
+    (void)rc;
 }
 
 static void failure(int gui, int rc, int streak)

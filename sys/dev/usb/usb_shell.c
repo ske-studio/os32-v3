@@ -8,6 +8,11 @@
 #include "io.h"
 #include "idle_work.h"
 #include "kprintf.h"
+#include "bootlog.h"
+#include "console.h"
+#include "config.h"
+#include "sys/kern/init/sysconfig.h"
+#include "kstring.h"
 #include <stdarg.h>
 #ifdef INPUT_MEASURE_DIAG
 #include "sys/kern/kdebug/input_measure_clock.h"
@@ -71,6 +76,21 @@ void usbp_log(const char *fmt, ...)
     kprintf(KLOG_ATTR, "\n");
 }
 
+static int usb_live_log;
+
+static void usb_log_write(const char *buf, u32 len, u8 attr)
+{
+    if (usb_live_log && !bootlog_is_active() && _irq_enabled()) console_write(buf, len, attr);
+    else console_keep(buf, len, attr);
+}
+
+#define KPRINTF_WRITE usb_log_write
+#define KPRINTF_PRINT(str, attr) usb_log_write(str, kstrlen(str), attr)
+#define KPRINTF_PRINT_UTF8 KPRINTF_PRINT
+#define KPRINTF_VNAME usb_log_vprintf
+#define KPRINTF_NAME usb_log_printf
+#include "../../kern/kprintf_format.inc"
+
 static void log_drain_one(void)
 {
     u32 flags = irq_save();
@@ -82,7 +102,8 @@ static void log_drain_one(void)
     head = (head + 1) % USB_LOG_CAPACITY;
     count--;
     irq_restore(flags);
-    usbp_log_emit(event.fmt, event.args);
+    usb_log_vprintf(KLOG_ATTR, event.fmt, event.args);
+    usb_log_printf(KLOG_ATTR, "\n");
 }
 
 void usb_shell_tick_counts(struct usb_tick_counts *out)
@@ -187,6 +208,7 @@ int usb_shell_start(void)
     u32 cur = 0, used = 0;
     int active = 0;
 
+    usb_live_log = sysconfig_get_int(SYS_SYSTEM_CFG, "USBDIAG", 0) == 1;
     /* Quiet every controller before enabling any shared interrupt line. */
     while (used < usb_hcd.hc_max) {
         struct usb_hc *hc = &usb_hcd.hc[used];

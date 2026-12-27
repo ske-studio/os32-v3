@@ -7,7 +7,6 @@
 void pc98_d2_bind(void) {
     input_register(&pc98_input); pointer_register(&pc98_pointer);
     port_register(&pc98_port); clock_register(&pc98_clock);
-    con_output_register(&pc98_console_output);
 }
 static u8 pc98_shift_state(void) { return kbd_shift_state; }
 /* unsigned long baudとの関数ポインタ型不一致をcastで隠さない。 */

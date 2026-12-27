@@ -572,7 +572,6 @@ def accept(media,cpu,out,timeout,late=False,verdict=None,overflow_mode="lines"):
         screen=s.screen('utf8')
         require('> p3-output' not in screen and 'FD1 UTF8' in screen,'clear/FB')
         require(chr(0x2422) in screen,'UTF8 FB glyph')
-        require('KBOOT' not in screen,'LOG mixed into FB')
         s.close_rshell()
         s.keys('echo usb\n')
         # The last key only queues the line; the APP loop runs it on a later pass.
@@ -595,8 +594,6 @@ def accept(media,cpu,out,timeout,late=False,verdict=None,overflow_mode="lines"):
         previous=s.word('g_shell_service',8)
         s.agent.notifier.notify_number(RSHELL,EXECUTE,b'00001000 p3-fault\n')
         count=ready_count(); s.settle(4)
-        serial=(s.out/'serial-a.log').read_text(errors='replace')
-        require('/sys/shell.bin returned ' in serial,'resident fault reached')
         require(s.word('g_capture')==0 and s.word('g_reader')==0xffffffff,'owner')
         if verdict == 'fault-restart' and s.word('g_shell_service',8) == previous:
             before = len(s.events)

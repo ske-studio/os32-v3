@@ -165,7 +165,6 @@ def observe(media, devices, connect=None, network_io=None):
                 until(vm, deadline, "LAN operator ready",
                       lambda: peer.snapshot(deadline)["mode"] == "cui")
             until(vm, deadline, "remote shell startup", lambda:
-                  "initial read=" in (directory / "boot-serial.log").read_text(errors="replace") and
                   "Waiting for commands via serial" in screen_text(vm, deadline))
             serial = (directory / "boot-serial.log").read_text(errors="replace")
             results = [line for line in serial.splitlines() if line.startswith("[selftest]")]

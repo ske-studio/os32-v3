@@ -13,7 +13,7 @@ int sysconfig_get_int(const char *path, const char *key, int def) { return cfg; 
 void console_session_clear(void) { output[0] = 0; }
 
 static int sink, ready = 1;
-int rshell_active;
+int rshell_active, boot_serial_mirror;
 GfxBackend gfx_backend_of_fb;
 GfxBackend *g_backend = &gfx_backend_of_fb;
 
@@ -36,7 +36,6 @@ void gfx_client_to_gshell(void) {}
 void console_text_gdc_stop(void) { sink = 1; }
 void console_text_gdc_start(void) { sink = 0; }
 int exec_run_shell(const char *cmdline, int line_edit) { return 0; }
-void kprintf(u8 attr, const char *fmt, ...) {}
 /* 止めた後の行は画面に出ない。0x04 は反転。 */
 void shell_print(const char *str, u8 color)
 {
