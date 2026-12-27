@@ -13,7 +13,6 @@
 #include "sys/kern/mm/kmalloc.h"
 #include "sys/kern/mm/paging.h"
 #include "kstring.h"
-static u8 observed[PM_USB_CONTROLLERS][USB_DEV_MAX + 1];
 static u32 count, active, last_service_ms;
 #ifdef USB_STAT_DIAG
 void platform_usb_stat_view(struct usb_stat_view *view)
@@ -33,28 +32,6 @@ static void service(void)
 #ifdef INPUT_MEASURE_DIAG
     input_measure_finish(stamp, INPUT_MEASURE_USB);
 #endif
-    for (u32 i = 0; i < count; i++) {
-        struct usb_hc *hc = &usb_hcd.hc[i];
-        for (u32 a = 1; a <= USB_DEV_MAX; a++) {
-            struct usb_dev *d = hc->devices[a];
-            int present = d && d->state == DEV_CONFIGURED;
-            if (present && !observed[i][a]) {
-                u32 cls = d->ddesc[4], sub = d->ddesc[5], proto = d->ddesc[6];
-                if (!cls && d->cfg) {
-                    for (u32 off = 0; off + 9 <= d->cfg_len && d->cfg[off] >= 2;
-                         off += d->cfg[off]) {
-                        if (d->cfg[off + 1] == 4) {
-                            cls = d->cfg[off + 5]; sub = d->cfg[off + 6]; proto = d->cfg[off + 7]; break;
-                        }
-                    }
-                }
-                usbp_log("USB DEV addr=%u vid:pid=%04x:%04x class=%02x subclass=%02x protocol=%02x",
-                         a, d->ddesc[8] | ((u32)d->ddesc[9] << 8),
-                         d->ddesc[10] | ((u32)d->ddesc[11] << 8), cls, sub, proto);
-            } else if (!present && observed[i][a]) usbp_log("USB DETACH addr=%u", a);
-            observed[i][a] = present;
-        }
-    }
 }
 static int takeover(struct usb_hc *hc)
 {
@@ -95,14 +72,14 @@ static void service_tick(void)
 
 void pm_usb_scan(void)
 {
-    for (u32 root = 0; root < pm_usb_root_count && count < PM_USB_CONTROLLERS; root++) {
+    for (u32 root = 0; root < pm_usb_root_count && count < USB_HC_SLOTS; root++) {
         struct pm_usb_root *pm_usb_root = &pm_usb_roots[root];
         pm_usb_root->pci = (struct pm_pci){pm_usb_root->first, pm_usb_root->last, 0,
                                           pm_bridge_lookup(pm_usb_root->host_id)};
         if (!pm_usb_root->pci.bridge) continue;
         for (u32 bus = pm_usb_root->first; bus <= pm_usb_root->last; bus++)
             for (u32 dev = bus == pm_usb_root->first ? 11 : 0; dev < 32; dev++)
-                for (u32 fn = 0; fn < 8 && count < PM_USB_CONTROLLERS; fn++) {
+                for (u32 fn = 0; fn < 8 && count < USB_HC_SLOTS; fn++) {
                     struct usb_hc *hc = &usb_hcd.hc[count];
                     hc->pci = (struct usb_pci_fn){.root = pm_usb_root, .bus = bus, .dev = dev, .fn = fn};
                     struct usb_pci_fn first = {.root = pm_usb_root, .bus = bus, .dev = dev, .fn = 0};

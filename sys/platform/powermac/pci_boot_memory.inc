@@ -1,3 +1,7 @@
+#include "sys/kern/mm/dma_pool.h"
+
+void ppc_dcbf_line(void *);
+
 /* DMA must be quiescent before the allocator claims firmware memory. */
 static void pci_boot_memory(const struct pm_kboot_info *info, const struct ppc_boot_devices *dev)
 {
@@ -23,13 +27,20 @@ static void pci_boot_memory(const struct pm_kboot_info *info, const struct ppc_b
     _Static_assert(PM_GEM_POOL_END(GEM_POOL_SIZE) <= MEM_PHYS_WORKSPACE_FLOOR, "GEM workspace");
     _Static_assert(PM_GEM_POOL_END(GEM_POOL_SIZE) <= PM_USB_DMA_WINDOW, "UniNorth DMA window");
     if (!memory_boot_dma_available()) kboot_stop("usb_dma_unavailable");
+    if (!paging_verify_identity(MEM_DMA_POOL_BASE / PAGE_SIZE, DMA_POOL_PAGES, P2V(MEM_DMA_POOL_BASE)))
+        kboot_stop("usb_dma_mapping");
+    dma_pool_init();
+    u8 *pool = P2V(MEM_DMA_POOL_BASE);
+    for (u32 off = 0; off < MEM_DMA_POOL_SIZE; off += PPC_CACHE_LINE)
+        ppc_dcbf_line(pool + off);
+    __asm__ volatile("sync" ::: "memory");
+    if (paging_map_phys(MEM_DMA_POOL_BASE, MEM_DMA_POOL_BASE, DMA_POOL_PAGES, PAGE_RW | PTE_PCD))
+        kboot_stop("usb_dma_mapping");
+
     const u32 first = PM_GEM_POOL_BASE / PAGE_SIZE;
     const u32 n = GEM_POOL_SIZE / PAGE_SIZE;
     u32 pfn;
     int reserved = pgalloc_alloc_n_owner(LEDGER_OWNER_BOOT, n, first, first + n,
                                          LEDGER_BOTTOM_UP, &pfn);
     if (!reserved || pfn != first) kboot_stop("gem_dma_reserve");
-    if (!paging_verify_identity(PM_USB_POOL_BASE / PAGE_SIZE, PM_USB_DMA_BYTES / PAGE_SIZE,
-                                P2V(PM_USB_POOL_BASE)))
-        kboot_stop("usb_dma_mapping");
 }

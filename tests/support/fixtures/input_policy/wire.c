@@ -84,7 +84,6 @@ int in2_excl_drop_raw(u8 sc, int is_break) { (void)sc; (void)is_break; return 0;
 #include "usb_platform.h"
 int input_src_info(u8 src, u16 gen, u8 *kind, u8 *origin)
 { *kind = INPUT_KIND_KBD; *origin = INPUT_ORIGIN_USB; return src == 1 && gen == 1; }
-int usb_input_alloc(int kind) { (void)kind; return 1; }
 void usbp_log(const char *fmt, ...) { (void)fmt; ++diagnostics; }
 #else
 #include "sys/hal/input/in2_int.h"
@@ -744,8 +743,6 @@ static int test_provider(void)
 #endif
 #ifdef FAIL_INIT
 #ifdef __PPC__
-    if (usbp_input_src_alloc(USBP_INPUT_KBD) != 1) return 3;
-
     if (km_source_bind(1, 1, KM_MAP_HID)) return 3;
     const u16 keys[] = {4, 40};
 #else

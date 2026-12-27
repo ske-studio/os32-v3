@@ -92,7 +92,7 @@ def foreground_boot(cpu, machine, directory):
                deadline=deadline) as vm:
         keyboards = 2 if cpu == "7400" else 1  # PMU also enumerates its default USB keyboard.
         vm.wait(lambda log: None if len(re.findall(
-            r"USB DEV addr=(\d+) [^\n]*protocol=01\s+\[usb\] HID [^\n]*addr=\1 iface=0 rc=0", log)) >= keyboards
+            r"\[usb\] HID kbd [^\n]*addr=\d+ iface=0 rc=0", log)) >= keyboards
                 else "USB keyboard enumeration")
         foreground(vm)
 

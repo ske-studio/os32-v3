@@ -29,7 +29,7 @@ volatile u32 tick_count;
 static int early;
 static void first_device(void)
 {
-    int handle = usb_input_alloc(USBP_INPUT_KBD);
+    int handle = usbp_input_src_alloc(USBP_INPUT_KBD);
     if (handle < 0) { early = -2; return; }
     struct usb_iface iface = {.src = handle};
     struct hid_kbd keyboard = {.boot.iface = &iface, .repeat = 0xffff};

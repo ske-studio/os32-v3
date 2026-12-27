@@ -76,6 +76,10 @@ void platform_buzzer_off(void);  /* BSR_BUZ_OFF の1書込み */
 
 - 呼出文脈・IF は呼出元のまま。reset/beep に CLI/STI、待ち、再試行、tick 依存、PIT 再設定を加えない。
 
+### usb_platform
+
+HC と IRQ は両機種とも USB_HC_SLOTS 枠。PCI の設定と BAR の写像は機種が受け持ち、usbp_cfg_write8 は PC-98 の EHCI 引き取りだけで使う。入力元の確保・マウス・ホイール・解放は sys/hal/input/usb_input.c にまとめる。
+
 ### platform_irq
 
 kernel が必要とする状態/操作だけ

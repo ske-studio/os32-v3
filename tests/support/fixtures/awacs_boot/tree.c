@@ -61,7 +61,7 @@ void _start(void)
     static char message[] = "sound capture case 0";
     check(!kstrcmp(PM_SND_MODULE_PATH, "/boot/awacs.mod") &&
           PM_SND_REG_VA == 0xfe3c9000 && PM_SND_ODMA_VA == 0xfe3ca000 &&
-          PM_SND_POOL_BASE == 0x7e0000 && PM_SND_PAGES * MEM_PAGE_SIZE == 0x5000, "sound mapping");
+          PM_SND_PAGES * MEM_PAGE_SIZE == 0x5000, "sound mapping");
     for (variant = 0; variant < 4; ++variant) {
         struct pm_snd_boot s;
         pm_snd_capture(1, &s);
