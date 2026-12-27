@@ -81,7 +81,7 @@ def verify_deleted_paths(rows):
         write(".claude/skills/tool.py", "edited script")
         result = plan()
         check(result["paths"][".claude/skills/tool.py"] == "full" and result["pc98"] == "distribution"
-              and set(result["powerpc"]) == {"core", "link", "link-sh", "powermac", "neg1"},
+              and set(result["powerpc"]) == {"link-sh", "powermac"},
               "mixed Claude docs and script selected reduced plan")
 
         for path in (".claude/skills/tool.py", "unknown/file"):
@@ -273,7 +273,7 @@ FIXED_MUTATIONS = {
     ("fsck_root_gate", "pc98"): ["fsck_request_left", "fsck_mounted_write"],
     ("fsck_root_gate", "powermac"): [],
     ("kapi_abi", "pc98"): ["changed_slot", "reserve_grows", "capacity_shrinks"],
-    ("kapi_abi", "core"): [],
+    ("kapi_abi", "powermac"): [],
 }
 
 
@@ -355,7 +355,7 @@ def verify_fixed_plans(rows, inventory):
         ("tests/system/ppc_sndl_product.py", {("ppc_sndl_product", "powermac")}, "none", [], False, False),
         ("tests/tools/package_machines.py", {("package_machines", "local")}, "none", [], False, False),
         ("tests/infra/x86_media_build.py", M, H, [], False, False),
-        ("tests/infra/ci.py docs/INDEX.md", structural | trial, H, ["core"], False, False),
+        ("tests/infra/ci.py docs/INDEX.md", structural | trial, H, ["powermac"], False, False),
         ("userland/rust/libos32gui/src/lib.rs", M | C | Q | gui_client | reloc, H, P, True, True),
         ("tests/infra/include_layers.py", L | K, "none", [], False, False),
         (gdt, M | L | C | K, H, [], False, False),
@@ -381,7 +381,7 @@ def verify_fixed_plans(rows, inventory):
         (iso, set(), "none", [], False, False),
         (gdt + " " + iso, M | L | C | K, H, [], False, False),
         ("tools/ci/image/Dockerfile", G, H, P, True, True),
-        ("docs/INDEX.md tools/ci/land_gate.py", D | G | trial, "fd", ["core"], False, False),
+        ("docs/INDEX.md tools/ci/land_gate.py", D | G | trial, "fd", ["powermac"], False, False),
         ("tests/fs/vfs_large_fd.py", {("vfs_large_fd", c) for c in ("pc98", "powermac")}, "none", [], False, False),
         ("tests/fs/vfs_mount_route.py", {("vfs_mount_route", c) for c in ("pc98", "powermac")}, "none", [], False, False),
         ("tests/support/fixtures/ext2_free_run/part.c", {("part_name_host", "pc98")} | retired, H, P, True, True),
@@ -473,7 +473,7 @@ def verify_fixed_plans(rows, inventory):
         write(output, "old")
         write(fixture, "old")
         previous = commit()
-        verify = {("kapi_abi", "pc98"), ("kapi_abi", "core"), ("kapi_sync", "pc98"), ("kapi_sync", "link-sh")}
+        verify = {("kapi_abi", "pc98"), ("kapi_abi", "powermac"), ("kapi_sync", "pc98"), ("kapi_sync", "link-sh")}
         other = direct_checks(rows, fixture)
         full = set().union(*(direct_checks(rows, path) for path in (spec, shared, output, fixture)))
         for case in ("append", "edit", "constant", "generator", "sys", "fsck"):
@@ -864,14 +864,14 @@ def verify_selection():
                                  ("v86_clock_guest", "pc98")}, "userland checks")
     result, entries = plan("userland/shell/cmd_dir.c")
     check(result["pc98"] == "distribution" and set(result["powerpc"]) == {"link-sh", "powermac"}
-          and ("ppc_boot", "powermac") in entries and ("ppc_boot", "core") not in entries,
+          and ("ppc_boot", "powermac") in entries,
           "shared userland media")
     check({cfg for name, cfg in entries if name == "net_fixture"} == set(result["powerpc"]),
           "net fixture image selection")
     result, entries = plan("sys/kern/av_focus.c")
     check(result["pc98"] == "distribution" and result["powerpc"] == list(PPC)
           and not result["userland"] and not result["sdk"], "kernel products")
-    check({("link_layers", "pc98"), ("kapi_abi", "core"), ("ppc_boot", "link-sh")} <= entries
+    check({("link_layers", "pc98"), ("kapi_abi", "powermac"), ("ppc_boot", "link-sh")} <= entries
           and ("ring3_instructions", "pc98") not in entries, "kernel checks")
     for path in ("lib/lz4.c", "lib/utf8.c"):
         result, entries = plan(path)
@@ -880,7 +880,7 @@ def verify_selection():
                    ("link_layers", "pc98")} <= entries, f"shared program inputs: {path}")
     result, entries = plan("sys/platform/powermac/apm.c")
     check(result["pc98"] == "distribution" and result["powerpc"] == list(PPC)
-          and {("ppc_boot", "core"), ("ppc_install_media", "powermac"),
+          and {("ppc_boot", "powermac"), ("ppc_install_media", "powermac"),
                ("x86_media_build", "pc98")} <= entries, "PowerPC distribution scope")
     result, entries = plan("sys/arch/x86/kernel/gdt.c")
     check(result["pc98"] == "distribution" and result["powerpc"] == []
@@ -912,7 +912,7 @@ def verify_selection():
     check(local("sys/kern/av_focus.c")[0] == both, "local shared selection")
     check(local(x86, "--all-configs")[0] == both, "local all configurations")
     check(local(x86, "--gate", "weekly")[0] == both, "local weekly selection")
-    check(local(x86, "--config", "core")[0] == {"core"}, "local explicit configuration")
+    check(local(x86, "--config", "powermac")[0] == {"powermac"}, "local explicit configuration")
 
     configs, log = local("docs/INDEX.md", "--mutate")
     check(not configs and all(f"{cfg}: NOT_SELECTED (docs)" in log for cfg in both),
@@ -942,7 +942,7 @@ def verify_selection():
                         ("host", "ppc-net-1", "ppc-guest-1")], consumers), "PPC matrix success rejected")
     jobs["checks-ppc"]["result"] = "skipped"
     result = impact(rows, ["docs/INDEX.md", "tests/infra/p2v.py"], inventory)
-    check(not result["full"] and result["pc98"] == "fd" and result["powerpc"] == ["core"]
+    check(not result["full"] and result["pc98"] == "fd" and result["powerpc"] == ["powermac"]
           and ["p2v", "pc98"] in result["entries"] and ["docs_links", "local"] in result["entries"],
           "mixed docs and checks scope")
     verify_deleted_paths(registered)

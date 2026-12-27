@@ -811,8 +811,7 @@ class HostAgent:
             ent["last_seq"] = seq
             if ent["resp"] is None and ent["decl"] > 0:
                 room = ent["decl"] - len(ent["got"])
-                if (ent.get("line", "").startswith("PDIAG ") or
-                        ent.get("sfs_deadline") is not None) and len(payload) > room:
+                if ent.get("sfs_deadline") is not None and len(payload) > room:
                     self._answer(rid, ent, HTTP_BAD, b"", None, out)
                 else:
                     ent["got"] += payload[:room]
@@ -953,12 +952,8 @@ class HostAgent:
         parts = line.split()
         verb = parts[0].upper() if parts else ""
         # --- 宣言長 (WDATA) のある要求。範囲は要求行の時点で検査 (B2) ---
-        if verb in ("RSH", "GS", "PDIAG", "LOG"):
+        if verb in ("RSH", "GS", "LOG"):
             if verb == "RSH" and len(parts) > 1 and parts[1] == "READY":
-                self._service_rshell(rid, ent, parts, out)
-            elif verb == "PDIAG" and len(parts) == 6 and parts[5] == "0":
-                # A refused diagnostic (non-zero status) carries no body and so no WDATA.
-                ent["got"] = b""
                 self._service_rshell(rid, ent, parts, out)
             else:
                 expected = 7 if verb == "LOG" else (5 if parts[:2] == ["RSH", "ACCEPT"] else 6)
@@ -1068,10 +1063,10 @@ class HostAgent:
         if len(parts) == 7 and parts[:2] == ["RSH", "READY"] and parts[4] == "1":
             if self.operator.accept_ready(self.host_generation, session, parts[2],
                                           parts[3], parts[5], parts[6]):
-                service = {"cui": RSHELL, "gui": GSERIAL, "diag": 65532}[parts[3]]
+                service = {"cui": RSHELL, "gui": GSERIAL}[parts[3]]
                 body = ("gen %d svc %d\n" % (self.host_generation, service)).encode()
                 status = HTTP_OK
-        elif len(parts) == 6 and parts[0] in ("RSH", "GS", "PDIAG") and parts[1] == "OUT":
+        elif len(parts) == 6 and parts[0] in ("RSH", "GS") and parts[1] == "OUT":
             if DECL_RE.fullmatch(parts[4]) and DECL_RE.fullmatch(parts[5]):
                 length = int(parts[5])
                 if parts[0] == "RSH":
@@ -1080,7 +1075,7 @@ class HostAgent:
                         status = HTTP_OK
                 elif length == len(ent["got"]) and self.operator.accept_output(
                         self.host_generation, session, parts[2], parts[3], int(parts[4]),
-                        ent["got"], length, {"GS": "gui", "PDIAG": "diag"}[parts[0]]):
+                        ent["got"], length, {"GS": "gui"}[parts[0]]):
                     status = HTTP_OK
         elif len(parts) == 5 and parts[:2] == ["RSH", "ACCEPT"]:
             if (DECL_RE.fullmatch(parts[4]) and self.operator.accept_handoff(
@@ -1219,7 +1214,7 @@ class HostAgent:
         sub = parts[1].upper() if len(parts) > 1 else ""
         if verb == "SFS":
             self._service_sfs(rid, ent, out)
-        elif verb in ("RSH", "GS", "PDIAG"):
+        elif verb in ("RSH", "GS"):
             self._service_rshell(rid, ent, parts, out)
         elif verb == "LOG":
             self._service_log(rid, ent, parts, out)

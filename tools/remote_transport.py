@@ -207,7 +207,7 @@ def main(argv=None):
     commands.add_parser('log', help='display LOG events as JSON lines')
     commands.add_parser('probe', help='show agent configuration and peer')
     submit = commands.add_parser('submit', help='submit a guest command')
-    submit.add_argument('mode', choices=('cui', 'gui', 'diag'))
+    submit.add_argument('mode', choices=('cui', 'gui'))
     submit.add_argument('line')
     args = parser.parse_args(argv)
     client = CommandTransport(endpoint=args.endpoint, instance=args.instance)

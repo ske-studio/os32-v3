@@ -36,7 +36,6 @@ static unsigned long long via_tb(void *cookie)
     return ((unsigned long long)hi << 32) | lo;
 }
 
-#if KBOOT_SH
 enum {
     MAC_RTC_EPOCH_YEAR = 1904, MAC_RTC_EPOCH_WEEKDAY = 5, /* Friday */
     RTC_SECS_PER_MIN = 60, RTC_SECS_PER_HOUR = 3600, RTC_SECS_PER_DAY = 86400
@@ -88,7 +87,6 @@ static void pm_rtc_write(const ClockDate *date)
 static const ClockOps pm_rtc_clock = {
     .read_date = pm_rtc_date, .write_date = pm_rtc_write,
 };
-#endif
 
 void pm_via_prepare(void)
 {
@@ -103,10 +101,8 @@ void pm_via_prepare(void)
     };
     boot_error = window->rc;
     if (!boot_error) boot_error = via_prepare(&controller);
-#if KBOOT_SH
     if (!boot_error)
         clock_register(&pm_rtc_clock);
-#endif
     if (boot_error)
         kprintf(7, "VIA kind=%s pa=%08x va=%08x rc=%d compatible=%s\r\n",
                 name, info->via.pa, window->va, boot_error, info->via.compatible);
@@ -121,11 +117,4 @@ void platform_reset(void)
     int rc = boot_error ? boot_error : via_restart(&controller);
     if (!rc) return;
     kprintf(7, "VIA reset rc=%d\r\n", rc);
-#if !KBOOT_SH
-    unsigned long long start = via_tb(0), now = start;
-    while (now - start < 2ULL * controller.io.tb_hz) {
-        pm_lan_poll(now);
-        now = via_tb(0);
-    }
-#endif
 }

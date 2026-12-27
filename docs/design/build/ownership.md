@@ -55,7 +55,7 @@ P1 の呼出元調査は基点 `4146cf146` の記録。静的な参照だけで�
 
 ## 製品のコンパイル集合
 
-組むソースは Make の一覧で決める。`build_sources` は `pc98`・`powermac`・`core`・`link` の `all` と媒体（PC-98 は `pc98-dev-iso`、PowerMac は `private-iso`）のレシピから入力の和集合を取る。`OWN_SOURCE_ROOT` 配下の追跡対象（.c・.S・.s・.asm）のうち、どこにも組まれず `OWN_BUILD_ROLE` に用途もない物を報告する。
+組むソースは Make の一覧で決める。`build_sources` は `pc98`・`powermac`・`link-sh` の `all` と媒体（PC-98 は `pc98-dev-iso`、PowerMac は `private-iso`）のレシピから入力の和集合を取る。`OWN_SOURCE_ROOT` 配下の追跡対象（.c・.S・.s・.asm）のうち、どこにも組まれず `OWN_BUILD_ROLE` に用途もない物を報告する。
 
 USER の静的ライブラリ名は両機種で一致し、PC-98 の診断はすべて PowerMac でも組むことを Make の生成命令で確かめる。
 

@@ -3,11 +3,8 @@
 #include "sys/dev/net/gem/gem.h"
 #include "sys/arch/ppc/kernel_boot.h"
 #include "kprintf.h"
-#if KBOOT_SH
 #include "hostfs.h"
-#endif
 
-#if KBOOT_LINK
 #include "sys/net/nic.h"
 #include "sys/net/link.h"
 #include "sys/net/host_mailbox.h"
@@ -38,7 +35,6 @@ static void link_diagnostic(void)
         if (!pm_link_time_ok) pm_link_time_bytes = 0;
     }
 }
-#endif
 
 enum service_state { OFF = 0, RESETTING = 1, PREPARE = 2, PUBLISH = 3,
                      PHY_WAIT = 4, RUNNING = 5, QUARANTINED = 6 };
@@ -46,14 +42,8 @@ static struct {
     enum service_state state;
     struct gem g;
     const struct pm_gmac_boot *boot;
-#if !KBOOT_LINK
-    u8 tx[14 + PLN1_HEADER_BYTES + PLN1_PAYLOAD_MAX], rx[1514];
-    struct lan_message response;
-    u8 response_dst[6];
-#endif
     u8 enabling;
-    u64 beacon_at, state_at, poll_at, phy_retry_at, request_drops, tx_at;
-    u8 out_turn, state_due;
+    u64 poll_at, phy_retry_at;
 } s;
 static struct GemWhere where = { pm_lan_running_gem };
 static const struct NicDriver *drv;
@@ -75,15 +65,6 @@ static void rh_log(void)
     kprintf(0x07, "RH PHY port=%u addr=%u id1=%x id2=%x bmsr=%x rc=%d\r\n",
             phy_sample.port, phy_sample.addr, phy_sample.id1, phy_sample.id2, phy_sample.bmsr, phy_rc);
 }
-#if !KBOOT_LINK
-static int same(const u8 *a, const u8 *b, u32 n)
-{
-    for (u32 i = 0; i < n; ++i) if (a[i] != b[i]) return 0;
-    return 1;
-}
-static void copy(u8 *a, const u8 *b, u32 n)
-{ for (u32 i = 0; i < n; ++i) a[i] = b[i]; }
-#endif
 static void off(int code)
 {
     s.state = OFF;
@@ -94,93 +75,6 @@ static void reset(void)
     if (s.g.state != GEM_STATE_RESETTING) gem->enter_reset(&s.g);
     s.state = RESETTING;
 }
-#if !KBOOT_LINK
-static int send(const u8 *dst, const struct lan_message *m)
-{
-    u32 used;
-    copy(s.tx, dst, 6); copy(s.tx + 6, s.boot->mac, 6);
-    s.tx[12] = PLN1_ETHERTYPE >> 8; s.tx[13] = PLN1_ETHERTYPE & 255;
-    if (pm_lan_encode(s.tx + 14, sizeof(s.tx) - 14, m, &used)) return GEM_EINVAL;
-    return gem_tx(&s.g, s.tx, used + 14);
-}
-static int beacon(u64 now)
-{
-    struct lan_message m = {0};
-    const struct pm_lan_diag *d = pm_lan_diag_snapshot(s.boot, &s.g, s.state, s.request_drops);
-    u32 flags;
-    m.type = PLN1_TYPE_BEACON; m.payload_bytes = 68;
-    copy(m.boot_id, s.boot->boot_id, 16);
-    pm_lan_log_stats(&m.seq, &m.drop_records, &m.drop_bytes, &flags);
-    m.flags = (u16)flags;
-    if (!s.beacon_at) m.seq = 0;
-    copy(m.payload, d->diag, 68);
-    int r = send(s.boot->peer_mac, &m);
-    s.beacon_at = now + s.g.io.tb_hz;
-    return r;
-}
-static int logs(void)
-{
-    for (u32 i = 0; i < 4; ++i) {
-        struct lan_message m = {0}, out;
-        const u8 *data;
-        u32 len, flags;
-        int have_out = pm_term_tx_peek(&out);
-        int have_log = pm_lan_log_peek(&data, &len, &m.seq, &m.drop_records, &m.drop_bytes, &flags) == LAN_OK;
-        int use_out = have_out && (s.out_turn || !have_log);
-        int r;
-        if (!have_out && !have_log) break;
-        if (use_out) {
-            r = send(pm_term_peer(), &out);
-            if (r == GEM_OK) pm_term_tx_complete();
-        } else {
-            m.type = PLN1_TYPE_LOG; m.payload_bytes = (u16)len; m.flags = (u16)flags;
-            copy(m.boot_id, s.boot->boot_id, 16); copy(m.payload, data, len);
-            r = send(s.boot->peer_mac, &m);
-            pm_lan_log_complete(r);
-        }
-        s.out_turn = !use_out;
-        if (r != GEM_OK) return r;
-    }
-    return GEM_OK;
-}
-static int term_state(u64 now)
-{
-    struct lan_message m;
-    int r = GEM_OK;
-    if (pm_term_state(&m) == 1) r = send(pm_term_peer(), &m);
-    s.state_due = 0;
-    s.state_at = now + s.g.io.tb_hz;
-    return r;
-}
-static int receive(void)
-{
-    struct lan_message req, rsp;
-    const struct pm_lan_diag *d;
-    const u8 broadcast[6] = {255, 255, 255, 255, 255, 255};
-    u32 n, nonzero = 0;
-    int r = gem_rx(&s.g, s.rx, sizeof(s.rx), &n);
-    if (r != GEM_OK) return r;
-    if (n < 14 + PLN1_HEADER_BYTES || !same(s.rx, s.boot->mac, 6)) return GEM_OK;
-    for (u32 i = 0; i < 6; ++i) nonzero |= s.rx[6 + i];
-    if (!nonzero || (s.rx[6] & 1)) return GEM_OK;
-    if (s.rx[12] != (PLN1_ETHERTYPE >> 8) || s.rx[13] != (PLN1_ETHERTYPE & 255)) return GEM_OK;
-    if (pm_lan_decode(s.rx + 14, n - 14, &req) ||
-        !same(req.boot_id, s.boot->boot_id, 16)) return GEM_OK;
-    if (req.type == PLN1_TERM_OPEN || req.type == PLN1_TERM_IN) {
-        pm_term_receive(&req, s.rx + 6);
-        if (req.type == PLN1_TERM_OPEN && !req.payload_bytes && !req.seq) s.state_due = 1;
-        return GEM_OK;
-    }
-    if (req.type != PLN1_TYPE_REQ ||
-        (!same(s.boot->peer_mac, broadcast, 6) && !same(s.rx + 6, s.boot->peer_mac, 6))) return GEM_OK;
-    if (s.response.type) { ++s.request_drops; return GEM_OK; }
-    d = pm_lan_diag_snapshot(s.boot, &s.g, s.state, s.request_drops);
-    if (pm_lan_monitor(&req, s.rx + 6, d, &rsp) == 1) {
-        s.response = rsp; copy(s.response_dst, s.rx + 6, 6);
-    }
-    return GEM_OK;
-}
-#endif
 int pm_lan_start(const struct pm_gmac_boot *boot)
 {
     const struct pm_gmac_rh_sample *q = pm_gmac_rh_sample();
@@ -199,9 +93,7 @@ int pm_lan_start(const struct pm_gmac_boot *boot)
     }
     rh_logged = 0;
     s.boot = boot;
-#if KBOOT_SH
     pm_hfs_bind_peer(boot->peer_mac);
-#endif
     r = pm_lan_gem_io(boot, &s.g.io);
     if (r != LAN_OK) { off(r); return r; }
     drv = gem_driver_get(&where);
@@ -253,14 +145,10 @@ void pm_lan_poll(u64 now)
             r = gem->mac_enable_step(&s.g, now);
             if (r == GEM_OK) {
                 s.state = RUNNING; rh_log(); s.phy_retry_at = now + s.g.io.tb_hz;
-                /* G4 BCM5411: frames sent right after link-up never reached the
-                 * switch (11-13, beacon and log 0-2 lost); records wait in the ring. */
-                s.tx_at = now + 2u * s.g.io.tb_hz;
             }
         }
         break;
     case RUNNING:
-#if KBOOT_LINK
         if (!pm_lan_running_gem(0)) {
             if (link_bound) net_unbind();
             link_bound = 0;
@@ -270,11 +158,7 @@ void pm_lan_poll(u64 now)
         if (!link_bound) {
             r = host_mailbox_init();
             if (!r) r = net_adapter_register_named(drv->name, drv->priority, drv->adapter, 0);
-#if KBOOT_SH
             if (!r) r = net_start(drv->name, pm_hfs_link_allowed_peer());
-#else
-            if (!r) r = net_start(drv->name, 0);
-#endif
             if (r) { off(r); return; }
             link_bound = 1;
             kprintf(0x07, "LINK HEAP used=%u\r\n", kmalloc_used());
@@ -282,47 +166,7 @@ void pm_lan_poll(u64 now)
         if (link_hello_ok) pm_rh_stage(PM_RH_LINK_HELLO_ESTABLISHED);
         link_diagnostic();
         pm_link_log_poll();
-#if !KBOOT_SH
-        /* The diagnostic image's PDIAG service announces RSH READY "diag". In
-         * link-SH the APP shell owns RSH READY ("cui"); two announcers on one
-         * boot would flip the operator's mode, so PDIAG stays diagnostic-only. */
-        pm_link_diag_poll(pm_lan_diag_snapshot(s.boot, &s.g, s.state, s.request_drops),
-                          now, s.g.io.tb_hz);
-#endif
         r = GEM_AGAIN;
-#else
-        r = gem_poll(&s.g, now, 8);
-        if (s.g.state == GEM_STATE_RESETTING || r == GEM_EIO) { reset(); r = GEM_AGAIN; break; }
-        if (r < 0) break;
-        if (now >= s.phy_retry_at) {
-            s.phy_retry_at = now + s.g.io.tb_hz;
-            r = gem->phy_step(&s.g, now);
-            if (r == GEM_EIO) { reset(); r = GEM_AGAIN; break; }
-            if (r < 0) break;
-        }
-        if (now < s.tx_at) {
-            r = receive();
-            if (r == GEM_EIO) { reset(); r = GEM_AGAIN; }
-            else if (r >= 0) r = GEM_AGAIN;
-            break;
-        }
-        if (!s.beacon_at) { r = beacon(now); if (r != GEM_OK) break; }
-        r = receive();
-        if (r == GEM_EIO) { reset(); r = GEM_AGAIN; break; }
-        if (s.response.type) {
-            r = send(s.response_dst, &s.response);
-            if (r == GEM_OK) s.response.type = 0;
-            else break;
-        }
-        r = logs();
-        if (r != GEM_OK) break;
-        if (s.state_due || now >= s.state_at) {
-            r = term_state(now);
-            if (r != GEM_OK) break;
-        }
-        if (s.beacon_at && now >= s.beacon_at) { r = beacon(now); if (r != GEM_OK) break; }
-        r = GEM_AGAIN;
-#endif
         break;
     default: break;
     }
@@ -334,7 +178,7 @@ void pm_lan_poll(u64 now)
         kprintf(0x07, "LAN STATE state=%u link=%u\r\n", (u32)s.state, (u32)(s.state == RUNNING));
 }
 
-/* P1g selects link or PLN1 ownership; this query never advances the service. */
+/* This query never advances the service. */
 struct gem *pm_lan_running_gem(u8 mac[6])
 {
     if (s.state != RUNNING || s.g.state != GEM_STATE_READY) return 0;

@@ -4,7 +4,7 @@ import re
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from tests.support.media import Failure, main
+from tests.support.media import Failure, PPC, main
 from tests.support.product import product_recipes, recipe_lines
 from tools.ownership import Inventory
 
@@ -35,7 +35,7 @@ def verify(config):
     check_user_outputs()
     inventory = Inventory(Path.cwd())
     built = set()
-    for image in ("pc98", "powermac", "core", "link"):
+    for image in ("pc98", *PPC):
         objects, _ = product_recipes(image)
         built.update(source for source, _ in objects.values())
     errors = []

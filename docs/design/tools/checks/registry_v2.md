@@ -71,12 +71,12 @@ subsystem = "infra"
 level = "L1"
 sources = ["make:all", "make:iso"]
 environment = "linux-ppc-cross"
-arch = { ppc = ["core", "link", "link-sh", "powermac", "neg1"] }
+arch = { ppc = ["link-sh", "powermac"] }
 needs = []
 expect = "ビルド成功、PPCKERN.ELF と boot.iso が非空"
 limits = "起動到達と再生成時の一致は別の検査"
 gates = ["push", "main"]
-mutations = [{ id = "ppc_core_missing_iso", config = "core", when = "after_build", remove = "build/out/ppc-kboot/boot.iso", fail = "missing boot.iso" }]
+mutations = [{ id = "ppc_core_missing_iso", config = "powermac", when = "after_build", remove = "build/out/ppc-powermac/boot.iso", fail = "missing boot.iso" }]
 ```
 
 実行器は本体を起動する前に environment の前提を検査する。linux-ppc-cross では make・Python・媒体生成ツールと PowerPC クロスコンパイラ・binutils が実行でき、対象の newlib のヘッダと libc.a が読めることを確認する。qemu-ppc 族は PowerPC cross・QEMU・OpenBIOS ROM を要求し、qemu-ppc-net はさらに IPv4 loopback の UDP bind を要求する。束を始める前に対象構成の不足名を重複なく全て表示し、終了値 2 で止める。前提が揃って製品のコンパイル・リンクに失敗した場合や必須出力が欠けた場合は、本体が FAIL（終了値 1）を返す。make の依存は各構成の ARCH・PLATFORM・機能指定で展開する。所属・像の選択は候補版の[所有の入口](../../build/ownership.md)に従う。lint は表の必須欄・型、ID、構成と変異の参照、本体の所在、出所の実ファイルと節を確認する。例えば needs を省くと失敗し、spec.path が現行の棚に無い文書を指しても失敗する。空配列と欠落は区別する。

@@ -80,7 +80,7 @@ include build/shlib.mk
 $(PPC_GUIPROB).o: userland/lib/rt/diag_wait.h
 APP_CF_guiprob = $(if $(filter 1,$(PPC_C_GUI)),-DC_GUI_ACCEPT)
 APP_CF_hal_test += $(KB_MEASURE)
-APP_DEP_hal_test = $(if $(KB_EXEC),$(KB_OUT)/config/source-date.flags)
+APP_DEP_hal_test = $(KB_OUT)/config/source-date.flags
 APP_DEP_guiprob := userland/ppc/guiprob_exclusive.h
 APP_GRP_guiprob = $(PPC_CLIENT_OBJ) $(PPC_CLIENT_LIB) $(GFX2_OBJ)
 APP_LD_guiprob = -Map=$(@:.elf=.map)

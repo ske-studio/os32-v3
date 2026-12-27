@@ -69,7 +69,7 @@ def verify(config):
         raise Failure(str(exc)) from exc
     host = next(row for row in rows if row["id"] == "registry_fields")
     media = next(row for row in rows if row["id"] == "x86_media_build")
-    for invalid in ("pc98", [], [1], ["pc98", "pc98"], ["core"]):
+    for invalid in ("pc98", [], [1], ["pc98", "pc98"], ["powermac"]):
         try:
             validate([dict(media, pc98_distribution=invalid)], root)
         except ValueError as exc:
@@ -83,9 +83,9 @@ def verify(config):
     invalid = [dict(marked, **changes) for changes in (
         dict(environment="linux-x86-cross", arch={"host": ["other"]}), dict(arch={"x86": ["local"]}),
         dict(parallel_mutations=False), dict(parallel_mutations=1))]
-    invalid.extend(dict(link, parallel_mutations=value) for value in (True, "core", "pc98"))
+    invalid.extend(dict(link, parallel_mutations=value) for value in (True, "link-sh", "pc98"))
     invalid.extend(dict(link, **changes) for changes in (
-        dict(id="include_layers"), dict(weekly_only=["core"]), dict(environment="linux-x86-cross")))
+        dict(id="include_layers"), dict(weekly_only=["pc98"]), dict(environment="linux-x86-cross")))
     for candidate in invalid:
         try:
             validate([candidate], root)
@@ -95,8 +95,8 @@ def verify(config):
         raise Failure("parallel_mutations outside python rows")
     row = rows[0]
     verify_configs(root, row)
-    validate([dict(row, ppc_seconds={"core": 900})], root)
-    for weights in ([], {"unknown": 1}, {"core": 0}, {"core": True}, {"core": 901}):
+    validate([dict(row, ppc_seconds={"powermac": 900})], root)
+    for weights in ([], {"unknown": 1}, {"powermac": 0}, {"powermac": True}, {"powermac": 901}):
         try:
             validate([dict(row, ppc_seconds=weights)], root)
         except ValueError as exc:
@@ -105,7 +105,7 @@ def verify(config):
         raise Failure("invalid PPC weight accepted")
     configs = [c for values in row["arch"].values() for c in values]
     validate([dict(row, weekly_only=configs)], root)
-    for weekly in ([], ["unknown"], "core", [1]):
+    for weekly in ([], ["unknown"], "powermac", [1]):
         try:
             validate([dict(row, weekly_only=weekly)], root)
         except ValueError as exc:

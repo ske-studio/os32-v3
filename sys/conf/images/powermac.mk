@@ -1,4 +1,4 @@
-# PowerPC の link の sh の像 (KBOOT_SH=1)。
+# PowerMac の製品と link-sh に共通の機能。
 IMAGE_ORDER = kboot
 IMAGE_TARGET = ppc-powermac
 FEATURE_LINK = 1

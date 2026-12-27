@@ -139,29 +139,6 @@ void ata_wait_probe(void)
         for path in (iso, directory / "PPCKERN.ELF")})
 
 
-def clock_media():
-    """Rebuild core with both observation sites from this candidate."""
-    directory = Path(os.environ["OS32_VERIFY_OUT"]).resolve() / "core"
-    staging = directory / "tmp"
-    staging.mkdir(parents=True)
-    args = ["make", "-j" + os.getenv("OS32_BUILD_JOBS", "8"), *PPC_MAKE,
-            "KBOOT_LINK=0", f"KB_OUT={directory}", f"PPC_USER_OUT={directory / 'user'}",
-            f"BUILD_OUT={directory / 'build'}"]
-    hashes = {}
-    for slot, original in (("KB_MUT", Path("sys/arch/ppc/kernel_dec.c")),
-                           ("KB_MUT_EXTRA", PM / "ppc_kernel.c")):
-        target = directory / original.name
-        target.write_bytes(original.read_bytes())
-        hashes[target.name] = hashlib.sha256(target.read_bytes()).hexdigest()
-        args.extend([f"{slot}_SRC={original}", f"{slot}_FILE={target}"])
-    args.extend(["all", "private-iso"])
-    subprocess.run(args, check=True, env={**os.environ, "TMPDIR": str(staging)})
-    iso = directory / "boot.iso"
-    for path in (iso, directory / "PPCKERN.ELF"):
-        hashes[path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
-    return iso, dict(make=args, hashes=hashes)
-
-
 RPC_FIELDS = """rid generation start deadline seen wdata release prev prev_event end end_event
                 end_round source timeout_tick timeout_round timeout_event close_tick close_round
                 close_event closes return_tick return_event reason reason_tick poll_tick poll_round
@@ -268,7 +245,7 @@ def link_media(*, usb_trace=False, overflow=False, rpc_trace=False, switch=False
     temp = directory / "tmp"
     temp.mkdir()
     args = ["make", "-j" + os.getenv("OS32_BUILD_JOBS", "8"), *PPC_MAKE,
-            "IMAGE=kboot-link-sh", "KBOOT_SH=1", "KBOOT_LINK=1",
+            "IMAGE=kboot-link-sh",
             f"KB_OUT={directory}", f"PPC_USER_OUT={user}", f"BUILD_OUT={directory / 'build'}"]
     if usb_trace:
         args.append("KBOOT_USB_KEY_TRACE=1")
@@ -429,7 +406,7 @@ def hfs_cancel_media():
                  '        kprintf(7, "HFS result=%s\\r\\n", hfs_cancel_probe());\n'
                  '        if (!checking) pm_exec_boot();')
     args = ["make", "-j" + os.getenv("OS32_BUILD_JOBS", "8"), *PPC_MAKE,
-            "IMAGE=kboot-link-sh", "KBOOT_SH=1", "KBOOT_LINK=1",
+            "IMAGE=kboot-link-sh",
             f"KB_OUT={directory}", f"PPC_USER_OUT={directory / 'user'}",
             f"BUILD_OUT={directory / 'build'}"]
     for slot, path, content in (("KB_MUT", transport, source + "\nstatic void probe_cancel" + probe),

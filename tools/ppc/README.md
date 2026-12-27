@@ -2,7 +2,7 @@
 ## PowerPC の像と層の検査
 
 製品は `make ARCH=ppc PLATFORM=powermac`（既定の `IMAGE=powermac`）で組む。
-診断像と旧旗の互換出力は [像の選択表](../../docs/design/build/select.md) に従う。
+試験像は `IMAGE=kboot-link-sh` を指定する。[像の選択表](../../docs/design/build/select.md) を参照。
 PPC_CROSS_DIR の既定は `/home/hight/opt/cross-ppc`。
 層の検査は `python3 -B -m tests.infra.ci run --check include_layers` と
 `python3 -B -m tests.infra.ci run --check link_layers` で実行する。
