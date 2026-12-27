@@ -14,7 +14,7 @@ static void boot_usr_mount(void) {}
 static void shlib_init(void) {}
 static void wall_time_rebase_rtc(void) {}
 static void idle_work_run(void) {}
-static void pc98_usb_flush_boot_log(void) {}
+static void usb_shell_flush_boot_log(void) {}
 static void bootlog_save(void) {}
 void display_provider_load_modules(void) {}
 static void clear_shell_warning(const char *s) {}

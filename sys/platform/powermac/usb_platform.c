@@ -3,6 +3,8 @@
  * UniNorth's identity 16MB DMA window is the same as gmac_tree.c/pm_dma_bus. */
 #include "arch_io.h"
 #include "usb_boot.h"
+#include "pci_capture.h"
+#include "sys/dev/usb/usb_core.h"
 #include "mpic.h"
 #include "rh_observe.h"
 #include "via_window.h"
@@ -14,11 +16,9 @@
 #include "memmap.h"
 #include "platform_ppc_memmap.h"
 #include "sys/kern/mm/paging.h"
-#include "sys/kern/mm/kmalloc.h"
 #include "sys/kern/irq/tick.h"
 #include "sys/hal/time/tick_clock.h"
 #include "kprintf.h"
-#include <stdarg.h>
 
 _Static_assert(PM_USB_PAGE == PAGE_SIZE, "USB page size");
 
@@ -65,15 +65,43 @@ void pm_usb_platform_init(u32 hz)
     usb_pointer.cursor_hide = mouse_cursor_hide;
     pointer_register(&usb_pointer);
 }
-u32 usbp_irq_save(void) { return ppc_irq_save(); }
-void usbp_irq_restore(u32 f) { ppc_irq_restore(f); }
 void usbp_dma_sync(struct usb_dma *d, u32 off, u32 len, int dir)
 {
     (void)d; (void)off; (void)len; (void)dir;
     __asm__ volatile("sync; eieio" ::: "memory");
 }
-void *usbp_mem_alloc(u32 bytes) { return kmalloc(bytes); }
-void usbp_mem_free(void *p) { kfree(p); }
+/* Open Firmware PCI Binding 2.1. Cursor is the next root:BDF. */
+int usbp_hc_next(u32 *cur, struct usb_hc *hc)
+{
+    for (u32 root = *cur >> 16; root < pm_usb_root_count; root++) {
+        struct pm_usb_root *pm_usb_root = &pm_usb_roots[root];
+        pm_usb_root->pci = (struct pm_pci){pm_usb_root->first, pm_usb_root->last, 0,
+                                          pm_bridge_lookup(pm_usb_root->host_id)};
+        if (!pm_usb_root->pci.bridge) continue;
+        for (u32 bus = pm_usb_root->first; bus <= pm_usb_root->last; bus++)
+            for (u32 dev = bus == pm_usb_root->first ? 11 : 0; dev < 32; dev++)
+                for (u32 fn = 0; fn < 8; fn++) {
+                    u32 key = (root << 16) | (bus << 8) | (dev << 3) | fn;
+                    if (key < *cur) continue;
+                    *hc = (struct usb_hc){0};
+                    hc->pci = (struct usb_pci_fn){.root = pm_usb_root, .bus = bus, .dev = dev, .fn = fn};
+                    struct usb_pci_fn first = {.root = pm_usb_root, .bus = bus, .dev = dev, .fn = 0};
+                    if (fn && !(usbp_cfg_read32(&first, 0x0c) & 0x00800000u)) break;
+                    u32 id = usbp_cfg_read32(&hc->pci, 0);
+                    if ((id & 0xffff) == 0xffff) { if (!fn) break; continue; }
+                    if ((usbp_cfg_read32(&hc->pci, 8) >> 8) != 0x0c0310) continue;
+                    hc->pci.vendor = id; hc->pci.device = id >> 16;
+                    u32 bar = usbp_cfg_read32(&hc->pci, 0x10);
+                    if ((bar & 15) || !(bar & ~15u)) continue;
+                    hc->pci.bar_base[0] = bar; hc->pci.bar_size[0] = PM_USB_PAGE;
+                    hc->pci.irq = pm_irq_pci(pm_usb_root->host_id, bus, dev, fn);
+                    *cur = key + 1;
+                    return 0;
+                }
+    }
+    return -1;
+}
+
 static u32 bdf(const struct usb_pci_fn *f)
 { return ((u32)f->bus << 16) | ((u32)f->dev << 11) | ((u32)f->fn << 8); }
 u32 usbp_cfg_read32(const struct usb_pci_fn *f, u32 reg)
@@ -145,7 +173,7 @@ int usbp_irq_line(const struct usb_pci_fn *f)
     return f->irq == 0xff || pm_mpic_line_add(f->irq);
 }
 
-int usbp_tick_attach(void (*fn)(void)) { return tick_register(PM_TICK_USB, fn); }
+int usbp_tick_attach(void (*fn)(void)) { return tick_register(0, fn); }
 static u64 tb(void)
 {
     u32 hi, lo, again;
@@ -164,21 +192,9 @@ void usbp_udelay(u32 us)
     u64 start = tb(), ticks = ((u64)tb_frequency * us + 999999) / 1000000;
     while (tb() - start < ticks) {}
 }
-void usbp_log(const char *fmt, ...)
+
+void usbp_log_emit(const char *fmt, const u32 *args)
 {
-    u32 words[16], n = 0;
-    va_list ap;
-    va_start(ap, fmt);
-    for (const char *p = fmt; *p && n < 16; p++) {
-        if (*p != '%') continue;
-        int width, left; char pad;
-        p++;
-        char spec = kprintf_spec(&p, &width, &left, &pad);
-        if (spec == '%') continue;
-        words[n++] = spec == 's' ? (u32)va_arg(ap, const char *) : va_arg(ap, u32);
-        if (!*p) break;
-    }
-    va_end(ap);
-    kvprintf(7, fmt, words);
-    kprintf(7, "\n");
+    kvprintf(KLOG_ATTR, fmt, args);
+    kprintf(KLOG_ATTR, "\n");
 }

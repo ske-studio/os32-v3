@@ -14,6 +14,9 @@ struct usb_pci_fn {
     USB_PLATFORM_ROOT
     u32 bar_base[6], bar_size[6];
 };
+struct usb_hc;
+/* Return 0 for the next candidate, clearing *hc before filling it. */
+int usbp_hc_next(u32 *cur, struct usb_hc *hc);
 struct usb_dma { u32 bus; void *va; u32 size; };
 /* Page allocation, alignment and no 64KB crossing [HW2]; failure < 0.
  * Quarantine retains storage for the entire boot lifetime. */
@@ -61,5 +64,6 @@ int usbp_input_mouse(u8 src, i16 dx, i16 dy, u8 buttons);
 void usbp_input_wheel(u8 src, i16 delta);
 int usbp_input_release(int kind, u8 src);
 /* One-line startup/change diagnostics, also used by usbstat. */
+void usbp_log_emit(const char *fmt, const u32 *args);
 void usbp_log(const char *fmt, ...);
 #endif

@@ -173,7 +173,7 @@ EEPROM は I/O の BAR1 から、DMA は共通の池から取っていて、PC-9
 |設定空間|`pci_config_contract.h` の `pci_config_probe`・`read32`・`write32`・`write16`|`sys/platform/pc98/pci_config.c` の手順の全部。2 機種で同じなので `sys/arch/x86` か共通の装置の置き場へ移す案|3Ch の 0 を割り当て無しに寄せる所|
 |列挙・BAR・bind|`pci_init`、`pci_bar_get`、`pci_bind_all`|`sys/dev/pci/` の全部|なし|
 |資源の台帳|`ledger_resource_import_pci`、`pci_mmio.c`|PC-98 の形|予約の範囲の値 (E820、VGA の窓、BIOS ROM)|
-|USB の機種の口|`sys/include/usb_platform.h` の `usbp_*`|`usb_platform.c`・`usb_config.c`・`usb_resident.c` の形|I/O の BAR を渡す口。候補の選び方を class で見る|
+|USB の機種の口|`sys/include/usb_platform.h` の `usbp_*`|`usb_platform.c` の機種の口と共通の `usb_shell.c`|I/O の BAR を渡す口。候補の選び方を class で見る|
 |OHCI|`ohci.mod`、`struct usb_hc_ops`|そのまま|`pc98_usb_is_ohci` に当たる条件の広げ。QEMU の `pci-ohci` は 106B:003F [17]|
 |UHCI|`struct usb_hc_ops` の 12 の関数|usb・usbkbd・usbmouse・hidpad・usbstor の部品|`uhci` の部品 1 本。部品の番号を `tools/module_schema.py` に足す|
 |サービスの共通化|`usb_service.c`|EHCI の設計の段 E0 と同じ仕事|OHCI の `OHCI_INTR_*` の直読みを ops へ移す|

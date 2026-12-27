@@ -1,6 +1,14 @@
 /* uPD720101: Renesas S16265EJ5V0DS pp.1,3; FreeBSD ohci_pci_match.
  * Take BAR0 from the boot enumeration cache. Stage (c) owns firmware handoff. */
 #include "usb_probe.h"
+#include "sys/dev/usb/ohci_priv.h"
+#include "sys/dev/usb/usb_shell.h"
+#include "kprintf.h"
+#include "sys/hal/input/in2_int.h"
+#include "sys/hal/time/cpu_calibrate.h"
+#include "sys/kern/irq/tick.h"
+#include "tick_order.h"
+#include "io.h"
 #include "sys/dev/pci/pci.h"
 #include "sys/dev/pci/pci_barsize.h"
 
@@ -23,23 +31,10 @@ static int ohci_resource(const struct pci_dev *dev, struct usb_pci_fn *out)
     return 0;
 }
 
-int pc98_usb_ohci_function(const struct pci_dev *dev, struct usb_pci_fn *out)
-{
-    if (!pc98_usb_is_ohci(dev)) return -1;
-
-    for (unsigned i = 0; i < blocked_count; ++i)
-        if (blocked_slots[i] == ((dev->bus << 8) | dev->dev)) return -1;
-
-    return ohci_resource(dev, out);
-}
-
 u32 usbp_cfg_read32(const struct usb_pci_fn *f, u32 reg)
 {
     return pci_cfg_read32(f->bus, f->dev, f->fn, reg);
 }
-
-#include "sys/dev/usb/ohci_priv.h"
-#include "kprintf.h"
 
 #define EHCI_BAR_BYTES 256u
 
@@ -72,46 +67,26 @@ disable:
     return -1;
 }
 
-/* OpenHCI 1.0a §5.1, FreeBSD ohci.c (ohci_init). */
-#include "sys/dev/usb/ohci_regs.h"
-
 static u8 ohci_quiet[PCI_MAX_DEVS];
 
 static struct ohci_firmware firmware[PCI_MAX_DEVS];
 
-int pc98_usb_ohci_quiet(u32 index, struct ohci_firmware *saved)
+int usbp_hc_next(u32 *cur, struct usb_hc *hc)
 {
-    if (index >= PCI_MAX_DEVS || !ohci_quiet[index]) return 0;
-    *saved = firmware[index];
-    return 1;
-}
-
-static int takeover(struct usb_hc *hc)
-{
-    volatile u8 *regs = hc->regs;
-    if (usbp_cfg_cmd(&hc->pci, PCI_CMD_MEM_ENABLE, 0)) return -1;
-    u32 ctl = mmio_rd32_le(regs + OHCI_CONTROL);
-    hc->firmware = ohci_firmware_read(regs, ctl);
-    if (ctl & OHCI_CTL_IR) {
-        mmio_wr32_le(regs + OHCI_COMMAND_STATUS, OHCI_CMD_OCR);
-        for (unsigned i = 0; i < 100; i++) {
-            usbp_udelay(1000);
-            if (!(mmio_rd32_le(regs + OHCI_CONTROL) & OHCI_CTL_IR)) break;
+    struct pci_dev dev;
+    while (!pci_get(*cur, &dev)) {
+        u32 index = (*cur)++;
+        if (!ohci_quiet[index]) continue;
+        unsigned i = 0;
+        while (i < blocked_count && blocked_slots[i] != ((dev.bus << 8) | dev.dev)) i++;
+        *hc = (struct usb_hc){0};
+        if (i == blocked_count && !ohci_resource(&dev, &hc->pci)) {
+            hc->firmware = firmware[index];
+            return 0;
         }
+        usbp_log("[usb] %u:%u.%u failed: PCI/BAR", dev.bus, dev.dev, dev.fn);
     }
-    int owned = !(mmio_rd32_le(regs + OHCI_CONTROL) & OHCI_CTL_IR);
-    /* FreeBSD controller/ohci.c:ohci_controller_init */
-    if (!owned)
-        kprintf(KLOG_ATTR, "[usb] %u:%u.%u warning: IR remains after OCR\n",
-                hc->pci.bus, hc->pci.dev, hc->pci.fn);
-    mmio_wr32_le(regs + OHCI_INTERRUPT_DISABLE, OHCI_INTR_ALL);
-    /* NetBSD dev/usb/ohci.c:ohci_init preserves firmware RWC. */
-    mmio_wr32_le(regs + OHCI_CONTROL, (ctl & OHCI_CTL_RWC) | OHCI_CTL_RESET);
-    usbp_udelay(100000);
-    if (usbp_cfg_cmd(&hc->pci, 0, PCI_CMD_BUS_MASTER)) return -1;
-    return owned && !(usbp_cfg_read32(&hc->pci, PCI_CFG_COMMAND) & PCI_CMD_BUS_MASTER) &&
-           !(mmio_rd32_le(regs + OHCI_CONTROL) & OHCI_CTL_HCFS_MASK) &&
-           !(mmio_rd32_le(regs + OHCI_INTERRUPT_ENABLE) & OHCI_INTR_MIE) ? 0 : -1;
+    return -1;
 }
 
 void pc98_usb_early_quiesce(void)
@@ -133,7 +108,7 @@ void pc98_usb_early_quiesce(void)
         if (!pc98_usb_is_ohci(&dev)) continue;
         struct usb_hc hc = {.pci = {.bus=dev.bus, .dev=dev.dev, .fn=dev.fn}};
         if (!ohci_resource(&dev, &hc.pci) && !usbp_mmio_map(&hc.pci, 0, &hc.regs)) {
-            ohci_quiet[i] = takeover(&hc) == 0;
+            ohci_quiet[i] = ohci_takeover(&hc) == 0;
             firmware[i] = hc.firmware;
             usbp_mmio_unmap(&hc.pci, 0);
         }
@@ -142,4 +117,44 @@ void pc98_usb_early_quiesce(void)
             kprintf(KLOG_ATTR, "[usb] %u:%u.%u OHCI quiesce failed\n", dev.bus, dev.dev, dev.fn);
         }
     }
+}
+
+/* The BIOS semaphore shares a dword with the OS byte. Select only its lane. */
+int usbp_cfg_write8(const struct usb_pci_fn *f, u32 reg, u8 value)
+{
+    unsigned flags = irq_save();
+    outpd(PCI_CFG_ADDR_PORT, pci_cfg_addr(f->bus, f->dev, f->fn, reg));
+    outp(PCI_CFG_DATA_PORT + (reg & 3), value);
+    irq_restore(flags);
+    return 0;
+}
+
+int usbp_cfg_cmd(const struct usb_pci_fn *f, u16 set, u16 clear)
+{
+    u16 cmd = usbp_cfg_read32(f, PCI_CFG_COMMAND);
+    return pci_cfg_write16(f->bus, f->dev, f->fn, PCI_CFG_COMMAND, (cmd | set) & ~clear);
+}
+
+void usbp_udelay(u32 us)
+{
+    cpu_delay_us(us);
+}
+
+int usbp_irq_line(const struct usb_pci_fn *f)
+{
+    (void)f;
+    return 0;
+}
+
+void usbp_dma_sync(struct usb_dma *d, u32 off, u32 len, int dir)
+{
+    (void)d; (void)off; (void)len; (void)dir;
+    __asm__ volatile("" ::: "memory"); /* PC-98 PCI snoops main memory. */
+}
+
+u32 usbp_ms(void) { return in2_time_ms(); }
+
+int usbp_tick_attach(void (*fn)(void))
+{
+    return tick_register(PC98_TICK_USB, fn);
 }

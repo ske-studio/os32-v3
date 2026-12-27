@@ -1,7 +1,7 @@
 > 出所: `~/os32-tmp/run/usb/DESIGN.final.md` (Claude 起草、codex astra のレビュー 7 回 (ユーザーが毎回論点をチェック) で確定、2026-11-09)。段の状態は票 TASK_USB が持つ。
 > 状態: **現行 (2026-11-09)** — PCI の USB ホスト (NEC uPD720101: EHCI 1 + OHCI 2) の土台の確定設計。CPU に依らない共通のコード (後で PowerPC でも使う)、FreeBSD の手順を写し、シングルタスクに置き換えた。
 > 名前の注 (2026-12-23): 手本に挙げた lan_module.c は、今の e82557_module.c と sys/net/nic_module.c・nic_irq.c に分かれた ([NIC_MODULES_DESIGN](../network/NIC_MODULES_DESIGN.md) §3)。
-> 部品の注 (2026-12-23): 部品の分け方・読む順・割り込みの結び方の正は [USB_PARTS_DESIGN](USB_PARTS_DESIGN.md)。PC-98 は usb.mod・ohci.mod・usbkbd.mod・usbmouse.mod・xgip.mod・hidpad.mod の 6 本で、RUNNING の後に部品を返す道 (この設計の「部品の abort」) は無い。PowerMac の USB はまだ常駐。今のファイルの置き場は §10 の始めの表。
+> 部品の注 (2026-12-23): 部品の分け方・読む順・割り込みの結び方の正は [USB_PARTS_DESIGN](USB_PARTS_DESIGN.md)。PC-98 は usb.mod・ohci.mod・usbkbd.mod・usbmouse.mod・xgip.mod・hidpad.mod の 6 本で、RUNNING の後に部品を返す道 (この設計の「部品の abort」) は無い。PowerMac も USB 部品を読み、開始とサービスは両機種の常駐側で行う。今のファイルの置き場は §10 の始めの表。
 
 # USB の土台 — 詳細設計 final (uPD720101: OHCI ×2 + EHCI ×1)
 
@@ -731,7 +731,10 @@ void usb_service(void)
 | 常駐、共通の形 | `sys/dev/usb/usb_parts.c` (`usb_parts_load`・`usb_parts_hc_start` と、部品が芯を呼ぶ時の渡し役)・`usb_load.c` (部品の表と、割り込みの登録・配り)、契約 `sys/include/usb_driver_contract.h`、`sys/dev/usb/ehci_handoff.c`・`ehci_quiesce.c`、`sys/hal/input/usb_input.c` |
 | 常駐、両機種の DMA | `sys/dev/usb/usb_load.c` の確保・返却・隔離は共通の `dma_pool` を使う。同期だけは機種別。PowerMac は起動時に池全体をキャッシュ禁止にする |
 | 常駐、両機種の入力 | `sys/hal/input/usb_input.c` が usbp_input_src_alloc・mouse・wheel・release を直接提供。最後のマウスの解放時に差分を読み捨て、解放を USB RELEASE で記録する。HC と IRQ の枠数は `usb_platform.h` の `USB_HC_SLOTS` (3) |
-| 常駐、PC-98 の口 | `sys/platform/pc98/` の `usb_load.c` (`pc98_usb_boot`・`pc98_usb_load`)・`usb_resident.c` (HC を探す・tick・遅延ログ)・`usb_config.c`・`usb_platform.c` |
+| 常駐、引き取りと開始 | `sys/dev/usb/ohci_takeover.c` が PCI のメモリ応答を有効にし、IR が立てば OCR 後に最大 1 ms × 100 回待つ。IR が残れば警告し、割り込み禁止、RESET、100 ms 待ち、BM 解除の順で静止する。部品は OCR を繰り返さない |
+| 常駐、両機種のサービス | `sys/dev/usb/usb_shell.c` が全候補の静止後に HC を開始する。tick はヒープ操作中や予算不足なら idle に回す。サービス中のログは 32 行 (各 6 引数まで) を保留し、idle・同期処理で 1 行ずつ、起動ログ保存直前に残りを出す。サービス外は最大 16 引数をその場で出す |
+| 常駐、PC-98 の口 | `sys/platform/pc98/usb_platform.c` は早期に引き取った HC のうち、静止に成功し EHCI が塞いでいない候補と保存値を渡す。`usb_load.c` は部品の読み込みと USBDIAG の出力を担当 |
+| 常駐、PowerMac の口 | `sys/platform/powermac/usb_platform.c` が OF の各 PCI root を歩く。部品の読み込み後、共通の開始処理で引き取る。DEC の tick と idle を使い、リンク処理からの 10 ms ごとの呼び出しは行わない |
 
 段 1 は受入単位 1A〜1E。**1A (型と API) を設計レビューで固定してから** 1B〜1D を並列に出す。
 
@@ -848,7 +851,7 @@ void usb_service(void)
 
 ### 1P の PowerMac の実装
 
-- sh 像だけに PowerMac の殻と共通 USB をリンクする。OF の間に UniNorth の PCI root・ranges を保存し、GMAC の有無や初期化に依存せず config と OHCI BAR の I/G alias を作る。DMA は GMAC と同じ先頭 16MB の恒等 bus 窓を使う専用 64KB 整列の池を I/G に写し、sync は障壁だけ。根拠は Open Firmware PCI Binding 2.1、MPC7450UM 第5章、FreeBSD の controller/ohci.c:183-214・ohci_pci.c と既存の PowerMac の口。
+- sh 像だけに PowerMac の殻と共通 USB をリンクする。OF の間に UniNorth の PCI root・ranges を保存し、GMAC の有無や初期化に依存せず config と OHCI BAR の I/G alias を作る。DMA は GMAC と同じ先頭 16MB の恒等 bus 窓を使う共通の 128 KB の池を起動時に I/G に写し、sync は障壁だけ。根拠は Open Firmware PCI Binding 2.1、MPC7450UM 第5章、FreeBSD の controller/ohci.c:183-214・ohci_pci.c と既存の PowerMac の口。
 - IRQ は付けず、PowerMac の tick slot 0 で service と装置の変化の観測を行う。入力はログだけ。USER syscall 内の入力待ちは EE=0 なので、sh の terminal poll は timebase で前回から 10ms 以上過ぎていれば USB の service だけを協調して進める。tick_count は DEC だけが更新する。usbp_ms も timebase の ms を使う。診断・CLI 像の poll は変えない。
 - usb_run.py (旧版 402a96233090) は serial 版の S-C と同じ外部接続・入力境界の代替で USER sh を起動し、QMP から実際の USB 装置に入力・抜去する。service 除去・key down 反転・tick_clock_ms への時刻源の逆戻りの変異は、到達印・専用停止 PC・正確な serial の結果・QEMU の正常終了を全部確かめる。serial の実 USER syscall 入力境界で EE=0 の 1 秒待ちを作り、戻った後のキーを照合する。--lan は S-D の FS_REQ 破棄を使い、cat /host/f の期限切れ後のキーと HC の生存を照合する (AF_INET 不可なら SKIP)。
 - QEMU の USB 受入は `-icount shift=auto` を付けたまま回す (回帰の走行の時間を揃えるため)。通常の TCG ではホストの負荷で OHCI の frame timer が最長 40 ms ほど遅れるが、HC を止める判断は 2026-12-22 に削ったので、付けなくても HC は生きたまま。要求と reset の期限・再試行は今までどおり。`-icount` は HC を生かすための条件ではない。
