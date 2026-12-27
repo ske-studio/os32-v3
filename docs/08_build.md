@@ -1251,7 +1251,7 @@ PowerMac の製品 CD で Normal 以上を選ぶと、GUI.PKG から gshell・�
 [design/build/select.md](design/build/select.md))。
 
 PowerPC の `make ARCH=ppc PLATFORM=powermac` は製品の `PPCKERN.ELF` を
-`build/out/ppc-powermac/` に組む。互換指定と診断像の出力は `build/out/ppc-kboot/` 以下。
+`build/out/ppc-powermac/` に組む。試験像 link-sh の出力は `build/out/ppc-kboot/` 以下。
 規則は `build/targets/ppc-powermac.mk` が持ち、クロスツールは `PPC_CROSS_DIR=/home/hight/opt/cross-ppc` を使う。
 module・SDK・配備へは進めない (明示エラー)。共通のソースが機種のヘッダを読む辺は
 `include_layers` が両方の像で数える。
