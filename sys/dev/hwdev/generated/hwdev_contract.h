@@ -63,8 +63,8 @@ struct hwdev_core_api {
     i32 (*kpeek_call)(u32 op, void *buf, u32 size);
     int (*recover_gf_runner_access)(struct recover *r, u32 pc, u32 bar, u32 off, u32 width, bool write, u32 *value);
 };
-#define HWDEV_CONTRACT_CRC 0x513dd7e6U
-#define HWDEV_LAYOUT_CRC 0xe3576606U
+#define HWDEV_CONTRACT_CRC 0x8181ffe4U
+#define HWDEV_LAYOUT_CRC 0x76f2f6c0U
 #define HWDEV_IMPORT_COUNT 51U
 #define HWDEV_CORE_SLOTS 26U
 STATIC_ASSERT((u32)(sizeof(BootImageInfo)) == 40U, hwdev_layout_0);
@@ -5331,33 +5331,33 @@ STATIC_ASSERT((u32)(__builtin_offsetof(struct module_lifecycle, start)) == 0U, h
 STATIC_ASSERT((u32)(sizeof(((struct module_lifecycle *)0)->start)) == 4U, hwdev_layout_5261);
 STATIC_ASSERT((u32)(__builtin_offsetof(struct module_lifecycle, stop_dma)) == 12U, hwdev_layout_5262);
 STATIC_ASSERT((u32)(sizeof(((struct module_lifecycle *)0)->stop_dma)) == 4U, hwdev_layout_5263);
-STATIC_ASSERT((u32)(sizeof(struct module_record)) == 252U, hwdev_layout_5264);
+STATIC_ASSERT((u32)(sizeof(struct module_record)) == 248U, hwdev_layout_5264);
 STATIC_ASSERT((u32)(__alignof__(struct module_record)) == 4U, hwdev_layout_5265);
-STATIC_ASSERT((u32)(__builtin_offsetof(struct module_record, active_refs)) == 228U, hwdev_layout_5266);
+STATIC_ASSERT((u32)(__builtin_offsetof(struct module_record, active_refs)) == 224U, hwdev_layout_5266);
 STATIC_ASSERT((u32)(sizeof(((struct module_record *)0)->active_refs)) == 4U, hwdev_layout_5267);
 STATIC_ASSERT((u32)(__builtin_offsetof(struct module_record, backing)) == 20U, hwdev_layout_5268);
 STATIC_ASSERT((u32)(sizeof(((struct module_record *)0)->backing)) == 4U, hwdev_layout_5269);
 STATIC_ASSERT((u32)(__builtin_offsetof(struct module_record, base)) == 32U, hwdev_layout_5270);
 STATIC_ASSERT((u32)(sizeof(((struct module_record *)0)->base)) == 4U, hwdev_layout_5271);
-STATIC_ASSERT((u32)(__builtin_offsetof(struct module_record, callback_refs)) == 220U, hwdev_layout_5272);
+STATIC_ASSERT((u32)(__builtin_offsetof(struct module_record, callback_refs)) == 216U, hwdev_layout_5272);
 STATIC_ASSERT((u32)(sizeof(((struct module_record *)0)->callback_refs)) == 4U, hwdev_layout_5273);
-STATIC_ASSERT((u32)(__builtin_offsetof(struct module_record, dependencies)) == 144U, hwdev_layout_5274);
+STATIC_ASSERT((u32)(__builtin_offsetof(struct module_record, dependencies)) == 140U, hwdev_layout_5274);
 STATIC_ASSERT((u32)(sizeof(((struct module_record *)0)->dependencies)) == 64U, hwdev_layout_5275);
-STATIC_ASSERT((u32)(__builtin_offsetof(struct module_record, dependency_count)) == 208U, hwdev_layout_5276);
+STATIC_ASSERT((u32)(__builtin_offsetof(struct module_record, dependency_count)) == 204U, hwdev_layout_5276);
 STATIC_ASSERT((u32)(sizeof(((struct module_record *)0)->dependency_count)) == 4U, hwdev_layout_5277);
-STATIC_ASSERT((u32)(__builtin_offsetof(struct module_record, dma_refs)) == 224U, hwdev_layout_5278);
+STATIC_ASSERT((u32)(__builtin_offsetof(struct module_record, dma_refs)) == 220U, hwdev_layout_5278);
 STATIC_ASSERT((u32)(sizeof(((struct module_record *)0)->dma_refs)) == 4U, hwdev_layout_5279);
 STATIC_ASSERT((u32)(__builtin_offsetof(struct module_record, exports)) == 60U, hwdev_layout_5280);
-STATIC_ASSERT((u32)(sizeof(((struct module_record *)0)->exports)) == 84U, hwdev_layout_5281);
+STATIC_ASSERT((u32)(sizeof(((struct module_record *)0)->exports)) == 80U, hwdev_layout_5281);
 STATIC_ASSERT((u32)(__builtin_offsetof(struct module_record, generation)) == 4U, hwdev_layout_5282);
 STATIC_ASSERT((u32)(sizeof(((struct module_record *)0)->generation)) == 4U, hwdev_layout_5283);
 STATIC_ASSERT((u32)(__builtin_offsetof(struct module_record, image_crc)) == 56U, hwdev_layout_5284);
 STATIC_ASSERT((u32)(sizeof(((struct module_record *)0)->image_crc)) == 4U, hwdev_layout_5285);
 STATIC_ASSERT((u32)(__builtin_offsetof(struct module_record, init)) == 44U, hwdev_layout_5286);
 STATIC_ASSERT((u32)(sizeof(((struct module_record *)0)->init)) == 4U, hwdev_layout_5287);
-STATIC_ASSERT((u32)(__builtin_offsetof(struct module_record, irq_refs)) == 212U, hwdev_layout_5288);
+STATIC_ASSERT((u32)(__builtin_offsetof(struct module_record, irq_refs)) == 208U, hwdev_layout_5288);
 STATIC_ASSERT((u32)(sizeof(((struct module_record *)0)->irq_refs)) == 4U, hwdev_layout_5289);
-STATIC_ASSERT((u32)(__builtin_offsetof(struct module_record, lifecycle)) == 236U, hwdev_layout_5290);
+STATIC_ASSERT((u32)(__builtin_offsetof(struct module_record, lifecycle)) == 232U, hwdev_layout_5290);
 STATIC_ASSERT((u32)(sizeof(((struct module_record *)0)->lifecycle)) == 16U, hwdev_layout_5291);
 STATIC_ASSERT((u32)(__builtin_offsetof(struct module_record, module_id)) == 12U, hwdev_layout_5292);
 STATIC_ASSERT((u32)(sizeof(((struct module_record *)0)->module_id)) == 4U, hwdev_layout_5293);
@@ -5369,7 +5369,7 @@ STATIC_ASSERT((u32)(__builtin_offsetof(struct module_record, pair_crc)) == 16U, 
 STATIC_ASSERT((u32)(sizeof(((struct module_record *)0)->pair_crc)) == 4U, hwdev_layout_5299);
 STATIC_ASSERT((u32)(__builtin_offsetof(struct module_record, prefix_pages)) == 28U, hwdev_layout_5300);
 STATIC_ASSERT((u32)(sizeof(((struct module_record *)0)->prefix_pages)) == 4U, hwdev_layout_5301);
-STATIC_ASSERT((u32)(__builtin_offsetof(struct module_record, registration_refs)) == 232U, hwdev_layout_5302);
+STATIC_ASSERT((u32)(__builtin_offsetof(struct module_record, registration_refs)) == 228U, hwdev_layout_5302);
 STATIC_ASSERT((u32)(sizeof(((struct module_record *)0)->registration_refs)) == 4U, hwdev_layout_5303);
 STATIC_ASSERT((u32)(__builtin_offsetof(struct module_record, ro)) == 48U, hwdev_layout_5304);
 STATIC_ASSERT((u32)(sizeof(((struct module_record *)0)->ro)) == 4U, hwdev_layout_5305);
@@ -5381,7 +5381,7 @@ STATIC_ASSERT((u32)(__builtin_offsetof(struct module_record, text)) == 36U, hwde
 STATIC_ASSERT((u32)(sizeof(((struct module_record *)0)->text)) == 4U, hwdev_layout_5311);
 STATIC_ASSERT((u32)(__builtin_offsetof(struct module_record, text_size)) == 40U, hwdev_layout_5312);
 STATIC_ASSERT((u32)(sizeof(((struct module_record *)0)->text_size)) == 4U, hwdev_layout_5313);
-STATIC_ASSERT((u32)(__builtin_offsetof(struct module_record, tick_refs)) == 216U, hwdev_layout_5314);
+STATIC_ASSERT((u32)(__builtin_offsetof(struct module_record, tick_refs)) == 212U, hwdev_layout_5314);
 STATIC_ASSERT((u32)(sizeof(((struct module_record *)0)->tick_refs)) == 4U, hwdev_layout_5315);
 STATIC_ASSERT((u32)(sizeof(struct module_request)) == 76U, hwdev_layout_5316);
 STATIC_ASSERT((u32)(__alignof__(struct module_request)) == 4U, hwdev_layout_5317);

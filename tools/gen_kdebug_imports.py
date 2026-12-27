@@ -315,9 +315,9 @@ def generate(entries, out_dir, stage=LAST_STAGE, stub=None):
     kernel += ['};', 'const struct module_symbol_contract kdebug_export_contracts[MODULE_OPS_SLOTS] = {']
     from mkmod import OPS_NAMES
     slots = {'S1': [5], 'S2': list(range(1, 6)),
-             'S3': list(range(1, 17)), 'S4': list(range(1, 17)) + [18],
-             'S5': list(range(1, 17)) + [18, 19, 20],
-             'S6': list(range(1, 17)) + [18, 19, 20]}[stage]
+             'S3': list(range(1, 17)), 'S4': range(1, 18),
+             'S5': range(1, len(OPS_NAMES) + 1),
+             'S6': range(1, len(OPS_NAMES) + 1)}[stage]
     kernel += [f'    [{slot - 1}] = {{0x{fnv1a(OPS_NAMES[slot - 1].encode()):08x}u, 1, 0}},' for slot in slots]
     kernel += ['};']
     (out / 'kdebug_kexports.c').write_text('\n'.join(kernel) + '\n')
