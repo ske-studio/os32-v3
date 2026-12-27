@@ -15,7 +15,7 @@
 |構成|CPU|機種|SDK target|ABI|提供者|製品照会|未提供理由|
 |---|---|---|---|---|---|---|---|
 |pc98|x86|pc98|x86-pc98|i386-cdecl|pc98|可|なし|
-|core, link, link-sh, powermac, neg1|ppc|powermac|ppc-powermac|powerpc-sysv|powermac|可|なし|
+|link-sh, powermac|ppc|powermac|ppc-powermac|powerpc-sysv|powermac|可|なし|
 |pcat|x86|pcat|x86-pcat|未登録|未登録|否|SDK 未登録|
 
 生成器は `require` で SDK 利用可否を確認してから提供者を引き、未指定なら書き込み前に拒否する。
@@ -36,7 +36,7 @@ SDK 登録がなければ理由を「SDK 未登録」、あれば「なし」と
   `sys/platform/pc98/time/cpu_calibrate.c` と `sys/platform/pc98/sysclk.c` は
   PC-98 の `C_PLATFORM` と `C_KERNEL` に各 1 回、`C_ARCH` と空機種には 0 回とする。
   `sysclk.c` を CPU 群へ戻す変異で確かめる。この照会ではコンパイルもリンクもしない。
-- pc98、powermac、kboot-core、kboot-link、kboot-link-sh 別の清浄な写しで
+- pc98、powermac、kboot-link-sh 別の清浄な写しで
   共通群と、PC-98 では製品のレシピの入力を展開する。powermac の追加検査用途も区別する。
   x86 の個別目標と直接コンパイルする親目標の展開結果を使い、代用は明記する。
 - 別の写しには機種の宣言として platform_hwb_addr.h だけを置く。

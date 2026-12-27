@@ -14,7 +14,30 @@ from tests.support.ppc_vm import remaining
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 from host_agent import HostAgent
 from host_operator_socket import OperatorSocket
-from ppc_lan_host import UDP
+
+
+def endpoint(value):
+    host, port = value.rsplit(':', 1)
+    return socket.gethostbyname(host), int(port)
+
+
+class UDP:
+    def __init__(self, spec, local_mac=bytes.fromhex("020000000001")):
+        local, remote = spec.split(',')
+        self.remote = endpoint(remote)
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.sock.bind(endpoint(local))
+        self.local_mac = local_mac
+
+    def fileno(self):
+        return self.sock.fileno()
+
+    def receive(self):
+        data, source = self.sock.recvfrom(65535)
+        return data if source == self.remote else b''
+
+    def send(self, frame):
+        self.sock.sendto(frame, self.remote)
 
 
 @contextmanager

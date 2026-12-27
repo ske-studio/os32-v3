@@ -14,7 +14,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tests.support.impact import impact
-from tests.support.media import Failure, main
+from tests.support.media import PPC, Failure, main
 from tools.ownership import Inventory
 from tools.ci import land_gate as gate
 
@@ -22,14 +22,14 @@ from tools.ci import land_gate as gate
 def selection_artifact(run, docs_verdict=None):
     previous = "b" * 40
     rows = '[[check]]\nid = "example"\ngates = ["main"]\nweekly_only = ["weekly"]\nmutations = []'
-    expected = dict(pc98="none", powerpc=["core"], entries=[["example", "core"], ["example", "weekly"]],
+    expected = dict(pc98="none", powerpc=["powermac"], entries=[["example", "powermac"], ["example", "weekly"]],
                     skipped={"other/local": "outside changed ownership and registered inputs"})
-    plan = dict(base=previous, selection=expected.copy(), entries=[dict(id="example", config="core")],
+    plan = dict(base=previous, selection=expected.copy(), entries=[dict(id="example", config="powermac")],
                 identity=dict(sha=run["head_sha"], kapi_base=previous, run="19", attempt="2",
                               gate="main", mutate=True))
 
     summary = dict(rc=0, errors=[], selection=expected, identity=plan["identity"],
-                   rows=[dict(id="example", config="core", status="PASS", reason="", mutations={})])
+                   rows=[dict(id="example", config="powermac", status="PASS", reason="", mutations={})])
 
     def compare(root, registry, base, sha, force, gate="main"):
         if root != ROOT or gate != "main" or base != previous:
@@ -84,7 +84,7 @@ spec = {path = "docs/INDEX.md"}
             raise Failure("empty docs boot evidence rejected")
         return
 
-    rows = rows.replace("mutations = []", 'mutations = [{id="required_red", config="core"}]')
+    rows = rows.replace("mutations = []", 'mutations = [{id="required_red", config="powermac"}]')
     plan["entries"][0]["mutations"] = ["required_red"]
     try:
         read_plan()
@@ -97,9 +97,9 @@ spec = {path = "docs/INDEX.md"}
     if read_plan() != ({"powermac"}, "none", False):
         raise Failure("wrong boot evidence for a PowerMac-only plan")
     plan["entries"][0]["bundle"] = "ppc-guest-1"
-    expected["entries"].append(["example", "link"])
-    plan["entries"].append(dict(id="example", config="link", bundle="ppc-net-1", mutations=[]))
-    summary["rows"].append(dict(summary["rows"][0], config="link", mutations={}))
+    expected["entries"].append(["example", "link-sh"])
+    plan["entries"].append(dict(id="example", config="link-sh", bundle="ppc-net-1", mutations=[]))
+    summary["rows"].append(dict(summary["rows"][0], config="link-sh", mutations={}))
     if read_plan() != ({"powermac"}, "none", False):
         raise Failure("split PowerPC plan rejected")
     with patch.dict(summary, rows=summary["rows"][:1]):
@@ -326,7 +326,7 @@ mutations = [{id="example_bad", config="local", when="after_build", remove="test
         base = commit(main_tree)
         git(main_tree, "worktree", "add", "-q", "--detach", str(candidate), base)
         write(candidate, verifier, (ROOT / verifier).read_text())
-        for source in ("tests/__init__.py", "tests/support/__init__.py", "tests/support/impact.py",
+        for source in ("tests/__init__.py", "tests/support/__init__.py", "tests/support/impact.py", "tests/support/media.py",
                        "tests/support/registry.py", "tests/support/documents.py", "tests/support/tracked.py",
                        "tools/ownership.py", "tools/deploy_manifests.py"):
             write(candidate, source, (ROOT / source).read_text())
@@ -509,7 +509,7 @@ def verify_trial(tree, folder, write, commit, run, boots, media_archives, publis
             rows=[dict(e, status="PASS", mutations={e["id"]+"_bad":dict(result="RED")}) for e in entries])
         lists[rid] = media_archives(rid, sha, str(rid))
         lists[rid].extend(dict(id=rid+i, name=f"ppc-{p}-{sha}-a2", expired=False)
-                          for i, p in enumerate(("core", "link", "link-sh", "neg1"), 2))
+                          for i, p in enumerate([p for p in PPC if p != "powermac"], 2))
         records[rid] = dict(sha=sha, run_id=rid, attempt=2, boots=[
             dict(boot, sha=sha, run_id=rid, artifact_id=rid+i, media=str(source/"media"), log="log",
                  sha256=hashlib.sha256(str(rid).encode()).hexdigest()) for i,boot in enumerate(boots)])
@@ -616,14 +616,14 @@ def verify_trial(tree, folder, write, commit, run, boots, media_archives, publis
         save(111)
         for rid in (111,222):
             items = lists[rid]
-            core = items.pop(2)
-            verdict(f"missing {rid} core")
-            items.insert(2, core)
-            for fields in (dict(expired=True), dict(name=core["name"][:-1]+"1")):
-                with patch.dict(core, fields):
-                    verdict("wrong core")
-            items.append(dict(core,id=rid+9))
-            verdict("duplicate core")
+            link_sh = items.pop(2)
+            verdict(f"missing {rid} link_sh")
+            items.insert(2, link_sh)
+            for fields in (dict(expired=True), dict(name=link_sh["name"][:-1]+"1")):
+                with patch.dict(link_sh, fields):
+                    verdict("wrong link_sh")
+            items.append(dict(link_sh,id=rid+9))
+            verdict("duplicate link_sh")
             items.pop()
             with patch.dict(runs[rid], run_attempt=3):
                 verdict("stale attempt")

@@ -5,10 +5,8 @@
 #include "arch_io.h"
 #include "kboot_log.h"
 #include "ofw.h"
-#if KBOOT_SH
 #include "port_service.h"
 #include "kstring.h"
-#endif
 static const struct pm_log_sink *sinks[PM_LOG_SINK_MAX];
 static struct pm_log_stats stats[PM_LOG_SINK_MAX];
 static u32 sink_count;
@@ -56,7 +54,6 @@ static int serial_write(void *ctx, const char *bytes, u32 n)
     return -1;
 }
 static const struct pm_log_sink serial_sink = { serial_write, &serial };
-#if KBOOT_SH
 /* Zilog UM0109 §3, BRG time constant with the MacIO 3.6864 MHz RTxC
  * and x16 async clock (NetBSD macppc zs.c:303,321,669-673). */
 enum {
@@ -126,7 +123,6 @@ static const PortOps escc_port = {
     .get_status = escc_port_status,
     .diag = pm_escc_diag,
 };
-#endif
 
 int pm_log_escc_init(u32 csr_alias, u32 data_alias)
 {
@@ -136,9 +132,7 @@ int pm_log_escc_init(u32 csr_alias, u32 data_alias)
     serial.csr = csr_alias;
     serial.data = data_alias;
     pm_escc_rx_bind(&serial);
-#if KBOOT_SH
     port_register(&escc_port);
-#endif
     return 0;
 }
 void pm_log_escc_write(const void *bytes, u32 len)

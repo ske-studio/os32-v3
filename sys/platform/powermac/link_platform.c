@@ -35,7 +35,6 @@ int link_platform_tick_register(void (*fn)(void))
     return tick_register(PM_TICK_LINK, fn);
 }
 
-#if KBOOT_SH
 #include "sys/platform/powermac/link_platform.h"
 #include "lan_boot.h"
 #include "ppc_oea.h"
@@ -97,4 +96,3 @@ void pm_link_service_once(void)
     }
     running = 0;
 }
-#endif

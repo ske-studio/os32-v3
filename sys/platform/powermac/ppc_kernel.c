@@ -30,7 +30,6 @@
 #include "hwb_window.h"
 #include "hwb_resource.h"
 #include "kboot_info.h"
-#include "kboot_report.h"
 #include "via_window.h"
 #include "kboot_log.h"
 #include "lan_boot.h"
@@ -52,11 +51,8 @@
 #include "clock_source.h"
 #include "kernel_tick.h"
 #include "wall_time.h"
-#if KBOOT_LINK || KBOOT_SH
 #include "sys/kern/idle_work.h"
-#endif
 
-#if KBOOT_SH
 #include "soft_opna_contract.h"
 #include "root_boot.h"
 #include "kernel_mount_children.h"
@@ -72,7 +68,6 @@
 #include "config.h"
 #include "console.h"
 #include "text_screen.h"
-#if KBOOT_SH
 #include "shell_loop_ops.h"
 #include "sys/kern/gfx/osri/gfx_osri_boot.h"
 #include "input_boot.h"
@@ -83,12 +78,10 @@
 #include "kstring.h"
 #include "sys/fs/serialfs/serialfs.h"
 #include "sys/platform/powermac/link_platform.h"
-#endif
 #include "exec_boot.h"
 #include "exec.h"
 extern u32 sys_mem_kb;
 int pm_root_image(struct boot_root_image *image, u32 frame_bytes);
-#endif
 
 int platform_boot_staging_in_use(void)
 {
@@ -98,9 +91,6 @@ int platform_boot_staging_in_use(void)
     return ppc_boot_info()->root_frame_bytes != 0;
 }
 
-#ifndef KBOOT_NEGATIVE
-#define KBOOT_NEGATIVE 0
-#endif
 #define KBOOT_MEM_KB 16384U
 #define KBOOT_ATTR 0x07
 
@@ -108,9 +98,6 @@ static struct pm_gmac_boot lan_boot;
 static volatile u32 ipi_seen;
 static unsigned char flush_a[PAGE_SIZE] __attribute__((aligned(PAGE_SIZE)));
 static unsigned char flush_b[PAGE_SIZE] __attribute__((aligned(PAGE_SIZE)));
-#if !KBOOT_SH
-static unsigned char user_gate[PAGE_SIZE] __attribute__((aligned(PAGE_SIZE)));
-#endif
 
 static void kboot_stop(const char *why) __attribute__((noreturn));
 static void kboot_stop(const char *why)
@@ -119,12 +106,10 @@ static void kboot_stop(const char *why)
     arch_cpu_stop();
 }
 
-#if KBOOT_SH
 void synth_panic(void)
 {
     kboot_stop("OPNA");
 }
-#endif
 
 #include "pci_boot_memory.inc"
 
@@ -180,31 +165,12 @@ void pm_trap_report(const struct ppc_frame *f, u32 reason, const char *status, i
     kprintf(KBOOT_ATTR, "  frame srr0=0x%x srr1=0x%x lr=0x%x sp=0x%x\r\n",
             f->srr0, f->srr1, f->lr, f->gpr[1]);
     kprintf(KBOOT_ATTR, "%s\r\n", status);
-#if KBOOT_SH
     pm_console_fault("FATAL trap", f->vector, f->srr0, addr, status, halt);
-#else
-    (void)halt;
-#endif
 }
 
 void ppc_trap_fatal_sink(const struct ppc_frame *f, u32 reason)
 {
     pm_trap_report(f, reason, " System halted.", 1);
-}
-
-/* Upper-BAT valid bits (Vs|Vp) still set anywhere: 0 after C4's retirement. */
-#define BAT_V(spr) ({ u32 v_; __asm__ volatile("mfspr %0,%1" : "=r"(v_) : "i"(spr)); v_ & 3U; })
-static u32 bat_valid(void)
-{
-    u32 n = BAT_V(PPC_SPR_IBAT0U) + BAT_V(PPC_SPR_IBAT1U) + BAT_V(PPC_SPR_IBAT2U) +
-            BAT_V(PPC_SPR_IBAT3U) + BAT_V(PPC_SPR_DBAT0U) + BAT_V(PPC_SPR_DBAT1U) +
-            BAT_V(PPC_SPR_DBAT2U) + BAT_V(PPC_SPR_DBAT3U);
-    /* BAT4-7 exist only on the 7455 with HID0[HIGH_BAT_EN]. */
-    if (ppc_read_pvr() >> 16 == PPC_PVR_7455 && (ppc_read_hid0() & PPC_HID_HIGHBAT))
-        n += BAT_V(PPC_SPR_IBAT4U) + BAT_V(PPC_SPR_IBAT5U) + BAT_V(PPC_SPR_IBAT6U) +
-             BAT_V(PPC_SPR_IBAT7U) + BAT_V(PPC_SPR_DBAT4U) + BAT_V(PPC_SPR_DBAT5U) +
-             BAT_V(PPC_SPR_DBAT6U) + BAT_V(PPC_SPR_DBAT7U);
-    return n;
 }
 
 static int probe_dsi(u32 va)
@@ -257,9 +223,7 @@ static void rh_phy_notify(const struct gem_phy_sample *p, int rc)
 }
 
 static int lan_log_rc;
-#if KBOOT_SH
 static int root_ready;
-#endif
 
 #if PPC_FD_PROFILE || KBOOT_SHELL_LAYOUT_DIAG
 static void report_regions(const char *name, const struct pm_regions *regions)
@@ -286,6 +250,7 @@ static void shell_layout_report(const struct pm_kboot_info *info)
 {
     u32 root = arch_mmu_current_root();
     u32 resident_end = (u32)&__kernel_resident_end;
+    kprintf(KBOOT_ATTR, "KBOOT HPT hpt=0x%x bytes=%u\r\n", info->hpt_pa, info->hpt_bytes);
     for (u32 i = 0; i < info->hole_count; i++) {
         const struct pm_region *h = &info->hole[i];
         for (u32 off = 0; off < h->size; off += PAGE_SIZE)
@@ -347,20 +312,15 @@ void platform_boot_machine(void)
     pm_rh_stage(10);
 #endif
 
-#if KBOOT_SH
     pm_console_stream_init();
-#endif
     lan_log_rc = pm_lan_log_register();
 
-    unsigned long long ram = 0;
-    for (u32 i = 0; i < info->ram.count; i++) ram += info->ram.v[i].size;
 #if PPC_FD_PROFILE
     report_regions("reg", &info->ram);
     report_regions("available", &info->available);
     kprintf(KBOOT_ATTR, "KBOOT FD resident=%u frame=%u hpt=%u\r\n",
             (u32)&__kernel_resident_end, info->root_frame_bytes, info->hpt_pa);
 #endif
-    pm_report_handoff(info, (u32)ram, arch_mmu_current_root(), bat_valid());
 
     /* Common mm: allocator/ledger, shared region, kernel heap (x86 order of
      * memory_boot_init -> shm_init; kmalloc is independent of both). */
@@ -377,20 +337,12 @@ void platform_boot_machine(void)
     shm_init();
     /* Same contract as x86 kernel_boot_memory(): shm_free/shm_lock toggle RW
      * on the *shared USER* mapping that paging_boot_user_shared() establishes
-     * (sys/kern/mm/paging_map.inc). Its second argument is exec's trampoline page on
-     * x86; milestone 2 has no exec, so a dedicated, never-executed, read-only
-     * zero page stands in until exec/ provides the real one (milestone 3). */
-#if KBOOT_SH
-    /* S-B: the shared USER page is exec's KAPI trampoline, as on x86. */
+     * (sys/kern/mm/paging_map.inc), and the same exec KAPI trampoline page. */
     sys_mem_kb = memory_boot_high_end() ? memory_boot_high_end() * (PAGE_SIZE / 1024) : KBOOT_MEM_KB;
     exec_kapi_init();
     int shared_user = ring3_trampoline_init() == 0 &&
                       paging_boot_user_shared(exec_tramp_page_addr(), 2) == 0;
-#else
-    int shared_user = paging_boot_user_shared((u32)user_gate, 1) == 0;
-#endif
     if (!shared_user) kboot_stop("KAPI trampoline");
-#if KBOOT_SH
     /* The fixed 192 KiB heap cannot hold the 296 KiB resident font. Reserve
      * a separate RAM arena before any heap clients exist; leave KAPI/SHM's
      * fixed layout intact. Allocation failure retains the stream-only path. */
@@ -399,7 +351,6 @@ void platform_boot_machine(void)
             MEM_POOL_BASE / PAGE_SIZE, pgalloc_limit_pfn(), LEDGER_TOP_DOWN, &heap_pfn))
         kmalloc_init(P2V(heap_pfn * PAGE_SIZE), PM_CONSOLE_HEAP_BYTES);
     else
-#endif
         kmalloc_init((void *)KHEAP_BASE, KHEAP_SIZE);
     void *heap = kmalloc(256);
     int heap_ok = heap && kmalloc_used() >= 256;
@@ -415,24 +366,16 @@ void platform_boot_machine(void)
                  shm_free(again) == 0;
     }
     u32 online = pgalloc_model_state() == PGALLOC_ONLINE && pgalloc_free_pages() > 0;
-    if (!online || !heap_ok || !shm_ok || pm_report_successes) {
+    if (!online || !heap_ok || !shm_ok) {
         kprintf(KBOOT_ATTR, "KBOOT MEMORY online=%u heap=%u shm=%u\r\n",
                 online, heap_ok, shm_ok);
     }
-
-#if KBOOT_NEGATIVE == 1
-    (void)ppc_probe_read(0x80000);              /* unarmed low-guard fault */
-    kboot_stop("negative-1 survived");
-#elif KBOOT_NEGATIVE == 2
-    ppc_probe_syscall();                        /* unsupported entry */
-    kboot_stop("negative-2 survived");
-#endif
 
     int dsi = probe_dsi(0x80000);               /* low 1MiB is not present */
     int isi = probe_isi(0x80000);
     int guard = probe_dsi(MEM_STACK_GUARD);     /* kernel stack guard page */
     int flush = probe_flush();
-    if (!dsi || !isi || !guard || !flush || pm_report_successes) {
+    if (!dsi || !isi || !guard || !flush) {
         kprintf(KBOOT_ATTR, "KBOOT TRAP dsi=%s isi=%s guard=%s flush=%s\r\n",
                 dsi ? "pass" : "bad", isi ? "pass" : "bad",
                 guard ? "pass" : "bad", flush ? "pass" : "bad");
@@ -467,7 +410,6 @@ static void apply_machine_config(void)
 }
 
 /* 局面 2 (EE=1): MPIC の配送と時計の実証・root・LAN・コンソール・入力。 */
-#if KBOOT_SH
 #if !PM_PRODUCT_BOOT
 static int start_media_root(const struct pm_kboot_info *info)
 {
@@ -496,7 +438,6 @@ static int start_media_root(const struct pm_kboot_info *info)
     return !rc;
 }
 #endif
-#endif
 
 void platform_boot_services(void)
 {
@@ -506,7 +447,7 @@ void platform_boot_services(void)
                     wait_until(&ipi_seen, 1, info->tb_hz, 200) &&
                     pm_mpic_send_self_ipi(0) &&
                     wait_until(&ipi_seen, 2, info->tb_hz, 200) && ipi_seen == 2;
-    if (!delivered || pm_report_successes) {
+    if (!delivered) {
         kprintf(KBOOT_ATTR, "KBOOT MPIC sources=%u priority=0 cpu=0 delivery=%s\r\n",
                 pm_mpic_source_count(), delivered ? "pass" : "bad");
     }
@@ -544,7 +485,6 @@ void platform_boot_services(void)
     if (want < 10000 || (unsigned long long)got + 1 < lower ||
         (unsigned long long)got > upper + 1)
         kboot_stop("clock_rate");
-    pm_report_clock(OS32_TICK_HZ, ticks, us_lo);
 #if PM_RH_BAND == 2
     pm_rh_stage(12);
 #endif
@@ -553,17 +493,10 @@ void platform_boot_services(void)
     boot_token_init();
     boot_token_get(lan_boot.boot_id);
     int work_rc = 0;
-#if KBOOT_SH
     wall_time_start();
-#endif
-#if KBOOT_SH
     work_rc = idle_work_register(pm_link_service_once);
     if (work_rc) kprintf(KBOOT_ATTR, "TERMINAL WORK error rc=%d\r\n", work_rc);
-#endif
-#if KBOOT_SH
     int lan_started = 0;
-#endif
-#if KBOOT_SH
     kprintf(KBOOT_ATTR, "FB full_rc=%d color_rc=%d\r\n",
             dev->fb_full_rc, dev->fb_color_rc);
 #if OS32_FEATURE_IDE
@@ -598,8 +531,6 @@ void platform_boot_services(void)
         root_ready = start_media_root(info);
 #endif
     }
-#endif
-#if KBOOT_SH
     int hostfs_rc = 0;
     struct sfs_lan_config lan = { .enabled = 1 };
     if (root_ready) {
@@ -607,39 +538,22 @@ void platform_boot_services(void)
         if (!hostfs_rc && lan.fixed)
             kmemcpy(lan_boot.peer_mac, lan.peer, sizeof(lan.peer));
     }
-#endif
     if (!work_rc && dev->gmac_ready && lan_log_rc == 0) {
-#if KBOOT_SH
         lan_started = pm_lan_start(&lan_boot) == LAN_OK;
-#else
-        (void)pm_lan_start(&lan_boot);
-#endif
     } else {
         kprintf(KBOOT_ATTR, "LAN OFF code=%d\r\n",
                 work_rc ? work_rc : dev->gmac_ready ? lan_log_rc : LAN_ENODEV);
     }
 
     unsigned long long start = ppc_read_tb64();
-    u32 tick0 = tick_count;
-    pm_report_ready(start);
     unsigned long long now;
     do {
         now = ppc_read_tb64();
-#if KBOOT_SH
         if (lan_started) pm_lan_poll(now);
-#else
-        pm_lan_poll(now);
-#endif
-#if KBOOT_LINK
         /* GEM can bind during this direct boot poll, before the LAN callback takes over. */
         idle_work_run();
-#endif
     } while (now - start < 2ULL * info->tb_hz);
-    pm_report_alive(now, start, tick0, info);
-#if KBOOT_SH
     if (lan_started) pm_link_enable_lan();
-#endif
-#if KBOOT_SH
     if (!root_ready) return;
     {
         (void)pm_hostfs_boot(info->tb_hz, hostfs_rc, lan.enabled);
@@ -667,16 +581,11 @@ void platform_boot_services(void)
         if (!work_rc) pm_link_enable_usb();
         pm_input_boot();
     }
-#else
-    machcfg_finish(0);
-    apply_machine_config();
-#endif
 }
 
 /* 局面 3: exec の用意と常駐シェル。link-sh の媒体 root が無ければ共通の前景待ちを続ける。 */
 void platform_boot_run(void)
 {
-#if KBOOT_SH
     if (root_ready) {
         int checking = boot_root_pending();
         if (checking) {
@@ -697,15 +606,5 @@ void platform_boot_run(void)
         bootlog_save();
         shell_loop_run(&pm_shell_loop_ops);
     }
-#endif
-#if KBOOT_SH
     for (;;) idle_wait_step();
-#else
-    for (;;) {
-        pm_lan_poll(ppc_read_tb64());
-#if KBOOT_LINK
-        idle_work_run();
-#endif
-    }
-#endif
 }

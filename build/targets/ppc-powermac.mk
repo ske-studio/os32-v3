@@ -1,9 +1,5 @@
 # PowerPC (PowerMac) の製品の規則。最上位の Makefile が ARCH=ppc PLATFORM=powermac の時に読む。
-#   make ARCH=ppc PLATFORM=powermac [IMAGE=kboot-*] [kernel]       -> build/out/ppc-kboot/<像>/PPCKERN.ELF
-#   make ARCH=ppc PLATFORM=powermac KBOOT_SH=1 …      (道具は旗でも像を選べる)
-#   make ARCH=ppc PLATFORM=powermac KBOOT_LINK=0 NEGATIVE=1        -> build/out/ppc-kboot/neg1/PPCKERN.ELF
-# ソースは x86 と同じ所有者集合 (build/select.mk) から像の構成で選ぶ。像の選び方は
-# sys/conf/images/ppc-flags.mk。libc・libgcc は使わず、未解決のシンボルはビルドの失敗。
+# IMAGE は powermac (既定) または kboot-link-sh。ソースは build/select.mk で選ぶ。
 PPC_CROSS_DIR ?= /home/hight/opt/cross-ppc
 KB_CC := $(PPC_CROSS_DIR)/bin/powerpc-elf-gcc
 KB_OBJCOPY := $(PPC_CROSS_DIR)/bin/powerpc-elf-objcopy
@@ -13,12 +9,12 @@ KBOOT_TERM ?= lan
 # Generated-file owners for the layer checks (tests/support/product.py); every rule below appends.
 KB_GENERATED_OWNERS :=
 KB_ROOT_BINS ?=
-KB_EXEC := $(filter 1,$(FEATURE_EXEC))
-KB_C_LEGACY := -DKBOOT_SH=$(FEATURE_USERSHELL) -DKBOOT_LINK=$(FEATURE_LINK)
+# 起動の写像、rh_observe.c、gem_body.c、platform_hwb_session.h 用。
+KB_C_LEGACY := -DKBOOT_SH=1 -DKBOOT_LINK=1
 ifeq ($(IMAGE),powermac)
 KB_OUT ?= build/out/ppc-powermac
 else ifeq ($(origin KB_OUT),undefined)
-KB_OUT := build/out/ppc-kboot$(if $(filter kboot-link kboot-link-sh,$(IMAGE)),/$(IMAGE:kboot-%=%),$(if $(filter-out 0,$(NEGATIVE)),/neg$(NEGATIVE)))
+KB_OUT := build/out/ppc-kboot/$(IMAGE:kboot-%=%)
 endif
 PPC_USER_OUT ?= $(KB_OUT)/user
 KB_ELF := $(KB_OUT)/PPCKERN.ELF
@@ -89,7 +85,7 @@ ROOT_DEPS += build/out/messages.db assets/mozc/LICENSE assets/mozc/README.OS32 l
   build/out/licenses/utils.lz4 build/out/licenses/newlib.lz4 lib/corejson/LICENSE $(addprefix docs/manpages/,lsblk.1 dev.1 format.1 hdprep.1 fsck.1)
 KB_ROOT_DIAG := $(if $(filter 1,$(FEATURE_KDEBUG)),$(KB_OUT)/kdebug.bin)
 # C-GUI の root では FAT と USB 大容量記憶装置を省く。
-KB_ROOT_FATX := $(if $(KB_EXEC),$(if $(filter 1,$(PPC_C_GUI)),,$(KB_OUT)/fatx.mod))
+KB_ROOT_FATX := $(if $(filter 1,$(PPC_C_GUI)),,$(KB_OUT)/fatx.mod)
 KB_ROOT_USB := $(if $(filter 1,$(FEATURE_USB)),$(addprefix $(KB_OUT)/,usb.mod ohci.mod usbkbd.mod $(if $(KB_ROOT_FATX),usbstor.mod) usbmouse.mod))
 ifneq ($(PPC_C_GUI),1)
 KB_ROOT_USB += $(if $(filter 1,$(FEATURE_USB)),$(KB_OUT)/hidpad.mod)
@@ -98,10 +94,10 @@ ifneq ($(filter %/hidpad.mod,$(KB_ROOT_USB)),)
 KB_PADMAP_NOTICES := assets/padmap/LICENSE assets/padmap/README.OS32
 endif
 KB_ROOT_SQLITE := $(if $(filter kboot-link-sh,$(IMAGE)),$(KB_OUT)/sqlite.mod)
-KB_ROOT_AWACS := $(if $(KB_EXEC),$(KB_OUT)/awacs.mod)
-KB_ROOT_RAGE128 := $(if $(KB_EXEC),$(KB_OUT)/rage128.mod)
+KB_ROOT_AWACS := $(KB_OUT)/awacs.mod
+KB_ROOT_RAGE128 := $(KB_OUT)/rage128.mod
 # C-GUI の像は sqlite.mod を持たず MINIMAL なので、fep.mod は読まれない。
-KB_ROOT_FEP := $(if $(KB_EXEC),$(if $(filter 1,$(PPC_C_GUI)),,$(KB_OUT)/fep.mod))
+KB_ROOT_FEP := $(if $(filter 1,$(PPC_C_GUI)),,$(KB_OUT)/fep.mod)
 # Sound is played from the installed system; only the test roots carry opna.mod.
 # A test that brings its own root list has filled the 1 MiB frame for another purpose.
 KB_ROOT_OPNA := $(if $(KB_ROOT_DEFAULT),$(if $(filter kboot-link-sh,$(IMAGE)),$(KB_OUT)/opna.mod))
@@ -155,10 +151,7 @@ $(KB_OUT)/root-shell.config: force-root-shell-config
 # Entry objects first (kernel.ld keeps .text.entry at the image start).
 KB_ASM := $(GAS_KERNEL)
 KB_C := $(C_KERNEL)
-ifeq ($(FEATURE_LINK),1)
 KB_INC_EXTRA += -Inet -Isys/net -Isys/hal/net
-endif
-ifneq ($(KB_EXEC),)
 ifneq ($(KBOOT_TERM),lan)
 $(error KBOOT_TERM must be lan)
 endif
@@ -174,19 +167,18 @@ KB_INC_EXTRA += -I$(KB_GEN)/sys/include -I$(KB_GEN)/sdk/include/os32 \
  -Ifs/serialfs -Isys/fs/serialfs -Ikernel/module -Isys/kern/module -Ikernel/v86 -Isys/kern/v86 -Ikernel/ime -Isys/kern/ime \
  -Igfx/sync -Isys/hal/gfx/sync -Igfx/v2 -Isys/hal/gfx/v2 -Idrivers/video/geforce -Isys/dev/video/geforce -Isys/platform/pc98/video/geforce -Idrivers/video/kcg -Isys/dev/video/kcg
 KB_INC_EXTRA += -Idrivers/ata -Isys/dev/ata -Ikernel/dev -Isys/kern/dev -Isys/hal/block -Isys/dev/ide -Isys/dev/kcg -Isys/dev/loop -Isys/dev/pci -Ifs -Isys/fs -Ifs/isofs -Isys/fs/isofs -Idrivers/block -Isys/dev/block -Ikernel/cli -Isys/kern/cli
-endif
 # Same machine flags as build/arch/ppc.mk:8 for every kernel TU (design section 4).
 KB_MACHINE := -mcpu=7450 -m32 -mbig-endian -msoft-float -mno-altivec -msdata=none \
  -ffreestanding -fno-pie -fno-stack-protector -nostdlib -fcommon -fsigned-char \
  -fno-short-enums
-KB_INC := $(if $(KB_EXEC),-I$(KB_GEN)/sys/include -I$(KB_GEN)/sdk/include/os32) -I$(KB_OUT) -I. -Iinclude -Isys/include -Isys/hal/time -Isys/hal/gfx -Isys/hal/input -Isys/hal/sound -Iarch/ppc -Isys/arch/ppc -Iplatform/powermac -Isys/platform/powermac -Isdk/include \
+KB_INC := -I$(KB_GEN)/sys/include -I$(KB_GEN)/sdk/include/os32 -I$(KB_OUT) -I. -Iinclude -Isys/include -Isys/hal/time -Isys/hal/gfx -Isys/hal/input -Isys/hal/sound -Iarch/ppc -Isys/arch/$(INC_CPU) -Iplatform/powermac -Isys/platform/$(INC_MACHINE) -Isdk/include \
  -Isdk/include/os32 -Ikernel -Isys/kern -Isys/hal/input -Iinit -Isys/kern/init -Ikernel/console -Isys/kern/console -Ikernel/irq -Isys/kern/irq -Ikernel/time -Isys/hal/time -Isys/platform/pc98/time -Isys/kern/time \
  -Imm -Isys/kern/mm -Ilib -Isys/kern $(KB_INC_EXTRA)
 KB_MEASURE := $(if $(LANSTIM),-DKDEBUG_MEASURE)
-KB_FLAGS := $(KB_MEASURE) $(if $(filter 1,$(FEATURE_KDEBUG)),-DUSB_STAT_DIAG) -DPM_KDEBUG -DPM_LOAD_KDEBUG=$(FEATURE_KDEBUG) -DPM_ROOT_FRAME=$(if $(KB_EXEC),1,0) -std=gnu11 $(KB_MACHINE) -fno-builtin -fno-asynchronous-unwind-tables \
+KB_FLAGS := $(KB_MEASURE) $(if $(filter 1,$(FEATURE_KDEBUG)),-DUSB_STAT_DIAG) -DPM_KDEBUG -DPM_LOAD_KDEBUG=$(FEATURE_KDEBUG) -DPM_ROOT_FRAME=1 -std=gnu11 $(KB_MACHINE) -fno-builtin -fno-asynchronous-unwind-tables \
  -O2 -Wall -Wextra -Werror -Werror=vla -Werror=implicit-int \
  -Werror=implicit-function-declaration -ffunction-sections -fdata-sections \
- -D__cdecl= -D__KERNEL_BUILD__ $(HOOK_DEFS) -DOS32_FEATURE_EXEC=$(FEATURE_EXEC) -DOS32_FEATURE_IDE=$(FEATURE_IDE) -DOS32_FEATURE_LOOP=$(FEATURE_LOOP) -DOS32_FEATURE_USERSHELL=$(FEATURE_USERSHELL) -DKBOOT_NEGATIVE=$(NEGATIVE) $(KB_C_LEGACY) -MMD -MP $(KB_INC)
+ -D__cdecl= -D__KERNEL_BUILD__ $(HOOK_DEFS) -DOS32_FEATURE_EXEC=$(FEATURE_EXEC) -DOS32_FEATURE_IDE=$(FEATURE_IDE) -DOS32_FEATURE_LOOP=$(FEATURE_LOOP) -DOS32_FEATURE_USERSHELL=$(FEATURE_USERSHELL) $(KB_C_LEGACY) -MMD -MP $(KB_INC)
 PPC_RH_BAND ?= 0
 # 2 selects the FD takeover trace, including real-mode stores.
 ifeq ($(PPC_FD_PROFILE)-$(PPC_RH_BAND),1-1)
@@ -223,7 +215,7 @@ KB_OBJ := $(addprefix $(KB_OUT)/,$(KB_ASM:.S=.o) $(KB_C:.c=.o))
 # The source lists and link order live in these files: a change there relinks the image.
 KB_SELECT_MK := build/select.mk build/sources/common.mk build/sources/hooks.mk \
  build/arch/ppc-sources.mk build/platform/powermac.mk sys/conf/images/$(IMAGE).mk
-KB_SELECT_MK += sys/conf/modules.mk build/module.mk $(PPC_FLAGS_MK) build/targets/ppc-powermac.mk
+KB_SELECT_MK += sys/conf/modules.mk build/module.mk build/targets/ppc-powermac.mk
 ifeq ($(IMAGE),kboot-link-sh)
 KB_SELECT_MK += sys/conf/images/powermac.mk
 endif
@@ -252,8 +244,7 @@ $(BOOT_ISO): $(KB_ELF) tools/ppc/boot_media.py build/targets/ppc-powermac.mk | a
 deploy-iso: iso
 	@test -n "$(ISO_DEST)" && test ! -d "$(ISO_DEST)"
 	@set -e; tmp=$$(mktemp "$(ISO_DEST).XXXXXX"); trap 'rm -f "$$tmp"' EXIT; cp "$(DEPLOY_ISO_SOURCE)" "$$tmp"; mv -f "$$tmp" "$(ISO_DEST)"
-kernel: $(KB_ELF) $(if $(KB_EXEC),$(KB_OUT)/root.iso) audit
-ifneq ($(KB_EXEC),)
+kernel: $(KB_ELF) $(KB_OUT)/root.iso audit
 .PHONY: ppc-source-date-force
 $(KB_OUT)/config/source-date.flags: ppc-source-date-force
 	@mkdir -p $(@D)
@@ -261,7 +252,6 @@ $(KB_OUT)/config/source-date.flags: ppc-source-date-force
 	@if cmp -s $@.tmp $@; then rm -f $@.tmp; else mv $@.tmp $@; fi
 # The exec cleanup hook changes when SQLite is toggled in the same output tree.
 $(KB_OUT)/sys/platform/powermac/root_boot.o $(KB_OUT)/sys/platform/powermac/ppc_kernel.o $(KB_OUT)/sys/kern/exec/exec.o $(KB_OUT)/sys/kapi/kapi_sysinfo.o: $(KB_OUT)/config/source-date.flags
-endif
 
 # 共通の置き場のソースは、PowerPC の像にまだ入っていない物 (C_COMMON_PC98_PENDING) も PowerPC の
 # コンパイラを通す。機種の名前 (PC-98 の定数など) を間接に使っていれば、ここで未宣言になって止まる。
@@ -275,7 +265,6 @@ common-compile: $(KB_PENDING_OBJ)
 $(KB_OUT)/memmap_layout.h: sys/include/memmap.h tools/gen_memmap.py
 	@mkdir -p $(dir $@)
 	python3 -B tools/gen_memmap.py --layout-header $@
-ifneq ($(KB_EXEC),)
 BUILD_ID_SRC := $(KB_OUT)/build_id.c
 include build/build-id.mk
 KB_GENERATED_OWNERS += $(BUILD_ID_SRC)|共通実装|-
@@ -301,7 +290,6 @@ $(KB_OUT)/gen/sys/kapi/kapi_generated.o: $(KB_GEN)/stamp $(KB_OUT)/memmap_layout
 	$(KB_CC) $(KB_FLAGS) -c $(KB_GEN)/sys/kapi/kapi_generated.c -o $@
 -include $(KB_OUT)/build_id.d
 -include $(KB_OUT)/gen/sys/kapi/kapi_generated.d
-endif
 # Mutation testing (tools/ppc/kboot_accept.py): compile KB_MUT_FILE in place of
 # the product source KB_MUT_SRC, into a separate KB_OUT. Never set otherwise.
 KB_MUT_SRC ?=
@@ -373,9 +361,6 @@ $(KB_OUT)/kernel.ld: sys/arch/ppc/kernel.ld sys/platform/powermac/platform_kboot
 	$(KB_CC) $(KB_FLAGS) -MF $@.d -E -P -x c $< -o $@
 
 # kboot_tick is the acceptance meter's name for the logical 100 Hz tick_count (physical DEC is 1 kHz).
-# Images without KAPI (KB_EXEC empty) have no sys_reboot caller; keep the shared reset provider (PPC_RESET_DESIGN §5).
-KB_KEEP_RESET := $(if $(KB_EXEC),,-Wl,--undefined=platform_reset)
-ifneq ($(KB_EXEC),)
 KB_KEEP_PAIR := -Wl,--undefined=platform_module_pair
 KB_PAIR_TOOL := tools/ppc/root_pair.py
 KB_PAIR_OUTPUT := $(KB_OUT)/root.iso
@@ -405,10 +390,7 @@ kernel: $(addsuffix .mod,$(addprefix $(KB_OUT)/,$(MOD_BUILT)))
 $(KB_OUT)/sys/platform/powermac/snd_boot.o: private KB_TU_FLAGS += $(if $(filter kboot-link-sh,$(IMAGE)),-DPM_SND_LOAD_TEST)
 include build/ppc-root-pair.mk
 KB_LINK_PREFIX = python3 -B $(KB_PAIR_TOOL) $(ROOT_ISO) $(KB_ELF) --
-else
-$(KB_ELF): $(KB_OBJ) $(KB_EXTRA) $(KB_OUT)/kernel.ld
-	$(KB_LINK_COMMAND)
-endif
+# KB_KEEP_RESET は試験が渡すリンクの旗。
 KB_LINK_COMMAND = $(KB_LINK_PREFIX) $(KB_CC) $(KB_FLAGS) -MF $(KB_ELF).d -no-pie -Wl,--gc-sections -Wl,--no-undefined $(KB_KEEP_RESET) $(KB_KEEP_PAIR) \
 	 -Wl,-z,noexecstack -Wl,--defsym,kboot_tick=tick_count -Wl,-T,$(KB_OUT)/kernel.ld \
 	 -Wl,-Map,$(KB_ELF:.ELF=.map) $(KB_OBJ) $(KB_EXTRA) -o $(KB_ELF)

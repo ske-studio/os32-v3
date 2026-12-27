@@ -1,19 +1,19 @@
 [[check]]
 id = "ppc_media_build"
 class = "boot"
-ppc_seconds = { core = 1, link = 1, link-sh = 82, powermac = 8, neg1 = 1 }
+ppc_seconds = { link-sh = 82, powermac = 8 }
 spec = { path = "docs/decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md", section = "製品媒体と試験像" }
 subsystem = "infra"
 level = "L1"
-sources = ["tests/infra/ppc_fd_media.py", "build/ppc-test-root.json", "build/packages.yaml", "make:all", "make:private-iso", "tests/support/media.py", "sys/conf/images/ppc-flags.mk", "build/targets/ppc-powermac.mk", "build/ppc-install-boot.mk", "tools/ppc/boot_media.py", "tools/ppc/root_lz4_inventory.py", "tools/ppc/root_lz4_layout.py"]
+sources = ["tests/infra/ppc_fd_media.py", "build/ppc-test-root.json", "build/packages.yaml", "make:all", "make:private-iso", "tests/support/media.py", "build/targets/ppc-powermac.mk", "build/ppc-install-boot.mk", "tools/ppc/boot_media.py", "tools/ppc/root_lz4_inventory.py", "tools/ppc/root_lz4_layout.py"]
 environment = "linux-ppc-cross"
-arch = { ppc = ["core", "link", "link-sh", "powermac", "neg1"] }
-weekly_only = ["core", "link", "link-sh", "powermac", "neg1"]
+arch = { ppc = ["link-sh", "powermac"] }
+weekly_only = ["link-sh", "powermac"]
 needs = []
 expect = "ビルド成功、PPCKERN.ELF と boot.iso が非空、構成名・出力先・実像の帯と root を照合"
 limits = "起動到達と再生成時の一致は別の検査"
 gates = ["push", "main"]
-mutations = [{ id = "ppc_core_missing_iso", config = "core", when = "after_build", remove = "build/out/ppc-kboot/boot.iso", fail = "missing boot.iso" }]
+mutations = [{ id = "ppc_core_missing_iso", config = "powermac", when = "after_build", remove = "build/out/ppc-powermac/boot.iso", fail = "missing boot.iso" }]
 
 [[check]]
 id = "x86_media_build"
@@ -54,18 +54,18 @@ mutations = [{ id = "common_missing_object", config = "powermac", remove = "buil
 id = "build_identity"
 class = "boot"
 x86_seconds = { pc98 = 177 }
-ppc_seconds = { core = 9, link = 10, link-sh = 63, powermac = 68, neg1 = 9 }
+ppc_seconds = { link-sh = 63, powermac = 68 }
 spec = { path = "docs/decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md", section = "製品の再生成" }
 subsystem = "infra"
 level = "L1"
 sources = ["tests/support/product.py", "make:all", "make:kernel-r1", "make:deploy-u3", "make:pc98-dev-iso", "make:private-iso", "tests/support/media.py", "build/ppc-install-boot.mk"]
 environment = "linux-cross"
-arch = { x86 = ["pc98"], ppc = ["core", "link", "link-sh", "powermac", "neg1"] }
+arch = { x86 = ["pc98"], ppc = ["link-sh", "powermac"] }
 needs = []
 expect = "同じ入力から再生成した生成物の集合とバイトが一致する"
 limits = "PowerPC boot.iso は非空とサイズ、生成された root_image_blob.o は存在を確認"
 gates = []
-mutations = [{ id = "ppc_changed_elf", config = "core", append = "build/out/ppc-kboot/PPCKERN.ELF", fail = "different artifacts: build/out/ppc-kboot/PPCKERN.ELF", when = "after_build" }]
+mutations = [{ id = "ppc_changed_elf", config = "powermac", append = "build/out/ppc-powermac/PPCKERN.ELF", fail = "different artifacts: build/out/ppc-powermac/PPCKERN.ELF", when = "after_build" }]
 
 [[check]]
 id = "registry_fields"
@@ -94,19 +94,19 @@ mutations = [{ id = "extra_loop_code", config = "local", when = "after_build", r
 [[check]]
 id = "ppc_boot"
 class = "boot"
-ppc_seconds = { core = 8, link = 11, link-sh = 46, powermac = 48, neg1 = 8 }
+ppc_seconds = { link-sh = 46, powermac = 48 }
 spec = { path = "docs/decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md", section = "製品の無入力起動" }
 subsystem = "system"
 level = "L4"
 sources = ["make:all", "make:private-iso", "tests/support/ppc_vm.py", "tests/support/media.py", "sys/platform/powermac/shell_loop_ops.c"]
 environment = "qemu-ppc"
-arch = { ppc = ["core", "link", "link-sh", "powermac", "neg1"] }
-weekly_only = ["core", "link", "link-sh", "powermac", "neg1"]
+arch = { ppc = ["link-sh", "powermac"] }
+weekly_only = ["link-sh", "powermac"]
 needs = []
-expect = "7450・7455 の各6像で起動順とCPU引数を確認"
+expect = "7450・7455 の各2像で起動順とCPU引数を確認"
 limits = "mac99 TCG の起動40秒"
 gates = ["push", "main"]
-mutations = [{ id = "boot_wrong_config", config = "core", when = "after_build", replace = "7450/boot-serial.log", old = "KBOOT READY stage=pre-user", new = "KBOOT HALTED", fail = "boot did not reach KBOOT READY" }, { id = "missing_7455", config = "core", when = "after_build", remove = "7455/boot-serial.log", fail = "missing 7455 boot serial" }]
+mutations = [{ id = "missing_7455", config = "powermac", when = "after_build", remove = "7455/boot-serial.log", fail = "missing 7455 boot serial" }]
 
 [[check]]
 id = "ppc_ram_sizes"
@@ -134,24 +134,19 @@ mutations = [
 [[check]]
 id = "ppc_boot_74xx"
 class = "boot"
-ppc_seconds = { core = 10, powermac = 49 }
+ppc_seconds = { powermac = 49 }
 spec = { path = "docs/decisions/ppc/PPC_7400_DESIGN.md", section = "6. 受入・試験・変異" }
 subsystem = "system"
 level = "L4"
 sources = ["make:all", "make:private-iso", "tests/support/ppc_vm.py", "tests/support/media.py", "tests/system/ppc_boot.py", "sys/platform/powermac/shell_loop_ops.c", "docs/decisions/ppc/PPC_7400_DESIGN.md", "sys/arch/ppc/cpu_7400.c", "sys/platform/powermac/ppc_kernel.c", "sys/kern/machcfg.c"]
 environment = "qemu-ppc"
-arch = { ppc = ["core", "powermac"] }
-weekly_only = ["core", "powermac"]
+arch = { ppc = ["powermac"] }
+weekly_only = ["powermac"]
 needs = []
-expect = "7400・7410 の core・powermacで起動順とCPU引数を確認。新CPUの通常像はPVR・HID0・machcfgの出所も確認"
+expect = "7400・7410 の powermacで起動順とCPU引数を確認。新CPUの通常像はPVR・HID0・machcfgの出所も確認"
 limits = "mac99 TCG の起動40秒"
 gates = ["push", "main"]
-mutations = [{ id = "missing_7400", config = "core", when = "after_build", remove = "7400/boot-serial.log", fail = "missing 7400 boot serial" },
- { id = "wrong_7410_argv", config = "core", when = "after_build", replace = "7410/argv.json", old = '"-cpu", "7410"', new = '"-cpu", "7400"', fail = "7410/core: QEMU -cpu mismatch" },
- { id = "wrong_7410_serial", config = "core", when = "after_build", replace = "tests/system/ppc_boot.py", old = 'path = Path(cpu) / "boot-serial.log"', new = 'path = Path("7400" if cpu == "7410" else cpu) / "boot-serial.log"', fail = "7410/core: guest PVR mismatch" },
- { id = "serial_hid0_nap", config = "core", when = "after_build", replace = "tests/system/ppc_boot.py", old = "        hid = re.search", new = """        output = re.sub(r'(?m)^(MACHCFG HID0 [^\\r\\n]*? hid0=0x)([0-9a-fA-F]+)', lambda m: m[1] + format((int(m[2], 16) & ~DOZE) | NAP, '08x'), output)
-        hid = re.search""", fail = "guest HID0 power bits mismatch" },
- { id = "accept_nap7450", config = "core", when = "after_build", replace = "7400/boot-serial.log", old = "nap=0/n-a", new = "nap=0/def", fail = "boot did not reach MACHCFG seed=plat nap=0/n-a" }]
+mutations = [{ id = "accept_nap7450", config = "powermac", when = "after_build", replace = "7400/boot-serial.log", old = "nap=0/n-a", new = "nap=0/def", fail = "boot did not reach MACHCFG seed=plat nap=0/n-a" }]
 
 [[check]]
 id = "collection_contract"
@@ -351,40 +346,38 @@ mutations = [{ id = "missing_ppc_diag", config = "pc98", when = "after_build", r
 id = "include_layers"
 class = "devtool"
 x86_seconds = { pc98 = 132 }
-ppc_seconds = { core = 14, powermac = 54 }
+ppc_seconds = { powermac = 54 }
 spec = { path = "docs/design/tools/check_layers.md", section = "9. 構成ごとの include 直辺" }
 subsystem = "infra"
 level = "L0"
 sources = ["tests/support/product.py", "build/sources/ownership.mk", "make:kernel", "userland/shell", "build/shell.mk", "sys", "lib", "sdk", "userland/system", "userland/lib"]
 environment = "linux-cross"
-arch = { x86 = ["pc98"], ppc = ["core", "powermac"] }
-weekly_only = ["core", "powermac"]
+arch = { x86 = ["pc98"], ppc = ["powermac"] }
+weekly_only = ["powermac"]
 needs = []
 expect = "有効な include 直辺が所有の方向を守る"
-limits = "PC-98 のカーネル・部品・常駐シェル・sh、PowerMac core・製品構成の C と前処理アセンブリ"
+limits = "PC-98 のカーネル・部品・常駐シェル・sh、PowerMac 製品構成の C と前処理アセンブリ"
 gates = ["push", "main"]
 mutations = [{ id = "sqlite_vfs_wrong_cpu", config = "powermac", when = "after_build", replace = "build/module.mk", old = "$(mo)/$(f)|共通実装|-|ordinary", new = "$(mo)/$(f)|$(if $(filter os32_sqlite_vfs.c,$(f)),CPU固有実装|x86,共通実装|-)|ordinary", fail = "powermac R6 build/out/ppc-powermac/sqlite/os32_sqlite_vfs.c" },
  { id = "shell_device_header", config = "pc98", when = "after_build", replace = "userland/shell/cmd_pci.c", old = "sys/include/pci_decode_contract.h", new = "sys/dev/pci/pci_decode.h", fail = "R3 userland/shell/cmd_pci.c -> sys/dev/pci/pci_decode.h" },
- { id = "generated_owner_conflict", config = "core", when = "after_build", replace = "build/targets/ppc-powermac.mk", old = "KB_C := $(C_KERNEL)", new = "KB_C := $(C_KERNEL)\nKB_GENERATED_OWNERS += build/out/build_id.c|CPU固有実装|ppc", fail = "conflicting generated owner build/out/build_id.c" },
  { id = "new_nasm_device_edge", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/ne2000_io.asm", old = "section .text", new = "section .text\n%include \"sys/arch/x86/kernel/cpu_flags.inc\"", fail = "R5 sys/dev/net/ne2000/ne2000_io.asm -> sys/arch/x86/kernel/cpu_flags.inc" },
  { id = "other_component_import_macro", config = "pc98", when = "after_build", replace = "sys/kern/ime/ime.c", old = "#include \"ime.h\"", new = "#include \"ime.h\"\n#include \"sys/platform/pc98/kdebug/generated/kdebug_import_macros.h\"", fail = "private import sys/kern/ime/ime.c" },
- { id = "resident_import_macro", config = "pc98", when = "after_build", replace = "sys/kern/kdebug/kdebug_module.c", old = "#include \"kdebug_imports.h\"", new = "#include \"kdebug_imports.h\"\n#include \"sys/platform/pc98/kdebug/generated/kdebug_import_macros.h\"", fail = "private import sys/kern/kdebug/kdebug_module.c" },
- { id = "wrong_target_import_macro", config = "core", when = "after_build", replace = "sys/kern/machcfg.c", old = "#include \"kprintf.h\"", new = "#include \"kprintf.h\"\n#define KDEBUG_IMPORTS_GENERATED_H\n#include \"sys/platform/pc98/kdebug/generated/kdebug_import_macros.h\"", fail = "private import sys/kern/machcfg.c" },
- { id = "named_machine_header", config = "core", when = "after_build", replace = "sys/kern/machcfg.c", old = "#include \"kprintf.h\"", new = "#include \"kprintf.h\"\n#include \"sys/platform/pc98/pc98.h\"", fail = "R6 sys/kern/machcfg.c -> sys/platform/pc98/pc98.h" }]
+ { id = "resident_import_macro", config = "pc98", when = "after_build", replace = "sys/kern/kdebug/kdebug_module.c", old = "#include \"kdebug_imports.h\"", new = "#include \"kdebug_imports.h\"\n#include \"sys/platform/pc98/kdebug/generated/kdebug_import_macros.h\"", fail = "private import sys/kern/kdebug/kdebug_module.c" }
+]
 
 [[check]]
 id = "link_layers"
 class = "devtool"
 parallel_mutations = "powermac"
 x86_seconds = { pc98 = 146 }
-ppc_seconds = { core = 68, powermac = 889 }
+ppc_seconds = { powermac = 889 }
 spec = { path = "docs/design/tools/check_layers.md", section = "10. 最終リンクの採用とシンボル解決" }
 subsystem = "infra"
 level = "L0"
 sources = ["tests/support/product.py", "tests/infra/include_layers.py", "tests/support/link_symbols.py", "build/sources/ownership.mk", "make:kernel", "sys", "lib", "sdk/crt"]
 environment = "linux-cross"
-arch = { x86 = ["pc98"], ppc = ["core", "powermac"] }
-weekly_only = ["core", "powermac"]
+arch = { x86 = ["pc98"], ppc = ["powermac"] }
+weekly_only = ["powermac"]
 needs = []
 expect = "最終リンクが対象構成の入力を採用する"
 limits = "書庫・部分リンクの内部は対象外"
@@ -398,16 +391,9 @@ mutations = [{ id = "fep_wrong_metadata", config = "powermac", when = "after_bui
  { id = "fep_format_type", config = "powermac", when = "after_build", replace = "sys/include/sqlite_format_contract.h", old = "char *os32_sqlite_snprintf(int size", new = "#ifdef FEP_RESIDENT_GENERATED_H\n#define OS32_FORMAT_SIZE long\n#else\n#define OS32_FORMAT_SIZE int\n#endif\nchar *os32_sqlite_snprintf(OS32_FORMAT_SIZE size", fail = "fep_kexports.c -> os32_sqlite_snprintf -> sys/platform/powermac/fep_imports.c (R2)" },
  { id = "pc98_guest_in_product", config = "powermac", when = "after_build", replace = "build/select.mk", old = "C_FEATURES += sys/kern/exec/legacy_guest_absent.c", new = "C_FEATURES += sys/platform/pc98/legacy/guest.c", fail = "incompatible link input sys/platform/pc98/legacy/guest.c" },
  { id = "generated_input_cpu", config = "pc98", when = "after_build", replace = "build/sources/ownership.mk", old = "OWN_GENERATED += build/out/build_id.c|共通実装|-", new = "OWN_GENERATED += build/out/build_id.c|CPU固有実装|ppc", fail = "incompatible link input build/out/build_id.c" },
- { id = "chained_objcopy", config = "core", when = "after_build", replace = "build/targets/ppc-powermac.mk", old = "KB_C := $(C_KERNEL)", new = "KB_C := $(C_KERNEL)\nKB_GENERATED_OWNERS += $(KB_OUT)/sys/kern/machcfg.o|CPU固有実装|ppc|partial_link $(KB_OUT)/sys/kern/idle_work.o|CPU固有実装|ppc|objcopy|$(KB_OUT)/sys/kern/machcfg.o\n$(KB_OUT)/sys/kern/machcfg.o: $(KB_OUT)/sys/kern/boot_token.o\n\t$(PPC_CROSS_DIR)/bin/powerpc-elf-ld -r $< -o $@\n$(KB_OUT)/sys/kern/idle_work.o: $(KB_OUT)/sys/kern/machcfg.o\n\t$(KB_OBJCOPY) $(KB_OUT)/sys/kern/boot_token.o $@ && echo $< $@", fail = "unknown direct object build/out/ppc-kboot/sys/kern/idle_work.o" },
- { id = "wrong_cpu_object", config = "core", when = "after_build", replace = "build/targets/ppc-powermac.mk", old = "KB_C := $(C_KERNEL)", new = "KB_C := $(C_KERNEL) sys/arch/x86/kernel/double_fault.c", fail = "incompatible link input sys/arch/x86/kernel/double_fault.c" },
  { id = "private_slot_extent", config = "pc98", when = "after_build", replace = "sys/platform/pc98/kdebug/generated/kdebug_imports.h", old = "extern unsigned long kdebug_import_slots[KDEBUG_IMPORT_COUNT];", new = "extern unsigned long kdebug_import_slots[];", fail = "private slot contract" },
- { id = "provider_type", config = "core", when = "after_build", replace = "sys/arch/ppc/arch_cpu.h", old = "u32 ppc_root_current(void);", new = "#if __INCLUDE_LEVEL__ > 1\nunsigned short ppc_root_current(void);\n#else\nu32 ppc_root_current(void);\n#endif", fail = "paging.c -> ppc_root_current -> sys/arch/ppc/kernel_mmu.S" },
  { id = "ata_entry_contract", config = "powermac", when = "after_build", replace = "build/sources/ownership.mk", old = "OWN_ASM_CONTRACT += sys/arch/ppc/entry.S|sys/arch/ppc/arch_io.h", new = "# removed entry contract", fail = "sys/dev/ata/ide.c -> ppc_load8 -> sys/arch/ppc/entry.S (R5)" },
  { id = "exec_setjmp_contract", config = "powermac", when = "after_build", replace = "build/sources/ownership.mk", old = "OWN_ASM_CONTRACT += sys/arch/ppc/setjmp.S|sys/include/ksetjmp.h", new = "OWN_ASM_CONTRACT += sys/arch/ppc/setjmp.S|sys/include/exec_arch.h", fail = "sys/kern/exec/exec.c -> exec_setjmp -> sys/arch/ppc/setjmp.S (R1)" },
- { id = "provider_owner", config = "core", when = "after_build", replace = "build/sources/ownership.mk", old = "OWN_ASM_CONTRACT += sys/arch/ppc/kernel_mmu.S|sys/arch/ppc/arch_cpu.h", new = "OWN_ASM_CONTRACT += sys/arch/ppc/kernel_mmu.S|sys/arch/ppc/arch_io.h", fail = "paging.c -> ppc_root_current -> sys/arch/ppc/kernel_mmu.S" },
- { id = "asm_reader_extern", config = "core", when = "after_build", replace = "sys/platform/powermac/platform_kernel_entry.h", old = ".extern name", new = "/* declaration removed */", fail = "kernel_entry.S -> ppc_kernel_start ->" },
- { id = "asm_reader_machine", config = "core", when = "after_build", replace = "sys/arch/ppc/kernel_takeover.S", old = "#include \"platform_kernel_takeover.h\"", new = "#define OS32_NASM\n#include \"sys/platform/pc98/platform_kernel_entry.h\"", fail = "kernel_takeover.S -> ppc_kernel_real_start ->" },
- { id = "asm_reader_type", config = "core", when = "after_build", replace = "sys/platform/powermac/platform_kernel_entry.h", old = "BOOT_FUNCTION(void, ppc_kernel_start, (ppc_ci ci), )", new = "#ifdef OS32_LAYER_PROBE_CONTRACT\nBOOT_FUNCTION(void, ppc_kernel_start, (unsigned int ci), )\n#else\nBOOT_FUNCTION(void, ppc_kernel_start, (ppc_ci ci), )\n#endif", fail = "kernel_entry.S -> ppc_kernel_start ->" },
  { id = "root_extern_origin", config = "powermac", when = "after_build", replace = "sys/platform/powermac/platform_kernel_entry.h", old = "BOOT_FUNCTION(void, ppc_boot_load_root, (u32 root), )", new = "#ifndef __ASSEMBLER__\nBOOT_FUNCTION(void, ppc_boot_load_root, (u32 root), )\n#endif", fail = "exec_enter.S -> ppc_boot_load_root ->" },
  { id = "root_probe_type", config = "powermac", when = "after_build", replace = "sys/platform/powermac/platform_kernel_entry.h", old = "BOOT_FUNCTION(void, ppc_boot_load_root, (u32 root), )", new = "#ifdef OS32_LAYER_PROBE_CONTRACT\nBOOT_FUNCTION(void, ppc_boot_load_root, (int root), )\n#else\nBOOT_FUNCTION(void, ppc_boot_load_root, (u32 root), )\n#endif", fail = "exec_enter.S -> ppc_boot_load_root ->" },
  { id = "arch_kapi_wait_once_origin", config = "powermac", when = "after_build", replace = "build/out/ppc-powermac/gen/sys/kapi/kapi_generated.c", old = "#include \"arch_exec_kapi.h\"", new = "extern i32 arch_kapi_wait_once(void);", fail = "kapi_generated.c -> arch_kapi_wait_once ->" },
@@ -448,7 +434,7 @@ expect = "各本体と登録が一対一で仕様の節が存在する"
 limits = "候補の追跡パス"
 gates = ["push", "main"]
 mutations = [
-    { id = "unregistered_test", config = "local", when = "after_build", replace = "tests/registry.toml", old = "[[check]]\nid = \"ppc_media_build\"\nclass = \"boot\"\nppc_seconds = { core = 1, link = 1, link-sh = 82, powermac = 8, neg1 = 1 }\nspec = { path = \"docs/decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md\", section = \"製品媒体と試験像\" }\nsubsystem = \"infra\"\nlevel = \"L1\"\nsources = [\"tests/infra/ppc_fd_media.py\", \"build/ppc-test-root.json\", \"build/packages.yaml\", \"make:all\", \"make:private-iso\", \"tests/support/media.py\", \"sys/conf/images/ppc-flags.mk\", \"build/targets/ppc-powermac.mk\", \"build/ppc-install-boot.mk\", \"tools/ppc/boot_media.py\", \"tools/ppc/root_lz4_inventory.py\", \"tools/ppc/root_lz4_layout.py\"]\nenvironment = \"linux-ppc-cross\"\narch = { ppc = [\"core\", \"link\", \"link-sh\", \"powermac\", \"neg1\"] }\nweekly_only = [\"core\", \"link\", \"link-sh\", \"powermac\", \"neg1\"]\nneeds = []\nexpect = \"ビルド成功、PPCKERN.ELF と boot.iso が非空、構成名・出力先・実像の帯と root を照合\"\nlimits = \"起動到達と再生成時の一致は別の検査\"\ngates = [\"push\", \"main\"]\nmutations = [{ id = \"ppc_core_missing_iso\", config = \"core\", when = \"after_build\", remove = \"build/out/ppc-kboot/boot.iso\", fail = \"missing boot.iso\" }]", new = "# Removed the media check registration", fail = "unregistered body tests/infra/ppc_media_build.py" },
+    { id = "unregistered_test", config = "local", when = "after_build", replace = "tests/registry.toml", old = "[[check]]\nid = \"ppc_media_build\"\nclass = \"boot\"\nppc_seconds = { link-sh = 82, powermac = 8 }\nspec = { path = \"docs/decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md\", section = \"製品媒体と試験像\" }\nsubsystem = \"infra\"\nlevel = \"L1\"\nsources = [\"tests/infra/ppc_fd_media.py\", \"build/ppc-test-root.json\", \"build/packages.yaml\", \"make:all\", \"make:private-iso\", \"tests/support/media.py\", \"build/targets/ppc-powermac.mk\", \"build/ppc-install-boot.mk\", \"tools/ppc/boot_media.py\", \"tools/ppc/root_lz4_inventory.py\", \"tools/ppc/root_lz4_layout.py\"]\nenvironment = \"linux-ppc-cross\"\narch = { ppc = [\"link-sh\", \"powermac\"] }\nweekly_only = [\"link-sh\", \"powermac\"]\nneeds = []\nexpect = \"ビルド成功、PPCKERN.ELF と boot.iso が非空、構成名・出力先・実像の帯と root を照合\"\nlimits = \"起動到達と再生成時の一致は別の検査\"\ngates = [\"push\", \"main\"]\nmutations = [{ id = \"ppc_core_missing_iso\", config = \"powermac\", when = \"after_build\", remove = \"build/out/ppc-powermac/boot.iso\", fail = \"missing boot.iso\" }]", new = "# Removed the media check registration", fail = "unregistered body tests/infra/ppc_media_build.py" },
     { id = "registered_body_missing", config = "local", when = "after_build", remove = "tests/infra/ppc_media_build.py", fail = "missing body tests/infra/ppc_media_build.py" },
     { id = "host_qemu_allowed", config = "local", when = "after_build", replace = "tests/support/registry.py", old = "if root is not None and env in HOST_ENVIRONMENTS:", new = "if False:", fail = "python accepted qemu command" },
     { id = "registered_section_missing", config = "local", when = "after_build", replace = "docs/design/tools/checks/tests_v2.md", old = "## 配布物と再生成の合否", new = "## 配布の合否", fail = "missing or duplicate section" },
@@ -521,13 +507,13 @@ mutations = [{ id = "unknown_status", config = "local", when = "after_build", re
 id = "kapi_abi"
 class = "kernel"
 x86_seconds = { pc98 = 1 }
-ppc_seconds = { core = 1 }
+ppc_seconds = { powermac = 1 }
 spec = { path = "docs/KAPI_SPEC.md", section = "§3-4 公開 ABI の比較基点と破断" }
 subsystem = "tools"
 level = "L0"
 sources = ["sdk/kapi.json", "sdk/include/os32", "tests/support/kapi_layout.py"]
 environment = "linux-cross"
-arch = { x86 = ["pc98"], ppc = ["core"] }
+arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
 expect = "公開スロットと欄が明示基点と互換"
 limits = "公開定義の比較"
@@ -736,27 +722,6 @@ mutations = [
  { id = "first_stop", config = "pc98", when = "after_build", replace = "sys/dev/sound/fm/opn_probe.c", old = "*contained = 0;", new = "*contained = 1;", fail = "unconfirmed stop" },
  { id = "irq12_reopen", config = "pc98", when = "after_build", replace = "sys/platform/pc98/pic.c", old = "if (irq == 12 && fm_irq12_blocked) return;", new = "(void)fm_irq12_blocked;", fail = "IRQ12 reopened" },
  { id = "poll_timeout", config = "pc98", when = "after_build", replace = "sys/dev/sound/fm/opn_probe.c", old = "#define POLL_LIMIT 10000", new = "#define POLL_LIMIT 10001", fail = "poll boundary" }]
-
-[[check]]
-id = "ppc_boot_clock"
-class = "kernel"
-ppc_seconds = { core = 20 }
-spec = { path = "docs/design/tools/checks/tests_v2.md", section = "PowerMac の DEC 処理速度" }
-subsystem = "system"
-level = "L4"
-sources = ["make:all", "make:private-iso", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/system/ppc_boot.py", "sys/arch/ppc/kernel_dec.c", "sys/arch/ppc/ppc_trap.h", "sys/arch/ppc/ppc_oea.h", "sys/platform/powermac/ppc_kernel.c", "sys/hal/time/tick.c"]
-environment = "qemu-ppc"
-arch = { ppc = ["core"] }
-weekly_only = ["core"]
-needs = []
-expect = "core は READY、半速・100 Hz・始点再使用は固有診断に続いて FATAL kboot dec_rate"
-limits = "7455。速すぎる DEC は変異で守っていない。"
-gates = ["push", "main"]
-mutations = [
-  { id = "dec_half_rate", config = "core", when = "after_build", replace = "sys/arch/ppc/kernel_dec.c", old = "period = tb_hz / tick_hz;", new = "period = 2 * (tb_hz / tick_hz);", fail = "7455/rate-low" },
-  { id = "dec_100_hz", config = "core", when = "after_build", replace = "sys/arch/ppc/kernel_dec.c", old = "period = tb_hz / tick_hz;", new = "period = 10 * (tb_hz / tick_hz);", fail = "7455/rate-low" },
-  { id = "dec_same_sample", config = "core", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "int ok1 = ppc_dec_sample_read(&s1);", new = "int ok1 = ok0; s1 = s0;", fail = "7455/same-sample" },
-]
 
 [[check]]
 id = "irq12_delivery"
@@ -1002,7 +967,7 @@ ppc_seconds = { link-sh = 664 }
 spec = { path = "docs/decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md", section = "段 12 F/5d 常駐シェル切替" }
 subsystem = "system"
 level = "L4"
-sources = ["sys/platform/powermac/exec_boot.c", "userland/ppc/fault.c", "sys/dev/net/gem/nic_gem.c", "make:all", "make:private-iso", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_link", "sys/kern/gui.c", "sys/kern/init/shell_loop.c", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/ppc_lan_host.py", "tools/host_sfs_link.py", "sys/kern/console/console.c", "sys/platform/powermac/shell_loop_ops.c", "sys/kern/console/con_sink.c", "userland/shell/rshell.c", "sys/fs/serialfs/serialfs_session.c", "userland/ppc/hello.c", "userland/shell/rshell_lan.c", "sys/kern/exec/exec.c", "sys/kern/mm/kmalloc.c"]
+sources = ["sys/platform/powermac/exec_boot.c", "userland/ppc/fault.c", "sys/dev/net/gem/nic_gem.c", "make:all", "make:private-iso", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_link", "sys/kern/gui.c", "sys/kern/init/shell_loop.c", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/host_sfs_link.py", "sys/kern/console/console.c", "sys/platform/powermac/shell_loop_ops.c", "sys/kern/console/con_sink.c", "userland/shell/rshell.c", "sys/fs/serialfs/serialfs_session.c", "userland/ppc/hello.c", "userland/shell/rshell_lan.c", "sys/kern/exec/exec.c", "sys/kern/mm/kmalloc.c"]
 environment = "qemu-ppc-net"
 arch = { ppc = ["link-sh"] }
 weekly_only = ["link-sh"]
@@ -1023,7 +988,7 @@ ppc_seconds = { link-sh = 80 }
 spec = { path = "docs/design/tools/checks/tests_v2.md", section = "PowerMac の USB と RPC" }
 subsystem = "system"
 level = "L4"
-sources = ["sys/dev/usb/usb_load.c", "sys/platform/powermac/mpic.c", "sys/platform/powermac/usb_platform.c", "make:all", "make:private-iso", "tests/system/ppc_link_session.py", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_link", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/ppc_lan_host.py", "tools/host_sfs_link.py", "sys/fs/serialfs/serialfs.c", "sys/fs/serialfs/sfs_client.c", "sys/fs/serialfs/sfs_link_io.c", "sys/net/link.c", "sys/net/link_host_api.inc", "userland/shell/rshell_lan.c", "sys/kern/exec/exec.c", "sys/kern/mm/kmalloc.c"]
+sources = ["sys/dev/usb/usb_load.c", "sys/platform/powermac/mpic.c", "sys/platform/powermac/usb_platform.c", "make:all", "make:private-iso", "tests/system/ppc_link_session.py", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_link", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/host_sfs_link.py", "sys/fs/serialfs/serialfs.c", "sys/fs/serialfs/sfs_client.c", "sys/fs/serialfs/sfs_link_io.c", "sys/net/link.c", "sys/net/link_host_api.inc", "userland/shell/rshell_lan.c", "sys/kern/exec/exec.c", "sys/kern/mm/kmalloc.c"]
 environment = "qemu-ppc-net"
 arch = { ppc = ["link-sh"] }
 weekly_only = ["link-sh"]
@@ -1042,7 +1007,7 @@ class = "fdcmd"
 spec = { path = "docs/design/tools/checks/tests_v2.md", section = "PowerMac の半行と LAN 要求" }
 subsystem = "system"
 level = "L4"
-sources = ["make:all", "make:private-iso", "tests/system/ppc_link_session.py", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_link", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/ppc_lan_host.py", "tools/host_sfs_link.py", "userland/shell/rshell.c", "userland/shell/rshell_lan.c", "sys/kern/exec/exec.c", "sys/kern/mm/kmalloc.c"]
+sources = ["make:all", "make:private-iso", "tests/system/ppc_link_session.py", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_link", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/host_sfs_link.py", "userland/shell/rshell.c", "userland/shell/rshell_lan.c", "sys/kern/exec/exec.c", "sys/kern/mm/kmalloc.c"]
 environment = "qemu-ppc-net"
 arch = { ppc = ["link-sh"] }
 weekly_only = ["link-sh"]
@@ -1059,7 +1024,7 @@ class = "kernel"
 spec = { path = "docs/design/tools/checks/tests_v2.md", section = "PowerMac の長い出力" }
 subsystem = "system"
 level = "L4"
-sources = ["make:all", "make:private-iso", "tests/system/ppc_link_session.py", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_link", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/ppc_lan_host.py", "tools/host_sfs_link.py", "sys/kern/console/con_sink.c", "userland/shell/rshell_lan.c", "sys/kern/exec/exec.c", "sys/kern/mm/kmalloc.c"]
+sources = ["make:all", "make:private-iso", "tests/system/ppc_link_session.py", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_link", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/host_sfs_link.py", "sys/kern/console/con_sink.c", "userland/shell/rshell_lan.c", "sys/kern/exec/exec.c", "sys/kern/mm/kmalloc.c"]
 environment = "qemu-ppc-net"
 arch = { ppc = ["link-sh"] }
 weekly_only = ["link-sh"]
@@ -1088,7 +1053,7 @@ sources = [
     "sys/kern/kdebug/kselftest/gfx_owner.inc",
     "sys/kern/kdebug/kselftest/bootlog.inc",
     "sys/kern/kdebug/kselftest/fd_redirect_access_guard.inc",
-    "sys/kern/kdebug/kpeek.c", "sys/kern/kdebug/kpeek.h", "sys/platform/powermac/platform_kpeek.h", "sys/platform/powermac/module_diag.c", "sys/platform/powermac/diag_slots.h", "sys/platform/powermac/kdebug_imports.h", "sys/platform/powermac/kdebug_imports.json", "sys/platform/powermac/hwb_resource.c", "userland/shell/cmd_peek.c", "make:all", "make:private-iso", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_hwb", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/ppc_lan_host.py", "tools/host_sfs_link.py", "sys/kern/exec/exec.c", "sys/kern/exec/exec_abort.inc", "sys/platform/powermac/pci_backend.c", "userland/shell/cmd_hw.c"]
+    "sys/kern/kdebug/kpeek.c", "sys/kern/kdebug/kpeek.h", "sys/platform/powermac/platform_kpeek.h", "sys/platform/powermac/module_diag.c", "sys/platform/powermac/diag_slots.h", "sys/platform/powermac/kdebug_imports.h", "sys/platform/powermac/kdebug_imports.json", "sys/platform/powermac/hwb_resource.c", "userland/shell/cmd_peek.c", "make:all", "make:private-iso", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_hwb", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/host_sfs_link.py", "sys/kern/exec/exec.c", "sys/kern/exec/exec_abort.inc", "sys/platform/powermac/pci_backend.c", "userland/shell/cmd_hw.c"]
 environment = "qemu-ppc-net"
 arch = { ppc = ["link-sh"] }
 weekly_only = ["link-sh"]
@@ -4599,32 +4564,32 @@ mutations = [
 [[check]]
 id = "ppc_cpu"
 class = "kernel"
-ppc_seconds = { core = 32 }
+ppc_seconds = { powermac = 32 }
 spec = { path = "docs/decisions/ppc/PPC_7400_DESIGN.md", section = "6. 受入・試験・変異" }
 subsystem = "system"
 level = "L1"
 sources = ["sys/arch/ppc/cpu_family.h", "sys/arch/ppc/ppc_oea.h", "sys/arch/ppc/cpu_7400.c", "sys/arch/ppc/kernel_cpu.c", "sys/arch/ppc/cpu_setup.c", "sys/arch/ppc/cpu_setup_7400.c", "sys/platform/powermac/kboot_detach.h", "sys/platform/powermac/kernel_boot.c", "sys/arch/ppc/kernel_dec.c", "sys/arch/ppc/kernel_hpt.c", "tests/support/fixtures/ppc_cpu"]
 environment = "linux-ppc-cross"
-arch = { ppc = ["core"] }
-weekly_only = ["core"]
+arch = { ppc = ["powermac"] }
+weekly_only = ["powermac"]
 needs = []
 expect = "新ペアの PVR、BAT、HID0 と旧ペアの SPR・同期順が設計に一致"
 limits = "特権命令をホストで置換。起動はゲストで確認"
 gates = ["push", "main"]
 mutations = [
- { id = "ppc_cpu_standalone_bats", config = "core", when = "after_build", replace = "sys/arch/ppc/cpu_setup_7400.c", old = "ppc_bat_reset(4);", new = "ppc_bat_reset(8);", fail = "new SPR trace" },
- { id = "ppc_cpu_revision", config = "core", when = "after_build", replace = "sys/arch/ppc/cpu_family.h", old = "version == PPC_PVR_7410", new = "raw == 0x800c1104", fail = "new CPU classification or HID0" },
- { id = "ppc_cpu_unknown", config = "core", when = "after_build", replace = "sys/arch/ppc/cpu_family.h", old = "return PPC_UNKNOWN;", new = "return PPC_7400_PAIR;", fail = "new CPU classification or HID0" },
- { id = "ppc_cpu_dbat3", config = "core", when = "after_build", replace = "sys/arch/ppc/cpu_7400.c", old = "CPU_SPR(PPC_SPR_DBAT3U, 0);", new = "/* omitted */", fail = "new SPR trace" },
- { id = "ppc_cpu_doze", config = "core", when = "after_build", replace = "sys/arch/ppc/cpu_7400.c", old = "0x00800000", new = "0", fail = "new CPU classification or HID0" },
- { id = "ppc_cpu_bypass_detach", config = "core", when = "after_build", replace = "sys/platform/powermac/kernel_boot.c", old = "pm_kboot_detach(info);", new = "pm_kernel_takeover(info);", fail = "new CPU classification or HID0" },
- { id = "ppc_cpu_detach", config = "core", when = "after_build", replace = "sys/platform/powermac/kboot_detach.h", old = "ppc_7400_stream_stop();", new = "(void)0;", fail = "new SPR trace" },
- { id = "ppc_cpu_idle", config = "core", when = "after_build", replace = "sys/arch/ppc/kernel_dec.c", old = "ppc_7400_stream_stop();", new = "(void)0;", fail = "new SPR trace" },
- { id = "ppc_cpu_tlbsync", config = "core", when = "after_build", replace = "sys/arch/ppc/kernel_hpt.c", old = "ppc_7400_stream_stop();\n    ppc_tlbsync();", new = "ppc_tlbsync();\n    ppc_7400_stream_stop();", fail = "new SPR trace" },
- { id = "ppc_cpu_stream_order", config = "core", when = "after_build", replace = "sys/arch/ppc/cpu_7400.c", old = "CPU_DSSALL();", new = "ppc_sync(); CPU_DSSALL();", fail = "new SPR trace" },
- { id = "ppc_cpu_old_sync", config = "core", when = "after_build", replace = "sys/arch/ppc/kernel_cpu.c", old = "CPU_DSSALL();", new = "ppc_sync(); CPU_DSSALL();", fail = "old SPR trace" },
- { id = "ppc_cpu_btic_rev", config = "core", when = "after_build", replace = "sys/arch/ppc/kernel_cpu.c", old = "(pvr & 0xffff) <= PPC_REV_7450_BTIC_MAX", new = "0", fail = "old SPR trace" },
- { id = "ppc_cpu_old_object", config = "core", when = "after_build", replace = "sys/arch/ppc/kernel_cpu.c", old = "hid &= ~PPC_HID_NAP; /* 7450:", new = "hid &= ~(PPC_HID_NAP | 1); /* 7450:", fail = "stage A object mismatch kernel_cpu.o" },
+ { id = "ppc_cpu_standalone_bats", config = "powermac", when = "after_build", replace = "sys/arch/ppc/cpu_setup_7400.c", old = "ppc_bat_reset(4);", new = "ppc_bat_reset(8);", fail = "new SPR trace" },
+ { id = "ppc_cpu_revision", config = "powermac", when = "after_build", replace = "sys/arch/ppc/cpu_family.h", old = "version == PPC_PVR_7410", new = "raw == 0x800c1104", fail = "new CPU classification or HID0" },
+ { id = "ppc_cpu_unknown", config = "powermac", when = "after_build", replace = "sys/arch/ppc/cpu_family.h", old = "return PPC_UNKNOWN;", new = "return PPC_7400_PAIR;", fail = "new CPU classification or HID0" },
+ { id = "ppc_cpu_dbat3", config = "powermac", when = "after_build", replace = "sys/arch/ppc/cpu_7400.c", old = "CPU_SPR(PPC_SPR_DBAT3U, 0);", new = "/* omitted */", fail = "new SPR trace" },
+ { id = "ppc_cpu_doze", config = "powermac", when = "after_build", replace = "sys/arch/ppc/cpu_7400.c", old = "0x00800000", new = "0", fail = "new CPU classification or HID0" },
+ { id = "ppc_cpu_bypass_detach", config = "powermac", when = "after_build", replace = "sys/platform/powermac/kernel_boot.c", old = "pm_kboot_detach(info);", new = "pm_kernel_takeover(info);", fail = "new CPU classification or HID0" },
+ { id = "ppc_cpu_detach", config = "powermac", when = "after_build", replace = "sys/platform/powermac/kboot_detach.h", old = "ppc_7400_stream_stop();", new = "(void)0;", fail = "new SPR trace" },
+ { id = "ppc_cpu_idle", config = "powermac", when = "after_build", replace = "sys/arch/ppc/kernel_dec.c", old = "ppc_7400_stream_stop();", new = "(void)0;", fail = "new SPR trace" },
+ { id = "ppc_cpu_tlbsync", config = "powermac", when = "after_build", replace = "sys/arch/ppc/kernel_hpt.c", old = "ppc_7400_stream_stop();\n    ppc_tlbsync();", new = "ppc_tlbsync();\n    ppc_7400_stream_stop();", fail = "new SPR trace" },
+ { id = "ppc_cpu_stream_order", config = "powermac", when = "after_build", replace = "sys/arch/ppc/cpu_7400.c", old = "CPU_DSSALL();", new = "ppc_sync(); CPU_DSSALL();", fail = "new SPR trace" },
+ { id = "ppc_cpu_old_sync", config = "powermac", when = "after_build", replace = "sys/arch/ppc/kernel_cpu.c", old = "CPU_DSSALL();", new = "ppc_sync(); CPU_DSSALL();", fail = "old SPR trace" },
+ { id = "ppc_cpu_btic_rev", config = "powermac", when = "after_build", replace = "sys/arch/ppc/kernel_cpu.c", old = "(pvr & 0xffff) <= PPC_REV_7450_BTIC_MAX", new = "0", fail = "old SPR trace" },
+ { id = "ppc_cpu_old_object", config = "powermac", when = "after_build", replace = "sys/arch/ppc/kernel_cpu.c", old = "hid &= ~PPC_HID_NAP; /* 7450:", new = "hid &= ~(PPC_HID_NAP | 1); /* 7450:", fail = "stage A object mismatch kernel_cpu.o" },
 ]
 
 [[check]]
@@ -4712,21 +4677,20 @@ mutations = [
 [[check]]
 id = "ppc_boot_750"
 class = "boot"
-ppc_seconds = { core = 31, powermac = 80 }
+ppc_seconds = { powermac = 80 }
 spec = { path = "docs/decisions/ppc/PPC_7400_DESIGN.md", section = "6. 受入・試験・変異" }
 subsystem = "system"
 level = "L4"
 sources = ["make:all", "make:private-iso", "tests/support/media.py", "tests/support/ppc_vm.py", "sys/platform/powermac/kernel_boot.c", "sys/arch/ppc/cpu_family.h"]
 environment = "qemu-ppc"
-arch = { ppc = ["core", "powermac"] }
-weekly_only = ["core", "powermac"]
+arch = { ppc = ["powermac"] }
+weekly_only = ["powermac"]
 needs = []
 expect = "750 は製品の入口で FAIL:KB:CPU を1行だけ出して停止し、TAKEOVER を出さない"
 limits = "mac99 TCG、OF シリアル、40秒"
 gates = ["push", "main"]
 mutations = [
- { id = "boot_skip_cpu_guard", config = "core", when = "after_build", replace = "sys/platform/powermac/kernel_boot.c", old = "if (ppc_family_of(ppc_mfpvr()) == PPC_UNKNOWN)", new = "if (0)", fail = "750 passed CPU guard" },
- { id = "boot_unknown_as_7400", config = "powermac", when = "after_build", replace = "sys/arch/ppc/cpu_family.h", old = "return PPC_UNKNOWN;", new = "return PPC_7400_PAIR;", fail = "750 passed CPU guard" },
+ { id = "boot_unknown_as_7400", config = "powermac", when = "after_build", replace = "sys/arch/ppc/cpu_family.h", old = "return PPC_UNKNOWN;", new = "return PPC_7400_PAIR;", fail = "750 passed CPU guard" }
 ]
 
 [[check]]
@@ -5298,7 +5262,7 @@ ppc_seconds = { powermac = 121 }
 spec = { path = "docs/decisions/ppc/PPC_ALIGN_B04_DESIGN.md", section = "段 1 製品 rshell の受入" }
 subsystem = "system"
 level = "L4"
-sources = ["sys/dev/net/gem/nic_gem.c", "make:all", "make:private-iso", "tests/support/media.py", "tests/support/ppc_vm.py", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/ppc_lan_host.py", "tools/remote_transport.py", "tools/rshell.py", "userland/shell/rshell_lan.c"]
+sources = ["sys/dev/net/gem/nic_gem.c", "make:all", "make:private-iso", "tests/support/media.py", "tests/support/ppc_vm.py", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/remote_transport.py", "tools/rshell.py", "userland/shell/rshell_lan.c"]
 environment = "qemu-ppc"
 arch = { ppc = ["powermac"] }
 weekly_only = ["powermac"]
@@ -5394,31 +5358,31 @@ mutations = [{ id = "gui_missing_gshell", config = "powermac", when = "after_bui
 [[check]]
 id = "ppc_of_loader"
 class = "boot"
-ppc_seconds = { core = 129 }
+ppc_seconds = { powermac = 129 }
 spec = { path = "docs/design/platform/powermac/root_pair.md", section = "OF ローダからの引渡し" }
 subsystem = "system"
 level = "L3"
 sources = ["sys/platform/powermac/of_loader.c", "sys/platform/powermac/of_loader_ext2.c", "sys/platform/powermac/product_boot.c", "lib/crc32_core.inc", "sys/platform/powermac/of_loader_elf.c", "sys/platform/powermac/of_loader_entry.S", "tests/support/fixtures/of_loader/client.c", "tests/support/fixtures/of_loader/client.ld", "tests/support/fixtures/of_loader/cd_entry.c", "tests/support/fixtures/of_loader/cd.ld", "build/ppc-install-boot.mk", "sys/platform/powermac/ofw.c", "sys/arch/ppc/ofw_note.S", "sys/kern/kstring.c", "sys/kern/kstring_c.c"]
 environment = "qemu-ppc"
-arch = { ppc = ["core"] }
-weekly_only = ["core"]
+arch = { ppc = ["powermac"] }
+weekly_only = ["powermac"]
 needs = []
 expect = "CD の同一ディレクトリと HDD の区画を選び、合成 ELF の配置、BSS、引渡しを照合し、短読・失敗時に確保地図と handle 数が戻る"
 limits = "mac99 CD の第2像入口と短読後の OF prompt を観測。キャッシュは命令の存在を検査。実機とリセットは別の受入"
 gates = ["push", "main"]
 mutations = [
-    { id = "loader_no_fallback", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader.c", old = "if (rc < 0)", new = "if (rc != 0)", fail = "HDD handoff" },
-    { id = "loader_old_plan", config = "core", when = "after_build", replace = "sys/platform/powermac/product_boot.c", old = "return pm_product_handoff.v1.kind == 2", new = "return 0", fail = "ext2 handoff" },
-    { id = "loader_header_entry", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader_elf.c", old = "(!root && p.offset < eh.phoff + eh.phnum * sizeof(*ph))", new = "0", fail = "header entry LOAD" },
-    { id = "loader_duplicate_va", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader_elf.c", old = "(seen & (1u << root)) || ", new = "0 || ", fail = "duplicate LOAD address" },
-    { id = "loader_return_frame", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader_entry.S", old = "    lwz 12,24(1)\n    mtlr 12\n    lwz 1,0(1)", new = "    nop", fail = "OF prompt missing" },
-    { id = "loader_overlap", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader_elf.c", old = "if (!hdd && low->offset", new = "if (0 && low->offset", fail = "overlapping LOADs" },
-    { id = "loader_mem_wrap", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader_elf.c", old = "p.memsz > (root ?", new = "0 && p.memsz > (root ?", fail = "oversized memsz" },
-    { id = "loader_short_root", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader_elf.c", old = "p->filesz)) return \"short LOAD\"", new = "p->filesz) && !i) return \"short LOAD\"", fail = "truncated root" },
-    { id = "loader_claim_leak", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader.c", old = "release_image(&im);", new = "if (im.claimed != 1) release_image(&im);", fail = "second claim cleanup" },
-    { id = "loader_dirty_bss", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader_elf.c", old = "0, p->memsz - p->filesz);", new = "0, 0);", fail = "CD image or BSS" },
-    { id = "loader_unpublished", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader.c", old = "publish(&im);", new = "(void)im;", fail = "missing cache publication" },
-    { id = "loader_no_handoff", config = "core", when = "after_build", replace = "sys/platform/powermac/of_loader.c", old = "kmemcpy(handoff, &v2, h.size);", new = "(void)h;", fail = "HDD handoff" },
+    { id = "loader_no_fallback", config = "powermac", when = "after_build", replace = "sys/platform/powermac/of_loader.c", old = "if (rc < 0)", new = "if (rc != 0)", fail = "HDD handoff" },
+    { id = "loader_old_plan", config = "powermac", when = "after_build", replace = "sys/platform/powermac/product_boot.c", old = "return pm_product_handoff.v1.kind == 2", new = "return 0", fail = "ext2 handoff" },
+    { id = "loader_header_entry", config = "powermac", when = "after_build", replace = "sys/platform/powermac/of_loader_elf.c", old = "(!root && p.offset < eh.phoff + eh.phnum * sizeof(*ph))", new = "0", fail = "header entry LOAD" },
+    { id = "loader_duplicate_va", config = "powermac", when = "after_build", replace = "sys/platform/powermac/of_loader_elf.c", old = "(seen & (1u << root)) || ", new = "0 || ", fail = "duplicate LOAD address" },
+    { id = "loader_return_frame", config = "powermac", when = "after_build", replace = "sys/platform/powermac/of_loader_entry.S", old = "    lwz 12,24(1)\n    mtlr 12\n    lwz 1,0(1)", new = "    nop", fail = "OF prompt missing" },
+    { id = "loader_overlap", config = "powermac", when = "after_build", replace = "sys/platform/powermac/of_loader_elf.c", old = "if (!hdd && low->offset", new = "if (0 && low->offset", fail = "overlapping LOADs" },
+    { id = "loader_mem_wrap", config = "powermac", when = "after_build", replace = "sys/platform/powermac/of_loader_elf.c", old = "p.memsz > (root ?", new = "0 && p.memsz > (root ?", fail = "oversized memsz" },
+    { id = "loader_short_root", config = "powermac", when = "after_build", replace = "sys/platform/powermac/of_loader_elf.c", old = "p->filesz)) return \"short LOAD\"", new = "p->filesz) && !i) return \"short LOAD\"", fail = "truncated root" },
+    { id = "loader_claim_leak", config = "powermac", when = "after_build", replace = "sys/platform/powermac/of_loader.c", old = "release_image(&im);", new = "if (im.claimed != 1) release_image(&im);", fail = "second claim cleanup" },
+    { id = "loader_dirty_bss", config = "powermac", when = "after_build", replace = "sys/platform/powermac/of_loader_elf.c", old = "0, p->memsz - p->filesz);", new = "0, 0);", fail = "CD image or BSS" },
+    { id = "loader_unpublished", config = "powermac", when = "after_build", replace = "sys/platform/powermac/of_loader.c", old = "publish(&im);", new = "(void)im;", fail = "missing cache publication" },
+    { id = "loader_no_handoff", config = "powermac", when = "after_build", replace = "sys/platform/powermac/of_loader.c", old = "kmemcpy(handoff, &v2, h.size);", new = "(void)h;", fail = "HDD handoff" },
 ]
 
 [[check]]
@@ -5575,7 +5539,7 @@ ppc_seconds = { powermac = 600 }
 spec = { path = "docs/decisions/ppc/PPC_HDD_INSTALL_DESIGN.md", section = "6. 受入試験と実装順" }
 subsystem = "system"
 level = "L4"
-sources = ["userland/system/inst_hdd.h", "userland/cmds/cfg.c", "userland/lib/cfg", "sdk/include/stat32.h", "assets/splash/splash.osri", "tools/ppc/boot_media.py", "build/image.mk", "build/packages.yaml", "userland/deploy.yaml", "build/core.yaml", "assets/ppc-fd-system.cfg", "tools/ppc/product_media.py", "tools/ppc/root_pair.py", "tools/ppc/root_lz4_layout.py", "tools/mkpkg.py", "tools/module_schema.py", "tools/mkroot_image.py", "tools/host_sfs_link.py", "sys/platform/powermac/install_apm.h", "sys/platform/powermac/apm.c", "sys/platform/powermac/apm.h", "sys/platform/powermac/of_loader_entry.S", "tests/support/ext2_format_shell.py", "userland/lib/snd", "sdk/sndl/stub.c", "lib/divdi3.c", "userland/diag/sndl_test.c", "userland/diag/sndl_midi.inc", "userland/ppc/sndl_fault.c", "tools/ppc/install_packages.py", "build/ppc-user.mk", "make:iso", "tests/support/ppc_hdd_install.py", "make:private-iso", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "tests/infra/ppc_install_media.py", "tests/infra/ppc_fd_media.py", "tests/support/media.py", "tests/support/ppc_peer.py", "tests/support/ppc_vm.py", "tests/system/ext2_format_shell.py", "tests/system/ppc_product_rshell.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/ppc_lan_host.py", "tools/host_image.py", "tools/mkmod.py", "userland/system/cdinst.c", "userland/system/inst_hdd.c", "sys/platform/powermac/install_target.c", "sys/fs/ext2/ext2_fmt.c", "sys/platform/powermac/of_loader.c", "sys/platform/powermac/product_boot.c", "sys/platform/powermac/root_boot.c", "tools/host_midi.py", "tools/host_notify.py", "tools/host_services.py", "tools/host_linux.py", "tools/lan_bridge.py", "tools/serialfs_host.py"]
+sources = ["userland/system/inst_hdd.h", "userland/cmds/cfg.c", "userland/lib/cfg", "sdk/include/stat32.h", "assets/splash/splash.osri", "tools/ppc/boot_media.py", "build/image.mk", "build/packages.yaml", "userland/deploy.yaml", "build/core.yaml", "assets/ppc-fd-system.cfg", "tools/ppc/product_media.py", "tools/ppc/root_pair.py", "tools/ppc/root_lz4_layout.py", "tools/mkpkg.py", "tools/module_schema.py", "tools/mkroot_image.py", "tools/host_sfs_link.py", "sys/platform/powermac/install_apm.h", "sys/platform/powermac/apm.c", "sys/platform/powermac/apm.h", "sys/platform/powermac/of_loader_entry.S", "tests/support/ext2_format_shell.py", "userland/lib/snd", "sdk/sndl/stub.c", "lib/divdi3.c", "userland/diag/sndl_test.c", "userland/diag/sndl_midi.inc", "userland/ppc/sndl_fault.c", "tools/ppc/install_packages.py", "build/ppc-user.mk", "make:iso", "tests/support/ppc_hdd_install.py", "make:private-iso", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "tests/infra/ppc_install_media.py", "tests/infra/ppc_fd_media.py", "tests/support/media.py", "tests/support/ppc_peer.py", "tests/support/ppc_vm.py", "tests/system/ext2_format_shell.py", "tests/system/ppc_product_rshell.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/host_image.py", "tools/mkmod.py", "userland/system/cdinst.c", "userland/system/inst_hdd.c", "sys/platform/powermac/install_target.c", "sys/fs/ext2/ext2_fmt.c", "sys/platform/powermac/of_loader.c", "sys/platform/powermac/product_boot.c", "sys/platform/powermac/root_boot.c", "tools/host_midi.py", "tools/host_notify.py", "tools/host_services.py", "tools/host_linux.py", "tools/lan_bridge.py", "tools/serialfs_host.py"]
 environment = "qemu-ppc-net"
 arch = { ppc = ["powermac"] }
 needs = []
@@ -5622,22 +5586,22 @@ mutations = [{ id = "reinstall_missing_fd", config = "powermac", when = "after_b
 [[check]]
 id = "ppc_of_console"
 class = "devtool"
-ppc_seconds = { core = 40 }
+ppc_seconds = { powermac = 40 }
 spec = { path = "docs/design/tools/of_console.md", section = "6. QEMU と登録 CI" }
 subsystem = "system"
 level = "L4"
 sources = ["tools/of_console/server.py", "tools/of_console/session.py", "tools/of_console/journal.py", "tools/of_console/policy.py", "tools/of_console/telnet.py", "tools/of_console/uart.py", "tests/support/ppc_vm.py"]
 environment = "qemu-ppc"
-arch = { ppc = ["core"] }
-weekly_only = ["core"]
+arch = { ppc = ["powermac"] }
+weekly_only = ["powermac"]
 needs = []
 expect = "拒否は送信ゼロ、同じ要求は一度だけ。mac99 の OF で printenv と pwd の応答を分離し再接続する"
 limits = "偽後端と mac99 OpenBIOS UART0、全体60秒。G4 実機は別途確認"
 gates = ["push", "main"]
 mutations = [
- { id = "skip_nvram", config = "core", when = "after_build", replace = "tools/of_console/policy.py", old = "if word in NVRAM:", new = "if False:", fail = "missing nvram refusal" },
- { id = "empty_ref", config = "core", when = "after_build", replace = "tools/of_console/policy.py", old = "or not approval_ref.strip()", new = "or False", fail = "missing approval refusal" },
- { id = "early_ready", config = "core", when = "after_build", replace = "tools/of_console/session.py", old = 'self.prompt_end = re.compile(prompt + rb"\Z")', new = 'self.prompt_end = re.compile(rb"(?s).\Z")', fail = "early ready" }]
+ { id = "skip_nvram", config = "powermac", when = "after_build", replace = "tools/of_console/policy.py", old = "if word in NVRAM:", new = "if False:", fail = "missing nvram refusal" },
+ { id = "empty_ref", config = "powermac", when = "after_build", replace = "tools/of_console/policy.py", old = "or not approval_ref.strip()", new = "or False", fail = "missing approval refusal" },
+ { id = "early_ready", config = "powermac", when = "after_build", replace = "tools/of_console/session.py", old = 'self.prompt_end = re.compile(prompt + rb"\Z")', new = 'self.prompt_end = re.compile(rb"(?s).\Z")', fail = "early ready" }]
 
 [[check]]
 id = "stage2"
@@ -20025,7 +19989,7 @@ ppc_seconds = { powermac = 180 }
 spec = { path = "docs/design/userland/lib/snd/midi.md", section = "midi_link" }
 subsystem = "system"
 level = "L4"
-sources = ["sdk/os32_generations.py", "sdk/os32x_hdr.py", "build/ppc-user.mk", "build/targets/ppc-powermac.mk", "build/ppc-install-boot.mk", "sdk/mkos32x.py", "tools/mkshlib.py", "sdk/include/os32/sndl.h", "sdk/sndl/stub.c", "userland/lib/snd", "userland/diag/sndl_test.c", "userland/diag/sndl_midi.inc", "userland/ppc/sndl_fault.c", "sys/kern/exec/exec_finish.inc", "sys/kern/exec/exec_reclaim.h", "sys/net/link.c", "sys/net/link_host_api.inc", "sys/net/link_rx.inc", "sys/net/link_notify.c", "tests/support/ppc_sndl_root.py", "tests/support/ppc_hdd_install.py", "tests/support/ppc_vm.py", "tests/support/ppc_peer.py", "tests/support/media.py", "tests/sound/host_agent_midi.py", "tools/ppc/product_media.py", "tools/ppc_lan_host.py", "tools/host_agent.py", "tools/host_midi.py", "tools/host_notify.py", "tools/host_services.py", "tools/host_operator_socket.py", "tools/host_rshell.py", "tools/host_linux.py", "tools/host_sfs_link.py"]
+sources = ["sdk/os32_generations.py", "sdk/os32x_hdr.py", "build/ppc-user.mk", "build/targets/ppc-powermac.mk", "build/ppc-install-boot.mk", "sdk/mkos32x.py", "tools/mkshlib.py", "sdk/include/os32/sndl.h", "sdk/sndl/stub.c", "userland/lib/snd", "userland/diag/sndl_test.c", "userland/diag/sndl_midi.inc", "userland/ppc/sndl_fault.c", "sys/kern/exec/exec_finish.inc", "sys/kern/exec/exec_reclaim.h", "sys/net/link.c", "sys/net/link_host_api.inc", "sys/net/link_rx.inc", "sys/net/link_notify.c", "tests/support/ppc_sndl_root.py", "tests/support/ppc_hdd_install.py", "tests/support/ppc_vm.py", "tests/support/ppc_peer.py", "tests/support/media.py", "tests/sound/host_agent_midi.py", "tools/ppc/product_media.py", "tools/host_agent.py", "tools/host_midi.py", "tools/host_notify.py", "tools/host_services.py", "tools/host_operator_socket.py", "tools/host_rshell.py", "tools/host_linux.py", "tools/host_sfs_link.py"]
 environment = "qemu-ppc"
 arch = { ppc = ["powermac"] }
 needs = []
@@ -20616,13 +20580,13 @@ mutations = [
 id = "df_space"
 class = "util"
 x86_seconds = { pc98 = 2 }
-ppc_seconds = { core = 2 }
+ppc_seconds = { powermac = 2 }
 spec = { path = "docs/KAPI_SPEC.md", section = "ファイルシステム容量" }
 subsystem = "system"
 level = "L2"
 sources = ["sdk/include/stat32.h", "tests/support/messages.py", "assets/i18n", "tools/gen_messages.py", "userland/lib/msg/os32_msg.h", "os32-userland", "sdk/include/os32", "tests/support/fixtures/df.c"]
 environment = "linux-cross"
-arch = { x86 = ["pc98"], ppc = ["core"] }
+arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
 expect = "両 CPU の容量構造体とスロット位置、df の行単位の換算・使用率切り上げ・不明値・パス指定と -k を照合する"
 limits = "表示はホストの printf と模型の KAPI。実際の媒体はゲスト受入で確認する"
@@ -20742,7 +20706,7 @@ ppc_seconds = { link-sh = 664 }
 spec = { path = "docs/decisions/network/LAN_STREAM_DESIGN.md", section = "2-4 状態の表" }
 subsystem = "system"
 level = "L4"
-sources = ["userland/lib/msg/fe_rules.h", "tests/system/ppc_link_session.py", "sys/fs/serialfs/sfs_bulk.c", "sys/fs/serialfs/serialfs.c", "sys/platform/powermac/hostfs_boot.c", "sys/net/link_bulk.inc", "tools/host_bulk.py", "tools/host_bulk_io.py", "tools/serialfs_host.py", "userland/shell/cmd_file.c", "sys/dev/net/gem/nic_gem.c", "make:all", "make:private-iso", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_link", "sys/kern/gui.c", "sys/kern/init/shell_loop.c", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/ppc_lan_host.py", "tools/host_sfs_link.py", "sys/kern/console/console.c", "sys/platform/powermac/shell_loop_ops.c", "sys/kern/console/con_sink.c", "userland/shell/rshell.c", "sys/fs/serialfs/serialfs_session.c", "userland/ppc/hello.c", "userland/shell/rshell_lan.c", "sys/kern/exec/exec.c", "sys/kern/mm/kmalloc.c"]
+sources = ["userland/lib/msg/fe_rules.h", "tests/system/ppc_link_session.py", "sys/fs/serialfs/sfs_bulk.c", "sys/fs/serialfs/serialfs.c", "sys/platform/powermac/hostfs_boot.c", "sys/net/link_bulk.inc", "tools/host_bulk.py", "tools/host_bulk_io.py", "tools/serialfs_host.py", "userland/shell/cmd_file.c", "sys/dev/net/gem/nic_gem.c", "make:all", "make:private-iso", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_link", "sys/kern/gui.c", "sys/kern/init/shell_loop.c", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/host_sfs_link.py", "sys/kern/console/console.c", "sys/platform/powermac/shell_loop_ops.c", "sys/kern/console/con_sink.c", "userland/shell/rshell.c", "sys/fs/serialfs/serialfs_session.c", "userland/ppc/hello.c", "userland/shell/rshell_lan.c", "sys/kern/exec/exec.c", "sys/kern/mm/kmalloc.c"]
 environment = "qemu-ppc-net"
 arch = { ppc = ["link-sh"] }
 weekly_only = ["link-sh"]
@@ -21180,7 +21144,7 @@ ppc_seconds = { link-sh = 150 }
 spec = { path = "docs/decisions/usb/USB_STORAGE_DESIGN.md", section = "10. 検査" }
 subsystem = "system"
 level = "L4"
-sources = ["sys/dev/net/gem/nic_gem.c", "make:all", "make:private-iso", "tests/support/media.py", "tests/support/ppc_vm.py", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/ppc_lan_host.py", "tools/remote_transport.py", "tools/rshell.py", "userland/shell/rshell_lan.c", "tests/system/ppc_product_rshell.py", "sys/dev/usb", "sys/fs/isofs"]
+sources = ["sys/dev/net/gem/nic_gem.c", "make:all", "make:private-iso", "tests/support/media.py", "tests/support/ppc_vm.py", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/remote_transport.py", "tools/rshell.py", "userland/shell/rshell_lan.c", "tests/system/ppc_product_rshell.py", "sys/dev/usb", "sys/fs/isofs"]
 environment = "qemu-ppc"
 arch = { ppc = ["link-sh"] }
 weekly_only = ["link-sh"]

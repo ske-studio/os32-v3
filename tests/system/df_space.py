@@ -18,7 +18,7 @@ _Static_assert(sizeof(OS32_FsInfo) == 296, "size");
     for field, offset in zip("size block_size total_blocks free_blocks dev prefix part_start part_sectors".split(),
                              (0, 4, 8, 12, 16, 32, 288, 292)):
         layout += f'_Static_assert(__builtin_offsetof(OS32_FsInfo, {field}) == {offset}, "{field}");\n'
-    ppc = config == "core"
+    ppc = config != "pc98"
     env, cpu = ("PPC_CROSS_DIR", "powerpc") if ppc else ("CROSS_DIR", "i386")
     cc = Path(os.environ[env]) / "bin" / (cpu + "-elf-gcc")
     subprocess.run([cc, "-Isdk/include/os32", "-D__cdecl=", "-x", "c", "-fsyntax-only", "-"],

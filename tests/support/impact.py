@@ -8,7 +8,9 @@ from subprocess import CalledProcessError
 from tests.support.registry import ALWAYS, class_owns, REGISTRY, declarations, exemption, validate
 from tools.ownership import Inventory, OwnershipError, git
 
-PPC = ("core", "link", "link-sh", "powermac", "neg1")
+from tests.support import media
+
+PPC = tuple(media.PPC)
 DOC_SUFFIXES = (".md", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg")
 GATE_CHECKS = {"collection_contract", "landing_evidence", "registry_fields", "test_registration"}
 
@@ -215,7 +217,7 @@ def impact(rows, paths, inventory, force=False, *, removed=None, media_paths=Non
                 else:
                     skipped[f"{name}/{config}"] = "outside changed ownership and registered inputs"
     if "docs" in kinds and not docs_only:
-        images.add("core")
+        images.add("powermac")
         if pc98 == "none":
             pc98 = "fd"
     products = {"pc98": pc98 != "none", "pc98-distribution": pc98 == "distribution",
@@ -306,7 +308,7 @@ KAPI_SDK = {KAPI_JSON, KAPI_SHARED, "sdk/os32_generations.py",
             "sdk/rust/os32api/src/kapi_generated.rs"}
 KAPI_GENERATORS = {"sdk/gen_kapi.py", "sdk/kapi_rust_gen.py", "sdk/kapi_abi_x86.py",
                    "sdk/target_profile.py", "sdk/kapi_target_ppc.py"}
-KAPI_VERIFY = {("kapi_abi", "pc98"), ("kapi_abi", "core"), ("kapi_sync", "pc98"), ("kapi_sync", "link-sh")}
+KAPI_VERIFY = {("kapi_abi", "pc98"), ("kapi_abi", "powermac"), ("kapi_sync", "pc98"), ("kapi_sync", "link-sh")}
 
 
 def kapi_snapshot(root, revision):

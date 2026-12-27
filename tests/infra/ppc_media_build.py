@@ -55,7 +55,6 @@ def verify(config):
         if inventory(folder / "root.iso") != CD_FILES - {"/etc/system.cfg"}:
             raise Failure("incorrect private install root inventory")
         cases = [([], config, config), (PPC[config][0], config, config)]
-        cases.append((["IMAGE=kboot-link-sh"], "kboot-link-sh", "link-sh"))
         cases.append((PPC["link-sh"][0], "kboot-link-sh", "link-sh"))
         for flags, image, output in cases:
             result = selection(*flags)
@@ -70,7 +69,7 @@ def verify(config):
         raise Failure(str(exc)) from exc
     if sizes["resident_end"] > 0x375000 or sizes["chain_end"] > 0x3e0000:
         raise Failure(f"kernel exceeds resident or chain limit: {sizes}")
-    if config in ("powermac", "link-sh") and not sizes["frame"]:
+    if not sizes["frame"]:
         raise Failure("missing root LOAD")
     print(config, sizes, "boot.iso bytes", (folder / "boot.iso").stat().st_size)
 

@@ -139,7 +139,7 @@ class OperatorSocket:
                 raise ValueError('finish')
             self._send(client, dict(ok=True, records=self.operator.stimulus_results(req['finish'])))
         elif op == 'submit':
-            if req['mode'] not in ('cui', 'gui', 'diag') or not isinstance(req['line'], str):
+            if req['mode'] not in ('cui', 'gui') or not isinstance(req['line'], str):
                 raise ValueError('submit')
             timeout_ms = req.get('timeout_ms', RESULT_TIMEOUT_MS)
             if type(timeout_ms) is not int or timeout_ms <= 0:

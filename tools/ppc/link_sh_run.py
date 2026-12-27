@@ -23,11 +23,11 @@ import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(ROOT/'tools'), str(ROOT/'tools/ppc')]
+sys.path[:0] = [str(ROOT), str(ROOT/'tools'), str(ROOT/'tools/ppc')]
 from run import ROM, command, require, CriterionFailure
 from link_run import PumpQMP
 from kboot_accept import build_media
-from ppc_lan_host import UDP
+from tests.support.ppc_peer import UDP
 import host_agent as wire
 from host_agent import HostAgent
 from host_operator_socket import OperatorSocket
@@ -129,7 +129,7 @@ P3_STIMULUS
     user = work/'rshell_lan.c'; user.write_text('#include <stdio.h>\n' + sources.pop(USER))
     user_out = work/'user'
     # Separate object trees keep mutated USER objects apart from normal ones.
-    opts = ['KBOOT_SH=1', 'KBOOT_LINK=1', 'PPC_USER_OUT='+str(user_out),
+    opts = ['IMAGE=kboot-link-sh', 'PPC_USER_OUT='+str(user_out),
             'PPC_SH_MUT_SRC='+USER, 'PPC_SH_MUT_FILE='+str(user),
             'KB_ROOT_BINS='+str(user_out/'hello.bin')+' '+str(user_out/'fault.bin')+' '+text_fixture(work)]
     for extra_user in ('userland/shell/rshell.c', 'userland/shell/main.c'):

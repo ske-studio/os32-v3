@@ -6,18 +6,7 @@
 ## 1. 実物 (origin/main `75c7c6f69`)
 
 - x86-pc98: `C_SELECTED = C_COMMON C_ARCH C_PLATFORM C_FEATURES`、`C_KERNEL = filter(C_SELECTED, C_ORDER_LEGACY C_ARCH_NEW C_PLATFORM_NEW) C_PLATFORM_NEW C_DIAGNOSTICS` (`build/select.mk`)。そのあと `build/kernel-objects.mk` が `sys/platform/pc98/tsc_math.c`・`tsc_clock.c`・`sys/net/rx_work.c` を後ろに足す。`build_profile.py` の `C_KERNEL` は 376 本で、`build_profile_x86.json (旧版 060af0634e08)` が並びを固定している。共通の場所の物は 164 本。
-- PowerPC の製品の像は、この時点では独立の Makefile の手書きの一覧 (段 5 で `build/targets/ppc-powermac.mk` に畳んだ)。`KBOOT_LINK ?= 1` なので旗が無い時の像は link。
-
-  | 像 | 旗 | 出力 (`build/out/` の下) | .S | .c |
-  |---|---|---|---:|---:|
-  | core | `KBOOT_LINK=0` | `ppc-kboot` | 9 | 63 |
-  | neg1 | `KBOOT_LINK=0 NEGATIVE=1` | `ppc-kboot/neg1` | 9 | 63 (core と同じソース) |
-  | link (既定) | — | `ppc-kboot/link` | 9 | 69 |
-  | shell | `KBOOT_SHELL=1 KBOOT_LINK=0` | `ppc-kboot/shell` | 12 | 203 |
-  | sh | `KBOOT_SH=1 KBOOT_LINK=0` | `ppc-kboot/sh` | 12 | 238 |
-  | link-sh | `KBOOT_SH=1` | `ppc-kboot/link-sh` | 12 | 244 |
-
-- 6 像のソース (.S 12 本・.c 254 本) は、条件 always 66・LINK 10・NOLINK 4・EXEC 143・NOEXEC 2・USERSHELL 35・CLI 2・USERSHELL かつ LINK 2・USERSHELL かつ LINK 無し 2 で過不足なく割り付けられる。5 種の並びを全部再現する 1 本の全順序が作れる (実測)。
+- PowerPC の製品の像は、この時点では独立の Makefile の手書きの一覧 (段 5 で `build/targets/ppc-powermac.mk` に畳んだ)。
 - x86 の共通 164 本のうち PowerPC の像に入っているのは 117 本、入っていないのは 47 本 (ext2 7・fat 3・hostdrv 1・`serialfs_session.c`・gfx 8・init 5・kapi 4 (`kapi_generated.c`・`kapi_db`・`kapi_sys`・`kapi_osri`)・`gui.c`・`kaudit.c`・`kselftest_report.c`・module 4・`ktime.c`・`time_math.c`・`ver_collect.c`・`ver_format.c`・lib 4・mm 3)。
 - 独立の Makefile を直に呼ぶ道具は 42 本、`KB_MUT_*` を使う物は 13、`KBOOT_*` を渡す物は 22。
 - `ARCH=ppc PLATFORM=powermac` の select 側は compile だけの計測で、製品と別の集合を選ぶ。`FEATURE_*` 15 個は全部 x86-pc98 に固定 (`build/select.mk`)。`build/targets/x86-pc98.mk` は機能に 0 があると `kernel-compile` 以外を止める。
@@ -35,17 +24,15 @@ SerialFS の入口 `serialfs_session.c` は USERSHELL で共有する。前景�
 
 ### 3-1. 像と機能
 
-`sys/conf/images/ppc-flags.mk` が名前と旗を照合し、正規化した像の機能を `sys/conf/images/<名>.mk` から選ぶ。
+`build/select.mk` が `IMAGE`（既定は `PLATFORM`）に対応する `sys/conf/images/<名>.mk` を読む。
 
 | 像 | 指定例 | LINK | EXEC | USERSHELL | USB | LOOP | IDE | PC98_PENDING | 出力 (build/out 以下、PowerPC) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---|
 | pc98 | x86-pc98 既定 | 1 | 1 | 1 | 0 | 1 | 1 | 1 | — |
 | powermac | PowerMac 既定、または IMAGE=powermac | 1 | 1 | 1 | 1 | 1 | 1 | 0 | ppc-powermac |
-| kboot-link-sh | KBOOT_SH=1 | 1 | 1 | 1 | 1 | 1 | 1 | 0 | ppc-kboot/link-sh |
-| kboot-core | KBOOT_LINK=0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | ppc-kboot (NEGATIVE=1 は neg1) |
-| kboot-link | KBOOT_LINK=1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | ppc-kboot/link |
+| kboot-link-sh | IMAGE=kboot-link-sh | 1 | 1 | 1 | 1 | 1 | 1 | 0 | ppc-kboot/link-sh |
 
-KBOOT_SH=1 は LINK を有効にする。USERSHELL は LINK を必要とする。
+USERSHELL は LINK を必要とする。
 像の機能はコマンドラインから上書きできない。USERSHELL・USB・LOOP は EXEC を必要とする。
 
 - `KNOWN_FEATURE_VARIABLES` は今の 15 個のまま変えない (`build/targets/x86-pc98.mk` の「0 があれば止める」が読む。このファイルは `test_sep5_boot.py (旧版 31277df0731b)` が基点 `3ebbd208` とバイト単位で固定しているので触らない)。像の機能は `IMAGE_FEATURE_VARIABLES` に持ち、未知の `FEATURE_*` の検査は両方を見る。`kernel-objects.mk` の SELECTION_STAMP には `IMAGE=<名>` を足す。
@@ -92,18 +79,15 @@ ASM_KERNEL = $(ASM_ARCH) $(ASM_FEATURES)
 
 ### 段 1a — PowerPC の一覧を所有者集合から引く
 
-- PowerPC の像の規則 (`build/targets/ppc-powermac.mk`) は一覧 (`KB_ASM`・`KB_ARCH`・`KB_PLATFORM`・`KB_COMMON`・`KB_GEM`・`KB_C` の足し引き) を持たず、`select.mk` の `GAS_KERNEL`・`C_KERNEL` を引く。旗から `IMAGE` を決めるのは `sys/conf/images/ppc-flags.mk`。**変数・既定 (`KBOOT_LINK ?= 1`)・出力の置き場は変えない**。
+- PowerPC の像の規則 (`build/targets/ppc-powermac.mk`) は一覧 (`KB_ASM`・`KB_ARCH`・`KB_PLATFORM`・`KB_COMMON`・`KB_GEM`・`KB_C` の足し引き) を持たず、`select.mk` の `GAS_KERNEL`・`C_KERNEL` を引く。
 
   ```make
-  # sys/conf/images/ppc-flags.mk
-  KB_IMAGE := $(if $(filter 1,$(KBOOT_SH)),kboot-link-sh,$(if $(filter 1,$(KBOOT_LINK)),kboot-link,kboot-core))
-  override IMAGE := $(if $(KB_PRODUCT),powermac,$(KB_IMAGE))
   # build/targets/ppc-powermac.mk
   KB_ASM := $(GAS_KERNEL)
   KB_C := $(C_KERNEL)
   ```
 
-  `KB_INC_EXTRA` の条件 (`-Inet` は LINK の時、exec の `-I` の群は EXEC の時)・`KB_EXTRA`・TU ごとの旗・KAPI の生成・`memmap_layout.h`・RAM root (`RAM_ROOT_C` は `build/ram-root.mk` が持つので、その分は `C_PLATFORM_EXEC` に `$(RAM_ROOT_C)` として載せる)・`kboot_audit`・`KB_MUT_*`・`kb-user` は今の規則のまま残す (条件は `KB_EXEC`・`KBOOT_*` のままでよい)。
+  両像とも LINK と EXEC を使い、ネットワークと生成ヘッダのインクルードパスを指定する。
 - 確かめ:
   - x86: `build_profile_x86.json` が不変 (`build-selection-host`)。手元で `tools/build_compare.py` で kernel.bin と部品が一致。
   - PowerPC: 6 像の `KB_ASM`・`KB_C` の並びを `build_profile_ppc.json (旧版 80da850b3508)` に固定し、`test_build_selection.py` が `make ARCH=ppc PLATFORM=powermac` から引いて比べる (段の前の木で取った値を fixture にする)。手元で 6 像の `PPCKERN.ELF` の sha256 が前後で同じ。今の `test_build_selection.py` がそのまま通る)。

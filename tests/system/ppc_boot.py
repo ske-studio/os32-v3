@@ -21,9 +21,7 @@ PVR = {"7400": 0x000c, "7410": 0x800c}
 DOZE, NAP, SLEEP, DPM = 0x00800000, 0x00400000, 0x00200000, 0x00100000
 
 
-READY = "KBOOT READY stage=pre-user"
 HEAP = "LINK HEAP used="
-TRAP = "FATAL trap vector=0x300 reason=0x2 addr=0x80000"
 
 
 def boot(cpu, config, iso, metadata):
@@ -81,22 +79,12 @@ def build(config, cpus):
 
 
 def missing_marker(cpu, config, output):
-    if config == "neg1" and READY in output:
-        raise Failure("negative boot reached READY")
-    markers = {"core": [READY], "link": [READY, "LAN STATE state=5 link=1", HEAP], "neg1": [TRAP, " System halted."]}
-    remaining = output
     if config == "link-sh" and "[opna] module rc=0 pair=" not in output:
         return "[opna] module rc=0 pair="
-    if config not in markers:
-        missing = missing_shell_marker(output, "\x04", HEAP)
-        if missing:
-            return missing
-    for marker in markers.get(config, []):
-        if marker not in remaining:
-            return marker
-        remaining = remaining.split(marker, 1)[1]
-    # neg1 traps before the machine configuration is applied.
-    if cpu in PVR and config != "neg1":
+    missing = missing_shell_marker(output, "\x04", HEAP)
+    if missing:
+        return missing
+    if cpu in PVR:
         hid = re.search(r"^MACHCFG HID0 pvr=0x([0-9a-fA-F]+) hid0=0x([0-9a-fA-F]+) nap=\d+\r*$", output, re.M)
         if not hid:
             return "MACHCFG HID0"
