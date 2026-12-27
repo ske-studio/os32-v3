@@ -1,7 +1,7 @@
 /* ======================================================================== */
 /*  KPEEK.C — kdebug_call の peek 本体 (TASK_KPEEK §2-4)                      */
 /*                                                                          */
-/*  KAPI kdebug_call → kdebug ops slot 18 dbg_call → kpeek_call。 */
+/*  KAPI kdebug_call → kdebug ops の dbg_call → kpeek_call。 */
 /*  読むだけで、書く口は持たない。1 回の呼び出しで最大 KDEBUG_PEEK_CHUNK    */
 /*  バイトを KdebugPeek.data へ写し、結果は status / fail_addr。              */
 /*                                                                          */
@@ -79,7 +79,7 @@ static u32 kpeek_run(KdebugPeek *req)
     return st;
 }
 
-/* ops slot 18。戻り 0 = 要求を扱った (結果は status)、OS32_ERR_INVAL =
+/* ops の dbg_call。戻り 0 = 要求を扱った (結果は status)、OS32_ERR_INVAL =
  * buf / size が KdebugPeek でない (1 バイトも書かない)、OS32_ERR_NOSYS =
  * 知らない op。 */
 i32 kpeek_call(u32 op, void *buf, u32 size)
