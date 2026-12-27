@@ -22,7 +22,6 @@ int redir_access_copy(const RedirAccess *a, u8 *base, u32 *pos, void *peer, u32 
     return len;
 }
 void console_write(const char *buf, u32 size, u8 color) { __builtin_trap(); }
-void pm_fd1_write(const char *buf, u32 size, u8 color) { __builtin_trap(); }
 int redir_access_check(const RedirAccess *a, u32 va, u32 len, int write) { return 1; }
 
 static int metadata(void *ctx, const char *path, VfsStat *st)

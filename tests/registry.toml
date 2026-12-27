@@ -397,7 +397,6 @@ mutations = [{ id = "fep_wrong_metadata", config = "powermac", when = "after_bui
  { id = "root_extern_origin", config = "powermac", when = "after_build", replace = "sys/platform/powermac/platform_kernel_entry.h", old = "BOOT_FUNCTION(void, ppc_boot_load_root, (u32 root), )", new = "#ifndef __ASSEMBLER__\nBOOT_FUNCTION(void, ppc_boot_load_root, (u32 root), )\n#endif", fail = "exec_enter.S -> ppc_boot_load_root ->" },
  { id = "root_probe_type", config = "powermac", when = "after_build", replace = "sys/platform/powermac/platform_kernel_entry.h", old = "BOOT_FUNCTION(void, ppc_boot_load_root, (u32 root), )", new = "#ifdef OS32_LAYER_PROBE_CONTRACT\nBOOT_FUNCTION(void, ppc_boot_load_root, (int root), )\n#else\nBOOT_FUNCTION(void, ppc_boot_load_root, (u32 root), )\n#endif", fail = "exec_enter.S -> ppc_boot_load_root ->" },
  { id = "arch_kapi_wait_once_origin", config = "powermac", when = "after_build", replace = "build/out/ppc-powermac/gen/sys/kapi/kapi_generated.c", old = "#include \"arch_exec_kapi.h\"", new = "extern i32 arch_kapi_wait_once(void);", fail = "kapi_generated.c -> arch_kapi_wait_once ->" },
- { id = "platform_console_clear_origin", config = "powermac", when = "after_build", replace = "build/out/ppc-powermac/gen/sys/kapi/kapi_generated.c", old = "#include \"platform_console.h\"", new = "extern void platform_console_clear(void);", fail = "kapi_generated.c -> platform_console_clear ->" },
  { id = "private_stub_missing", config = "pc98", when = "after_build", replace = "build/kdebug.mk", old = "$(KDEBUG_OUT)/kdebug_import_slots.o $(KDEBUG_OUT)/kdebug_import_stubs.o", new = "$(KDEBUG_OUT)/kdebug_import_slots.o", fail = "missing private import stub" }]
 
 [[check]]
@@ -5314,15 +5313,15 @@ ppc_seconds = { powermac = 143 }
 spec = { path = "docs/decisions/ppc/PPC_ALIGN_B04_DESIGN.md", section = "3A　起動と寿命（追加の起動台本、段2と同時に検証）" }
 subsystem = "system"
 level = "L4"
-sources = ["make:all", "make:private-iso", "tests/support/media.py", "tests/support/ppc_fixture.py", "tests/support/ppc_peer.py", "tests/support/ppc_vm.py", "tools/host_agent.py", "sys/platform/powermac/link_log.c"]
+sources = ["make:all", "make:private-iso", "tests/support/media.py", "tests/support/ppc_peer.py", "tests/support/ppc_vm.py", "tools/host_agent.py"]
 environment = "qemu-ppc"
 arch = { ppc = ["powermac"] }
 weekly_only = ["powermac"]
 needs = []
-expect = "同じ VM の rshell reboot 前後の異なる boot ID でシェル待ち・アプリ協調点の LOG と /host の保存・再読が一致"
+expect = "同じ VM の rshell reboot 前後の異なる boot ID で /host の保存・再読が一致"
 limits = "7450 隔離 UDP と operator TCP、起動ごと150秒"
 gates = ["push", "main"]
-mutations = [{ id = "suppress_app_log", config = "powermac", when = "after_build", replace = "sys/platform/powermac/link_log.c", old = "host_alive_snapshot(&alive);", new = "extern volatile int exec_nest_level; if (exec_nest_level > 1) return; host_alive_snapshot(&alive);", fail = "missing app LOG" }]
+mutations = [{ id = "no_hostfs", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "(void)pm_hostfs_boot(info->tb_hz, hostfs_rc, lan.enabled);", new = "(void)hostfs_rc;", fail = "echo " }]
 
 [[check]]
 id = "ppc_fd_media"

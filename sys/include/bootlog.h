@@ -78,6 +78,7 @@ void bootlog_push(const char *buf, u32 len);
 /* --- 止める・読む ---------------------------------------------------- */
 void bootlog_stop(void);          /* 以後は積まない (書き出しの直前) */
 int  bootlog_is_active(void);
+u32  bootlog_text(u32 off, const char **text); /* 本文の off 以降。残りなしなら 0 */
 u32  bootlog_len(void);           /* 溜めた本文のバイト数 */
 u32  bootlog_dropped(void);       /* あふれで捨てたバイト数 */
 

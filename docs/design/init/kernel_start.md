@@ -26,7 +26,7 @@ void kernel_start(void)            /* 割り込み禁止で入る。戻らない
 - `kernel_start` は引数を持たない。ローダ・ファームウェアからの受け渡しは、platform が自分の入口で受けて持つ。
 - 局面 1 から戻った時点で、割り込みを有効にしてよい状態 (割り込みコントローラと時計の用意が済み) になっている。局面 1 の中で割り込みを有効にしない。
 - 局面 2 と 3 は割り込みが有効な状態で呼ばれる。
-- 局面をまたいで要る状態は platform のファイルの中の static に置く (x86 の `boot_context`、PowerPC の `lan_log_rc`・`root_ready`)。
+- 局面をまたいで要る状態は platform のファイルの中の static に置く (x86 の `boot_context`、PowerPC の `root_ready`)。
 - `init/` には像の構成 (`KBOOT_*`) や機種の `#if` を置かない。像ごとの違いは platform の局面の中に閉じる。
 
 ## 局面の切れ目
