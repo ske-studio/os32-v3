@@ -60,6 +60,7 @@ void ofw_init(ppc_ci c) { wrong |= c != ci; }
 int ofw_finddevice(const char *path)
 {
     if (!kstrcmp(path, "/chosen")) return 1;
+    if (!kstrcmp(path, "/aliases")) return 7;
     return !kstrcmp(path, "cd") || !kstrcmp(path, "hd") || !kstrcmp(path, "enet") ? 2 : -1;
 }
 int ofw_getprop(int ph, const char *key, void *buf, unsigned size)
@@ -69,32 +70,27 @@ int ofw_getprop(int ph, const char *key, void *buf, unsigned size)
     if (ph == 1 && !kstrcmp(key, "stdout")) { *(int *)buf = 5; return 4; }
     if (ph == 1 && !kstrcmp(key, "bootpath")) value = bootpath;
     else if (ph == 2 && !kstrcmp(key, "device_type")) value = test == NETWORK ? "network" : "block";
+    else if (ph == 7 && !kstrcmp(key, "hd")) {
+        static char longest[256];
+        kmemset(longest, '/', 255);
+        value = long_path() ? longest : "/disk@0";
+    }
     else return -1;
     unsigned bytes = kstrlen(value); /* OF properties may omit the NUL. */
     if (bytes > size) return -1;
     kmemcpy(buf, value, bytes);
     return bytes;
 }
-int ofw_package_to_path(int ph, char *buf, unsigned size)
-{
-    if (ph != 2 || size < 6) return -1;
-    if (long_path()) {
-        kmemset(buf, '/', 255);
-        return 255;
-    }
-    kstrcpy(buf, "/disk");
-    return 5;
-}
 int ofw_open(const char *path)
 {
     ++opens;
     if (hdd() && opens == 1) {
-        if (kstrcmp(path + (long_path() ? 255 : 5), ":0")) wrong = 1;
+        if (kstrcmp(path + (long_path() ? 255 : 7), ":0")) wrong = 1;
         if (test == NO_WHOLE) return -1;    /* the firmware cannot open the whole disk */
         ++handles;
         return 6;
     }
-    if (kstrcmp(path, hdd() ? "hd:2,\\PRODUCT.ELF" : "cd:3,\\BOOT\\PPCKERN.ELF")) return -1;
+    if (kstrcmp(path, test == NETWORK ? "enet:server,PPCKERN.ELF" : hdd() ? "hd:2,\\PRODUCT.ELF" : "cd:3,\\BOOT\\PPCKERN.ELF")) return -1;
     ++handles;
     return 4;
 }
@@ -128,7 +124,17 @@ int ofw_call(const char *name, unsigned ni, unsigned no, cell *a)
         if (n) kmemcpy((void *)a[1], file+pos, n);
         pos += n;
         a[3] = n;
+    } else if (!kstrcmp(name, "call-method")) {
+        wrong |= test != NETWORK || kstrcmp((const char *)a[0], "load") || a[1] != 4 || a[2] != (cell)staging;
+        kmemcpy(staging, file, length);
+        a[3] = 0;
+        a[4] = length;
     } else if (!kstrcmp(name, "claim")) {
+        if (test == NETWORK && a[0] == 32u << 20) {
+            staged = 1;
+            a[3] = (cell)staging;
+            return 0;
+        }
         if (a[2]) {
             wrong |= staged || a[1] != sizeof(staging);
             staged = 1;
@@ -143,6 +149,8 @@ int ofw_call(const char *name, unsigned ni, unsigned no, cell *a)
         a[3] = a[0] + (test == WRONG_CLAIM && claims == 2 ? 4096 : 0);
     } else if (!kstrcmp(name, "close")) --handles;
     else if (!kstrcmp(name, "release")) {
+        if (test == NETWORK && a[0] == (cell)staging + 4096) return 0;
+        if (test == NETWORK && a[0] == (cell)staging) { staged = 0; return 0; }
         if (a[0] == (cell)staging) {
             wrong |= !staged || a[1] != sizeof(staging);
             staged = 0;
@@ -168,7 +176,7 @@ static void entry(struct pm_product_boot *h, unsigned bytes, ppc_ci c)
     } else if (hdd()) {
         struct pm_product_boot expected = {
             .magic = PM_BOOT_MAGIC, .version = 1, .size = 296, .kind = 1,
-            .plan = {2, 3, 8388608, 600, 3}, .path_bytes = 5, .path = "/disk"
+            .plan = {2, 3, 8388608, 600, 3}, .path_bytes = 7, .path = "/disk@0"
         };
         wrong |= memcmp(h, &expected, sizeof(expected)) != 0;
         kmemcpy((void *)&pm_expected_plan, &h->plan, sizeof(h->plan));
@@ -177,7 +185,7 @@ static void entry(struct pm_product_boot *h, unsigned bytes, ppc_ci c)
         kmemset((void *)&pm_expected_plan, 0, sizeof(h->plan));
         wrong |= (void *)h != low+PM_HANDOFF_OFFSET || bytes != sizeof(*h) ||
             !h || h->magic != PM_BOOT_MAGIC || h->plan.root_partition != 3 ||
-            h->path_bytes != 5 || kstrcmp(h->path, "/disk");
+            h->path_bytes != 7 || kstrcmp(h->path, "/disk@0");
     } else wrong |= h || bytes || root[63] != 0x71;
     for (unsigned i = 1024; i < 4096; ++i) wrong |= low[i] != 0;
 }
@@ -224,8 +232,8 @@ static int run(enum scenario which)
         if (test == BAD_EXT) disk[10240] = 0;
     }
     powermac_boot(ci);
-    unsigned success = test == CD || test == HDD || test == NO_WHOLE || test == EXT;
-    return ((test == HEADER_ENTRY || test == DUPLICATE_VA || test == SHORT_ENTRY) && !invalid_load) || wrong || handles || staged || opens != (test != NETWORK) + (test == HDD || test == NO_WHOLE) || entered != success ||
+    unsigned success = test == CD || test == HDD || test == NO_WHOLE || test == EXT || test == NETWORK;
+    return ((test == HEADER_ENTRY || test == DUPLICATE_VA || test == SHORT_ENTRY) && !invalid_load) || wrong || handles || staged || opens != 1 + (test == HDD || test == NO_WHOLE) || entered != success ||
         (!success && claims);
 }
 
