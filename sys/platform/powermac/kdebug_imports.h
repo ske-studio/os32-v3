@@ -24,11 +24,10 @@ static int kdi_get_ring3_wm_depth(void) { return ring3_wm_depth; }
 static void kdi_set_ring3_wm_depth(int value) { ring3_wm_depth = value; }
 static u32 kdi_get_ring3_range_reject_count(void) { return ring3_range_reject_count; }
 
-#define KDEBUG_IMPORT_COUNT 43U
-#define KDEBUG_ABI_GEN 1U
+#define KDEBUG_IMPORT_COUNT 42U
+#define KDEBUG_ABI_GEN 2U
 
 static const struct pm_diag_slots kdebug_kexports[] = {{
-    .snapshot = debug_probe_snapshot,
     .abort_take = exec_hwb_abort_take,
     .cfg_read = pm_hwb_cfg_read,
     .cfg_write = pm_hwb_cfg_write,
@@ -73,7 +72,6 @@ static const struct pm_diag_slots kdebug_kexports[] = {{
     .con_sink_disable = con_sink_disable,
 }};
 static const struct module_symbol_contract kdebug_import_contracts[] = {
-    {0xd3bbe246U, 1, 1}, /* debug_probe_snapshot */
     {0xf6e013c7U, 1, 1}, /* exec_hwb_abort_take */
     {0x0c09c712U, 1, 1}, /* pm_hwb_cfg_read */
     {0xcfac2415U, 1, 1}, /* pm_hwb_cfg_write */

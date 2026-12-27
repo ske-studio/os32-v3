@@ -17,7 +17,7 @@ import tempfile
 ROOT = Path.cwd()
 sys.path.insert(0, str(ROOT))
 from tests.support.product import TARGETS, product_target
-from tests.support.media import Failure, main, make
+from tests.support.media import PPC, Failure, main, make
 from sdk.target_profile import PROFILES
 from tests.support.tracked import paths
 from tools.ownership import Inventory
@@ -28,8 +28,7 @@ CROSS = Path(os.environ.get("CROSS_DIR", "/usr/local/cross")).resolve()
 ENV = dict(PATH=f"{CROSS}/bin:{os.environ['PATH']}", LC_ALL="C", CROSS_DIR=str(CROSS),
            TMPDIR=os.environ.get("TMPDIR", "/tmp"), PYTHONDONTWRITEBYTECODE="1")
 ENV.update({k: os.environ[k] for k in ("OMAKE_OWNER", "OMAKE_HELD") if k in os.environ})
-IMAGES = {"pc98": "pc98", "powermac": "powermac", "kboot-core": "core",
-          "kboot-link": "link", "kboot-link-sh": "link-sh"}
+IMAGES = {"pc98": "pc98", "powermac": "powermac", "kboot-link-sh": "link-sh"}
 FEATURES = "LINK EXEC USERSHELL USB PC98_PENDING LOOP IDE FEP SQLITE".split()
 HOOKS = "gfx gfx_poll surface gui font_guard font_lease ime shlib legacy r1 reclaim kapi_db serial_diag".split()
 KAPI = "sys/kapi/kapi_generated.c"
@@ -546,8 +545,7 @@ POWER_MAC = ("ppc", "powermac", "ppc-powermac", "powerpc-sysv", "powermac", "可
 EXPECTED_TARGETS = {
     "pc98": ("x86", "pc98", "x86-pc98", "i386-cdecl", "pc98", "可", "なし"),
     "pcat": ("x86", "pcat", "x86-pcat", "未登録", "未登録", "否", "SDK 未登録"),
-    "core": POWER_MAC, "link": POWER_MAC, "link-sh": POWER_MAC,
-    "powermac": POWER_MAC, "neg1": POWER_MAC,
+    **{name: POWER_MAC for name in PPC},
 }
 
 
@@ -593,7 +591,6 @@ def verify(config):
         if f["USB"] == "1":
             check({"sys/hal/input/legacy_ring.c", "sys/hal/input/legacy_keymap.c"} <= sources, "USB branch "+image)
         check(set(q["C_COMMON_CORE"]) <= sources, "missing CORE "+image)
-    check({q["FEATURE_USERSHELL"][0] for q in queries.values()} == {"0", "1"}, "USERSHELL coverage")
     check(jobs and jobs == read(OUT/"jobs.json") and queries == read(OUT/"queries.json")
           and excluded == read(OUT/"excluded.json"), "input mismatch")
     errors = read(OUT/"generation.json")

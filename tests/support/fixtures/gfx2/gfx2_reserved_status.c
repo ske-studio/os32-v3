@@ -8,7 +8,7 @@ struct gfx2_surf *gfx2_find_alias(u32 a, u32 head, u32 role) { __builtin_trap();
 
 static GfxBackend backend;
 static struct gfx2_adapter adapters[2];
-static GFX2_ExtHeader command = {.code = GFX2_EXT_MPEG_BLOCK, .bytes = 412};
+static GFX2_ExtHeader command = {.code = GFX2_EXT_MPEG_BLOCK, .bytes = 340};
 static struct {
     u32 first;
     GFX2_ExtCaps caps;
@@ -92,12 +92,12 @@ static int observe(u32 id, u32 gen, int status)
     output.last = 0xbad2;
     output.caps = (GFX2_ExtCaps){11, 22, 33, 44};
     int rc = gfx2_extended_for(&caller, id, gen, &command);
-    if (rc != (status ? status : OS32_ERR_NOSYS) || reads != !status) return 1;
+    if (rc != (status ? status : OS32_ERR_INVAL) || reads != !status) return 1;
     rc = gfx2_ext_caps_for(&caller, id, gen, command.code, &output.caps);
     if (rc != status || writes != !status) return 2;
     if (output.first != 0xbad1 || output.last != 0xbad2 ||
         output.caps.hw != (status ? 11 : 0) || output.caps.now_hw != (status ? 22 : 0) ||
-        output.caps.now_sw != (status ? 33 : 0) || output.caps.exact != (status ? 44 : 0)) return 3;
+        output.caps.now_sw != (status ? 33 : 1) || output.caps.exact != (status ? 44 : 1)) return 3;
     return 0;
 }
 
@@ -169,12 +169,12 @@ static int side_effects(void)
                 reads != (code == GFX2_EXT_LIST ? 2 : 1)) return 1;
         }
     }
-    const u32 lengths[] = {8, 412};
+    const u32 lengths[] = {8, 340};
     for (u32 i = 0; i < 2; i++) {
         command = (GFX2_ExtHeader){GFX2_EXT_MPEG_BLOCK, lengths[i]};
         GFX2_ExtHeader saved = command;
         reads = 0;
-        int want = i ? OS32_ERR_NOSYS : OS32_ERR_INVAL;
+        int want = OS32_ERR_INVAL;
         if (gfx2_extended_for(&caller, 1, 8, &command) != want || reads != 1 ||
             dispatched != 2 || transfers || issues || waits ||
             !state_unchanged() ||

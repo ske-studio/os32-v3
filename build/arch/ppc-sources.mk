@@ -5,4 +5,3 @@ GAS_ARCH_CORE = sys/arch/ppc/kernel_entry.S sys/arch/ppc/entry.S sys/arch/ppc/ke
 GAS_ARCH_EXEC = sys/arch/ppc/exec_resume.S sys/arch/ppc/exec_enter.S sys/arch/ppc/setjmp.S
 C_ARCH_CORE = sys/platform/powermac/kernel_boot.c sys/arch/ppc/kernel_cpu.c sys/arch/ppc/cpu_7400.c sys/arch/ppc/kernel_hpt.c sys/arch/ppc/kernel_trap.c sys/arch/ppc/kernel_dec.c sys/arch/ppc/pd_walk.c sys/arch/ppc/dma_cache.c sys/arch/ppc/kernel_fp.c
 C_ARCH_EXEC = sys/arch/ppc/input_interrupt.c sys/arch/ppc/user_fault.c sys/arch/ppc/exec_cache.c sys/arch/ppc/exec_context.c sys/arch/ppc/exec_entry.c sys/arch/ppc/exec_kapi.c sys/arch/ppc/exec_selftest.c sys/arch/ppc/syscall_code.c sys/arch/ppc/kapi_call.c sys/platform/pc98/time/cpu_calibrate.c
-C_ARCH_NOEXEC = sys/arch/ppc/kboot_unavailable.c

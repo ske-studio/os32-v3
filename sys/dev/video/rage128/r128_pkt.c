@@ -18,6 +18,7 @@ int r128_send_start(void)
     if (sender) return 0;
     const struct r128_sender *choices[] = {&r128_ring, &r128_cce, &r128_mmio};
     for (u32 i = 0; i < 3; i++) {
+        if (3 - i > r128->step) continue;
         int rc = choices[i]->start();
         if (rc == OS32_ERR_NOSYS) continue;
         if (!rc) sender = choices[i];

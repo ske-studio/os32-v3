@@ -12,7 +12,7 @@ fi
 ~/os32-tmp/bin/omake clean > $r/clean.log 2>&1; rm -rf build/out
 ~/os32-tmp/bin/omake -j4 all > $r/make98.log 2>&1; echo "pc98 ok"
 ~/os32-tmp/bin/omake -j4 ARCH=ppc PLATFORM=powermac all > $r/makeppc.log 2>&1; echo "ppc ok"
-~/os32-tmp/bin/omake -j4 ARCH=ppc PLATFORM=powermac IMAGE=kboot-link all > $r/makelink.log 2>&1; echo "link ok"
+~/os32-tmp/bin/omake -j4 ARCH=ppc PLATFORM=powermac IMAGE=kboot-link-sh all > $r/makelink-sh.log 2>&1; echo "link-sh ok"
 # CI の host の束と同じ選び方・同じ関門で、変異なしに 1 回 (検査の表・文書の漏れはここで落ちるので、長い「触った検査」より先に回す)。
 # 機種の境目の検査 3 本は、束を待つ間に並べて回す (U126)。
 mkdir -p $r/tmp $r/tmp-edge

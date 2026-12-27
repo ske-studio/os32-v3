@@ -13,7 +13,7 @@ state<0 / 配列上限以上→UNKNOWN
 KDEBUG=1 のみロード、PAIR は kernel 像 CRC。
 任意の装置部品を自動発見・交換する仕組みはない
 
-いまは版 4・20 口 (`tools/module_schema.py`、08_build §8-2)。
+版と口は `tools/module_schema.py` が持つ (08_build §8-2)。
 
 ## 読み込みと公開 (`kdebug_load`)
 

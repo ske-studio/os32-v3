@@ -82,8 +82,15 @@ static int surface_layout(struct gf_v2 *g, const struct gfx2_surf *s,
     return 0;
 }
 
+static bool simple(const struct gfx2_surf *s)
+{
+    return s->shape == GFX2_SHAPE_2D && s->levels == 1 && s->samples == 1 &&
+           !s->tiling && s->fmt < GFX2_FMT_Z16 && !(s->usage & GFX2_USE_TARGET);
+}
+
 int gf3d_layout(void *ctx, const struct gfx2_surf *s, struct gfx2_surf_layout *l)
 {
+    if (simple(s)) return OS32_ERR_NOSYS;
     u32 linear;
     return surface_layout(ctx, s, l, &linear);
 }
@@ -91,8 +98,7 @@ int gf3d_layout(void *ctx, const struct gfx2_surf *s, struct gfx2_surf_layout *l
 int gf3d_level(struct gf_v2 *g, const struct gfx2_surf *s, const GFX2_3dRef *ref,
                u32 *off, u32 *pitch, u32 *linear)
 {
-    if (s->shape == GFX2_SHAPE_2D && s->levels == 1 && s->samples == 1 &&
-        !s->tiling && s->fmt < GFX2_FMT_Z16 && !(s->usage & GFX2_USE_TARGET)) {
+    if (simple(s)) {
         *off = 0;
         *pitch = s->pitch;
         *linear = 1;

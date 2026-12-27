@@ -73,7 +73,7 @@ static void formats(struct gfx2_adapter *dev)
     for (unsigned f = 1; f <= 5; ++f) {
         unsigned n = f < 3 ? 1 : f == 5 ? 2 : 3;
         reset_log();
-        check(!gfx2_video_create(index, ag, f, 5, 3, &alloc) && logbook.queries == 1 &&
+        check(!gfx2_video_create(index, ag, f, 5, 3, GFX2_POOL_SYSMEM, &alloc) && logbook.queries == 1 &&
               logbook.creates == n && logbook.descs == n && alloc.a == index && alloc.ag == ag &&
               alloc.frame.fmt == f && alloc.frame.w == 5 && alloc.frame.h == 3, "create");
         for (unsigned i = 0; i < 3; ++i) {
@@ -100,7 +100,7 @@ static void formats(struct gfx2_adapter *dev)
     }
 
     reset_log();
-    check(!gfx2_video_create(index, ag, 3, 5, 3, &alloc), "partial free setup");
+    check(!gfx2_video_create(index, ag, 3, 5, 3, GFX2_POOL_SYSMEM, &alloc), "partial free setup");
     GFX2_VideoRef *refs = alloc.frame.p;
     u32 gen = refs[2].gen;
     ++refs[2].gen;
@@ -113,17 +113,17 @@ static void formats(struct gfx2_adapter *dev)
 
     GFX2_VideoAllocation saved = alloc;
     reset_log();
-    check(gfx2_video_create(index, ag, 3, 65537, 3, &alloc) == OS32_ERR_INVAL &&
-          gfx2_video_create(index, ag, 3, 5, 65537, &alloc) == OS32_ERR_INVAL &&
-          gfx2_video_create(index, ag, 0, 5, 3, &alloc) == OS32_ERR_INVAL &&
+    check(gfx2_video_create(index, ag, 3, 65537, 3, GFX2_POOL_SYSMEM, &alloc) == OS32_ERR_INVAL &&
+          gfx2_video_create(index, ag, 3, 5, 65537, GFX2_POOL_SYSMEM, &alloc) == OS32_ERR_INVAL &&
+          gfx2_video_create(index, ag, 0, 5, 3, GFX2_POOL_SYSMEM, &alloc) == OS32_ERR_INVAL &&
           !logbook.queries && !logbook.creates, "validate before narrowing");
-    check(gfx2_video_create(index, ag-1, 3, 5, 3, &alloc) == OS32_ERR_STALE &&
+    check(gfx2_video_create(index, ag-1, 3, 5, 3, GFX2_POOL_SYSMEM, &alloc) == OS32_ERR_STALE &&
           logbook.queries == 1 && !logbook.creates, "stale adapter");
     for (unsigned desc = 0; desc <= 1; ++desc) {
         reset_log();
         if (desc) logbook.fail_desc = 3;
         else logbook.fail_create = 3;
-        check(gfx2_video_create(index, ag, 3, 5, 3, &alloc) ==
+        check(gfx2_video_create(index, ag, 3, 5, 3, GFX2_POOL_SYSMEM, &alloc) ==
               (desc ? OS32_ERR_IO : OS32_ERR_NOSPC) &&
               logbook.plain == desc, "rollback");
         for (unsigned i = 0; i < sizeof(saved); ++i)
@@ -139,14 +139,14 @@ static void identity(struct gfx2_adapter *first)
     GFX2_SurfaceDesc d;
     u32 index = first->index, ag = first->gen;
     reset_log();
-    check(!gfx2_video_create(index, ag, 1, 5, 3, &old), "old allocation");
+    check(!gfx2_video_create(index, ag, 1, 5, 3, GFX2_POOL_SYSMEM, &old), "old allocation");
     GFX2_VideoRef ref = old.frame.p[0];
     check(gfx2_video_free(index+1, ag, &old) == OS32_ERR_INVAL &&
           gfx2_video_free(index, ag+1, &old) == OS32_ERR_INVAL && !logbook.frees &&
           old.frame.p[0].sid == ref.sid && old.frame.p[0].gen == ref.gen, "wrong arguments");
 
     ++app.owner;
-    check(!gfx2_video_create(index, ag, 1, 5, 3, &other), "other owner");
+    check(!gfx2_video_create(index, ag, 1, 5, 3, GFX2_POOL_SYSMEM, &other), "other owner");
     --app.owner;
     old.frame.p[0] = other.frame.p[0];
     check(gfx2_video_free(index, ag, &old) == OS32_ERR_BUSY &&
@@ -162,7 +162,7 @@ static void identity(struct gfx2_adapter *first)
     struct gfx2_adapter *second = gfx2_active();
     reset_log();
     check(second != first && second->gen == ag && first->gen != ag &&
-          !gfx2_video_create(second->index, ag, 1, 5, 3, &other), "same allocation generation");
+          !gfx2_video_create(second->index, ag, 1, 5, 3, GFX2_POOL_SYSMEM, &other), "same allocation generation");
     old.frame.p[0] = other.frame.p[0];
     check(gfx2_video_free(index, ag, &old) == OS32_ERR_STALE &&
           old.frame.p[0].sid == other.frame.p[0].sid &&

@@ -80,7 +80,7 @@ static int gf3d_walk(struct gf_v2 *g, const struct gfx2_ext *x, int emit, u32 dl
         const void *rec = p;
         if (p->code == GFX2_EXT_MPEG_BLOCK) {
             if (!mpeg) {
-                int rc = emit ? gf_mpeg_emit(g, x, p, dl) : gf_mpeg_check(g, x, p, need);
+                int rc = emit ? gf_mpeg_emit(g, x, p, dl) : gf_mpeg_check(g, x, p);
                 if (rc) return rc;
                 flush = true;
             }

@@ -4,6 +4,7 @@
 #include "video.h"
 #include "overlay.h"
 #include "os32_gfx2_mpeg.h"
+#include "os32_gfx2_3d.h"
 #include "exec_caller_contract.h"
 #include "arch_cpu.h"
 #include "display_provider.h"
@@ -23,12 +24,10 @@ static u32 command_bytes(u32 code)
     if (code == GFX2_EXT_VIDEO_UPLOAD) return sizeof(GFX2_VideoUpload);
     if (code == GFX2_EXT_OVERLAY_SET) return sizeof(GFX2_VideoOverlaySet);
     if (code == GFX2_EXT_OVERLAY_OFF) return sizeof(GFX2_VideoOverlayOff);
-    if (code == GFX2_EXT_MPEG_BLOCK) return sizeof(GFX2_MpegBlock);
     if (code == GFX2_EXT_VIDEO_BLIT) return sizeof(GFX2_VideoBlit);
     return sizeof(GFX2_ExtHeader);
 }
 
-/* STUB(C5b): 単独の 6 は INVAL */
 int gfx2_extended_for(const struct gfx2_ext_caller *caller, u32 a, u32 gen,
                       const GFX2_ExtHeader *cmd)
 {
@@ -40,6 +39,7 @@ int gfx2_extended_for(const struct gfx2_ext_caller *caller, u32 a, u32 gen,
         return OS32_ERR_INVAL;
     if (header.code == GFX2_EXT_LIST) return gfx2_ext_list(caller, adapter, cmd);
     if (header.code == GFX2_EXT_PROP) return gfx2_ext_prop(caller, adapter, cmd);
+    if (header.code == GFX2_EXT_MPEG_BLOCK) return OS32_ERR_INVAL;
     if (header.code < GFX2_EXT_MASKED_ROP || header.code > GFX2_EXT_VIDEO_BLIT ||
         header.bytes != command_bytes(header.code))
         return OS32_ERR_INVAL;
@@ -52,6 +52,29 @@ int gfx2_extended_for(const struct gfx2_ext_caller *caller, u32 a, u32 gen,
     if (header.code == GFX2_EXT_VIDEO_BLIT)
         return gfx2_ext_video_blit(caller, adapter, cmd);
     return OS32_ERR_NOSYS;
+}
+
+static void gfx2_mpeg_caps(struct gfx2_adapter *a, GFX2_ExtCaps *caps)
+{
+    caps->now_sw = caps->exact = 1;
+    if (!arch_cpu_3d_ok() || !a->caps.tier3d_now) return;
+    struct gfx2_surf y, uv;
+    gfx2_probe_surf(a, GFX2_FMT_INDEX8, 64, 64, &y);
+    gfx2_probe_surf(a, GFX2_FMT_RGB565, 32, 32, &uv);
+    struct gfx2_ext_ref refs[] = {{.s=&y, .access=GFX2_CPU_W}, {.s=&uv, .access=GFX2_CPU_W}};
+    struct {
+        GFX2_ExtList list;
+        GFX2_MpegMacroblock mb;
+    } probe = {
+        .list.h = {GFX2_EXT_LIST, sizeof(probe)},
+        .mb = {.h={GFX2_EXT_MPEG_BLOCK, sizeof(probe.mb)},
+               .dst={.fmt=GFX2_VIDEO_FMT_NV12, .w=64, .h=64, .p={{1,0},{2,0}}},
+               .stage=GFX2_MPEG_STAGE_DEQUANT, .cbp=63}
+    };
+    for (int i = 0; i < 6; ++i) probe.mb.coeff[i][0] = 1;
+    struct gfx2_ext x = {&probe.list.h, sizeof(probe), refs, 2};
+    struct gfx2_exec ex = {.ext = &x};
+    caps->hw = caps->now_hw = !a->be->check(a->ctx, &ex);
 }
 
 int gfx2_ext_caps_for(const struct gfx2_ext_caller *caller, u32 a, u32 gen,
@@ -104,7 +127,9 @@ int gfx2_ext_caps_for(const struct gfx2_ext_caller *caller, u32 a, u32 gen,
             caps.now_hw = cpu && adapter->caps.tier3d_now;
             caps.now_sw = cpu && code == GFX2_EXT_LIST;
         }
-    } else if (code != GFX2_EXT_MPEG_BLOCK) return OS32_ERR_INVAL;
+    } else if (code == GFX2_EXT_MPEG_BLOCK) {
+        gfx2_mpeg_caps(adapter, &caps);
+    } else return OS32_ERR_INVAL;
     return copy_to_caller(&caller->access, out, &caps, sizeof(caps)) ? 0 : OS32_ERR_INVAL;
 }
 

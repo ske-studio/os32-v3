@@ -463,7 +463,7 @@ gui・lib・device・app は従来の照合に当たった構成を次の順で�
 
 main push は更新直前の SHA、枝は origin/main と候補の merge-base を基点とする。各パスの行を合流し、通常の plan.entries から週次専用構成を除く。週次・手動全件は全登録構成を対象とする。媒体・SDK・programs は従来の製品依存で計算し、検査行とは独立に集計する。
 
-候補の直接選択では、KAPI の末尾追加と版の +1 を確認できた場合だけ、`impact.py` の `KAPI_SDK` 8 パス分を `kapi_abi`（pc98・core）と `kapi_sync`（pc98・link-sh）に置き換える。sys 側など他の入力からの選択は維持する。通常 CI ではこの置き換えを行わない。
+候補の直接選択では、KAPI の末尾追加と版の +1 を確認できた場合だけ、`impact.py` の `KAPI_SDK` 8 パス分を `kapi_abi`（pc98・powermac）と `kapi_sync`（pc98・link-sh）に置き換える。sys 側など他の入力からの選択は維持する。通常 CI ではこの置き換えを行わない。
 版・総数・新スロット・全表を検査する行を追加するときは、同時に `KAPI_VERIFY` と `collection_contract` の独立した固定期待を更新する。
 
 | 差分 | 通常の検査行 |

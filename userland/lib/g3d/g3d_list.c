@@ -237,8 +237,10 @@ int g3d_e_open(const G3D_Host *host, GX *g, int w, int h, u32 want, G3D **out)
     d->w = w;
     d->h = h;
     int rc = prepare(d, want);
+    int cpu = rc == OS32_ERR_NOSPC && want == G3D_ROUTE_AUTO && d->route;
     if (rc) dispose(d);
-    else *out = d;
+    if (cpu) return g3d_e_open(host, g, w, h, G3D_ROUTE_CPU, out);   /* カードに面が入らない */
+    if (!rc) *out = d;
     return rc;
 }
 

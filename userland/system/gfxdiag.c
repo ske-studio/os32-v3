@@ -233,7 +233,7 @@ static int video(GX *g, u32 a, u32 colors)
     int n = 0;
     while (n < 5 && !rc) {
         stage = "create";
-        rc = gfx2_video_create(a, ag, n + 1, 16, 8, &frames[n]);
+        rc = gfx2_video_create(a, ag, n + 1, 16, 8, GFX2_POOL_SYSMEM, &frames[n]);
         if (!rc) rc = video_column(g, screen, frames[n++].frame, ref);
     }
     if (!rc) {

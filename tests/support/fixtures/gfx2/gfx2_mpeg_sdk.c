@@ -8,7 +8,7 @@ static struct surface {
     int locked;
 } surfaces[11];
 static u8 expected[4][HEIGHT][PITCH];
-static u32 generation=7, descs, locks, submits, adapters, held[3], depth;
+static u32 generation=7, descs, locks, submits, adapters, held[9], depth;
 static int bad, diagnosing;
 enum scenario { NORMAL, PENDING, SINGLE, SOFTWARE, UNRESOLVED, INVALID };
 static enum scenario scenario;
@@ -32,9 +32,9 @@ static int desc(u32 sid,GFX2_SurfaceDesc *d)
 }
 static int lock(u32 sid,u32 flags,void **va,u32 *pitch)
 {
-    observe(sid==1 ? 'D' : 'R');
+    observe(sid<=3 ? 'D' : 'R');
     ++locks;
-    if (!sid || sid>10 || depth>=3) return OS32_ERR_INVAL;
+    if (!sid || sid>10 || depth>=9) return OS32_ERR_INVAL;
     if (surfaces[sid].locked) return OS32_ERR_BUSY;
     if (!diagnosing && flags!=(sid<=3 ? 0 : GFX2_LOCK_READONLY)) bad=1;
     held[depth++]=sid;
@@ -100,8 +100,15 @@ int gx_op_fallback(GX *g,const GFX2_Op *op)
     return scenario==SOFTWARE ? 0 : OS32_ERR_NOSYS;
 }
 
+static int extended(u32 a,u32 ag,const GFX2_ExtHeader *cmd);
+static int ext_caps(u32 a,u32 ag,u32 code,GFX2_ExtCaps *out)
+{
+    *out=(GFX2_ExtCaps){.now_sw=1,.exact=1};
+    return 0;
+}
+
 static KernelAPI api = {
-    .caller_identity=identity, .gfx2_adapter_gen=adapter, .gfx2_surface_desc=desc,
+    .gfx2_extended=extended, .gfx2_ext_caps=ext_caps, .caller_identity=identity, .gfx2_adapter_gen=adapter, .gfx2_surface_desc=desc,
     .gfx2_lock=lock, .gfx2_unlock=unlock, .gfx2_submit=submit,
     .gfx2_fence_wait=wait, .gfx2_check_actual=actual
 };
@@ -116,14 +123,14 @@ static int caps(u32 a,GFX2_Caps *c,u32 n) { *c=(GFX2_Caps){.heads=1}; return 0; 
 static int head(u32 a,u32 h,GFX2_HeadInfo *i) { *i=(GFX2_HeadInfo){.attached=1}; return 0; }
 static int screen(u32 a,u32 h,u32 role,u32 *sid) { *sid=1; return 0; }
 static const WmGfx wm = {
-    .version=1, .size=sizeof(WmGfx), .display_enter=enter, .adapter_gen=adapter,
+    .extended=extended, .version=1, .size=sizeof(WmGfx), .display_enter=enter, .adapter_gen=adapter,
     .caps=caps, .head_info=head, .session_info=session, .screen_surface=screen,
     .surface_desc=desc, .lock=lock, .unlock=unlock
 };
 
-static Block block(u32 fmt,u32 w,u32 h,int inter)
+static GFX2_MpegMacroblock block(u32 fmt,u32 w,u32 h,int inter)
 {
-    Block c={.h={6,412},.dst={.fmt=fmt,.w=w,.h=h},.stage=1,.coeff={9}};
+    GFX2_MpegMacroblock c={.h={6,inter ? 468 : 1108},.dst={.fmt=fmt,.w=w,.h=h},.stage=1,.cbp=inter ? 32 : 63,.coeff={{9}}};
     int n=fmt<=2 ? 1 : fmt==5 ? 2 : 3;
     for (int sid=1; sid<=6; ++sid) {
         int i=(sid-1)%3;
@@ -157,58 +164,57 @@ static int changed(void)
     return bad || depth;
 }
 
-static int pair(GX *g,Block *c,int query,int run)
+static int run(GX *g,const GFX2_MpegMacroblock *c)
 {
-    c->check=1;
-    int q=gfx2_mpeg_block(g,c);
-    c->check=0;
-    int r=gfx2_mpeg_block(g,c);
-    return q!=query || r!=run || changed();
+    return gfx2_mpeg_macroblocks(g,&c,1);
+}
+
+static int pixels_match(GX *g,const GFX2_MpegMacroblock *c)
+{
+    return run(g,c)!=GFX2_HOW_SW || changed();
 }
 
 static int boundaries(GX *g)
 {
-    Block c=block(3,16,16,0);
+    GFX2_MpegMacroblock c=block(3,16,16,0);
     g->closed=1;
-    if (gfx2_mpeg_block(NULL,&c)!=OS32_ERR_INVAL ||
-        gfx2_mpeg_block(g,&c)!=OS32_ERR_STALE) return 1;
+    if (run(NULL,&c)!=OS32_ERR_INVAL ||
+        run(g,&c)!=OS32_ERR_STALE) return 1;
     g->closed=0;
-    if (gfx2_mpeg_block(g,NULL)!=OS32_ERR_INVAL) return 1;
+    if (gfx2_mpeg_macroblocks(g,NULL,1)!=OS32_ERR_INVAL) return 1;
     g->app=2;
-    if (gfx2_mpeg_block(g,&c)!=OS32_ERR_STALE) return 1;
+    if (run(g,&c)!=OS32_ERR_STALE) return 1;
     g->app=1;
     if (gx_enqueue(g,(GFX2_Op){.op=GFX2_OP_FILL},NULL,0)) return 1;
-    for (int fmt=1; fmt<=5; ++fmt) {
+    for (int fmt=1; fmt<=2; ++fmt) {
         c=block(fmt,16,16,0);
-        if (fmt<=2 && pair(g,&c,0,OS32_ERR_NOSYS)) return 1;
-        c.coeff[0]=8;
-        if (pair(g,&c,OS32_ERR_INVAL,OS32_ERR_INVAL)) return 1;
+        if (run(g,&c)!=OS32_ERR_NOSYS || changed()) return 1;
     }
-    if (adapters!=14 || descs || submits || locks) return 1;
-
+    if (adapters!=2 || descs || submits || locks) return 1;
     c=block(3,16,16,0);
     ++generation;
-    if (pair(g,&c,OS32_ERR_STALE,OS32_ERR_STALE) || descs) return 2;
+    if (run(g,&c)!=OS32_ERR_STALE || descs) return 2;
     --generation;
     --c.dst.p[2].gen;
-    if (pair(g,&c,OS32_ERR_STALE,OS32_ERR_STALE) || locks || submits) return 2;
-
-    c=block(3,8,8,0);
-    c.block=1;
-    surfaces[3].d.w++;
-    if (pair(g,&c,OS32_ERR_INVAL,OS32_ERR_INVAL)) return 3;
-    surfaces[3].d.w--;
-    if (pair(g,&c,1,0) || locks || submits || g->queue->count!=1) return 3;
-
+    if (run(g,&c)!=OS32_ERR_STALE || locks || submits!=1 || changed()) return 2;
     c=block(3,16,16,0);
-    c.check=1;
-    if (gfx2_mpeg_block(g,&c)!=1 || changed() || locks || submits) return 4;
-    surfaces[2].d.pool=GFX2_POOL_VRAM;
-    if (pair(g,&c,0,OS32_ERR_NOSYS)) return 4;
-    surfaces[2].d.pool=GFX2_POOL_SYSMEM;
+    surfaces[3].d.w++;
+    if (run(g,&c)!=OS32_ERR_INVAL || changed()) return 3;
+    surfaces[3].d.w--;
     surfaces[2].d.usage=GFX2_USE_SCANOUT;
-    if (pair(g,&c,0,OS32_ERR_NOSYS) || locks || submits || g->queue->count!=1) return 4;
+    if (run(g,&c)!=OS32_ERR_NOSYS || changed() || locks || submits!=1) return 4;
     return 0;
+}
+
+/* Expected constant prediction or intra background in one coded MB. */
+static void background(const GFX2_MpegMacroblock *c,u8 value)
+{
+    for (int sid=1; sid<=(c->dst.fmt==5 ? 2 : 3); ++sid) {
+        int w=sid==1 || c->dst.fmt==5 ? 16 : 8, h=sid==1 ? 16 : 8;
+        for (int y=0; y<h; ++y)
+            for (int x=0; x<w; ++x)
+                expected[sid][c->picture ? 2*y+c->picture-1 : h*c->mby+y][w*c->mbx+x]=value;
+    }
 }
 
 static void square(int offset,u8 value)
@@ -219,112 +225,114 @@ static void square(int offset,u8 value)
 
 static int inter(GX *g)
 {
-    Block c=block(3,16,16,1);
+    GFX2_MpegMacroblock c=block(3,16,16,1);
+    c.cbp=48;
+    c.h.bytes=596;
+    c.coeff[1][0]=-9;
+    background(&c,100);
     square(0,101);
-    if (pair(g,&c,1,0)) return 1;
-    c.block=1;
-    c.coeff[0]=-9;
     square(8,99);
-    return pair(g,&c,1,0);
+    return pixels_match(g,&c);
 }
 
 static int pixels(GX *g)
 {
-    Block c=block(3,16,16,0);
+    GFX2_MpegMacroblock c=block(3,16,16,0);
     c.stage=0;
     c.scale=2;
-    for (int i=0; i<64; ++i) c.matrix[i]=16;
-    c.coeff[0]=1024;
+    for (int i=0; i<64; ++i) c.matrix[0][i]=16;
+    c.coeff[0][0]=1024;
+    background(&c,0);
     square(0,128);
-    if (pair(g,&c,1,0) || submits!=1) return 5;
+    if (pixels_match(g,&c) || submits!=1) return 5;
     // §2: horizontal AC4 doubles to 128, sum stays odd. T[x][4] gives ±16.
-    c.coeff[0]=1023;
-    c.coeff[4]=64;
+    c.coeff[0][0]=1023;
+    c.coeff[0][4]=64;
     for (int y=0; y<8; ++y)
         for (int x=0; x<8; ++x)
             expected[1][y][x]=(x%4==0 || x%4==3) ? 144 : 112;
-    if (pair(g,&c,1,0)) return 5;
+    if (pixels_match(g,&c)) return 5;
     if (inter(g)) return 6;
     c=block(3,16,16,1);
-    c.coeff[0]=8;
-    if (pair(g,&c,OS32_ERR_INVAL,OS32_ERR_INVAL)) return 6;
+    c.coeff[0][0]=8;
+    background(&c,100);
+    square(0,101);
+    if (pixels_match(g,&c)) return 6;
     for (int neg=0; neg<2; ++neg) {
-        c.coeff[0]=neg ? -81 : 81;
+        c.coeff[0][0]=neg ? -81 : 81;
         for (int y=0; y<8; ++y)
             for (int x=0; x<8; ++x) surfaces[4].data[y][x]=neg ? 5 : 250;
         square(0,neg ? 0 : 255);
-        if (pair(g,&c,1,0)) return 6;
+        if (pixels_match(g,&c)) return 6;
     }
     c=block(3,16,16,1);
     c.stage=2;
-    c.coeff[0]=0;
-    square(0,100);
-    if (pair(g,&c,1,0)) return 7;
+    c.cbp=0; c.h.bytes=340;
+    background(&c,100);
+    if (pixels_match(g,&c)) return 7;
 
     for (int field=0; field<2; ++field) {
         for (int dct=0; dct<2; ++dct) {
             c=block(3,16,16,1);
             c.stage=2;
-            c.coeff[0]=0;
+            c.cbp=0; c.h.bytes=340;
             c.dct=dct;
-            for (int part=0; part<2; ++part) {
-                c.block=2*part;
-                if (field) {
-                    // §5: swap fields, leaving unused partitions zero for field DCT.
-                    c.pred=GFX2_MPEG_PRED_FIELD;
-                    int even=!dct || part==0;
-                    c.tap[0][0]=(GFX2_MpegTap){even,even,0,0};
-                    c.tap[1][0].ref=!dct || part==1;
-                }
-                for (int y=0; y<16; ++y)
-                    for (int x=0; x<8; ++x) {
-                        surfaces[4].data[y][x]=20+y;
-                        if ((dct ? y%2 : y/8)==part)
-                            expected[1][y][x]=20+(y^field);
-                    }
-                if (pair(g,&c,1,0)) return 8;
+            background(&c,100);
+            if (field) {
+                c.pred=GFX2_MPEG_PRED_FIELD;
+                c.tap[0][0].parity=1;
+                c.tap[1][0].ref=1;
             }
+            for (int y=0; y<16; ++y)
+                for (int x=0; x<16; ++x) {
+                    surfaces[4].data[y][x]=20+y;
+                    expected[1][y][x]=20+(y^field);
+                }
+            if (pixels_match(g,&c)) return 8;
         }
     }
     c=block(3,16,32,1);
     c.stage=2;
-    c.coeff[0]=0;
-    c.picture=c.dct=c.component=1;
+    c.cbp=0; c.h.bytes=340;
+    c.picture=c.dct=1;
+    background(&c,100);
     c.pred=GFX2_MPEG_PRED_SPLIT16X8;
     c.tap[0][0].parity=1;
-    c.tap[1][0]=(GFX2_MpegTap){1,0,2,0};
+    c.tap[1][0]=(GFX2_MpegTap){1,0,4,0};
     for (int y=0; y<16; ++y)
         for (int x=0; x<8; ++x) {
             surfaces[5].data[y][x]=8*y+x;
             if (!(y%2)) expected[2][y][x]=y<8 ? (y+1)*8+x : y*8+(x<7 ? x+1 : 7);
         }
-    if (pair(g,&c,1,0)) return 8;
+    if (pixels_match(g,&c)) return 8;
     for (int fmt=3; fmt<=5; ++fmt) {
-        c=block(fmt,19,19,1);
-        c.component=c.mbx=c.mby=1;
+        c=block(fmt,32,32,1);
+        c.mbx=c.mby=1;
+        c.cbp=2;
+        background(&c,100);
         int sid=fmt==4 ? 3 : 2;
-        for (int y=8; y<10; ++y)
-            for (int x=8; x<10; ++x) {
+        for (int y=8; y<16; ++y)
+            for (int x=8; x<16; ++x) {
                 int b=fmt==5 ? x*2 : x;
                 surfaces[sid+3].data[y][b]=y*10+x;
                 expected[sid][y][b]=y*10+x+1;
             }
-        if (pair(g,&c,1,0)) return 9;
+        if (pixels_match(g,&c)) return 9;
     }
     return 0;
 }
 
-static Block zero(void)
+static GFX2_MpegMacroblock zero(void)
 {
-    Block c=block(3,16,16,1);
+    GFX2_MpegMacroblock c=block(3,16,16,1);
     c.stage=GFX2_MPEG_STAGE_ZERO;
-    c.coeff[0]=0;
+    c.cbp=0; c.h.bytes=340;
     return c;
 }
 
 static int prior(GX *g,enum scenario test,const char *order)
 {
-    Block c=zero();
+    GFX2_MpegMacroblock c=zero();
     surfaces[4].data[0][0]=17;
     scenario=test;
     events=order;
@@ -334,49 +342,51 @@ static int prior(GX *g,enum scenario test,const char *order)
                     .dx=i,.dw=1,.dh=1};
         if (gx_enqueue(g,op,NULL,0)) return 1;
     }
-    int rc=gfx2_mpeg_block(g,&c);
+    int rc=run(g,&c);
     if (g->queue->count) return 1;
     if (test==UNRESOLVED) return rc!=OS32_ERR_NOSYS || *events || changed();
     if (test==INVALID) {
         if (rc!=OS32_ERR_INVAL || changed() || *events!='W') return 1;
-        rc=gfx2_mpeg_block(g,&c);
+        rc=run(g,&c);
     }
-    square(0,100);
+    background(&c,100);
     expected[1][0][0]=93;
-    return rc || *events || changed();
+    return rc!=1 || *events || changed();
 }
 
 static int ownership(GX *g)
 {
     // Batch, Wait, Check (gfx2_check_actual), Single submit or Application fallback,
     // Tail, Final wait, Destination and Reference locks.
-    if (prior(g,PENDING,"TFDR")) return 11;
-    if (prior(g,SINGLE,"BWCSTFDR") || prior(g,SOFTWARE,"BWCATFDR")) return 12;
+    if (prior(g,PENDING,"TFDDDRRR")) return 11;
+    if (prior(g,SINGLE,"BWCSTFDDDRRR") || prior(g,SOFTWARE,"BWCATFDDDRRR")) return 12;
     if (prior(g,UNRESOLVED,"BWCA")) return 13;
-    if (prior(g,INVALID,"BWDR")) return 14;
+    if (prior(g,INVALID,"BWDDDRRR")) return 14;
     scenario=NORMAL;
-    events="DR";
-    Block c=zero();
+    events="DDDRRR";
+    GFX2_MpegMacroblock c=block(3,16,32,1);
+    c.cbp=0; c.h.bytes=340; c.stage=2;
     c.picture=2;
     c.dct=1;
     c.pred=GFX2_MPEG_PRED_DUAL_PRIME;
     c.src[1]=c.dst;
     c.tap[0][0].parity=1;
     c.tap[0][1].ref=2;
-    for (int j=0; j<8; ++j) {
+    background(&c,133);
+    for (int j=0; j<16; ++j) {
         for (int x=0; x<16; ++x)
             expected[1][2*j][x]=surfaces[1].data[2*j][x]=60+2*j;
-        for (int x=0; x<8; ++x) expected[1][2*j+1][x]=80+j;
+        for (int x=0; x<16; ++x) expected[1][2*j+1][x]=80+j;
     }
-    if (gfx2_mpeg_block(g,&c) || *events || changed()) return 15;
+    if (run(g,&c)!=1 || *events || changed()) return 15;
 
     events=NULL;
     c=zero();
     void *va;
     u32 pitch;
     if (lock(4,GFX2_LOCK_READONLY,&va,&pitch)) return 16;
-    events="DR";
-    if (gfx2_mpeg_block(g,&c)!=OS32_ERR_BUSY || *events || depth!=1) return 16;
+    events="DDDR";
+    if (run(g,&c)!=OS32_ERR_BUSY || *events || depth!=1) return 16;
     events=NULL;
     if (lock(1,0,&va,&pitch) || unlock(1) || unlock(4) || changed()) return 16;
     return 0;
@@ -396,11 +406,11 @@ void *__wrap_calloc(size_t n, size_t size)
     if (++allocs == fault && fault <= 2) return NULL;
     return __real_calloc(n,size);
 }
-int __real_gfx2_mpeg_block(GX *,const Block *);
-int __wrap_gfx2_mpeg_block(GX *g,const Block *b)
+int __real_gfx2_mpeg_macroblocks(GX *,const GFX2_MpegMacroblock *const *,u32);
+int __wrap_gfx2_mpeg_macroblocks(GX *g,const GFX2_MpegMacroblock *const *b,u32 n)
 {
     ++calls;
-    return __real_gfx2_mpeg_block(g,b);
+    return __real_gfx2_mpeg_macroblocks(g,b,n);
 }
 
 static int palette(u32 a,u32 start,u32 n,u32 *rgb) { return 0; }
@@ -438,7 +448,7 @@ static int release(u32 a,u32 ag,u32 sid,u32 sg,u32 *gone)
     if (--top==1) {
         int failed=item==HALF_PEL && fault>=3;
         int expected=failed ? 0 : item==YUV422 ? 1 : item==CB_NV12 ? 3 : 7;
-        if (readback!=expected || calls!=(failed ? 0 : item==INTER ? 4 : 2)) bad=1;
+        if (readback!=expected || calls!=(failed ? 0 : 1)) bad=1;
         ++item;
         readback=calls=0;
     }
@@ -446,6 +456,7 @@ static int release(u32 a,u32 ag,u32 sid,u32 sg,u32 *gone)
 }
 static int extended(u32 a,u32 ag,const GFX2_ExtHeader *cmd)
 {
+    if (cmd->code==43) return OS32_ERR_NOSYS;
     const GFX2_VideoBlit *b=(const void *)cmd;
     if (depth || item!=WIDE32 || b->src.w!=17 || b->src.h!=16 || b->f.w!=32 ||
         b->op!=GFX2_VIDEO_OP_CONVERT || b->target.x!=8 || b->target.y!=8 ||
@@ -500,7 +511,8 @@ static void print(const char *s)
         if (lines>=13) want=fault ? "mpegdiag: FAIL 12/13\n" : "mpegdiag: PASS 13/13\n";
         else if (fault && lines==4) want="mpeg half-pel: FAIL rc=-4 at=0\n";
         else {
-            snprintf(pass,sizeof(pass),"mpeg %s: PASS\n",names[lines]);
+            snprintf(pass,sizeof(pass),"mpeg %s: PASS%s\n",names[lines],
+                     lines==YUV422 || lines==EMPTY ? "" : " mpeg=sw");
             want=pass;
         }
     }

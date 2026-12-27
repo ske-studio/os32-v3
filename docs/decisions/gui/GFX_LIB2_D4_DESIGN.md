@@ -78,11 +78,11 @@ static inline unsigned gfx2_video_planes(unsigned long f, unsigned long w, unsig
 }
 ```
 
-gfx2_video_create(a,ag,F,w,h,out) の順は次の 1 本（新設 U/video_frame.c、4a-2）。
-1. out が NULL、F が 1..5 の外、w・h が 1..65535 の外は INVAL。元の unsigned long のまま比べ、KAPI は呼ばない。
+gfx2_video_create(a,ag,F,w,h,pool,out) の順は次の 1 本（新設 U/video_frame.c、4a-2）。
+1. out が NULL、pool が GFX2_POOL_SYSMEM・GFX2_POOL_VRAM 以外、F が 1..5 の外、w・h が 1..65535 の外は INVAL。元の unsigned long のまま比べ、KAPI は呼ばない。
 2. gfx2_video_planes で plane の数とセルを求める。
 3. KAPI の gfx2_adapter_gen(a,&cur) を 1 回呼ぶ（装置世代の専用の口。gfx2_session_info の session_info は読まない）。負ならその rc（a が無ければ INVAL）、cur が ag と違えば STALE。ここまで create は 0 回。
-4. plane 順に gfx2_surface_create(a, セル幅, セル高, セル形式, GFX2_POOL_SYSMEM, GFX2_USE_STAGING, &sid)。adapter が ACTIVE でない時は最初の create が NOSYS を返すので、ACTIVE を別の口（gfx2_adapter_info）で先に確かめない。成功した sid は desc より先にローカルへ記録し、gfx2_surface_desc で gen を取って Ref を作る。
+4. plane 順に gfx2_surface_create(a, セル幅, セル高, セル形式, pool, 用途, &sid)。用途は SYSMEM なら GFX2_USE_STAGING、VRAM なら GFX2_USE_TEXTURE。adapter が ACTIVE でない時は最初の create が NOSYS を返すので、ACTIVE を別の口（gfx2_adapter_info）で先に確かめない。成功した sid は desc より先にローカルへ記録し、gfx2_surface_desc で gen を取って Ref を作る。
 5. 全 plane が揃ってから *out = {a, ag, {F, w, h, Ref…}} を書く。
 6. 途中の create・desc の失敗では、今回取得した sid を逆順に返す。Ref が揃った sid は gfx2_surface_free_ref(a,ag,sid,gen,&gone)、desc が失敗して gen の無い sid は既存の gfx2_surface_free(sid)。SDK は sid から世代を取り出さない（sid の中の世代の位置は sys/hal/gfx/v2/surface.c の私有で、公開の定義を足さない）。返却の戻りは見ず、最初の失敗の rc を返し、out は不変。新規未発行 S は scan/fence を持たない。
 
@@ -174,7 +174,7 @@ typedef struct { unsigned long check; GFX2_VideoFrame f; GXRect src, target;
 #define GFX2_VIDEO_CAP(op, f, k) (0x10000u + ((op) << 8) + ((f) << 4) + (k))      /* gfx2_ext_caps の細分（S-R-2 の B） */
 #define GFX2_VIDEO_CAP_CORRECT 0x1000u                                             /* 補正ありの加算 */
 int gfx2_video_create(unsigned long a, unsigned long ag, unsigned long fmt, unsigned long w,
-                      unsigned long h, GFX2_VideoAllocation *out);                 /* 実体は 4a-2 */
+                      unsigned long h, unsigned long pool, GFX2_VideoAllocation *out);                 /* 実体は 4a-2 */
 int gfx2_video_free(unsigned long a, unsigned long ag, GFX2_VideoAllocation *inout); /* 実体は 4a-2 */
 int gfx2_video_upload(GX *g, const GFX2_VideoUpload *cmd);                         /* 実体は 4e-1 */
 int gfx2_video_blit(GX *g, GXSurface *dst, const GFX2_VideoBlitArgs *args);        /* 実体は 4e-1 */

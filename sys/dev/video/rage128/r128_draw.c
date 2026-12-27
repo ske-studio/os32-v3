@@ -41,7 +41,7 @@ void r128_front_show(u32 wait)
     *r128->scan_view = (struct r128_scan_view){
         .va = front_va(), .stride = front.pitch, .width = front.w,
         .height = scan_height(), .pixel_bytes = cpp, .offset = offset,
-        .offset_reg = r128->mmio + CRTC_OFFSET, .builtin = r128->vram};
+        .offset_reg = r128->mmio + CRTC_OFFSET, .overlay_reg = r128->mmio + 0x0420, .builtin = r128->vram};
 }
 
 void r128_front_set(const struct gfx2_surf *s, u32 wait)

@@ -35,8 +35,6 @@ typedef struct InputOps {
 | 構成 | キー・ポインタ | 暦時計 |
 |---|---|---|
 | PC-98 | pc98_d2_bind で両方必須 | 同じ初期化で必須 |
-| PowerMac link-sh | pm_input_boot と pm_usb_platform_init で必須 | VIA 準備成功時に必須 |
-| PowerMac shell | 両表の登録要求なし | VIA 準備成功時に必須 |
-| PowerMac core・link・neg1 | 登録要求なし | 登録要求なし |
+| PowerMac powermac・link-sh | pm_input_boot と pm_usb_platform_init で必須 | VIA 準備成功時に必須 |
 
 必須の各経路では製品初期化関数と共通の転送関数をホストで組んで呼ぶ。ホストにない装置境界でキーを一つ供給し、登録後の input_trygetkey でその値を一度取り出す。未登録なら空表は −1 を返すため失敗する。ポインタと時計にも各一回、値が転送されたことを求める。登録を試験側で代行しない。物理 IRQ と実時間はこの観測の範囲外。同じ棚の README「pointer_service」と clock_service「登録後の暦の読出し」を参照。

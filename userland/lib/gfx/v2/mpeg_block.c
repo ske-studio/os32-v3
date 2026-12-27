@@ -1,7 +1,10 @@
 #include "mpeg_int.h"
+#include "os32_gfx2_3d.h"
+#include <stdlib.h>
+#include <string.h>
 #include "lib/gfx2_video.h"
 
-static int describe(GX *g, const GFX2_VideoFrame *frames[3], int *supported)
+static int describe(GX *g, const GFX2_VideoFrame *frames[3])
 {
     struct gfx2_video_plane planes[3];
     const GFX2_VideoFrame *dst = frames[0];
@@ -26,35 +29,34 @@ static int describe(GX *g, const GFX2_VideoFrame *frames[3], int *supported)
                 d->pitch < p->row_bytes || d->bytes < p->row_bytes ||
                 p->h - 1 > (d->bytes - p->row_bytes) / d->pitch)
                 return OS32_ERR_INVAL;
-            if (d->pool != GFX2_POOL_SYSMEM || (d->usage & GFX2_USE_SCANOUT))
-                *supported = 0;
+            if ((d->usage & GFX2_USE_SCANOUT))
+                return OS32_ERR_NOSYS;
         }
     }
     return 0;
 }
 
-static void restore(const struct mpeg_plan *plan, const struct mpeg_shape *sh)
+static void restore(const struct mpeg_plan *plan, u32 b, const short *coeff)
 {
-    const Block *c = plan->cmd;
+    const GFX2_MpegMacroblock *c = plan->cmd;
     const struct mpeg_view *dst = &plan->dst;
     short residual[64] = {0};
-    if (c->stage == GFX2_MPEG_STAGE_LEVEL) {
-        short coeff[64];
-        mpeg_iq(c, coeff);
+    if (coeff && c->stage == GFX2_MPEG_STAGE_LEVEL) {
+        short iq[64];
+        mpeg_iq(c, b, coeff, iq);
+        mpeg_idct(iq, residual);
+    } else if (coeff) {
         mpeg_idct(coeff, residual);
-    } else if (c->stage == GFX2_MPEG_STAGE_DEQUANT) {
-        mpeg_idct(c->coeff, residual);
     }
 
-    u32 x0 = sh->nw * c->mbx + (c->block % 2) * 8;
-    u32 y0 = sh->nh * c->mby;
+    u32 x0 = b < 4 ? 16 * c->mbx + (b & 1) * 8 : 8 * c->mbx;
+    u32 y0 = plan->rows * c->mby;
     for (u32 j = 0; j < 8; ++j) {
-        u32 y = y0 + (c->block / 2) * 8 + j;
+        u32 y = y0 + (b < 4 ? (b / 2) * 8 : 0) + j;
         if (c->picture) y = 2 * y + c->picture - 1;
-        else if (!c->component && c->dct) y = y0 + 2 * j + c->block / 2;
-        if (y >= dst->h) continue;
+        else if (b < 4 && c->dct) y = y0 + 2 * j + b / 2;
         u8 *row = dst->base + y * dst->pitch;
-        for (u32 i = 0; i < 8 && x0 + i < dst->w; ++i) {
+        for (u32 i = 0; i < 8; ++i) {
             u32 x = x0 + i;
             int v = residual[j * 8 + i];
             if (c->pred) v += mpeg_predict(plan, x, y);
@@ -63,79 +65,111 @@ static void restore(const struct mpeg_plan *plan, const struct mpeg_shape *sh)
     }
 }
 
-static int execute(GX *g, const Block *c, const struct mpeg_shape *sh,
-                   const GFX2_VideoFrame *frames[3])
+static void decode(const GFX2_MpegMacroblock *c, struct mpeg_view views[3][3])
 {
-    u32 plane = c->component;
-    int uv = plane && c->dst.fmt == 5;
-    if (uv) plane = 1;
-    else if (plane && c->dst.fmt == 4) plane = 3 - plane;
+    unsigned next = 0;
+    for (u32 comp = 0; comp < 3; ++comp) {
+        u32 plane = comp;
+        if (comp && c->dst.fmt == GFX2_VIDEO_FMT_NV12) plane = 1;
+        if (comp && c->dst.fmt == GFX2_VIDEO_FMT_YV12) plane = 3 - comp;
+        struct mpeg_plan plan = {.cmd=c, .dst=views[0][plane], .rows=comp ? 8 : 16};
+        if (plan.dst.step == 2) plan.dst.byte = comp - 1;
+        for (u32 k = 0; k < mpeg_parts(c); ++k) {
+            struct mpeg_part *part = &plan.part[k];
+            for (int i = 0; i < 2; ++i) {
+                const GFX2_MpegTap *t = &c->tap[k][i];
+                if (!t->ref) continue;
+                struct mpeg_view src = views[t->ref][plane];
+                src.byte = plan.dst.byte;
+                part->tap[part->count++] = (struct mpeg_tap){
+                    src, t->parity, comp ? t->dx / 2 : t->dx, comp ? t->dy / 2 : t->dy
+                };
+            }
+        }
+        for (u32 b = comp ? comp + 3 : 0; b < 4 + comp; ++b)
+            restore(&plan, b, c->cbp & (32u >> b) ? c->coeff[next++] : NULL);
+    }
+}
 
-    struct mpeg_view views[3];
-    u32 locked[3], count = 0;
-    int rc = gx_sync(g);
+static int execute(GX *g, const GFX2_MpegMacroblock *const *mb, u32 n)
+{
+    const GFX2_VideoFrame *frames[3] = {&mb[0]->dst};
+    for (int i = 0; i < 2; ++i)
+        if (mb[0]->src[i].fmt) frames[i+1] = &mb[0]->src[i];
+    int rc = describe(g, frames);
     if (rc) return rc;
+    struct mpeg_view views[3][3], locked[9];
+    u32 ids[9], count = 0;
     for (int f = 0; f < 3; ++f) {
-        if (!frames[f]) continue;
-        u32 sid = frames[f]->p[plane].sid;
-        int j = 0;
-        while (j < f && (!frames[j] || frames[j]->p[plane].sid != sid)) ++j;
-        if (j < f) {
-            views[f] = views[j];
-            continue;
-        }
-        void *va;
-        u32 pitch;
-        rc = GX_CALL(g, lock, sid, f ? GFX2_LOCK_READONLY : 0, &va, &pitch);
-        if (rc < 0) goto done;
-        locked[count++] = sid;
-        views[f] = (struct mpeg_view){va, pitch, sh->cw, sh->ch,
-                                     uv ? 2 : 1, uv ? c->component - 1 : 0};
-    }
-
-    struct mpeg_plan plan = {.cmd=c, .dst=views[0], .rows=sh->nh};
-    for (int k = 0; k < 2; ++k) {
-        struct mpeg_part *part = &plan.part[k];
-        for (int i = 0; i < 2; ++i) {
-            const GFX2_MpegTap *t = &c->tap[k][i];
-            if (!t->ref) continue;
-            part->tap[part->count++] = (struct mpeg_tap){
-                views[t->ref], t->parity, t->dx, t->dy
-            };
+        const GFX2_VideoFrame *v = frames[f];
+        if (!v) continue;
+        for (int p = 0; p < 3 && v->p[p].sid; ++p) {
+            u32 sid = v->p[p].sid, j = 0;
+            while (j < count && ids[j] != sid) ++j;
+            if (j == count) {
+                void *va;
+                u32 pitch;
+                rc = GX_CALL(g, lock, sid, f ? GFX2_LOCK_READONLY : 0, &va, &pitch);
+                if (rc < 0) goto done;
+                ids[count++] = sid;
+                locked[j] = (struct mpeg_view){va, pitch, v->w >> !!p, v->h >> !!p,
+                                               p && v->fmt == GFX2_VIDEO_FMT_NV12 ? 2 : 1, 0};
+            }
+            views[f][p] = locked[j];
         }
     }
-    restore(&plan, sh);
+    for (u32 i = 0; i < n; ++i) decode(mb[i], views);
+    rc = GFX2_HOW_SW;
 done:
     while (count) {
-        u32 sid = locked[--count];
+        u32 sid = ids[--count];
         (void)GX_CALL(g, unlock, sid);
     }
     return rc;
 }
 
-/* STUB(C5b): 消して gfx2_mpeg_macroblocks にする */
-int gfx2_mpeg_block(GX *g, const GFX2_MpegBlock *cmd)
+int gfx2_mpeg_macroblocks(GX *g, const GFX2_MpegMacroblock *const *mb, unsigned long n)
 {
-    struct mpeg_shape sh;
+    static GFX2_ExtList *list;
     int rc = gx_live(g);
     if (rc) return rc;
-    if (!cmd) return OS32_ERR_INVAL;
+    if (!mb) return OS32_ERR_INVAL;
     u32 now;
     rc = GX_CALL(g, adapter_gen, g->a, &now);
     if (rc < 0) return rc;
     if (now != g->ag) return OS32_ERR_STALE;
-    rc = mpeg_shape(cmd, &sh);
+    if (!n) return GFX2_HOW_SW;
+    if (!mb[0]) return OS32_ERR_INVAL;
+    rc = mpeg_picture(mb[0]);
     if (rc) return rc;
-    int unsupported = cmd->check ? GFX2_HOW_NOSUPPORT : OS32_ERR_NOSYS;
-    if (cmd->dst.fmt <= 2) return unsupported;
-    const GFX2_VideoFrame *frames[3] = {&cmd->dst};
-    for (int i = 0; i < 2; ++i)
-        if (sh.use_src & (1u << i)) frames[i + 1] = &cmd->src[i];
-    int supported = 1;
-    rc = describe(g, frames, &supported);
+    for (u32 i = 0; i < n; ++i) {
+        rc = mpeg_shape(mb[i], mb[0]);
+        if (rc) return rc;
+    }
+    rc = gx_sync(g);
     if (rc) return rc;
-    if (!supported) return unsupported;
-    if (cmd->check) return GFX2_HOW_SW;
-    if (!sh.count) return 0;
-    return execute(g, cmd, &sh, frames);
+    if (!list) list = malloc(65536);
+    if (!list) return OS32_ERR_NOSPC;
+    for (u32 i = 0; i < n;) {
+        u32 start = i;
+        *list = (GFX2_ExtList){{GFX2_EXT_LIST, sizeof(*list)}, 0};
+        while (i < n && list->h.bytes + mb[i]->h.bytes <= 65536) {
+            const GFX2_MpegMacroblock *c = mb[i++];
+            GFX2_MpegMacroblock *out = (void *)((u8 *)list + list->h.bytes);
+            memcpy(out, c, c->stage == GFX2_MPEG_STAGE_LEVEL ? __builtin_offsetof(GFX2_MpegMacroblock, coeff) : c->h.bytes);
+            list->h.bytes += c->h.bytes;
+            if (c->stage != GFX2_MPEG_STAGE_LEVEL) continue;
+            unsigned j = 0;
+            for (unsigned b = 0; b < 6; ++b) {
+                if (!(c->cbp & (32u >> b))) continue;
+                mpeg_iq(c, b, c->coeff[j], out->coeff[j]);
+                ++j;
+            }
+            out->stage = GFX2_MPEG_STAGE_DEQUANT;
+        }
+        rc = GX_CALL(g, extended, g->a, g->ag, &list->h);
+        if (rc == OS32_ERR_NOSYS) return execute(g, mb + start, n - start);
+        if (rc) return rc;
+    }
+    return GFX2_HOW_HW;
 }

@@ -2,10 +2,10 @@
 #define RAGE128_MODULE_H
 #include "gfx_hal.h"
 
-#define RAGE128_MODULE_OPS_VERSION 4u
+#define RAGE128_MODULE_OPS_VERSION 5u
 #define R128_WINDOW_BYTES (8u << 20)
 struct r128_scan_view {
-    volatile u8 *va, *offset_reg, *builtin;
+    volatile u8 *va, *offset_reg, *overlay_reg, *builtin;
     u32 stride, width, height, pixel_bytes, offset;
 };
 extern struct r128_scan_view pm_scan_view;
@@ -31,6 +31,7 @@ struct rage128_context {
     u32 *ring, ring_phys;
     u32 *gart, gart_phys;
     u8 irq;
+    u8 step; /* 1: MMIO, 2: + CCE PIO, 3: + ring, 4: + interrupt */
 };
 extern GfxBackend gfx_backend_rage128 __attribute__((weak));
 int rage128_module_load(const struct rage128_context *ctx);

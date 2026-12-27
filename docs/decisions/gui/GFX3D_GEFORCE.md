@@ -34,7 +34,7 @@
 | query の枠 32 × 32 B | **instmem** | `gf_inst_alloc(f, 1024, GF2_OBJECT_ALIGN, true, &gf3d.query)`。DMA の番地は `vram_bytes − reserved + query.off` (今の M2MF の notifier と同じ式) | epoch ごとに取り直す。輪の作り直しで結果は消える |
 | 3D の object 4 つと DMA の object | instmem | 層 2 の口が取る | epoch ごと |
 | PMPEG の文脈 264 語・object (G10a) | instmem | §4.11 | epoch ごと |
-| PMPEG の命令と係数 (G10a) | RAM の続きの 144 頁 | §4.11 | 1 度取ったら返さない |
+| PMPEG の命令と係数 (G10a) | RAM の続きの 28 頁 | §4.11 | 1 度取ったら返さない |
 | 頂点プログラムの置き場 512 命令 | 装置の中 | lang 1 = 0 番地から、固定の 7 命令 = 496〜502、四角の 2 命令 = 510・511 | §4.5・§4.8 |
 
 VRAM の予約は 1 つで、大きさ 0x101000、番地は `base = (ch->B & ~0xfffU) - 0x101000` (push の輪のすぐ下)。取れなければ 3D は無し (`gf3d.ready` = 0、`tier3d_now` = 0) で動く。
@@ -638,7 +638,7 @@ LRP は使わない (NV40 の実例が無い。ADD と MAD の 2 命令にする
 | 2 = C (平面 1) | 面の番地 | 0x0001eb28 \| (1、2) | 0x00030303 | 0x80000000 | 0x0000aa1b | 同じ | ((w + 1) / 2) << 16 \| (h + 1) / 2 | 0 | 0x00100000 \| pitch |
 | 0 = bicubic の表 | 表の番地 | 0x00018519 | 0x00030301 | 0x80000000 | 0x0000aae4 | 0xf2023fd6 | 0x02000001 | 0 | 0x00100000 |
 
-- 大きさの w・h は `f.w`・`f.h` (見せる大きさ)。面は 16 の倍数に切り上げてあるので、面の `w`・`h` を使うと縁の外の画素が混ざる。
+- 大きさの w・h は `f.w`・`f.h`。見せる範囲は `src` で切る (MPEG のこまは符号化の大きさ、3d §6)。
 - fragment (`control` = 0x04000000):
   - `correct` = NONE、`filter` が最近傍・双線形: 手本 PFP_NV12_BILINEAR の 32 語をそのまま。
 ```
@@ -691,42 +691,39 @@ LRP は使わない (NV40 の実例が無い。ADD と MAD の 2 命令にする
 
 記録の決まりは 3d §6。
 
-**装置で通る条件** (`gf_mpeg_check` が列の全部で見る。1 つでも外れたら NOSYS → ライブラリが SW で解く)
-- `stage` = DEQUANT か ZERO、`picture` = FRAME、`pred` は INTRA・FRAME・FIELD・DUAL_PRIME。場の絵は手本に「Untested」とあるので出さない。
-- dst と使う src が NV12、VRAM、線形、1 標本、`tiling` = 0、Y と CbCr の pitch が同じで 64 の倍数、`gpu_off` が 64 の倍数。dst と src の pitch・大きさが同じ。
-- Y の面の `w`・`h` が、こまの `w`・`h` を 16 に切り上げた値以上 (`gfx2_video_create` で作った面はいつも満たす)。
-- 使う tap が指す 16 × 16 (FIELD・DUAL_PRIME は場の 16 × 8) が、半画素の 1 画素ぶんを含めて、切り上げたこまの中に収まる (絵の外を指す動きは装置へ出さない)。
+**装置で通る条件** (`gf_mpeg_check` が見る。1 つでも外れたら NOSYS → ライブラリが SW で解く。中核は `check` を `emit` より前に束の全体で呼ぶので、外れた記録が途中にあっても何も書かない内に返る。`gf_mpeg_emit` は見直さない)
 - `gf_mpeg` の使える印が立っていて、epoch が同じ。
+- こま (列の最初の記録で 1 回。束の中の 6 は全部同じ絵である事を中核が見ている): dst が NV12。dst と `fmt` ≠ 0 の src の 2 平面とも VRAM、`raw` = 0、1 標本、`tiling` = 0、`gpu_off` と pitch が 64 の倍数、pitch が全部 dst の Y と同じ。`w`・`h` が 2032 以下 (大きさのレジスタ 0x27c が 11 bit。envytools pmpeg.xml)。
+- 記録ごと: `stage` = DEQUANT か ZERO、`picture` = FRAME、`pred` = INTRA・FRAME・FIELD・DUAL_PRIME。場の絵は手本に「Untested」とあるので出さない。
+- 使う tap (FRAME は k = 0、FIELD・DUAL_PRIME は k = 0・1。INTRA は見ない) の `ref` が 0 か、2 以下で `src[ref − 1].fmt` ≠ 0。
+- `ref` ≠ 0 の使う tap が指す 16 × 16 (FIELD・DUAL_PRIME は場の 16 × 8) が、半画素の 1 画素ぶんを含めて、こま (W = `dst.w`・H = `dst.h`) の中に収まる (絵の外を指す動きは装置へ出さない)。輝度の `dx`・`dy` で見る: 横は 0 ≤ x + ⌊dx / 2⌋ かつ x + ⌊dx / 2⌋ + 16 + (dx & 1) ≤ W。縦は、FRAME が 0 ≤ yl + ⌊dy / 2⌋ かつ yl + ⌊dy / 2⌋ + 16 + (dy & 1) ≤ H、FIELD・DUAL_PRIME が場の行で 0 ≤ `mby` × 8 + ⌊dy / 2⌋ かつ `mby` × 8 + ⌊dy / 2⌋ + 8 + (dy & 1) ≤ H / 2 (x・yl は 2 の「記録 1 つ」と同じ)。色差は、輝度が収まれば収まる。
 
 1. **G10a (gf_mpeg.c・irq.c・fifo.c)**。状態は gf_mpeg.c の中の static の 1 つ (`struct gf_mpeg`: `ch`、`epoch`、object、文脈の `struct gf_inst`、命令と係数の DMA の object、頁の先頭、使える印)。`gf_mpeg_init(c, ch, dl)` の順:
    1. `epoch` が `ch->epoch` と違えば object・文脈・DMA の object の控えを 0 にする (前の実体は層 2 の停止が片付けている。gf_v2_gart.c と同じ扱い)。使える印を 0 にする。
-   2. 頁をまだ取っていなければ、続きの 144 頁 (576 KiB) を `pgalloc_alloc_n_owner(LEDGER_OWNER_KERNEL, 144, MEM_PHYS_EXEC_FLOOR / PAGE_SIZE, pgalloc_limit_pfn(), LEDGER_TOP_DOWN, &first)` で取る。取れなければ NOSPC で戻る (MPEG 無し)。1 度取ったら返さない。番地は `P2V(first × 4096)`。組 0 = 命令 32 KiB (先頭から)・係数 256 KiB (32 KiB から)、組 1 = その後ろの 288 KiB。
+   2. 頁をまだ取っていなければ、続きの 28 頁 (112 KiB) を `pgalloc_alloc_n_owner(LEDGER_OWNER_KERNEL, 28, MEM_PHYS_EXEC_FLOOR / PAGE_SIZE, pgalloc_limit_pfn(), LEDGER_TOP_DOWN, &first)` で取る。取れなければ NOSPC で戻る (MPEG 無し)。1 度取ったら返さない。番地は `P2V(first × 4096)`。命令 16 KiB (先頭から)・係数 96 KiB (16 KiB から) の 1 組。束は 64 KiB までなので、命令は最大 192 記録 × 20 + 2 = 3842 語、係数は最大 22708 語で、どちらも 1 束が必ず入る。
    3. エンジンの初期の語: 0x00b0e0 = 0x20、0x00b0e8 = 0x20、0x00b32c = 0、0x00b314 = 0x100、0x00b220 = 0x31、0x00b300 = 0x02001ec1、0x00b32c の bit 0 を 1、0x00b100 = 0xffffffff、0x00b140 = 0xffffffff。0x00b200 の bit 0 が 0 になるのを最大 2000 ms 待つ (過ぎたら BUSY で戻り、0x00b140 = 0 に戻す)。
    4. 文脈: `gf_inst_alloc(f, 264 × 4, 16, true, &ctx)`、0x78 の語 = 0x02001ec1、`gf_inst_read32` で 0 番地を読み戻す。`gf2_fifo_bind_mpeg(ch, ctx.off)` (新、fifo.c。`gf2_fifo_bind_gr` と同じ作りで、レジスタ 0x00330c と RAMFC の 0x54 に `ctx_off >> 4`)。
    5. object: `gf_mpeg_object_new(ch, handle, &obj)` = `gf_inst_alloc(f, 16, 16, false)` → 0 番地 = 0x3174、4・8・12 = 0 → 読み戻し → `gf2_ramht_add(ch, handle, GF2_RAMHT_ENGINE_MPEG, inst.off, &cookie)`。`GF2_RAMHT_ENGINE_MPEG` = 2 を command.h に足す。失敗は `gf2_gr_object_new` と同じ番号で返す。
-   6. 命令と係数の DMA: `gf2_dma_new(ch, handle2, GF2_DMA_IN_MEMORY, GF2_DMA_TARGET_PCI, GF2_DMA_ACCESS_RW, first × 4096, first × 4096 + 576 KiB − 1, &dma)` (線形の PCI の DMA。**GART の DMA は頁の表の形 (線形でない) なので、PMPEG には渡せない**)。
+   6. 命令と係数の DMA: `gf2_dma_new(ch, handle2, GF2_DMA_IN_MEMORY, GF2_DMA_TARGET_PCI, GF2_DMA_ACCESS_RW, first × 4096, first × 4096 + 112 KiB − 1, &dma)` (線形の PCI の DMA。**GART の DMA は頁の表の形 (線形でない) なので、PMPEG には渡せない**)。
    7. 輪に積む: subc 6 に object を結ぶ (0x0000 = handle)、0x0190 = handle2、0x01a0 = handle2、0x01b0 = `GF2_HANDLE_VRAM_DMA`。fence を出して待つ (3 つの method は割り込みの中で処理される)。成功したら使える印 = 1、`epoch` = `ch->epoch`。
    - handle = `GF3D_HANDLE(4)`、handle2 = `GF3D_HANDLE(5)`。
    - 途中で失敗したら、その回に作った物を `gf2_object_del`・`gf_inst_free` で返し、0x00b140 = 0 にして、失敗の番号を返す (`gf3d_init` は MPEG 無しで進む)。使える印が 0 の間、`gf_mpeg_check` は NOSYS。
    - **irq.c**: `GF_IRQ_PMC_MPEG` = 0x00000001 を足して `GF_IRQ_PMC_KNOWN` に入れる。`unused_drain` は、attach の時 (initial) だけ 0x00b100 を掃き、poll の時は飛ばす。`drain` の中で、`poll` か PMC の bit 0 が立っていれば `gf_mpeg_irq(f)` を呼ぶ (fifo・graph の掃きの後)。
    - **`gf_mpeg_irq(f)`**: 使える印に関係なく動く。stat = 0x00b100、type = 0x00b230、mthd = 0x00b234、data = 0x00b238 を読む。stat = 0 なら戻る。stat の 0x01000000 が立っていて、(a) type = 0x20 で mthd = 0 なら 0x00b308 を読んで同じ値を書く。(b) type = 0x10 で mthd が 0x190・0x1a0・0x1b0 なら、`data << 4` が命令と係数の DMA か `ch->vram_dma` の `inst.off` と同じ時だけ、その object の 0・4・8 番地 (dma0・dma1・dma2) を `gf_inst_read32` で読み、base = `(dma2 & 0xfffff000) | (dma0 >> 20)`、size = dma1 + 1、dma0 の 0x2000 が立っている事を見て: 0x190 は 0x00b300 の 0x00030000 の欄 = `dma0 & 0x00030000`、0x00b334 = base、0x00b324 = size。0x1a0 は 0x00b300 の 0x000c0000 の欄 = `(dma0 & 0x00030000) << 2`、0x00b360 = base、0x00b364 = size。0x1b0 は `dma0 & 0x00030000` が 0 の時だけ 0x00b370 = base、0x00b374 = size。最後に必ず 0x00b100 = stat、0x00b230 = 1。
    - 終わり (層 3 の停止) に足す物は無い (層 2 の停止がエンジンと instmem を片付ける)。
-2. **G10b (gf_mpeg.c)**。`gf3d_walk` が、6 が続く列の最初の記録で `gf_mpeg_check`・`gf_mpeg_emit` を 1 回呼び、列の残りの 6 は飛ばす。`gf_mpeg_check` は条件 (上) を列の全部で見て、`emit` と同じ輪を書かずに回して `need->words` を出す。
-   - **列の頭**: fence を出して待つ (前の 3D・2D が終わってから始める)。
-   - **命令の面の頭** (位置 0): 2 語 = 0x720000c0、係数の位置 (語。頭では 0)。
-   - **こまの番号**: dst・src のこま (Y の sid で見分ける) に、命令の面ごとに 0 から番号を振る。新しい番号を振った時に輪へ 0x0200 + 8 × 番号 から 2 語 = Y の `gpu_off`、CbCr の `gpu_off`。9 枚目が要る時は先に「出す」。
-   - **記録 1 つ** (x = `mbx` × 16、yl = `mby` × 16、yc = `mby` × 8、cur = dst の番号):
+2. **G10b (gf_mpeg.c)**。`gf3d_walk` が、6 が続く列の最初の記録で 1 回だけ呼び、列の残りは飛ばす。列 = `first` から、番号が 6 でない記録か束の終わりまで。`int gf_mpeg_check(struct gf_v2 *, const struct gfx2_ext *, const GFX2_ExtHeader *first)` は条件だけを見る (0 か NOSYS。中核の `check` と `gf3d_emit` の見積りの 2 回通る)。語数は数えない (列の頭の fence で予約が 0 になり、`gf2_emit` が包みごとに空きを取る)。引数の `need` は消す。`gf_mpeg_emit` の答えは 0 か IO だけ。
+   - **列の頭**: fence を出して待つ (前の 3D・2D が終わってから始める)。subc 6 は 2D と共用なので、番地より先に object を結ぶ。輪へ、0x0200 + 8 × 番号 から 2 語 = Y の `gpu_off`・CbCr の `gpu_off` を、使うこまの分だけ積む。**こまの番号 = 0 が dst、1 が src[0]、2 が src[1]** (tap の `ref` と同じ値)。
+   - **命令の面の頭** (位置 0): 2 語 = 0x720000c0、0。
+   - **記録 1 つ** (x = `mbx` × 16、yl = `mby` × 16、yc = `mby` × 8、cur = 0):
      - INTRA でなければ、輝度の動き → 輝度の dct の頭 → 色差の動き → 色差の dct の頭。INTRA は輝度の dct の頭 → 色差の dct の頭。
      - dct の頭 (2 語): `cur << 20 | 0x00010000 | (mbx が偶数なら 0x00008000) | 0x00080000`、輝度だけ `dct` = FIELD なら `| 0x00800000`。輝度は `| 0x90000000 | (c >> 2) << 24`、色差は `| 0x80000000 | (c & 3) << 26` (c = `cbp`。INTRA は記録の決まりで必ず 0x3f、ZERO は 0)。続けて `0xa0000000 | x | y << 12` (y = 輝度 yl、色差 yc)。
      - 動き (tap 1 つにつき 2 語)。FRAME は `tap[0][i]` を i = 0、1 の順、FIELD・DUAL_PRIME は i = 0、1 の外側の輪と k = 0、1 の内側の輪で `tap[k][i]`。`ref` = 0 は飛ばす。h = `dx`、v = `dy` (FRAME はこまの半画素、ほかは場の半画素)。色差は h = h / 2、v = v / 2 (C の割り算。0 の向き)。
-       頭 = `番号 << 20 | (輝度 0xd0000000、色差 0xc0000000) | (h & 1 なら 0x04000000) | (v & 1 なら 0x02000000) | (i = 1 なら 0x08000000)`。FRAME は `| 0x01000000 | 0x00080000`。FIELD・DUAL_PRIME は `| 0x00010000 | (k = 1 なら 0x00800000) | (parity = 1 なら 0x00020000)`。
+       頭 = `ref << 20 | (輝度 0xd0000000、色差 0xc0000000) | (h & 1 なら 0x04000000) | (v & 1 なら 0x02000000) | (i = 1 なら 0x08000000)`。FRAME は `| 0x01000000 | 0x00080000`。FIELD・DUAL_PRIME は `| 0x00010000 | (k = 1 なら 0x00800000) | (parity = 1 なら 0x00020000)`。
        座標 = `0xe0000000 | X | Y << 12`。X = x + (輝度は h を 2 で割って切り下げ、色差は h & ~1)。Y = y + (FRAME は v を 2 で割って切り下げ、ほかは v & ~1)。y は輝度 yl、色差 yc。切り下げは `(v & ~1) / 2` (負でも下へ)。
      - 係数 (係数の面へ): bit 5 から 0 の順に block を見て、`cbp` の bit が立っていれば 0 でない係数を行の順に `(u32)(u16)値 << 16 | i × 2`、その block の最後の語に `| 1`。全部 0 なら 1 語 = 1。bit が立っていない block は何も書かない。記録の `coeff[][]` は立っている block だけが前から詰めてある。
-   - **出す**: 次の記録を入れると命令が 8192 語、係数が 65536 語を超える時 (1 記録の上限は命令 20 語・係数 384 語)、9 枚目のこまが要る時、列の終わり。書いた範囲を `arch_dma_flush(va, bytes, 1)` で掃き、輪へ: subc 6 に object を結ぶ、0x0160 から 2 語 = `pitch | 0x00010000`、`高さ << 16 | 幅` (16 に切り上げたこまの大きさ)、0x0310 から 2 語 = 0、1、0x0380 から 2 語 = 命令の面の位置 (DMA の頭からの byte)、命令の語 × 4、0x038c から 2 語 = 係数の面の位置、係数の語 × 4、0x0394 = 1。fence を出して組に控え、組を替え、こまの番号を捨てる。
-   - **替える先の組を使う前**: その組の fence を待ち、続けて 0x00b200 の bit 0 が 0 になるのを最大 2000 ms 待つ。
-   - **列の終わり**: 出した後、fence と 0x00b200 を同じ形で待ってから戻る (続く 3D・2D・CPU がこまを読める)。待ちが切れたら IO。
+   - **語は LE で書く** (`le32_wr`。G4 でも装置は LE で読む)。
+   - **列の終わり**: 命令と係数の書いた範囲を `arch_dma_flush(va, bytes, 1)` で掃き、輪へ: 0x0160 から 2 語 = `pitch | 0x00010000`・`dst.h << 16 | dst.w`、0x0310 から 2 語 = 0・1、0x0380 から 2 語 = 命令の面の位置・語 × 4、0x038c から 2 語 = 係数の面の位置・語 × 4、0x0394 = 1。fence を出して待ち、続けて 0x00b200 の bit 0 が 0 になるのを待ってから戻る。0x00b200 の待ちは、`engine_init` の輪を static 1 本に切り出して両方で使う。待ちが切れたら IO。命令・係数の面は 1 組で足りる (列の終わりで必ず止まっている)。
 3. 3D・2D と混ざる時の待ちは 2 の「列の頭」と「列の終わり」で足りる。PMPEG の終わりの割り込みは使わない。
-4. 1 本の列で使うこまが 9 枚目になった所は、そこで命令の面を出して続ける (断らない)。
 
 - 記録の欄は、装置の命令に要る物を全部持っている: マクロブロックの位置 = `mbx`・`mby`、intra = `pred`、輝度と色差の cbp = `cbp >> 2` と `cbp & 3`、場の DCT = `dct`、絵の種類 = `picture`、予測の種類と前・後 = `pred` と `tap[][].ref`、動き = `tap[][].dx・dy` (半画素の旗は下 1 bit)、場の選び = `tap[][].parity`、面 = `dst`・`src[]` の平面、大きさ = `dst.w`・`dst.h`。足す欄は無い。
 - 色差の動きは、後端が輝度の値を 2 で割って作る。**丸めは記録の決まり (0 の向き) を使う**。手本 `nouveau_vpe_mb_mv` は (v + 1) / 2 を渡していて、正の奇数で 1 違う。どちらが装置の読み方に合うかは X1e。
@@ -809,8 +806,9 @@ tools/ci/replay/move_map.json は過去の移動の記録なので触らない (
 | G9b | 「組み替え」の fragment 3 つと MATRIX の 40 語、0x18 → 0x17 の差し替え | X1d |
 | G9b | 斜めの線・ALPHA の拡大縮小・鍵が SW と同じ画素になるか、NV12 の変換の丸め (1 段の差)、bicubic の表の byte が手本の作り方と全部一致するか | X1d。線は定数 1 つで NOSYS に戻せる |
 | G11 | 彩度・輪郭の値の意味 (0x634 の 32〜63 がぼかし)、mode の切り替えの後に残るか、2 つ目の head で効くか | X1d で見て決める |
-| G10b | 色差の動きの丸め (記録は 0 の向き、手本は (v + 1) / 2)、`cbp` = 0 で dct の頭だけを出す形、同じこまの反対の場を読む予測、DUAL_PRIME、INTRA の DC をそのまま渡してよいか、係数の番号が行の順である事 | X1e |
-| G10b | 0x720000c0 の意味、0x0160・0x0164 に 64 の倍数でない大きさを渡した時、EXEC が終わる前に FIFO が先へ進むか | 進む前提で 0x00b200 を待つ。X1e |
+| G10b | 色差の動きの丸め (記録は 0 の向き、手本は (v + 1) / 2)、`cbp` = 0 で dct の頭だけを出す形、DUAL_PRIME、INTRA の DC をそのまま渡してよいか、係数の番号が行の順である事 | X1e |
+| G10b | 0x720000c0 の意味、0x0160・0x0164 に 64 の倍数でない大きさを渡した時、列ごとに違う値を渡した時 (手本は作る時に 1 回だけ)、EXEC が終わる前に FIFO が先へ進むか | 進む前提で 0x00b200 を待つ。値は列の頭でだけ変わり、その時は前の列が止まっている。X1e |
+| G10b | 幅・高さが 2032 を超えるこま | 大きさのレジスタが 11 bit なので条件で外した (SW で解く) |
 | G10a | subc 6 に PMPEG の object を結び直すたびに割り込み (type 0x20) が来るか、部品の import に `pgalloc_alloc_n_owner`・`pgalloc_limit_pfn` があるか | 来ても処理する。無ければ足す |
 | G10b | PMPEG の tile のレジスタ | 今の tile.c は書かないので、`tiling` = 1 のこまは条件から外した |
 | Gz | 一覧はビルドで確かめていない | 消した後の `make all` で見る |

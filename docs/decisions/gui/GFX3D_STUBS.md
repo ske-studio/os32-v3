@@ -41,7 +41,7 @@
 | 16 | `int gfx2_ext_single(struct gfx2_adapter *, const GFX2_ExtHeader *rec, const struct gfx2_ext_ref *ref, u32 nref, const struct gfx2_rect *clip, int check, u32 *how);` | V/extended.c (宣言 V/extended.h) | C5a (単独の記録を `ext` で後端へ。参照は 6 個まで。答えは 1 冊目 §4.1。`clip` も C5a が足す) | `composite_hw` (extended_2d.c の static、C5a)、`video_blit_hw` (video_plan.c、C5a)、能力の問い (video_caps.c・extended.c、C5a)、`overlay_blit_check`・`overlay_blit_emit` (C4b) | `*how = GFX2_HOW_NOSUPPORT` で 0 | まだ無い |
 | 17 | `int gfx2_ext_prop(const struct gfx2_ext_caller *, struct gfx2_adapter *, const GFX2_ExtHeader *);` 名は案 | V/extended.c | C5a | `gfx2_extended_for` (C5a) | NOSYS | まだ無い |
 | 18 | `void gfx2_prop_owner_exit(u32 owner);` 名は案 | V/owner_release.c | C5a (装置の値の書き戻し) | `gfx2_ext_owner_exit` (C3b) | 何もしない | まだ無い |
-| 19 | `int gfx2_ext_list_mpeg(struct gfx2_adapter *, GFX2_ExtHeader *rec, u32 left, struct gfx2_ext_ref *ref, u32 *nref);` 名は案 | V/ext_list.c | C5b (6 の長さ・dst = W・sid の付け替え) | `gfx2_ext_list_prepare` (C3a、番号が 6 の時) | **INVAL** | まだ無い |
+| 19 | `static int gfx2_ext_list_mpeg(struct list_scan *l, GFX2_ExtHeader *rec);` (C5b が、スタブを消して `record` より前に本物を置き、`record` の 6 の枝を `gfx2_ext_list_mpeg(l, p)` に替え、extended.h の宣言を消す。面を結ぶ `bind_surface` が `l` の呼び手の持ち主を使うため) | V/ext_list.c | C5b (長さ・こまは最初の記録で 1 回・dst = W・sid の付け替え) | `gfx2_ext_list_prepare` の中の `record` (C3a、番号が 6 の時) | **INVAL** | まだ無い |
 | 20 | `int gfx2_mpeg_macroblocks(GX *, const GFX2_MpegMacroblock *const *, unsigned long n);` 戻り値は負 = 失敗、`GFX2_HOW_SW`・`GFX2_HOW_HW` = 使った道 | U/mpeg_block.c、sdk/include/os32/os32_gfx2_mpeg.h | C5b | gfxdiag_mpeg.h の `mpeg_test` (C5b)、ツリーの外の再生 | NOSYS | まだ無い。**型と一緒に C5b が置く** |
 | 126 | `int video_blit_hw(const struct video_request *, const struct video_plan *, int check, u32 *how);` | V/video_plan.c (宣言 V/video.h) | C5a (動画の写し 7 を `gfx2_ext_single` へ) | `plan_blit` (video_plan.c、C5a)、`video_run` (video_ext.c、C5a) | 置かない (呼び手と同じ段) | まだ無い |
 | 139 | `void gfx2_probe_surf(const struct gfx2_adapter *, u32 fmt, u32 w, u32 h, struct gfx2_surf *out);` (能力を聞く時の仮の面) | V/extended.c (宣言 V/extended.h) | C5a | COMPOSITE・動画の能力の問い (extended.c・video_caps.c、C5a)、`overlay_blit_check` (C4b)、`gfx2_mpeg_caps` (C5b) | 置かない | まだ無い |
@@ -102,7 +102,7 @@
 | 65 | `int gf_mpeg_object_new(struct gf2_chan *, u32 handle, struct gf2_object *out);` 引数は案 | GF/gf_mpeg.c (新) | G10a | `gf_mpeg_init` (G10a) | NOSYS | まだ無い |
 | 66 | `int gf_mpeg_init(struct gf3_ctx *, struct gf2_chan *, u32 dl);` 名は案 | GF/gf_mpeg.c | G10a | `gf3d_init` の終わり (G1b。失敗は MPEG 無しで進む) | NOSYS | まだ無い |
 | 67 | `void gf_mpeg_irq(struct gf_foundation *);` 名は案 | GF/gf_mpeg.c | G10a | `gf_irq_handler` の道 (irq.c、G10a) | 何もしない | まだ無い |
-| 68 | `int gf_mpeg_check(g, x, const GFX2_ExtHeader *first, struct gf3d_need *);` 名は案 (6 の列) | GF/gf_mpeg.c | G10b | `gf3d_check` (G1b、6 の列の最初の 1 つで 1 回。残りは飛ばす) | NOSYS | まだ無い |
+| 68 | `int gf_mpeg_check(g, x, const GFX2_ExtHeader *first);` (6 の列) | GF/gf_mpeg.c | G10b | `gf3d_check` (G1b、6 の列の最初の 1 つで 1 回。残りは飛ばす) | NOSYS | まだ無い |
 | 69 | `int gf_mpeg_emit(g, x, const GFX2_ExtHeader *first, u32 dl);` 名は案 | GF/gf_mpeg.c | G10b | `gf3d_emit` (G1b、同じ) | IO | まだ無い |
 | 70 | `int gf_prop_check(struct gf_v2 *, const GFX2_Prop *);` 名は案 | GF/gf_prop.c (新) | G11 | `check` の `ext` の枝 (G1b、9) | NOSYS | まだ無い |
 | 71 | `int gf_prop_set(struct gf_v2 *, const GFX2_Prop *);` 名は案 | GF/gf_prop.c | G11 | `emit` の `ext` の枝 (G1b、9) | IO | まだ無い |
@@ -190,7 +190,7 @@ L5 は新しい関数が無い (`g3ddemo` の `main` と、gfxdiag.c の中の s
 | `gfx2_owner_release` | V/owner_release.c | C3b: 頭で `gfx2_ext_owner_exit` |
 | `gfx2_overlay_command`・`gfx2_overlay_caps`・`overlay_drop` | V/overlay.c | C4a: `overlay_route` を通す、借りた面を返す |
 | `layer_set` (`transition`) | V/layer_head.c | C4a: 番地だけの更新。C4b: SW に落ちる時の写し、`blit` の候補は `prepare`・`display` を通さず `overlay_blit_emit` |
-| `video_plan` (`plan_blit`・`video_plan_input`) | V/video_plan.c | C4a: 鍵・借りた面。C5a: `video_blit_hw` で聞く。C4b: `plan_blit` は、`video_snapshot_check` が 0 なら NOSUPPORT を SW に戻す。C5b: 面の大きさは「それ以上」 |
+| `video_plan` (`plan_blit`・`video_plan_input`) | V/video_plan.c | C4a: 鍵・借りた面。C5a: `video_blit_hw` で聞く。C4b: `plan_blit` は、`video_snapshot_check` が 0 なら NOSUPPORT を SW に戻す |
 | `video_run` | V/video_ext.c | C5a: HW なら `video_blit_hw` で出す |
 | `video_blit` | V/video_blit.c | C4b: NONE の平面がある時は `video_snapshot_frames`、全部の戻りで `video_drop_snapshot` |
 | `layer_rows_hit`・`compose`・`layer_present` | V/layer_present.c | C4b: `hit` が `blit` の箱を HW の動画の箱に数えない、帯の輪の後に `overlay_blit_emit` |
@@ -202,9 +202,9 @@ L5 は新しい関数が無い (`g3ddemo` の `main` と、gfxdiag.c の中の s
 | `gfx2_surf_layout` | V/surface.c | R8c: 今までの形で用途 TEXTURE (SCANOUT でない) の VRAM・GART の面は、先に `be->layout`。NOSYS なら今の線形の式 |
 | `gf3d_layout` | GF/gf3d_layout.c | R8c: 今までの形は NOSYS (頭の 1 行) |
 | `cursor_layer_image` | V/cursor_layer.c | 同じ段: NOSYS を IO に変えずに返す |
-| `gfx2_video_create` | U/video_frame.c | C5b: 引数 `pool`、面は 16 の倍数に切り上げ |
+| `gfx2_video_create` | U/video_frame.c | C5b: 引数 `pool` |
 | `gfx2_mpeg_block` | U/mpeg_block.c | C5b で消す |
-| `describe`・`mpeg_shape`・`restore`・`execute`・`mpeg_iq` | U/mpeg_block.c ほか | C5b: 記録を 6 block に開いた内部の形で受ける、SYSMEM の条件を外す、LEVEL の枝を消す |
+| `describe`・`mpeg_shape`・`restore`・`execute`・`mpeg_iq` | U/mpeg_block.c ほか | C5b: `struct mpeg_shape`・`Block` を消し、検査を `mpeg_picture` (新、絵に 1 回) と `mpeg_shape` (記録に 1 回) に分ける。`describe` と lock は呼び出しに 1 回、`restore` は成分の `plan` と block の番号で書く、SYSMEM の条件を外す (3d §6) |
 | `gf2_emit`・`gf2_push_reference`・`gf2_start` | GF/push.c・command.c | G1a: 予約の残りの中では空き待ちも故障の検査もしない。fence と始めで `rsvd` = 0 |
 | `gf_v2_start` | GF/gf_v2_life.c | G1b: `gf_v2_gart_start` の直後に `gf3d_init` (`gf3_init` は変えず、印だけ消す) |
 | `check`・`emit`・`readback`・`caps` (static、口の表) | GF/gf_v2_ops.c | G1b: `ext` の枝と `gf3d_caps`。G7a: `.layout`。G9a: STRETCH と倍率、GART → GART の M2MF。G9b: `emit` の op の枝、斜めの線、ROP4 の 0xaacc を 3 つの命令に開く |

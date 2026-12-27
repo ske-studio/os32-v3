@@ -157,7 +157,10 @@ void r128_engine_use(u32 what)
     u32 *p = r128_words;
     if (r128_role == 2) r128_put(&p, 0x1748, 3);
     if (r128_role) r128_put(&p, SCALE_3D_CNTL, 0);
-    if (r128_role == 2) r128_put(&p, DP_WRITE_MASK, ~0u);
+    if (r128_role == 2) {
+        r128_put(&p, DP_WRITE_MASK, ~0u);
+        r128_put(&p, 0x1d44, ~0u);   /* 3D の色の mask */
+    }
     if (what == 2) r128_put(&p, 0x1748, 3);
     if (p != r128_words && r128_send(r128_words, p - r128_words)) return;
     r128_role = what;

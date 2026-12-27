@@ -58,7 +58,7 @@ static void render(GFX2_VideoFrame f,unsigned filter,unsigned correct)
 static void exercise(unsigned fmt)
 {
     GFX2_VideoAllocation v;
-    check(!gfx2_video_create(gx.a,gx.ag,fmt,2,1,&v),"create");
+    check(!gfx2_video_create(gx.a,gx.ag,fmt,2,1, GFX2_POOL_SYSMEM, &v),"create");
     GFX2_VideoUpload u={.f=v.frame,.check=1};
     for (unsigned i=0;i<3 && u.f.p[i].sid;i++) {
         unsigned n=fmt<=2 ? 4 : !i || fmt==5 ? 2 : 1;

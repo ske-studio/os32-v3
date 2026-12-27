@@ -7,33 +7,28 @@
 #define FIELD(T, f, off) _Static_assert(__builtin_offsetof(T, f) == off, #T "." #f)
 _Static_assert(__builtin_types_compatible_p(__typeof__(&gfx2_draw_screen_info),
                int (*)(GX *, int *, int *, unsigned long *)), "screen info signature");
-_Static_assert(__builtin_types_compatible_p(__typeof__(&gfx2_mpeg_block),
-               int (*)(GX *, const GFX2_MpegBlock *)), "gfx2_mpeg_block");
+_Static_assert(__builtin_types_compatible_p(__typeof__(&gfx2_mpeg_macroblocks),
+               int (*)(GX *, const GFX2_MpegMacroblock *const *, unsigned long)), "gfx2_mpeg_macroblocks");
 _Static_assert(sizeof(GFX2_MpegTap) == 16, "GFX2_MpegTap");
 FIELD(GFX2_MpegTap, ref, 0);
 FIELD(GFX2_MpegTap, parity, 4);
 FIELD(GFX2_MpegTap, dx, 8);
 FIELD(GFX2_MpegTap, dy, 12);
-_Static_assert(sizeof(GFX2_MpegBlock) == 412, "GFX2_MpegBlock");
-FIELD(GFX2_MpegBlock, h, 0);
-FIELD(GFX2_MpegBlock, check, 8);
-FIELD(GFX2_MpegBlock, dst, 12);
-FIELD(GFX2_MpegBlock, src, 48);
-FIELD(GFX2_MpegBlock, mbx, 120);
-FIELD(GFX2_MpegBlock, mby, 124);
-FIELD(GFX2_MpegBlock, component, 128);
-FIELD(GFX2_MpegBlock, block, 132);
-FIELD(GFX2_MpegBlock, picture, 136);
-FIELD(GFX2_MpegBlock, dct, 140);
-FIELD(GFX2_MpegBlock, pred, 144);
-FIELD(GFX2_MpegBlock, stage, 148);
-FIELD(GFX2_MpegBlock, scale, 152);
-FIELD(GFX2_MpegBlock, tap, 156);
-FIELD(GFX2_MpegBlock, coeff, 220);
-FIELD(GFX2_MpegBlock, matrix, 348);
-_Static_assert(GFX2_MPEG_COMPONENT_Y == 0, "GFX2_MPEG_COMPONENT_Y");
-_Static_assert(GFX2_MPEG_COMPONENT_CB == 1, "GFX2_MPEG_COMPONENT_CB");
-_Static_assert(GFX2_MPEG_COMPONENT_CR == 2, "GFX2_MPEG_COMPONENT_CR");
+_Static_assert(sizeof(GFX2_MpegMacroblock) == 1108, "GFX2_MpegMacroblock");
+FIELD(GFX2_MpegMacroblock, h, 0);
+FIELD(GFX2_MpegMacroblock, dst, 8);
+FIELD(GFX2_MpegMacroblock, src, 44);
+FIELD(GFX2_MpegMacroblock, mbx, 116);
+FIELD(GFX2_MpegMacroblock, mby, 120);
+FIELD(GFX2_MpegMacroblock, picture, 124);
+FIELD(GFX2_MpegMacroblock, dct, 128);
+FIELD(GFX2_MpegMacroblock, pred, 132);
+FIELD(GFX2_MpegMacroblock, stage, 136);
+FIELD(GFX2_MpegMacroblock, scale, 140);
+FIELD(GFX2_MpegMacroblock, cbp, 144);
+FIELD(GFX2_MpegMacroblock, tap, 148);
+FIELD(GFX2_MpegMacroblock, matrix, 212);
+FIELD(GFX2_MpegMacroblock, coeff, 340);
 _Static_assert(GFX2_MPEG_PICTURE_FRAME == 0, "GFX2_MPEG_PICTURE_FRAME");
 _Static_assert(GFX2_MPEG_PICTURE_TOP == 1, "GFX2_MPEG_PICTURE_TOP");
 _Static_assert(GFX2_MPEG_PICTURE_BOTTOM == 2, "GFX2_MPEG_PICTURE_BOTTOM");
@@ -47,17 +42,6 @@ _Static_assert(GFX2_MPEG_PRED_DUAL_PRIME == 4, "GFX2_MPEG_PRED_DUAL_PRIME");
 _Static_assert(GFX2_MPEG_STAGE_LEVEL == 0, "GFX2_MPEG_STAGE_LEVEL");
 _Static_assert(GFX2_MPEG_STAGE_DEQUANT == 1, "GFX2_MPEG_STAGE_DEQUANT");
 _Static_assert(GFX2_MPEG_STAGE_ZERO == 2, "GFX2_MPEG_STAGE_ZERO");
-#define MPEG_CAPS(F, B) \
-    _Static_assert(GFX2_MPEG_CAPS_FORMAT(F) == (B), "MPEG format number"); \
-    _Static_assert(GFX2_MPEG_CAPS_STAGE(F, 0) == (B) + 0x10000, "MPEG level"); \
-    _Static_assert(GFX2_MPEG_CAPS_STAGE(F, 1) == (B) + 0x20000, "MPEG dequant"); \
-    _Static_assert(GFX2_MPEG_CAPS_STAGE(F, 2) == (B) + 0x30000, "MPEG zero")
-MPEG_CAPS(1, 0x10510);
-MPEG_CAPS(2, 0x10520);
-MPEG_CAPS(3, 0x10530);
-MPEG_CAPS(4, 0x10540);
-MPEG_CAPS(5, 0x10550);
-#undef MPEG_CAPS
 
 _Static_assert(sizeof(GFX2_VideoRef) == 8, "GFX2_VideoRef");
 FIELD(GFX2_VideoRef, sid, 0);
@@ -271,9 +255,9 @@ int gfx2_draw_cursor_show(GX *g, u32 head, u32 show)
 
 extern int rust_video(void);
 
-int gfx2_video_create(u32 a, u32 ag, u32 fmt, u32 w, u32 h, GFX2_VideoAllocation *out)
+int gfx2_video_create(u32 a, u32 ag, u32 fmt, u32 w, u32 h, u32 pool, GFX2_VideoAllocation *out)
 {
-    return a == 7 && ag == 11 && fmt == 3 && w == 5 && h == 9 &&
+    return a == 7 && ag == 11 && fmt == 3 && w == 5 && h == 9 && pool == 3 &&
            out == (GFX2_VideoAllocation *)0x1100 ? -31 : 1;
 }
 
@@ -305,11 +289,11 @@ static int mpeg_core(void)
     for (int i = 0; i < 64; ++i)
         if (out[i] != expected[i % 8]) return 11;
 
-    static const Block level = {.scale=16, .coeff={1,-4}, .matrix={[0 ... 63]=16}};
-    mpeg_iq(&level, out);
+    static const GFX2_MpegMacroblock level = {.scale=16, .coeff={{1,-4}}, .matrix={{[0 ... 63]=16}}};
+    mpeg_iq(&level, 0, level.coeff[0], out);
     if (out[0] != 1 || out[1] != -64) return 12;
 
-    static const Block frame = {.pred=GFX2_MPEG_PRED_FRAME};
+    static const GFX2_MpegMacroblock frame = {.pred=GFX2_MPEG_PRED_FRAME};
     static u8 uv[] = {21, 197, 44, 138};
     static struct mpeg_plan plan = {
         .cmd=&frame, .rows=8,

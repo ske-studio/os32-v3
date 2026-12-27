@@ -118,7 +118,7 @@ G2 で GUI.PKG を両機種の Normal 以上に揃えた。G3 の [製品受入]
 | 3 | `kbdstat` | 差ではない。PC-98 の製品も、計測の像 (KDEBUG_MEASURE) でなければ NOSYS (`kbd.c` の kbd_diag・kbd_diag_log) | — | — |
 | 4 | 起動の固定 2 秒 | PowerMac の `platform_boot_services` は、LAN の見回りと時計の確かめで必ず 2 秒回る。PC-98 に無い | 小 | G4 の起動の後 |
 | 5 | カーネル内の例外からの復帰 | 済み。[確定設計](../../decisions/ppc/PPC_KERNEL_FAULT_DESIGN.md) に従い、syscall 中の例外はアプリだけを終了し、停止時は理由を表示する | — | — |
-| 6 | 診断の部品 (N8) | peek・自己試験は済み。残りは観測点・kaudit ([棚卸し](../../design/kdebug/README.md)) | 中〜大 | — |
+| 6 | 診断の部品 (N8) | peek・自己試験・共通 op の振り分けは済み。観測点を登録するのは PC-98 の GeForce・Trident だけ。残りは kaudit ([棚卸し](../../design/kdebug/README.md)) | 中〜大 | — |
 | 6b | `peek -m` の範囲 | PC-98 は任意の物理番地、PowerMac は `hw` が許すレジスタの 1 語だけ。起動の写像の再設計の後に見直す | 小 | 起動の写像 |
 | 6c | 自己試験の `time_now` | 待ちの口 `cpu_delay_us` の実体が PC-98 だけにあり、PowerMac では外している。機械の違いではない。18 の設計で時計の口として両機種に置けるかを見る | 小 | 18 |
 | 7 | ブザー | `kapi_target_ppc.py` で buz_on・buz_off が不在 | 小 | G4 の音 |
@@ -131,7 +131,7 @@ G2 で GUI.PKG を両機種の Normal 以上に揃えた。G3 の [製品受入]
 | 14 | 組み方の 2 重 | sqlite・fep・アプリ・共有ライブラリ・SDK は済み。残りは kdebug の部品の規則だけ。担当は本線 | 中 | 6 |
 | 15 | USB の読み込み表と割り込みの殻 | 要求表と IRQ 登録・解除を共通化。DMA 等は機種側に残す | 中 | 済み |
 | 16 | 試験の 2 重 | `userland/ppc` の未使用・重複分 23 本を削除 | 中 | 済み。hello・fault はリンク試験、sndl_fault・fp_probe は CPU 固有の確認、guiprob は両機種の GUI 受入に残す |
-| 17 | 旧い道の片付け | どの像にも入らない物と、像 sh (link-sh の別名) は消した。残りは、像を powermac と link-sh の 2 本にする段 (core・link・neg1・PLN1・PDIAG を消す) と、手動の受入道具 | 中〜大 | — |
+| 17 | 旧い道の片付け | 像を powermac と link-sh に絞り、PLN1 と PDIAG の命令を廃止。手動の受入道具が残る | 中〜大 | — |
 | 18 | 起動の骨格の共通化 (B01) | `ppc_kernel.c` と PC-98 の `kernel.c` が別の段取り。ユーザー (2026-12-27)「なるべく機種依存のない形で。」(2026-11-24 の「実装はしないでね」に替わる)。段取りは共通の 1 本に置き、機種の側は違う所の関数だけにする。[確定設計](../../decisions/BOOT_FLOW_DESIGN.md) の段 1 は済み、残りは段 2〜5 | 大 | 17 |
 | 19 | エラーの文の色 | PowerMac の文字画面でも PC-98 と同じくエラーを赤で表示する | 小 | 済み |
 

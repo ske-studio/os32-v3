@@ -92,7 +92,7 @@ def verify(config):
         reply = link.request('cui', 'ver', 30)
         if reply.get('error') != 'mode=gui, requested=cui' or link.submits:
             failures.append('stale silence reason')
-    for mode in ('cui', 'gui', 'diag'):
+    for mode in ('cui', 'gui'):
         link = Link('silent', mode)
         reply = link.submit(mode, 'status', 5)
         if reply.get('error') != 'NOT_READY' or link.operator.pending or link.notify.dropped:

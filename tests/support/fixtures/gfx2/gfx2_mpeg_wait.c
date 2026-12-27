@@ -72,14 +72,14 @@ static int mpeg_wait(void)
         const u32 frame[] = {s->sid, gfx2_surfs[1].sid, gfx2_surfs[2].sid};
         for (u32 p = 0; p < 3; p++)
             gfx2_surfs[p].owner = origins[i] == CALLER_USER ? 11 : LEDGER_OWNER_GSHELL;
-        request = mpeg_zero(frame, frame, 1, 2);
+        request = mpeg_zero(frame, frame, 16, 32);
         request.picture = 1; /* Top destination field, bottom reference field. */
         request.dct = 1;
         request.pred = 2;
         request.tap[0][0].parity = 1;
         copy_origin = origins[i];
         header_reads = other_reads = 0;
-        if (extension_call(copy_origin, adapter.index, adapter.gen, &request.header) != OS32_ERR_NOSYS ||
+        if (extension_call(copy_origin, adapter.index, adapter.gen, &request.header) != OS32_ERR_INVAL ||
             header_reads != 1 || other_reads || wait_count || state_calls || stops ||
             s->last_write != 3 || s->last_read != 5 || adapter.gen != 7 ||
             fields[0] != 17 || fields[1] != 93 || chroma[0] != 61 || chroma[1] != 71) return 3;

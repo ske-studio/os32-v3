@@ -3,6 +3,7 @@
 > 上位: [TASK_PPC_SEP](TASK_PPC_SEP.md)
 
 > CD-R 1 枚と HDD 導入の日の手順: [G4_PROCEDURE](G4_PROCEDURE.md)
+> Rage 128 のドライバを初めて動かす日の手順: [G4_RAGE128_PROCEDURE](G4_RAGE128_PROCEDURE.md)
 
 > 状態: **受入完了 (2026-11-13)** — 11-17 に今の main の link の像で確かめ、RSH は通ったが /host で止まった (§2 の 2026-11-17、原因の最有力は 7450 Quicksilver の NAP)。 以下はこれまでの状態: 実機で受入。G4 PowerMac3,5 (OF 4.2.1f2) で TFTP 起動 → 切り離し → LAN → S-B・S-C・S-D と内蔵 USB のキーボード → sh まで到達 (§2)。残りは持越し台帳 PPC-BOOT-RH・PPC-MMU-RH の絞った分と RH4 のカード。今の作りは [platform/powermac](../../design/platform/powermac/README.md)。
 

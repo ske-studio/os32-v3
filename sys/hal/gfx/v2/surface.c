@@ -158,9 +158,14 @@ int gfx2_surf_layout(struct gfx2_adapter *a, const struct gfx2_surf *s,
         l->level[0] = (GFX2_SurfaceLevel){0, l->bytes, l->bytes};
         return 0;
     }
-    if (!sys && !simple) {
+    int texture = (s->usage & GFX2_USE_TEXTURE) && !(s->usage & GFX2_USE_SCANOUT);
+    if (!sys && (!simple || (texture && a->be->layout))) {
         if (!a->be->layout) return OS32_ERR_NOSYS;
         int rc = a->be->layout(a->ctx, s, l);
+        if (simple && rc == OS32_ERR_NOSYS) {
+            *l = (struct gfx2_surf_layout){.levels = 1, .align = a->caps.offset_align};
+            goto linear;
+        }
         if (rc) return rc;
         int cube = s->shape == GFX2_SHAPE_CUBE;
         if (l->levels != s->levels || (cube && 6ULL * l->face_bytes > l->bytes))
@@ -172,6 +177,7 @@ int gfx2_surf_layout(struct gfx2_adapter *a, const struct gfx2_surf *s,
         }
         return 0;
     }
+linear:
     if (!sys && (s->w > a->caps.max_w || s->h > a->caps.max_h)) return OS32_ERR_INVAL;
     if (!sys && !(a->caps.fmt_surface & (1UL << s->fmt))) return OS32_ERR_NOSYS;
     int rc = linear_layout(s, a->caps.pitch_align, l);

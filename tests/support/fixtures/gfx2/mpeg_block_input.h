@@ -9,35 +9,32 @@ struct mpeg_frame_input {
 };
 struct mpeg_block_input {
     GFX2_ExtHeader header;
-    u32 check;
     struct mpeg_frame_input dst, src[2];
-    u32 mbx, mby, component, block, picture, dct, pred, stage, scale;
+    u32 mbx, mby, picture, dct, pred, stage, scale, cbp;
     struct { u32 ref, parity; i32 dx, dy; } tap[2][2];
-    i16 coeff[64];
-    u8 matrix[64];
+    u8 matrix[2][64];
+    i16 coeff[6][64];
 };
-_Static_assert(sizeof(struct mpeg_block_input) == 412, "MPEG block wire size");
+_Static_assert(sizeof(struct mpeg_block_input) == 1108, "MPEG block wire size");
 
-_Static_assert(sizeof(struct mpeg_block_input) == sizeof(GFX2_MpegBlock), "MPEG block size");
+_Static_assert(sizeof(struct mpeg_block_input) == sizeof(GFX2_MpegMacroblock), "MPEG block size");
 _Static_assert(sizeof(struct mpeg_frame_input) == sizeof(GFX2_VideoFrame), "MPEG frame size");
 _Static_assert(sizeof(((struct mpeg_block_input *)0)->tap[0][0]) == sizeof(GFX2_MpegTap),
                "MPEG tap size");
 #define MPEG_OFFSET(raw, sdk) \
     _Static_assert(__builtin_offsetof(struct mpeg_block_input, raw) == \
-                   __builtin_offsetof(GFX2_MpegBlock, sdk), #raw)
+                   __builtin_offsetof(GFX2_MpegMacroblock, sdk), #raw)
 MPEG_OFFSET(header, h);
-MPEG_OFFSET(check, check);
 MPEG_OFFSET(dst, dst);
 MPEG_OFFSET(src, src);
 MPEG_OFFSET(mbx, mbx);
 MPEG_OFFSET(mby, mby);
-MPEG_OFFSET(component, component);
-MPEG_OFFSET(block, block);
 MPEG_OFFSET(picture, picture);
 MPEG_OFFSET(dct, dct);
 MPEG_OFFSET(pred, pred);
 MPEG_OFFSET(stage, stage);
 MPEG_OFFSET(scale, scale);
+MPEG_OFFSET(cbp, cbp);
 MPEG_OFFSET(tap, tap);
 MPEG_OFFSET(coeff, coeff);
 MPEG_OFFSET(matrix, matrix);
@@ -55,7 +52,7 @@ MPEG_OFFSET(dst.refs[0][1], dst.p[0].gen);
 static struct mpeg_block_input mpeg_zero(const u32 dst[3], const u32 src[3], u32 w, u32 h)
 {
     struct mpeg_block_input cmd = {
-        .header = {GFX2_EXT_MPEG_BLOCK, sizeof(cmd)},
+        .header = {GFX2_EXT_MPEG_BLOCK, 340},
         .dst = {.fmt = 3, .w = w, .h = h},
         .src = {{.fmt = 3, .w = w, .h = h}},
         .pred = 1, .stage = 2, .tap = {{{.ref = 1}}}

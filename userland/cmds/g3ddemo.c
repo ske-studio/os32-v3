@@ -162,7 +162,7 @@ int main(int argc, char **argv, KernelAPI *api)
         int n = 0;
         if (window) {
             step = "window";
-            if (!timed && (rc = os32gui_wait(1)) < 0) break;
+            if ((rc = os32gui_wait(1)) < 0) break;
             n = os32gui_poll(events, GUI_RING_CAPACITY, NULL, NULL);
             if (n < 0) { rc = n; break; }
             rc = 0;

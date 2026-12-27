@@ -302,6 +302,8 @@ UTF-8マルチバイト文字の入力・表示 (`shell_print_utf8`) に対応�
 
 `os32gui -t 秒` は 0〜21474836 秒を保存して切り替える。引数なしなら既存の秒を 0 にする。
 `sfs lan peer auto` は空文字列を保存する。PowerMac では GFX は表示装置の選択に使われない。
+`RAGE128_STEP` は PowerMac の Rage 128 で、どこまで動かすかを決める実機の切り分け用の値。
+1 = MMIO だけ、2 = CCE の PIO まで、3 = 輪まで、4 = 帰線の割り込みまで。無い時とほかの値は 4。
 `os32gui mouse` は保存値を `real` / `keys` で表示し、`os32gui mouse real` / `os32gui mouse keys` は
 `/etc/system.cfg` の `GUI_MOUSE` に `REAL` / `KEYS` を保存する。成功時は `GUI_MOUSE=KEYS (system.cfg)` などの保存内容と、次の GUI 起動から有効になる旨を表示する。
 Start → Settings... の「ポインタ」は保存値を表示する。OK で保存に成功するとすぐ切り替わる。

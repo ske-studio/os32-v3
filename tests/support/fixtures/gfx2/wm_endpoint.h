@@ -14,6 +14,7 @@ int appslot_gui_present_ok(void) { __builtin_trap(); }
 void *kzalloc(u32 bytes) { __builtin_trap(); }
 void kfree(void *p) { __builtin_trap(); }
 void *kmemcpy(void *dst, const void *src, u32 n) { __builtin_trap(); }
+int memcmp(const void *a, const void *b, __SIZE_TYPE__ n) { __builtin_trap(); }
 int layer_set(struct layer_head *h, u32 k, const struct layer_candidate *c, u32 dl)
 { __builtin_trap(); }
 GXRect layer_clip(const struct layer_head *h, GXRect box) { __builtin_trap(); }

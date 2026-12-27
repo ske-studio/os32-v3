@@ -3,17 +3,15 @@
 #include "gx_internal.h"
 #include "os32_gfx2_mpeg.h"
 
-typedef GFX2_MpegBlock Block;
+static inline u32 mpeg_parts(const GFX2_MpegMacroblock *mb)
+{
+    if (!mb->pred) return 0;
+    if (mb->pred == GFX2_MPEG_PRED_SPLIT16X8) return 2;
+    return mb->picture || mb->pred == GFX2_MPEG_PRED_FRAME ? 1 : 2;
+}
 
-struct mpeg_shape {
-    u32 nw, nh;  /* macroblock in component samples */
-    u32 cw, ch;  /* component grid in frame coordinates */
-    u32 count;   /* valid samples, including intra */
-    u32 need;    /* required prediction partitions */
-    u32 use_src; /* referenced source mask */
-};
-
-int mpeg_shape(const Block *cmd, struct mpeg_shape *out);
+int mpeg_picture(const GFX2_MpegMacroblock *mb);
+int mpeg_shape(const GFX2_MpegMacroblock *mb, const GFX2_MpegMacroblock *first);
 
 struct mpeg_view {
     u8 *base;
@@ -34,7 +32,7 @@ struct mpeg_part {
 };
 
 struct mpeg_plan {
-    const Block *cmd;
+    const GFX2_MpegMacroblock *cmd;
     struct mpeg_view dst;
     struct mpeg_part part[2];
     u32 rows;    /* component macroblock height */
@@ -42,5 +40,5 @@ struct mpeg_plan {
 
 u8 mpeg_predict(const struct mpeg_plan *plan, u32 x, u32 y);
 void mpeg_idct(const short in[64], short out[64]);
-void mpeg_iq(const Block *cmd, short out[64]);
+void mpeg_iq(const GFX2_MpegMacroblock *cmd, unsigned b, const short *level, short out[64]);
 #endif

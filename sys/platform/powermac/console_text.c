@@ -63,6 +63,7 @@ void pm_console_fault(const char *title, u32 vector, u32 pc, u32 addr, const cha
 {
     if (!pm_text_was_up) return;
     if (halt) display_provider_fallback()->leave();
+    if (halt && pm_scan_view.overlay_reg) mmio_wr32_le(pm_scan_view.overlay_reg, 0);   /* 動画が文の上に出る */
     char line[64];
     unsigned n = 0;
     while (*title && n < sizeof(line) - 28) line[n++] = *title++;

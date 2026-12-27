@@ -128,7 +128,7 @@ ARM 実装は別票で行う。
 
 ## PowerPC の現在の到達点
 
-`make ARCH=ppc PLATFORM=powermac` の既定像は `powermac`。製品は `build/out/ppc-powermac/PPCKERN.ELF` に出力する。診断用の `IMAGE=kboot-*` と互換の `KBOOT_*` 指定は `build/out/ppc-kboot/` 以下を使う。像の選択は [ppc-flags.mk](../sys/conf/images/ppc-flags.mk)、製品のビルド規則とクロスツールは [08_build §8-6](../docs/08_build.md#8-6-github-actions-での本体ビルド) を参照。
+`make ARCH=ppc PLATFORM=powermac` の既定像は `powermac`。製品は `build/out/ppc-powermac/PPCKERN.ELF` に出力する。試験像は `IMAGE=kboot-link-sh` で指定し、`build/out/ppc-kboot/link-sh/` に出力する。像の選択は [build/select.mk](../build/select.mk)、製品のビルド規則とクロスツールは [08_build §8-6](../docs/08_build.md#8-6-github-actions-での本体ビルド) を参照。
 x86 の feature off は compile-only である。
 
 共通の場所のソースのうち、PowerPC の像にまだ入っていない物は

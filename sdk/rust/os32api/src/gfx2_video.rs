@@ -85,7 +85,7 @@ pub const fn GFX2_VIDEO_CAP(op: u32, f: u32, k: u32) -> u32 {
 }
 
 extern "C" {
-    pub fn gfx2_video_create(a: u32, ag: u32, fmt: u32, w: u32, h: u32,
+    pub fn gfx2_video_create(a: u32, ag: u32, fmt: u32, w: u32, h: u32, pool: u32,
                              out: *mut GFX2_VideoAllocation) -> i32;
     pub fn gfx2_video_free(a: u32, ag: u32, inout: *mut GFX2_VideoAllocation) -> i32;
     pub fn gfx2_video_upload(g: *mut GX, cmd: *const GFX2_VideoUpload) -> i32;

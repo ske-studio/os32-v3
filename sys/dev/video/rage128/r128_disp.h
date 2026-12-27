@@ -24,6 +24,7 @@ int r128_flip_arm(u32 offset, u32 wait);
 int r128_flip_done(void *ctx, u32 head, u32 *retired_sid);
 int r128_vblank_wait(void *ctx, u32 head, u32 after, u32 dl_us, u32 *seen);
 
+void r128_overlay_wait(void);
 int r128_overlay_check(const struct layer_candidate *c, u32 *how);
 int r128_overlay_prepare(const struct layer_candidate *c, struct layer_res *r, u32 dl_us);
 int r128_overlay_display(const struct layer_candidate *c, struct layer_res *r, u32 dl_us);

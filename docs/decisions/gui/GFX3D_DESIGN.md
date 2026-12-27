@@ -407,7 +407,7 @@ static struct gart_table gart[GFX2_MAX_ADAPTERS];
 | C4a | 重ね合わせ: 鍵・借りた面・番地だけの更新 | V/overlay.c・overlay.h・layer_head.c・video_plan.c | 240 | 40 | C1、H1 | §4.4 | gfx2_overlay |
 | C4b | 重ね合わせ: 描いて写す道、SW に落ちる時の写し | V/overlay.c・layer_private.h・layer_present.c・layer_head.c・video_snapshot.c・video.h・video_blit.c・video_plan.c | 170 | 30 | C4a、C5a | §4.4、§4.1 の「単独の記録」 | gfx2_overlay、gfx2_video_order |
 | C5a | COMPOSITE・動画の写し・装置の値を `ext` で | V/extended.c・extended.h・extended_2d.c・video_plan.c・video_ext.c・video.h・video_caps.c・owner_release.c・gfx2_int.h (`prop_*` の形) | 210 | 30 | C3b | §3.2、§4.1 の「単独の記録」から後ろ、3d §2.5 | gfx2_composite、gfx2_video_blit |
-| C5b | MPEG の記録をマクロブロックに (公開の型の大きさが変わるので ABI の世代を 1 つ上げる)、ライブラリの入口 | os32_gfx2_mpeg.h・os32_gfx2_video.h と Rust の写し、V/ext_list.c・extended.c・video_plan.c (面の大きさの検査)、U/ の mpeg_*.c・mpeg_int.h・video_frame.c、gfxdiag_mpeg.h | 230 | 120 | C3b | 3d §6、§8 の 6 | gfx2_mpeg_sdk、gfx2_mpeg_export、gfx2_mpeg_prefix |
+| C5b | MPEG の記録をマクロブロックに (公開の型の大きさが変わるので ABI の世代を 1 つ上げる)、ライブラリの入口 | os32_gfx2_mpeg.h・os32_gfx2_video.h と Rust の写し、V/ext_list.c・extended.c・extended.h、U/ の mpeg_*.c・mpeg_int.h・video_frame.c、gfxdiag_mpeg.h | 230 | 120 | C3b | 3d §6、§8 の 6 | gfx2_mpeg_sdk、gfx2_mpeg_export、gfx2_mpeg_prefix |
 | Ga | GF の申告を合わせる | GF/gf_v2_ops.c | 15 | 6 | — | §6 | gfx2_video_caps、gfx2_gf_user_mode |
 | Gb | 2D の受け口 (GAP 17・18) | GF/gf_v2_preflight.c・gf_v2_tables.c・accel_mono.c・accel_rop.c | 150 | 10 | G0 | §6 | gfx2_gf_preflight、gfx2_masked_rop |
 | Gc | カーソル (GAP 23) | GF/layer_cursor.c | 40 | 10 | — | §6 | gfx2_gf_cursor_layer |

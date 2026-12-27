@@ -59,8 +59,8 @@ void b04_report(const char *stage)
     idle_work_run();
     b04_report("before");
     int lan_started = 0;'''),
-            ("    pm_report_alive(now, start, tick0, info);",
-             '    b04_report("ready");\n    pm_report_alive(now, start, tick0, info);\n    meter.alive = 1;'),
+            ("    } while (now - start < 2ULL * info->tb_hz);",
+             '    } while (now - start < 2ULL * info->tb_hz);\n    b04_report("ready");\n    meter.alive = 1;'),
             ("        root_ready = start_media_root(info);",
              '        root_ready = start_media_root(info);\n        b04_report("root");'),
             ("    if (!root_ready) return;",

@@ -28,6 +28,7 @@ static int caps(void *ctx, GFX2_Caps *out)
     r128_mode_caps(out);
     r128_2d_caps(out);
     r128_scale_caps(out);
+    r128_3d_caps(out);
     out->gart_bytes = r128_send_kind() == 3 ? (8192 - 17) * 4096 : 0;
     out->flip_vblank = 1;
     out->vblank_irq = r128_irq_active();
@@ -209,6 +210,7 @@ const GfxBackendV2 r128_v2 = {
     .check = check,
     .heap_range = heap_range,
     .alloc = alloc,
+    .layout = r128_3d_layout,
     .release = gfx2_display_release,
     .kva = kva,
     .vram_map_attr = PTE_PCD,

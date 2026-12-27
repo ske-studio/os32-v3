@@ -101,20 +101,29 @@ PowerMac の -m が読めるのは `hw` が許すレジスタだけで、1 回�
 
 | 判断 | 対象 | 理由 |
 |---|---|---|
-| 載せる 4 | peek・自己試験と合否数 (済み)、観測点・kaudit (残り) | 両機種で状態の採取と動作の確認に使う |
-| 片方 14 | LAN 直送、復帰と仮想復帰、GeForce、Trident、iotime、tick・描画・音の計測、HOST_EMU、CRT、V86 捕獲、NIC trace、HWDEV | PC-98 固有の装置・経路か専用の計測像に依存する |
-| 要らない 1 | nic_selftest | PC-98 でも呼び手がなく未接続 |
+| 載せる 3 | peek・自己試験と合否数 (済み)、kaudit (残り) | 両機種で状態の採取と動作の確認に使う |
+| 片方 15 | 観測点、LAN 直送、復帰と仮想復帰、GeForce、Trident、iotime、tick・描画・音の計測、HOST_EMU、CRT、V86 捕獲、NIC trace、HWDEV | PC-98 固有の装置・経路か専用の計測像に依存する |
 
-### PowerMac の起動時の自己試験
+観測点を登録するのは PC-98 の GeForce と Trident だけ。PowerMac は PROBE_OP に OS32_ERR_NOSYS を返す。
 
-`pm_root_boot` で読み込んだ kdebug の `selftest_run` を、`platform_boot_run` で
+### 共通の op を足す時に直す所
+
+USB 統計・入力計測・HW・peek の振り分けは `sys/kern/kdebug/diag_call.inc` の `diag_common_call` に足す。
+PC-98 の復帰一時停止中にも使えるものは停止判定の前に置く。
+機種固有の op は PC-98 の `recovery_call` と PowerMac の `diag_call` が先に扱う。
+HW の範囲の引き当て (action 7) は PowerMac だけで扱う。
+
+### 起動時の自己試験
+
+- 共通の試験を足す時は `sys/kern/kdebug/selftest_run.inc` に試験の読み込みと呼び出しを足す。
+- 機種だけの試験を足す時はその機種の `platform_selftest()` に足す（PC-98 は `sys/platform/pc98/kdebug/kselftest.c`、PowerMac は `sys/platform/powermac/platform_kdebug_kbd.h`）。
+
+PowerMac では `pm_root_boot` で読み込んだ kdebug の `selftest_run` を、`platform_boot_run` で
 exec 初期化と起動画面の終了後、`bootlog_save` とシェル起動の直前に 1 回呼ぶ。
-`sys/platform/powermac/kdebug_selftest.c` は共通の `con_sink_render_gate`、`kbd_inject`、
-`gfx_owner`、`bootlog`、`fd_redirect_access_guard` をこの順で実行する。
 成功時は合格数と総数、失敗時は項目名と FAILED 集計を起動ログに出す。
 `mem` は同じ合否数を表示する。KDEBUG=0 なら skipped と表示し、合否数はともに 0。
 
-`time_now` は PC-98 の校正済み待ち `cpu_delay_us` を使うため対象外。
+校正済み待ちとユーザー領域の検査が揃う場合だけ、`KST_HAS_CALIBRATION_AND_USER_MEMORY` で `time_now` などの組を有効にする。
 
 ### gfinit_budget.inc
 

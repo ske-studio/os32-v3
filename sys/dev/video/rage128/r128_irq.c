@@ -38,10 +38,20 @@ static int irq_handler(unsigned int irq, void *arg)
 int r128_irq_start(void)
 {
     if (active) return 0;
-    if (r128->irq == 0xff || disabled) return OS32_ERR_NOSYS;
+    if (disabled || r128->step < 4) return OS32_ERR_NOSYS;
+    if (r128->irq == 0xff) {
+        disabled = true;
+        kprintf(KLOG_ATTR, "[rage128] vblank irq no line\n");
+        return OS32_ERR_NOSYS;
+    }
     reg_update(0x0040, 1, 0);
     reg_write(0x0044, 1);
-    if (irq_register(r128->irq, irq_handler, NULL, IRQ_F_SHARED)) return OS32_ERR_NOSYS;
+    int rc = irq_register(r128->irq, irq_handler, NULL, IRQ_F_SHARED);
+    if (rc) {
+        disabled = true;
+        kprintf(KLOG_ATTR, "[rage128] vblank irq=%u register rc=%d\n", r128->irq, rc);
+        return OS32_ERR_NOSYS;
+    }
     active = true;
     u32 before = count;
     reg_update(0x0040, 0, 1);
@@ -55,6 +65,7 @@ int r128_irq_start(void)
         }
         idle_wait_step();
     }
+    kprintf(KLOG_ATTR, "[rage128] vblank irq=%u ok\n", r128->irq);
     return 0;
 }
 
@@ -105,4 +116,21 @@ int r128_vblank_wait(void *ctx, u32 head, u32 after, u32 dl_us, u32 *seen)
     }
     *seen = count;
     return 0;
+}
+
+/* OV0 unlock 後の次の垂直帰線。割り込みが無ければ走査行の折り返し。 */
+void r128_overlay_wait(void)
+{
+    if (active) {
+        u32 seen;
+        r128_vblank_wait(NULL, 0, count, 20000, &seen);
+        return;
+    }
+    u32 start = r128->now_us();
+    u32 prev = (mmio_rd32_le(r128->mmio + CRTC_VLINE) >> 16) & 0x7ff;
+    while (r128->now_us() - start < 20000) {
+        u32 line = (mmio_rd32_le(r128->mmio + CRTC_VLINE) >> 16) & 0x7ff;
+        if (line < prev) break;
+        prev = line;
+    }
 }

@@ -16,15 +16,15 @@ static const struct {
     int fmt, w, h, refs, pred, stage;
 } mpeg_cases[] = {
     {"level-dc",      3,16,16,0,0,0},
-    {"dequant-inter", 3,16,16,1,1,1},
+    {"dequant-inter", 5,16,16,1,1,1},
     {"dequant-even",  3,16,16,1,1,1},
-    {"signed-ac",     3,16,16,1,1,1},
+    {"signed-ac",     5,16,16,1,1,1},
     {"half-pel",      3,16,16,2,1,2},
     {"field-split",   3,16,32,1,3,2},
-    {"dual-prime",    3,16,16,1,4,2},
-    {"cb-i420",       3,17,17,0,0,0},
-    {"cb-yv12",       4,17,17,0,0,0},
-    {"cb-nv12",       5,17,17,0,0,0},
+    {"dual-prime",    3,16,32,1,4,2},
+    {"cb-i420",       3,32,32,0,0,0},
+    {"cb-yv12",       4,32,32,0,0,0},
+    {"cb-nv12",       5,32,32,0,0,0},
     {"yuv422",        1,16,16,0,0,0},
     {"empty",         3, 1, 1,0,1,2},
     {"wide32",        3,32,16,1,1,2},
@@ -43,18 +43,19 @@ static u8 mpeg_byte(int i, int f, int p, int r, int x, int verify)
     }
     if (i == DUAL_PRIME && !p && !(r & 1) && x < 16) return 60+r;
     if (!verify) return 0xa5;
-    if (i >= CB_I420 && i <= CB_NV12 && p == (i == CB_YV12 ? 2 : 1) &&
-        r == 8 && x == (i == CB_NV12 ? 16 : 8)) return 128;
-    if (i == FIELD_SPLIT && p == 1 && !(r & 1) && x < 8)
+    int w = !p || i == CB_NV12 ? mpeg_cases[i].w : mpeg_cases[i].w / 2;
+    if (x >= w) return 0xa5;
+    if (i == LEVEL_DC) return 128;
+    if (i >= CB_I420 && i <= CB_NV12 && r >= (p ? 8 : 16) && x >= w/2) return 128;
+    if (i == FIELD_SPLIT && p == 1 && !(r & 1))
         return r < 8 ? (r+1)*8+x : r*8+(x < 7 ? x+1 : 7);
     if (p) return 0xa5;
-    if (i == DUAL_PRIME && (r & 1) && x < 8) return 50+r/2;
-    if (r >= 8) return 0xa5;
-    if (i == WIDE32 && x >= 16 && x < 24) return x == 16 ? 83 : 7;
-    if (i == INTER && x < 16) return x < 8 ? 101 : 99;
-    if (i == LEVEL_DC && x < 8) return 128;
-    if (i == SIGNED_AC && x < 8) return ac[x];
-    if (i == HALF_PEL && x < 8) return 1;
+    if (i == DUAL_PRIME && (r & 1)) return 50+r/2;
+    if (i == WIDE32 && x >= 16) return x == 16 ? 83 : 7;
+    if (i == INTER) return r >= 8 ? 100 : x < 8 ? 101 : 99;
+    if (i == EVEN_DC) return r < 8 && x < 8 ? 101 : 100;
+    if (i == SIGNED_AC) return r < 8 && x < 8 ? ac[x] : 100;
+    if (i == HALF_PEL) return 1;
     return 0xa5;
 }
 
@@ -84,12 +85,16 @@ static int mpeg_planes(int i, int f, GFX2_VideoFrame *frame, int verify, int *at
 static void mpeg_test(GX *g, GXSurface *screen, int i, u32 a, u32 ag, struct mpeg_result *res)
 {
     GFX2_VideoAllocation frames[3];
-    GFX2_MpegBlock c = {.h = {GFX2_EXT_MPEG_BLOCK, sizeof(c)},
+    GFX2_MpegMacroblock c = {.h = {GFX2_EXT_MPEG_BLOCK, sizeof(c)},
                         .pred = mpeg_cases[i].pred, .stage = mpeg_cases[i].stage};
+    GFX2_ExtCaps caps;
+    res->rc = kapi->gfx2_ext_caps(a, ag, GFX2_EXT_MPEG_BLOCK, &caps);
+    if (res->rc) return;
+    u32 pool = caps.now_hw ? GFX2_POOL_VRAM : GFX2_POOL_SYSMEM;
     int n = 0;
     for (; n <= mpeg_cases[i].refs; ++n) {
         res->rc = gfx2_video_create(a, ag, mpeg_cases[i].fmt, mpeg_cases[i].w,
-                                    mpeg_cases[i].h, &frames[n]);
+                                    mpeg_cases[i].h, pool, &frames[n]);
         if (res->rc) goto done;
     }
     for (int f = 0; f < n; ++f) {
@@ -102,34 +107,32 @@ static void mpeg_test(GX *g, GXSurface *screen, int i, u32 a, u32 ag, struct mpe
     if (!c.stage) {
         c.scale = 2;
         memset(c.matrix, 16, sizeof(c.matrix));
-        c.coeff[0] = 1024;
+        c.cbp = 63;
+        for (int b = 0; b < 6; ++b) c.coeff[b][0] = 1024;
+    } else {
+        c.cbp = i == INTER ? 48 : c.stage == 1 ? 32 : 0;
+        c.h.bytes = 340 + (i == INTER ? 256 : c.cbp ? 128 : 0);
     }
-    if (i == INTER || i == EVEN_DC) c.coeff[0] = i == INTER ? 9 : 8;
-    if (i == SIGNED_AC) c.coeff[1] = -65;
+    if (i == INTER || i == EVEN_DC) c.coeff[0][0] = i == INTER ? 9 : 8;
+    if (i == SIGNED_AC) c.coeff[0][1] = -65;
+    if (i == INTER) c.coeff[1][0] = -9;
     if (i == HALF_PEL) c.tap[0][0].dx = c.tap[0][0].dy = 1;
     if (i == HALF_PEL || i == DUAL_PRIME) c.tap[0][1].ref = 2;
     if (i == FIELD_SPLIT || i == DUAL_PRIME) {
         c.picture = i == FIELD_SPLIT ? 1 : 2;
         c.dct = c.tap[0][0].parity = 1;
         if (i == FIELD_SPLIT) {
-            c.component = 1;
-            c.tap[1][0] = (GFX2_MpegTap){1,0,2,0};
+            c.tap[1][0] = (GFX2_MpegTap){1,0,4,0};
         } else c.src[1] = c.dst;
     }
-    if (i >= CB_I420 && i <= CB_NV12) c.component = c.mbx = c.mby = 1;
-    if (i == EMPTY) c.block = 3;
+    if (i >= CB_I420 && i <= CB_NV12) c.mbx = c.mby = 1;
     if (i == WIDE32) { c.mbx = 1; c.tap[0][0].dx = 2; }
 
-    for (int round = 0; round <= (i == INTER); ++round) {
-        if (round) { c.block = 1; c.coeff[0] = -9; }
-        c.check = 1;
-        int query = gfx2_mpeg_block(g, &c);
-        c.check = 0;
-        res->rc = gfx2_mpeg_block(g, &c);
-        if (query != (i == EVEN_DC ? OS32_ERR_INVAL : i != YUV422) ||
-            res->rc != (i == EVEN_DC ? OS32_ERR_INVAL : i == YUV422 ? OS32_ERR_NOSYS : 0))
-            goto done;
-    }
+    const GFX2_MpegMacroblock *mb = &c;
+    res->rc = gfx2_mpeg_macroblocks(g, &mb, 1);
+    if (i == EMPTY ? res->rc != OS32_ERR_INVAL :
+        i == YUV422 ? res->rc != OS32_ERR_NOSYS :
+        res->rc != GFX2_HOW_SW && res->rc != GFX2_HOW_HW) goto done;
     if (mpeg_planes(i, 0, &c.dst, 1, &res->at)) goto done;
     if (i == WIDE32) {
         GFX2_VideoBlitArgs b = {.f = c.dst, .src = {0,0,17,16},
@@ -163,7 +166,10 @@ static int mpegdiag_run(GX *g, GXSurface *screen, int seconds)
     char line[80];
     for (int i = 0; i < MPEG_COUNT; ++i) {
         struct mpeg_result r = results[i];
-        snprintf(line, sizeof(line), r.pass ? "mpeg %s: PASS\n" : "mpeg %s: FAIL rc=%d at=%d\n",
+        if (r.pass)
+            snprintf(line, sizeof(line), "mpeg %s: PASS%s\n", mpeg_cases[i].name,
+                     r.rc == GFX2_HOW_HW ? " mpeg=hw" : r.rc == GFX2_HOW_SW ? " mpeg=sw" : "");
+        else snprintf(line, sizeof(line), "mpeg %s: FAIL rc=%d at=%d\n",
                  mpeg_cases[i].name, r.rc, r.at);
         print(line);
     }

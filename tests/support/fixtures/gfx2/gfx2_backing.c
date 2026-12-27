@@ -145,6 +145,13 @@ int ring3_user_range_ok(u32 va, u32 size) { return 0; }
 int ring3_user_range_writable(u32 va, u32 size) { return 0; }
 void *kmemset(void *p, int v, u32 n) { u8 *d=p; while(n--) *d++=v; return p; }
 void *kmemcpy(void *p, const void *q, u32 n) { u8 *d=p; const u8 *s=q; while(n--) *d++=*s++; return p; }
+int memcmp(const void *a, const void *b, __SIZE_TYPE__ n)
+{
+    const u8 *x = a, *y = b;
+    for (u32 i = 0; i < n; ++i)
+        if (x[i] != y[i]) return x[i] - y[i];
+    return 0;
+}
 void gfx_policy_reeval(void) {}
 #ifndef GFX2_TEARDOWN_BODY
 void gfx2_quarantine_drain(struct gfx2_adapter *a) {}

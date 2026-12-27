@@ -38,7 +38,7 @@ static u32 interpolate(const struct mpeg_tap *tap, u32 x, u32 b, u32 stride)
 
 u8 mpeg_predict(const struct mpeg_plan *plan, u32 x, u32 y)
 {
-    const Block *cmd = plan->cmd;
+    const GFX2_MpegMacroblock *cmd = plan->cmd;
     u32 stride = cmd->pred == GFX2_MPEG_PRED_FRAME ? 1 : 2;
     u32 b = y / stride;
     u32 k = 0;

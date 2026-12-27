@@ -7,6 +7,9 @@
 #include "arch_cpu.h"
 #include "paging.h"
 #include "kmalloc.h"
+#include "kstring.h"
+#include "os32_gfx2_mpeg.h"
+#include "lib/gfx2_video.h"
 
 struct list_scan {
     const struct gfx2_ext_caller *caller;
@@ -15,6 +18,8 @@ struct list_scan {
     struct gfx2_ext_ref *refs;
     u32 taken, open, queries;
     bool results, commands;
+    const GFX2_MpegMacroblock *mpeg;
+    GFX2_VideoFrame mpeg_raw[3];
 };
 
 static int bind_surface(struct list_scan *l, unsigned long *sid, u32 access)
@@ -199,6 +204,48 @@ static bool stencil_valid(const GFX2_3dStencil *s)
            s->fail <= 7 && s->zfail <= 7 && s->zpass <= 7;
 }
 
+static int gfx2_ext_list_mpeg(struct list_scan *l, GFX2_ExtHeader *rec)
+{
+    GFX2_MpegMacroblock *m = (void *)rec;
+    if (rec->bytes < 340 || m->cbp > 63) return OS32_ERR_INVAL;
+    u32 bytes = 340;
+    for (u32 bits = m->cbp; bits; bits &= bits - 1) bytes += 128;
+    if (rec->bytes != bytes || (!m->pred && m->cbp != 63)) return OS32_ERR_INVAL;
+
+    if (l->mpeg) {
+        if (memcmp(&m->dst, l->mpeg_raw, sizeof(l->mpeg_raw))) return OS32_ERR_INVAL;
+        kmemcpy(&m->dst, &l->mpeg->dst, sizeof(l->mpeg_raw));
+    } else {
+        kmemcpy(l->mpeg_raw, &m->dst, sizeof(l->mpeg_raw));
+        GFX2_VideoFrame *d = &m->dst;
+        if (d->fmt < 3 || d->fmt > 5 || !d->w || !d->h || d->w > 65535 ||
+            d->h > 65535 || ((d->w | d->h) & 15)) return OS32_ERR_INVAL;
+        for (int i = 0; i < 2; ++i) {
+            const GFX2_VideoFrame *f = &m->src[i];
+            if (f->fmt && (f->fmt != d->fmt || f->w != d->w || f->h != d->h))
+                return OS32_ERR_INVAL;
+        }
+        struct gfx2_video_plane cell[3];
+        unsigned n = gfx2_video_planes(d->fmt, d->w, d->h, cell);
+        for (int i = 0; i < 3; ++i) {
+            GFX2_VideoFrame *f = i ? &m->src[i-1] : d;
+            if (!f->fmt) continue;
+            for (unsigned p = 0; p < n; ++p) {
+                GFX2_VideoRef *r = &f->p[p];
+                int rc = bind_surface(l, &r->sid, i ? GFX2_CPU_R : GFX2_CPU_W);
+                if (rc) return rc;
+                const struct gfx2_surf *s = gfx2_ext_surf(&l->x, r->sid);
+                if (s->fmt != cell[p].fmt || s->w != cell[p].w || s->h != cell[p].h)
+                    return OS32_ERR_INVAL;
+                if (s->gen != r->gen) return OS32_ERR_STALE;
+            }
+        }
+        l->mpeg = m;
+    }
+    if (m->mbx >= m->dst.w / 16 || m->mby >= m->dst.h / 16) return OS32_ERR_INVAL;
+    return 0;
+}
+
 static int record(struct list_scan *l, GFX2_ExtHeader *p, u32 left)
 {
     void *rec = p;
@@ -212,7 +259,7 @@ static int record(struct list_scan *l, GFX2_ExtHeader *p, u32 left)
 
     switch (p->code) {
     case GFX2_EXT_MPEG_BLOCK:
-        return gfx2_ext_list_mpeg(l->a, p, left, l->refs, &l->x.nref);
+        return gfx2_ext_list_mpeg(l, p);
     case GFX2_EXT_3D_DRAW: {
         GFX2_3dDraw *d = rec;
         if (p->bytes != sizeof(*d) || !d->prim || d->prim > 10 || !d->count ||
@@ -434,7 +481,6 @@ int gfx2_ext_list_prepare(const struct gfx2_ext_caller *caller, struct gfx2_adap
     return rc;
 }
 
-int gfx2_ext_list_mpeg(struct gfx2_adapter *, GFX2_ExtHeader *, u32, struct gfx2_ext_ref *, u32 *) { return OS32_ERR_INVAL; } /* STUB(C5b): MPEG記録を検査する */
 
 static int read_results(const struct gfx2_ext_caller *caller, struct gfx2_adapter *a,
                         const struct gfx2_exec *ex, bool wait)

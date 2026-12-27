@@ -1,4 +1,4 @@
-# KernelAPI v122 仕様書
+# KernelAPI v123 仕様書
 
 外部プログラム (OS32X) がカーネル機能を利用するためのAPIテーブル仕様。
 
@@ -16,7 +16,7 @@
 | 最大プログラムサイズ | 仮想配置で決まる: image・BSS・libc の初期域は 0x80100000 から、exec_heap の予約起点 0x88000000 の手前まで (配置と検査は [09_exec.md](09_exec.md)「Ring3 の USER 写像」) |
 | プログラム専用ヒープ | exec_heap 0x88000000〜 (既定 64KB だけ map、`mem_map` で伸長) と libc の sbrk |
 | プログラム専用スタック | 宣言した共有ライブラリの最小 base (宣言なしなら 0x90000000) の直下に可変量 (既定 256KiB、OS32X ヘッダの `stack_size`)、その下に guard 1 ページ |
-| 現在のバージョン | **122** |
+| 現在のバージョン | **123** |
 | 合計エントリ数 | **388** (ヘッダ 2 + データ欄 2 + 関数表 384、うち定義済み 303・空き 81)。データ欄は **0x08 に固定** (§4-0) |
 
 ---
@@ -89,7 +89,8 @@ make programs
 
 ### §3-2 版番号と前方互換
 
-現行は v122、KAPI ABI 世代 9。番号と署名は §3-5 の生成表を参照する。
+現行は v123、KAPI ABI 世代 10。番号と署名は §3-5 の生成表を参照する。
+v123 で MPEG 記録をマクロブロック単位に変更し、`gfx2_video_create` に pool を追加。口の追加は無く、`min_api` は 120 のまま。
 v122 で `GFX2_ModeWant` に画面と端子の指定を追加。口の追加は無く、`min_api` は 120 のまま。
 v121 で `gfx2_surface_create_ex` を末尾に追加。`min_api` は 120 のまま。
 v120 で導入予約の 4 口と公開計画型を削除。min_api は省略し、要求版を 120 に揃えた。
@@ -677,7 +678,7 @@ OS32_ERR_NOSYS、書き込み失敗は OS32_ERR_IO。
 
 - `bootcfg_get` は直下の指定名の初出を引用符なしで返す。cap は正、cap−1 バイトまでと NUL。成功 1、ファイルやキーの欠落・個別不正 0、文書不正・過長・読取や確保の失敗 −1。成功以外は空文字列。
 - `bootcfg_update` は検証後に初出の値だけを交換する。未知名・後続の重複・空白は維持する。不在なら追加し、ファイルがなければ作る。only_existing が非ゼロなら不在時は何もしない。成功 0、入力文書または更新結果の過長 +1023、その他の失敗は負。文書不正なら保存しない。切詰め後の短い書込みも失敗で、原状は保証しない。
-- key と val はそれぞれ NUL 込み 256 バイトまで。GUI_MOUSE は文字列 REAL (既定、実マウス) または KEYS (マウスキー)。GUI、UISND (GUI の操作音・起動音、既定 1)、KDEBUG、BOOTSERIAL、CONSOLE_DUAL、E82557、E82557_PHYVENDOR、USBDIAG、SFS_LAN は 0 または 1。GSERIAL_TIMEOUT は 0〜21474836 秒。SHELL_IDLE_REBOOT は 0〜21474836 分 (常駐シェルが読む、[07_shell](07_shell.md) §7-7)。整数は数字だけで、更新時に秒の先頭ゼロを除く。
+- key と val はそれぞれ NUL 込み 256 バイトまで。GUI_MOUSE は文字列 REAL (既定、実マウス) または KEYS (マウスキー)。GUI、UISND (GUI の操作音・起動音、既定 1)、KDEBUG、BOOTSERIAL、CONSOLE_DUAL、E82557、E82557_PHYVENDOR、USBDIAG、SFS_LAN は 0 または 1。GSERIAL_TIMEOUT は 0〜21474836 秒。SHELL_IDLE_REBOOT は 0〜21474836 分 (常駐シェルが読む、[07_shell](07_shell.md) §7-7)。RAGE128_STEP は 1〜4 (PowerMac の Rage 128 だけが読む、[07_shell](07_shell.md) §7-6)。整数は数字だけで、更新時に秒の先頭ゼロを除く。
 - 文字列はエスケープなしの印字 ASCII。GFX と GFXDIAG は未知語も取得可。更新は順に auto/pc98/pegc/cirrus/geforce/trident と stripes/altwin/off に限る。SFS_LAN_PEER は空かコロン区切りの 16 進 2 桁 6 組。 [LANG](design/lib/os32_msg.md) は英小文字 2〜3 字。
 
 ## §4 KernelAPI 構造体レイアウト
@@ -2108,8 +2109,8 @@ private import 表は `sys/kern/module/kdebug_imports.def` が正で、317 件
 
 - `gfx2_check_op` と `gfx2_submit` は同じ規則に従う (照会が可と答えた操作は実行も通る)。**INDEX8 宛ての ALPHA は照会で 0/NOSUPPORT、実行で `OS32_ERR_NOSYS` (何も描かない)** — 以前は照会が SW で可・実行で NOSYS の不一致が x86 (PEGC) にもあった (GFX2-ALPHA-INDEX8-1、PowerPC の調べで見つけた、直しは 39d87fb53、NP21/W 依頼 47 で x86 の回帰なし、2026-11-24)。
 
-kdebug 部品 (`/boot/kdebug.bin`、`KDEBUG=1` のときだけ読む) の ops slot 19
-`dbg_call` へそのまま渡す受け口 (`sys/kern/module/kdebug_call.c`)。部品が動いていない・slot 19 が
+kdebug 部品 (`/boot/kdebug.bin`、`KDEBUG=1` のときだけ読む) の口
+`dbg_call` へそのまま渡す受け口 (`sys/kern/module/kdebug_call.c`)。部品が動いていない・口が
 空なら `OS32_ERR_NOSYS`。`buf` は `size` バイトの入出力 (生成ラッパの出力検査)。
 op は `KDEBUG_OP_*` (`os32_kapi_shared.h`)、peek の要求は `KdebugPeek` (1064 バイト、
 LAN の欄 flags / tag / dst を含む最終形)。以後の kdebug コマンドはこの 1 本に載せる。

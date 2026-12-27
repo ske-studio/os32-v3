@@ -73,7 +73,7 @@ typedef char gfx2_chk_VideoBlitArgs[sizeof(unsigned long) != 4 || sizeof(GFX2_Vi
 #define GFX2_VIDEO_CAP_CORRECT 0x1000u
 
 int gfx2_video_create(unsigned long a, unsigned long ag, unsigned long fmt, unsigned long w,
-                      unsigned long h, GFX2_VideoAllocation *out);
+                      unsigned long h, unsigned long pool, GFX2_VideoAllocation *out);
 int gfx2_video_free(unsigned long a, unsigned long ag, GFX2_VideoAllocation *inout);
 int gfx2_video_upload(GX *g, const GFX2_VideoUpload *cmd);
 int gfx2_video_blit(GX *g, GXSurface *dst, const GFX2_VideoBlitArgs *args);

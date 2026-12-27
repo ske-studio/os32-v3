@@ -106,11 +106,11 @@ static int sequence(struct gfx2_adapter *a, const u32 dst[3], const u32 src[3], 
     const u32 origins[] = {CALLER_USER, CALLER_TRUSTED};
     for (unsigned i = 0; i < 2; i++) {
         expected_origin = origins[i];
-        command = mpeg_zero(dst, src, 2, 2);
-        const u32 lengths[] = {8, 411, 412, 413};
+        command = mpeg_zero(dst, src, 16, 16);
+        const u32 lengths[] = {8, 339, 340, 341};
         for (u32 j = 0; j < 4; j++) {
             command.header.bytes = lengths[j];
-            int want = lengths[j] == 412 ? OS32_ERR_NOSYS : OS32_ERR_INVAL;
+            int want = OS32_ERR_INVAL;
             copies = 0;
             if (extension_call(expected_origin, a->index, a->gen, &command.header) != want ||
                 copies != 1 || bad_copy || emitted != count || waits || kicks != 1 ||
@@ -140,7 +140,7 @@ static int setup_device(struct gfx2_adapter **out, u32 dst[3], u32 src[3])
     if (fd < 0 || host_call(93, fd, PAGES * PAGE_SIZE) || map_pages(PHYS, PAGES * PAGE_SIZE, 0))
         return 3;
     for (u32 i = 0; i < 3; i++) {
-        const u32 size = i ? 1 : 2;
+        const u32 size = i ? 8 : 16;
         if (gfx2_surface_create(a->index, size, size, GFX2_FMT_INDEX8, GFX2_POOL_SYSMEM,
                                 GFX2_USE_RENDER2D, &dst[i]) ||
             gfx2_surface_create(a->index, size, size, GFX2_FMT_INDEX8, GFX2_POOL_SYSMEM,
@@ -170,6 +170,10 @@ static int mpeg_prefix(void)
     int rc = sequence(a, dst, src, false);
     if (!rc) rc = sequence(a, dst, src, true);
     if (!rc) rc = sdk_prefix(a,src,dst);
+    /* The raster and rotation probes use a 2x2 DRAW. */
+    if (!rc) rc = gfx2_surface_free(dst[0]);
+    if (!rc) rc = gfx2_surface_create(a->index, 2, 2, GFX2_FMT_INDEX8, GFX2_POOL_SYSMEM,
+                                      GFX2_USE_RENDER2D, &dst[0]);
     if (!rc) rc = sdk_drawing(a,dst[0]);
     if (!rc) rc = sdk_errors(a,dst[0]);
     if (!rc) rc = planar_submission();

@@ -12,17 +12,13 @@ typedef struct {
 
 typedef struct {
     GFX2_ExtHeader h;
-    unsigned long check;
     GFX2_VideoFrame dst, src[2];
-    unsigned long mbx, mby, component, block, picture, dct, pred, stage, scale;
+    unsigned long mbx, mby, picture, dct, pred, stage, scale, cbp;
     GFX2_MpegTap tap[2][2];
-    signed short coeff[64];
-    unsigned char matrix[64];
-} GFX2_MpegBlock;
+    unsigned char matrix[2][64];
+    signed short coeff[6][64];  /* Packed in cbp order, bit 5 first. */
+} GFX2_MpegMacroblock;
 
-#define GFX2_MPEG_COMPONENT_Y 0u
-#define GFX2_MPEG_COMPONENT_CB 1u
-#define GFX2_MPEG_COMPONENT_CR 2u
 #define GFX2_MPEG_PICTURE_FRAME 0u
 #define GFX2_MPEG_PICTURE_TOP 1u
 #define GFX2_MPEG_PICTURE_BOTTOM 2u
@@ -37,9 +33,8 @@ typedef struct {
 #define GFX2_MPEG_STAGE_DEQUANT 1u
 #define GFX2_MPEG_STAGE_ZERO 2u
 
-#define GFX2_MPEG_CAPS_FORMAT(F) (0x10500ul + ((unsigned long)(F) << 4))
-#define GFX2_MPEG_CAPS_STAGE(F, S) (GFX2_MPEG_CAPS_FORMAT(F) + (((unsigned long)(S) + 1ul) << 16))
+typedef char gfx2_chk_MpegMacroblock[sizeof(unsigned long) != 4 || sizeof(GFX2_MpegMacroblock) == 1108 ? 1 : -1];
 
-int gfx2_mpeg_block(GX *g, const GFX2_MpegBlock *cmd);
+int gfx2_mpeg_macroblocks(GX *g, const GFX2_MpegMacroblock *const *mb, unsigned long n);
 
 #endif

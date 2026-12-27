@@ -22,6 +22,5 @@ int gfx2_ext_list_prepare(const struct gfx2_ext_caller *, struct gfx2_adapter *,
 int gfx2_ext_list(const struct gfx2_ext_caller *, struct gfx2_adapter *, const GFX2_ExtHeader *cmd);
 int gfx2_ext_single(struct gfx2_adapter *, const GFX2_ExtHeader *rec, const struct gfx2_ext_ref *ref, u32 nref, const struct gfx2_rect *clip, int check, u32 *how);
 int gfx2_ext_prop(const struct gfx2_ext_caller *, struct gfx2_adapter *, const GFX2_ExtHeader *);
-int gfx2_ext_list_mpeg(struct gfx2_adapter *, GFX2_ExtHeader *rec, u32 left, struct gfx2_ext_ref *ref, u32 *nref);
 
 #endif

@@ -26,9 +26,9 @@ kapi_sync は target 名・rustc の版・target JSON の内容で検査専用�
 
 ## 最初の登録例 — PowerPC の配布像を組めること
 
-登録検査 `ppc_media_build` は core・link・link-sh・powermac・neg1 の各構成で `make ARCH=ppc PLATFORM=powermac` の all と iso を組む。verify は PPCKERN.ELF と boot.iso、構成名・出力先、実像の帯と root を照合する。構成と指定方法は [製品媒体と試験像](../../../decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md#製品媒体と試験像) に従う。
+登録検査 `ppc_media_build` は link-sh・powermac の各構成で `make ARCH=ppc PLATFORM=powermac` の all と iso を組む。verify は PPCKERN.ELF と boot.iso、構成名・出力先、実像の帯と root を照合する。構成と指定方法は [製品媒体と試験像](../../../decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md#製品媒体と試験像) に従う。
 
-変異の実行器は隔離した core の木で build が成功した直後（after_build）に、登録で指定した boot.iso を削除し、通常時と同じ verify を呼ぶ。終了値 1 と診断 `missing boot.iso` が揃えば検出となる。登録の全文は[登録設計の見本](registry_v2.md)に置く。当面は適用対象を毎回実行し、REUSED は使わない（U11）。バイト再現性と起動到達は別の検査が判定する。
+変異の実行器は隔離した powermac の木で build が成功した直後（after_build）に、登録で指定した boot.iso を削除し、通常時と同じ verify を呼ぶ。終了値 1 と診断 `missing boot.iso` が揃えば検出となる。登録の全文は[登録設計の見本](registry_v2.md)に置く。当面は適用対象を毎回実行し、REUSED は使わない（U11）。バイト再現性と起動到達は別の検査が判定する。
 
 ## 起動の受入と既存の道具
 
@@ -44,15 +44,14 @@ PC-98 は all・kernel-r1 と deploy-u3・iso を組み、kernel.elf・kernel.ma
 
 build_identity を名指しした時の再生成比較 (ふだんは回さない、U149) は、各構成を同じコミット ID・時刻で清浄な木から 2 回組む。x86 は P2-0 の build_compare.artifacts(all_products=True) と packages の配布物、PowerPC は各指定の ELF とオブジェクトを比較し、パス集合の差も落とす。P2-0 と同じく PowerPC の boot.iso は媒体の時刻が入るため存在だけを要求する。link-sh/root_image_blob.o を生成する構成でもこのファイルは存在だけを比較する（現行の ROOT_BLOB は空）。
 
-PowerPC の common-compile は ppc-ci-image と同じ KBOOT_SH=1・KBOOT_LINK=1 で C_COMMON_PC98_PENDING の C 入力ごとに PowerPC ELF の再配置可能オブジェクトを生成する。リンクと起動は対象外。
+PowerPC の common-compile は IMAGE=powermac で C_COMMON_PC98_PENDING の C 入力ごとに PowerPC ELF の再配置可能オブジェクトを生成する。リンクと起動は対象外。
 
 ## PowerMac の起動到達点
 
-各構成の同じ boot.iso を QEMU mac99・128 MiB の 7450 と 7455 で並列に起動し、各 CPU で 40 秒以内に到達点を確認する。core はシリアルの
-`KBOOT READY stage=pre-user`、link はその後の LAN link=1 と `LINK HEAP used=`、
+各構成の同じ boot.iso を QEMU mac99・128 MiB の 7450 と 7455 で並列に起動し、各 CPU で 40 秒以内に到達点を確認する。
 link-sh・powermac は `Loading /sys/shell.bin` に続くシェルのコマンド待ち通知（シリアル EOT）と `LINK HEAP used=`
-までを確認する。neg1 は `FATAL trap vector=0x300 reason=0x2 addr=0x80000`
-と ` System halted.` で停止し、READY に進まないことを確認する。PC-98 は配布媒体を pc98emu が手で受け入れる。
+までを確認する。
+PC-98 は配布媒体を pc98emu が手で受け入れる。
 
 QEMU は構成の到達点を観測した時点で終了し、観測中の時間切れは ERROR（終了コード 2）、片方の CPU のログが欠ける場合や、採取済みのログに必要な到達点が欠ける場合は FAIL（終了コード 1）とする。
 
@@ -67,12 +66,6 @@ write は予約した媒体への非整列バッファからの書込み、複�
 deny は未予約・未マウントで許可された両 API が LBA 32・64–65 だけを書き、書き込み権限のない子は終了値73・provider 呼出し0回となることを確かめる。
 write と write1 は予約の終了後にマウントした区画への生書き込みが -17 で拒否され、ATA 書き込みが発行されないことを確かめる。
 write1 は unit 1 でも同じ検査を行う。replace は外来表を持つ媒体を使う。表変更後の状態不一致、処理中 I/O、検読エラーの各 COMMIT で復旧回数・旧 handle 失効・LBA 0–3 の原本一致を検査し、同じゲストで再予約して COMMIT する。
-
-### PowerMac の DEC 処理速度
-
-`ppc_boot_clock` は verify ごとに候補の DEC と kboot を core の隔離 ISO に組み、7455 の READY を確認する。
-半速・100 Hz は raw の不足、始点再使用は同一標本を全桁の比較値と端点で識別し、直後の FATAL 行まで観測する。
-一回きりの対照では同じ core の前景端点を EE=0 で 8 ms 遅らせる。注入しない時は新式・旧式とも READY であることを先に確かめる。注入時、旧式の誤差は始点で正、終点で負で停止し、新式は両方で READY とする。
 
 ## PowerMac の遠隔シェル
 

@@ -151,7 +151,7 @@ SHLIB_g3d_DEPS := sdk/include/os32/os32_g3d.h sdk/include/os32/os32_g3d_table.h 
 
 | want | 条件 | 道 |
 |---|---|---|
-| AUTO | `c.now_hw` | FIXED |
+| AUTO | `c.now_hw` | FIXED。面が入らず NOSPC なら、返してから CPU で 1 回だけ開き直す |
 | AUTO | `c.now_hw` = 0 かつ `c.now_sw` | CPU |
 | CPU | `c.now_sw` | CPU |
 | FIXED | `c.now_hw` | FIXED |
@@ -462,7 +462,7 @@ struct g3d_asm_insn { char op[8]; unsigned long sat, cc_update, cond /* 無け�
 - **絵**: 1 辺 2 の立方体 (頂点 24・index 36。面ごとに法線、外から見て反時計回り)。texture は 64 × 64 の RGB565、8 × 8 の市松 (0xffff と 0x4410) をその場で作り、`g3d_mipmaps` (0 以外なら 35 の `mip` を 0 にして続ける)。状態: 33 = `{flags = GFX2_RS_SPECULAR | GFX2_RS_FRONT_CCW, cull = 2}`、40 = `{flags = 3, zfunc = GFX2_CMP_LESS}`、35 = `{unit 0, sid, min 1, mag 1, mip 1, env 0}`。光 1 つ: kind 0、pos (0.5, 0.7, 1.0)、color (1, 1, 1)、ambient (0.25, 0.25, 0.25)。材質: ambient・diffuse 1、specular (0.5, 0.5, 0.5)、power 16。投影: 縦の画角 60 度、near 1、far 10 (`m[0][0] = 1.7320508 × h / w`、`m[1][1] = 1.7320508`、`m[2][2] = −10/9`、`m[2][3] = −10/9`、`m[3][2] = −1`、ほかは 0)。model-view = (0, 0, −4) への移動 × y 軸の回転 a × x 軸の回転 a/2。a は 1 枚ごとに 1 回転の 1/256 進める (時刻でなく枚数。sin・cos は libos32math の整数の表を float に直す)。1 枚 = `g3d_clear(d, GFX2_CLEAR_DEPTH | 0x70, 0x00202040, 1.0f, 0)` → `g3d_matrix` → `g3d_draw(d, GFX2_PRIM_TRIANGLES, …)`。
 - `-p`: 頂点のプログラム (固定の頂点と同じ 6 行: `RCP r0.w, in.pos.w` / `MUL r0.xyz, in.pos, r0.w` / `MOV o.pos, r0` / `MOV o.col0, in.col0` / `MOV o.col1, in.col1` / `MOV o.tex0.xy, in.tex0`) と fragment のプログラム (`!tint = {1, 1, 1, 1}` / `TEX r1, in.tex0, tex2D 0` / `MUL r1, r1, in.col0` / `ADD.sat r1.xyz, r1, in.col1` / `MUL o.color, r1, tint`) を `g3d_asm` → `g3d_program` → `g3d_state` (36) で使い、1 枚ごとに `g3d_fp_constant(d, id, "tint", v)` で色を揺らす。`g3d_open`・`g3d_asm`・`g3d_program` のどれかが NOSYS なら `この装置では使えません` で 1。
 - 窓では自分の PAINT がある時だけ 1 枚描き、各 PAINT の矩形でクリップして写し、commit する。次の 1 枚が要れば INVALIDATE で窓の中の全面を求める。`-t` も写した枚数だけを数える。
-- `-t`: 待たずに 100 枚描いて終わり、画面を閉じた後に 1 行。
+- `-t`: 100 枚を続けて描いて終わる。窓の時は毎周 `os32gui_wait` を通り、枠・ほかの窓・閉じる操作を動かす (描き直しの依頼が残っているので、待たずに戻る)。時間にはその分も入る。画面を閉じた後に 1 行。
 - **文言** (LIBMSG。assets/i18n/ja.po・en.po の `app:g3ddemo`。hexdump と同じ結び方):
 
 | id | ja | en |

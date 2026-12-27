@@ -94,7 +94,7 @@ ILP32 で提供者1件あたり8B、PC-98 の表40B、PowerMac の of と unsupp
 
 ## 4　既存の分担
 
-K1c・K1a・K1b、L0、詳細3、M2c-1〜7、詳細4〜6 が入った基点の extended.c を維持する。1・2 は gfx2_ext_2d、3・7 は gfx2_ext_video_upload / gfx2_ext_video_blit、4・5 は gfx2_overlay_command。6 は sizeof(GFX2_MpegBlock)（412B）で NOSYS。gfx2_ext_caps の1・2は ext2d の欄、overlay と video の基本・細分は gfx2_overlay_caps / gfx2_video_caps、6は零。1〜7を8Bの仮命令に戻さない。gfx2_check_actual、実面の計画、session、palette、画面の保持・解放には手を入れない。gfx2_draw_abi と gfx2_kapi_guard が扱う ABI と wrapper の再実装も不要。
+K1c・K1a・K1b、L0、詳細3、M2c-1〜7、詳細4〜6 が入った基点の extended.c を維持する。1・2 は gfx2_ext_2d、3・7 は gfx2_ext_video_upload / gfx2_ext_video_blit、4・5 は gfx2_overlay_command。単独の 6 は INVAL。gfx2_ext_caps の1・2は ext2d の欄、overlay と video の基本・細分は gfx2_overlay_caps / gfx2_video_caps、6 は now_sw = exact = 1。1〜7を8Bの仮命令に戻さない。gfx2_check_actual、実面の計画、session、palette、画面の保持・解放には手を入れない。gfx2_draw_abi と gfx2_kapi_guard が扱う ABI と wrapper の再実装も不要。
 
 ## 5　製品表の照合と変異
 

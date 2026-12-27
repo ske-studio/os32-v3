@@ -1,5 +1,5 @@
 /* GENERATED GENERATION REF BEGIN */
-__os32_abi_9_mem_4_fmt_5 = 0;
+__os32_abi_10_mem_4_fmt_5 = 0;
 /* GENERATED GENERATION REF END */
 ENTRY(_start)
 SECTIONS
