@@ -2103,8 +2103,8 @@ private import 表は `sys/kern/module/kdebug_imports.def` が正で、317 件
 
 - `gfx2_check_op` と `gfx2_submit` は同じ規則に従う (照会が可と答えた操作は実行も通る)。**INDEX8 宛ての ALPHA は照会で 0/NOSUPPORT、実行で `OS32_ERR_NOSYS` (何も描かない)** — 以前は照会が SW で可・実行で NOSYS の不一致が x86 (PEGC) にもあった (GFX2-ALPHA-INDEX8-1、PowerPC の調べで見つけた、直しは 39d87fb53、NP21/W 依頼 47 で x86 の回帰なし、2026-11-24)。
 
-kdebug 部品 (`/boot/kdebug.bin`、`KDEBUG=1` のときだけ読む) の ops slot 19
-`dbg_call` へそのまま渡す受け口 (`sys/kern/module/kdebug_call.c`)。部品が動いていない・slot 19 が
+kdebug 部品 (`/boot/kdebug.bin`、`KDEBUG=1` のときだけ読む) の口
+`dbg_call` へそのまま渡す受け口 (`sys/kern/module/kdebug_call.c`)。部品が動いていない・口が
 空なら `OS32_ERR_NOSYS`。`buf` は `size` バイトの入出力 (生成ラッパの出力検査)。
 op は `KDEBUG_OP_*` (`os32_kapi_shared.h`)、peek の要求は `KdebugPeek` (1064 バイト、
 LAN の欄 flags / tag / dst を含む最終形)。以後の kdebug コマンドはこの 1 本に載せる。
