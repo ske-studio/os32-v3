@@ -20277,7 +20277,7 @@ mutations = [
     { id = "tick_units", config = "local", when = "after_build", replace = "sys/kern/time/wall_time.c", old = "(tick_count - wall_tick) / OS32_TICK_HZ", new = "(tick_count - wall_tick)", fail = "os32_time kernel failed at line" },
     { id = "boot_rebase", config = "local", when = "after_build", replace = "sys/kern/time/wall_time.c", old = "rebase(datetime_to_epoch(d.year, d.month, d.day, d.hour, d.min, d.sec));", new = "if (!wall_base) rebase(datetime_to_epoch(d.year, d.month, d.day, d.hour, d.min, d.sec));", fail = "os32_time kernel failed at line" },
     { id = "rtc_write", config = "local", when = "after_build", replace = "sys/kern/time/wall_time.c", old = "clock_write_date(&d);", new = "(void)d;", fail = "os32_time kernel failed at line" },
-    { id = "month_days", config = "local", when = "after_build", replace = "sys/kern/time/wall_time.c", old = "dd > month_days(y, mo)", new = "dd > 31", fail = "os32_time kernel failed at line" },
+    { id = "month_days", config = "local", when = "after_build", replace = "sys/kern/time/wall_time.c", old = "dd > os_month_days(y, mo)", new = "dd > 31", fail = "os32_time kernel failed at line" },
     { id = "sync_period", config = "local", when = "after_build", replace = "sys/kern/time/time_sync.c", old = "== 0 ? TIME_SYNC_PERIOD_TICKS", new = "== 0 ? TIME_SYNC_RETRY_TICKS", fail = "os32_time kernel failed at line" },
     { id = "date_separator", config = "local", when = "after_build", replace = "userland/shell/cmd_base.c", old = "text[n] = ' ';", new = "text[n] = '_';", fail = "os32_time shell failed at line" },
 ]

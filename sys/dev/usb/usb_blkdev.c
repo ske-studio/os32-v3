@@ -1,3 +1,4 @@
+#include "endian_be.h"
 #include "umass_bbb.h"
 #include "os32_kapi_shared.h"
 #include "dev.h"
@@ -34,11 +35,6 @@ static int command(struct stor_unit *u, u8 op, struct usb_dma *buf, u32 lba, u16
 static int elapsed(void *arg)
 {
     return usbp_ms() - *(u32 *)arg >= 100;
-}
-
-static u32 be32(const u8 *p)
-{
-    return (u32)p[0] << 24 | (u32)p[1] << 16 | (u32)p[2] << 8 | p[3];
 }
 
 static int media(Device *d, u32 *gen)

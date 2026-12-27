@@ -1,4 +1,5 @@
 /* OF PCI cells: docs/ppc/open-firmware.md, PCI section. */
+#include "endian_be.h"
 #include "lan_boot.h"
 #include "ofw.h"
 #include "kstring.h"
@@ -7,10 +8,6 @@ static u8 prop[512];
 static int error;
 static unsigned visited, found;
 static int candidate;
-static u32 be32(const u8 *p)
-{
-    return ((u32)p[0]<<24)|((u32)p[1]<<16)|((u32)p[2]<<8)|p[3];
-}
 static int get(int node, const char *name)
 {
     cell a[3]={(cell)node,ppc_ptr_cell(name),0};

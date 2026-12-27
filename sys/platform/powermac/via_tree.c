@@ -1,5 +1,6 @@
 /* NetBSD macppc/dev/{pmu,cuda}.c match the OF name. Decode the
  * parent path using the OF PCI binding, as in mpic_tree.c. */
+#include "endian_be.h"
 #include "kboot_info.h"
 #include "via_window.h"
 #include "kstring.h"
@@ -20,11 +21,6 @@ static int prop(int node, const char *key, void *data, unsigned cap)
     if (n < 0 || (unsigned)n > cap ||
         ofw_getprop(node, key, data, cap) != n) return -2;
     return n;
-}
-
-static u32 be32(const u8 *p)
-{
-    return (u32)p[0] << 24 | (u32)p[1] << 16 | (u32)p[2] << 8 | p[3];
 }
 
 static int width(int node, const char *key, int fallback, int max)

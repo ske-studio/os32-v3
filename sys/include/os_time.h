@@ -4,6 +4,16 @@
 #include "os32_kapi_shared.h"
 #include "time_units.h"
 
+/* Internal calendar date with a full Gregorian year. */
+typedef struct {
+    int year;
+    u8 month, day, wday, hour, min, sec;
+} ClockDate;
+
+int os_month_days(int year, int month); /* month = 1..12 */
+/* epoch_year 年の元日からの秒数。epoch_wday はその日の曜日 (日曜 = 0)。 */
+void os_seconds_to_date(u32 seconds, int epoch_year, unsigned epoch_wday, ClockDate *out);
+
 /* 日時から UNIX Epoch への変換 */
 /* 注意 (既知の制約): os_time_t は符号なし 32bit の UNIX epoch 秒。
  * 2106-02-07 06:28:15 UTC で一周する (いわゆる Y2106 問題)。

@@ -1,16 +1,12 @@
 /* Apple Partition Map entries use big-endian block counts and LBAs.
  * Apple TN1189, "How the ROM Loads SCSI and ATA Drivers".
  * FreeBSD sys/geom/part/g_part_apm.c, g_part_apm_probe/read. */
+#include "endian_be.h"
 #include "apm.h"
 #include "dev.h"
 #include "platform_device.h"
 #include "sys/fs/ext2/ext2.h"
 #include "kstring.h"
-
-static u32 apm_word(const u8 *p)
-{
-    return ((u32)p[0] << 24) | ((u32)p[1] << 16) | ((u32)p[2] << 8) | p[3];
-}
 
 static int apm_entry(int unit, u32 capacity, u32 number, struct pm_partition *root, int formatting, int *later, struct fat_part *out)
 {
@@ -24,16 +20,16 @@ static int apm_entry(int unit, u32 capacity, u32 number, struct pm_partition *ro
     if ((!number && out) || capacity < 2) return EXT2_ERR_NOPART;
     if (dev_raw_read_one(unit, 0, block)) return EXT2_ERR_IO;
     if (block[0] != 'E' || block[1] != 'R' || block[2] != 2 || block[3] ||
-        apm_word(block + 4) != capacity) return EXT2_ERR_NOPART;
+        be32(block + 4) != capacity) return EXT2_ERR_NOPART;
     for (u32 i = 0; i < count; ++i) {
         if (dev_raw_read_one(unit, i + 1, block)) return EXT2_ERR_IO;
         if (block[0] != 'P' || block[1] != 'M' || !block[48]) return EXT2_ERR_NOPART;
-        u32 entries = apm_word(block + 4);
+        u32 entries = be32(block + 4);
         if (!i) count = entries;
         if (count != entries || !count || count >= capacity ||
             count > sizeof(parts) / sizeof(parts[0])) return EXT2_ERR_NOPART;
         if (count < number) return EXT2_ERR_NOTFOUND;
-        u32 start = apm_word(block + 8), sectors = apm_word(block + 12);
+        u32 start = be32(block + 8), sectors = be32(block + 12);
         if (!start || !sectors || start >= capacity || sectors > capacity - start)
             return out || formatting ? EXT2_ERR_INVAL : EXT2_ERR_NOPART;
         int is_map = !kstrncmp((char *)block + 48, "Apple_partition_map", 32);
