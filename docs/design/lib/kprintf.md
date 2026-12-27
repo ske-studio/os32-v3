@@ -7,7 +7,7 @@
 
 | 名前 | 意味 | 行き先 |
 |---|---|---|
-| `kprintf`・`kvprintf` | カーネルの診断の出力 | 機種が決める。PC-98 はコンソール。PowerMac は全像で ESCC と LAN のログ (`pm_diag_write`) |
+| `kprintf`・`kvprintf` | カーネルの診断の出力 | 機種が決める。PC-98 はコンソール。PowerMac は全像で ESCC と起動ログ (LAN はその本文だけ) (`pm_diag_write`) |
 | `console_printf`・`console_vprintf` | 端末 (コンソール) に必ず出す物 — ユーザープログラムの出力 (KAPI の `kprintf`)、利用者への知らせ | 常にコンソール (`console_write`・`shell_print`・`shell_print_utf8`) |
 
 新しく書くカーネルの中の出力は `kprintf`。端末に出なければ意味が無い物だけ `console_printf` にする。
@@ -28,9 +28,9 @@
 
 | 名前 | PC-98 | PowerMac | 使う所 |
 |---|---|---|---|
-| `CONSOLE_PUTCHAR_MIRROR` (1 文字の出力を遠隔の鏡へ流すか) | 0 | 1 | `sys/kern/console/console.c` の `shell_putchar` |
 | `CONSOLE_UTF8_AS_STREAM` (`shell_print_utf8` を `console_write` の道に流すか) | 0 (漢字の描画つき) | 1 | `sys/kern/console/console.c` |
-| `platform_fd1_write` (fd 1 の既定の出力先) | `console_write` | `pm_fd1_write` (`console_stream.c`) | `sys/fs/vfs_fd.c` |
+
+fd 1 は両機種とも直接 `console_write` に渡す。`shell_putchar` は直列に写さない。
 
 ## 確かめ
 

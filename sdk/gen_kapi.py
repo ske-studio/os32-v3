@@ -357,7 +357,6 @@ KAPI_PORTS = {}
 if powermac:
     KAPI_PORTS = {
         "sys_halt": ("arch_exec_kapi.h", "(void)arch_kapi_wait_once()"),
-        "tvram_clear": ("platform_console.h", "platform_console_clear()"),
     }
     from kapi_target_ppc import PROVIDER_EXTERNS, absent_providers, absent_result
     ABSENT_PROVIDER_SLOTS, ABSENT_PROVIDER_INCLUDES = absent_providers(

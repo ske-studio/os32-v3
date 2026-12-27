@@ -7,7 +7,7 @@
 
 /* PowerPC mirrors shell characters to its stream; x86 cmd_terminal sends
  * its own serial characters. */
-#include "platform_console.h"   /* CONSOLE_PUTCHAR_MIRROR・CONSOLE_UTF8_AS_STREAM (機種ごとの固定名) */
+#include "platform_console.h"   /* CONSOLE_UTF8_AS_STREAM (機種ごとの固定名) */
 
 #define CONSOLE_TAB_COLS 4
 #include "types.h"
@@ -195,12 +195,23 @@ static void putchar_raw(char ch, u8 color)
     }
 }
 
+void console_keep(const char *buf, u32 len, u8 color)
+{
+    con_sink_push_print(buf, len, color);
+    bootlog_push(buf, len);
+}
+
+static void console_tee(const char *buf, u32 len, u8 color)
+{
+    console_keep(buf, len, color);
+    if (rshell_active || boot_serial_mirror)
+        for (u32 i = 0; i < len; i++) con_output_putchar(buf[i]);
+}
+
 /* 1文字出力 */
 void shell_putchar(char ch, u8 color)
 {
-    con_sink_push_print(&ch, 1, color);
-    bootlog_push(&ch, 1);             /* 起動ログ (色は捨てる) */
-    if (CONSOLE_PUTCHAR_MIRROR && (rshell_active || boot_serial_mirror)) con_output_putchar(ch);
+    console_keep(&ch, 1, color);
     if (!console_render_allowed()) return;   /* 票 K6C-2 / V86: 描画抑止 */
     putchar_raw(ch, color);
     console_hw_cursor_sync();
@@ -213,11 +224,9 @@ void shell_print(const char *str, u8 color)
     /* 票 K6C: 描画抑止 (v86) や rshell 複写とは無関係にシンクへ積む。
      * shell_print_dec / shell_print_hex32 はここへ落ちるので、あちらに
      * 差し込みは要らない (二重に積むことになる)。 */
-    con_sink_push_print(str, kstrlen(str), color);
-    bootlog_push(str, kstrlen(str));  /* 起動ログ (色は捨てる) */
+    console_tee(str, kstrlen(str), color);
     while (*str) {
         if (render) putchar_raw(*str, color);
-        if (rshell_active || boot_serial_mirror) con_output_putchar(*str);
         str++;
     }
     if (render) console_hw_cursor_sync();
@@ -299,12 +308,7 @@ void shell_print_utf8(const char *utf8_str, u8 color)
         console_write(utf8_str, kstrlen(utf8_str), color);
         return;
     }
-    con_sink_push_print(utf8_str, kstrlen(utf8_str), color);
-    bootlog_push(utf8_str, kstrlen(utf8_str));
-    if (rshell_active || boot_serial_mirror) {
-        const char *s = utf8_str;
-        while (*s) con_output_putchar(*s++);
-    }
+    console_tee(utf8_str, kstrlen(utf8_str), color);
     /* 描画抑止 (シリアルとシンクには出した)。票 K6C-2 で GUI 中も含む。 */
     if (!console_render_allowed()) return;
     while (*p) {
@@ -340,12 +344,7 @@ void console_write(const char *buf, u32 size, u8 color)
     const u8 *p = (const u8 *)buf;
     u32 remaining = size;
 
-    con_sink_push_print(buf, size, color);
-    bootlog_push(buf, size);
-    if (rshell_active || boot_serial_mirror) {
-        u32 i;
-        for (i = 0; i < size; i++) con_output_putchar(buf[i]);
-    }
+    console_tee(buf, size, color);
 
     /* 描画抑止 (シリアルとシンクには出した)。票 K6C-2 で GUI 中も含む。 */
     if (!console_render_allowed()) return;

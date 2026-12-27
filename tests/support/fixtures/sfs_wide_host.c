@@ -8,7 +8,7 @@
 #define LENGTH (TOP + 2 * CHUNK)
 static int narrow, listed, timeout = 1;
 
-void pm_fd1_write(const char *buf, u32 size, u8 color) { FAIL("console"); }
+void console_write(const char *buf, u32 size, u8 color) { FAIL("console"); }
 int fd_redirect_write(int fd, const void *buf, u32 size) { FAIL("redirect"); }
 
 int sfs_request_deadline(u8 op, const void *in, u16 n, struct SfsReply *out, u32 deadline)

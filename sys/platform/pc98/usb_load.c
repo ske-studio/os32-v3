@@ -6,7 +6,6 @@
 #include "memory_boot.h"
 #include "kprintf.h"
 #include "bootlog.h"
-#include "con_sink.h"
 #include "console.h"
 #include "sysconfig.h"
 #include "io.h"
@@ -47,8 +46,7 @@ static void usb_tick_write(const char *buf, u32 len, u8 attr)
         console_write(buf, len, attr);
         return;
     }
-    bootlog_push(buf, len);
-    con_sink_push_print(buf, len, attr);
+    console_keep(buf, len, attr);
 }
 
 #define KPRINTF_WRITE usb_tick_write

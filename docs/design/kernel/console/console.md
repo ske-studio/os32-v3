@@ -16,10 +16,8 @@ GUI や V86 からの復帰時にも表示状態を整える。
 
 ## 内部設計と契約 (D1)
 
-```c
-/* console.cの3箇所: rshell_activeの判定・文字の順序は残す。 */
-if (rshell_active) con_output_putchar(*str);
-```
+- `console_keep` は GUI 端末と起動ログに順に積む。`shell_putchar` と PC-98 の USB の記録専用出力が使う。
+- `shell_print`・`shell_print_utf8`・`console_write` は `console_tee` で同じ記録を行い、`rshell_active` または `boot_serial_mirror` の間は `con_output_putchar` にも順に渡す。
 
 - consoleのrshell_activeはconsoleが保持（KAPI setterも維持）。con_sinkへの複写・描画抑止と独立、改行変換は従来serial_putcharに任せる。複写を一括putsに置換しない。
 
