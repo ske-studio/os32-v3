@@ -7,6 +7,7 @@ struct ofw_env {
     int in, out, memory, mmu, real_mode;
     unsigned ac, sc;
 };
+void pm_ver_note_pvr(u32 pvr);
 void ofw_init(ppc_ci ci);
 /* Irreversible for this boot, including ofw_init. Counts actual CI entries. */
 unsigned ofw_detach(void);

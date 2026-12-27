@@ -52,7 +52,7 @@ endif
 INST_DIR := userland/system
 INST_PLATFORM := install_target.c install_disk.c install_plan.c install_hdprep.c
 INST_FS := sys/fs/pc98pt.c
-SHELL_PLATFORM := hd_drive.c install_plan.c install_hdprep.c
+SHELL_PLATFORM := install_plan.c install_hdprep.c
 SHELL_BUILD := $(BUILD_OUT)
 SHELL_LAYOUT := $(LAYOUT_HEADER)
 RES_CRT := $(CRT0_RESIDENT_OBJ)

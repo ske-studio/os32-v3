@@ -35,7 +35,7 @@ root、別装置が `/hd0` を占有、対象が複数箇所や許可以外の�
 ## 拡張 HDD の問い合わせ（今版）
 
 両機種で内蔵番号 0〜3 は欠番も予約する。拡張は小文字 hd に正規十進の 4〜2147483647 を続ける。積算前に桁あふれを検査する。hd0〜hd3、hd04、符号、接尾辞、上限超過は usage (2)。裸の 4 は両コマンドで usage、32 と 032 は hdprep で容量、format では usage。format の lo0〜lo3 と任意の SECTORS は現行どおり。
-両コマンドは引数全体の検証後、拡張名なら sys/include/platform_hd_drive.h のユーザーランド内部契約 `int platform_hd_drive_lookup(int number, HdDriveTarget *out)` を一度呼ぶ。number は拡張番号、out は成功 (0) 時だけ有効で、提供者の装置 ID と hdprep・format の操作能力を保持する。両機種の固定名提供者は対応表が空のスタブで、共有定数 HD_DRIVE_UNSUPPORTED を返す。KAPI 追加は不要。
+両コマンドは引数全体の検証後、拡張名 (hd4 以上) なら断って終わる。装置を引く口は、対応する装置を足す時に作る。KAPI 追加は不要。
 `hdprep hd4 32` は `hdprep: refused: drive not supported`、`format hd4` は `format: refused: drive not supported` を一度表示して終了値 1。VFS・媒体・確認入力の前に終了し、拡張番号を ATA/loop や DEFAULT に渡さない。
 将来の割当はコントローラ・ポートごとに固定し、空きや CD を詰めない。HPT370 の channel/master-slave や SCSI の adapter/target/LUN の対応表とカード実装は将来の対象とする。
 

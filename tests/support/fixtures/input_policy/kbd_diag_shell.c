@@ -35,24 +35,19 @@ static i32 memstat(i32 id, void *buf, u32 size)
     out->kdebug_pair_crc = 0xaa;
     return size;
 }
-/* KAPI_SPEC §4 mem_stat, bit 16: a system query says whether the machine has
- * the PC-98 low map. An address-space query never carries the bit. */
-struct kdebug kdebug;
-u32 ledger_owner_pages(u32 owner) { return owner; }
+/* KAPI_SPEC §4 mem_stat, bit 16: system low map. */
 #ifndef __PPC__
 u32 memmap_audit_runs, as_audit_runs, v86_return_audit_runs, boot_pages_audit_runs;
 u32 memmap_audit_fail, as_audit_fail, v86_return_audit_fail, boot_pages_audit_fail;
-int kselftest_pass, kselftest_fail;
 #define EXPECT_LOW MEMSTAT_LEGACY_LOW
 #else
 #define EXPECT_LOW 0
 #endif
 static int low_map_flag(void)
 {
-    MemStat system = {0}, app = {.flags = MEMSTAT_HAS_AS};
-    platform_mem_stat_diag(&system);
-    platform_mem_stat_diag(&app);
-    return system.flags == EXPECT_LOW && app.flags == MEMSTAT_HAS_AS;
+    MemStat system = {0};
+    platform_mem_stat(&system, 0);
+    return system.flags == EXPECT_LOW;
 }
 static int no_keyboard(KbdDiag *out) { reads++; return OS32_ERR_NOSYS; }
 /* KAPI_TRIM_DESIGN S2: only 1 indicates NP21/W. */

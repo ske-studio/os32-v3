@@ -7,7 +7,6 @@
 #include "shell.h"
 #include "msg_sh.h"
 #include "../lib/msg/os32_msg.h"
-#include "sys/include/platform_hd_drive.h"
 #include "cmd_output.h"
 #include "sys/include/platform_install_boot.h"
 
@@ -150,8 +149,6 @@ static int cmd_hdprep(int argc, char **argv)
         return SH_STATUS_USAGE;
     }
     if (requested >= 4) {
-        HdDriveTarget target;
-        platform_hd_drive_lookup(requested, &target);
         return hp_refuse(HDPREP_E_UNSUPPORTED);
     }
     rc = platform_hdprep_select(g_api, requested, &drive);

@@ -15,5 +15,5 @@
 
 - drivers/sound/fm/snd_engine.c の snd_init は再生状態の初期化であり、FM 搭載検出ではない。
 
-- ver_collect はゼロ初期化後、既存 getter の保存値だけを取得。PC-98 の collect が FPU・PIT・割込みベクタ・PCM・services を記録する。後端が NULL ならこれらはゼロのまま。
+- ver_collect はゼロ初期化後、保存値を集める。両機種とも DB フックがあれば services_ver_state を呼び、なければ MINIMAL、public=0 とする。PC-98 は FPU・PIT・割込みベクタ・PCM を、PowerMac は PVR・MPIC と FD 像の起動元を記録する。
 - boot_image_info と kapi_mem_stat の既存取得関数を直接呼ぶ。公開 KAPI をカーネルから再入呼出ししない。

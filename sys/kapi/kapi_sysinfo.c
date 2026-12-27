@@ -1,7 +1,7 @@
 #include "os32_kapi_shared.h"
 #include "vfs.h"
 #include "sys/kern/kstring.h"
-#include "platform_build_info.h"
+#include "kdebug_resident_contract.h"
 #include "sys.h"
 #include "memory_boot.h"
 #include "exec.h"
@@ -15,6 +15,7 @@
 #include "io.h"
 #include "platform_mem_stat.h"
 
+extern int kselftest_pass, kselftest_fail;
 extern u32 exec_as_leftover_pages;
 extern volatile u32 fault_kill_count;
 
@@ -45,7 +46,7 @@ i32 kapi_mem_stat(i32 app_id, void *out, u32 size)
 
     if (!out || size < MEMSTAT_MIN || app_id < -1 || app_id > APP_ID_MAX ||
         app_id == APP_ID_SHELL) return OS32_ERR_INVAL;
-    platform_mem_stat_pre(&snap, size);
+    platform_mem_stat(&snap, size);
     snap.ram_kb = memory_boot_ram_kb();
     snap.phys_top_kb = sys_get_mem_kb();
     snap.kheap_total = kmalloc_total();
@@ -114,7 +115,7 @@ i32 kapi_mem_stat(i32 app_id, void *out, u32 size)
     snap.fault_kill_count = fault_kill_count;
     snap.reclaim_count = appslot_reclaim_count;
     snap.stop_park_count = ring3_stop_park_count;
-    platform_mem_stat_diag(&snap);
+#include "mem_stat_diag.inc"
     snap.size = size < sizeof(snap) ? size : sizeof(snap);
     snap.app_id = app_id;
     snap.phys_total_pages = pgalloc_total_pages();
@@ -157,7 +158,6 @@ void kapi_sys_get_build_info(char *buf, int size)
     /* int の size を無検証で u32 に渡すと負値が巨大長に化ける */
     if (!buf || size <= 0) return;
     kapi_sys_build_time_copy(buf, (u32)size);
-    platform_build_info_report();
 }
 
 /* ======================================================================== */

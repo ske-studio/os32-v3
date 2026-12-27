@@ -1,5 +1,7 @@
 /* Common ver/About identity lines and bounded line builder. */
-#include "platform_ver.h"
+#include "ver_backend_contract.h"
+#include "bootinfo.h"
+#include "kdebug_resident_contract.h"
 #include "config.h"
 #include "kstring.h"
 
@@ -64,17 +66,69 @@ void ver_end(VerLineBuilder *b)
     }
 }
 
+static void __attribute__((cold)) ver_image(const VerSnapshot *s, OS32_VerInfo *out)
+{
+    VerLineBuilder b;
+    b = ver_line(out, VER_IDENTITY, "Image CRC");
+    if (s->boot.crc_valid) {
+        ver_number(&b, s->boot.image_crc, HEX32_DIGITS);
+        ver_text(&b, " ("); ver_number(&b, s->boot.image_size, 0);
+        ver_text(&b, " bytes");
+        if (s->boot.source == BOOTINFO_SRC_HDD) ver_text(&b, ", HDD loader");
+        else if (s->boot.source == BOOTINFO_SRC_FD) ver_text(&b, ", FD loader");
+        ver_text(&b, ")");
+    } else ver_text(&b, "none (loader did not record)");
+    ver_end(&b);
+}
+
+static void __attribute__((cold)) ver_debug(const VerSnapshot *s, OS32_VerInfo *out)
+{
+    VerLineBuilder b;
+    b = ver_line(out, OS32_VER_DEBUG, "kdebug");
+    if (!s->debug_ok) ver_text(&b, "unknown");
+    else if (s->debug.kdebug_state == KDEBUG_OFF) ver_text(&b, "off");
+    else if (s->debug.kdebug_state == KDEBUG_RUNNING) {
+        ver_text(&b, "on (pair ");
+        ver_number(&b, s->debug.kdebug_pair_crc, HEX32_DIGITS);
+        ver_text(&b, ")");
+    } else {
+        ver_text(&b, "rejected "); ver_number(&b, s->debug.kdebug_state, 0);
+        ver_text(&b, " ");
+        ver_text(&b, kdebug_state_name((int)s->debug.kdebug_state));
+    }
+    ver_end(&b);
+    if (s->debug_ok && s->debug.kdebug_state == KDEBUG_RUNNING) {
+        b = ver_line(out, OS32_VER_DEBUG, "kdebug pages");
+        ver_text(&b, "body="); ver_number(&b, s->debug.kdebug_pages, 0);
+        ver_text(&b, " owner="); ver_number(&b, s->debug.kdebug_owner_pages, 0);
+        ver_end(&b);
+    } else if (s->debug_ok && s->debug.kdebug_state != KDEBUG_OFF) {
+        b = ver_line(out, OS32_VER_DEBUG, "kdebug file pair");
+        ver_number(&b, s->debug.kdebug_pair_crc, HEX32_DIGITS);
+        ver_end(&b);
+    }
+    b = ver_line(out, OS32_VER_DEBUG, "sqlite stack high-water");
+    /* This legacy diagnostic has '=' rather than ': '. */
+    b.used -= 2;
+    ver_text(&b, "="); ver_number(&b, s->services.stack_used, 0);
+    ver_text(&b, " of "); ver_number(&b, s->services.stack_size, 0);
+    ver_end(&b);
+    b = ver_line(out, OS32_VER_DEBUG | OS32_VER_INDENT, "services");
+    ver_saved_text(&b, s->services.state, sizeof(s->services.state));
+    ver_text(&b, " public="); ver_number(&b, s->services.public, 0);
+    ver_end(&b);
+}
+
 void __attribute__((cold)) ver_format(const VerSnapshot *s, OS32_VerInfo *out)
 {
     VerLineBuilder b;
-    const struct ver_backend *backend = platform_ver_backend();
     kmemset(out, 0, sizeof(*out));
     b = ver_line(out, OS32_VER_HEAD, "OS32");
     b.used = 0;
-    ver_text(&b, backend && backend->head ? backend->head : "OS32 v" SYS_VERSION);
+    ver_text(&b, platform_ver_backend.head);
     ver_end(&b);
 
-    if (backend && backend->devices) backend->devices(s, out);
+    platform_ver_backend.devices(s, out);
     b = ver_line(out, VER_IDENTITY, "API");
     ver_text(&b, "v"); ver_number(&b, s->api_version, 0);
     ver_end(&b);
@@ -85,9 +139,9 @@ void __attribute__((cold)) ver_format(const VerSnapshot *s, OS32_VerInfo *out)
         b = ver_line(out, VER_IDENTITY, "Commit");
         ver_saved_text(&b, s->boot.commit, sizeof(s->boot.commit));
         ver_end(&b);
-        if (backend && backend->image) backend->image(s, out);
+        ver_image(s, out);
     }
-    if (backend && backend->debug) backend->debug(s, out);
+    ver_debug(s, out);
 }
 
 void ver_gfx_value(VerLineBuilder *b, const VerSnapshot *s, const char *backend_name)

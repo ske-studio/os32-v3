@@ -25,7 +25,7 @@
 #include "via_window.h"
 #if KBOOT_SH
 #include "dac_window.h"
-#include "platform_ver.h"
+#include "ofw.h"
 #endif
 #if KBOOT_SH
 #include "usb_boot.h"

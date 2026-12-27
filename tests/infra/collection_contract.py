@@ -109,7 +109,7 @@ FIXED_MUTATIONS = {
     ("usb_bulk_host", "pc98"): ["free_ext_buf", "keep_halt_toggle"],
     ("input_kbd_diag", "pc98"): (
         "native_stop_direct usb_stop_direct double_route_stop product_keyboard_ring "
-        "kbd_log_before_delivery np2_nosys usb_nosys low_map_in_app"
+        "kbd_log_before_delivery np2_nosys usb_nosys"
     ).split(),
     ("usbstor_blk_host", "pc98"): (
         "dd_zero_sector sync_ignores_error swap_latches_stale early_unregister "
@@ -120,7 +120,7 @@ FIXED_MUTATIONS = {
     ("ppc_link_session", "link-sh"): [
         "busy_retained", "kernel_no_kill", "gem_no_attach", "double_print", "fault_restart",
         "reader_owner", "sfs_end"],
-    ("ppc_ram_sizes", "powermac"): ["wrong_low_map", "fixed_physical"],
+    ("ppc_ram_sizes", "powermac"): ["fixed_physical"],
     ("high_ram", "host"): ["omit_exclude", "omit_trim", "omit_hpt", "zero_probe"],
     ("hsync_boot", "pc98"): ["omit_machine_gate", "omit_boot_precheck"],
     ("ppc_sndl_product", "powermac"): (

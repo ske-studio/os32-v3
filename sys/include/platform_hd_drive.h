@@ -1,15 +1,6 @@
 #ifndef PLATFORM_HD_DRIVE_H
 #define PLATFORM_HD_DRIVE_H
 
-#define HD_DRIVE_UNSUPPORTED (-1)
-#define HD_DRIVE_CAN_HDPREP 1u
-#define HD_DRIVE_CAN_FORMAT 2u
-
-typedef struct {
-    int device_id;
-    unsigned capabilities;
-} HdDriveTarget;
-
 /* A partition suffix is canonical decimal, p1 through p63. */
 static inline int hd_partition_number(const char *s)
 {
@@ -33,8 +24,5 @@ static inline int hd_drive_number(const char *s)
     }
     return drive >= 4 ? drive : -1;
 }
-
-/* Extended numbers start at 4. Only success (0) supplies a target. */
-int platform_hd_drive_lookup(int number, HdDriveTarget *out);
 
 #endif
