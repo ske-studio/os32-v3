@@ -202,6 +202,7 @@ int usb_shell_start(void)
         }
         usbp_log("[usb] %u:%u.%u failed: %s", hc->pci.bus, hc->pci.dev, hc->pci.fn, stage);
     }
+    if (!cur) usbp_log("[usb] no OHCI candidate");
     /* Failed starts may retain storage through quarantine or failed detach. */
     for (u32 i = 0; i < used; i++)
         if (!usb_parts_hc_start(&usb_hcd.hc[i])) active++;
