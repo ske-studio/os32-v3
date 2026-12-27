@@ -7,7 +7,7 @@
 
 ## 1. 決定
 
-両機種の 7 部品の要求表と共有 IRQ の登録・配送・解除は `sys/dev/usb/usb_load.c` に置く。枠数と登録前の回線処理は各機種の `platform_usb_irq.h` を通す。
+両機種の 7 部品の要求表と共有 IRQ の登録・配送・解除は `sys/dev/usb/usb_load.c` に置く。枠数は `usb_platform.h` の USB_HC_SLOTS、登録前の回線処理は各機種の usbp_irq_line が担う。
 
 | 出所 | 決定 |
 |---|---|

@@ -20,18 +20,14 @@
 #include "kprintf.h"
 #include <stdarg.h>
 
-_Static_assert(PM_USB_POOL_BASE % 0x10000u == 0, "USB alignment");
-_Static_assert(PM_USB_DMA_BYTES <= MEM_DMA_POOL_SIZE, "USB reservation");
 _Static_assert(PM_USB_PAGE == PAGE_SIZE, "USB page size");
-static u8 used[PM_USB_DMA_BYTES / PM_USB_PAGE];
 
 static u32 tb_frequency;
 static struct {
     const struct pm_usb_root *root;
     u32 bdf, va, pa;
     int used;
-} maps[PM_USB_CONTROLLERS];
-void ppc_dcbf_line(void *);
+} maps[USB_HC_SLOTS];
 static PointerOps usb_pointer;
 
 static u8 usb_mouse_snapshot(i16 *dx, i16 *dy, u8 *buttons, i16 *x, i16 *y)
@@ -71,45 +67,6 @@ void pm_usb_platform_init(u32 hz)
 }
 u32 usbp_irq_save(void) { return ppc_irq_save(); }
 void usbp_irq_restore(u32 f) { ppc_irq_restore(f); }
-int usbp_dma_alloc(u32 bytes, u32 align, struct usb_dma *out)
-{
-    if (!out || !bytes || bytes > PM_USB_DMA_BYTES || !align ||
-        (align & (align - 1)) || align > PM_USB_DMA_BYTES) return -1;
-    u8 *pool = P2V(PM_USB_POOL_BASE);
-    u32 pages = (bytes + PM_USB_PAGE - 1) / PM_USB_PAGE;
-    for (u32 i = 0; i + pages <= sizeof(used); i++) {
-        u32 pa = V2P(pool + i * PM_USB_PAGE), j;
-        if (pa & (align - 1)) continue;
-        for (j = 0; j < pages && !used[i+j]; j++) {}
-        if (j != pages) continue;
-        if (pa >= PM_USB_DMA_WINDOW || pages * PM_USB_PAGE > PM_USB_DMA_WINDOW - pa) return -1;
-        for (u32 off = 0; off < pages * PM_USB_PAGE; off += PPC_CACHE_LINE)
-            ppc_dcbf_line(pool + i * PM_USB_PAGE + off);
-        __asm__ volatile("sync" ::: "memory");
-        if (paging_map_phys(pa, pa, pages, PAGE_RW | PTE_PCD)) return -1;
-        for (j = 0; j < pages; j++) used[i+j] = 1;
-        *out = (struct usb_dma){pa, pool + i * PM_USB_PAGE, pages * PM_USB_PAGE, i + 1};
-        return 0;
-    }
-    return -1;
-}
-int usbp_dma_free(struct usb_dma *d)
-{
-    if (!d || !d->cookie || d->cookie > sizeof(used)) return -1;
-    u32 i = d->cookie - 1, pages = d->size / PM_USB_PAGE;
-    if (!pages || pages > sizeof(used) - i || used[i] != 1) return -1;
-    for (u32 j = 0; j < pages; j++) used[i+j] = 0;
-    d->va = 0; d->cookie = 0;
-    return 0;
-}
-int usbp_dma_quarantine(struct usb_dma *d)
-{
-    if (!d || !d->cookie || d->cookie > sizeof(used)) return -1;
-    u32 i = d->cookie - 1, pages = d->size / PM_USB_PAGE;
-    if (!pages || pages > sizeof(used) - i) return -1;
-    for (u32 j = 0; j < pages; j++) used[i+j] = 2;
-    return 0;
-}
 void usbp_dma_sync(struct usb_dma *d, u32 off, u32 len, int dir)
 {
     (void)d; (void)off; (void)len; (void)dir;
@@ -125,11 +82,6 @@ u32 usbp_cfg_read32(const struct usb_pci_fn *f, u32 reg)
     if (!f->root || pm_pci_access(&f->root->pci, bdf(f), reg, 4, 0, &value))
         return U32_MAX;
     return value;
-}
-int usbp_cfg_write8(const struct usb_pci_fn *f, u32 reg, u8 value)
-{
-    u32 word = value;
-    return !f->root || pm_pci_access(&f->root->pci, bdf(f), reg, 1, 1, &word) ? -1 : 0;
 }
 int usbp_cfg_cmd(const struct usb_pci_fn *f, u16 set, u16 clear)
 {
@@ -156,14 +108,14 @@ int usbp_mmio_map(const struct usb_pci_fn *f, u32 bar, volatile void **va)
             return -1;
         }
         u32 slot;
-        for (slot = 0; slot < PM_USB_CONTROLLERS; slot++)
+        for (slot = 0; slot < USB_HC_SLOTS; slot++)
             if (maps[slot].used && maps[slot].bdf == bdf(f) &&
                 maps[slot].root == f->root && maps[slot].pa == pa) {
                 *va = (volatile void *)maps[slot].va;
                 return 0;
             }
-        for (slot = 0; slot < PM_USB_CONTROLLERS && maps[slot].used; slot++) {}
-        if (slot == PM_USB_CONTROLLERS) return -1;
+        for (slot = 0; slot < USB_HC_SLOTS && maps[slot].used; slot++) {}
+        if (slot == USB_HC_SLOTS) return -1;
         u32 address = PPC_BOOT_USB_VA + (2 + slot) * PM_USB_PAGE;
         if (paging_map_phys(address, pa, 1, PAGE_RW | PTE_PCD)) return -1;
         maps[slot].root = f->root;
@@ -181,7 +133,7 @@ int usbp_mmio_map(const struct usb_pci_fn *f, u32 bar, volatile void **va)
 void usbp_mmio_unmap(const struct usb_pci_fn *f, u32 bar)
 {
     if (bar) return;
-    for (u32 i = 0; i < PM_USB_CONTROLLERS; i++)
+    for (u32 i = 0; i < USB_HC_SLOTS; i++)
         if (maps[i].used && maps[i].root == f->root && maps[i].bdf == bdf(f)) {
             (void)paging_set_not_present(maps[i].va, maps[i].va + PM_USB_PAGE - 1);
             maps[i].used = 0;

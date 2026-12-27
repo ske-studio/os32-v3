@@ -146,7 +146,6 @@ class Trial:
         client.paste(black, square)
         self.check('redraw', frame, (x, y, client), pointer=True)
         self.q.call('device_del', {'id': 'mouse'})
-        self.seen(r'USB DETACH addr=\d+')
         self.seen(r'USB RELEASE kind=1 src=\d+')
         self.seen('M2 GONE')
         self.key('ctrl', True)

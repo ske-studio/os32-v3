@@ -34,7 +34,7 @@ _Static_assert(PM_IDE_VA + PM_IDE_BANKS * PAGE_SIZE <= PM_SND_REG_VA &&
     PM_SND_REG_VA + PAGE_SIZE <= PM_SND_ODMA_VA &&
     PM_SND_ODMA_VA + PAGE_SIZE <= PPC_BOOT_USB_VA, "sound VA slots");
 _Static_assert(PM_VIA_VA + PM_VIA_BYTES <= PPC_BOOT_USB_VA ||
-    PPC_BOOT_USB_VA + (2 + PM_USB_CONTROLLERS) * PM_USB_PAGE <= PM_VIA_VA,
+    PPC_BOOT_USB_VA + (2 + USB_HC_SLOTS) * PM_USB_PAGE <= PM_VIA_VA,
     "VIA and USB VA slots must be disjoint");
 #endif
 

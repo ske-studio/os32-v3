@@ -1,6 +1,7 @@
-/* PPC_SOUND_DESIGN §3. Same cache transition as the USB DMA pool. */
+/* PPC_SOUND_DESIGN §3. USB and sound share the uncached DMA pool. */
 #include "kboot_info.h"
-#include "usb_boot.h"
+#include "sys/kern/mm/dma_pool.h"
+#include "sys/arch/ppc/kernel_boot.h"
 #include "memmap.h"
 #include "platform_ppc_memmap.h"
 #include "sys/kern/mm/paging.h"
@@ -13,13 +14,9 @@
 #include "opna_module_contract.h"
 #include "kprintf.h"
 
-_Static_assert(PM_SND_POOL_BASE % 0x10000 == 0 &&
-    PM_SND_POOL_BASE + PM_SND_PAGES * PAGE_SIZE <= PM_USB_POOL_BASE,
-    "sound DMA must fit below USB in one 64 KiB window");
 _Static_assert(PAGE_SIZE == AW_PAGE && PAGE_SIZE + AW_SLOTS * AW_BYTES ==
     PM_SND_PAGES * PAGE_SIZE, "command page and sample ring");
 
-void ppc_dcbf_line(void *);
 extern const u32 awacs_kexports[];
 extern const struct module_symbol_contract awacs_import_contracts[];
 extern const struct module_symbol_contract awacs_export_contracts[];
@@ -65,13 +62,12 @@ static int prepare(const struct pm_snd_boot *s, struct awacs_context *ctx)
         return -1;
     ctx->reg = (volatile u8 *)reg.va;
     ctx->odma = (volatile u8 *)odma.va;
-    ctx->cmd_pa = PM_SND_POOL_BASE;
-    ctx->cmd = P2V(PM_SND_POOL_BASE);
+    struct dma_buf buf;
+    if (dma_alloc(PM_SND_PAGES * PAGE_SIZE, 0, DMA_PHYS_LIMIT, &buf)) return -1;
+    ctx->cmd_pa = buf.pa;
+    ctx->cmd = buf.va;
     ctx->ring = ctx->cmd + PAGE_SIZE;
-    for (u32 off = 0; off < PM_SND_PAGES * PAGE_SIZE; off += PPC_CACHE_LINE)
-        ppc_dcbf_line(ctx->cmd + off);
-    __asm__ volatile("sync" ::: "memory");
-    return paging_map_phys(ctx->cmd_pa, ctx->cmd_pa, PM_SND_PAGES, PAGE_RW | PTE_PCD);
+    return 0;
 }
 
 void pm_snd_boot(void)

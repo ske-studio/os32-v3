@@ -19,7 +19,7 @@ const KmBackend *usb_input_keymap(void)
     return &hid_jp_backend;
 }
 
-int usb_input_alloc(int kind)
+int usbp_input_src_alloc(int kind)
 {
     if ((unsigned)kind >= 2) return -1;
     for (unsigned i = 0; i < 4; ++i) {
@@ -59,7 +59,7 @@ int usb_input_mouse_available(void)
     return 0;
 }
 
-int usb_input_mouse(u8 handle, i16 dx, i16 dy, u8 buttons)
+int usbp_input_mouse(u8 handle, i16 dx, i16 dy, u8 buttons)
 {
     struct usb_source *s = lookup(USBP_INPUT_MOUSE, handle);
     if (!s) return 0;
@@ -73,7 +73,7 @@ int usb_input_mouse(u8 handle, i16 dx, i16 dy, u8 buttons)
     return 1;
 }
 
-void usb_input_wheel(u8 handle, i16 delta)
+void usbp_input_wheel(u8 handle, i16 delta)
 {
     struct usb_source *s = lookup(USBP_INPUT_MOUSE, handle);
     if (!s) return;
@@ -82,11 +82,16 @@ void usb_input_wheel(u8 handle, i16 delta)
     input_capture(&e);
 }
 
-int usb_input_release(int kind, u8 handle)
+int usbp_input_release(int kind, u8 handle)
 {
     struct usb_source *s = lookup(kind, handle);
     if (!s) return 0;
     input_src_release(s->src, s->generation);
     *s = (struct usb_source){0};
+    if (kind == USBP_INPUT_MOUSE && !usb_input_mouse_available()) {
+        i16 x, y;
+        mouse_ext_read_legacy(&x, &y);
+    }
+    usbp_log("USB RELEASE kind=%d src=%u", kind, handle);
     return 1;
 }

@@ -40,7 +40,7 @@ static inline int ohci_dma_page_ok(const struct usb_dma *d)
 }
 static inline void ohci_free_record(struct usb_hc *hc, void *va, u32 bus)
 {
-    struct usb_dma d = { bus, va, USB_DMA_BLOCK_SIZE, 0 };
+    struct usb_dma d = { bus, va, USB_DMA_BLOCK_SIZE };
     usb_dmamem_free(hc, &d);
 }
 #endif
