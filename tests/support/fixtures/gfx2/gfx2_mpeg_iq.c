@@ -8,6 +8,9 @@ static int mismatch(const GFX2_MpegMacroblock *cmd, const short expected[64])
     mpeg_iq(cmd, 0, cmd->coeff[0], out);
     for (int i = 0; i < 64; ++i)
         if (out[i] != expected[i]) return 1;
+    if (mpeg_iq_fast(cmd, 0, cmd->coeff[0], out))
+        for (int i = 0; i < 64; ++i)
+            if (out[i] != expected[i]) return 1;
     return 0;
 }
 

@@ -110,6 +110,7 @@ const struct gfx_monitor_range *gfx_monitor_declared(void);   /* 申告が無け
 - 読むのは起動時、GFX= を読む所 (sys/platform/pc98/gfx_selector.c、sysconfig_get_str)。PowerMac も同じ共通の関数を呼ぶ (使う装置が無いので値を持つだけ)。MON_H と MON_V の片方だけは申告なしと同じ。
 - GeForce (GF/display/modes.c の gf4_detect :367-):
   - 対象は EDID が読めなかったアナログ (GF4_ANALOG) の接続だけ。EDID が読めた接続は EDID だけ。TV・TMDS は今のまま。
+  - EDID も申告も無いアナログが表示中なら、初期の画面を出した後に block 0 を 1 回だけ読み直し (`gf4_retry_edid`)、EDID が明示した行だけを表の末尾に足す。範囲からは足さない。今ある行と番号は変わらず、推奨の印は端子の先頭の行に残る。
   - `gf4_range_modes(const struct gfx_monitor_range *, struct gf4_edid_state *)` (新設、edid.c、gf4_data_ops に 1 口): DMT の表 (edid.c) のうち、reduced blanking でない・interlace と doublescan でない・水平と垂直が範囲の中・clock が上限以下の行を、表の順 (小さい方から) に最大 GF4_RANGE_ROWS = 28 行 (新設の定数) 足し、e の範囲に申告を入れる。後は今の timing_fits・PLL・VRAM の絞りを通る。
   - clock の上限: MON_CLK が有ればそれ。無ければ「水平の上限 × その行の htotal」(水平の検査と同じ式)。口の pixclk_max_khz には、MON_CLK か、無い時は採った行の最大の clock を入れる。
   - 申告の渡し方は既存の文脈の受け渡し (GF/geforce_module.c) に 1 欄足し、層の検査 (include_layers・link_layers) を通す。

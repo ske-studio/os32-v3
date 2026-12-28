@@ -9018,14 +9018,14 @@ sources = [
   "tools/ops/kernel_includes.py",
   "userland/lib/gfx/v2/gx_internal.h",
   "userland/lib/gfx/v2/mpeg_int.h",
-  "userland/lib/gfx/v2/mpeg_iq.c",
+  "userland/lib/gfx/v2/x86/mpeg_iq_fast.c", "userland/lib/gfx/v2/mpeg_iq.c",
   "userland/lib/gfx/v2/os32gfx2u.h",
 ]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
 expect = "LEVEL の全64項を照合。intra DC 1024 の末尾 1、inter ±14、8188 の飽和後の反転 2046、両極値、負の末尾の反転とゼロ方向の除算。"
-limits = "i386 qemu-user で製品の mpeg_iq を呼ぶ。形の検査・IDCT・画素復元は対象外。"
+limits = "i386 qemu-user で製品の mpeg_iq と、MMX の mpeg_iq_fast を呼ぶ (CPU に MMX が無ければ C の版だけ)。形の検査・IDCT・画素復元は対象外。"
 gates = ["push", "main"]
 mutations = [
   { id = "gfx2_mpeg_iq_order", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_iq.c", old = "out[i] = value < -2048 ? -2048 : value > 2047 ? 2047 : value;\n        sum += out[i];\n    }\n    if (sum % 2 == 0) out[63] ^= 1;", new = "sum += value;\n        if (i == 63 && sum % 2 == 0) value ^= 1;\n        out[i] = value < -2048 ? -2048 : value > 2047 ? 2047 : value;\n    }", fail = "FAIL saturation order" },
@@ -9094,7 +9094,7 @@ sources = [
   "userland/system/gfxdiag_mpeg.h", "sys/hal/gfx/v2/format.c",
   "userland/lib/gfx/v2/video_frame.c", "userland/lib/gfx/v2/video_draw.c",
   "userland/lib/gfx/v2/surface.c", "userland/lib/gfx/v2/transfer.c", "userland/lib/gfx/v2/color.c",
-  "userland/lib/gfx/v2/mpeg_iq.c", "userland/lib/gfx/v2/mpeg_idct.c", "userland/lib/gfx/v2/mpeg_predict.c",
+  "userland/lib/gfx/v2/x86/mpeg_iq_fast.c", "userland/lib/gfx/v2/mpeg_iq.c", "userland/lib/gfx/v2/mpeg_idct.c", "userland/lib/gfx/v2/mpeg_predict.c",
   "build/config.mk", "lib/gfx2_pixel.h", "lib/gfx2_video.h", "tests/support/fixtures/gfx2/gx_heap.c",
   "userland/lib/gfx/v2/queue.c",
   "sdk/include/os32/os32_generations.h",
@@ -9218,7 +9218,7 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
   "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/layer_present.c", "sys/hal/gfx/v2/cursor_blend.c", "sys/hal/gfx/v2/a0_weak.c", "sys/hal/gfx/v2/layer_private.h", "sys/hal/gfx/v2/gfx2_exec.h",
   "userland/lib/gfx/v2/layers.c",
   "sys/hal/gfx/v2/video.h", "sys/hal/gfx/v2/video_caps.c",
-  "userland/lib/gfx/v2/mpeg_iq.c", "userland/lib/gfx/v2/mpeg_idct.c", "userland/lib/gfx/v2/mpeg_predict.c",
+  "userland/lib/gfx/v2/x86/mpeg_iq_fast.c", "userland/lib/gfx/v2/mpeg_iq.c", "userland/lib/gfx/v2/mpeg_idct.c", "userland/lib/gfx/v2/mpeg_predict.c",
   "lib/gfx2_video.h",
   "userland/lib/gfx/v2/mpeg_block.c", "userland/lib/gfx/v2/mpeg_shape.c", "userland/lib/gfx/v2/mpeg_int.h",
   "userland/lib/gfx/v2/band.c",

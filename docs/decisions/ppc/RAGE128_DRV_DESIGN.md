@@ -400,11 +400,11 @@ D. `gfx_console_init` → `begin_display(0, display_provider_fallback(), true)` 
 | op | 受ける条件 (ほかは NOSYS) | 語 (この順) |
 |---|---|---|
 | FILL | `flags` に PAT が無い。`rop` < 0x100 で元に依らない (`((rop>>2) & 0x33) == (rop & 0x33)`。XO の表の 16 個) | 142c = p_o(先) → 146c = `0x300030D2 \| 形式<<8 \| rop<<16` → 147c = `fg.v` → 16c0 = 3 → 1594 = `x<<16\|y` → 1598 = `w<<16\|h` |
-| COPY | `ex->src->fmt == ex->dst->fmt` (X と A の組は中核が替える)。`rop` < 0x100 で模様に依らない (`(rop>>4) == (rop & 0xf)`)。`flags` は CLIP と SRCKEY だけ許し、SRCKEY の時は `skey.v == skey.x` (画面へ出す鍵つきの写しは、中核が帯に回すのでここへは来ない) | 1428 = p_o(元) → 142c = p_o(先) → (鍵の時 15c4 = `skey.v` → 15cc = 0xffffffff → 15c0 = 0x01000005) → 146c = `0x320030D3 \| 形式<<8 \| rop<<16` (鍵の時は bit 28 を落とした `0x220030D3 \| …`) → 16c0 = 向き → 1590 = `sx<<16\|sy` → 1594 = `dx<<16\|dy` → 1598 = `w<<16\|h` |
+| COPY | `ex->src->fmt == ex->dst->fmt` (X と A の組は中核が替える)。`rop` < 0x100 で模様に依らない (`(rop>>4) == (rop & 0xf)`)。`flags` は CLIP と SRCKEY だけ許し、SRCKEY の時は `skey.v == skey.x` (画面への SRCKEY だけの写しは帯へ。DSTKEY は中核が 3 つの写しに分ける) | 1428 = p_o(元) → 142c = p_o(先) → (鍵の時 15c4 = `skey.v` → 15cc = 0xffffffff → 15c0 = 0x01000005) → 146c = `0x320030D3 \| 形式<<8 \| rop<<16` (鍵の時は bit 28 を落とした `0x220030D3 \| …`) → 16c0 = 向き → 1590 = `sx<<16\|sy` → 1594 = `dx<<16\|dy` → 1598 = `w<<16\|h` |
 | MONO | `flags` は CLIP だけ。`rop` は見ない | 下の「1 bit の字」 |
 | HOSTDATA | `flags` は CLIP だけ、`planemask` が全部。`rop` は見ない | 下の「画像の書き込み」 |
 | READBACK | `rop` は見ない | 下の「読み戻し」 |
-| ほか (STRETCH・ALPHA は R7 へ。ROP4・LINE・SET_PATTERN・DSTKEY) | — | NOSYS |
+| ほか (STRETCH・ALPHA は R7 へ。ROP4・LINE・SET_PATTERN・DSTKEY) | COPY の DSTKEY は中核が 3 つの写しに分ける | NOSYS |
 
 - **MONO・HOSTDATA・READBACK の `rop` は見ない**。公開の口は MONO・HOSTDATA・ALPHA・READBACK の `rop` を 0 に決めていて (V/`plan_actual.c` の `fields`)、裏の検査 (`check_backing`) も 0 で来る。0xCC を求めると裏が VRAM に置けない。GMC には、いつも 0xCC を書く。
 - COPY の向き (N `r128fb_bitblt`): 元と先が同じ面の時だけ見る。`dy ≤ sy` なら上から (16c0 の bit 1 = 1)、違えば下から (bit 1 = 0、`sy`・`dy` に `h − 1` を足す)。`dx ≤ sx` なら左から (bit 0 = 1)、違えば右から (bit 0 = 0、`sx`・`dx` に `w − 1` を足す)。別の面なら 16c0 = 3。

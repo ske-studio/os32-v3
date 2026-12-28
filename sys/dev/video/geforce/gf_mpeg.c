@@ -13,6 +13,9 @@
 
 enum { MPEG_PAGES = 28, MPEG_COEFF = 16384, MPEG_CLASS = 0x3174, MPEG_CONTROL = 0x02001ec1 };
 
+/* subc 0 の PFIFO REFERENCE (0x0050) は object を結び替えない。 */
+#define MPEG_SUBC GF2_REFERENCE_SUBCHANNEL
+
 static struct gf_mpeg {
     struct gf2_chan *ch;
     u32 epoch;
@@ -127,7 +130,7 @@ static int bind_dma(struct gf2_chan *ch, u32 dl)
         {0x1a0, GF3D_HANDLE(5)}, {0x1b0, GF2_HANDLE_VRAM_DMA}
     };
     for (u32 i = 0; i < sizeof(setup)/sizeof(setup[0]); ++i) {
-        int rc = gf2_emit(ch, GF3_SUBC_MISC, setup[i].method, false, &setup[i].handle, 1, dl);
+        int rc = gf2_emit(ch, MPEG_SUBC, setup[i].method, false, &setup[i].handle, 1, dl);
         if (rc) return rc;
     }
     struct gf2_fence fence;
@@ -291,16 +294,13 @@ int gf_mpeg_emit(struct gf_v2 *g, const struct gfx2_ext *x, const GFX2_ExtHeader
 {
     struct gf2_chan *ch = g->ch;
     const GFX2_MpegMacroblock *m = (const void *)first;
-    u32 object = GF3D_HANDLE(4);
-    /* subc は 2D と共用。番地より先に結ぶ。 */
-    if (barrier_wait(ch, dl) || gf2_emit(ch, GF3_SUBC_MISC, 0, false, &object, 1, dl))
-        return OS32_ERR_IO;
+    if (barrier_wait(ch, dl)) return OS32_ERR_IO;
     for (unsigned i = 0; i < 3; ++i) {
         const GFX2_VideoFrame *f = frame(m, i);
         if (!f->fmt) continue;
         u32 off[] = {gfx2_ext_surf(x, f->p[0].sid)->gpu_off,
                      gfx2_ext_surf(x, f->p[1].sid)->gpu_off};
-        if (gf2_emit(ch, GF3_SUBC_MISC, 0x200 + i * 8, false, off, 2, dl)) return OS32_ERR_IO;
+        if (gf2_emit(ch, MPEG_SUBC, 0x200 + i * 8, false, off, 2, dl)) return OS32_ERR_IO;
     }
     u32 *cmd = (u32 *)P2V(mpeg.first * PAGE_SIZE), *op = cmd;
     u32 *data = cmd + MPEG_COEFF / sizeof(u32), *q = data;
@@ -325,7 +325,7 @@ int gf_mpeg_emit(struct gf_v2 *g, const struct gfx2_ext *x, const GFX2_ExtHeader
         {0x394, 1, {1}}
     };
     for (unsigned i = 0; i < sizeof(run)/sizeof(run[0]); ++i)
-        if (gf2_emit(ch, GF3_SUBC_MISC, run[i].method, false, run[i].words, run[i].n, dl))
+        if (gf2_emit(ch, MPEG_SUBC, run[i].method, false, run[i].words, run[i].n, dl))
             return OS32_ERR_IO;
     return barrier_wait(ch, dl) || engine_wait(ch->f) ? OS32_ERR_IO : 0;
 }

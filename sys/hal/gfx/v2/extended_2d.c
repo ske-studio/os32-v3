@@ -336,6 +336,12 @@ int gfx2_ext_2d(const struct gfx2_ext_caller *caller, struct gfx2_adapter *a,
             gfx2_dirty_mark(&a->head[r.ex.dst->head].binding, &r.ex.clip);
         return rc;
     }
+    if (local.h.code == GFX2_EXT_MASKED_ROP && r.ex.plan.route != ROUTE_HW) {
+        rc = gfx2_dkey_run(a, &r.ex);
+        if (!rc) rc = gfx2_fence_wait_k(a, a->fence.issued, EXT_WAIT_US);
+        gfx2_dkey_end();
+        if (rc != OS32_ERR_NOSYS) return rc ? OS32_ERR_IO : 0;
+    }
     struct gfx2_need need = {0};
     struct gfx2_work work;
     gfx2_need_add(&need, &r.ex.plan);

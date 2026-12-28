@@ -351,7 +351,7 @@ static bool band_surface(const struct gfx2_exec *e)   /* どちらかが VRAM �
 ```
    先は今ある `gfx2_plan_band` が転送を確かめ、できなければ NOSUPPORT に戻す。`run_one` の ROUTE_BAND は画面の裏でない面も受けるので直さない。これで HW に無い命令が 1 つ混ざっても束の全部が出る。
 2. **抜けのある描画を行ごとに送らない** (`gfx2_plan_band`)。先が VRAM (画面の裏なら `binding.backing` がある) で、`p->dense` が 0、`p->get[2]` が 0、op が LINE でない時、`p->get[2] = surface_edge(e->dst, 0); p->dense = 1;`。先を帯で読み、重ねて、帯で書く。鍵つき COPY・背景が透明な MONO がこれに入る。
-   DRAW への LINE・ROP4・透明 MONO は帯に回す前に `gfx2_plan_draw_hw` でカードに聞き、受けた時は clip 全体を dirty にする。鍵つき HOSTDATA は `gfx2_plan_route` の ROUTE_SYNC の枝で、SRCKEY があり `binding->backing` がある時だけ ROUTE_BAND にする。裏が RAM の時は今のまま。
+   DRAW への LINE・ROP4・透明 MONO は帯に回す前に `gfx2_plan_draw_hw` でカードに聞き、受けた時は clip 全体を dirty にする。DSTKEY つき COPY も、中核が裏の面を使って 3 つの写しを発行した時は clip 全体を dirty にする。鍵つき HOSTDATA は `gfx2_plan_route` の ROUTE_SYNC の枝で、SRCKEY があり `binding->backing` がある時だけ ROUTE_BAND にする。裏が RAM の時は今のまま。
 3. **重なる行をまとめる** (V/layer_present.c `layer_present`)。SW の層が当たる行は 1 行ずつでなく、続けて当たる行を `h->row_bytes / (r->w × h->cpp)` 行まで 1 回の `rows` で読み、行ごとに重ねて `front_row`。`repaint` と同じ形。`h->row` は 16 KiB 以上あるので大きさは変えない。
 4. **cirrus・trident の答え**: sys/include/display_provider.h に `u32 native_hw;` (GFX2_CAP2D の bit)。sys/platform/pc98/gfx_selector.c で cirrus = FILL・COPY、trident = FILL・COPY・LINE。V/caps.c の `gfx2_caps` で `c.caps2d_hw |= a->provider ? a->provider->native_hw : 0;`。
 5. **of_fb の色数**: `shim_caps` の `palette_entries = 0` の行を消す (`gfx2_caps_from_v1` の 256 が残る)。

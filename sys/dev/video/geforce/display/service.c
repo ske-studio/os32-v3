@@ -29,13 +29,14 @@
  * nouveau_drm.c:944-988 (display, idle, objects stop order).
  * OS32 substitutes resident reservation nodes and borrowed dispatch slots
  * for DRM BOs. No hardware register/method is introduced in this adapter. */
-#include "api.h"
+#include "detect.h"
 #include "stage.h"
 #include "hw_state.h"
 #include "probes.h"
 #include "../../../../include/kprintf.h"
 #include "../internal.h"
 #include "../accel_service.h"
+#include "../gf_v2.h"
 #include "../production.h"
 #include "../geforce_module.h"
 #define GF_ROM_BIT_ONLY
@@ -548,13 +549,24 @@ static i32 svc_detect_prepare(struct gf_foundation *f)
     return rc;
 }
 
-/* Diagnostic only: compare DDC with the signal-producing initial mode.
- * Keep detect's modes, EDID and result; each probe gets its own budget. */
+/* On the active VGA path replace the diagnostic probe with one direct
+ * base read if detection had neither EDID nor a declared range. */
 static void svc_probe_after_mode(struct gf4_ctx *c)
 {
     i32 saved_rc=c->last_rc;
     u32 saved_deadline=c->deadline;
+    const struct gf4_route *active=&c->state->head[0].route;
+    u32 bound=c->connected_routes|c->declared_routes;
+    bool retry=active->type==GF4_ANALOG && active->i2c_index!=U8_MAX &&
+               !(bound & (1U<<gf_v2_route_index(c,active)));
+    if (retry) {
+        u32 before=c->state->nmodes;
+        i32 rc=gf4_retry_edid(c,active);
+        kprintf(KLOG_ATTR,"[gf4] edid-after-mode conn=%u bus=%u rc=%d added=%u\n",
+                active->connector,active->i2c_index,rc,c->state->nmodes-before);
+    }
     for (u8 connector=0;connector<2;++connector) {
+        if (retry && connector==active->connector) continue;
         for (u32 i=0;i<c->nroutes;++i) {
             const struct gf4_route *r=&c->routes[i];
             if (r->connector!=connector || r->type==GF4_TV ||

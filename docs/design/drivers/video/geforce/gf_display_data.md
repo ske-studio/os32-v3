@@ -52,6 +52,7 @@ PC-98 の圧縮像 `vmkernel.lz4` を空けるために、GeForce の EDID の�
 | 呼ぶ所 | 呼ぶ物 | いつ |
 |---|---|---|
 | `gf4_detect` → `connector_timings` → `detect_block` (`display/modes.c`) | `c->data->edid_modes(block, block_no, e)` | 表示サービスの最初の開始 (`gf4_service_start` の "detect" の段) で、connector ごとに DDC で 128 B を読んだ後。拡張ブロックも同じ |
+| `svc_probe_after_mode` → `gf4_retry_edid` (`display/service.c`・`display/modes.c`) | `c->data->edid_modes(block, 0, &e)` | 最初の開始で EDID も申告も無かった表示中のアナログの経路だけ、初期の画面を出した後に 1 回。成功した時だけ、明示の行を表の末尾に足す。端子の最初の連続した行だけを返す `gf4_modes` (診断用) には出ない |
 | `connector_timings` (`display/modes.c`) | `c->data->tv_modes(route->tv_norm, e)` | 同じ検出で、経路が GF4_TV の connector |
 | `gf4_tv_load` (`display/tv.c`) | `ctx->data->tv_state(r->tv_norm, &image->mode.t, &tv)` | TV の経路に mode を入れる時 (`display/modeset.c`・`display/transaction.c` の GF4_TV の枝) と、保存した表示を戻す時 (`display/save.c` の "tv_load" の段) |
 | 診断 `display_enumerate` → `display_edid_parse`・`display_edid_base` (`diag/gf_display_test.c`、hwdev.mod) | `data->edid_modes` (`data` は `o->ctx->data`) | GF4 の表示試験の列挙。`o` は `hwdev_gf_services->display()` (核の `geforce_display_ops`、登録中だけ非 NULL) を操作ごとに読み直した物 |

@@ -43,7 +43,7 @@ static void restore(const struct mpeg_plan *plan, u32 b, const short *coeff)
     short residual[64] = {0};
     if (coeff && c->stage == GFX2_MPEG_STAGE_LEVEL) {
         short iq[64];
-        mpeg_iq(c, b, coeff, iq);
+        if (!mpeg_iq_fast(c, b, coeff, iq)) mpeg_iq(c, b, coeff, iq);
         mpeg_idct(iq, residual);
     } else if (coeff) {
         mpeg_idct(coeff, residual);
@@ -162,7 +162,8 @@ int gfx2_mpeg_macroblocks(GX *g, const GFX2_MpegMacroblock *const *mb, unsigned 
             unsigned j = 0;
             for (unsigned b = 0; b < 6; ++b) {
                 if (!(c->cbp & (32u >> b))) continue;
-                mpeg_iq(c, b, c->coeff[j], out->coeff[j]);
+                if (!mpeg_iq_fast(c, b, c->coeff[j], out->coeff[j]))
+                    mpeg_iq(c, b, c->coeff[j], out->coeff[j]);
                 ++j;
             }
             out->stage = GFX2_MPEG_STAGE_DEQUANT;

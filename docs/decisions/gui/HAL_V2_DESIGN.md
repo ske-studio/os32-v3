@@ -144,6 +144,8 @@ typedef struct { u32 v; u32 x; } GFX2_Color;   /* 8B。v = 値、x = 透過色�
 | SET_PATTERN | 10 | data・fg・bg・PAT_COLOR | mono: 8B (1 行 1B、MSB が左、1=fg)。色: 64 個の u32 の生値で、使う命令の書き先の形式の下位の bit を採る。束の中の以後の命令だけに効く |
 - LINE 以外は幅・高さ 0 が INVAL。CLIP は READBACK・SET_PATTERN 以外で使える。src と dst は同じ adapter の面 (違えば INVAL)。
 - 鍵は範囲 (`v`〜`x`、`v > x` は INVAL)。DSTKEY は書き先が範囲の中の画素だけ書く (DirectDraw の DDBLT_KEYDEST)。両方あれば両方の条件の論理積。
+- DSTKEY の COPY は先に装置に聞く。断られたら中核が元→作業面、先→作業面（先の鍵を SRCKEY にする）、作業面→先（元の SRCKEY を適用）の順に写す。条件が合わない時や作業面が取れない時は CPU で同じ絵を描く。装置を足す時は VRAM 間の COPY と 1 色の SRCKEY つき COPY を `check`・`emit` で受ければ、1 色の DSTKEY にも対応できる。
+- XRGB8888 の X は色に数えない。鍵と画素の X はともに 0xff に揃える。
 - PAT の無い時の P は fg の単色。パターンの原点は書き先の面の (0,0) (画素 (x,y) は `(x & 7, y & 7)`)。SET_PATTERN より前の PAT は走査 1 で INVAL。
 - 元の矩形は元の面に全部収まること (外れは INVAL)。クリップは書き先だけに掛かる: 書き先の矩形 ∩ 面 ∩ CLIP (LINE は 面 ∩ CLIP)。
 
@@ -474,7 +476,8 @@ v1 の INDEX8 の口・`GFX_ScreenInfo`・`GFX_CAP_*` は変えない。weak の
 | MONO | INDEX8・565、bg が透過でなく、クリップで欠けない時 |
 | HOSTDATA・READBACK | VRAM の面だけ |
 | STRETCH | 等倍・同じ形式・VRAM どうしで、`gf_v2_scale_registered` に登録した形式だけ (今は 1 つも無いので SW) |
-| 色鍵の COPY・ALPHA・ROP4・LINE | 常に NOSYS |
+| 色鍵の COPY | RGB565・XRGB8888 の 1 色の SRCKEY は 3D の四角で描く。DSTKEY は §5-2 |
+| ALPHA・ROP4・LINE | 3D の条件に従う ([GeForce](GFX3D_GEFORCE.md)) |
 - **SF2D に GART を結ばない** (罠、実機 2026-11-11): GART の面へ 2D の COPY をすると、fence は進み failed も 0 のまま 4 頁目が書かれなかった。手本 (X/nv04_exa.c:121-127・193-200、mesa nv30_transfer.c:413-416) も SF2D は VRAM だけで、GART と VRAM の間は M2MF で写す。GART を GPU が読む手本はもう 1 つ、SIFM の元 (X/nv04_xv_blit.c:110-113、mesa nv30_transfer.c:487-488) があり層 3 は通すが、今の `check` は使わない。層 3 は SF2D に結ぶ GART の面を EUNSUPPORTED で拒み、0x0184 の 2 語は常に VRAM_DMA。`gf3_m2mf` は GART の handle の範囲を `range_q` で確かめる (未設定は EINVAL)。
 - 別名の面 (v1 の記憶を借りる) は priv を持たないので、使うたびに予約を引き直し、写して持たない。
 - **ROP3・パターン**: 設定 `gf3_rop3_set` と描画 `*_emit(GF3_ALU_KEEP)` を分ける (X/nv04_exa.c:31-85・141-160 と同じ)。描画の後は成否に関わらず既定 (`0xcc`・MONO・全 1) へ戻してから返す。v1 の `gf3_rop_set` はパターンの種類を送らないので、戻さないと v1 の描画が前の命令のパターンを使う。戻しの失敗は装置の失敗。
@@ -493,7 +496,7 @@ v1 の INDEX8 の口・`GFX_ScreenInfo`・`GFX_CAP_*` は変えない。weak の
 | 7 | 0x02fc OPERATION (`subc` = GDI か BLIT) | 1 (ROP_AND) | X/nv04_exa.c:77-78 |
 - mono の bit の順: 層 3 の初期化が MONOCHROME_FORMAT を CGA6 にしているので、各バイトは MSB が左の画素。`mono[i]` は行 4i〜4i+3 を下位のバイトから詰める。パターンの座標は書き先の面の絶対座標で §5-2 の原点と同じ。
 - 引数の誤りは何も積まずに返す。途中の emit の失敗は `last_rc` に残し、装置の失敗として扱う。
-- **色鍵・α を HW にしない理由**: NV44A の GR の class の表 (N/nvkm/engine/gr/nv44.c:83-101) に chroma が無く、X も COLOR_KEY に NULL を結ぶだけ (X/nv_accel_common.c:421-422)。α は 3D (curie) で合成する (X/nv40_exa.c)。ユーザー決定 (2026-11-11): 今は sw、HW は後で 3D で。
+- **色鍵の COPY** は 3D の四角で 1 色の SRCKEY を比べる。DSTKEY は中核が 3 つの写しに分ける (§5-2)。
 
 #### 11-6-2. GART (gf_v2_gart.c)
 NV44A の GART は nouveau の nv04 の経路 (N/nvkm/engine/device/base.c:677-688 の `.mmu = nv04_mmu_new`)。nv44 の専用 GART の設定 (0x1008xx) はせず、0x100800・0x100850 は層 1 の `gf2_fb_init` のまま。書くのは instmem の頁表と RAMHT だけ。

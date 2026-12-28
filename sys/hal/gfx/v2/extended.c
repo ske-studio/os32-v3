@@ -164,6 +164,9 @@ int gfx2_check_actual(u32 a, u32 gen, const GFX2_Op *op, u32 *how)
     struct gfx2_exec ex;
     rc = gfx2_plan_actual(adapter, op, &caller, ring3_call_from_user(), &empty, &ex);
     if (!rc) *how = ex.how;
+    struct gfx2_exec hw;
+    if (!rc && ex.how == GFX2_HOW_SW && !gfx2_dkey_check(adapter, &ex, &hw))
+        *how = GFX2_HOW_HW;
     return rc;
 }
 
