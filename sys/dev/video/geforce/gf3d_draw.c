@@ -61,10 +61,9 @@ int gf3d_vertex(struct gf_v2 *g, const struct gfx2_ext *x,
 
 int gf3d_vertex_fixed(struct gf_v2 *g, u32 dl)
 {
+    /* 0x103 は位置を画面の座標と rhw のまま使う。w を掛けない。 */
     static const u32 code[][4] = {
-        {0x001f9c6c, 0x1000007f, 0x813fc09f, 0xe05e007c},
-        {0x401f9c6c, 0x0080000d, 0x8106c043, 0x6041df80},
-        {0x401f9c6c, 0x0040000d, 0x8086c083, 0x60403f80},
+        {0x401f9c6c, 0x0040000d, 0x8106c083, 0x6041ff80},
         {0x401f9c6c, 0x0040030d, 0x8106c083, 0x6041ff84},
         {0x401f9c6c, 0x0040040d, 0x8106c083, 0x6041ff88},
         {0x401f9c6c, 0x0040080d, 0x8106c083, 0x6041ff9c},

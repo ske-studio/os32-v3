@@ -1,8 +1,5 @@
 #include "exec_boot.h"
-#include "fd_redirect.h"
-#include "pipe_buffer.h"
 #include "exec.h"
-#include "sys/kern/mm/shlib.h"
 #include "sys/kern/exec/appslot.h"
 #include "sys/kern/exec/exec_font_guard.h"
 #include "sys/kern/sqlite_engine.h"
@@ -53,9 +50,5 @@ static void kernel_fault(struct ppc_frame *f, u32 reason)
 
 void pm_exec_boot(void)
 {
-    fd_redirect_init();
-    pipe_buffer_init();
-    exec_init();
-    shlib_init();
     ppc_trap_set_resident_fault(kernel_fault);
 }

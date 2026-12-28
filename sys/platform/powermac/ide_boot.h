@@ -11,7 +11,6 @@ extern int pm_root_unit;
 extern int pm_cd_bank;
 u32 pm_ide_window(int bank);
 int pm_atapi_bank(void);
-void pm_atapi_delay(u32 us);
 void pm_ide_boot(void);
 void pm_cd_boot(void);
 #else

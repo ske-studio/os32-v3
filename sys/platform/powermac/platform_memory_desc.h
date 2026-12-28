@@ -3,6 +3,7 @@
  * do not describe actual PowerMac ROM or devices. */
 #ifndef POWERMAC_PLATFORM_MEMORY_DESC_H
 #define POWERMAC_PLATFORM_MEMORY_DESC_H
+#define PM_BOOT_MEM_KB 16384U
 #include "memmap.h"
 #define PM_MEMORY_LEGACY_END 0x00f00000UL
 #define PM_MEMORY_ADMITTED_END 0x01000000UL

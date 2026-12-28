@@ -160,21 +160,22 @@ SHLIB_g3d_DEPS := sdk/include/os32/os32_g3d.h sdk/include/os32/os32_g3d_table.h 
 
    CPU が足りない機械では、カーネルが `now_hw`・`now_sw` を両方 0 で答える (U162)。ライブラリは CPU を自分で調べない。FIXED と PROGRAM の違いは、`g3d_program`・36 の lang 1・37・`g3d_fp_constant` を受けるかどうかだけ (FIXED と CPU では NOSYS)。
 5. 色の形式 `fmt`: `screen_fmt` が RGB565 か XRGB8888 ならそれ。INDEX8 なら RGB565。深度 `zfmt`: 色が RGB565 なら Z16、XRGB8888 なら Z24S8。
-6. 面を作る:
+6. 面を作る (装置の道では先に 7 の頂点の面を確保する):
 
 | 道 | 画面 | 作る物 |
 |---|---|---|
 | CPU | 565・XRGB | 出す面 P = `host->create(g, w, h, fmt, GX_USAGE_CPU)`。**色の描き先は P そのもの** |
 | CPU | INDEX8 | 色の面 M = `host->create(g, w, h, RGB565, GX_USAGE_CPU)`、出す面 P = `host->create(g, w, h, INDEX8, GX_USAGE_CPU)` |
 | 装置 | 565・XRGB | 色 T と深度 Z = `kapi->gfx2_surface_create_ex` (2D、VRAM、用途 TARGET、1 段、1 標本、`tiling` 0)。P = `host->create(g, w, h, fmt, GX_USAGE_REUSE)` |
-| 装置 | INDEX8 | T・Z は上と同じ。M = `host->create(g, w, h, RGB565, GX_USAGE_REUSE)`、P = `host->create(g, w, h, INDEX8, GX_USAGE_CPU)` |
+| 装置 | INDEX8 | T・Z は上と同じ。M は RGB565 の GART 面 (下記)。取れない時や装置で写せない時は `host->create(g, w, h, RGB565, GX_USAGE_REUSE)`、P = `host->create(g, w, h, INDEX8, GX_USAGE_CPU)` |
 
+   装置の道の INDEX8 では、`caps.gart_bytes` ≠ 0 なら M を `gfx2_surface_create` (GART、用途 RENDER2D) で取り、T から M への等倍・全体の 2D COPY (SRCCOPY) を `gfx2_check_actual` で調べる。HW の時だけ採用し、ほかは M を返す。確保・照合の INVAL・NOSYS・NOSPC も従来の VRAM の M に戻す。M はどの道でも 1 枚。
    装置の道で `GX_USAGE_REUSE` の面が VRAM に取れなかった (`kapi->gfx2_surface_desc` の pool が VRAM でない) 時は NOSPC。面の sid は `host->ident(g, s, …)` で読む。
    装置の道で、`host->screen(g, …)` が 0、画面が 565 か XRGB、`w`・`h` が画面と同じなら、P を `GX_USAGE_SCANOUT` で 2 枚作る (flip 用)。この作り方が INVAL (L6 の前) か NOSYS・NOSPC なら、上の表の 1 枚に戻す (エラーにしない)。
 7. CPU の道: 深度を `mem_alloc` (Z16 は `unsigned short` × w × h、Z24S8 は `unsigned long` × w × h)、1 行ぶんの配列 (§7.2「受け渡し」)。装置の道: 束の置き場 65536 B、頂点の面 4 枚 (各 262144 B、BUFFER、`caps.gart_bytes` ≠ 0 の時だけ。pool は GART)。
 8. 影を既定にする: 33・40・41 は全部 0、35 は全部の unit が外れ、36 は両方の段が固定、37 は無し、38 は `{op 0, ncolor 1, color[0] = {G3D_TARGET_COLOR}, depth = {G3D_TARGET_DEPTH}}`。行列は恒等、光は 0 個。
 
-`g3d_close(d)`: 出していない束は捨てる (出したければ先に `g3d_flush`)。CPU の道の lock を外す → flip していたら `host->flip(g, NULL)` → 番号 1〜64 の物を消す → T・Z・頂点の面を `kapi->gfx2_surface_free` → P・M を `host->free` → メモリを返す。途中の失敗は最初の番号を控えて先へ進み、最後に返す。**`gfx2_draw_close(g)` より前に呼ぶ** (後では P・M がもう無い)。画面の mode を替えたら `g3d_close` → `g3d_open` をやり直す。
+`g3d_close(d)`: 出していない束は捨てる (出したければ先に `g3d_flush`)。CPU の道の lock を外す → flip していたら `host->flip(g, NULL)` → 番号 1〜64 の物を消す → T・Z・頂点の面を `kapi->gfx2_surface_free` → P・M を `host->free` (GART の M は `kapi->gfx2_surface_free`) → メモリを返す。途中の失敗は最初の番号を控えて先へ進み、最後に返す。**`gfx2_draw_close(g)` より前に呼ぶ** (後では P・M がもう無い)。画面の mode を替えたら `g3d_close` → `g3d_open` をやり直す。
 
 `g3d_info(d, route, caps)`: どちらの番地も NULL でよい。装置の道はカーネルの caps のまま。CPU の道は、カーネルの caps を写した上で次を上書きする: `tier3d_now` 1、`vs_version`・`ps_version` 0、`max_tex_w`・`max_tex_h` 1024、`max_tex_d` 1、`max_tex_stages` 2、`max_streams` 1、`max_rt` 1、`max_aniso` 0、`max_vp_const` 0、`max_samples` 1、`max_prim`・`max_index` 65535、`max_inline_words` 0、`y_bias_256` 0。
 
@@ -197,7 +198,7 @@ struct G3D {
     const G3D_Host *host; GX *gx;
     unsigned long a, ag, route, w, h, fmt, zfmt, screen_fmt;
     GFX2_Caps caps;
-    GXSurface *present[2], *mid;  unsigned long present_sid[2], mid_sid;
+    GXSurface *present[2], *mid;  unsigned long present_sid[2], mid_sid;  /* GART の時は mid_sid だけ */
     unsigned long flip /* 0 写す 1 flip */, flipped /* 1 回でも flip した */, back /* 次に書く present[] */;
     unsigned long color_sid, depth_sid;                       /* 装置の道の T・Z */
     GFX2_3dRaster rs; GFX2_3dDepthStencil ds; GFX2_3dBlend bl; GFX2_3dTarget tg;   /* 影。sid の欄はライブラリの番号 */
@@ -210,7 +211,7 @@ struct G3D {
     G3D_Mat mv, proj, mvp;  G3D_Light light[G3D_MAX_LIGHTS];  unsigned long nlight;  G3D_Material mat;   /* L2 */
     void *tl;               unsigned long tl_cap;                                                         /* L2 の作業域 */
     struct g3d_sw sw;                                         /* L3a〜c (§7.2) */
-    unsigned long pal[256]; unsigned char *lut, *lut_ok;      /* INDEX8 の画面: 色表の写しと 32768 個の表 */
+    unsigned long pal[256]; unsigned char *lut, *lut_ok;      /* INDEX8 の画面: 色表の写しと 65536 個の表 */
 };
 ```
 G3D は約 40 KiB。1 つのアプリが 2 つ以上開いてよい (互いに独立)。
@@ -252,12 +253,12 @@ G3D は約 40 KiB。1 つのアプリが 2 つ以上開いてよい (互いに�
 #### F. 出す (L1)
 
 - **`g3d_frame(d, sid)`** — 描き終えた 1 枚を出す面 P に揃え、P の sid を返す。
-  1. CPU の道: unlock。装置の道: 束の終わりに 38 の COPY `{op 1, filter 0, src = {T}, dst = {M があれば M、無ければ P}, 等倍で全体}` を足して `g3d_flush` (束が開いていなければ、COPY だけの束を出す)。
-  2. INDEX8 の画面: M を `GFX2_LOCK_READONLY`、P を `GFX2_LOCK_DISCARD` で lock し、565 → 色表の番号に直して書く。色表は `kapi->gfx2_palette_get(a, 0, session.colors, pal)` で毎回読み、前と違えば表を空にする。表は RGB555 の 32768 個で、使った所だけ埋める (`lut_ok` が印)。選ぶ番号は R・G・B の差の 2 乗の和が最小の物 (同じなら小さい番号)。散らし (dither) はしない。
+  1. CPU の道: unlock。装置の道で M が GART なら `g3d_flush` の後、上で調べた 2D COPY を `gfx2_submit` で出す。次の M の lock で完了を待つ。ほかの装置の道では束の終わりに 38 の COPY `{op 1, filter 0, src = {T}, dst = {M があれば M、無ければ P}, 等倍で全体}` を足して `g3d_flush` (束が開いていなければ、COPY だけの束を出す)。
+  2. INDEX8 の画面: M を `GFX2_LOCK_READONLY`、P を `GFX2_LOCK_DISCARD` で lock し、565 → 色表の番号に直して書く。色表は `kapi->gfx2_palette_get(a, 0, session.colors, pal)` で毎回読み、前と違えば表を空にする。表は RGB565 の全 16 bit を鍵にした 65536 個で、使った所だけ埋める (`lut_ok` が印)。選ぶ番号は R・G・B の差の 2 乗の和が最小の物 (同じなら小さい番号)。散らし (dither) はしない。
   3. flip の時は P = `present[back]`。`*sid` に P の sid。
 - **`g3d_present(d, x, y)`** — `g3d_open` に渡した GX の画面へ出す。`host->screen` が 0 でなければその番号を返す (attach の GX は INVAL)。`g3d_frame` → flip の時 (`x`・`y` が 0 でなければ INVAL): `host->flip(gx, present[back])`。0 なら `back ^= 1`、`flipped` = 1。**最初の 1 回が 0 以外なら、`flip` = 0 にして下の「写す」へ進む** (以後ずっと写す)。2 回目からの失敗はそのまま返す。写す時: 矩形 (x, y, w, h) を画面 (`host->screen_info`) で切り、`host->copy(画面, 切った矩形, P, 元の同じ所, NULL)` → `host->present(gx, &矩形)` → `host->flush(gx)`。
 - **窓へ出す時**はアプリが `g3d_frame` の sid を `os32gui_surface_copy_sid` (§7.4) に渡し、`os32gui_commit` を呼ぶ。
-- **`g3d_read(d, x, y, w, h, argb)`**: 矩形が (0, 0, d->w, d->h) の中でなければ INVAL。CPU の道: 色の面 (M があれば M、無ければ P) を読む。装置の道: `g3d_frame` の 1 と同じ COPY をした先を `GFX2_LOCK_READONLY` で lock して読む (INDEX8 の画面では M。565・XRGB の画面では P)。565 は上位の bit の繰り返しで 8 bit に広げ、α は 0xff。
+- **`g3d_read(d, x, y, w, h, argb)`**: 矩形が (0, 0, d->w, d->h) の中でなければ INVAL。CPU の道: 色の面 (M があれば M、無ければ P) を読む。装置の道: `g3d_frame` の 1 と同じ転送をした先を `GFX2_LOCK_READONLY` で lock して読む (INDEX8 の画面では M。565・XRGB の画面では P)。565 は上位の bit の繰り返しで 8 bit に広げ、α は 0xff。
 
 ### 7.1a 変換・照明・切り落とし (L2、L/g3d_tl.c)
 
@@ -460,7 +461,7 @@ struct g3d_asm_insn { char op[8]; unsigned long sat, cc_update, cond /* 無け�
   - 全画面: `gfx2_draw_enter(0, &g)`、`gfx2_draw_screen_info` の w・h で `g3d_open(g, w, h, want, &d)`。1 枚ごとに描く → `g3d_present(d, 0, 0)` → `api->kbd_trygetkey()` が 0x1b なら終わる → `api->sys_yield()`。
   - `want` は `-p` なら `G3D_ROUTE_PROGRAM`、無ければ `G3D_ROUTE_AUTO`。
 - **絵**: 1 辺 2 の立方体 (頂点 24・index 36。面ごとに法線、外から見て反時計回り)。texture は 64 × 64 の RGB565、8 × 8 の市松 (0xffff と 0x4410) をその場で作り、`g3d_mipmaps` (0 以外なら 35 の `mip` を 0 にして続ける)。状態: 33 = `{flags = GFX2_RS_SPECULAR | GFX2_RS_FRONT_CCW, cull = 2}`、40 = `{flags = 3, zfunc = GFX2_CMP_LESS}`、35 = `{unit 0, sid, min 1, mag 1, mip 1, env 0}`。光 1 つ: kind 0、pos (0.5, 0.7, 1.0)、color (1, 1, 1)、ambient (0.25, 0.25, 0.25)。材質: ambient・diffuse 1、specular (0.5, 0.5, 0.5)、power 16。投影: 縦の画角 60 度、near 1、far 10 (`m[0][0] = 1.7320508 × h / w`、`m[1][1] = 1.7320508`、`m[2][2] = −10/9`、`m[2][3] = −10/9`、`m[3][2] = −1`、ほかは 0)。model-view = (0, 0, −4) への移動 × y 軸の回転 a × x 軸の回転 a/2。a は 1 枚ごとに 1 回転の 1/256 進める (時刻でなく枚数。sin・cos は libos32math の整数の表を float に直す)。1 枚 = `g3d_clear(d, GFX2_CLEAR_DEPTH | 0x70, 0x00202040, 1.0f, 0)` → `g3d_matrix` → `g3d_draw(d, GFX2_PRIM_TRIANGLES, …)`。
-- `-p`: 頂点のプログラム (固定の頂点と同じ 6 行: `RCP r0.w, in.pos.w` / `MUL r0.xyz, in.pos, r0.w` / `MOV o.pos, r0` / `MOV o.col0, in.col0` / `MOV o.col1, in.col1` / `MOV o.tex0.xy, in.tex0`) と fragment のプログラム (`!tint = {1, 1, 1, 1}` / `TEX r1, in.tex0, tex2D 0` / `MUL r1, r1, in.col0` / `ADD.sat r1.xyz, r1, in.col1` / `MUL o.color, r1, tint`) を `g3d_asm` → `g3d_program` → `g3d_state` (36) で使い、1 枚ごとに `g3d_fp_constant(d, id, "tint", v)` で色を揺らす。`g3d_open`・`g3d_asm`・`g3d_program` のどれかが NOSYS なら `この装置では使えません` で 1。
+- `-p`: 頂点のプログラム (固定の頂点と同じ 4 行: `MOV o.pos, in.pos` / `MOV o.col0, in.col0` / `MOV o.col1, in.col1` / `MOV o.tex0.xy, in.tex0`) と fragment のプログラム (`!tint = {1, 1, 1, 1}` / `TEX r1, in.tex0, tex2D 0` / `MUL r1, r1, in.col0` / `ADD.sat r1.xyz, r1, in.col1` / `MUL o.color, r1, tint`) を `g3d_asm` → `g3d_program` → `g3d_state` (36) で使い、1 枚ごとに `g3d_fp_constant(d, id, "tint", v)` で色を揺らす。`g3d_open`・`g3d_asm`・`g3d_program` のどれかが NOSYS なら `この装置では使えません` で 1。
 - 窓では自分の PAINT がある時だけ 1 枚描き、各 PAINT の矩形でクリップして写し、commit する。次の 1 枚が要れば INVALIDATE で窓の中の全面を求める。`-t` も写した枚数だけを数える。
 - `-t`: 100 枚を続けて描いて終わる。窓の時は毎周 `os32gui_wait` を通り、枠・ほかの窓・閉じる操作を動かす (描き直しの依頼が残っているので、待たずに戻る)。時間にはその分も入る。画面を閉じた後に 1 行。
 - **文言** (LIBMSG。assets/i18n/ja.po・en.po の `app:g3ddemo`。hexdump と同じ結び方):

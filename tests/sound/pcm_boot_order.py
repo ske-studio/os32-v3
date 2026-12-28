@@ -25,8 +25,12 @@ def verify(config):
 
     start = machine.index("int snd_rc = fm_module_load();")
     end = machine.index("tvram_print", start)
+    # The software OPNA is registered later, after USB.
+    soft = re.search(r'\bsoft_opna_register\(\);', machine[end:])
+    if not soft:
+        raise RuntimeError("PCM boot software OPNA")
     with tempfile.TemporaryDirectory() as tmp:
-        (Path(tmp) / "boot_calls.inc").write_text(machine[start:end])
+        (Path(tmp) / "boot_calls.inc").write_text(machine[start:end] + soft[0])
         subprocess.run([sys.executable, "-B", "tools/gen_sqlite_imports.py", "--module", "pcm",
                         "--out-dir", tmp], check=True)
         exe = Path(tmp) / "boot"

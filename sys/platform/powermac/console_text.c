@@ -131,7 +131,6 @@ int pm_console_text_start(void)
         display_provider_pref_named(driver) : GFX_PREF_AUTO;
     gfx_set_backend_pref(pref);
     display_provider_load_modules();
-    unicode_file_load();
     int rc = kcg_file_load(SYS_FB_FONT);
     const char *step = "font";
     if (!rc) {

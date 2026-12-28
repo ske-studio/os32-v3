@@ -11,7 +11,8 @@
 
 _Static_assert(GFX_BB_PLANES == GVRAM_PLANES, "planar backbuffer planes follow the PC-98 GVRAM");
 
-/* テキスト VRAM を見えなくする (文字 0・属性 0)。console_clear とは別の口。 */
+/* 文字の画面を空白にする。論理カーソルは動かさない。
+ * カーソルは升の色で出る。属性 0 の升では黒になって見えないので、cls と同じ空白と白にする。 */
 void display_text_hide(void)
 {
     int i;
@@ -19,8 +20,8 @@ void display_text_hide(void)
     volatile u8  *tvram_attr = (volatile u8  *)P2V_IO(TVRAM_ATTR_BASE);
 
     for (i = 0; i < TVRAM_COLS * TVRAM_ROWS; i++) {
-        tvram_char[i] = 0x0000;
-        tvram_attr[i * 2] = 0x00;
+        tvram_char[i] = TVRAM_SPACE;
+        tvram_attr[i * 2] = TATTR_WHITE;
     }
 }
 

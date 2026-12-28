@@ -1,6 +1,7 @@
 /* HAL_V2_DESIGN §11-6 G5: NV44A uses nv04 paged PCI ctxdma.
  * MIT nouveau: nvkm/subdev/mmu/vmmnv04.c:45-77,135-139;
- * nvkm/engine/dma/usernv04.c:51-55. No MMIO or TLB flush. */
+ * nvkm/engine/dma/usernv04.c:51-55. No MMIO or TLB flush: the card keeps
+ * using a page it has read after the PTE changes, so addresses rotate. */
 #include "gf_v2.h"
 #include "sys/include/memmap.h"
 
@@ -84,20 +85,25 @@ fail:
 int gf_v2_gart_bind(struct gf_v2 *g, const u32 *pfn, u32 n, u32 *gpu_off)
 {
     struct gf_v2_gart *t = &g->gart;
-    u32 first = 0, best = GF_V2_GART_PAGES + 1u, chosen = 0, insert = 0;
+    u32 chosen = 0, insert = 0;
+    bool found = false;
     if (!pfn || !n || !gpu_off) return OS32_ERR_INVAL;
     if (!live(g)) return OS32_ERR_IO;
     if (n > GF_V2_GART_PAGES || t->count == GF_V2_GART_BINDS)
         return OS32_ERR_NOSPC;
-    for (u32 i = 0; i <= t->count; i++) {
-        u32 end = i < t->count ? t->bind[i].first : GF_V2_GART_PAGES;
-        u32 gap = end - first;
-        if (gap >= n && gap < best) {
-            best = gap; chosen = first; insert = i;
+    /* 前の割り当ての後ろから探し、無ければ先頭へ戻る。 */
+    for (u32 from = t->next;; from = 0) {
+        for (u32 i = 0, first = 0; i <= t->count && !found; i++) {
+            u32 end = i < t->count ? t->bind[i].first : GF_V2_GART_PAGES;
+            u32 at = first < from ? from : first;
+            if (at <= end && end - at >= n) {
+                found = true; chosen = at; insert = i;
+            }
+            if (i < t->count) first = end + t->bind[i].n;
         }
-        if (i < t->count) first = end + t->bind[i].n;
+        if (found) break;
+        if (!from) return OS32_ERR_NOSPC;
     }
-    if (best > GF_V2_GART_PAGES) return OS32_ERR_NOSPC;
     for (u32 j = 0; j < n; j++) {
         if (pte_write(g, chosen + j,
                        (pfn[j] << GART_PAGE_SHIFT) | GART_PTE_FLAGS)) {
@@ -109,6 +115,7 @@ int gf_v2_gart_bind(struct gf_v2 *g, const u32 *pfn, u32 n, u32 *gpu_off)
     for (u32 i = t->count; i > insert; i--) t->bind[i] = t->bind[i - 1];
     t->bind[insert] = (struct gf_v2_gart_bind){chosen, n, pfn};
     t->count++;
+    t->next = chosen + n;
     *gpu_off = chosen << GART_PAGE_SHIFT;
     return 0;
 }

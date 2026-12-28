@@ -12,12 +12,6 @@ u32 pm_ide_base[PM_IDE_BANKS];
 /* Module import slots carry functions only. */
 u32 pm_ide_window(int bank) { return pm_ide_base[bank]; }
 int pm_atapi_bank(void) { return pm_cd_bank; }
-void pm_atapi_delay(u32 us)
-{
-    u32 start = ppc_read_tb();
-    u32 ticks = (ppc_boot_info()->tb_hz / 1000000u + 1u) * us;
-    while (ppc_read_tb() - start < ticks) {}
-}
 
 void pm_ide_boot(void)
 {

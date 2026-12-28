@@ -1,3 +1,13 @@
+#include "platform_boot.h"
+#include "platform_memory.h"
+#include "legacy_guest.h"
+#include "fd_redirect.h"
+#include "pipe_buffer.h"
+#include "sys/kern/mm/shlib.h"
+#include "sys/kern/module/module.h"
+#include "sys/kern/dev/dev_name.h"
+#include "lib/path.h"
+#include "os32_kapi_shared.h"
 #include "boot_usr.h"
 #include "boot_fsck.h"
 #include "platform_trap_sink.h"
@@ -85,13 +95,12 @@ int pm_root_image(struct boot_root_image *image, u32 frame_bytes);
 
 int platform_boot_staging_in_use(void)
 {
-#if OS32_FEATURE_IDE && !OS32_HOOK_IME
+#if !OS32_HOOK_IME
     if (pm_root_unit != -1) return 0;
 #endif
     return ppc_boot_info()->root_frame_bytes != 0;
 }
 
-#define KBOOT_MEM_KB 16384U
 #define KBOOT_ATTR 0x07
 
 static struct pm_gmac_boot lan_boot;
@@ -223,7 +232,8 @@ static void rh_phy_notify(const struct gem_phy_sample *p, int rc)
 }
 
 static int lan_log_rc;
-static int root_ready;
+static int work_rc;
+static int lan_started;
 
 #if PPC_FD_PROFILE || KBOOT_SHELL_LAYOUT_DIAG
 static void report_regions(const char *name, const struct pm_regions *regions)
@@ -298,14 +308,14 @@ static void shell_layout_report(const struct pm_kboot_info *info)
 }
 #endif
 
-/* 局面 1 (EE=0): ログ・共通の mm・トラップの実証・時計・MPIC。 */
-void platform_boot_machine(void)
+void pm_boot_entry(void)
 {
     const struct ppc_boot_devices *dev = ppc_boot_devices();
     const struct pm_kboot_info *info = ppc_boot_info();
     pm_rh_bind(PM_RH_BAND ? dev->fb_va : 0);
     pm_rh_stage(1);
     if (!info) arch_cpu_stop();
+    pm_clock_bind(info);
     if (dev->escc_csr_va && pm_log_escc_init(dev->escc_csr_va, dev->escc_data_va))
         pm_rh_stage(PM_RH_ESCC_INIT);
 #if PM_RH_BAND == 2
@@ -322,11 +332,16 @@ void platform_boot_machine(void)
             (u32)&__kernel_resident_end, info->root_frame_bytes, info->hpt_pa);
 #endif
 
-    /* Common mm: allocator/ledger, shared region, kernel heap (x86 order of
-     * memory_boot_init -> shm_init; kmalloc is independent of both). */
     lan_boot = info->gmac;
     pm_lan_phy_observer(rh_phy_notify);
-    pci_boot_memory(info, dev);
+    pci_boot_quiesce(info, dev);
+}
+
+void platform_boot_reserve(void)
+{
+    sys_mem_kb = memory_boot_high_end() ? memory_boot_high_end() * (PAGE_SIZE / 1024) : PM_BOOT_MEM_KB;
+    const struct pm_kboot_info *info = ppc_boot_info();
+    pci_boot_reserve(info);
     pm_hwb_window_init();
 #if PM_LOAD_KDEBUG
     pm_hwb_resource_init(info, pm_gmac_rh_sample()->valid);
@@ -334,30 +349,16 @@ void platform_boot_machine(void)
 #if KBOOT_SHELL_LAYOUT_DIAG
     shell_layout_report(info);
 #endif
-    shm_init();
-    /* Same contract as x86 kernel_boot_memory(): shm_free/shm_lock toggle RW
-     * on the *shared USER* mapping that paging_boot_user_shared() establishes
-     * (sys/kern/mm/paging_map.inc), and the same exec KAPI trampoline page. */
-    sys_mem_kb = memory_boot_high_end() ? memory_boot_high_end() * (PAGE_SIZE / 1024) : KBOOT_MEM_KB;
-    exec_kapi_init();
-    int shared_user = ring3_trampoline_init() == 0 &&
-                      paging_boot_user_shared(exec_tramp_page_addr(), 2) == 0;
-    if (!shared_user) kboot_stop("KAPI trampoline");
-    /* The fixed 192 KiB heap cannot hold the 296 KiB resident font. Reserve
-     * a separate RAM arena before any heap clients exist; leave KAPI/SHM's
-     * fixed layout intact. Allocation failure retains the stream-only path. */
-    u32 heap_pfn;
-    if (pgalloc_alloc_n_owner(LEDGER_OWNER_BOOT, PM_CONSOLE_HEAP_BYTES / PAGE_SIZE,
-            MEM_POOL_BASE / PAGE_SIZE, pgalloc_limit_pfn(), LEDGER_TOP_DOWN, &heap_pfn))
-        kmalloc_init(P2V(heap_pfn * PAGE_SIZE), PM_CONSOLE_HEAP_BYTES);
-    else
-        kmalloc_init((void *)KHEAP_BASE, KHEAP_SIZE);
+}
+
+void platform_boot_irq_controller(void)
+{
     void *heap = kmalloc(256);
     int heap_ok = heap && kmalloc_used() >= 256;
     if (heap) { *(volatile u32 *)heap = 0x4b424f54; kfree(heap); }
     /* A full round trip: the block must really return to the free state. */
     void *shared = shm_alloc(1);
-    int shm_ok = shared_user && shared;
+    int shm_ok = shared != NULL;
     if (shared) {
         *(volatile u32 *)shared = 0x4b424f54;
         shm_ok = shm_ok && shm_lock(shared) == 0 && shm_free(shared) == 0;
@@ -381,21 +382,10 @@ void platform_boot_machine(void)
                 guard ? "pass" : "bad", flush ? "pass" : "bad");
     }
 
-    /* The decrementer handler must exist before EE is first enabled: a DEC
-     * exception left pending by firmware would otherwise be unregistered. */
-    pm_clock_bind(info);
-    if (platform_clock_init(pm_tick_hz()) != 0) kboot_stop("clock_init");
-    if (ppc_dec_start(info->tb_hz, pm_tick_hz()) != 0) kboot_stop("dec_start");
-    ppc_dec_sample_enable(true);
-    pm_via_prepare();
-
+    const struct ppc_boot_devices *dev = ppc_boot_devices();
     if (pm_mpic_init(dev->mpic_va, dev->mpic_bytes, dev->mpic_order) != PM_MPIC_INIT_OK)
         kboot_stop("mpic_init");
-    irq_topology_check();
     pm_mpic_set_ipi_handler(ipi_handler);
-#if PM_RH_BAND == 2
-    pm_rh_stage(11);
-#endif
 }
 
 static void apply_machine_config(void)
@@ -409,37 +399,32 @@ static void apply_machine_config(void)
             ppc_read_pvr(), hid, (unsigned)!!(hid & PPC_HID_NAP));
 }
 
-/* 局面 2 (EE=1): MPIC の配送と時計の実証・root・LAN・コンソール・入力。 */
 #if !PM_PRODUCT_BOOT
 static int start_media_root(const struct pm_kboot_info *info)
 {
     struct boot_root_image img = {0};
-    if (!info->root_frame_bytes) {
-        machcfg_finish(0);
-        apply_machine_config();
-        return 0;
-    }
+    if (!info->root_frame_bytes) return OS32_ERR_INVAL;
     u32 owned_before = ledger_owner_pages(LEDGER_OWNER_BOOT);
-    int registered = 0;
     int rc = pm_root_image(&img, info->root_frame_bytes);
-    if (!rc) rc = pm_root_boot(&img, &registered);
-    if (!rc) machcfg_load_root();
-    else machcfg_finish(0);
-    apply_machine_config();
+    if (!rc) rc = pm_root_boot(&img);
+    if (rc) {
+        kprintf(KBOOT_ATTR, "KBOOT ROOT rc=%d\r\n", rc);
+        return rc;
+    }
     u32 pages = MEM_BOOT_STAGING_SIZE / PAGE_SIZE;
     u32 free_before, free_after;
-    if (pm_root_release(&img, registered, PM_ROOT_FRAME_BASE / PAGE_SIZE, pages,
+    if (pm_root_release(&img, 1, PM_ROOT_FRAME_BASE / PAGE_SIZE, pages,
                         &free_before, &free_after))
         kboot_stop("root page release");
-    kprintf(KBOOT_ATTR, "KBOOT ROOT rc=%d registered=%d bytes=%u staging_pages=%u\r\n",
-            rc, registered, img.bytes, pages);
+    kprintf(KBOOT_ATTR, "KBOOT ROOT rc=0 registered=1 bytes=%u staging_pages=%u\r\n",
+            img.bytes, pages);
     kprintf(KBOOT_ATTR, "KBOOT ROOT owner_before=%u owner_after=%u free_before=%u free_after=%u\r\n",
             owned_before, ledger_owner_pages(LEDGER_OWNER_BOOT), free_before, free_after);
-    return !rc;
+    return 0;
 }
 #endif
 
-void platform_boot_services(void)
+int platform_boot_devices(void)
 {
     const struct ppc_boot_devices *dev = ppc_boot_devices();
     const struct pm_kboot_info *info = ppc_boot_info();
@@ -490,23 +475,17 @@ void platform_boot_services(void)
 #endif
 
     pm_pci_enumerate();
-    boot_token_init();
     boot_token_get(lan_boot.boot_id);
-    int work_rc = 0;
-    wall_time_start();
     work_rc = idle_work_register(pm_link_service_once);
     if (work_rc) kprintf(KBOOT_ATTR, "TERMINAL WORK error rc=%d\r\n", work_rc);
-    int lan_started = 0;
     kprintf(KBOOT_ATTR, "FB full_rc=%d color_rc=%d\r\n",
             dev->fb_full_rc, dev->fb_color_rc);
-#if OS32_FEATURE_IDE
     if (pm_root_unit != -1) {
-        int registered;
         pm_ide_boot();
-        int rc = pm_root_boot(0, &registered);
+        int rc = pm_root_boot(0);
         if (rc) {
             kprintf(KBOOT_ATTR, "HDD root hd%d mount/path rc=%d\r\n", pm_root_unit, rc);
-            kboot_stop("HDD root");
+            return rc;
         }
 #if OS32_HOOK_IME && !PM_PRODUCT_BOOT
         /* Validate the embedded pair without registering it as the root. */
@@ -519,25 +498,24 @@ void platform_boot_services(void)
                 kboot_stop("HDD pair page release");
         }
 #endif
-        machcfg_load_root();
-        apply_machine_config();
-        root_ready = 1;
-    } else
-#endif
-    {
+        return 0;
+    }
 #if PM_PRODUCT_BOOT
-        kboot_stop("HDD boot path");
+    kboot_stop("HDD boot path");
 #else
-        root_ready = start_media_root(info);
+    return start_media_root(info);
 #endif
-    }
-    int hostfs_rc = 0;
+}
+
+void platform_boot_root_ready(void)
+{
+    const struct ppc_boot_devices *dev = ppc_boot_devices();
+    const struct pm_kboot_info *info = ppc_boot_info();
+    apply_machine_config();
     struct sfs_lan_config lan = { .enabled = 1 };
-    if (root_ready) {
-        hostfs_rc = sfs_lan_config_read(1, &lan);
-        if (!hostfs_rc && lan.fixed)
-            kmemcpy(lan_boot.peer_mac, lan.peer, sizeof(lan.peer));
-    }
+    int hostfs_rc = sfs_lan_config_read(1, &lan);
+    if (!hostfs_rc && lan.fixed)
+        kmemcpy(lan_boot.peer_mac, lan.peer, sizeof(lan.peer));
     if (!work_rc && dev->gmac_ready && lan_log_rc == 0) {
         lan_started = pm_lan_start(&lan_boot) == LAN_OK;
     } else {
@@ -554,57 +532,103 @@ void platform_boot_services(void)
         idle_work_run();
     } while (now - start < 2ULL * info->tb_hz);
     if (lan_started) pm_link_enable_lan();
-    if (!root_ready) return;
-    {
-        (void)pm_hostfs_boot(info->tb_hz, hostfs_rc, lan.enabled);
-#if OS32_FEATURE_IDE
-        if (pm_root_unit == -1) pm_ide_boot();
-        pm_cd_boot();
-#endif
-        pm_loop_boot();
-        kernel_mount_children(vfs_devname("/"));
-#if PM_RH_BAND == 2
-        pm_rh_stage(13);
-#endif
-        if (!pm_console_text_start()) boot_splash_begin();
-        /* Before pm_usb_boot (mouse_init): the default must precede the cursor. */
-        u32 fb_w, fb_h;
-        pm_console_text_size(&fb_w, &fb_h);
-        if (fb_w && fb_h)
-            pointer_set_default_bounds(fb_w > 32768 ? 32767 : fb_w - 1,
-                                       fb_h > 32768 ? 32767 : fb_h - 1);
-        pm_usb_boot(info->tb_hz);
-        kprintf(KBOOT_ATTR, "[pci] empty slots by machine check: %u\r\n",
-                ppc_pci_machine_checks());
-        pm_snd_boot();
-        soft_opna_register();
-        if (!work_rc) pm_link_enable_usb();
-        pm_input_boot();
-    }
+    (void)pm_hostfs_boot(info->tb_hz, hostfs_rc, lan.enabled);
+    if (pm_root_unit == -1) pm_ide_boot();
+    pm_cd_boot();
+    pm_loop_boot();
 }
 
-/* 局面 3: exec の用意と常駐シェル。link-sh の媒体 root が無ければ共通の前景待ちを続ける。 */
+void platform_boot_display(void)
+{
+#if PM_RH_BAND == 2
+    pm_rh_stage(13);
+#endif
+    if (!pm_console_text_start()) boot_splash_begin();
+    /* Before pm_usb_boot (mouse_init): the default must precede the cursor. */
+    u32 fb_w, fb_h;
+    pm_console_text_size(&fb_w, &fb_h);
+    if (fb_w && fb_h)
+        pointer_set_default_bounds(fb_w > 32768 ? 32767 : fb_w - 1,
+                                   fb_h > 32768 ? 32767 : fb_h - 1);
+}
+
+void platform_boot_peripherals(void)
+{
+    const struct pm_kboot_info *info = ppc_boot_info();
+    pm_exec_boot();
+    pm_usb_boot(info->tb_hz);
+    kprintf(KBOOT_ATTR, "[pci] empty slots by machine check: %u\r\n",
+            ppc_pci_machine_checks());
+    pm_snd_boot();
+    if (!work_rc) pm_link_enable_usb();
+    pm_input_boot();
+    if (boot_root_pending()) boot_splash_end();
+}
+
+void platform_boot_finish(void)
+{
+    boot_splash_end();
+}
+
+void platform_boot_machine(void)
+{
+    pm_boot_entry();
+    if (!memory_boot_init(PM_BOOT_MEM_KB)) kboot_stop("memory_boot_init");
+    platform_boot_reserve();
+    shm_init();
+    exec_kapi_init();
+    if (ring3_trampoline_init() || paging_boot_user_shared(exec_tramp_page_addr(), 2))
+        kboot_stop("KAPI trampoline");
+    /* The fixed 192 KiB heap cannot hold the 296 KiB resident font. Reserve
+     * a separate RAM arena before any heap clients exist; leave KAPI/SHM's
+     * fixed layout intact. Allocation failure retains the stream-only path. */
+    u32 heap_pfn;
+    if (pgalloc_alloc_n_owner(LEDGER_OWNER_BOOT, PM_CONSOLE_HEAP_BYTES / PAGE_SIZE,
+            MEM_POOL_BASE / PAGE_SIZE, pgalloc_limit_pfn(), LEDGER_TOP_DOWN, &heap_pfn))
+        kmalloc_init(P2V(heap_pfn * PAGE_SIZE), PM_CONSOLE_HEAP_BYTES);
+    else
+        kmalloc_init((void *)KHEAP_BASE, KHEAP_SIZE);
+    platform_boot_irq_controller();
+    irq_topology_check();
+    if (platform_clock_init(PM_DEC_HZ)) kboot_stop("clock_init");
+}
+
+void platform_boot_services(void)
+{
+    path_init();
+    path_set_device_validator(dev_name_present);
+    wall_time_start();
+    if (platform_boot_devices()) kboot_stop("root");
+    machcfg_load_root();
+    legacy_init();
+#if PM_LOAD_KDEBUG
+    kdebug_load();
+#endif
+    if (kdebug.state == KDEBUG_RUNNING) kdebug.ops.selftest_run();
+    else kselftest_skipped();
+    platform_boot_root_ready();
+    kernel_mount_children(vfs_devname("/"));
+    unicode_file_load();
+    fd_redirect_init();
+    pipe_buffer_init();
+    platform_boot_display();
+    exec_init();
+    platform_boot_peripherals();
+    soft_opna_register();
+}
+
 void platform_boot_run(void)
 {
-    if (root_ready) {
-        int checking = boot_root_pending();
-        if (checking) {
-            pm_exec_boot();
-            boot_splash_end();
-            boot_root_check();
-        }
-        boot_usr_mount();
-#if OS32_HOOK_KAPI_DB && !PPC_FD_PROFILE
-        services_stage = SERVICES_UNICODE;
-        services_boot();
+    boot_root_check();
+    boot_usr_mount();
+#if OS32_HOOK_KAPI_DB
+    services_stage = SERVICES_UNICODE;
+    services_boot();
 #endif
-        if (!checking) pm_exec_boot();
-        boot_splash_end();
-        idle_work_run();
-        if (kdebug.ops.selftest_run) kdebug.ops.selftest_run();
-        else kselftest_skipped();
-        bootlog_save();
-        shell_loop_run(&pm_shell_loop_ops);
-    }
-    for (;;) idle_wait_step();
+    platform_boot_finish();
+    shlib_init();
+    wall_time_rebase_rtc();
+    idle_work_run();
+    bootlog_save();
+    shell_loop_run(&pm_shell_loop_ops);
 }

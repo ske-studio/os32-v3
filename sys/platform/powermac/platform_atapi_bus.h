@@ -1,9 +1,10 @@
 #pragma once
+#include "sys/hal/time/cpu_calibrate.h"
 #include "ide_bus.h"
 
 #define ATAPI_CONTROLLER pm_atapi_bank()
-#define ATAPI_DELAY_MAX 100000u
-#define atapi_bus_delay pm_atapi_delay
+#define ATAPI_DELAY_MAX CPU_DELAY_US_MAX
+#define atapi_bus_delay cpu_delay_us
 
 static inline void atapi_pio_send_cdb(const u8 *cdb)
 {

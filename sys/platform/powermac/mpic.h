@@ -16,7 +16,6 @@ enum pm_mpic_error {
     PM_MPIC_SOURCES, PM_MPIC_DRAIN
 };
 int pm_mpic_init(u32 va, u32 bytes, int mmio_order);
-void platform_boot_irq_controller(void);
 int platform_irq_claim(unsigned native_token, struct irq_claim *out);
 void platform_irq_complete(const struct irq_claim *claim);
 /* Foreground, EE=0, before registration. Duplicate sources succeed unchanged. */

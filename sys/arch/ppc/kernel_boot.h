@@ -1,6 +1,7 @@
 #ifndef OS32_PPC_KERNEL_BOOT_H
 #define OS32_PPC_KERNEL_BOOT_H
 #include "types.h"
+void pm_boot_entry(void);
 #include "platform_kernel_entry.h"
 #include "memmap.h"
 #define PPC_BOOT_ALIAS_BYTES 0x40000U

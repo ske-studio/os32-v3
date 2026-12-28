@@ -23,6 +23,8 @@ static inline void platform_selftest(void) {}
 #define con_sink_enable kdebug_import_slots.con_sink_enable
 #define shell_print kdebug_import_slots.shell_print
 #define con_sink_disable kdebug_import_slots.con_sink_disable
+#define sys_time_now kdebug_import_slots.sys_time_now
+#define cpu_delay_us kdebug_import_slots.cpu_delay_us
 #define appslot_gfx_owner_selftest kdebug_import_slots.appslot_gfx_owner_selftest
 #define bootlog_is_active kdebug_import_slots.bootlog_is_active
 #define bootlog_len kdebug_import_slots.bootlog_len

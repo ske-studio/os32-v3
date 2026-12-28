@@ -104,31 +104,31 @@ static void scenario(void)
     CHECK(gf_v2_gart_unbind(&g, 0, 4) == 0);
     for (u32 i = 0; i < 4; i++) CHECK(table[2 + i] == 0);
     CHECK(gf_v2_gart_unbind(&g, 0x5000, 2) == 0);
-    CHECK(gf_v2_gart_bind(&g, b, 2, &off) == 0 && off == 0x5000);
-    CHECK(g.gart.count == 3 && g.gart.bind[1].first == 5);
-    fail_off = 8 + 2 * 4; off = ~0u;
+    CHECK(gf_v2_gart_bind(&g, b, 2, &off) == 0 && off == 0x8000);
+    CHECK(g.gart.count == 3 && g.gart.bind[2].first == 8);
+    fail_off = 8 + 12 * 4; off = ~0u;
     CHECK(gf_v2_gart_bind(&g, a, 4, &off) == OS32_ERR_IO);
-    CHECK(off == ~0u && g.gart.count == 3 && !table[2] && !table[3]);
+    CHECK(off == ~0u && g.gart.count == 3 && !table[12] && !table[13]);
     before = writes;
-    CHECK(gf_v2_gart_unbind(&g, 0x5001, 2) == OS32_ERR_INVAL);
-    CHECK(gf_v2_gart_unbind(&g, 0x5000, 1) == OS32_ERR_INVAL);
-    CHECK(writes == before && g.gart.count == 3 && table[7] == (b[0] << 12 | 3));
-    CHECK(gf_v2_gart_range(&g, GF3_HANDLE_GART_DMA, 0x5000, 0x2000) == 0);
-    CHECK(gf_v2_gart_range(&g, GF3_HANDLE_GART_DMA, 0x6000, 0x2000) == GF3_ERANGE);
-    CHECK(gf_v2_gart_range(&g, GF3_HANDLE_GART_DMA, 0x6000, 0xfffff000) == GF3_ERANGE);
-    CHECK(gf_v2_gart_range(&g, GF2_HANDLE_VRAM_DMA, 0x5000, 1) == GF3_EINVAL);
+    CHECK(gf_v2_gart_unbind(&g, 0x8001, 2) == OS32_ERR_INVAL);
+    CHECK(gf_v2_gart_unbind(&g, 0x8000, 1) == OS32_ERR_INVAL);
+    CHECK(writes == before && g.gart.count == 3 && table[10] == (b[0] << 12 | 3));
+    CHECK(gf_v2_gart_range(&g, GF3_HANDLE_GART_DMA, 0x8000, 0x2000) == 0);
+    CHECK(gf_v2_gart_range(&g, GF3_HANDLE_GART_DMA, 0x9000, 0x2000) == GF3_ERANGE);
+    CHECK(gf_v2_gart_range(&g, GF3_HANDLE_GART_DMA, 0x9000, 0xfffff000) == GF3_ERANGE);
+    CHECK(gf_v2_gart_range(&g, GF2_HANDLE_VRAM_DMA, 0x8000, 1) == GF3_EINVAL);
     ch.state = GF2_FAULT;
-    if (gf_v2_gart_unbind(&g, 0x5000, 2) != OS32_ERR_IO ||
-        writes != before || g.gart.count != 3 || !table[7]) fail(248);
+    if (gf_v2_gart_unbind(&g, 0x8000, 2) != OS32_ERR_IO ||
+        writes != before || g.gart.count != 3 || !table[10]) fail(248);
     ch.state = GF2_RUN;
     ch.epoch = 2;
-    CHECK(gf_v2_gart_range(&g, GF3_HANDLE_GART_DMA, 0x5000, 1) == GF3_ERANGE);
+    CHECK(gf_v2_gart_range(&g, GF3_HANDLE_GART_DMA, 0x8000, 1) == GF3_ERANGE);
     CHECK(gf_v2_gart_bind(&g, b, 1, &off) == OS32_ERR_IO);
     CHECK(gf_v2_gart_unbind(&g, 0x7000, 1) == 0 && writes == before);
     active = 0; /* Fake F2 stop has freed the previous epoch's inst. */
     start(); CHECK(g.gart.epoch == 2 && g.gart.count == 2);
-    CHECK(table[6] == (b[0] << 12 | 3) && table[7] == (b[0] << 12 | 3));
-    CHECK(table[8] == (b[1] << 12 | 3) && table[9] == 0);
+    CHECK(table[6] == (b[0] << 12 | 3) && table[10] == (b[0] << 12 | 3));
+    CHECK(table[11] == (b[1] << 12 | 3) && table[9] == 0);
     ch.state = GF2_OFF; active = 0; gf_v2_gart_reset(&g);
     CHECK(!g.gart.count && !g.gart.epoch && !g.gart.obj.inst.size);
     for (u32 i = 0; i < GF_V2_GART_BINDS; i++) CHECK(!g.gart.bind[i].pfn);
@@ -187,14 +187,14 @@ static void failures(void)
         CHECK(gf_v2_gart_bind(&g, b, 1, &off) == 0 && off == i * 4096);
     off = ~0u;
     CHECK(gf_v2_gart_bind(&g, b, 1, &off) == OS32_ERR_NOSPC && off == ~0u);
-    /* Equal holes choose the lower address. */
+    /* A freed address is not used again until the table wraps. */
     CHECK(gf_v2_gart_unbind(&g, 0, 1) == 0);
     CHECK(gf_v2_gart_unbind(&g, 8192, 1) == 0);
-    CHECK(gf_v2_gart_bind(&g, b, 1, &off) == 0 && off == 0);
-    fail_off = 8;
-    CHECK(gf_v2_gart_unbind(&g, 0, 1) == OS32_ERR_IO);
-    CHECK(gf_v2_gart_unbind(&g, 0, 1) == 0);
-    CHECK(gf_v2_gart_unbind(&g, 0, 1) == OS32_ERR_INVAL);
+    CHECK(gf_v2_gart_bind(&g, b, 1, &off) == 0 && off == GF_V2_GART_BINDS * 4096);
+    fail_off = 8 + 4 * GF_V2_GART_BINDS;
+    CHECK(gf_v2_gart_unbind(&g, off, 1) == OS32_ERR_IO);
+    CHECK(gf_v2_gart_unbind(&g, off, 1) == 0);
+    CHECK(gf_v2_gart_unbind(&g, off, 1) == OS32_ERR_INVAL);
     ch.state = GF2_FAULT;
     CHECK(gf_v2_gart_range(&g, GF3_HANDLE_GART_DMA, 4096, 1) == GF3_ERANGE);
 }

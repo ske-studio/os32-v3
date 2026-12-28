@@ -90,7 +90,10 @@ static int gf3d_walk(struct gf_v2 *g, const struct gfx2_ext *x, int emit, u32 dl
         mpeg = false;
         gfx2_3d_apply(&st, p);
         switch (p->code) {
-        case GFX2_EXT_3D_RASTER: dirty |= RASTER | STATE | FRAG; continue;
+        case GFX2_EXT_3D_RASTER:
+            dirty |= RASTER | STATE | FRAG;
+            if (st.program[1] && st.program[1]->lang) dirty |= VPROG;
+            continue;
         case GFX2_EXT_3D_VERTEX: dirty |= VERTEX; continue;
         case GFX2_EXT_3D_TEXTURE: {
             u32 u = ((const GFX2_3dTexture *)rec)->unit;

@@ -5896,10 +5896,6 @@
     "to": "sys/platform/powermac/boot.c"
   },
   {
-    "from": "platform/powermac/boot_capture.c",
-    "to": "sys/platform/powermac/boot_capture.c"
-  },
-  {
     "from": "platform/powermac/boot_token_powermac.c",
     "to": "sys/platform/powermac/boot_token_powermac.c"
   },

@@ -15,6 +15,7 @@ struct gf_v2_gart {
     struct gf2_object obj;                       /* Linked inst: never move. */
     u32 epoch;                                  /* 0 = no live page table. */
     u32 count;
+    u32 next;                                   /* 次に探し始める頁 */
     struct gf_v2_gart_bind bind[GF_V2_GART_BINDS]; /* Sorted by first. */
 };
 struct gf_v2_head { u32 scan_sid, pend_sid, retired_sid; };

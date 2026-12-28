@@ -25,7 +25,7 @@ static void port(unsigned reg, unsigned value)
     };
     if (writes >= sizeof(expected)/sizeof(expected[0]) ||
         expected[writes].reg != reg || expected[writes].value != value) invalid++;
-    if (!writes && (chars[0] || (attrs[0] & 255) || ram[3][0] || callbacks != 1)) invalid++;
+    if (!writes && (chars[0] != ' ' || (attrs[0] & 255) != TATTR_WHITE || ram[3][0] || callbacks != 1)) invalid++;
     if (writes == 2 && vram[0][3][0]) invalid++;
     if (writes == 3 && vram[1][3][0]) invalid++;
     if (reg == GDC_ACCESS_PAGE) page = value == GDC_PAGE_1;
@@ -42,7 +42,7 @@ void *kmemset(void *dst, int value, u32 bytes)
     for (u32 i = 0; i < bytes; i++) ((u8 *)dst)[i] = value;
     return dst;
 }
-void gfx_reset_dirty(void) { if (callbacks++ || writes || !chars[0]) invalid++; }
+void gfx_reset_dirty(void) { if (callbacks++ || writes || chars[0] == ' ') invalid++; }
 void gfx_set_flip_enabled(int enabled)
 {
     if (writes != 9 || !enabled || callbacks++ != !partial) invalid++;

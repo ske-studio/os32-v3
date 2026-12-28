@@ -45,7 +45,8 @@ int gf3d_program(struct gf_v2 *g, const struct gfx2_ext *x,
         u32 inputs = fp && fp->lang ? fp->in_mask : 0xc003;
         GF3D_EMIT(g->ch, dl, 0x1ea0, 0);
         GF3D_EMIT(g->ch, dl, 0x1ff0, vp->in_mask, vp->out_mask | inputs);
-        GF3D_EMIT(g->ch, dl, 0x1e94, 0x11);
+        /* 33 に変換があれば clip 座標、無ければ画面の座標と rhw */
+        GF3D_EMIT(g->ch, dl, 0x1e94, st->raster && st->raster->scale[0] ? 0x11 : 0x103);
     }
     if (fp && fp->lang) {
         const struct gfx2_surf *s = gfx2_ext_surf(x, fp->sid);

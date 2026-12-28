@@ -75,7 +75,7 @@ typedef struct { GFX2_ExtHeader h; unsigned long prim, first, count,
     index_sid, index_off, index_bits /* 0 = index 無し、16、32 */, restart /* 1 = 使う */, restart_index; } GFX2_3dDraw;          /* 32 */
 typedef struct { GFX2_ExtHeader h; unsigned long flags;
     long vx, vy; unsigned long vw, vh;     /* viewport。vw = 0 なら描き先の全体 */
-    GFX2_F32 scale[4], translate[4], znear, zfar;   /* lang 1 の頂点だけ。scale[0] = 0 なら恒等 (倍率 1・移動 0・深度 0〜1) */
+    GFX2_F32 scale[4], translate[4], znear, zfar;   /* lang 1 の頂点だけ。scale[0] = 0 なら変換なしで、頂点は画面の x・y・z と rhw を出す */
     long sx, sy; unsigned long sw, sh;     /* flags の SCISSOR の時だけ */
     unsigned long cull /* 0 無し 1 表 2 裏 3 両方 */, fill_front, fill_back /* 0 塗り 1 線 2 点 */;
     unsigned long clip_planes /* bit 0-5 */, sample_off /* 描かないサンプルの bit */;

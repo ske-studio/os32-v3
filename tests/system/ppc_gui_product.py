@@ -164,8 +164,6 @@ def desktop(vm):
     vm.keys("\n", vm.deadline)
     time.sleep(2)
     capture(vm, "terminal")
-    if b"required shared library is not loaded" in output(vm, 0):
-        raise Failure("required shared library is not loaded")
     terminal(vm, "shell", "sh", b"External Shell Started")
     terminal(vm, "version", "ver", b"PowerMac OS32")
     terminal_corner(vm)

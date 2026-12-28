@@ -269,9 +269,12 @@ static u32 *coefficients(u32 *out, const GFX2_MpegMacroblock *m)
         const short *block = m->coeff[packed++];
         u32 last = 0;
         for (unsigned i = 0; i < 64; ++i) {
-            if (!block[i]) continue;
+            int value = block[i];
+            /* 装置が INTRA の画素に 128 を足すので、直流からその分を引く。 */
+            if (!i && m->pred == GFX2_MPEG_PRED_INTRA) value -= 128 * 8;
+            if (!value) continue;
             if (last) le32_wr(out++, last);
-            last = ((u32)(u16)block[i] << 16) | (i * 2);
+            last = ((u32)(u16)value << 16) | (i * 2);
         }
         le32_wr(out++, last | 1);
     }

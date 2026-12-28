@@ -1,3 +1,7 @@
+#include "ppc_trap.h"
+#include "via_window.h"
+#include "rh_observe.h"
+#include "sys/hal/time/cpu_calibrate.h"
 /* Integer CPU0 timebase provider. PEM 2.2.1: coherent upper/lower/upper;
  * MPC7450UM 4.6.9 / PEM 6.4.9: TB/DEC are not the CPU core clock.
  * BSD references: macppc/clock.c (OpenBSD) 119-129,251-261;
@@ -54,6 +58,16 @@ void pm_clock_bind(const struct pm_kboot_info *info)
     bound_hz = info ? info->tb_hz : 0;
 }
 
+void cpu_delay_us(u32 us)
+{
+    if (us > CPU_DELAY_US_MAX) us = CPU_DELAY_US_MAX;
+    u64 start = read_tb();
+    u64 ticks = ((u64)bound_hz * us + 999999) / 1000000;
+    while (read_tb() - start < ticks) {}
+}
+
+u32 cpu_loops_per_tick(void) { return 0; }
+
 /* Physical DEC Hz; the public tick remains OS32_TICK_HZ. */
 u32 pm_tick_hz(void) { return PM_DEC_HZ; }
 
@@ -81,6 +95,13 @@ int platform_clock_init(u32 tick_hz)
     clock_state.ready = 1;
     tick_budget_config();
     pm_io_clock_install(); /* IO_TIER P6 */
+    /* Install DEC before EE can deliver a pending firmware exception. */
+    if (ppc_dec_start(bound_hz, tick_hz)) return OS32_ERR_INVAL;
+    ppc_dec_sample_enable(true);
+    pm_via_prepare();
+#if PM_RH_BAND == 2
+    pm_rh_stage(11);
+#endif
     return 0;
 }
 

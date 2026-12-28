@@ -42,7 +42,7 @@ _Static_assert(PM_VIA_VA + PM_VIA_BYTES <= PPC_BOOT_USB_VA ||
 
 _Static_assert(PPC_BOOT_FB_VA + PPC_BOOT_FB_LIMIT <= PPC_BOOT_ESCC_VA,
                "FB must end before ESCC");
-#define PPC_BOOT_MEM_KB 16384U
+#include "platform_memory.h"
 #define PPC_BOOT_RAM_ATTR 0x10U
 #define PPC_BOOT_IO_ATTR 0x28U
 static const struct pm_kboot_info *boot_info;
@@ -419,8 +419,8 @@ void ppc_kernel_real_start(const struct pm_kboot_info *info)
 #if PM_RH_BAND == 2
     real_stage(7);
 #endif
-    (void)memory_boot_detect(PPC_BOOT_MEM_KB);
-    paging_init(PPC_BOOT_MEM_KB);
+    (void)memory_boot_detect(PM_BOOT_MEM_KB);
+    paging_init(PM_BOOT_MEM_KB);
     arch_boot_after_paging();
     kernel_start();
 }

@@ -14,6 +14,8 @@
 #include "console.h"
 #include "text_screen.h"
 #include "bootlog.h"
+#include "sys.h"
+#include "sys/hal/time/cpu_calibrate.h"
 
 extern volatile int ring3_in_syscall;
 static u32 kdi_get_kbd_inject_drop_count(void) { return kbd_inject_drop_count; }
@@ -24,7 +26,7 @@ static int kdi_get_ring3_wm_depth(void) { return ring3_wm_depth; }
 static void kdi_set_ring3_wm_depth(int value) { ring3_wm_depth = value; }
 static u32 kdi_get_ring3_range_reject_count(void) { return ring3_range_reject_count; }
 
-#define KDEBUG_IMPORT_COUNT 42U
+#define KDEBUG_IMPORT_COUNT 44U
 #define KDEBUG_ABI_GEN 2U
 
 static const struct pm_diag_slots kdebug_kexports[] = {{
@@ -70,6 +72,8 @@ static const struct pm_diag_slots kdebug_kexports[] = {{
     .con_sink_enable = con_sink_enable,
     .shell_print = shell_print,
     .con_sink_disable = con_sink_disable,
+    .sys_time_now = sys_time_now,
+    .cpu_delay_us = cpu_delay_us,
 }};
 static const struct module_symbol_contract kdebug_import_contracts[] = {
     {0xf6e013c7U, 1, 1}, /* exec_hwb_abort_take */
@@ -114,6 +118,8 @@ static const struct module_symbol_contract kdebug_import_contracts[] = {
     {0x35586727U, 1, 1}, /* con_sink_enable */
     {0xaf06b43dU, 1, 1}, /* shell_print */
     {0x458c7054U, 1, 1}, /* con_sink_disable */
+    {0x3de73f21U, 1, 1}, /* sys_time_now */
+    {0xf63ff746U, 1, 1}, /* cpu_delay_us */
 };
 static const struct module_symbol_contract kdebug_export_contracts[MODULE_OPS_SLOTS] = {
     [__builtin_offsetof(struct kdebug_ops, selftest_run) / sizeof(u32) - 1] = {0xbcb84611U, 1, 1},

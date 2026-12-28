@@ -98,13 +98,9 @@ int pm_mpic_init(u32 va, u32 bytes, int mmio_order)
     if (n == PM_MPIC_DRAIN_LIMIT) return PM_MPIC_DRAIN;
     write_reg(IPI_VECTOR, PRIORITY_ONE | PM_MPIC_IPI_VECTOR);
     ready = 1;
-    platform_boot_irq_controller();
+    ppc_trap_set_handler(0x500, pm_mpic_external);
     write_reg(TPR, 0);
     return PM_MPIC_INIT_OK;
-}
-void platform_boot_irq_controller(void)
-{
-    if (ready) ppc_trap_set_handler(0x500, pm_mpic_external);
 }
 void pm_mpic_set_ipi_handler(void (*handler)(struct ppc_frame *))
 { ipi_handler = handler; }

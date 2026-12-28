@@ -108,13 +108,14 @@ void ata_wait_probe(void)
         source = "unsigned ata_commands;\n" + source
         boot = PM / "ppc_kernel.c"
         report = (FIXTURE / "write.inc").read_text()
-        adapter = edit(boot.read_text(), "void platform_boot_run", report + "\nvoid platform_boot_run")
+        adapter = edit(boot.read_text(), "void platform_boot_finish", report + "\nvoid platform_boot_finish")
         adapter = "static unsigned char *ata_heap_base;\n" + edit(
             adapter, "    int heap_ok = heap", "    if (heap) ata_heap_base = (u8 *)heap - BLK_HDR_SIZE;\n    int heap_ok = heap")
-        adapter = edit(adapter, "        if (!checking) pm_exec_boot();", r'''        if (!checking) pm_exec_boot();
-        kprintf(7, "ATA shell=%d\r\n", exec_run("/sys/shell.bin"));
-        kprintf(7, "ATA done\r\n");
-        for (;;) { /* Leave the disk at the diagnostic completion point. */ }''')
+        adapter = edit(adapter, "    boot_splash_end();", r'''    boot_splash_end();
+    shlib_init();
+    kprintf(7, "ATA shell=%d\r\n", exec_run("/sys/shell.bin"));
+    kprintf(7, "ATA done\r\n");
+    for (;;) { /* Leave the disk at the diagnostic completion point. */ }''')
         device = Path("sys/dev/ide/device_ide.c")
         provider = edit(device.read_text(), "(void)ide_detect_devices();",
                         f"extern void ata_write_report(int);\n    ata_write_report({int(case == 'deny')});")
@@ -401,10 +402,10 @@ def hfs_cancel_media():
     ):
         source = edit(source, old, new)
     boot = PM / "ppc_kernel.c"
-    entry = edit(boot.read_text(), "        if (!checking) pm_exec_boot();",
-                 '        extern const char *hfs_cancel_probe(void);\n'
-                 '        kprintf(7, "HFS result=%s\\r\\n", hfs_cancel_probe());\n'
-                 '        if (!checking) pm_exec_boot();')
+    entry = edit(boot.read_text(), "    boot_splash_end();",
+                 '    extern const char *hfs_cancel_probe(void);\n'
+                 '    kprintf(7, "HFS result=%s\\r\\n", hfs_cancel_probe());\n'
+                 '    boot_splash_end();')
     args = ["make", "-j" + os.getenv("OS32_BUILD_JOBS", "8"), *PPC_MAKE,
             "IMAGE=kboot-link-sh",
             f"KB_OUT={directory}", f"PPC_USER_OUT={directory / 'user'}",

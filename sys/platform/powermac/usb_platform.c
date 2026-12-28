@@ -206,12 +206,6 @@ static u64 tb(void)
 }
 /* lib/divdi3.c supplies the integer division. */
 u32 usbp_ms(void) { return (u32)(tb() / (tb_frequency / 1000u)); }
-void usbp_udelay(u32 us)
-{
-    if (us > 100000) us = 100000;
-    u64 start = tb(), ticks = ((u64)tb_frequency * us + 999999) / 1000000;
-    while (tb() - start < ticks) {}
-}
 void usbp_log(const char *fmt, ...)
 {
     u32 words[16], n = 0;

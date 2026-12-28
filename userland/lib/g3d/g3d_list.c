@@ -4,6 +4,7 @@
 
 #define TRY(call) do { int result = (call); if (result) return result; } while (0)
 #define HEADER(code, type) {code, sizeof(type)}
+#define RGB565_COLORS 65536u
 #define VB_BYTES 262144u
 #define PROGRAM_BYTES offsetof(GFX2_3dProgram, code)
 #define CONST_BYTES(n) (offsetof(GFX2_3dConstant, v) + 16 * (n))
@@ -33,7 +34,7 @@ static int destroy(struct g3d_obj *o)
 
 static u32 output(G3D *d)
 {
-    return d->mid ? d->mid_sid : d->present_sid[d->back];
+    return d->mid_sid ? d->mid_sid : d->present_sid[d->back];
 }
 
 static int unlock(G3D *d)
@@ -62,6 +63,7 @@ static int drop_present(G3D *d)
         d->present[i] = NULL;
     }
     if (d->mid) rc = first(rc, d->host->free(d->mid));
+    else if (d->mid_sid) rc = first(rc, kapi->gfx2_surface_free(d->mid_sid));
     return rc;
 }
 
@@ -128,6 +130,33 @@ static int plane(G3D *d, GXSurface **out, u32 *sid, u32 fmt, u32 usage)
     return 0;
 }
 
+static GFX2_Op download(G3D *d, u32 sid)
+{
+    return (GFX2_Op){.op=GFX2_OP_COPY, .rop=GFX2_ROP_SRCCOPY, .src=d->color_sid, .dst=sid,
+                     .sw=d->w, .sh=d->h, .dw=d->w, .dh=d->h};
+}
+
+static int middle_plane(G3D *d, u32 usage)
+{
+    /* 3D の COPY の行き先は VRAM だけ。2D で T から直接 GART へ写せる時は M をそこに置く。 */
+    if (d->route && d->caps.gart_bytes) {
+        u32 sid, how;
+        int rc = kapi->gfx2_surface_create(d->a, d->w, d->h, d->fmt, GFX2_POOL_GART,
+                                           GFX2_USE_RENDER2D, &sid);
+        if (!rc) {
+            GFX2_Op op = download(d, sid);
+            rc = kapi->gfx2_check_actual(d->a, d->ag, &op, &how);
+            if (!rc && how == GFX2_HOW_HW) {
+                d->mid_sid = sid;
+                return 0;
+            }
+            TRY(kapi->gfx2_surface_free(sid));
+        }
+        if (rc && rc != OS32_ERR_NOSPC && rc != OS32_ERR_NOSYS && rc != OS32_ERR_INVAL) return rc;
+    }
+    return plane(d, &d->mid, &d->mid_sid, d->fmt, usage);
+}
+
 static int planes(G3D *d)
 {
     u32 usage = d->route ? GX_USAGE_REUSE : GX_USAGE_CPU;
@@ -140,7 +169,7 @@ static int planes(G3D *d)
     }
     GXSurface *screen;
     if (d->screen_fmt == GFX2_FMT_INDEX8) {
-        TRY(plane(d, &d->mid, &d->mid_sid, d->fmt, usage));
+        TRY(middle_plane(d, usage));
         usage = GX_USAGE_CPU;
     } else if (d->route && !d->host->screen(d->gx, &screen)) {
         int w, h;
@@ -187,13 +216,6 @@ static int prepare(G3D *d, u32 want)
     d->route = want;
     d->fmt = d->screen_fmt == GFX2_FMT_INDEX8 ? GFX2_FMT_RGB565 : d->screen_fmt;
     d->zfmt = d->fmt == GFX2_FMT_RGB565 ? GFX2_FMT_Z16 : GFX2_FMT_Z24S8;
-    TRY(planes(d));
-    if (d->mid) {
-        d->lut = kapi->mem_alloc(65536);
-        if (!d->lut) return OS32_ERR_NOSPC;
-        d->lut_ok = d->lut + 32768;
-        memset(d->lut_ok, 0, 32768);
-    }
     if (!want) {
         p->tier3d_now = p->max_tex_d = p->max_streams = p->max_rt = p->max_samples = 1;
         p->vs_version = p->ps_version = p->max_aniso = p->max_vp_const = 0;
@@ -216,6 +238,13 @@ static int prepare(G3D *d, u32 want)
         if (p->gart_bytes)
             for (int i = 0; i < 4; ++i)
                 TRY(buffer(d, GFX2_POOL_GART, VB_BYTES, &d->vb_sid[i]));
+    }
+    TRY(planes(d));
+    if (d->mid_sid) {
+        d->lut = kapi->mem_alloc(2 * RGB565_COLORS);
+        if (!d->lut) return OS32_ERR_NOSPC;
+        d->lut_ok = d->lut + RGB565_COLORS;
+        memset(d->lut_ok, 0, RGB565_COLORS);
     }
     d->tg = target;
     d->rs.h = (GFX2_ExtHeader)HEADER(GFX2_EXT_3D_RASTER, GFX2_3dRaster);
@@ -907,14 +936,20 @@ int g3d_e_mipmaps(G3D *d, u32 id)
 static int finish(G3D *d)
 {
     if (!d->route) return g3d_e_flush(d);
+    if (d->mid_sid && !d->mid) {
+        TRY(g3d_e_flush(d));
+        GFX2_Op op = download(d, d->mid_sid);
+        u32 done, fence;
+        /* 続く M の lock が書き終わりを待つ。 */
+        return kapi->gfx2_submit(d->a, &op, 1, d->ag, &done, &fence);
+    }
     return copy(d, (GFX2_3dRef){d->color_sid}, (GFX2_3dRef){output(d)}, d->w, d->h, 0);
 }
 
-static unsigned char nearest(G3D *d, u32 v)
+static unsigned char nearest(G3D *d, u32 key)
 {
-    u32 key = ((v >> 1) & ~31u) | (v & 31);
     if (!d->lut_ok[key]) {
-        u32 rgb = unpack565(v), best = ~0ul;
+        u32 rgb = unpack565(key), best = ~0ul;
         for (u32 i = 0; i < d->colors; ++i) {
             u32 distance = 0;
             for (int shift = 0; shift < 24; shift += 8) {
@@ -938,7 +973,7 @@ static int indexed_frame(G3D *d, u32 sid)
     TRY(kapi->gfx2_palette_get(d->a, 0, d->colors, pal));
     if (!same(pal, d->pal, d->colors * 4)) {
         memcpy(d->pal, pal, d->colors * 4);
-        memset(d->lut_ok, 0, 32768);
+        memset(d->lut_ok, 0, RGB565_COLORS);
     }
     TRY(kapi->gfx2_lock(d->mid_sid, GFX2_LOCK_READONLY, &src, &sp));
     int rc = kapi->gfx2_lock(sid, GFX2_LOCK_DISCARD, &dst, &dp);
@@ -955,7 +990,7 @@ int g3d_e_frame(G3D *d, u32 *sid)
 {
     if (!d || !sid) return OS32_ERR_INVAL;
     TRY(finish(d));
-    if (d->mid) TRY(indexed_frame(d, d->present_sid[d->back]));
+    if (d->mid_sid) TRY(indexed_frame(d, d->present_sid[d->back]));
     *sid = d->present_sid[d->back];
     return 0;
 }

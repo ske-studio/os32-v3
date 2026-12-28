@@ -1,5 +1,5 @@
 /* DMA must be quiescent before the allocator claims firmware memory. */
-static void pci_boot_memory(const struct pm_kboot_info *info, const struct ppc_boot_devices *dev)
+static void pci_boot_quiesce(const struct pm_kboot_info *info, const struct ppc_boot_devices *dev)
 {
     if (info->pci.gmac_known) {
         struct pm_pci pci = {info->gmac.bus_first, info->gmac.bus_last, info->gmac.bdf,
@@ -15,7 +15,10 @@ static void pci_boot_memory(const struct pm_kboot_info *info, const struct ppc_b
         pm_pci_boot(&pci, 0);
         break;
     }
-    if (!memory_boot_init(KBOOT_MEM_KB)) kboot_stop("memory_boot_init");
+}
+
+static void pci_boot_reserve(const struct pm_kboot_info *info)
+{
     for (u32 p = info->hpt_pa / PAGE_SIZE; p < (info->hpt_pa + info->hpt_bytes) / PAGE_SIZE; p++)
         if (pgalloc_audit_ram(p)) kboot_stop("hpt_in_ram");
 

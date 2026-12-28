@@ -47,6 +47,8 @@ struct pm_diag_slots {
     void (*con_sink_enable)(void);
     void (*shell_print)(const char *, u8);
     void (*con_sink_disable)(void);
+    int (*sys_time_now)(u32 *lo, u32 *hi);
+    void (*cpu_delay_us)(u32 us);
 };
 STATIC_ASSERT(__builtin_offsetof(struct pm_diag_slots, abort_take) == 0 * 4, pm_slot_abort_take);
 STATIC_ASSERT(__builtin_offsetof(struct pm_diag_slots, cfg_read) == 1 * 4, pm_slot_cfg_read);
@@ -90,6 +92,8 @@ STATIC_ASSERT(__builtin_offsetof(struct pm_diag_slots, console_set_cursor) == 38
 STATIC_ASSERT(__builtin_offsetof(struct pm_diag_slots, con_sink_enable) == 39 * 4, pm_slot_con_sink_enable);
 STATIC_ASSERT(__builtin_offsetof(struct pm_diag_slots, shell_print) == 40 * 4, pm_slot_shell_print);
 STATIC_ASSERT(__builtin_offsetof(struct pm_diag_slots, con_sink_disable) == 41 * 4, pm_slot_con_sink_disable);
-STATIC_ASSERT(sizeof(struct pm_diag_slots) == 168, pm_slot_size);
+STATIC_ASSERT(__builtin_offsetof(struct pm_diag_slots, sys_time_now) == 42 * 4, pm_slot_sys_time_now);
+STATIC_ASSERT(__builtin_offsetof(struct pm_diag_slots, cpu_delay_us) == 43 * 4, pm_slot_cpu_delay_us);
+STATIC_ASSERT(sizeof(struct pm_diag_slots) == 176, pm_slot_size);
 extern struct pm_diag_slots kdebug_import_slots;
 #endif

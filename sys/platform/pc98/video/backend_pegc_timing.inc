@@ -250,8 +250,8 @@ static void pegc_tvram_clear(int row0, int row1)
     int to   = TVRAM_COLS * row1;
 
     for (i = from; i < to; i++) {
-        tvram_char[i] = 0x0000;
-        tvram_attr[i * 2] = 0x00;
+        tvram_char[i] = TVRAM_SPACE;
+        tvram_attr[i * 2] = TATTR_WHITE;   /* 属性 0 ではカーソルが黒になり見えない */
     }
 }
 

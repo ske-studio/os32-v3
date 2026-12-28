@@ -13,7 +13,7 @@ void display_palette4_write(int index, u8 r, u8 g, u8 b);
 void display_scroll(int y, int height, int flip, int page);
 /* Standard planar bring-up, called by gfx_init in this order: text hide,
  * (backbuffer clear), planar16, planar_start, (page clear), flip_pages. */
-void display_text_hide(void);   /* PC98: char=0/attr=0; not console_clear */
+void display_text_hide(void);   /* 空白にする。論理カーソルは動かさない */
 void display_planar16(void);
 void display_planar_start(int legacy200);
 void display_flip_pages(int display, int access);

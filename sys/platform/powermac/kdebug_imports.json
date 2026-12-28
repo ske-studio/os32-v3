@@ -42,6 +42,8 @@
     {"index": 38, "name": "console_set_cursor", "kind": 1, "type_ver": 1},
     {"index": 39, "name": "con_sink_enable", "kind": 1, "type_ver": 1},
     {"index": 40, "name": "shell_print", "kind": 1, "type_ver": 1},
-    {"index": 41, "name": "con_sink_disable", "kind": 1, "type_ver": 1}
+    {"index": 41, "name": "con_sink_disable", "kind": 1, "type_ver": 1},
+    {"index": 42, "name": "sys_time_now", "kind": 1, "type_ver": 1},
+    {"index": 43, "name": "cpu_delay_us", "kind": 1, "type_ver": 1}
   ]
 }

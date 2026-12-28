@@ -2176,7 +2176,7 @@ mutations = [
   { id = "gfx2_gf_page_table_resume", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_gart.c", old = "if (!t->epoch && t->obj.handle", new = "if (0 && !t->epoch && t->obj.handle", fail = "FAIL published table retained after resume failure" },
   { id = "gfx2_gf_page_table_restart", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_gart.c", old = "if (!g->gart.epoch && obj->handle)", new = "if (0 && !g->gart.epoch && obj->handle)", fail = "FAIL published table retained after resume failure" },
   { id = "gfx2_gf_page_table_clear", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_gart.c", old = "(void)pte_write(g, chosen + k, 0);", new = "(void)k;", fail = "FAIL failed bind clears installed PTEs" },
-  { id = "gfx2_gf_page_table_best", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_gart.c", old = "gap >= n && gap < best", new = "gap >= n && best == GF_V2_GART_PAGES + 1u", fail = "FAIL best fit reuses smaller hole" },
+  { id = "gfx2_gf_page_table_next", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_gart.c", old = "first < from ? from : first", new = "first", fail = "FAIL freed address reused before wrap" },
   { id = "gfx2_gf_page_table_replay", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_gart.c", old = "j < b->n; j++", new = "j < 0; j++", fail = "FAIL new epoch replays all retained bindings" },
   { id = "gfx2_gf_page_table_epoch", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_gart.c", old = "g->gart.epoch == g->ch->epoch &&", new = "true &&", fail = "FAIL stale epoch rejects mapped range" },
   { id = "gfx2_gf_page_table_skip", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_gart.c", old = "if (pte_write(g, b->first + j, 0)) return OS32_ERR_IO;", new = "(void)pte_write(g, b->first + j, 0);", fail = "FAIL failed PTE clear retains binding" },
@@ -5293,20 +5293,18 @@ environment = "qemu-ppc"
 arch = { ppc = ["powermac", "link-sh"] }
 weekly_only = ["powermac", "link-sh"]
 needs = []
-expect = "USB 7 部品の順と鍵盤部品欠落時の列挙、root 無しで LAN 停止、gem.mod 欠落でもシェル起動、登録・媒体 root・LAN 開始の順、ALIVE 復帰と媒体待ちの dispatch、起動失敗と残り枠別の LAN・USB・hostfsを観測"
+expect = "USB 7 部品の順と鍵盤部品欠落時の列挙、gem.mod 欠落でもシェル起動、登録・媒体 root・LAN 開始の順、ALIVE 復帰、起動失敗と残り枠別の LAN・USB・hostfsを観測"
 limits = "mac99 7450、起動ごと100秒"
 gates = ["push", "main"]
 mutations = [
  { id = "skip_usbmouse", config = "powermac", when = "after_build", replace = "sys/dev/usb/usb_load.c", old = "sizeof(requests) / sizeof(requests[0])", new = "4", fail = "USB module order or status" },
  { id = "gem_ignore_load_failure", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/gem_boot.c", old = "return rc ? 0 : &slot.drv;", new = "return &slot.drv;", fail = "GEM load failure ignored" },
- { id = "direct_lan_before_usb", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "        pm_usb_boot(info->tb_hz);", new = "        pm_lan_poll(ppc_read_tb64());\n        pm_usb_boot(info->tb_hz);", fail = "direct LAN poll at initialized" },
- { id = "poll_before_usb", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "        pm_usb_boot(info->tb_hz);", new = "        pm_usb_poll();\n        pm_usb_boot(info->tb_hz);", fail = "USB poll before initialization complete" },
- { id = "usb_before_host", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "        (void)pm_hostfs_boot(info->tb_hz, hostfs_rc, lan.enabled);\n#if OS32_FEATURE_IDE\n        if (pm_root_unit == -1) pm_ide_boot();\n        pm_cd_boot();\n#endif\n        pm_loop_boot();\n        kernel_mount_children(vfs_devname(\"/\"));\n#if PM_RH_BAND == 2\n        pm_rh_stage(13);\n#endif\n        if (!pm_console_text_start()) boot_splash_begin();\n        /* Before pm_usb_boot (mouse_init): the default must precede the cursor. */\n        u32 fb_w, fb_h;\n        pm_console_text_size(&fb_w, &fb_h);\n        if (fb_w && fb_h)\n            pointer_set_default_bounds(fb_w > 32768 ? 32767 : fb_w - 1,\n                                       fb_h > 32768 ? 32767 : fb_h - 1);\n        pm_usb_boot(info->tb_hz);", new = "#if OS32_FEATURE_IDE\n        if (pm_root_unit == -1) pm_ide_boot();\n        pm_cd_boot();\n#endif\n        pm_loop_boot();\n        kernel_mount_children(vfs_devname(\"/\"));\n#if PM_RH_BAND == 2\n        pm_rh_stage(13);\n#endif\n        if (!pm_console_text_start()) boot_splash_begin();\n        /* Before pm_usb_boot (mouse_init): the default must precede the cursor. */\n        u32 fb_w, fb_h;\n        pm_console_text_size(&fb_w, &fb_h);\n        if (fb_w && fb_h)\n            pointer_set_default_bounds(fb_w > 32768 ? 32767 : fb_w - 1,\n                                       fb_h > 32768 ? 32767 : fb_h - 1);\n        pm_usb_boot(info->tb_hz);\n        (void)pm_hostfs_boot(info->tb_hz, hostfs_rc, lan.enabled);", fail = "host and USB initialization order" },
+ { id = "direct_lan_before_usb", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "    pm_usb_boot(info->tb_hz);", new = "    pm_lan_poll(ppc_read_tb64());\n    pm_usb_boot(info->tb_hz);", fail = "direct LAN poll at initialized" },
+ { id = "poll_before_usb", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "    pm_usb_boot(info->tb_hz);", new = "    pm_usb_poll();\n    pm_usb_boot(info->tb_hz);", fail = "USB poll before initialization complete" },
  { id = "late_registration", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "work_rc = idle_work_register(pm_link_service_once);", new = "\n#define pm_usb_boot(hz) do { pm_usb_boot(hz); work_rc = idle_work_register(pm_link_service_once); } while (0)", fail = "missing early registration" },
  { id = "late_lan", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "if (lan_started) pm_link_enable_lan();", new = "\n#define pm_link_enable_usb() do { if (lan_started) pm_link_enable_lan(); pm_link_enable_usb(); } while (0)", fail = "late LAN ownership" },
  { id = "ignore_full", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "if (!work_rc && dev->gmac_ready", new = "if (dev->gmac_ready", fail = "unexpected LAN start" },
- { id = "direct_before_media_root", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "        root_ready = start_media_root(info);", new = "        pm_lan_poll(ppc_read_tb64());\n        root_ready = start_media_root(info);", fail = "LAN before root completion" },
- { id = "direct_wait", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "for (;;) idle_wait_step();", new = "for (;;) { idle_wait_step(); pm_lan_poll(ppc_read_tb64()); }", fail = "direct LAN poll at residual" }]
+ { id = "direct_before_media_root", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "    return start_media_root(info);", new = "    pm_lan_poll(ppc_read_tb64());\n    return start_media_root(info);", fail = "LAN before root completion" }]
 
 [[check]]
 id = "b04_boot_peer"
@@ -5409,7 +5407,7 @@ limits = "mac99 TCG、物理 CD と異なる ISO を持つローカル UDP peer"
 gates = ["push", "main"]
 mutations = [
  { id = "double_start", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "(void)pm_hostfs_boot(info->tb_hz, hostfs_rc, lan.enabled);", new = "(void)pm_hostfs_boot(info->tb_hz, hostfs_rc, lan.enabled); (void)pm_hostfs_boot(info->tb_hz, hostfs_rc, lan.enabled);", fail = "unexpected SFS start result" },
- { id = "atapi_first", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "        (void)pm_hostfs_boot(info->tb_hz, hostfs_rc, lan.enabled);\n#if OS32_FEATURE_IDE\n        if (pm_root_unit == -1) pm_ide_boot();\n        pm_cd_boot();\n#endif", new = "#if OS32_FEATURE_IDE\n        if (pm_root_unit == -1) pm_ide_boot();\n        pm_cd_boot();\n#endif\n        (void)pm_hostfs_boot(info->tb_hz, hostfs_rc, lan.enabled);", fail = "missing physical medium" }]
+ { id = "atapi_first", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "    (void)pm_hostfs_boot(info->tb_hz, hostfs_rc, lan.enabled);\n    if (pm_root_unit == -1) pm_ide_boot();\n    pm_cd_boot();", new = "    if (pm_root_unit == -1) pm_ide_boot();\n    pm_cd_boot();\n    (void)pm_hostfs_boot(info->tb_hz, hostfs_rc, lan.enabled);", fail = "missing physical medium" }]
 
 [[check]]
 id = "ppc_netcd_host"
@@ -5527,7 +5525,7 @@ class = "gui"
 spec = { path = "docs/decisions/ppc/PPC_GUI_SHLIB_DESIGN.md", section = "8. 段の分け方" }
 subsystem = "system"
 level = "L4"
-sources = ["userland/diag/gxfull.c", "make:iso", "userland/gshell", "userland/rust/libos32gui", "sys/platform/powermac/exec_boot.c", "sys/platform/powermac/shell_loop_ops.c", "sys/kern/mm/shlib.c", "userland/deploy.yaml", "build/ppc-user.mk", "build/apps.mk", "tests/support/ppc_hdd_install.py", "tests/support/ppc_vm.py", "tests/support/media.py", "tests/system/ext2_format_shell.py", "sys/platform/powermac/input_boot.c", "sys/hal/input/kbd_merge.c"]
+sources = ["userland/diag/gxfull.c", "make:iso", "userland/gshell", "userland/rust/libos32gui", "sys/platform/powermac/ppc_kernel.c", "sys/platform/powermac/shell_loop_ops.c", "sys/kern/mm/shlib.c", "userland/deploy.yaml", "build/ppc-user.mk", "build/apps.mk", "tests/support/ppc_hdd_install.py", "tests/support/ppc_vm.py", "tests/support/media.py", "tests/system/ext2_format_shell.py", "sys/platform/powermac/input_boot.c", "sys/hal/input/kbd_merge.c"]
 environment = "qemu-ppc"
 arch = { ppc = ["powermac"] }
 weekly_only = ["powermac"]
@@ -5536,7 +5534,7 @@ expect = "製品 CD から Normal 導入、7450 と 7400 の HDD 起動、os32gu
 limits = "mac99 の USB 入力。窓の表示・GUI の日本語は PNG、ホイールは PPM で確認。届かない LANG1/2 は host と G4 で補う"
 gates = ["push", "main"]
 mutations = [
- { id = "no_gui_init", config = "powermac", when = "after_build", replace = "sys/platform/powermac/exec_boot.c", old = "    shlib_init();", new = "    /* omitted */", fail = "required shared library is not loaded" },
+ { id = "no_wheel_read", config = "powermac", when = "after_build", replace = "userland/gshell/src/input.rs", old = "    crate::wheel::read(st);", new = "    let _ = crate::wheel::read;", fail = "wheel did not scroll the file list" },
 ]
 
 [[check]]

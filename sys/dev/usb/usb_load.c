@@ -1,3 +1,5 @@
+#include "sys/hal/time/cpu_calibrate.h"
+#include "usb_platform.h"
 #include "usb_parts.h"
 #include "usb_imports.h"
 #include "ohci_imports.h"
@@ -122,3 +124,5 @@ void usbp_irq_detach(const struct usb_pci_fn *f)
         return;
     }
 }
+
+void usbp_udelay(u32 us) { cpu_delay_us(us); }

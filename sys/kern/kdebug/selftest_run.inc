@@ -22,9 +22,9 @@ void __attribute__((noinline)) check(int cond, const char *name)
 #ifdef KST_HAS_CALIBRATION_AND_USER_MEMORY
 #include "cpu_calibrate_math.h"
 #include "kselftest/cpu_calibrate.inc"
-#include "kselftest/time_now.inc"
 #include "kselftest/ring3_wm_guard.inc"
 #endif
+#include "kselftest/time_now.inc"
 
 int kselftest_run(void)
 {
@@ -36,9 +36,9 @@ int kselftest_run(void)
     test_bootlog();
 #ifdef KST_HAS_CALIBRATION_AND_USER_MEMORY
     test_cpu_calibrate();
-    test_time_now();
     test_ring3_wm_guard();
 #endif
+    test_time_now();
     test_fd_redirect_access_guard();
 
     if (ksel_fail == 0) {

@@ -498,3 +498,9 @@ __attribute__((noreturn)) void synth_panic(void)
     kprintf(KLOG_ATTR, "[OPNA] kernel synthesizer panic\n");
     for (;;) _stop();
 }
+void platform_boot_reserve(void) {} /* STUB(S3) */
+int platform_boot_devices(void) { return OS32_ERR_NOSYS; } /* STUB(S3) */
+void platform_boot_root_ready(void) {} /* STUB(S3) */
+void platform_boot_display(void) {} /* STUB(S3) */
+void platform_boot_peripherals(void) {} /* STUB(S3) */
+void platform_boot_finish(void) {} /* STUB(S3) */

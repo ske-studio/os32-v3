@@ -79,7 +79,7 @@ struct G3D {
     const G3D_Host *host; GX *gx;
     unsigned long a, ag, route, w, h, fmt, zfmt, screen_fmt;
     GFX2_Caps caps;
-    GXSurface *present[2], *mid;  unsigned long present_sid[2], mid_sid;
+    GXSurface *present[2], *mid;  unsigned long present_sid[2], mid_sid;  /* GART の時は mid_sid だけ */
     unsigned long flip /* 0 写す 1 flip */, flipped /* 1 回でも flip した */, back /* 次に書く present[] */;
     unsigned long color_sid, depth_sid;                       /* 装置の道の T・Z */
     GFX2_3dRaster rs; GFX2_3dDepthStencil ds; GFX2_3dBlend bl; GFX2_3dTarget tg;   /* 影。sid の欄はライブラリの番号 */
@@ -92,7 +92,7 @@ struct G3D {
     G3D_Mat mv, proj, mvp;  G3D_Light light[G3D_MAX_LIGHTS];  unsigned long nlight;  G3D_Material mat;   /* L2 */
     void *tl;               unsigned long tl_cap;                                                         /* L2 の作業域 */
     struct g3d_sw sw;                                         /* L3a〜c (§7.2) */
-    unsigned long colors, pal[256]; unsigned char *lut, *lut_ok;      /* INDEX8 の画面: 色表の写しと 32768 個の表 */
+    unsigned long colors, pal[256]; unsigned char *lut, *lut_ok;      /* INDEX8 の画面: 色表の写しと 65536 個の表 */
 };
 
 int g3d_e_init(KernelAPI *api);
