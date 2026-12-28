@@ -37,7 +37,7 @@ def offline(output):
             with guest(None, cpu, output / f"{cpu}-{kind}", machine=machine,
                        devices=[*disk_drive(disk), "-nic", "none", "-usb", "-device", "usb-kbd"],
                        deadline=deadline, boot_device=r"hd:2,\LOADER.ELF", elf=kernel) as vm:
-                vm.wait(lambda log: None if "Loading /sys/shell.bin" in log else "shell")
+                vm.wait(lambda log: None if "Loading shell..." in log else "shell")
                 if vm.word("pm_product_handoff", 12, deadline) != kind:
                     raise Failure("wrong HDD handoff")
                 observe(vm, "prompt", lambda s: s.endswith(PROMPT))

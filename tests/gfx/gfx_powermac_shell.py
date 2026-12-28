@@ -16,7 +16,7 @@ def verify(config):
             loop[loop.index("static void shell_display_release("):loop.index("static void shell_stop(")])
         subprocess.run(["gcc", "-std=gnu11", "-D__cdecl=", "-I.",
                         "-Isys/include", "-Isdk/include/os32", "-Isys/platform/powermac",
-                        "-Isys/kern/exec", f"-I{tmp}",
+                        "-Isys/kern/exec", "-Isys/kern/init", f"-I{tmp}",
                         "sys/platform/powermac/shell_loop_ops.c",
                         "sys/kern/init/gui_fallback.c", "tests/support/gfx_powermac_shell.c", "-o", exe], check=True)
         status = subprocess.run([exe], timeout=5).returncode

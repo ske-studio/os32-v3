@@ -27,9 +27,13 @@ static void in_heap(void)
     tick();
     inside = 0;
 }
-void kprintf(u8 attr, const char *fmt, ...) {}
-int bootlog_is_active(void) { return 0; }
-void usbp_log_emit(const char *fmt, const u32 *args) {}
+static inline int _irq_enabled(void) { return !input_test_irq; }
+int bootlog_is_active(void) { return 1; }
+u8 kprintf_attr_to_pc98(u8 attr) { return attr; }
+void console_keep(const char *buf, u32 len, u8 color) {}
+void console_write(const char *buf, u32 len, u8 color) {}
+void shell_print(const char *str, u8 color) {}
+void shell_print_utf8(const char *str, u8 color) {}
 int usbp_tick_attach(void (*fn)(void)) { tick = fn; return 0; }
 int idle_work_register(void (*fn)(void)) { idle = fn; return 0; }
 u32 arch_tick_budget_cnt(u32 us) { return 1; }

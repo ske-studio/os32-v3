@@ -149,8 +149,7 @@ def exercise(vm, op, late, confirm_short):
 
     op.enabled = False
     (op.root / "f").write_bytes(b"usb-rpc\n")
-    wait(lambda: b"[usb] HID 0:" in serial(), "mouse enumeration", 60)
-    check(b"[usb] HID kbd" not in serial(), "keyboard already enumerated")
+    wait(lambda: b"Remote shell active" in serial(), "remote shell", 60)
     vm.command("device_add", deadline, driver="usb-kbd", id="kbd")
     wait(lambda: b"[usb] HID kbd" in serial(), "keyboard enumeration")
     key("esc")

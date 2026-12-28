@@ -76,8 +76,6 @@ void b04_report(const char *stage)
     b04_report("operating");
     pm_input_boot();'''),
         ]
-        if case == "log":
-            changes.append(("lan_log_rc = pm_lan_log_register();", "lan_log_rc = LAN_ENODEV;"))
         patch(PM / "ppc_kernel.c", changes)
         patch(PM / "link_platform.c", [
             ("lan_enabled = true;", "lan_enabled = true; meter.owner = meter.alive ? 1 : 2;"),
@@ -142,6 +140,9 @@ def observe(config, case):
     with instrument(case):
         options = ["KB_ROOT_GEM="] if case == "no_gem" else []
         if case == "device":
+            cfg = Path("device-system.cfg")
+            cfg.write_text('{"USBDIAG":1}\n')
+            options.append(f"PPC_SYSTEM_CFG={cfg}")
             options.append("KB_ROOT_USB=$(addprefix $(KB_OUT)/,usb.mod ohci.mod)")
             # The HDD packager requires usbkbd.mod. Boot the RAM root alone.
             make(*PPC_MAKE, f"IMAGE={image}", *options, "kernel")
@@ -170,7 +171,7 @@ def observe(config, case):
             def row(name, length):
                 return stages.get(name, []) if len(stages.get(name, [])) == length else []
             full = case == "full"
-            start = case not in ("device", "log", "full")
+            start = case not in ("device", "full")
             lan = start and case not in ("failed", "no_gem")
             if case == "no_gem" and "[gem] module rc=" in text:
                 if "LAN OFF" not in text and "B04 meter ready" not in text:
@@ -197,10 +198,10 @@ def observe(config, case):
                 check(handoff[:5] == [0, int(lan), 0, int(not full), 1]
                       and handoff[9:] == [1, int(lan)], "late LAN ownership")
             if case == "no_gem":
-                if "Loading /sys/shell.bin" not in text:
+                if "Loading shell..." not in text:
                     return "local shell"
             else:
-                if not row("operating", 11) or "Loading /sys/shell.bin" not in text:
+                if not row("operating", 11) or "Loading shell..." not in text:
                     return "local shell"
                 available = case not in ("last", "full")
                 check(stages.get("host") == ([0, 1] if available else [-13, 0]), "host publication")
@@ -253,7 +254,7 @@ if __name__ == "__main__":
     try:
         config, phase = sys.argv[1:]
         if phase == "verify":
-            for case in (("normal", "last", "full", "failed", "log", "device")
+            for case in (("normal", "last", "full", "failed", "device")
                          if config == "powermac" else ("no_gem",)):
                 observe(config, case)
     except Failure as exc:

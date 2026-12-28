@@ -19,6 +19,7 @@
 #include "lib/bootjson.h"
 #include "console.h"
 #include "text_screen.h"
+#include "bootlog.h"
 #include "kprintf.h"
 #include "rh_observe.h"
 #include "sys/kern/exec/appslot.h"
@@ -59,12 +60,6 @@ static void fault_line(const char *s, u32 row)
     }
 }
 
-static void early_line(const char *s)
-{
-    pm_rh_text_putc('\n');
-    while (*s) pm_rh_text_putc(*s++);
-}
-
 void pm_console_fault(const char *title, u32 vector, u32 pc, u32 addr, const char *status, int halt)
 {
     char line[64];
@@ -77,11 +72,7 @@ void pm_console_fault(const char *title, u32 vector, u32 pc, u32 addr, const cha
             line[n++] = "0123456789ABCDEF"[(values[i] >> shift) & 15];
     }
     line[n] = 0;
-    if (!pm_text_was_up) {
-        early_line(line);
-        early_line(status);
-        return;
-    }
+    if (!pm_text_was_up) return;   /* kprintf の行が起動時の画面に出ている */
     if (halt) display_provider_fallback()->leave();
     if (halt && pm_scan_view.overlay_reg) mmio_wr32_le(pm_scan_view.overlay_reg, 0);   /* 動画が文の上に出る */
     fault_line(line, 0);
@@ -173,7 +164,7 @@ int pm_console_text_start(void)
             console_hw_cursor_enable();
         }
         if (!con_backend_safe()) rc = -1;
-        else kprintf(KBOOT_ATTR, "FB text ready generation=%u fg=%u bg=%u\r\n",
+        else if (bootlog_is_active()) kprintf(KBOOT_ATTR, "FB text ready generation=%u fg=%u bg=%u\r\n",
                      target.generation, colors->foreground, colors->background);
     }
     if (rc) text_off(step, rc);
@@ -202,7 +193,7 @@ void display_provider_console_return(void)
     if (rc) { text_off("retarget", rc); return; }
     pm_console_text_state(1, 1, 1, target.generation);
     pm_text_was_up = 1;
-    kprintf(KBOOT_ATTR, "FB text ready generation=%u fg=%u bg=%u\r\n",
+    if (bootlog_is_active()) kprintf(KBOOT_ATTR, "FB text ready generation=%u fg=%u bg=%u\r\n",
             target.generation, colors->foreground, colors->background);
 }
 

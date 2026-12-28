@@ -31,6 +31,7 @@ int ofw_map_io(int mmu, unsigned ac, cell pa);
 struct pm_escc { cell csr, data; int ih; };
 /* -1 tree/property/address, -2 open, -3 map; handle retained until stop. */
 int pm_escc_prepare(const struct ofw_env *e, struct pm_escc *out);
+int pm_escc_port_init(u32 csr_alias, u32 data_alias);
 int pm_escc_write(const struct pm_escc *s, const char *p, unsigned n);
 int pm_escc_drain(const struct pm_escc *s);
 /* Foreground receiver on the firmware-configured LOG channel. */

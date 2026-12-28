@@ -605,6 +605,7 @@ int gfx2_caller_get(struct gfx2_caller *c)
 #if OF_FIXTURE
 void pm_rh_text_open(u32 fb_va) {}
 void pm_rh_text_putc(char ch) {}
+int bootlog_is_active(void) { return 0; }
 #include "sys/platform/powermac/console_text.c"
 void mouse_set_bounds(i16 x_min, i16 y_min, i16 x_max, i16 y_max)
 {

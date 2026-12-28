@@ -66,7 +66,6 @@ static const PortOps pc98_port = {
     .hold_take = serial_hold_take,
     .hold_dropped = serial_hold_dropped,
 };
-static const ConOutputOps pc98_console_output = { .putchar = serial_putchar };
 const EmergencyOps emergency_output = {
     .puts_polled = pc98_serial_puts_polled, .gate_active = pc98_serial_gate_active,
 };
@@ -78,5 +77,4 @@ void pc98_d2_bind(void)
     pointer_register(&pc98_pointer);
     port_register(&pc98_port);
     clock_register(&pc98_clock);
-    con_output_register(&pc98_console_output);
 }

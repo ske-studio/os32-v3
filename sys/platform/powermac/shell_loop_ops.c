@@ -1,7 +1,9 @@
 #include "shell_loop.h"
 #include "gfx_hal.h"
 #include "display_provider.h"
+#include "config.h"
 #include "console.h"
+#include "sysconfig.h"
 #include "kprintf.h"
 
 #include "gui_fallback.h"
@@ -45,33 +47,36 @@ static int prepare(int gui, struct gui_fallback *notice)
 
 static void loading(const char *path, int gui, const struct gui_fallback *notice)
 {
-    kprintf(0x07, "Loading %s\n", path);
+    (void)path;
     /* GUI の行は、文字の画面を止める前に prepare が出す。 */
-    if (gui) return;
-    if (notice->warning) {
-        shell_print(notice->warning, ATTR_RED);
-        shell_print("\n", ATTR_RED);
-        if (notice->help) {
-            shell_print(notice->help, ATTR_RED);
+    if (!gui) {
+        if (notice->warning) {
+            shell_print(notice->warning, ATTR_RED);
             shell_print("\n", ATTR_RED);
+            if (notice->help) {
+                shell_print(notice->help, ATTR_RED);
+                shell_print("\n", ATTR_RED);
+            }
         }
-    }
 #if PPC_FD_PROFILE
-    /* The CD has no log to read back: this line is for the photo of a real machine. */
-    char count[12];
-    kutoa_dec(ppc_pci_machine_checks(), count, sizeof(count));
-    shell_print("[pci] empty slots by machine check: ", ATTR_WHITE);
-    shell_print(count, ATTR_WHITE);
-    shell_print("\n", ATTR_WHITE);
+        /* The CD has no log to read back: this line is for the photo of a real machine. */
+        char count[12];
+        kutoa_dec(ppc_pci_machine_checks(), count, sizeof(count));
+        shell_print("[pci] empty slots by machine check: ", ATTR_WHITE);
+        shell_print(count, ATTR_WHITE);
+        shell_print("\n", ATTR_WHITE);
 #endif
-    shell_print("Loading shell...\n", ATTR_WHITE);
+        shell_print("Loading shell...\n", ATTR_WHITE);
+    }
+    if (sysconfig_get_int(SYS_SYSTEM_CFG, "BOOTSERIAL", 0) != 1) boot_serial_mirror = 0;
 }
 
 static void result(const char *path, int rc, int gui, int streak)
 {
     (void)gui;
     (void)streak;
-    kprintf(0x07, "%s returned %d\n", path, rc);
+    (void)path;
+    (void)rc;
 }
 
 const struct shell_loop_ops platform_shell_ops = {

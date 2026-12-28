@@ -2,6 +2,11 @@
 #include "lan_boot.h"
 #include "sys/dev/net/gem/gem.h"
 #include "sys/arch/ppc/kernel_boot.h"
+#include <stdarg.h>
+#include "bootlog.h"
+#include "console.h"
+#include "kstring.h"
+#include "port_service.h"
 #include "kprintf.h"
 #include "hostfs.h"
 
@@ -55,14 +60,27 @@ static int phy_rc;
 static u8 rh_logged, phy_wait_logged;
 void pm_lan_phy_observer(void (*notify)(const struct gem_phy_sample *, int))
 { phy_notify = notify; }
+/* 進み具合を画面に出すのは起動の間だけ。後から線がつながっても、打っている行に割り込まない。 */
+static void progress_write(const char *buf, u32 len, u8 attr)
+{
+    if (bootlog_is_active()) console_write(buf, len, attr);
+    else if (rshell_active || boot_serial_mirror) while (len--) port_putchar(*buf++);
+}
+#define KPRINTF_WRITE progress_write
+#define KPRINTF_PRINT(str, attr) progress_write(str, kstrlen(str), attr)
+#define KPRINTF_PRINT_UTF8 KPRINTF_PRINT
+#define KPRINTF_VNAME lan_progress_vprintf
+#define KPRINTF_NAME lan_progress
+#include "sys/kern/kprintf_format.inc"
+
 static void rh_log(void)
 {
     if (rh_logged) return;
     rh_logged = 1;
     const struct pm_gmac_rh_sample *q = pm_gmac_rh_sample();
     if (q->valid)
-        kprintf(0x07, "RH QUIESCE command=%x tx=%u rx=%u\r\n", q->command, q->tx_enable, q->rx_enable);
-    kprintf(0x07, "RH PHY port=%u addr=%u id1=%x id2=%x bmsr=%x rc=%d\r\n",
+        lan_progress(0x07, "RH QUIESCE command=%x tx=%u rx=%u\r\n", q->command, q->tx_enable, q->rx_enable);
+    lan_progress(0x07, "RH PHY port=%u addr=%u id1=%x id2=%x bmsr=%x rc=%d\r\n",
             phy_sample.port, phy_sample.addr, phy_sample.id1, phy_sample.id2, phy_sample.bmsr, phy_rc);
 }
 /* Once per start: a cable that stays out must not fill the log. */
@@ -111,7 +129,7 @@ int pm_lan_start(const struct pm_gmac_boot *boot)
     if (!drv) { off(LAN_ENODEV); return LAN_ENODEV; }
     gem = drv->dev;
     gem->enter_reset(&s.g); s.state = RESETTING;
-    kprintf(0x07, "LAN STATE state=%u link=%u\r\n", (u32)s.state, 0u);
+    lan_progress(0x07, "LAN STATE state=%u link=%u\r\n", (u32)s.state, 0u);
     return LAN_OK;
 }
 void pm_lan_poll(u64 now)
@@ -176,7 +194,7 @@ void pm_lan_poll(u64 now)
             if (!r) r = net_start(drv->name, pm_hfs_link_allowed_peer());
             if (r) { off(r); return; }
             link_bound = 1;
-            kprintf(0x07, "LINK HEAP used=%u\r\n", kmalloc_used());
+            lan_progress(0x07, "LINK HEAP used=%u\r\n", kmalloc_used());
         }
         if (link_hello_ok) pm_rh_stage(PM_RH_LINK_HELLO_ESTABLISHED);
         link_diagnostic();
@@ -190,7 +208,7 @@ void pm_lan_poll(u64 now)
         else { off(r); return; }
     }
     if (s.state != before)
-        kprintf(0x07, "LAN STATE state=%u link=%u\r\n", (u32)s.state, (u32)(s.state == RUNNING));
+        lan_progress(0x07, "LAN STATE state=%u link=%u\r\n", (u32)s.state, (u32)(s.state == RUNNING));
 }
 
 /* This query never advances the service. */

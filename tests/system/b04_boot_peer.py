@@ -1,47 +1,16 @@
-"""Exercise the boot maintenance callback through LOG and the mounted /host."""
+"""Exercise the boot maintenance callback through the mounted /host."""
 from pathlib import Path
 import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.media import Failure, PPC_MAKE, make, ppc_output
-from tests.support.ppc_fixture import PM, edit
 from tests.support.ppc_peer import network, peer
 from tests.support.ppc_vm import guest
 
 
 def build(config):
-    # Make keeps these source paths in .d files between verification runs.
-    directory = ppc_output(config) / "b04_boot_peer"
-    directory.mkdir(parents=True, exist_ok=True)
-    # Supply a bounded yielding foreground program through the fixture build slot.
-    app = directory / "yield.c"
-    app.write_text('''#include "os32api.h"
-int main(int argc, char **argv, KernelAPI *api)
-{
-    unsigned start, now, high;
-    api->sys_time_now(&start, &high);
-    do {
-        api->sys_yield();
-        api->sys_time_now(&now, &high);
-    } while (now - start < 10000000u);
-    return 0;
-}
-''')
-    src = PM / "link_log.c"
-    code = '#include "exec.h"\n#include "kprintf.h"\n' + src.read_text()
-    site = "    if (!pending) {"
-    code = edit(code, site, '''    static int previous;
-    int depth = exec_nest_level;
-    if (depth && depth != previous) {
-        kprintf(7, "B04 foreground %d\\n", depth);
-        previous = depth;
-    }
-''' + site)
-    meter = directory / "log.c"
-    meter.write_text(code)
-    make(*PPC_MAKE, f"IMAGE={config}", f"KB_MUT_SRC={src}", f"KB_MUT_FILE={meter}",
-         "PPC_INST_MUT_SRC=userland/system/cdinst.c", f"PPC_INST_MUT_FILE={app}", "all", "private-iso")
+    make(*PPC_MAKE, f"IMAGE={config}", "all", "private-iso")
     return ppc_output(config) / "boot.iso"
 
 
@@ -54,15 +23,8 @@ def verify(iso):
         vm.network = io
         with peer(vm, root) as op:
             op.enabled = False
-            vm.wait(lambda text: None if "Loading /sys/shell.bin" in text else "shell")
+            vm.wait(lambda text: None if "Loading shell..." in text else "shell")
             op.agent.allow_write = ("write",)
-            records = []
-
-            def capture(kind, *args):
-                if kind == "LOG":
-                    records.append(args[0])
-
-            op.agent.log = capture
             op.enabled = True
             boot = None
             for attempt in range(2):
@@ -74,22 +36,12 @@ def verify(iso):
                 previous_boot = boot
                 boot = op.operator.ready["boot"]
 
-                def seen(depth):
-                    stream = b"".join(r["text"] for r in records if r["boot"] == boot)
-                    return f"B04 foreground {depth}".encode() in stream.splitlines()
-
-                op.wait(lambda: seen(1), time.monotonic()+30, "missing shell LOG")
                 def command(line, payload):
                     rid, gen = op.submit(line, vm.deadline)
                     result = op.expect_once(rid, gen, payload, vm.deadline)
                     if result["state"] != "done" or result["drop"]:
                         raise Failure("incomplete " + line)
 
-                # This image substitutes the yielding fixture at the cdinst path.
-                rid, gen = op.submit("/sbin/cdinst.bin", vm.deadline)
-                op.wait(lambda: seen(2) and vm.word("exec_nest_level", 0, vm.deadline) == 2,
-                        time.monotonic()+30, "missing app LOG")
-                op.expect_once(rid, gen, None, vm.deadline)
                 if attempt:
                     command("cat /host/write/pass0", previous_boot.encode() + b"\n")
                 name = f"write/pass{attempt}"
@@ -98,7 +50,7 @@ def verify(iso):
                 if (root / name).read_bytes() != payload:
                     raise Failure("saved bytes mismatch")
                 command(f"cat /host/{name}", payload)
-                print("boot", boot, "LOG and /host readback", flush=True)
+                print("boot", boot, "/host readback", flush=True)
 
 
 if __name__ == "__main__":

@@ -81,6 +81,7 @@
 #include "../../arch/x86/kernel/double_fault.h"
 #include "kapi_db.h"
 #include "bootlog.h"
+#include "port_service.h"
 #include "../../kern/module/module.h"
 
 /* tvram_clear は console.c 側に実装済みのため削除 */
@@ -116,7 +117,6 @@ extern u32 sys_mem_kb;
 /* 起動段の補助は同じ翻訳単位の .inc に置く。 */
 static int boot_legacy_started;
 static void kernel_gfx_config(void);
-static void kernel_boot_serial(void);
 
 static struct boot_context boot;
 
@@ -298,7 +298,10 @@ void platform_boot_root_ready(void)
 
 void platform_boot_display(void)
 {
-    kernel_boot_serial();
+    if (sysconfig_get_int(SYS_SYSTEM_CFG, "BOOTSERIAL", 0) == 1) {
+        port_init(SYS_SERIAL_BAUD);
+        bootlog_mirror_start();
+    }
     kernel_gfx_config();
 
     /* ⑥ gfx の識別 → 候補の窓の一括予約 (owner = DEVICE gfx) → 写像 → PEGC の
@@ -368,7 +371,6 @@ void platform_boot_finish(void)
     usb_shell_flush_boot_log();
 }
 
-#include "boot_serial.inc"
 #include "kernel_gfx_config.inc"
 
 #include "kernel_gui_shlib.inc"

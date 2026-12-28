@@ -18,7 +18,6 @@
 #include "sys/kern/mm/paging.h"
 #include "sys/kern/irq/tick.h"
 #include "sys/hal/time/tick_clock.h"
-#include "kprintf.h"
 
 _Static_assert(PM_USB_PAGE == PAGE_SIZE, "USB page size");
 
@@ -186,8 +185,3 @@ static u64 tb(void)
 }
 /* lib/divdi3.c supplies the integer division. */
 u32 usbp_ms(void) { return (u32)(tb() / (tb_frequency / 1000u)); }
-void usbp_log_emit(const char *fmt, const u32 *args)
-{
-    kvprintf(KLOG_ATTR, fmt, args);
-    kprintf(KLOG_ATTR, "\n");
-}

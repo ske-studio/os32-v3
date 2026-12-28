@@ -218,7 +218,7 @@ def diagnose_firmware(cpu, machine, directory, drive, product):
             for error in ("invalid HDD plan", "HDD root partition number mismatch"):
                 if error in serial:
                     raise Failure(error)
-            return None if "Loading /sys/shell.bin" in serial else "OF diagnostic"
+            return None if "Loading shell..." in serial else "OF diagnostic"
         vm.wait(stopped)
 
 
@@ -263,7 +263,7 @@ def product_shell(cpu, machine, directory, drive, product, license_text, *, soun
     boot = dict(machine=machine, boot_device=r"hd:2,\LOADER.ELF", elf=product / "hdd/PRODUCT.ELF")
     with guest(None, cpu, directory, devices=devices, deadline=deadline, **boot) as vm:
         shown = None
-        sent = False
+        sent = 0
 
         def startup(serial):
             nonlocal shown, sent
@@ -277,11 +277,11 @@ def product_shell(cpu, machine, directory, drive, product, license_text, *, soun
                     from PIL import Image
                     with Image.open(path) as image:
                         check_stripe(image)
-            # USB enumeration starts after the logo appears.
-            if "Loading /sys/shell.bin" not in serial:
-                if shown is not None and not sent and re.search(r"\[usb\] HID .* iface=0 rc=0", serial):
+            # The keyboard appears some time after the logo; its log line is not on the wire.
+            if "Loading shell..." not in serial:
+                if shown is not None and time.monotonic() - sent >= 0.5:
                     vm.key("esc", (), deadline)
-                    sent = True
+                    sent = time.monotonic()
                 return "HDD product shell"
             if splash:
                 if not sent or time.monotonic() - shown >= 7:
@@ -304,12 +304,9 @@ def product_shell(cpu, machine, directory, drive, product, license_text, *, soun
         if splash:
             from PIL import Image
             with Image.open(vm.directory / "screen.ppm") as image:
-                # ロゴの色は文字の色と同じ組なので、色では分けられない。
-                # 起動の文と入力待ちの行は 11 行までに終わる。その下にロゴが残っていないかを見る。
-                text = image.convert("RGB").crop((0, 0, image.width, 176))
-                rest = image.convert("RGB").crop((0, 176, image.width, image.height))
-                if not text.getbbox() or rest.getbbox():
-                    raise Failure("splash remains below the shell text")
+                # 起動の文が画面を埋めるので、文字の画面に戻った事だけを見る。
+                if not image.convert("RGB").getbbox():
+                    raise Failure("no shell text after the splash")
                 image.save(vm.directory / "shell.png")
         start = elapsed(cpu, "HDD boot", start)
         for line, label in [("ver", "ver"), ("ls", "ls"), ("cat /sys/licenses/corejson.txt", "license_text"),

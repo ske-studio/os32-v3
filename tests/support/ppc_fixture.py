@@ -38,7 +38,7 @@ def wait_probe(vm, line):
     def missing(output):
         if re.search(f"^{line}\r?$", output, re.M):
             return None
-        if "Loading /sys/shell.bin" in output:
+        if "Loading shell..." in output:
             raise Failure(f"the inserted probe did not run: the shell started before {line!r}")
         return line
     vm.wait(missing)
@@ -249,7 +249,9 @@ def link_media(*, usb_trace=False, overflow=False, rpc_trace=False, switch=False
             "IMAGE=kboot-link-sh",
             f"KB_OUT={directory}", f"PPC_USER_OUT={user}", f"BUILD_OUT={directory / 'build'}"]
     if usb_trace:
-        args.append("KBOOT_USB_KEY_TRACE=1")
+        cfg = directory / "system.cfg"
+        cfg.write_text('{"USBDIAG":1}\n')
+        args.extend(["KBOOT_USB_KEY_TRACE=1", f"PPC_SYSTEM_CFG={cfg}"])
     unicode_bin = directory / "unicode.bin"
     manifest = sh_fixture_root()
     manifest["/sys/unicode.bin"] = str(unicode_bin)

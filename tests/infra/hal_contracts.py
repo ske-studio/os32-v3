@@ -76,7 +76,7 @@ def verify(config):
     subprocess.run([prefix + "ld", "-r", *compiled, "-o", combined], check=True)
     names = subprocess.check_output([prefix + "nm", "-u", combined], text=True).splitlines()
     stubs = folder / "devices.S"
-    registrations = {"port_register", "con_output_register", "outp", "io_wait",
+    registrations = {"port_register", "outp", "io_wait",
                      "kbd_stop_mouse_sample", "pointer_position"}
     stubs.write_text("\n".join(f".global {name}\n{name}: {instruction}"
                                for line in names for name in [line.split()[-1]] if not name.startswith("__real_")

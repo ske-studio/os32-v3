@@ -107,6 +107,13 @@ void bootlog_stop(void)
 }
 
 int bootlog_is_active(void) { return !g_bl_stopped; }
+u32 bootlog_text(u32 off, const char **text)
+{
+    if (off >= g_bl_len) return 0;
+    *text = &g_bl_buf[BL_TEXT_OFF + off];
+    return g_bl_len - off;
+}
+
 u32 bootlog_len(void)       { return g_bl_len; }
 u32 bootlog_dropped(void)   { return g_bl_dropped; }
 

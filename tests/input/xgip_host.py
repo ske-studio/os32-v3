@@ -19,7 +19,7 @@ USB = Path("sys/dev/usb")
 PADS = [("xgip", [USB / "xgip_body.c", USB / "usbkbd_body.c", USB / "usbmouse_body.c"]),
         ("xusb", ["sys/hal/input/pad2_core.c", USB / "hid_report.c", USB / "usb_enum.c", USB / "usb_cfgparse.c",
                   USB / "usb_xfer.c", USB / "usb_detach.c", USB / "ohci_done.c", USB / "xgip_pad.c"])]
-KHEAP = ["-Itests/support/fixtures/input_policy", "-Isys/arch/x86", "-Isys/platform/pc98", "-Isys/kern/mm", "-Isys/kern/irq", "-Isys/hal/time"]
+KHEAP = ["-Itests/support/fixtures/input_policy", "-Isys/arch/x86", "-Isys/platform/pc98", "-Isys/kern/mm", "-Isys/kern/irq", "-Isys/hal/time", "sys/kern/kprintf.c"]
 
 
 def build(config):
