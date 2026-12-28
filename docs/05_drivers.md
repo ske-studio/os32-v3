@@ -123,7 +123,7 @@ CPU直接描画＋バックバッファ方式。カーネル層 (`gfx/`) はバ�
 **HAL バックエンド表 (GUI v1.1、2026-09-06 現行)**: `sys/include/gfx_hal.h` の `GfxBackend`
 (probe / init / query / present_rect / set_palette / fill_rect / blit / enter / leave / shutdown、
 `bb_base` / `bb_size` / `bb_pitch` / `bb_format`) を装置ごとに持ち、auto では **GeForce → Trident →
-Cirrus → PEGC → 9801** で最初に見つかったものを使う。`/etc/system.cfg` の `GFX=pc98|pegc|cirrus|geforce|trident|auto`
+hal-emu → Cirrus → PEGC → 9801** で最初に見つかったものを使う。`/etc/system.cfg` の `GFX=pc98|pegc|cirrus|geforce|trident|hal_emu|auto`
 (`gfxmode` コマンドが書く) で強制できる。能力は `gfx_screen_info()` (契約 G5) で問い合わせ、
 GUI もアプリも 400 ライン / 16 色 / プレーンを決め打ちしない。
 
@@ -139,6 +139,7 @@ GUI もアプリも 400 ライン / 16 色 / プレーンを決め打ちしな�
 | `backend_pc98.c` (9801) | 640×400×16 (4 プレーン) | pool から確保した 32 頁 (SURFACE) | CPU 転送 + ページフリップ | TEXT_OVERLAY, PAGE_FLIP |
 | `backend_pegc.c` (9821 PEGC) | 640×480×256 (PACKED8) | 主記憶 300KB (起動時の ⑥ が使える RAM の上端 (`pgalloc_limit_pfn`) から確保、15 MiB 以下の機械では従来と同じ番地、台帳の SURFACE — TASK_T1_LEDGER §3-8) | CPU 転送 (F00000h または FFF00000h (043Bh bit2=1) リニア窓、09A8h・GDC クロック・SYNC・PITCH・SCROLL を明示して 480 ライン) | TEXT_OVERLAY (合成ありと実測) |
 | `backend_cirrus.c` (CL-GD5430、Xe10 内蔵) | 640×480×256 | カード VRAM のクライアント面 (リニア窓 0xFE000000 (デバイス窓の帯) + 04B000h、300KB) | エンジン BLT (`present_rect` = 非表示面 → 表示面)。塗り / 転送も HW、256 画素以下は CPU 直書き | HW_FILL, HW_BLT (映像はリレーで切替、TEXT_OVERLAY 無し) |
+| `hal_emu.c` (NP21/W の仮想装置) | 640×480×256 | 主記憶 300KB (起動時に確保) | 装置の転送。塗り・転送も装置 ([設計](design/drivers/video/pc98/hal_emu.md)) | HW_FILL, HW_BLT |
 
 デバイス窓は master PD に **supervisor + PCD** で張り、CPL=3 に見せるのはクライアント面だけ
 (表示面へ直接描かせない = 契約 G4。写像の規則は [02 §2-1](02_memory.md))。counters

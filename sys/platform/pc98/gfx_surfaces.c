@@ -6,6 +6,7 @@
 #include "sys/dev/video/trident/trident_display.h"
 #include "sys/dev/video/cirrus/cirrus_display.h"
 #include "sys/platform/pc98/video/pc98_video.h"
+#include "sys/platform/pc98/video/hal_emu.h"
 #include "pc98.h"
 #ifdef GFX_MEASURE_DIAG
 #include "kdebug_resident_contract.h"
@@ -171,11 +172,14 @@ void __attribute__((cold)) display_provider_boot_reserve(int pref, void (*bind_c
     int tri = trident_collect && !(rc = trident_collect());
     if (pref == LEDGER_SF_TRIDENT && rc)
         kprintf(KLOG_ATTR, "[gfx] trident stage=collect rc=%d\n", rc);
-    /* auto は PCI の装置を先に選ぶ。Cirrus と PEGC の順は後の probe が決める。 */
-    if (pref == GFX_PREF_AUTO && (gf || tri)) {
-        pref = gf ? LEDGER_SF_GEFORCE : LEDGER_SF_TRIDENT;
+    /* PCI の装置が有る機械では hal-emu を探さない。 */
+    int emu = hal_emu_detect && (pref == LEDGER_SF_HAL_EMU ||
+              (pref == GFX_PREF_AUTO && !gf && !tri)) && hal_emu_detect();
+    /* auto は PCI の装置、hal-emu の順に選ぶ。Cirrus と PEGC の順は後の probe が決める。 */
+    if (pref == GFX_PREF_AUTO && (gf || tri || emu)) {
+        pref = gf ? LEDGER_SF_GEFORCE : tri ? LEDGER_SF_TRIDENT : LEDGER_SF_HAL_EMU;
         gfx_set_backend_pref(pref);
-        kprintf(KLOG_ATTR, "[gfx] auto -> %s\n", gf ? "geforce" : "trident");
+        kprintf(KLOG_ATTR, "[gfx] auto -> %s\n", gf ? "geforce" : tri ? "trident" : "hal_emu");
     }
     if (pref == LEDGER_SF_GEFORCE && gf_production_select) gf_production_select();
     /* 3. 写像範囲だけを supervisor + PCD。落ちた候補は外す (予約は残る)。 */
@@ -247,6 +251,8 @@ void __attribute__((cold)) display_provider_boot_reserve(int pref, void (*bind_c
         if (!geforce_boot_reserve())
             kprintf(KLOG_ATTR, "[gfx] geforce boot_reserve failed\n");
     }
+    if (emu && !hal_emu_boot_reserve())
+        kprintf(KLOG_ATTR, "[gfx] hal_emu boot_reserve failed\n");
     /* 6. */
     ledger_arena_freeze();
     kprintf(KLOG_ATTR, "[gfx] ledger cand=%u ok=%u display_fail=%u bb=%x top=%x\n", cand, m, display_fail,

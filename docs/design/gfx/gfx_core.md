@@ -8,7 +8,7 @@
 
 RAM CLIENT 300 KiB と BAR1+[0,4B000h) の DISPLAY を SURFACE 台帳へ別登録し、`bb_base/bb_size/bb_pitch` と framebuffer API は CLIENT を返す。**PEGC と GF の CLIENT は一方だけ予約**し、600 KiB の二重確保を避ける（F10）。
 モード一覧は 1 行、packed では 480 行を選ぶ。
-**PC-98 の `GFX=` の選び方** (ユーザー決定 U169)。名前の指定はその装置だけを試し、使えなければ pc98 に落とす。`auto`・未設定・知らない名前は、起動のたびに GeForce → Trident → Cirrus → PEGC → pc98 の順で最初に見つかった物を使い、結果は保存しない。GeForce と Trident は起動の予約の時に PCI の一覧で決め (`sys/platform/pc98/gfx_surfaces.c`)、決めた後の失敗は pc98 に落とす。GUI の自動起動 (`GUI=1`) でも同じ。最初の `gfx_init`（GUI または CUI の描画アプリ）で、承認待ち無しに devinit を一度行う（N5、`sys/hal/gfx/gfx_core.c`）。
+**PC-98 の `GFX=` の選び方** (ユーザー決定 U169)。名前の指定はその装置だけを試し、使えなければ pc98 に落とす。`auto`・未設定・知らない名前は、起動のたびに GeForce → Trident → hal-emu → Cirrus → PEGC → pc98 の順で最初に見つかった物を使い、結果は保存しない。GeForce と Trident は PCI の一覧、hal-emu は NP21/W の装置の番号で、起動の予約の時に決め (`sys/platform/pc98/gfx_surfaces.c`)、決めた後の失敗は pc98 に落とす。GUI の自動起動 (`GUI=1`) でも同じ。最初の `gfx_init`（GUI または CUI の描画アプリ）で、承認待ち無しに devinit を一度行う（N5、`sys/hal/gfx/gfx_core.c`）。
 GeForce の画面が映らない時は、シリアルか救済 FD から `gfxmode pc98` を書いて再起動する。起動時上書きキー等の新しい脱出機構は足さない。
 prepare は識別/資源確認だけ。init で `video_start`→初回転送→98 セル確認→route01 確認まで行い、初回 enter は無操作。void init 後の probe=0 で既存失敗出口へ渡す（`sys/hal/gfx/gfx_core.c`）。
 **GF 初期化失敗時は pc98 へ落とす**。その起動の希望を pc98 に替え、同じ呼出しの中で 1 回だけ標準の画面を開き直す (設定ファイルは変えない)。GUI の自動起動は起動ログを閉じた後に画面を開くので、この失敗の行はシリアルにだけ残る。ただし legacy decode 解放未確認では planar 初期化/98 VRAM 書込みを行わず、gfx_started=0、既存 serial/再起動経路へ留める。安全条件を init/init_200 と故障出口に通す。
@@ -52,7 +52,7 @@ static int gfx_select_mode(GfxBackend *be, int legacy200);
 |---|---|
 | GFX=pc98 | probe を呼ばず標準 16 色、gfx_init は 400 |
 | GFX=pegc / cirrus / geforce / trident | 指定だけ probe。失敗・未リンクは直接 pc98、もう一方へ試し直さない |
-| auto / 不正 pref | GeForce → Trident (PCI の一覧で決め、失敗は pc98) → Cirrus → PEGC → pc98 の最初の成功 |
+| auto / 不正 pref | GeForce → Trident → hal-emu (起動の予約の時に決め、失敗は pc98) → Cirrus → PEGC → pc98 の最初の成功 |
 | PEGC 成功 | 640×480 PACKED8。起動時 24/31kHz による 400 選択は無い |
 | Cirrus 成功 | 640×480 PACKED8 |
 | init 後 probe 失敗 | 既存の cleanup を経て pc98。要求が legacy200 なら 200、それ以外 400 |

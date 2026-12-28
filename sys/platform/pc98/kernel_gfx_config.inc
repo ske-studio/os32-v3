@@ -12,8 +12,9 @@ static void kernel_gfx_config(void)
      *   GFX=geforce GeForce 強制 (使えなければ 9801)
      *   GFX=trident Trident 9682 強制 (使えなければ 9801)
      *   GFX=cirrus Cirrus GD54xx 強制 (probe が通らなければ 9801、票 H3)
-     *   未指定     auto = 起動のたびに GeForce → Trident → Cirrus → PEGC →
-     *              9801 で最初に見つかった物 (PCI の 2 つは予約の時に決める)
+     *   GFX=hal_emu NP21/W の仮想画面装置 (ini で有効にした時だけ在る)
+     *   未指定     auto = 起動のたびに GeForce → Trident → hal-emu → Cirrus →
+     *              PEGC → 9801 で最初に見つかった物 (前の 3 つは予約の時に決める)
      * K4 の GUI= と同じ流儀: ここで読み、サブシステム側の変数へ渡す。 */
     char h[8]={0}, v[8]={0}, clk[4]={0};
     sysconfig_get_str(SYS_SYSTEM_CFG, "MON_H", h, sizeof(h));

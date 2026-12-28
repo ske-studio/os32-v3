@@ -181,7 +181,7 @@ int main(void)
 #ifdef EXPECT_POWERMAC
     char *names[] = {"auto", "of_fb", "rage128"};
 #else
-    char *names[] = {"auto", "pc98", "pegc", "cirrus", "geforce", "trident"};
+    char *names[] = {"auto", "pc98", "pegc", "cirrus", "geforce", "trident", "hal_emu"};
 #endif
     int count = sizeof(names) / sizeof(names[0]);
     CHECK(options == count);

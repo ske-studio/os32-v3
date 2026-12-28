@@ -310,7 +310,7 @@ Start → Settings... の「ポインタ」は保存値を表示する。OK で�
 
 Start → Settings... の「操作音」は `UISND` (0 切・1 入) に保存し、成功時に反映する。起動時に鍵が無いか読めない時は入。起動音にも効く。
 Start → Settings... → Boot : GFX... でも次回起動の GFX を選べる。確認後に Save を押しても自動再起動はしない。
-両機種で `gfxmode diag stripes|altwin|off` は診断用。PC-98 の `auto` は、起動のたびに GeForce → Trident → Cirrus → PEGC → 標準の順で最初に見つかった物を使う。名前を指定すると、その装置だけを試す。どちらも使えなければ標準の画面になる。
+両機種で `gfxmode diag stripes|altwin|off` は診断用。PC-98 の `auto` は、起動のたびに GeForce → Trident → hal-emu → Cirrus → PEGC → 標準の順で最初に見つかった物を使う。名前を指定すると、その装置だけを試す。どちらも使えなければ標準の画面になる。
 
 復旧例は `{"GUI":0,"GFX":"auto","KDEBUG":0}`。容量不足で一部だけ書かれた場合は FD から空きを確保し、
 退避した JSON 全文を復元して再解析・照合後に再起動する。旧形式に戻す場合は像も一式戻す。

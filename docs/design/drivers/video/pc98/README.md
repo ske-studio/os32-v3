@@ -4,6 +4,7 @@
 
 - [backend_pc98.md](backend_pc98.md)
 - [backend_pegc.md](backend_pegc.md)
+- [hal_emu.md](hal_emu.md)
 - [gfx_vram.md](gfx_vram.md)
 - [pc98_route.md](pc98_route.md)
 - [splash_raster.c.md](splash_raster.c.md)

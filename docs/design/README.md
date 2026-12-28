@@ -93,6 +93,7 @@
 - [drivers/sound/cs4231/pcm_cs4231.md](drivers/sound/cs4231/pcm_cs4231.md)
 - [drivers/video/cirrus/backend_cirrus.md](drivers/video/cirrus/backend_cirrus.md)
 - [drivers/video/pc98/backend_pegc.md](drivers/video/pc98/backend_pegc.md)
+- [drivers/video/pc98/hal_emu.md](drivers/video/pc98/hal_emu.md)
 - [drivers/video/pc98/pc98_route.md](drivers/video/pc98/pc98_route.md)
 - [exec/exec.md](exec/exec.md)
 - [exec/exec_heap.md](exec/exec_heap.md)

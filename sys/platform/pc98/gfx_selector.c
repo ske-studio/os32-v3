@@ -5,6 +5,7 @@
 #include "sys/dev/video/cirrus/cirrus_display.h"
 #include "sys/dev/char/np2sysp.h"
 #include "sys/platform/pc98/video/pc98_video.h"
+#include "sys/platform/pc98/video/hal_emu.h"
 #include "sys/platform/pc98/video/planar_native.h"
 #include "display_provider.h"
 #include "gfx_lifecycle.h"
@@ -20,6 +21,7 @@ static GfxSyncCtx *pegc_sync[2];
 static GfxSyncCtx *cirrus_sync[2];
 static GfxSyncCtx *geforce_sync[2];
 static GfxSyncCtx *trident_sync[2];
+static GfxSyncCtx *hal_emu_sync[2];
 
 static int geforce_session_palette(void *provider, u32 first, u32 count, const u32 *rgb)
 {
@@ -41,6 +43,11 @@ static int pegc_session_palette(void *provider, u32 first, u32 count, const u32 
 static int cirrus_session_palette(void *provider, u32 first, u32 count, const u32 *rgb)
 {
     return gfx_backend_cirrus.native_ops->palette(provider, first, count, rgb);
+}
+
+static int hal_emu_session_palette(void *provider, u32 first, u32 count, const u32 *rgb)
+{
+    return gfx_backend_hal_emu.native_ops->palette(provider, first, count, rgb);
 }
 
 static u32 pc98_key(void) { return LEDGER_MAX_OWNERS; }
@@ -72,6 +79,10 @@ static const struct gfx_provider providers[] = {
       .driver = "trident", .connector_type = GFX2_CONN_VGA,
       .overlay_fmt = 1u << 1, .overlay_filter = 1u << 1, /* YUY2, nearest */
       .shim_scanout_formats = (1UL << GFX2_FMT_INDEX8) | (1UL << GFX2_FMT_RGB565) | (1UL << GFX2_FMT_XRGB8888) },
+    { .v1 = &gfx_backend_hal_emu, .kind = LEDGER_SF_HAL_EMU, .sync = hal_emu_sync, .fixed_scan = true,
+      .ver_name = "hal-emu", .native_hw = GFX2_CAP2D(GFX2_OP_FILL) | GFX2_CAP2D(GFX2_OP_COPY),
+      .software_ops = &gfx2_v1_shim, .apply_palette = hal_emu_session_palette,
+      .driver = "hal_emu", .connector_type = GFX2_CONN_VGA },   /* NP21/W の仮想装置 */
     { .leave_on_switch = false, .v1 = &gfx_backend_cirrus, .kind = LEDGER_SF_CIRRUS, .sync = cirrus_sync, .fixed_scan = true,
       .ver_name = "Cirrus", .auto_probe = true, .load = cirrus_module_load,
       .native_hw = GFX2_CAP2D(GFX2_OP_FILL) | GFX2_CAP2D(GFX2_OP_COPY),
