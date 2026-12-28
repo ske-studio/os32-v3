@@ -979,7 +979,7 @@ mutations = [
  { id = "busy_retained", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/exec_boot.c", old = "    __builtin_memcpy(a->jmpbuf->opaque + PPC_JMP_BUSY_OFFSET, &f->busy, sizeof(f->busy));", new = "    /* omitted */", fail = "trap slot retained" },
  { id = "kernel_no_kill", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/exec_boot.c", old = "    if (ring3_in_syscall) ppc_user_fault_kill(f);", new = "    if (0) ppc_user_fault_kill(f);", fail = "kernel fault killed no app" },
  { id = "gem_no_attach", config = "link-sh", when = "after_build", replace = "sys/dev/net/gem/nic_gem.c", old = "gem_where = where;", new = "(void)where;", fail = "missing initial cui READY" },
- { id = "double_print", config = "link-sh", when = "after_build", replace = "sys/kern/console/console.c", old = "    con_sink_push_print(buf, size, color);", new = "    con_sink_push_print(buf, size, color); con_sink_push_print(buf, size, color);", fail = "duplicate PRINT payload" }, { id = "fault_restart", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/shell_loop_ops.c", old = "    kprintf(0x07, \"%s returned %d\\n\", path, rc);", new = "    kprintf(0x07, \"%s returned %d\\n\", path, rc);\n    if (rc < 0) for (;;) idle_wait_step();", fail = "resident fault without new generation" }, { id = "reader_owner", config = "link-sh", when = "after_build", replace = "sys/kern/console/con_sink.c", old = "    if (g_reader == id) {", new = "    if (0) {", fail = "reader retained after owner exit" }, { id = "sfs_end", config = "link-sh", when = "after_build", replace = "userland/shell/rshell.c", old = "    (void)g_api->sfs_end(status);", new = "    (void)status;", fail = "SFS end missing after exit 7" }]
+ { id = "double_print", config = "link-sh", when = "after_build", replace = "sys/kern/console/console.c", old = "    con_sink_push_print(buf, size, color);", new = "    con_sink_push_print(buf, size, color); con_sink_push_print(buf, size, color);", fail = "duplicate PRINT payload" }, { id = "fault_restart", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/shell_loop_ops.c", old = "    kprintf(0x07, \"%s returned %d\\n\", path, rc);", new = "    kprintf(0x07, \"%s returned %d\\n\", path, rc);\n    extern void idle_wait_step(void);\n    if (rc < 0) for (;;) idle_wait_step();", fail = "resident fault without new generation" }, { id = "reader_owner", config = "link-sh", when = "after_build", replace = "sys/kern/console/con_sink.c", old = "    if (g_reader == id) {", new = "    if (0) {", fail = "reader retained after owner exit" }, { id = "sfs_end", config = "link-sh", when = "after_build", replace = "userland/shell/rshell.c", old = "    (void)g_api->sfs_end(status);", new = "    (void)status;", fail = "SFS end missing after exit 7" }]
 
 [[check]]
 id = "ppc_usb_lan"
@@ -3750,7 +3750,7 @@ x86_seconds = { pc98 = 50 }
 spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "10.3 登録検査を先行させる" }
 subsystem = "input"
 level = "L1"
-sources = ["sys/hal/input/input_work.c", "sys/hal/input/input_work.h", "sys/platform/pc98/kernel.c", "sys/platform/pc98/kernel_shell_fdd.inc", "sys/platform/powermac/shell_loop_ops.c", "sys/kern/av_focus.c", "tests/input/input_policy_abi.py", "sys/kapi/input_policy_provider.c", "sys/kapi/kapi_generated.c", "sys/kern/exec/exec_kapi_init.inc", "sys/input/input_context.c", "sys/kern/init/shell_loop.c", "sys/kern/exec/appslot.c", "sys/kern/exec/exec_entry_commit.inc", "tests/support/fixtures/input_policy/loader.c", "sys/kern/exec/shell_extent.c", "sys/kern/exec/shell_extent.h", "tests/support/fixtures/input_policy/loader.py", "tests/support/fixtures/input_policy/jump.S", "sys/kern/exec/exec_schedule.inc", "sys/kern/exec/exec_launch.inc", "sys/kern/exec/exec_finish.inc", "sys/kern/io_kapi.c", "sys/hal/input/input_service.c", "sys/hal/input/legacy_mode.c", "sys/hal/input/legacy_ring.c", "sys/input/input_policy.c", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/input_policy/include/stdio.h", "tests/support/fixtures/input_policy/include/string.h"]
+sources = ["sys/hal/input/input_work.c", "sys/hal/input/input_work.h", "sys/platform/pc98/kernel.c", "sys/platform/powermac/shell_loop_ops.c", "sys/kern/av_focus.c", "tests/input/input_policy_abi.py", "sys/kapi/input_policy_provider.c", "sys/kapi/kapi_generated.c", "sys/kern/exec/exec_kapi_init.inc", "sys/input/input_context.c", "sys/kern/init/shell_loop.c", "sys/kern/exec/appslot.c", "sys/kern/exec/exec_entry_commit.inc", "tests/support/fixtures/input_policy/loader.c", "sys/kern/exec/shell_extent.c", "sys/kern/exec/shell_extent.h", "tests/support/fixtures/input_policy/loader.py", "tests/support/fixtures/input_policy/jump.S", "sys/kern/exec/exec_schedule.inc", "sys/kern/exec/exec_launch.inc", "sys/kern/exec/exec_finish.inc", "sys/kern/io_kapi.c", "sys/hal/input/input_service.c", "sys/hal/input/legacy_mode.c", "sys/hal/input/legacy_ring.c", "sys/input/input_policy.c", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/input_policy/include/stdio.h", "tests/support/fixtures/input_policy/include/string.h"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
 weekly_only = ["link-sh"]
@@ -3759,7 +3759,6 @@ expect = "各機種の起動表から CUI の初回・fallback・再起動は LI
 limits = "両 CPU の実 shell loader と lease を通し arch entry を捕捉。VFS・FP・デバイス・割り込み待ちは fixture"
 gates = ["push", "main"]
 mutations = [{ id = "cui_yield_wait_tick", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_schedule.inc", old = "    if (!con_sink_is_enabled()) return 0;\n\n    /* Preserve IF", new = "    if (!con_sink_is_enabled()) {\n        if (_irq_enabled() && !net_rx_recent(NET_RX_ACTIVE_MS)) _halt();\n        return 0;\n    }\n\n    /* Preserve IF", fail = "first arch entry or failed reservation" },
-    { id = "fdd_running", config = "pc98", when = "after_build", replace = "sys/platform/pc98/kernel_shell_fdd.inc", old = "exec_run_shell(SYS_SHELL_BIN_FDD, 1)", new = "exec_run(SYS_SHELL_BIN_FDD)", fail = "first arch entry or failed reservation" },
     { id = "lose_shell_line_edit", config = "link-sh", when = "after_build", replace = "sys/kern/exec/exec_launch.inc", old = "is_shell && line_edit ?", new = "0 && line_edit ?", fail = "first arch entry or failed reservation" },
     { id = "premature_retire", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_entry_commit.inc", old = "    if (input_context_owner_reserve", new = "    if (!is_shell) shell_service_retire();\n    if (input_context_owner_reserve", fail = "first arch entry or failed reservation" },
     { id = "keep_old_window_key", config = "pc98", when = "after_build", replace = "sys/kern/av_focus.c", old = "input_delivery_flush();", new = "/* preserve unread keys */", fail = "first arch entry or failed reservation" },
@@ -6784,7 +6783,7 @@ class = "kernel"
 spec = { path = "docs/design/kernel/console/console.md", section = "内部設計と契約 (D1)" }
 subsystem = "gfx"
 level = "L1"
-sources = ["sys/platform/powermac/shell_loop_ops.c", "sys/platform/powermac/rh_observe.h", "sys/include/shell_loop.h", "sys/dev/video/of_fb/backend_of_fb.h", "sys/kern/console/font_source_kcg.h", "tests/support/gfx_powermac_shell.c", "tests/support/fixtures/fail.h", "sys/kern/init/gui_fallback.c", "sys/include/gui_fallback.h", "sys/kern/mm/shlib.h", "sys/kern/init/sysconfig.h", "sys/kern/exec/exec.h", "sys/include/config.h"]
+sources = ["sys/kern/init/shell_loop.c", "sys/platform/powermac/shell_loop_ops.c", "sys/platform/powermac/rh_observe.h", "sys/include/shell_loop.h", "sys/dev/video/of_fb/backend_of_fb.h", "sys/kern/console/font_source_kcg.h", "tests/support/gfx_powermac_shell.c", "tests/support/fixtures/fail.h", "sys/kern/init/gui_fallback.c", "sys/include/gui_fallback.h", "sys/kern/mm/shlib.h", "sys/kern/init/sysconfig.h", "sys/kern/exec/exec.h", "sys/include/config.h"]
 environment = "python"
 arch = { host = ["local"] }
 needs = []
@@ -9860,7 +9859,7 @@ sources = [
   "sys/platform/pc98/clock_source.h", "sys/platform/pc98/gfx_config.h",
   "sys/platform/pc98/input/kbd.h", "sys/platform/pc98/kernel.c",
   "sys/platform/pc98/kernel_gfx_config.inc", "sys/platform/pc98/kernel_gui_shlib.inc",
-  "sys/platform/pc98/kernel_shell_fdd.inc", "sys/platform/pc98/pc98.h",
+  "sys/platform/pc98/pc98.h",
   "sys/platform/pc98/platform_display_fallback.h", "sys/platform/pc98/platform_hwb_session.h",
   "sys/platform/pc98/platform_io.h", "sys/platform/pc98/platform_irq_limits.h",
   "sys/platform/pc98/platform_kernel_entry.h", "sys/platform/pc98/platform_pic.h",
@@ -13687,6 +13686,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "5.5　PEG
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "sys/kern/init/shell_loop.c",
   "tests/support/fixtures/gfx2/pc98_boot_display.c",
   "sys/platform/pc98/kernel.c",
   "tests/support/fixtures/gfx2/overlay_row.h", "sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video_snapshot.c",

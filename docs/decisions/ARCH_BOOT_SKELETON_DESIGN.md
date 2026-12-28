@@ -72,7 +72,7 @@ kernel_start から下表を上から同期呼出しする。段番号は設計�
 |S1 メモリ|引継ぎ捕捉済み|paging、予約・台帳、SHM、KAPI、trampoline、共有写像、heap が利用可|必須写像・台帳失敗は停止。PPC 大 heap 不足は従来の小 heap|
 |S2 時計|S1 完了|PC-98 は RTC のみ。PPC は時計・MPIC を準備して _enable|必須時計・MPIC 不成立は停止|
 |S3 装置登録|heap、媒体が必要とする IRQ 条件成立|装置名・対応 FS が登録され、root 候補が一つ決定|任意装置失敗は記録。PPC の RAM 候補失敗は §4 の媒体出口へ。他の必須候補なしは停止|
-|S4 root|選択済み候補、必要 FS 登録済み|/ が使用可、既定ドライブ確定、設定を一度解決|PPCKERN・link-sh の RAM 失敗は §4 の媒体出口から LAN poll。HDD と PC-98 の失敗は停止。設定読取失敗は全既定|
+|S4 root|選択済み候補、必要 FS 登録済み|/ が使用可、既定ドライブ確定、設定を一度解決|root 失敗は`root: rc=<番号>` の次に `FATAL: root mount failed` で停止。設定読取失敗は全既定|
 |S5 子マウント|root・台帳が有効|必要な部品・loop 等の登録後に子を一度 mount。Unicode・フォントの用意|任意子や文字資源の欠損を記録し縮退|
 |S6 表示・入力・機種別の実行準備|子 mount と文字資源の結果あり|PC-98 は下記順で exec と装置を初期化。PPC は console・入力を結線|面不足は CUI/stream、USB 不在は残存入力源|
 |S7 サービス|root と出力が安定、割込み有効|SQLite/FEP の公開状態が確定、起動時の部品処理完了|既存の巻戻し・隔離を実施しシェルへ|
@@ -157,12 +157,12 @@ sys/conf/images/ppc-flags.mk が入力を正規化し、ppc-powermac.mk と buil
 |powermac / PRODUCT.ELF|install 用再リンク、PM_PRODUCT_BOOT=1、PM_ROOT_FRAME=0|handoff/plan 不正は停止。検証後 HDD 専用入口。pair は製品リンクの pm_distribution_pair。frame 登録・staging 解放なし。区画選択・mount/path 失敗または HDD 未指定は停止。ext2 mount 成功時のみ書込み許可|
 |kboot-core|シェルなし、link なし|保持。代用 user_gate 1 頁、trap/時計/MPIC 観測、LAN poll|
 |kboot-link|シェルなし、link あり|保持。core の初期列と link の観測・poll|
-|kboot-link-sh|診断 SH+LINK|保持。HDD または埋込み RAM、root 成功は製品と同じシェル。RAM 失敗時は LAN poll、HDD 選択・mount/path 失敗または解放異常は停止|
+|kboot-link-sh|診断 SH+LINK|保持。HDD または埋込み RAM、root 成功は製品と同じシェル。RAM 失敗時は`root: rc=<番号>` の次に `FATAL: root mount failed` で停止、HDD 選択・mount/path 失敗または解放異常は停止|
 
 - core の NEGATIVE=1 は KBOOT MEMORY 後に DSI（vector=0x300 reason=0x2 addr=0x80000）、2 は SC（0xc00, 0x108, 0x0）。両方 ppc_trap_stop に到達すること。
 - PM_PRODUCT_BOOT は製品オブジェクト選択に、KBOOT_LINK は transport 選択に、KBOOT_SH はシェルの有無に使う。
 - trap 負試験、layout 表示、self-IPI、時計測定、時限 LAN poll は観測専用入口へ抽出。製品にも現に出る行・停止条件は製品用の機種フックから同じ実装を呼ぶ。
-- PPCKERN.ELF と link-sh は S3/S4 の RAM 出口を共有。frame なしは直接 LAN poll。検証・登録・mount/path 失敗は取得済み媒体を §3 の registered に従い片付け、LAN poll に入り S5 以降を呼ばない。解放異常は常に優先して停止。HDD 選択・mount/path 失敗は両 ELF・link-sh とも停止。
+- PPCKERN.ELF と link-sh は RAM frame なし・検証・登録・mount/path 失敗なら`root: rc=<番号>` の次に `FATAL: root mount failed` で停止。成功時だけ staging を解放し、解放異常でも停止する。HDD 選択・mount/path 失敗も停止。
 - 旧 shell_boot.c/.h と cli_boot.c/.h は製品参照 0 を各像の map と未解決参照で再確認して削除。
 - ppc_sh_boot.py (旧版 5a9698ae3a9a) と test_cli_boot.py (旧版 9522f1110567) の旧入口直接呼出しは、現行 shell_loop_ops の再起動・入力と画像選択の検査に置換する。
 - IMAGE 省略・旧旗なしは powermac。明示した KBOOT_LINK/SH/SHELL は現行の省略値と 0/1 判定を保持。複数・未知 IMAGE、非二値、LINK+SHELL、SH+SHELL、LINK/SH/SHELL と NEGATIVE の併用、正規化後の IMAGE 不一致は make エラー。
@@ -242,7 +242,7 @@ PPC は PPCKERN.ELF と root 像を別計測する。限界を超えた段はリ
 |サービス|host 障害注入と両媒体で辞書なし、破損、pair 不一致、巻戻し失敗の公開状態・残予約を照合|NOTFOUND 限定を全 stat エラーに広げる|
 |exec・shell|両製品で /sys/shell.bin 起動、終了・fault・GUI 切替後の前景とコマンドを基準ログと比較|pipe_buffer_init を削る|
 |診断像|QEMU で §4 全指定・負試験を起動。root の有無ごとの poll と shell 到達、別名の同一構成を照合|製品選択を link-sh 診断入口に接続|
-|PPC 媒体出口|QEMU の PPCKERN と link-sh で RAM frame なし・検証不良・RAM 登録失敗 (`registered=0` で staging を解放)・mount/path 失敗ごとに LAN poll、shell 未到達を観測。解放異常を重ねると停止。HDD 選択・mount/path 失敗は各 HDD 像で停止|解放失敗を poll に流す|
+|PPC 媒体出口|QEMU の PPCKERN と link-sh で RAM frame なし・検証不良・登録・mount/path 失敗ごとに`root: rc=<番号>` の次に `FATAL: root mount failed` で停止。shell 未到達。HDD 選択・mount/path 失敗も停止|root 失敗を poll に流す|
 |HDD pair|PPCKERN の pair 不一致は検証・解放各 1 回、frame なし・IME 無効は各 0 回。いずれも FEP なしで shell 到達。解放異常は停止。PRODUCT の不正 handoff/plan は pair 供給前に停止|frame 条件を外す／別試行で plan 検証を迂回|
 |報告切替|QEMU で通常両 ELF・link-sh、ppc_shell_layout.py の旗付き像、core/link の各基準ログに layout と READY/ALIVE の有無・順・フィールド・CRLF を照合|layout 旗だけを表示側から外す|
 |容量|host で §6 の全上限と両 FD の実クラスタ空きを検査|fixture の kdebug 展開長を上限+1 にする|
@@ -265,7 +265,7 @@ PPC は PPCKERN.ELF と root 像を別計測する。限界を超えた段はリ
 
 ## 確定 (2026-11-24、sol 第 3 回「PM が 2 か所を直せば確定可」、PM が反映。本線は第 2 回で PC-98 の側を確定可、N1 は r3 で反映済み・再レビュー不要)
 
-- R3-1 (P2・§4 表): kboot-link-sh の行の失敗の扱いを「RAM 失敗時は LAN poll、HDD 選択・mount/path 失敗または解放異常は停止」に (現行 sys/platform/powermac/ppc_kernel.c の platform_boot_services の HDD の失敗の出口)。
-- R3-2 (P2・§8 PPC 媒体出口): RAM 登録失敗の注入 (`registered=0` で staging を解放、LAN poll、シェル未到達) を両像の受入に追加 (現行 ppc_kernel.c の RAM の失敗の出口)。
+- R3-1 (P2・§4 表): kboot-link-sh の行の失敗の扱いを「RAM 失敗時は`root: rc=<番号>` の次に `FATAL: root mount failed` で停止、HDD 選択・mount/path 失敗または解放異常は停止」に (現行 sys/platform/powermac/ppc_kernel.c の platform_boot_services の HDD の失敗の出口)。
+- R3-2 (P2・§8 PPC 媒体出口): RAM 登録失敗の注入 (番号を出して停止、シェル未到達) を両像の受入に追加 (現行 ppc_kernel.c の RAM の失敗の出口)。
 
 状態: **設計まで (ユーザー 2026-11-24「実装はしないでね」)**。実装の段 (x86 は本線・PowerPC は PowerPC) は起こさない。

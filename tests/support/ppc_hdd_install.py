@@ -305,9 +305,9 @@ def product_shell(cpu, machine, directory, drive, product, license_text, *, soun
             from PIL import Image
             with Image.open(vm.directory / "screen.ppm") as image:
                 # ロゴの色は文字の色と同じ組なので、色では分けられない。
-                # 起動の文は 10 行までに終わる。その下にロゴが残っていないかを見る。
-                text = image.convert("RGB").crop((0, 0, image.width, 160))
-                rest = image.convert("RGB").crop((0, 160, image.width, image.height))
+                # 起動の文と入力待ちの行は 11 行までに終わる。その下にロゴが残っていないかを見る。
+                text = image.convert("RGB").crop((0, 0, image.width, 176))
+                rest = image.convert("RGB").crop((0, 176, image.width, image.height))
                 if not text.getbbox() or rest.getbbox():
                     raise Failure("splash remains below the shell text")
                 image.save(vm.directory / "shell.png")

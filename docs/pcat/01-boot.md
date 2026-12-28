@@ -116,7 +116,7 @@ GRUB についての事実 (決定はしない):
 | 要る物 | 今ある口 | 使い回せる物 | 新しく書く物 |
 |---|---|---|---|
 | Multiboot の入口 | `sys/arch/x86/kernel/kentry.asm` の `kentry` | BSS の消去、スタックの置き直し | ヘッダ、EAX・EBX の保存、GDT、MBI の写し、`kernel_start` への合流 |
-| 起動の局面 | `sys/include/platform_boot.h`、`sys/kern/init/kernel_start.c` の `platform_boot_machine`・`platform_boot_services`・`platform_boot_run` | 共通の順序の全部 | pcat の 3 局面の中身 |
+| 起動 | `sys/include/platform_boot.h`、`sys/kern/init/kernel_start.c` | 共通の 8 段 | pcat の入口と起動の口 8 本 |
 | 起動の情報 | `sys/include/bootinfo.h` の `boot_common_set` | 像の CRC と大きさの報告 | MBI の写しと読み手。PC-98 の `bootinfo_wire.h` は DA/CHS 用なので使わない |
 | カーネルの ELF | `build/os32.ld` | 番地 0x100000 の配置 | ヘッダを先頭 8 KiB に置く節。QEMU に素の ELF を渡す組み立て |
 | 像の検査と展開 | `boot/vk32_boot.c` の `vk32_boot`、`boot/lz4_mini.c` | そのまま | 無し |

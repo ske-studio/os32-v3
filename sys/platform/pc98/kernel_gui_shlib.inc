@@ -4,12 +4,9 @@
  *   要求版   … ライブラリの方が新しい。カーネルを先に更新する
  *              (実装レビュー ラリー 2 の B1。以前は案内が無く、
  *              gshell の読み込み失敗としか出なかった) */
-static int kernel_gui_shlib_ready(void)
+static int kernel_gui_shlib_ready(struct gui_fallback *notice)
 {
-    struct gui_fallback notice;
-    if (!gui_fallback_shlib(&notice)) return 1;
-    gshell_warning = notice.warning;
-    gshell_warning_help = notice.help;
+    if (!gui_fallback_shlib(notice)) return 1;
     if (shlib_reject_reason() == SHLIB_REJECT_LAYOUT) {
         if (!serial_gate_active())
             serial_puts_polled("[boot] " SYS_SHLIB_GUI ": ABI or layout mismatch; rebuild required"
@@ -21,7 +18,7 @@ static int kernel_gui_shlib_ready(void)
             serial_puts_polled(" > kernel v");
             serial_diag_u32(KAPI_VERSION);
             serial_puts_polled(" -> CUI shell.");
-            serial_puts_polled(gshell_warning_help);
+            serial_puts_polled(notice->help);
             serial_puts_polled("\n");
         }
     }

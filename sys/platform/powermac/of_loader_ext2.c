@@ -77,6 +77,10 @@ static int lookup(struct disk_fs *fs, const char *name, unsigned type)
     return 1;
 }
 
+/* An OS32 limit of 64 KiB, the size NetBSD ofwboot/ofdev.c (MAXPHYS) and OpenBSD
+ * stand/ofdev.c (MAXBSIZE) give to dma-alloc. Their file systems read by block. */
+enum { MAX_READ_BLOCKS = 64 };
+
 static int ext2_load(int disk, const struct pm_boot_plan *plan,
                      struct loader_source *out, unsigned *crc)
 {
@@ -99,14 +103,14 @@ static int ext2_load(int disk, const struct pm_boot_plan *plan,
     unsigned size = le32_rd(fs.inode + 4);
     if (!size || size > (12 + 256 + 256 * 256) * 1024) return -1;
     unsigned blocks = (size + 1023) / 1024;
-    cell claim[4] = {0, blocks * 1024, MEM_PAGE_SIZE};
+    cell claim[4] = {WORK_AT, work_bytes(size), 0};
     if (ofw_call("claim", 3, 1, claim) || claim[3] == (cell)-1) return -1;
     out->mem = (u8 *)claim[3];
     out->size = size;
     u32 state = CRC32_INIT;
     for (unsigned i = 0; i < blocks;) {
         unsigned first = file_block(&fs, i), count = 1;
-        while (i + count < blocks && file_block(&fs, i + count) == first + count)
+        while (count < MAX_READ_BLOCKS && i + count < blocks && file_block(&fs, i + count) == first + count)
             ++count;
         u8 *dst = out->mem + i * 1024;
         if (!read_blocks(&fs, first, count, dst)) return -1;

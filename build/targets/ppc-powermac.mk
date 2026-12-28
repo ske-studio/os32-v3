@@ -24,7 +24,7 @@ ROOT_BLOB :=
 ROOT_ISO_FLAGS := --fixed-dates
 # Only the C-GUI acceptance root boots the resident window manager.
 ifeq ($(PPC_C_GUI),1)
-$(KB_OUT)/sys/platform/powermac/shell_loop_ops.o: private KB_TU_FLAGS += -DOS32_C_GUI=1
+PPC_SYSTEM_CFG := assets/ppc-gui-system.cfg
 KB_GUI_BINS ?= $(PPC_USER_OUT)/gshell.bin
 endif
 ifeq ($(origin ROOT_MANIFEST),undefined)
@@ -308,11 +308,6 @@ kb_files = $(foreach slot,$(kb_slots),$($(slot)_FILE))
 kb_replacement = $(strip $(foreach slot,$(kb_slots),$(if $(filter $1,$($(slot)_SRC)),$($(slot)_FILE))))
 kb_src = $(if $(call kb_replacement,$1),$(call kb_replacement,$1) -I$(dir $1),$1)
 .PHONY: ppc-layout-force
-$(KB_OUT)/config/c-gui.flags: ppc-layout-force
-	@mkdir -p $(@D)
-	@echo '$(filter 1,$(PPC_C_GUI))' > $@.tmp
-	@if cmp -s $@.tmp $@; then rm -f $@.tmp; else mv $@.tmp $@; fi
-$(KB_OUT)/sys/platform/powermac/shell_loop_ops.o: $(KB_OUT)/config/c-gui.flags
 KB_INPUT_MEASURE_OBJ := $(addprefix $(KB_OUT)/,diag.o sys/hal/input/input_work.o sys/platform/powermac/usb_boot.o sys/kern/module/kdebug_call.o)
 $(KB_INPUT_MEASURE_OBJ): $(KB_OUT)/config/input-measure.flags
 ifeq ($(INPUT_MEASURE_DIAG_BUILD),1)

@@ -8,14 +8,15 @@
 #include "os32_kapi_shared.h"
 #include "text_screen.h"
 #include "kstring.h"
+#include "rh_observe.h"
 extern int boot_serial_mirror;
-/* The common console has already captured PRINT before invoking a mirror. */
-static int stream_putchar(char ch) { (void)ch; return 0; }
+/* 端末が開くまで、端末の文を起動時の画面に写す。開いた後は putc が何もしない。 */
+static int stream_putchar(char ch) { pm_rh_text_putc(ch); return 0; }
 static const ConOutputOps stream_output = { .putchar = stream_putchar };
 void pm_console_stream_init(void)
 {
     con_output_register(&stream_output);
-    boot_serial_mirror = 0;
+    boot_serial_mirror = 1;
 }
 void console_stream_write(const void *bytes, u32 len)
 {

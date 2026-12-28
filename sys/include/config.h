@@ -19,7 +19,7 @@
 /*  スタートアップ設定                                                       */
 /* ====================================================================== */
 #define SYS_SHELL_BIN         "/sys/shell.bin"     /* システムシェル (HDD/FDD共通) */
-#define SYS_SHELL_BIN_FDD     "/sys/shell.bin"     /* FDDフォールバック (統一パス) */
+#define SHELL_RELOAD_DELAY 10
 #define SYS_GSHELL_BIN        "/bin/gshell.bin"    /* GUI シェル (WM 常駐、W1 が実体を作る、契約 T9) */
 #define SYS_SQLITE_MOD        "/boot/sqlite.mod"
 #define SYS_V86_MOD           "/boot/v86.mod"

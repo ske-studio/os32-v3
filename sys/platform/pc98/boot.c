@@ -7,10 +7,8 @@
 #include "input/kbd.h"
 #include "input/mouse.h"
 #include "../../dev/block/fdc.h"
-#include "../../dev/dma/dma8237.h"
 #include "../../dev/ata/ide.h"
 #include "../../dev/pci/pci.h"
-#include "../../dev/video/kcg/kcg.h"
 #include "../../dev/net/ne2000/lgy98.h"
 #include "config.h"
 #include "../../dev/char/np2sysp.h"
@@ -30,24 +28,13 @@
 #include "fat/fatx_module.h"
 extern int fatfs_init(void);
 
-void pc98_boot_dma(void)
-{
-    /* 8237 の共通部。0439h bit2 (1MB 超への DMA 禁止) を落とすのはここ —
-     * **fdc_init より前**。プールもカーネルも 1MB 超にあるので、FDC だけの
-     * 都合ではない (票 §1-2)。起動行 `[dma] 0439h xx -> yy state=…` を出す。 */
-    dma8237_init();
-
-}
-
 void pc98_boot_input(void)
 {
     /* キーボード初期化。カナ・CAPS の初期値は保存済み BDA (053Ah) から取る。
      * page0 は通常 NP (sys/platform/pc98/pc98.h BIOS_WORK_KB_SHIFT、memmap.h)。 */
-    tvram_print(48, 1, "KBD...", TATTR_GREEN);
     int rc_work = input_work_register();
     if (rc_work < 0) kprintf(TATTR_WHITE, "USB repeat uses synchronous delivery (%d)\n", rc_work);
     kbd_init();
-    tvram_print(54, 1, "OK", TATTR_WHITE);
 
     /* マウスドライバ初期化 (NP21/W検出→モード自動選択) */
     mouse_init();
@@ -57,15 +44,7 @@ void pc98_boot_input(void)
 void pc98_boot_floppy(u32 drive)
 {
     /* FDC初期化 (I/Oポート直接制御) */
-    tvram_print(60, 1, "FDC...", TATTR_GREEN);
-    {
-        int fdc_ret = fdc_init();
-        if (fdc_ret == 0) {
-            tvram_print(66, 1, "OK", TATTR_WHITE);
-        } else {
-            tvram_print(66, 1, "ER", TATTR_RED);
-        }
-    }
+    fdc_init();
     /* FDC の中身を状態行にも出す。**成功しても出す**。
      * kprintf の [fdc] 行は属性が PC/AT 流のまま属性 VRAM へ書かれていて、
      * 実機 PC-9821Ra266 では 1 行も読めなかった (2026-09-22、sys/kern/kprintf_attr.c)。
@@ -104,21 +83,13 @@ void pc98_boot_floppy(u32 drive)
      * **失敗しても起動は止めない** — BIOS が起動時に既に正しいモードへ
      * 入れている場合があり (エミュレータはそう)、しかも 04BEh の読みは
      * 00BEh のデコードイメージで嘘をつく機種がある (io_fdd.md)。
-     * 表示だけ残して進む ([V4]: 黙って成功にしない)。 */
+     */
     fdc_set_media_by_daua(0, drive);
-    if ((drive & BIOS_DA_TYPE_MASK) == BOOT_DRIVE_FDD_144 || (drive & BIOS_DA_TYPE_MASK) == BIOS_DA_FD_144_ALT) {
-        u8 m3 = (u8)inp(FDC_IO_3MODE);
-        tvram_print(69, 1, "144", TATTR_GREEN);
-        tvram_print(72, 1, (m3 & FDC_3M_CUR_144) ? "M" : "?",
-                    (m3 & FDC_3M_CUR_144) ? TATTR_WHITE : TATTR_RED);
-    }
-
 }
 
 void pc98_boot_dev_fs(void)
 {
     /* デバイス初期化 */
-    tvram_print(58, 1, "DEV...", TATTR_GREEN);
     dev_init();
     int fdc_failed = fdc_register_devices() != 0;
     if (fdc_failed) kprintf(TATTR_WHITE, "[fdc] device registration failed\n");
@@ -132,7 +103,6 @@ void pc98_boot_dev_fs(void)
     fs_registration_failed |= hostdrvfs_init() != VFS_OK;
     fs_registration_failed |= serialfs_init() != VFS_OK;
     serialfs_session_set_fg(&sfs_session_fg);
-    tvram_print(64, 1, (fdc_failed || fs_registration_failed) ? "NG" : "OK", TATTR_WHITE);
     if (fs_registration_failed)
         kprintf(TATTR_WHITE, "VFS: filesystem registration failed\n");
 
@@ -152,17 +122,13 @@ void pc98_boot_pci_enum(void)
 void pc98_boot_disk(void)
 {
     /* IDE/HDD 初期化と登録 (4ドライブ: IDE#0-#3) */
-    tvram_print(0, 3, "IDE...", TATTR_GREEN);
     {
         int n = ide_detect_devices();
         if (n > 0) {
             int d;
-            tvram_print(5, 3, "OK", TATTR_WHITE);
             for (d = 0; d < IDE_MAX_DRIVES; d++) {
                 if (ide_drive_present(d)) dev_register_hdd(d);
             }
-        } else {
-            tvram_print(5, 3, "no drive", TATTR_CYAN);
         }
     }
 
@@ -174,24 +140,13 @@ void pc98_boot_auto_mount(void)
     if (hostdrvfs_detect()) {
         int hrc = vfs_mount("/host", "hostdrv", "hostdrv");
         if (hrc == VFS_OK) {
-            tvram_print(32, 3, "HDRV OK", TATTR_WHITE);
+            kprintf(KLOG_ATTR, "[host] hostdrv mounted\n");
         } else {
-            tvram_print(32, 3, "HDRV NG", TATTR_RED);
+            kprintf(KLOG_ATTR, "[host] hostdrv mount failed\n");
         }
     } else {
-        tvram_print(32, 3, "HDRV --", TATTR_CYAN);
+        kprintf(KLOG_ATTR, "[host] hostdrv absent\n");
     }
-
-    /* root・HDRV と桁が重なるので、RTC の表示は最後に残す。 */
-    tvram_print(26, 3, "RTC...", TATTR_GREEN);
-    tvram_print(32, 3, "OK", TATTR_WHITE);
-}
-
-void pc98_boot_font(void)
-{
-    /* ROM/cache storage belongs to the POST_ROOT KCG module. */
-    kcg_init();
-
 }
 
 void pc98_boot_resources(void)

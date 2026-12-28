@@ -33,7 +33,8 @@
 #endif
 #include "../../hal/time/cpu_calibrate.h"
 #include "kernel_tick.h"
-#include "wall_time.h"
+#include "kcg_contract.h"
+#include "../../dev/dma/dma8237.h"
 #include "../../kern/mm/paging.h"
 #include "../../kern/mm/memory_boot.h"
 #include "../../kern/mm/pgalloc.h"     /* ledger_resource_import_pci (T1d ⑥-0) */
@@ -78,10 +79,7 @@
 #include "../../arch/x86/kernel/double_fault.h"
 #include "kapi_db.h"
 #include "bootlog.h"
-#include "idle_work.h"
 #include "../../kern/module/module.h"
-
-#define SHELL_RELOAD_DELAY 10
 
 /* tvram_clear は console.c 側に実装済みのため削除 */
 extern void console_hw_cursor_enable(void);   /* console.c */
@@ -172,11 +170,10 @@ void __cdecl kernel_main(u32 mem_kb, u32 boot_drive)
         tmp[6] = 'M'; tmp[7] = 'B'; tmp[8] = ')'; tmp[9] = '\0';
     }
     tvram_print(24, 0, tmp, TATTR_CYAN);
+    console_set_cursor(0, 1);     /* 起動ログは表題の次の行から */
 
     /* GDT 再構築 (ブートローダーのGDTから安全な場所へ移行) */
-    tvram_print(0, 1, "GDT...", TATTR_GREEN);
     arch_boot_segments();
-    tvram_print(6, 1, "OK  ", TATTR_WHITE);
 
     /* TSS (V86 モードに必須: #GP 時の Ring0 スタックと I/O 許可ビットマップ)
      * GDT のエントリ3を使うので gdt_init の直後に呼ぶ。
@@ -184,19 +181,15 @@ void __cdecl kernel_main(u32 mem_kb, u32 boot_drive)
     arch_boot_exception_stack();
 
     /* IDT 初期化 */
-    tvram_print(12, 1, "IDT...", TATTR_GREEN);
     arch_boot_vectors();
-    tvram_print(18, 1, "OK  ", TATTR_WHITE);
 
     /* ページング初期化 (メモリ保護有効化) */
-    tvram_print(37, 2, "PAGE...", TATTR_GREEN);
     paging_init(mem_kb);
-    tvram_print(44, 2, "OK", TATTR_WHITE);
 
     /* コンベンショナルメモリ再利用 (ブート後のローダー領域等を解放) */
     paging_reclaim_conventional();
 
-    pc98_boot_font();
+    kcg_init();
 
     /* Preserve the x86 CR0/x87 initialization after paging and fonts. */
     arch_boot_after_paging();
@@ -223,22 +216,10 @@ void platform_boot_reserve(void)
 int platform_boot_devices(void)
 {
     /* CPU速度キャリブレーション (PITベース) */
-    tvram_print(0, 2, "CPU...", TATTR_GREEN);
     cpu_calibrate();
-    {
-        u32 lpt = cpu_loops_per_tick();
-        int k = (int)(lpt / 1000);
-        char cpubuf[12];
-        int pos = 0;
-        /* 簡易数値→文字列変換 (0-999K) */
-        if (k >= 100) { cpubuf[pos++] = '0' + (k / 100) % 10; }
-        if (k >= 10)  { cpubuf[pos++] = '0' + (k / 10) % 10; }
-        cpubuf[pos++] = '0' + k % 10;
-        cpubuf[pos++] = 'K';
-        cpubuf[pos] = '\0';
-        tvram_print(6, 2, cpubuf, TATTR_WHITE);
-    }
-    pc98_boot_dma();
+    kprintf(KLOG_ATTR, "[cpu] %uK loops/tick\n", cpu_loops_per_tick() / 1000);
+    /* 0439h bit2 を fdc_init より先に落とし、1MB 超への DMA を許す。 */
+    dma8237_init();
     pc98_boot_input();
 
     pc98_boot_floppy(boot.drive);
@@ -335,7 +316,6 @@ void platform_boot_peripherals(void)
     if (kdebug.state == KDEBUG_RUNNING) kdebug.ops.selftest_post_unicode();
 
     /* サウンドエンジン初期化 */
-    tvram_print(9, 4, "SND..", TATTR_GREEN);
     kprintf(KLOG_ATTR, "[BOOT] fm_module_load...\n");
     int snd_rc = fm_module_load();
     if (!snd_rc && fm_boot_probe()->fifo_port && fm_boot_probe()->irq12)
@@ -344,7 +324,6 @@ void platform_boot_peripherals(void)
         pcm_module_load();
     }
     snd2_refresh_fm_caps();
-    tvram_print(14, 4, snd_rc ? "-- " : "OK ", TATTR_WHITE);
     kprintf(KLOG_ATTR, "[BOOT] snd module rc=%d\n", snd_rc);
 
     if (!boot_legacy_started) {
@@ -390,22 +369,12 @@ void platform_boot_finish(void)
 #include "boot_serial.inc"
 #include "kernel_gfx_config.inc"
 
-/* 次の CUI 起動で表示する診断。 */
-static const char *gshell_warning;
-static const char *gshell_warning_help;
-
 #include "kernel_gui_shlib.inc"
-#include "kernel_shell_fdd.inc"
 
-static int pc98_gui_default(void)
-{
-    return sysconfig_get_int(SYS_SYSTEM_CFG, "GUI", 0) == 1;
-}
-
-static int pc98_shell_prepare(int is_gui)
+static int pc98_shell_prepare(int is_gui, struct gui_fallback *notice)
 {
     if (is_gui && !kcg_module_ready()) return 1;
-    if (is_gui && !kernel_gui_shlib_ready()) return 2;
+    if (is_gui && !kernel_gui_shlib_ready(notice)) return 2;
     return 0;
 }
 
@@ -428,14 +397,14 @@ static void clear_shell_warning(const char *previous_warning)
     }
 }
 
-static void pc98_shell_loading(const char *cur_shell, int is_gui)
+static void pc98_shell_loading(const char *cur_shell, int is_gui, const struct gui_fallback *notice)
 {
     /* dual のテキスト面はセッションを越えて残り、出力でスクロールもする。 */
     static const char *previous_warning, *previous_help;
     clear_shell_warning(previous_warning);
     clear_shell_warning(previous_help);
-    previous_warning = is_gui ? NULL : gshell_warning;
-    previous_help = is_gui ? NULL : gshell_warning_help;
+    previous_warning = is_gui ? NULL : notice->warning;
+    previous_help = is_gui ? NULL : notice->help;
 
     /* GUI は全画面 GFX を握るのでテキストカーソルを消す。CUI は出す。 */
     if (is_gui) {
@@ -456,21 +425,21 @@ static void pc98_shell_loading(const char *cur_shell, int is_gui)
         int col;
         console_text_gdc_start();
         if (con_dual_cfg()) {
-            if (gshell_warning) {
-                tvram_print(0, 0, gshell_warning, TATTR_RED);
+            if (notice->warning) {
+                tvram_print(0, 0, notice->warning, TATTR_RED);
                 int row = 1;
-                if (gshell_warning_help)
-                    tvram_print(0, row++, gshell_warning_help, TATTR_RED);
+                if (notice->help)
+                    tvram_print(0, row++, notice->help, TATTR_RED);
                 tvram_print(0, row++, loading, TATTR_GRAY);
                 console_set_cursor(0, row);
             } else {
                 shell_print("Loading shell...\n", TATTR_GRAY);
             }
         } else {
-            if (gshell_warning) {
-                tvram_print(0, 1, gshell_warning, TATTR_RED);
-                if (gshell_warning_help) tvram_print(0, 2, gshell_warning_help, TATTR_RED);
-                console_set_cursor(0, gshell_warning_help ? 3 : 2);
+            if (notice->warning) {
+                tvram_print(0, 1, notice->warning, TATTR_RED);
+                if (notice->help) tvram_print(0, 2, notice->help, TATTR_RED);
+                console_set_cursor(0, notice->help ? 3 : 2);
             }
             tvram_print(0, 0, loading, TATTR_GRAY);
             for (col = (int)sizeof(loading) - 1; col < TVRAM_COLS; col++)
@@ -478,8 +447,6 @@ static void pc98_shell_loading(const char *cur_shell, int is_gui)
         }
     }
 
-    gshell_warning = NULL;
-    gshell_warning_help = NULL;
     if (!is_gui) geforce_heat_notice();
     boot_diag_exec(cur_shell, 0, 0, 0);
 }
@@ -487,50 +454,13 @@ static void pc98_shell_loading(const char *cur_shell, int is_gui)
 static void pc98_shell_result(const char *path, int rc, int gui, int streak)
 {
     (void)path;
-    if (gui && devres_current() && devres_current() == display_provider_key(g_backend))
-        (void)shutdown_display(gfx_is_started());
     boot_diag_exec(0, rc, gui, streak);
 }
 
-static void pc98_shell_failure(int gui, int rc, int streak)
-{
-    (void)streak;
-    if (!gui) {
-        kernel_shell_fdd_fallback(exec_layout_rejected());
-    } else {
-        struct gui_fallback notice;
-        if (rc != EXEC_ERR_FAULT) {
-            console_text_gdc_start();
-            tvram_clear();
-        }
-        gui_fallback_exec(rc, exec_layout_rejected(), &notice);
-        gshell_warning = notice.warning;
-    }
-}
-
-static void pc98_shell_delay_clear(void)
-{
-    /* シェルが終了 (切替 or exit) またはクラッシュ復帰。
-     * FDD負荷軽減用ウェイト (約100ms) の後、画面クリアして再起動。
-     * tick_count は 100Hz で回る u32 で 497 日で一周する。差分を
-     * 符号付きで見れば一周しても正しい (待ち << 2^31 tick である限り)。 */
-    {
-        u32 start = tick_count;
-        while ((i32)(tick_count - start) < (i32)SHELL_RELOAD_DELAY) {
-            _halt();
-        }
-    }
-    console_session_clear();
-}
-
 const struct shell_loop_ops platform_shell_ops = {
-    .gui_default = pc98_gui_default,
-    .run = exec_run_shell,
     .prepare = pc98_shell_prepare,
     .loading = pc98_shell_loading,
     .result = pc98_shell_result,
-    .failure = pc98_shell_failure,
-    .delay_clear = pc98_shell_delay_clear,
 };
 
 /* The resident Rust OPNA panic handler cannot return to its caller. */

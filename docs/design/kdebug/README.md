@@ -118,8 +118,7 @@ HW の範囲の引き当て (action 7) は PowerMac だけで扱う。
 - 共通の試験を足す時は `sys/kern/kdebug/selftest_run.inc` に試験の読み込みと呼び出しを足す。
 - 機種だけの試験を足す時はその機種の `platform_selftest()` に足す（PC-98 は `sys/platform/pc98/kdebug/kselftest.c`、PowerMac は `sys/platform/powermac/platform_kdebug_kbd.h`）。
 
-PowerMac では `pm_root_boot` で読み込んだ kdebug の `selftest_run` を、`platform_boot_run` で
-exec 初期化と起動画面の終了後、`bootlog_save` とシェル起動の直前に 1 回呼ぶ。
+両機種とも root の設定を読んだ後、共通の `kernel_start` が `kdebug_load` の直後に `selftest_run` を 1 回呼ぶ。
 成功時は合格数と総数、失敗時は項目名と FAILED 集計を起動ログに出す。
 `mem` は同じ合否数を表示する。KDEBUG=0 なら skipped と表示し、合否数はともに 0。
 

@@ -19,8 +19,8 @@
 
 | ファイル | 役割 | 仕様 |
 |---|---|---|
-| `kernel_start.c` | 入口の骨格 (機種に依らない 1 本): `platform_boot_machine` → 割り込みの有効化 → `platform_boot_services` → `platform_boot_run`。局面の中身は platform が実装する | 設計 `docs/design/init/kernel_start.md` |
-| `sys/platform/pc98/kernel.c` (入口は `sys/arch/x86/kernel/kentry.asm` → `kernel_main` → `kernel_start`) | PC-98 の 3 つの局面: 起動、シェル起動ループ (CUI `/sys/shell.bin` ⇄ GUI `/bin/gshell.bin` を `gui_take_next_shell()` で往復)、`/etc/system.cfg` の反映 | [01 §1-2](01_system.md) |
+| `kernel_start.c` | 共通の 8 段から機種別の起動の口 8 本を呼ぶ | 設計 `docs/design/init/kernel_start.md` |
+| `sys/platform/pc98/kernel.c` (入口は `sys/arch/x86/kernel/kentry.asm` → `kernel_main` → 共通の `sys/kern/init/kernel_start.c`) | PC-98 の起動の口 (メモリ・時計・装置・画面・周辺)、シェルの準備と結果の表示 (起動の順とシェルのループは共通の `kernel_start.c`・`shell_loop.c`。CUI `/sys/shell.bin` ⇄ GUI `/bin/gshell.bin` を `gui_take_next_shell()` で往復)、`/etc/system.cfg` の反映 | [01 §1-2](01_system.md) |
 | `sysconfig.c` | `/etc/system.cfg` の解析 (`GUI=0/1`、`GFX=pc98\|pegc\|cirrus\|auto`) | [01 §1-2](01_system.md)、archive/gui_v11/TASK_K4 (アーカイブ: `docs/archive/gui_v11/TASK_K4_gui_boot.md`) |
 | `bootinfo.c`、`sys/platform/pc98/bootinfo_check.c` | ローダから受け取る起動情報 (起動元、イメージの CRC `VK32` → `ver` の `Image CRC`) — v2.1 | archive/realhw_v21/TASK_HDD_INSTALL (アーカイブ: `docs/archive/realhw_v21/TASK_HDD_INSTALL.md`) 段 0 |
 | `bootlog.c` `bootlog_save.c` | 起動ログ `/var/log/boot.log` (前回分は `.1`) — v2.1 | [RELEASE_v2.1 §1](RELEASE_v2.1.md) |

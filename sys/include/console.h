@@ -9,7 +9,7 @@
 
 /* rshellフラグ */
 extern int rshell_active;
-extern int boot_serial_mirror;
+extern int boot_serial_mirror; /* 起動の間、端末の文を ConOutputOps にも渡す */
 
 /* コンソール出力 */
 void shell_putchar(char ch, u8 color);

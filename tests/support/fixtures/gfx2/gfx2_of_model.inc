@@ -105,6 +105,8 @@ int pgalloc_free_n_owner(u32 who, u32 pfn, int n)
 void gfx_policy_scan_changed(void) {}
 int gfx_fullscreen_owner(void) { return appslot_gfx_owner() != APP_ID_SHELL; }
 int paging_lease_unmap(struct addrspace *mapped, u32 base, u32 pages) { return 0; }
+void pm_rh_text_open(u32 fb_va) {}
+void pm_rh_text_putc(char ch) {}
 #include "sys/platform/powermac/console_text.c"
 extern int bootjson_mode(const char *, unsigned, unsigned *, unsigned *, unsigned *, unsigned *);
 int bootcfg_get(const char *key, char *out, unsigned cap)

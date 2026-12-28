@@ -701,8 +701,7 @@ C と Rust は ELF の `.os32_kapi_layout` に KAPI_DATA_FIELDS_OFF を刻み、
 | 誰が | 違ったら |
 |---|---|
 | exec (アプリ) | `KAPI ABI generation mismatch; rebuild required` と表示して入口前に断る |
-| 常駐シェル (PC-98) | FDD でも不一致なら `FATAL: shell.bin: ABI or layout mismatch; rebuild required` と表示して停止 |
-| 常駐シェル (PowerMac) | 代わりの FDD は無い。exec の理由の文の後に `Cannot load /sys/shell.bin` と表示して待つ |
+| 常駐シェル | `FATAL: shell.bin: ABI or layout mismatch; rebuild required` と表示して停止 |
 | gshell | `gshell: ABI or layout mismatch; rebuild required -> CUI shell` |
 | GUI 共有ライブラリ | 載せずに `GUI shlib: ABI or layout mismatch; rebuild required -> CUI shell` |
 

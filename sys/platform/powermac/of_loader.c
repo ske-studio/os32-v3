@@ -103,9 +103,8 @@ static void report_cd_map(int output, const struct loader_image *im)
 /* A network package has no seek; its "load" method fetches the whole file. */
 static int network_load(int ih, struct loader_source *src)
 {
-    /* Above both kernel LOAD ranges and the hash table. */
-    enum { AT = 32 << 20, LIMIT = 8 << 20 };
-    cell claim[4] = {AT, LIMIT, 0};
+    enum { LIMIT = 8 << 20 };
+    cell claim[4] = {WORK_AT, LIMIT, 0};
     if (ofw_call("claim", 3, 1, claim) || claim[3] == (cell)-1) return 0;
     cell load[5] = {ppc_ptr_cell("load"), (cell)ih, claim[3]};
     if (ofw_call("call-method", 3, 2, load) || load[3] || !load[4] || load[4] > LIMIT) {
@@ -114,7 +113,7 @@ static int network_load(int ih, struct loader_source *src)
     }
     src->mem = (u8 *)claim[3];
     src->size = load[4];
-    u32 used = (load[4] + MEM_PAGE_SIZE - 1) & ~(MEM_PAGE_SIZE - 1);
+    u32 used = work_bytes(load[4]);
     if (used < LIMIT) ofw_call("release", 2, 0, (cell[2]){claim[3] + used, LIMIT - used});
     return 1;
 }
@@ -201,7 +200,7 @@ void powermac_boot(ppc_ci ci)
     error = load_image(&src, mmu, h.kind, &im);
 release:
     if (src.mem) {
-        cell args[2] = {(cell)src.mem, (src.size + 1023) & ~1023u};
+        cell args[2] = {(cell)src.mem, work_bytes(src.size)};
         ofw_call("release", 2, 0, args);
     } else if (src.ih) {
         cell close[1] = {src.ih};

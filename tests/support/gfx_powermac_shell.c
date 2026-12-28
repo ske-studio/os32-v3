@@ -1,4 +1,5 @@
 #include "shell_loop.h"
+#include "gui_fallback.h"
 #include "sys/dev/video/of_fb/backend_of_fb.h"
 #include "rh_observe.h"
 
@@ -45,45 +46,43 @@ void shell_print(const char *str, u8 color)
 }
 void idle_wait_step(void) {}
 
+#include "release.inc"
+
 int main(void)
 {
+    struct gui_fallback notice = {0};
     const struct shell_loop_ops *ops = &platform_shell_ops;
-    if (ops->prepare(1) || !sink) return 1;
-    ops->loading("gshell", 1);
+    if (ops->prepare(1, &notice) || !sink) return 1;
+    ops->loading("gshell", 1, &notice);
     FAIL_IF(__builtin_strcmp(output, "Loading gshell...\n"), "gshell line");
     if (!held) return 5;
+    shell_display_release(1);
     ops->result("gshell", -1, 1, 0);
     if (held) return 6;
-    if (ops->prepare(0) || sink) return 2;
-    if (ops->prepare(1) || !sink) return 3;
+    if (ops->prepare(0, &notice) || sink) return 2;
+    if (ops->prepare(1, &notice) || !sink) return 3;
     output[0] = 0;
     ready = 0;
-    if (!ops->prepare(1) || sink) return 4;
-    ops->loading("shell", 0);
+    if (!ops->prepare(1, &notice) || sink) return 4;
+    ops->loading("shell", 0, &notice);
     FAIL_IF(__builtin_strcmp(output, "GUI: display mode not supported -> CUI shell\nLoading shell...\n"), "display");
-    ops->delay_clear();
+    console_session_clear();
     ready = 1;
     sink = 1;
     reason = SHLIB_REJECT_MIN_API;
-    FAIL_IF(ops->prepare(1) != 2 || sink, "shlib");
-    ops->loading("shell", 0);
-    ops->loading("shell", 0);
+    FAIL_IF(ops->prepare(1, &notice) != 2 || sink, "shlib");
+    ops->loading("shell", 0, &notice);
+    notice = (struct gui_fallback){0};
+    ops->loading("shell", 0, &notice);
     FAIL_IF(__builtin_strcmp(output, "GUI shlib: needs a newer kernel -> CUI shell\n"
              "  update the kernel first (hsync boot / deploy-kernel)\nLoading shell...\nLoading shell...\n"),
              "one warning");
-    ops->delay_clear();
+    console_session_clear();
     font = 0;
     sink = 1;
-    FAIL_IF(ops->prepare(1) != 1 || sink, "KCG");
-    ops->failure(1, -1, 0);
-    ops->loading("shell", 0);
+    FAIL_IF(ops->prepare(1, &notice) != 1 || sink, "KCG");
+    gui_fallback_exec(-1, 0, &notice);
+    ops->loading("shell", 0, &notice);
     FAIL_IF(__builtin_strcmp(output, "gshell load failed -> CUI shell\nLoading shell...\n"), "load");
-#ifdef OS32_C_GUI
-    FAIL_IF(!ops->gui_default(), "trial");
-#else
-    FAIL_IF(ops->gui_default(), "product");
-    cfg = 1;
-    FAIL_IF(!ops->gui_default(), "GUI setting");
-#endif
     return 0;
 }

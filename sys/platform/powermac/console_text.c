@@ -59,11 +59,14 @@ static void fault_line(const char *s, u32 row)
     }
 }
 
+static void early_line(const char *s)
+{
+    pm_rh_text_putc('\n');
+    while (*s) pm_rh_text_putc(*s++);
+}
+
 void pm_console_fault(const char *title, u32 vector, u32 pc, u32 addr, const char *status, int halt)
 {
-    if (!pm_text_was_up) return;
-    if (halt) display_provider_fallback()->leave();
-    if (halt && pm_scan_view.overlay_reg) mmio_wr32_le(pm_scan_view.overlay_reg, 0);   /* 動画が文の上に出る */
     char line[64];
     unsigned n = 0;
     while (*title && n < sizeof(line) - 28) line[n++] = *title++;
@@ -74,6 +77,13 @@ void pm_console_fault(const char *title, u32 vector, u32 pc, u32 addr, const cha
             line[n++] = "0123456789ABCDEF"[(values[i] >> shift) & 15];
     }
     line[n] = 0;
+    if (!pm_text_was_up) {
+        early_line(line);
+        early_line(status);
+        return;
+    }
+    if (halt) display_provider_fallback()->leave();
+    if (halt && pm_scan_view.overlay_reg) mmio_wr32_le(pm_scan_view.overlay_reg, 0);   /* 動画が文の上に出る */
     fault_line(line, 0);
     fault_line(status, 1);
 }
@@ -141,6 +151,7 @@ int pm_console_text_start(void)
         step = "target";
         gfx_boot_reserve();
         default_mode_from_config();
+        pm_rh_text_open(0);   /* ここから先は画面の形が変わりうる */
         rc = gfx_console_init();
         if (!rc) display_provider_fallback()->leave();
         if (!rc) rc = open_target();

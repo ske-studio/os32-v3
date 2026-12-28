@@ -3,7 +3,8 @@
 #include "gfx_hal.h"
 #include "tests/support/fixtures/fm_control/check.h"
 enum { TATTR_GRAY, TATTR_RED, TVRAM_COLS=80 };
-static const char *gshell_warning, *gshell_warning_help;
+#include "gui_fallback.h"
+static struct gui_fallback notice;
 static int observe_first_display, prepared, transferred, hidden, canceled;
 static struct { struct { void (*crt_diag_bootlog)(void); } ops; } kdebug;
 static void double_fault_test(void) {}
@@ -40,12 +41,12 @@ int shutdown_display(bool started) { if (!started) canceled++; return 0; }
 void _start(void)
 {
     platform_boot_finish();
-    pc98_shell_loading("shell", 0);
+    pc98_shell_loading("shell", 0, &notice);
     check(!prepared, "cold CUI prepared");
     for (int i=1; i<=2; ++i) {
-        pc98_shell_loading("gshell", 1);
+        pc98_shell_loading("gshell", 1, &notice);
         check(hidden == i, "GUI before AS");
-        pc98_shell_result("gshell", -1, 1, i);
+        shell_display_release(1);
         check(canceled == i && !devres_current(), "GUI cancel");
     }
     passed();

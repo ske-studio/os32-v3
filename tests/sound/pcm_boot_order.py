@@ -22,7 +22,7 @@ def verify(config):
         raise RuntimeError("PCM boot DMA gate")
 
     start = machine.index("int snd_rc = fm_module_load();")
-    end = machine.index("tvram_print", start)
+    end = machine.index("kprintf", start)
     # The common boot order registers the software OPNA after the peripherals.
     common = (ROOT / "sys/kern/init/kernel_start.c").read_text().split("platform_boot_peripherals();", 1)[1]
     soft = re.search(r'\bsoft_opna_register\(\);', common)

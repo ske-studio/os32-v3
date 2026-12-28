@@ -1,5 +1,7 @@
 # PowerMac の GUI ゲスト受入
 
+`PPC_C_GUI=1` の像は `/etc/system.cfg` の `"GUI": 1` で gshell から始まる。
+
 ## 製品 HDD の受入
 
 `python3 -B -m tests.infra.ci run --check ppc_gui_product --gate weekly --mutate`。

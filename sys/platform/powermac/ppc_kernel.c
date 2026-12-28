@@ -10,17 +10,9 @@
 #include "ide_boot.h"
 #include "loop_boot.h"
 #include "boot_token.h"
-/* PowerPC core-ready init (milestone 2, PPC_KBOOT_DESIGN sections 2 and 4).
- *
- * Entered through sys/kern/init/kernel_start.c (the common three-phase skeleton) from
- * sys/platform/powermac/kernel_boot.c with IR=DR=1, EE=0, plan-D paging live
- * and the ESCC/MPIC I/G aliases mapped. Brings the common mm online, proves
- * trap/guard/flush, MPIC delivery and the 1 kHz decrementer with real
- * operations, then idles with EE=1. The nine KBOOT lines are the acceptance
- * contract read by kboot_run.py (旧版 3c4a2c5ec78d); every pass word below is computed.
- *
- * Not PC-98 sys/platform/pc98/kernel.c: no VFS, root mount, module load, exec_init or
- * user entry (those are milestone 3). Nothing here claims those services. */
+/* kernel_boot.c enters pm_boot_entry with paging and I/G aliases active,
+ * then calls kernel_start. These hooks initialize the interrupt controller,
+ * mount root and bring up the display and peripherals before the shell. */
 #include "sys/hal/time/tick_clock.h"
 #include "types.h"
 #include "memmap.h"
@@ -53,7 +45,6 @@
 #include "shm.h"
 #include "clock_source.h"
 #include "kernel_tick.h"
-#include "wall_time.h"
 #include "sys/kern/idle_work.h"
 
 #include "root_boot.h"
@@ -95,16 +86,10 @@ static volatile u32 ipi_seen;
 static unsigned char flush_a[PAGE_SIZE] __attribute__((aligned(PAGE_SIZE)));
 static unsigned char flush_b[PAGE_SIZE] __attribute__((aligned(PAGE_SIZE)));
 
-static void kboot_stop(const char *why) __attribute__((noreturn));
-static void kboot_stop(const char *why)
-{
-    kprintf(KBOOT_ATTR, "FATAL kboot %s\r\n", why);
-    arch_cpu_stop();
-}
 
 void synth_panic(void)
 {
-    kboot_stop("OPNA");
+    boot_stop("OPNA");
 }
 
 #include "pci_boot_memory.inc"
@@ -147,7 +132,7 @@ static void check_dec_samples(const struct ppc_dec_sample *s0,
             DEC_WORDS(a0), DEC_WORDS(b0), DEC_WORDS(a1), DEC_WORDS(b1),
             DEC_WORDS(b0-a0), DEC_WORDS(b1-a1));
 #undef DEC_WORDS
-    kboot_stop("dec_rate");
+    boot_stop("dec_rate");
 }
 
 /* D2 provider. Line 1 is the complete, build-independent verdict (the
@@ -251,18 +236,18 @@ static void shell_layout_report(const struct pm_kboot_info *info)
     for (u32 i = 0; i < info->hole_count; i++) {
         const struct pm_region *h = &info->hole[i];
         for (u32 off = 0; off < h->size; off += PAGE_SIZE)
-            if (paging_is_present(h->start + off)) kboot_stop("mapped_hole");
+            if (paging_is_present(h->start + off)) boot_stop("mapped_hole");
     }
     u32 pfn;
     if (info->high_end) {
         if (!pgalloc_alloc_n_owner(LEDGER_OWNER_BOOT, 1, MEM_HIGH_RAM_BASE / PAGE_SIZE,
                                    pgalloc_limit_pfn(), LEDGER_TOP_DOWN, &pfn))
-            kboot_stop("high_alloc");
+            boot_stop("high_alloc");
         volatile u32 *page = (volatile u32 *)P2V(pfn * PAGE_SIZE);
         for (u32 i = 0; i < PAGE_SIZE / sizeof(u32); i++) page[i] = pfn ^ i;
         for (u32 i = 0; i < PAGE_SIZE / sizeof(u32); i++)
-            if (page[i] != (pfn ^ i)) kboot_stop("high_read");
-        if (!pgalloc_free_n_owner(LEDGER_OWNER_BOOT, pfn, 1)) kboot_stop("high_free");
+            if (page[i] != (pfn ^ i)) boot_stop("high_read");
+        if (!pgalloc_free_n_owner(LEDGER_OWNER_BOOT, pfn, 1)) boot_stop("high_free");
         kprintf(KBOOT_ATTR, "KBOOT HIGH checked=%u holes=%u\r\n", pfn, info->hole_count);
     }
     report_regions("reg", &info->ram);
@@ -310,6 +295,7 @@ void pm_boot_entry(void)
 #endif
 
     pm_console_stream_init();
+    pm_rh_text_open(dev->fb_va);
     lan_log_rc = pm_lan_log_register();
 
 #if PPC_FD_PROFILE
@@ -371,7 +357,7 @@ void platform_boot_irq_controller(void)
 
     const struct ppc_boot_devices *dev = ppc_boot_devices();
     if (pm_mpic_init(dev->mpic_va, dev->mpic_bytes, dev->mpic_order) != PM_MPIC_INIT_OK)
-        kboot_stop("mpic_init");
+        boot_stop("mpic_init");
     pm_mpic_set_ipi_handler(ipi_handler);
 }
 
@@ -402,7 +388,7 @@ static int start_media_root(const struct pm_kboot_info *info)
     u32 free_before, free_after;
     if (pm_root_release(&img, 1, PM_ROOT_FRAME_BASE / PAGE_SIZE, pages,
                         &free_before, &free_after))
-        kboot_stop("root page release");
+        boot_stop("root page release");
     kprintf(KBOOT_ATTR, "KBOOT ROOT rc=0 registered=1 bytes=%u staging_pages=%u\r\n",
             img.bytes, pages);
     kprintf(KBOOT_ATTR, "KBOOT ROOT owner_before=%u owner_after=%u free_before=%u free_after=%u\r\n",
@@ -425,7 +411,7 @@ int platform_boot_devices(void)
     }
 
     if (!wait_until((volatile u32 *)&tick_count, 1, info->tb_hz, 1000))
-        kboot_stop("no tick");
+        boot_stop("no tick");
     /* The clock provider must advance with the time base: read it twice
      * at least ~20 ms apart and compare its microseconds with the TB interval. */
     u32 us0 = 0, us_lo = 0, us_hi = 0, hi0 = 0;
@@ -438,7 +424,7 @@ int platform_boot_devices(void)
     ppc_irq_restore(saved);
     u32 after = tick_count + 3;
     if (!wait_until((volatile u32 *)&tick_count, after, info->tb_hz, 1000))
-        kboot_stop("no tick");
+        boot_stop("no tick");
     saved = ppc_irq_save();
     int ok1 = ppc_dec_sample_read(&s1);
     unsigned long long tb1_a = ppc_read_tb64();
@@ -448,7 +434,7 @@ int platform_boot_devices(void)
     u32 ticks = tick_count;
     ppc_irq_restore(saved);
     check_dec_samples(&s0, &s1, ok0 == 0 && ok1 == 0, info->tb_hz, ticks);
-    if (!clock_ok || hi0 || us_hi) kboot_stop("clock_read");
+    if (!clock_ok || hi0 || us_hi) boot_stop("clock_read");
     u32 want = (u32)((tb1_b - tb0_a) * 1000000 / info->tb_hz);
     unsigned long long lower = (tb1_a - tb0_b) * 1000000 / info->tb_hz;
     unsigned long long upper = (tb1_b - tb0_a) * 1000000 / info->tb_hz;
@@ -456,7 +442,7 @@ int platform_boot_devices(void)
     /* Each endpoint's conversion can round down by one microsecond. */
     if (want < 10000 || (unsigned long long)got + 1 < lower ||
         (unsigned long long)got > upper + 1)
-        kboot_stop("clock_rate");
+        boot_stop("clock_rate");
 #if PM_RH_BAND == 2
     pm_rh_stage(12);
 #endif
@@ -482,13 +468,13 @@ int platform_boot_devices(void)
             u32 before, after;
             if (pm_root_release(&paired_image, 0, PM_ROOT_FRAME_BASE / PAGE_SIZE,
                                 MEM_BOOT_STAGING_SIZE / PAGE_SIZE, &before, &after))
-                kboot_stop("HDD pair page release");
+                boot_stop("HDD pair page release");
         }
 #endif
         return 0;
     }
 #if PM_PRODUCT_BOOT
-    kboot_stop("HDD boot path");
+    boot_stop("HDD boot path");
 #else
     return start_media_root(info);
 #endif

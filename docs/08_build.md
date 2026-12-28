@@ -470,7 +470,7 @@ python3 tools/gen_memmap.py --manifest --check
    userland をまとめて。順序は問わない)。実機は **FD / CD を入れ直す**
 4. HostDrv + `hsync` だけでは移れない — 旧 `hsync` は名札の `kapi=` を見ないし、
    `/sys` (常駐シェル) が旧いまま新カーネルに載ると起動時に止まる
-   (`FATAL: shell.bin: ABI or layout mismatch; rebuild required`、FDD の shell があればそちら)
+   (`FATAL: shell.bin: ABI or layout mismatch; rebuild required`)
 
 **同一の形式・ABI・配置・shlib 世代内の機能版更新では「カーネルを先、ユーザーランドを後」** (v64 以降、ユーザー決裁 2026-09-24)。
 データ欄が固定なので、この条件内で新しいカーネルは古いユーザーランドを動かせる。OS32X (現行 v5) の世代照合契約は [KAPI_SPEC.md §4](KAPI_SPEC.md#4-kernelapi-構造体レイアウト)、現行値は [sdk/kapi.json](../sdk/kapi.json) を参照。
@@ -857,7 +857,7 @@ python3 tools/mkpkg.py --list packages/NORMAL.PKG                # 中身の一�
 
 cdinst の展開は依存の順 BOOT → MINIMAL → GUI → NORMAL → DEBUG。Minimal だけの HDD で
 `/etc/system.cfg` が `GUI=1` でも、gshell が無いのでカーネルは `gshell load failed -> CUI shell`
-を出して CUI で上がる (`sys/platform/pc98/kernel.c` のシェル起動ループ。shlib が無いのは
+を出して CUI で上がる (`sys/kern/init/shell_loop.c` のシェルのループ。shlib が無いのは
 `[shlib] ... not found (GUI shlib disabled)` で、拒否理由は立たない)。
 
 **MINIMAL =「起動して、HDD に入れて、壊れたときに直して、残りを取ってこられる」

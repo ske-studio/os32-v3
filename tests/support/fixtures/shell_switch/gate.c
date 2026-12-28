@@ -15,9 +15,22 @@ static const char second[] = "/bin/second.bin";
 
 int res_owner_get(void) { return owner; }
 
-static int default_cui(void) { return 0; }
+#include "gfx_hal.h"
+int rshell_active;
+volatile u32 tick_count;
+GfxBackend *g_backend;
+u32 devres_current(void) { return 0; }
+u32 display_provider_key(const GfxBackend *be) { return 0; }
+int shutdown_display(bool started) { return 0; }
+int gfx_is_started(void) { return 0; }
+void idle_wait_step(void) { ++tick_count; }
+void console_text_gdc_start(void) {}
+void tvram_clear(void) {}
+int exec_layout_rejected(void) { return 0; }
+void boot_stop(const char *why) { FAIL("selected shell changed"); }
+int sysconfig_get_int(const char *path, const char *key, int def) { return 0; }
 
-static int prepare(int gui)
+static int prepare(int gui, struct gui_fallback *notice)
 {
     if (gui) {
         FAIL_IF(++gui_prepares > 1, "switch request consumed twice");
@@ -26,7 +39,7 @@ static int prepare(int gui)
     return 0;
 }
 
-static int run(const char *path, int line_edit)
+int exec_run_shell(const char *path, int line_edit)
 {
     if (!line_edit || kstrcmp(path, fallback ? SYS_SHELL_BIN : second)) {
         FAIL("selected shell changed");
@@ -37,14 +50,14 @@ static int run(const char *path, int line_edit)
     return 0;
 }
 
-static void loading(const char *path, int gui) {}
+static void loading(const char *path, int gui, const struct gui_fallback *notice) {}
 static void result(const char *path, int rc, int gui, int streak) {}
-static void failure(int gui, int rc, int streak) { FAIL("selected shell changed"); }
-static void delay(void) { if (runs == 2) longjmp(done, 1); }
+void gui_fallback_exec(int rc, int rejected, struct gui_fallback *notice) { FAIL("selected shell changed"); }
+void console_session_clear(void) { if (runs == 2) longjmp(done, 1); }
 
 const struct shell_loop_ops platform_shell_ops = {
-    .gui_default = default_cui, .run = run, .prepare = prepare, .loading = loading,
-    .result = result, .failure = failure, .delay_clear = delay,
+    .prepare = prepare, .loading = loading,
+    .result = result,
 };
 
 static void two_runs(void)

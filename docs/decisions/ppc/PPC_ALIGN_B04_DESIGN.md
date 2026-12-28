@@ -215,9 +215,9 @@ push・main の `ppc_product_rshell` は配布用 powermac の boot.iso を mac9
 ## 段2　GEM 保守の寿命（PowerPC 担当）
 製品 C の差分は sys/platform/powermac/ の ppc_kernel.c、system.c、link_platform.c、link_platform.h。試験差分は検査の登録・台本・変異。共通 NIC、hostfs、シェル、agent の製品実装には変更を要しない。
 1. link 対応シェル像で pm_lan_start より先に pm_link_service_once を1枠登録。成功時のみ登録済みとし、LAN・USB はともに無効で始める。登録 rc を記録し、満杯ならローカル起動を続ける。
-2. root の処理後、登録成功・GMAC 準備済み・LAN LOG 初期化成功が揃えば start。成功時だけ READY→ALIVE の TB 待ちで直接 poll。ALIVE 報告直後、媒体 root 失敗時の return より前に LAN を callback に渡す。以後、再 bind を含めて同じ枠を使う。
+2. root 成功後に登録成功・GMAC 準備済み・LAN LOG 初期化成功が揃えば start。成功時だけ READY→ALIVE の TB 待ちで直接 poll。ALIVE 報告直後に LAN を callback に渡す。以後、再 bind を含めて同じ枠を使う。
 3. /host の登録を試みた後に USB を初期化し、初期化完了後に USB 保守を独立に許可する。既存 callback の再入防止、安定した TB 読み、HW STOP の世代照合と排他を保つ。
-4. 非製品 link-sh の媒体 root が戻る失敗枝（sys/platform/powermac/ppc_kernel.c の platform_boot_services）は共通の前景待ちを反復する。製品の HDD select・mount/path・boot path の停止理由と、シェルを持たない診断像の直接 poll は維持する。
+4. 媒体 root が無い時は番号を出して停止する。LAN の待ちには進まない。
 5. sys/platform/powermac/hostfs_boot.c の pm_hostfs_boot は clock→callback 登録→serialfs_init→persistent_start を成功時だけ進む。sys/kern/idle_work.c の idle_work_register・idle_work_compat_run は上限4、追加順に各1回。正常時は機種保守が /host より先に走る。最後の空き1枠なら機種保守のみ登録成功、/host は FULL で未公開。初めから満杯なら両登録が FULL。USB 初期化と callback からの USB poll は別に判定する。
 段2は次の3Aの正常系・失敗系と対応する変異が同じ候補で合格してから取り込む。
 
@@ -233,7 +233,7 @@ CI の通信は tests/support/ppc_peer.py の network と Peer を使う。候�
 |start 成功から ALIVE 報告まで|直接 LAN >0、callback LAN=0、USB=0。装置または LOG 不備なら start=0、start 失敗も含め直接 LAN=0。|
 |ALIVE 直後、USB 初期化前|直接 LAN=0、callback LAN は非再入 dispatch ごとに1、USB=0。LAN を USB と同時に有効化する変異は RED。|
 |root 成功・USB 完了後|機種→/host の順を呼出記録で照合。USB と LAN は各1回/dispatch、/host で許可領域に保存・再読して一致。LAN 起動失敗かつ登録成功なら USB のみ進む。|
-|非製品の媒体 root 不在|ALIVE 後に root_ready=0 のまま待ちへ到達。直接 LAN=0、callback LAN>0、USB=0。待ちに直接 poll を残す変異は RED。|
+|非製品の媒体 root 不在|LAN 起動前に `FATAL: root mount failed` で停止。|
 |最初から4枠使用、正常なローカル root|登録失敗 rc、start/DMA=0、USB 初期化完了、前景 pm_usb_poll=0。別枠 PM_TICK_USB に登録された service が DEC 経由で周期保守を実行した記録あり、/host 登録 FULL・未公開、ローカル shell 到達。登録失敗を無視する変異は start で RED。|
 |残り1枠|機種登録成功。初期化後は前景 LAN・pm_usb_poll 各1回/dispatch。USB の実保守は service の実行箇所で別に計数し、DEC 経由の実行も確認、/host 登録 FULL・未公開、ローカル shell 到達。|
 |通常運転・再起動|シェル待ちとアプリの協調点で LOG が進み、再起動後も新 boot で再開。既存 ppc_usb_lan・ppc_hfs_cancel の USB・SFS 回帰を併走する。|

@@ -31,7 +31,7 @@ def observe(fault):
             site = "int reserved ="
             patch(PM / "pci_boot_memory.inc", (site, """
     if (!pgalloc_alloc_n_owner(LEDGER_OWNER_BOOT, 1, first, first+1, LEDGER_BOTTOM_UP, &pfn))
-        kboot_stop("probe_injection");
+        boot_stop("probe_injection");
     int reserved ="""))
             patch(boot, (lan, start + lan), (usb, start + usb))
         else:
@@ -67,7 +67,7 @@ def observe(fault):
             path.write_text(source)
 
     def verify(text):
-        fatal = re.search(r"FATAL kboot (\w+)[\r\n]", text)
+        fatal = re.search(r"FATAL: (\w+)[\r\n]", text)
         if fault and "DMA start" in text:
             raise Failure("driver started with occupied GEM pool")
         if fatal:

@@ -5488,10 +5488,6 @@
     "to": "sys/platform/pc98/kernel_gui_shlib.inc"
   },
   {
-    "from": "platform/pc98/kernel_shell_fdd.inc",
-    "to": "sys/platform/pc98/kernel_shell_fdd.inc"
-  },
-  {
     "from": "platform/pc98/legacy/guest.c",
     "to": "sys/platform/pc98/legacy/guest.c"
   },

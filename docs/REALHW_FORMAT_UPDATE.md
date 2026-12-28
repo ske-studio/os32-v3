@@ -20,7 +20,7 @@
 
 形式を読める場合、hsync は配置、ABI、共有ライブラリの順に照合する。常駐 shell は静的リンクで SHLIB フラグなし、protocol は 0 なので (`build/programs.mk`、`sdk/mkos32x.py`)、その比較を通る。新旧のアプリが動くことを前提にせず、常駐 shell の組込み `cp` で起動に必要な一式を先に写す。
 
-**`/boot` だけで再起動しない。** 新しいカーネルが古い shell を断り、FD の shell も使えないと `FATAL: shell.bin: ABI or layout mismatch; rebuild required` で停止しうる (`sys/platform/pc98/kernel_shell_fdd.inc`)。GUI の共有ライブラリだけが合わない場合は CUI に落ちる。
+**`/boot` だけで再起動しない。** 新しいカーネルが古い shell を断ると `sys/kern/init/shell_loop.c` の `shell_stop` が `boot_stop` で停止する。画面には `FATAL: shell.bin: ABI or layout mismatch; rebuild required` と `  rebuild /sys (make clean && make all) and deploy it` が出る。
 
 ## 2. ノートに依頼する手順
 
@@ -46,7 +46,7 @@
    | 写す物 | 理由 |
    |---|---|
    | `/boot` の全部 (`vmkernel.lz4`・`kdebug.bin`・部品の `.mod` 全部) | 部品はカーネルの像の CRC と対で照合される (`sys/kern/module/module_image.c` の pair)。sqlite と fep は起動に、lan は次の段の `sfs run` に要る |
-   | `/sys/shell.bin` | カーネルが起動で読む (`sys/platform/pc98/kernel.c` の `exec_run(SYS_SHELL_BIN)`)。古いままだと §1 の FATAL |
+   | `/sys/shell.bin` | `sys/kern/init/shell_loop.c` の `exec_run_shell` で起動。古いままだと §1 の FATAL |
    | `/sys/lib/libos32gui.shlib` | GUI に要る (古いままだと CUI に落ちる)。shell までなら無くてもよい |
 
    ```

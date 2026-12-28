@@ -6,7 +6,7 @@ static void pci_boot_quiesce(const struct pm_kboot_info *info, const struct ppc_
                              pm_bridge_lookup(info->gmac.root_node)};
         if (info->gmac_rc || !dev->gmac_ready || !pci.bridge ||
             pm_gmac_quiesce_setup_rh(&info->gmac, &pci, dev->clock_va) ||
-            pm_gmac_early_quiesce() < 0) kboot_stop("gmac_quiesce");
+            pm_gmac_early_quiesce() < 0) boot_stop("gmac_quiesce");
     }
     for (unsigned i = 0; i < info->pci.bridges; i++) {
         const struct pm_of_bridge *b = &info->pci.bridge[i];
@@ -20,19 +20,19 @@ static void pci_boot_quiesce(const struct pm_kboot_info *info, const struct ppc_
 static void pci_boot_reserve(const struct pm_kboot_info *info)
 {
     for (u32 p = info->hpt_pa / PAGE_SIZE; p < (info->hpt_pa + info->hpt_bytes) / PAGE_SIZE; p++)
-        if (pgalloc_audit_ram(p)) kboot_stop("hpt_in_ram");
+        if (pgalloc_audit_ram(p)) boot_stop("hpt_in_ram");
 
     _Static_assert(GEM_POOL_SIZE % PAGE_SIZE == 0, "GEM whole pages");
     _Static_assert(PM_GEM_POOL_END(GEM_POOL_SIZE) <= MEM_PHYS_WORKSPACE_FLOOR, "GEM workspace");
     _Static_assert(PM_GEM_POOL_END(GEM_POOL_SIZE) <= PM_USB_DMA_WINDOW, "UniNorth DMA window");
-    if (!memory_boot_dma_available()) kboot_stop("usb_dma_unavailable");
+    if (!memory_boot_dma_available()) boot_stop("usb_dma_unavailable");
     const u32 first = PM_GEM_POOL_BASE / PAGE_SIZE;
     const u32 n = GEM_POOL_SIZE / PAGE_SIZE;
     u32 pfn;
     int reserved = pgalloc_alloc_n_owner(LEDGER_OWNER_BOOT, n, first, first + n,
                                          LEDGER_BOTTOM_UP, &pfn);
-    if (!reserved || pfn != first) kboot_stop("gem_dma_reserve");
+    if (!reserved || pfn != first) boot_stop("gem_dma_reserve");
     if (!paging_verify_identity(PM_USB_POOL_BASE / PAGE_SIZE, PM_USB_DMA_BYTES / PAGE_SIZE,
                                 P2V(PM_USB_POOL_BASE)))
-        kboot_stop("usb_dma_mapping");
+        boot_stop("usb_dma_mapping");
 }

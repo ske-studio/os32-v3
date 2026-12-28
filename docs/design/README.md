@@ -118,7 +118,6 @@
 - [init/kernel_start.md](init/kernel_start.md)
 - [platform/pc98/kernel.md](platform/pc98/kernel.md)
 - [platform/pc98/kernel_gfx_config.md](platform/pc98/kernel_gfx_config.md)
-- [platform/pc98/boot_platform.md](platform/pc98/boot_platform.md)
 - [init/sysconfig.md](init/sysconfig.md)
 - [kapi/kapi_db.md](kapi/kapi_db.md)
 - [kdebug/gf_stage_state.md](kdebug/gf_stage_state.md)

@@ -25,7 +25,6 @@
 - KAPI 番号・署名・呼出規約、部品 ABI、配置世代を変更しない。CLAUDE.md [C1]–[D4] を適用。新規ハード制御方式は導入しない。
 
 - D1 §2: `tick_register`、6枠、IRQ0/IF=0、SND→PCM→NE2K→E82557→LINK→LGY98 を維持。`sys/arch/x86/kernel/isr_handlers.c` の dispatch は変更しない。
-- D3 §3: `boot_platform_register(const struct boot_platform *)` と `step[BOOT_POINT_COUNT]` は既存のまま。
   `sys/platform/pc98/kernel.c` の bind、`kernel_main()` PIC→`kernel_main()` sysclk→BOOT_DMA→`kernel_main()` PIT の呼出位置、IF、ログを固定する。
 
 ## 2. 共通境界 — リンク時固定の小さい口
@@ -40,7 +39,6 @@
 - カーネル→機種実装だけを切る。逆向き依存は残す。KAPI 番号・ABI、配置世代、検出アルゴリズム、番地・帯域・PTE・台帳配置は不変。
 - C11・整数演算・既存定数の三層・P2V 系を維持。新しい防御機構、動的登録、9801 対応は入れない。
 
-- D3確定設計 §3 の `boot_platform_register` / `boot_platform_run` / boot_context / step一覧には手を加えない。
 - B確定設計 §2 と同じ、リンク時固定の内部口とする。新しい登録関数0、ops表0、初期化フェーズ0。
 モデル作成・台帳・ページ割当方針はkernel所有。
 CPUのPTEビット生成・CR3・TLB操作はkernel所有。
@@ -65,7 +63,6 @@ CPUのPTEビット生成・CR3・TLB操作はkernel所有。
 - 今回はBの形を採用し、外部関数をPC98実装1個へリンクする。新規登録関数0、ops構造体0、起動step追加0。
 - 通常consoleにも固定口を使う。初期clear/カーソルとkprintf純粋変換が登録状態に依存せず、既存利用者のリンク差し替えも容易。
 - D2の`con_output_register(const ConOutputOps *)`と固定`const EmergencyOps emergency_output`はそのまま。TVRAM障害口をどちらにも混ぜない。
-- D3の`boot_platform_register(const struct boot_platform *)`／`boot_platform_run(...)`、PC98 bindの呼出位置・順序は変更しない。
 - 新ヘッダに機種の物理定数を漏らさない。表示用の新しいstatic const記述表は不要。既存Cのmemory記述は変更しない。
 
 > [要確認: 計画の時制?]
@@ -86,7 +83,7 @@ int platform_ide_read_sector(int d, u32 l, void *b)
 ### 82557 の結線
 
 - PCI の表 (`struct pci_driver` 1 行) は `sys/dev/net/e82557/e82557_module.c` の `e82557_boot()` が持つ。表も callback の `pc98_e82557_probe` も常駐。
-- 呼ぶ時期は `sys/platform/pc98/kernel_boot_memory.inc` の `kernel_boot_e82557` が決める。詳細は [e82557](../../drivers/net/e82557/README.md)。
+- 呼ぶ時期は `sys/platform/pc98/kernel.c` の `kernel_boot_e82557` が決める。詳細は [e82557](../../drivers/net/e82557/README.md)。
 
 ### device_loop
 
@@ -288,7 +285,6 @@ static struct gfx_kernel_fb splash_fb;
 
 - [sys/platform/pc98/kernel_gfx_config.inc](kernel_gfx_config.md)
 
-- [sys/platform/pc98/boot_platform.c](boot_platform.md)
 
 - [sys/platform/pc98/sysclk.c](sysclk.md)
 

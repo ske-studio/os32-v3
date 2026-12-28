@@ -17,13 +17,14 @@ PowerMac G4 と QEMU mac99 の機種の部分。CPU は [arch/ppc](../../arch/pp
 |---|---|---|
 | OF の中 | `ppc_kernel_start` (kernel_boot.c) | CPU の判別、FB・ESCC・MPIC・GMAC・VIA・ATA・PCI の番地を木から採り、固定の窓に割り当てる計画だけを作る。止まる時は OF の画面に `FAIL:KB:<理由>` |
 | 切り離し | `pm_kboot_detach` → `ppc_kernel_real_start` | `TAKEOVER` の後に `KB` の行 (PVR・HID0・FB の PA/stride/高さ・HPT・image_end・ESCC の状態と戻り値) を出し、以後は OF を呼ばない。ベクタの写し、segment、HPT、paging |
-| 1 (EE=0) | `platform_boot_machine` | ログ、共通の mm、fault の実証、時計、MPIC |
-| 2 (EE=1) | `platform_boot_services` | MPIC・tick・TB の照合、PCI の列挙、root と機種設定、LAN、`/host`、loop、子の mount、FB 端末とロゴ、USB、入力 |
-| 3 | `platform_boot_run` | SQLite → FEP → `pm_exec_boot` → `boot_splash_end` (ロゴが出ていれば表示から 8 秒まで待つ。Esc だけで打ち切り) → `shell_loop_run` |
+| 入口・1〜2 | `pm_boot_entry` → `kernel_start` | ログと起動時の画面、メモリと予約、実証、MPIC、時計、割り込み許可 |
+| 3〜5 | devices → root_ready → display | root、設定、自己試験、LAN、子の mount、字形と端末、ロゴ、exec |
+| 6〜8 | peripherals → finish → シェル | `pm_exec_boot`、USB、入力、fsck、/usr、サービス、`boot_splash_end`、共有ライブラリ、ログ保存、`shell_loop_run` |
 
 - **シリアル (ESCC) は任意**。OF の stdin からは外に端子があるか判らないので 1 回だけ準備と送信完了待ちを試し、駄目なら以後触らずに起動を続ける。登録の後も送信が 1 度期限切れになれば送らない。
 - シェルの像の FB の窓は 3 MiB (PowerMac3,3 の 1920×1200・8 bpp・1 行 2048 B で 0x258000 B)。
 - 観測の印: 統一盤の物理 CD の起動カーネル (`physical-install-elfs`) と、`fd-media` に `PPC_RH_BAND=1` を付けた像だけ、上 128 行に段の数字を大きく出す (順は 3→4→5→6→7→8→9→1→A→B→C→D、[PPC_FB_BAND_DESIGN](../../../decisions/ppc/PPC_FB_BAND_DESIGN.md) §2)。製品には入らない。`boot cd:,\PPC\LOADER.ELF late` は、変換を切った状態で画面に書く 4〜8 だけを飛ばす (実機の G4 で未確認の書き方なので、最後の印が 3〜8 で 9 が出ない時の切り分けに使う)。
+- 端末が開くまで、端末の文は起動時の画面へ 5x7 の ASCII で出る (rh_observe.c)。全画面が採れない時は上の帯の中に出る。
 - 装置の窓 (I/G) は静的で、`ppc_boot_alias_plan` が窓どうしの重なりを、`ppc_boot_load_root` が RAM・像・HPT・ほかの窓との重なりを断る。GMAC・VIA・ATA・DAC は駄目ならその装置だけを外して続ける。窓を足す時は `slots[]` に足す。
 - **allocator が RAM を持つ前に GMAC の bus master を止める** (`pci_boot_memory`)。ファームウェアの DMA が残ると RAM が壊れる。止まった事を読み戻せなければ起動を止める。
 - root は、OF から HDD の引渡し (`pm_root_unit`) があればその区画の ext2、無ければ同梱の RAM root (`rd0`、ISO9660)。製品の像は HDD だけ。

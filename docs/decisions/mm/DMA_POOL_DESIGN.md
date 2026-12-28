@@ -43,7 +43,7 @@ ISA の上限 16 MiB 未満に収まる。`sys/kern/mm/dma_pool_math.c` は候�
 
 常駐は最大 16 ページ。残り 16 に PCM 4 と GeForce 1 を置けるので PCM 用の 4 連続が残る。
 Ra266 では LAN と USB の後、GeForce が 14、PCM が次のバンクの 16〜19 を取り、13 ページが空く。
-`sys/platform/pc98/kernel_boot_memory.inc` の kernel_boot_memory で次の 1 本を STATIC_ASSERT する。
+`sys/platform/pc98/kernel.c` の platform_boot_reserve で次の 1 本を STATIC_ASSERT する。
 
 ```c
 E82557_DMA0_PAGES + E82557_DMA1_PAGES + PC98_USB_HCS * USB_HC_DMA_MAX +

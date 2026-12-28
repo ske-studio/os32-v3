@@ -2,7 +2,7 @@
 #include "sys/platform/pc98/boot.c"
 #include "kstring.h"
 
-static int displayed_ng, logged, continued, filesystems;
+static int logged, continued, filesystems;
 const struct ext2_medium_ops ext2_medium_ide_ops, ext2_medium_loop_ops, ext2_medium_usb_ops;
 const struct SfsSessionFg sfs_session_fg;
 int __real_dev_register(Device *dev);
@@ -13,7 +13,6 @@ int __wrap_dev_register(Device *dev)
 }
 void tvram_print(int x, int y, const char *str, u8 color)
 {
-    if (!kstrcmp(str, "NG")) displayed_ng++;
 }
 void __cdecl kprintf(u8 attr, const char *fmt, ...)
 {
@@ -31,5 +30,5 @@ void serialfs_session_set_fg(const struct SfsSessionFg *fg) {}
 int probe(void)
 {
     pc98_boot_dev_fs();
-    return !(displayed_ng && logged && continued && filesystems == 5);
+    return !(logged && continued && filesystems == 5);
 }

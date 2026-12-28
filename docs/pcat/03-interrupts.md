@@ -115,7 +115,7 @@ FPU の誤りは、CR0 の NE が立っていれば例外 16 で届き、IRQ13 �
 | 入口の表 | `sys/platform/pc98/platform_irq_gates.h` の `PLATFORM_IRQ_GATES`、`sys/arch/x86/kernel/idt.c` | 表の形、IDT の作り | pcat の表 (0・1 以外は共通のスタブ) |
 | 共通のスタブ | `sys/arch/x86/kernel/isr_stub.asm` の `IRQ_COMMON` | マクロ | 4・7・12・13 の分 |
 | 固定のスタブの分離 | 同じファイルの `irq_stub_0`・`irq_stub_1` | タイマとキーの流れ | V86 の反射と、EOI の番地 `PIC1_CMD` を機種の値に。VSYNC・音・マウスの固定のスタブは PC-98 だけに組む |
-| 初期化の局面 | `sys/platform/pc98/boot_irq.c` の `platform_boot_irq_controller`・`platform_boot_irq_start` | 順序 | pcat の本体 |
+| 初期化の局面 | `sys/platform/pc98/boot_irq.c` の `platform_boot_irq_controller`、時計の口 `platform_clock_init` | 順序 | pcat の本体 |
 | ELCR | 無し | — | 読む・線を level/edge にする、の小さい部品 |
 | 登録と配り | `sys/kern/irq/irq.c` の `irq_register`・`irq_dispatch`・`irq_finish` | 全部 (共有の線、嵐の止め) | 無し |
 

@@ -34,7 +34,7 @@ CPU の行の「実測か既定か」は値からは見分けない (正しい�
 
 > 出所: TICK_1KHZ・TICK_1KHZ_NEXT・TICK_T123 の確定設計を今のソースと照らして要約 (2026-12-23)。口の形は `docs/decisions/time/TICK_ARCH_DESIGN.md`。
 
-- タイマーの割り込みは物理 1000 Hz (`PIT_IRQ_HZ`、PowerPC は `PM_DEC_HZ`)、公開の tick (`tick_count`・`PIT_HZ`・KAPI) は論理 100 Hz のまま。10 ms を数える所は `tick_count`、1 ms を数える所は `tick_clock_ms` を読む。
+- タイマーの割り込みは物理 1000 Hz (`TICK_IRQ_HZ`)、公開の tick (`tick_count`・`PIT_HZ`・KAPI) は論理 100 Hz のまま。10 ms を数える所は `tick_count`、1 ms を数える所は `tick_clock_ms` を読む。
 - 両者をつなぐのは `tick_clock_step` だけ。周期を num/den 秒で受け、ジフィとミリ秒の端数を持ち越すので、1 ms に割り切れない PIT でもずれない。`tick_count` をほかで進めない。
 - 毎 1 ms の口は 2 つだけ: 音の期限の照合 (`tick_fast_set`、持ち主 1 つ) と、ジフィでない周の PCM の補充 (`tick_pcm_set`)。ほかの仕事は 100 Hz の枠 (`tick_register`) に置く。
 - **IRQ0 の予算** (`tick_budget.c`): 1 周 120 µs。受信は半分、送信は全部までで、偶数の周は受信、奇数の周は送信に、予算を過ぎても最初の 1 単位を許す。残りは前景に回す。実機の門は IRQ0 の最大 200 µs、IF=0 の最大 800 µs。

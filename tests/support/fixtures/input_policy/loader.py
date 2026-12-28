@@ -11,7 +11,7 @@ from tests.support.product import recipes
 # the fixture cannot silently accept a new side effect in the loader.
 NO_OP = set("""
 _enable _irq_enabled appslot_gui_draw_leave arch_entry_prepare arch_exec_publish arch_fp_init
-boot_usr_missing arch_fp_restore arch_fp_save arch_priv_restore arch_priv_save
+boot_usr_missing devres_current gui_fallback_exec console_session_clear console_text_gdc_start tvram_clear arch_fp_restore arch_fp_save arch_priv_restore arch_priv_save
 in2_on_focus caller_access_invalidate caller_access_leave caller_access_restore
 caller_access_save con_sink_is_enabled con_sink_owner_exit db_cleanup_owned
 display_provider_owner_exit exec_db_cleanup_owned exec_font_guard_active
@@ -79,8 +79,6 @@ def run(config, folder, diagnostic=False, loader_source=None):
     machine_flags = [arg for arg in machine_recipe[1:] if arg.startswith(("-I", "-D", "-m"))]
     bridge = '#include "' + machine_source + '"\n'
     bridge += 'void probe_machine(void) { shell_loop_run(&platform_shell_ops); }\n'
-    if not ppc:
-        bridge += 'void probe_fdd(void) { kernel_shell_fdd_fallback(0); }\n'
     subprocess.run([cc, "-I.", *machine_flags, "-O1", "-ffunction-sections", "-fdata-sections",
                     "-ffreestanding", "-x", "c", "-c",
                     "-", "-o", machine], input=bridge, text=True, check=True)

@@ -17,7 +17,7 @@ OS32 固有差分も保持：PMC_ENABLE bit0 を立てる、RESET 後 1850 は 0
 > [要確認] CR3C の組の照合は、現行実装では COPY の直後に読み返していない。
 HAL に GF のレジスタ・ROM・recover token を出さない。
 
-これで再起動時は GF devinit に入らず 98 CUI へ戻れる。起動時上書きキー等の新しい脱出機構や auto 優先候補化は足さない（`sys/platform/pc98/kernel.c` の `kernel_shell_loop()`）。
+これで再起動時は GF devinit に入らず 98 CUI へ戻れる。起動時上書きキー等の新しい脱出機構や auto 優先候補化は足さない（`sys/kern/init/shell_loop.c` の `shell_loop_run()`）。
 順番は **route00→ID/定数長/base/資源/写像確認→Command=0x0106 設定・生の 16bit 読戻し確認→ROM 採取・解読→A2 の legacy 無効化/解錠→main0〜4→基準値採取→mode 計算→共有列→必須 CHECK→層1 start→初回転送/セル→route01**。A1 は本番の全経路から外す。
 本番は既知 27 命令専用 runner。解読・整数 PLL・資源検査・A2 のハード手順・局所復元を共有し、recover の plan/node/capture/REC 実行器や kpeek を本番から呼ばない（`sys/dev/video/geforce/diag/gfinit_exec.c`、`gfinit.c`）。
 配置は **`geforce.mod`＋核の薄い予約/復帰口**（U5）。下層/中層は `hwdev/gf/`、HAL のバックエンドは `drivers/video/geforce/` (共通層は `gfx/`、TASK_SRC_LAYOUT L2 で移った)、診断 adapter は `kdebug/` と従来 hwdev.mod。本番は KDEBUG=0 で動く。

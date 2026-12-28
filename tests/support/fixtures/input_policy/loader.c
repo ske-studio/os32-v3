@@ -113,7 +113,14 @@ int exec_gui_registered(void)
 }
 void arch_fp_save(struct arch_fp_context *ctx) { (void)ctx; ++fp_saves; }
 static int initial_cui, polls;
-static int gui_default(void) { return !initial_cui; }
+int rshell_active;
+void idle_wait_step(void) { ++tick_count; }
+int sysconfig_get_int(const char *path, const char *key, int def) { return !initial_cui && !round_no; }
+void boot_stop(const char *why)
+{
+    if (round_no != 6) bad = 1;
+    __builtin_longjmp(entered, 1);
+}
 static int first_poll(void)
 {
     ++polls;
@@ -129,13 +136,11 @@ int gui_take_next_shell(char *path, int cap)
     kstrncpy(path, SYS_GSHELL_BIN, cap);
     return 1;
 }
-static int ready(int gui)
+static int ready(int gui, struct gui_fallback *notice)
 {
     return !round_no && gui;
 }
-static void loading(const char *path, int gui) { (void)path; (void)gui; }
-static void failure(int gui,int rc,int streak) { (void)gui; (void)rc; (void)streak; }
-static void delay_clear(void) {}
+static void loading(const char *path, int gui, const struct gui_fallback *notice) { (void)path; (void)gui; }
 static void result(const char *path, int rc, int gui, int streak)
 {
     KbdPolicySnapshot s;
@@ -380,8 +385,8 @@ void arch_entry_enter(struct arch_entry_context *entry, u32 pd)
 void __real_shell_loop_run(const struct shell_loop_ops *ops);
 void __wrap_shell_loop_run(const struct shell_loop_ops *machine)
 {
-    const struct shell_loop_ops ops = {gui_default, machine->run, ready, loading, result,
-                                       failure, delay_clear};
+    (void)machine;
+    const struct shell_loop_ops ops = {ready, loading, result};
     __real_shell_loop_run(&ops);
 }
 
@@ -404,12 +409,10 @@ int probe(void)
     initial_cui = 1;
     if (!__builtin_setjmp(entered)) probe_machine();
     if (bad || polls != 1) return 1;
-#ifndef __PPC__
-    extern void probe_fdd(void);
-    if (!__builtin_setjmp(entered)) probe_fdd();
-    if (bad || polls != 2) return 1;
-#endif
     initial_cui = 0;
+    if (!__builtin_setjmp(entered)) probe_machine();
+    /* A failed CUI reservation stops the loop. Start a fresh CUI to check recovery. */
+    if (bad || round_no != 6) return 1;
     if (!__builtin_setjmp(entered)) probe_machine();
     return bad || observed != 6;
 }

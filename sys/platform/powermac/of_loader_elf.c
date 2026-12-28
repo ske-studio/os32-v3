@@ -18,6 +18,14 @@ struct loader_source {
     unsigned size;
 };
 
+/* The kernel file waits here, above both kernel LOAD ranges and the hash table.
+ * Whole pages: firmware maps pages, so a partial one may be left unmapped. */
+enum { WORK_AT = 32 << 20 };
+static unsigned work_bytes(unsigned size)
+{
+    return (size + MEM_PAGE_SIZE - 1) & ~(MEM_PAGE_SIZE - 1);
+}
+
 static int disk_read(int file, unsigned long long offset, void *data, unsigned bytes)
 {
     cell pos[4] = {file, offset >> 32, (unsigned)offset};

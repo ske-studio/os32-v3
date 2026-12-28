@@ -18,7 +18,7 @@
 | `sys/arch/x86/kernel/boot_after_paging.c` | EM/TS を無条件解除。probe 結果で確定する処理へ置換 |
 | `sys/arch/x86/kernel/x87.c` の `x87_probe()` | 初手のメモリ宛て FNSTSW を AX 宛てに変更、probe 中の限定 #NM 復帰を用意 |
 | `sys/arch/x86/kernel/x87.c` | save/restore/init は現在 present guard 内。absent 側へ software state 操作を追加 |
-| `sys/platform/pc98/kernel_boot_memory.inc` | paging 後、SQLite より前に probe を完了させる |
+| `sys/platform/pc98/kernel.c` | paging 後、SQLite より前に probe を完了させる |
 | `lib/sqlite3/os32_sqlite_config.h` | soft-float 使用というコメントと実際の x86 flags が不一致。実装して一致させる |
 | `build/config.mk`、`build/sqlite-proto.mk` | SQLite の gnu89/機械 flags を維持し、soft 専用 flags を加える |
 | `build/sqlite-proto.mk` | module wrapper は CFLAGS_BASE。sqlite3.o だけ soft にしては ABI が壊れる |

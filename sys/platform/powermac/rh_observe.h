@@ -33,6 +33,9 @@ int pm_rh_of_mark(unsigned stage);
 void pm_rh_bind(u32 fb_va);
 void pm_rh_stage(unsigned stage);
 void pm_rh_phy(u32 port, u32 addr, u32 id1, u32 id2);
+/* 端末が開く前の文。fb_va = 0 で閉じ、閉じている間の putc は何もしない。 */
+void pm_rh_text_open(u32 fb_va);
+void pm_rh_text_putc(char ch);
 u32 pm_rh_reached(void);
 unsigned pm_rh_last_stage(void);
 #endif

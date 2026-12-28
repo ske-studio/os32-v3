@@ -11,7 +11,7 @@ master の共有 PT を書く汎用口と、SHM・トランポリンの USER を
 
 ## 起動時の共有 USER (`paging_boot_user_shared`)
 
-- 呼ぶのは `shm_init` の**後**、最初の AS を作る**前**に 1 回だけ (`sys/platform/pc98/kernel_boot_memory.inc`。失敗なら起動を止める)。2 回目・AS が生きている・paging が無効・トランポリンが非整列やカーネル像の外なら -1。
+- 呼ぶのは `shm_init` の**後**、最初の AS を作る**前**に 1 回だけ (`sys/kern/init/kernel_start.c`。失敗なら起動を止める)。2 回目・AS が生きている・paging が無効・トランポリンが非整列やカーネル像の外なら -1。
 - SHM 全域 (`MEM_SHM_BASE` から `MEM_SHM_SIZE`) を `USER|RW` (WB、PCD なし)、トランポリンのページを `USER|RO` にする。以後の起動処理は SHM を supervisor に戻さない。exec ごとの共有 map は持たない。
 
 ## SHM の RW 切り替え (`paging_shm_set_rw`)

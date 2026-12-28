@@ -1,5 +1,5 @@
 # カーネルの起動の流れを両機種で 1 本にする (票 TASK_PPC_ALIGN_X86 §7 の 18)
-> 状態: **確定**。段 4 まで済み、段 5 から実装に出せる。関数の一覧は [BOOT_FLOW_STUBS](BOOT_FLOW_STUBS.md)。
+> 状態: **確定**。全 5 段の実装済み。関数の一覧は [BOOT_FLOW_STUBS](BOOT_FLOW_STUBS.md)。
 > ユーザーの決定: 起動の流れを両機種で 1 本にする件に「なるべく機種依存のない形で。」。検査は「検査も前との比較をせず、増やさない」(U156)。目的は動作でなくソースを 1 本にし、手を入れる所を減らす事 (U155)。画面の段の行と止まる時の文は両機種で同じ (U158)。
 
 基準は c4244714c (PowerMac の像を powermac と link-sh の 2 本にした後)。前提: 像は PC-98 (FD・HDD)、PowerMac の powermac (CD・HDD 用の再リンク・救助 CD) と link-sh だけ。PowerMac の `OS32_FEATURE_IDE`・`OS32_FEATURE_LOOP`・`OS32_FEATURE_EXEC`・`KBOOT_SH`・`KBOOT_LINK` はどの像でも 1 なので、この仕事で触る行の `#if` は消す。像で変わる旗は `PM_LOAD_KDEBUG`・`OS32_HOOK_KAPI_DB`・`OS32_HOOK_IME`・`PM_RH_BAND` (全ファイルに渡る) と、`PPC_FD_PROFILE`・`KBOOT_SHELL_LAYOUT_DIAG`・`PM_PRODUCT_BOOT` (ppc_kernel.o に渡る。ほかのファイルへ移した `#if` は黙って 0 になる)。
@@ -56,41 +56,64 @@ void kernel_start(u32 mem_kb)
 {
     machcfg_begin(platform_machcfg_seed());
     /* 1 メモリ (割り込み禁止) */
+    boot_stage("memory");
     if (!memory_boot_init(mem_kb)) boot_stop("memory setup failed");
     platform_boot_reserve();
-    shm_init(); exec_kapi_init();
+    shm_init();
+    exec_kapi_init();
     if (ring3_trampoline_init() || paging_boot_user_shared(exec_tramp_page_addr(), 2))
         boot_stop("shared user page failed");
     boot_heap_init();
     /* 2 割り込みと時計 */
-    platform_boot_irq_controller(); irq_topology_check();
+    boot_stage("clock");
+    platform_boot_irq_controller();
+    irq_topology_check();
     if (platform_clock_init(TICK_IRQ_HZ)) boot_stop("clock failed");
     _enable();                           /* 割り込みを許可するのはここだけ */
+    interrupts_enabled = 1;
     /* 3 装置と root → `/` が読める */
-    path_init(); path_set_device_validator(dev_name_present);
+    boot_stage("devices");
+    path_init();
+    path_set_device_validator(dev_name_present);
     wall_time_start();
-    if (platform_boot_devices()) boot_stop("root mount failed");
+    int rc = platform_boot_devices();
+    if (rc) {
+        BOOT_SAY(KLOG_ATTR, "root: rc=%d\n", rc);
+        boot_stop("root mount failed");
+    }
     machcfg_load_root();
     /* 4 root の後 */
-    legacy_init(); kdebug_load();
+    boot_stage("root");
+    legacy_init();
+    kdebug_load();
     if (kdebug.state == KDEBUG_RUNNING) kdebug.ops.selftest_run();
     else kselftest_skipped();
     platform_boot_root_ready();
     kernel_mount_children(vfs_devname("/"));
     unicode_file_load();
     /* 5 画面と exec */
-    fd_redirect_init(); pipe_buffer_init();
+    boot_stage("display");
+    fd_redirect_init();
+    pipe_buffer_init();
     platform_boot_display();
     exec_init();
     /* 6 周辺 */
-    platform_boot_peripherals(); soft_opna_register();
+    boot_stage("peripherals");
+    platform_boot_peripherals();
+    soft_opna_register();
     /* 7 サービス */
-    boot_root_check(); boot_usr_mount(); services_boot();
+    boot_stage("services");
+    boot_root_check();
+    boot_usr_mount();
+    services_boot();
     platform_boot_finish();
-    shlib_init(); wall_time_rebase_rtc();
-    idle_work_run(); bootlog_save();     /* TSC の校正は最初の idle から 2 秒。絵と読み込みの後に */
+    shlib_init();
+    wall_time_rebase_rtc();
+    idle_work_run();
+    bootlog_save();
     /* 8 シェル (戻らない) */
     shell_loop_run(&platform_shell_ops);
+    for (;;) _halt();
 }
 ```
 - 自己試験の位置は両機種とも `kdebug_load` の直後で、文字の画面より前。`kdebug.state` は kdebug の無い像でも `KDEBUG_OFF` (0) のまま読める (`struct kdebug kdebug` は sys/kern/module/kdebug_call.c)。PowerMac の今の判定 (`kdebug.ops.selftest_run` が 0 でない) は消す。
@@ -111,18 +134,18 @@ else
   持ち主は LEDGER_OWNER_BOOT、返さない。呼ぶのは 1 回。`PLATFORM_KHEAP_ARENA_BYTES` は PowerMac が `PM_CONSOLE_HEAP_BYTES` (1 MiB)、PC-98 が 0。
 - `platform_clock_init` の引数は `TICK_IRQ_HZ` (memmap.h の `PIT_IRQ_HZ` を改名。build/select.mk の `-DPIT_IRQ_HZ=1000` と pc98/kdebug/kselftest/pit_setup.inc も同じ段で)。PowerMac は `pm_tick_hz()` を消し、`platform_clock_init` は `PM_DEC_HZ` と比べる。
 - `services_boot` は先頭を `if (services_stage != SERVICES_ROOT_READY) return; services_stage = SERVICES_UNICODE;` にする (ROOT_READY は列挙の先頭 = 初めの値)。`kernel_boot_root_ready` と P の `services_stage` への代入は消す。
-- 段 5 で足す段の行: `static void boot_stage(const char *name) { kprintf(KLOG_ATTR, "[boot] %s\n", name); }` を、コードの注釈 1〜7 の頭で呼ぶ。名前は順に `memory`・`clock`・`devices`・`root`・`display`・`peripherals`・`services`。8 (シェル) の行は出さない (シェルの口が `Loading ...` を出す)。
+- 段の行は `boot_stage(name)` が `boot_stop` と同じ `BOOT_SAY` で画面とログの両方に `[boot] <name>` を出す。注釈 1〜7 の頭で呼ぶ。名前は順に `memory`・`clock`・`devices`・`root`・`display`・`peripherals`・`services`。8 (シェル) の行は出さない (シェルの口が `Loading ...` を出す)。
 - 消す呼び出し: K の空の `ime_init` の表示、P の `boot_token_init()` (`boot_token_get` が初回に作る)、`kernel_boot_clock` と P の `irq_topology_check`、K と P の `soft_opna_register`、E の `machcfg_begin`、K の `_enable`。
 
 ## 3. 機種の口
 ### 3-1. 入口の契約 (機種が `kernel_start(mem_kb)` を呼ぶ前に満たす)
-C が走る。例外の入口が生きている。カーネルの写像でページングが有効。割り込み禁止。kprintf の出口が開いている。ファームウェアが残した DMA は止めてある (PC-98 の USB は root_ready の口の中で止める)。引継ぎは機種が写し終えている。
+C が走る。例外の入口が生きている。カーネルの写像でページングが有効。割り込み禁止。kprintf と console_printf の出口が開いている (PowerMac は起動時の画面へ描く `pm_rh_text_open` まで)。ファームウェアが残した DMA は止めてある (PC-98 の USB は root_ready の口の中で止める)。引継ぎは機種が写し終えている。
 | 機種 | 入口の中の順 |
 |---|---|
 | PC-98 `kernel_main` | kstack_hw_init → pc98_boot_bind (段 4 で中身をここに直に書く) → platform_boot_capture → memory_boot_detect (戻り値を `sys_mem_kb` と `mem_kb` に) → 画面を消して表題 → arch_boot_segments・exception_stack・vectors → paging_init → paging_reclaim_conventional → kcg_init → arch_boot_after_paging → kernel_start(mem_kb) |
 | PowerMac `ppc_kernel_real_start` | 今のまま (`machcfg_begin` を除く) の後ろで `pm_boot_entry()` を呼んで `kernel_start(PM_BOOT_MEM_KB)`。実モードの部分は 1 行も動かさない |
 
-- `pm_boot_entry()` は P に置く。中身は P の `platform_boot_machine` の頭の順のまま: 観測の帯と段の数字 → `if (!info) arch_cpu_stop()` → **`pm_clock_bind(info)`** (待ちの基準 `bound_hz` をここで決める) → ESCC → stream → `lan_log_rc = pm_lan_log_register()` → 救助 CD の報告 (`#if PPC_FD_PROFILE`) → `lan_boot = info->gmac` → `pm_lan_phy_observer` → `pci_boot_quiesce(info, dev)` (GMAC を止め、最初の root bridge を立てる)。E に置かない理由: `PPC_FD_PROFILE` は ppc_kernel.o だけに渡る旗で、E では黙って 0 になる。検査 ppc_fb_band の変異 `bind` と b04 の `log` の目印も P の文に掛かる。
+- `pm_boot_entry()` は P に置く。中身は P の `platform_boot_machine` の頭の順のまま: 観測の帯と段の数字 → `if (!info) arch_cpu_stop()` → **`pm_clock_bind(info)`** (待ちの基準 `bound_hz` をここで決める) → ESCC → stream → `pm_rh_text_open(dev->fb_va)` → `lan_log_rc = pm_lan_log_register()` → 救助 CD の報告 (`#if PPC_FD_PROFILE`) → `lan_boot = info->gmac` → `pm_lan_phy_observer` → `pci_boot_quiesce(info, dev)` (GMAC を止め、最初の root bridge を立てる)。E に置かない理由: `PPC_FD_PROFILE` は ppc_kernel.o だけに渡る旗で、E では黙って 0 になる。検査 ppc_fb_band の変異 `bind` と b04 の `log` の目印も P の文に掛かる。
 - `sys_mem_kb` は機種が入れる。PC-98 は入口で detect の戻り値 (今のまま)。PowerMac は今の式 (`memory_boot_high_end()` があればその上端、無ければ `PM_BOOT_MEM_KB`) を変えず、`platform_boot_reserve()` の 1 行目に置く。E の `memory_boot_detect` の戻り値は使わない。定数は `PM_BOOT_MEM_KB` 1 つ (platform_memory_desc.h。E の `PPC_BOOT_MEM_KB` と P の `KBOOT_MEM_KB` を消す)。
 - PC-98 の入口は `handoff_*` の 2 変数をやめ、`boot_context` をファイルの static にして、上の表の順を直に書く。`kernel_boot_cpu` は K へ移す。
 
@@ -234,7 +257,7 @@ extern const struct shell_loop_ops platform_shell_ops;   /* 名前は段 4 で�
 | メモリ 2 | 決まった番地の頁 (PC-98 の DMA の池、PowerMac の GEM の池) は台帳の直後、ほかが頁を取る前 | 先に取られ、PowerMac は `gem_dma_reserve` で止まる。PC-98 は池が作れず PCI・PCM・USB が外れる | reserve の口 (SHM・KAPI・ヒープより前) | `pci_boot_memory`、`kernel_boot_memory` |
 | メモリ 3 | PC-98 の低位メモリの写し (`platform_boot_capture`) は最初。低位の再利用 (`paging_reclaim_conventional`・フォント・ヒープ) より前 | 起動の情報が上書きされる。利用者は写しだけを読む | PC-98 の入口の先頭 | K の `platform_boot_capture` の前の注釈 |
 | メモリ 4 | PC-98 の 16 MB 超の探り (`memory_boot_detect`) は `paging_init` の前 | 写像の範囲と台帳の大きさが、検出の前の量で決まる | PC-98 の入口 | pc98/memory.c の `memory_boot_detect` |
-| 装置 1 | PC-98 の 8237 の初期化は FDC より前 | 1 MB 超への DMA が禁止のままで、FDC の転送が通らない | PC-98 の devices の口の順 | `pc98_boot_dma` の注釈 |
+| 装置 1 | PC-98 の 8237 の初期化は FDC より前 | 1 MB 超への DMA が禁止のままで、FDC の転送が通らない | PC-98 の devices の口の順 | `platform_boot_devices` の `dma8237_init` の注釈 |
 | 装置 2 | PC-98 の FDC・IDE は割り込みと tick が要る | 待ちが終わらない | devices の口は `_enable` の後 | `fdc_init`・`ide_detect_devices` |
 | 装置 3 | PowerMac を媒体から起動した時も、`pm_ide_boot` で hdN を登録してから子を mount する | HDD が子として載らない | root_ready の口 (子の mount の前) | P の `pm_ide_boot` の呼び出し |
 | 自己試験 1 | `kdebug_load` は台帳と DMA の池の後、root の後 | 部品の頁が取れない・ファイルが読めない | 共通 4 | kern/module/module.h の `kdebug_load` |
@@ -273,12 +296,12 @@ FDC の DMA の窓は静的な BSS で、池を使わない。ページングを
 root の像を持たない起動は無い。像が無ければ止まる (§5)。
 
 ## 5. 失敗の時の道と画面の文 (両機種で同じ)
-`boot_stop(why)` の出し方: `console_printf(TATTR_RED, "FATAL: %s\n", why);`、`kprintf` が別の出口の機種は `kprintf(KLOG_ATTR, "FATAL: %s\n", why);` も (`boot_fsck.c` と同じ書き方)。割り込みを許可した後は `for (;;) idle_wait_step();` (LAN を始めた後なら、そのログも出る)、前は `for (;;) _stop();`。
+`boot_stop(why)` は `BOOT_SAY(TATTR_RED, "FATAL: %s\n", why);` で表示する。`console_printf` と、別の出口がある機種は `kprintf` に出す。段の行と root の rc も同じ。PowerMac で端末が開く前の `console_printf` は起動時の画面へ 5x7 の字で出る。割り込みを許可した後は `for (;;) idle_wait_step();` (LAN を始めた後なら、そのログも出る)、前は `for (;;) _stop();`。
 | 場面 | 今 | 後 (両機種) |
 |---|---|---|
 | 台帳・KAPI の頁 | `[MEM] bootstrap/stage failed; boot halted`・`[MEM] shared USER boot failed; boot halted` / `FATAL kboot memory_boot_init`・`KAPI trampoline` | `FATAL: memory setup failed`・`FATAL: shared user page failed` |
 | 時計 | 無い / `FATAL kboot clock_init` | `FATAL: clock failed` |
-| root | 桁 (23,3) に `root panic` / `FATAL kboot HDD root`、RAM の像は黙って LAN の待ち | `FATAL: root mount failed` |
+| root | 桁 (23,3) に `root panic` / `FATAL kboot HDD root`、RAM の像は黙って LAN の待ち | `root: rc=<番号>` の次に `FATAL: root mount failed` |
 | CUI のシェルが載らない | `FATAL: shell.bin load failed` ほか 2 種 / `Cannot load /sys/shell.bin` | PC-98 の 3 種 (下)。案内は 2 行目まで (NHD・FD を名指す 3 行目は消す) |
 | GUI が載らない | 両機種とも `gui_fallback.c` の文 | 文は変えない |
 | 機種の中だけの停止 (MPIC・時計の実証・GMAC・HDD の区画) | `FATAL kboot <名>` | `FATAL: <名>` |
@@ -295,7 +318,7 @@ root の像を持たない起動は無い。像が無ければ止まる (§5)。
 |---|---|---|---|
 | kernel_start の前の入口 | BIOS の写し、GDT・IDT、ページング | OF の木と別名、HPT、実モードからの切替 | 残す (物理) |
 | µs の待ちの基準 | ループを tick で校正 | タイムベース | 残す (物理)。口は `cpu_delay_us` と `cpu_loops_per_tick` (hal/time/cpu_calibrate.h)。PowerMac はループの校正が無いので `cpu_loops_per_tick` は 0 (表示の同期の GAP は空けない)。`cpu_calibrate`・`cpu_calibrate_used_fallback`・`cpu_calib_rounds`・`cpu_calib_ticks` と pc98/time/cpu_calibrate.c は PC-98 だけ |
-| 画面に文と絵が出る時点 | 文は電源投入から。絵はサービスの後にまとめて | 文は字形を root から読んだ後 (G4 の CD は段の数字)。絵はそこから装置の初期化と重ねる | 残す (物理)。「端末と入力」「起動の絵の色」の行に足す |
+| 画面に文と絵が出る時点 | 文は電源投入から。絵はサービスの後にまとめて | 文は `pm_boot_entry` から (5x7 の ASCII だけ)。字形を root から読んで端末が開いた後は東雲 16。`pm_boot_entry` より前は、G4 の救助 CD だけ段の数字。絵は端末が開いてから装置の初期化と重ね、その間の段の行は画面に出ない | 残す (物理)。「端末と入力」「起動の絵の色」の行に足す |
 | 起動時の実証 | 無い | 割り込みの口の頭 | 未揃え (票 §7 の 6) |
 | LAN の固定 2 秒 | 無い | root_ready の口の中 | 未揃え (票 §7 の 4)。段 2〜5 では動かさず、G4 の起動の後に決める |
 | 相対パスの既定のドライブ・`dev_init` | 既定のまま、`dev_init` を呼ぶ | `path_set_drive` を呼ぶ、`dev_init` は呼ばない | 未揃え (偶然)。この設計では変えない |
@@ -313,13 +336,13 @@ root の像を持たない起動は無い。像が無ければ止まる (§5)。
 | 2 PowerMac の並べ替え | **済み**。(a) スタブを置く ([BOOT_FLOW_STUBS](BOOT_FLOW_STUBS.md))。(b) P に口 6 本と `pm_boot_entry` を §3 の中身で書き、3 局面を「共通の呼び出し + 口」の薄い列にする (下の形)。(c) root の無い道を消す。(d) 待ち 2 本を `cpu_delay_us` に。PC-98 の校正のソースを PowerMac の一覧から外し、`cpu_loops_per_tick` の答え (0) を L に置く。(e) 自己試験を `kdebug_load` の直後へ、`time_now` を PowerMac の自己試験に入れる。(f) 呼び手の無い powermac/boot_capture.c を消す。(g) boot_root.c から `boot_root_mount`・`boot_root_start_registered`・`mount_registered` を消し、`int boot_root_start(const struct boot_root_image *image)` 1 本にする (RAM の装置の登録 → `/` の mount → ramfs の登録 → `/tmp` の mount。失敗はその番号)。(h) `PM_BOOT_MEM_KB` を置き、`PPC_BOOT_MEM_KB`・`KBOOT_MEM_KB` を消す | P・Q・R・root_boot.h・X・T・L・E (定数だけ)・powermac/platform_memory_desc.h・sys/arch/ppc/kernel_boot.h・sys/kern/init/boot_root.c・sys/include/boot_root.h・mpic.c/h・ide_boot.c/h・powermac/platform_atapi_bus.h・powermac/usb_platform.c・pc98/usb_config.c・sys/dev/usb/usb_load.c・tools/prototypes/atapi_imports.powermac.def・kdebug の 5 本 (下)・build/arch/ppc-sources.mk・build/sources/ownership.mk・tools/ci/replay/move_map.json・K (スタブ 6 本)・sys/include/platform_boot.h | PowerMac の起動の順が §2 と同じ。PC-98 は動きが変わらない |
 | 3 前半を共通へ | `kernel_start(u32 mem_kb)` に §2 の 1〜3 を書く。`boot_stop`・`boot_heap_init`・定数 2 つ。PC-98 は入口を §3-1 の形にし、口 6 本を全部 K に書いて (スタブを本体に替える)、残りを PowerMac と同じ文の薄い 2 局面にする (M の中身は全部 K へ移り、M は消える)。両機種の `platform_boot_machine` を消す。PowerMac は `platform_boot_services` の頭の 5 行 (`path_init` から `machcfg_load_root` まで) と E の `machcfg_begin` を消し、E で `pm_boot_entry` と `kernel_start` を呼ぶ。USB の行の吐き方を替える (§11) | kernel_start.c/.h・K・C と M (消す)・B・S・pc98/boot_capture.c・pc98/usb_resident.c・sys/kern/sqlite_engine.c・P・E・Q・L・kboot_info.h・memmap.h・build/select.mk・pit_setup.inc・両機種の platform_memory_desc.h・platform_boot.h・pc98/boot.h | 共通が 1〜3 を持つ。`_enable` は 1 回 |
 | 4 後半を共通へ | **済み**。§2 の 4〜7 と自己試験の 2 行を `kernel_start.c` に書き、両機種の薄い 2 局面を消す。ops の名前を `platform_shell_ops` に (powermac/shell_loop_ops.h は消す)。PC-98 の 11 点の表を消す。ヘッダの inline 2 本 (§11) | kernel_start.c/.h・sys/include/shell_loop.h・sys/kern/sqlite_engine.h・sys/include/kdebug_resident_contract.h・build/sources/ownership.mk (`shell_loop.h` を契約に)・K・B・boot_platform.c/h (消す)・pc98/boot.h・P・O・shell_loop_ops.h (消す)・build/ppc.mk (`MMU_HEADERS` から shell_loop_ops.h を外す) | 起動の順を持つのは `kernel_start.c` だけ |
-| 5 シェル・文・文書 | ops を 3 本に (§3-2)。`kboot_stop` を `boot_stop` に。`[boot] <段>` の行を足し、PC-98 の 1〜4 行目の桁の表示を消す (下)。`OS32_C_GUI` を cfg に。文書を直す (下の「直す文書」) | shell_loop.c/.h・gui_fallback.c・K・kernel_shell_fdd.inc (消す)・kernel_gui_shlib.inc・O・P・Q・B・S・config.h・build/targets/ppc-powermac.mk・assets/ppc-gui-system.cfg・下の文書 | §2・§3・§5 の全部 |
+| 5 シェル・文・文書 | **済み**。ops を 3 本に (§3-2)。`kboot_stop` を `boot_stop` に。`[boot] <段>` の行を足し、PowerMac の起動時の画面へ端末の文を描く。PC-98 の 1〜4 行目の桁の表示を消す (下)。`OS32_C_GUI` を cfg に。文書を直す (下の「直す文書」) | kernel_start.c・rh_observe.c/.h・console_stream.c・console_text.c・gfx2_of_model.inc・gfx2_session_switch.c・shell_loop.c/.h・gui_fallback.c・K・kernel_shell_fdd.inc (消す)・kernel_gui_shlib.inc・O・P・Q・B・S・config.h・build/targets/ppc-powermac.mk・assets/ppc-gui-system.cfg・下の文書 | §2・§3・§5 の全部 |
 
 段 5 で直す文書:
 
 | 文書 | 直す事 |
 |---|---|
-| ARCH_BOOT_SKELETON_DESIGN.md (S4 root の行・像の表・root の出口・受入の表) | 「RAM の root の失敗は LAN poll」を「番号の行を出して `FATAL kboot root` で停止」に |
+| ARCH_BOOT_SKELETON_DESIGN.md (S4 root の行・像の表・root の出口・受入の表) | 「RAM の root の失敗は LAN poll」を「番号の行を出して `FATAL: root mount failed` で停止」に |
 | docs/design/init/kernel_start.md | 全文を「共通の 8 段 + 共通が呼ぶ機種の起動の口 8 本 (reserve・irq_controller・clock_init・devices・root_ready・display・peripherals・finish) と入口」に書き直す。3 局面の説明を消す |
 | docs/design/platform/pc98/boot_platform.md | 消す (11 点の表が無い)。docs/design/README.md と docs/design/platform/pc98/README.md の行も |
 | docs/design/platform/pc98/sysclk.md・docs/design/kernel/time/README.md | kernel_boot_cpu.inc → kernel.c と clock_source.c、`PIT_IRQ_HZ` → `TICK_IRQ_HZ` |
@@ -481,7 +504,7 @@ PC-98 の画面 (U158):
 | ppc_fixture.py の `diagnostic_media`・`hfs_cancel_media` (使うのは ppc_ata_guest・ppc_hfs_cancel) | `void platform_boot_run`、`    int heap_ok = heap`、`        if (!checking) pm_exec_boot();` (2 か所) | 報告の差し込みは `void platform_boot_finish(void)` の前。シェルを直に走らせる差し込みと HFS の差し込みは、P の finish の口の `    boot_splash_end();` の行に (ATA の方は差し込む文の頭で `shlib_init();` を呼ぶ。戻らないので 2 度にならない)。`heap_ok` はそのまま | — | — | — |
 | ppc_dma_pool | P の 3 行と include、Q の 2 行、`FATAL kboot (\w+)`、fixtures/ppc_dma_pool.inc の `kboot_stop` 13 か所 | そのまま (Q は関数が 2 本になるが目印の文は同じ) | ヒープの目印を `kernel_start.c` の `kmalloc_init(P2V(heap_pfn * PAGE_SIZE), PLATFORM_KHEAP_ARENA_BYTES);` に | — | 正規表現を `FATAL: (\w+)`、`kboot_stop` を `boot_stop` に |
 | gfx2_draw_abi `gfx2_boot_loader` | K の `    shlib_init();` | — | — | `gfx2_boot_loader` は消す | — |
-| ppc_ram_sizes・ppc_fb_band `bind`・ppc_link_session (X の 2 本と O の 1 本)・gfx_powermac_shell (O の 2 本)・console_text.c の 4 本・usb_platform.c の 3 本・ext2_format_shell_more・ppc_cpu・ppc_g4_boot・ppc_usb_lan・input_policy_abi・input_work_context・xgip_host | 機種の中の行 | そのまま | そのまま | そのまま | そのまま |
+| ppc_ram_sizes・ppc_fb_band `bind`・ppc_link_session (X の 2 本と O の 1 本)・gfx_powermac_shell (O の 2 本)・console_text.c の 4 本・usb_platform.c の 3 本・ext2_format_shell_more・ppc_cpu・ppc_g4_boot・ppc_usb_lan・input_policy_abi・input_work_context・xgip_host | 機種の中の行 | そのまま | そのまま | そのまま | console_text.c を取り込む fixture 2 本に空の代役 2 つ |
 | pcm_boot_order | K を `void platform_boot_machine(void)` で切り、M を文字で継ぐ。終わりの目印は `tvram_print`。K の変異 2 本 | — | 切る所を `void platform_boot_peripherals(void)` に、M の継ぎを消す。変異 2 本は文が同じ | — | 終わりの目印を `kprintf` に (SND の桁の表示が消える) |
 | gfx2_pegc_draw | K を `void platform_boot_services(void)`〜`void platform_boot_run(void)` と、`pc98_shell_loading`〜`pc98_shell_failure` で切る。fixtures/gfx2/pc98_boot_display.c が共通の呼び出し 7 本の空の代役を持つ。変異 `pegc_boot_prepare` | — | 前の切り出しを `void platform_boot_finish(void)` から次の関数までに。代役 7 本 (services_boot・boot_root_check・boot_usr_mount・shlib_init・wall_time_rebase_rtc・idle_work_run・bootlog_save) を消し、呼ぶのは `platform_boot_finish()`。変異は文が同じ | — | 表示の解放が共通へ動くので、後ろの切り出しに `shell_loop.c` の `shell_display_release` を足し、`pc98_shell_result` の呼び出しをそれに替える |
 | input_exec_entry | fixtures/input_policy/loader.py が K か O を取り込み、`probe_machine`・`probe_fdd` を橋にする。loader.c が ops 7 本を作り直す。変異 `fdd_running` | — | — | 橋を両機種とも `shell_loop_run(&platform_shell_ops)` に | `probe_fdd` と `fdd_running` を消す。作り直す ops は 3 本 |
@@ -493,7 +516,7 @@ PC-98 の画面 (U158):
 起動の受入: 今ある項目のまま足さない (tools/guest_acceptance.yaml、要否は `tools/ci/land_gate.py --needs-boot`)。両機種で同じ手順で、利用者の入口から電源投入 → シェルの入力待ち → `ver` → CUI と GUI の行き来。PC-98 は NP21/W の FD・HDD、PowerMac は QEMU の CD・HDD。各段の候補で、上の条件で要る時に行う。
 
 ## 9. 大きさの見込み
-カーネルは PC-98 で −0.5〜+0.3 KB (桁の表示と 2 重の文が減り、`boot_stop` が増える)、PowerMac で −0.8〜+0.3 KB (待ち 2 本・`kboot_stop`・ops が減る。FD の像も同じ)。前の値との比べはしない (§8)。起動 FD はカーネルの圧縮後で ±1 KB 以内の見込み。収まる事は、FD の像が組める事で見る。
+カーネルは PC-98 で −0.5〜+0.3 KB (桁の表示と 2 重の文が減り、`boot_stop` が増える)、PowerMac は段 5 で約 +1.9 KB (字形 665 B を含む)。前の値との比べはしない (§8)。起動 FD はカーネルの圧縮後で ±1 KB 以内の見込み。収まる事は、FD の像が組める事で見る。
 
 ## 10. 実機と、確かめていない事
 PC-98 の並べ替えは、実機 PC-9821Ra266 をリモートの更新 (HDD 起動) で確かめる。FD からの起動は要らない (初期化の順は HDD 起動でも通る。FD だけの道は NP21/W で見る)。
