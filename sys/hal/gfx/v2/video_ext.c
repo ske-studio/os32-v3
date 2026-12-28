@@ -40,3 +40,56 @@ int gfx2_ext_video_blit(const struct gfx2_ext_caller *c, struct gfx2_adapter *a,
         req.cmd.blit.h.bytes != sizeof(req.cmd.blit)) return OS32_ERR_INVAL;
     return video_run(&req, req.cmd.blit.check);
 }
+
+int gfx2_ext_video_decode(const struct gfx2_ext_caller *c, struct gfx2_adapter *a, const GFX2_ExtHeader *cmd)
+{
+    GFX2_VideoDecode d;
+    if (!copy_caller_bytes(&c->access, cmd, &d, sizeof(d)) ||
+        d.h.code != GFX2_EXT_VIDEO_DECODE || d.h.bytes != sizeof(d) ||
+        d.action < GFX2_VIDEO_START || d.action > GFX2_VIDEO_RESET ||
+        (d.action == GFX2_VIDEO_START ? d.codec != GFX2_VIDEO_MPEG1 && d.codec != GFX2_VIDEO_MPEG2
+                                     : d.codec != 0))
+        return OS32_ERR_INVAL;
+    if (!a->be->decode) return OS32_ERR_NOSYS;
+
+    struct gfx2_ext_ref ref[2];
+    u32 n = 0;
+    int rc;
+    if (d.action == GFX2_VIDEO_INPUT) {
+        struct gfx2_surf *s = gfx2_surf_get(d.packet.sid, c->access.owner, &rc);
+        if (!s) return rc;
+        if (s->gen != d.packet.gen) return OS32_ERR_STALE;
+        if ((s->flags & GFX2_SF_ALIAS) || s->adapter != a->index ||
+            s->shape != GFX2_SHAPE_BUFFER || s->pool != GFX2_POOL_SYSMEM ||
+            !d.length || d.length > 4 * 1024 * 1024 ||
+            d.offset > s->bytes || d.length > s->bytes - d.offset)
+            return OS32_ERR_INVAL;
+        if (s->state == GFX2_ST_LOCKED_RO || s->state == GFX2_ST_LOCKED_RW)
+            return OS32_ERR_BUSY;
+        if (s->state != GFX2_ST_IDLE) return OS32_ERR_STALE;
+        ref[0] = (struct gfx2_ext_ref){.s = s, .access = GFX2_CPU_R};
+        d.packet.sid = n = 1;
+    } else if (d.action == GFX2_VIDEO_OUTPUT) {
+        struct video_plan plan;
+        if (d.dst.fmt != GFX2_VIDEO_FMT_NV12) return OS32_ERR_INVAL;
+        rc = video_plan_input(a->index, a->gen, &c->access, &d.dst, &plan);
+        if (rc) return rc;
+        for (n = 0; n < 2; ++n) {
+            struct gfx2_surf *s = plan.plane[n].s;
+            if (s->scan_ref) return OS32_ERR_BUSY;
+            ref[n] = (struct gfx2_ext_ref){.s = s, .access = GFX2_CPU_W};
+            d.dst.p[n].sid = n + 1;
+        }
+    }
+
+    u32 begun = 0;
+    for (; begun < n; ++begun) {
+        rc = video_begin(ref[begun].s, ref[begun].access);
+        if (rc) goto end;
+    }
+    rc = a->be->decode(a->ctx, &d, ref);
+end:
+    for (u32 i = 0; i < begun; ++i)
+        gfx2_cpu_end(ref[i].s, ref[i].access, NULL);
+    return rc;
+}

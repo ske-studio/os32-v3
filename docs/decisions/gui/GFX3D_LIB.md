@@ -170,9 +170,10 @@ SHLIB_g3d_DEPS := sdk/include/os32/os32_g3d.h sdk/include/os32/os32_g3d_table.h 
 | 装置 | INDEX8 | T・Z は上と同じ。M は RGB565 の GART 面 (下記)。取れない時や装置で写せない時は `host->create(g, w, h, RGB565, GX_USAGE_REUSE)`、P = `host->create(g, w, h, INDEX8, GX_USAGE_CPU)` |
 
    装置の道の INDEX8 では、`caps.gart_bytes` ≠ 0 なら M を `gfx2_surface_create` (GART、用途 RENDER2D) で取り、T から M への等倍・全体の 2D COPY (SRCCOPY) を `gfx2_check_actual` で調べる。HW ならそれを使う。T が 2 の累乗の大きさで行の並びでなければ写せないので、行の並びの面 L (VRAM、`GX_USAGE_REUSE`) を 1 枚足し、T → L は 38 の COPY、L → M は 2D COPY にする。それも写せなければ GART の M を返し、L を M に使う。確保・照合の INVAL・NOSYS・NOSPC も従来の VRAM の M に戻す。M はどの道でも 1 枚。
+   その前に、T から INDEX8 の P への 2D COPY を装置が受けるかを調べ、受ければ M を作らない (`index_hw`)。画面と同じ大きさなら P は `GX_USAGE_SCANOUT` 2 枚で flip、だめなら `GX_USAGE_REUSE` 1 枚。どちらも受けなければ面を返して上の M の道に進む。今これを受けるのは hal-emu だけ ([HAL_EMU_OFFLOAD_DESIGN](HAL_EMU_OFFLOAD_DESIGN.md) §3.3)。
    装置の道で `GX_USAGE_REUSE` の面が VRAM に取れなかった (`kapi->gfx2_surface_desc` の pool が VRAM でない) 時は NOSPC。面の sid は `host->ident(g, s, …)` で読む。
    装置の道で、`host->screen(g, …)` が 0、画面が 565 か XRGB、`w`・`h` が画面と同じなら、P を `GX_USAGE_SCANOUT` で 2 枚作る (flip 用)。この作り方が INVAL (L6 の前) か NOSYS・NOSPC なら、上の表の 1 枚に戻す (エラーにしない)。
-7. CPU の道: 深度を `mem_alloc` (Z16 は `unsigned short` × w × h、Z24S8 は `unsigned long` × w × h)、1 行ぶんの配列 (§7.2「受け渡し」)。装置の道: 束の置き場 65536 B、頂点の面 4 枚 (各 262144 B、BUFFER、`caps.gart_bytes` ≠ 0 の時だけ。pool は GART)。
+7. CPU の道: 深度を `mem_alloc` (Z16 は `unsigned short` × w × h、Z24S8 は `unsigned long` × w × h)、1 行ぶんの配列 (§7.2「受け渡し」)。装置の道: 束の置き場 65536 B、頂点の面 4 枚 (各 262144 B、BUFFER、pool は GART。`caps.gart_bytes` = 0 の装置では VRAM の 1 枚で試しに描き、通った時だけその 1 枚を使う)。
 8. 影を既定にする: 33・40・41 は全部 0、35 は全部の unit が外れ、36 は両方の段が固定、37 は無し、38 は `{op 0, ncolor 1, color[0] = {G3D_TARGET_COLOR}, depth = {G3D_TARGET_DEPTH}}`。行列は恒等、光は 0 個。
 
 `g3d_close(d)`: 出していない束は捨てる (出したければ先に `g3d_flush`)。CPU の道の lock を外す → flip していたら `host->flip(g, NULL)` → 番号 1〜64 の物を消す → T・Z・頂点の面を `kapi->gfx2_surface_free` → P・L・M を `host->free` (GART の M は `kapi->gfx2_surface_free`) → メモリを返す。途中の失敗は最初の番号を控えて先へ進み、最後に返す。**`gfx2_draw_close(g)` より前に呼ぶ** (後では P・M がもう無い)。画面の mode を替えたら `g3d_close` → `g3d_open` をやり直す。
@@ -221,7 +222,7 @@ G3D は約 40 KiB。1 つのアプリが 2 つ以上開いてよい (互いに�
 
 - **語の並び**: 記録の中の語 (埋めた頂点・定数・頂点のプログラムの語) は CPU の並びのまま。面の中 (頂点の面・index・fragment のプログラム・texture) は LE で、`g3d_le16`・`g3d_le32` を通して書く。
 - **CPU の道は束を作らない。** `g3d_clear`・`g3d_draw_tlv` はその場で描く (`g3d_sw_clear`・`g3d_sw_draw`)。色の面は最初の `g3d_clear`・`g3d_draw_tlv` で `kapi->gfx2_lock(sid, 0, &va, &pitch)` し、`g3d_flush`・`g3d_frame`・`g3d_present`・`g3d_read`・`g3d_close` で unlock する。
-- **束を開く** (装置の道。最初の `g3d_clear`・`g3d_draw_tlv`・`g3d_frame` の時): 置き場の頭に `GFX2_ExtList {h = {43, 後で}, check = 0}`、続けて影をこの順で書く: 38 → 33 → 40 → 41 → 36 (頂点、lang 1 の時だけ) → 36 (fragment、lang 1 の時だけ) → 35 (結んである unit を小さい順に) → 37 (`vpc_n` > 0 の時だけ、first 0・count `vpc_n`)。33・38・40・41 は既定と同じでも出す (比べない)。影の sid の欄は、書く時に面の sid に替える (`G3D_TARGET_COLOR` → T、`G3D_TARGET_DEPTH` → Z、1〜64 → その物の sid)。頂点の lang 1 の 36 は `h.bytes = offsetof(code) + 4 × words` で語を後ろに付ける。fragment の lang 1 の 36 は `sid`・`offset = slot × slot_bytes`・`words`・`in_mask`・`out_mask`・`control` をその物から入れ、`used` = 1 にする。lang 0 へ戻す 36 は `sid` 0 で語なし。束の頭でも途中でも、36 はこの同じ作り方で書く。
+- **束を開く** (装置の道。最初の `g3d_clear`・`g3d_draw_tlv`・`g3d_frame` の時): 置き場の頭に `GFX2_ExtList {h = {43, 後で}, check = 0}`、続けて影をこの順で書く: 38 → 33 → 40 → 41 → 36 (頂点、lang 1 の時だけ) → 36 (fragment、lang 1 の時だけ) → 35 (結んである unit を小さい順に) → 37 (`vpc_n` > 0 の時だけ、first 0・count `vpc_n`)。33・38・40・41 は既定と同じでも出す (比べない)。`caps.vs_version` が 2 なら 33 の写しから `GFX2_RS_FLAT` を落とす (FLAT は `g3d_draw_tlv` が展開する)。影の sid の欄は、書く時に面の sid に替える (`G3D_TARGET_COLOR` → T、`G3D_TARGET_DEPTH` → Z、1〜64 → その物の sid)。頂点の lang 1 の 36 は `h.bytes = offsetof(code) + 4 × words` で語を後ろに付ける。fragment の lang 1 の 36 は `sid`・`offset = slot × slot_bytes`・`words`・`in_mask`・`out_mask`・`control` をその物から入れ、`used` = 1 にする。lang 0 へ戻す 36 は `sid` 0 で語なし。束の頭でも途中でも、36 はこの同じ作り方で書く。
 - **`g3d_state(d, record)`**: `h.code` が 33・35・36・37・38・40・41 でなければ INVAL。`h.bytes` は、33・35・38・40・41 が型の大きさ、36 が `offsetof(GFX2_3dProgram, code)`、37 が `offsetof(v) + 16 × count` と一致しなければ INVAL。
   - 35: `unit` ≥ 16 か `caps.max_tex_stages` 以上は INVAL。`sid` は 0 (外す) か kind 1 の番号 (違えば INVAL)。
   - 36: `stage` > 1・`lang` > 1 は INVAL。lang 0 は固定に戻す (ほかの欄を見ない)。lang 1 は道が PROGRAM でなければ NOSYS、`sid` は kind 2 でその段の番号 (違えば INVAL)。ほかの欄は見ない (束へは `g3d_program` に渡した値が出る)。
@@ -230,10 +231,10 @@ G3D は約 40 KiB。1 つのアプリが 2 つ以上開いてよい (互いに�
   - CPU の道は、§7.2「CPU の道が断る状態」に当たる記録をここで NOSYS にする (影は変えない)。
   - 通ったら影に写す。束が開いていれば、同じ記録 (sid を替えた物。36 は上の作り方) を束の終わりにも足す。足す場所が無ければ `g3d_flush` する (次に開く束の頭に新しい影が出るので、足さなくてよい)。
 - **`g3d_clear(d, mask, argb, depth, stencil)`**: `mask` が 0・`GFX2_CLEAR_*` に無い bit は INVAL。描き先に無い物の bit は落とす (深度が Z16 の時の stencil = 2、色に α が無い時の 0x80)。落とした結果が 0 なら何もせず 0。深度は 0〜1 に止めてから、Z16 は `(unsigned long)(int)(depth × 65535 + 0.5)`、Z24S8 は `(int)(depth × 16777215 + 0.5)`。記録 39 `{mask, argb, 深度, stencil & 255}` を束に足す。
-- **`g3d_draw_tlv(d, prim, v, n, index, ni)`**: `v` が NULL、`n` = 0、`index` があって `ni` = 0、index の値が `n` 以上は INVAL。`prim` は 1〜10 (ほかは INVAL)。CPU の道は 1・2・4・5・6・7 だけ (ほかは NOSYS)。頂点の数 (index があれば `ni`、無ければ `n`) がその図形の最小 (点 1、線 2、三角形 3) に足りなければ何もせず 0。端数 (線の奇数、三角形の 3 で割った余り) は捨てる。
+- **`g3d_draw_tlv(d, prim, v, n, index, ni)`**: `v` が NULL、`n` = 0、`index` があって `ni` = 0、index の値が `n` 以上は INVAL。`prim` は 1〜10 (ほかは INVAL)。CPU の道は 1・2・4・5・6・7 だけ (ほかは NOSYS)。頂点の数 (index があれば `ni`、無ければ `n`) がその図形の最小 (点 1、線 2、三角形 3) に足りなければ何もせず 0。端数 (線の奇数、三角形の 3 で割った余り) は捨てる。`caps.vs_version` が 2 で FLAT の時は、図形ごとにばらして最後の頂点の色と鏡面を写し、滑らかな塗りで送る (`prim` 3・8〜10 は NOSYS)。
   - 幅 `stride`: unit 1 に texture が結んであれば 40、無ければ 32。y に `caps.y_bias_256 / 256.0f` を足す。
-  - **面に置く時** (`caps.gart_bytes` ≠ 0): 下の「切る」の 1 回分ごとに、要る byte = その回の頂点の数 × `stride` + (index があればその回の index の数 × 2 を 4 に切り上げ) を数え、頂点も index も毎回置き直す (いちばん大きい 6000 × 40 + 12000 = 252000 B が 256 KiB の面に入る)。今の面の残りに入らなければ次の面へ移る (下の「回す」)。頂点は 3d §3 の並びで、語ごとに `g3d_le32` (x・y・z・rhw・color・spec・s・t・[s2・t2])。index は頂点の後ろに `g3d_le16`。束に 34 (`n` = 4 か 5 個の属性、`sid` = 面、`offset` = 置いた位置 + 表の byte、`stride`、`inline_words` 0) と 32 (`first` 0、`count` = `ni` か `n`、index があれば `index_sid` = 同じ面・`index_off`・`index_bits` 16、`restart` 0) を足す。1 回の描きごとに 34 と 32 の組 (`first` は 0 だけなので、34 の `offset` で場所を指す)。
-  - **束に埋める時** (`caps.gart_bytes` = 0): index は先に展開する。34 は全部の属性が `sid` 0、`inline_words = stride / 4 × 頂点の数`、後ろに頂点の語を CPU の並びのまま。32 は index 無し。
+  - **面に置く時** (頂点の面がある): 下の「切る」の 1 回分ごとに、要る byte = その回の頂点の数 × `stride` + (index があればその回の index の数 × 2 を 4 に切り上げ) を数え、頂点も index も毎回置き直す (`caps.gart_bytes` = 0 の装置では index は先に展開し、頂点だけを置く。いちばん大きい 6000 × 40 + 12000 = 252000 B が 256 KiB の面に入る)。今の面の残りに入らなければ次の面へ移る (下の「回す」)。頂点は 3d §3 の並びで、語ごとに `g3d_le32` (x・y・z・rhw・color・spec・s・t・[s2・t2])。index は頂点の後ろに `g3d_le16`。束に 34 (`n` = 4 か 5 個の属性、`sid` = 面、`offset` = 置いた位置 + 表の byte、`stride`、`inline_words` 0) と 32 (`first` 0、`count` = `ni` か `n`、index があれば `index_sid` = 同じ面・`index_off`・`index_bits` 16、`restart` 0) を足す。1 回の描きごとに 34 と 32 の組 (`first` は 0 だけなので、34 の `offset` で場所を指す)。
+  - **束に埋める時** (頂点の面が無い): index は先に展開する。34 は全部の属性が `sid` 0、`inline_words = stride / 4 × 頂点の数`、後ろに頂点の語を CPU の並びのまま。32 は index 無し。
   - **切る**: 1 回に出す頂点の数の上限 `chunk` = min(`caps.max_prim`、6000、埋める時は `caps.max_inline_words / (stride / 4)`、束の残りに入る数)。index つきで `n` ≤ 6000 なら毎回 `n` 頂点の全部を置き、index を `chunk` (さらに `caps.max_index`) で切る。`n` > 6000 なら index を展開してから切る。切り方: 点は 1、線は 2、三角形は 3 の倍数。折れ線は最後の点を次の頭に持ち越す。輪 (3) は、切らずに入ればそのまま、入らなければ最初の点を最後に足した折れ線 (4) として切る。帯は偶数個の所で切り、最後の 2 点を次の頭に持ち越す。扇は中心と最後の点を次の頭に持ち越す。8・9・10 は切らない (上限を超えたら NOSYS)。
   - 束の残りが 34 + 32 + 切り方のいちばん小さい 1 回分 (埋める時の語。帯は 4 点、扇・三角形は 3 点) に足りなければ、先に `g3d_flush` して束を開き直し、`chunk` を計算し直してから足す。
 - **頂点の面を回す**: 面は書く前に `kapi->gfx2_lock(sid, GFX2_LOCK_DISCARD, …)` (その面を指す前の束の fence をここで待つ)。`g3d_flush` は lock 中の面を全部 unlock してから束を出し、**次の面** (`vb = (vb + 1) & 3`、`vpos` = 0) へ移る。1 つの束の中で面がいっぱいになった時も次の面へ移る。移る先が、開いている束がもう指している面 (`vb_used` の bit) なら、先に `g3d_flush` する。
@@ -255,17 +256,17 @@ G3D は約 40 KiB。1 つのアプリが 2 つ以上開いてよい (互いに�
 
 - **`g3d_frame(d, sid)`** — 描き終えた 1 枚を出す面 P に揃え、P の sid を返す。
   1. CPU の道: unlock。装置の道で M が GART なら、L があれば T → L の 38 の COPY を足し、`g3d_flush` の後、上で調べた 2D COPY を `gfx2_submit` で出す。完了は GeForce では submit の中、ほかは次の M の lock で待つ。ほかの装置の道では束の終わりに 38 の COPY `{op 1, filter 0, src = {T}, dst = {M があれば M、無ければ P}, 等倍で全体}` を足して `g3d_flush` (束が開いていなければ、COPY だけの束を出す)。
-  2. INDEX8 の画面: M を `GFX2_LOCK_READONLY`、P を `GFX2_LOCK_DISCARD` で lock し、565 → 色表の番号に直して書く。色表は `kapi->gfx2_palette_get(a, 0, session.colors, pal)` で毎回読み、前と違えば表を空にする。表は RGB565 の全 16 bit を鍵にした 65536 個で、使った所だけ埋める (`lut_ok` が印)。選ぶ番号は R・G・B の差の 2 乗の和が最小の物 (同じなら小さい番号)。散らし (dither) はしない。
+  2. INDEX8 の画面 (`index_hw` の時は束を出した後、T → P の 2D COPY を出すだけ): M を `GFX2_LOCK_READONLY`、P を `GFX2_LOCK_DISCARD` で lock し、565 → 色表の番号に直して書く。色表は `kapi->gfx2_palette_get(a, 0, session.colors, pal)` で毎回読み、前と違えば表を空にする。表は RGB565 の全 16 bit を鍵にした 65536 個で、使った所だけ埋める (`lut_ok` が印)。選ぶ番号は R・G・B の差の 2 乗の和が最小の物 (同じなら小さい番号)。散らし (dither) はしない。
   3. flip の時は P = `present[back]`。`*sid` に P の sid。
 - **`g3d_present(d, x, y)`** — `g3d_open` に渡した GX の画面へ出す。`host->screen` が 0 でなければその番号を返す (attach の GX は INVAL)。`g3d_frame` → flip の時 (`x`・`y` が 0 でなければ INVAL): `host->flip(gx, present[back])`。0 なら `back ^= 1`、`flipped` = 1。**最初の 1 回が 0 以外なら、`flip` = 0 にして下の「写す」へ進む** (以後ずっと写す)。2 回目からの失敗はそのまま返す。写す時: 矩形 (x, y, w, h) を画面 (`host->screen_info`) で切り、`host->copy(画面, 切った矩形, P, 元の同じ所, NULL)` → `host->present(gx, &矩形)` → `host->flush(gx)`。
 - **窓へ出す時**はアプリが `g3d_frame` の sid を `os32gui_surface_copy_sid` (§7.4) に渡し、`os32gui_commit` を呼ぶ。
-- **`g3d_read(d, x, y, w, h, argb)`**: 矩形が (0, 0, d->w, d->h) の中でなければ INVAL。CPU の道: 色の面 (M があれば M、無ければ P) を読む。装置の道: `g3d_frame` の 1 と同じ転送をした先を `GFX2_LOCK_READONLY` で lock して読む (INDEX8 の画面では M。565・XRGB の画面では P)。565 は上位の bit の繰り返しで 8 bit に広げ、α は 0xff。
+- **`g3d_read(d, x, y, w, h, argb)`**: 矩形が (0, 0, d->w, d->h) の中でなければ INVAL。CPU の道: 色の面 (M があれば M、無ければ P) を読む。装置の道: `g3d_frame` の 1 と同じ転送をした先を `GFX2_LOCK_READONLY` で lock して読む (INDEX8 の画面では M、`index_hw` なら T。565・XRGB の画面では P)。565 は上位の bit の繰り返しで 8 bit に広げ、α は 0xff。
 
 ### 7.1a 変換・照明・切り落とし (L2、L/g3d_tl.c)
 
 - **`g3d_matrix(d, which, m)`**: `which` > 1・`m` が NULL は INVAL。写して、`mvp = proj × mv` を作り直す。掛け算は `(A × B).m[r][c] = Σk A.m[r][k] × B.m[k][c]`。
 - **`g3d_lights(d, l, n, m)`**: `n` > 8、`n` > 0 で `l` が NULL は INVAL。`m` が NULL なら材質は ambient = diffuse = (1, 1, 1, 1)、specular = 0、power = 0。写すだけ。
-- **`g3d_draw(d, prim, v, n, index, ni)`**: 引数の検査は `g3d_draw_tlv` と同じ。`prim` は 1・2・4・5・6・7 (3・8・9・10 は NOSYS)。束・面には直に触らず、できた `G3D_TLV` を `g3d_draw_tlv(d, 1 か 2 か 5, …, NULL, 0)` へ渡す。
+- **`g3d_draw(d, prim, v, n, index, ni)`**: 引数の検査は `g3d_draw_tlv` と同じ。`prim` は 1・2・4・5・6・7 (3・8・9・10 は NOSYS)。束・面には直に触らず、`caps.vs_version` が 2 で、頂点の面があり、FLAT でなく、段 1 の texture が無い時は、変換せずに 44 byte の頂点のまま 36 (lang 2)・37・34・32 で送る。ほかは CPU が変換し、できた `G3D_TLV` を `g3d_draw_tlv(d, 1 か 2 か 5, …, NULL, 0)` へ渡す。
   1. 作業域 (`d->tl`、`n + 192` 個ぶん × 40 B)。足りなければ `mem_alloc` で取り直す (取れなければ NOSPC。何も出していない)。
   2. 頂点ごとに 1 回: `clip = mvp × (x, y, z, 1)`。照明 (下)。s・t・s2・t2 はそのまま。
   3. 図形に分ける: 帯の i 番 (0 から) は、偶数が (i, i+1, i+2)、奇数が (i+1, i, i+2)。扇は (0, i+1, i+2)。折れ線は (i, i+1)。

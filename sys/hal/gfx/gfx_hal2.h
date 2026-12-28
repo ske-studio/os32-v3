@@ -3,10 +3,12 @@
 #define INCLUDE_GFX_HAL2_H
 #include "../../include/types.h"
 #include "../../../sdk/include/os32/os32_gfx2.h"
+#include "../../../sdk/include/os32/os32_gfx2_video.h"
+struct gfx2_ext_ref;
 struct gfx2_exec;
 struct gfx2_surf;
 struct gfx2_surf_layout;
-typedef struct GfxBackendV2 {   /* sys/hal/gfx/gfx_hal2.h (A0)。戻り値は OS32_ERR_*、第 1 引数は ctx。layout 以外の hook は必須
+typedef struct GfxBackendV2 {   /* sys/hal/gfx/gfx_hal2.h (A0)。戻り値は OS32_ERR_*、第 1 引数は ctx。layout・decode 以外の hook は必須
                                    (使わない物は NOSYS を返す関数を置く。NULL は登録で拒む) */
     u32 abi; void *ctx;
     int (*caps)(void *, GFX2_Caps *);                                   /* 副作用なし */
@@ -44,7 +46,8 @@ typedef struct GfxBackendV2 {   /* sys/hal/gfx/gfx_hal2.h (A0)。戻り値は OS
     int (*layout)(void *, const struct gfx2_surf *, struct gfx2_surf_layout *);  /* 副作用なし。0・INVAL・NOSYS */
     u32 gart_pfn_limit;                   /* GART の頁の物理の上限 (頁の番号)。0 = 制限なし */
     u32 vram_map_attr;                    /* VRAM を利用者へ写す時の PTE_PCD・PTE_PWT。0 = カーネルの写像から写す */
+    int (*decode)(void *, const GFX2_VideoDecode *, const struct gfx2_ext_ref *); /* NULL は NOSYS */
 } GfxBackendV2;
-#define GFX_HAL2_ABI 2
+#define GFX_HAL2_ABI 3
 
 #endif

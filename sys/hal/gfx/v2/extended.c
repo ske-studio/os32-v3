@@ -9,6 +9,8 @@
 #include "arch_cpu.h"
 #include "display_provider.h"
 
+int gfx2_ext_video_decode(const struct gfx2_ext_caller *, struct gfx2_adapter *, const GFX2_ExtHeader *);
+
 static int adapter_status(const struct gfx2_adapter *adapter, u32 gen)
 {
     if (!adapter) return OS32_ERR_INVAL;
@@ -25,6 +27,7 @@ static u32 command_bytes(u32 code)
     if (code == GFX2_EXT_OVERLAY_SET) return sizeof(GFX2_VideoOverlaySet);
     if (code == GFX2_EXT_OVERLAY_OFF) return sizeof(GFX2_VideoOverlayOff);
     if (code == GFX2_EXT_VIDEO_BLIT) return sizeof(GFX2_VideoBlit);
+    if (code == GFX2_EXT_VIDEO_DECODE) return sizeof(GFX2_VideoDecode);
     return sizeof(GFX2_ExtHeader);
 }
 
@@ -40,6 +43,8 @@ int gfx2_extended_for(const struct gfx2_ext_caller *caller, u32 a, u32 gen,
     if (header.code == GFX2_EXT_LIST) return gfx2_ext_list(caller, adapter, cmd);
     if (header.code == GFX2_EXT_PROP) return gfx2_ext_prop(caller, adapter, cmd);
     if (header.code == GFX2_EXT_MPEG_BLOCK) return OS32_ERR_INVAL;
+    if (header.code == GFX2_EXT_VIDEO_DECODE && header.bytes == command_bytes(header.code))
+        return gfx2_ext_video_decode(caller, adapter, cmd);
     if (header.code < GFX2_EXT_MASKED_ROP || header.code > GFX2_EXT_VIDEO_BLIT ||
         header.bytes != command_bytes(header.code))
         return OS32_ERR_INVAL;

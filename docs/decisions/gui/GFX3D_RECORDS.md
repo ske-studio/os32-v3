@@ -43,6 +43,7 @@ int gfx2_surface_create_ex(unsigned long a, const GFX2_SurfaceSpec *spec, unsign
 
 /* 拡張の番号 (32〜42 は os32_gfx2.h) */
 #define GFX2_EXT_PROP 9u
+#define GFX2_EXT_VIDEO_DECODE 10u
 #define GFX2_EXT_LIST 43u
 #define GFX2_LIST_MAX 65536ul              /* 頭を含む全体の byte */
 #define GFX2_LIST_SURFACES 128             /* 1 束が指す別々の面の数 */
@@ -116,7 +117,7 @@ typedef struct { GFX2_ExtHeader h; unsigned long unit, sid /* 0 = 外す */, wra
 #define GFX2_TX_KEY 2u                     /* 固定の fragment の段 0 だけ。min = mag = mip = 0 だけ */
 #define GFX2_TX_SRGB 4u                    /* 読む時に線形へ */
 #define GFX2_TX_COMPARE 8u                 /* 深度の texture を r と cmp で比べる */
-typedef struct { GFX2_ExtHeader h; unsigned long stage /* 0 fragment 1 頂点 */, lang /* 0 固定 1 NV40 の語 */,
+typedef struct { GFX2_ExtHeader h; unsigned long stage /* 0 fragment 1 頂点 */, lang /* 0 固定 1 NV40 の語 2 固定の変換と照明 (頂点の段、vs_version 2) */,
     sid, offset, words, in_mask, out_mask, control;
     unsigned long code[1]; /* 頂点の lang 1 だけ words 語 */ } GFX2_3dProgram;                                                    /* 36 */
 typedef struct { GFX2_ExtHeader h; unsigned long first, count; GFX2_F32 v[4]; /* count 組 */ } GFX2_3dConstant;                   /* 37。頂点の段だけ */
@@ -176,8 +177,8 @@ typedef struct { GFX2_ExtHeader h; unsigned long head, item, set, value, out; } 
 | 33 RASTER | 列挙の範囲、旗の未知の bit。viewport と scissor の値は見ない。描く範囲は使う時に `gfx2_3d_rect` (1 冊目 §3.3) で出す。負の始点・はみ出しは断らず、空になった 32・39 は何も描かずに 0 を返す |
 | 34 VERTEX | n 1〜16、slot は昇順で重複なし、stride ≤ 255、count 1〜4 (BGRA8 は 4)、面は用途 BUFFER・置き場 VRAM か GART。sid = 0 は次の 2 つだけ: (a) 固定の頂点の並び (§3) で全部の属性が sid 0 → 埋めた頂点。inline_words = stride/4 × 頂点の数、≤ `caps.max_inline_words` (b) lang 1 で stride 0・F32 × 4 → 埋めた 4 語が定数の属性。sid ≠ 0 で stride 0 は INVAL |
 | 35 TEXTURE | unit < `caps.max_tex_stages`、面は用途 TEXTURE。COMPARE は深度の形式だけ。段の範囲は面の levels で切る。段 1 は段 0 がある時だけ (固定の fragment の時)。35 で結んだ面が今の描き先と同じ面なら INVAL |
-| 36 PROGRAM | lang 1 は `caps.vs_version`・`ps_version` が 1 の時だけ (無ければ NOSYS)。頂点: sid 0、words は 4 の倍数で 4〜2048。fragment: 面は用途 BUFFER・VRAM か GART、offset は 64 の倍数、words は 4 の倍数で 4〜16384 語・面の中。**命令の中身は見ない** |
-| 37 CONSTANT | count ≥ 1、first + count ≤ `caps.max_vp_const` |
+| 36 PROGRAM | lang 2 は頂点の段で `caps.vs_version` が 2 の時だけ (無ければ NOSYS)。sid 0・語なし。lang 1 は `caps.vs_version`・`ps_version` が 1 の時だけ (無ければ NOSYS)。頂点: sid 0、words は 4 の倍数で 4〜2048。fragment: 面は用途 BUFFER・VRAM か GART、offset は 64 の倍数、words は 4 の倍数で 4〜16384 語・面の中。**命令の中身は見ない** |
+| 37 CONSTANT | count ≥ 1、first + count ≤ `caps.max_vp_const`。lang 2 の定数は first 0・count 10 + 3 × 光の数で、並びは [HAL_EMU_OFFLOAD_DESIGN](HAL_EMU_OFFLOAD_DESIGN.md) §8.2 |
 | 38 TARGET | ncolor ≤ `caps.max_rt`、色か深度の少なくとも 1 つ、面は用途 TARGET、段・面・枚が範囲の中、全部の描き先の幅・高さ・サンプル数・tiling・RAW の有無が同じ、色が 2 枚以上なら形式も同じ。**色が 16 bpp なら深度は Z16、32 bpp なら Z24S8、ほかの幅の色に深度は付けられない** |
 | 38 COPY | §2.3 |
 | 39 CLEAR | mask が描き先に有る物だけ。浮動小数点の色は NOSYS (四角を描いて消す)。scissor が効く |
@@ -192,7 +193,7 @@ typedef struct { GFX2_ExtHeader h; unsigned long head, item, set, value, out; } 
 | 33 | flags ≤ 0xffff、cull ≤ 3、fill_front・fill_back ≤ 2、clip_planes ≤ 0x3f、sample_off ≤ 0xf、sprite ≤ 0xff |
 | 34 | n 1〜16、slot ≤ 15、type 0〜5・7、count 1〜4 |
 | 35 | unit < min(`caps.max_tex_stages`, 16)。sid ≠ 0 の時: wrap_s・t・r ≤ 7、min・mag ≤ 1、mip ≤ 2、aniso は 0・1・2・4・6・8・10・12・16、cmp ≤ 7、flags ≤ 0xf、env ≤ 4。面は VRAM か GART |
-| 36 | stage ≤ 1、lang ≤ 1 |
+| 36 | stage ≤ 1、lang ≤ 2 |
 | 38 | op ≤ 1。op 0 は ncolor ≤ min(`caps.max_rt`, 4)。op 1 は filter ≤ 1 |
 | 39 | mask ≠ 0、mask & ~0xf3 = 0 |
 | 40 | flags ≤ 0x1f、zfunc ≤ 7、front・back とも func ≤ 7、ref・mask・wmask ≤ 255、fail・zfail・zpass ≤ 7 (back は flags の 8 が無くても見る) |
@@ -211,6 +212,7 @@ typedef struct { GFX2_ExtHeader h; unsigned long head, item, set, value, out; } 
 - 後端は埋めたデータを `(const u32 *)&v->a[v->n]` で読む。語は CPU の並び。
 - 32: index の面は用途 BUFFER。`index_bits` は 0・16・32、`index_off` は幅の倍数、`restart` は 0・1、`first + count` は 64 bit で持つ。型の幅 (type 0〜7) は 1・2・4・2・1・2・無し・1 byte。埋めた頂点は `inline_words` が `stride / 4` の倍数で、32 の所で `(最大の番号 + 1) × stride / 4 ≤ inline_words`。
 - 32 の所で確かめる関係 (INVAL): 頂点の段が lang 0 なら 34 が §3 の表と一致 (n は 4 で stride 32、5 で 40。`tex[1]` があれば 40。面の時は全部同じ sid で、offset は先頭 + 表の byte)。stride 0 の定数の属性は頂点の段が lang 1 の時だけ。結んだ texture が今の描き先の面でない。固定の fragment で段 1 があれば段 0 もある。
+- lang 2 の頂点が、面に置いた 44 byte の並び ([hal-emu のオフロード設計](HAL_EMU_OFFLOAD_DESIGN.md) §8.2) でない時は、中核でなく装置の側の check が NOSYS を返す。
 - 38 TARGET: 色は深度でない形式、深度は Z16・Z24S8。段 < levels、面 < 6 (CUBE。ほかは 0)、枚 < `max(d >> 段, 1)` (VOLUME。ほかは 0)。大きさは `gfx2_3d_ref_size` で比べる。色の幅は surface.c の表を `u32 gfx2_fmt_bytes(u32 fmt)` として出して引く (2 なら Z16、4 なら Z24S8)。
 - 39 CLEAR: `mask` が 0・未知の bit は INVAL。
 - 42: 開いている query は 1 つ (開いている間の BEGIN、開いていない id の op 1、開いている id の op 4 は INVAL)。束の終わりで開いたままなら INVAL。op 1・2・4 の id は、持ち主が呼び手か、この束の前の記録で取った物。op 5 は id を見ない。持ち主を書くのは `emit` が 0 を返した後。

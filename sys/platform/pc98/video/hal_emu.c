@@ -21,16 +21,35 @@
 #define HE_PAGES  ((HE_BYTES + PAGE_SIZE - 1) / PAGE_SIZE)
 #define HE_COLORS 256
 
+/* 1 つの大きさにつき 256 色・16 bit・32 bit の 3 つ。GeForce の画面の表と同じ大きさ。 */
+#define HE_ROW(w, bytes) (((w) * (bytes) + HE_ALIGN - 1) & ~(HE_ALIGN - 1))
+#define HE_MODE3(id, w, h) \
+    {w, h, GFX_FMT_PACKED8, 8, id, 0, HE_ROW(w, 1)}, \
+    {w, h, GFX_FMT_RGB565, 16, id + 1, 0, HE_ROW(w, 2)}, \
+    {w, h, GFX_FMT_XRGB8888, 32, id + 2, 0, HE_ROW(w, 4)}
+
 static const GfxMode modes[] = {
-    {640, 480, GFX_FMT_PACKED8, 8, 1, 0, 640},
-    {640, 480, GFX_FMT_RGB565, 16, 2, 0, 1280},
-    {640, 480, GFX_FMT_XRGB8888, 32, 3, 0, 2560},
-    {800, 600, GFX_FMT_PACKED8, 8, 4, 0, 832},
-    {800, 600, GFX_FMT_RGB565, 16, 5, 0, 1600},
-    {800, 600, GFX_FMT_XRGB8888, 32, 6, 0, 3200},
-    {1024, 768, GFX_FMT_PACKED8, 8, 7, 0, 1024},
-    {1024, 768, GFX_FMT_RGB565, 16, 8, 0, 2048},
-    {1024, 768, GFX_FMT_XRGB8888, 32, 9, 0, 4096},
+    HE_MODE3(1, 640, 480),
+    HE_MODE3(4, 800, 600),
+    HE_MODE3(7, 1024, 768),
+    HE_MODE3(10, 640, 400),
+    HE_MODE3(13, 720, 400),
+    HE_MODE3(16, 848, 480),
+    HE_MODE3(19, 1152, 864),
+    HE_MODE3(22, 1280, 720),
+    HE_MODE3(25, 1280, 768),
+    HE_MODE3(28, 1280, 800),
+    HE_MODE3(31, 1280, 960),
+    HE_MODE3(34, 1280, 1024),
+    HE_MODE3(37, 1360, 768),
+    HE_MODE3(40, 1366, 768),
+    HE_MODE3(43, 1400, 1050),
+    HE_MODE3(46, 1440, 900),
+    HE_MODE3(49, 1600, 900),
+    HE_MODE3(52, 1600, 1200),
+    HE_MODE3(55, 1680, 1050),
+    HE_MODE3(58, 1920, 1080),
+    HE_MODE3(61, 1920, 1200),
 };
 
 static u32 client, display;   /* 面の物理番地 */
@@ -39,7 +58,7 @@ static u32 colors[HE_COLORS];
 
 u32 he_vram, he_heap_bytes;
 
-int he_send(struct he_cmd c)
+u32 he_send_raw(struct he_cmd c)
 {
     static struct he_cmd cmd __attribute__((aligned(64)));
     c.magic = HE_ID;
@@ -50,7 +69,12 @@ int he_send(struct he_cmd c)
     __asm__ volatile("" : : : "memory");
     KDEBUG_ACCOUNT(gfx_counters.hw_ops++);
     KDEBUG_ACCOUNT(gfx_counters.io_accesses += 2);
-    switch (inpd(HE_STATUS)) {
+    return inpd(HE_STATUS);
+}
+
+int he_send(struct he_cmd c)
+{
+    switch (he_send_raw(c)) {
     case HE_OK: return 0;
     case HE_UNSUPPORTED: return OS32_ERR_NOSYS;
     case HE_BUSY: return OS32_ERR_BUSY;
@@ -74,7 +98,7 @@ static int copy(u32 dst, u32 src, int w, int h)
 
 static int load_palette(u32 first, u32 count)
 {
-    return he_send((struct he_cmd){.fmt = HE_INDEX8, .op = HE_PALETTE, .src = V2P(colors + first),
+    return he_send((struct he_cmd){.fmt = HE_INDEX8, .op = HE_SET_PALETTE, .src = V2P(colors + first),
                                   .w = count, .arg = first});
 }
 
@@ -318,5 +342,6 @@ GfxBackend gfx_backend_hal_emu = {
     .bb_pitch = HE_PITCH, .bb_format = GFX_BB_PACKED8,
     .modes = modes, .mode_count = sizeof(modes) / sizeof(modes[0]),
     .v2 = &hal_emu_v2, .child_defaults = child_defaults,
+    .layers = &he_layers,
     .native_ops = &native, .native_provider = &gfx_backend_hal_emu, .native_release = draw_release
 };

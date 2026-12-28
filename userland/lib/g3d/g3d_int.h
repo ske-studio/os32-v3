@@ -81,16 +81,18 @@ struct G3D {
     GFX2_Caps caps;
     GXSurface *present[2], *mid;  unsigned long present_sid[2], mid_sid;  /* GART の時は mid_sid だけ */
     GXSurface *line;  unsigned long line_sid;                 /* T を行の並びに直す VRAM の面。GART の M と一緒の時だけ */
+    unsigned long index_hw; /* T から P へ 2D で INDEX8 に変換 */
     unsigned long flip /* 0 写す 1 flip */, flipped /* 1 回でも flip した */, back /* 次に書く present[] */;
     unsigned long color_sid, depth_sid;                       /* 装置の道の T・Z */
     GFX2_3dRaster rs; GFX2_3dDepthStencil ds; GFX2_3dBlend bl; GFX2_3dTarget tg;   /* 影。sid の欄はライブラリの番号 */
     GFX2_3dTexture tx[16];  unsigned long prog[2];            /* prog[段] = プログラムの番号。0 = 固定 */
     GFX2_F32 vpc[468][4];   unsigned long vpc_n;              /* 37 の影と、書いた番号の最大 + 1 */
     unsigned char *list;    unsigned long used, open;         /* 束 (65536 B)。used は頭を含む byte */
-    unsigned long vb_sid[4], vb, vpos, vb_locked, vb_used;    /* 頂点の面。vb_used は開いている束が指す面の bit */
+    unsigned long vb_sid[4], vb_n, vb, vpos, vb_locked, vb_used;    /* 頂点の面。vb_used は開いている束が指す面の bit */
     unsigned char *vb_va;
     struct g3d_obj obj[G3D_MAX_OBJECTS];
     G3D_Mat mv, proj, mvp;  G3D_Light light[G3D_MAX_LIGHTS];  unsigned long nlight;  G3D_Material mat;   /* L2 */
+    unsigned long tl_on, tl_dirty;
     void *tl;               unsigned long tl_cap;                                                         /* L2 の作業域 */
     struct g3d_sw sw;                                         /* L3a〜c (§7.2) */
     unsigned long colors, pal[256]; unsigned char *lut, *lut_ok;      /* INDEX8 の画面: 色表の写しと 65536 個の表 */
@@ -111,6 +113,8 @@ int g3d_e_free(G3D *d, unsigned long id);
 int g3d_e_clear(G3D *d, unsigned long mask, unsigned long argb, float depth, unsigned long stencil);
 int g3d_e_draw_tlv(G3D *d, unsigned long prim, const G3D_TLV *v, unsigned long n,
                  const unsigned short *index, unsigned long ni);
+int g3d_e_draw_model(G3D *d, u32 prim, const G3D_Vertex *v, u32 n,
+                     const unsigned short *index, u32 count);
 int g3d_e_draw(G3D *d, unsigned long prim, const G3D_Vertex *v, unsigned long n,
              const unsigned short *index, unsigned long ni);
 int g3d_e_matrix(G3D *d, unsigned long which, const G3D_Mat *m);

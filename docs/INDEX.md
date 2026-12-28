@@ -48,7 +48,7 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | 大きい画面の裏の面と文字の転送 | [BIGFB_DESIGN.md](decisions/gui/BIGFB_DESIGN.md) | [V3_PLAN](tasks/v3/V3_PLAN.md) の大きい画面の行 |
 | GUI の解像度・色の深さ・周波数の選択 | [GUI_MODES_DESIGN.md](decisions/gui/GUI_MODES_DESIGN.md) | [V3_PLAN](tasks/v3/V3_PLAN.md) の GUI の行 |
 | 表示のドライバの番号・部品の読み込み・供給 | [DISPLAY_PROVIDER_DESIGN.md](decisions/gui/DISPLAY_PROVIDER_DESIGN.md) | 両機種で共通の表 1 つ |
-| 表示の HAL の口・3D・動画の補助・装置の値 | [GFX3D_DESIGN.md](decisions/gui/GFX3D_DESIGN.md) | 形・土台・段の表。公開のヘッダの全文・記録の意味・Rage 128 は [GFX3D_RECORDS.md](decisions/gui/GFX3D_RECORDS.md)、GeForce 6200 は [GFX3D_GEFORCE.md](decisions/gui/GFX3D_GEFORCE.md)、hal-emu は [HAL_EMU_DESIGN.md](decisions/gui/HAL_EMU_DESIGN.md)、ライブラリ・見本は [GFX3D_LIB.md](decisions/gui/GFX3D_LIB.md)、残りの段の関数の一覧は [GFX3D_STUBS.md](decisions/gui/GFX3D_STUBS.md) |
+| 表示の HAL の口・3D・動画の補助・装置の値 | [GFX3D_DESIGN.md](decisions/gui/GFX3D_DESIGN.md) | 形・土台・段の表。公開のヘッダの全文・記録の意味・Rage 128 は [GFX3D_RECORDS.md](decisions/gui/GFX3D_RECORDS.md)、GeForce 6200 は [GFX3D_GEFORCE.md](decisions/gui/GFX3D_GEFORCE.md)、hal-emu は [HAL_EMU_DESIGN.md](decisions/gui/HAL_EMU_DESIGN.md)・[HAL_EMU_OFFLOAD_DESIGN.md](decisions/gui/HAL_EMU_OFFLOAD_DESIGN.md) (CPU に残る仕事を装置に回す)、ライブラリ・見本は [GFX3D_LIB.md](decisions/gui/GFX3D_LIB.md)、残りの段の関数の一覧は [GFX3D_STUBS.md](decisions/gui/GFX3D_STUBS.md) |
 | 画面の縦スクロール (表示の開始位置) の口 | [SCROLL_DESIGN.md](decisions/gui/SCROLL_DESIGN.md) | `gfx2_draw_scroll`、後端ごとの道、段の表、旧い入口の扱い |
 | 動画の重ね合わせを目で確かめる診断 (`gfxdiag overlay`) | [GFX_OVERLAY_DIAG.md](decisions/gui/GFX_OVERLAY_DIAG.md) | 場面の表、出す文、道の見込み、能力の表の欄 |
 | 子の表示開始と直接色 (16・32 bpp の下地) | [GFX_DIRECT_DESIGN.md](decisions/gui/GFX_DIRECT_DESIGN.md) (本体と追記 2 つ、後の物が優先) | [V3_PLAN](tasks/v3/V3_PLAN.md) の GUI の行 |

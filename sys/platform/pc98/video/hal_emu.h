@@ -1,7 +1,8 @@
-/* hal-emu (NP21/W a517ff0): NP21/W の仮想画面装置の契約と、起動の時に呼ぶ口。 */
+/* hal-emu (NP21/W ba53bdb): NP21/W の仮想画面装置の契約と、起動の時に呼ぶ口。 */
 #ifndef OS32_HAL_EMU_H
 #define OS32_HAL_EMU_H
 #include "gfx_hal.h"
+#include "os32_gfx2_video.h"
 
 /* 32 bit の IN / OUT だけ。命令は OUT が戻った時に終わっている。 */
 #define HE_PORT   0xFAC0u   /* IN = HE_ID、OUT = 命令の物理番地 */
@@ -10,17 +11,18 @@
 #define HE_ID     0x314C4148u
 #define HE_VBLANK 0xFAC8u
 #define HE_PENDING 0xFAD4u
-#define HE_CAP_NEED (1u | 2u | 64u | 256u)
-#define HE_VRAM_MAX (16u * 1024 * 1024)
-#define HE_WORK (64u * 1024)
+#define HE_CAP_NEED (1u | 2u | 4u | 64u | 256u | 512u | 0x800u | 0x1000u | 0x2000u)
+#define HE_VRAM_MAX (64u * 1024 * 1024)
+#define HE_WORK 65536u
 #define HE_ALIGN 64u
 #define HE_DEPTH_MAX 32u
 
 enum { HE_OK, HE_INVALID, HE_ADDRESS, HE_UNSUPPORTED, HE_BUSY, HE_IO };
-enum { HE_FILL = 1, HE_COPY = 2, HE_MODE = 16, HE_FLIP = 17, HE_PALETTE = 18,
+enum { HE_FILL = 1, HE_COPY = 2, HE_STRETCH = 3, HE_MONO = 4, HE_ROP4 = 7,
+       HE_ALPHA = 8, HE_PATTERN = 10, HE_MODE = 16, HE_FLIP = 17, HE_SET_PALETTE = 18,
        HE_GAMMA = 19, HE_DPMS = 23, HE_DISABLE = 24, HE_MPEG_BLOCK = 35,
-       HE_DEPTH_CREATE = 37, HE_DEPTH_FREE = 38, HE_SCENE2 = 39 };
-enum { HE_KEY = 1, HE_ROP = 32 };
+       HE_DEPTH_CREATE = 37, HE_DEPTH_FREE = 38, HE_SCENE2 = 39, HE_COPY_INDEX8 = 40 };
+enum { HE_KEY = 1, HE_TRANSPARENT = 16, HE_ROP = 32, HE_CENTER = 0x40, HE_PALETTE = 0x80 };
 #define HE_INDEX8 1u
 
 struct he_cmd {
@@ -47,7 +49,7 @@ STATIC_ASSERT(sizeof(struct he_mpeg_block) == 180, he_mpeg_layout);
 
 /* SCENE2 (halemu/abi.h)。bytes は頭を含む。 */
 #define HE_LEVEL_MAX 13u
-enum { HE_KEEP_COLOR = 1, HE_DRAW = 32, HE_STATE = 33, HE_TEXTURE = 35, HE_CLEAR = 39 };
+enum { HE_KEEP_COLOR = 1, HE_DRAW = 32, HE_STATE = 33, HE_TEXTURE = 35, HE_TRANSFORM = 36, HE_DRAW_TL = 37, HE_CLEAR = 39 };
 enum { HE_ZTEST = 1, HE_ZWRITE = 2, HE_BLEND = 4, HE_CULL_CW = 16, HE_CULL_CCW = 32,
        HE_WIRE = 64, HE_ALPHA_TEST = 512, HE_STENCIL = 1024, HE_SPECULAR = 2048 };
 struct he_scene2 { u32 version, bytes; };
@@ -71,6 +73,16 @@ struct he_draw2 {
     u32 prim, vertices, count, indices, index_count;
     struct he_rect clip;
 };
+struct he_transform {
+    struct he_record h;
+    int vx, vy;
+    u32 vw, vh, nlight, power, reserved[2];
+};
+struct he_draw_tl {
+    struct he_draw2 draw;
+    u32 stride;
+};
+STATIC_ASSERT(sizeof(struct he_transform) == 40 && sizeof(struct he_draw_tl) == 48, he_tl_layout);
 struct he_clear {
     struct he_record h;
     u32 mask, color, depth, stencil;
@@ -85,11 +97,23 @@ int hal_emu_detect(void) __attribute__((weak));        /* 1 = 有る。画面は
 int hal_emu_boot_reserve(void) __attribute__((weak));  /* 1 = 面を用意した */
 extern u32 he_vram, he_heap_bytes;
 static inline u32 he_work_pa(void) { return he_vram + he_heap_bytes; }
+/* 256 色を作業域に置いて番地を返す。COPY_INDEX8 の aux に使う。表は装置が作る。 */
+u32 he_palette_pa(const u32 *pal);
+u32 he_send_raw(struct he_cmd c);
 int he_send(struct he_cmd c);
 struct gfx2_rect;
 extern const struct GfxBackendV2 hal_emu_v2;
 struct gfx2_exec;
 struct gfx2_surf;
+struct gfx2_ext_ref;
+extern const struct layer_io he_layers;
+int he_video_check(const struct gfx2_exec *ex);
+int he_video_emit(const struct gfx2_exec *ex);
+int he_video_decode(void *ctx, const GFX2_VideoDecode *cmd, const struct gfx2_ext_ref *ref);
+int he_2d_check(const struct gfx2_exec *ex);
+int he_2d_emit(const struct gfx2_exec *ex);
+u32 he_2d_caps(void);
+void he_3d_caps(GFX2_Caps *out);
 int he_3d_check(const struct gfx2_exec *ex);
 int he_3d_emit(const struct gfx2_exec *ex);
 int he_mpeg_check(const struct gfx2_exec *ex);

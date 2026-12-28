@@ -139,7 +139,7 @@ GUI もアプリも 400 ライン / 16 色 / プレーンを決め打ちしな�
 | `backend_pc98.c` (9801) | 640×400×16 (4 プレーン) | pool から確保した 32 頁 (SURFACE) | CPU 転送 + ページフリップ | TEXT_OVERLAY, PAGE_FLIP |
 | `backend_pegc.c` (9821 PEGC) | 640×480×256 (PACKED8) | 主記憶 300KB (起動時の ⑥ が使える RAM の上端 (`pgalloc_limit_pfn`) から確保、15 MiB 以下の機械では従来と同じ番地、台帳の SURFACE — TASK_T1_LEDGER §3-8) | CPU 転送 (F00000h または FFF00000h (043Bh bit2=1) リニア窓、09A8h・GDC クロック・SYNC・PITCH・SCROLL を明示して 480 ライン) | TEXT_OVERLAY (合成ありと実測) |
 | `backend_cirrus.c` (CL-GD5430、Xe10 内蔵) | 640×480×256 | カード VRAM のクライアント面 (リニア窓 0xFE000000 (デバイス窓の帯) + 04B000h、300KB) | エンジン BLT (`present_rect` = 非表示面 → 表示面)。塗り / 転送も HW、256 画素以下は CPU 直書き | HW_FILL, HW_BLT (映像はリレーで切替、TEXT_OVERLAY 無し) |
-| `hal_emu.c` (NP21/W の仮想装置) | 640×480・800×600・1024×768 の各 3 形式 (計 9 モード) | 起動時に主記憶の 1/4 (最大 16 MiB) を VRAM に予約 | 装置が塗り・転送・3D 描画・MPEG のマクロブロック復号を行う ([設計](design/drivers/video/pc98/hal_emu.md)) | HW_FILL, HW_BLT |
+| `hal_emu.c` (NP21/W の仮想装置) | 640×400〜1920×1200 の 21 の大きさ × 3 形式 (計 63 モード) | 起動時に主記憶の 1/4 (最大 64 MiB) を VRAM に予約 | 装置が塗り・転送・3D 描画・MPEG のマクロブロック復号を行う ([設計](design/drivers/video/pc98/hal_emu.md)) | HW_FILL, HW_BLT |
 
 デバイス窓は master PD に **supervisor + PCD** で張り、CPL=3 に見せるのはクライアント面だけ
 (表示面へ直接描かせない = 契約 G4。写像の規則は [02 §2-1](02_memory.md))。counters

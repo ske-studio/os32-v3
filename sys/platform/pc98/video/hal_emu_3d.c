@@ -1,11 +1,19 @@
 /* HAL_EMU_DESIGN §5。中核が束の形と面・頂点の範囲を検査済み。 */
 #include "hal_emu.h"
+#include "kstring.h"
 #include "sys/hal/gfx/v2/gfx2_3d.h"
+
+void he_3d_caps(GFX2_Caps *out)
+{
+    out->vs_version = 2;
+    out->max_vp_const = 34;
+}
 
 struct scene {
     struct he_cmd cmd;
     struct he_scene2 *list;
-    bool state_dirty, tex_dirty;
+    const GFX2_3dConstant *constant;
+    bool state_dirty, tex_dirty, tl_dirty;
 };
 
 static void flush(struct scene *s)
@@ -14,7 +22,7 @@ static void flush(struct scene *s)
     /* ホストの画面切替中の失敗で装置を LOST にしない。 */
     (void)he_send(s->cmd);
     s->list->bytes = sizeof(*s->list);
-    s->state_dirty = s->tex_dirty = true;
+    s->state_dirty = s->tex_dirty = s->tl_dirty = true;
 }
 
 static void *append(struct scene *s, u32 bytes)
@@ -77,8 +85,15 @@ static bool supported(const struct gfx2_ext *x, const GFX2_ExtHeader *p)
     }
     case GFX2_EXT_3D_VERTEX: {
         const GFX2_3dVertex *v = rec;
-        /* 埋め込みで stride があれば中核の fixed_vertex が全属性を照合済み。 */
-        return v->n == 4 && !v->a[0].sid && v->a[0].stride == 32;
+        if (v->n != 4) return false;
+        const GFX2_3dAttr *a = v->a;
+        if (a->stride == 32) return true; /* lang 0 は中核が全属性を照合 */
+        static const u8 slot[] = {0, 2, 3, 8}, offset[] = {0, 12, 24, 28};
+        for (u32 i = 0; i < 4; ++i)
+            if (a[i].stride != 44 || a[i].sid != a->sid || a[i].slot != slot[i] ||
+                a[i].offset != a->offset + offset[i] || a[i].count != (i < 2 ? 3u : i == 2 ? 4u : 2u) ||
+                a[i].type != (i == 2 ? GFX2_ATTR_BGRA8 : GFX2_ATTR_F32)) return false;
+        return true;
     }
     case GFX2_EXT_3D_TEXTURE: {
         const GFX2_3dTexture *t = rec;
@@ -100,8 +115,14 @@ static bool supported(const struct gfx2_ext *x, const GFX2_ExtHeader *p)
         /* RGB の混合に使える定数は 1 組。 */
         return !((a >= 13 && (d == 11 || d == 12)) || (d >= 13 && (a == 11 || a == 12)));
     }
-    case GFX2_EXT_3D_PROGRAM:
-        return !((const GFX2_3dProgram *)rec)->lang;
+    case GFX2_EXT_3D_PROGRAM: {
+        const GFX2_3dProgram *g = rec;
+        return !g->lang || g->lang == 2;
+    }
+    case GFX2_EXT_3D_CONSTANT: {
+        const GFX2_3dConstant *c = rec;
+        return !c->first && c->count >= 10 && c->count <= 34 && !((c->count - 10) % 3);
+    }
     default:
         return false;
     }
@@ -176,6 +197,24 @@ static void texture(struct scene *s, const struct gfx2_ext *x, const GFX2_3dText
     }
 }
 
+static void transform(struct scene *s, const GFX2_3dRaster *r)
+{
+    const GFX2_3dConstant *c = s->constant;
+    u32 bytes = sizeof(struct he_transform) + 16 * c->count;
+    struct he_transform *t = append(s, bytes);
+    const u32 *values = c->v;
+    *t = (struct he_transform){.h = {HE_TRANSFORM, bytes}, .vw = s->cmd.w, .vh = s->cmd.h,
+        .nlight = (c->count - 10) / 3, .power = values[9 * 4 + 3]};
+    if (r && r->vw) {
+        t->vx = r->vx;
+        t->vy = r->vy;
+        t->vw = r->vw;
+        t->vh = r->vh;
+    }
+    kmemcpy(t + 1, values, 16 * c->count);
+    s->tl_dirty = false;
+}
+
 static int paint(struct scene *s, const struct gfx2_ext *x, const struct gfx2_3d_state *st,
                  const GFX2_ExtHeader *p)
 {
@@ -183,7 +222,9 @@ static int paint(struct scene *s, const struct gfx2_ext *x, const struct gfx2_3d
     bool clear = p->code == GFX2_EXT_3D_CLEAR;
     const GFX2_3dDraw *d = rec;
     u32 count = 0;
+    bool tl = st->program[1] && st->program[1]->lang == 2;
     if (!clear) {
+        if (tl && (!s->constant || st->vertex->a[0].stride != 44)) return OS32_ERR_NOSYS;
         if (d->prim == 3 || d->prim > 7 || d->index_bits || d->restart)
             return OS32_ERR_NOSYS;
         if (st->depth && (st->depth->flags & 4)) {
@@ -199,7 +240,8 @@ static int paint(struct scene *s, const struct gfx2_ext *x, const struct gfx2_3d
     if (!s->list || !gfx2_3d_rect(x, st, clear, &r)) return 0;
     struct he_rect clip = {r.x, r.y, r.x + r.w, r.y + r.h};
     u32 need = clear ? sizeof(struct he_clear) : sizeof(struct he_state) +
-        sizeof(struct he_texture) + HE_LEVEL_MAX * sizeof(struct he_level) + sizeof(struct he_draw2);
+        sizeof(struct he_texture) + HE_LEVEL_MAX * sizeof(struct he_level) +
+        sizeof(struct he_transform) + 34 * 16 + sizeof(struct he_draw_tl);
     if (s->list->bytes + need > HE_WORK) flush(s);
     if (clear) {
         const GFX2_3dClear *c = rec;
@@ -210,11 +252,16 @@ static int paint(struct scene *s, const struct gfx2_ext *x, const struct gfx2_3d
     } else {
         if (s->state_dirty) state(s, st);
         if (s->tex_dirty) texture(s, x, st->tex[0]);
+        if (tl && s->tl_dirty) transform(s, st->raster);
         s->state_dirty = s->tex_dirty = false;
-        struct he_draw2 *a = append(s, sizeof(*a));
-        *a = (struct he_draw2){.h = {HE_DRAW, sizeof(*a)}, .prim = d->prim,
-            .vertices = V2P(st->vertex->a + st->vertex->n) + d->first * 32,
-            .count = count, .clip = clip};
+        const GFX2_3dAttr *v = st->vertex->a;
+        u32 base = v->sid ? he_surf_pa(gfx2_ext_surf(x, v->sid)) + v->offset :
+                            V2P(v + st->vertex->n);
+        u32 bytes = tl ? sizeof(struct he_draw_tl) : sizeof(struct he_draw2);
+        struct he_draw2 *a = append(s, bytes);
+        *a = (struct he_draw2){.h = {tl ? HE_DRAW_TL : HE_DRAW, bytes}, .prim = d->prim,
+            .vertices = base + d->first * v->stride, .count = count, .clip = clip};
+        if (tl) ((struct he_draw_tl *)a)->stride = v->stride;
     }
     return 0;
 }
@@ -242,8 +289,11 @@ static int walk(const struct gfx2_ext *x, bool emit)
             continue;
         } else if (!supported(x, p)) return OS32_ERR_NOSYS;
         gfx2_3d_apply(&st, p);
+        if (p->code == GFX2_EXT_3D_CONSTANT) s.constant = rec;
+        if (p->code == GFX2_EXT_3D_TARGET || p->code == GFX2_EXT_3D_RASTER ||
+            p->code == GFX2_EXT_3D_PROGRAM || p->code == GFX2_EXT_3D_CONSTANT) s.tl_dirty = true;
         if (p->code == GFX2_EXT_3D_TEXTURE) s.tex_dirty = true;
-        else if (p->code != GFX2_EXT_3D_VERTEX) s.state_dirty = true;
+        else if (p->code != GFX2_EXT_3D_VERTEX && p->code != GFX2_EXT_3D_CONSTANT) s.state_dirty = true;
     }
     flush(&s);
     return 0;

@@ -13,6 +13,15 @@ typedef struct {
     GFX2_VideoRef p[3];
 } GFX2_VideoFrame;
 
+/* gfx2_extended: 0 done, 1 need input, 2 end, negative error. */
+typedef struct {
+    GFX2_ExtHeader h;
+    unsigned long action, codec;
+    GFX2_VideoRef packet;
+    unsigned long offset, length;
+    GFX2_VideoFrame dst;
+} GFX2_VideoDecode;
+
 typedef struct {
     unsigned long base, offset, pitch, bytes;
 } GFX2_VideoInput;
@@ -49,12 +58,20 @@ typedef struct {
 
 typedef char gfx2_chk_VideoRef[sizeof(unsigned long) != 4 || sizeof(GFX2_VideoRef) == 8 ? 1 : -1];
 typedef char gfx2_chk_VideoFrame[sizeof(unsigned long) != 4 || sizeof(GFX2_VideoFrame) == 36 ? 1 : -1];
+typedef char gfx2_chk_VideoDecode[sizeof(unsigned long) != 4 || sizeof(GFX2_VideoDecode) == 68 ? 1 : -1];
 typedef char gfx2_chk_VideoInput[sizeof(unsigned long) != 4 || sizeof(GFX2_VideoInput) == 16 ? 1 : -1];
 typedef char gfx2_chk_VideoUpload[sizeof(unsigned long) != 4 || sizeof(GFX2_VideoUpload) == 96 ? 1 : -1];
 typedef char gfx2_chk_VideoBlit[sizeof(unsigned long) != 4 || sizeof(GFX2_VideoBlit) == 148 ? 1 : -1];
 typedef char gfx2_chk_VideoAllocation[sizeof(unsigned long) != 4 || sizeof(GFX2_VideoAllocation) == 44 ? 1 : -1];
 typedef char gfx2_chk_VideoBlitArgs[sizeof(unsigned long) != 4 || sizeof(GFX2_VideoBlitArgs) == 132 ? 1 : -1];
 
+#define GFX2_VIDEO_START 1u
+#define GFX2_VIDEO_INPUT 2u
+#define GFX2_VIDEO_OUTPUT 3u
+#define GFX2_VIDEO_DRAIN 4u
+#define GFX2_VIDEO_RESET 5u
+#define GFX2_VIDEO_MPEG1 1u
+#define GFX2_VIDEO_MPEG2 2u
 #define GFX2_VIDEO_FMT_YUY2 1u
 #define GFX2_VIDEO_FMT_UYVY 2u
 #define GFX2_VIDEO_FMT_I420 3u

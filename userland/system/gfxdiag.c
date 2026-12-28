@@ -178,7 +178,7 @@ static int video_column(GX *g, GXSurface *screen, GFX2_VideoFrame frame, const u
     }
     stage = "upload";
     int rc = gfx2_video_upload(g, &up);
-    if (rc != 1) return rc ? rc : 1;
+    if (rc != 1 && rc != 2) return rc ? rc : 1;
     up.check = 0;
     rc = gfx2_video_upload(g, &up);
     if (rc) return rc;
@@ -188,7 +188,7 @@ static int video_column(GX *g, GXSurface *screen, GFX2_VideoFrame frame, const u
             .target = r, .op = k ? GFX2_VIDEO_OP_BLIT : GFX2_VIDEO_OP_CONVERT, .filter = k};
         stage = k ? "blit" : "convert";
         rc = gfx2_video_blit(g, screen, &b);
-        if (rc != 1) return rc ? rc : 1;
+        if (rc != 1 && rc != 2) return rc ? rc : 1;
         b.check = 0;
         rc = gfx2_video_blit(g, screen, &b);
         if (rc) return rc;
@@ -197,7 +197,7 @@ static int video_column(GX *g, GXSurface *screen, GFX2_VideoFrame frame, const u
             u32 got = 0;
             int dx = k ? (i ? 26 : 6) : (i ? 12 : 3);
             rc = gfx2_draw_get(screen, (GXRect){x + dx, r.y + r.h/2, 1, 1}, &got, 4);
-            if (rc || got != ref[i]) return rc ? rc : 1;
+            if (rc || ((got ^ ref[i]) & 0x00ffffffu)) return rc ? rc : 1;
         }
     }
     return 0;

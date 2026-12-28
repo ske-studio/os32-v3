@@ -15,6 +15,17 @@ pub struct GFX2_VideoFrame {
 }
 
 #[repr(C)]
+pub struct GFX2_VideoDecode {
+    pub h: GFX2_ExtHeader,
+    pub action: u32,
+    pub codec: u32,
+    pub packet: GFX2_VideoRef,
+    pub offset: u32,
+    pub length: u32,
+    pub dst: GFX2_VideoFrame,
+}
+
+#[repr(C)]
 pub struct GFX2_VideoInput {
     pub base: u32,
     pub offset: u32,
@@ -63,6 +74,13 @@ pub struct GFX2_VideoBlitArgs {
     pub matrix: [i32; 12],
 }
 
+pub const GFX2_VIDEO_START: u32 = 1;
+pub const GFX2_VIDEO_INPUT: u32 = 2;
+pub const GFX2_VIDEO_OUTPUT: u32 = 3;
+pub const GFX2_VIDEO_DRAIN: u32 = 4;
+pub const GFX2_VIDEO_RESET: u32 = 5;
+pub const GFX2_VIDEO_MPEG1: u32 = 1;
+pub const GFX2_VIDEO_MPEG2: u32 = 2;
 pub const GFX2_VIDEO_FMT_YUY2: u32 = 1;
 pub const GFX2_VIDEO_FMT_UYVY: u32 = 2;
 pub const GFX2_VIDEO_FMT_I420: u32 = 3;

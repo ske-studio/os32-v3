@@ -21,6 +21,8 @@ GXRect layer_clip(const struct layer_head *h, GXRect box) { __builtin_trap(); }
 #endif
 
 
+int gfx2_ext_video_decode(const struct gfx2_ext_caller *c, struct gfx2_adapter *a,
+                          const GFX2_ExtHeader *cmd) { __builtin_trap(); }
 int gfx2_ext_video_upload(const struct gfx2_ext_caller *c, struct gfx2_adapter *a,
                           const GFX2_ExtHeader *cmd)
 { __builtin_trap(); }

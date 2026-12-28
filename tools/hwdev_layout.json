@@ -490,6 +490,15 @@
       "src",
       "target"
     ],
+    "GFX2_VideoDecode": [
+      "action",
+      "codec",
+      "dst",
+      "h",
+      "length",
+      "offset",
+      "packet"
+    ],
     "GFX2_VideoFrame": [
       "fmt",
       "h",

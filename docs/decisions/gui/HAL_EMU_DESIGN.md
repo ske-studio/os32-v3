@@ -3,30 +3,31 @@
 > 状態: **実装済み (2026-12-28)** — 出所: ユーザー決定 U170 (「つなぐ先はHALなので」「シンプルに実装してください」)。起草 Opus → レビュー Opus・sol → 採否 Opus → PM が確定 (U86)。
 > 今のドライバの説明は [hal_emu](../../design/drivers/video/pc98/hal_emu.md)、記録の意味は [GFX3D_RECORDS](GFX3D_RECORDS.md)、HAL の口は [HAL_V2_DESIGN](HAL_V2_DESIGN.md)。
 
-装置の正典は NP21/W (ai-debug フォーク) の a517ff0 の `docs/06-hal-emu.md`・`07-hal-emu-video.md`・`08-hal-emu-scene2.md` と `src/win9x/halemu/abi.h`。以下「装置」はこの版。番号・構造体は `abi.h` と同じ値を `hal_emu.h` に自分で書く。
+装置の正典は NP21/W (ai-debug フォーク) の ba53bdb の `docs/06-hal-emu.md`・`07-hal-emu-video.md`・`08-hal-emu-scene2.md` と `src/win9x/halemu/abi.h`。以下「装置」はこの版。番号・構造体は `abi.h` と同じ値を `hal_emu.h` に自分で書く。
 
 ## 1. 形
 
 - 起動時に連続の主記憶を 1 つ取り、装置の VRAM として HAL v2 に渡す。HAL の中核・共通ライブラリ・GeForce・Rage 128 は変えない。
-- 画面は 640×480・800×600・1024×768 × INDEX8・RGB565・XRGB8888。既定は今と同じ 640×480・INDEX8。
+- 画面は 640×400〜1920×1200 の 21 の大きさ × INDEX8・RGB565・XRGB8888。既定は今と同じ 640×480・INDEX8。
 - 3D は装置の `HE_SCENE2`、MPEG は `HE_MPEG_BLOCK` へ訳す。前の `HE_SCENE` は使わない。
-- カーネルに常駐する。像は約 10 KB 増え (圧縮後は約 7 KB)、起動 FD の空きは 2HD で約 7 KB 減った (2026-12-28)。PowerMac の増分は 0。予約は最大 16 MiB。
-- 入れない物: 映像の拡大 (拡張 7。拡大の画素が HAL の決まりと合わない)、256 色への変換を装置に頼む事 (3D の後の時間を測ってから)、`HE_BATCH`、`HE_DEFER_COLOR`・`HE_CONTINUE_COLOR`、`HE_DIRTY`、`HE_MARK`、霧・texture 2 枚・FLAT・プログラム。
+- カーネルに常駐する。像は約 10 KB 増え (圧縮後は約 7 KB)、起動 FD の空きは 2HD で約 7 KB 減った (2026-12-28)。PowerMac の増分は 0。予約は最大 64 MiB。
+- 後の [HAL_EMU_OFFLOAD_DESIGN](HAL_EMU_OFFLOAD_DESIGN.md) で入れた物: 映像の変換と拡大 (拡張 7)、256 色への変換、復号 (拡張 10)、カーソルと重ね合わせ、頂点の面。
+- 入れない物: `HE_BATCH`、`HE_DEFER_COLOR`・`HE_CONTINUE_COLOR`、`HE_DIRTY`、`HE_MARK`、霧・texture 2 枚・FLAT・プログラム。
 
 ファイルは `sys/platform/pc98/video/` の 5 本: 今の `hal_emu.c`・`hal_emu.h`、新しい `hal_emu_v2.c` (hook・モード・2D・束の振り分け)・`hal_emu_3d.c`・`hal_emu_mpeg.c`。
 
 ## 2. VRAM
 
-- `hal_emu_boot_reserve` の CLIENT・DISPLAY の後で、`min(16 MiB, RAM の 1/4)` を 1 回だけ取る (`pgalloc_alloc_n_owner`、`LEDGER_OWNER_KERNEL`、`LEDGER_TOP_DOWN`、頁に切り捨て)。面の台帳の記録は作らない。
+- `hal_emu_boot_reserve` の CLIENT・DISPLAY の後で、`min(64 MiB, RAM の 1/4)` を 1 回だけ取る (`pgalloc_alloc_n_owner`、`LEDGER_OWNER_KERNEL`、`LEDGER_TOP_DOWN`、頁に切り捨て)。面の台帳の記録は作らない。
 - 取れなければ CLIENT・DISPLAY も返し、`display` を 0 にして 0 を返す。`auto` は次の装置へ進む。第 2 の構成は作らない。
-- 末尾の 64 KiB は作業域 (`HE_SCENE2` の列とガンマの表)。`heap_range` は base = 0、bytes = 確保 − 64 KiB、phys = 塊の先頭。
+- 末尾の 64 KiB は作業域 (`HE_SCENE2` の列とガンマの表など、命令ごとの使い捨て)。`heap_range` は base = 0、bytes = 確保 − 64 KiB、phys = 塊の先頭。
 - 番地は `he_surf_pa(s)` の 1 か所: 面が VRAM なら `vram + gpu_off`、ほかは `V2P(kva)`。`kva` の有無で VRAM を見分けない。`sys_pfn` は使わない (v1 の別名には無い)。
 - **再起動の hook**: 予約が成功した時に `sys_register_reboot` で 1 回登録し、装置のポートへ 0 を 1 回 OUT する。OS32 の再起動では装置が初期化されず、前の絵と深度の番号が残るため。手本は GeForce の部品の登録。起動時には出さない。
-- 検出の CAPS は 1・2・64・256 の全部を 1 回見る。
+- 検出の CAPS は 1・2・4・64・256・512・0x800・0x1000・0x2000 の全部を 1 回見る。
 
 ## 3. 画面モードと hook
 
-`gfx_selector.c` の hal_emu の行: `.fixed_scan` と `.native_hw` を消し、`.scan_pool = GFX2_POOL_VRAM` を足す。v1 の表に `.v2 = &hal_emu_v2` と 9 個の `modes[]` (`hw_mode` 1〜9)。INDEX8 の 800×600 の pitch は 832。
+`gfx_selector.c` の hal_emu の行: `.fixed_scan` と `.native_hw` を消し、`.scan_pool = GFX2_POOL_VRAM` を足す。v1 の表に `.v2 = &hal_emu_v2` と 63 個の `modes[]` (`hw_mode` 1〜63、21 の大きさ × 3 つの色数)。INDEX8 の 800×600 の pitch は 832。
 
 既定のモードのままでは走査の面の番号が無く、flip は使われずに写しと present になる。GeForce の行と同じで、直さない。
 
@@ -45,7 +46,7 @@
 | readback | 行ごとに `kmemcpy` |
 | fence_emit / fence_state | 番号を控えて 0 / done = 控えた番号、fail = 0。done が 0 のままの共通の補助は使えない |
 | fence_wait / stop | 0 |
-| enum_head / enum_conn / enum_mode | 共通の補助に `&gfx_backend_hal_emu` を渡す。`enum_head` の後に `max_w`・`max_h` を 1024×768 に直す |
+| enum_head / enum_conn / enum_mode | 共通の補助に `&gfx_backend_hal_emu` を渡す。`enum_head` の後に `max_w`・`max_h` を 1920×1200 に直す |
 | mode_set | VRAM の面か、SYSMEM なら渡された面の `kva`・`pitch` で `HE_MODE`。成功の後に `front` を変える。面が NULL なら NOSYS。パレットは装置に残るので送り直さない |
 | flip | 大きさ・形式・pitch が `front` と違えば INVAL。`HE_FLIP`、flags は `GFX2_FLIP_VBLANK` の時だけ 1 |
 | flip_done | 0 を返し、`HE_PENDING` の bit 0 が 0 なら `*retired = 1` |

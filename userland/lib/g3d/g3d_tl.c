@@ -4,6 +4,7 @@
 int g3d_e_matrix(G3D *d, u32 which, const G3D_Mat *m)
 {
     if (!d || which > 1 || !m) return OS32_ERR_INVAL;
+    d->tl_dirty = 1;
     if (which) d->proj = *m;
     else d->mv = *m;
     for (int r = 0; r < 4; ++r)
@@ -18,6 +19,7 @@ int g3d_e_matrix(G3D *d, u32 which, const G3D_Mat *m)
 int g3d_e_lights(G3D *d, const G3D_Light *l, u32 n, const G3D_Material *m)
 {
     if (!d || n > G3D_MAX_LIGHTS || (n && !l)) return OS32_ERR_INVAL;
+    d->tl_dirty = 1;
     d->nlight = n;
     for (u32 i = 0; i < n; ++i) d->light[i] = l[i];
     d->mat = m ? *m : (G3D_Material){.ambient={1,1,1,1}, .diffuse={1,1,1,1}};
@@ -198,6 +200,9 @@ int g3d_e_draw(G3D *d, u32 prim, const G3D_Vertex *v, u32 n, const unsigned shor
     u32 size = g3d_size(prim);
     u32 count = index ? ni : n, mode = size == 3 ? 5 : size;
     if (count < size) return 0;
+    if (d->route == G3D_ROUTE_FIXED && d->caps.vs_version == 2 && d->vb_n &&
+        !(d->rs.flags & GFX2_RS_FLAT) && !d->tx[1].sid)
+        return g3d_e_draw_model(d, prim, v, n, index, count);
     if (d->tl_cap < n+192) {
         if (d->tl) kapi->mem_free(d->tl);
         d->tl_cap = 0;

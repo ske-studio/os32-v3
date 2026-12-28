@@ -39,8 +39,10 @@ static int caps(void *ctx, GFX2_Caps *out)
         out->max_prim = out->max_index = 65535;
         out->max_inline_words = 16000;
         out->y_bias_256 = out->vs_version = out->ps_version = 0;
+        he_3d_caps(out);
         out->caps2d_hw = GFX2_CAP2D(GFX2_OP_FILL) | GFX2_CAP2D(GFX2_OP_COPY) |
-                         GFX2_CAP2D(GFX2_OP_HOSTDATA) | GFX2_CAP2D(GFX2_OP_READBACK);
+                         GFX2_CAP2D(GFX2_OP_HOSTDATA) | GFX2_CAP2D(GFX2_OP_READBACK) |
+                         he_2d_caps();
         return 0;
     }
     return OS32_ERR_STALE;
@@ -88,6 +90,11 @@ static int kva(void *ctx, const struct gfx2_surf *s, u8 **va)
 
 static int layout(void *ctx, const struct gfx2_surf *s, struct gfx2_surf_layout *l)
 {
+    if (s->shape == GFX2_SHAPE_BUFFER) {
+        *l = (struct gfx2_surf_layout){.levels = 1, .align = HE_ALIGN,
+            .bytes = (s->bytes + HE_ALIGN - 1) & ~(HE_ALIGN - 1)};
+        return 0;
+    }
     if (s->shape != GFX2_SHAPE_2D || s->samples != 1 || s->tiling ||
         s->w > 4096 || s->h > 4096) return OS32_ERR_NOSYS;
     bool z = depth(s->fmt);
@@ -132,8 +139,8 @@ static int enum_head(void *ctx, u32 head, GFX2_HeadInfo *out)
 {
     int rc = gfx2_display_enum_head(ctx, head, out);
     if (rc) return rc;
-    out->max_w = 1024;
-    out->max_h = 768;
+    out->max_w = 1920;
+    out->max_h = 1200;
     return 0;
 }
 
@@ -222,9 +229,41 @@ static bool usable(const struct gfx2_surf *s)
            s->fmt >= GFX2_FMT_INDEX8 && s->fmt <= GFX2_FMT_ARGB8888;
 }
 
+u32 he_palette_pa(const u32 *pal)
+{
+    u32 pa = he_work_pa();
+    kmemcpy(P2V(pa), pal, 256 * sizeof(*pal));
+    return pa;
+}
+
+static bool basic_2d(const struct gfx2_exec *ex)
+{
+    const GFX2_Op *o = ex->op;
+    switch (o->op) {
+    case GFX2_OP_FILL:
+        if (!ex->pat && !(o->flags & (GFX2_F_PAT | GFX2_F_DSTKEY))) return true;
+        break;
+    case GFX2_OP_COPY:
+        if (usable(ex->src) && ex->src->fmt == GFX2_FMT_RGB565 &&
+            ex->dst->fmt == GFX2_FMT_INDEX8 && o->rop == GFX2_ROP_SRCCOPY &&
+            !ex->pat && !(o->flags & ~GFX2_F_CLIP)) return true;
+        if (usable(ex->src) && ex->src->fmt == ex->dst->fmt && !ex->pat &&
+            !(o->flags & ~(GFX2_F_CLIP | GFX2_F_SRCKEY)) &&
+            (!(o->flags & GFX2_F_SRCKEY) || o->skey.v == o->skey.x) &&
+            (o->rop >> 4) == (o->rop & 15) &&
+            (o->src != o->dst || ex->src->pitch == ex->dst->pitch)) return true;
+        break;
+    case GFX2_OP_HOSTDATA:
+        if (!(o->flags & ~GFX2_F_CLIP)) return true;
+        break;
+    }
+    return false;
+}
+
 static int check(void *ctx, const struct gfx2_exec *ex)
 {
     if (ex->ext) {
+        if (ex->ext->rec->code == GFX2_EXT_VIDEO_BLIT) return he_video_check(ex);
         if (ex->ext->rec->code != GFX2_EXT_LIST) return OS32_ERR_NOSYS;
         int rc = he_mpeg_check(ex);
         return rc == OS32_ERR_NOSYS ? he_3d_check(ex) : rc;
@@ -234,33 +273,22 @@ static int check(void *ctx, const struct gfx2_exec *ex)
     if (!usable(ex->dst)) return OS32_ERR_NOSYS;
     u32 mask = ~0u >> (32 - gfx2_fmt_bytes(ex->dst->fmt) * 8);
     if ((ex->planemask & mask) != mask) return OS32_ERR_NOSYS;
-    switch (o->op) {
-    case GFX2_OP_FILL:
-        if (!ex->pat && !(o->flags & GFX2_F_PAT)) return 0;
-        break;
-    case GFX2_OP_COPY:
-        if (usable(ex->src) && ex->src->fmt == ex->dst->fmt && !ex->pat &&
-            !(o->flags & ~(GFX2_F_CLIP | GFX2_F_SRCKEY)) &&
-            (!(o->flags & GFX2_F_SRCKEY) || o->skey.v == o->skey.x) &&
-            (o->rop >> 4) == (o->rop & 15) &&
-            (o->src != o->dst || ex->src->pitch == ex->dst->pitch)) return 0;
-        break;
-    case GFX2_OP_HOSTDATA:
-        if (!(o->flags & ~GFX2_F_CLIP)) return 0;
-        break;
-    }
-    return OS32_ERR_NOSYS;
+    if (basic_2d(ex)) return 0;
+    if (ex->src && !usable(ex->src)) return OS32_ERR_NOSYS;
+    return he_2d_check(ex);
 }
 
 static int emit(void *ctx, const struct gfx2_exec *ex, u32 fence)
 {
     if (ex->ext) {
+        if (ex->ext->rec->code == GFX2_EXT_VIDEO_BLIT) return he_video_emit(ex);
         if (ex->ext->rec->code != GFX2_EXT_LIST) return OS32_ERR_NOSYS;
         return he_mpeg_check(ex) == 0 ? he_mpeg_emit(ex) : he_3d_emit(ex);
     }
     const GFX2_Op *o = ex->op;
     const struct gfx2_rect *r = &ex->clip;
     if (r->w <= 0 || r->h <= 0) return 0;
+    if (!basic_2d(ex)) return he_2d_emit(ex);
     const struct gfx2_surf *d = ex->dst;
     u32 cpp = gfx2_fmt_bytes(d->fmt);
     u32 dst = he_surf_pa(d) + r->y * d->pitch + r->x * cpp;
@@ -278,6 +306,12 @@ static int emit(void *ctx, const struct gfx2_exec *ex, u32 fence)
         c.fg = o->fg.v;
         if (o->rop != GFX2_ROP_PATCOPY) c.flags = HE_ROP;
     } else if (o->op == GFX2_OP_COPY) {
+        if (ex->src->fmt != d->fmt) {
+            return he_send((struct he_cmd){.op = HE_COPY_INDEX8, .fmt = GFX2_FMT_RGB565,
+                .dst = dst, .dp = d->pitch, .w = r->w, .h = r->h,
+                .src = he_surf_pa(ex->src) + (o->sy + y) * ex->src->pitch + (o->sx + x) * 2,
+                .sp = ex->src->pitch, .flags = HE_PALETTE, .aux = he_palette_pa(ex->pal)});
+        }
         c.op = HE_COPY;
         c.sp = ex->src->pitch;
         c.src = he_surf_pa(ex->src) + (o->sy + y) * c.sp + (o->sx + x) * cpp;
@@ -333,4 +367,5 @@ const GfxBackendV2 hal_emu_v2 = {
     .cursor_show = gfx2_display_cursor_show,
     .dpms = dpms,
     .stop = stop,
+    .decode = he_video_decode,
 };

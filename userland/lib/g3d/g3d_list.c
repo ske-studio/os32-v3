@@ -61,10 +61,14 @@ static int drop_present(G3D *d)
     for (int i = 1; i >= 0; --i) {
         if (d->present[i]) rc = first(rc, d->host->free(d->present[i]));
         d->present[i] = NULL;
+        d->present_sid[i] = 0;
     }
     if (d->line) rc = first(rc, d->host->free(d->line));
     if (d->mid) rc = first(rc, d->host->free(d->mid));
     else if (d->mid_sid) rc = first(rc, kapi->gfx2_surface_free(d->mid_sid));
+    d->line = d->mid = NULL;
+    d->line_sid = d->mid_sid = 0;
+    d->flip = d->index_hw = 0;
     return rc;
 }
 
@@ -146,6 +150,11 @@ static int can_download(G3D *d, u32 dst)
     return how == GFX2_HOW_HW ? 0 : OS32_ERR_NOSYS;
 }
 
+static int unavailable(int rc)
+{
+    return rc == OS32_ERR_INVAL || rc == OS32_ERR_NOSYS || rc == OS32_ERR_NOSPC;
+}
+
 static int middle_plane(G3D *d, u32 usage)
 {
     /* 3D の COPY の行き先は VRAM だけ。2D で直接 GART へ写せる時は M をそこに置く。
@@ -165,7 +174,7 @@ static int middle_plane(G3D *d, u32 usage)
             d->mid_sid = 0;
             TRY(kapi->gfx2_surface_free(sid));
         }
-        if (rc != OS32_ERR_NOSPC && rc != OS32_ERR_NOSYS && rc != OS32_ERR_INVAL) return rc;
+        if (!unavailable(rc)) return rc;
     }
     if (d->line) { /* GART へ写せない。L をそのまま M にする。 */
         d->mid = d->line;
@@ -187,25 +196,40 @@ static int planes(G3D *d)
         s.fmt = d->zfmt;
         TRY(surface(d, s, &d->depth_sid, NULL));
     }
-    GXSurface *screen;
-    if (d->screen_fmt == GFX2_FMT_INDEX8) {
-        TRY(middle_plane(d, usage));
-        usage = GX_USAGE_CPU;
-    } else if (d->route && !d->host->screen(d->gx, &screen)) {
+    int indexed = d->screen_fmt == GFX2_FMT_INDEX8;
+    if (d->route) {
         int w, h;
         u32 colors;
-        TRY(d->host->screen_info(d->gx, &w, &h, &colors));
-        if (w == (int)d->w && h == (int)d->h) {
-            int rc = 0;
+        GXSurface *screen;
+        int rc = d->host->screen(d->gx, &screen);
+        if (rc && indexed && !unavailable(rc)) return rc;
+        if (!rc) TRY(d->host->screen_info(d->gx, &w, &h, &colors));
+        if (!rc && w == (int)d->w && h == (int)d->h) {
             for (int i = 0; i < 2 && !rc; ++i)
-                rc = plane(d, &d->present[i], &d->present_sid[i], d->fmt, GX_USAGE_SCANOUT);
+                rc = plane(d, &d->present[i], &d->present_sid[i], d->screen_fmt, GX_USAGE_SCANOUT);
+            if (!rc && indexed) rc = can_download(d, d->present_sid[0]);
             if (!rc) {
                 d->flip = 1;
+                d->index_hw = indexed;
                 return 0;
             }
-            if (rc != OS32_ERR_INVAL && rc != OS32_ERR_NOSYS && rc != OS32_ERR_NOSPC) return rc;
+            if (!unavailable(rc)) return rc;
             TRY(drop_present(d));
         }
+        if (indexed) {
+            rc = plane(d, d->present, d->present_sid, d->screen_fmt, usage);
+            if (!rc) rc = can_download(d, d->present_sid[0]);
+            if (!rc) {
+                d->index_hw = 1;
+                return 0;
+            }
+            if (!unavailable(rc)) return rc;
+            TRY(drop_present(d));
+        }
+    }
+    if (indexed) {
+        TRY(middle_plane(d, usage));
+        usage = GX_USAGE_CPU;
     }
     return plane(d, d->present, d->present_sid, d->screen_fmt, usage);
 }
@@ -214,6 +238,61 @@ static const GFX2_3dTarget target = {
     .h=HEADER(GFX2_EXT_3D_TARGET, GFX2_3dTarget), .ncolor=1,
     .color={{G3D_TARGET_COLOR}}, .depth={G3D_TARGET_DEPTH}
 };
+
+static u32 attr_count(u32 stride)
+{
+    return stride == 40 ? 5 : 4;
+}
+
+static void vertex_attrs(GFX2_3dAttr *a, u32 sid, u32 off, u32 stride)
+{
+    static const GFX2_3dAttr attrs[] = {
+        {0,0,0,0,GFX2_ATTR_F32,4}, {3,0,16,0,GFX2_ATTR_BGRA8,4},
+        {4,0,20,0,GFX2_ATTR_BGRA8,4}, {8,0,24,0,GFX2_ATTR_F32,2}, {9,0,32,0,GFX2_ATTR_F32,2}
+    };
+    static const GFX2_3dAttr model[] = {
+        {0,0,0,0,GFX2_ATTR_F32,3}, {2,0,12,0,GFX2_ATTR_F32,3},
+        {3,0,24,0,GFX2_ATTR_BGRA8,4}, {8,0,28,0,GFX2_ATTR_F32,2}
+    };
+    for (u32 i = 0; i < attr_count(stride); ++i) {
+        a[i] = stride == 44 ? model[i] : attrs[i];
+        a[i].sid = sid;
+        a[i].offset += off;
+        a[i].stride = stride;
+    }
+}
+
+static int try_vram_vertices(G3D *d)
+{
+    u32 sid;
+    int rc = buffer(d, GFX2_POOL_VRAM, VB_BYTES, &sid);
+    if (rc) return unavailable(rc) ? 0 : rc;
+
+    struct vertex4 {
+        GFX2_ExtHeader h;
+        u32 n, inline_words;
+        GFX2_3dAttr a[4];
+    };
+    struct {
+        GFX2_ExtList list;
+        GFX2_3dTarget t;
+        struct vertex4 v;
+        GFX2_3dDraw draw;
+    } probe = {
+        .list={.h={GFX2_EXT_LIST, sizeof(probe)}, .check=1},
+        .t=target,
+        .v={.h=HEADER(GFX2_EXT_3D_VERTEX, struct vertex4), .n=4},
+        .draw={.h=HEADER(GFX2_EXT_3D_DRAW, GFX2_3dDraw), .prim=GFX2_PRIM_TRIANGLES, .count=3}
+    };
+    probe.t.color[0].sid = d->color_sid;
+    probe.t.depth.sid = d->depth_sid;
+    vertex_attrs(probe.v.a, sid, 0, 32);
+    rc = kapi->gfx2_extended(d->a, d->ag, &probe.list.h);
+    if (rc != GFX2_HOW_HW) return kapi->gfx2_surface_free(sid);
+    d->vb_sid[0] = sid;
+    d->vb_n = 1;
+    return 0;
+}
 
 static int prepare(G3D *d, u32 want)
 {
@@ -255,11 +334,14 @@ static int prepare(G3D *d, u32 want)
     } else {
         d->list = kapi->mem_alloc(GFX2_LIST_MAX);
         if (!d->list) return OS32_ERR_NOSPC;
-        if (p->gart_bytes)
+        if (p->gart_bytes) {
+            d->vb_n = 4;
             for (int i = 0; i < 4; ++i)
                 TRY(buffer(d, GFX2_POOL_GART, VB_BYTES, &d->vb_sid[i]));
+        }
     }
     TRY(planes(d));
+    if (d->route && !p->gart_bytes) TRY(try_vram_vertices(d));
     if (d->mid_sid) {
         d->lut = kapi->mem_alloc(2 * RGB565_COLORS);
         if (!d->lut) return OS32_ERR_NOSPC;
@@ -310,7 +392,7 @@ int g3d_e_flush(G3D *d)
     list->h.bytes = d->used;
     if (!rc) rc = kapi->gfx2_extended(d->a, d->ag, &list->h);
     d->open = d->vb_used = d->vpos = 0;
-    d->vb = (d->vb + 1) & 3;
+    if (d->vb_n) d->vb = (d->vb + 1) % d->vb_n;
     return rc;
 }
 
@@ -347,7 +429,9 @@ static void emit_program(G3D *d, u32 stage, u32 id)
 static void emit(G3D *d, const GFX2_ExtHeader *h)
 {
     void *dst = append(d, h, h->bytes);
-    if (h->code == GFX2_EXT_3D_TARGET) {
+    if (h->code == GFX2_EXT_3D_RASTER && d->caps.vs_version == 2) {
+        ((GFX2_3dRaster *)dst)->flags &= ~GFX2_RS_FLAT;
+    } else if (h->code == GFX2_EXT_3D_TARGET) {
         GFX2_3dTarget *t = dst;
         for (int i = 0; i < 4; ++i) t->color[i].sid = resolve(d, t->color[i].sid);
         t->depth.sid = resolve(d, t->depth.sid);
@@ -361,6 +445,8 @@ static void begin(G3D *d, int replay)
 {
     if (d->open) return;
     d->open = 1;
+    d->tl_on = 0;
+    d->tl_dirty = 1;
     d->used = 0;
     GFX2_ExtList list = {.h={GFX2_EXT_LIST, 0}};
     append(d, &list, sizeof(list));
@@ -432,6 +518,7 @@ int g3d_e_state(G3D *d, const GFX2_ExtHeader *h)
             if (p->stage) bytes += 4 * o->head.words;
         }
         d->prog[p->stage] = id;
+        if (p->stage) d->tl_on = 0;
         if (d->open) {
             if (bytes > GFX2_LIST_MAX - d->used) return g3d_e_flush(d);
             emit_program(d, p->stage, id);
@@ -535,7 +622,7 @@ int g3d_e_clear(G3D *d, u32 mask, u32 argb, float depth, u32 stencil)
 static int vertex_space(G3D *d, u32 bytes)
 {
     if (d->vpos + bytes > VB_BYTES) {
-        u32 next = (d->vb + 1) & 3;
+        u32 next = (d->vb + 1) % d->vb_n;
         if (d->vb_used & (1u << next)) {
             TRY(g3d_e_flush(d));
             begin(d, 1);
@@ -556,9 +643,9 @@ static int vertex_space(G3D *d, u32 bytes)
 }
 
 struct draw_source {
-    const G3D_TLV *v;
+    const void *v;
     const unsigned short *index;
-    u32 n, count, prim, stride, indexed;
+    u32 n, count, prim, stride, indexed, flat;
 };
 
 static u32 vertex_number(const struct draw_source *s, u32 start, u32 i)
@@ -569,36 +656,76 @@ static u32 vertex_number(const struct draw_source *s, u32 start, u32 i)
     return s->index ? s->index[pos] : pos;
 }
 
+static void emit_transform(G3D *d, u32 model)
+{
+    if (model != d->tl_on) {
+        GFX2_3dProgram p = {.h={GFX2_EXT_3D_PROGRAM, PROGRAM_BYTES}, .stage=1, .lang=model ? 2 : 0};
+        append(d, &p, PROGRAM_BYTES);
+        d->tl_on = model;
+    }
+    if (!model || !d->tl_dirty) return;
+    u32 count = 10 + 3 * d->nlight;
+    GFX2_3dConstant c = {.h={GFX2_EXT_3D_CONSTANT, CONST_BYTES(count)}, .count=count};
+    append(d, &c, CONST_BYTES(0));
+    append(d, d->mvp.m, 64);
+    append(d, d->mv.m, 48);
+    append(d, d->mat.ambient, 16);
+    append(d, d->mat.diffuse, 16);
+    append(d, d->mat.specular, 12);
+    append(d, &d->mat.power, 4);
+    for (u32 i = 0; i < d->nlight; ++i) {
+        const G3D_Light *l = &d->light[i];
+        float kind = l->kind ? 1.0f : 0.0f, zero = 0;
+        append(d, l->pos, 12);
+        append(d, &kind, 4);
+        append(d, l->color, 12);
+        append(d, &l->range, 4);
+        append(d, l->ambient, 12);
+        append(d, &zero, 4);
+    }
+    d->tl_dirty = 0;
+}
+
 static int draw_chunk(G3D *d, const struct draw_source *s, u32 start, u32 count, u32 header)
 {
-    static const GFX2_3dAttr attrs[] = {
-        {0,0,0,0,GFX2_ATTR_F32,4}, {3,0,16,0,GFX2_ATTR_BGRA8,4},
-        {4,0,20,0,GFX2_ATTR_BGRA8,4}, {8,0,24,0,GFX2_ATTR_F32,2}, {9,0,32,0,GFX2_ATTR_F32,2}
-    };
     u32 n = s->indexed ? s->n : count;
     u32 bytes = n * s->stride, total = bytes + (s->indexed ? ((count * 2 + 3) & ~3u) : 0);
     u32 sid = 0, off = 0;
-    if (d->caps.gart_bytes) {
+    if (d->vb_n) {
         TRY(vertex_space(d, total));
         sid = d->vb_sid[d->vb];
         off = d->vpos;
         d->vpos += total;
     }
+    /* vertex_space が束を出し直した後で変換を選ぶ。 */
+    if (d->caps.vs_version == 2) emit_transform(d, s->stride == 44);
     u32 size = header + (sid ? 0 : bytes);
     GFX2_3dVertex *v = append(d, NULL, size);
     v->h = (GFX2_ExtHeader){GFX2_EXT_3D_VERTEX, size};
-    v->n = s->stride / 8;
+    v->n = attr_count(s->stride);
     v->inline_words = sid ? 0 : bytes / 4;
-    for (u32 i = 0; i < v->n; ++i) {
-        v->a[i] = attrs[i];
-        v->a[i].sid = sid;
-        v->a[i].offset += off;
-        v->a[i].stride = s->stride;
-    }
+    vertex_attrs(v->a, sid, off, s->stride);
     unsigned char *dst = sid ? d->vb_va + off : (unsigned char *)v + header;
     float bias = (int)d->caps.y_bias_256 / 256.0f;
+    const G3D_TLV *tlv = s->v;
+    u32 at[3], group = g3d_size(s->flat);
     for (u32 i = 0; i < n; ++i) {
-        G3D_TLV p = s->v[s->indexed ? i : vertex_number(s, start, i)];
+        if (s->stride == 44) {
+            const G3D_Vertex *model = s->v;
+            memcpy(dst + i * s->stride, &model[vertex_number(s, start, i)], s->stride);
+            continue;
+        }
+        G3D_TLV p;
+        if (s->flat) {
+            u32 j = i % group;
+            if (!j) {
+                u32 pos = s->flat == s->prim ? start + i : (start + i) / group;
+                g3d_primitive(s->flat, s->index, pos, at);
+            }
+            p = tlv[at[j]];
+            p.color = tlv[at[group - 1]].color;
+            p.spec = tlv[at[group - 1]].spec;
+        } else p = tlv[s->indexed ? i : vertex_number(s, start, i)];
         p.y += bias;
         u32 words[10];
         memcpy(words, &p, s->stride);
@@ -618,28 +745,16 @@ static int draw_chunk(G3D *d, const struct draw_source *s, u32 start, u32 count,
     return 0;
 }
 
-int g3d_e_draw_tlv(G3D *d, u32 prim, const G3D_TLV *v, u32 n, const unsigned short *index, u32 ni)
+static int draw_chunks(G3D *d, struct draw_source src, u32 group)
 {
-    if (!d || !v || !n || (index && !ni) || !prim || prim > 10) return OS32_ERR_INVAL;
-    if (index)
-        for (u32 i = 0; i < ni; ++i)
-            if (index[i] >= n) return OS32_ERR_INVAL;
-    if (!d->route && (prim == 3 || prim > 7)) return OS32_ERR_NOSYS;
-    u32 count = index ? ni : n;
-    u32 group = prim == GFX2_PRIM_LINES ? 2 : prim == GFX2_PRIM_TRIANGLES ? 3 : 1;
-    count -= count % group;
-    if (count < (prim == 1 ? 1u : prim <= 4 ? 2u : 3u)) return 0;
-    if (!d->route) {
-        TRY(lock_color(d));
-        return g3d_sw_draw(d, prim, v, index ? n : count, index, index ? count : 0);
-    }
-    struct draw_source src = {v, index, n, count, prim, d->tx[1].sid ? 40 : 32,
-                              index && n <= 6000 && d->caps.gart_bytes};
-    u32 header = offsetof(GFX2_3dVertex, a) + (src.stride / 8) * sizeof(GFX2_3dAttr);
+    u32 prim = src.prim, count = src.count;
+    u32 header = offsetof(GFX2_3dVertex, a) + attr_count(src.stride) * sizeof(GFX2_3dAttr);
     u32 fixed = header + sizeof(GFX2_3dDraw);
-    u32 limit = min_u(6000, d->caps.max_prim);
+    if (d->caps.vs_version == 2) fixed += PROGRAM_BYTES;
+    if (src.stride == 44) fixed += CONST_BYTES(10 + 3 * d->nlight);
+    u32 limit = min_u(min_u(6000, VB_BYTES / src.stride), d->caps.max_prim);
     if (src.indexed) limit = min_u(limit, d->caps.max_index);
-    u32 inline_size = d->caps.gart_bytes ? 0 : src.stride;
+    u32 inline_size = d->vb_n ? 0 : src.stride;
     if (inline_size) limit = min_u(limit, d->caps.max_inline_words / (src.stride / 4));
     for (u32 start = 0; start < count;) {
         u32 left = count - start;
@@ -665,6 +780,42 @@ int g3d_e_draw_tlv(G3D *d, u32 prim, const G3D_TLV *v, u32 n, const unsigned sho
         if (prim == GFX2_PRIM_TRISTRIP || prim == GFX2_PRIM_TRIFAN) start -= 2;
     }
     return 0;
+}
+
+int g3d_e_draw_model(G3D *d, u32 prim, const G3D_Vertex *v, u32 n,
+                     const unsigned short *index, u32 count)
+{
+    u32 group = prim == GFX2_PRIM_LINES ? 2 : prim == GFX2_PRIM_TRIANGLES ? 3 : 1;
+    struct draw_source src = {v, index, n, count - count % group, prim, 44, 0, 0};
+    return draw_chunks(d, src, group);
+}
+
+int g3d_e_draw_tlv(G3D *d, u32 prim, const G3D_TLV *v, u32 n, const unsigned short *index, u32 ni)
+{
+    if (!d || !v || !n || (index && !ni) || !prim || prim > 10) return OS32_ERR_INVAL;
+    if (index)
+        for (u32 i = 0; i < ni; ++i)
+            if (index[i] >= n) return OS32_ERR_INVAL;
+    if (!d->route && (prim == 3 || prim > 7)) return OS32_ERR_NOSYS;
+    u32 count = index ? ni : n;
+    u32 group = prim == GFX2_PRIM_LINES ? 2 : prim == GFX2_PRIM_TRIANGLES ? 3 : 1;
+    count -= count % group;
+    if (count < (prim == 1 ? 1u : prim <= 4 ? 2u : 3u)) return 0;
+    if (!d->route) {
+        TRY(lock_color(d));
+        return g3d_sw_draw(d, prim, v, index ? n : count, index, index ? count : 0);
+    }
+    u32 flat = 0;
+    if (d->caps.vs_version == 2 && (d->rs.flags & GFX2_RS_FLAT)) {
+        if (prim == 3 || prim >= 8) return OS32_ERR_NOSYS;
+        flat = prim;
+        group = g3d_size(prim);
+        prim = group == 3 ? GFX2_PRIM_TRIANGLES : group;
+        if (flat != prim) count = (count - group + 1) * group;
+    }
+    struct draw_source src = {v, index, n, count, prim, d->tx[1].sid ? 40 : 32,
+                              !flat && index && n <= 6000 && d->caps.gart_bytes, flat};
+    return draw_chunks(d, src, group);
 }
 
 static struct g3d_obj *available(G3D *d)
@@ -956,12 +1107,11 @@ int g3d_e_mipmaps(G3D *d, u32 id)
 static int finish(G3D *d)
 {
     if (!d->route) return g3d_e_flush(d);
-    if (d->mid_sid && !d->mid) {
+    if (d->index_hw || (d->mid_sid && !d->mid)) {
         TRY(d->line_sid ? copy(d, (GFX2_3dRef){d->color_sid}, (GFX2_3dRef){d->line_sid},
                                d->w, d->h, 0) : g3d_e_flush(d));
-        GFX2_Op op = download(d, d->mid_sid);
+        GFX2_Op op = download(d, output(d));
         u32 done, fence;
-        /* 続く M の lock が書き終わりを待つ。 */
         return kapi->gfx2_submit(d->a, &op, 1, d->ag, &done, &fence);
     }
     return copy(d, (GFX2_3dRef){d->color_sid}, (GFX2_3dRef){output(d)}, d->w, d->h, 0);
@@ -1051,10 +1201,11 @@ int g3d_e_read(G3D *d, int x, int y, int w, int h, u32 *argb)
 {
     if (!d || !argb || x < 0 || y < 0 || w <= 0 || h <= 0 ||
         x > (int)d->w - w || y > (int)d->h - h) return OS32_ERR_INVAL;
-    TRY(finish(d));
+    TRY(d->index_hw ? g3d_e_flush(d) : finish(d));
+    u32 sid = d->index_hw ? d->color_sid : output(d);
     void *va;
     u32 pitch, size = pixel_size(d->fmt);
-    TRY(kapi->gfx2_lock(output(d), GFX2_LOCK_READONLY, &va, &pitch));
+    TRY(kapi->gfx2_lock(sid, GFX2_LOCK_READONLY, &va, &pitch));
     for (int j = 0; j < h; ++j) {
         unsigned char *row = (unsigned char *)va + (y+j)*pitch + x*size;
         for (int i = 0; i < w; ++i) {
@@ -1062,5 +1213,5 @@ int g3d_e_read(G3D *d, int x, int y, int w, int h, u32 *argb)
             *argb++ = size == 2 ? unpack565(v) : v | 0xff000000;
         }
     }
-    return kapi->gfx2_unlock(output(d));
+    return kapi->gfx2_unlock(sid);
 }

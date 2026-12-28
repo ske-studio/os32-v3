@@ -304,8 +304,12 @@ static int record(struct list_scan *l, GFX2_ExtHeader *p, u32 left)
     case GFX2_EXT_3D_PROGRAM: {
         GFX2_3dProgram *g = rec;
         u32 base = __builtin_offsetof(GFX2_3dProgram, code);
-        if (p->bytes < base || g->stage > 1 || g->lang > 1 ||
+        if (p->bytes < base || g->stage > 1 || g->lang > 2 ||
             p->bytes != base + (g->stage && g->lang ? 4ULL * g->words : 0)) return OS32_ERR_INVAL;
+        if (g->lang == 2) {
+            if (!g->stage || g->words || g->sid) return OS32_ERR_INVAL;
+            return caps->vs_version == 2 ? 0 : OS32_ERR_NOSYS;
+        }
         if (!g->lang) return g->sid ? OS32_ERR_INVAL : 0;
         if ((g->stage ? caps->vs_version : caps->ps_version) != 1) return OS32_ERR_NOSYS;
         if (!g->words || (g->words & 3) || g->words > (g->stage ? 2048u : 16384u))

@@ -105,7 +105,7 @@ typedef struct { GFX2_ExtHeader h; unsigned long unit, sid /* 0 = 外す */, wra
 #define GFX2_TX_KEY 2u                     /* 固定の fragment の段 0 だけ。min = mag = mip = 0 だけ */
 #define GFX2_TX_SRGB 4u                    /* 読む時に線形へ */
 #define GFX2_TX_COMPARE 8u                 /* 深度の texture を r と cmp で比べる */
-typedef struct { GFX2_ExtHeader h; unsigned long stage /* 0 fragment 1 頂点 */, lang /* 0 固定 1 NV40 の語 */,
+typedef struct { GFX2_ExtHeader h; unsigned long stage /* 0 fragment 1 頂点 */, lang /* 0 固定 1 NV40 の語 2 固定の変換と照明 (頂点の段、vs_version 2) */,
     sid, offset, words, in_mask, out_mask, control;
     unsigned long code[1]; /* 頂点の lang 1 だけ words 語 */ } GFX2_3dProgram;                                                    /* 36 */
 typedef struct { GFX2_ExtHeader h; unsigned long first, count; GFX2_F32 v[4]; /* count 組 */ } GFX2_3dConstant;                   /* 37。頂点の段だけ */

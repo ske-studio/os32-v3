@@ -94,7 +94,7 @@ typedef struct { u32 v; u32 x; } GFX2_Color;   /* 8B。v = 値、x = 透過色�
 | 96 | `vram_bytes, vram_cpu_bytes, gart_bytes, gart_page, fence_hw, async` |
 | 120 | `heads, connectors, palette_entries, gamma_bits, cursor_w, cursor_h, cursor_fmt, flip_vblank, vblank_irq, thermal` |
 | 160 | `cpu_direct, sync_mode` + `char sync_profile[16]` |
-| 184 | 3D の段 (今は全部 0): `vs_version, ps_version, max_tex_w, max_tex_h, max_tex_aspect, max_tex_stages, max_streams, max_prim, max_index, max_rt, tex_caps, raster_caps, zcmp_caps, blend_caps` |
+| 184 | 3D の段 (`vs_version` は 0 = 無し、1 = NV40 の語、2 = 固定の変換と照明 (36 の lang 2)): `vs_version, ps_version, max_tex_w, max_tex_h, max_tex_aspect, max_tex_stages, max_streams, max_prim, max_index, max_rt, tex_caps, raster_caps, zcmp_caps, blend_caps` |
 | 240 | `reserved[4]` (0) |
 
 - `size` は 4 以上 (未満は INVAL)、`min(size, 256)` バイトだけ書く。失敗では何も書かない。
@@ -361,6 +361,7 @@ typedef struct { u32 sid, gen; u16 w, h; u8 fmt, pool, usage, tiling; u32 pitch,
 | `palette`・`palette_get` | 下 | `set_palette` (上位 4 bit に縮める) |
 | `gamma`・`dpms` | head ごと | `gamma`・`dpms` |
 | `cursor_image`・`cursor_move`・`cursor_show` | 面は ARGB8888 で 64×64 以内。**呼んだ時に画素を写し切り**、面の参照を持たない (後で free してよい) | `cursor_*` |
+| `extended` の拡張 10 | ABI 3 の任意 hook `decode` で同期復号。NULL なら NOSYS | なし |
 | `present(a, head, rect)` | DISPLAY の別名の、rect と dirty の交わりを VRAM へ写す。同期層でない面と DIRECT は 0 で何もしない。写しの失敗は dirty を残す (次でまた送る)。送った分が外接矩形を縮められない形なら dirty は残る (再送を許す) | — |
 - hook が無い (NULL) 物は NOSYS。
 - 保留の flip の確かめ `gfx2_flip_poll` は `be->flip_done` を呼び、0 で旧面の sid を返せば反映済み、BUSY はまだ、NOSYS (shim) は同期で済んだとして差し替える。
@@ -553,7 +554,7 @@ NV44A の GART は nouveau の nv04 の経路 (N/nvkm/engine/device/base.c:677-6
 - 実機でしか分からない事: Ra266 は GeForce の出力が本体のアナログ入力を経るので DDC は届かない見込み。
 
 ### 11-7. 表の組み立て・登録・module・build
-- `GfxBackendV2` (sys/hal/gfx/gfx_hal2.h) は**全部の hook が必須** (使わない物は NOSYS を返す関数)。`a->be` は常に非 NULL で、中核は NULL を検べずに呼ぶ。`emit` は印を積まず、INVAL・NOSYS は何も積まなかった時だけ返す。`caps` は副作用なし。`release` は GPU の使用と写像が終わった後だけ。
+- `GfxBackendV2` (sys/hal/gfx/gfx_hal2.h) は **`layout`・`decode` のほかの hook が必須** (使わない物は NOSYS を返す関数)。`a->be` は常に非 NULL。必須の hook は NULL を検べずに呼び、任意の 2 つは中核が NULL を検べる。`emit` は印を積まず、INVAL・NOSYS は何も積まなかった時だけ返す。`caps` は副作用なし。`release` は GPU の使用と写像が終わった後だけ。
 - 登録 `gfx2_adapter_register(provider, flags)` は冪等 (同じ provider は同じ adapter)。拒む検査は全部、共有の状態を変える前に済ませる: abi、hook の非 NULL、module の表なら全 hook が module の .text の中 (組込みの表は検べない。kernel の .text の境界の記号は持たない — ユーザー判断 2026-11-10)、生きた adapter の表の差し替え。枠が無ければ FULL。
 - 呼ぶのは provider の `display_provider_register_selected` (gfx_init のたび)。最初の 1 回だけ、選ばれていない Cirrus・PEGC・PC-98 も flags=0 で登録する。明示の指定だけの Trident・GeForce は、選ばれた時だけ。
 - ACTIVE の付け替え `gfx2_adapter_activate`: 旧の ACTIVE を外し、装置を止めて (provider の `stop_before_detach`) head を切り離し、`gen` +1、別名を移す。停止の失敗は LOST_HELD で参照を保つ。別名を移せなければ付け替えを戻す。旧 adapter の面は残り、free・desc・lock は通る。
