@@ -130,13 +130,9 @@ int ofw_call(const char *name, unsigned ni, unsigned no, cell *a)
         a[3] = 0;
         a[4] = length;
     } else if (!kstrcmp(name, "claim")) {
-        if (test == NETWORK && a[0] == 32u << 20) {
-            staged = 1;
-            a[3] = (cell)staging;
-            return 0;
-        }
-        if (a[2]) {
-            wrong |= staged || a[1] != sizeof(staging);
+        if (a[0] == 32u << 20) {
+            /* The ext2 kernel takes whole pages; the network asks for its limit. */
+            wrong |= staged || a[1] % 4096 || (test != NETWORK && a[1] - sizeof(staging) >= 4096);
             staged = 1;
             a[3] = (cell)staging;
             return 0;
@@ -152,7 +148,7 @@ int ofw_call(const char *name, unsigned ni, unsigned no, cell *a)
         if (test == NETWORK && a[0] == (cell)staging + 4096) return 0;
         if (test == NETWORK && a[0] == (cell)staging) { staged = 0; return 0; }
         if (a[0] == (cell)staging) {
-            wrong |= !staged || a[1] != sizeof(staging);
+            wrong |= !staged || a[1] % 4096 || a[1] - sizeof(staging) >= 4096;
             staged = 0;
             return 0;
         }
