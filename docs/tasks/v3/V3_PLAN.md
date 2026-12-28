@@ -11,7 +11,7 @@
 | 柱 | 状態 | 今も効いている決定・正典 |
 |---|---|---|
 | **P0 規約と道具** (C11・検査・CI) | 受入完了 | [CONSTRAINTS](../../CONSTRAINTS.md) [C1] |
-| **P1 メモリマップ** | 受入完了 (T7 は実機確認待ち) | [MEMMAP_V3](../../decisions/MEMMAP_V3.md)・[配置の契約](../../design/include/memmap.md)。票 [T4〜T5c](TASK_T4_T6_MODULES.md)・[T7](TASK_T7_AND_FOLLOWUPS.md) |
+| **P1 メモリマップ** | 受入完了 (T7 は実機確認待ち) | [MEMMAP_V3](../../decisions/MEMMAP_V3.md)・[配置の契約](../../design/include/memmap.md)。残りは §8-2・§8-3 の台帳の行と §9 の X-1・X-11 |
 | **P2 ドライバの置き場** (部品) | 受入完了 | [モジュールの契約](../../design/kernel/module/module_runtime.md) |
 | **P3 HAL** | 分離は完了 (2026-12-17) | [HAL_PLAN](HAL_PLAN.md)。残りは装置ごと |
 | **P4 デバイス窓の資源** | 候補 ①② まで main | 順は 識別 → 予約 → 写像 → probe・enable → 面の公開。[pgalloc](../../design/mm/pgalloc.md)・[DEVICE_RESERVATION](../settings/DEVICE_RESERVATION.md) |
@@ -59,7 +59,7 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 | ユーザー判断 U1〜U11 と Codex の論点 X1〜X8 の往復 | `docs/archive/v3/V3_PLAN_DRAFT.md` §7 |
 | 版数と fork の決定、os32 v2.x の扱い | [VERSIONS.md](../../decisions/VERSIONS.md) §1・§2、`docs/archive/v3/FORK_PLAN.md` |
 | 2026-12-23 までの柱・順序の記録の全文 | `docs/archive/v3/V3_PLAN_2026-12-23.md` |
-| Rust と C11 の分担、386 下限 | [RUST_VS_C11.md](RUST_VS_C11.md)、MEMMAP_V3 D36 |
+| Rust と C11 の分担、386 下限 | [MEMMAP_V3](../../decisions/MEMMAP_V3.md) D36 |
 | 現在地と残件 (日々の進捗) | 最新の引き継ぎ ([INDEX.md](../../INDEX.md) 冒頭の正典表の「引き継ぎ」の行) と各票の状態行 |
 
 ## 8. v3 の残り (2026-12-25)
@@ -81,8 +81,8 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 | 機械 | 票 | 残り |
 |---|---|---|
 | Ra266 | HDD の入れ直し (版 d8448464d、[引き継ぎ](../agents/HANDOVER_2026-10-25.md)) | 3 区画でクリーンインストール。ユーザーが機械の前に来た時に始める |
-| Ra266 | [FONTPERF](TASK_FONTPERF.md)・[T7](TASK_T7_AND_FOLLOWUPS.md) | 画面の確認 (台帳 T7B-REALHW) |
-| Ra266 | [T4〜T5c](TASK_T4_T6_MODULES.md) | 台帳 T4T7-RH・KSTK-DF |
+| Ra266 | フォント・T7 | 画面の確認 (台帳 T7B-REALHW) |
+| Ra266 | 部品化 (T4〜T5c) | 台帳 T4T7-RH・KSTK-DF |
 | Ra266 | [HAL_WIRING](TASK_HAL_WIRING.md) | W7 (キャッシュの整合) |
 | Ra266 | [TICK_1KHZ](TASK_TICK_1KHZ.md) | 残りの測り (票 §2・§3) |
 | Ra266 | [LAN_BULK](../network/TASK_LAN_BULK.md) | 版を戻す順 |
@@ -111,7 +111,7 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 
 | 柱 | 票 | 残り |
 |---|---|---|
-| P1・P2 | [T4〜T5c](TASK_T4_T6_MODULES.md) | 台帳 T4C1-GUEST・T4B-EXT2・T5A2-GUEST |
+| P1・P2 | 部品化 (T4〜T5c) | 台帳 T4C1-GUEST・T4B-EXT2・T5A2-GUEST |
 | P3 | [IO_TIER](TASK_IO_TIER.md) | LAN の一括転送の負荷 (台帳 IO-TIER-LOAD) |
 | P3 | [INPUT_HAL](TASK_INPUT_HAL.md) | G/R の記録の照合 |
 | P3 | [ARCH_CTX](../portability/TASK_ARCH_CTX.md) | 旧試験の期待の移し替えの照合 |
@@ -147,10 +147,13 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 
 ## 9. 台帳から移した残り (試験でない物)
 
-2026-12-23 に [持越し台帳](../DEFERRED_TESTS.md) から移した、実装・設計・決定待ちの小さな残り (DECISIONS U98)。ここが正典で、台帳には置かない。入力の 2 件 (INPUT-KM-DEAD・GUI-TERM-CTRL) は [TASK_INPUT_HAL](TASK_INPUT_HAL.md) §3、X-1・X-11 は [TASK_T4_T6_MODULES](TASK_T4_T6_MODULES.md) §1-2、ES1370 は [TASK_AV_HAL](TASK_AV_HAL.md) §0、PowerMac の音の出口は §5 が持つ。
+2026-12-23 に [持越し台帳](../DEFERRED_TESTS.md) から移した、実装・設計・決定待ちの小さな残り (DECISIONS U98)。ここが正典で、台帳には置かない。入力の 2 件 (INPUT-KM-DEAD・GUI-TERM-CTRL) は [TASK_INPUT_HAL](TASK_INPUT_HAL.md) §3、ES1370 は [TASK_AV_HAL](TASK_AV_HAL.md) §0、PowerMac の音の出口は §5 が持つ。
 
 | ID | 残り | いつ・条件 |
 |---|---|---|
+| X-1 | 公開の NUL 終端の入力と可変引数を、全部の口で写しの検査に通した事の照合。表は [KAPI_SPEC](../../KAPI_SPEC.md#公開-nul-入力可変引数の担当表-x-1) | 表の全部の口を今のソースと照らしたら消す |
+| X-11 | 共有サービスの 12 口 (IME の 9 口・`exec_last_result`・`gui_call`・`con_sink_read`) の契約の表 (KAPI_SPEC) と、親子の起動・park/resume での実際の動きの照合 | 二重の消費・別の owner への副作用・寿命の不具合が出た口だけ直す ([MEMMAP_V3](../../decisions/MEMMAP_V3.md) §12) |
+| U21 | 字形のキャッシュを gshell とアプリで共有する | 私有のキャッシュの実際の使用量を測り、節約の価値が出た時だけ |
 | 86 PCM の保留 2 件 (SND86-MATEX-PCM・SND86-14-FM-RC10) | (2) Mate-X 単体の PCM の構成で CS4231 の PCM を断って登録しない (sys/dev/sound/cs4231/pcm_module.c の pcm_boot_refusal) (3) PC-9801-14 の構成で起動時の `[fm] module rc=` が rc=10 と出る。依頼 389 の表 (2026-12-20、main f68fe8f) で見つけた。[86 PCM の設計](../../decisions/sound/SND_86PCM_DESIGN.md) §15 で範囲の外、合否の期待はまだ無い | 保留。ユーザー 2026-12-20「86とwssで動けば後はいい」、2026-12-21「86の件はとりあえず置いておいて」。再開の指示で設計から起こす (U82) |
 | ARCH-BOOT-SKEL | 起動の骨格を共通の層へ ([ARCH_BOOT_SKELETON_DESIGN](../../decisions/ARCH_BOOT_SKELETON_DESIGN.md)) の実装 | 設計まで (ユーザー 2026-11-24「実装はしないでね」)。指示で着手 |
 | PCAT-1 | x86 の PC/AT への対応 (資料集は [docs/pcat](../../pcat/README.md)。見積り 2026-11-24: CUI 5 段 1,370〜2,540 行、GUI 6 段 1,570〜2,940 行) | ユーザーの指示で着手 |
@@ -170,9 +173,11 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 | SH-SOURCE-REDIR | 両機種で `source x.sh > FILE` の各行が外側の向き先に戻るよう変更。`2>&1` と `2>>` も実装 ([シェル §7-3](../../07_shell.md#7-3-パイプリダイレクト)) | 両機種のゲスト受入待ち |
 | KDBG-P3 | `probe list` が 0 件の時に名前の無い行を出す、ADD・DRAIN の後の STATUS の kdebug_call の失敗で終端の行を出さずに返る (hwb_probe.c の hwb_probe_execute) | HW-BASIC の probe を次に触る段 |
 | GFX-P3 | (a) GeForce の受入の残り P3 (カーソルの hide の PUT が key=-1 で 160 画素を戻す、ウィジェットの枠の外の 2 行、HC の熱の pause 中の lost の繰り返しなど。2026-11-09 の REVIEW.wave3・wave4) (b) 実機の道具の gserial leave が cui done の前に時間切れで rc=1 になることがある | GeForce の描画・表示を次に触る段 |
-| ARCH-INC-NAMES | ビルドの規則に残る、機種・CPU の名前付きの -I 18 行 (うち 10 行は PowerMac の規則が pc98・x86 を名指す。build/ppc-user.mk・build/ppc.mk・build/targets/ppc-powermac.mk ほか) を `$(INC_MACHINE)`・`$(INC_CPU)` か専用のファイルだけの規則へ (DECISIONS U126) | クリーンインストールの後。両機種の生成物が同じバイトである事を確かめる |
+| ARCH-INC-NAMES | ビルドの規則に残る、機種・CPU の名前付きの -I 17 行 (うち 9 行は PowerMac の規則が pc98・x86 を名指す。build/ppc-user.mk・build/targets/ppc-powermac.mk ほか) を `$(INC_MACHINE)`・`$(INC_CPU)` か専用のファイルだけの規則へ (DECISIONS U126) | クリーンインストールの後。両機種の生成物が同じバイトである事を確かめる |
 | F-9 | USER の割当器の既知の限界: 主 arena の EXACT 伸長が割当ごとに 1 回失敗する (O(N))、大塊一覧の O(N) 走査、虫食いの free で extent 表 (32 本) が満杯だと unmap が EFULL (exit で回収)、大塊 realloc の旧 unmap だけ失敗すると成功を返しつつ errno=ENOMEM と旧ブロックが残る。64KiB の確保が ENOSPC で丸め量へ再試行する経路と、生きたブロックを持ったままの trim はホストの試験だけ。主な性能の問題は T3c4 で解消 (副 arena の最小 64KiB、小割当 256 個が 1.57 秒 → 0.10 秒、`~/os32-tmp/evidence/2026-10-18/t3b3_t3c4_np21w/RESULT.md`) | 実アプリの実測で問題が出た時、または P6 の割当器の見直し。採取手順の記録は tools/ops/t3c3.md (旧版 8e4b3936c) |
 | KPEEK-LGY98 | `peek -l` の LAN の出口は e82557.mod (82557) だけ。LGY-98 には生フレームを送る口 (sys/net/link.h) が無く、NP21/W では常にシリアルへ戻る (設計どおり) | LGY-98 で LAN の出口が要る時に、送り口の設計から |
+| RUST-PANIC-EXIT | CPL=3 の Rust のアプリの panic は `sys_exit` で終わる決まり ([MEMMAP_V3](../../decisions/MEMMAP_V3.md) D36) だが、`sdk/rust/os32api/src/lib.rs` の panic の処理は診断を出した後 `loop {}` で回り続ける | 次に os32api を触る段で `sys_exit` に替える |
+| RUST-CPU386 | D36 は `cpu=i386` の明示を前提にするが、`sdk/rust/i686-os32-none.json` に `cpu` が無い。`-Ctarget-cpu=i386` を渡すのは `build/mucom.mk` だけ。最終の ELF の命令の検査は別に在る | ターゲットに書くか、書かずに命令の検査だけに頼るかを確かめて決める。次に Rust のターゲットか nightly を触る段 |
 | INSTALL-FILE-64M | インストーラの大きさの見積もり (userland/system の inst_disk.h・ext2_need.h) だけ、1 ファイル 67,383,296 バイトで断る。ext2 は約 16 GiB まで書ける。今の配布物には影響なし | 64 MB を越えるファイルを CD から入れる時。見積もりに三重間接の表を足す |
 
 ## 10. 後で見つかった不具合の 3 段目 (特定の条件でだけ起きる物)

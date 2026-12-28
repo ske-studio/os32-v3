@@ -25,7 +25,6 @@ mode_bit と zero 初期化は共有、集約関数は呼出しだけ。palette:
 - [extended](extended.md)
 - [fifo](fifo.md)
 - [format](format.md)
-- [load_row](load_row.md)
 - [modes](modes.md)
 - [modeset](modeset.md)
 - [output](output.md)

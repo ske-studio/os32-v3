@@ -5,7 +5,6 @@
   "docs/tasks/gui/TASK_HAL_V2.md",
   "docs/tasks/gui/TASK_I18N.md",
   "docs/tasks/gui/TASK_KBD_NAV.md",
-  "docs/tasks/network/TASK_HSYNC_MANIFEST.md",
   "docs/tasks/network/TASK_LAN_OPERATOR.md",
   "docs/tasks/portability/TASK_ARCH_CTX.md",
   "docs/tasks/ppc/TASK_PPC_FP_NEWLIB.md",
@@ -25,13 +24,10 @@
   "docs/tasks/realhw/TASK_TRIDENT_DRIVER.md",
   "docs/tasks/realhw/TASK_USB.md",
   "docs/tasks/v3/TASK_AV_HAL.md",
-  "docs/tasks/v3/TASK_FONTPERF.md",
   "docs/tasks/v3/TASK_HAL_WIRING.md",
   "docs/tasks/v3/TASK_INPUT_HAL.md",
   "docs/tasks/v3/TASK_IO_TIER.md",
   "docs/tasks/v3/TASK_SYNTH_OPNA.md",
-  "docs/tasks/v3/TASK_T4_T6_MODULES.md",
-  "docs/tasks/v3/TASK_T7_AND_FOLLOWUPS.md",
   "docs/tasks/v3/TASK_TICK_1KHZ.md"
  ],
  "done_in_place": {

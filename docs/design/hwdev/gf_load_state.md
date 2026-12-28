@@ -7,7 +7,7 @@
 | 機能・ファイル語幹 | 中身・初版の境界 | nouveau（`N/` 以下） | VBE 対応 |
 |---|---|---|---|
 | DPMS `dpms` | SR01→10ms→CR17→CR1A、modeset の OFF/ON は必須 | `dispnv04/crtc.c:175–234`、`dac.c:460` | 拡張 4F10、p.63 |
-B は `int gf_load_row(struct gf_display_context *, const struct gfinit_mode *, u32 ordinal)` を `gf_load_io.row` へ接続し、section/wait も既存型を使う（`sys/dev/video/geforce/gf_load_state.h`）。
+本番は `sys/dev/video/geforce/display/modeset.c` の `gf4_mode_load` が `ms_section`・`ms_row`・`ms_wait` を、診断 C は `sys/dev/video/geforce/diag/gfinit_plan_c.c` が `c_load_section`・`c_load_row`・`c_load_wait` を `struct gf_load_io` に入れて渡す（`sys/dev/video/geforce/gf_load_state.h`）。
 分割/複製無し。唯一の生成元 `tools/gfinit_mode_tables.py` の `initializers()` を維持。blank/DPMS の modeset 順序もここに保持。
 
 ## 移し替えた設計

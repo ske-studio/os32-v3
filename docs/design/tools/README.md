@@ -90,15 +90,13 @@ map の LOAD 一覧・各 .o の size・最終 ELF・KMOD header を照合する
 
 - [tools/check_doc_line_refs](check_doc_line_refs.md)
 - [tools/check_archive_refs](check_archive_refs.md)
+- [tools/check_isa386](check_isa386.md)
 - [tools/check_kapi_abi](check_kapi_abi.md)
 - [tools/check_layers](check_layers.md)
 
 - [検査の登録と実行](checks/README.md)
 
-- [tools/ci/gate](ci/gate.md)
-
 - [tools/ci/sep_identity](ci/sep_identity.md)
-- [tools/ci/time_inventory](ci/time_inventory.md)
 
 - [tools/kkc_build](kkc_build.md)
 

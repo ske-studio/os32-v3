@@ -1,6 +1,6 @@
 # PCI の IRQ を機器の種類で振り直す (共通の層と PC-98・PowerMac G4 の backend)
 
-> 状態: **計画 (2026-12-25、PC-98 では作らない)** — 小さい形で設計したが、今の Ra266 と §2 の 5 つの構成のどれでも BIOS が線を分けていて、書き換える物が無い (DECISIONS U133)。割り振りの考え方は PC/AT の資料集 [04 章](../../pcat/04-pci-irq.md) へ移した。線が重なる構成が出た時に見直す。2026-11-09 の大きい設計は [PCI_IRQ_ROUTE_DESIGN](../../decisions/realhw/PCI_IRQ_ROUTE_DESIGN.md)。
+> 状態: **計画 (2026-12-25、PC-98 では作らない)** — 小さい形で設計したが、今の Ra266 と §2 の 5 つの構成のどれでも BIOS が線を分けていて、書き換える物が無い (DECISIONS U133)。割り振りの考え方は PC/AT の資料集 [04 章](../../pcat/04-pci-irq.md) へ移した。線が重なる構成が出た時に見直す。実機の配線は [RA266](../../decisions/realhw/RA266.md) §1-1。
 
 ## 0. ユーザー決定 (原文)
 - 2026-11-09 (実機ノート経由):「デバイスの種類で IRQ を振り直す実装があったほうが良い」
@@ -9,7 +9,7 @@
 - 2026-11-09「これは、PowerPCでも効いてくる部分だと思っているのですが」
 
 ## 1. 詳細設計 (確定) の要約
-全文は [PCI_IRQ_ROUTE_DESIGN](../../decisions/realhw/PCI_IRQ_ROUTE_DESIGN.md)。
+2026-11-09 の大きい設計 PCI_IRQ_ROUTE_DESIGN (アーカイブ: `docs/archive/realhw_v3/PCI_IRQ_ROUTE_DESIGN.md`) の要約。
 - 根拠: Ra266 の 0:6.0 (NEC 1033:002c) の 0x60〜0x63 = PIRQ0〜3 → IRQ の表 (bit7 = 繋がない)。資料は Xa の 1033:0001 なので、書いた値が効くかは実機で確かめる。
 - 層: 共通 (機器ごとの登録 `pci_irq_settle`・`pci_irq_attach`/`detach`・割り当ての一覧・種類ごとの方針) / backend (PC-98 = 0:6.0 の表と 8259、G4 = 起動の早い段で OF の木から表を作り MPIC を操作、読むだけ)。
 - 段 1〜10 (共通・PC-98・lspci・82557・GeForce・dispatch の計数) は本線、段 P (G4 の backend) は os32powerpc。

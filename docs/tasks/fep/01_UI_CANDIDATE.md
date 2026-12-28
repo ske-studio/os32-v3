@@ -65,7 +65,7 @@ typedef struct {
 ```
 
 `converting` は 候補選択中 (CONVERT・CANDLIST) のみ 1。現行実装は `g_ime.converting` と `g_ime.state` を併用し、変換開始・終了時に同期する。
-将来の連文節変換 (`07_BUNSETSU.md`) では `IME_ST_BUNSETSU` を追加できる構造にしておく。
+連文節変換は実装済みで、文節の選択と確定は [ime_bunsetsu の設計](../../design/kernel/ime/ime_bunsetsu.md) が持つ。
 
 ---
 

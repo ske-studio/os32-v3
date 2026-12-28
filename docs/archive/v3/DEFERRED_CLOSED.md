@@ -609,7 +609,7 @@ X-2 の前半 (e8a の RO 日本語) は `accept_e11/RESULT.md` の GUI 日本�
 | PPC-RH2-SANDBOX | 2026-11-13 閉鎖 — 実装者 sandbox の外で PM (os32powerpc) が LAN 試験と kboot_accept・sb・sc・sd・usb --lan を両 CPU で rc=0、実機 RH2 の往復も合格 (PPC-LAN-RH と同じ証拠) |
 | PPC-USB-LAN-FLAKE | 2026-11-14 閉鎖 — usb_run.py --lan --mutate の最初の echo alive に前の場面の打鍵が 1 字残る件は台本の競合 (USB の `echo discarded` の全字の echo を待たずに LAN OPEN)。各字は 1 回ずつ配達されていてゲストと共通の部分は無関係。OPEN の前に全字の echo を待つ直し (wt/usb-flake 538eb153)、PPC_FB=0・1 で 3 回続けて GREEN、待ちを外した変異は RED (票 TASK_PPC_SHELL、証拠は ~/os32-tmp/run/usb-flake/) |
 | PPC-FB-RH | 2026-11-14 閉鎖 — G4 実機で受入 (待機の案内から sh、白黒と段の印の帯、日本語の表示、長い出力のスクロールと最下行、BS と clear、USB のキーボードの入力)。TASK_PPC_REALHW §2 |
-| CI-RUSTUP-RUSTSRC-FLAKE | 2026-11-18 閉鎖 — runner が rust-src の登録の無い同じ版の toolchain を持って始まる型 (49 ジョブ中 1 本)。用意で消してから入れ直す形に直した。証拠は docs/design/tools/ci/gate.md §5-2 と票 TASK_CI_REWORK の段 S0 |
+| CI-RUSTUP-RUSTSRC-FLAKE | 2026-11-18 閉鎖 — runner が rust-src の登録の無い同じ版の toolchain を持って始まる型 (49 ジョブ中 1 本)。用意で消してから入れ直す形に直した。証拠は docs/archive/tools/gate.md §5-2 と票 TASK_CI_REWORK の段 S0 |
 | P43-INCLUDE | P4 の 3 の include の層の違反 9 件 | 2026-11-26 | 組 1・3・6 で解消 (data/p43_violations.tsv の各行の「組 n で解消」)、登録の deferred を外した — U26 |
 | P43-LINK | P4 の 3 のリンクの層の違反 68 件 (PC-98 46・PowerMac core 22) | 2026-11-26 | 組 1〜6 で解消、登録の deferred を外した — U26 |
 
@@ -713,3 +713,4 @@ PowerMac 製品構成の include・link・弱シンボル違反は各 0 件。�
 | USERLAND-RING3 | 外の木の cal・sleep の ring3 命令検査 | 2026-12-26 | `~/os32-tmp/run/split-s3/ring/ring3_instructions-pc98.log` — PC-98 で両命令を含む外部 26 本を検査し合格、4 変異を検出 |
 | PPC-IN2PROB-CUI | PowerMac の in2prob の CUI 受入 | 2026-12-27 | `~/os32-tmp/evidence/20261227/ppc-ledger2/in2-7450.log` — 0a29d807f の HDD の Full、QEMU 7450。列挙・キーの繰り返しと離し・移動・ボタン・押したままの抜去で離す・再接続・Ctrl+C のバイト・STOP の回収が通った。探りは TASK_PPC_ALIGN_X86 §7 の 16 で消した |
 | KAPI-V89-PPC | PowerPC の KAPI の頁とスタブ、範囲外の子だけの停止 | 2026-12-27 | `~/os32-tmp/evidence/20261227/ppc-ledger2/v89-7400.log` — 0a29d807f の HDD の Full、QEMU 7400。全スタブの番地と命令、未使用の先頭と末尾の番号の呼び出しで子だけ 139、親は継続。同じログの終わりの IN2 FAIL は、QEMU の via=pmu が USB の鍵盤とマウスを自分で足して台数が合わなかった為 (入力は 7450 で確認)。探りは TASK_PPC_ALIGN_X86 §7 の 16 で消した |
+| PPC-BOOT-RH | 単独起動像の ch-a open と非ページ境界の map | 2026-12-28 | ユーザー決定「けして」・~/os32-tmp/run/ppc-boot-rm/RESULT.md — 対象像の廃止で終了。実機確認は未実施 |

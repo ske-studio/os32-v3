@@ -47,8 +47,7 @@ PACK との照合で補正する点は 2 件。行を飛ばす関数の所在（
 
 | 時期 | 呼び手と観測 |
 |---|---|
-| OF 使用中 | boot.c、mmu_boot.c、kernel_boot.c の pm_rh_of_mark(0,1,2 または ESCC_PREPARE=14 の各段) は OF 出力。帯の pixels とは別 |
-| MMU 専用試験 | mmu_start.c pm_mmu_start が alias を bind し stage(1) |
+| OF 使用中 | kernel_boot.c の pm_rh_of_mark(0,1,2 または ESCC_PREPARE=14 の各段) は OF 出力。帯の pixels とは別 |
 | kboot | ppc_kernel.c platform_boot_machine が dev->fb_va を bind、stage(1)、ESCC 初期化失敗時は 15 |
 | PHY | ppc_kernel.c platform_boot_machine で登録する rh_phy_notify → pm_rh_phy。port、addr、id1、id2 を帯の下側に描く |
 | link | 16 は欠番、lan_service.c pm_lan_poll の成立時に 17 |
@@ -96,7 +95,7 @@ PACK との照合で補正する点は 2 件。行を飛ばす関数の所在（
 - 現有の実機受入は PowerMac3,3（7400）。LAN 成立前の停止には配線済みなら ESCC を使う。準備と drain の結果は KB 行で読む。
 - その時は観測像で再現して撮影し、別 SHA と明記する。製品の受入証拠には製品の結果を残す。
 - DEFERRED_TESTS.md PPC-LINK-G4 は USB、TX0、NAP も要求するがカメラ必須とは書いていない。
-- PPC-BOOT-RH、PPC-MMU-RH の配線・機種差の確認は独立に残す。実機の時期はユーザーが決める。
+- PPC-BOOT-RH は単独像の廃止で終了 (2026-12-28、閉鎖台帳)。PPC-MMU-RH の配線・機種差の確認は独立に残す。実機の時期はユーザーが決める。
 
 ## 3. 境目と値の所有
 
@@ -124,7 +123,7 @@ rh_observe.h が採取上限と表示予約を別に持つ。KB_FLAGS を使わ�
 #define PM_RH_TOP (PM_RH_BAND ? PM_RH_FB_ROWS : 0U)
 ```
 
-- 単独 mmu_start.c の bind は従来どおり。kboot の bind だけを呼び手で制限し、未定義の host fixture は top=0。
+- kboot の bind を呼び手で制限し、未定義の host fixture は top=0。
 - ppc_kernel.c の platform_boot_machine で下記のように渡す。pm_rh_capture は既に pixels を 0 に初期化する。
 
 ```c

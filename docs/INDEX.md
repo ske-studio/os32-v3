@@ -35,7 +35,7 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | 手本がある移植の進め方 (コンパイルを全部の実装の後に・設計の段の点検・依頼に必ず書くこと・踏んだこと) | [tasks/agents/PORT_FLOW.md](tasks/agents/PORT_FLOW.md) | ROLES §0 (1 行)、スキル `os32-delegate` (案内のみ) |
 | 票・設計をアーカイブへ移す時の決まり (何をいつ移すか・移す前に要約する物・要約の書き方・移す順) | [POLICY_ARCHIVE.md](POLICY_ARCHIVE.md) | 規則は [CONSTRAINTS.md](CONSTRAINTS.md) の [D4]、手順はスキル `.claude/skills/os32-archive` |
 | 新しい検査を書く・登録する | [検査の書き方](design/tools/checks/tests_v2.md) | [登録の 13 項と結果](design/tools/checks/registry_v2.md) |
-| CI を作る時・改修する時の決まり (関門・全部回す・表とログ・登録から引く・用意は 1 か所・同じ入口・改修の順) | [POLICY_CI.md](POLICY_CI.md) | 新 CI の結果と取り込みの設計は [ci_v2.md](design/tools/ci/ci_v2.md)、欠点の実測と手本の形は [design/tools/ci/gate.md](design/tools/ci/gate.md)、08_build §8-6 (案内のみ) |
+| CI を作る時・改修する時の決まり (関門・全部回す・表とログ・登録から引く・用意は 1 か所・同じ入口・改修の順) | [POLICY_CI.md](POLICY_CI.md) | 新 CI の結果と取り込みの設計は [ci_v2.md](design/tools/ci/ci_v2.md)、08_build §8-6 (案内のみ) |
 | PCI 装置の扱い (手本・不在・待ち・初期化・番地・PC-98・試験) | [POLICY_PCIDEV.md](POLICY_PCIDEV.md) | PORT_FLOW §4、WORK_GUIDE、POLICY_DEBUG §4、05_drivers (案内のみ) |
 | 世代 (`kapi_abi`・`shlib_protocol`)・実行形式 (`os32x_format`) が変わる版の実機への入れ方 | [REALHW_FORMAT_UPDATE.md](REALHW_FORMAT_UPDATE.md) | スキル os32-realhw-update の世代の表 (案内のみ) |
 | 延ばした試験・SKIP・ホストだけの合格・未結線 (持越し) | [tasks/DEFERRED_TESTS.md](tasks/DEFERRED_TESTS.md) (未完了だけを持つ。終わった行は消す) | 各票・引き継ぎは参照のみ。同じ延期を票や memory に写さない。行を立てる・照合する・閉じる手順はスキル `.claude/skills/os32-ledger` |
@@ -55,7 +55,7 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | 表示の多言語化 | [I18N_DESIGN.md](decisions/gui/I18N_DESIGN.md) | [TASK_I18N](tasks/gui/TASK_I18N.md) |
 | 日本語入力 (段 A: 単文節のまま直す / 連文節変換) | [FEP_A_DESIGN.md](decisions/fep/FEP_A_DESIGN.md)・[FEP_RENBUNSETSU_DESIGN.md](decisions/fep/FEP_RENBUNSETSU_DESIGN.md)・候補の表示の 1 本化 [IME_DISPLAY_DESIGN.md](decisions/fep/IME_DISPLAY_DESIGN.md) | [FEP の索引](tasks/fep/00_INDEX.md) |
 | カーネルの起動の流れ (両機種で 1 本) | [BOOT_FLOW_DESIGN.md](decisions/BOOT_FLOW_DESIGN.md)・関数の一覧 [BOOT_FLOW_STUBS.md](decisions/BOOT_FLOW_STUBS.md) | [TASK_PPC_ALIGN_X86](tasks/ppc/TASK_PPC_ALIGN_X86.md) |
-| カーネルのソースの一覧・持ち主・検査の選び方 | [SOURCE_LIST_DESIGN.md](decisions/build/SOURCE_LIST_DESIGN.md) | [TASK_PPC_ALIGN_X86](tasks/ppc/TASK_PPC_ALIGN_X86.md) |
+| カーネルのソースの一覧・持ち主・検査の選び方 | [build/select.md](design/build/select.md)・[ownership.md](design/build/ownership.md)、検査の選び方は [ci_v2](design/tools/ci/ci_v2.md) §10 | [TASK_PPC_ALIGN_X86](tasks/ppc/TASK_PPC_ALIGN_X86.md) |
 | ディスクの初期化・インストールの作り (両機種で 1 本) | [INSTALL_ALIGN_DESIGN.md](decisions/fs/INSTALL_ALIGN_DESIGN.md) | [TASK_PPC_ALIGN_X86](tasks/ppc/TASK_PPC_ALIGN_X86.md) |
 | GUI 共有プロトコル (op / イベント / 構造体 / SHM 配置) | `sdk/include/os32/os32_gui_shared.h` (C が正典) → [os32_gui_shared.md](design/sdk/include/os32/os32_gui_shared.md) (契約) | `sdk/rust/os32api/src/gui/proto.rs` は写し、[tasks/gui/PROTO_LAYOUT.md](tasks/gui/PROTO_LAYOUT.md) |
 | ビルドターゲット・ツール・コンパイラフラグ | [08_build.md](08_build.md) (フラグの実体は `build/config.mk`) | CLAUDE.md「Build Commands」(日常分のみ) |
@@ -93,6 +93,7 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | PowerMac の装置割り込み | [PPC_IRQ_DESIGN.md](decisions/ppc/PPC_IRQ_DESIGN.md) | MPIC と共通 IRQ の境界、装置ごとの導入順 |
 | PowerMac の画面の大きさ | [PPC_FB_SCALE_DESIGN.md](decisions/ppc/PPC_FB_SCALE_DESIGN.md) | OF の画面を 960x600・640x400 から整数倍に広げる |
 | Rage 128 と表示の HAL | [RAGE128_HAL.md](decisions/ppc/RAGE128_HAL.md) | 足りない物の一覧と進める順。カードの手順と資料は [RAGE128_HW.md](decisions/ppc/RAGE128_HW.md) と [RAGE128_HW2.md](decisions/ppc/RAGE128_HW2.md) (CCE・割り込み・重ね合わせ・拡大・3D)、ドライバの設計は [RAGE128_DRV_DESIGN.md](decisions/ppc/RAGE128_DRV_DESIGN.md)、関数の一覧は [RAGE128_STUBS.md](decisions/ppc/RAGE128_STUBS.md) |
+| ソースを揃える仕事の残り | [PPC_ALIGN_REST_DESIGN.md](decisions/ppc/PPC_ALIGN_REST_DESIGN.md) | まだ実装していない 2 段 (USB の部品の読み込み、ログの行の形) と棚上げの 1 件 |
 | PowerMac のカーネル例外 | [PPC_KERNEL_FAULT_DESIGN.md](decisions/ppc/PPC_KERNEL_FAULT_DESIGN.md) | syscall 中のアプリ終了、シェル復帰、停止時の表示 |
 | PowerMac の GUI 共有ライブラリ | [PPC_GUI_SHLIB_DESIGN.md](decisions/ppc/PPC_GUI_SHLIB_DESIGN.md) | 生成、読み込み、GUI の起動と配布の段取り |
 | PowerMac の SQLite 部品化 | [PPC_SQLITE_MODULE_DESIGN.md](decisions/ppc/PPC_SQLITE_MODULE_DESIGN.md) | ビルド、起動と像ごとの収録方針 |
@@ -106,11 +107,11 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | v3 の柱 (P0〜P10) と順序・v3 後半の票 | [tasks/v3/V3_PLAN.md](tasks/v3/V3_PLAN.md) (本案、2026-09-30 昇格) | メモリマップの決定の本文は MEMMAP_V3 (D 番号) |
 | v3 T2d〜T2h の延期分 | [DEFERRED_TESTS](tasks/DEFERRED_TESTS.md) | 決定は MEMMAP_V3 |
 | T2h の外部再開ゲート・配備期待集合の扱い | [T2H_EXTERNAL_GATE](tasks/v3/T2H_EXTERNAL_GATE.md) (H-7 の追随 8 項目、再開時の SDK に合わせた再構築、deploy-set と配備元照合) | 持越しは DEFERRED_TESTS H-7、契約は T2d〜h詳細 §5 |
-| v3 T3以降の実装契約・分割・受入と後半接続 | T3 配置の契約は [02_memory §2-1](02_memory.md) (Unicode の組表ファイルは [KAPI_SPEC §4-13](KAPI_SPEC.md))、[T4〜T5cモジュール/起動](tasks/v3/TASK_T4_T6_MODULES.md)、[T7/後半接続](tasks/v3/TASK_T7_AND_FOLLOWUPS.md) (D決定の本文はMEMMAP_V3) | V3_PLAN / MEMMAP_V3 はリンクのみ |
+| v3 T3以降の実装契約・分割・受入と後半接続 | T3 配置の契約は [02_memory §2-1](02_memory.md) (Unicode の組表ファイルは [KAPI_SPEC §4-13](KAPI_SPEC.md))、部品は [module_runtime](design/kernel/module/module_runtime.md)、SQLite は [sqlite_engine](design/kernel/sqlite_engine.md)、V86 は [v86](design/kernel/v86/v86.md)、フォントは [font_source](design/kernel/console/font_source.md) と [font](design/userland/lib/font/font.md)、残りは [V3_PLAN](tasks/v3/V3_PLAN.md) §9 (D決定の本文はMEMMAP_V3) | V3_PLAN / MEMMAP_V3 はリンクのみ |
 | 実機 Ra266 の機体構成・基準構成 (2026-10-15 のスナップショット) と実機の方針 (82557・PCI・Trident・1.44MB・しないこと) | [decisions/realhw/RA266.md](decisions/realhw/RA266.md) (2026-10-22 に realhw/PLAN の本文を節の番号のまま移した) | 実機の票の一覧は [tasks/realhw/PLAN.md](tasks/realhw/PLAN.md) (索引) |
 | 実機 Ra266 の画面ドライバ (内蔵 Trident 1023:9660) の設計・資料・段取り | [tasks/realhw/TASK_TRIDENT_DRIVER.md](tasks/realhw/TASK_TRIDENT_DRIVER.md) | [decisions/realhw/RA266.md](decisions/realhw/RA266.md) §7、[ROADMAP.md](ROADMAP.md) (1 行) |
 | PCI の IRQ を機器の種類で振り直す (共通の層と PC-98・PowerMac G4 の backend) | [tasks/realhw/TASK_PCI_IRQ_ROUTE.md](tasks/realhw/TASK_PCI_IRQ_ROUTE.md) | [decisions/realhw/RA266.md](decisions/realhw/RA266.md) §1-1 |
-| アプリの終わりの約束 (main から戻った時・--help の早期終了で newlib の後始末をしてから終わる、x86 と PowerPC で同じ) | [decisions/sdk/CRT_EXIT_DESIGN.md](decisions/sdk/CRT_EXIT_DESIGN.md) | `sdk/README.md` のアプリの約束 |
+| アプリの終わりの約束 (main から戻った時・--help の早期終了で newlib の後始末をしてから終わる、x86 と PowerPC で同じ) | [sdk/README.md「アプリを書くときの約束」](../sdk/README.md#アプリを書くときの約束) | `sdk/crt/crt0_c.c`・`sdk/crt/ppc/start.c`・`sdk/crt/syscalls.c` |
 | KAPI の一度限りの整理 (消す 52 本・番号の詰め直し・前方互換の決まり) | [decisions/sdk/KAPI_TRIM_DESIGN.md](decisions/sdk/KAPI_TRIM_DESIGN.md) | [KAPI_SPEC.md](KAPI_SPEC.md) |
 | HAL の整理 (呼び手の無い物の削除、維持する物、前方互換、反する作りの直しの案) | [decisions/sdk/HAL_TRIM_DESIGN.md](decisions/sdk/HAL_TRIM_DESIGN.md) | [HAL_PLAN](tasks/v3/HAL_PLAN.md) |
 | GeForce の PCI の位置を起動時の列挙で見つける (決め打ち 0:13.0 の撤去) | [design/kdebug/recover_gf_locate.md](design/kdebug/recover_gf_locate.md)・[design/drivers/pci/pci_locate.md](design/drivers/pci/pci_locate.md) | |
@@ -126,7 +127,7 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 起動自己試験の仕分けは [KSELFTEST_SPLIT_DESIGN](decisions/kdebug/KSELFTEST_SPLIT_DESIGN.md)。
 
 起動時に読むデバッグ部品 `/boot/kdebug.bin` (`KDEBUG=1`) の形式と口は [08_build §8-2](08_build.md#起動時に読む部品の形式-kmod-v1)、到達確認と対の配備は [POLICY_DEBUG §2](POLICY_DEBUG.md)。
-標準フォントの描画を D15 に届かせる改善 (描き済みの字形の束・枠の詰め直し・先読み・領域の拡大・ラスタの整数化、KPEEK より先) は [TASK_FONTPERF](tasks/v3/TASK_FONTPERF.md)。
+標準フォントの描画 (描き済みの字形の束 `.g16`・キャッシュ・先読み・整数のラスタ) は [font](design/userland/lib/font/font.md)。
 実機でシリアル経由にメモリを読む道具 (kdebug の peek) の使い方は [rshell_peek.py](../tools/rshell_peek.py) 冒頭。
 カーネルのソース配置の整理 (Linux を手本に、init/・mm/・drivers/<種類>/・fs/<各FS>/、2026-10-30 ユーザー指示、L0〜L4 実施済み。現行の木は [08_build §8-3](08_build.md#8-3-ディレクトリ構造)、仮の境界と include の方針は別の分離計画で扱う)。
 
@@ -173,7 +174,7 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | [POLICY_CI.md](POLICY_CI.md) | **CI ポリシー** — CI を作る時の決まり (G1〜G13)、既存の CI を改修する時の決まり (R1〜R8)、入れる前の確かめ |
 | [POLICY_PCIDEV.md](POLICY_PCIDEV.md) | **PCI デバイス開発の注意点** — 手本のある移植で守る装置の扱い |
 | [REALHW_FORMAT_UPDATE.md](REALHW_FORMAT_UPDATE.md) | **世代 (`kapi_abi`・`shlib_protocol`)・実行形式が変わる版を Ra266 に入れる** — 古い cp で /boot・shell.bin・libos32gui.shlib を写して再起動、新しい hsync を配備元から動かす |
-| [KAPI_SPEC.md](KAPI_SPEC.md) | KernelAPI v121 仕様書 — 388 エントリの表 (ヘッダ 2 + データ欄 2 + 関数表の容量 384 (使用 303、空き 81)、データ欄は 0x08、関数は 0x10 から) + API追加手順 |
+| [KAPI_SPEC.md](KAPI_SPEC.md) | KernelAPI 仕様書 — ヘッダ・データ欄・関数表の並び + API追加手順。版と本数は KAPI_SPEC が持つ (元は `sdk/kapi.json`) |
 | [WORK_GUIDE.md](WORK_GUIDE.md) | **作業別の入口** (索引) — やりたいことから読む所 / 触る所 / 検証へ。2026-10-23 に DEVELOPMENT §1 から切り出した |
 | [DEVELOPMENT.md](DEVELOPMENT.md) | **開発案内** — ファイル → 役割 → 仕様のファイル地図 (§2)。仕様本文は持たない |
 | [ROADMAP.md](ROADMAP.md) | リリースロードマップ — §0 は版数の対応表と fork の決定 ([decisions/VERSIONS.md](decisions/VERSIONS.md) §1・§2) への案内、v1.x GUI の記録、v3 以降の長期項目 |
@@ -293,7 +294,7 @@ v2.1 の到達点は [RELEASE_v2.1.md](RELEASE_v2.1.md)、残件は各票の状�
 | [DEFERRED_TESTS](tasks/DEFERRED_TESTS.md) | T2e〜T2h の未実施分 |
 | [MEMMAP_V3.md](decisions/MEMMAP_V3.md)・[09_exec](09_exec.md)・[KAPI_SPEC](KAPI_SPEC.md)、残件は [DEFERRED_TESTS](tasks/DEFERRED_TESTS.md) | T2 の現行契約と残件 — SURFACE lease 契約、現状調査、高位 AS・可変スタック・R1/R2/R3-e・B1・D35、T2a〜T2h の受入、サイズ予算と独立レビュー論点 |
 | [tasks/v3/PORT_CANDIDATES.md](tasks/v3/PORT_CANDIDATES.md) | P9 の移植候補と挑戦順。基盤は gfx2・SND2・INPUT_HAL |
-| [tasks/v3/RUST_VS_C11.md](tasks/v3/RUST_VS_C11.md) | **Rust にする部品と C11 に揃える部品 (U5 の調査票、決定は MEMMAP_V3 D36)** — C11 化 (T0) の範囲とコスト (小)、Rust の今の使われ方と道具 (nightly + build-std、`i686-os32-none.json` の既定 CPU は `generic`、os32api、`os32_lz4` のカーネルリンク実績、ビルド時間)、IRQ 文脈の制約、候補 24 件の比較表 (新規 / 既存 / 既に Rust)、推奨 (合成器と OpenType は Rust、カーネル核・FS・FEP・SDK・デコーダは C11)、混在の約束 (FFI・所有権・panic・x87・target JSON)、相対コスト、ユーザー決定 7 点 + (a)、**386 下限の守り方 (§7: `cpu=i386` でも LLVM は `bswap` / `cmpxchg` / `xadd` を出す — 回避実装 + 最終成果物の検査を必須に)**、Codex 事実確認の対応表 (§8) |
+| [decisions/MEMMAP_V3.md](decisions/MEMMAP_V3.md) D36 | **Rust にする部品と C11 に揃える部品** — 適用範囲と混在の約束。386 に無い命令の検査は [check_isa386](design/tools/check_isa386.md) |
 | [tasks/v3/TASK_HAL_WIRING.md](tasks/v3/TASK_HAL_WIRING.md) | 結線の土台 (割り込みの動的登録 / 8237 / DMA プール / PCI の結線表 / µs 時計) |
 | [design/drivers/sound/cs4231/pcm_cs4231.md](design/drivers/sound/cs4231/pcm_cs4231.md) | CS4231 (MATE-X PCM) の PCM 再生ドライバ。まだ確かめていない項目は設計書の「未確認」。ini の SNDboard は [D2] |
 | [86 PCM とドライバ内 ADPCM](decisions/sound/SND_86PCM_DESIGN.md) | 86 ボードの PCM (FIFO) と、ADPCM の RAM が無い時のドライバ内の ADPCM。FIFO の値と NP21/W の挙動・版は [86 FIFO の確定票](design/drivers/sound/pcm86.md)。保留の 3 件は [DEFERRED_TESTS](tasks/DEFERRED_TESTS.md)。[音源の票](tasks/v3/TASK_SYNTH_OPNA.md) |
@@ -341,7 +342,6 @@ v3 の入力になる設計提案 3 本は上の「v3」節。
 | [tasks/network/TASK_NET_HOSTSVC.md](tasks/network/TASK_NET_HOSTSVC.md) | ネットワーク越しの Host Services — 実機の /host・ネットワーク越しの CD (os32.iso9660)・知らせのメールボックス・サービスの一覧と os32. の名前 (今の仕様は [design/net/README.md](design/net/README.md)) |
 | [tasks/network/TASK_LAN_OPERATOR.md](tasks/network/TASK_LAN_OPERATOR.md) | 操作口 (rshell・gshell) を LAN が既定・serial が退避先に、PowerPC の PLN1 を link に統合 |
 | [tasks/network/TASK_LAN_BULK.md](tasks/network/TASK_LAN_BULK.md) | LAN の一括転送と /host の一本化。[開いたままの流れと先読み](decisions/network/LAN_STREAM_DESIGN.md)。[段 D と段 7 の境目](decisions/network/LAN_BULK_DESIGN.md) |
-| [tasks/network/TASK_HSYNC_MANIFEST.md](tasks/network/TASK_HSYNC_MANIFEST.md) | hsync の往復を減らす (ホストの木の一覧と CRC で比べる) |
 
 ### 移植性
 

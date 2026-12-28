@@ -6,4 +6,5 @@
 |---|---|---|---|
 | モード設定 `modeset` | 中層から共有列を呼ぶ組立て | `dispnv04/crtc.c:708,731`、`hw.c:827` | 4F02、p.40 |
 PLL2/IO_RESTRICT_PLL2 と P3 PLL は列全体の成功時だけ解除し、正常 stop で完了済みPLLを戻さない。
-B は `int gf_load_row(struct gf_display_context *, const struct gfinit_mode *, u32 ordinal)` を `gf_load_io.row` へ接続し、section/wait も既存型を使う（`sys/dev/video/geforce/gf_load_state.h`）。
+`gf4_mode_load` は `ms_section`・`ms_row`・`ms_wait` を `struct gf_load_io` で `gf_load_state` に渡す（`sys/dev/video/geforce/gf_load_state.h`）。`ms_row` が共有列の 1 行を書く。
+AR は状態レジスタを読んでから index・data を書く。palette は DAC の mask の行で `gf4_lut_load` がまとめて送り、index・data の行は飛ばす。LIVE の行は実行時に読んだ値に keep を掛けて書く。FP の行は、FP が動いていない時は書かない。

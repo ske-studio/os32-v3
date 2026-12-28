@@ -2,7 +2,7 @@
 
 > 上位: [実機の票の索引](PLAN.md)
 
-> 状態: **実装中 (2026-11-07)** — 層 1〜5 は main。実機 Ra266 (main 44ae21bc) で hello_gfx が 640×480・INDEX8 で映り、終了も leftover=0。層 5 の診断 (scale の trial 5・save の拒否・boot_target・RAM の CRC) は合格。DDC は enter の detect でもモード設定の後でも -405 — 出力が PC-98 本体のアナログ入力を経てモニターへ出る配線 ([RA266](../../decisions/realhw/RA266.md) §1-1) で DDC の線が届かない見込みで、別のモニターを直接つなぐ回 (ユーザー予定 2026-11-08) で確かめる。層 4・層 5 の実機受入は合格 (§4 の表、[TASK_GEFORCE6200](TASK_GEFORCE6200.md))。残りは層 1〜3 の実機受入の記録の照合 (合格の記録をこの票からは辿れない)。設計と段の状態は §4、機能の比較は [GF_FEATURE_COMPARE](../../decisions/realhw/GF_FEATURE_COMPARE.md)。
+> 状態: **実装中 (2026-11-07)** — 層 1〜5 は main。実機 Ra266 (main 44ae21bc) で hello_gfx が 640×480・INDEX8 で映り、終了も leftover=0。層 5 の診断 (scale の trial 5・save の拒否・boot_target・RAM の CRC) は合格。DDC は enter の detect でもモード設定の後でも -405 — 出力が PC-98 本体のアナログ入力を経てモニターへ出る配線 ([RA266](../../decisions/realhw/RA266.md) §1-1) で DDC の線が届かない見込みで、別のモニターを直接つなぐ回 (ユーザー予定 2026-11-08) で確かめる。層 4・層 5 の実機受入は合格 (§4 の表、[TASK_GEFORCE6200](TASK_GEFORCE6200.md))。残りは層 1〜3 の実機受入の記録の照合 (合格の記録をこの票からは辿れない)。設計と段の状態は §4、機能の比較は GF_FEATURE_COMPARE (アーカイブ: `docs/archive/realhw_v3/GF_FEATURE_COMPARE.md`)。
 
 ## 0. ユーザーの決定 (2026-11-02、原文)
 
@@ -22,7 +22,7 @@
 
 ## 1. 範囲 (1〜5)
 
-| 層 | 中身 | 手本 (nouveau の経路、詳細は比較の表) |
+| 層 | 中身 | 手本 (nouveau の経路。層をまたぐ決まりは [層の契約](../../design/drivers/video/geforce/layers.md)) |
 |---|---|---|
 | 1 土台 | PCI の Bus Master の有効化 (§2)・表示面と別の VRAM の置き場 (PRAMIN)・割り込み (PMC・PFIFO・PGRAPH・VBLANK) | `nvkm/subdev/instmem/nv40.c`・`nvkm/engine/fifo/nv04.c` の intr・`dispnv04/crtc.c` の vblank |
 | 2 コマンドの投入 | PFIFO のチャネル・DMA のプッシュバッファ・RAMHT/RAMFC/RAMRO・PGRAPH の初期化と文脈・完了待ち (fence)・時間切れと障害の停止 | `nvkm/engine/fifo/nv40.c`・`nvkm/engine/gr/nv40.c`・`ctxnv40.c`・`nouveau_chan.c`・`nv17_fence.c` |
@@ -47,7 +47,7 @@
 | 3D (Curie) | NV44 の 3D の class 0x4497・TCL・合成 | `nvkm/engine/gr/nv44.c:99`・xf86-video-nouveau の `nv40_exa.c` |
 | Xv | テクスチャによる動画の表示 (NV44A は KMS の overlay の対象外) | `nv40_xv_tex.c`・`nouveau_xv.c` |
 | MPEG | NV44 の MPEG エンジン | `nvkm/engine/mpeg/nv44.c` |
-| GUI へのつなぎ込み | gshell・libos32gui から 2D の加速と VBLANK・フリップを使う。今の GUI は RAM の裏画面が正で、VRAM の中だけの塗り・コピーは次の present で上書きされる — 描き方の設計から要る | 比較の表の「GUI 経路の検索確認」 |
+| GUI へのつなぎ込み | gshell・libos32gui から 2D の加速と VBLANK・フリップを使う。この票では作らない。今の gshell は gfx2 の口 (`userland/gshell/src/gx.rs`) で描き、段の状態は [TASK_GFX_LIB2](../gui/TASK_GFX_LIB2.md) が持つ | 無し (OS32 の側の作り) |
 
 ## 4. 段の状態
 
@@ -57,7 +57,7 @@
 | 2 | コマンドの投入 | main に取り込み済み。仕様は [層の契約](../../design/drivers/video/geforce/layers.md)。実機受入は wt/gf-prodtime の後 (初回は 2026-11-04 に `gf2 status` rc=-201 で止まった) |
 | 3 | 2D と M2MF | main に取り込み済み (c3e018a6)。層 2 に依存。実機受入は層 1・2 の後。仕様は [層の契約](../../design/drivers/video/geforce/layers.md) |
 | 4 | 表示 | main に取り込み済み (5a29f69c)。層 3 に依存。実機受入は GF-L4-Ra266-* で 2026-11-07〜08 に合格 (2026-12-18 に閉鎖台帳 (アーカイブ: `docs/archive/v3/DEFERRED_CLOSED.md`)へ)。仕様は [層の契約](../../design/drivers/video/geforce/layers.md) |
-| 5 | その他 | 機能 PM の試行で wt/gf-l5 に進行中 (ユーザー「試してみて」)。層 4 に依存。仕様・受入は [GF_FEAT5_DESIGN](../../decisions/realhw/GF_FEAT5_DESIGN.md) |
+| 5 | その他 | main に取り込み済み。層 4 に依存。実機受入は合格 (上の状態の行)。仕様・受入は [GF_FEAT5_DESIGN](../../decisions/realhw/GF_FEAT5_DESIGN.md) |
 
 ### 実機の記録 (2026-11-04)
 

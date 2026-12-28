@@ -104,17 +104,17 @@ static void report_cd_map(int output, const struct loader_image *im)
 static int network_load(int ih, struct loader_source *src)
 {
     enum { LIMIT = 8 << 20 };
-    cell claim[4] = {WORK_AT, LIMIT, 0};
-    if (ofw_call("claim", 3, 1, claim) || claim[3] == (cell)-1) return 0;
-    cell load[5] = {ppc_ptr_cell("load"), (cell)ih, claim[3]};
+    cell got;
+    if (!claim_at(WORK_AT, LIMIT, &got)) return 0;
+    cell load[5] = {ppc_ptr_cell("load"), (cell)ih, got};
     if (ofw_call("call-method", 3, 2, load) || load[3] || !load[4] || load[4] > LIMIT) {
-        ofw_call("release", 2, 0, (cell[2]){claim[3], LIMIT});
+        ofw_call("release", 2, 0, (cell[2]){got, LIMIT});
         return 0;
     }
-    src->mem = (u8 *)claim[3];
+    src->mem = (u8 *)got;
     src->size = load[4];
     u32 used = work_bytes(load[4]);
-    if (used < LIMIT) ofw_call("release", 2, 0, (cell[2]){claim[3] + used, LIMIT - used});
+    if (used < LIMIT) ofw_call("release", 2, 0, (cell[2]){got + used, LIMIT - used});
     return 1;
 }
 
@@ -142,6 +142,7 @@ void powermac_boot(ppc_ci ci)
     struct loader_image im = {0};
     char path[sizeof(h.path)] = {0};
     ofw_init(ci);
+    refused.end = 0;
     int chosen = ofw_finddevice("/chosen"), output, mmu;
     int console = ofw_getprop(chosen, "stdout", &output, sizeof(output)) == sizeof(output);
     const char *error = "invalid bootpath";
@@ -222,7 +223,9 @@ fail:
     if (console) {
         ofw_write(output, path, kstrlen(path));
         ofw_write(output, ": ", 2);
+        if (refused.end) error = "claim failed";
         ofw_write(output, error, kstrlen(error));
         ofw_write(output, "\r\n", 2);
+        if (refused.end) report_range(output, "LOADER refused ", refused.start, refused.end);
     }
 }

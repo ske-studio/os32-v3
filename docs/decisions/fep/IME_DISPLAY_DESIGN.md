@@ -60,7 +60,7 @@ else tvram_putchar_at(x, row, code, attr);
 - 消える 5 本: `98/ime_display.c`・`98/ime_render_tvram.c`・`98/platform_ime_render.h`・`pm/ime_display.c`・`pm/platform_ime_render.h`。残る物理の違いは TVRAM の語と JIS の変換だけで、画面の口の中にある。
 - 部品の組み方: `sys/conf/modules.mk` の `MOD_fep_SRCS` に `sys/kern/ime/ime_display.c` を足し、`FEP_DISPLAY_SRCS` の行を消す。`98/`・`pm/` の表示のソースを組む規則は要らなくなる (PowerMac の `ime_display.o` も本体と同じ束へ)。
 - `build/sources/ownership.mk`: 344・378・1032・1033・1065 の 5 行を消し、`OWN_COMPILE += sys/kern/ime/ime_display.c|link-sh|pc98|sh|powermac` を 1 行 (`ime.c` の行と同じ像の並び)。
-- `build/kdebug.mk`:107 と `build/ppc.mk`:40 のヘッダの並びから `platform_ime_render.h` を 1 つずつ消す。
+- `build/kdebug.mk` のヘッダの並びから `platform_ime_render.h` を消す。
 - `tools/source_roots.py` の p2v から `98/ime_render_tvram.c`・`98/ime_display.c` を消す (新しい物は P2V を使わない)。
 - 文書: `docs/KAPI_SPEC.md` §4-8 (`tvram_readchar_at` の全角は左右とも JIS)、`docs/design/platform/pc98/console.md` と `docs/design/kernel/console/console_backend.md` (readchar の値)、`docs/design/tools/check_layers.md`:39 の例から `platform_ime_render.h`、`docs/pcat/16-os32-map.md`:60、`docs/decisions/ppc/PPC_USB_IME_DESIGN.md`:27。
 

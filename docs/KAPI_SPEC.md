@@ -196,7 +196,7 @@ SHM ブロック (`sys_shm_lock` / `sys_shm_free`)、パイプ (`sys_pipe_free` 
 ### 共有サービス12口の契約 (X-11 / T4b-5)
 
 単一利用者・単一タスク・協調切替の共有サービスであり、本人別の FEP 状態・exec 結果や新しい権限表は作らない。
-決定の表は [MEMMAP_V3 §12](decisions/MEMMAP_V3.md)、台帳の ID (X-11) の受け口は票 TASK_T4_T6_MODULES §1-2 が持つ。
+決定の表は [MEMMAP_V3 §12](decisions/MEMMAP_V3.md)、残り (X-11) は V3_PLAN §9 (`docs/tasks/v3/V3_PLAN.md`) が持つ。
 下表の「呼び手」は現在の実行主体。WM はアプリの syscall 中にも動くので、その区間の FEP 呼出しは WM の配送として扱う。
 
 | 分類 / 入口 | 主体・入力 | 返値 | 共有状態への変化・失敗時副作用 | 出力寿命・取消 |
@@ -2091,12 +2091,11 @@ open は O_RDONLY で開き、実体の unlink・置き換え rename を `OS32_E
 明示 offset で 1 回読み、実読込長 (短読はそのまま) を返す。`offset > size`・`len > size - offset`
 は `OS32_ERR_INVAL`。close 済みの id (再 close を含む) と、同じ owner 番号の別の app から
 来た id は `OS32_ERR_STALE`、他 owner の id は `OS32_ERR_INVAL`。owner あたり・app 全体の
-上限 (`VFS_FONT_FD_MAX_APP` / `_TOTAL`、owner ごとに 3、合計 12 — 1 アプリにつき face 2 本と描き済みの字形の束 `.g16` 1 本、
-TASK_FONTPERF F3。常駐 shell の内部入口の上限 `VFS_FONT_FD_MAX_SHELL` も 3) と FD 枯渇は `OS32_ERR_NOSPC`。
-open は FPU の有無を見ない (字形のラスタは整数だけ。T7b-b3 S2 の「x87 の無い機械では
-`OS32_ERR_NOSYS`」は TASK_FONTPERF F6 で撤去、常駐 shell の内部入口の open も同じ)。
+上限 (`VFS_FONT_FD_MAX_APP` / `_TOTAL`、owner ごとに 3、合計 12 — 1 アプリにつき face 2 本と描き済みの字形の束 `.g16` 1 本。
+常駐 shell の内部入口の上限 `VFS_FONT_FD_MAX_SHELL` も 3) と FD 枯渇は `OS32_ERR_NOSPC`。
+open は FPU の有無を見ない (字形のラスタは整数だけ、常駐 shell の内部入口も同じ)。
 公開の `sys_read` / `sys_lseek` / `sys_close` は font の FD を扱わない。
-app の終了・fault で残った lease は回収で閉じる (結線は T7b-b2 S3b)。
+app の終了・fault で残った lease は回収で閉じる。lease の作りは [font_source.md](design/kernel/console/font_source.md)。
 
 ### §4-15 kdebug_call
 

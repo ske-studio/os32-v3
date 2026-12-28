@@ -50,6 +50,19 @@ USERSHELL は LINK を必要とする。
 | `C_COMMON_IDE` | ATAPI、ext2、`C_EXT2_FORMATTER` |
 | PC-98 の `C_PLATFORM` | `cpu_calibrate.c`、`sysclk.c`、`tsc_math.c`、`tsc_clock.c` |
 
+カーネルのソースを足す時に手を入れる所:
+
+| 足す物 | 書く所 |
+|---|---|
+| 両機種のソース | `build/sources/common.mk` か `sys/conf/features/` の 1 か所 |
+| 1 機種だけのソース | `build/platform/<機種>.mk` |
+| 新しいフォルダ | 該当する `INCLUDE_*` の 1 行。PowerMac でもそのヘッダを読むなら `build/targets/ppc-powermac.mk` の `KB_INC_EXTRA` にも足す |
+| フォルダの既定と違う所属 | `build/sources/ownership.mk` の `OWN_FILE` の 1 行 (決まりは同じ置き場の `ownership.md`)。既定どおりなら書かない |
+| 個別の検査が直に組むソース | その検査の `sources` |
+
+装置などが「無い」と答えるだけの関数は、機種ごとに空の .c を足さず、共通の 1 か所に弱い既定を置く。書き方は `docs/design/tools/check_layers.md` §8。
+これは新しく足す時の決まり。今ある弱い記号と `sys/kern/exec/absent/` の空の .c (`build/sources/hooks.mk` が選ぶ) は、これだけを理由に動かさず、その束を直す時に同じ形へ移す。
+
 ## 4. 順の式
 
 両機種ともリンクと `-I` は宣言順で、順に意味を持たせない。入口はリンカスクリプトが先頭に置く。

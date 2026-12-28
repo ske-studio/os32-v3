@@ -1,6 +1,6 @@
 # 持越し台帳 — 延ばした試験・SKIP・ホストだけの合格・未結線
 
-> 状態: **現行 (2026-12-26)** — 開いている行は 135。実機 Ra266 に入っている版は main 276af37 (2026-12-24)。行を立てた・閉じた日と理由は各行と閉鎖台帳に書き、ここには足さない。
+> 状態: **現行 (2026-12-28)** — 開いている行は 137。実機 Ra266 に入っている版は main 276af37 (2026-12-24)。行を立てた・閉じた日と理由は各行と閉鎖台帳に書き、ここには足さない。
 > 規則: **確かめ待ちの試験だけを持つ**。実装・設計・決定待ちの残りは計画の票 ([V3_PLAN §9](v3/V3_PLAN.md#9-台帳から移した残り-試験でない物) か担当の票) に置く (DECISIONS U98)。終わった行は、証拠の所在を票に書いてから 閉鎖台帳 (アーカイブ: `docs/archive/v3/DEFERRED_CLOSED.md`) へ移す (**元の票がアーカイブ済みなら、証拠の所在は閉鎖台帳の行と、その作業をした今の票に書く** — アーカイブは書き換えない、ユーザー決定 2026-10-22)。実行ログを貼らない。同じ延期を票・引き継ぎ・memory に写さない。
 > ここに行が無い SKIP・未実行は合格に数えない ([ROLES §4](agents/ROLES.md))。FAIL・crash・timeout を延期に書き換えない。関門に着いたら、その関門の行を全部消すまで次へ進まない。
 
@@ -16,13 +16,13 @@
 | (ii-b) 実機 Ra266 立会い — USB の抜き挿し | 4: USB-CLOCK-RA266・USB-TICK-BUDGET-1・USB-LANG・XUSB-RA266 |
 | (ii-c) 実機 Ra266 立会い — 見る・聴く | 7: TRI-HPOS-RA266・T4T7-RH・T7B-REALHW・T3D2-D15・TRI-320x240-RA266・DEVRES-P1・GUI-TERM-LIVE-FONT |
 | (ii-d) 実機 Ra266 立会い — FD と CD | 2: LAN-BULK-RESCUE-FD・RA266-CD-UNIFY-INSTALL |
-| (iii) 実機 PowerMac G4 (7400) | 12: PPC-OPNA-S6・N11-RH・PPC-PCI-MASTER-ABORT・PPC-G4-7400-REAL・PPC-G4-ATA-SETTLE・PPC-LINK-G4・PPC-USB-RH・OS32-TIME-PPC-P6・PPC-PCI-SEPARATE-ROOT・USB-PPC-MASK・PPC-SPLASH-G4・PPC-IME-RH |
+| (iii) 実機 PowerMac G4 (7400) | 13: PPC-OPNA-S6・N11-RH・PPC-PCI-MASTER-ABORT・PPC-G4-7400-REAL・PPC-G4-EXT2-LOADER・PPC-G4-ATA-SETTLE・PPC-LINK-G4・PPC-USB-RH・OS32-TIME-PPC-P6・PPC-PCI-SEPARATE-ROOT・USB-PPC-MASK・PPC-SPLASH-G4・PPC-IME-RH |
 | (iv-a) pc98emu — 塞いでいた物が無くなった (先に回す) | 8: E9-1・E11-9・T3C2-GUI・T5A-ACC・GUI-IMETAB-STDIN・B05-INST-AUTH-NEG-1・PPC-NEWLIB-HEAP-RECLAIM・HOSTDRV-ALIAS-SELFCOPY |
 | (iv-b) pc98emu — NP21/W | 31: GUI-BUSY-STOP・HDPREP-2ND-DRIVE・GFXDIAG-LEGACY・NOFPU-1・NOFPU-EMU-REST・IMGVIEW-REMOTE-CLOSE・NETCD-LGY98-NP21W・HOSTSVC-3・HOSTSVC-4・T4C1-GUEST・T4B-EXT2・T5A2-GUEST・H-7・SYNTH-IL・SAFE-REPLACE-REST・FEP-MISSING-STATUS・SND-WSS-TICK-PROBE-SIZE・GFX2-W0-DIRECT-GUEST・GFX2-K0B-STOP-KILL・SURFACE-BUNDLE-GUEST・SLIM-S4AB-GUEST・REDUNDANCY-E-GUEST・SHELL-BS-UTF8・T3AB-R1・LZSS-1・PRIO-1・INPUT-V86・INPUT-CUI-BYTES・IO-TIER-LOAD・H-2・WM-DRAG-START-1 |
 | (iv-c) pc98emu — QEMU の PowerMac | 3: HSYNC-SAMESIZE・PPC-USB-LAN・PPC-USB-LAN-RELEASE-DUP |
 | v3 の最終段 — 搭載メモリ量と構成ごと | 2: H-4・GFX-MODES-C480 |
-| 装置・像・道具が揃うのを待つ | 13: PPC-7450-IDLE-SPIN・PPC-745X-NAP-ERRATA・PPC-BOOT-RH・PPC-MMU-RH・PPC-DEC-RATE-G4・NOFPU-RH・FEPLEARN-2・MUCOM-J-WASAPI・SYNTH-L4・I18N-PPC-SCREEN・H-5・GFX2-FLIP-PUBLIC・USB-HID-NONBOOT |
-| その段の前に片付ける | 7: GUI-DIRECT-APPS・PC98-FD-RAMROOT・LAN-BULK-OLD-FD・UTILS-UUDECODE・SH-PIPE-64K・DF-NOSPC-REST・GF-PLL-TOL |
+| 装置・像・道具が揃うのを待つ | 12: PPC-7450-IDLE-SPIN・PPC-745X-NAP-ERRATA・PPC-MMU-RH・PPC-DEC-RATE-G4・NOFPU-RH・FEPLEARN-2・MUCOM-J-WASAPI・SYNTH-L4・I18N-PPC-SCREEN・H-5・GFX2-FLIP-PUBLIC・USB-HID-NONBOOT |
+| その段の前に片付ける | 8: GUI-DIRECT-APPS・PC98-FD-RAMROOT・LAN-BULK-OLD-FD・UTILS-UUDECODE・SH-PIPE-64K・DF-NOSPC-REST・GF-PLL-TOL・FS-ROFS-APPEND |
 | 揺れ・検査と道具の側 | 25: PPC-P3OVF-QEMU・PPC-USB-LANQ-DEADLINE・PPC-HWB-CMD-DEADLINE・PPC-ATA-GUEST-DEADLINE・PPC-BOOT-RETRY・FLAKY-PPC-SNDL-EXEC-1・FLAKY-B04-LIFETIME-PPC-MUT-1・FLAKY-PPC-LINK-SESSION-PAR・CI-EARLY-PPC-WEEKLY・CI-WAIT-PPC20・VERIFIED-SYMBOLS-DISK・HEADER-CHECK-NAMES・GSHELL-HOST-TEST・GFX2-D12-FIXTURE-MODEL・GFX2-K1C-P3・GF2-B4-ORACLE・PPC-BUILD-ROOT-ISO・REPRO-1・X-20・SPLASH-PROBE-1・CI-DROP-TRIBURST-1・CI-DROP-CDREAD-1・CI-DROP-GFINIT-1・CI-DROP-GF5-1・FLAKY-GUI-TERM-OPEN |
 
 ## (i) 実機 Ra266 — rshell だけ (像はそのまま)
@@ -110,7 +110,8 @@ FD の差し替えと CD-R 1 枚。
 |---|---|---|---|
 | PPC-PCI-MASTER-ABORT | PCI 構成データの読みの machine check (TEA・MCP) に守りを入れた | QEMU では実機の例外の原因・到着時期を確認できない | G4 の起動で `[pci] empty slots by machine check: N`  の N を CD の起動の画面の写真で記録し、USB の OHCI 2 台が見えることを確かめる |
 | PPC-OPNA-S6 | PowerMac3,3 の Screamer で mucom の sampl1 を再生 (OPNA_MODULE_DESIGN §7、PPC_SOUND_DESIGN §9) | mac99 には PCM 出力が無く、実時間の余裕と初回読み込みの待ちは未測定 | G4 実機受入で 60 秒間途切れず underruns = 0 を確認し、最初の open の待ちを 1 回記録する |
-| PPC-G4-7400-REAL | PowerMac3,3（7400 400 MHz、OF 3.4f1）で CD 起動から HDD 導入・起動へ。12-01 の CD は OF に「012 TAKEOVER」を表示した後、進行を確認できず。実機で OS32 の起動成功は未確認。TFTP は 2026-11-30 に OF が全量を受けた後「ADLER32 mis-match」で読み込まず、使わない | 停止位置と原因は未確定。1920×1200、8 bpp、stride 2048 は旧 2 MiB 枠を超え、端末を表示できなかった。次は印つき FD 相当 CD で区間を絞る | PM が QEMU で確認した CI の統一盤 os32_install.iso を CD にし、OF で `boot cd:,\PPC\LOADER.ELF`。最後の印が 3〜8 で 9 が出ない時だけ、撮影と電源の入れ直しの後に、もう 1 回 `boot cd:,\PPC\LOADER.ELF late`。KB 行、3、帯の 4→5→6→7→8→9→1→A→B→C→D とシェルを撮影し、最後の印を記録する。NVRAM と HDD は変更せず、復帰はユーザーがリセットまたは電源操作 |
+| PPC-G4-7400-REAL | PowerMac3,3（7400 400 MHz、OF 3.4f1）で起動から HDD 導入・起動へ | 2026-12-27・28 に、網からの起動、Full の導入、HDD からの起動、電源を切った後の起動、LAN、`fsck` clean まで通った ([G4_PROCEDURE](ppc/G4_PROCEDURE.md) の「実機の結果」)。起動した事の確かめは済み | PM が記録を照合して行を閉じる。音・GUI・鍵盤は別の行 (PPC-OPNA-S6・PPC-SPLASH-G4・PPC-USB-RH・PPC-IME-RH) |
+| PPC-G4-EXT2-LOADER | 直したローダ (PR #90) で、PowerMac3,3 の HDD の `/boot/vmkernel.elf` からカーネルを読んで起動する (期待の出所: [PPC_HSYNC_DESIGN](../decisions/ppc/PPC_HSYNC_DESIGN.md) §4-1「ローダとカーネル」) | 2026-12-28 に、前のローダで OF の `DEFAULT CATCH!` で止まった。例外の値は取れず、原因は未確定。QEMU では前のローダでも通るので、実機でしか分からない | ユーザーの返事の後。何も置かない HDD 起動が通る事と `printenv load-base` が既定である事を先に見る。同じ版の vmkernel.elf を 1 本置き、進んだ所を番号で出す試験用ローダを網から上げる。そこまでは予備の確かめ。**合格は、直したローダを HDD に入れた後、同じ版の vmkernel.elf を 1 本置いて再起動し、HDD から上がって `ver` に `Image CRC` が出た時** (ローダは HFS にあり、hsync では替わらない)。それまで G4 への hsync はしない |
 | PPC-G4-ATA-SETTLE | G4 の ATA で、選択・コマンド・DRQ の後の settle の時間と、停止したディスクの起動時の BSY・DRQ の経過を測る (Alt Status 4 回 = `IDE_SEL_SETTLE` が G4 でも 400 ns になるとは仮定しない) | MMIO の読み 1 回の時間が未測で、QEMU では分からない | PPC-G4-7400-REAL の G4 の HDD 導入の時に一緒に測る。足りなければ対象・区間・実測値を添えて PM へ |
 | PPC-LINK-G4 | PowerMac G4 実機で、製品像は /boot/gem.mod を読む前提で、製品の像の既定を link (KBOOT_LINK=1) にした後の受入: TFTP で読む像の SHA、HELLO/ALIVE・LOG・RSH・SFS の一巡、TX0 の 0x88B6 が 0 本、USB の押下・解放・繰返し・抜去、NAP 復帰 (SRR1[POW] が残らない。7450 は nap7450=1 の像だけ、MACHCFG P-R8) | P5 の各段 (K・C・O・U・R・D) は QEMU mac99 と host の fixture だけで確かめた。QEMU で POW が消える観測を G4 へ外挿しない | ユーザーが時期を決めた G4 の実機受入 (ノートのセッションで TFTP 媒体の SHA と左欄の観測を記録) が通ったら行を削除する |
 | N11-RH | PowerMac3,3 の USB の線 0x1b・0x1c が配られること ([割り込み設計](../decisions/ppc/PPC_IRQ_DESIGN.md) §8) | mac99 と実機で配線が違う | P2 の 4 部品と N11-3 の QEMU 受入後、G4 実機で kdebug の記録を確かめる |
@@ -197,8 +198,7 @@ GUI の端末 (`/bin/t5a_display`、PowerMac は `/usr/bin/t5a_display.bin`)・m
 |---|---|---|---|
 | PPC-7450-IDLE-SPIN | PowerMac の 7450 は CUI の空のプロンプトで CPU が空回りする (QEMU で約 101%、7455 は nap で約 19%)。7450 は NAP=0 を正式とする (sys/arch/ppc/kernel_cpu.c の ppc_cpu_power_init、機種設定 nap7450 の既定 0) | QuickSilver (7450) で観測した固まり。MPC7450CE の Erratum 39 (rev ≤2.1、L3E=1) か 49 (rev 2.3) と見られる。機体の rev は未採取。今の G4 は 7400 で確かめられず、QEMU はエラッタを模さない。sys_halt は共通の idle_wait_step を通る (wt/int-ppc-idle 927c748) | PowerPC の PM: 745x の実機が手に入った時に PVR の rev と L3CR を採り、エラッタの回避を足して nap を許せるかを決める |
 | PPC-745X-NAP-ERRATA | 7455 の nap の前の手当て: MPC7455CE の 9 番 (L3 が動いている時、nap に入った直後の snoop を落とす) と 18 番 (L2 の先読みが止まる前に QREQ)。nap の前に MSSCR0 の L2PFE を落とし、dssall・sync・isync を置いて、戻りで戻す | 手本は FreeBSD powerpc/cpu.c と MPC7450UM 10.2.4・表 2-33、番号は MPC7455CE Rev 23。7450 は nap を使わない (同じ事は MPC7451CE の 39・49・57)。動く実機は 7400 だけ (7450 の PowerMac3,5 は故障中) で、QEMU でも効き目を確かめられない | PowerPC の PM: 7455 の実機が手に入った時に設計する |
-| PPC-BOOT-RH | ppc-boot の像 (boot.c) の実機確認の残り: ch-a の open と非ページ境界の `map` (窓 0x20) | G4 の 2026-11-13 の受入は kboot の像で ELF の受理・screen の OF 行・0x20000 の非衝突まで確かめた ([TASK_PPC_REALHW](ppc/TASK_PPC_REALHW.md) §2)。QuickSilver の ESCC は筐体の外に出ておらず観測路が無い | ESCC を観測できる機械か配線ができた時 |
-| PPC-MMU-RH | ppc-mmu の実機確認の残り: 7455 (G4 の受入は 1 台だけ)、OF の後の ESCC の配線 | G4 で切り離しの後の独自の変換・DSI/ISI・DEC・HPT・DMA の cache の同期は動いた ([TASK_PPC_REALHW](ppc/TASK_PPC_REALHW.md) §2)。HIGH_BAT・HID0 の CPU 別の違いは 1 種しか見ていない | 7455 の機械が手に入った時、ESCC は PPC-BOOT-RH と同じ |
+| PPC-MMU-RH | 製品の MMU の実機確認の残り: 7455 (G4 の受入は 1 台だけ)、OF の後の ESCC の配線、ch-a の open と非ページ境界の `map` (窓 0x20) | G4 で切り離しの後の独自の変換・DSI/ISI・DEC・HPT・DMA の cache の同期は動いた ([TASK_PPC_REALHW](ppc/TASK_PPC_REALHW.md) §2)。HIGH_BAT・HID0 の CPU 別の違いは 1 種しか見ていない | 7455 の機械が手に入った時、ESCC を観測できる機械か配線ができた時 |
 | PPC-DEC-RATE-G4 | G4 実機の DEC 処理速度 / 対応 G4 | 現用 7400 では確認不可 | PowerPC の PM: 対応機で同一正常像の起動と半速・100 Hz 像の診断・停止を採取 |
 | NOFPU-RH | FPU の無い実機 (386・486SX の PC-98) で、判定・SoftFloat の SQLite・x87 のエミュレータを確かめる | 手元に FPU の無い実機が無い (ユーザー 2026-11-16「実機の受入は延期」)。NP21/W の受入は NOFPU-1 で行う | FPU の無い実機が手に入ったとき |
 | FEPLEARN-2 | (a) ROFS 上で空・既存の学習 DB への書き込みを断り、システム辞書で変換を続けられること。[学習 DB の設計](../design/kernel/ime/ime_user_store.md#開く手順-fep_user_open) | 現行の mount には読み取り専用の指定がない。(b) は req199 で PROTECTED 3、学習 DB の CRC は不変。大文字小文字違いの別名は Windows で作れず未確認 | ROFS を用意できた時に両方の DB で変換と書き込み拒否を確認する |

@@ -1,5 +1,6 @@
 > 出所: ~/os32-tmp/run/ppc-7400/DESIGN.final.md (astra 起草、sol・fable reviewer の 3 回の往復で確定、2026-11-29)
 > 状態: **現行 (2026-11-29)** — PowerPC の CPU 7400・7410 への対応の確定設計 (ユーザー決定 2026-11-29「7450の実装を手本に7400や7410などに落とし込んで。迷う部分はBSDに」)。段 A〜C を実施し、段 D のレビュー修正を反映。7400・7410 の実機確認は未実施。段の状態は票 TASK_PPC_REALHW が持つ。
+> 2026-12-28 のユーザー決定で単独像を廃止。以下の独立像の記述は当時の設計記録。現行の `ppc_cpu` は製品経路の SPR 列と `kernel_cpu.o` を照合する。
 
 # PowerPC 7400・7410 対応 詳細設計 r3
 
@@ -183,7 +184,6 @@ CPU ディレクトリは sys/arch/ppc/。行数はコメントを含む概算�
 | 新 PVR 2 種と revision | host で 000c0209/800c1104 と各上位値の別 revision を両入口に入力 | 下位まで一致を要求 |
 | 未対応版 | 750 の上位値と未知値で停止を捕捉。750 が段 A で OF に達した場合だけ両像で FAIL:KB:CPU が 1 行、TAKEOVER がなく、世代別 setup への到達 0 件 | default を 7400 経路へ変更 |
 | 製品 BAT | 各新 CPU で I/D 0–3U のゼロ 8 回と末尾同期、RAM BAT 設置 0 件を比較 | DBAT3U を削除 |
-| 独立像 BAT | reset(4)、set(0,既存 L,既存 U) の順を trace。全 4 CPU で独立像の PROBES-PASS と DEC-PASSを確認 | count を 8 に変更 |
 | 電力設定 | HID0 初期値を複数与え DOZE/DPM、NAP/SLEEP、他ビットの保存と同期順を比較 | DOZE を消す |
 | 新 CPU への旧 SPR 混入 | 両像で旧 HID0 初期化・上位 BAT・L2/L3 書き込み が新経路に無いことを確認 | 最初の DBAT とストリーム停止の同期順を壊す |
 | 7400 の起動 | ppc_boot_74xx の core・powermac で argv と CPU 別 serial を照合 | core の 7400/boot-serial.log を除去 |
@@ -192,7 +192,7 @@ CPU ディレクトリは sys/arch/ppc/。行数はコメントを含む概算�
 | 新 CPU の実効 HID0 | ppc_boot_74xx は既存 MACHCFG HID0 行（`sys/platform/powermac/ppc_kernel.c`（apply_machine_config））で DOZE と DPM が共に 1、NAP と SLEEP が共に 0 を照合（同表示に到達する構成） | DOZE を NAP に置換 |
 | machcfg | 両 CPU で MACHCFG の報告行が seed=plat … nap=0/n-a。nap7450 を有効にする設定ファイルを置いても同じ値・出所 | 新ペアで nap7450 を許すと n-a が def/file に変わり失敗。power_apply は 7450 以外で戻るため HID0 は判定に使わない |
 | 旧 SPR と同期 | 両像で 7450/7455 の SPR 操作・同期の順序と値を基準ホスト trace と完全照合 | 同期を入れ替える |
-| 旧関数のバイト | 同一コンパイラ・フラグでkernel_cpu.o・cpu_setup.o の全生バイトと relocation の完全一致 | 旧 NAP マスクの 1 bit を変更 |
+| 旧関数のバイト | 同一コンパイラ・フラグで kernel_cpu.o の全生バイトと relocation の完全一致 | 旧 NAP マスクの 1 bit を変更 |
 | 時計と操作 | OF timebase-frequency、TB 前進、DEC tick と入力後の復帰、既存シェル出力を観測 | 新 CPU で待機からの復帰を抑止 |
 
 **完成像の比較手順**
@@ -249,7 +249,7 @@ CPU ディレクトリは sys/arch/ppc/。行数はコメントを含む概算�
 5. 新ペアの判定の方法 (fable P2-1・sol r3): 待機・tlbsync の前・DR の切替の前の新ペアの判定は、その場で mfpvr を読んで上位 16 bit を比べる (常駐の変数は足さない)。dssall は機種の層に直に書かず `cpu_7400.c` の 1 関数 `ppc_7400_stream_stop()` (C から呼ぶ所) にまとめ、アセンブラの所 (entry.S・takeover.S・ベクタ) だけ命令のまま。§4 の目標の文は「7450/7455 の待機・該当の経路は、mfpvr・比較・分岐の 3〜4 命令の増。永続の .data/.bss は 0 B」に直す。
 6. 常駐量と工数 (fable P3-4): 共有のファイルの変更が増えたので、常駐の見込みを 0.5–2 KiB、段 B を 1–1.5 日に見直す。実測は段 C。
 7. 7410 の照合 (sol r3): core は READY の約 2 秒後に MACHCFG HID0 と PVR の行を出すので、ppc_boot_74xx の起動の判定に同じ run の PVR 行まで待つ条件を入れる。argv と serial の個別の取り違えの変異はそのまま。
-8. 7450/7455 のバイトの合格条件 (本線 PM 了承): (a) 変更 0 行の旧 2 ファイル kernel_cpu.o・cpu_setup.o の生バイトと relocation の完全一致 (b) ホスト試験で 7450/7455 の SPR と同期の列が基準と同じ (c) 既存の 7450/7455 の起動 12 組と既存の変異が通る。新ペアの分岐が入る共有のファイル (entry.S・takeover.S・kernel_boot.c・kernel_dec.c・pmap.c・mmu_start.c・ベクタ・exec_resume.S・mmu.S を呼ぶ側) は、7450/7455 の経路が「足した検査と分岐のほかは命令と順が基準と同じ」ことを関数ごとの逆アセンブル (再配置の記号名で正規化) の差分で示す。旧 2 ファイルを変える必要が出たら (a) を同じ方法に置き換える。完成像の比較は参考で合否にしない。 (2026-12-23: 分岐予測の 5 ビットを足し、kernel_cpu.o の基準の値を採り直した。7400/7410 の道は変えていない。)
+8. 7450/7455 のバイトの合格条件 (本線 PM 了承): (a) 変更 0 行の旧ファイル kernel_cpu.o の生バイトと relocation の完全一致 (b) ホスト試験で 7450/7455 の SPR と同期の列が基準と同じ (c) 既存の 7450/7455 の起動 12 組と既存の変異が通る。新ペアの分岐が入る共有のファイル (entry.S・takeover.S・kernel_boot.c・kernel_dec.c・pmap.c・mmu_start.c・ベクタ・exec_resume.S・mmu.S を呼ぶ側) は、7450/7455 の経路が「足した検査と分岐のほかは命令と順が基準と同じ」ことを関数ごとの逆アセンブル (再配置の記号名で正規化) の差分で示す。旧 2 ファイルを変える必要が出たら (a) を同じ方法に置き換える。完成像の比較は参考で合否にしない。 (2026-12-23: 分岐予測の 5 ビットを足し、kernel_cpu.o の基準の値を採り直した。7400/7410 の道は変えていない。)
 9. 未決 1 件 (PowerMac3,3 の機体の違い) は推奨どおり: 実機の記録が取れてから別の段を開くかを判断する (ユーザーへの諮りは本線 PM)。
 
 ## 段 B1 の実装で設計者が決めたこと

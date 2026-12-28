@@ -140,7 +140,7 @@ docs/design/tools/check_layers.md §8。起動の順は共通の `sys/kern/init/
 
 像は QEMU mac99 で OF から入り、案 D の paging・例外・MPIC・decrementer まで
 初期化する (`python3 -B tools/ppc/kboot_accept.py`)。票は docs/tasks/ppc/ の TASK_PPC_KBOOT。
-独立 bootstrap のビルドは `make ppc-boot`。PowerPC 像の QEMU 起動は `python3 -B -m tests.infra.ci run --check ppc_boot --config powermac` で確認する。
+PowerPC 像の QEMU 起動は `python3 -B -m tests.infra.ci run --check ppc_boot --config powermac` で確認する。
 x86 の旧一覧を ARM に通す測定は別系列のまま維持する。
 
 内部呼出属性は [`callconv.h`](../sys/include/callconv.h) に集約する。

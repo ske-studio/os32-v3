@@ -24,7 +24,6 @@ int ofw_parent(int ph);
 int ofw_package_to_path(int ph, char *buf, unsigned cap);
 int ofw_open(const char *path);
 int ofw_write(int ih, const void *buf, unsigned n);
-void ofw_exit(void);
 /* Only method arguments/results are reversed. catch != 0 is failure. */
 int ofw_call_method(const char *method, int ih, unsigned ni,
                     unsigned no, cell *cells);

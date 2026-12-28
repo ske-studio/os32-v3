@@ -34,3 +34,13 @@ R7 (owner 単位の回収、装置状態は init が戻す) はそのまま。
 3. `module_abort` (どの段の失敗でも): まず状態を ROLLING_BACK にして未公開にする → 依存する部品が残る・停止を確認できない・IRQ / tick / callback / DMA などの参照が残るなら QUARANTINED (資源を返さない) → そうでなければ owner のページを全部回収し、owner を retire して ABSENT。init を一度も呼ばない失敗では公開表は空のまま、FD は閉じ、ページは全部戻る。
 
 検査: `make check-kdebug-init-host` (`test_kdebug_init.py (旧版 f63933516995)` のローダの段)。
+
+## 記録・依存・参照
+
+- 部品の記録は 32 個 (`MODULE_RECORD_CAP`)、1 つの部品の依存は 8 個まで (`MODULE_DEPENDENCY_CAP`)。記録が満杯なら、ファイルを開く前・ページを取る前に断る。
+- 記録に残すのは値だけ (export の番地、依存先の番号と世代、寿命の口)。読み込みの依頼・表・prefix への pointer は残さない — prefix は開始の後に返る。
+- `module_exports` は、同じ世代で RUNNING の部品にだけ表を返す。依存先は `module_start` でもう一度確かめ、RUNNING でなければ BAD_DEPENDENCY。
+- 参照は `module_ref_acquire` / `module_ref_release` で数える。種類は IRQ・TICK・CALLBACK (handler は部品の text の中)・DMA・ACTIVE (実行中の仕事)・REGISTRATION (FS や装置の表への登録、handler は 0)。owner が合い、STARTING か RUNNING の間だけ取れる。
+- IRQ の handler は STARTING の間にも呼ばれうる。登録の時点で、handler が使う物を揃えておく。
+- FS・装置の部品は、init の最後の登録の前に REGISTRATION を取る。登録に失敗した時か、detach が使い手を全部外した後にだけ返す。`dev_unregister` は一覧から外すだけで、使い手が居ない事は示さない。
+- `module_abort` は quiesce → detach → DMA の停止の順 (開始済みの部品だけ)。依存する部品か参照が残れば QUARANTINED にして資源を返さない。もう一度呼んでも二重に返さない。複数の部品は `module_abort_reverse` で読み込みの逆順に戻す。

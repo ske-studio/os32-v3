@@ -65,7 +65,7 @@ Page Fault が発生しないこと。
 
 ---
 
-*前: `05_GFX_MODE.md` ／ 次: `07_BUNSETSU.md` ／ 索引: [`00_INDEX.md`](00_INDEX.md)*
+*前: `05_GFX_MODE.md` ／ 索引: [`00_INDEX.md`](00_INDEX.md)*
 
 ## 4. 候補ゼロ障害の記録 (2026-08-07)
 

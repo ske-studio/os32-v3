@@ -206,7 +206,7 @@ SQLite は既存 VA0/module 生成器で GNU89 の engine/VFS を組み、typed 
 | 部品 (ID) | image / mem / load_span の上限 | reloc / export の上限 | 由来 | 今の大きさ (% = 今 ÷ 上限) |
 |---|---|---|---|---|
 | KDEBUG (1) | 262,144 / 262,144 / 524,288 | 16,384 / 64 | **由来不明** (値だけ — DBGREF 設計 r4 2026-10-14 で理由なしに入り、S0 9c905de で実装。当時の見積りは移す 3 対象 38,067 B・(票 TASK_DBGREF §1-2 の表) で、その 7 倍の 2 の冪の丸めと推測)。load_span は T4a-2 a53c242 で欄を足したときの値で、image_max + mem_max に一致 (旧検査を狭めない値と読める、記載なし)。2026-10-22 の HWDEV 設計の当時の見積り (記録はアーカイブ) が上限 256 KiB の維持と核 ≤192 KiB を M5 の合格条件にすると**決定** | **M3c 取り込み後 (5d597d6、GF を部品へ出した後) 109,060 (42%) / 126,976 (48%) / 143,360 (27%)** (表の件数は M3c 後は未測定)。M3c の前 (2531f49) は 240,036 (92%) / 249,856 (95%) / 274,432 (52%)、表 2,972 (18%) / 19 (30%) |
-| SQLITE (2) | 524,288 / 524,288 / 544,768 | 4,096 / 1 | **実測** (T4a-2 2026-10-18、試作の容器 394,104 B・reloc 3,040、票 TASK_T4_T6_MODULES §7-1 の表の後の「T4a-2 試作測定」) と **導出** (load_span = body 512 KiB + 表の prefix 20,480 B)。512 KiB・4,096 への丸め方は書かれていない | 398,456 (76%) / 385,024 (73%) / 401,408 (74%)、表 3,129 (76%) / 1 |
+| SQLITE (2) | 524,288 / 524,288 / 544,768 | 4,096 / 1 | **実測** (T4a-2 2026-10-18、試作の容器 394,104 B・reloc 3,040) と **導出** (load_span = body 512 KiB + 表の prefix 20,480 B)。512 KiB・4,096 への丸め方は書かれていない | 398,456 (76%) / 385,024 (73%) / 401,408 (74%)、表 3,129 (76%) / 1 |
 | FEP (3) | 131,072 / 131,072 / 147,456 | 4,096 / 1 | `COMPONENTS` の FEP 行。load_span は mem_max + 表の prefix 16,384 B | 59,752 (46%) / 65,536 (50%) / 73,728 (50%)、表 1,207 (29%) / 1 (2026-12-23) |
 | KCG (5) | 16,384 / 81,920 / 86,016 | 256 / 1 | image と表は **由来不明** (T5c-1 ddce74f、当時 kcg.mod 4,644 B。MEMMAP_V3 D14 の見積り「モジュール 4KB」の 4 倍と推測)。mem は image_max + cache 64 KiB (`KCG_ROM_CACHE_BYTES`、BSS、[MEMMAP_V3 D14](decisions/MEMMAP_V3.md) の予算 = **決定** D14) に**式に一致**、load_span は mem_max + 1 頁に一致 | 4,672 (29%) / 69,632 (85%) / 73,728 (86%)、表 23 (9%) / 1 |
 | FM (6) | 65,536 / 65,536 / 81,920 | 2,048 / 1 | **由来不明** (値だけ — T5c-2a 78f648a、FEP の値の写しと推測) | 9,776 (15%) / 20,480 (31%) / 24,576 (30%)、表 260 (13%) / 1 |
@@ -935,7 +935,7 @@ FD に旧フォントを手で置いても読まない。**install.bin (FD → H
 FD 上のパスはすべて 8.3 に収まること (mkfat12 は収まらない名前を黙って切り詰めるので、
 mkpkg が先に断る)。**`core` / `base` に足した物は `fd.exclude` 以外 FD にも入る** — 空きは 2026-09-25 に
 **2HD 359KB / 1221KB、1.44MB 568KB / 1424KB** (MINIMAL をレスキュー兼インストーラに絞った後。
-絞る前は 2HD が数 KB 溢れて作れず、1.44MB は 211KB)。2026-11-08 (アプリの .text を読み取り専用にして末尾をページの境目に揃え、2HD が 54KB に減ったので `fd.exclude` に hexdump.bin を足した後 — ユーザー決定) は **2HD 75KB、1.44MB 266KB** (1.44MB は hexdump を外す前の値)。2026-11-11 に sqlite.mod を除外した後は **2HD 443KB、1.44MB 655KB**。2026-12-23: 許諾の文を LZ4 にし、lz4 を足し、less・hexdump を戻した後は **2HD 140,288 B、1.44MB 361,984 B**。
+絞る前は 2HD が数 KB 溢れて作れず、1.44MB は 211KB)。2026-11-08 (アプリの .text を読み取り専用にして末尾をページの境目に揃え、2HD が 54KB に減ったので `fd.exclude` に hexdump.bin を足した後 — ユーザー決定) は **2HD 75KB、1.44MB 266KB** (1.44MB は hexdump を外す前の値)。2026-11-11 に sqlite.mod を除外した後は **2HD 443KB、1.44MB 655KB**。2026-12-23: 許諾の文を LZ4 にし、lz4 を足し、less・hexdump を戻した後は **2HD 140,288 B、1.44MB 361,984 B**。2026-12-28: 許諾の文の LZ4 を高圧縮にした後は **2HD 84,992 B、1.44MB 307,200 B** (直す前は 76,800 B)。
 [mkfat12.py](../tools/mkfat12.py) は起動 FD の空きが 64 KiB 未満なら生成を失敗させる。MINIMAL を変更したら `make all` の FD の行 (`クラスタ使用: … 残り …KB`) で残量を確認する。
 以前 FD にだけあった試験用の `/bin/timetest.bin` / `/bin/pcmtest.bin` は外した。撤去前の配布試験では case 7 が
 実物の 2 つのイメージを FAT12 として読み戻し、構成とバイト列で等しいことを確かめた。case 7b は
@@ -1255,7 +1255,7 @@ PowerPC の `make ARCH=ppc PLATFORM=powermac` は製品の `PPCKERN.ELF` を
 規則は `build/targets/ppc-powermac.mk` が持ち、クロスツールは `PPC_CROSS_DIR=/home/hight/opt/cross-ppc` を使う。
 module・SDK・配備へは進めない (明示エラー)。共通のソースが機種のヘッダを読む辺は
 `include_layers` が両方の像で数える。
-独立 bootstrap は `make ppc-boot` で組む。登録検査 `python3 -B -m tests.infra.ci run --check ppc_boot --config powermac` は PowerPC の構成を QEMU で起動して確認する。
+登録検査 `python3 -B -m tests.infra.ci run --check ppc_boot --config powermac` は PowerPC の構成を QEMU で起動して確認する。
 原始命令ヘッダだけを足して移植完了とはしない（[arch の手順](../arch/README.md)）。
 
 観測口は `tools/build_profile.py`。`tools/build_compare.sh BASE HEAD` は fonts 不要の

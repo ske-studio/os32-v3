@@ -22,3 +22,4 @@ int display_recover_cell_write(u32 value);
 
 - [sys/kern/console/console.c](console.md)
 - [sys/kern/console/console_backend.h](console_backend.md)
+- [標準フォントの読み手](font_source.md)

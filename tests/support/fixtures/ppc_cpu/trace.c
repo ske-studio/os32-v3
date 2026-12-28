@@ -43,8 +43,6 @@ void ppc_cpu_test_stream_stop(void) { TRACE("dssall"); }
 void ppc_cpu_test_spr(u32 n, u32 value) { TRACE("mtspr", n, value); }
 void ppc_cpu_test_sr(u32 n, u32 value) { TRACE("mtsr", n, value); }
 void ppc_tlb_flush_all(void) { TRACE("ppc_tlb_flush_all"); }
-void ppc_bat_reset(u32 count) { TRACE("ppc_bat_reset", count); }
-void ppc_bat_set(u32 n, u32 lower, u32 upper) { TRACE("ppc_bat_set", n, lower, upper); }
 
 volatile u32 kctx_irq_depth;
 int ppc_irq_enabled(void) { return 1; }
@@ -119,9 +117,6 @@ static void old_pairs(void)
         ppc_cpu_load_sdr1(0x0020000f);
         ppc_cpu_power_apply(raw, 0);
         ppc_cpu_power_apply(raw, 1);
-        TRACE("standalone");
-        hid = PPC_HID_SLEEP | PPC_HID_STEN;
-        ppc_cpu_setup();
     }
     /* BTIC stays off up to 7450 rev 2.0 (NetBSD oea/cpu_subr.c). */
     TRACE("old_btic");
@@ -138,7 +133,6 @@ static void new_pairs(void)
         u32 raw;
         int old_pair = ppc_cpu_identify(&raw);
         if (old_pair || raw != version) finish(1);
-        ppc_7400_setup();
         hid = 0;
         check_stops();
         for (unsigned j = 0; j < sizeof(seeds)/sizeof(seeds[0]); ++j) {

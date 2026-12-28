@@ -56,14 +56,6 @@ sync
 mthid0 045000bc
 sync
 isync
-standalone
-mfpvr 80000201
-mfhid0 01200000
-ppc_bat_reset 4
-ppc_bat_set 0 00000012 00001ffe
-mthid0 010000bc
-sync
-isync
 product
 mfpvr 80010302
 mfhid0 01200000
@@ -120,17 +112,6 @@ mtspr 25 0020000f
 sync
 isync
 ppc_tlb_flush_all
-standalone
-mfpvr 80010302
-mfhid0 01200000
-mthid0 01a00100
-sync
-isync
-ppc_bat_reset 8
-ppc_bat_set 0 00000012 00001ffe
-mthid0 018001bc
-sync
-isync
 old_btic
 mfhid0 00000000
 sync

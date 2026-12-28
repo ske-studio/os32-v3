@@ -41,7 +41,7 @@ python3 -B -m tests.infra.ci run --check link_layers
 | 共通が機種名のヘッダの定数を使う (R4・R6) | 共通の側に機種に依らない名前で値を持ち、機種の側のソースに `_Static_assert` で一致を固定する | `GFX_BB_PLANES` (`sys/platform/pc98/gfx_init.c`)、`GFX_PALETTE_COMPONENT_*` (`sys/platform/pc98/video/backend_pegc.c`) |
 | ドライバが arch のヘッダを読む (R5) | 共通の口を読む (`sys/kern/irq/irq.h`・`sys/include/irq_line.h`・`kernel_tick.h`) | ドライバ 10 本の `idt.h` |
 
-両機種に実装がある口は共通から直接呼ぶ。装置などが無いと答えるだけの既定は共通の 1 か所に `__attribute__((weak))` で置く。必須の口には弱い既定を置かず、実装漏れをリンクで検出する。実行時に装置を選ぶ口と .mod 境界は既存の HAL 表の NULL を使う。機能を外した像だけで空になる処理は、変更箇所が減るなら `exec_gfx.h` のようにヘッダの空の inline にしてよい。
+両機種に実装がある口は共通から直接呼ぶ。装置などが無いと答えるだけの既定は共通の 1 か所に `__attribute__((weak))` で置く。必須の口には弱い既定を置かず、実装漏れをリンクで検出する。実行時に装置を選ぶ口と .mod 境界は既存の HAL 表の NULL を使う。機能を外した像だけで空になる処理は、変更箇所が減るなら `exec_gfx.h` のようにヘッダの空の inline にしてよい。この段落は新しく足す口と、直している束に当てる。今ある弱い記号と `sys/kern/exec/absent/` は、その束を直す時に移す。
 
 contract のヘッダで消えるのは「共通が装置のヘッダを読む」ことで、リンクの時に呼ぶ関数の名前 (`geforce_foreground_poll`・`fdc_media_gen` など) は装置の名前のまま残る。実行時に装置を差し替える口 (HAL) にするのは、この検査の範囲の外。
 

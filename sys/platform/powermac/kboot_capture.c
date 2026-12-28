@@ -1,6 +1,5 @@
 /* OF memory model: OpenBSD macppc/ofw_machdep.c:136-153;
  * NetBSD powerpc/ofw_machdep.c:201,264 (separate reg/available).
- * Cell decoding and MacRISC exception follow mmu_boot.c:158,245-249.
  * OF-PPC binding 8.2.1: use the existing client-interface wrapper. */
 #include "kboot_info.h"
 #include "kstring.h"

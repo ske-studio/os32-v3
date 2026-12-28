@@ -15,6 +15,8 @@ V86 の通常の出口は `v86_cui_display_restore` → `display_restore_98` を
 5. 表示ページ・描画ページを両方 0 にする。
 6. パレットを初期化し (16 色に戻した後でないとアナログパレットにならない)、テキストのカーソル形状を OS32 の形に戻す。
 
+根拠: UNDOCUMENTED の `io_disp.md`・`memsys.md`、Bible §2-6-5、FreeBSD releng/10.4 の `sys/pc98/cbus/gdc.c`。
+
 ## 画面の取り込み (gcap) の後始末
 
 `sys/platform/pc98/kdebug/v86_gcap.c` の `gcap_cui_rebuild` は、取り込みの経路が PRAM とタイミングを既に戻した後なので `display_text_start` だけを呼び (全体の復帰を二重に行わない)、保存したテキスト画面とカーソルを戻す。取り込みを使わない出口は上の全体の復帰を通る。

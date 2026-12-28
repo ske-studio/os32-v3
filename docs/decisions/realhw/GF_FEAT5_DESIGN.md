@@ -27,7 +27,7 @@
 - Ra266 vmap確認: 指定refs・作業資料・OのROM decoder/host試験に実ROMのBIT P値を確認できるデータは見つからず、有無は未確認。`N/nvkm/subdev/bios/vmap.c:29–53`のBIT P v2+20hのLE32ポインタと版10/20hを実装時のinfoで出す（v1/ポインタ0は不在）。合成ROM試験を実機の根拠にしない。
 - 対象: OS32 / PC-9821 Ra266、PCI バス 0 の列挙で見つけた位置、10de:0221、chipset=4ah。実機を今回測定したという意味ではない。
 - O=`/home/hight/os32-v3/`、N=`/home/hight/os32-tmp/refs/geforce6200/nouveau/drivers/gpu/drm/nouveau/` (指定 c03c1a1)、E=`/home/hight/os32-tmp/refs/geforce6200/envytools/`。以下の file:line はこの取得物。
-- 票 `O/docs/tasks/realhw/TASK_GF_FEATURES.md`、比較 `O/docs/decisions/realhw/GF_FEATURE_COMPARE.md`、層 1〜4 (F1〜F4) は [層の契約](../../design/drivers/video/geforce/layers.md) と各ヘッダを前提とする。層3の窓/面台帳と層4の保存型を境界とし、容量は[08_build の部品の大きさの表](../../08_build.md) (正は `tools/module_schema.py`)に従う。
+- 票 `O/docs/tasks/realhw/TASK_GF_FEATURES.md`、層 1〜4 (F1〜F4) は [層の契約](../../design/drivers/video/geforce/layers.md) と各ヘッダを前提とする。層3の窓/面台帳と層4の保存型を境界とし、容量は[08_build の部品の大きさの表](../../08_build.md) (正は `tools/module_schema.py`)に従う。
 - ユーザー決定: 「基本的にすべての機能が同じレベル（GUI以外）には用意されるべきです」「実際の動作確認は実装後のテストでもいいし実機でテストで動作チェックすればいい」。GUIから呼ばずカーネル試験入口まで作る。
 - GNU11、整数演算、kstring、番地/サイズの定数3層管理、P2V等の変換境界、[D1]〜[D4]を維持。MITのN/Eのみを実装資料としGPLのPCI/DRM/TTM実装を写さない。メーカーの詳細資料は指定資料内に無く、メーカー確認済みとはしない。
 
@@ -36,7 +36,7 @@
 | D1 初期化PLLは動的変更関数ではない | `O/hwdev/gf/pll.c`、`sys/dev/video/geforce/gfinit_pll/sequence.inc` の `gfinit_pll_sequence()` はdevinit用。Nの動的列を§2・3に新設する。 |
 | D2 ROM decoderは汎用perf表/任意script実行器ではない | `O/kdebug/gfinit_decode.c`、`gfinit_decode/tables.inc:1–13` は登録済みspan。表解読を新設し、BIT Mのscriptは検証済みspanへ追加する。 |
 | D3 refs欠落は解消（r1から訂正） | 追加された同じc03c1a1・MITのtherm/volt/gpioで§4・5を確定。clk上位の列も`N/nvkm/subdev/clk/base.c:159–215,266–305`に存在する。 |
-| D4 GFの終了/局所復元はOS suspendではない | 比較`:54`。Oのkernel・arch/x86/kernel・includeでsuspend/resume/ACPI/power_managementをgrepした結果はアプリ切替のみ。全ファイル名のACPI/APM/suspend/power/pm検索も該当なし。OS電源管理/サスペンド機構は確認範囲に無い。 |
+| D4 GFの終了/局所復元はOS suspendではない | GF の停止は、出力と CRTC を起動時の値へ戻して 98 の画面に返す終了の処理 ([層の契約](../../design/drivers/video/geforce/layers.md)「起動と停止の順」)。suspend は、VRAM の中身を退避し、復帰の後に GPU の状態を作り直して続ける物で、停止の処理では代わりにならない。Oのkernel・arch/x86/kernel・includeでsuspend/resume/ACPI/power_managementをgrepした結果はアプリ切替のみ。全ファイル名のACPI/APM/suspend/power/pm検索も該当なし。OS電源管理/サスペンド機構は確認範囲に無い。 |
 
 ## 2. クロック（core・shader）と共通境界
 - 全操作は前景の協調切替地点で行う。IRQは記録だけ。`gf_production`が`gf5`を所有し、F1/F2・表示部品の寿命内に置く。割込み禁止で5ms/2秒を待たない。

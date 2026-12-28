@@ -25,8 +25,8 @@ enum { PHY_START, PHY_RESET_WAIT, PHY_AN_WAIT, PHY_DONE };
 
 /* OpenBSD miidevs:46,178 and bmtphy.c:67-68; miivar.h:236-238,
  * mii.h:103-104 define the OUI/model extraction. BCM5201 needs only
- * mii_phy_reset (bmtphy.c:236-). Measured on PowerMac3,3: BCM5400 (0020/6047) and
- * BCM5411 (0020/6071). NetBSD brgphy.c:809-827 brgphy_reset follows the reset
+ * mii_phy_reset (bmtphy.c:236-). Measured: BCM5400 (0020/6047) on PowerMac3,3 and
+ * BCM5411 (0020/6071) on PowerMac3,5. NetBSD brgphy.c:809-827 brgphy_reset follows the reset
  * with brgphy_bcm5401_dspcode (:1047) and brgphy_bcm5411_dspcode (:1074). */
 struct phy_write { u32 reg, value; };
 static const struct phy_write bcm5401_dspcode[] = {

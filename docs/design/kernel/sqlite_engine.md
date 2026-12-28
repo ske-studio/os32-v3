@@ -56,8 +56,13 @@ quiesce と接続・group の解放を確認できたときだけ予約を解除
 
 失敗時は学習のパスを無効にし、FEP の文と group を片付けてから SQLite を止める。
 
+- `services_boot` は起動ごとに 1 回だけ。成功すると SERVICES_READY になり、その後で FEP を公開する。
+- どの段の失敗でも、公開を止めて FEP・SQLite を戻し、MINIMAL で続ける。戻せない時は MINIMAL_QUARANTINED とし、資源を返さず量を記録する。
+
 ### 予算
 
 MEMSYS5 の池から学習用の予約を引いた額が APP と SYSTEM の合計の上限になる。
+断られるのは APP の確保だけで、SYSTEM と FEP は池の残りまで使える。
+1 件ごとに 8 byte の札 (種類と額) を前に置き、解放と realloc は確保した時の種類の額を動かす。realloc の失敗では元の塊が残る。
 学習の既定は従来の下限 99 KiB で、設定値が大きければそちらを使う。
 システム辞書と連接表は [FEP の頁領域](ime/ime_kkc.md) に置き、この池を使わない。

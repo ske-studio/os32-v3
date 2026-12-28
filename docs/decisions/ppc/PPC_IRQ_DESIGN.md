@@ -36,7 +36,7 @@ OF の実物: QEMU = 設計時の記録  `of-7400.txt`・`of-7450.txt` (2 つは
 ### 1-3. 統合の判断 (POLICY_DEV §1)
 1. 同じ役目は本線にある: `sys/kern/irq/irq.c` と `platform_irq.h`。PowerPC 用の別の配り手は作らない。
 2. 機種に依る所は既にある 6 本の口の後ろに置く (MPIC = `mpic.c`)。足すのは機種の中の関数 `pm_mpic_line_add` 1 本で、共通の口は増やさない。
-3. 向きは合う: tick が保証・IRQ が加速 (irq.h の契約)、DEC 1 kHz・論理 100 Hz はそのまま。PCI_IRQ_ROUTE_DESIGN 追記 1 P2-1 (G4 は line = source、32 以上が来る) と同じ向き。同設計の `pci_irq_platform.h` は木に無いので、この段はそれに依らない。
+3. 向きは合う: tick が保証・IRQ が加速 (irq.h の契約)、DEC 1 kHz・論理 100 Hz はそのまま。線の番号は MPIC の source そのもので、32 以上も来る (番号の出所は §2、幅の扱いは §4 の「番号の幅」)。
 
 ## 2. 線の番号
 **出所は OF の interrupt-map だけ。** PCI の Interrupt Line (0x3C) は読まないし書かない — O は OF だけで解く (`O/pci/pci_machdep.c:154-187`)。N は 0x3C に書き直す (`N/macppc/pci/pci_machdep.c:306-309`) が、OS32 の今の config の口は書けない機能を成功と返し、host も 1 つしか引けない (§1-2) ので取らない。

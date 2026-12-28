@@ -39,7 +39,7 @@
 
 - 旧像のヘッダ実測: file=104,860B、payload=88,476B、mem=118,784B、prefix=16,384B。整列・表を含み、BSS は file に含まない。
 - 現行 S6 の 239,908B は [REALHW_RECOVER_ADDENDUM.md](REALHW_RECOVER_ADDENDUM.md) の末尾とユーザー提供値。残り 22,236B、91.52%。現行 .o の実測値と偽って内訳を作らない。
-- **実物との食い違い 2 件**: ① 手元像は 104,860B で GF/window の .o も欠け、S6 の 239,908B と世代が違う。② `docs/tasks/v3/TASK_T4_T6_MODULES.md` の 96 行は ops 2/18 口、schema は ops 3/19 口。
+- **実物との食い違い 2 件**: ① 手元像は 104,860B で GF/window の .o も欠け、S6 の 239,908B と世代が違う。② `docs/archive/v3/TASK_T4_T6_MODULES.md` の 96 行は ops 2/18 口、schema は ops 3/19 口。
 - 分割実装の最初 (M1) に同一ソース・同一設定の map/size/header を採り直す。旧像と S6 像の差 135,048B をそのまま GF の大きさとはしない。
 
 ## 3. 2 つの方式と組み合わせ

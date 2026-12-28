@@ -2,7 +2,7 @@
 
 > 状態: **確定 (2026-12-12、sol 照合 3 回)** — 起草 astra (gpt-6.3-astra)。往復の稿と照合は ~/os32-tmp/run/cc-speed/ (DESIGN.r1〜r3・REVIEW.r1〜r2) と ~/os32-tmp/run/cc-speed-rv3/。ユーザー決定 2026-12-12「ok」(照合を軽くする段を CI の流れに足す)
 > 完了の基準: 変異 46 本・週次 8 本の変異ごとの終了コードと最後の診断が基点と一致
-> 上位: [CI_SPEED_DESIGN](CI_SPEED_DESIGN.md)
+> 上位: [CI_SPEED_DESIGN](../../design/tools/ci/CI_SPEED_DESIGN.md)
 
 
 2026-12-12 改稿。基点は main `6d5b3229169e8308b09c17e3ea5243ef710af07c`。

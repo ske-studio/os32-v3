@@ -14,7 +14,6 @@ static inline void _disable(void) { ppc_disable(); }
 static inline unsigned int irq_save(void) { return ppc_irq_save(); }
 static inline void irq_restore(unsigned int flags) { ppc_irq_restore(flags); }
 static inline int _irq_enabled(void) { return ppc_irq_enabled(); }
-static inline void _lidt(void *p) { ppc_vector_install(p); }
 /* Foreground only; returns with EE enabled. Never call from trap/IRQ. */
 void arch_cpu_idle(void);
 void arch_cpu_halt(void);

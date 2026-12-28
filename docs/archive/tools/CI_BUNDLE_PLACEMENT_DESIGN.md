@@ -1,6 +1,6 @@
 # PowerPC の検査束の配置と実測（設計案 r3）
 
-> 状態: **確定 (2026-11-29、sol 3 回、決裁事項は PM の最終反映の節)** — PowerPC の束の割り振りの直し (os32powerpc との約束 b)。正典の CI の設計は [ci_v2](ci_v2.md)。
+> 状態: **確定 (2026-11-29、sol 3 回、決裁事項は PM の最終反映の節)** — PowerPC の束の割り振りの直し (os32powerpc との約束 b)。正典の CI の設計は [ci_v2](../../design/tools/ci/ci_v2.md)。
 
 ## r2 → r3 の変更点
 

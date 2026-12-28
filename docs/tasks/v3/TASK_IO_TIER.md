@@ -1,6 +1,6 @@
 # TASK_IO_TIER — I/O の Tier 制御 (協調点の Tier・予算・設定表・pump)
 
-> 状態: **持越し・保留 (TASK_LAN_BULK 待ち、12-04)** — A0〜A5・T1・T2・D1〜D5・C1・C2・L1・E1・E2 は済み。LAN 一括転送に依る受入は TASK_LAN_BULK 着手時。詳細設計は [IO_TIER_DESIGN](../../decisions/IO_TIER_DESIGN.md)。
+> 状態: **持越し・保留 (2026-12-28)** — A0〜A5・T1・T2・D1〜D5・C1・C2・L1・E1・E2 は済み。残りは LAN 一括転送に依る受入の確認。待っていた TASK_LAN_BULK は main に入り、受入完了・実機確認待ち (2026-12-24)。詳細設計は [IO_TIER_DESIGN](../../decisions/IO_TIER_DESIGN.md)。
 > 関係: 最初の利用者は票 TASK_LAN_BULK (docs/tasks/network/)。時計は票 TASK_TICK_1KHZ の T1。
 
 ## 0. ユーザー決定 (2026-11-14)
@@ -23,5 +23,5 @@
 | A0・A1 (契約の行・`sys/kern/io_work.h`) | 済 (2026-11-15) |
 | A3 (`sys/kern/io_work.c`)・A4 (`sys/kern/io_policy.c`) | 済 (2026-11-16、独立レビューの直し 1 回)。ビルドへの登録は A5。共有の口 `sys/kern/io_clock.h`・`sys/kern/io_policy.h` と PM の決定 P1〜P4 は設計の末尾 |
 | A5・T1・T2・D1〜D5・C1・C2・L1 | 済 (2026-11-16〜17、main の git log。この行は 2026-11-19 に本線 PM が実物に合わせて直した — 前は「未着手」のままだった) |
-| E1・E2 | 済 (2026-11-21)。host 試験の不足を補い、io_dispatch の互換枠での時計の読み出しを 2 回にした。NP21/W の受入 PASS。LAN 一括転送に依る項目は TASK_LAN_BULK 着手時に確認する |
+| E1・E2 | 済 (2026-11-21)。host 試験の不足を補い、io_dispatch の互換枠での時計の読み出しを 2 回にした。NP21/W の受入 PASS。LAN 一括転送に依る項目の確認は残っている |
 | P1 | 不要。PowerPC は io_work・io_policy を既にリンクしている |

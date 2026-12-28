@@ -10,5 +10,4 @@ static inline void *ppc_cell_ptr(cell a) { return (void *)a; }
 void ppc_disable(void);
 void ppc_stop(void) __attribute__((noreturn));
 void powermac_boot(ppc_ci ci);
-void powermac_mmu_boot(ppc_ci ci);
 #endif

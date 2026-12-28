@@ -79,19 +79,16 @@ include $(TARGET_MK)
 programs: guest-test-scripts
 guest-test-scripts:
 	python3 -B tools/deploy_manifests.py --scripts $(PLATFORM) $(if $(KB_OUT),$(KB_OUT),$(BUILD_OUT))
+# PowerPC の道具の置き場の既定 (build/kkc.mk・build/sdk.mk も読む)。
+PPC_CROSS_DIR ?= /home/hight/opt/cross-ppc
 include build/abi_contract.mk
 
-# Both targets distribute the same independent-block LZ4 frames.
+# Both targets distribute the same independent-block LZ4 frames, compressed as
+# small as LZ4 allows because the 2HD boot floppy carries them.
 build/out/licenses/%.lz4: LICENSES/%.txt Makefile
 	@mkdir -p $(@D)
-	python3 -c 'from pathlib import Path; import lz4.frame; Path("$@").write_bytes(lz4.frame.compress(Path("$<").read_bytes(), block_linked=False, store_size=True))'
+	python3 -c 'from pathlib import Path; import lz4.frame; Path("$@").write_bytes(lz4.frame.compress(Path("$<").read_bytes(), block_linked=False, store_size=True, block_size=lz4.frame.BLOCKSIZE_MAX256KB, compression_level=lz4.frame.COMPRESSIONLEVEL_MAX))'
 
-
-# The bootstrap remains independent; always forward its own cross directory.
-PPC_CROSS_DIR ?= /home/hight/opt/cross-ppc
-.PHONY: ppc-boot
-ppc-boot:
-	$(MAKE) --no-print-directory -j1 -f build/ppc.mk CROSS_DIR=$(PPC_CROSS_DIR) all
 # ドキュメントを Windows 側 (C:\WATCOM\docs\os32) へミラー / 逆方向は tools/sync_hwdocs.sh
 .PHONY: docs-gen docs-win
 

@@ -121,7 +121,6 @@ int ofw_write(int ih, const void *buf, unsigned n)
     cell a[4] = {ih,ppc_ptr_cell(buf),n,0};
     return ofw_call("write",3,1,a) == -1 ? -1 : (int)a[3];
 }
-void ofw_exit(void) { ofw_call("exit",0,0,0); }
 int ofw_call_method(const char *method, int ih, unsigned ni,
                     unsigned no, cell *cells)
 {

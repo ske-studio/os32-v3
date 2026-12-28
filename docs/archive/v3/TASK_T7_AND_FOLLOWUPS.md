@@ -1,6 +1,6 @@
 # TASK_T7_AND_FOLLOWUPS — 低位解放・OpenType と v3 後半への接続
 
-> 上位: [V3_PLAN](V3_PLAN.md)
+> 上位: [V3_PLAN](../../tasks/v3/V3_PLAN.md)
 
 > 状態: **受入完了・実機確認待ち (2026-10-20)** — T7a・T7b の全段は main、NP21/W で受入済み。残りは実機 Ra266 の確認 (台帳 T7B-REALHW・T4T7-RH)。
 

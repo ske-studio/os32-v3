@@ -1,6 +1,6 @@
 # TASK_T3_LAYOUT — T3 カーネル帯・常駐シェルの詳細設計
 
-> 後続: [TASK_T4_T6_MODULES](../../tasks/v3/TASK_T4_T6_MODULES.md)・[TASK_T7_AND_FOLLOWUPS](../../tasks/v3/TASK_T7_AND_FOLLOWUPS.md)
+> 後続: [TASK_T4_T6_MODULES](TASK_T4_T6_MODULES.md)・[TASK_T7_AND_FOLLOWUPS](TASK_T7_AND_FOLLOWUPS.md)
 
 > 状態: **受入完了 (2026-10-18)** — T3a0〜T3d2 の全段が着地し NP21/W 64MB で受け入れた (T3d2 の総点検 `~/os32-tmp/evidence/2026-10-18/t3d2_np21w/RESULT.md`)。後続 (T4) への引渡しは §7。構成別 (8MB・17MB・Ra266) と D15 の判定は台帳 (H-4・T3D2-D15・T4T7-RH)。
 >
@@ -37,7 +37,7 @@
 ## 1. 着手条件と成果物
 
 T3 は T2c〜h の統合・受入後に実装する。旧「e5は別worktree」「T2完了後に確定」は吸収済み (§0)。T2 の未確認は T3 の成功で消さず、`DEFERRED_TESTS.md:15-21,82` の次回ゲスト8行・R7-1目視等と LAN L-B の関門を PM が閉鎖根拠で照合する。順序は R7FIX2 → ゲスト/実機 → LAN L-B → T3 (`DOCS_REORG_T3.md:123-126`) のまま、文書の再照合は並行可。§6 の案5の配置・予約検証を配置切替前の関門とする。
-固定 PD/PT は R7FIX2 の11枚目を含めて §2-2 の画像外枠へ移設する。DMA を低位の池へ移し、旧 shell heap 周囲には両guard・余裕つきPT枠・16KiB kstackを置く (案5)。後続は [T4〜T6b](../../tasks/v3/TASK_T4_T6_MODULES.md)、[T7 と後半](../../tasks/v3/TASK_T7_AND_FOLLOWUPS.md)。
+固定 PD/PT は R7FIX2 の11枚目を含めて §2-2 の画像外枠へ移設する。DMA を低位の池へ移し、旧 shell heap 周囲には両guard・余裕つきPT枠・16KiB kstackを置く (案5)。後続は [T4〜T6b](TASK_T4_T6_MODULES.md)、[T7 と後半](TASK_T7_AND_FOLLOWUPS.md)。
 
 | 引渡し ID | T3 の責務と閉じる観測 |
 |---|---|
@@ -107,7 +107,7 @@ SHM後方guardと固定PT手前guardまでのSLACKは区別し、旧「後方予
 
 T2fのCPL=3用 `_sbrk` (EXACT mem_map) と **常駐shell/gshell用CRTのビルド分離は既にある** (`build/programs.mk:39-49`)。resident版は `nano_adapter.c:127-190` の固定 `sbrk_heap_limit` と範囲/符号/overflow検査を継承し、exec側が共通計算した `exec_base` を限界に渡す。ユーザー入力フラグでresident経路を選ばせない。exec_heapは固定256KiB内で現行allocatorを初期化する。shellヘッダheap_szは0なら256KiB、0超256KiB以下ならexec_baseから下詰めでその長さを使い、余りをsbrkへ渡さない。256KiB超は入口前に拒否。公開後の移動・再分割はせず、子終了は `exec_heap_restore_state()`、shell heapの再初期化は禁止。
 
-この256KiBはT3用の暫定設計値としてT3cでshell/gshellと子ネストのpeakを実測し、T7bでfont込みの再ゲートを通す。全体の SLACK 再計測では、T7 の page0 snapshot は既存4096Bの転用として追加0Bとする ([T7 §1-1](../../tasks/v3/TASK_T7_AND_FOLLOWUPS.md#1-1-v86-状態遷移))。既存占有を二重計上しない。T7bの未来の実測をT3完了の前提にはしない。足りなければ同じ1MiB内の固定分割定数を変更・全再ビルドして再受入し、実行中の境界移動で救済しない。
+この256KiBはT3用の暫定設計値としてT3cでshell/gshellと子ネストのpeakを実測し、T7bでfont込みの再ゲートを通す。全体の SLACK 再計測では、T7 の page0 snapshot は既存4096Bの転用として追加0Bとする ([T7 §1-1](TASK_T7_AND_FOLLOWUPS.md#1-1-v86-状態遷移))。既存占有を二重計上しない。T7bの未来の実測をT3完了の前提にはしない。足りなければ同じ1MiB内の固定分割定数を変更・全再ビルドして再受入し、実行中の境界移動で救済しない。
 
 **T3 の予算式 [推、未リンク]**: `C=align_up(現行__bss_end,4096)+8192`、`R=align_up(C+770560,4096)+4096+131072`、`chain_end=R+196608+4096+2×4096+229376` とするとT3abは `0x2E0000`、SLACKは1,048,576 B (256頁)。FIXEDの2頁は全機種常駐で、ARENA_TOPの動的metadataは別勘定。SQLiteの128KiBは既存占有の移動、guard4KiBとKHEAP復元16KiBは増分として数える。
 Unicodeの7,063組×4 B=28,252 B (`lib/unicode_jis_table.h:2-8`)、FIXED8,192 B、実装code/data/BSS増分の仮枠16,384 B [推] を現行像に足し、各境界を丸めると `chain_end≈0x2EA000`、SLACK≈1,007,616 B (246頁)。仮枠はT3ab8KiB・c2KiB・d2KiB・予備4KiB、SDK/試験部品は別測定。案5でもSLACK終端は0x3E0000で不変、低位の一般池はDMA予約で64KiB減り、固定PT枠は予備込みで保持する。圧縮増分はT3d0の試作像とd1の完成像の実長で確認し、shellは1MiB内、kdebugは池の実ページで別ゲートにする。H-4(a)の試験本体はkdebugへ置くが、範囲指定割当のimport追加はexport表は少なくとも1枠4 B＋整列差を常駐仮枠に計上する [推] (`kernel/pgalloc.h:215-218`、`build/kdebug.mk:10-13`、`kdebug/generated/kdebug_kexports.c:58`)。製品像増分0とは断定しない。

@@ -12,7 +12,6 @@
 #define PPC_MSR_FE1 0x100
 #define PPC_MSR_FE (PPC_MSR_FE0|PPC_MSR_FE1)
 #define PPC_MSR_BE 0x200
-#define PPC_MSR_IP 0x40
 #define PPC_MSR_IR 0x20
 #define PPC_MSR_DR 0x10
 #define PPC_MSR_RI 0x2
@@ -54,11 +53,7 @@
 #define PPC_HID_SLEEP 0x00200000
 #define PPC_PTE_V 0x80000000
 #define PPC_PTE_H 0x40
-#define PPC_PTE_RC 0x180
 #define PPC_SR_KP 0x20000000
-#define PPC_ATTR_RAM_RW 0x12
-#define PPC_ATTR_RAM_RO 0x13
-#define PPC_ATTR_IO_RW 0x2a
 #define PPC_PAGE_SHIFT 12
 #define PPC_PAGE_SIZE 4096
 #define PPC_PAGE_MASK 0xfffff000
@@ -75,13 +70,8 @@
 #ifndef __ASSEMBLER__
 #include "types.h"
 #include "ppc_boot.h"
-struct ppc_vector_image;
 /* Identify returns 0 for unknown PVR; caller must diagnose and stop.
  * Remaining CPU functions require real mode with interrupts disabled. */
-void ppc_cpu_setup(void);
-void ppc_7400_setup(void);
-void ppc_7400_sr_sdr1_load(const u32 sr[16], u32 sdr1);
-void ppc_7400_mmu_enable(void);
 void ppc_7400_disable_bats(void);
 void ppc_7400_power_init(void);
 void ppc_7400_stream_stop(void);
@@ -93,7 +83,6 @@ void ppc_cpu_load_segments(void);
 void ppc_cpu_load_sdr1(u32 sdr1);
 /* Foreground wait requires EE=1; preserves EE. */
 void ppc_cpu_nap(void);
-void ppc_vector_install(const struct ppc_vector_image *image);
 void ppc_tlb_flush_all(void);
 void ppc_tlb_flush_one(u32 va);
 void ppc_sr_sdr1_load(const u32 sr[16], u32 sdr1);

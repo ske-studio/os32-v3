@@ -19,11 +19,26 @@ struct loader_source {
 };
 
 /* The kernel file waits here, above both kernel LOAD ranges and the hash table.
+ * A firmware load-base of 0x2000000 would put the received file here as well.
  * Whole pages: firmware maps pages, so a partial one may be left unmapped. */
 enum { WORK_AT = 32 << 20 };
 static unsigned work_bytes(unsigned size)
 {
     return (size + MEM_PAGE_SIZE - 1) & ~(MEM_PAGE_SIZE - 1);
+}
+
+/* The range firmware would not give, for the failure report. */
+static struct { unsigned start, end; } refused;
+static int claim_at(unsigned va, unsigned bytes, cell *got)
+{
+    cell a[4] = {va, bytes, 0};
+    if (ofw_call("claim", 3, 1, a) || a[3] == (cell)-1) {
+        refused.start = va;
+        refused.end = va + bytes;
+        return 0;
+    }
+    *got = a[3];
+    return 1;
 }
 
 static int disk_read(int file, unsigned long long offset, void *data, unsigned bytes)
@@ -91,12 +106,12 @@ static const char *load_image(const struct loader_source *file, int mmu, int hdd
     im->entry = eh.entry;
     for (unsigned i = 0; i < required; ++i) {
         struct loader_segment *p = &im->load[i];
-        cell a[4] = {p->va, p->memsz, 0};
-        if (ofw_call("claim", 3, 1, a) || a[3] == (cell)-1) return "claim failed";
-        im->claim_end[i] = a[3] + a[1];
+        cell got;
+        if (!claim_at(p->va, p->memsz, &got)) return "claim failed";
+        im->claim_end[i] = got + p->memsz;
         ++im->claimed;
-        if (a[3] != p->va) {
-            p->va = a[3]; /* release the actual claim after close */
+        if (got != p->va) {
+            p->va = got; /* release the actual claim after close */
             return "claim address mismatch";
         }
         for (unsigned off = 0; off < p->memsz; off += MEM_PAGE_SIZE) {

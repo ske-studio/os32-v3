@@ -5,7 +5,7 @@
 
 PowerPC の CPU に依る部分。USER の ABI の表は [09_exec](../../../09_exec.md)、CPU の事実と資料は [docs/ppc](../../../ppc/README.md)、7400・7410 の分岐は `docs/decisions/ppc/PPC_7400_DESIGN.md`。機種 (PowerMac) の側は [platform/powermac](../../platform/powermac/README.md)。
 
-## 変換 (`kernel_hpt.c`・`kernel_mmu.S`・`cpu_setup.c`)
+## 変換 (`kernel_hpt.c`・`kernel_mmu.S`・`kernel_cpu.c`)
 
 - **ソフトの表は共通の mm が作る x86 形の PD/PT、ハードの HPT はその写し** (案 D)。DSI・ISI の miss の時だけ `ppc_hpt_spill` が PD を引いて HPT に 1 つ入れる。保護違反・ほかの原因は spill せず通常の fault に回す。
 - HPT は 128 KiB 固定・その大きさに整列。VSID は segment 番号ごとに固定で、AS の切替は PD の根の切替。空きが無い時は主・副の 16 枠を順番に追い出す。
@@ -39,6 +39,6 @@ PowerPC の CPU に依る部分。USER の ABI の表は [09_exec](../../../09_e
 
 `ppc_dma_sync` は PREWRITE = dcbst、PREREAD = dcbf、POSTREAD = dcbi、POSTWRITE = sync だけ。**POSTREAD は両端が 32 バイト整列でなければ断る**ので、小さい descriptor は I/G に写したページに置き、`sync` だけで済ませる (GEM・OHCI の決まり)。
 
-## 休止 (`cpu_setup.c`)
+## 休止 (`kernel_cpu.c`)
 
 7455 は nap、**7450 は nap を使わない** (QuickSilver の実機で固まった。errata の疑い、台帳 PPC-7450-IDLE-SPIN)。機種設定 `nap7450` で切り替える。

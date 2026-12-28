@@ -30,19 +30,14 @@
  * ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 /* Subsystem constants shared by C, assembler and the generated linker script.
- * PPC_BOOT_DESIGN §2/3; BAT values: NetBSD Locore.c:108-113.
- * No public ABI constant is introduced by this independent boot stage. */
+ * PPC_BOOT_DESIGN §2/3. */
 #ifndef OS32_PPC_LAYOUT_H
 #define OS32_PPC_LAYOUT_H
 #define PM_LINK_BASE 0x20000
 #define PM_IMAGE_LIMIT 0x10000
-#define PM_ELF_BUDGET 0x6000
 #define PM_STACK_SIZE 8192
 #define PM_STACK_ALIGN 16
-#define PM_ABI_FRAME 32
 #define PM_CELL_BYTES 4
-#define PM_BAT_RAM_LOWER 0x12
-#define PM_BAT_RAM_UPPER 0x1ffe
 #define PM_MSR_EE 0x8000
 #define PM_ESCC_WINDOW 0x20
 #define PM_ESCC_STRIDE 0x10
@@ -60,26 +55,13 @@
 #define PM_PROP_CAP 4096
 #define PM_PATH_CAP 1024
 #define PM_OPTION_CAP 32
-#define PM_FAIL_CAP 64
 #define PM_CI_CAP 16
 #define PM_METHOD_MAX_INPUTS 6
 #define PM_NOTE_NAMESZ 8
 #define PM_NOTE_DESCSZ 20
 #define PM_NOTE_TYPE 0x1275
-/* Independent MMU test image budgets and reserved address windows. */
-#define PM_MMU_IMAGE_LIMIT 0x20000
-#define PM_MMU_ELF_BUDGET 0x18000
-#define PM_LOW_RESERVED_END 0x3000
-#define PM_BAT_RAM_END 0x10000000
-#define PM_RH_FB_ALIAS 0xf0100000U
-#define PM_IO_ALIAS 0xf0000000
-#define PM_TEST_ALIAS 0x40000000
-#define PM_MAPPING_COUNT 16
 #define PM_REGION_COUNT 35
 #define PM_MEMORY_REGIONS 32
-#define PM_PTEG_INITIAL 0x1000
-#define PM_DIAG_DEC_HZ 100
-#define PM_DEC_DUMP_N 2
 #define PM_MEMORY "/memory"
 #define PM_ROOT "/"
 #define PM_CHOSEN "/chosen"

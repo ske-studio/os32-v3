@@ -100,11 +100,6 @@ static inline void irq_restore(unsigned int flags);
  * コード (sys/dev/char/serial.c の送信ループ)。IF=0 の hlt は二度と起きない。 */
 static inline int _irq_enabled(void);
 
-/* 割り込み記述子表をロードする。
- * 契約: `ptr` はその CPU が期待する形の記述子表ポインタ。中身の形は
- *       arch 固有 (x86 なら limit+base の 6 バイト)。 */
-static inline void _lidt(void *ptr);
-
 /* 次の割り込みまで CPU を止める。
  * 契約: 割り込みが **すでに許可されている** ことを呼び手が保証する。IF=0 の
  *       文脈で呼ぶと永久に起きない (sys/dev/char/serial.c の panic 経路が
