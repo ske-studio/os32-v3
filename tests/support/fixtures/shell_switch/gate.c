@@ -42,14 +42,15 @@ static void result(const char *path, int rc, int gui, int streak) {}
 static void failure(int gui, int rc, int streak) { FAIL("selected shell changed"); }
 static void delay(void) { if (runs == 2) longjmp(done, 1); }
 
+const struct shell_loop_ops platform_shell_ops = {
+    .gui_default = default_cui, .run = run, .prepare = prepare, .loading = loading,
+    .result = result, .failure = failure, .delay_clear = delay,
+};
+
 static void two_runs(void)
 {
-    const struct shell_loop_ops ops = {
-        .gui_default = default_cui, .run = run, .prepare = prepare, .loading = loading,
-        .result = result, .failure = failure, .delay_clear = delay,
-    };
     runs = 0;
-    if (!setjmp(done)) shell_loop_run(&ops);
+    if (!setjmp(done)) shell_loop_run(&platform_shell_ops);
 }
 
 int probe(void)

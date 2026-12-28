@@ -1,21 +1,14 @@
 #include "platform_boot.h"
 #include "platform_memory.h"
-#include "legacy_guest.h"
-#include "fd_redirect.h"
-#include "pipe_buffer.h"
 #include "sys/kern/mm/shlib.h"
 #include "sys/kern/module/module.h"
-#include "sys/kern/dev/dev_name.h"
-#include "lib/path.h"
 #include "os32_kapi_shared.h"
-#include "boot_usr.h"
 #include "boot_fsck.h"
 #include "platform_trap_sink.h"
 #include "arch_io.h"
 #include "platform_machcfg.h"
 #include "ide_boot.h"
 #include "loop_boot.h"
-#include "sqlite_engine.h"
 #include "boot_token.h"
 /* PowerPC core-ready init (milestone 2, PPC_KBOOT_DESIGN sections 2 and 4).
  *
@@ -63,13 +56,10 @@
 #include "wall_time.h"
 #include "sys/kern/idle_work.h"
 
-#include "soft_opna_contract.h"
 #include "root_boot.h"
-#include "kernel_mount_children.h"
 #include "pm_console.h"
 #include "pointer_service.h"
 #include "console_backend.h"
-#include "unicode_file.h"
 #include "display_text.h"
 #include "sys/kern/console/font_source_kcg.h"
 #include "sys/hal/gfx/gfx.h"
@@ -78,12 +68,9 @@
 #include "config.h"
 #include "console.h"
 #include "text_screen.h"
-#include "shell_loop_ops.h"
 #include "sys/kern/gfx/osri/gfx_osri_boot.h"
 #include "input_boot.h"
 #include "hostfs.h"
-#include "bootlog.h"
-#include "kselftest.h"
 #include "kdebug_resident_contract.h"
 #include "kstring.h"
 #include "sys/fs/serialfs/serialfs.h"
@@ -568,67 +555,4 @@ void platform_boot_peripherals(void)
 void platform_boot_finish(void)
 {
     boot_splash_end();
-}
-
-void platform_boot_machine(void)
-{
-    pm_boot_entry();
-    if (!memory_boot_init(PM_BOOT_MEM_KB)) kboot_stop("memory_boot_init");
-    platform_boot_reserve();
-    shm_init();
-    exec_kapi_init();
-    if (ring3_trampoline_init() || paging_boot_user_shared(exec_tramp_page_addr(), 2))
-        kboot_stop("KAPI trampoline");
-    /* The fixed 192 KiB heap cannot hold the 296 KiB resident font. Reserve
-     * a separate RAM arena before any heap clients exist; leave KAPI/SHM's
-     * fixed layout intact. Allocation failure retains the stream-only path. */
-    u32 heap_pfn;
-    if (pgalloc_alloc_n_owner(LEDGER_OWNER_BOOT, PM_CONSOLE_HEAP_BYTES / PAGE_SIZE,
-            MEM_POOL_BASE / PAGE_SIZE, pgalloc_limit_pfn(), LEDGER_TOP_DOWN, &heap_pfn))
-        kmalloc_init(P2V(heap_pfn * PAGE_SIZE), PM_CONSOLE_HEAP_BYTES);
-    else
-        kmalloc_init((void *)KHEAP_BASE, KHEAP_SIZE);
-    platform_boot_irq_controller();
-    irq_topology_check();
-    if (platform_clock_init(PM_DEC_HZ)) kboot_stop("clock_init");
-}
-
-void platform_boot_services(void)
-{
-    path_init();
-    path_set_device_validator(dev_name_present);
-    wall_time_start();
-    if (platform_boot_devices()) kboot_stop("root");
-    machcfg_load_root();
-    legacy_init();
-#if PM_LOAD_KDEBUG
-    kdebug_load();
-#endif
-    if (kdebug.state == KDEBUG_RUNNING) kdebug.ops.selftest_run();
-    else kselftest_skipped();
-    platform_boot_root_ready();
-    kernel_mount_children(vfs_devname("/"));
-    unicode_file_load();
-    fd_redirect_init();
-    pipe_buffer_init();
-    platform_boot_display();
-    exec_init();
-    platform_boot_peripherals();
-    soft_opna_register();
-}
-
-void platform_boot_run(void)
-{
-    boot_root_check();
-    boot_usr_mount();
-#if OS32_HOOK_KAPI_DB
-    services_stage = SERVICES_UNICODE;
-    services_boot();
-#endif
-    platform_boot_finish();
-    shlib_init();
-    wall_time_rebase_rtc();
-    idle_work_run();
-    bootlog_save();
-    shell_loop_run(&pm_shell_loop_ops);
 }

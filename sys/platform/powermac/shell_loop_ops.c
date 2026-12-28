@@ -1,4 +1,4 @@
-#include "shell_loop_ops.h"
+#include "shell_loop.h"
 #include "gfx_hal.h"
 #include "display_provider.h"
 #include "console.h"
@@ -110,7 +110,7 @@ static void failure(int gui, int rc, int streak)
     for (;;) idle_wait_step();
 }
 
-const struct shell_loop_ops pm_shell_loop_ops = {
+const struct shell_loop_ops platform_shell_ops = {
     .gui_default = gui_default,
     .run = exec_run_shell,
     .prepare = prepare,

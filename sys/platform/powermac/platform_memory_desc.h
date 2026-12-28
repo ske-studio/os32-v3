@@ -5,6 +5,9 @@
 #define POWERMAC_PLATFORM_MEMORY_DESC_H
 #define PM_BOOT_MEM_KB 16384U
 #include "memmap.h"
+/* Resident KCG cache plus the existing VFS/USB and console allocations. */
+#define PM_CONSOLE_HEAP_BYTES (1024u * 1024u)
+#define PLATFORM_KHEAP_ARENA_BYTES PM_CONSOLE_HEAP_BYTES
 #define PM_MEMORY_LEGACY_END 0x00f00000UL
 #define PM_MEMORY_ADMITTED_END 0x01000000UL
 #define PM_MEMORY_COMPAT_FIRST 0x000a0000UL

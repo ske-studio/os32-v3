@@ -908,7 +908,7 @@ x86_seconds = { pc98 = 4 }
 spec = { path = "docs/design/kernel/irq/irq.md", section = "初段の段と受入" }
 subsystem = "sound"
 level = "L2"
-sources = ["sys/platform/pc98/kernel.c", "sys/platform/pc98/kernel_boot_memory.inc", "sys/dev/sound/cs4231", "sys/kern/module/module_image.c", "tests/support/fixtures/pcm_route/boot.c", "sys/dev/sound/fm/opn_probe.h", "tests/support/fixtures/pcm_route/wss_timeout.c", "tests/support/fixtures/pcm_route/io.h", "sys/hal/sound", "sys/kern/irq", "sys/kern/kstring_c.c", "sys/dev/dma", "lib/dma_contract.c", "tests/support/fixtures/fm_probe/io.h", "tools/prototypes/pcm_imports.def", "tools/gen_sqlite_imports.py", "tools/gen_kdebug_imports.py", "tools/module_schema.py", "tools/ops/kernel_includes.py"]
+sources = ["sys/platform/pc98/kernel.c", "sys/kern/init/kernel_start.c", "sys/dev/sound/cs4231", "sys/kern/module/module_image.c", "tests/support/fixtures/pcm_route/boot.c", "sys/dev/sound/fm/opn_probe.h", "tests/support/fixtures/pcm_route/wss_timeout.c", "tests/support/fixtures/pcm_route/io.h", "sys/hal/sound", "sys/kern/irq", "sys/kern/kstring_c.c", "sys/dev/dma", "lib/dma_contract.c", "tests/support/fixtures/fm_probe/io.h", "tools/prototypes/pcm_imports.def", "tools/gen_sqlite_imports.py", "tools/gen_kdebug_imports.py", "tools/module_schema.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -923,7 +923,7 @@ mutations = [
  { id = "wss_stuck_int", config = "pc98", when = "after_build", replace = "sys/dev/sound/cs4231/pcm_module.c", old = "rc == IRQ_HANDLED && !(inp(PCM_PORT_R2) & 1)", new = "rc == IRQ_HANDLED", fail = "WSS diagnostic window" },
  { id = "wss_restore_failed_stop", config = "pc98", when = "after_build", replace = "sys/dev/sound/cs4231/pcm_module.c", old = "(u8)inp(PCM_PORT_ROUTE) != bios_route) {\n        irq_quarantine_line(PCM_IRQ);", new = "(u8)inp(PCM_PORT_ROUTE) != bios_route) {\n        platform_irq_unmask(PCM_IRQ);", fail = "WSS diagnostic window" },
  { id = "skip_wss_deferred_release", config = "pc98", when = "after_build", replace = "sys/dev/sound/cs4231/pcm_module.c", old = "if (pcm_quarantined && irq_target) (void)candidate.quiet();", new = "(void)0;", fail = "WSS resync timeout left resources in the wrong state" },
- { id = "dma_gate", config = "pc98", when = "after_build", replace = "sys/platform/pc98/kernel.c", old = "if (memory_boot_dma_available()) {", new = "if (1) {", fail = "PCM boot DMA gate" },
+ { id = "dma_gate", config = "pc98", when = "after_build", replace = "sys/platform/pc98/kernel.c", old = "if (memory_boot_dma_available()) {\n        pcm_module_load();", new = "if (1) {\n        pcm_module_load();", fail = "PCM boot DMA gate" },
  { id = "reject_fm", config = "pc98", when = "after_build", replace = "sys/dev/sound/cs4231/pcm_module.c", old = "if (pcm_quarantined)", new = "if (platform_irq_reserved(PCM_IRQ)) return \"FM\"; if (pcm_quarantined)", fail = "PCM boot admission" }]
 
 [[check]]
@@ -6784,7 +6784,7 @@ class = "kernel"
 spec = { path = "docs/design/kernel/console/console.md", section = "内部設計と契約 (D1)" }
 subsystem = "gfx"
 level = "L1"
-sources = ["sys/platform/powermac/shell_loop_ops.c", "sys/platform/powermac/shell_loop_ops.h", "sys/platform/powermac/rh_observe.h", "sys/include/shell_loop.h", "sys/dev/video/of_fb/backend_of_fb.h", "sys/kern/console/font_source_kcg.h", "tests/support/gfx_powermac_shell.c", "tests/support/fixtures/fail.h", "sys/kern/init/gui_fallback.c", "sys/include/gui_fallback.h", "sys/kern/mm/shlib.h", "sys/kern/init/sysconfig.h", "sys/kern/exec/exec.h", "sys/include/config.h"]
+sources = ["sys/platform/powermac/shell_loop_ops.c", "sys/platform/powermac/rh_observe.h", "sys/include/shell_loop.h", "sys/dev/video/of_fb/backend_of_fb.h", "sys/kern/console/font_source_kcg.h", "tests/support/gfx_powermac_shell.c", "tests/support/fixtures/fail.h", "sys/kern/init/gui_fallback.c", "sys/include/gui_fallback.h", "sys/kern/mm/shlib.h", "sys/kern/init/sysconfig.h", "sys/kern/exec/exec.h", "sys/include/config.h"]
 environment = "python"
 arch = { host = ["local"] }
 needs = []
@@ -7840,7 +7840,7 @@ sources = ["tests/support/fixtures/fail.h", "sdk/include/os32/os32_kapi_slots.h"
   "sys/kern/exec/os32x_hdr.c",
   "sys/kern/exec/exec_image_map.inc",
   "sys/kern/mm/shlib.c",
-  "sys/platform/pc98/kernel.c",
+  "sys/kern/init/kernel_start.c",
   "sys/kapi/kapi_generated.c",
   "sys/kern/exec/exec_kapi_init.inc",
   "sys/hal/gfx/v2/extended.c",
@@ -7945,7 +7945,6 @@ mutations = [
   { id = "gfx2_reserved_first", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "} else if (code == GFX2_EXT_MASKED_ROP || code == GFX2_EXT_COMPOSITE)", new = "} else if (code == GFX2_EXT_COMPOSITE)", fail = "gfx2_ext_caps code mismatch" },
   { id = "gfx2_reserved_last", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "header.code > GFX2_EXT_VIDEO_BLIT", new = "header.code >= GFX2_EXT_VIDEO_BLIT", fail = "extended command length or code" },
   { id = "gfx2_original_cpu", config = "pc98", when = "after_build", replace = "tools/mkshlib.py", old = "H.build_header(flags, 0,", new = "H.build_header(flags | H.OS32X_FLAG_PPC32, 0,", fail = "loop lifecycle step 46" },
-  { id = "gfx2_boot_loader", config = "pc98", when = "after_build", replace = "sys/platform/pc98/kernel.c", old = "    shlib_init();", new = "    (void)0;", fail = "PC-98 boot loader call" },
   { id = "gfx2_draw_rect_order", config = "pc98", when = "after_build", replace = "sdk/rust/os32api/src/gfx2.rs", old = "    pub x: i32,\n    pub y: i32,", new = "    pub y: i32,\n    pub x: i32,", fail = "FAIL drawing value ABI (i386, rc=1)" },
   { id = "gfx2_draw_rc_sign", config = "powermac", when = "after_build", replace = "tests/support/fixtures/gfx2_draw_abi/receiver.c", old = "? -17 : 2", new = "? 17 : 2", fail = "FAIL drawing value ABI (powerpc, rc=4)" },
   { id = "gfx2_wm_cursor_reserved", config = "pc98", when = "after_build", replace = "sys/kern/exec/shell_service.c", old = "WM_THUNK(cursor_show, (u32 a, u32 head, u32 show), (a, head, show))", new = "static int wm_cursor_show(u32, u32, u32) { return OS32_ERR_NOSYS; }", fail = "WM cursor layer" },
@@ -9856,11 +9855,10 @@ sources = [
   "sys/kern/mm/shm.h", "sys/kern/module/module.h", "sys/kern/module/module_image.h",
   "sys/kern/module/module_runtime.h", "sys/kern/module/module_schema.h", "sys/kern/r1_fixture.h",
   "sys/kern/sqlite_engine.h", "sys/net/host_mailbox.h", "sys/net/nic.h", "sys/platform/pc98/boot.h",
-  "sys/platform/pc98/boot_display.h", "sys/platform/pc98/boot_platform.h",
+  "sys/platform/pc98/boot_display.h", "sys/platform/pc98/boot_disk.h", "sys/platform/pc98/boot_names.h",
   "sys/platform/pc98/boot_serial.inc", "sys/platform/pc98/boot_splash.h",
   "sys/platform/pc98/clock_source.h", "sys/platform/pc98/gfx_config.h",
   "sys/platform/pc98/input/kbd.h", "sys/platform/pc98/kernel.c",
-  "sys/platform/pc98/kernel_boot_cpu.inc", "sys/platform/pc98/kernel_boot_memory.inc",
   "sys/platform/pc98/kernel_gfx_config.inc", "sys/platform/pc98/kernel_gui_shlib.inc",
   "sys/platform/pc98/kernel_shell_fdd.inc", "sys/platform/pc98/pc98.h",
   "sys/platform/pc98/platform_display_fallback.h", "sys/platform/pc98/platform_hwb_session.h",
@@ -17929,7 +17927,7 @@ spec = { path = "docs/design/include/memmap.md", section = "3-4. P2V / V2P へ�
 subsystem = "system"
 level = "L4"
 sources = ["sys/platform/powermac/lan_service.c", "sys/dev/net/gem/nic_gem.c", "make:all", "make:private-iso", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py",
-    "tests/support/fixtures/ppc_dma_pool.inc", "sys/platform/powermac/platform_ppc_memmap.h",
+    "sys/kern/init/kernel_start.c", "tests/support/fixtures/ppc_dma_pool.inc", "sys/platform/powermac/platform_ppc_memmap.h",
     "sys/platform/powermac/ppc_kernel.c", "sys/platform/powermac/pci_boot_memory.inc",
     "sys/platform/powermac/gmac_dma.c", "sys/platform/powermac/usb_platform.c",
     "sys/platform/powermac/root_image.c", "sys/hal/gfx/provider.c", "sys/platform/powermac/display_provider.c",

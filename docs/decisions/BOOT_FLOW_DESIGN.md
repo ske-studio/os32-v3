@@ -1,5 +1,5 @@
 # カーネルの起動の流れを両機種で 1 本にする (票 TASK_PPC_ALIGN_X86 §7 の 18)
-> 状態: **確定**。段 2 まで済み、段 3 から実装に出せる。関数の一覧は [BOOT_FLOW_STUBS](BOOT_FLOW_STUBS.md)。
+> 状態: **確定**。段 4 まで済み、段 5 から実装に出せる。関数の一覧は [BOOT_FLOW_STUBS](BOOT_FLOW_STUBS.md)。
 > ユーザーの決定: 起動の流れを両機種で 1 本にする件に「なるべく機種依存のない形で。」。検査は「検査も前との比較をせず、増やさない」(U156)。目的は動作でなくソースを 1 本にし、手を入れる所を減らす事 (U155)。画面の段の行と止まる時の文は両機種で同じ (U158)。
 
 基準は c4244714c (PowerMac の像を powermac と link-sh の 2 本にした後)。前提: 像は PC-98 (FD・HDD)、PowerMac の powermac (CD・HDD 用の再リンク・救助 CD) と link-sh だけ。PowerMac の `OS32_FEATURE_IDE`・`OS32_FEATURE_LOOP`・`OS32_FEATURE_EXEC`・`KBOOT_SH`・`KBOOT_LINK` はどの像でも 1 なので、この仕事で触る行の `#if` は消す。像で変わる旗は `PM_LOAD_KDEBUG`・`OS32_HOOK_KAPI_DB`・`OS32_HOOK_IME`・`PM_RH_BAND` (全ファイルに渡る) と、`PPC_FD_PROFILE`・`KBOOT_SHELL_LAYOUT_DIAG`・`PM_PRODUCT_BOOT` (ppc_kernel.o に渡る。ほかのファイルへ移した `#if` は黙って 0 になる)。
@@ -312,7 +312,7 @@ root の像を持たない起動は無い。像が無ければ止まる (§5)。
 | 1 PC-98 の並べ替え | **済み**。今のファイルの中で §2 の順に近づける。ページングと台帳を装置の前へ | K・C・M・B・S・boot_irq.c | 時計・校正・装置・root の順が §2 に揃う |
 | 2 PowerMac の並べ替え | **済み**。(a) スタブを置く ([BOOT_FLOW_STUBS](BOOT_FLOW_STUBS.md))。(b) P に口 6 本と `pm_boot_entry` を §3 の中身で書き、3 局面を「共通の呼び出し + 口」の薄い列にする (下の形)。(c) root の無い道を消す。(d) 待ち 2 本を `cpu_delay_us` に。PC-98 の校正のソースを PowerMac の一覧から外し、`cpu_loops_per_tick` の答え (0) を L に置く。(e) 自己試験を `kdebug_load` の直後へ、`time_now` を PowerMac の自己試験に入れる。(f) 呼び手の無い powermac/boot_capture.c を消す。(g) boot_root.c から `boot_root_mount`・`boot_root_start_registered`・`mount_registered` を消し、`int boot_root_start(const struct boot_root_image *image)` 1 本にする (RAM の装置の登録 → `/` の mount → ramfs の登録 → `/tmp` の mount。失敗はその番号)。(h) `PM_BOOT_MEM_KB` を置き、`PPC_BOOT_MEM_KB`・`KBOOT_MEM_KB` を消す | P・Q・R・root_boot.h・X・T・L・E (定数だけ)・powermac/platform_memory_desc.h・sys/arch/ppc/kernel_boot.h・sys/kern/init/boot_root.c・sys/include/boot_root.h・mpic.c/h・ide_boot.c/h・powermac/platform_atapi_bus.h・powermac/usb_platform.c・pc98/usb_config.c・sys/dev/usb/usb_load.c・tools/prototypes/atapi_imports.powermac.def・kdebug の 5 本 (下)・build/arch/ppc-sources.mk・build/sources/ownership.mk・tools/ci/replay/move_map.json・K (スタブ 6 本)・sys/include/platform_boot.h | PowerMac の起動の順が §2 と同じ。PC-98 は動きが変わらない |
 | 3 前半を共通へ | `kernel_start(u32 mem_kb)` に §2 の 1〜3 を書く。`boot_stop`・`boot_heap_init`・定数 2 つ。PC-98 は入口を §3-1 の形にし、口 6 本を全部 K に書いて (スタブを本体に替える)、残りを PowerMac と同じ文の薄い 2 局面にする (M の中身は全部 K へ移り、M は消える)。両機種の `platform_boot_machine` を消す。PowerMac は `platform_boot_services` の頭の 5 行 (`path_init` から `machcfg_load_root` まで) と E の `machcfg_begin` を消し、E で `pm_boot_entry` と `kernel_start` を呼ぶ。USB の行の吐き方を替える (§11) | kernel_start.c/.h・K・C と M (消す)・B・S・pc98/boot_capture.c・pc98/usb_resident.c・sys/kern/sqlite_engine.c・P・E・Q・L・kboot_info.h・memmap.h・build/select.mk・pit_setup.inc・両機種の platform_memory_desc.h・platform_boot.h・pc98/boot.h | 共通が 1〜3 を持つ。`_enable` は 1 回 |
-| 4 後半を共通へ | §2 の 4〜7 と自己試験の 2 行を `kernel_start.c` に書き、両機種の薄い 2 局面を消す。ops の名前を `platform_shell_ops` に (powermac/shell_loop_ops.h は消す)。PC-98 の 11 点の表を消す。ヘッダの inline 2 本 (§11) | kernel_start.c/.h・sys/include/shell_loop.h・sys/kern/sqlite_engine.h・sys/kern/module/module.h・K・B・boot_platform.c/h (消す)・pc98/boot.h・P・O・shell_loop_ops.h (消す)・build/ppc.mk (`MMU_HEADERS` から shell_loop_ops.h を外す) | 起動の順を持つのは `kernel_start.c` だけ |
+| 4 後半を共通へ | **済み**。§2 の 4〜7 と自己試験の 2 行を `kernel_start.c` に書き、両機種の薄い 2 局面を消す。ops の名前を `platform_shell_ops` に (powermac/shell_loop_ops.h は消す)。PC-98 の 11 点の表を消す。ヘッダの inline 2 本 (§11) | kernel_start.c/.h・sys/include/shell_loop.h・sys/kern/sqlite_engine.h・sys/include/kdebug_resident_contract.h・build/sources/ownership.mk (`shell_loop.h` を契約に)・K・B・boot_platform.c/h (消す)・pc98/boot.h・P・O・shell_loop_ops.h (消す)・build/ppc.mk (`MMU_HEADERS` から shell_loop_ops.h を外す) | 起動の順を持つのは `kernel_start.c` だけ |
 | 5 シェル・文・文書 | ops を 3 本に (§3-2)。`kboot_stop` を `boot_stop` に。`[boot] <段>` の行を足し、PC-98 の 1〜4 行目の桁の表示を消す (下)。`OS32_C_GUI` を cfg に。文書を直す (下の「直す文書」) | shell_loop.c/.h・gui_fallback.c・K・kernel_shell_fdd.inc (消す)・kernel_gui_shlib.inc・O・P・Q・B・S・config.h・build/targets/ppc-powermac.mk・assets/ppc-gui-system.cfg・下の文書 | §2・§3・§5 の全部 |
 
 段 5 で直す文書:
@@ -323,7 +323,9 @@ root の像を持たない起動は無い。像が無ければ止まる (§5)。
 | docs/design/init/kernel_start.md | 全文を「共通の 8 段 + 共通が呼ぶ機種の起動の口 8 本 (reserve・irq_controller・clock_init・devices・root_ready・display・peripherals・finish) と入口」に書き直す。3 局面の説明を消す |
 | docs/design/platform/pc98/boot_platform.md | 消す (11 点の表が無い)。docs/design/README.md と docs/design/platform/pc98/README.md の行も |
 | docs/design/platform/pc98/sysclk.md・docs/design/kernel/time/README.md | kernel_boot_cpu.inc → kernel.c と clock_source.c、`PIT_IRQ_HZ` → `TICK_IRQ_HZ` |
-| docs/design/drivers/block/netcd.md・fs/serialfs/serialfs_persistent.md・mm/memory_boot.md・mm/paging_map.md・net/host_mailbox.md・platform/pc98/README.md (いずれも docs/design の下) | kernel_boot_memory.inc → kernel.c の口の名前 (reserve・root_ready) |
+| docs/design/drivers/block/netcd.md・fs/serialfs/serialfs_persistent.md・mm/memory_boot.md・mm/paging_map.md・net/host_mailbox.md・platform/pc98/README.md・platform/pc98/kernel.md (いずれも docs/design の下) | kernel_boot_memory.inc → kernel.c の口の名前 (reserve・root_ready) |
+| docs/REALHW_FORMAT_UPDATE.md | `/boot` だけで再起動した時に止まる所を、kernel_shell_fdd.inc → shell_loop.c の `shell_stop` に。画面の文も `boot_stop` の形に |
+| docs/decisions/ の NOFPU_DESIGN.md・mm/DMA_POOL_DESIGN.md | 今のソースの置き場を示す行だけ、消えるファイル → kernel.c。ほかの設計に残る古い名は当時の記録なので触らない |
 | docs/design/build/pcat.md・docs/pcat/01-boot.md・docs/DEVELOPMENT.md | kernel_start の 3 局面の行を、口 8 本に |
 | docs/design/platform/powermac/README.md・docs/design/kdebug/README.md・docs/design/fs/ext2/fsck.md | PowerMac の局面の表、自己試験の位置 (`kdebug_load` の直後)、fsck の時だけ `pm_exec_boot` が先になる説明を、§2 の順に |
 | docs/decisions/ppc/PPC_ALIGN_B04_DESIGN.md | 媒体の root が無い時に LAN の待ちへ入る説明を「止まる」に (検査 b04_boot_lifetime の期待の出所) |
@@ -508,7 +510,7 @@ PC-98 の並べ替えは、実機 PC-9821Ra266 をリモートの更新 (HDD 起
 
 ## 11. 段 3・4 で決めた事
 - `services_boot` の空の inline: `sqlite_engine.h` の頭で `sys/kern/exec/exec_hooks.h` を読み、`#if OS32_HOOK_KAPI_DB` なら宣言、でなければ `static inline void services_boot(void) {}`。`sqlite_engine.c` は SQLite のある像だけが組む (`sys/conf/features/sqlite.mk`) ので、定義と重ならない。旗は両機種とも全ファイルに渡る (PC-98 は build/select.mk、PowerMac は `KB_FLAGS`)。
-- `kdebug_load` の空の inline: `sys/kern/module/module.h` で `#if defined(PM_LOAD_KDEBUG) && !PM_LOAD_KDEBUG` の時だけ空 (旗を渡さない PC-98 は宣言のまま)。
+- `kdebug_load` の宣言と空の inline: 共通が読める契約の `sys/include/kdebug_resident_contract.h` に置き (層の規則 R3)、`#if defined(PM_LOAD_KDEBUG) && !PM_LOAD_KDEBUG` の時だけ空 (旗を渡さない PC-98 は宣言のまま)。
 - PC-98 の USB の行 (段 3): 口は足さない。`pc98_usb_flush_boot_log()` を PC-98 の `platform_boot_finish()` の末尾で呼ぶ (それまでに積んだ行と `[usb] tick ...` の 1 行)。その後に積まれた行は、`usb_idle` (pc98/usb_resident.c) の末尾を次の 2 行にして、共通の `idle_work_run()` (boot.log を閉じる直前) で全部出す。boot.log を閉じた後は今のまま 1 回の idle に 1 行。
 
 ```c

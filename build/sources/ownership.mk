@@ -232,6 +232,7 @@ OWN_CONTRACT += sys/include/console_attr.h|common
 OWN_CONTRACT += sys/include/kapi_call.h|common
 OWN_CONTRACT += sys/include/ksetjmp.h|common
 OWN_CONTRACT += sys/include/platform_boot.h|common
+OWN_CONTRACT += sys/include/shell_loop.h|common
 OWN_CONTRACT += sys/include/platform_device.h|common
 OWN_CONTRACT += sys/include/platform_display.h|common
 OWN_CONTRACT += sys/include/platform_emergency.h|common

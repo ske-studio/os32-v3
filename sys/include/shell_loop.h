@@ -11,6 +11,8 @@ struct shell_loop_ops {
     void (*delay_clear)(void);
 };
 
+extern const struct shell_loop_ops platform_shell_ops;
+
 void shell_loop_run(const struct shell_loop_ops *ops);
 
 #endif

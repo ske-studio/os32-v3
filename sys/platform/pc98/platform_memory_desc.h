@@ -3,6 +3,7 @@
 #define PC98_PLATFORM_MEMORY_DESC_H
 
 #include "memmap.h"
+#define PLATFORM_KHEAP_ARENA_BYTES 0
 #include "pc98.h"
 
 /* HDD input is dead once the loader has checked the decompressed CRC. */

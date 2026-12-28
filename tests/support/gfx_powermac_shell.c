@@ -1,4 +1,4 @@
-#include "shell_loop_ops.h"
+#include "shell_loop.h"
 #include "sys/dev/video/of_fb/backend_of_fb.h"
 #include "rh_observe.h"
 
@@ -47,7 +47,7 @@ void idle_wait_step(void) {}
 
 int main(void)
 {
-    const struct shell_loop_ops *ops = &pm_shell_loop_ops;
+    const struct shell_loop_ops *ops = &platform_shell_ops;
     if (ops->prepare(1) || !sink) return 1;
     ops->loading("gshell", 1);
     FAIL_IF(__builtin_strcmp(output, "Loading gshell...\n"), "gshell line");

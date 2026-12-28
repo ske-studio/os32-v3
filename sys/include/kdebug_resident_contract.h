@@ -38,6 +38,13 @@ struct kdebug {
 };
 extern struct kdebug kdebug;
 
+/* Boot only, after dma_pool_init; cooperative, normal kernel context. */
+#if defined(PM_LOAD_KDEBUG) && !PM_LOAD_KDEBUG
+static inline void kdebug_load(void) {}
+#else
+void kdebug_load(void);
+#endif
+
 const char *kdebug_state_name(int state);
 
 enum kdebug_state {

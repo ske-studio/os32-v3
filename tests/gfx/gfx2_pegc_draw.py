@@ -16,7 +16,7 @@ PEGC_SOURCES = [
 
 def verify(config):
     kernel = Path("sys/platform/pc98/kernel.c").read_text()
-    boot = kernel[kernel.index("void platform_boot_services(void)"):kernel.index("void platform_boot_run(void)")]
+    boot = kernel[kernel.index("void platform_boot_finish(void)"):kernel.index('#include "boot_serial.inc"')]
     shell = kernel[kernel.index("static void pc98_shell_loading("):kernel.index("static void pc98_shell_failure(")]
     with tempfile.TemporaryDirectory() as tmp:
         Path(tmp, "boot_callbacks.inc").write_text(boot + shell)

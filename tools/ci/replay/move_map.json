@@ -5328,14 +5328,6 @@
     "to": "sys/platform/pc98/boot_names.h"
   },
   {
-    "from": "platform/pc98/boot_platform.c",
-    "to": "sys/platform/pc98/boot_platform.c"
-  },
-  {
-    "from": "platform/pc98/boot_platform.h",
-    "to": "sys/platform/pc98/boot_platform.h"
-  },
-  {
     "from": "platform/pc98/boot_serial.inc",
     "to": "sys/platform/pc98/boot_serial.inc"
   },
@@ -5486,14 +5478,6 @@
   {
     "from": "platform/pc98/kernel.c",
     "to": "sys/platform/pc98/kernel.c"
-  },
-  {
-    "from": "platform/pc98/kernel_boot_cpu.inc",
-    "to": "sys/platform/pc98/kernel_boot_cpu.inc"
-  },
-  {
-    "from": "platform/pc98/kernel_boot_memory.inc",
-    "to": "sys/platform/pc98/kernel_boot_memory.inc"
   },
   {
     "from": "platform/pc98/kernel_gfx_config.inc",
@@ -6470,10 +6454,6 @@
   {
     "from": "platform/powermac/shell_loop_ops.c",
     "to": "sys/platform/powermac/shell_loop_ops.c"
-  },
-  {
-    "from": "platform/powermac/shell_loop_ops.h",
-    "to": "sys/platform/powermac/shell_loop_ops.h"
   },
   {
     "from": "platform/powermac/shell_putchar.c",

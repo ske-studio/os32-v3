@@ -148,7 +148,7 @@ def verify_slots(config, cc, flags, work):
                 not re.search(r"^\s+0x[0-9a-f]+\s+" + target + "$", link_map, re.M)):
             raise Failure(f"{name} missing linked target {target}")
     if not ppc:
-        _, args = objects["build/out/obj/sys/platform/pc98/kernel.o"]
+        _, args = objects["build/out/obj/sys/kern/init/kernel_start.o"]
         boot_obj = work / "boot.o"
         command = args.copy()
         command[command.index("-o") + 1] = str(boot_obj)

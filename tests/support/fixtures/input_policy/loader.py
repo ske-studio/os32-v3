@@ -71,17 +71,15 @@ def run(config, folder, diagnostic=False, loader_source=None):
     wrapper = folder / (prefix + "-kapi.o")
     subprocess.run([cc, *flags, *(arg for arg in wrapper_recipe[1:] if arg.startswith(("-I", "-D"))),
                     "-c", generated, "-o", wrapper], check=True)
-    # Compile the machine's actual launch table. PC-98 keeps its entry local.
+    # Compile the machine's actual launch table.
     machine_source = ("sys/platform/powermac/shell_loop_ops.c" if ppc else
                       "sys/platform/pc98/kernel.c")
     machine_recipe = next(cmd for source, cmd in build_recipes if source == machine_source)
     machine = folder / (prefix + "-machine.o")
     machine_flags = [arg for arg in machine_recipe[1:] if arg.startswith(("-I", "-D", "-m"))]
     bridge = '#include "' + machine_source + '"\n'
-    if ppc:
-        bridge += 'void probe_machine(void) { shell_loop_run(&pm_shell_loop_ops); }\n'
-    else:
-        bridge += 'void probe_machine(void) { kernel_shell_loop(); }\n'
+    bridge += 'void probe_machine(void) { shell_loop_run(&platform_shell_ops); }\n'
+    if not ppc:
         bridge += 'void probe_fdd(void) { kernel_shell_fdd_fallback(0); }\n'
     subprocess.run([cc, "-I.", *machine_flags, "-O1", "-ffunction-sections", "-fdata-sections",
                     "-ffreestanding", "-x", "c", "-c",

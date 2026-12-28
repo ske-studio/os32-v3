@@ -11,8 +11,8 @@ static void test_pit_setup(void)
 
     /* 分周に使ったのが判定値そのものか (既定へ倒れていないか)。 */
     check(p->clk_hz == sysclk_hz(), "pit:clk=sysclk");
-    check(p->hz == (unsigned int)PIT_IRQ_HZ, "pit:hz=PIT_IRQ_HZ");
-    check(p->reload == (unsigned int)((sysclk_hz() + PIT_IRQ_HZ / 2) / PIT_IRQ_HZ),
+    check(p->hz == (unsigned int)TICK_IRQ_HZ, "pit:hz=TICK_IRQ_HZ");
+    check(p->reload == (unsigned int)((sysclk_hz() + TICK_IRQ_HZ / 2) / TICK_IRQ_HZ),
           "pit:reload=nearest clk/hz");
 
     /* period_us is the floor of the actual rational period, for display. */

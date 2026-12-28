@@ -68,7 +68,6 @@ void pm_clock_bind(const struct pm_kboot_info *info);
 struct io_clock_ops;
 extern const struct io_clock_ops pm_io_clock_ops;
 void pm_io_clock_install(void);
-u32 pm_tick_hz(void); /* Physical DEC Hz. */
 const struct pm_kboot_info *pm_kboot_capture(ppc_ci ci);
 /* Final snapshot only: after reserve, no OF allocation/map before detach. */
 void pm_kboot_refresh_available(struct pm_kboot_info *info);

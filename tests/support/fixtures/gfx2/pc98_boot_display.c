@@ -6,16 +6,9 @@ enum { TATTR_GRAY, TATTR_RED, TVRAM_COLS=80 };
 static const char *gshell_warning, *gshell_warning_help;
 static int observe_first_display, prepared, transferred, hidden, canceled;
 static struct { struct { void (*crt_diag_bootlog)(void); } ops; } kdebug;
-static void services_boot(void) {}
 static void double_fault_test(void) {}
 static void boot_splash(void) {}
-static void boot_root_check(void) {}
-static void boot_usr_mount(void) {}
-static void shlib_init(void) {}
-static void wall_time_rebase_rtc(void) {}
-static void idle_work_run(void) {}
 static void pc98_usb_flush_boot_log(void) {}
-static void bootlog_save(void) {}
 void display_provider_load_modules(void) {}
 static void clear_shell_warning(const char *s) {}
 static void boot_diag_exec(const char *s, int rc, int gui, int streak) {}
@@ -46,7 +39,7 @@ int shutdown_display(bool started) { if (!started) canceled++; return 0; }
 
 void _start(void)
 {
-    platform_boot_services();
+    platform_boot_finish();
     pc98_shell_loading("shell", 0);
     check(!prepared, "cold CUI prepared");
     for (int i=1; i<=2; ++i) {

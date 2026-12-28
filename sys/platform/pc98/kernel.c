@@ -1,12 +1,8 @@
-#include "boot_usr.h"
-#include "boot_fsck.h"
 #include "gfx_config.h"
 #include "display_provider.h"
-#include "soft_opna_contract.h"
 #include "platform_kernel_entry.h"
 #include "usb_resident.h"
 #include "kernel_start.h"
-#include "legacy_guest.h"
 /* ============================================================
  * kernel.c — PC-9801 32ビットOS カーネル
  * プロテクトモードで動作、テキストVRAMに直接書き込む
@@ -21,11 +17,9 @@
 #include "boot_cpu.h"
 #include "platform_boot.h"
 #include "../../arch/x86/kernel/idt.h"
-#include "platform_boot.h"
 #include "io.h"
 #include "fatfs/diskio_os32.h"   /* diskio_print_fdd_cache */
 /* fs.h 削除 — レガシーFS廃止 */
-#include "../../kern/mm/kmalloc.h"
 #include "palette.h"
 #include "gfx.h"
 #include "gf_production.h"
@@ -38,17 +32,13 @@
 #include "tick_probe.h"
 #endif
 #include "../../hal/time/cpu_calibrate.h"
-#include "clock_source.h"
 #include "kernel_tick.h"
 #include "wall_time.h"
-#include "sysclk.h"   /* 0000:0501h のクロック判定 (pit_init より前に呼ぶ) */
 #include "../../kern/mm/paging.h"
 #include "../../kern/mm/memory_boot.h"
 #include "../../kern/mm/pgalloc.h"     /* ledger_resource_import_pci (T1d ⑥-0) */
 #include "../../kern/mm/shlib.h"
-#include "../../kern/mm/shm.h"
 #include "utf8.h"
-#include "../../kern/console/unicode_file.h"
 #include "system_surface.h"
 #include "../../kern/kselftest.h"
 #include "../../kern/kstack_hw.h"
@@ -72,9 +62,11 @@
 #include "kstring.h"
 #include "kprintf.h"   /* kutoa_dec / kutoa_hex (状態行の数値) */
 #include "sys.h"
-#include "ime_boot.h"
-#include "fd_redirect.h"
-#include "pipe_buffer.h"
+#include "sys/dev/block/netcd.h"
+#include "host_mailbox.h"
+#include "e82557_dma_layout.h"
+#include "pcm_cs4231.h"
+#include "sys/dev/video/geforce/command.h"
 #include "../../dev/sound/fm/fm_module.h"
 #include "../../hal/sound/snd2_int.h"
 #include "../../dev/sound/pcm86/pcm86_module.h"
@@ -83,7 +75,6 @@
 #include "../../dev/video/geforce/geforce_module.h"
 #include "os32_sqlite_vfs.h"
 #include "os32_sqlite_outer.h"
-#include "../../kern/sqlite_engine.h"
 #include "../../arch/x86/kernel/double_fault.h"
 #include "kapi_db.h"
 #include "bootlog.h"
@@ -98,7 +89,8 @@ extern void console_text_gdc_stop(void);      /* console.c (K4): GUI 時にカ�
 extern void console_text_gdc_start(void);     /* console.c (K4): CUI 復帰でカーソル再表示 */
 
 #include "boot.h"
-#include "boot_platform.h"
+#include "boot_disk.h"
+#include "boot_names.h"
 #include "boot_display.h"
 
 /* 文字列表示 */
@@ -122,36 +114,26 @@ extern u32 sys_mem_kb;
 
 
 /* 起動段の補助は同じ翻訳単位の .inc に置く。 */
-static void kernel_boot_cpu(u32 mem_kb);
-static void kernel_boot_clock(void);
-static void kernel_boot_calibrate(void);
-static void kernel_boot_root_ready(struct boot_context *boot);
-static void kernel_boot_memory(u32 mem_kb, struct boot_context *boot);
 static int boot_legacy_started;
 static void kernel_gfx_config(void);
 static void kernel_boot_serial(void);
-static inline void kernel_shell_loop(void);
-static inline void kernel_mount_children(const char *root_dev);
 
-/* ローダからの受け渡し (kentry.asm が cdecl で渡す)。局面 1 が読む。 */
-static u32 handoff_mem_kb, handoff_boot_drive;
+static struct boot_context boot;
 
 void __cdecl kernel_main(u32 mem_kb, u32 boot_drive)
 {
-    handoff_mem_kb = mem_kb;
-    handoff_boot_drive = boot_drive;
-    kernel_start();
-}
-
-/* 局面 1 (割り込み禁止で入り、CPU 校正前に初めて許可): 機器・CPU・メモリ・root のマウント・部品・exec。 */
-void platform_boot_machine(void)
-{
-    static struct boot_context boot;
-    u32 mem_kb = handoff_mem_kb;
-    u32 boot_drive = handoff_boot_drive;
-
     kstack_hw_init();
-    pc98_boot_bind(&boot, boot_drive);
+    boot.drive = boot_drive;
+    if (boot_drive == BOOT_DRIVE_FDD || boot_drive == BOOT_DRIVE_FDD_144) {
+        boot.root_dev = "fd0";
+        boot.root_fs = "fat";
+    } else {
+        boot.root_dev = "hd0";
+        boot.root_fs = "ext2";
+    }
+    pc98_d2_bind();
+    pc98_boot_disk_bind();
+    pc98_boot_names_bind();
 
     /* **最初に** ブート情報域 (0x7E00、ローダが INT 1Bh AH=84h の結果を
      * 書いた) を写す。0x7E00 はフォントキャッシュの内側で、フォント・
@@ -168,38 +150,108 @@ void platform_boot_machine(void)
     mem_kb = memory_boot_detect(mem_kb);
     sys_mem_kb = mem_kb;
 
-    kernel_boot_cpu(mem_kb);
-    kernel_boot_memory(mem_kb, &boot);
+    char tmp[BOOT_STATUS_NUM_BUFSIZE];
+    int mb = mem_kb / KIB;
 
-    /* ヒープ初期化 (VFSマウントでkmalloc使用のため、マウント前に必要) */
-    tvram_print(24, 2, "HEAP...", TATTR_GREEN);
-    kmalloc_init((void *)KHEAP_BASE, KHEAP_SIZE);
+    tvram_clear();
+    console_hw_cursor_enable();   /* GDC カーソル表示 ON (以後は出力に追従) */
+
+    tvram_print(0, 0, "PC-9801 OS32 booting...", TATTR_CYAN);
+
+    /* メモリ量表示 (例: " (16MB)") */
     {
-        /* KHEAP_SIZE から出す (決め打ちの "320K" が 2026-09-23 の切り直しで嘘になった) */
-        char hb[8];
-        kutoa_dec((u32)(KHEAP_SIZE / KIB), hb, (int)sizeof(hb));
-        kstrncat(hb, "K", sizeof(hb));
-        tvram_print(31, 2, hb, TATTR_WHITE);
+        int i, digit, scale = 1000, seen = 0;
+        tmp[0] = ' '; tmp[1] = '(';
+        /* 16MB 上限を撤廃したので 4 桁ぶん取る (先行ゼロ抑制)。 */
+        for (i = 0; i < 4; i++) {
+            digit = (mb / scale) % 10;
+            if (digit) seen = 1;
+            tmp[2 + i] = (seen || i == 3) ? (char)('0' + digit) : ' ';
+            scale /= 10;
+        }
+        tmp[6] = 'M'; tmp[7] = 'B'; tmp[8] = ')'; tmp[9] = '\0';
     }
+    tvram_print(24, 0, tmp, TATTR_CYAN);
 
-    kernel_boot_clock();
-    _enable();
-    boot_platform_run(BOOT_CLOCK, &boot);
-    kernel_boot_calibrate();
-    boot_platform_run(BOOT_DMA, &boot);
-    boot_platform_run(BOOT_INPUT, &boot);
+    /* GDT 再構築 (ブートローダーのGDTから安全な場所へ移行) */
+    tvram_print(0, 1, "GDT...", TATTR_GREEN);
+    arch_boot_segments();
+    tvram_print(6, 1, "OK  ", TATTR_WHITE);
 
-    boot_platform_run(BOOT_FLOPPY, &boot);
+    /* TSS (V86 モードに必須: #GP 時の Ring0 スタックと I/O 許可ビットマップ)
+     * GDT のエントリ3を使うので gdt_init の直後に呼ぶ。
+     * ESP0 は V86 突入直前に v86_enter が実際の ESP へ差し替える。 */
+    arch_boot_exception_stack();
 
-    boot_platform_run(BOOT_DEV_FS, &boot);
+    /* IDT 初期化 */
+    tvram_print(12, 1, "IDT...", TATTR_GREEN);
+    arch_boot_vectors();
+    tvram_print(18, 1, "OK  ", TATTR_WHITE);
+
+    /* ページング初期化 (メモリ保護有効化) */
+    tvram_print(37, 2, "PAGE...", TATTR_GREEN);
+    paging_init(mem_kb);
+    tvram_print(44, 2, "OK", TATTR_WHITE);
+
+    /* コンベンショナルメモリ再利用 (ブート後のローダー領域等を解放) */
+    paging_reclaim_conventional();
+
+    pc98_boot_font();
+
+    /* Preserve the x86 CR0/x87 initialization after paging and fonts. */
+    arch_boot_after_paging();
+
+    kernel_start(mem_kb);
+}
+
+void platform_boot_reserve(void)
+{
+    /* D の予約・恒等写像確認の後だけ池を使う。PCI/PCM が span を取る前に
+     * 自己診断で R4 の同居と回収後の空き数を確認する。 */
+    if (memory_boot_dma_available()) {
+        STATIC_ASSERT(E82557_DMA0_PAGES + E82557_DMA1_PAGES +
+                      PC98_USB_HCS * USB_HC_DMA_MAX +
+                      PCM_RING_BYTES / MEM_PAGE_SIZE +
+                      GF2_STAGING_BYTES / MEM_PAGE_SIZE <= DMA_POOL_PAGES,
+                      pc98_dma_pool_budget);
+        dma_pool_init();
+    } else {
+        kprintf(KLOG_ATTR, "[dma] RAM short; pool/PCI/PCM skipped\n");
+    }
+}
+
+int platform_boot_devices(void)
+{
+    /* CPU速度キャリブレーション (PITベース) */
+    tvram_print(0, 2, "CPU...", TATTR_GREEN);
+    cpu_calibrate();
+    {
+        u32 lpt = cpu_loops_per_tick();
+        int k = (int)(lpt / 1000);
+        char cpubuf[12];
+        int pos = 0;
+        /* 簡易数値→文字列変換 (0-999K) */
+        if (k >= 100) { cpubuf[pos++] = '0' + (k / 100) % 10; }
+        if (k >= 10)  { cpubuf[pos++] = '0' + (k / 10) % 10; }
+        cpubuf[pos++] = '0' + k % 10;
+        cpubuf[pos++] = 'K';
+        cpubuf[pos] = '\0';
+        tvram_print(6, 2, cpubuf, TATTR_WHITE);
+    }
+    pc98_boot_dma();
+    pc98_boot_input();
+
+    pc98_boot_floppy(boot.drive);
+
+    pc98_boot_dev_fs();
 
     /* パレット初期化 */
     palette_init();
 
 
-    boot_platform_run(BOOT_PCI_ENUM, &boot);
+    pc98_boot_pci_enum();
 
-    boot_platform_run(BOOT_DISK, &boot);
+    pc98_boot_disk();
 
     /* HDD の幾何: BIOS (ローダの AH=84h) と IDENTIFY を 1 行ずつ。
      * 段 1 の設計値はこの 2 つで決める (票 TASK_HDD_INSTALL 段 0)。 */
@@ -208,27 +260,61 @@ void platform_boot_machine(void)
      * (票 TASK_SERIAL_HOSTFS A-4 — 更新の証拠は Build ではなくこの CRC)。 */
     bootinfo_report_image();
 
-    /* root の初期マウント (部品の読込より前) */
-    tvram_print(14, 3, "MOUNT...", TATTR_GREEN);
-    {
-        int rc;
-        /* 1. ルートマウント */
-        rc = vfs_mount("/", boot.root_dev, boot.root_fs);
-        if (rc != VFS_OK) {
-            tvram_print(23, 3, "root panic", TATTR_RED);
-            for (;;) _halt();
-        }
-        tvram_print(23, 3, "root OK", TATTR_WHITE);
+    return vfs_mount("/", boot.root_dev, boot.root_fs);
+}
+
+static void kernel_boot_hostsvc(void)
+{
+    char peer[32];
+    if (sysconfig_get_int(SYS_NETCD_CFG, "SFS_LAN", 0) != 1 &&
+        sysconfig_get_int(SYS_SYSTEM_CFG, "SFS_LAN", 0) != 1 &&
+        sysconfig_get_str(SYS_NETCD_CFG, "SFS_LAN_PEER", peer, sizeof(peer)) <= 0)
+        return;
+    pc98_boot_nic_legacy();
+    boot_legacy_started = 1;
+    kprintf(KLOG_ATTR, "[hostsvc] start rc=%d\n", pc98_sfs_start());
+}
+
+static void kernel_boot_e82557(void)
+{
+    /* Allocate notification storage before either NIC can start link ticks. */
+    int rc = host_mailbox_init();
+    if (rc) kprintf(KLOG_ATTR, "[hostsvc] mailbox init rc=%d\n", rc);
+    pc98_boot_resources();
+    if (memory_boot_dma_available()) {
+        e82557_boot();
     }
-    machcfg_load_root();
-    kernel_boot_root_ready(&boot);
+    e82557_pci_bind_fallback();
+    kernel_boot_hostsvc();
+}
 
-    /* FDリダイレクト初期化 (プログラムローダーより前に) */
-    fd_redirect_init();
+void platform_boot_root_ready(void)
+{
+    machcfg_report("pc98", 0, 0);
+    pc98_boot_auto_mount();
 
-    /* パイプバッファ初期化 */
-    pipe_buffer_init();
+    /* POST_ROOT: the loader needs root, paging and the page ledger. CD is
+     * independent of services_boot, so MINIMAL/SQLITE_ONLY can read packages. */
+    char netcd_alias[64];
+    int netcd_boot = sysconfig_get_str(SYS_NETCD_CFG, "NETCD",
+                                      netcd_alias, sizeof(netcd_alias)) > 0;
+    if (netcd_boot) {
+        kernel_boot_e82557();
+        int rc = netcd_register(netcd_alias);
+        kprintf(KLOG_ATTR, "[netcd] register rc=%d\n", rc);
+    }
+    vfs_register_fs(&iso9660_ops);
+    atapi_module_load();
+    /* Page owners exist now; failure retains the TVRAM CUI. */
+    kcg_module_load();
 
+    if (!netcd_boot) {
+        kernel_boot_e82557();
+    }
+}
+
+void platform_boot_display(void)
+{
     kernel_boot_serial();
     kernel_gfx_config();
 
@@ -238,23 +324,15 @@ void platform_boot_machine(void)
      * live AS 0 の起動文脈で、exec_init より前。probe は ⑦ のまま。 */
     gfx_boot_reserve();
     kaudit_boot_pages();
+}
 
-    /* プログラムローダー初期化 (KernelAPIテーブル構築) */
-    tvram_print(48, 2, "EXEC...", TATTR_GREEN);
-    exec_init();
+void platform_boot_peripherals(void)
+{
     /* トランポリンページができてからでないと踏めない自己診断 (票 T9 §12 R1)。
      * kselftest_run() はここより前に走っている。 */
     kaudit_post_exec();
     if (kdebug.state == KDEBUG_RUNNING) kdebug.ops.selftest_post_exec();
-    tvram_print(56, 2, "OK", TATTR_WHITE);
-
     if (kdebug.state == KDEBUG_RUNNING) kdebug.ops.selftest_post_unicode();
-
-    /* 空の ime_init の表示は段 5 まで残す。 */
-    tvram_print(0, 4, "IME..", TATTR_GREEN);
-    kprintf(KLOG_ATTR, "[BOOT] ime_init...\n");
-    tvram_print(5, 4, "OK ", TATTR_WHITE);
-    kprintf(KLOG_ATTR, "[BOOT] ime_init OK\n");
 
     /* サウンドエンジン初期化 */
     tvram_print(9, 4, "SND..", TATTR_GREEN);
@@ -270,17 +348,12 @@ void platform_boot_machine(void)
     kprintf(KLOG_ATTR, "[BOOT] snd module rc=%d\n", snd_rc);
 
     if (!boot_legacy_started) {
-        boot_platform_run(BOOT_NIC_LEGACY, &boot);
+        pc98_boot_nic_legacy();
     }
 
     pc98_usb_boot();
-    soft_opna_register();
-
-    /* File-backed settings/FEP I/O needs IRQs; no application exists yet. */
-    tvram_print(71, 2, "IRQ_EN", TATTR_YELLOW);
 }
 
-/* 局面 2 (割り込み有効): サービス・スプラッシュ・表示の準備・共有ライブラリ・起動のログ。 */
 static bool observe_first_display;
 
 void display_provider_post_init(void)
@@ -291,11 +364,8 @@ void display_provider_post_init(void)
     if (kdebug.state == KDEBUG_RUNNING) kdebug.ops.selftest_post_probe();
 }
 
-void platform_boot_services(void)
+void platform_boot_finish(void)
 {
-    boot_root_check();
-    boot_usr_mount();
-    services_boot();
     double_fault_test();
 
     /* autoexec: シェルスクリプト(/etc/autoexec.bat)に移行済み。
@@ -314,36 +384,11 @@ void platform_boot_services(void)
     if (kdebug.ops.crt_diag_bootlog) kdebug.ops.crt_diag_bootlog();
     display_provider_load_modules();
     observe_first_display = true;
-
-    /* GUI 共有ライブラリを起動時に常駐させる。無ければ CUI で続行する。 */
-    shlib_init();
-
-    /* スプラッシュの IF=0 区間で失った PIT tick を壁時計に持ち越さない。 */
-    wall_time_rebase_rtc();
-
-    /* TSC の校正は最初の idle から 2 秒で打ち切るので、絵と読み込みの後に始める。 */
-    idle_work_run();
     pc98_usb_flush_boot_log();
-
-    /* 最後の起動のログを /var/log/boot.log へ (前回分は .1、FAT は bootlog.1)。
-     * ルートのマウントと自己試験・shlib の読み込みが済み、常駐シェルを
-     * exec する直前。溜めるのはここまで (以後の出力は入らない)。ルートが
-     * ext2 / FAT でなければ書かない。どこで失敗しても起動は続ける。 */
-    bootlog_save();
 }
 
-/* 局面 3: 常駐シェルの起動ループ。戻らない (戻ったら kernel_start が停止する)。 */
-void platform_boot_run(void)
-{
-    kernel_shell_loop();
-}
-
-#include "kernel_boot_cpu.inc"
-#include "kernel_boot_memory.inc"
 #include "boot_serial.inc"
 #include "kernel_gfx_config.inc"
-
-#include "kernel_mount_children.h"
 
 /* 次の CUI 起動で表示する診断。 */
 static const char *gshell_warning;
@@ -478,19 +523,15 @@ static void pc98_shell_delay_clear(void)
     console_session_clear();
 }
 
-static inline void kernel_shell_loop(void)
-{
-    static const struct shell_loop_ops ops = {
-        .gui_default = pc98_gui_default,
-        .run = exec_run_shell,
-        .prepare = pc98_shell_prepare,
-        .loading = pc98_shell_loading,
-        .result = pc98_shell_result,
-        .failure = pc98_shell_failure,
-        .delay_clear = pc98_shell_delay_clear,
-    };
-    shell_loop_run(&ops);
-}
+const struct shell_loop_ops platform_shell_ops = {
+    .gui_default = pc98_gui_default,
+    .run = exec_run_shell,
+    .prepare = pc98_shell_prepare,
+    .loading = pc98_shell_loading,
+    .result = pc98_shell_result,
+    .failure = pc98_shell_failure,
+    .delay_clear = pc98_shell_delay_clear,
+};
 
 /* The resident Rust OPNA panic handler cannot return to its caller. */
 __attribute__((noreturn)) void synth_panic(void)
@@ -498,9 +539,3 @@ __attribute__((noreturn)) void synth_panic(void)
     kprintf(KLOG_ATTR, "[OPNA] kernel synthesizer panic\n");
     for (;;) _stop();
 }
-void platform_boot_reserve(void) {} /* STUB(S3) */
-int platform_boot_devices(void) { return OS32_ERR_NOSYS; } /* STUB(S3) */
-void platform_boot_root_ready(void) {} /* STUB(S3) */
-void platform_boot_display(void) {} /* STUB(S3) */
-void platform_boot_peripherals(void) {} /* STUB(S3) */
-void platform_boot_finish(void) {} /* STUB(S3) */

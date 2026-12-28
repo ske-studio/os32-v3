@@ -76,7 +76,7 @@ int probe(void)
 #ifdef __PPC__
     pm_usb_boot(25000000);
 #else
-    pc98_boot_input(0);
+    pc98_boot_input();
 #endif
 #ifdef CHECK_REGISTRATION
     /* Ask the dispatcher itself; an absent service is a behavioural RED. */

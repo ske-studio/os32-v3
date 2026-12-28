@@ -1,6 +1,5 @@
 #include "platform_vram.h"
 #include "platform_kernel_takeover.h"
-#include "machcfg_contract.h"
 #include "ide_boot.h"
 /* OF-PPC 4.2.4/8.2; OpenBSD macppc/locore0.S:87; FreeBSD
  * aim/mmu_oea.c:685-695. Plan D uses software tables, never RAM BATs.
@@ -405,7 +404,6 @@ void ppc_kernel_real_start(const struct pm_kboot_info *info)
 #if PM_RH_BAND == 2
     real_stage(5);
 #endif
-    machcfg_begin(platform_machcfg_seed());
     /* IP was cleared by takeover; copy/synchronize the D1 low-vector image. */
     ppc_cache_copy((void *)0, ppc_kernel_vectors.src, ppc_kernel_vectors.size);
     ppc_cpu_load_segments();
@@ -422,7 +420,8 @@ void ppc_kernel_real_start(const struct pm_kboot_info *info)
     (void)memory_boot_detect(PM_BOOT_MEM_KB);
     paging_init(PM_BOOT_MEM_KB);
     arch_boot_after_paging();
-    kernel_start();
+    pm_boot_entry();
+    kernel_start(PM_BOOT_MEM_KB);
 }
 
 static void plan_gmac(const struct pm_kboot_info *info)

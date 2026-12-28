@@ -256,7 +256,8 @@ static const char *services_state_name(void);
 void services_boot(void)
 {
     /* Boot only, including failure: never retry an isolated lifetime. */
-    if (services_stage != SERVICES_UNICODE) return;
+    if (services_stage != SERVICES_ROOT_READY) return;
+    services_stage = SERVICES_UNICODE;
     u32 start_tick = tick_count;
     int reserve = OS32_SQLITE_FEP_RESERVE;
     OS32_Stat body;

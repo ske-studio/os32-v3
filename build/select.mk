@@ -285,5 +285,5 @@ ifeq ($(TICK1K),1)
 ifneq ($(ARCH)-$(PLATFORM),x86-pc98)
 $(error TICK1K requires x86-pc98)
 endif
-KERNEL_CFLAGS_EXTRA += -DPIT_IRQ_HZ=1000
+KERNEL_CFLAGS_EXTRA += -DTICK_IRQ_HZ=1000
 endif

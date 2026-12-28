@@ -1,3 +1,4 @@
+#include "bootlog.h"
 #ifdef INPUT_MEASURE_DIAG
 #include "sys/kern/kdebug/input_measure_clock.h"
 #endif
@@ -153,6 +154,7 @@ static void usb_idle(void)
     }
     irq_restore(flags);
     log_drain_one();
+    while (bootlog_is_active() && count) log_drain_one();
 }
 
 static void usb_tick(void)

@@ -37,12 +37,13 @@ def observe(fault):
         else:
             probe = Path("tests/support/fixtures/ppc_dma_pool.inc").resolve()
             include = '#include "pci_boot_memory.inc"'
-            heap = "kmalloc_init(P2V(heap_pfn * PAGE_SIZE), PM_CONSOLE_HEAP_BYTES);"
+            heap = "kmalloc_init(P2V(heap_pfn * PAGE_SIZE), PLATFORM_KHEAP_ARENA_BYTES);"
             span = "void probe_span(const char *, u32, u32, u32);"
             patch(boot, (include, f'#include "{probe}"\n{include}'),
-                  (heap, '{ probe_span("heap", heap_pfn, PM_CONSOLE_HEAP_BYTES / PAGE_SIZE, '
-                         'PM_CONSOLE_HEAP_BYTES); ' + heap + ' }'),
                   (usb, 'recycle_usb(); ' + usb + ' check_running(lan_started);'))
+            patch(Path("sys/kern/init/kernel_start.c"),
+                  (heap, '{ ' + span + ' probe_span("heap", heap_pfn, PLATFORM_KHEAP_ARENA_BYTES / PAGE_SIZE, '
+                         'PLATFORM_KHEAP_ARENA_BYTES); ' + heap + ' }'))
             patch(PM / "pci_boot_memory.inc", ("if (!reserved", "check_reservation(); if (!reserved"))
             patch(PM / "root_image.c", ("u8 *dst =", span + ' probe_span("root", pfn, pages, length); u8 *dst ='))
             patch(PM / "display_provider.c", ("bind_client();", span +

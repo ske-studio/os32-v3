@@ -69,8 +69,6 @@ void cpu_delay_us(u32 us)
 u32 cpu_loops_per_tick(void) { return 0; }
 
 /* Physical DEC Hz; the public tick remains OS32_TICK_HZ. */
-u32 pm_tick_hz(void) { return PM_DEC_HZ; }
-
 int platform_clock_init(u32 tick_hz)
 {
     clock_state = (struct clock_info){0};
@@ -78,7 +76,7 @@ int platform_clock_init(u32 tick_hz)
     /* Admission policy, not a core-clock estimate: 1MHz..1GHz covers
      * PowerMac bus-derived TB rates, with >=1 count/us and bounded
      * remainder*1000000 below 10^15. OF CPU timebase-frequency is required. */
-    if (bound_hz < 1000000 || bound_hz > 1000000000 || tick_hz != pm_tick_hz())
+    if (bound_hz < 1000000 || bound_hz > 1000000000 || tick_hz != PM_DEC_HZ)
         return OS32_ERR_INVAL;
     origin = read_tb();
     clock_state.tick_hz = tick_hz;

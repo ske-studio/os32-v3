@@ -28,6 +28,7 @@ static void in_heap(void)
     inside = 0;
 }
 void kprintf(u8 attr, const char *fmt, ...) {}
+int bootlog_is_active(void) { return 0; }
 void pc98_usb_tick_vprintf(u8 attr, const char *fmt, const u32 *args) {}
 int tick_register(unsigned int slot, tick_fn fn) { tick = fn; return 0; }
 int idle_work_register(void (*fn)(void)) { idle = fn; return 0; }

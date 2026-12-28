@@ -1,4 +1,4 @@
-#include "platform_boot.h"
+#include "boot.h"
 #include "bootinfo_native.h"
 #include "bios_snapshot.h"
 void platform_boot_capture(void)

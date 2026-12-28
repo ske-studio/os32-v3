@@ -13,20 +13,19 @@ from tools.ops.kernel_includes import include_flags
 
 def verify(config):
     pc98 = ROOT / "sys/platform/pc98"
-    memory = (pc98 / "kernel_boot_memory.inc").read_text()
-    machine = (pc98 / "kernel.c").read_text().split("void platform_boot_machine(void)", 1)[1]
+    machine = (pc98 / "kernel.c").read_text().split("void platform_boot_peripherals(void)", 1)[1]
     machine = re.sub(r'/\*.*?\*/|"(?:\\.|[^"\\])*"', '', machine, flags=re.S)
-    path = machine.replace("kernel_boot_memory(mem_kb, &boot);", memory)
-    calls = re.findall(r'\b(fm_module_load|pcm_module_load)\(\);', path)
+    calls = re.findall(r'\b(fm_module_load|pcm_module_load)\(\);', machine)
     if calls != ["fm_module_load", "pcm_module_load"]:
         raise RuntimeError("PCM boot order")
-    if not re.search(r'if\s*\(memory_boot_dma_available\(\)\)\s*\{?\s*pcm_module_load\(\);', path):
+    if not re.search(r'if\s*\(memory_boot_dma_available\(\)\)\s*\{?\s*pcm_module_load\(\);', machine):
         raise RuntimeError("PCM boot DMA gate")
 
     start = machine.index("int snd_rc = fm_module_load();")
     end = machine.index("tvram_print", start)
-    # The software OPNA is registered later, after USB.
-    soft = re.search(r'\bsoft_opna_register\(\);', machine[end:])
+    # The common boot order registers the software OPNA after the peripherals.
+    common = (ROOT / "sys/kern/init/kernel_start.c").read_text().split("platform_boot_peripherals();", 1)[1]
+    soft = re.search(r'\bsoft_opna_register\(\);', common)
     if not soft:
         raise RuntimeError("PCM boot software OPNA")
     with tempfile.TemporaryDirectory() as tmp:

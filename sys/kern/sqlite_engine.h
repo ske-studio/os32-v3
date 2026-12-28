@@ -1,6 +1,7 @@
 #ifndef SQLITE_ENGINE_H
 #define SQLITE_ENGINE_H
 #include "types.h"
+#include "sys/kern/exec/exec_hooks.h"
 #define SQLITE_ENGINE_STACK_SIZE (32u * 1024u)
 /* Core state: never infer engine activity from ESP or FD ownership. */
 extern volatile u32 sqlite_engine_active;
@@ -27,7 +28,11 @@ enum services_fault {
 };
 /* Debugger injection before services_boot; zero in normal images. */
 extern volatile u32 services_boot_fault;
+#if OS32_HOOK_KAPI_DB
 void services_boot(void);
+#else
+static inline void services_boot(void) {}
+#endif
 void services_report(void);
 /* Saved diagnostic values only; no output or engine entry. */
 #define SERVICES_VER_STATE_TEXT 24
