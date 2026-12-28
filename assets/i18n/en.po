@@ -1707,12 +1707,6 @@ msgstr "t save "
 #. max-cols: 60
 #. max-bytes: 127
 msgctxt "common"
-msgid "gfx_geforce"
-msgstr "With GUI=1, auto-start uses pc98 even with GFX=geforce"
-
-#. max-cols: 60
-#. max-bytes: 127
-msgctxt "common"
 msgid "gfx_unused"
 msgstr "GFX does not select the display on this system"
 

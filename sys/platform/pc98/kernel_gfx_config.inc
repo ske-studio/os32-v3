@@ -9,9 +9,11 @@ static void kernel_gfx_config(void)
      * マウント済み)。
      *   GFX=pc98   9801 プレーン強制 (NP21/W でプレーン経路を回帰試験する)
      *   GFX=pegc   PEGC 強制 (probe が通らなければ 9801)
-     *   GFX=trident Trident 9682 強制 (auto 探索には入れない)
+     *   GFX=geforce GeForce 強制 (使えなければ 9801)
+     *   GFX=trident Trident 9682 強制 (使えなければ 9801)
      *   GFX=cirrus Cirrus GD54xx 強制 (probe が通らなければ 9801、票 H3)
-     *   未指定     auto = probe 順 (Cirrus → PEGC → 9801)
+     *   未指定     auto = 起動のたびに GeForce → Trident → Cirrus → PEGC →
+     *              9801 で最初に見つかった物 (PCI の 2 つは予約の時に決める)
      * K4 の GUI= と同じ流儀: ここで読み、サブシステム側の変数へ渡す。 */
     char h[8]={0}, v[8]={0}, clk[4]={0};
     sysconfig_get_str(SYS_SYSTEM_CFG, "MON_H", h, sizeof(h));
@@ -19,9 +21,6 @@ static void kernel_gfx_config(void)
     sysconfig_get_str(SYS_SYSTEM_CFG, "MON_CLK", clk, sizeof(clk));
     gfx_monitor_configure(h,v,clk);
     char gfxmode[16];
-    char gfmode[16] = {0};
-    (void)sysconfig_get_str(SYS_SYSTEM_CFG, "GFX", gfmode, sizeof(gfmode));
-    gf_production_configure(gfmode, sysconfig_get_int(SYS_SYSTEM_CFG, "GUI", 0));
     con_dual_configure(sysconfig_get_int(SYS_SYSTEM_CFG, "CONSOLE_DUAL", 0));
 #ifdef KDEBUG_MEASURE
     if (sysconfig_get_str(SYS_SYSTEM_CFG, "GFXDIAG", gfxmode, sizeof(gfxmode)) > 0) {
@@ -29,10 +28,6 @@ static void kernel_gfx_config(void)
         gfx_diag_altwin = kstrcmp(gfxmode, "altwin") == 0;
     }
 #endif
-    if (sysconfig_get_str(SYS_SYSTEM_CFG, "GFX", gfxmode, (int)sizeof(gfxmode)) > 0) {
-        int pref = display_provider_pref_named(gfxmode);
-        if (pref == LEDGER_SF_GEFORCE)
-            pref = gfx_geforce_pref(sysconfig_get_int(SYS_SYSTEM_CFG, "GUI", 0));
-        gfx_set_backend_pref(pref);
-    }
+    if (sysconfig_get_str(SYS_SYSTEM_CFG, "GFX", gfxmode, (int)sizeof(gfxmode)) > 0)
+        gfx_set_backend_pref(display_provider_pref_named(gfxmode));
 }

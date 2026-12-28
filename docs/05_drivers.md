@@ -122,8 +122,8 @@ CPU直接描画＋バックバッファ方式。カーネル層 (`gfx/`) はバ�
 
 **HAL バックエンド表 (GUI v1.1、2026-09-06 現行)**: `sys/include/gfx_hal.h` の `GfxBackend`
 (probe / init / query / present_rect / set_palette / fill_rect / blit / enter / leave / shutdown、
-`bb_base` / `bb_size` / `bb_pitch` / `bb_format`) を 3 枚持ち、`gfx_core.c` が **probe 順
-Cirrus → PEGC → 9801** で最初に通ったものを使う。`/etc/system.cfg` の `GFX=pc98|pegc|cirrus|auto`
+`bb_base` / `bb_size` / `bb_pitch` / `bb_format`) を装置ごとに持ち、auto では **GeForce → Trident →
+Cirrus → PEGC → 9801** で最初に見つかったものを使う。`/etc/system.cfg` の `GFX=pc98|pegc|cirrus|geforce|trident|auto`
 (`gfxmode` コマンドが書く) で強制できる。能力は `gfx_screen_info()` (契約 G5) で問い合わせ、
 GUI もアプリも 400 ライン / 16 色 / プレーンを決め打ちしない。
 

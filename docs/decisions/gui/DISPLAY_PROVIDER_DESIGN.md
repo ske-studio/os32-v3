@@ -120,7 +120,7 @@ extern const u32 display_table_count;
 - 鍵 3 本: pc98 は `LEDGER_MAX_OWNERS`。trident は `trident_resources_get()` が在る時だけ `trident_display_key()`。geforce は **`display_surfaces_ready(LEDGER_SF_GEFORCE)` の時だけ** `geforce_display_key()`。
 - `cirrus_probe_allowed`: `display_provider_preference()` を読む。Cirrus の probe だけがここを呼ぶので、`cirrus_probed = 1` をここで付ける。`gfx_cirrus_probed` は残す。
 - lifecycle.inc の init_failed・idle_safe・restore_fallback・raster_reset。`display_provider_ver_kind` は Cirrus 待ちの特例の後に `return display_provider_ledger(backend);`。
-- `kernel_gfx_config.inc` の鎖は `pref = display_provider_pref_named(gfxmode); if (pref == LEDGER_SF_GEFORCE) pref = gfx_geforce_pref(GUI の値);` と `gfx_set_backend_pref(pref);`。
+- `kernel_gfx_config.inc` の鎖は `gfx_set_backend_pref(display_provider_pref_named(gfxmode));`。auto で PCI の装置に決めるのは `display_provider_boot_reserve` (U169)。
 - `kernel.c` は `display_provider_load_modules();` の 1 行。`splash.c` は `display_provider_preference()` で控えて戻す。
 
 **PowerMac に残る物**

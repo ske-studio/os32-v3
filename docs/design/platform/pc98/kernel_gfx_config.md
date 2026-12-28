@@ -2,4 +2,4 @@
 > 状態: **現行 (2026-10-30)** — 出所: GF_DRIVER_DESIGN (2026-10-29 確定、D0 で移した)
 ソース: `sys/platform/pc98/kernel_gfx_config.inc`
 
-**`GFX=geforce` は `GUI≠1` のとき許す**（F5・N4）。起動予約前に既存の設定読取りで判定し、GUI=1 なら拒否して pc98 を選ぶ。GUI 省略時は既定値 0（`sys/platform/pc98/kernel.c`）。
+**PC-98 の `GFX=` の選び方** (ユーザー決定 U169)。名前の指定はその装置だけを試し、使えなければ pc98 に落とす。`auto`・未設定・知らない名前は、起動のたびに GeForce → Trident → Cirrus → PEGC → pc98 の順で最初に見つかった物を使い、結果は保存しない。GeForce と Trident は起動の予約の時に PCI の一覧で決め (`sys/platform/pc98/gfx_surfaces.c`)、決めた後の失敗は pc98 に落とす。GUI の自動起動 (`GUI=1`) でも同じ。

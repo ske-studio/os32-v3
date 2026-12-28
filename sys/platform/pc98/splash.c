@@ -1,5 +1,6 @@
 /* PC-9821 boot splash: fixed PC98 backend and borrowed planar framebuffer. */
 #include "display_provider.h"
+#include "pgalloc.h"
 #include "pc98.h"
 #include "platform_splash.h"
 #include "gfx.h"

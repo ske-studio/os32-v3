@@ -284,10 +284,12 @@ static int ver_target_cases(void)
     cirrus_present = 1;
     fail_cirrus_init = 1;
     gfx_init_mode(0, NULL, false);
-    if (gfx_is_started() || devres_current()) return 16;
+    if (gfx_is_started() || devres_current() ||
+        display_provider_preference() != LEDGER_SF_PC98) return 16;
     gfx_shutdown();
     if (!has_gfx_line("GFX: 98 640x400x4 bpp; GUI target")) return 16;
 
+    gfx_set_backend_pref(GFX_PREF_AUTO);
     cirrus_present = 1;
     fail_cirrus_init = 0;
     gfx_init_mode(0, NULL, false);

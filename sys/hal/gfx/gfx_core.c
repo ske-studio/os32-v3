@@ -321,6 +321,11 @@ static __attribute__((noinline)) int begin_display(u32 request, GfxBackend *only
     (void)v1_bridge_begin(GFX2_ROLE_DISPLAY, GFX2_CPU_W);
     (void)v1_bridge_begin(GFX2_ROLE_CLIENT, GFX2_CPU_W);
     int rc = gfx_init_mode(request, only, internal);
+    /* 初期化の失敗で希望が標準へ替わった時だけ、標準の画面で 1 回開き直す。 */
+    if (rc && !only && !(request & GFX2_ENTER_BUILTIN) && display_provider_preference() != pref) {
+        pref = display_provider_preference();
+        rc = gfx_init_mode(request, NULL, internal);
+    }
     v1_bridge_end(GFX2_ROLE_CLIENT, GFX2_CPU_W, 0);
     v1_bridge_end(GFX2_ROLE_DISPLAY, GFX2_CPU_W, 0);
     if (rc) return rc;

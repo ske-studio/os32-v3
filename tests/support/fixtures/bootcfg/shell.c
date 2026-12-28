@@ -7,7 +7,7 @@ void sh_msg(u8 attr, unsigned long id, const char *en, ...)
 #include "userland/shell/cmd_script.c"
 
 int sh_exit_flag, sh_exit_code, sh_in_sfs;
-static int result, refused, marker, status, writes, switched, notice, options;
+static int result, refused, marker, status, writes, switched, options;
 static int (*command)(int, char **);
 static int count;
 static char **args;
@@ -57,7 +57,6 @@ static void print(u8 attr, const char *fmt, ...)
     if (!strcmp(fmt, "%s") || !strcmp(fmt, "%s\n")) {
         const char *s = __builtin_va_arg(ap, const char *);
         shown = !strcmp(s, "keys") ? 1 : !strcmp(s, "real") ? 2 : 0;
-        notice += !strcmp(s, "With GUI=1, auto-start uses pc98 even with GFX=geforce");
     }
     __builtin_va_end(ap);
 }
@@ -106,7 +105,7 @@ static int run(int (*fn)(int, char **), int n, char **argv, int rc, int want, in
     count = n;
     args = argv;
     result = rc;
-    sh_exit_flag = switched = marker = writes = notice = options = 0;
+    sh_exit_flag = switched = marker = writes = options = 0;
     mouse_saved = mouse_next = 0;
     int last;
     return script_exec(&last) == stop && status == want && marker == (!stop && !exit) &&
@@ -189,7 +188,6 @@ int main(void)
     for (int i = 0; i < count; ++i) {
         gfx[1] = names[i];
         CHECK(run(cmd_gfxmode, 2, gfx, 0, 0, 0, 0) && writes && !strcmp(value, names[i]));
-        if (!strcmp(names[i], "geforce")) CHECK(notice);
     }
     gfx[1] = "geforce";
     CHECK(run(cmd_gfxmode, 3, gfx, 0, 2, 0, 0) && !writes);

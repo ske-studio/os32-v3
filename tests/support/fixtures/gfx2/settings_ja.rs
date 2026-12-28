@@ -44,7 +44,7 @@ fn settings_ja() {
     // Boot の固定幅でも、復旧コマンドや注意書きが最後まで読める。
     boot::layout(&st, &mut modal);
     for msg in [m::RECOVER_0, m::RECOVER_1, m::RECOVER_2, m::RECOVER_3,
-                m::BOOT_NEXT, m::GFX_GEFORCE, m::GFX_UNUSED, m::BOOT_UNUSABLE] {
+                m::BOOT_NEXT, m::GFX_UNUSED, m::BOOT_UNUSABLE] {
         assert!(SET_TEXT_X + width(tr0(msg)) <= set_row_rect(&modal, 0).w);
     }
 

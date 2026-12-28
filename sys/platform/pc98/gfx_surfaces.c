@@ -11,6 +11,7 @@
 #include "kdebug_resident_contract.h"
 #endif
 #include "display_provider.h"
+#include "gf_production.h"
 #include "gfx_internal.h"
 #include "memmap.h"
 #include "pgalloc.h"      /* 台帳: 予約・BB・SURFACE (TASK_T1_LEDGER §3-8) */
@@ -170,6 +171,13 @@ void __attribute__((cold)) display_provider_boot_reserve(int pref, void (*bind_c
     int tri = trident_collect && !(rc = trident_collect());
     if (pref == LEDGER_SF_TRIDENT && rc)
         kprintf(KLOG_ATTR, "[gfx] trident stage=collect rc=%d\n", rc);
+    /* auto は PCI の装置を先に選ぶ。Cirrus と PEGC の順は後の probe が決める。 */
+    if (pref == GFX_PREF_AUTO && (gf || tri)) {
+        pref = gf ? LEDGER_SF_GEFORCE : LEDGER_SF_TRIDENT;
+        gfx_set_backend_pref(pref);
+        kprintf(KLOG_ATTR, "[gfx] auto -> %s\n", gf ? "geforce" : "trident");
+    }
+    if (pref == LEDGER_SF_GEFORCE && gf_production_select) gf_production_select();
     /* 3. 写像範囲だけを supervisor + PCD。落ちた候補は外す (予約は残る)。 */
     for (i = 0; i < GFX_RES_COUNT; i++) {
         r = &gfx_res[i];

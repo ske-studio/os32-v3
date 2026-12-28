@@ -21,7 +21,7 @@
 |---|---|---|
 | `kernel_start.c` | 共通の 8 段から機種別の起動の口 8 本を呼ぶ | 設計 `docs/design/init/kernel_start.md` |
 | `sys/platform/pc98/kernel.c` (入口は `sys/arch/x86/kernel/kentry.asm` → `kernel_main` → 共通の `sys/kern/init/kernel_start.c`) | PC-98 の起動の口 (メモリ・時計・装置・画面・周辺)、シェルの準備と結果の表示 (起動の順とシェルのループは共通の `kernel_start.c`・`shell_loop.c`。CUI `/sys/shell.bin` ⇄ GUI `/bin/gshell.bin` を `gui_take_next_shell()` で往復)、`/etc/system.cfg` の反映 | [01 §1-2](01_system.md) |
-| `sysconfig.c` | `/etc/system.cfg` の解析 (`GUI=0/1`、`GFX=pc98\|pegc\|cirrus\|auto`) | [01 §1-2](01_system.md)、archive/gui_v11/TASK_K4 (アーカイブ: `docs/archive/gui_v11/TASK_K4_gui_boot.md`) |
+| `sysconfig.c` | `/etc/system.cfg` の解析 (`GUI=0/1`、`GFX=pc98\|pegc\|cirrus\|geforce\|trident\|auto`) | [01 §1-2](01_system.md)、archive/gui_v11/TASK_K4 (アーカイブ: `docs/archive/gui_v11/TASK_K4_gui_boot.md`) |
 | `bootinfo.c`、`sys/platform/pc98/bootinfo_check.c` | ローダから受け取る起動情報 (起動元、イメージの CRC `VK32` → `ver` の `Image CRC`) — v2.1 | archive/realhw_v21/TASK_HDD_INSTALL (アーカイブ: `docs/archive/realhw_v21/TASK_HDD_INSTALL.md`) 段 0 |
 | `bootlog.c` `bootlog_save.c` | 起動ログ `/var/log/boot.log` (前回分は `.1`) — v2.1 | [RELEASE_v2.1 §1](RELEASE_v2.1.md) |
 
@@ -120,7 +120,7 @@
 
 | ファイル | 役割 | 仕様 |
 |---|---|---|
-| `sys/hal/gfx/gfx_core.c` `palette.c`、`sys/platform/pc98/video/gfx_vram.c` (PC-98 の VRAM への提示) | HAL の入口: バックエンド選択 (probe 順 Cirrus → PEGC → 9801 (auto で Cirrus を試すのは NP21/W の上だけ、Cirrus のリニア窓はデバイス窓の帯 0xFE000000〜 — v2.1)、`GFX=` の強制)、present (ページフリップ)、パレット、カウンタ (`gfx_stats`) | [05 §5-5](05_drivers.md) |
+| `sys/hal/gfx/gfx_core.c` `palette.c`、`sys/platform/pc98/video/gfx_vram.c` (PC-98 の VRAM への提示) | HAL の入口: バックエンド選択 (auto の順 GeForce → Trident → Cirrus → PEGC → 9801 (auto で Cirrus を試すのは NP21/W の上だけ、Cirrus のリニア窓はデバイス窓の帯 0xFE000000〜 — v2.1)、`GFX=` の強制)、present (ページフリップ)、パレット、カウンタ (`gfx_stats`) | [05 §5-5](05_drivers.md) |
 | `sys/platform/pc98/video/backend_pc98.c` `backend_pegc.c`、`sys/dev/video/cirrus/backend_cirrus.c`、`sys/include/gfx_hal.h` | バックエンド表 `GfxBackend` (probe / init / query / present_rect / fill / blit / enter / leave / shutdown) と 3 実装: 9801 4 プレーン (BB は pool から確保した 32 頁 (SURFACE))、PEGC 640×480×256 (F00000h/FFF00000h 窓 (043Bh bit2=1 は後者)、BB は arena 上端の 300KB (gfx_boot_reserve))、Cirrus GD5430 (0xFE000000 リニア窓、表示面 + クライアント面、エンジン BLT) | [05 §5-5](05_drivers.md)、[02 §2-1](02_memory.md)、決定 `docs/design/include/gfx_hal.md` |
 | `sys/kern/sqlite_engine.c`、`lib/sqlite3/os32_sqlite_config.h` | SQLite 部品の owner に MEMSYS5 プールとガード付きの専用スタックを割り当てる | [メモリ配置](02_memory.md)・[SQLite の設計](design/kernel/sqlite_engine.md) |
 | `boot/boot_*.asm` `loader_*.asm` `boot_main.c` `ext2_mini.c` `lz4_mini.c` | IPL、第 2 段ローダ (PM 遷移を含む、分割禁止)、LZ4 展開 | [01 §1-2](01_system.md)、[10 §10-2, §10-3](10_notes.md)、archive/v21/boot_reform/ (アーカイブ: `docs/archive/v21/boot_reform/00_OVERVIEW.md`) |

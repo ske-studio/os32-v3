@@ -1625,10 +1625,6 @@ msgid "save_ticks"
 msgstr "t 保存 "
 
 msgctxt "common"
-msgid "gfx_geforce"
-msgstr "GFX が geforce でも GUI が 1 なら自動起動時は pc98"
-
-msgctxt "common"
 msgid "gfx_unused"
 msgstr "この環境では GFX は表示装置の選択に使われません"
 

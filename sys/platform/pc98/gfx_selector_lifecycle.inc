@@ -17,6 +17,8 @@ int display_provider_init_failed(GfxBackend *backend)
     }
     if (backend == &gfx_backend_geforce && !pc98_route_safe()) return -1;
     kprintf(KLOG_ATTR, "[gfx] backend=%s init failed -> pc98\n", backend->name);
+    /* この起動では標準の画面を使う。設定ファイルは変えない。 */
+    gfx_set_backend_pref(LEDGER_SF_PC98);
     return 0;
 }
 

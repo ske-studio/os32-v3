@@ -638,7 +638,9 @@ void _start(void)
     if (gfx_leave_for(owner, a)) pc98_host_exit(8);
     int restart = gfx_enter_for(owner, 1, &a, &gen);
     if (CIRRUS_CASE < 2) {
-        if (restart != OS32_ERR_IO || devres_current() || gfx_is_started() || gfx_backend_cirrus.probe() || relay_on ||
+        /* 初期化の失敗は、標準の画面で開き直して成功を返す。 */
+        if (restart || gfx2_active()->v1 != &gfx_backend_pc98 || !gfx_is_started() ||
+            display_provider_preference() != LEDGER_SF_PC98 || gfx_backend_cirrus.probe() || relay_on ||
             starts != before + 2 * CIRRUS_CASE ||
             memcmp(vram + CIRRUS_CLIENT_OFF, saved + CIRRUS_CLIENT_OFF, CIRRUS_SURFACE_SIZE) ||
             memcmp(vram + CIRRUS_DRAW_OFF, saved + CIRRUS_DRAW_OFF, CIRRUS_SURFACE_SIZE))

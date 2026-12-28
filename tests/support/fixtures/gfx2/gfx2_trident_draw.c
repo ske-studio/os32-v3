@@ -785,8 +785,9 @@ void _start(void)
 #endif
 #ifdef TRI_REALLOC_FAIL
     fail_page_alloc = page_allocs + 1;
-    gfx_enter_for(owner, 1, &a, &gen);
-    pc98_host_exit(devres_current() || gfx_is_started() || gfx_backend_trident.bb_base ||
+    int fallback = gfx_enter_for(owner, 1, &a, &gen);
+    pc98_host_exit(fallback || g_backend != &gfx_backend_pc98 || !gfx_is_started() ||
+                   display_provider_preference() != LEDGER_SF_PC98 || gfx_backend_trident.bb_base ||
                    bb[0] != (u8 *)P2V(ledger_surfaces[0].first * PAGE_SIZE) ? 30 : 0);
 #endif
     if (gfx_enter_for(owner, 1, &a, &gen) || gfx2_active()->v1 != &gfx_backend_trident)

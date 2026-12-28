@@ -311,7 +311,7 @@ static int cases(void)
 #include "sys/dev/pci/pci.h"
 
 static u32 maps, collected;
-static int preference, fault;
+static int preference, fault, no_gf, no_trident;
 u32 paging_kernel_pd_phys(void) { return cr3; }
 const u8 *v86_bios_real_lowmem(void)
 {
@@ -320,13 +320,17 @@ const u8 *v86_bios_real_lowmem(void)
 }
 int pegc_identify(void) { return 1; }
 int cirrus_identify(void) { return 1; }
-int trident_collect(void) { collected++; return 0; }
-int trident_map(void) { __builtin_trap(); }
+int trident_collect(void) { collected++; return no_trident ? -1 : 0; }
+int trident_map(void) { if (preference != LEDGER_SF_TRIDENT) __builtin_trap(); return 0; }
+void gfx_set_backend_pref(int pref) { preference = pref; }
+static int selected;
+void gf_production_select(void) { selected++; }
 int gf_production_selected(void) { return preference == LEDGER_SF_GEFORCE; }
 u32 recover_gf_dev(void) { return 9; }
 u32 recover_gf_second(void) { return U32_MAX; }
 int gf_production_identify(struct gf_production_resources *out)
 {
+    if (no_gf) return -1;
     *out = (struct gf_production_resources){
         .identity = {.device=RECOVER_GF_DEVICE},
         .bars = {{0x60000000,0x60000000,GF_PRODUCTION_BAR0_BYTES,1},
@@ -369,7 +373,7 @@ static int boot_case(int pref, int fail)
         ledger_resources[1].map_end || ledger_resources[2].map_end - ledger_resources[2].map_first != 512 ||
         ledger_resources[3].decode_first != PEGC_LINEAR_ALT_BASE/PAGE_SIZE ||
         !!ledger_resources[3].map_end != (fail != 1) || !ledger_resources[0].map_end ||
-        ledger_resources[6].bdf != RECOVER_GF_BDF) return 30;
+        (!no_gf && ledger_resources[6].bdf != RECOVER_GF_BDF)) return 30;
     for (u32 role = 0; role < 2; ++role) {
         u32 r = role ? LEDGER_ROLE_CLIENT : LEDGER_ROLE_DISPLAY;
         if (!!ledger_surface_find(LEDGER_SF_PEGC, r) != (pref == GFX_PREF_AUTO && !fail) ||
@@ -412,6 +416,28 @@ static int boot_case(int pref, int fail)
     return 0;
 }
 
+/* auto: GeForce、Trident の順で在る方に決まり、固定窓の装置の面は作らない。 */
+static int auto_case(int gf, int expect)
+{
+    no_gf = !gf;
+    no_trident = 0;
+    preference = GFX_PREF_AUTO;
+    selected = 0;
+    fault = 0;
+    maps = collected = 0;
+    initialized = 0;
+    arena_top = 0;
+    kmemset(ledger_resources, 0, sizeof(ledger_resources));
+    kmemset(ledger_surfaces, 0, sizeof(ledger_surfaces));
+    host_pool_boot(8192);
+    ledger_regions[ledger_region_count++] = (struct ledger_region){.first=0xa0, .end=0xf0,
+        .type=LEDGER_R_FIXED, .owner=LEDGER_OWNER_KERNEL, .cache=LEDGER_CACHE_UC};
+    display_provider_boot_reserve(GFX_PREF_AUTO, bound);
+    return preference == expect && selected == gf && ledger_surface_find(LEDGER_SF_PC98, LEDGER_ROLE_CLIENT) &&
+           !ledger_surface_find(LEDGER_SF_PEGC, LEDGER_ROLE_CLIENT) &&
+           !ledger_surface_find(LEDGER_SF_CIRRUS, LEDGER_ROLE_CLIENT) ? 0 : 31;
+}
+
 static int test_all(void)
 {
     int rc = cases();
@@ -422,8 +448,10 @@ static int test_all(void)
     if ((rc = boot_case(LEDGER_SF_GEFORCE, 3))) return rc;
     return boot_case(LEDGER_SF_GEFORCE, 0);
 #else
-    if ((rc = boot_case(LEDGER_SF_PC98, 0)) || (rc = boot_case(GFX_PREF_AUTO, 1)) ||
-        (rc = boot_case(GFX_PREF_AUTO, 3))) return rc;
+    if ((rc = boot_case(LEDGER_SF_PC98, 0))) return rc;
+    if ((rc = auto_case(1, LEDGER_SF_GEFORCE)) || (rc = auto_case(0, LEDGER_SF_TRIDENT))) return rc;
+    no_gf = no_trident = 1;
+    if ((rc = boot_case(GFX_PREF_AUTO, 1)) || (rc = boot_case(GFX_PREF_AUTO, 3))) return rc;
     return boot_case(GFX_PREF_AUTO, 0);
 #endif
 }

@@ -71,7 +71,7 @@ static const struct gfx_provider providers[] = {
       .software_ops = &gfx2_v1_shim, .apply_palette = trident_session_palette,
       .driver = "trident", .connector_type = GFX2_CONN_VGA,
       .overlay_fmt = 1u << 1, .overlay_filter = 1u << 1, /* YUY2, nearest */
-      .shim_scanout_formats = (1UL << GFX2_FMT_INDEX8) | (1UL << GFX2_FMT_RGB565) | (1UL << GFX2_FMT_XRGB8888) }, /* Explicit selection only. */
+      .shim_scanout_formats = (1UL << GFX2_FMT_INDEX8) | (1UL << GFX2_FMT_RGB565) | (1UL << GFX2_FMT_XRGB8888) },
     { .leave_on_switch = false, .v1 = &gfx_backend_cirrus, .kind = LEDGER_SF_CIRRUS, .sync = cirrus_sync, .fixed_scan = true,
       .ver_name = "Cirrus", .auto_probe = true, .load = cirrus_module_load,
       .native_hw = GFX2_CAP2D(GFX2_OP_FILL) | GFX2_CAP2D(GFX2_OP_COPY),
@@ -81,7 +81,7 @@ static const struct gfx_provider providers[] = {
       .key = geforce_key, .load = geforce_module_load,
       .ext2d_hw = (1u << GFX2_EXT_MASKED_ROP) | (1u << GFX2_EXT_COMPOSITE),
       .software_ops = &gfx2_v1_shim, .apply_palette = geforce_session_palette, .driver = "geforce", .connector_type = GFX2_CONN_VGA,
-      .shutdown_on_switch = true, .stop_before_detach = true }, /* Explicit selection only. */
+      .shutdown_on_switch = true, .stop_before_detach = true },
     { .leave_on_switch = false, .v1 = &gfx_backend_pegc, .kind = LEDGER_SF_PEGC, .sync = pegc_sync, .fixed_scan = true,
       .ver_name = "PEGC", .auto_probe = true,
       .apply_palette = pegc_session_palette, .driver = "pegc", .connector_type = GFX2_CONN_PC98_ANALOG },   /* 9821 PEGC 256 色 (H2)。9801 では probe が 0 */

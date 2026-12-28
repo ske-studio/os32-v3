@@ -1,13 +1,9 @@
-#include "kstring.h"
 #include "gf_production.h"
 
 static int gf_selected;
-static int gf_configured;
-void gf_production_configure(const char *gfx, int gui)
+void gf_production_select(void)
 {
-    if (gf_configured) return;
-    gf_configured = 1;
-    gf_selected = gfx && !kstrcmp(gfx, "geforce") && gui != 1;
+    gf_selected = 1;
 }
 int gf_production_selected(void)
 {

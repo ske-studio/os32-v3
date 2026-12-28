@@ -41,7 +41,7 @@ PC-98 の圧縮像 `vmkernel.lz4` を空けるために、GeForce の EDID の�
   - `display_data` — `static const struct gf4_data_ops`。version 3・size 24 と、関数 4 本 (edid_modes = gf4_edid_modes、tv_state = gf4_tv_state_calc、tv_modes = gf4_tv_modes、edid_range = gf4_edid_range)。
   - `display_state` — `static struct gf4_state` (25,276 B、.data。0 でないのは version と size だけ)。mode 表 96 件・最後の EDID の像・head ごとの像・TV の state・巻戻しの像を持つ。「一度だけ初期化し、停止と再開・後の貸し出しでも像を保つ」が今の決まり。
   - `gf4_data_bind(data, state)` — 2 つの貸し先が両方 NULL の時だけ貸す。どちらかが残っていれば GF4_EBUSY、版と大きさが合わなければ GF4_ESTATE。
-- 貸す時。`sys/platform/pc98/kernel.c` の起動列が、`cirrus_module_load` の後、GFX の選好が GeForce の時だけ `geforce_module_load` を呼ぶ。選好が GeForce になるのは `/etc/system.cfg` が GFX=geforce で GUI=1 でない起動 (`sys/platform/pc98/gfx_config.h`。GUI=1 では pc98 を選ぶ)。`geforce_module_load` (`sys/dev/video/geforce/geforce_module.c`) は**ロードの前**に `gf4_data_bind(&context.display_data, &context.display_state)` を呼び、その context を部品の `geforce_module_init` (`sys/dev/video/geforce/geforce_body.c`) に渡す。
+- 貸す時。`sys/platform/pc98/kernel.c` の起動列が、`cirrus_module_load` の後、GFX の選好が GeForce の時だけ `geforce_module_load` を呼ぶ。選好が GeForce になるのは `/etc/system.cfg` が GFX=geforce の起動と、auto で GeForce が見つかった起動 (`sys/platform/pc98/gfx_surfaces.c`)。`geforce_module_load` (`sys/dev/video/geforce/geforce_module.c`) は**ロードの前**に `gf4_data_bind(&context.display_data, &context.display_state)` を呼び、その context を部品の `geforce_module_init` (`sys/dev/video/geforce/geforce_body.c`) に渡す。
 - 受け取る所。部品の `gf4_service_init` (`sys/dev/video/geforce/display/service.c`) が `geforce_context->display_data`・`display_state` を、部品の static の `svc_production_ctx` の `.data`・`.state` に写す。どちらかが NULL なら GF4_EINVAL、初期化のやり直しで前と違う番地なら GF4_ESTATE。
 - 返す時。`geforce_detach` (geforce_module.c) が 1 を返す直前に `context.display_data`・`context.display_state` を 0 にする。0 を返す道 (資源が残る、tick の解除の失敗) では残す。
 
@@ -234,7 +234,7 @@ N3 は採る (PM 決定 2026-12-11)。手順は次のとおりで、(4) の戻�
 3. `gfxmode geforce` にし、GUI= が 1 なら 1 でない値にして再起動し、起動のログを採る。
 4. **成否に関わらず**、(2) の写しで `/etc/system.cfg` を戻して再起動し、元の表示で起動する事を見る。(3) の起動がシェルに届かず (4) をゲストの中でできない時は、不合格として記録し、枠の NHD を base に戻す (os32-emu-remote の後片付け)。
 
-GUI=1 のままだと選好が pc98 になって `geforce_module_load` が呼ばれず、`[geforce] module` の行が出ない。行が出ない時は合格にしない。
+`[geforce] module` の行が出ない時は合格にしない。
 rc=2 (ファイルなし)・rc=4 (像の組の不一致)・rc=6 (ABI・版の不一致) は不合格。移す前の版との rc の比べはしない (両方ともファイルなしでも一致してしまうため)。NP21/W には装置が無いので `geforce_module_init` は platform の確かめで -1 を返し、`module_start` がそれを MODULE_INIT_FAILED にする。
 
 ### 6.3 実機 (Ra266)
@@ -246,7 +246,7 @@ rc=2 (ファイルなし)・rc=4 (像の組の不一致)・rc=6 (ABI・版の不
 | # | 手順 | 期待 |
 |---|---|---|
 | R0 配る組 | 実機の更新 (os32-realhw-update)。核・kdebug.bin・geforce.mod・hwdev.mod の 4 つを同じビルドの組で入れる | 4 つの大きさが配布物と同じ |
-| R1 ロード | `gfxmode geforce`・GUI=1 でない構成で起動 → `ver` → 起動のログ | `[geforce] module rc=0 … registered=1`、像の大きさが K1 の値。`[hwdev] rejected:` の行が無く、GF4 の表示試験が 1 つ応える (HWDEV が起きている)。これを見てから R2 へ進む |
+| R1 ロード | `gfxmode geforce` で起動 → `ver` → 起動のログ | `[geforce] module rc=0 … registered=1`、像の大きさが K1 の値。`[hwdev] rejected:` の行が無く、GF4 の表示試験が 1 つ応える (HWDEV が起きている)。これを見てから R2 へ進む |
 | R2 列挙 | enter の検出のログ (`[gf4] detect conn=… parser=… base=… timings=… preferred=…`) と、GF4 の表示試験の列挙 (`GF4 edid-parse …` と mode の行) | 前後で行が一致。モニターを GeForce に直接つながない結線では DDC が -405 で EDID の解析まで届かない (2026-11-07 の記録)。その時は既定の mode の列の一致までを見て、EDID の解析の実機の確かめは直接つなぐ回に残す |
 | R3 TV | TV の経路 (c2) の単独の mode の設定 (GF-L4-Ra266-outputs の手順) | READY rc=0、TV の mode の件数が前後で同じ。受像機は要らない |
 | R4 停止と再開 | PC-98 → GeForce → PC-98 の往復と enter の繰り返し (GF-L4-Ra266-lifecycle の手順)。利用者の入口でも 1 回: CUI から GeForce に描くアプリ (hello_gfx) を起動 → 終了 → もう一度起動 | -411 が出ない。再開の後の mode の列が最初の検出の列と同じ。画面が写る |

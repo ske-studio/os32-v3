@@ -54,7 +54,7 @@
 | 子の終了 | sys/kern/exec/exec_finish.inc の `exec_notify_owned` (種別と復元の印だけ)、GS/handler.rs の `gshell_gui_handler` | — | 終了コードは届かない |
 
 - 4 bit (98 標準) は今のまま。対象は INDEX8・RGB565・XRGB8888。
-- GFX=geforce で GUI=1 の時は 98 標準を選ぶ決まりが今も効く (sys/platform/pc98/gfx_config.h の `gfx_geforce_pref`、kernel_gfx_config.inc の `kernel_gfx_config`)。GeForce の画面の GUI は CUI から `gui` で始めた時 (未決 U2)。
+- GFX=geforce は GUI=1 の自動起動でも GeForce の画面で始まる (ユーザー決定 U169。未決 U2 は決着)。
 
 ## 2. 直接色の GUI の色の持ち方
 
@@ -233,11 +233,7 @@ Start → Settings... の 5 行目 `Screen : 1024x768 32bit 60Hz...`。起動ペ
 - lib/bootjson を gfxmodes.bin と gshell に結べるか。gshell.bin の上限の余り。GeForce の実機の VRAM の量。診断 12 本が画面宛てか。
 
 未決 (ユーザー):
-- **U2 GFX=geforce で GUI を自動起動 (GUI=1) にした時、98 標準で始まる今の決まりを変えるか** — 推奨: 今回は変えない。候補 1・2 が実機で通った後に別の票で。
-  - 変える所: gfx_config.h の `gfx_geforce_pref` と sys/kern/init/gf_production_cfg.c の `gf_production_configure` の GUI=1 の拒否を外す (数行)、設計書 3 つ (gf_production.md・sysconfig.md・gfx_core.md) と「GUI=1 拒否」の host の例、起動ページの geforce の注。
-  - 危険 1: 電源を入れると 98 の文字の画面を経ずに GeForce の画面へ入る。配線やモニタが合わず映らない時、戻すのは FD 起動 → rm かシリアルだけ。
-  - 危険 2: 決まりの理由 (F5・N4、2026-10-29) の出所はアーカイブで読んでいない。devinit の失敗で 98 標準へ落ちる道を GUI=1 の起動で通した試験は無い。
-  - 変えない間: この構成では保存した mode が使われず、起動のたびにコンソールに 1 行出る (窓は出さない)。GeForce の画面の GUI は CUI から `gui` と打つ。
+- U2 (GFX=geforce で GUI を自動起動した時の画面) は U169 で決着: GeForce の画面で始める。映らない時に戻すのは、FD 起動かシリアルから `gfxmode pc98`。
 - **W1 (gfx-modes から持ち越し)** — モニタの型番と受ける範囲、今の配線が 31 kHz より上を通すか。答えが出るまで、実機の GeForce で試すのは 640×480@60 の 16・32 bit だけ。
 
 ## 確定 (2026-12-23、Opus の r2 の確認、PM が追記。**上の本文と食い違う所は、この節が正**)
@@ -247,6 +243,6 @@ Start → Settings... の 5 行目 `Screen : 1024x768 32bit 60Hz...`。起動ペ
 - D (G4): tests/gfx/gfx2_session_exit.py を回帰に入れる。
 - LUT (G3): sys/dev/video/geforce/display/gamma.c に「直線に戻す」関数を 1 つ置き、ops から呼ぶ (gf_v2 から head の状態を書かない)。表はその場で書き、.bss を足さない。ops の契約の再生成を段に入れる。
 - shlib から借りた GX に色を入れない (R4) 理由を注釈に残す。wide() へ分岐するのは鍵の設定の rc を見た後。
-- U2: 今回は変えない (PM)。GFX=geforce・GUI=1 で 98 標準になるのは、ユーザー決定 2026-11-02「決定８はGUIの起動時に」(GF_FEAT1_DESIGN.md、起動時に GeForce の資源の予約と部品の登録をしない) に基づく。変えるには、起動時の部品の読み込み (kernel.c)・拒否 2 か所 (gfx_config.h・gf_production_cfg.c)・文書 7 つ以上の見直しが要り、別の票にする。候補 1・2 が実機で通った後にユーザーへ改めて聞く。それまで GeForce の GUI は CUI から `os32gui` で始める。
+- U2: この設計の時は変えなかった。後に U169 で 98 標準に替える決まりを外した。
 - W1 (モニタの範囲と配線) はユーザーの返事待ち。640×480 以外の実機の確かめだけが依る。
 - 実装の順: gfx-modes の M2 → M3 の後に候補 1 (G1〜G3)、M4 の後に候補 2 (G4)。

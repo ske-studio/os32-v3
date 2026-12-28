@@ -20236,7 +20236,6 @@ mutations = [
   { id = "bootcfg_mode_depth", config = "local", when = "after_build", replace = "lib/bootjson.h", old = "v[2] != 8 && v[2] != 16 && v[2] != 32", new = "0", fail = "bootcfg observation failed" },
     { id = "bootcfg_refuse", config = "local", when = "after_build", replace = "userland/shell/cmd_sys.c", old = 'sh_refuse("system.cfg", SYS_CFG_BYTES - 1);', new = '(void)rc;', fail = "bootcfg shell failed" },
     { id = "bootcfg_nospc", config = "local", when = "after_build", replace = "userland/shell/cmd_sys.c", old = "if (rc == BOOTCFG_TOO_LONG)\n        sh_refuse", new = "if (rc != 0)\n        sh_refuse", fail = "bootcfg shell failed" },
-    { id = "bootcfg_notice", config = "local", when = "after_build", replace = "userland/shell/bootcfg.c", old = "|| !bootgfx_options[i].note) return 0;", new = "|| bootgfx_options[i].note) return 0;", fail = "bootcfg shell failed" },
     { id = "bootcfg_public", config = "local", when = "after_build", replace = "assets/ppc-fd-system.cfg", old = '"KDEBUG": 0', new = '"KDEBUG": 1', fail = "bootcfg observation failed" },
     { id = "bootcfg_comma", config = "local", when = "after_build", replace = "lib/bootjson.c", old = "comma = i != start;", new = "comma = i == start;", fail = "bootcfg observation failed" },
     { id = "bootcfg_tail", config = "local", when = "after_build", replace = "lib/bootjson.c", old = "JSON_Validate(src, n) != JSONSuccess", new = "false", fail = "bootcfg observation failed" },
