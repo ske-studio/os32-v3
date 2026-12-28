@@ -1,6 +1,6 @@
 # 持越し台帳 — 延ばした試験・SKIP・ホストだけの合格・未結線
 
-> 状態: **現行 (2026-12-26)** — 開いている行は 135。実機 Ra266 に入っている版は main 276af37 (2026-12-24)。行を立てた・閉じた日と理由は各行と閉鎖台帳に書き、ここには足さない。
+> 状態: **現行 (2026-12-26)** — 開いている行は 136。実機 Ra266 に入っている版は main 276af37 (2026-12-24)。行を立てた・閉じた日と理由は各行と閉鎖台帳に書き、ここには足さない。
 > 規則: **確かめ待ちの試験だけを持つ**。実装・設計・決定待ちの残りは計画の票 ([V3_PLAN §9](v3/V3_PLAN.md#9-台帳から移した残り-試験でない物) か担当の票) に置く (DECISIONS U98)。終わった行は、証拠の所在を票に書いてから 閉鎖台帳 (アーカイブ: `docs/archive/v3/DEFERRED_CLOSED.md`) へ移す (**元の票がアーカイブ済みなら、証拠の所在は閉鎖台帳の行と、その作業をした今の票に書く** — アーカイブは書き換えない、ユーザー決定 2026-10-22)。実行ログを貼らない。同じ延期を票・引き継ぎ・memory に写さない。
 > ここに行が無い SKIP・未実行は合格に数えない ([ROLES §4](agents/ROLES.md))。FAIL・crash・timeout を延期に書き換えない。関門に着いたら、その関門の行を全部消すまで次へ進まない。
 
@@ -16,7 +16,7 @@
 | (ii-b) 実機 Ra266 立会い — USB の抜き挿し | 4: USB-CLOCK-RA266・USB-TICK-BUDGET-1・USB-LANG・XUSB-RA266 |
 | (ii-c) 実機 Ra266 立会い — 見る・聴く | 7: TRI-HPOS-RA266・T4T7-RH・T7B-REALHW・T3D2-D15・TRI-320x240-RA266・DEVRES-P1・GUI-TERM-LIVE-FONT |
 | (ii-d) 実機 Ra266 立会い — FD と CD | 2: LAN-BULK-RESCUE-FD・RA266-CD-UNIFY-INSTALL |
-| (iii) 実機 PowerMac G4 (7400) | 12: PPC-OPNA-S6・N11-RH・PPC-PCI-MASTER-ABORT・PPC-G4-7400-REAL・PPC-G4-ATA-SETTLE・PPC-LINK-G4・PPC-USB-RH・OS32-TIME-PPC-P6・PPC-PCI-SEPARATE-ROOT・USB-PPC-MASK・PPC-SPLASH-G4・PPC-IME-RH |
+| (iii) 実機 PowerMac G4 (7400) | 13: PPC-OPNA-S6・N11-RH・PPC-PCI-MASTER-ABORT・PPC-G4-7400-REAL・PPC-G4-EXT2-LOADER・PPC-G4-ATA-SETTLE・PPC-LINK-G4・PPC-USB-RH・OS32-TIME-PPC-P6・PPC-PCI-SEPARATE-ROOT・USB-PPC-MASK・PPC-SPLASH-G4・PPC-IME-RH |
 | (iv-a) pc98emu — 塞いでいた物が無くなった (先に回す) | 8: E9-1・E11-9・T3C2-GUI・T5A-ACC・GUI-IMETAB-STDIN・B05-INST-AUTH-NEG-1・PPC-NEWLIB-HEAP-RECLAIM・HOSTDRV-ALIAS-SELFCOPY |
 | (iv-b) pc98emu — NP21/W | 31: GUI-BUSY-STOP・HDPREP-2ND-DRIVE・GFXDIAG-LEGACY・NOFPU-1・NOFPU-EMU-REST・IMGVIEW-REMOTE-CLOSE・NETCD-LGY98-NP21W・HOSTSVC-3・HOSTSVC-4・T4C1-GUEST・T4B-EXT2・T5A2-GUEST・H-7・SYNTH-IL・SAFE-REPLACE-REST・FEP-MISSING-STATUS・SND-WSS-TICK-PROBE-SIZE・GFX2-W0-DIRECT-GUEST・GFX2-K0B-STOP-KILL・SURFACE-BUNDLE-GUEST・SLIM-S4AB-GUEST・REDUNDANCY-E-GUEST・SHELL-BS-UTF8・T3AB-R1・LZSS-1・PRIO-1・INPUT-V86・INPUT-CUI-BYTES・IO-TIER-LOAD・H-2・WM-DRAG-START-1 |
 | (iv-c) pc98emu — QEMU の PowerMac | 3: HSYNC-SAMESIZE・PPC-USB-LAN・PPC-USB-LAN-RELEASE-DUP |
@@ -110,7 +110,8 @@ FD の差し替えと CD-R 1 枚。
 |---|---|---|---|
 | PPC-PCI-MASTER-ABORT | PCI 構成データの読みの machine check (TEA・MCP) に守りを入れた | QEMU では実機の例外の原因・到着時期を確認できない | G4 の起動で `[pci] empty slots by machine check: N`  の N を CD の起動の画面の写真で記録し、USB の OHCI 2 台が見えることを確かめる |
 | PPC-OPNA-S6 | PowerMac3,3 の Screamer で mucom の sampl1 を再生 (OPNA_MODULE_DESIGN §7、PPC_SOUND_DESIGN §9) | mac99 には PCM 出力が無く、実時間の余裕と初回読み込みの待ちは未測定 | G4 実機受入で 60 秒間途切れず underruns = 0 を確認し、最初の open の待ちを 1 回記録する |
-| PPC-G4-7400-REAL | PowerMac3,3（7400 400 MHz、OF 3.4f1）で CD 起動から HDD 導入・起動へ。12-01 の CD は OF に「012 TAKEOVER」を表示した後、進行を確認できず。実機で OS32 の起動成功は未確認。TFTP は 2026-11-30 に OF が全量を受けた後「ADLER32 mis-match」で読み込まず、使わない | 停止位置と原因は未確定。1920×1200、8 bpp、stride 2048 は旧 2 MiB 枠を超え、端末を表示できなかった。次は印つき FD 相当 CD で区間を絞る | PM が QEMU で確認した CI の統一盤 os32_install.iso を CD にし、OF で `boot cd:,\PPC\LOADER.ELF`。最後の印が 3〜8 で 9 が出ない時だけ、撮影と電源の入れ直しの後に、もう 1 回 `boot cd:,\PPC\LOADER.ELF late`。KB 行、3、帯の 4→5→6→7→8→9→1→A→B→C→D とシェルを撮影し、最後の印を記録する。NVRAM と HDD は変更せず、復帰はユーザーがリセットまたは電源操作 |
+| PPC-G4-7400-REAL | PowerMac3,3（7400 400 MHz、OF 3.4f1）で起動から HDD 導入・起動へ | 2026-12-27・28 に、網からの起動、Full の導入、HDD からの起動、電源を切った後の起動、LAN、`fsck` clean まで通った ([G4_PROCEDURE](ppc/G4_PROCEDURE.md) の「実機の結果」)。起動した事の確かめは済み | PM が記録を照合して行を閉じる。音・GUI・鍵盤は別の行 (PPC-OPNA-S6・PPC-SPLASH-G4・PPC-USB-RH・PPC-IME-RH) |
+| PPC-G4-EXT2-LOADER | 直したローダ (PR #90) で、PowerMac3,3 の HDD の `/boot/vmkernel.elf` からカーネルを読んで起動する (期待の出所: [PPC_HSYNC_DESIGN](../decisions/ppc/PPC_HSYNC_DESIGN.md) §4-1「ローダとカーネル」) | 2026-12-28 に、前のローダで OF の `DEFAULT CATCH!` で止まった。例外の値は取れず、原因は未確定。QEMU では前のローダでも通るので、実機でしか分からない | ユーザーの返事の後。何も置かない HDD 起動が通る事と `printenv load-base` が既定である事を先に見る。同じ版の vmkernel.elf を 1 本置き、進んだ所を番号で出す試験用ローダを網から上げる。`ver` に `Image CRC` が出れば合格。通るまで G4 への hsync はしない |
 | PPC-G4-ATA-SETTLE | G4 の ATA で、選択・コマンド・DRQ の後の settle の時間と、停止したディスクの起動時の BSY・DRQ の経過を測る (Alt Status 4 回 = `IDE_SEL_SETTLE` が G4 でも 400 ns になるとは仮定しない) | MMIO の読み 1 回の時間が未測で、QEMU では分からない | PPC-G4-7400-REAL の G4 の HDD 導入の時に一緒に測る。足りなければ対象・区間・実測値を添えて PM へ |
 | PPC-LINK-G4 | PowerMac G4 実機で、製品像は /boot/gem.mod を読む前提で、製品の像の既定を link (KBOOT_LINK=1) にした後の受入: TFTP で読む像の SHA、HELLO/ALIVE・LOG・RSH・SFS の一巡、TX0 の 0x88B6 が 0 本、USB の押下・解放・繰返し・抜去、NAP 復帰 (SRR1[POW] が残らない。7450 は nap7450=1 の像だけ、MACHCFG P-R8) | P5 の各段 (K・C・O・U・R・D) は QEMU mac99 と host の fixture だけで確かめた。QEMU で POW が消える観測を G4 へ外挿しない | ユーザーが時期を決めた G4 の実機受入 (ノートのセッションで TFTP 媒体の SHA と左欄の観測を記録) が通ったら行を削除する |
 | N11-RH | PowerMac3,3 の USB の線 0x1b・0x1c が配られること ([割り込み設計](../decisions/ppc/PPC_IRQ_DESIGN.md) §8) | mac99 と実機で配線が違う | P2 の 4 部品と N11-3 の QEMU 受入後、G4 実機で kdebug の記録を確かめる |
