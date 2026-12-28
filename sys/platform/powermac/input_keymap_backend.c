@@ -2,17 +2,14 @@
 #include "sys/input/input_policy.h"
 #include "input_usb.h"
 #include "usb_boot.h"
+#include "sys/dev/usb/usb_shell.h"
 #include "sys/dev/usb/usb_parts.h"
 #include "sys/hal/input/keymap.h"
-#include "sys/hal/input/usb_input.h"
 #include "usb_platform.h"
-
-static int keyboard_ready;
 
 void pm_input_keymap_boot(void)
 {
-    keyboard_ready = km_backend_register(&hid_jp_backend) == 0;
-    if (!keyboard_ready) {
+    if (km_backend_register(&hid_jp_backend)) {
         usbp_log("USB HID keymap registration failed");
         return;
     }
@@ -27,11 +24,5 @@ void pm_usb_boot(u32 tb_hz)
     int rc_work = input_work_register();
     if (rc_work < 0) usbp_log("USB repeat uses synchronous delivery (%d)\n", rc_work);
     if (!pm_usb_root_count) usbp_log("[usb] no OHCI candidate");
-    else if (!usb_load()) pm_usb_scan();
-}
-
-int usbp_input_src_alloc(int kind)
-{
-    if (kind == USBP_INPUT_KBD && !keyboard_ready) return -1;
-    return usb_input_alloc(kind);
+    else if (!usb_load()) usb_shell_start();
 }

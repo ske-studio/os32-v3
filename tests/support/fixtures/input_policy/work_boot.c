@@ -29,7 +29,7 @@ volatile u32 tick_count;
 static int early;
 static void first_device(void)
 {
-    int handle = usb_input_alloc(USBP_INPUT_KBD);
+    int handle = usbp_input_src_alloc(USBP_INPUT_KBD);
     if (handle < 0) { early = -2; return; }
     struct usb_iface iface = {.src = handle};
     struct hid_kbd keyboard = {.boot.iface = &iface, .repeat = 0xffff};
@@ -44,7 +44,7 @@ static void first_device(void)
     early = legacy_cooked_take();
 }
 #ifdef __PPC__
-void pm_usb_scan(void) { first_device(); }
+int usb_shell_start(void) { first_device(); return 1; }
 #else
 void kbd_init(void) { km_backend_register(&hid_jp_backend); first_device(); }
 #endif

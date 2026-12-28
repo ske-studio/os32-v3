@@ -29,6 +29,7 @@
 #include "kboot_log.h"
 #include "lan_boot.h"
 #include "usb_boot.h"
+#include "sys/dev/usb/usb_shell.h"
 #include "mpic.h"
 #include "sys/kern/irq/irq.h"
 #include "ppc_trap.h"
@@ -533,7 +534,6 @@ void platform_boot_peripherals(void)
     kprintf(KBOOT_ATTR, "[pci] empty slots by machine check: %u\r\n",
             ppc_pci_machine_checks());
     pm_snd_boot();
-    if (!work_rc) pm_link_enable_usb();
     pm_input_boot();
     if (boot_root_pending()) boot_splash_end();
 }

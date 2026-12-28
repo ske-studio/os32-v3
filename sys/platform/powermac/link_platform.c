@@ -39,7 +39,6 @@ int link_platform_tick_register(void (*fn)(void))
 #include "lan_boot.h"
 #include "ppc_oea.h"
 #include <stdbool.h>
-#include "usb_boot.h"
 #include "platform_hwb_session.h"
 #if PLATFORM_HWB_SESSION
 #include "remote_control.h"
@@ -74,10 +73,9 @@ static void terminal_receive(void)
 }
 #endif
 
-static bool lan_enabled, usb_enabled;
+static bool lan_enabled;
 
 void pm_link_enable_lan(void) { lan_enabled = true; }
-void pm_link_enable_usb(void) { usb_enabled = true; }
 
 void pm_link_service_once(void)
 {
@@ -85,7 +83,6 @@ void pm_link_service_once(void)
 
     if (running) return;
     running = 1;
-    if (usb_enabled) pm_usb_poll();
     if (lan_enabled) {
         pm_lan_poll(ppc_read_tb64());
 #if PLATFORM_HWB_SESSION

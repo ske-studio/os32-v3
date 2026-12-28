@@ -11,7 +11,7 @@ static int ohci_isr(void *arg)
 
 int ohci_module_init(struct usb_hcd *out)
 {
-    static struct usb_hc hosts[3];
+    static struct usb_hc hosts[USB_HC_SLOTS];
     *out = (struct usb_hcd){
         .ops = &ohci_ops, .isr = ohci_isr,
         .hc = hosts, .hc_max = sizeof(hosts) / sizeof(hosts[0])

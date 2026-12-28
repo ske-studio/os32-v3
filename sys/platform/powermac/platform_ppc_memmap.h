@@ -8,10 +8,7 @@
 #define PM_RAGE_CURSOR_VA 0xFE3CF000U
 #define PM_RAGE_WINDOW_VA 0xFE800000U
 #define PM_RAGE_REG_PAGES 4U
-#define PM_SND_POOL_BASE MEM_DMA_POOL_BASE
 #define PM_SND_PAGES 5U
-/* USB uses the upper half of the permanent DMA reservation. GEM follows it in boot-owned RAM. */
-#define PM_USB_POOL_BASE (MEM_DMA_POOL_END + 1 - PM_USB_DMA_BYTES)
 #define PM_GEM_POOL_BASE (MEM_DMA_POOL_END + 1)
 #define PM_GEM_POOL_END(bytes) (PM_GEM_POOL_BASE + (bytes))
 #endif

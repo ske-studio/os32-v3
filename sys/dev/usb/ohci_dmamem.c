@@ -8,7 +8,6 @@ static void carve(struct ohci_block *b, struct usb_dma *page, u32 off,
     b->dma.bus = page->bus + off;
     b->dma.va = (u8 *)page->va + off;
     b->dma.size = size;
-    b->dma.cookie = page->cookie;
     b->index = index;
     b->used = 0;
 }

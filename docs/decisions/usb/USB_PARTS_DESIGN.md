@@ -7,7 +7,7 @@
 
 ## 1. 決定
 
-両機種の 7 部品の要求表と共有 IRQ の登録・配送・解除は `sys/dev/usb/usb_load.c` に置く。枠数と登録前の回線処理は各機種の `platform_usb_irq.h` を通す。
+両機種の 7 部品の要求表と共有 IRQ の登録・配送・解除は `sys/dev/usb/usb_load.c` に置く。枠数は `usb_platform.h` の USB_HC_SLOTS、登録前の回線処理は各機種の usbp_irq_line が担う。
 
 | 出所 | 決定 |
 |---|---|
@@ -126,13 +126,13 @@ hc_start(hc):    hc->ops = hcd.ops
 - 常駐の口は両機種で同じ `usbp_irq_attach(const struct usb_pci_fn *, int (*isr)(void *), void *arg)` と `usbp_irq_detach` (sys/include/usb_platform.h)。PC-98 は今の `usb_resident_irq_attach/detach` をこの名前にし、handle の引数を外す。
 - attach が 0 を返せば `has_irq = 1` で、`ohci_start` が MIE を立てる。ISR は割り込み禁止の中で呼ばれ、`USBP_IRQ_HANDLED` (装置の線は下ろし済み) か `USBP_IRQ_NONE` を返す。EOI はその後。
 - 登録の枠は `&hc->pci` で引く (`struct usb_hc` は動かない)。外す時は、装置の割り込みを止める (`ohci_kill`・`ohci_start` の失敗の道が先に行う) → 線の登録を外す、の順。
-- PowerMac の割り込みの段 (N11) は P2 の前でも後でもよい。前は `usbp_irq_attach` が -1 を返し見回りで動く。`pm_usb_poll` は残す。
+- PowerMac の割り込みの段 (N11) は P2 の前でも後でもよい。前は `usbp_irq_attach` が -1 を返し見回りで動く。
 
 | 機種の口 | PC-98 | PowerMac |
 |---|---|---|
 | 探す | `pci_get` + `pc98_usb_is_ohci` | device tree の USB の根 + class 0c0310 (`pm_usb_scan`) |
-| 静める | `pc98_usb_ohci_quiet`、早い段の EHCI の引き渡し | sys/platform/powermac/usb_boot.c の `takeover` |
-| tick | `PC98_TICK_USB` + 予算 + idle の追い付き | `PM_TICK_USB` + `pm_usb_poll` |
+| 静める | 共通の `ohci_takeover` (sys/dev/usb/ohci_takeover.c)、早い段の EHCI の引き渡し | 共通の `ohci_takeover` |
+| tick | `PC98_TICK_USB`。予算と idle の追い付きは共通の usb_shell.c | `PM_TICK_USB`。同じ usb_shell.c |
 
 ## 7. 媒体
 | 媒体 | 変わる事 |
@@ -208,7 +208,7 @@ hc_start(hc):    hc->ops = hcd.ops
 - NP21/W (OHCI なし): `[usb] no OHCI candidate` だけで USB の部品の行が無い。CD の像を付けて `ls /cd0`・cdinst、付けずに `[cd] no ATAPI drive` の行、NETCD の /cd0。
 - 実機 Ra266 (U3・C1 の後に更新 1 回): `[usb]` の 5 行が rc=0。USB の鍵盤でシェルを打つ、GUI でマウス、パッドを起動の後に挿して使う、鍵盤を抜いて挿し直す、CD を読む。
 - PowerMac (QEMU mac99 と実機、P1・P2 の後): RAM の root と HDD の root の両方で、ロゴの間に USB の鍵盤の Esc が効く。シェルを打つ、マウス、CD からの導入。**救済 FD・物理 CD の像で USB の鍵盤が打てる。**
-- 両機種で同じ行: `[usb] <名> rc=`・芯の行・IRQ の行。`USB HC bdf=` などは PowerMac だけの行。
+- 両機種で同じ行: `[usb] <名> rc=`・芯の行・IRQ の行。PowerMac だけの行は無い。
 
 ## 10. 作らない物
 起動の後の部品の読み込み・入れ替え、部品を降ろす事、クラスの登録を外す事、つながった機器を見て読む形、HC が死んだ後の戻し、HC が動かない時に部品を返す道、参照の数え、割り込みの中での処理、荷物の上限の引き上げ、部品が部品を直に import する仕組み。

@@ -13,8 +13,30 @@
 #include "os32_generations.h"
 #include "os32_kapi_shared.h"
 
-#include "platform_usb_irq.h"
+#include "usb_platform.h"
 #include "sys/kern/irq/irq.h"
+#include "sys/kern/mm/dma_pool.h"
+
+int usbp_dma_alloc(u32 size, u32 align, struct usb_dma *out)
+{
+    struct dma_buf buf;
+    int rc = dma_alloc(size, align, DMA_PHYS_LIMIT, &buf);
+    if (rc) return rc;
+    *out = (struct usb_dma){.bus = buf.pa, .va = buf.va, .size = buf.size};
+    return 0;
+}
+
+int usbp_dma_free(struct usb_dma *d)
+{
+    struct dma_buf buf = {.pa = d->bus, .va = d->va, .size = d->size};
+    return dma_free(&buf);
+}
+
+int usbp_dma_quarantine(struct usb_dma *d)
+{
+    struct dma_buf buf = {.pa = d->bus, .va = d->va, .size = d->size};
+    return dma_mark_leaked(&buf);
+}
 
 extern const u32 usb_kexports[];
 extern const struct module_symbol_contract usb_import_contracts[], usb_export_contracts[];
@@ -92,7 +114,7 @@ static struct usb_irq_slot {
     const struct usb_pci_fn *pci;
     int (*isr)(void *);
     void *arg;
-} slots[USB_IRQ_SLOTS];
+} slots[USB_HC_SLOTS];
 
 static int dispatch(unsigned irq, void *arg)
 {
@@ -104,7 +126,7 @@ static int dispatch(unsigned irq, void *arg)
 int usbp_irq_attach(const struct usb_pci_fn *f, int (*isr)(void *), void *arg)
 {
     struct usb_irq_slot *slot = NULL;
-    for (unsigned i = 0; i < USB_IRQ_SLOTS; i++) {
+    for (unsigned i = 0; i < USB_HC_SLOTS; i++) {
         if (slots[i].isr && slots[i].pci == f) return -1;
         if (!slots[i].isr) slot = &slots[i];
     }
@@ -117,7 +139,7 @@ int usbp_irq_attach(const struct usb_pci_fn *f, int (*isr)(void *), void *arg)
 
 void usbp_irq_detach(const struct usb_pci_fn *f)
 {
-    for (unsigned i = 0; i < USB_IRQ_SLOTS; i++) {
+    for (unsigned i = 0; i < USB_HC_SLOTS; i++) {
         struct usb_irq_slot *s = &slots[i];
         if (!s->isr || s->pci != f) continue;
         if (!irq_unregister(f->irq, dispatch, s)) s->isr = NULL;

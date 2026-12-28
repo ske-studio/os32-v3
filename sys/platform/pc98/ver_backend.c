@@ -1,3 +1,4 @@
+#include "sys/dev/usb/usb_shell.h"
 #include "display_provider.h"
 #include "platform_ver.h"
 #include "boot_diag.h"
@@ -22,7 +23,7 @@ static void pc98_ver_collect(VerSnapshot *s)
     s->pit_input = diag.timer_input;
     s->irq_master_vector = diag.irq_master_vector;
     s->irq_slave_vector = diag.irq_slave_vector;
-    pc98_usb_tick_counts(&s->usb);
+    usb_shell_tick_counts(&s->usb);
     SND2_DevInfo info;
     for (u32 i = 0; !snd2_dev_info(i, &info); ++i) {
         if (i) kstrncat(s->pcm, ", ", sizeof s->pcm);

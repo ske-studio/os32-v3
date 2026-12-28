@@ -295,14 +295,14 @@ static int enumerate(int proto, enum hid_case test)
     config[25] = len;
     int kind = proto == 1 ? USBP_INPUT_KBD : USBP_INPUT_MOUSE;
     if (failure == 3)
-        for (int i = 1; i <= 4; ++i) if (usb_input_alloc(kind) != i) return 1;
+        for (int i = 1; i <= 4; ++i) if (usbp_input_src_alloc(kind) != i) return 1;
     for (int i = 0; !usb_enum_step(&w); ++i) {
         if (i > 80) return 2;
         if (pending.done) break;
         service();
     }
     if (failure == 3)
-        for (int i = 1; i <= 4; ++i) usb_input_release(kind, i);
+        for (int i = 1; i <= 4; ++i) usbp_input_release(kind, i);
     if (failure == 7 && !pending.done) return 57;
     if (test == VENDOR) {
         if (unsupported != 1 || controls != 5 || f->cls || f->attached || starts) return 40;

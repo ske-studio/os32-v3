@@ -3973,7 +3973,7 @@ x86_seconds = { pc98 = 36 }
 spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "11.4 RED を先に取る段と受入" }
 subsystem = "input"
 level = "L1"
-sources = ["tests/support/fixtures/fail.h", "tests/support/product.py", "tests/support/host_compile.py", "sys/hal/input/in2_int.h", "sys/hal/input/legacy_mode.c", "sys/kern/av_focus.c", "sys/hal/input/in2_reclaim.c", "sys/hal/input/in2_excl.c", "sys/input/input_context.c", "tests/support/fixtures/input_policy/work_focus.inc", "sys/platform/pc98/legacy/v86.c", "tests/support/fixtures/input_policy/work_v86.c", "tests/support/fixtures/input_policy/work_edges.inc", "sys/input/input_delivery.c", "sys/hal/input/keymap.h", "tests/support/fixtures/input_policy/work.c", "sys/dev/usb/hid_kbd.c", "sys/dev/usb/hid_kbd_map.c", "sys/platform/pc98/usb_module_runtime.c", "sys/platform/powermac/usb_key_report.c", "sys/hal/input/usb_input.c", "sys/hal/input/input_work.c", "sys/hal/input/kbd_merge.c", "sys/kern/io_work.c", "sys/kern/idle_work.c", "sys/kern/io_kapi.c", "sys/kern/io_policy.c", "sys/platform/pc98/legacy/v86_pic.c", "sys/dev/usb/hid_report.c", "sys/dev/usb/hid_report.h", "sys/dev/usb/hid_boot.h", "sys/dev/usb/hid_iface.h", "tests/support/fixtures/input_policy/work_report.h", "sys/dev/usb/usb_enum.c", "sys/dev/usb/usb_detach.c", "sys/dev/usb/usb_cfgparse.c", "sys/dev/usb/usb_xfer.c", "sys/dev/usb/usb_class.c", "sys/dev/usb/ohci_done.c", "sys/dev/usb/hid_mouse.c", "tests/support/fixtures/input_policy/hid_enum.c", "sys/hal/input/mouse_ext.c"]
+sources = ["tests/support/fixtures/fail.h", "tests/support/product.py", "tests/support/host_compile.py", "sys/hal/input/in2_int.h", "sys/hal/input/legacy_mode.c", "sys/kern/av_focus.c", "sys/hal/input/in2_reclaim.c", "sys/hal/input/in2_excl.c", "sys/input/input_context.c", "tests/support/fixtures/input_policy/work_focus.inc", "sys/platform/pc98/legacy/v86.c", "tests/support/fixtures/input_policy/work_v86.c", "tests/support/fixtures/input_policy/work_edges.inc", "sys/input/input_delivery.c", "sys/hal/input/keymap.h", "tests/support/fixtures/input_policy/work.c", "sys/dev/usb/hid_kbd.c", "sys/dev/usb/hid_kbd_map.c", "sys/hal/input/usb_input.c", "sys/hal/input/input_work.c", "sys/hal/input/kbd_merge.c", "sys/kern/io_work.c", "sys/kern/idle_work.c", "sys/kern/io_kapi.c", "sys/kern/io_policy.c", "sys/platform/pc98/legacy/v86_pic.c", "sys/dev/usb/hid_report.c", "sys/dev/usb/hid_report.h", "sys/dev/usb/hid_boot.h", "sys/dev/usb/hid_iface.h", "tests/support/fixtures/input_policy/work_report.h", "sys/dev/usb/usb_enum.c", "sys/dev/usb/usb_detach.c", "sys/dev/usb/usb_cfgparse.c", "sys/dev/usb/usb_xfer.c", "sys/dev/usb/usb_class.c", "sys/dev/usb/ohci_done.c", "sys/dev/usb/hid_mouse.c", "tests/support/fixtures/input_policy/hid_enum.c", "sys/hal/input/mouse_ext.c"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
 weekly_only = ["link-sh"]
@@ -4097,7 +4097,7 @@ limits = "実際の両起動関数を使い、機器の初回入力を fixture �
 gates = ["push", "main"]
 mutations = [
     { id = "same_owner_window", config = "pc98", when = "after_build", replace = "userland/gshell/src/multiapp.rs", old = "target == mm.av_owner && st.front_id() == mm.av_window", new = "target == mm.av_owner", fail = "WM same-owner focus notification" },
-    { id = "scan_before_register", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/input_keymap_backend.c", old = "    int rc_work = input_work_register();\n    if (rc_work < 0) usbp_log(\"USB repeat uses synchronous delivery (%d)\\n\", rc_work);\n    if (!pm_usb_root_count) usbp_log(\"[usb] no OHCI candidate\");\n    else if (!usb_load()) pm_usb_scan();", new = "    if (!pm_usb_root_count) usbp_log(\"[usb] no OHCI candidate\");\n    else if (!usb_load()) pm_usb_scan();\n    int rc_work = input_work_register();\n    if (rc_work < 0) usbp_log(\"USB repeat uses synchronous delivery (%d)\\n\", rc_work);", fail = "USB repeat delivery probe 2" },
+    { id = "scan_before_register", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/input_keymap_backend.c", old = "    int rc_work = input_work_register();\n    if (rc_work < 0) usbp_log(\"USB repeat uses synchronous delivery (%d)\\n\", rc_work);\n    if (!pm_usb_root_count) usbp_log(\"[usb] no OHCI candidate\");\n    else if (!usb_load()) usb_shell_start();", new = "    if (!pm_usb_root_count) usbp_log(\"[usb] no OHCI candidate\");\n    else if (!usb_load()) usb_shell_start();\n    int rc_work = input_work_register();\n    if (rc_work < 0) usbp_log(\"USB repeat uses synchronous delivery (%d)\\n\", rc_work);", fail = "USB repeat delivery probe 2" },
     { id = "fallback_silent", config = "pc98", when = "after_build", replace = "sys/hal/input/input_work.c", old = "if (!rc) registered = 1;", new = "registered = 1;", fail = "USB repeat delivery probe 3" }
 ]
 
@@ -5286,7 +5286,7 @@ ppc_seconds = { powermac = 204, link-sh = 60 }
 spec = { path = "docs/decisions/ppc/PPC_ALIGN_B04_DESIGN.md", section = "3A　起動と寿命（追加の起動台本、段2と同時に検証）" }
 subsystem = "system"
 level = "L4"
-sources = ["sys/dev/usb/usb_load.c", "sys/platform/powermac/gem_boot.c", "make:all", "make:private-iso", "tests/support/media.py", "tests/support/ppc_fixture.py", "tests/support/ppc_vm.py", "sys/platform/powermac/ppc_kernel.c", "sys/platform/powermac/link_platform.c", "sys/platform/powermac/lan_service.c", "sys/fs/serialfs/sfs_link_io.c", "sys/platform/powermac/usb_boot.c", "sys/kern/irq/tick.c", "sys/kern/time/wall_time.c", "sys/kern/io_work.c", "sys/net/nic.c", "sys/net/link.c"]
+sources = ["sys/dev/usb/usb_load.c", "sys/platform/powermac/gem_boot.c", "make:all", "make:private-iso", "tests/support/media.py", "tests/support/ppc_fixture.py", "tests/support/ppc_vm.py", "sys/platform/powermac/ppc_kernel.c", "sys/platform/powermac/link_platform.c", "sys/platform/powermac/lan_service.c", "sys/fs/serialfs/sfs_link_io.c", "sys/dev/usb/usb_shell.c", "sys/kern/irq/tick.c", "sys/kern/time/wall_time.c", "sys/kern/io_work.c", "sys/net/nic.c", "sys/net/link.c"]
 environment = "qemu-ppc"
 arch = { ppc = ["powermac", "link-sh"] }
 weekly_only = ["powermac", "link-sh"]
@@ -5298,9 +5298,8 @@ mutations = [
  { id = "skip_usbmouse", config = "powermac", when = "after_build", replace = "sys/dev/usb/usb_load.c", old = "sizeof(requests) / sizeof(requests[0])", new = "4", fail = "USB module order or status" },
  { id = "gem_ignore_load_failure", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/gem_boot.c", old = "return rc ? 0 : &slot.drv;", new = "return &slot.drv;", fail = "GEM load failure ignored" },
  { id = "direct_lan_before_usb", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "    pm_usb_boot(info->tb_hz);", new = "    pm_lan_poll(ppc_read_tb64());\n    pm_usb_boot(info->tb_hz);", fail = "direct LAN poll at initialized" },
- { id = "poll_before_usb", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "    pm_usb_boot(info->tb_hz);", new = "    pm_usb_poll();\n    pm_usb_boot(info->tb_hz);", fail = "USB poll before initialization complete" },
  { id = "late_registration", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "work_rc = idle_work_register(pm_link_service_once);", new = "\n#define pm_usb_boot(hz) do { pm_usb_boot(hz); work_rc = idle_work_register(pm_link_service_once); } while (0)", fail = "missing early registration" },
- { id = "late_lan", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "if (lan_started) pm_link_enable_lan();", new = "\n#define pm_link_enable_usb() do { if (lan_started) pm_link_enable_lan(); pm_link_enable_usb(); } while (0)", fail = "late LAN ownership" },
+ { id = "late_lan", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "if (lan_started) pm_link_enable_lan();", new = "\n#define pm_input_boot() do { if (lan_started) pm_link_enable_lan(); pm_input_boot(); } while (0)", fail = "late LAN ownership" },
  { id = "ignore_full", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "if (!work_rc && dev->gmac_ready", new = "if (dev->gmac_ready", fail = "unexpected LAN start" },
  { id = "direct_before_media_root", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "    return start_media_root(info);", new = "    pm_lan_poll(ppc_read_tb64());\n    return start_media_root(info);", fail = "LAN before root completion" }]
 
@@ -9863,7 +9862,6 @@ sources = [
   "sys/platform/pc98/platform_io.h", "sys/platform/pc98/platform_irq_limits.h",
   "sys/platform/pc98/platform_kernel_entry.h", "sys/platform/pc98/platform_pic.h",
   "sys/platform/pc98/platform_usb_identity.h", "sys/platform/pc98/sysclk.h",
-  "sys/platform/pc98/usb_resident.h",
   "tests/support/fixtures/gfx2/gfx2_layer_park.c",
   "tests/support/fixtures/input_policy/arch_io.h", "tests/support/fixtures/input_policy/entry.S",
   "tests/support/fixtures/input_policy/jump.S", "tests/support/fixtures/input_policy/loader.c",
@@ -17935,13 +17933,13 @@ environment = "qemu-ppc-net"
 arch = { ppc = ["link-sh"] }
 weekly_only = ["link-sh"]
 needs = []
-expect = "USB 永久予約と GEM BOOT 所有、初期 WB と使用時 PCD の範囲、再取得頁と ring のゼロ初期化、GEM 予約競合時の起動停止"
+expect = "共通 DMA 池の永久予約と全域 PCD、GEM BOOT 所有と初期 WB・使用時 PCD の範囲、再取得頁と ring のゼロ初期化、GEM 予約競合時の起動停止"
 limits = "mac99 7450 の OHCI 1 台と GEM。実機のキャッシュ動作は対象外"
 gates = ["push", "main"]
 mutations = [
     { id = "short", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/pci_boot_memory.inc", old = "LEDGER_OWNER_BOOT, n, first,", new = "LEDGER_OWNER_BOOT, n - 1, first,", fail = "probe_owner" },
     { id = "shift", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/pci_boot_memory.inc", old = "n, first, first + n,", new = "n, first + 1, first + n + 1,", fail = "probe_owner" },
-    { id = "usb_wb", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/usb_platform.c", old = "pages, PAGE_RW | PTE_PCD", new = "pages, PAGE_RW", fail = "probe_usb_pte" },
+    { id = "usb_wb", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/pci_boot_memory.inc", old = "DMA_POOL_PAGES, PAGE_RW | PTE_PCD", new = "DMA_POOL_PAGES, PAGE_RW", fail = "probe_usb_pte" },
     { id = "gem_pcd", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/gmac_dma.c", old = "pa + DMA_BLOCK, pa,", new = "pa + DMA_BYTES, pa,", fail = "probe_gem_pte" },
     { id = "usb_dirty", config = "link-sh", when = "after_build", replace = "sys/dev/usb/ohci_dmamem.c", old = "ohci_zero(d->va, d->size);", new = "(void)d;", fail = "probe_usb_zero" },
     { id = "ring_dirty", config = "link-sh", when = "after_build", replace = "sys/dev/net/gem/gem_ring.c", old = "base[i] = 0;", new = "(void)base;", fail = "probe_ring_zero" },
@@ -19863,7 +19861,7 @@ ppc_seconds = { powermac = 1 }
 spec = { path = "docs/decisions/sound/AV_HAL_DESIGN.md", section = "5-1. ゲームパッド (XInput の形、I1・I7)" }
 subsystem = "input"
 level = "L1"
-sources = ["make:all", "build/platform/pc98.mk", "sys/conf/modules.mk", "build/module.mk", "tools/prototypes/xgip_imports.def", "tools/mkmod.py", "tools/module_schema.py", "sys/dev/usb/usb_class.c", "sys/kern/mm/kmalloc.c", "sys/kern/mm/kmalloc.h", "sys/platform/pc98/usb_resident.c", "tests/support/fixtures/input_policy/usb_kheap.c", "sys/dev/usb/xgip_body.c", "sys/dev/usb/usbkbd_body.c", "sys/dev/usb/usbmouse_body.c", "sys/include/usb_driver_contract.h", "sys/dev/usb/usb_internal.h", "sys/dev/usb/xgip_pad.c", "sys/dev/usb/usb_core.h", "sys/hal/input/in2_int.h", "sdk/include/os32/os32_in2.h", "sys/kern/kstring_c.c", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/input_policy/xgip.c", "tests/support/fixtures/input_policy/xusb.c", "tests/support/fixtures/input_policy/usb_clock.c", "sys/dev/usb/usb_service.c", "tests/support/fixtures/input_policy/arch_io.h", "sys/hal/input/pad2_core.c", "sys/include/av_contract.h", "sys/arch/x86/arch_endian_dma.h", "sys/arch/ppc/arch_endian_dma.h", "sys/dev/usb/usb_enum.c", "sys/dev/usb/hid_iface.h", "sys/dev/usb/hid_report.c", "sys/dev/usb/hid_report.h", "sys/dev/usb/usb_cfgparse.c", "sys/dev/usb/usb_xfer.c", "sys/dev/usb/ohci_done.c", "sys/dev/usb/usb_walk.h", "sys/dev/usb/ohci_internal.h", "sys/dev/usb/ohci_priv.h", "sys/dev/usb/ohci_regs.h", "sys/dev/usb/usb_detach.c"]
+sources = ["make:all", "build/platform/pc98.mk", "sys/conf/modules.mk", "build/module.mk", "tools/prototypes/xgip_imports.def", "tools/mkmod.py", "tools/module_schema.py", "sys/dev/usb/usb_class.c", "sys/kern/mm/kmalloc.c", "sys/kern/mm/kmalloc.h", "sys/dev/usb/usb_shell.c", "tests/support/fixtures/input_policy/usb_kheap.c", "sys/dev/usb/xgip_body.c", "sys/dev/usb/usbkbd_body.c", "sys/dev/usb/usbmouse_body.c", "sys/include/usb_driver_contract.h", "sys/dev/usb/usb_internal.h", "sys/dev/usb/xgip_pad.c", "sys/dev/usb/usb_core.h", "sys/hal/input/in2_int.h", "sdk/include/os32/os32_in2.h", "sys/kern/kstring_c.c", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/input_policy/xgip.c", "tests/support/fixtures/input_policy/xusb.c", "tests/support/fixtures/input_policy/usb_clock.c", "sys/dev/usb/usb_service.c", "tests/support/fixtures/input_policy/arch_io.h", "sys/hal/input/pad2_core.c", "sys/include/av_contract.h", "sys/arch/x86/arch_endian_dma.h", "sys/arch/ppc/arch_endian_dma.h", "sys/dev/usb/usb_enum.c", "sys/dev/usb/hid_iface.h", "sys/dev/usb/hid_report.c", "sys/dev/usb/hid_report.h", "sys/dev/usb/usb_cfgparse.c", "sys/dev/usb/usb_xfer.c", "sys/dev/usb/ohci_done.c", "sys/dev/usb/usb_walk.h", "sys/dev/usb/ohci_internal.h", "sys/dev/usb/ohci_priv.h", "sys/dev/usb/ohci_regs.h", "sys/dev/usb/usb_detach.c"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
@@ -19872,7 +19870,7 @@ limits = "PowerMac は電文・列挙・記述子の照合だけ (qemu-ppc)。GI
 gates = ["push", "main"]
 mutations = [
     { id = "native_short", config = "powermac", when = "after_build", replace = "sys/dev/usb/xgip_pad.c", old = "    return p[0] | (p[1] << 8);", new = "    u16 v; kmemcpy(&v, p, 2); return v;", fail = "xgip assertion" },
-    { id = "tick_in_heap", config = "pc98", when = "after_build", replace = "sys/platform/pc98/usb_resident.c", old = "if (kmalloc_busy) {", new = "if (0) {", fail = "usb_kheap assertion 3 failed" },
+    { id = "tick_in_heap", config = "pc98", when = "after_build", replace = "sys/dev/usb/usb_shell.c", old = "if (kmalloc_busy) {", new = "if (0) {", fail = "usb_kheap assertion 3 failed" },
     { id = "free_unmarked", config = "pc98", when = "after_build", replace = "sys/kern/mm/kmalloc.c", old = "void kfree(void *ptr)\n{\n    kmalloc_busy = 1;", new = "void kfree(void *ptr)\n{", fail = "usb_kheap assertion 5 failed" },
     { id = "skip_pad_register", config = "pc98", when = "after_build", replace = "sys/dev/usb/xgip_body.c", old = "*out = &xgip_pad_class;", new = "*out = 0;", fail = "xgip assertion 46 failed" },
     { id = "early_notify", config = "pc98", when = "after_build", replace = "sys/dev/usb/usb_xfer.c", old = "(u16)(hc->ops->frame(hc) - x->dma_delay_frame) >= USB_DMA_DELAY_FRAMES", new = "1", fail = "usb_clock assertion 2 failed" },
