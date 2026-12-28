@@ -50,6 +50,7 @@ struct gfx2_exec {                    /* 走査 1 が作り、走査 2・check�
     u32 colors;
     const struct gfx2_runs *runs;
     const struct gfx2_ext *ext; /* 非 NULL の時 op は NULL。後端は ext を先に見る */
+    struct gfx2_surf *work; /* DSTKEY を 3 つの写しにする時の作業の面。ほかは NULL */
     u32 how;                          /* GFX2_HOW_* */
 };
 /* PROP only. The backend may need the original policy or a paired value. */
@@ -65,6 +66,9 @@ struct gfx2_ext_exec {
     struct gfx2_view av;
     const GFX2_ExtHeader *cmd;
 };
+int gfx2_dkey_check(struct gfx2_adapter *, const struct gfx2_exec *, struct gfx2_exec *);
+int gfx2_dkey_run(struct gfx2_adapter *, const struct gfx2_exec *);
+void gfx2_dkey_end(void);
 int gfx2_emit_hw(struct gfx2_adapter *, const struct gfx2_exec *, bool batch);
 int gfx2_plan_ext(struct gfx2_adapter *, const GFX2_ExtHeader *, const struct gfx2_caller *,
                   int user, struct gfx2_ext_exec *);

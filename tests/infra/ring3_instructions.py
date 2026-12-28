@@ -18,6 +18,8 @@ EXTENDED = {0, 1, 2, 3, 6, 0x20, 0x21, 0x22, 0x23, 0x24, 0x26,
             0xab, 0xac, 0xad, 0xaf, 0xb2, 0xb3, 0xb4, 0xb5, 0xb6, 0xb7,
             0xba, 0xbb, 0xbc, 0xbd, 0xbe, 0xbf}
 PREFIX = {0x26, 0x2e, 0x36, 0x3e, 0x64, 0x65, 0x66, 0x67, 0xf0, 0xf2, 0xf3}
+# Checks CPUID before use and returns 0 without MMX (docs/09_exec.md).
+MMX = {"mpeg_iq_fast"}
 FAULT = {"userland/diag/x86/faulttest.elf", "userland/diag/x86/h3a.elf", "userland/diag/x86/h3b.elf"}
 
 
@@ -148,6 +150,8 @@ def verify(config):
                     faults += 1
                     if faults == 1:
                         continue
+                if rule == "isa386" and symbol in MMX:
+                    continue
                 errors.append(f"{elf}: {rule} {asm} at {fields[0]} <{symbol}>")
         if elf in FAULT and faults != 1:
             errors.append(f"{elf}: missing GP injection hlt")

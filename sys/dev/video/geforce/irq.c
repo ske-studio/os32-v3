@@ -65,17 +65,17 @@ static int unarm(struct gf_foundation *f)
  * nvkm/subdev/bus/nv04.c:57 nv04_bus_init, :60-61 ACK/enable;
  * nvkm/subdev/timer/nv04.c:57 nv04_timer_alarm_fini, :72 nv04_timer_intr.
  * Unused sources stay masked; their W1C status is drained in one pass.
+ * Their leftover status never blocks the PMC rearm: disp/nv04.c:98 reads 0x8100
+ * only up to chipset 0x40, and this card is NV44A (0x4a).
  */
-static int unused_drain(struct gf_foundation *f, bool initial, u32 *left)
+static int unused_drain(struct gf_foundation *f, bool initial)
 {
     for (u32 i = 0; i < GF_IRQ_UNUSED_COUNT; i++) {
         u32 status;
         if (!initial && unused_status[i] == 0x00b100U) continue;
         if (wr(f, unused_status[i] + GF_IRQ_ENABLE_DELTA, 0) ||
             rd(f, unused_status[i], &status) ||
-            wr(f, unused_status[i], initial ? GF_IRQ_ALL : status) ||
-            rd(f, unused_status[i], &status)) return -1;
-        *left |= status;
+            wr(f, unused_status[i], initial ? GF_IRQ_ALL : status)) return -1;
     }
     return 0;
 }
@@ -91,12 +91,11 @@ static void log_irq(const char *op, u32 line, int rc)
 
 int gf_irq_attach(struct gf_foundation *f)
 {
-    u32 left = 0;
     if (unarm(f) || wr(f, GF_IRQ_FIFO_ENABLE, 0) ||
         wr(f, GF_IRQ_GRAPH_ENABLE, 0)) goto io_error;
     for (u32 h = 0; h < GF_IRQ_HEADS; h++)
         if (wr(f, GF_IRQ_CRTC_ENABLE + h * GF_IRQ_HEAD_STRIDE, 0)) goto io_error;
-    if (unused_drain(f, true, &left)) goto io_error;
+    if (unused_drain(f, true)) goto io_error;
     f->irq_line = pci_cfg_read8(RECOVER_GF_BUS, RECOVER_GF_DEV,
                                RECOVER_GF_FN, PCI_CFG_INT_LINE);
     if (!f->irq_line || f->irq_line >= IRQ_LINE_MAX) {
@@ -239,7 +238,7 @@ static int display_drain(struct gf_foundation *f, bool poll, u32 *left)
             if (wr(f, GF_IRQ_CRTC_STATUS + stride, GF_IRQ_VBLANK)) return -1;
         }
         if (rd(f, GF_IRQ_CRTC_STATUS + stride, &residual)) return -1;
-        residual &= GF_IRQ_VBLANK;
+        residual &= enable & GF_IRQ_VBLANK;
         *left |= residual;
         if (wr(f, GF_IRQ_CRTC_ENABLE + stride, enable & ~residual)) return -1;
     }
@@ -262,12 +261,10 @@ static int drain(struct gf_foundation *f, bool poll)
     if (poll || (pmc & GF_IRQ_PMC_MPEG)) gf_mpeg_irq(f);
     if ((poll || (pmc & GF_IRQ_PMC_DISPLAY)) && display_drain(f, poll, &left)) goto io_error;
     if (poll) {
-        if (unused_drain(f, false, &left)) goto io_error;
+        if (unused_drain(f, false)) goto io_error;
     } else if (pmc & GF_IRQ_PMC_VIDEO) {
         u32 status;
-        if (rd(f, unused_status[0], &status) || wr(f, unused_status[0], status) ||
-            rd(f, unused_status[0], &status)) goto io_error;
-        left |= status;
+        if (rd(f, unused_status[0], &status) || wr(f, unused_status[0], status)) goto io_error;
     }
     if (rd(f, GF_IRQ_PMC_STATUS, &after)) goto io_error;
     f->stats.unknown |= after & ~GF_IRQ_PMC_KNOWN;

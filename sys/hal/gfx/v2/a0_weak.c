@@ -833,3 +833,15 @@ __attribute__((weak)) int copy_to_caller(const struct caller_access *c, void *ds
     (void)len;
     __builtin_trap();
 }
+__attribute__((weak)) int gfx2_dkey_check(struct gfx2_adapter *a, const struct gfx2_exec *ex,
+                                          struct gfx2_exec *hw)
+{
+    (void)a; (void)ex; (void)hw;
+    return OS32_ERR_NOSYS;
+}
+__attribute__((weak)) int gfx2_dkey_run(struct gfx2_adapter *a, const struct gfx2_exec *ex)
+{
+    (void)a; (void)ex;
+    return OS32_ERR_NOSYS;
+}
+__attribute__((weak)) void gfx2_dkey_end(void) {}

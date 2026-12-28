@@ -16,7 +16,7 @@
 | 動画の I420・YV12・双 3 次・色補正、RGB565 と ARGB8888 の先 | 装置に無いか、書く値が合わない |
 | 3D の FLAT・texture 2 枚・index の展開 | 装置の FLAT は色を取る頂点が違う。2 枚目の texture は無い |
 | 斜めの線、一部の bit だけの書込み、形式の変わる COPY (565 → 8 以外)、HOSTDATA・READBACK | 丸めが違う、命令が無い、または同じ量を先に写す事になる |
-| 画面が先の ALPHA と DSTKEY | 中核の `dense_output` が後端に聞く前に外す。中核は変えない |
+| 画面が先の ALPHA | 中核の `dense_output` が外す。画面が先の DSTKEY と両方の鍵を使う COPY は中核が 3 つの写しに分ける |
 | mipmap の縮小 | texture を作る時の 1 回だけ |
 
 ## 2. メモリ

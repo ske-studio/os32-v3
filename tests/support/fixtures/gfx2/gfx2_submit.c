@@ -249,3 +249,9 @@ int gfx2_surf_quiesce(struct gfx2_surf *s, u32 dl) { __builtin_trap(); }
 struct layer_candidate;
 void cursor_blend(struct layer_head *h, const struct layer_candidate *c, int x, int y, u32 n, u8 *p)
 { __builtin_trap(); }
+
+int gfx2_surf_new(struct gfx2_adapter *a, u16 w, u16 h, u8 fmt, u8 pool, u8 usage,
+                  u32 owner, struct gfx2_surf **out)
+{ __builtin_trap(); }
+int gfx2_surf_destroy(struct gfx2_surf *s) { __builtin_trap(); }
+int gfx2_surf_state_set(struct gfx2_surf *s, u32 st) { __builtin_trap(); }

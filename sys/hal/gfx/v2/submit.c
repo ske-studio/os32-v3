@@ -94,11 +94,98 @@ static void save_mask(struct gfx2_exec *ex, u8 *saved)
     ex->cpu_pitch = pitch;
 }
 
+static struct gfx2_surf *dkey_work;   /* 1 回の呼出しの中だけ */
+
+/* fence 0 は聞くだけ。 */
+static int dkey_copies(struct gfx2_adapter *a, const struct gfx2_exec *ex,
+                       struct gfx2_surf *w, u32 fence)
+{
+    const GFX2_Op *o = ex->op;
+    const struct gfx2_rect c = ex->clip;
+    for (u32 i = 0; i < 3; ++i) {
+        GFX2_Op op = {.op = GFX2_OP_COPY, .rop = GFX2_ROP_SRCCOPY,
+                      .sw = c.w, .sh = c.h, .dw = c.w, .dh = c.h};
+        struct gfx2_exec e = {.op = &op, .planemask = ex->planemask,
+            .src = i == 0 ? ex->src : i == 1 ? ex->dst : w,
+            .dst = i == 2 ? ex->dst : w,
+            .clip = i == 2 ? c : (struct gfx2_rect){0, 0, c.w, c.h}};
+        op.src = e.src->sid;
+        op.dst = e.dst->sid;
+        if (i == 0) {
+            op.sx = o->sx + c.x - o->dx;
+            op.sy = o->sy + c.y - o->dy;
+        } else if (i == 1) {
+            op.sx = c.x;
+            op.sy = c.y;
+            op.flags = GFX2_F_SRCKEY;
+            op.skey = o->dkey;
+        } else {
+            op.dx = c.x;
+            op.dy = c.y;
+            if (o->flags & GFX2_F_SRCKEY) {
+                op.flags = GFX2_F_SRCKEY;
+                op.skey = o->skey;
+            }
+        }
+        int rc = fence ? a->be->emit(a->ctx, &e, fence) : a->be->check(a->ctx, &e);
+        if (rc) return fence && i ? OS32_ERR_IO : rc;
+    }
+    return 0;
+}
+
+int gfx2_dkey_check(struct gfx2_adapter *a, const struct gfx2_exec *ex, struct gfx2_exec *hw)
+{
+    const GFX2_Op *o = ex->op;
+    if (a->state != GFX2_AD_OK || o->op != GFX2_OP_COPY || !(o->flags & GFX2_F_DSTKEY) ||
+        o->dkey.v != o->dkey.x || (o->flags & GFX2_F_PAT) ||
+        ex->clip.w <= 0 || ex->clip.h <= 0) return OS32_ERR_NOSYS;
+
+    *hw = *ex;
+    if (hw->src->role == GFX2_ROLE_DRAW) hw->src = a->head[hw->src->head].binding.backing;
+    if (hw->dst->role == GFX2_ROLE_DRAW) hw->dst = a->head[hw->dst->head].binding.backing;
+    if (!hw->src || !hw->dst || hw->dst->pool != GFX2_POOL_VRAM ||
+        (hw->dst->flags & GFX2_SF_ALIAS) || hw->src->fmt != hw->dst->fmt ||
+        ex->planemask != gfx2_surface_mask(a, ex->dst)) return OS32_ERR_NOSYS;
+
+    /* 予約番号も照合する装置があるので、照会には先の面の写しを使う。 */
+    struct gfx2_surf w = *hw->dst;
+    w.sid = 0;
+    return dkey_copies(a, hw, &w, 0) ? OS32_ERR_NOSYS : 0;
+}
+
+void gfx2_dkey_end(void)
+{
+    struct gfx2_surf *w = dkey_work;
+    dkey_work = NULL;
+    if (w && gfx2_surf_destroy(w)) gfx2_surf_state_set(w, GFX2_ST_CLOSING);
+}
+
+int gfx2_dkey_run(struct gfx2_adapter *a, const struct gfx2_exec *ex)
+{
+    struct gfx2_exec hw;
+    if (gfx2_dkey_check(a, ex, &hw)) return OS32_ERR_NOSYS;
+    if (!dkey_work || dkey_work->fmt != hw.dst->fmt ||
+        dkey_work->w < hw.clip.w || dkey_work->h < hw.clip.h) {
+        gfx2_dkey_end();
+        if (gfx2_surf_new(a, hw.clip.w, hw.clip.h, hw.dst->fmt, GFX2_POOL_VRAM,
+                          GFX2_USE_RENDER2D, LEDGER_OWNER_KERNEL, &dkey_work))
+            return OS32_ERR_NOSYS;
+    }
+    hw.work = dkey_work;
+    hw.plan.dense = 1;
+    int rc = gfx2_emit_hw(a, &hw, true);
+    if (rc) return rc;
+    dkey_work->last_write = dkey_work->last_read = a->fence.issued;
+    rc = a->be->kick(a->ctx);
+    if (rc) gfx2_fence_commit_fail(a, a->fence.issued, NULL, NULL, rc);
+    return rc;
+}
+
 int gfx2_emit_hw(struct gfx2_adapter *a, const struct gfx2_exec *ex, bool batch)
 {
     u32 f = gfx2_fence_reserve(a);
     if (!f) return OS32_ERR_STALE;
-    int rc = a->be->emit(a->ctx, ex, f);
+    int rc = ex->work ? dkey_copies(a, ex, ex->work, f) : a->be->emit(a->ctx, ex, f);
     if (batch && (rc == OS32_ERR_INVAL || rc == OS32_ERR_NOSYS)) {
         gfx2_fence_abandon(a, f); return rc;
     }
@@ -143,6 +230,10 @@ static int run_one(struct gfx2_adapter *a, const struct gfx2_exec *original,
         return 0;
     }
     if (ex.clip.w <= 0 || ex.clip.h <= 0) return 0;
+    if (ex.plan.route != ROUTE_HW) {
+        rc = gfx2_dkey_run(a, &ex);
+        if (rc != OS32_ERR_NOSYS) return rc;
+    }
     struct gfx2_surf *draw = ex.dst && ex.dst->role == GFX2_ROLE_DRAW ? ex.dst : ex.src;
     if (o->op == GFX2_OP_READBACK) {
         struct gfx2_ext_exec r = {.ex = ex};
@@ -257,6 +348,7 @@ int gfx2_submit(u32 adapter, const GFX2_Op *ops, u32 n, u32 gen, u32 *done, u32 
     }
     k_fence = a->fence.issued;
     gfx2_work_free(&work);
+    gfx2_dkey_end();
     gfx2_closing_sweep(a);
 out:
     *done = k_done; *fence = k_fence;

@@ -41,4 +41,6 @@ struct mpeg_plan {
 u8 mpeg_predict(const struct mpeg_plan *plan, u32 x, u32 y);
 void mpeg_idct(const short in[64], short out[64]);
 void mpeg_iq(const GFX2_MpegMacroblock *cmd, unsigned b, const short *level, short out[64]);
+/* CPU ごとの速い版 (x86/・ppc/)。使えない CPU では 0 を返す。 */
+int mpeg_iq_fast(const GFX2_MpegMacroblock *cmd, unsigned b, const short *level, short out[64]);
 #endif

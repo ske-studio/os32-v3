@@ -99,7 +99,7 @@ int gf_display_start(void *context, u32 byte_offset)
  * and B0 addendum). PLL admission: MIT nouveau c03c1a1
  * dispnv04/crtc.c:129-151; CRTC fields: :245-413; pitch/base: :838-903.
  * The existing diagnostic entry points above retain their fixed mode. */
-#include "api.h"
+#include "detect.h"
 #include "stage.h"
 #include "../../../../include/kprintf.h"
 
@@ -354,9 +354,94 @@ static i32 mode_append(struct gf4_ctx *c,u8 connector,struct gf4_mode m,
     c->state->modes[*n]=m;
     c->state->mode_connector[*n]=connector;
     c->analog_only[*n]=analog_only;
-    pinned[*n]=required;
+    if (pinned) pinned[*n]=required;
     ++*n;
     return 0;
+}
+
+/* Only initial detection pins rows and reserves space for the default.
+ * With no pin table, append explicit analog timings to the free tail. */
+static i32 connector_modes(struct gf4_ctx *c,u8 connector,const struct gf4_edid_state *e,
+                           bool tv,u32 tv_norm,bool declared,bool *pinned,u32 *count,bool *truncated)
+{
+    u32 n=*count;
+    bool first=pinned!=NULL;
+    u32 limit=pinned ? GF4_MODES-GF4_DEPTHS : GF4_MODES;
+    i32 rc;
+    if (e->ntiming>GF4_TIMINGS) return GF4_EEDID;
+    *truncated|=e->truncated;
+    bool used[GF4_TIMINGS]={false};
+    for (u32 pass=0;pass<=e->ntiming;pass++) {
+        const struct gf4_timing *t;
+        if (pass==e->ntiming) {
+            if (tv || !pinned) break;
+            t=&gf4_default_timing;
+        } else {
+            t=&e->timing[next_timing(e,used,tv)];
+        }
+        bool fallback=t==&gf4_default_timing;
+        bool analog_only=!pinned || (declared && !gf4_timing_equal(t,&gf4_default_timing));
+        if (tv ? !tv_timing_fits(t,tv_norm) : !timing_fits(t,fallback ? NULL : e)) {
+            reject_timing(connector,t,-1,"timing/range",GF4_ERANGE);
+            continue;
+        }
+        bool surviving=false;
+        for (u32 depth=0;depth<GF4_DEPTHS;depth++) {
+            static const enum gf3_fmt formats[GF4_DEPTHS]={
+                GF3_INDEX8,GF3_RGB565,GF3_XRGB8888
+            };
+            struct gf4_mode m={.t=*t,.fmt=formats[depth]};
+            u32 cpp=mode_cpp(m.fmt);
+            m.pitch=((u32)t->hd*cpp+GF4_PITCH_ALIGN-1U)&~(GF4_PITCH_ALIGN-1U);
+            if (m.pitch/8U>GF4_PITCH_Q_MAX || m.pitch>c->ch->B/t->vd) {
+                reject_timing(connector,t,m.fmt,"VRAM/pitch",GF4_ERANGE);
+                continue;
+            }
+            bool duplicate=false;
+            for (u32 i=0;i<n;i++) if (c->state->mode_connector[i]==connector &&
+                c->state->modes[i].fmt==m.fmt && gf4_timing_equal(&c->state->modes[i].t,t)) {
+                if (fallback) pinned[i]=true;
+                duplicate=true;
+                break;
+            }
+            if (duplicate) continue;
+            if (!tv && !fallback && n>=limit) {
+                *truncated=true;
+                continue;
+            }
+            rc=candidate_pll(c,connector,&m,analog_only);
+            if (rc) {
+                reject_timing(connector,t,m.fmt,"PLL",rc);
+                if (rc==GF4_EPLL) continue;
+                return rc;
+            }
+            surviving=true;
+            rc=mode_append(c,connector,m,first || fallback,analog_only,pinned,&n,truncated);
+            if (rc) return rc;
+        }
+        if (surviving) first=false;
+    }
+    *count=n;
+    return 0;
+}
+
+i32 gf4_retry_edid(struct gf4_ctx *c,const struct gf4_route *route)
+{
+    u8 block[GF4_EDID_BYTES];
+    struct gf4_edid_state e={.version=GF4_EDID_VERSION,.size=sizeof(e)};
+    u32 dl;
+    i32 rc=gf4_stage_deadline(c,c->ch->f,&dl);
+    if (!rc) rc=gf4_ddc_read(c,route->i2c_index,0,block,dl);
+    if (!rc) rc=c->data->edid_modes(block,0,&e);
+    if (rc) return rc;
+    if (!e.base_valid || e.digital) return GF4_EEDID;
+
+    bool truncated=false;
+    u32 next_id=c->next_mode_id;
+    rc=connector_modes(c,route->connector,&e,false,0,false,NULL,&c->state->nmodes,&truncated);
+    if (rc) c->next_mode_id=next_id;
+    else c->state->edid.truncated|=truncated;
+    return rc;
 }
 
 i32 gf4_detect(struct gf4_ctx *c,u32 dl)
@@ -377,7 +462,7 @@ i32 gf4_detect(struct gf4_ctx *c,u32 dl)
     bool pinned[GF4_MODES]={false},truncated=false;
     i32 reason=0,rc=0;
     for (u32 connector=0;connector<GF4_CONNECTORS;connector++) {
-        bool present=false,tv=false,first=true;
+        bool present=false,tv=false;
         u32 tv_norm=0,analog=0;
         for (u32 r=0;r<c->nroutes;r++) if (c->routes[r].connector==connector) {
             present=true;
@@ -400,65 +485,14 @@ i32 gf4_detect(struct gf4_ctx *c,u32 dl)
             c->data->range_modes(c->declared,&e);
             c->declared_routes|=analog;
         }
-        if (e.ntiming>GF4_TIMINGS) { rc=GF4_EEDID; goto fail; }
-        truncated|=e.truncated;
         if (e.last_rc) reason=e.last_rc;
-        bool used[GF4_TIMINGS]={false};
-        for (u32 pass=0;pass<=e.ntiming;pass++) {
-            const struct gf4_timing *t;
-            if (pass==e.ntiming) {
-                if (tv) break; /* TV norms supply their own allowed list. */
-                t=&gf4_default_timing;
-            } else {
-                t=&e.timing[next_timing(&e,used,tv)];
-            }
-            bool fallback=t==&gf4_default_timing;
-            bool analog_only=declared && !gf4_timing_equal(t,&gf4_default_timing);
-            if (tv ? !tv_timing_fits(t,tv_norm) : !timing_fits(t,fallback ? NULL : &e)) {
-                reject_timing((u8)connector,t,-1,"timing/range",GF4_ERANGE);
-                continue;
-            }
-            bool surviving=false;
-            for (u32 depth=0;depth<GF4_DEPTHS;depth++) {
-                static const enum gf3_fmt formats[GF4_DEPTHS]={
-                    GF3_INDEX8,GF3_RGB565,GF3_XRGB8888
-                };
-                struct gf4_mode m={.t=*t,.fmt=formats[depth]};
-                u32 cpp=mode_cpp(m.fmt);
-                m.pitch=((u32)t->hd*cpp+GF4_PITCH_ALIGN-1U)&~(GF4_PITCH_ALIGN-1U);
-                if (m.pitch/8U>GF4_PITCH_Q_MAX || m.pitch>c->ch->B/t->vd) {
-                    reject_timing((u8)connector,t,m.fmt,"VRAM/pitch",GF4_ERANGE);
-                    continue;
-                }
-                bool duplicate=false;
-                for (u32 i=0;i<n;i++) if (c->state->mode_connector[i]==connector &&
-                    c->state->modes[i].fmt==m.fmt && gf4_timing_equal(&c->state->modes[i].t,t)) {
-                    if (fallback) pinned[i]=true;
-                    duplicate=true;
-                    break;
-                }
-                if (duplicate) continue;
-                if (!tv && !fallback && n>=GF4_MODES-GF4_DEPTHS) {
-                    truncated=true;
-                    continue;
-                }
-                rc=candidate_pll(c,(u8)connector,&m,analog_only);
-                if (rc) {
-                    reject_timing((u8)connector,t,m.fmt,"PLL",rc);
-                    if (rc==GF4_EPLL) continue;
-                    goto fail;
-                }
-                surviving=true;
-                rc=mode_append(c,(u8)connector,m,first || fallback,analog_only,pinned,&n,&truncated);
-                if (rc) goto fail;
-            }
-            if (surviving) first=false;
-        }
+        rc=connector_modes(c,(u8)connector,&e,tv,tv_norm,declared,pinned,&n,&truncated);
+        if (rc) goto fail;
         c->state->edid=e;
         c->state->edid_connector=(u8)connector;
     }
     c->state->edid.truncated=truncated;
-    c->state->nmodes=n; /* The only publication point. */
+    c->state->nmodes=n;
     c->last_rc=reason;
     return 0;
 fail:

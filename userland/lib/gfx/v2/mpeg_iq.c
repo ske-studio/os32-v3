@@ -9,7 +9,7 @@ void mpeg_iq(const GFX2_MpegMacroblock *cmd, unsigned b, const short *level, sho
     for (int i = 0; i < 64; ++i) {
         int q = level[i];
         int value = q;
-        if (!intra || i != 0) {
+        if (q && (!intra || i != 0)) {
             int level = 2 * q;
             if (!intra) level += (q > 0) - (q < 0);
             value = level * cmd->matrix[b >= 4][i] * scale / 32;
