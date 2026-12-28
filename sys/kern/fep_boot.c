@@ -107,8 +107,8 @@ int fep_boot_start(const struct module_handle *sqlite, int *budget)
     int rc = services_settings(&reserve);
     *budget = reserve;
     if (!rc) rc = os32_sqlite_outer_boot_check(0, 0);
-    if (rc) return sqlite ? rc : MODULE_ISOLATED;
-    if (sqlite) services_stage = SERVICES_SETTINGS_CLOSED;
+    if (rc) return rc;
+    services_stage = SERVICES_SETTINGS_CLOSED;
     kprintf(KLOG_ATTR, "[services] SETTINGS_CLOSED tick=%u\n", tick_count);
     if (services_boot_fault == SERVICES_FAULT_RESERVE) reserve = SQLITE_MODULE_POOL_SIZE;
     *budget = reserve;
@@ -117,7 +117,7 @@ int fep_boot_start(const struct module_handle *sqlite, int *budget)
     rc = fep_module_load_after_sql(sqlite);
     kprintf(KLOG_ATTR, "[IME] boot dictionary rc=%d\n", rc);
     if (rc) return rc;
-    if (sqlite) services_stage = SERVICES_FEP_INTERNAL_READY;
+    services_stage = SERVICES_FEP_INTERNAL_READY;
     kprintf(KLOG_ATTR, "[services] FEP_INTERNAL_READY tick=%u\n", tick_count);
     rc = os32_sqlite_outer_boot_check(ime_boot_connections(), reserve);
     if (rc) return rc;
@@ -131,30 +131,10 @@ int fep_boot_start(const struct module_handle *sqlite, int *budget)
     return 0;
 }
 
-int fep_boot_rollback(const struct module_handle *sqlite, int failure)
+int fep_boot_rollback(void)
 {
     int blocked = fep_module_abort() != 0;
     fep_boot_invalidate();
-    /* Static SQL survives rollback. Keep its reservation if cleanup failed.
-     * The module-backed transaction also audits SQL before aborting its owner. */
-    if (!sqlite && (blocked || failure == MODULE_ISOLATED)) return 1;
     if (sqlite_module_ready() && os32_sqlite_outer_boot_check(0, 0)) return 1;
     return blocked;
-}
-
-int fep_boot_static(void)
-{
-    static int attempted;
-    int reserve;
-    if (attempted) return MODULE_BUSY;
-    if (services_stage != SERVICES_SQLITE_ONLY || !services_public)
-        return MODULE_BAD_DEPENDENCY;
-    attempted = 1;
-    int rc = fep_boot_start(0, &reserve);
-    if (rc) {
-        if (fep_boot_rollback(0, rc) || !sqlite_module_ready()) return MODULE_ISOLATED;
-        services_stage = SERVICES_SQLITE_ONLY;
-        services_public = 1;
-    }
-    return rc;
 }

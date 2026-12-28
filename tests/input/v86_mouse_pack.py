@@ -48,7 +48,7 @@ def verify(config):
                         "-fno-stack-protector", "-Wl,--gc-sections", "-D__cdecl=", "-I.",
                         "-Isys/platform/pc98/legacy", "-I" + str(directory), *include_flags(ROOT),
                         "tests/support/fixtures/fm_control/mouse_pack.c", directory / "v86_kexports.c",
-                        "sys/kern/module/module_image.c", "sys/kern/module/module_runtime.c",
+                        "sys/kern/module/module_image.c", "sys/kern/module/module_part.c", "sys/kern/module/module_runtime.c",
                         obj, source, "-o", exe], check=True)
         subprocess.run(["qemu-i386", exe], check=True)
 

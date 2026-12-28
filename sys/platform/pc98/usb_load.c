@@ -5,13 +5,6 @@
 #include "memory_boot.h"
 #include "kprintf.h"
 
-int pc98_usb_load(void)
-{
-    int rc = usb_load();
-    if (!rc) usb_shell_start();
-    return rc;
-}
-
 void pc98_usb_boot(void)
 {
     if (!memory_boot_dma_available()) {
@@ -21,7 +14,7 @@ void pc98_usb_boot(void)
     struct pci_dev dev;
     for (u32 i = 0; !pci_get(i, &dev); i++) {
         if (pc98_usb_is_ohci(&dev)) {
-            pc98_usb_load();
+            if (!usb_load()) usb_shell_start();
             return;
         }
     }

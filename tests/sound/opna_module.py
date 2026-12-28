@@ -37,7 +37,7 @@ def verify(config):
                         "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
                         "-Ibuild/out/opna", "-Isdk/include", "-Iuserland/lib/snd", *include_flags(ROOT),
                         FIXTURE / "module.c", FIXTURE / "module_player.c",
-                        "sys/kern/module/module_image.c", "sys/kern/module/module_runtime.c",
+                        "sys/kern/module/module_image.c", "sys/kern/module/module_part.c", "sys/kern/module/module_runtime.c",
                         "sys/hal/sound/snd2_chip.c", "build/out/opna/opna_kexports.c",
                         dev / "opna_module.c", dev / "soft_opna.c", dev / "soft_opna_chip.c",
                         dev / "soft_opna_run.c", out / "assets.o", out / "strings.o", MUCOM,

@@ -7,19 +7,14 @@ _Static_assert(PC98_TICK_COUNT <= TICK_SLOT_COUNT, "PC98 tick slots exceed table
 #include "e82557_imports.h"
 #include "pci_bind_contract.h"
 #include "pci_bind.h"
-#include "platform_module_pair.h"
 #include "config.h"
 #include "e82557_regs.h"
 #include "sys/kern/init/sysconfig.h"
-#include "os32_generations.h"
 #include "../../../kern/module/module.h"
 #include "kstring.h"
 #include "kprintf.h"
 #include <stddef.h>
 
-extern const u32 e82557_kexports[];
-extern const struct module_symbol_contract e82557_import_contracts[];
-extern const struct module_symbol_contract e82557_export_contracts[];
 static struct nic_slot slot;
 static int pci_bound;
 
@@ -84,24 +79,14 @@ static int pc98_e82557_probe(const struct pci_dev *dev)
     if (slot.handle.generation) return PCI_PROBE_DECLINE;
     if (!sysconfig_get_int(SYS_SYSTEM_CFG, "E82557", 1)) return PCI_PROBE_DECLINE;
     if (tick_register(PC98_TICK_E82557, e82557_tick_entry)) return PCI_PROBE_DECLINE;
-    u32 pair = 0;
-    int pair_valid = platform_module_pair(&pair);
-    const struct module_request request = {
-        .path = SYS_E82557_MOD, .name = "e82557",
-        .policy = {
-            KAPI_VERSION, OS32_MEMORY_LAYOUT_GENERATION, E82557_MODULE_ABI_GEN,
-            pair, E82557_MODULE_OPS_VERSION, pair_valid,
-            E82557_IMPORT_COUNT, e82557_import_contracts, e82557_export_contracts, MODULE_ID_E82557
-        },
-        .imports = e82557_kexports,
-    };
-    int rc = nic_module_load(&slot, &request, dev);
+    int rc = nic_module_load(&slot, &e82557_request, dev);
     int up = rc;
     if (!rc) {
         up = nic_slot_publish(&slot, e82557_rx_entry);
         if (!up) up = net_start(NET_NIC_AUTO, NULL);
     }
-    kprintf(KLOG_ATTR, "[e82557] module rc=%d pair=%08x tick=%d\n", up, pair, slot.tick_fn != 0);
+    module_part_log("e82557", up);
+    kprintf(KLOG_ATTR, "[e82557] tick=%d\n", slot.tick_fn != 0);
     if (!rc) return PCI_PROBE_OK;
     struct module_record *r = module_record_get(slot.handle);
     return r && r->state == MODULE_QUARANTINED ? PCI_PROBE_QUARANTINE : PCI_PROBE_DECLINE;

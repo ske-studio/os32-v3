@@ -10,6 +10,5 @@ static inline int pc98_usb_is_ohci(const struct pci_dev *dev)
 }
 
 void pc98_usb_early_quiesce(void);
-int pc98_usb_load(void);
 void pc98_usb_boot(void);
 #endif

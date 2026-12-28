@@ -468,7 +468,7 @@ def observe(job, name, retry=False):
     else:
         cause = classify(log)
     if job["src"] == FEP and job["features"]["FEP"] == "1":
-        check(RESIDENT in seen and any(n.endswith("/platform_module_pair.h") for n in seen), "FEP headers")
+        check(RESIDENT in seen, "FEP headers")
     if job["src"] == "userland/shell/hwb_exec.c":
         check(HW in seen, "missing pcat contract")
     if job["src"] == CRT and cause[0] == "成功":

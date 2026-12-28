@@ -56,7 +56,7 @@ def verify(config):
         exe = out / f"fatx-{exfat}"
         subprocess.run([cc, "-O2", "-ffreestanding", "-ffunction-sections",
                         "-fdata-sections", "-nostdlib", "-D__cdecl=", "-DOS32_FATX",
-                        f"-DOS32_FATX_EXFAT={exfat}", "-I", out, "sys/fs/fat/fatx_module.c",
+                        f"-DOS32_FATX_EXFAT={exfat}", "-I", out, "sys/fs/fat/fatx_module.c", "sys/kern/module/module_part.c",
                         *["-I" + path for path in includes], "tests/support/fixtures/fatx.c",
                         "tests/support/fixtures/input_policy/entry.S", "sys/fs/fat/fatx_vfs.c",
                         "sys/fs/fat/fatx_diskio.c", "sys/fs/fat/fatfs/ff.c",

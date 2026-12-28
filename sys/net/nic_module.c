@@ -48,7 +48,6 @@ int nic_module_load(struct nic_slot *s, const struct module_request *q, const vo
     rc = module_start(s->handle);
     loading = 0;
     loading_where = 0;
-    if (!rc && !module_exports(s->handle)) return MODULE_INIT_FAILED;
     return rc;
 }
 

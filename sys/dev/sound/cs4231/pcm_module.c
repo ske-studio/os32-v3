@@ -7,19 +7,14 @@ _Static_assert(PC98_TICK_COUNT <= TICK_SLOT_COUNT, "PC98 tick slots exceed table
 /* Resident facade and IRQ/tick/DMA references, using the T5c-0 record. */
 #include "pcm_module.h"
 #include "pcm_imports.h"
-#include "platform_module_pair.h"
 #include "platform_irq.h"
 #include "../../dma/dma8237.h"
 #include "pcm_cs4231.h"
 #include "config.h"
-#include "os32_generations.h"
 #include "kstring.h"
 #include "kprintf.h"
 #include "io.h"
 
-extern const u32 pcm_kexports[];
-extern const struct module_symbol_contract pcm_import_contracts[];
-extern const struct module_symbol_contract pcm_export_contracts[];
 static struct module_handle pcm_handle;
 static PcmModuleApi candidate;
 static int candidate_valid;
@@ -250,29 +245,16 @@ int pcm_module_load(void)
     }
     if (tick_register(PC98_TICK_PCM, pcm_tick) != 0) return MODULE_INIT_FAILED;
     if (pcm_handle.generation) return MODULE_BUSY;
-    u32 pair = 0;
-    int pair_valid = platform_module_pair(&pair);
-    const struct module_request request = {
-        .path = SYS_PCM_MOD, .name = "pcm",
-        .policy = {
-            KAPI_VERSION, OS32_MEMORY_LAYOUT_GENERATION, PCM_MODULE_ABI_GEN,
-            pair, PCM_MODULE_OPS_VERSION, pair_valid,
-            PCM_IMPORT_COUNT, pcm_import_contracts, pcm_export_contracts,
-            MODULE_ID_PCM
-        },
-        .imports = pcm_kexports,
-        .lifecycle = {.start = pcm_start_module, .quiesce = pcm_quiesce,
-                      .detach = pcm_detach, .stop_dma = pcm_stop_dma}
-    };
-    int rc = module_load(&request, &pcm_handle);
-    if (!rc) rc = module_start(pcm_handle);
-    if (!rc && !module_exports(pcm_handle)) rc = MODULE_INIT_FAILED;
-    kprintf(KLOG_ATTR, "[pcm] BIOS 0F40h=%x irq %u (%s) dma 1 module rc=%d pair=%08x tick=%d\n",
+    kprintf(KLOG_ATTR, "[pcm] BIOS 0F40h=%x irq %u (%s) dma 1\n",
             bios_route, pcm_irq_line, pcm_irq_line == PCM_IRQ ? "FM absent, BIOS INT5" :
-            "FM present or unknown, INT41", rc, pair, tick_target != 0);
+            "FM present or unknown, INT41");
+    int rc = module_part_load(&pcm_request,
+        &(struct module_lifecycle){.start = pcm_start_module, .quiesce = pcm_quiesce,
+                      .detach = pcm_detach, .stop_dma = pcm_stop_dma}, 0, &pcm_handle);
+    module_part_log("pcm", rc);
+    kprintf(KLOG_ATTR, "[pcm] tick=%d\n", tick_target != 0);
     return rc;
 }
-
 
 #ifdef TICK_PROBE
 /* The released line means both FM banks were absent at boot. The module
