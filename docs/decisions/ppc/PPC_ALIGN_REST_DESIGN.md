@@ -7,7 +7,7 @@
 
 ## 1. 部品の読み込みの定型 — 段 D (USB の 7 部品と検査 b04)
 
-- 形は前の段で入れた物を使う。生成器が部品ごとに `<名>_request` (パス・名前・版・import の表) を出し、呼び口は `module_part_load` で読んで始め、`module_part_log` で行を出す。どちらも `sys/kern/module/module_part.c`。
+- 形は前の段で入れた物を使う。生成器が部品ごとに `<名>_request` (パス・名前・版・import の表) を出し、呼び口は `module_part_load` で読んで始め、`module_part_log` で行を出す。どちらも `sys/kern/module/module_part.c`。**これらはまだ main に無い。前の段 (A〜C) の PR が入った後にできる。**
 - `sys/dev/usb/usb_load.c`: 手書きの要求の表をやめ、生成した 7 本を並べる。配列の名前 `requests` と個数の式は残す (変異 `skip_usbmouse` の目印)。順は usb・ohci・xgip・usbkbd・usbstor・usbmouse・hidpad。`usb_parts_load` の引数は変えない。
 - `sys/dev/usb/usb_parts.c` の `part_load`: 行は `module_part_log(q.name, rc)` で出す。
 - **起動の記録の USB の 7 行が変わる**: `[usb] xgip rc=2` → `[xgip] module rc=2`。`rc=2` は、その装置の線が無い時の正常な値。
@@ -31,7 +31,8 @@
 | `RH QUIESCE …`・`RH PHY …` | `[gem] quiesce …`・`[gem] phy …` |
 | `USB OHCI BAR0 …`・`USB TAKEOVER quiet`・`USB HC …` | `[usb] …` |
 | `KBOOT XXX k=v`・`HDD root …`・`TERMINAL WORK error …`・`IDE …`・`HOSTFS …` | `[boot] …`・`[ide] …`・`[hostfs] …` |
-| `FATAL trap …`・`FATAL kboot …` | 語は変えない (止まる像の検査の契約)。行末だけ |
+| `FATAL trap …` | 語は変えない (止まる像の検査の契約)。行末だけ |
+| `FATAL kboot …` | この段では触らない。起動の流れの段 5 で `FATAL: <名>` に変わる |
 | 共通のソースが出す行 (`MACHCFG …`・`USB DEV …`・`IME: …`) | 触らない |
 
 - 読む側を同じコミットで直す。`tests/support/ppc_vm.py`・`ppc_hdd_install.py`、`tests/system/` の ppc_boot・ppc_link_session・ppc_fd_boot・ppc_ram_sizes・ppc_hwb_command・ppc_netcd・b04_boot_lifetime、`tools/ppc/link_sh_run.py`。

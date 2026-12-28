@@ -115,10 +115,11 @@ N4 以降の NORMAL または Full が対象。PowerMac の成果物 hostdrv-pow
 OF で `boot hd:2,\LOADER.ELF` → ver（Commit と Image CRC）→ hsync → hsync sys →
 reboot → 同じ OF 起動 → ver、SERVICES_READY、mem を確認する。
 止まる条件は hsync boot が非 0 の時。再起動せず原因を取り除き、同じ木で打ち直す。
-**実機 G4 (PowerMac3,3) は、ローダの直しを確かめるまで hsync を boot・全体とも止めている** ([G4_PROCEDURE](../../../docs/tasks/ppc/G4_PROCEDURE.md) の「更新の止め」)。
+**実機 G4 (PowerMac3,3) は、hsync を boot・全体とも止めている。解くのは、直したローダを HDD に入れ、HDD から上げて `Image CRC` が出た後** ([G4_PROCEDURE](../../../docs/tasks/ppc/G4_PROCEDURE.md) の「更新の止め」)。
 G4 の OF の行は `boot ultra1:2,\LOADER.ELF`。既定の起動先も HDD なので、ふつうは再起動の後に何も打たない。
-最初の hsync boot の前に、ローダが ext2 のカーネルを読めるかを確かめる。確実な方法は、**今と同じ版の vmkernel.elf を 1 本だけ /boot に置いて再起動**する事
-(部品は同じ版なので、読めなくても消せば戻る)。`ver` に `Image CRC` が出れば読めている。入れ直した直後にこの行が無いのは正常。
+最初の hsync boot の前に、HDD のローダが ext2 のカーネルを読めるかを確かめる。今と同じ版の vmkernel.elf を 1 本だけ /boot に置いて再起動し、`ver` に `Image CRC` が出れば読めている
+(部品は同じ版なので、読めなくても、その 1 本を消せば戻る)。入れ直した直後にこの行が無いのは正常。
+**この操作で G4 は止まった (2026-12-28)。G4 では上の条件がそろうまでしない。** ほかの機体でも、先に網か CD から起動できる事 (戻し方) と、ユーザーが鍵盤の前にいる事を確かめてから行う。
 ローダの画面でも見られる。`no whole-disk open, using HFS` が出る機体では
 hsync boot をしない (カーネルは HFS の古い物のまま、/boot の部品だけが新しくなり、合わずに USB と LAN を失う)。
 その機体の更新は、下の CD からの作り直しで行う。
