@@ -71,10 +71,10 @@ void b04_report(const char *stage)
     pm_usb_boot(info->tb_hz);
     meter.usb_complete++;
     kprintf(7, "B04 usb_done %u\r\n", meter.usb);'''),
-            ("    pm_input_boot();", '''    b04_report("initialized");
+            ("    pm_snd_boot();", '''    pm_snd_boot();
+    b04_report("initialized");
     idle_work_run();
-    b04_report("operating");
-    pm_input_boot();'''),
+    b04_report("operating");'''),
         ]
         patch(PM / "ppc_kernel.c", changes)
         patch(PM / "link_platform.c", [

@@ -1,10 +1,12 @@
-/* Shared PointerOps polling, bounds and text cursor. */
+/* Shared pointer polling, bounds and text cursor. */
 #include "mouse_pointer_contract.h"
 #include "in2_int.h"
 #include "kbd_contract.h"
 #include "text_screen.h"
 
 static const MousePointerBackend *backend;
+
+int pointer_available(void) { return backend && backend->available(); }
 
 void mouse_pointer_backend_register(const MousePointerBackend *b)
 {
@@ -27,7 +29,7 @@ void mouse_pointer_init_position(void)
     pointer_position(&cursor_x, &cursor_y);
 }
 
-void mouse_poll(MouseState *state)
+void pointer_poll(MouseState *state)
 {
     i16 dx = 0, dy = 0;
     u8 buttons = 0;
@@ -47,9 +49,9 @@ void mouse_poll(MouseState *state)
 }
 
 /* ====================================================================== */
-/*  mouse_set_bounds — カーソル移動範囲設定                                */
+/*  pointer_set_bounds — カーソル移動範囲設定                                */
 /* ====================================================================== */
-void mouse_set_bounds(i16 x_min, i16 y_min, i16 x_max, i16 y_max)
+void pointer_set_bounds(i16 x_min, i16 y_min, i16 x_max, i16 y_max)
 {
     pointer_bounds(x_min, y_min, x_max, y_max);
     /* Keep the legacy displayed position in sync until the next poll. */
@@ -65,7 +67,7 @@ static int  cursor_visible = 0;
 static int  cursor_prev_cx = -1;
 static int  cursor_prev_cy = -1;
 
-void mouse_cursor_hide(void)
+void pointer_cursor_hide(void)
 {
     if (!cursor_visible) return;
 
@@ -79,18 +81,18 @@ void mouse_cursor_hide(void)
     cursor_visible = 0;
 }
 
-void mouse_cursor_set_mode(int mode)
+void pointer_cursor_set_mode(int mode)
 {
     /* 現在表示中なら消去 */
     if (cursor_visible) {
-        mouse_cursor_hide();
+        pointer_cursor_hide();
     }
     cursor_display_mode = mode;
     cursor_prev_cx = -1;
     cursor_prev_cy = -1;
 }
 
-void mouse_cursor_show(void)
+void pointer_cursor_show(void)
 {
     int cx, cy;
 

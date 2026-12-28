@@ -26,19 +26,8 @@ extern const MousePointerBackend pc98_mouse_backend;
 /* 初期化: NP21/W検出→モード自動選択 */
 void mouse_init(void);
 
-/* 状態取得 (ポーリング) — 差分はpoll間でリセットされる */
-void mouse_poll(MouseState *state);
-
-/* カーソル移動範囲設定 */
-void mouse_set_bounds(i16 x_min, i16 y_min, i16 x_max, i16 y_max);
-
 /* マウスが使用可能か */
 int  mouse_available(void);
-
-/* カーソル表示レイヤー */
-void mouse_cursor_set_mode(int mode);  /* MOUSE_CURSOR_xxx */
-void mouse_cursor_show(void);
-void mouse_cursor_hide(void);
 
 /* ====================================================================== */
 /*  カーネル内部用 (mouse_bus.c / mouse_seamless.c)                        */

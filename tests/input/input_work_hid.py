@@ -28,6 +28,8 @@ def verify(config, viewer=False, boot=False, occupied=False, registration=False,
         defines.append("-Wl,--wrap=pc98_splash_raster_state,--wrap=pl_run_timing,--wrap=pl_v2_frame")
     else:
         sources.append(fixture / ("work_boot.c" if boot else "work.c"))
+        if boot:
+            sources.extend(["sys/kern/input_bridge.c", "sys/platform/powermac/usb_platform.c" if ppc else "sys/input/keymaps/pc98_jp.c"])
         hal = ["usb_input", "kbd_merge", "keymap_eval", "keymap_state", "keymap_registry",
                "legacy_keymap", "legacy_mode", "legacy_ring", "in2_dev"]
         # The boot-order probe also runs on the pre-6b source tree.
@@ -52,7 +54,9 @@ def verify(config, viewer=False, boot=False, occupied=False, registration=False,
         (path / "arch_io.h").write_text((fixture / "arch_io.h").read_text() +
             "\nstatic inline int _irq_enabled(void){return !input_test_irq;}\n"
             "static inline void _idle(void){}\n"
-            "static inline void _enable(void){input_test_irq=0;}\n")
+            "static inline void _enable(void){input_test_irq=0;}\n"
+            "#ifdef __PPC__\nstatic inline unsigned ppc_irq_save(void){return irq_save();}\n"
+            "static inline void ppc_irq_restore(unsigned f){irq_restore(f);}\n#endif\n")
         (path / "platform_io.h").write_text("static inline unsigned inp(unsigned port){return 0;}\n")
         if not ppc and not viewer and not boot:
             jump = path / "jump.o"

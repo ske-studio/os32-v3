@@ -53,9 +53,6 @@
 /* IRQ番号 */
 #define KBD_IRQ          1       /* キーボードIRQ */
 
-/* ======== キーバッファ ======== */
-#define KBD_RSHELL_TIMEOUT_SEC 30  /* 遠隔セッションがキー待ちで止まらないための上限 */
-
 /* ======== 公開API ======== */
 extern const KmBackend pc98_jp_backend;
 int pc98_input_keymap_register(u16 *generation);

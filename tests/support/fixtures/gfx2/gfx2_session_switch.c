@@ -607,7 +607,7 @@ void pm_rh_text_open(u32 fb_va) {}
 void pm_rh_text_putc(char ch) {}
 int bootlog_is_active(void) { return 0; }
 #include "sys/platform/powermac/console_text.c"
-void mouse_set_bounds(i16 x_min, i16 y_min, i16 x_max, i16 y_max)
+void pointer_set_bounds(i16 x_min, i16 y_min, i16 x_max, i16 y_max)
 {
     (void)x_min; (void)y_min; (void)x_max; (void)y_max;
 }

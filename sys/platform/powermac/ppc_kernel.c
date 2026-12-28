@@ -62,7 +62,6 @@
 #include "console.h"
 #include "text_screen.h"
 #include "sys/kern/gfx/osri/gfx_osri_boot.h"
-#include "input_boot.h"
 #include "hostfs.h"
 #include "kdebug_resident_contract.h"
 #include "kstring.h"
@@ -533,7 +532,6 @@ void platform_boot_peripherals(void)
     kprintf(KBOOT_ATTR, "[pci] empty slots by machine check: %u\r\n",
             ppc_pci_machine_checks());
     pm_snd_boot();
-    pm_input_boot();
     if (boot_root_pending()) boot_splash_end();
 }
 

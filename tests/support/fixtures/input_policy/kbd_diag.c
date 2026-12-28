@@ -4,9 +4,7 @@
 #include "kdebug_resident_contract.h"
 struct kdebug kdebug;
 #endif
-#ifdef __PPC__
-#include "sys/platform/powermac/input_boot.c"
-#else
+#ifndef __PPC__
 #include "sys/platform/pc98/input/kbd.c"
 #include "sys/platform/pc98/d2_bind.c"
 #include "sys/dev/input/kbd_status.c"
@@ -99,8 +97,6 @@ int probe(void)
     __builtin_memset(&snap, 0xa5, sizeof(snap));
     __builtin_memset(log, 0x5a, sizeof(log));
 #ifdef __PPC__
-    const InputOps diag_ops = { .diag = ops.diag, .diag_log = ops.diag_log };
-    input_register(&diag_ops);
     if (input_diag(NULL) != OS32_ERR_NOSYS || input_diag_log(0, NULL, 0) != OS32_ERR_NOSYS) return 1;
 #else
     const InputOps diag_ops = { .diag = pc98_input.diag, .diag_log = pc98_input.diag_log };

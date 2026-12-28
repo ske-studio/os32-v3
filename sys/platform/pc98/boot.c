@@ -1,4 +1,5 @@
-#include "sys/hal/input/input_work.h"
+#include "input_service.h"
+#include "sys/input/input_policy.h"
 /* PC-9821 boot wiring. */
 #include "boot.h"
 #include "pci_resources.h"
@@ -32,8 +33,7 @@ void pc98_boot_input(void)
 {
     /* キーボード初期化。カナ・CAPS の初期値は保存済み BDA (053Ah) から取る。
      * page0 は通常 NP (sys/platform/pc98/pc98.h BIOS_WORK_KB_SHIFT、memmap.h)。 */
-    int rc_work = input_work_register();
-    if (rc_work < 0) kprintf(TATTR_WHITE, "USB repeat uses synchronous delivery (%d)\n", rc_work);
+    input_bridge_boot(IKM_PLATFORM_PC98, &pc98_jp_backend);
     kbd_init();
 
     /* マウスドライバ初期化 (NP21/W検出→モード自動選択) */
