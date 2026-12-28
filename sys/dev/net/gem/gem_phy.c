@@ -25,22 +25,32 @@ enum { PHY_START, PHY_RESET_WAIT, PHY_AN_WAIT, PHY_DONE };
 
 /* OpenBSD miidevs:46,178 and bmtphy.c:67-68; miivar.h:236-238,
  * mii.h:103-104 define the OUI/model extraction. BCM5201 needs only
- * mii_phy_reset (bmtphy.c:236-). Add QuickSilver PHY after hardware identification. */
-static const struct { u32 oui, model; const char *name; } supported_phys[] = {
-    { 0x001018, 0x21, "BCM5201" },
+ * mii_phy_reset (bmtphy.c:236-). Measured on PowerMac3,3: BCM5400 (0020/6047) and
+ * BCM5411 (0020/6071). NetBSD brgphy.c:809-827 brgphy_reset follows the reset
+ * with brgphy_bcm5401_dspcode (:1047) and brgphy_bcm5411_dspcode (:1074). */
+struct phy_write { u32 reg, value; };
+static const struct phy_write bcm5401_dspcode[] = {
+    { 0x18, 0x0c20 }, { 0x17, 0x0012 }, { 0x15, 0x1804 }, { 0x17, 0x0013 },
+    { 0x15, 0x1204 }, { 0x17, 0x8006 }, { 0x15, 0x0132 }, { 0x17, 0x8006 },
+    { 0x15, 0x0232 }, { 0x17, 0x201f }, { 0x15, 0x0a20 }, { 0, 0 },
+};
+static const struct phy_write bcm5411_dspcode[] = {
+    { 0x1c, 0x8c23 }, { 0x1c, 0x8ca3 }, { 0x1c, 0x8c23 }, { 0, 0 },
+};
+static const struct { u32 oui, model; const struct phy_write *after_reset; } supported_phys[] = {
+    { 0x001018, 0x21, 0 },
+    { 0x000818, 0x04, bcm5401_dspcode },
+    { 0x000818, 0x07, bcm5411_dspcode },
 };
 
-static int supported(u32 id1, u32 id2)
+static int phy_index(u32 id1, u32 id2)
 {
     u32 oui = (id1 << 6) | (id2 >> 10);
     u32 model = (id2 & 0x03f0) >> 4;
     for (u32 i = 0; i < sizeof(supported_phys) / sizeof(supported_phys[0]); ++i)
-        if (oui == supported_phys[i].oui && model == supported_phys[i].model) return 1;
-    return 0;
+        if (oui == supported_phys[i].oui && model == supported_phys[i].model) return (int)i;
+    return -1;
 }
-/* BCM54xx profile slot: add ID/revision and the measured chip's fixups only
- * after RH2's first sample. OpenBSD sys/dev/mii/brgphy.c:764-782,1002;
- * FreeBSD sys/dev/mii/brgphy.c (brgphy_reset). No guessed BCM54xx writes. */
 static int valid_id(const struct gem *g)
 { return g && g->phy_id1 && g->phy_id1 != 0xffff && g->phy_id2 && g->phy_id2 != 0xffff; }
 
@@ -86,6 +96,8 @@ int gem_mif_init(struct gem *g)
     config = g->io.read32(g->io.ctx, GEM_MIF_CONFIG);
     config &= ~(GEM_MIF_CONFIG_BB_ENA | GEM_MIF_CONFIG_POLL_ENA);
     g->io.write32(g->io.ctx, GEM_MIF_CONFIG, config);
+    /* NetBSD gem.c:1145-1152, FreeBSD if_gem.c:267, NetBSD if_gm.c:590. */
+    g->io.write32(g->io.ctx, GEM_MII_DATAPATH_MODE, GEM_MII_DATAPATH_MII);
     g->phy_id1 = g->phy_id2 = 0;
     /* OpenBSD gem.c:249-293 gem_config: external first, internal fallback. */
     for (u32 port = 1; ; --port) {
@@ -156,7 +168,8 @@ int gem_phy_step(struct gem *g, unsigned long long now)
     u32 v, status;
     int r;
     if (!valid_id(g)) return GEM_EUNSUPPORTED;
-    if (!supported(g->phy_id1, g->phy_id2)) {
+    int index = phy_index(g->phy_id1, g->phy_id2);
+    if (index < 0) {
         /* OpenBSD mii_physubr.c:80-123,148-178 and brgphy.c:726-743:
          * keep the standard advertisement within the MAC's 10/100 limit.
          * Preserve GTCR's unrelated bits; no vendor-specific PHY writes. */
@@ -189,6 +202,14 @@ int gem_phy_step(struct gem *g, unsigned long long now)
         if (v & BMCR_RESET) {
             if (now - g->phy_started >= ticks(g->io.tb_hz, 500000) || ++g->phy_polls >= PHY_POLLS) { g->phy_step = PHY_START; return GEM_ETIME; }
             return GEM_AGAIN;
+        }
+        for (const struct phy_write *w = supported_phys[index].after_reset; w && w->reg; ++w) {
+            r = wr(g, w->reg, w->value); if (r != GEM_OK) { g->phy_step = PHY_START; return r; }
+        }
+        if (supported_phys[index].after_reset) { /* brgphy_bcm5401_dspcode: delay(40). */
+            unsigned long long start = g->io.tb(g->io.ctx);
+            for (u32 spin = 0; spin < 10000; ++spin)
+                if (g->io.tb(g->io.ctx) - start >= ticks(g->io.tb_hz, 40)) break;
         }
         /* OpenBSD mii_physubr.c:148-176 and NetBSD mii_physubr.c:198-264 mii_phy_auto.
          * OS32 advertises no pause or gigabit: only 100TX full is supported. */

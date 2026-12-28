@@ -62,6 +62,7 @@ static int drop_present(G3D *d)
         if (d->present[i]) rc = first(rc, d->host->free(d->present[i]));
         d->present[i] = NULL;
     }
+    if (d->line) rc = first(rc, d->host->free(d->line));
     if (d->mid) rc = first(rc, d->host->free(d->mid));
     else if (d->mid_sid) rc = first(rc, kapi->gfx2_surface_free(d->mid_sid));
     return rc;
@@ -130,29 +131,48 @@ static int plane(G3D *d, GXSurface **out, u32 *sid, u32 fmt, u32 usage)
     return 0;
 }
 
-static GFX2_Op download(G3D *d, u32 sid)
+static GFX2_Op download(G3D *d, u32 dst)
 {
-    return (GFX2_Op){.op=GFX2_OP_COPY, .rop=GFX2_ROP_SRCCOPY, .src=d->color_sid, .dst=sid,
+    return (GFX2_Op){.op=GFX2_OP_COPY, .rop=GFX2_ROP_SRCCOPY,
+                     .src=d->line_sid ? d->line_sid : d->color_sid, .dst=dst,
                      .sw=d->w, .sh=d->h, .dw=d->w, .dh=d->h};
+}
+
+static int can_download(G3D *d, u32 dst)
+{
+    GFX2_Op op = download(d, dst);
+    u32 how;
+    TRY(kapi->gfx2_check_actual(d->a, d->ag, &op, &how));
+    return how == GFX2_HOW_HW ? 0 : OS32_ERR_NOSYS;
 }
 
 static int middle_plane(G3D *d, u32 usage)
 {
-    /* 3D の COPY の行き先は VRAM だけ。2D で T から直接 GART へ写せる時は M をそこに置く。 */
+    /* 3D の COPY の行き先は VRAM だけ。2D で直接 GART へ写せる時は M をそこに置く。
+     * T が行の並びでなく写せない時 (2 の累乗の大きさ) は、行の並びの面 L を間に挟む。 */
     if (d->route && d->caps.gart_bytes) {
-        u32 sid, how;
+        u32 sid;
         int rc = kapi->gfx2_surface_create(d->a, d->w, d->h, d->fmt, GFX2_POOL_GART,
                                            GFX2_USE_RENDER2D, &sid);
         if (!rc) {
-            GFX2_Op op = download(d, sid);
-            rc = kapi->gfx2_check_actual(d->a, d->ag, &op, &how);
-            if (!rc && how == GFX2_HOW_HW) {
-                d->mid_sid = sid;
-                return 0;
+            d->mid_sid = sid;
+            rc = can_download(d, sid);
+            if (rc == OS32_ERR_NOSYS) {
+                TRY(plane(d, &d->line, &d->line_sid, d->fmt, usage));
+                rc = can_download(d, sid);
             }
+            if (!rc) return 0;
+            d->mid_sid = 0;
             TRY(kapi->gfx2_surface_free(sid));
         }
-        if (rc && rc != OS32_ERR_NOSPC && rc != OS32_ERR_NOSYS && rc != OS32_ERR_INVAL) return rc;
+        if (rc != OS32_ERR_NOSPC && rc != OS32_ERR_NOSYS && rc != OS32_ERR_INVAL) return rc;
+    }
+    if (d->line) { /* GART へ写せない。L をそのまま M にする。 */
+        d->mid = d->line;
+        d->mid_sid = d->line_sid;
+        d->line = NULL;
+        d->line_sid = 0;
+        return 0;
     }
     return plane(d, &d->mid, &d->mid_sid, d->fmt, usage);
 }
@@ -937,7 +957,8 @@ static int finish(G3D *d)
 {
     if (!d->route) return g3d_e_flush(d);
     if (d->mid_sid && !d->mid) {
-        TRY(g3d_e_flush(d));
+        TRY(d->line_sid ? copy(d, (GFX2_3dRef){d->color_sid}, (GFX2_3dRef){d->line_sid},
+                               d->w, d->h, 0) : g3d_e_flush(d));
         GFX2_Op op = download(d, d->mid_sid);
         u32 done, fence;
         /* 続く M の lock が書き終わりを待つ。 */
