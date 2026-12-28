@@ -6,14 +6,14 @@
 
 - `kapi_serial_diag`のNULL判定と0戻りを保ち `port_diag_get(&out->oe,...)` に変更。SerialDiagの並び・出力検査は既存どおり。
 
-- 共通の `kapi_sysinfo.c` が `kapi_mem_stat` を実装する。PowerMac では診断欄は 0 で、`kstack_high_water = 0` は未計測を含む。
+- `kapi_mem_stat` は割込禁止前に `platform_mem_stat` で PC-98 のスタック・監査値と低位地図の旗を設定する。アプリ照会では旗を置き換える。両機種とも割込禁止中に自己試験と kdebug の値を読む。
 
 - ビルド日時は共通 TU の `sys/kapi/kapi_sysinfo.c` の `__DATE__` / `__TIME__` を使う。
 
 NULL／不一致は OS32_ERR_INVAL、書込みなし。成功 0、全体ゼロ初期化、NUL 終端。
 - 既存生成ラッパの out 検査に従うだけで新しい権限モデルは導入しない。別サイズの将来 ABI は別エントリにする。
 
-- Build 取得は 共通の `kapi_sys_build_time_copy` を使用。旧 sys_get_build_info の report 副作用は互換維持、新経路は印字せず snapshot→formatter に集約。
+- `sys_get_build_info` と ver は `kapi_sys_build_time_copy` で日時を取得する。日時取得時の診断出力はない。
 
 - kapi_sys_ver_info の配置と処理順:
 

@@ -1,3 +1,4 @@
+#include "arch_input_interrupt.h"
 #include "input_context.h"
 #include "io.h"
 #include "sys/kern/exec/appslot.h"
@@ -152,4 +153,16 @@ int input_display_restore_lock(unsigned int *flags)
         if (!display_restore_pending.resource_gen) return 0;
         irq_restore(*flags);
     }
+}
+
+/* Called at IRQ1 user return or outside the syscall wrapper. */
+int arch_input_child_interrupted(u32 owner, u32 gen)
+{
+    unsigned flags = irq_save();
+    KbdPolicySnapshot now;
+    u32 reason;
+    int pending = input_interrupt_pending_for(owner, gen, 0) &&
+                  !input_context_snapshot(&now) && !input_interrupt_take(&now, &reason);
+    irq_restore(flags);
+    return pending;
 }

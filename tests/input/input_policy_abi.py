@@ -145,7 +145,7 @@ def verify(config, capture=False):
                             fixture / "uart_irq.asm", "-o", irq_obj], check=True)
             command += [irq_obj, "sys/dev/char/serial.c", "sys/dev/char/serial_plan.c",
                         "sys/platform/pc98/input/kbd.c",
-                        "sys/arch/x86/input_interrupt.c", "-Isys/arch/x86/kernel", "-Ilib"]
+                        "-Isys/arch/x86/kernel", "-Ilib"]
             for source in ("sys/kern/ime/ime.c", "sys/kern/ime/ime_romkana.c", "lib/utf8.c"):
                 obj = folder / (Path(source).stem + ".o")
                 subprocess.run([cc, "-std=gnu11", "-Os", "-ffunction-sections", "-fdata-sections",

@@ -22,7 +22,7 @@ def run_disk(fixture, *, extra_sources=(), include_file=False, inputs=None):
                     "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/ext2_pages.c",
                     *[f"sys/fs/ext2/ext2_{unit}.c" for unit in ext2 if not (include_file and unit == "file")],
                     *extra_sources,
-                    "sys/fs/vfs.c", "sys/fs/vfs_fd.c", "sys/platform/pc98/hd_drive.c",
+                    "sys/fs/vfs.c", "sys/fs/vfs_fd.c",
                     "sys/fs/pc98pt.c", "sys/hal/block/dev.c", "sys/platform/pc98/boot_names.c",
                     "sys/dev/block/ext2_medium_ide.c", "sys/platform/pc98/storage/pc98_part.c", "sys/kern/mm/kmalloc.c",
                     "sys/kern/kstring.c", "sys/kern/kstring_c.c",

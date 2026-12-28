@@ -64,8 +64,6 @@ def run(config, folder, diagnostic=False, loader_source=None):
                "sys/hal/input/legacy_ring.c", "sys/hal/input/legacy_mode.c",
                "sys/hal/input/keymap_registry.c", "sys/hal/input/keymap_eval.c",
                "sys/input/keymaps/hid_jp.c", "sys/input/keymaps/pc98_jp.c"]
-    arch = "ppc" if ppc else "x86"
-    sources.append(f"sys/arch/{arch}/input_interrupt.c")
     generated, wrapper_recipe = next((source, cmd) for source, cmd in build_recipes
                                       if Path(source).name == "kapi_generated.c")
     wrapper = folder / (prefix + "-kapi.o")

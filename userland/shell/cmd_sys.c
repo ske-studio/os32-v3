@@ -303,8 +303,6 @@ static int cmd_format(int argc, char **argv)
         if (!sects) goto usage;
     }
     if (argv[1][0] == 'h') {
-        HdDriveTarget target;
-        platform_hd_drive_lookup(drv, &target);
         sh_msg(ATTR_RED, M_FORMAT_UNSUPPORTED);
         return SH_STATUS_ERROR;
     }

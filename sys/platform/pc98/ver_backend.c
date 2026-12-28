@@ -1,14 +1,12 @@
 #include "sys/dev/usb/usb_shell.h"
 #include "display_provider.h"
-#include "platform_ver.h"
+#include "ver_backend_contract.h"
 #include "boot_diag.h"
 #include "cpu.h"
 #include "gfx_hal.h"
 #include "config.h"
 #include "kstring.h"
-#include "module/module.h"
 #include "input_service.h"
-#include "bootinfo.h"
 #include "av_contract.h"
 
 static void pc98_ver_collect(VerSnapshot *s)
@@ -30,12 +28,9 @@ static void pc98_ver_collect(VerSnapshot *s)
         kstrncat(s->pcm, info.name, sizeof s->pcm);
         if (info.flags & SND2_DEV_DEFAULT) kstrncat(s->pcm, " (default)", sizeof s->pcm);
     }
-    services_ver_state(&s->services);
 }
 
-#define VER_VERSION_MAX 20u
 #define VER_DEVICE (OS32_VER_DEVICE | OS32_VER_INDENT)
-STATIC_ASSERT(sizeof(SYS_VERSION) - 1 <= VER_VERSION_MAX, ver_version_length);
 
 static void __attribute__((cold)) pc98_ver_devices(const VerSnapshot *s, OS32_VerInfo *out)
 {
@@ -97,63 +92,8 @@ static void __attribute__((cold)) pc98_ver_devices(const VerSnapshot *s, OS32_Ve
     ver_end(&b);
 }
 
-static void __attribute__((cold)) pc98_ver_image(const VerSnapshot *s, OS32_VerInfo *out)
-{
-    VerLineBuilder b;
-    b = ver_line(out, OS32_VER_IDENTITY | OS32_VER_INDENT, "Image CRC");
-    if (s->boot.crc_valid) {
-        ver_number(&b, s->boot.image_crc, HEX32_DIGITS);
-        ver_text(&b, " ("); ver_number(&b, s->boot.image_size, 0);
-        ver_text(&b, " bytes, ");
-        ver_text(&b, s->boot.source == BOOTINFO_SRC_HDD ? "HDD" :
-                     s->boot.source == BOOTINFO_SRC_FD ? "FD" : "?");
-        ver_text(&b, " loader)");
-    } else ver_text(&b, "none (loader did not record)");
-    ver_end(&b);
-}
-
-static void __attribute__((cold)) pc98_ver_debug(const VerSnapshot *s, OS32_VerInfo *out)
-{
-    VerLineBuilder b;
-    b = ver_line(out, OS32_VER_DEBUG, "kdebug");
-    if (!s->debug_ok) ver_text(&b, "unknown");
-    else if (s->debug.kdebug_state == KDEBUG_OFF) ver_text(&b, "off");
-    else if (s->debug.kdebug_state == KDEBUG_RUNNING) {
-        ver_text(&b, "on (pair ");
-        ver_number(&b, s->debug.kdebug_pair_crc, HEX32_DIGITS);
-        ver_text(&b, ")");
-    } else {
-        ver_text(&b, "rejected "); ver_number(&b, s->debug.kdebug_state, 0);
-        ver_text(&b, " ");
-        ver_text(&b, kdebug_state_name((int)s->debug.kdebug_state));
-    }
-    ver_end(&b);
-    if (s->debug_ok && s->debug.kdebug_state == KDEBUG_RUNNING) {
-        b = ver_line(out, OS32_VER_DEBUG, "kdebug pages");
-        ver_text(&b, "body="); ver_number(&b, s->debug.kdebug_pages, 0);
-        ver_text(&b, " owner="); ver_number(&b, s->debug.kdebug_owner_pages, 0);
-        ver_end(&b);
-    } else if (s->debug_ok && s->debug.kdebug_state != KDEBUG_OFF) {
-        b = ver_line(out, OS32_VER_DEBUG, "kdebug file pair");
-        ver_number(&b, s->debug.kdebug_pair_crc, HEX32_DIGITS);
-        ver_end(&b);
-    }
-    b = ver_line(out, OS32_VER_DEBUG, "sqlite stack high-water");
-    /* This legacy diagnostic has '=' rather than ': '. */
-    b.used -= 2;
-    ver_text(&b, "="); ver_number(&b, s->services.stack_used, 0);
-    ver_text(&b, " of "); ver_number(&b, s->services.stack_size, 0);
-    ver_end(&b);
-    b = ver_line(out, OS32_VER_DEBUG | OS32_VER_INDENT, "services");
-    ver_saved_text(&b, s->services.state, sizeof(s->services.state));
-    ver_text(&b, " public="); ver_number(&b, s->services.public, 0);
-    ver_end(&b);
-}
-
-const struct ver_backend pc98_ver_backend = {
+const struct ver_backend platform_ver_backend = {
     .head = "PC-9821 OS32 v" SYS_VERSION " (Ring3 Native)",
     .collect = pc98_ver_collect,
     .devices = pc98_ver_devices,
-    .image = pc98_ver_image,
-    .debug = pc98_ver_debug,
 };

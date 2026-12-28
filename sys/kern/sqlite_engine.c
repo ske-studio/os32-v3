@@ -89,12 +89,6 @@ u32 sqlite_engine_stack_high_water(void)
     return sqlite_stack_peak;
 }
 
-void sqlite_engine_stack_report(void)
-{
-    kprintf(KLOG_ATTR, "sqlite stack high-water=%u of %u\n",
-            sqlite_engine_stack_high_water(), SQLITE_ENGINE_STACK_SIZE);
-}
-
 /* Boot-only adapter: code, pool and alternate stack share one module owner.
  * The candidate stays private until module_start has returned its prefix. */
 const SqliteModuleApi *sqlite_module_api = &sqlite_stub_api;
@@ -325,15 +319,4 @@ void services_ver_state(ServicesVerState *out)
     out->stack_size = SQLITE_ENGINE_STACK_SIZE;
     out->public = (u32)services_public;
     kstrncpy(out->state, services_state_name(), sizeof(out->state));
-}
-
-void services_report(void)
-{
-    struct module_record *r = module_record_get(sqlite_handle);
-    u32 pages = r && r->state != MODULE_ABSENT && r->owner ? ledger_owner_pages(r->owner) : 0;
-    u32 fep_pages = fep_module_pages();
-    kprintf(KLOG_ATTR, "  services: %s public=%u sqlite_pages=%u fep_pages=%u quarantine_bytes=%u reserve=%d\n",
-            services_state_name(), (u32)services_public, pages, fep_pages,
-            services_stage == SERVICES_MINIMAL_QUARANTINED ? (pages + fep_pages) * PAGE_SIZE : 0,
-            services_reserve);
 }
