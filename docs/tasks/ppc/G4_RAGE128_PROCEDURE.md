@@ -134,7 +134,7 @@
 | F | `gfxmode vblank` を 3 回 | `gfxmode: N vblanks per second`、N が 59〜61。LOG に `vblank irq none` が無い | `vblank is not available on this device`・N が外れる: 控える |
 | G の前 | `gfxmode set 960x600` → 型の 1・2 | 文字の画面が 960x600 (2 倍の字) で上がる | 出ない: 戻し方 3、次は `gfxmode set default` |
 | G | `g3ddemo -t` | 回る立方体、`g3ddemo: 100 … ms route=cpu` | `route=fixed` は想定外。控える |
-| G | `gfxdiag 3d` → `gfxmode set default` → `reboot` | `gfxdiag 3d driver=rage128 route=cpu tex=…`、`gfxdiag 3d OK`。次の起動は of_fb の 1920x1200 | `FAIL` を控える |
+| G | `gfxdiag 3d` → `gfxmode set default` → `reboot` | `gfxdiag 3d driver=rage128 route=cpu tex=…`、`gfxdiag 3d OK`。立体の場面が入った像では、間に `gfxdiag 3d volume argb8888 NOSYS` と `gfxdiag 3d volume rgba16f NOSYS` も出る (FAIL ではない)。次の起動は of_fb の 1920x1200 | `FAIL` を控える |
 
 ## 5. まだ無いので手順に入れない物
 

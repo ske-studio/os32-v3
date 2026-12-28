@@ -75,7 +75,7 @@ static int setup(G3D *d, int w, int h, int programmable, u32 *fp, const char **s
     TRY(g3d_matrix(d, 1, &projection));
     if (!programmable) return 0;
     u32 vp;
-    TRY(program(d, 1, "MOV o.pos, in.pos\n"
+    TRY(program(d, 1, "MOV o.pos.xyz, in.pos\nRCP o.pos.w, in.pos.w\n"
                      "MOV o.col0, in.col0\nMOV o.col1, in.col1\nMOV o.tex0.xy, in.tex0\n", &vp));
     return program(d, 0, "!tint = {1, 1, 1, 1}\nTEX r1, in.tex0, tex2D 0\n"
                          "MUL r1, r1, in.col0\nADD.sat r1.xyz, r1, in.col1\nMUL o.color, r1, tint\n", fp);

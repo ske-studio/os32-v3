@@ -108,7 +108,9 @@ int gf3d_level(struct gf_v2 *g, const struct gfx2_surf *s, const GFX2_3dRef *ref
     int rc = surface_layout(g, s, &l, linear);
     if (rc) return rc;
     const GFX2_SurfaceLevel *level = &l.level[ref->level];
-    *off = level->off + ref->face * l.face_bytes + ref->slice * level->slice_bytes;
+    *off = level->off + ref->face * l.face_bytes;
+    if (s->shape != GFX2_SHAPE_VOLUME || !(l.flags & GFX2_LAYOUT_RAW))
+        *off += ref->slice * level->slice_bytes;
     *pitch = level->pitch;
     return 0;
 }

@@ -340,8 +340,8 @@ static int quad_plan(struct gf_v2 *g, const struct gfx2_exec *ex, struct quad *q
         q->raster.sh = r.h;
     }
     vertices(q, ex->op);
-    /* Fixed VP (2 + 5*5 + 6), texture flush, fragment binding and NOP. */
-    struct gf3d_need need = {.words = GF3D_DEFAULT_WORDS + 33 + 4 + 6 + 2};
+    /* Fixed VP (2 + 6*5 + 6), texture flush, fragment binding and NOP. */
+    struct gf3d_need need = {.words = GF3D_DEFAULT_WORDS + 38 + 4 + 6 + 2};
     if (q->video) need.words += q->filter == GFX2_VIDEO_FILTER_BICUBIC ? 33 : 22;
     if ((rc = gf3d_target_check(g, x, st, &need)) ||
         (rc = gf3d_state_check(g, x, st, &need)) ||

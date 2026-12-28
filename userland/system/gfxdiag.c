@@ -3,6 +3,7 @@
 #include "../lib/rt/diag_wait.h"
 #include "../lib/gfx/libos32gfx2.h"
 #include "os32_g3d.h"
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -304,6 +305,122 @@ static int scroll(GX *g, const char *driver, int w, int h)
 
 static char detail[96];
 
+static char volume_line[2][96];
+
+static u32 volume_color(int l, int x, int y, int z)
+{
+    u32 r = l ? 255 - 85*x : 36*x, g = l ? 255 - 170*y : 85*y, b = l ? 255 - 170*z : 85*z;
+    return r << 16 | g << 8 | b;
+}
+
+static u16 half(u32 v)                     /* v / 255 の半精度 */
+{
+    float f = v / 255.0f;
+    u32 bits;
+    memcpy(&bits, &f, sizeof(bits));
+    return v ? (bits >> 13) - (112u << 10) : 0;
+}
+
+static int volume_program(G3D *d, u32 stage, const char *text)
+{
+    u32 code[16], n = 0, id;
+    GFX2_3dProgram p;
+    int rc = g3d_asm(stage, text, &p, code, 16, NULL, &n);
+    if (!rc) rc = g3d_program(d, &p, code, NULL, 0, &id);
+    if (rc) return rc;
+    p.h.bytes = offsetof(GFX2_3dProgram, code);
+    p.sid = id;
+    return g3d_state(d, &p.h);
+}
+
+static int volume_format(G3D *d, int f)
+{
+    static const char names[][9] = {"argb8888", "rgba16f"};
+    GFX2_SurfaceSpec spec = {.w=8,.h=4,.d=4,.fmt=f ? GFX2_FMT_RGBA16F : GFX2_FMT_ARGB8888,
+                             .usage=GFX2_USE_TEXTURE,.shape=GFX2_SHAPE_VOLUME,.levels=2,.samples=1};
+    u32 id;
+    int rc = g3d_texture(d, &spec, &id);
+    if (rc == OS32_ERR_NOSYS) {
+        snprintf(volume_line[f], sizeof(volume_line[f]), "gfxdiag 3d volume %s NOSYS\n", names[f]);
+        return 0;
+    }
+    if (rc) return rc;
+    for (int l = 0; !rc && l < 2; ++l)
+        for (int z = 0; !rc && z < 4 >> l; ++z) {
+            u32 px[4*8*2];
+            u16 *h = (u16 *)px;
+            int w = 8 >> l;
+            for (int y = 0; y < 4 >> l; ++y)
+                for (int x = 0; x < w; ++x) {
+                    u32 c = volume_color(l, x, y, z), i = y*w + x;
+                    if (!f) { px[i] = 0xff000000 | c; continue; }
+                    h[4*i] = half(c >> 16);
+                    h[4*i+1] = half((c >> 8) & 255);
+                    h[4*i+2] = half(c & 255);
+                    h[4*i+3] = half(255);
+                }
+            rc = g3d_upload(d, id, l, 0, z, px, w * (f ? 8 : 4));
+        }
+    GFX2_3dTexture tx = {.h={GFX2_EXT_3D_TEXTURE,sizeof(tx)}, .sid=id, .mip=1,
+                         .wrap_s=2, .wrap_t=2, .wrap_r=2};
+    if (!rc) rc = g3d_state(d, &tx.h);
+    if (!rc) rc = g3d_clear(d, 0x70, 0x00204060, 1.0f, 0);
+    for (int l = 0; !rc && l < 2; ++l)
+        for (int z = 0; !rc && z < 4 >> l; ++z) {
+            G3D_TLV v[4] = {0};
+            for (int i = 0; i < 4; ++i) {
+                v[i].s = i & 1;
+                v[i].t = i >> 1;
+                v[i].x = 4 + 12*z + (i & 1) * (8 >> l);
+                v[i].y = 4 + 8*l + (i >> 1) * (4 >> l);
+                v[i].z = (z + 0.5f) / (4 >> l);
+                v[i].rhw = 1;
+            }
+            rc = g3d_draw_tlv(d, GFX2_PRIM_TRISTRIP, v, 4, NULL, 0);
+        }
+    for (int l = 0; !rc && l < 2; ++l)
+        for (int z = 0; !rc && z < 4 >> l; ++z) {
+            u32 got[32];
+            int w = 8 >> l, h = 4 >> l;
+            rc = g3d_read(d, 4 + 12*z, 4 + 8*l, w, h, got);
+            for (int i = 0; !rc && i < w*h; ++i) {
+                u32 want = volume_color(l, i % w, i / w, z);
+                for (int k = 0; !rc && k < 24; k += 8) {
+                    int diff = (int)((got[i] >> k) & 255) - (int)((want >> k) & 255);
+                    if (diff >= -8 && diff <= 8) continue;
+                    snprintf(volume_line[f], sizeof(volume_line[f]),
+                             "gfxdiag 3d volume %s FAIL L%d(%d,%d,%d) want=%06lx got=%06lx\n",
+                             names[f], l, i % w, i / w, z, want, got[i] & 0xffffff);
+                    rc = 1;
+                }
+            }
+        }
+    if (!rc) snprintf(volume_line[f], sizeof(volume_line[f]), "gfxdiag 3d volume %s OK\n", names[f]);
+    int end = g3d_free(d, id);
+    return rc ? rc : end;
+}
+
+static int volume_3d(GX *g, const GFX2_Caps *caps)
+{
+    if (caps->ps_version != 1 || caps->vs_version != 1 || caps->max_tex_d < 4) {
+        strcpy(volume_line[0], "gfxdiag 3d volume argb8888 NOSYS\n");
+        strcpy(volume_line[1], "gfxdiag 3d volume rgba16f NOSYS\n");
+        return 0;
+    }
+    G3D *d;
+    int rc = g3d_open(g, 64, 64, G3D_ROUTE_PROGRAM, &d);
+    if (rc) return rc;
+    rc = volume_program(d, 1, "MOV o.pos, in.pos\nMOV o.tex0.xy, in.tex0\nMOV o.tex0.z, in.pos.z\n");
+    if (!rc) rc = volume_program(d, 0, "TEX r1, in.tex0, tex3D 0\nMOV o.color, r1\n");
+    if (!rc) {
+        rc = volume_format(d, 0);
+        int second = volume_format(d, 1);
+        if (!rc) rc = second;
+    }
+    int end = g3d_close(d);
+    return rc ? rc : end;
+}
+
 static int check_3d(GX *g, const char *driver)
 {
     G3D *d;
@@ -345,7 +462,8 @@ static int check_3d(GX *g, const char *driver)
         }
     }
     int end = g3d_close(d);
-    return rc ? rc : end;
+    if (!rc) rc = end;
+    return rc ? rc : volume_3d(g, &caps);
 }
 
 static char properties[192];
@@ -451,6 +569,7 @@ int main(int argc, char **argv, KernelAPI *kernel)
     }
     for (int i = 0; i < 4 && overlay.lines[i][0]; i++) print(overlay.lines[i]);
     if (driver_line[0]) print(driver_line);
+    for (int i = 0; i < 2; ++i) if (volume_line[i][0]) print(volume_line[i]);
     if (properties[0]) print(properties);
     if (detail[0]) { print(detail); return 1; }
     if (rc && (is_video || is_overlay)) snprintf(line, sizeof(line), "gfxdiag %s FAIL %s rc=%d\n", item, stage, rc);

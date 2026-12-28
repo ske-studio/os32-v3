@@ -1,6 +1,6 @@
 # 表示の HAL の口と 3D (1 冊目: HAL の形・土台・段)
 
-> 状態: **実装済み** (2026-12-28、G0〜L6)。両機種で組めて検査を通った。GeForce と Rage 128 のカードの側は、実機ではまだ動かしていない。本文の「後の段」「まだ無い」「仮の本体」は書いた時の順を示す記録で、行数は見込み。
+> 状態: **実装済み** (2026-12-28、G0〜L6)。両機種で組めて検査を通った。GeForce は Ra266 の 6200 (2026-12-28) で `g3ddemo` と `gfxdiag 3d` が動いた。Rage 128 の側は、実機ではまだ動かしていない。本文の「後の段」「まだ無い」「仮の本体」は書いた時の順を示す記録で、行数は見込み。
 2 冊目は [GFX3D_RECORDS.md](GFX3D_RECORDS.md) (以下「3d」): 公開のヘッダの全文、記録の意味、Rage 128 Pro への訳、MPEG の記録と入口。
 3 冊目は [GFX3D_GEFORCE.md](GFX3D_GEFORCE.md) (以下「3g」、§4): GeForce 6200 への訳。4 冊目は [GFX3D_LIB.md](GFX3D_LIB.md) (以下「3l」、§7): ライブラリ libos32g3d・見本・全画面の口。節の番号は 2〜4 冊目で通し。
 対象の木は段 G0 が入った物。決定の元: U86・U151・U152・U155・U156・U161・U162。
@@ -452,7 +452,7 @@ static struct gart_table gart[GFX2_MAX_ADAPTERS];
 | 段 | 見る物 | 後 |
 |---|---|---|
 | X1a | 固定の頂点の画面座標の通り方、表の向き、消し、最初の三角形 | G5b |
-| X1b | mip・cube・volume (線形) の並び、模様の向き、2D や同じ束で描いた直後の texture | G7b |
+| X1b | mip・cube・volume (swizzle と線形) の並び、模様の向き、2D や同じ束で描いた直後の texture | G7b |
 | X1c | FP16・FP32 の描き先、装置が index を VRAM から読む道 (通れば G3 の index の 1 関数を替える) | G7b |
 | X1d | 裏から読む鍵、NV12・bicubic の四角、重ね合わせ。彩度・輪郭が画面の切り替えの後に残るか (残らなければ切り替えの後に書き直す) | G9b・C4b・G11 |
 | X1e | PMPEG の命令・割り込み、色差の丸めが SW と合うか | G10b |
@@ -470,8 +470,9 @@ static struct gart_table gart[GFX2_MAX_ADAPTERS];
 
 1. **C1 の時**: 新しい口 `gfx2_surface_create_ex` は仮の実体で NOSYS。両機種の `make clean` → `make all`、`kapi_sync`・`kapi_abi`、GUI が今までどおり起動する。
 2. **`gfxdiag 3d`** (L5)。出る行は両機種で同じ形:
-   `gfxdiag 3d driver=<名> route=<cpu|fixed|program> tex=<枚>x<大きさ>` → `gfxdiag 3d OK`。
+   `gfxdiag 3d driver=<名> route=<cpu|fixed|program> tex=<枚>x<大きさ>` → `gfxdiag 3d volume argb8888 <OK|NOSYS>` → `gfxdiag 3d volume rgba16f <OK|NOSYS>` → `gfxdiag 3d OK`。
    中身: 64×64 の描き先 (色は画面が 32 bpp なら XRGB、ほかは 565。深度は Z24S8 か Z16) → 0x00204060 で消す → 赤 0x00ff0000 の三角形 (8,8)(56,8)(8,56)、z = 0.5 → 同じ所に z = 0.75 の緑 (深度で消えるはず) → `g3d_read` で画素 (16,16) が赤、(60,60) が消した色。成分ごとの差は 8 まで。違えば `gfxdiag 3d FAIL <画素> want=<> got=<>` で 1。3D が使えない機械では `gfxdiag 3d NOSYS` で 1。
+   続けて立体の模様を 2 つの形式で描いて全画素を比べる (3l §7.4)。立体の無い装置 (CPU の道・Rage 128) は 2 行とも NOSYS で、FAIL にしない。画素が違えば、その形式の行が `FAIL L<段>(<x>,<y>,<z>) want=<> got=<>` になり 1。
 3. **`g3ddemo`**: texture を貼った立方体が照明つきで回り、ESC で終わる。GUI の端末から打てば 256 × 192 の窓、文字の画面のシェルから打てば全画面。窓を動かしても崩れない。`-t` は 100 枚描いて `g3ddemo: 100 枚 <ms> ms route=<道>` の 1 行。道の期待: NP21/W・Trident・PEGC・of_fb = cpu、GeForce = fixed (`-p` で program)、Rage 128 = fixed。`-p` が使えない装置では `この装置では使えません`、CPU が足りなければ `この CPU では 3D は使えません` と出て 1 (文は全機種で同じ)。
 4. **C3b の時** (3D の後端が無くても通る): `gfxdiag` の予約の行を、43 の `check` = 1 が NOSUPPORT を返す行に替える。gfx2_reserved_status は、3D を受ける仮の後端で「頂点の範囲が面を越える束は INVAL で、`emit` が 1 回も呼ばれない」に替える。新しい検査は足さない。
 5. **`gfxdiag dev`** (GeForce): 温度・ファン・クロック・電圧・段を 1 行ずつ。無い物は `-`。

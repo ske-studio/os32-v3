@@ -1,6 +1,7 @@
 /* GFX3D_GEFORCE §4.8 */
 #include "gf_v2.h"
 #include "gf3d.h"
+#include "memmap.h"
 #include "sys/hal/gfx/v2/gfx2_3d.h"
 
 void gf3d_copy_caps(GFX2_Caps *o)
@@ -11,17 +12,23 @@ void gf3d_copy_caps(GFX2_Caps *o)
 int gf3d_layout_swizzle(const struct gfx2_surf *s, struct gfx2_surf_layout *l)
 {
     u32 w = s->w, h = s->h, total = 0;
+    bool volume = s->shape == GFX2_SHAPE_VOLUME;
+    u32 d = volume ? s->d : 1;
+    if (volume && ((s->usage & GFX2_USE_TARGET) || w > 512 || h > 512 || d > 512 ||
+                   !d || (d & (d - 1))))
+        return OS32_ERR_NOSYS;
     if (s->pool != GFX2_POOL_VRAM || s->samples != 1 || (s->usage & GFX2_USE_SCANOUT) ||
-        (s->shape != GFX2_SHAPE_2D && s->shape != GFX2_SHAPE_CUBE) ||
+        (!volume && s->shape != GFX2_SHAPE_2D && s->shape != GFX2_SHAPE_CUBE) ||
         !w || !h || w > 2048 || h > 2048 || (w & (w - 1)) || (h & (h - 1)))
         return OS32_ERR_NOSYS;
     u32 cpp = gf3d_format_bytes(s->fmt);
     if (!cpp || cpp > 4) return OS32_ERR_NOSYS;
     for (u32 i = 0; i < s->levels; ++i) {
-        if (w > 2 && h > 1 && (total & 63)) return OS32_ERR_NOSYS;
+        if (!volume && w > 2 && h > 1 && (total & 63)) return OS32_ERR_NOSYS;
         u32 pitch = w * cpp;
         l->level[i] = (GFX2_SurfaceLevel){total, pitch, pitch * h};
-        total += pitch * h;
+        total += pitch * h * d;
+        if (d > 1) d >>= 1;
         if (w > 1) w >>= 1;
         if (h > 1) h >>= 1;
     }
@@ -29,15 +36,15 @@ int gf3d_layout_swizzle(const struct gfx2_surf *s, struct gfx2_surf_layout *l)
         l->face_bytes = (total + 127) & ~127u;
         total = 6 * l->face_bytes;
     }
-    l->bytes = total;
+    l->bytes = (total + 3) & ~3u;
     l->flags = GFX2_LAYOUT_RAW;
     return 0;
 }
 
 struct image {
     const struct gfx2_surf *s;
-    u32 off, pitch, w, h;
-    bool swz;
+    u32 off, pitch, w, h, d, z;
+    bool swz, vol;
 };
 
 static int image_level(struct gf_v2 *g, const struct gfx2_ext *x, const GFX2_3dRef *ref,
@@ -50,7 +57,12 @@ static int image_level(struct gf_v2 *g, const struct gfx2_ext *x, const GFX2_3dR
     im->s = s;
     im->off += s->gpu_off;
     gfx2_3d_ref_size(x, ref, &im->w, &im->h);
-    im->swz = !linear && !(s->fmt >= GFX2_FMT_DXT1 && s->fmt <= GFX2_FMT_DXT5);
+    bool raw = !linear && !(s->fmt >= GFX2_FMT_DXT1 && s->fmt <= GFX2_FMT_DXT5);
+    im->vol = raw && s->shape == GFX2_SHAPE_VOLUME;
+    im->swz = raw && !im->vol;
+    im->d = im->vol ? s->d >> ref->level : 1;
+    if (!im->d) im->d = 1;
+    im->z = im->vol ? ref->slice : 0;
     return 0;
 }
 
@@ -200,6 +212,76 @@ static int scale_copy(struct gf_v2 *g, const struct gf3_surface *src,
     return 0;
 }
 
+/* Mesa nv30_transfer.c の swizzle3d_ptr。d = 1 なら swizzle2d_ptr と同じ番号。 */
+static u32 spread(const struct image *im, u32 v, u32 axis)
+{
+    const u32 size[] = {im->w, im->h, im->d};
+    u32 out = 0, bit = 0;
+    for (u32 r = 1; r < 4096; r <<= 1)
+        for (u32 i = 0; i < 3; ++i) {
+            if (r >= size[i]) continue;
+            if (i == axis && (v & r)) out |= 1u << bit;
+            ++bit;
+        }
+    return out;
+}
+
+static struct gf_vram_view copy_view[2];   /* 前景 1 本。閉じ損ねた窓を持ち続けるため静的 */
+
+static i32 copy_view_close(void *owner, struct gf_vram_view *view)
+{
+    (void)owner;
+    if (!view->mapped) return 0;
+    __sync_synchronize();
+    (void)view->va[0];                     /* UC の書き込みを流し切る */
+    return gf_vram_view_unmap(view);
+}
+
+/* 道 6。Mesa nv30_transfer.c の nv30_transfer_rect_cpu。 */
+static int copy_cpu(struct gf_v2 *g, const struct gfx2_ext *x, const GFX2_3dCopy *c,
+                    const struct image *s, const struct image *d, u32 cpp, u32 dl)
+{
+    const struct image *im[] = {s, d};
+    const u32 left[] = {c->sx, c->dx}, top[] = {c->sy, c->dy};
+    const u32 *pfn = s->s->pool == GFX2_POOL_GART ? x->ref[c->src.sid - 1].pfn : NULL;
+    volatile u8 *va[2] = {NULL, NULL};
+    u32 first[2], mask[2];
+    struct gf2_fence f;
+    int rc = 0;
+    GF3D_EMIT(g->ch, dl, 0x0110, 0);
+    if (gf2_fence_emit(g->ch, &f, dl) || gf2_fence_wait(g->ch, f, dl)) return OS32_ERR_IO;
+    for (int i = 0; i < 2 && !rc; ++i) {
+        bool raw = im[i]->swz || im[i]->vol;
+        mask[i] = raw ? spread(im[i], im[i]->w - 1, 0) : ~0u;
+        first[i] = raw ? spread(im[i], left[i], 0) : left[i];
+        if (!i && pfn) continue;
+        if (i && s->s == d->s) { va[1] = va[0]; continue; }
+        copy_view[i].close = copy_view_close;
+        rc = gf_vram_view_map(&copy_view[i], g->ch, im[i]->s->gpu_off, im[i]->s->bytes, &va[i]);
+    }
+    for (u32 y = 0; !rc && y < c->sh; ++y) {
+        u32 row[2], at[2] = {first[0], first[1]};
+        for (int i = 0; i < 2; ++i) {
+            const struct image *p = im[i];
+            row[i] = p->off - p->s->gpu_off + (p->swz || p->vol ?
+                     (spread(p, top[i] + y, 1) | spread(p, p->z, 2)) * cpp :
+                     (top[i] + y) * p->pitch);
+        }
+        for (u32 n = 0; n < c->sw; ++n) {
+            u32 so = row[0] + at[0] * cpp;
+            const volatile u8 *from = pfn ? (const volatile u8 *)P2V((pfn[so >> 12] << 12) + (so & 4095)) : va[0] + so;
+            volatile u8 *to = va[1] + row[1] + at[1] * cpp;
+            if (cpp == 4) *(volatile u32 *)to = *(const volatile u32 *)from;
+            else if (cpp == 2) *(volatile u16 *)to = *(const volatile u16 *)from;
+            else *to = *from;
+            for (int i = 0; i < 2; ++i) at[i] = (at[i] - mask[i]) & mask[i];
+        }
+    }
+    for (int i = 0; i < 2; ++i)
+        if (copy_view_close(NULL, &copy_view[i])) rc = OS32_ERR_IO;
+    return rc;
+}
+
 static int copy_image(struct gf_v2 *g, const struct gfx2_ext *x, const GFX2_3dCopy *c,
                       struct gf3d_need *need, u32 dl)
 {
@@ -210,9 +292,15 @@ static int copy_image(struct gf_v2 *g, const struct gfx2_ext *x, const GFX2_3dCo
     bool equal = c->sw == c->dw && c->sh == c->dh;
     bool resolve = s.s->samples != d.s->samples;
     u32 fmt = s.s->fmt, cpp = gf3d_format_bytes(fmt);
-    if ((equal && s.s == d.s && s.off == d.off) ||
+    if ((equal && s.s == d.s && s.off == d.off && s.z == d.z) ||
         ((fmt == GFX2_FMT_Z16 || fmt == GFX2_FMT_Z24S8) && (!equal || c->filter)))
         return OS32_ERR_NOSYS;
+    if (s.vol || d.vol) {
+        if (!equal || resolve) return OS32_ERR_NOSYS;
+        if (!need) return copy_cpu(g, x, c, &s, &d, cpp, dl);
+        need->words += 2;
+        return 0;
+    }
     struct gf3_rect sr = physical(s.s, (struct gf3_rect){c->sx, c->sy, c->sw, c->sh});
     struct gf3_rect dr = physical(d.s, (struct gf3_rect){c->dx, c->dy, c->dw, c->dh});
     /* 1: rows, including packed blocks. 2: identical whole swizzled levels. */

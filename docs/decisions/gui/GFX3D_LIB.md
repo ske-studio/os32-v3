@@ -1,7 +1,7 @@
 # ライブラリ libos32g3d と、見本・診断・全画面の口 (4 冊目)
 
-> 状態: **実装済み** (2026-12-28、L1〜L6)。本文の「スタブ」「後の段」は書いた時の順を示す記録。1 冊目は [GFX3D_DESIGN.md](GFX3D_DESIGN.md)、記録の意味は [GFX3D_RECORDS.md](GFX3D_RECORDS.md) (以下「3d」)。
-節の番号は 2〜4 冊目で通し (この冊は §7。GeForce への訳は [GFX3D_GEFORCE.md](GFX3D_GEFORCE.md) の §4)。CPU で描く道はエミュレータで動いた (`g3ddemo`)。**カードの道は実機で動かしていない** (§7.6)。
+> 状態: **実装済み** (2026-12-28、L1〜L6)。本文の「スタブ」「後の段」は書いた時の順を示す記録。1 冊目は [GFX3D_DESIGN.md](GFX3D_DESIGN.md)、記録の意味は [GFX3D_RECORDS.md](GFX3D_RECORDS.md) (以下「3d」)、GeForce への訳は GFX3D_GEFORCE.md (以下「3g」)。
+節の番号は 2〜4 冊目で通し (この冊は §7。GeForce への訳は [GFX3D_GEFORCE.md](GFX3D_GEFORCE.md) の §4)。CPU で描く道はエミュレータで動いた (`g3ddemo`)。カードの道は Ra266 の 6200 (2026-12-28) で `g3ddemo` と `gfxdiag 3d` が動いた。ほかは実機で未確認 (§7.6)。
 略号: L/ = userland/lib/g3d、U/ = userland/lib/gfx/v2、M = Mesa nv30 (MIT、手本)、P・T・Z・M の面の名は §7.1 の B。
 
 ## 7. ライブラリ libos32g3d (L1〜L6)
@@ -243,7 +243,7 @@ G3D は約 40 KiB。1 つのアプリが 2 つ以上開いてよい (互いに�
 #### E. texture・プログラム (L1。CPU の中身は L3b)
 
 - **`g3d_texture(d, spec, id)`**: 空きの番号が無ければ NOSPC。`spec->pool` は見ない (ライブラリが決める: BUFFER は `caps.gart_bytes` ≠ 0 なら GART、ほかは VRAM)。`zero[]` が 0 でなければ INVAL。装置の道は `kapi->gfx2_surface_create_ex` の戻りをそのまま返す。CPU の道は、2D・`d` 1・`samples` 1・`tiling` 0・用途が TEXTURE だけ・`w` と `h` が 2 の累乗で 1024 まで・`levels` 1〜11 で (max(w, h) の段の数) まで・形式が RGB565・XRGB1555・ARGB1555・ARGB4444・XRGB8888・ARGB8888・L8 のどれか、でなければ NOSYS。段ごとに `w × h × 4` B を `mem_alloc` し 0 で埋める。
-- **`g3d_upload(d, id, level, face, slice, pixels, pitch)`**: `pixels` は面の形式の画素を **CPU の並びの語** で (16 bit の形式は `unsigned short`、32 bit は `unsigned long`、L8 は byte、圧縮は byte の列のまま)。`pitch` は 1 行の byte。範囲の外は INVAL。装置の道: 面が RAW でなければ lock して、`layout.level[level].off + face × layout.face_bytes + slice × layout.level[level].slice_bytes` から 1 行ずつ `g3d_le16/32` で書き、unlock。RAW なら、同じ形式・その段の大きさ・1 段・GART・用途 STAGING の面を `gfx2_surface_create_ex` で作り、そこへ書いて、束 (38 の COPY だけ) で段へ写し、面を消す。CPU の道: §7.2「texture の持ち方」で 0xAARRGGBB に広げて置く (`face`・`slice` は 0 だけ)。
+- **`g3d_upload(d, id, level, face, slice, pixels, pitch)`**: `pixels` は面の形式の画素を **CPU の並びの語** で (16 bit の形式は `unsigned short`、32 bit は `unsigned long`、L8 は byte、圧縮は byte の列のまま)。`pitch` は 1 行の byte。範囲の外は INVAL。装置の道: 面が RAW でなければ lock して、`layout.level[level].off + face × layout.face_bytes + slice × layout.level[level].slice_bytes` から 1 行ずつ `g3d_le16/32` で書き、unlock。RAW なら、同じ形式・その段の大きさ・1 段・GART・用途 STAGING の面を `gfx2_surface_create_ex` で作り、そこへ書いて、束 (38 の COPY だけ) で段へ写し、面を消す。VOLUME の RAW の面も同じ道 (作業用の面は 2D で 1 枚の大きさ)。CPU の道: §7.2「texture の持ち方」で 0xAARRGGBB に広げて置く (`face`・`slice` は 0 だけ)。
 - **`g3d_mipmaps(d, id)`**: CPU の道は `g3d_sw_mipmaps`。装置の道は、kind 1 の 2D・CUBE で形式が RGB565・XRGB8888・ARGB8888・L8 の物だけ (ほかは NOSYS)。開いている束を `g3d_flush` してから、段 l = 1 〜 levels − 1 の順に、面 (CUBE は 6 つ) ごとに 38 の COPY `{op 1, filter 1, src = {sid, l − 1, 面}, dst = {sid, l, 面}, 矩形 = それぞれの段の全体}` 1 つだけの束を出す。0 なら次へ、NOSYS と 0 以外はその番号を返す。**NOSYS の段 (小さい段。3d §2.3) は CPU で埋める**:
   1. 段 l − 1 を読む。面が RAW でなければ、その面を lock して直に読む。RAW なら、同じ形式・段 l − 1 の大きさ・1 段・2D・VRAM・用途 TEXTURE の仮の面 (線形になる) へ等倍の COPY で出し、それを lock して読む (COPY の先に GART は使えない)。
   2. 2 × 2 (幅か高さが 1 の時は 2 つ) を、その形式の成分ごとに平均する。丸めは `g3d_sw_mipmaps` と同じ (4 つは + 2 して 4 で割る、2 つは + 1 して 2 で割る)。
@@ -462,7 +462,7 @@ struct g3d_asm_insn { char op[8]; unsigned long sat, cc_update, cond /* 無け�
   - 全画面: `gfx2_draw_enter(0, &g)`、`gfx2_draw_screen_info` の w・h で `g3d_open(g, w, h, want, &d)`。1 枚ごとに描く → `g3d_present(d, 0, 0)` → `api->kbd_trygetkey()` が 0x1b なら終わる → `api->sys_yield()`。
   - `want` は `-p` なら `G3D_ROUTE_PROGRAM`、無ければ `G3D_ROUTE_AUTO`。
 - **絵**: 1 辺 2 の立方体 (頂点 24・index 36。面ごとに法線、外から見て反時計回り)。texture は 64 × 64 の RGB565、8 × 8 の市松 (0xffff と 0x4410) をその場で作り、`g3d_mipmaps` (0 以外なら 35 の `mip` を 0 にして続ける)。状態: 33 = `{flags = GFX2_RS_SPECULAR | GFX2_RS_FRONT_CCW, cull = 2}`、40 = `{flags = 3, zfunc = GFX2_CMP_LESS}`、35 = `{unit 0, sid, min 1, mag 1, mip 1, env 0}`。光 1 つ: kind 0、pos (0.5, 0.7, 1.0)、color (1, 1, 1)、ambient (0.25, 0.25, 0.25)。材質: ambient・diffuse 1、specular (0.5, 0.5, 0.5)、power 16。投影: 縦の画角 60 度、near 1、far 10 (`m[0][0] = 1.7320508 × h / w`、`m[1][1] = 1.7320508`、`m[2][2] = −10/9`、`m[2][3] = −10/9`、`m[3][2] = −1`、ほかは 0)。model-view = (0, 0, −4) への移動 × y 軸の回転 a × x 軸の回転 a/2。a は 1 枚ごとに 1 回転の 1/256 進める (時刻でなく枚数。sin・cos は libos32math の整数の表を float に直す)。1 枚 = `g3d_clear(d, GFX2_CLEAR_DEPTH | 0x70, 0x00202040, 1.0f, 0)` → `g3d_matrix` → `g3d_draw(d, GFX2_PRIM_TRIANGLES, …)`。
-- `-p`: 頂点のプログラム (固定の頂点と同じ 4 行: `MOV o.pos, in.pos` / `MOV o.col0, in.col0` / `MOV o.col1, in.col1` / `MOV o.tex0.xy, in.tex0`) と fragment のプログラム (`!tint = {1, 1, 1, 1}` / `TEX r1, in.tex0, tex2D 0` / `MUL r1, r1, in.col0` / `ADD.sat r1.xyz, r1, in.col1` / `MUL o.color, r1, tint`) を `g3d_asm` → `g3d_program` → `g3d_state` (36) で使い、1 枚ごとに `g3d_fp_constant(d, id, "tint", v)` で色を揺らす。`g3d_open`・`g3d_asm`・`g3d_program` のどれかが NOSYS なら `この装置では使えません` で 1。
+- `-p`: 頂点のプログラム (固定の頂点と同じ 5 行: `MOV o.pos.xyz, in.pos` / `RCP o.pos.w, in.pos.w` (装置は w を読む。GFX3D_GEFORCE §4.5) / `MOV o.col0, in.col0` / `MOV o.col1, in.col1` / `MOV o.tex0.xy, in.tex0`) と fragment のプログラム (`!tint = {1, 1, 1, 1}` / `TEX r1, in.tex0, tex2D 0` / `MUL r1, r1, in.col0` / `ADD.sat r1.xyz, r1, in.col1` / `MUL o.color, r1, tint`) を `g3d_asm` → `g3d_program` → `g3d_state` (36) で使い、1 枚ごとに `g3d_fp_constant(d, id, "tint", v)` で色を揺らす。`g3d_open`・`g3d_asm`・`g3d_program` のどれかが NOSYS なら `この装置では使えません` で 1。
 - 窓では自分の PAINT がある時だけ 1 枚描き、各 PAINT の矩形でクリップして写し、commit する。次の 1 枚が要れば INVALIDATE で窓の中の全面を求める。`-t` も写した枚数だけを数える。
 - `-t`: 100 枚を続けて描いて終わる。窓の時は毎周 `os32gui_wait` を通り、枠・ほかの窓・閉じる操作を動かす (描き直しの依頼が残っているので、待たずに戻る)。時間にはその分も入る。画面を閉じた後に 1 行。
 - **文言** (LIBMSG。assets/i18n/ja.po・en.po の `app:g3ddemo`。hexdump と同じ結び方):
@@ -485,7 +485,156 @@ struct g3d_asm_insn { char op[8]; unsigned long sat, cc_update, cond /* 無け�
 4. `g3d_clear(d, GFX2_CLEAR_DEPTH | 0x70, 0x00204060, 1.0f, 0)`。
 5. `g3d_draw_tlv(d, GFX2_PRIM_TRIANGLES, …)` を 2 回: (8, 8)(56, 8)(8, 56)、rhw 1、spec 0xff000000 で、1 回目は z 0.5・色 0xffff0000、2 回目は z 0.75・色 0xff00ff00。
 6. `g3d_read` で (16, 16) と (60, 60) を 1 画素ずつ読み、0x00ff0000・0x00204060 と下 24 bit を成分ごとに比べる (差は 8 まで)。違えば `gfxdiag 3d FAIL (16,16) want=00ff0000 got=<6 桁>` で 1。
-7. `g3d_close`。途中の 0 以外は今の `gfxdiag 3d FAIL rc=<n>` の行。通れば `gfxdiag 3d OK`。
+7. `g3d_close`。ここまでの 0 以外は `gfxdiag 3d FAIL rc=<n>` の行で、立体の行は 1 つも出さない。
+8. ここまで通り `g3d_close` も 0 の時だけ、続けて立体の場面 (下) を行う。通れば `gfxdiag 3d OK`。
+
+**立体の場面** (swizzle と線形の VOLUME を装置が読めるか。`check_3d` は、`g3d_close` の後に次の 1〜4 を呼ぶ関数 `volume_3d(g, &caps)` の答えを返す)
+1. 能力は最初の `g3d_info` の値を使う。`caps.ps_version` か `caps.vs_version` が 1 でない、または `caps.max_tex_d` < 4 なら、2 行とも `NOSYS` にして 0。CPU の道 (`max_tex_d` = 1) と Rage 128 はここに来る。
+2. `g3d_open(g, 64, 64, G3D_ROUTE_PROGRAM, &d)`。0 以外はその rc で FAIL。続けて `volume_program` で下の 2 つのプログラムを 1 回だけ入れる (2 つの形式で共通)。
+3. 形式 ARGB8888、RGBA16F の順に `volume_format`。1 つ目が違っても 2 つ目を見る。最初の 0 以外を rc にする。
+4. `g3d_close`。
+
+出る行 (両機種で同じ文。driver の行の後、終わりの OK/FAIL の前。`main` は driver の行の後で `volume_line[0]`・`[1]` を空でなければ出す)。RGBA16F は名が `rgba16f`。
+
+| 時 | 行 | 終了 |
+|---|---|---|
+| 全画素が合う | `gfxdiag 3d volume argb8888 OK` | 0 |
+| 装置に無い (手順 1、`g3d_texture` が NOSYS) | `gfxdiag 3d volume argb8888 NOSYS` | 0 (FAIL にしない) |
+| 画素が違う | `gfxdiag 3d volume argb8888 FAIL L1(3,1,0) want=0055ff got=ff0000` の形。括弧は texel の (x,y,z)。最初の 1 つだけ | 1 |
+| ほかの失敗 | 行は出さず、`gfxdiag 3d FAIL rc=<n>` | 1 |
+
+- **面**: 8 × 4 × 4、2 段 (段 1 は 4 × 2 × 2)、用途 TEXTURE、1 標本。ARGB8888 は swizzle、RGBA16F は線形になる (3g §4.8)。段 1 を見るのは、段の off と、辺の比が変わった段の桁を見るため。
+- **色** (0〜255。R は x、G は y、B は z だけで決まる)。同じ成分の隣の値は 36 以上離れる。565 の描き先での丸めの差は計算で 6 までなので、差 8 で見分けられる。段 1 の代わりに段 0 を読むと R が必ず 59 以上ずれる。
+
+| 段 | R | G | B |
+|---|---|---|---|
+| 0 | 36x | 85y | 85z |
+| 1 | 255 − 85x | 255 − 170y | 255 − 170z |
+
+- **描き方**: 四角を 6 枚、TRISTRIP で 1 枚ずつ。段 l・枚 z の四角は左上 (4 + 12z, 4 + 8l)、大きさは段の幅 × 高さ (1 画素 = 1 texel。LOD は段 0 の四角で 0、段 1 の四角で 1 になる)。s・t は 0〜1、頂点の z = (z + 0.5) ÷ 段の枚数、rhw = 1。深度の比べは切 (既定)、裏表も既定。texture は最近傍、`mip` = 1。
+- 33 を渡さないので `scale[0]` = 0 = 頂点は画面の座標と rhw (0x1e94 = 0x103)。
+
+```c
+static char volume_line[2][96];
+
+static u32 volume_color(int l, int x, int y, int z)
+{
+    u32 r = l ? 255 - 85*x : 36*x, g = l ? 255 - 170*y : 85*y, b = l ? 255 - 170*z : 85*z;
+    return r << 16 | g << 8 | b;
+}
+
+static u16 half(u32 v)                     /* v / 255 の半精度 */
+{
+    float f = v / 255.0f;
+    u32 bits;
+    memcpy(&bits, &f, sizeof(bits));
+    return v ? (bits >> 13) - (112u << 10) : 0;
+}
+
+static int volume_program(G3D *d, u32 stage, const char *text)
+{
+    u32 code[16], n = 0, id;
+    GFX2_3dProgram p;
+    int rc = g3d_asm(stage, text, &p, code, 16, NULL, &n);
+    if (!rc) rc = g3d_program(d, &p, code, NULL, 0, &id);
+    if (rc) return rc;
+    p.h.bytes = offsetof(GFX2_3dProgram, code);
+    p.sid = id;
+    return g3d_state(d, &p.h);
+}
+
+static int volume_format(G3D *d, int f)
+{
+    static const char names[][9] = {"argb8888", "rgba16f"};
+    GFX2_SurfaceSpec spec = {.w=8,.h=4,.d=4,.fmt=f ? GFX2_FMT_RGBA16F : GFX2_FMT_ARGB8888,
+                             .usage=GFX2_USE_TEXTURE,.shape=GFX2_SHAPE_VOLUME,.levels=2,.samples=1};
+    u32 id;
+    int rc = g3d_texture(d, &spec, &id);
+    if (rc == OS32_ERR_NOSYS) {
+        snprintf(volume_line[f], sizeof(volume_line[f]), "gfxdiag 3d volume %s NOSYS\n", names[f]);
+        return 0;
+    }
+    if (rc) return rc;
+    for (int l = 0; !rc && l < 2; ++l)
+        for (int z = 0; !rc && z < 4 >> l; ++z) {
+            u32 px[4*8*2];
+            u16 *h = (u16 *)px;
+            int w = 8 >> l;
+            for (int y = 0; y < 4 >> l; ++y)
+                for (int x = 0; x < w; ++x) {
+                    u32 c = volume_color(l, x, y, z), i = y*w + x;
+                    if (!f) { px[i] = 0xff000000 | c; continue; }
+                    h[4*i] = half(c >> 16);
+                    h[4*i+1] = half((c >> 8) & 255);
+                    h[4*i+2] = half(c & 255);
+                    h[4*i+3] = half(255);
+                }
+            rc = g3d_upload(d, id, l, 0, z, px, w * (f ? 8 : 4));
+        }
+    GFX2_3dTexture tx = {.h={GFX2_EXT_3D_TEXTURE,sizeof(tx)}, .sid=id, .mip=1,
+                         .wrap_s=2, .wrap_t=2, .wrap_r=2};
+    if (!rc) rc = g3d_state(d, &tx.h);
+    if (!rc) rc = g3d_clear(d, 0x70, 0x00204060, 1.0f, 0);
+    for (int l = 0; !rc && l < 2; ++l)
+        for (int z = 0; !rc && z < 4 >> l; ++z) {
+            G3D_TLV v[4] = {0};
+            for (int i = 0; i < 4; ++i) {
+                v[i].s = i & 1;
+                v[i].t = i >> 1;
+                v[i].x = 4 + 12*z + (i & 1) * (8 >> l);
+                v[i].y = 4 + 8*l + (i >> 1) * (4 >> l);
+                v[i].z = (z + 0.5f) / (4 >> l);
+                v[i].rhw = 1;
+            }
+            rc = g3d_draw_tlv(d, GFX2_PRIM_TRISTRIP, v, 4, NULL, 0);
+        }
+    for (int l = 0; !rc && l < 2; ++l)
+        for (int z = 0; !rc && z < 4 >> l; ++z) {
+            u32 got[32];
+            int w = 8 >> l, h = 4 >> l;
+            rc = g3d_read(d, 4 + 12*z, 4 + 8*l, w, h, got);
+            for (int i = 0; !rc && i < w*h; ++i) {
+                u32 want = volume_color(l, i % w, i / w, z);
+                for (int k = 0; !rc && k < 24; k += 8) {
+                    int diff = (int)((got[i] >> k) & 255) - (int)((want >> k) & 255);
+                    if (diff >= -8 && diff <= 8) continue;
+                    snprintf(volume_line[f], sizeof(volume_line[f]),
+                             "gfxdiag 3d volume %s FAIL L%d(%d,%d,%d) want=%06lx got=%06lx\n",
+                             names[f], l, i % w, i / w, z, want, got[i] & 0xffffff);
+                    rc = 1;
+                }
+            }
+        }
+    if (!rc) snprintf(volume_line[f], sizeof(volume_line[f]), "gfxdiag 3d volume %s OK\n", names[f]);
+    int end = g3d_free(d, id);
+    return rc ? rc : end;
+}
+```
+
+プログラム:
+
+```
+頂点 (stage 1):   MOV o.pos, in.pos
+                  MOV o.tex0.xy, in.tex0
+                  MOV o.tex0.z, in.pos.z
+fragment (stage 0): TEX r1, in.tex0, tex3D 0
+                    MOV o.color, r1
+```
+
+- `#include <stddef.h>` を足す。半精度の番地と高さが同じ名 `h` で別の塊にある。実装者は綴りを整えてよいが、大きさ・色・位置・文は変えない。
+- 変える関数: `check_3d`・`main` と、新しい static の `volume_color`・`half`・`volume_program`・`volume_format`・`volume_3d` (見積もり +95 行)。カードの側は 3g §4.8。
+
+実機で見る事は 2 つ (X1b):
+1. `gfxdiag 3d` → driver の行、`gfxdiag 3d volume argb8888 OK`、`gfxdiag 3d volume rgba16f OK`、`gfxdiag 3d OK`。
+2. `g3ddemo` の市松が今までどおり (2D の swizzle と mip の回帰)。
+
+| 出方 | 意味と次 |
+|---|---|
+| argb8888 が FAIL | swizzle の桁か、CPU で書いた後の見え方。got の成分で分ける: R は x、G は y、B は z |
+| rgba16f だけ FAIL | 線形の立体か、浮動小数点の texture。R と B が入れ替わっただけなら `formats` の並びの値 (0xaae4) |
+| 両方 FAIL で値が全部同じ | 立体の並びより前 (プログラム・r の座標) を疑う |
+
+道 6 のうちこの場面で通るのは GART → 立体だけ。立体が元の COPY と VRAM どうしは、同じ `copy_cpu` の式を通るがこの場面では動かさない (3g §4.13)。
 
 #### `gfxdiag dev` (同じファイル。使い方の行と受ける語に `dev` を足す)
 有効な adapter に `GFX2_Prop {h = {GFX2_EXT_PROP, sizeof}, head 0, item, set 0, value 0, out = 値を受ける番地}` を item 1・2・3・4・5・8 の順に `api->gfx2_extended(a, gen, &p.h)` で聞き、5 行を出す。NOSYS の物は `-`。0 と NOSYS 以外が返ったら今の `gfxdiag dev FAIL rc=<n>` で 1。

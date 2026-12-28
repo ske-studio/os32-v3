@@ -112,6 +112,7 @@ static int gf3d_walk(struct gf_v2 *g, const struct gfx2_ext *x, int emit, u32 dl
             if (!((const GFX2_3dTarget *)rec)->op) dirty |= TARGET | STATE;
             else {
                 RUN(gf3d_copy, rec);
+                if (emit && gf_v2_deadline(g->ch, GF3_TIMEOUT_US, &dl)) return OS32_ERR_IO;
                 dirty = TEX(16) - 1;
                 flush = true;
             }
@@ -178,7 +179,7 @@ static int gf3d_walk(struct gf_v2 *g, const struct gfx2_ext *x, int emit, u32 dl
         }
         RUN(gf3d_draw, &st, rec);
     }
-    return 0;
+    return emit ? word(g, 0x0110, 0, dl) : 0;
 }
 #undef RUN
 
@@ -197,7 +198,6 @@ int gf3d_emit(struct gf_v2 *g, const struct gfx2_ext *x)
     if (need.frags && gf3d_fragment_upload(g, x, dl)) return OS32_ERR_IO;
     u32 words = need.words + GF3D_GROUP_WORDS;
     if (gf2_reserve(g->ch, words > GF2_RESERVE_MAX ? GF2_RESERVE_MAX : words, dl) ||
-        gf3d_defaults(g, dl) || gf3d_walk(g, x, 1, dl, &need) ||
-        word(g, 0x0110, 0, dl)) return OS32_ERR_IO;
+        gf3d_defaults(g, dl) || gf3d_walk(g, x, 1, dl, &need)) return OS32_ERR_IO;
     return 0;
 }

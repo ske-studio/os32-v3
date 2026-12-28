@@ -1,7 +1,7 @@
 # GeForce 6200 への訳 (3 冊目: 3D・四角・装置の値・PMPEG)
 
 > 状態: **実装済み** (2026-12-28、G1〜G10)。本文の「まだ無い段」「後の段」「スタブ」は書いた時の順を示す記録。1 冊目は [GFX3D_DESIGN.md](GFX3D_DESIGN.md)、記録の意味は [GFX3D_RECORDS.md](GFX3D_RECORDS.md) (以下「3d」)。
-この冊は 3d の §4 で、節の番号は 2〜4 冊目で通し (§1〜§3・§5・§6 は 3d、§7 は [GFX3D_LIB.md](GFX3D_LIB.md))。**実機で動かして確かめた物は無い** (§4.13)。
+この冊は 3d の §4 で、節の番号は 2〜4 冊目で通し (§1〜§3・§5・§6 は 3d、§7 は [GFX3D_LIB.md](GFX3D_LIB.md))。Ra266 の 6200 (2026-12-28) で `g3ddemo` の立方体 (固定・プログラムの両方の道) と `gfxdiag 3d` が動いた。ほかは実機で未確認 (§4.13)。
 略号: M = Mesa nv30 (MIT)、X・XN = xf86-video-nouveau/src (MIT)、XK = nouveau の dispnv04 (MIT)、XML = envytools の nv30-40_3d.xml、NM = Mesa nouveau_video.c と nvkm の mpeg/nv31.c・nv40.c・nv44.c (MIT)、V = sys/hal/gfx/v2、GF/ = sys/dev/video/geforce。「装置の値」= 番号だけを装置の事実として採った物 (出所を横に書く)。
 
 ## 4. GeForce 6200 (NV44A、class 0x4497) への訳
@@ -35,7 +35,7 @@
 | 3D の object 4 つと DMA の object | instmem | 層 2 の口が取る | epoch ごと |
 | PMPEG の文脈 264 語・object (G10a) | instmem | §4.11 | epoch ごと |
 | PMPEG の命令と係数 (G10a) | RAM の続きの 28 頁 | §4.11 | 1 度取ったら返さない |
-| 頂点プログラムの置き場 512 命令 | 装置の中 | lang 1 = 0 番地から、固定の 5 命令 = 496〜500、四角の 2 命令 = 510・511 | §4.5・§4.8 |
+| 頂点プログラムの置き場 512 命令 | 装置の中 | lang 1 = 0 番地から、固定の 6 命令 = 496〜501、四角の 2 命令 = 510・511 | §4.5・§4.8 |
 
 VRAM の予約は 1 つで、大きさ 0x101000、番地は `base = (ch->B & ~0xfffU) - 0x101000` (push の輪のすぐ下)。取れなければ 3D は無し (`gf3d.ready` = 0、`tier3d_now` = 0) で動く。
 
@@ -154,7 +154,7 @@ static inline u32 gf3d_f32(i32 n, u32 d)
 | 38 の op 0 | apply。TARGET と STATE を立てる (混ぜと描き先の形式の組を `gf3d_state_check` が見るため) |
 | 40・41 | apply。STATE を立てる |
 | 37 | `gf3d_constant_check` / `gf3d_constant` |
-| 38 の op 1 | `gf3d_copy_check` / `gf3d_copy`。後で全部の bit (TARGET・RASTER・STATE・VERTEX・VPROG・FRAG・TEX 16 個) と `flush` を立てる (四角の道が状態を壊すので、次の 32・39 の前に今の影から積み直す) |
+| 38 の op 1 | `gf3d_copy_check` / `gf3d_copy`。`emit` = 1 は後で期限を取り直す (下)。続けて全部の bit (TARGET・RASTER・STATE・VERTEX・VPROG・FRAG・TEX 16 個) と `flush` を立てる (四角の道が状態を壊すので、次の 32・39 の前に今の影から積み直す) |
 | 42 | `gf3d_query_check` / `gf3d_query` |
 | 6 | 続く 6 の列の最初の 1 つで `gf_mpeg_check` / `gf_mpeg_emit` を 1 回呼び、列の残りは飛ばす。後で `flush` を立てる |
 | 39 | 下の 1・2 → `gf3d_clear_check` / `gf3d_clear`。後で RASTER を立て、stencil を消したなら STATE も |
@@ -172,6 +172,15 @@ static inline u32 gf3d_f32(i32 n, u32 d)
 8. `emit = 1` で `flush` が立っていれば 0x0110 = 0、0x1710 = 0、0x1fd8 = 2、0x1fd8 = 1 を積んで下ろす。→ `gf3d_draw_check` / `gf3d_draw`。
 
 `emit = 1` では 2 の前に `gf3d_room(ch, GF3D_GROUP_WORDS, need->words, dl)` を呼ぶ。どの関数も 0 以外を返したら、そこでその番号を返す。
+
+**束の期限**: 38 の op 1 は、`RUN(gf3d_copy, rec)` の直後に期限を取り直す (道によらず、COPY 1 つごとに 2 秒)。
+
+```c
+if (emit && gf_v2_deadline(g->ch, GF3_TIMEOUT_US, &dl)) return OS32_ERR_IO;
+```
+
+`dl` は値渡しなので、`gf3d_emit` の `dl` は古いまま残る。このため束の終わりの 0x0110 は `gf3d_walk` が積む: 最後の `return 0;` は `return emit ? word(g, 0x0110, 0, dl) : 0;`。GF/accel.h の「dl は取り直さない」は 1 回の転送の中の決まりで、変えない。
+
 `struct gf3d_need` の意味: `words` = 積む語の上限 (予約の大きさを決めるだけ。少なくても正しく積める)、`frags` = fragment が lang 0 の DRAW の数 (0 なら 1 回目を飛ばす)。各 `*_check` が自分の分を足す。
 
 **`gf3d_check(g, x)`**: `!gf3d.ready || gf3d.epoch != g->ch->epoch` なら NOSYS (能力はキャッシュなので、ここでも断る)。ほかは `gf3d_walk(g, x, 0, 0, &need)` の答え。
@@ -181,7 +190,7 @@ static inline u32 gf3d_f32(i32 n, u32 d)
 1. **固定の fragment**: `need.frags` が 0 でなければ `gf3d_fragment_upload(g, x, dl)` (§4.7。中で `gf3_ifc` が fence を出して待つので、`rsvd` は 0 に戻る)。
 2. **既定**: `gf2_reserve(ch, min(need.words + GF3D_GROUP_WORDS, GF2_RESERVE_MAX), dl)`。続けて `gf3d_defaults(g, dl)` (128。G9b の四角も同じ物を呼ぶ)。積む語: 0x1a0c + 32i = 0 (i = 0〜15)、0x1dac = 0、0x147c = 0、0x1ee8 = 0、0x1d7c = 0xffff0000、0x1478 = 0、0x1e98 = 0x01000000、`gf3d_state(g, NULL, &既定の影, dl)` (全部 NULL の影)、0x1710 = 0、0x1fd8 = 2、0x1fd8 = 1、0x1718 = 0 を 3 回。
 3. **記録の順に**: `gf3d_walk(g, x, 1, dl, &need)`。
-4. 最後に 0x0110 = 0 を 1 語。
+4. 最後の 0x0110 = 0 の 1 語は `gf3d_walk` の終わりが積む (取り直した期限を使うため)。`gf3d_emit` は積まない。
 
 面の段の位置と pitch は、部の関数が `gf3d_level` (§4.8) で引く。texture・描き先の置き場が SYSMEM の時は各 `*_check` が NOSYS。
 能力が古いまま 3D が使えなくなった時 (recover の後に `gf3d_init` が失敗した時) は、束が NOSYS (HOW_NOSUPPORT) で返る。
@@ -243,19 +252,20 @@ static inline u32 gf3d_f32(i32 n, u32 d)
 - 定数の属性は slot ごとに 0x1c00 + 16i から 4 語 = 記録の末尾の埋めたデータ (3d §2.2) の `offset` から 4 語。0x1680 は積まない。
 - 頂点が lang 0 の時だけ 0x1ff0 (1 語) = 34 にある slot の bit (幅 32 は 0x119、幅 40 は 0x319)。lang 1 の 0x1ff0・0x1ff4 は `gf3d_program` (G6)。
 
-**`gf3d_vertex_fixed(g, dl)`**: `!gf3d.vp_fixed` なら 0x1e9c = 496 → 下の 5 命令を 1 命令ずつ (0x0b80 に 4 語、増分) → `vp_fixed = 1`。続けて 0x1ea0 = 496、0x1ff4 = 0x0000c003 (col0・col1・tex0・tex1)、0x1e94 = 0x103。
-置き場は 496〜500 番地 (命令の置き場は 512。lang 1 は 0〜495 を使う)。lang 1 の頂点が 496 命令を超えて置いた時は G6 が `vp_fixed = 0` に戻す。510・511 番地は COPY の四角が使う (§4.8)。
+**`gf3d_vertex_fixed(g, dl)`**: `!gf3d.vp_fixed` なら 0x1e9c = 496 → 下の 6 命令を 1 命令ずつ (0x0b80 に 4 語、増分) → `vp_fixed = 1`。続けて 0x1ea0 = 496、0x1ff4 = 0x0000c003 (col0・col1・tex0・tex1)、0x1e94 = 0x103。
+置き場は 496〜501 番地 (命令の置き場は 512。lang 1 は 0〜495 を使う)。lang 1 の頂点が 496 命令を超えて置いた時は G6 が `vp_fixed = 0` に戻す。510・511 番地は COPY の四角が使う (§4.8)。
 
 | # | 命令 | 4 語 |
 |---|---|---|
-| 1 | MOV o[hpos] = in0 (画面の x・y・z と rhw のまま) | 401f9c6c 0040000d 8106c083 6041ff80 |
-| 2 | MOV o[col0] = in3 | 401f9c6c 0040030d 8106c083 6041ff84 |
-| 3 | MOV o[col1] = in4 | 401f9c6c 0040040d 8106c083 6041ff88 |
-| 4 | MOV o[tex0] = in8 | 401f9c6c 0040080d 8106c083 6041ff9c |
-| 5 | MOV o[tex1] = in9、終わり | 401f9c6c 0040090d 8106c083 6041ffa1 |
+| 1 | MOV o[hpos].xyz = in0 (画面の座標のまま) | 401f9c6c 0040000d 8106c083 6041df80 |
+| 2 | RCP o[hpos].w = in0.w (rhw → w) | 001f9c6c 1000000d 8106c09f e0421f80 |
+| 3 | MOV o[col0] = in3 | 401f9c6c 0040030d 8106c083 6041ff84 |
+| 4 | MOV o[col1] = in4 | 401f9c6c 0040040d 8106c083 6041ff88 |
+| 5 | MOV o[tex0] = in8 | 401f9c6c 0040080d 8106c083 6041ff9c |
+| 6 | MOV o[tex1] = in9、終わり | 401f9c6c 0040090d 8106c083 6041ffa1 |
 
 語の欄 (128 bit。4 語目が bit 0〜31、1 語目が bit 96〜127。出所は envytools の docs/hw/graph/xf/isa.rst の Curie の列): bit 0 終わり、2〜6 出力の番号 (hpos 0、col0 1、col1 2、tex0 7、tex1 8、無し 0x1f)、7〜12 スカラーの結果の置き先 (無し 0x3f。先が出力のベクトルの命令は bit 12 も立つ。動いている 2 命令と同じ)、13〜16 ベクトルの書く成分 (w z y x)、17〜20 スカラーの書く成分、21〜37 元 2、38〜54 元 1、55〜71 元 0、72〜75 入力の slot、76〜85 定数の番地、86〜90 ベクトルの命令 (MOV 1、MUL 2)、91〜95 スカラーの命令 (RCP 2)、98〜105 条件の並び (0x1b)、106〜108 条件 (7 = いつも)、111〜116 ベクトルの結果の置き先 (無し 0x3f)、126 出力へ書く。元の 17 bit = 種類 (1 一時、2 入力、3 定数) \| 番号 << 2 \| 並び << 8 (x が上位、そのまま = 0x1b) \| 符号 << 16。使わない元は 0x1b02。
-**0x1e94 = 0x103 の時、装置は hpos を画面の座標と rhw としてそのまま使う** (w で割らない、0x0a20 の変換も掛けない)。手本 (nv30_draw.c) も MOV だけ。x・y・z に 1 / rhw を掛けて渡すと、rhw が 1 でない頂点が画面の外へ出る (Ra266 の 6200 で 2026-12-28 に確認)。rhw は正 (ライブラリの約束)。
+**0x1e94 = 0x103 の時、装置は hpos の x・y・z を画面の座標のまま使い (w で割らない、0x0a20 の変換も掛けない)、色と模様の遠近の補正に w を読む。w は rhw でなく、その逆数** (Ra266 の 6200 で 2026-12-28 に、`g3ddemo -p` の頂点の命令を替えて模様で確認。rhw を渡すと、斜めの面の模様が三角形の境で折れる。固定の頂点と色の補正は未確認)。手本 (nv30_draw.c) は MOV だけなので、ここは実機の結果に合わせて手本と変える。x・y・z に 1 / rhw を掛けて渡すと、rhw が 1 でない頂点が画面の外へ出る (Ra266 の 6200 で 2026-12-28 に確認)。rhw は正 (ライブラリの約束)。
 
 **`gf3d_draw_check`** の NOSYS: index 無しで `first + count − 1` が 0xffffff を超える (index つきは面の大きさで縛られるので見ない)、埋めた頂点に index (3d §2.2)。埋めた頂点かどうかは `st->vertex->a[0]` が sid 0 で stride ≠ 0 かで決める (§4.5 の全部で同じ)。`need->words` に足す数: 8 + 図形の語 (index 無しの面: ⌈count / 256⌉、16 bit の index: ⌈count / 2⌉ + 1、32 bit: count、埋めた頂点: count × stride / 4) + 包みの数 (図形の語 / 2047 の切り上げ)。
 **`gf3d_draw(g, x, st, d, dl)`**:
@@ -274,7 +284,7 @@ static inline u32 gf3d_f32(i32 n, u32 d)
 
 **lang 1 の頂点と fragment (G6、gf3d_program.c)**。`gf3d_walk` が 32 の前に、頂点か fragment のどちらかが lang 1 で、その組の bit が立っている時に `gf3d_program` を呼ぶ。`gf3d_program` は lang 1 の側だけを積む (lang 0 の側は `gf3d_vertex_fixed`・`gf3d_fragment`)。
 1. 頂点が lang 1 で `st->program[1]` が `gf3d.vp_loaded` と違う時だけ上げ直す: 0x1e9c = 0 (1 語)。命令 1 つごとに 0x0b80 から 4 語 (増分、`code[4k]`〜`code[4k + 3]`)。命令の数 (`words / 4`) が 496 以下なら `vp_loaded` = その記録。超えるなら `vp_fixed` = 0 にし、`vp_loaded` = NULL (その記録は呼ばれるたびに上げ直す)。
-2. 頂点が lang 1 なら続けて: 0x1ea0 = 0、0x1ff0 から 2 語 = `in_mask`、`out_mask | (fragment が lang 1 なら fragment の in_mask、lang 0 なら 0xc003)`、0x1e94 = 33 の `scale[0]` が 0 でなければ 0x11 (hpos は clip 座標)、0 か 33 が無ければ 0x103 (画面の座標と rhw)。33 が替わった時も、頂点が lang 1 なら積み直す。
+2. 頂点が lang 1 なら続けて: 0x1ea0 = 0、0x1ff0 から 2 語 = `in_mask`、`out_mask | (fragment が lang 1 なら fragment の in_mask、lang 0 なら 0xc003)`、0x1e94 = 33 の `scale[0]` が 0 でなければ 0x11 (hpos は clip 座標)、0 か 33 が無ければ 0x103 (画面の座標と w)。33 が替わった時も、頂点が lang 1 なら積み直す。
 3. 頂点が lang 0 で fragment が lang 1 の時、0x1ff4 は固定の値 (0xc003) のまま。fragment の `in_mask` は見ない (3d §3 の 5 つを読む約束)。
 4. fragment が lang 1 なら: 0x08e4 = (面の `gpu_off` + `offset`) | (VRAM なら 1、GART なら 2)、0x1d60 = `control` (`g3d_asm` が temp の数 << 24・0x80・0xe を入れた語そのまま)、0x0b40 = 0 (1 語)。面の中の語には触らない。定数だけを書き直した時も、ライブラリが 36 を積み直すので 0x08e4 がもう 1 度出る。
 5. 四角の道 (§4.8) が壊すのは 510・511 番地だけなので、COPY の後も `vp_loaded`・`vp_fixed` はそのまま使える。
@@ -340,7 +350,7 @@ static inline u32 gf3d_f32(i32 n, u32 d)
 
 **texture (G5a、gf3d_texture.c)**
 
-**`gf3d_texture_check`** の NOSYS: 置き場が SYSMEM / 多標本の面 / 下の表に無い形式 / CUBE で `gf3d_level` の `linear` が 1 (G7b が入ると swizzle になる)。**VOLUME は線形のまま受ける** (§4.8、読めるかは X1b) / RGBA16F・RGBA32F・R32F で `min` か `mag` が 1 / UNNORMALIZED で 2D でない・`mip` ≠ 0・端が 2・3・4 以外 / KEY で unit ≠ 0・`min`・`mag`・`mip` のどれかが 0 でない (fragment が lang 1 の時は `gf3d_program_check` が断る) / COMPARE で形式が深度でない。`need->words += 13`。
+**`gf3d_texture_check`** の NOSYS: 置き場が SYSMEM / 多標本の面 / 下の表に無い形式 / CUBE で `gf3d_level` の `linear` が 1 (G7b が入ると swizzle になる)。**VOLUME は swizzle も線形も受ける** (§4.8、読めるかは X1b) / RGBA16F・RGBA32F・R32F で `min` か `mag` が 1 / UNNORMALIZED で 2D でない・`mip` ≠ 0・端が 2・3・4 以外 / KEY で unit ≠ 0・`min`・`mag`・`mip` のどれかが 0 でない (fragment が lang 1 の時は `gf3d_program_check` が断る) / COMPARE で形式が深度でない。`need->words += 13`。
 
 **`gf3d_texture(g, x, st, unit, dl)`** が積む語 (u = unit、L = `gf3d_level` の段 0):
 
@@ -442,9 +452,96 @@ LRP は使わない (NV40 の実例が無い。ADD と MAD の 2 命令にする
 8. CUBE: `face_bytes` = 大きさ (4 でなければ 128 に切り上げ。4 は pitch の倍数のまま — COPY が段を「面の頭からの行」で指す)、`bytes` = 6 倍。ほかは `bytes` = 大きさ。
 9. `flags`: 多標本と 6 は `GFX2_LAYOUT_RAW`。`align` は中核が入れた値のまま (頁に切り上がるので、256 の境界は必ず満たす)。`tiling` = 1 だけ 65536。
 
-**`gf3d_level(g, s, ref, &off, &pitch, &linear)`**: `linear` = 段が同じ pitch の行で並ぶ (1) か、swizzle か詰めた圧縮 (0) か。simple な面 (2D・1 段・1 標本・`tiling` 0・`fmt` < 0x40・TARGET でない。並びは中核の線形の式) は `gf3d_layout` を引かずに off = 0、pitch = `s->pitch`、`linear` = 1。ほかは `gf3d_layout` を引き直し、off = 段の off + 面の番号 × `face_bytes` + 枚の番号 × 1 枚、pitch = 段の pitch、`linear` = `tiling` が 1 か上の 4 に当たるなら 1、違えば 0 (多標本は 4 に当たるので 1。`flags` の RAW とは別の物)。`gf3d_layout` の答えをそのまま返す (NOSYS も)。
+**`gf3d_level(g, s, ref, &off, &pitch, &linear)`**: `linear` = 段が同じ pitch の行で並ぶ (1) か、swizzle か詰めた圧縮 (0) か。simple な面 (2D・1 段・1 標本・`tiling` 0・`fmt` < 0x40・TARGET でない。並びは中核の線形の式) は `gf3d_layout` を引かずに off = 0、pitch = `s->pitch`、`linear` = 1。ほかは `gf3d_layout` を引き直し、off = 段の off + 面の番号 × `face_bytes` + 枚の番号 × 1 枚 (形が VOLUME で `flags` に `GFX2_LAYOUT_RAW` がある時だけ、枚の分を足さず段の頭を返す。多標本は 2D だけなので、この条件は swizzle の立体とちょうど同じ)、pitch = 段の pitch、`linear` = `tiling` が 1 か上の 4 に当たるなら 1、違えば 0 (多標本は 4 に当たるので 1。`flags` の RAW とは別の物)。`gf3d_layout` の答えをそのまま返す (NOSYS も)。
 
-**`gf3d_layout_swizzle(s, l)`** (gf3d_copy.c。**G7b が入るまでは NOSYS で、線形になる**)。0 を返すのは、次の全部に当たる面だけ: 置き場が VRAM、2D か CUBE、w・h が 2 の累乗で 2048 以下、SCANOUT でない、1 標本、形式の幅が 1・2・4 byte、全部の段が「幅 ≤ 2 か高さ 1」か「面の頭からの位置が 64 の倍数」。並び: 段の pitch = 段の幅 × byte、slice_bytes = pitch × 段の高さ、段を詰める。CUBE は 1 面を 128 に切り上げ。RAW。面に控えを持たず、要る所 (texture の形式の語、COPY の道) は `gf3d_level` で引き直す。
+**`gf3d_layout_swizzle(s, l)`** (gf3d_copy.c。**G7b が入るまでは NOSYS で、線形になる**)。0 を返すのは、次の全部に当たる面だけ。
+
+| 条件 | 2D・CUBE | VOLUME |
+|---|---|---|
+| 置き場・標本・形式 | VRAM、1 標本、圧縮でなく `gf3d_format_bytes` が 1・2・4 | 同じ |
+| 用途 | SCANOUT でない | SCANOUT も TARGET も無い (swizzle の立体へは描けない、M nv30_screen.c:321-325) |
+| 大きさ | w・h が 2 の累乗で 2048 以下 | w・h・d がどれも 2 の累乗で 1〜512 (512 は swizzle を当てる上限。手本が立体に出す 10 段、M nv30_screen.c:101) |
+| 段の先頭 | 全部の段が「幅 ≤ 2 か高さ 1」か「面の頭からの位置が 64 の倍数」 | 見ない |
+| 段の数 | `gf3d_layout` の検査 (13) | 同じ (10) |
+
+並び: 段の pitch = 段の幅 × byte、slice_bytes = pitch × 段の高さ、段を詰める (VOLUME の段の大きさは slice_bytes × 段の枚数)。CUBE は 1 面を 128 に切り上げ。`bytes` は 2D・CUBE・VOLUME のどれも 4 の倍数に切り上げる (`l->bytes = (total + 3) & ~3u`。道 6 の窓の長さの条件に合わせるため)。RAW。面に控えを持たず、要る所 (texture の形式の語、COPY の道) は `gf3d_level` で引き直す。
+
+**VOLUME の swizzle**
+
+各段の値。B = 1 画素の byte。段 l の大きさは W = max(w >> l, 1)、H = max(h >> l, 1)、D = max(d >> l, 1) (M nv30_miptree.c:485-487)。
+
+| 欄 | 値 | 手本 |
+|---|---|---|
+| `level[l].off` | 前の段までの「W × H × D × B」の和。段の間に詰め物を入れない | M nv30_miptree.c:477・483 |
+| `level[l].pitch` | W × B | 同 :478-480 |
+| `level[l].slice_bytes` | W × H × B | 同 :482 |
+| `bytes` | 全段の和を 4 の倍数に切り上げ | 切り上げは OS32 の都合 (道 6 の窓の長さ) |
+| `face_bytes` | 0 | |
+| `flags` | `GFX2_LAYOUT_RAW` | |
+
+- `slice_bytes` は「1 枚ぶんの大きさ」で、1 枚の置き場ではない (1 枚は連続しない)。3d §1.1 の「面の中の番地」の式は RAW でない面だけの物。中核の検査「off + slice_bytes × 枚の数 ≤ bytes」(`gfx2_surf_layout`) はこの値で通る。
+- 例: 8 × 8 × 4 の ARGB8888、4 段。`bytes` = 1172。
+
+| 段 | 大きさ | off | pitch | slice_bytes | 段の byte |
+|---|---|---|---|---|---|
+| 0 | 8 × 8 × 4 | 0 | 32 | 256 | 1024 |
+| 1 | 4 × 4 × 2 | 1024 | 16 | 64 | 128 |
+| 2 | 2 × 2 × 1 | 1152 | 8 | 16 | 16 |
+| 3 | 1 × 1 × 1 | 1168 | 4 | 4 | 4 |
+
+桁の並べ方。lw = log2 W、lh = log2 H、ld = log2 D とする。画素 (x, y, z) の番号 v は、**下の桁から、x → y → z の順に、まだ桁の残っている軸だけを 1 つずつ**並べた物 (M nv30_transfer.c:612-641 の `swizzle3d_ptr`)。
+
+- 回 r (r = 0, 1, …) の前に置いた桁の数: n(r) = min(r, lw) + min(r, lh) + min(r, ld)。
+- x の桁 r (r < lw) の位置 = n(r)。y の桁 r (r < lh) の位置 = n(r) + [r < lw]。z の桁 r (r < ld) の位置 = n(r) + [r < lw] + [r < lh]。
+- v = 3 つの軸の桁をそれぞれの位置に置いた物の OR。画素の位置 = 面の頭 + `level[l].off` + v × B。枚 (`slice`) は z で、番地には足さない。
+
+| 段の大きさ | v の桁 (上 → 下) |
+|---|---|
+| 4 × 4 × 4 | z1 y1 x1 z0 y0 x0 |
+| 8 × 2 × 4 | x2 z1 x1 z0 y0 x0 |
+| 4 × 4 × 1 (d が 1 になった段) | y1 x1 y0 x0 |
+| 8 × 2 × 1 | x2 x1 y0 x0 |
+| 1 × 4 × 2 (w が 1) | y1 z0 y0 |
+| 4 × 1 × 2 (h が 1) | x1 z0 x0 |
+| 1 × 1 × 4 | z1 z0 |
+| 1 × 1 × 1 | v = 0 |
+
+- 軸の大きさが 1 なら、その軸は桁を出さない。場合分けは要らない。
+- d が 1 の段は 2D の swizzle と同じ番号になる。手本は d ≤ 1 で `swizzle2d_ptr` に切り替える (M nv30_transfer.c:595-610・645-655) が、上の式で ld = 0 と置いた物と同じなので、OS32 は式を 1 本だけ持つ。
+- 実装は次の 1 つ (gf3d_copy.c)。2D・CUBE の swizzle は `d` = 1 で同じ式になる。r は 2D の 2048 まで回す。
+
+```c
+/* Mesa nv30_transfer.c の swizzle3d_ptr。d = 1 なら swizzle2d_ptr と同じ番号。 */
+static u32 spread(const struct image *im, u32 v, u32 axis)
+{
+    const u32 size[] = {im->w, im->h, im->d};
+    u32 out = 0, bit = 0;
+    for (u32 r = 1; r < 4096; r <<= 1)
+        for (u32 i = 0; i < 3; ++i) {
+            if (r >= size[i]) continue;
+            if (i == axis && (v & r)) out |= 1u << bit;
+            ++bit;
+        }
+    return out;
+}
+```
+
+- y と z の分は 1 行に 1 回だけ求める。x は桁の組 xm = `spread(im, im->w − 1, 0)` を使い、xb = (xb − xm) & xm で 1 画素ずつ進める。線形の面は xm = 0xffffffff とすれば同じ式で 1 ずつ進む。
+
+VOLUME の並びと使える道:
+
+| VOLUME | 並び | 使える道 |
+|---|---|---|
+| VRAM、1・2・4 byte、3 辺が 512 以下、TARGET・SCANOUT なし | swizzle、RAW | texture・38 の COPY (道 6)。lock は NOSYS |
+| 8・16 byte (RGBA16F・RGBA32F) | 線形 | texture・lock・道 1 |
+| w か h が 512 を超える | 線形 | 同上 |
+| GART | 線形 | 同上 (COPY は元だけ) |
+| TARGET つき | 線形 | 同上と、1 枚ずつの描き先 (`gf3d_target` は線形の立体だけを受ける) |
+| 圧縮 | VRAM は詰める、GART は線形 | texture・lock・道 1 |
+
+- 線形の立体を装置が読めるかは確かめていない (§4.13)。
+- texture の語 (§4.7) は swizzle でも同じ関数で決まる: `linear` が 0 なので 0x2000 を立てず、0x1840 + 4u = d << 20 (pitch は 0)。手本と同じ (M nv30_texture.c:248-249・288-294)。
+- mipmap は装置で作らない (`g3d_mipmaps` は VOLUME に NOSYS)。swizzle の立体へは描けず、縮める COPY に立体の道が無い。段はアプリが `g3d_upload` で段ごと・枚ごとに入れる。
 
 **`gf3d_layout_tiled(g, s, l)`** (G7c)。受けるのは VRAM の 2D・1 段・1 標本・圧縮でない形式だけ (GART を含めほかは NOSYS)。pitch = `gf5_tile_pitch(幅 × byte)`、bytes = pitch × 高さ を pitch × 64 の倍数へ切り上げ、境界 65536、RAW でない。
 
@@ -454,9 +551,10 @@ LRP は使わない (NV40 の実例が無い。ADD と MAD の 2 命令にする
 |---|---|
 | BUFFER | 線形。256 byte 境界 |
 | 圧縮 | 2 の累乗の VRAM の面は段ごとに詰める (pitch = ⌈w/4⌉ × 8 か 16)。線形の旗は立てない。ほかは同じ pitch の線形。どちらも RAW でない |
-| `gf3d_layout_swizzle` が受ける面 | swizzle。RAW |
-| ほか (2 の累乗でない・SCANOUT・**GART の面**・VOLUME・8 と 16 byte の形式・上の条件に合わない 2 の累乗) | 全段で同じ pitch (64、SCANOUT は 1024 の倍数)。段を縦に積む。RAW でない |
-| VOLUME | 線形。段ごとに 枚 × slice_bytes。2 の累乗だけ |
+| `gf3d_layout_swizzle` が受ける 2D・CUBE | swizzle。RAW |
+| `gf3d_layout_swizzle` が受ける VOLUME | x・y・z の交互の swizzle。段ごとに 枚 × slice_bytes の大きさ。RAW |
+| ほか (2 の累乗でない・SCANOUT・**GART の面**・8 と 16 byte の形式・上の条件に合わない 2 の累乗) | 全段で同じ pitch (64、SCANOUT は 1024 の倍数)。段を縦に積む。RAW でない |
+| ほかの圧縮でない VOLUME (GART・TARGET つき・8 と 16 byte・w か h が 512 超) | 線形。段ごとに 枚 × slice_bytes。2 の累乗だけ。RAW でない |
 | 多標本 | 線形で、2 標本は幅 2 倍、4 標本は幅・高さ 2 倍。段は 1。RAW |
 | `tiling` = 1 | `gf3d_layout_tiled` |
 
@@ -474,17 +572,18 @@ LRP は使わない (NV40 の実例が無い。ADD と MAD の 2 命令にする
 
 **COPY (G7b)**
 
-`gf3d_copy_check` が上から順に見て、最初に合った道を選ぶ。どれにも合わなければ NOSYS。「swizzle」は `gf3d_layout_swizzle` が 0 を返す面、「線形と同じ並びの段」は段の幅 ≤ 2 か高さ 1 の段。段の位置 = `gpu_off` + 面 × `face_bytes` + `level[段].off` + 枚 × `slice_bytes`。
+`gf3d_copy_check` が上から順に見て、最初に合った道を選ぶ。ただし元か先が swizzle の VOLUME の組は、1 より前に分けて 6 か NOSYS にする (1〜5 には来ない)。どれにも合わなければ NOSYS。「swizzle」は `gf3d_layout_swizzle` が 0 を返す面、「線形と同じ並びの段」は段の幅 ≤ 2 か高さ 1 の段。段の位置 = `gpu_off` + 面 × `face_bytes` + `level[段].off` + 枚 × `slice_bytes` (swizzle の VOLUME は枚の分を足さない)。
 
 | # | 組 | 道 |
 |---|---|---|
-| 1 | 等倍。元も先も「線形」か「線形と同じ並びの段」(圧縮・VOLUME・8 と 16 byte の形式・多標本どうしを含む) | `gf3_m2mf`。pitch は線形なら面の pitch、swizzle の段なら 段の幅 × byte。`rowbytes` = 矩形の幅 × byte、`rows` = 矩形の高さ (圧縮は block の数 × block の byte と block の行の数、多標本は幅・高さを標本の倍で)。番地 = 段の位置 + y × pitch + x × byte |
+| 1 | 等倍。元も先も「線形」か「線形と同じ並びの段」(圧縮・線形の VOLUME・8 と 16 byte の形式・多標本どうしを含む) | `gf3_m2mf`。pitch は線形なら面の pitch、swizzle の段なら 段の幅 × byte。`rowbytes` = 矩形の幅 × byte、`rows` = 矩形の高さ (圧縮は block の数 × block の byte と block の行の数、多標本は幅・高さを標本の倍で)。番地 = 段の位置 + y × pitch + x × byte |
 | 2 | 等倍。元も先も swizzle で、段の大きさが同じで、矩形が段の全体 | `gf3_m2mf` で段をそのまま写す (pitch = 段の幅 × byte、`rows` = 段の高さ) |
 | 3 | 元が線形 (1・2・4 byte、1 標本か多標本)、先が swizzle で、先の段の位置が 64 の倍数、段の幅・高さ ≥ 2、元の段の幅・高さ ≥ 2 | `gf3_scale_emit`。先の `struct gf3_surface` に `swz` を入れる (下) |
 | 4 | 元も先も線形 (565・XRGB・ARGB・L8)、拡大縮小か多標本 → 1 標本、元の段の幅・高さ ≥ 2 | `gf3_scale_emit` (先は SURFACE2D) |
 | 5 | 元が swizzle (1・2・4 byte)、先が VRAM で、先の段の位置が 64 の倍数、線形の先だけ pitch も 64 の倍数、先の段の幅・高さ ≥ 2、先が swizzle なら 2・4 byte | 四角を 1 枚描く (下の表) |
+| 6 | 等倍で、元と先の標本の数が同じで、元か先が swizzle の VOLUME | CPU が 1 画素ずつ写す (`copy_cpu`、下) |
 
-- 同じ面・同じ段・同じ面・同じ枚の等倍は、1 より前に NOSYS で断る。
+- 同じ面・同じ段・同じ面・同じ枚の等倍は、どの道よりも前に NOSYS で断る (同じ面で `off` も枚 `z` も同じ時。swizzle の VOLUME の `off` は枚を含まないので、枚も比べる)。
 - 3・4 に渡す `struct gf3_surface` は面の全体を指す: `off` = `gpu_off`、`bytes` = 面の bytes、`pitch` = 面の pitch、`width` = 段 0 の幅 (多標本は倍)、`height` = bytes ÷ pitch、`fmt` は byte の幅で選ぶ (4 → `GF3_ARGB8888`、2 → `GF3_RGB565`、1 → `GF3_Y8`)、`reservation_id`・`generation` = `priv[0]`・`priv[1]`、`dma` = GART なら `GF3_HANDLE_GART_DMA`。段は矩形の y に「(段の位置 − `gpu_off`) ÷ pitch」を足して指す。先が swizzle の時だけ、`off` = 段の位置、`bytes` = 段の slice_bytes、`width`・`height` = 段の大きさ、`pitch` = 64、`swz` = `1 | log2(段の幅) << 16 | log2(段の高さ) << 24`。
 - filter: 3・4 は `GFX2_3dCopy.filter` が 0 なら 0 (最近傍)、1 なら 2 (双線形・隅)。多標本 → 1 標本は必ず 2 で、元の矩形を標本の倍 (2 標本は幅 2 倍、4 標本は幅・高さ 2 倍) にする。
 - **accel.h・accel_scale.c の直し (G7b)**:
@@ -495,9 +594,9 @@ LRP は使わない (NV40 の実例が無い。ADD と MAD の 2 命令にする
   - filter = 0 で先が swizzle の時、または filter = 2 の時は 0x02fc = 1 (切り捨て) を先に積み、終わりに 0x02fc = 0 (今の初期値の DITHER) へ戻す。filter = 1 は積まない (2D の STRETCH は今のまま)。
   - 元の矩形の y が 4095 を超える時と元の `off` が 256 の倍数でない時 (64 の倍数ではある) を通す (G9a の「1024 角に割る」所が元の番地を進めて吸収する)。
 - 道 3・4 の等倍と多標本の解決は、元の幅 (64 byte 境界からの前置きを含む) が 2047 以上か高さが 2047 を超えた時、元の物理矩形を 1024 角に分ける。端は残りの幅・高さ。先の相対位置と大きさは元の値を横・縦それぞれの標本の倍率で割る。検査と発行で同じ順に全片を `gf3_scale_check`・`gf3_scale_emit` に通す。拡縮は元を割らない。
-- `need->words` は 3・4 の 1 片ごとに面 (swizzle 7 語、線形 8 語) + 結び 6 語 + 形式 3 語 + 切り捨ての設定と戻し (swizzle か filter = 2 の時 4 語) + 先の 1024 角ごとに 14 語。道 1・2 は `GF3_M2MF_MAX_ROWS` 行ごとに 16 語、元が GART の時は最後の参照 2 語も足す。束の予約は §4.3 の上限で切り、足りない分は `gf2_emit` が取り直す。 例: 2048 角の swizzle への等倍は 4 片 × 34 語、1024 × 768 の 4 標本の解決は 4 片 × 35 語。64 KiB の束は 80 byte の COPY なら最大 819 枚。元 8192 角の解決でも 64 片 × 35 語 × 819 枚で `u32` に収まる。
+- `need->words` は 3・4 の 1 片ごとに面 (swizzle 7 語、線形 8 語) + 結び 6 語 + 形式 3 語 + 切り捨ての設定と戻し (swizzle か filter = 2 の時 4 語) + 先の 1024 角ごとに 14 語。道 1・2 は `GF3_M2MF_MAX_ROWS` 行ごとに 16 語、元が GART の時は最後の参照 2 語も足す。道 6 は 0x0110 の 2 語。束の予約は §4.3 の上限で切り、足りない分は `gf2_emit` が取り直す。 例: 2048 角の swizzle への等倍は 4 片 × 34 語、1024 × 768 の 4 標本の解決は 4 片 × 35 語。64 KiB の束は 80 byte の COPY なら最大 819 枚。元 8192 角の解決でも 64 片 × 35 語 × 819 枚で `u32` に収まる。
 - `gf3_scale_emit` と VRAM 間の `gf3_m2mf` は同じ輪の順で進み、束の fence で完了を見る。GART の M2MF は CPU にも見える面、PCI の M2MF は staging の再利用があるためその場で待つ。`gf3_ifc` は新しい語を置いた時に fence を待つ。
-- この道は CPU で並べ替えない。`GFX2_REF_CPU` を COPY の元に付けるのは中核の 1 冊目 §4.1 の決まり (元が GART で先が RAW) のままで、GF では待ちが 1 回増えるだけ。
+- 道 1〜5 は CPU で並べ替えない。`GFX2_REF_CPU` を COPY の元に付けるのは中核の 1 冊目 §4.1 の決まり (元が GART で先が RAW) のままで、道 1〜5 では待ちが 1 回増えるだけ。道 6 はこの pfn で GART の元を読む。
 - M2MF の後の NOP と OFFSET_OUT (条件つきの描画が壊れるのを防ぐ、M nv30_transfer.c) は `gf3_m2mf` が自分で積む。
 - **四角の道 (道 5、gf3d_copy.c)**。積む語は次の順。値の無い所は手本と同じ固定の値。`F(n)` は `gf3d_f32(n, 1)`。
 
@@ -539,6 +638,133 @@ LRP は使わない (NV40 の実例が無い。ADD と MAD の 2 命令にする
   - 四角の頂点プログラムは 510・511 番地に、四角のたびに上げる (lang 1 の 496 命令を超えるプログラムは DRAW のたびに上げ直すので、壊してよい)。
   - `need->words` には 140 と `GF3D_GROUP_WORDS` を足す。後の積み直しは `gf3d_walk` がする (§4.3 の表の 38 の op 1)。
   - 深度の面は色の形式で読む (Z16 は 2 byte、Z24S8 は 4 byte の行)。最近傍・等倍だけ (深度の拡大縮小は NOSYS)。
+
+- **swizzle の VOLUME の道 (道 6、gf3d_copy.c)**。束の COPY の実行の中で、CPU が GART の面 (pfn) と VRAM の窓 (`gf_vram_view_map`) を 1 画素ずつ写す。手本の `nv30_transfer_rect_cpu` (M nv30_transfer.c:657-676) と同じやり方。
+
+  装置の命令では、立体の 1 枚を swizzle の段へ入れられない。SIFM の SWZSURF は 2D だけ (手本は立体なら断る、M nv30_transfer.c:405-406)、四角は立体へ描けない (同 :60)、M2MF は行の間隔が一定の時だけで (同 :515)、1 枚の画素は段の中に散らばる (連続するのは D = 1 の段と、W ≤ 2 かつ H ≤ 2 の段だけ)。手本も m2mf・sifm・blit の全部に断られて CPU の道に落ちる (同 :571-577・678-699)。先の面の頭は段の頭で、z を別に渡す (M nv30_miptree.c:108-112・120・385-388)。
+
+  | 案 | 中身 | 採否 |
+  |---|---|---|
+  | A | ライブラリが段の全体を並べ替え済みで GART の面に書き、段を丸ごと M2MF で写す | 採らない。並びの式 (装置の物) を共通のライブラリが持つ事になり、RAW の意味「並びが装置の物」(3d §1.1) に反する。記録の COPY は「1 枚の中の矩形」しか言えない。`g3d_upload` は 1 枚ずつ受ける約束で、VRAM → GART の COPY は INVAL なので、ライブラリが段の全体の控えを持ち続ける事になる |
+  | B | ドライバが段を GART へ読み戻し、1 枚を差し替えて書き戻す | 採らない。段の大きさの GART の作業場が要り、1 枚ごとに段の全体が 2 回流れる |
+  | **C** | ドライバが、VRAM の窓を CPU で直に読み書きする | **採る。** 記録・KAPI・ライブラリ・中核 (V) を変えない。1 枚の中の一部も受けられる |
+
+  **欄**: `struct image` に `u32 d, z; bool vol;` を足す。`image_level` が入れる。raw = `linear` が 0 で圧縮でない、として、`vol` = raw かつ VOLUME、`swz` = raw かつ VOLUME でない。`vol` なら `d` = max(`s->d >> ref->level`, 1)、`z` = `ref->slice`。ほかは `d` = 1、`z` = 0。
+
+  **選び方** (`copy_image`、検査と実行で同じ)。最初の検査 (同じ面で `off` も `z` も同じ等倍、深度の拡大縮小・filter) のすぐ後、道 1 より前に見る:
+
+  | 条件 | 答え |
+  |---|---|
+  | `s.vol` も `d.vol` も偽 | 道 1〜5 へ |
+  | 等倍でない、または元と先の標本の数が違う | NOSYS |
+  | ほか | 道 6。検査は `need->words += 2` で 0。実行は `copy_cpu` の答え |
+
+  - 相手は、線形 (GART・VRAM、`tiling` を含む)、2D・CUBE の swizzle、立体のどれでもよい。矩形が 1 枚の一部でも、同じ立体の別の枚・別の段でもよい。形式は元と先で同じ (中核の検査) なので、相手も 1・2・4 byte で圧縮でない。
+  - GART は元にしか来ない (`copy_record`: 先は VRAM だけ)。その時の先は必ず `vol` = RAW なので、中核が `GFX2_REF_CPU` を付けて pfn を渡している。
+  - `filter` は見ない (等倍なので同じ値になる)。
+
+  **実行** `copy_cpu`。戻り値は 0 か、0 以外 (`gf3d_emit` が全部 IO にする)。
+
+```c
+static struct gf_vram_view copy_view[2];   /* 前景 1 本。閉じ損ねた窓を持ち続けるため静的 */
+
+static i32 copy_view_close(void *owner, struct gf_vram_view *view)
+{
+    (void)owner;
+    if (!view->mapped) return 0;
+    __sync_synchronize();
+    (void)view->va[0];                     /* UC の書き込みを流し切る */
+    return gf_vram_view_unmap(view);
+}
+
+/* 道 6。Mesa nv30_transfer.c の nv30_transfer_rect_cpu。 */
+static int copy_cpu(struct gf_v2 *g, const struct gfx2_ext *x, const GFX2_3dCopy *c,
+                    const struct image *s, const struct image *d, u32 cpp, u32 dl)
+{
+    const struct image *im[] = {s, d};
+    const u32 left[] = {c->sx, c->dx}, top[] = {c->sy, c->dy};
+    const u32 *pfn = s->s->pool == GFX2_POOL_GART ? x->ref[c->src.sid - 1].pfn : NULL;
+    volatile u8 *va[2] = {NULL, NULL};
+    u32 first[2], mask[2];
+    struct gf2_fence f;
+    int rc = 0;
+    GF3D_EMIT(g->ch, dl, 0x0110, 0);
+    if (gf2_fence_emit(g->ch, &f, dl) || gf2_fence_wait(g->ch, f, dl)) return OS32_ERR_IO;
+    for (int i = 0; i < 2 && !rc; ++i) {
+        bool raw = im[i]->swz || im[i]->vol;
+        mask[i] = raw ? spread(im[i], im[i]->w - 1, 0) : ~0u;
+        first[i] = raw ? spread(im[i], left[i], 0) : left[i];
+        if (!i && pfn) continue;
+        if (i && s->s == d->s) { va[1] = va[0]; continue; }
+        copy_view[i].close = copy_view_close;
+        rc = gf_vram_view_map(&copy_view[i], g->ch, im[i]->s->gpu_off, im[i]->s->bytes, &va[i]);
+    }
+    for (u32 y = 0; !rc && y < c->sh; ++y) {
+        u32 row[2], at[2] = {first[0], first[1]};
+        for (int i = 0; i < 2; ++i) {
+            const struct image *p = im[i];
+            row[i] = p->off - p->s->gpu_off + (p->swz || p->vol ?
+                     (spread(p, top[i] + y, 1) | spread(p, p->z, 2)) * cpp :
+                     (top[i] + y) * p->pitch);
+        }
+        for (u32 n = 0; n < c->sw; ++n) {
+            u32 so = row[0] + at[0] * cpp;
+            const volatile u8 *from = pfn ? (const volatile u8 *)P2V((pfn[so >> 12] << 12) + (so & 4095)) : va[0] + so;
+            volatile u8 *to = va[1] + row[1] + at[1] * cpp;
+            if (cpp == 4) *(volatile u32 *)to = *(const volatile u32 *)from;
+            else if (cpp == 2) *(volatile u16 *)to = *(const volatile u16 *)from;
+            else *to = *from;
+            for (int i = 0; i < 2; ++i) at[i] = (at[i] - mask[i]) & mask[i];
+        }
+    }
+    for (int i = 0; i < 2; ++i)
+        if (copy_view_close(NULL, &copy_view[i])) rc = OS32_ERR_IO;
+    return rc;
+}
+```
+
+  - 順: 0x0110 (描き終わりを待つ) → fence を出して待つ → 窓 → 写す → 窓を閉じる。前の束と、同じ束の前の描画・COPY が、元を書き終わり先を読み終わってから CPU が触る。
+  - 窓は面の全体。`gpu_off` は頁の境界、`bytes` は線形なら 64 の倍数、swizzle なら 4 の倍数なので、窓の条件 (4 byte 境界・1 つの予約の中) に合う。元と先が同じ面の時は 1 つを共用する (重なる窓は `ledger_device_map_prepare` が断る)。
+  - 画素は頁をまたがない (元も先も、位置は cpp の倍数)。値は語の並びを変えずに写す (ライブラリが装置の並びで書いてある)。
+  - 窓が開かない・閉じない時は IO で、中核が束を失敗にする (LOST)。ほかの後端の失敗と同じ扱いで、手当ては足さない。
+  - 後始末は §4.3 のまま: `gf3d_walk` が COPY の後で全部の bit と `flush` を立て、次の DRAW の前に 0x0110 と texture の cache の掃き出しを積む。束の最後の COPY の後は、次の束の `gf3d_defaults` が掃き出す。
+  - `gf_vram_views_close` (止める時・立て直しの時) には `copy_view_close` が答える。
+  - 速さは測っていない。UC の窓なので、VRAM が元の時は 1 画素ごとに PCI の読みになる。
+
+  swizzle の VOLUME への公開の口の答え:
+
+  | 口 | 約束 | 答え |
+  |---|---|---|
+  | `g3d_upload` (3l §7.1) | その段の 1 枚の全体を 1 回で入れる | RAW の道 (GART の作業用の面に 1 枚を書く → 38 の COPY) が道 6 に当たる。段も枚も順は自由 |
+  | 38 の COPY (3d §2.3) | 矩形は 1 枚の中の任意 | 元か先の等倍は、相手の置き場と並びによらず受ける。拡大縮小と多標本 → 1 標本は NOSYS |
+  | 38 の TARGET | 用途に TARGET が要る | TARGET つきの立体は線形なので、1 枚ずつ描ける |
+  | `gfx2_lock` | RAW は NOSYS (3d §1.1) | NOSYS。中身を読むには、線形の 2D の面へ COPY して lock する |
+
+**Mesa と違えた理由** (コードと手本から言える事だけを書く。推測は「推測」と書く)
+
+| OS32 の条件 | 手本 | 理由 |
+|---|---|---|
+| 幅か高さが 2048 を超える 2D・CUBE は線形 | 大きさで分けない (M nv30_miptree.c:444-449・467-468。上限は 4096、M nv30_screen.c:100) | 手本が線形 → swizzle に使う SIFM は先が 2048 まで (M nv30_transfer.c:411-413)。envytools の試験も SWZSURF の大きさの欄を log2 で 0xb までとする (hwtest/pgraph_class_surf.cc:161-166。NV4x が対象かは確かめていない)。手本はその先を四角 (M nv30_transfer.c:56-71) か CPU (同 :571-577・657-676) に落とす。OS32 で 2D・CUBE の線形 → swizzle の道は SIFM (道 3) だけなので、2048 を超える面は入れる道が無い。四角の道を線形の元に広げていないのは、道を増やさない為 (推測) |
+| 段の先頭が 64 の倍数でない 2D・CUBE (幅 ≤ 2 か高さ 1 の段は除く) は線形 | 揃えを条件にしない (M nv30_miptree.c:471-488) | SIFM の先 (M nv30_transfer.c:408-409) は 64 の倍数が要る。装置は四角の描き先の位置を 64 に切り捨てる (同 :60・195-199)。合わない段は手本では SIFM が使えない。四角は、位置を切り捨てた分を x で補正できる時は使い (同 :195-205)、だめなら CPU に落ちる (同 :571-577)。OS32 は、行と同じ並びの段 (幅 ≤ 2 か高さ 1) だけ M2MF で入れられ、ほかの合わない段には入れる道が無い |
+| VOLUME は段の先頭の揃えを見ない | 同じ | SIFM も四角の描き先も使わない。texture の語に入れる位置は面の頭だけで、段の位置は装置が数える (M nv30_fragtex.c:127-129) |
+| 1 画素が 4 byte を超える形式は線形 (VOLUME も) | 幅で分けない (M nv30_miptree.c:467-468) | 手本に「4 byte を超える swizzle の形式は扱いが違うらしい。正しく支えていない」の注記があり (M nv30_miptree.c:128-140)、texture にも出していない (M nv30_format.c:120・125・128)。SWZSURF・SIFM の形式は 1・2・4 byte だけ (M nv30_transfer.c:437-451)、四角も 4 byte まで (同 :64-67)。swizzle の並びは候補が 2 通りあり、線形は 1 通りしか無い |
+| 立体を swizzle にするのは 3 辺が 512 まで。超えたら線形 | 立体は 10 段 (M nv30_screen.c:101) | 手本が立体に出す上限に合わせた。装置の限界を示す物ではない |
+| TARGET つきの立体は線形 | 立体を描き先にしない (M nv30_screen.c:321-325) | 手本の理由は swizzle の立体へ描けない事。OS32 は線形にして描けるまま残す |
+| 上の条件に合わない立体は線形 | 2 の累乗の立体は必ず swizzle (M nv30_miptree.c:444-449・467-468)。線形は 2 の累乗でない時だけ (同 :444-451・471-488、M nv30_texture.c:290-292) | GART は CPU が lock で書くため、TARGET は描くため、8・16 byte は swizzle の並びが分からないため、512 超は手本に例が無いため |
+
+**VOLUME の swizzle と期限で変える関数** (行は見積もり。診断の側は 3l §7.4)
+
+| ファイル | 関数 | 直し | 行 |
+|---|---|---|---|
+| GF/gf3d_copy.c | `gf3d_layout_swizzle` | VOLUME の枝 (3 辺 512、TARGET、段に D を掛ける、64 の検査を飛ばす)、`bytes` の切り上げ | +10 |
+| 同 | `struct image`・`image_level` | `d`・`z`・`vol` | +6 |
+| 同 | `spread`・`copy_view_close`・`copy_cpu` (新、static) | 上の全文 | +70 |
+| 同 | `copy_image` | 道 6 の選び方、同じ面の検査に `z` | +7 |
+| GF/gf3d_layout.c | `gf3d_level` | RAW の VOLUME は枚を足さない | +1 |
+| GF/gf3d_list.c | `gf3d_walk`・`gf3d_emit` | 期限と 0x0110 (§4.3) | +1 |
+
+- 変えない: `surface_layout`、gf3d_texture.c、gf3d.h、`max_tex_d` 512、V、userland/lib/g3d、sdk/kapi.json。CPU の道 (`g3d_texture` が NOSYS)・Rage 128 (面を作る所で NOSYS)・`layout` の口が無いカード (中核が NOSYS) の立体への答えも変えない。
+- 登録検査は増やさない。gf3d_copy.c・gf3d_layout.c・gf3d_list.c を名指しする検査は無い。gfxdiag.c は tests/registry.toml が入力に持つ。実装者は、この 4 つのソースと文書を `touched_checks.py` に渡し、出た直接の検査と両機種の `make all` (gfxdiag.c は共通) を回す。
 
 **query (G8、gf3d_query.c)**。枠は §4.2 の表の instmem の 32 × 32 B で、4 語ずつ `gf3d_slot_rd`・`gf3d_slot_wr` で読み書きする。
 
@@ -793,7 +1019,10 @@ tools/ci/replay/move_map.json は過去の移動の記録なので触らない (
 | G4 | 表の向きの初めの値 | 定数 2 つを入れ替えるだけ。X1a |
 | G4 | 0x1454 = 0 で、帯・扇も最後の頂点の色になるか | X1a の三角形で見て、最後の頂点に揃える |
 | G5a | GR16 の成分の並び 0x290c、深度を COMPARE なしで読む時の並び、浮動小数点の texture | 表の値で積む。浮動小数点は手本でも texture に出していない |
-| G5a・G7b | VOLUME と、mip つきの浮動小数点の面を線形で読めるか。CUBE を線形で読めるか | VOLUME・浮動小数点は線形で出し X1b で見る (だめなら定数 1 つで NOSYS)。CUBE の線形は NOSYS |
+| G7b | swizzle の VOLUME の桁の式が装置と合うか、CPU で書いた直後の texture が 0x0110 と cache の掃き出しだけで見えるか | 手本の式と手順のまま。`gfxdiag 3d` の argb8888 (3l §7.4) |
+| G5a・G7b | 線形の VOLUME と、浮動小数点の texture を読めるか | 線形で出す。`gfxdiag 3d` の rgba16f。線形が読めないと分かったら、8・16 byte は swizzle (M nv30_miptree.c:128-140 の「幅を cpp ÷ 4 倍、4 byte の単位」も候補) を試し、GART・TARGET・512 超は texture に結ぶ所で NOSYS にする |
+| G7b | swizzle の VOLUME が元の COPY、VRAM どうし、同じ立体の別の枚。大きい立体 (64 MiB 級) の所要 | `copy_cpu` の同じ式。動かす場面は無い。所要は測っていない |
+| G5a・G7b | mip つきの 2D の浮動小数点の面を線形で読めるか。CUBE を線形で読めるか | 2D の浮動小数点は線形で出し X1b で見る (だめなら定数 1 つで NOSYS)。CUBE の線形は NOSYS |
 | G5b | fragment の入力 col1 の番号 2 (col0 = 1 と tex0 = 4 の間からの類推) | 2 で積む。鏡面・霧の絵で見る |
 | G5b | 飽和・KIL・SLT を使う列 (env 4・鏡面・鍵) が思ったとおりに動くか | 番号は装置の値だが、並べ方は自前。X1a・X1d |
 | G5b | `gf3_ifc` (ARGB8888 の面へ SRCCOPY) が 32 bit を値のまま置く事 | 置く前提。違えば `gf3_download` で読んで分かる |
@@ -822,7 +1051,7 @@ tools/ci/replay/move_map.json は過去の移動の記録なので触らない (
 | 4.5 | M nv30_draw.c の nv30_render_validate (:334-366)・vroute (:210-217)、nv30_vbo.c (:205-252、:340-368、:462-476、:625-645)、nv30_push.c、X nv40_exa.c:715-773、envytools docs/hw/graph/xf/isa.rst、M nv30_vertprog.c の nv30_vertprog_validate (:205-219)、nv30_fragprog.c の nv30_fragprog_validate |
 | 4.6 | M nv30_state.c の blend・zsa・rasterizer、nv30_state_validate.c の multisample・stipple・clip |
 | 4.7 | M nv30_fragtex.c・nv30_texture.c・nv30_format.c、nv30_context.c:233-237 (0x0b00)、X nv40_exa.c:499-506・781-860 |
-| 4.8 | M nv30_miptree.c の nv30_miptree_create、nv30_transfer.c の m2mf・sifm・rect_blit、nv30_query.c |
+| 4.8 | M nv30_miptree.c の nv30_miptree_create、nv30_transfer.c の m2mf・sifm・rect_blit・`swizzle3d_ptr`・`nv30_transfer_rect_cpu`、nv30_screen.c:101・321-325 (立体の大きさ・描き先)、nv30_query.c |
 | 4.9 | XN nv40_exa.c の `NV40PictOp`・`NV40_SetupBlend`・`NV40EXACheckComposite`・`NVAccelInitNV40TCL`、nv40_xv_tex.c、nouveau_xv.c の `NVXVComputeBicubicFilter` |
 | 4.10 | XK crtc.c の `nv_crtc_set_digital_vibrance`・`nv_crtc_set_image_sharpening` |
 | 4.11 | nvkm mpeg/nv31.c・nv40.c・nv44.c、fifo/nv40.c・nv04.c:502-505、mc/nv17.c:39、Mesa nouveau_video.c。許諾文の無い nouveau_video.h は使っていない |

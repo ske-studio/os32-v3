@@ -75,7 +75,7 @@ typedef struct { GFX2_ExtHeader h; unsigned long prim, first, count,
     index_sid, index_off, index_bits /* 0 = index 無し、16、32 */, restart /* 1 = 使う */, restart_index; } GFX2_3dDraw;          /* 32 */
 typedef struct { GFX2_ExtHeader h; unsigned long flags;
     long vx, vy; unsigned long vw, vh;     /* viewport。vw = 0 なら描き先の全体 */
-    GFX2_F32 scale[4], translate[4], znear, zfar;   /* lang 1 の頂点だけ。scale[0] = 0 なら変換なしで、頂点は画面の x・y・z と rhw を出す */
+    GFX2_F32 scale[4], translate[4], znear, zfar;   /* lang 1 の頂点だけ。scale[0] = 0 なら変換なしで、頂点は画面の x・y・z と w (= 1 / rhw) を出す */
     long sx, sy; unsigned long sw, sh;     /* flags の SCISSOR の時だけ */
     unsigned long cull /* 0 無し 1 表 2 裏 3 両方 */, fill_front, fill_back /* 0 塗り 1 線 2 点 */;
     unsigned long clip_planes /* bit 0-5 */, sample_off /* 描かないサンプルの bit */;
@@ -240,6 +240,7 @@ typedef struct { GFX2_ExtHeader h; unsigned long head, item, set, value, out; } 
   - 拡大縮小で、先が swizzle の段で、段の位置が 64 の倍数でない (幅 2 の小さい段)。
   - 等倍で、元と先が同じ面・同じ段・同じ面 (CUBE)・同じ枚 (矩形が交わらなくても)。
   - 元が swizzle で先が swizzle、矩形が段の全体でなく、先が 1 byte の形式か、先の段の位置が 64 の倍数でないか、先の段の幅か高さが 2 未満。
+  - 元か先が swizzle の立体 (VOLUME) で、拡大縮小か多標本 → 1 標本。1 標本の 2D の面を挟むか、TARGET つき (線形) で作る。
 
 ### 2.4 query (42)
 - 32 個の id は adapter ごとに 1 組。中核が `u32 query_owner[32]` を持ち、BEGIN・時刻の op で空きなら取る。違う持ち主なら INVAL。終了の時に中核が 0 に戻す。
