@@ -103,9 +103,9 @@ static int ext2_load(int disk, const struct pm_boot_plan *plan,
     unsigned size = le32_rd(fs.inode + 4);
     if (!size || size > (12 + 256 + 256 * 256) * 1024) return -1;
     unsigned blocks = (size + 1023) / 1024;
-    cell claim[4] = {WORK_AT, work_bytes(size), 0};
-    if (ofw_call("claim", 3, 1, claim) || claim[3] == (cell)-1) return -1;
-    out->mem = (u8 *)claim[3];
+    cell got;
+    if (!claim_at(WORK_AT, work_bytes(size), &got)) return -1;
+    out->mem = (u8 *)got;
     out->size = size;
     u32 state = CRC32_INIT;
     for (unsigned i = 0; i < blocks;) {
