@@ -1,3 +1,4 @@
+#include "ppc_oea.h"
 #include "lan_boot.h"
 #include "sys/dev/net/gem/gem.h"
 #include "sys/arch/ppc/kernel_boot.h"
@@ -26,14 +27,8 @@ static void wr(void *ctx, u32 off, u32 value)
 
 static unsigned long long tb64(void *ctx)
 {
-    u32 hi, lo, again;
     (void)ctx;
-    do {
-        __asm__ volatile("mftbu %0" : "=r"(hi));
-        __asm__ volatile("mftb %0" : "=r"(lo));
-        __asm__ volatile("mftbu %0" : "=r"(again));
-    } while (hi != again);
-    return ((unsigned long long)hi << 32) | lo;
+    return ppc_read_tb64();
 }
 
 static int master(void *ctx)

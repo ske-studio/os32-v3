@@ -1,3 +1,4 @@
+#include "endian_be.h"
 #include "mpic_tree.h"
 /* OF PCI binding 2.1 sections 2.2.1, 4.1.2: n/space/BAR and five-cell
  * assigned-addresses. NetBSD macppc/macppc/interrupts.c:91-103 supplies the
@@ -10,19 +11,15 @@
 #define PCI_ABSOLUTE 0x80000000UL
 #define PCI_BAR0 0x10UL
 #define MPIC_MIN_BYTES 0x200b4UL /* CPU0 EOI inclusive, design section 6 */
-static u32 cell_at(const unsigned char *p)
-{
-    return (u32)p[0]<<24 | (u32)p[1]<<16 | (u32)p[2]<<8 | p[3];
-}
 static int number(const unsigned char *p, unsigned cells, u32 *out)
 {
-    if (!cells || cells>2 || (cells==2 && cell_at(p))) return 0;
-    *out=cell_at(p+4*(cells-1));
+    if (!cells || cells>2 || (cells==2 && be32(p))) return 0;
+    *out=be32(p+4*(cells-1));
     return 1;
 }
 static int address(const unsigned char *p, unsigned ac, u32 *hi, u32 *lo)
 {
-    *hi=ac==3?cell_at(p):0;
+    *hi=ac==3?be32(p):0;
     if (ac==3) {
         if ((*hi&PCI_SPACE)!=PCI_MEMORY) return 0;
         return number(p+4,2,lo);
@@ -50,7 +47,7 @@ static int macio_bar(const struct pm_kboot_node *v, u32 a, u32 n)
     if (!property(&v->assigned,5)) return 0;
     for (unsigned k=0;k<v->assigned.bytes;k+=20) {
         const unsigned char *p=v->assigned.data+k;
-        u32 hi=cell_at(p), base, size;
+        u32 hi=be32(p), base, size;
         if ((hi&0xff)!=PCI_BAR0) continue;
         if (!address(p,3,&hi,&base) ||
             !number(p+12,2,&size) || !contains(base,size,a,n)) return 0;
@@ -67,7 +64,7 @@ static int parent_address(const struct pm_kboot_node *v, u32 hi, u32 *a)
     if (!property(&v->assigned,5)) return 0;
     for (unsigned k=0;k<v->assigned.bytes;k+=20) {
         const unsigned char *p=v->assigned.data+k;
-        u32 ah=cell_at(p), base, size;
+        u32 ah=be32(p), base, size;
         if ((ah&0x03ffffffUL)!=(hi&0x03ffffffUL)) continue;
         if (!address(p,3,&ah,&base) ||
             !number(p+12,2,&size)) return 0;
@@ -118,7 +115,7 @@ int pm_mpic_resolve(const struct pm_kboot_info *info, u32 *pa, u32 *bytes, int *
         for (unsigned k=0;k<bus->ranges.bytes;k+=4*stride) {
             const unsigned char *p=bus->ranges.data+k;
             u32 child, ch, dest, dh, size;
-            if (bus->ac==3 && (cell_at(p)&PCI_SPACE)!=PCI_MEMORY) continue;
+            if (bus->ac==3 && (be32(p)&PCI_SPACE)!=PCI_MEMORY) continue;
             if (!address(p,bus->ac,&ch,&child) ||
                 !address(p+4*bus->ac,parent->ac,&dh,&dest) ||
                 !number(p+4*(bus->ac+parent->ac),bus->sc,&size))

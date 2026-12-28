@@ -205,8 +205,8 @@ POLICY_DEV §10「x86 に揃える」(ユーザー決定 2026-11-20、動作実�
 | 相対パスの既定のドライブ・`dev_init` | 既定のまま、`dev_init` を呼ぶ | `path_set_drive` を呼ぶ、`dev_init` は呼ばない | 未揃え | (偶然)。この設計では変えない |
 | 監査 (kaudit) と自己試験の続き | PC-98 の口の中 | 無い | 未揃え | (票 §7 の 6)。自己試験の本体は両機種とも共通 4 |
 | `sys_mem_kb` の出所 | 探りの上端そのまま | 台帳が使う上端 (`memory_boot_high_end()`、無ければ `PM_BOOT_MEM_KB`) | 未揃え | PowerMac の入口の探りは OF の表の穴と HPT を除く前の値で、検査 ppc_ram_sizes が `mem` の上端を OF と比べる。この設計では変えない |
-| 起動の時の USB の行 | 割り込みから列に積み、idle で出す (boot.log を閉じる前に全部吐く) | その場で出す | 残す | (PC-98 は割り込みの中で文字を出せない) |
 | 文字の画面の案内の消し方 | 前に出した案内の行を次の読み込みの前に消す (K の `clear_shell_warning`) | 流れる画面なので消さない | 残す | (画面の作り) |
+| ローダの ext2 読み取り | BIOS で 1 セクタずつ読み、A20 を確認して転送 | OF で領域を確保し、連続ブロックを読みながら CRC を計算 | 残す (物理) | PC-98 の HDD ローダは 8 KiB に収める必要があり、領域の確保と転送方法も異なる |
 | 高位 RAM | BIOS の申告を 1 MiB ごとに検証 | OF の reg と available の交差から HPT を除く | 違いを残す (物理) | [ファームウェアの違いと共通の登録上限](ppc/PPC_HIGH_RAM_DESIGN.md) |
 | シェルの切替 | 共通ループが切替要求を消費し、次の常駐シェルを枠 1 で起動する | Normal 以上の HDD で同じループから gshell を起動する | 揃った | ppc_gui_product で CUI → GUI → CUI を確認する |
 | 部品の読み込み | 装置・loop 用 FAT・SQLite・FEP・字形は module | loop 用 FAT・SQLite・FEP・AWACS・LAN (GEM)・ATAPI・USB (芯・OHCI・鍵盤・マウス・記憶装置・HID と Xbox のパッド)・ソフト FM は module。ATAPI は OF の木に CD がある時に読む (起動の媒体によらない)。字形は静的 | 未揃え (U107)。字形だけは残す (物理、下の「KCG の字形の読み出し」の行) | 装置は U104 で装置の名前ごとの部品に、SQLite は U106 で対応済み |
