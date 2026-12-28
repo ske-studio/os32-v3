@@ -61,6 +61,8 @@ int pm_escc_trygetchar(void) { return -1; }
 int pm_escc_getchar_kapi(void) { return -1; }
 void pm_escc_diag(u32 *a, u32 *b, u32 *c, u32 *d) {}
 int con_sink_is_enabled(void) { return 0; }
+volatile u32 kctx_irq_depth;
+int pm_console_halted;
 
 void pm_kernel_takeover(const struct pm_kboot_info *i)
 {

@@ -4,6 +4,7 @@
 #include "kprintf.h"
 #include "boot_token.h"
 #include "sys/net/link.h"
+#include "sys/net/link_notify.h"
 #include "sys/net/host_mailbox.h"
 #include "os32/os32_kapi_shared.h"
 
@@ -23,7 +24,8 @@ void pm_link_log_poll(void)
     struct HostAlive alive;
     const char *text;
     host_alive_snapshot(&alive);
-    if (!link_hello_ok || !alive.valid) {
+    /* 新しいホストの HELLO の後も、前の ALIVE が残る。世代が合うまで送らない。 */
+    if (!link_hello_ok || !alive.valid || alive.host_generation != link_notify_generation()) {
         close_request();
         return;
     }

@@ -9,7 +9,6 @@
 #include "io.h"
 #include "idle_work.h"
 #include "kprintf.h"
-#include "bootlog.h"
 #include "console.h"
 #include "config.h"
 #include "sys/kern/init/sysconfig.h"

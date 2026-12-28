@@ -60,10 +60,12 @@ static int phy_rc;
 static u8 rh_logged, phy_wait_logged;
 void pm_lan_phy_observer(void (*notify)(const struct gem_phy_sample *, int))
 { phy_notify = notify; }
-/* 進み具合を画面に出すのは起動の間だけ。後から線がつながっても、打っている行に割り込まない。 */
+/* 画面に出すのは起動の間だけ。後から線がつながっても、打っている行に割り込まない。
+ * 失敗は、打つ行の無いリモートシェルの待ち受け中にも出す。 */
+static int failed;
 static void progress_write(const char *buf, u32 len, u8 attr)
 {
-    if (bootlog_is_active()) console_write(buf, len, attr);
+    if (bootlog_is_active() || (failed && rshell_active)) console_write(buf, len, attr);
     else if (rshell_active || boot_serial_mirror) while (len--) port_putchar(*buf++);
 }
 #define KPRINTF_WRITE progress_write
@@ -72,6 +74,7 @@ static void progress_write(const char *buf, u32 len, u8 attr)
 #define KPRINTF_VNAME lan_progress_vprintf
 #define KPRINTF_NAME lan_progress
 #include "sys/kern/kprintf_format.inc"
+#define lan_failure(...) do { failed = 1; lan_progress(__VA_ARGS__); failed = 0; } while (0)
 
 static void rh_log(void)
 {
@@ -91,13 +94,13 @@ static void phy_wait_log(int code)
     struct gem_phy_sample p;
     int rc = gem->phy_sample(&s.g, &p);
     if (rc != GEM_EUNSUPPORTED)
-        kprintf(0x07, "LAN PHY wait code=%d bmcr=%x bmsr=%x anar=%x anlpar=%x rc=%d\r\n",
+        lan_failure(0x07, "LAN PHY wait code=%d bmcr=%x bmsr=%x anar=%x anlpar=%x rc=%d\r\n",
                 code, p.bmcr, p.bmsr, p.anar, p.anlpar, rc);
 }
 static void off(int code)
 {
     s.state = OFF;
-    kprintf  (0x07, "LAN OFF code=%d\r\n", code);
+    lan_failure(0x07, "LAN OFF code=%d\r\n", code);
 }
 static void reset(void)
 {

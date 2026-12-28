@@ -12,6 +12,7 @@ int usb_free_device_step(struct usb_dev *d)
     if (d->hc->state != HC_RUNNING) return 0;
     switch (c->step) {
     case FD_D0:
+        if (d->state == DEV_CONFIGURED) usbp_log("USB DETACH addr=%u", d->addr);
         d->state = DEV_DETACHED; c->step = FD_D1; return 0;
     case FD_D1:
         if (c->iface == USB_DEV_IFACE_MAX) { c->step = FD_D2; return 0; }

@@ -8,6 +8,8 @@
 #include "port_service.h"
 #include "kstring.h"
 #include "con_sink.h"
+#include "pm_console.h"
+#include "sys/kern/irq/irq.h"
 #include "rh_observe.h"
 static struct pm_escc serial;
 /* The first timeout ends transmission: polling again would cost the full
@@ -65,10 +67,11 @@ static int escc_port_init_vfast(u32 baud)
 }
 
 static void escc_port_init(u32 baud) { (void)escc_port_init_vfast(baud); }
-/* 起動の写しは、端末が開くまで画面にも描く。開いた後は putc が何もしない。 */
+/* 起動の写しは、端末が開くまで画面にも描く。開いた後は putc が何もしない。
+ * 割り込みの中では、停止の理由だけを描く。 */
 static int escc_port_putchar(char c)
 {
-    if (!con_sink_is_enabled()) pm_rh_text_putc(c);
+    if (!con_sink_is_enabled() && (!kctx_irq_depth || pm_console_halted)) pm_rh_text_putc(c);
     return serial_write(&serial, &c, 1);
 }
 static int escc_port_initialized(void) { return escc_baud != 0; }

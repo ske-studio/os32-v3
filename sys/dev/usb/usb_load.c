@@ -13,7 +13,6 @@
 #include "os32_generations.h"
 #include "os32_kapi_shared.h"
 
-#include "usb_platform.h"
 #include "sys/kern/irq/irq.h"
 #include "sys/kern/mm/dma_pool.h"
 

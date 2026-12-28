@@ -26,4 +26,5 @@ void con_backend_readchar(int x, int y, u16 *code, u8 *attr)
 int con_backend_reverse(int x, int y) { return fbcon_reverse(&terminal, x, y); }
 void con_backend_cursor_at(int x, int y) { fbcon_cursor_at(&terminal, x, y); }
 void con_backend_cursor_shape(int visible) { fbcon_cursor_shape(&terminal, visible); }
-void pm_console_halt(void) { (void)pm_console_park(); boot_serial_mirror = 1; }
+int pm_console_halted;
+void pm_console_halt(void) { (void)pm_console_park(); boot_serial_mirror = pm_console_halted = 1; }

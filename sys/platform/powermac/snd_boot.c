@@ -62,8 +62,9 @@ void pm_snd_boot(void)
 #endif
         return;
     }
-    int rc = prepare(s, &ctx);
-    if (!rc) rc = load();
+    /* 部品が読めない時に、返せない DMA の領域を取らない。 */
+    int rc = load();
+    if (!rc) rc = prepare(s, &ctx);
     if (!rc) {
         const SND2_DevInfo info = {
             .kind = SND2_KIND_PCM_OUT, .name = "Screamer", .driver = "awacs"

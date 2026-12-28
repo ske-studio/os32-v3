@@ -5,6 +5,8 @@
 
 /* 新 sys/net/link_notify.h: sessionはsess/epochの組、時刻は10ms tick */
 void link_notify_session(u16 sess, u16 epoch, int extended, u32 generation, u16 alive_id);
+/* 今の HELLO のホストの世代。拡張 HELLO でなければ 0。 */
+u32 link_notify_generation(void);
 void link_notify_rx(u32 seq, const u8 *payload, u16 len);
 /* IO_WAIT when idle, IO_MORE for a remaining WINDOW, negative on refusal. */
 int link_notify_tick(u32 now);

@@ -76,7 +76,8 @@ static void result(const char *path, int rc, int gui, int streak)
     (void)gui;
     (void)streak;
     (void)path;
-    (void)rc;
+    /* 載らなかった時、停止の理由が直列にも出るようにする。 */
+    if (rc < 0) boot_serial_mirror = 1;
 }
 
 const struct shell_loop_ops platform_shell_ops = {
