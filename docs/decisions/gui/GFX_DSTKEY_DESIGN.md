@@ -1,6 +1,6 @@
 # 描き先の色の鍵 (GFX2_F_DSTKEY) の COPY をカードで動かす — 確定稿
 
-> 状態: **実装済み・実機は未確認**。HAL の口は [HAL_V2_DESIGN](HAL_V2_DESIGN.md)、記録の意味は [GFX3D_RECORDS](GFX3D_RECORDS.md)。
+> 状態: **実装済み**。NP21/W の hal-emu の 4 形式は §7 の場面 33 件が一致。実機は未確認 (持越し台帳の WIN-VRAM-RH)。HAL の口は [HAL_V2_DESIGN](HAL_V2_DESIGN.md)、記録の意味は [GFX3D_RECORDS](GFX3D_RECORDS.md)。
 
 略: V = `sys/hal/gfx/v2`。S = 元、D = 先、W = VRAM の作業の面、K = 描き先の鍵、C = 切り抜いた後の矩形 (`ex->clip`)。
 

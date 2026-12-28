@@ -32,6 +32,7 @@ import json
 import os
 import re
 import struct
+import zlib
 import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -226,6 +227,7 @@ def main():
         print(__doc__)
         sys.exit(1)
 
+    cmd_names = imports_path = None
     alt_path = None
     in_path, out_path = argv[0], argv[1]
     elf_path = None
@@ -242,6 +244,12 @@ def main():
             i += 2
         elif argv[i] == '--alt' and i + 1 < len(argv):
             alt_path = argv[i + 1]
+            i += 2
+        elif argv[i] == '--names' and i + 1 < len(argv):
+            cmd_names = ['os32_cmd_init'] + argv[i + 1].split()
+            i += 2
+        elif argv[i] == '--imports' and i + 1 < len(argv):
+            imports_path = argv[i + 1]
             i += 2
         elif argv[i] == '--entries' and i + 1 < len(argv):
             entries = argv[i + 1]
@@ -268,7 +276,13 @@ def main():
 
     if entries and gui_probe:
         die("--entries and --gui-probe are mutually exclusive")
-    if gui_probe:
+    if bool(cmd_names) != bool(imports_path):
+        die("--names and --imports must be used together")
+    if cmd_names:
+        if len(cmd_names) > OS32_SHLIB_MAX_FUNC:
+            die("too many command entries")
+        checked = cmd_names, 0, 0
+    elif gui_probe:
         checked = gui_probe_table(gui_probe)
     elif c_header:
         checked = c_table(c_header)
@@ -336,6 +350,26 @@ def main():
     if nfunc != want_nfunc:
         die(f"nfunc が違います: {nfunc} (表は {want_nfunc} 本)")
 
+    if not alt_path:
+        die("--alt is required")
+    with open(alt_path, "rb") as f:
+        alt = f.read()
+    if len(raw_as_read) != len(alt):
+        die("alternate image size differs")
+    linked = raw_as_read
+    if cmd_names:
+        nfunc = len(names)
+        alt = bytearray(alt)
+        delta = struct.unpack_from(elf.endian + 'I', alt, 12)[0] - vaddr
+        for image, base in ((raw, 0), (alt, delta)):
+            struct.pack_into(elf.endian + 'I', image, 8, nfunc)
+            for i, name in enumerate(names):
+                if name not in elf.symbols:
+                    die("missing command symbol: " + name)
+                struct.pack_into(elf.endian + 'I', image, OS32_SHLIB_ENTRY_OFF + 4 * i,
+                                 elf.symbols[name] + base)
+        linked = bytes(raw)
+
     def fix(field, cur, want):
         if cur == want:
             return want
@@ -387,14 +421,8 @@ def main():
                                 min_api, LINK_BASE, kapi_data_off, data_start - LINK_BASE, shlib_protocol=H.OS32_SHLIB_PROTOCOL)
     except H.HeaderError as e:
         die(str(e))
-    if not alt_path:
-        die("--alt is required")
-    with open(alt_path, "rb") as f:
-        alt = f.read()
-    if len(raw_as_read) != len(alt):
-        die("alternate image size differs")
     offsets = []
-    for i, (a, b) in enumerate(zip(raw_as_read, alt)):
+    for i, (a, b) in enumerate(zip(linked, alt)):
         if a == b:
             continue
         off = i if ppc else i - 1
@@ -413,12 +441,21 @@ def main():
         if not name or len(name) == 24 or name in imports:
             raise H.HeaderError(f"invalid or duplicate import: {name!r}")
         imports[name] = struct.pack('<24sII', name, revision, off + 28)
+    reloc = struct.pack(f"<{len(offsets)}I", *offsets)
+    if cmd_names:
+        version = zlib.crc32(raw + reloc + ' '.join(names).encode('ascii'))
+        struct.pack_into(elf.endian + 'I', raw, 4, version)
+        with open(imports_path, 'w') as h:
+            print(f'#define OS32_CMD_VERSION {version}u', file=h)
+            entries = [f'X({OS32_SHLIB_ENTRY_OFF + 4 * i}, {name})'
+                       for i, name in enumerate(names[1:], 1)]
+            print('#define OS32_CMD_ENTRIES(X)', ' '.join(entries), file=h)
     with open(out_path, 'wb') as f:
         f.write(header)
         f.write(raw)
         f.write(struct.pack("<4sII", b"OSLK", len(imports), len(offsets)))
         f.writelines(imports.values())
-        f.write(struct.pack(f"<{len(offsets)}I", *offsets))
+        f.write(reloc)
 
     print(f"  SHLIB: {os.path.basename(out_path)} "
           f"(nfunc={nfunc}, version={version}, "

@@ -69,7 +69,7 @@ int gfx2_draw_present(GX *g,const GXRect *r);
 |公開定数（C マクロ／Rust u32 定数、同名同値）|呼出しでの意味|
 |---|---|
 |GX_COLOR_ARGB=0、GX_COLOR_INDEX=1|GXColor.kind が value を 0xAARRGGBB または論理色番号として選ぶ。未知 kind は INVAL。|
-|GX_USAGE_CPU=0、GX_USAGE_REUSE=1|create の CPU 用と窓は S。再利用用は同形式 PUT/GET 可能な V を優先し、不足・非対応なら S。未知 usage は INVAL。|
+|GX_USAGE_CPU=0、GX_USAGE_REUSE=1|create の CPU 用は S。窓は [配置の条件](SURFACE_PLACEMENT.md) に従い REUSE を試し、INVAL・NOSYS なら CPU で再試行する。再利用用は同形式 PUT/GET 可能な V を優先し、不足・非対応なら S。未知 usage は INVAL。|
 |gfx2_draw_present(g,NULL)|現 DRAW の全 dirty。矩形指定時は dirty との交差。成功確定した部分だけ clean。|
 gfx2_draw_extended と gfx2_draw_cursor_image/move/show の名前を予約し、署名は担当詳細票で確定する。enter の mode=0 は preferred。screen_surface の role は DISPLAY=1、CLIENT=2、GFX2_ROLE_DRAW=3。既存 GFX2_Op は80B、submit の署名と形式は sdk/include/os32/os32_gfx2.h の通り。
 GFX2_ModeInfo の末尾 reserved（offset 36、W）を scan_pool とする。全体は40 B。非零は SCANOUT 候補面の作成に使う pool。0 は現 head の表示 sid を使う固定 scan で、候補面の確保・返却は不要。fmt=0 は専有4面、packed fmt は固定 packed を表す（[境目の表](GFX_LIB2_SHARED.md) S-H-2）。どちらも mode_set に渡す sid は head_info の scanout_sid で、DRAW の sid は adapter が OK の間 INVAL（標準4面で LOST の間は、既存の検査を通れば shim の NOSYS。flip は context の IO が先。詳細1 §2.1・境目の表 S-H-2・S-F-2）。固定 scan の head の scanout_sid は既存の DISPLAY の alias の sid（K1c-登録が接続する。固定 scan の head は提供者の登録の印で見分け、印の無い GeForce・of_fb は scan の参照が無ければ今の 0。境目の表 S-H-2、詳細8 §2.3）。

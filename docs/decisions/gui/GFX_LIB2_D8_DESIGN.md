@@ -349,7 +349,7 @@ pub fn wake_pending(st: &GuiState, owner: i32) -> bool;              /* M2a-5 */
 - 欄29 が STALE を返したら drop_bind(wake=true) して STALE を返す。
 - 末尾の重ね物の描き直し（ドラッグ枠・最前面の物・カーソル）は今の順のまま gx に描き、flush_present の戻りは捨てる。
 - scroll_op.rs の request は、今の先頭の op_commit の呼出しを外す（client が先に op 4 を済ませている）。有効な元の計算は今の region_subtract_region の形のまま。画面の中の複写（gfx_copy_rect）を、宛先の断片ごとの欄29（S は client が動かした後なので、src は宛先の断片と同じ client 座標）→ 1 矩形の確定に替える。有効な元から dirty と issued を引く今の計算のまま、まだ確定していない issued は元に使わない。計算が容量を超えた時は、今のとおり複写 0 回で rect の可視の全域を dirty に戻し、戻りは 0（次の POLL で PAINT が届く）。欄29・確定が負の時も全域を dirty に戻す。欄29 の STALE は COMMIT と同じ（drop_bind(wake=true)、戻りは STALE）。それ以外の負はその rc を返す。
-- 複写の経路は rows の 1 つ。欄28 が窓の面を SYSMEM に限るので、装置の COPY に乗る窓の面は無い（境目の表 S-C-2 の「native 不適合なら rows」は常に rows になる）。GeForce の V の DRAW の前の待ちは詳細3 の D-c が sys/hal/gfx/v2/window_copy.c に入れる。M2 は window_copy.c を触らない。
+- [窓の配置](SURFACE_PLACEMENT.md) に従い、カード上の窓は装置の COPY、主記憶の窓は DRAW の完了を待って rows で写す。
 
 #### 提案と確定の Configure（M2a-4）
 
@@ -441,7 +441,7 @@ pub fn reconcile(st: &mut GuiState) -> i32;
 
 - 管理元は 1 つ。userland/rust/libos32gui/src/gstate.rs の GState に本人の GX（gfx2_draw_attach で取る）・a・ag・fmt を足し、surfaces の種別を「窓の本人 S」「オフスクリーン」の 2 つ（どちらも GXSurface）にする。窓の一覧は今の uistate.rs の windows。C の入口（shlib.rs の os32gui_*）と Rust の入口は同じ表を使う。
 - client.rs の init: op 1（arg は 3）→ GuiRespInit を複製 → gfx2_draw_attach(adapter)。
-- window.rs の窓の作成: op 16 → op 22 で client の寸法 → gfx2_draw_create（INIT の fmt、GX_USAGE_CPU）→ op 26。26 か面の作成が負なら、作った面を free して op 17 を出し、その rc を返す。
+- window.rs の窓の作成は op 16 → op 22 で client の寸法を取得 → INIT の fmt と GX_USAGE_REUSE で面を作成 → 全面を番号 0 で塗って flush → op 26。失敗時は作った面を返し、INVAL・NOSYS なら GX_USAGE_CPU で一度だけ再試行する。最終的に失敗したら op 17 で窓を閉じる。
 - draw.rs の Painter は本人 S を宛先にする（原点 0、クリップは今の基底クリップとスタック）。塗り・点・行は gfx2_draw_fill・put、読みは get、文字は mono、ビットマップは copy（鍵つき）、XOR は gfx2_draw_extended の MASKED_ROP の FILL（詳細3 §2.2）。旧 lib の直書き（gfx_fb・gfx_direct・gfx_cmd_enqueue_*）を外す。
 - client.rs の commit: gfx2_draw_flush の後、window が 0 なら uistate の windows を添字の昇順に並べ、生きている窓ごとに op 4。最初の負 rc で止めてそれを返す。0 でなければその窓だけ。op 4 が NOSPC を返した窓には、同じ面・同じ寸法の 19（出し直し）を 1 回出してから NOSPC を返す（面は作らず、返しもしない。19 も負ならその rc）。この再開の処理は 1 つの関数にし、scroll.rs の先頭の op 4 が NOSPC を返した時も同じ関数を通す（S の中の移動と op 82 は 0 回で、NOSPC を返す）。app.rs の run_vt は、commit の NOSPC を終了にせず、その周を終えて次の POLL へ進む。
 - scroll.rs: op 4 → S の中の重なる copy → flush → op 82。S の移動か 82 が負なら op 5 を 1 回出して元の rc を返す。その op 5 も負なら op 5 の rc を返す（§2.4 の 82 の行）。
@@ -723,7 +723,7 @@ KAPI-Break: KernelAPI.kbd_trygetchar 旧描画口の削除と分野別再配置�
 |M2 復帰|子の間に adapter の世代を進めて a/ag が変わる復帰。窓が再 BIND する前の画面が、譲る直前の画面と窓の client の画素まで全画素で一致 → 復帰の後に全面を下地で塗る。 WM が起動で DRAW を取った直後に窓を 1 つ開き、その窓が client の一部だけを COMMIT した状態で全画面の子を起動→復帰。譲る直前の画面の採取と復帰の後の画面が全画素で一致 → 最初の描画で全面を塗らない（窓の外形を抜く）／全部の確定を dirty の合成だけにして最初の全面の合成を外す。 同世代では同じ S に全面 PAINT、失効では無入力・期限なしの park から27→26へ → derived_ready と WAIT 即時の各条件を個別除去。 保存 ag の不一致→27 の bound=0 → 保存 ag の比較を外す。 別 AS の2窓で片方だけ面が失効→その窓の COMMIT が STALE、次の27が bound=0、他方の窓は存続。 窓だけの子の内部80で他窓の bound/issued 不変 → 戻り0にも実復元 bit を立てる。|
 |M2 全画面中の窓（§2.6 の追記）|製品の POLL で PAINT を発行してから譲る。別の可視損傷だけでは WAIT は戻らず derived_ready は偽。入力で起こすと POLL は入力を返し、新規 PAINT は 0 件。既発行分の COMMIT と有効な SCROLL は各 0、譲渡中（戻りの途中を含む）の窓からの COPY（欄29）と確定（欄22）は各 0 回。復帰後は WAIT が戻り、POLL で PAINT を受けて COMMIT が 0、COPY と確定が成功し、描き直した画素が見える。fixture で内部80 直後は保留中（新規 PAINT・窓の COPY・確定が各 0）、observe が Restored を返した時点と復元完了時は解除済みと照合する。after_restore → カーソル表示 → 可視域の計算の順も見る。短い POLL で同じ窓の PAINT を一部だけ読み、譲渡中の COMMIT、同世代の実復元、異世代の実復元を別々に試す。再発行前に旧 PAINT の残りが 0 件で、ほかのイベントの順と sent が指す Configure が不変。異世代では再 BIND 後の POLL にも旧 PAINT が届かず、全面 dirty から新しく発行される。未取得で park した子が取得せず終了する走行では、park 中に離れた可視域で既発行分の COMMIT、空の COMMIT（0、dirty 不変）、SCROLL の順に呼び、追加の INVALIDATE なしで再開後の PAINT と確定画素を COMMIT の領域と SCROLL の移動先・露出分の各々で照合する。起動取消は別の走行で予約前に可視の dirty を置き、exec_start の負の rc がそのまま返り、arm と active が解除され、追加の INVALIDATE なしで次の POLL がその領域の PAINT を返すことを照合する。→ PAINT の発行・WAIT・derived_ready・COMMIT・SCROLL の保留を一つずつ外す／短い POLL の旧 PAINT を残す／COMMIT の dirty への戻しを消す／SCROLL の dirty への追加を消す／内部80 で保留を解除する／取消時に arm を残す。各変異を個別に落とす。|
 |M2 全画面からの復帰操作|PC-98・PowerMac G4 の各機で gxcur を 2 枚開き、窓をドラッグしてから gxfull を起動する。Esc 短打・Esc 長押し・CTRL+STOP を別々の回で試し、各手順を反復する。毎回、復帰後に両窓とタスクバーの両項目が残り、各窓にフォーカスを移して Space で描き直せることを確かめる。長押しは復帰後も反復が続くまで保持し、両窓が残ることと、離してから新たに Esc を押すと前面の窓だけが閉じることを確かめる。|
-|M2 COMMIT/SCROLL|重なる2窓、rows の経路で front・backing・issued を別々に照合（標準4面と packed の 2 つの提供者。窓の面は SYSMEM に限るので装置の COPY の経路は無い、§2.6）、SCROLL は露出分 PAINT → 遮蔽除外を削る/issued 全消去/別人を通常 submit で許す。 4面転送の最終行に16で書込み0 → 最終行の事前検査を省く。2番目の矩形の copy_window を装置の故障でない負 rc にし、COMMIT がその rc を返す。1番目だけが確定済みで issued から除かれ、残りは転送0・確定0、WM の damage と PAINT の発行は増えない。アプリが COMMIT を呼び直すと残りが確定 → 失敗分の issued を消す／WM が残りを自分で確定する。 WM の damage に透明穴付き MONO を置き、確定後も穴の画素と dirty が変わらない → 矩形の全面を dirty にする。 82 を負 rc にし、client の 5→PAINT→4 で移動域が描き直る → client の 5 を除く。owner 回収では窓破棄が slot 返却に先行 → 順を逆にする。|
+|M2 COMMIT/SCROLL|重なる2窓、rows の経路で front・backing・issued を別々に照合（標準4面と packed の 2 つの提供者。この試験の窓は SYSMEM、§2.6）、SCROLL は露出分 PAINT → 遮蔽除外を削る/issued 全消去/別人を通常 submit で許す。 4面転送の最終行に16で書込み0 → 最終行の事前検査を省く。2番目の矩形の copy_window を装置の故障でない負 rc にし、COMMIT がその rc を返す。1番目だけが確定済みで issued から除かれ、残りは転送0・確定0、WM の damage と PAINT の発行は増えない。アプリが COMMIT を呼び直すと残りが確定 → 失敗分の issued を消す／WM が残りを自分で確定する。 WM の damage に透明穴付き MONO を置き、確定後も穴の画素と dirty が変わらない → 矩形の全面を dirty にする。 82 を負 rc にし、client の 5→PAINT→4 で移動域が描き直る → client の 5 を除く。owner 回収では窓破棄が slot 返却に先行 → 順を逆にする。|
 |M2 色|重複/離れた lease、末尾1色/越境/周回、of_fb の OSRI 解除後の保存画素 → A復元前に B 元色を採取/失敗前に通知。 2 つ目の head の更新の故障は IO・adapter は LOST・通知0・論理表と lease は旧のまま（詳細2 §5） → 1 つ目の成功で通知する。|
 |M2 SDK 固有操作|§3 の回転/affine/論理200行/ラスタを共通入力で確定画素と照合 → LUT の符号反転/最終行除外/開始行の反映を一行遅らせる。|
 |両像 GUI|通常像で窓作成→PAINT→部分 COMMIT→resize→STOP と単独全画面→CUI。PC-9821/PPC で同じ操作・通知・終了結果 → 一方の包装から GFX 宣言を除去。|
@@ -908,7 +908,7 @@ M2・R1 の枝番ごとに触る既存の検査と、その固定。差分から
 
 本文に書いてあった形を、今の規則と実物に合わせて直した所は 4 つ。
 - gfxdiag のソースの置き場を userland/system にした（userland/diag の物は配備の定義で試験の札に限られ、通常の像に入らない）。
-- §5 の M2 COMMIT/SCROLL の「native COPY と rows」を rows の 1 経路にした（窓の面は SYSMEM に限られ、装置の COPY に乗る面が無い）。
+- §5 の M2 COMMIT/SCROLL の試験は主記憶の窓で rows を検査する。カード上の窓は装置の COPY を使う。
 - COMMIT は分割領域を足さず、既存の issued から成功した断片だけを引く。途中で止まった時の残りが issued の 16 件に入らない組合せは、転送の前に NOSPC（§2.4 の (2)、§2.6）。
 - M2・6a・R1 の製品は export 3・wire 3。export 4 は独立探針のみ。
 
@@ -935,7 +935,7 @@ M2・R1 の枝番ごとに触る既存の検査と、その固定。差分から
 |10|§2.6「窓の BIND」の状態の表|Win の Bind（bound・wake・a・ag）。復帰待ちだけ wake=1 で、27 に応答した時に落とす。26 が失敗した後は WM からは起こさず、client の次の POLL の 27 がやり直しの入口。面は常に本人が返し、WM は欄30 だけ。|
 |11|§2.6「提案と確定の Configure」|提案の入口は set_outer の 1 か所。寸法が変わる時だけ next に置く。19 の成功でリングから同じ窓の Configure と PAINT を詰め、ほかの窓の sent の位置を除いた件数だけ引く（ring.rs の remove_window）。|
 |12|§2.4 の (2)、§2.6「COMMIT と SCROLL」、境目の表 S-C-2|分割領域は足さない。消費は断片の単位で既存の issued から引き、途中で止まった要素は未確定の断片に置き換える。残りが 16 件に入らない組合せは転送の前に NOSPC（式は §2.6）。その後は client が同じ面の 19 を 1 回出して描画を再開する。可視域の列から外れた部分は、打ち切りのある窓では dirty に戻す。|
-|13|§2.6「COMMIT と SCROLL」、§5 の M2 COMMIT/SCROLL の行|複写は rows の 1 経路。GeForce の V の DRAW の前の待ちは詳細3 の D-c が window_copy.c に入れる。|
+|13|§2.6「COMMIT と SCROLL」、§5 の M2 COMMIT/SCROLL の行|複写はカードなら COPY、主記憶なら rows。GeForce の V の DRAW の前の待ちは詳細3 の D-c が window_copy.c に入れる。|
 |14|§2.6「窓の BIND」「COMMIT と SCROLL」|82 の欄29 の STALE は COMMIT と同じ扱い。bound=0 の op 5 は 0 で受けて dirty に積み、op 4・82 は欄29 を呼ばずに STALE。82 の handler は先頭で COMMIT を呼ばない。|
 |15|§2.6「client」|窓と本人 S の管理元は gstate.rs の表と uistate.rs の windows の 1 組。commit(0) は client.rs が添字の昇順に op 4。内部の op 2 は非公開の関数だけが出し、公開の call は INVAL。|
 |16|§2.6「client」の共通 POLL の手順 1・2|27 と 26 は共通 POLL の入口（op 2 の前）。失敗した窓は旧のまま、残りの窓は続け、最初の負 rc を返す。イベントは読んでいないので失われない。|
@@ -980,7 +980,7 @@ sol の照合 r1（~/os32-tmp/run/gfx2-d8-fill-rv1/REVIEW.r1.log。リポジト�
 - (h) P2: 数えの口（GFX_STATS_QUERY、16 B、計測が止まっていれば NOSYS）と DRAW の確定の数えを、op 6 の予約と同じ M2a-2 に移し、gui_bench の読みも同じ枝番にした。受入は kdebug_display に足す。
 - (i) P2: R1-1 の着手の条件に、Trident の選択失敗の確認を加えたが、2026-12-15 の取り下げ（U72）で条件から外した（§4）。
 - (j) P2: 2026-12-16 の確定で旧番号用のゲスト配備を取り下げた（§4）。
-- 決め (4): rows の 1 経路はそのまま。NOSPC は残りの列の空きが足りない時だけ残した（(e)）。残りの列は r3 でやめ、今の形は下の (m)(n)。
+- 決め (4): 主記憶の窓の rows はそのまま。NOSPC は残りの列の空きが足りない時だけ残した（(e)）。残りの列は r3 でやめ、今の形は下の (m)(n)。
 - 決め (7): PM 決定で、移すのは呼び手が使う sprite と文字だけにした。図形（円・楕円・弧・ベジェ・走査線の塗り・辺の表）と lconsole・gfx_puts・gfx_printf は移さず、R1-2 で旧 archive と一緒に無くなる（§3、§4 M2c-3・M2c-4、§5）。
 
 反論は 0 件。

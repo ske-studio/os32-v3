@@ -4,6 +4,8 @@
 #include "sys/fs/fd_redirect.h"
 #include "tests/support/fixtures/fm_control/check.h"
 
+__attribute__((weak)) void gfx2_windows_to_ram(struct gfx2_adapter *a) { (void)a; }
+
 #if CASE >= 35
 #include "gfx_dirty.h"
 #include "pc98.h"

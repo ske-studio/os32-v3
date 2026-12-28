@@ -52,7 +52,10 @@ static int os32_ret(int rc)
     return -1;
 }
 
+int os32_crt_read_yield __attribute__((weak)) = 0;
+
 int _read(int fd, char *ptr, int len) {
+    if (os32_crt_read_yield) os32_yield_tick();
     return os32_ret(kapi->sys_read(fd, ptr, len));
 }
 int read(int fd, char *ptr, int len) ALIAS(_read);

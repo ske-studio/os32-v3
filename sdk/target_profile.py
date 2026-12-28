@@ -2,7 +2,7 @@
 # The SDK selection is one set: C runtime objects, link scripts, the Rust target,
 # the linker emulation and the call ABI are chosen together (paths are relative
 # to the SDK root: sdk/ in the tree, $(OS32_SDK) in a staged SDK).
-SDK_FIELDS = ('call_abi', 'elf_emulation', 'crt_user', 'crt_resident',
+SDK_FIELDS = ('call_abi', 'elf_emulation', 'crt_user', 'crt_shared', 'crt_resident',
               'app_link', 'app_sys_link', 'shlib_link', 'rust',
               'prefix', 'cross_dir', 'cflags', 'ldflags')
 _X86_ARCH = ('-march=i386',)
@@ -17,6 +17,7 @@ _X86_SDK = dict(
     ldflags=('-nostdlib', '--nmagic'),
     call_abi='i386-cdecl', elf_emulation='elf_i386',
     crt_user=('crt/crt0.o', 'crt/crt0_c.o', 'crt/syscalls.o', 'crt/help.o'),
+    crt_shared=('crt/crt0.o', 'crt/crt0_c.o', 'crt/shared.o'),
     crt_resident=('crt/crt0.o', 'crt/crt0_c.o', 'crt/resident/syscalls.o',
                   'crt/help.o', 'crt/resident/nano_adapter.o'),
     app_link='link/app.ld', app_sys_link='link/app_sys.ld',
@@ -28,6 +29,7 @@ _PPC_SDK = dict(
     ldflags=('-z', 'noexecstack'),
     call_abi='powerpc-sysv', elf_emulation='elf32ppc',
     crt_user=('crt/ppc/crt0.o', 'crt/ppc/crt0_c.o', 'crt/ppc/syscalls.o', 'crt/ppc/help.o'),
+    crt_shared=('crt/ppc/crt0.o', 'crt/ppc/crt0_c.o', 'crt/ppc/shared.o'),
     crt_resident=('crt/ppc/crt0.o', 'crt/ppc/crt0_c.o', 'crt/ppc/help.o',
                   'crt/ppc/resident/syscalls.o', 'crt/ppc/resident/nano_adapter.o'),
     app_link='link/ppc/app.ld', app_sys_link='link/ppc/app_sys.ld',

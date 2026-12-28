@@ -2,6 +2,8 @@
 
 > 状態: **現行 (2026-10-31)**
 
+面に貸すメモリは無い。窓は主記憶に置く（[SURFACE_PLACEMENT §3](../../../../decisions/gui/SURFACE_PLACEMENT.md)）。
+
 PEGC のモード設定、画面と表示を HAL に提供する。
 
 ## 落とし穴

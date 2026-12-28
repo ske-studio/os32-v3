@@ -2,6 +2,8 @@
 > 状態: **現行 (2026-10-31)** — 出所: DESIGN (D1 で移した)
 ソース: `sys/platform/pc98/video/backend_pc98.c`
 
+面に貸すメモリは無い。窓は主記憶に置く（[SURFACE_PLACEMENT §3](../../../../decisions/gui/SURFACE_PLACEMENT.md)）。
+
 - OS32 は主記憶のバックバッファに描いて `gfx_present_rect` で転送する方式なので、
   GRCG/EGC は転送量を減らせない (多色データはプレーンごとに別)。[HW1] の
   「CPU 直書き」はこの構造では唯一の選択肢であり、失っているのは VRAM 内

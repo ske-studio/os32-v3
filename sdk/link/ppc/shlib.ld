@@ -28,6 +28,7 @@ SECTIONS
     }
     . = ALIGN(4096);
     __shlib_data_end = .;
+    _end = .;
     __shlib_text_pages = ABSOLUTE((__shlib_data_start - __shlib_base) / 4096);
     __shlib_data_pages = ABSOLUTE((__shlib_data_end - __shlib_data_start) / 4096);
 

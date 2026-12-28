@@ -21,6 +21,7 @@ pub struct Gx {
     pub fmt: u32, pub colors: u32,
     pub lease_mask: u32, pub lease_first: u32, pub lease_count: u32,
     pending: RectSet,
+    pub card: bool,
     pub empty: bool,
 }
 
@@ -46,7 +47,7 @@ pub fn enter() -> i32 {
             g, screen: ptr::null_mut(), table: &*table,
             a: 0, ag: 0, w: 0, h: 0, fmt: 0, colors: 0,
             lease_mask: 0, lease_first: 0, lease_count: 0,
-            pending: RectSet::EMPTY, empty: true,
+            pending: RectSet::EMPTY, empty: true, card: false,
         });
     }
     let rc = refresh_info();
@@ -87,6 +88,8 @@ pub fn refresh_info() -> i32 {
         let mut desc: GFX2_SurfaceDesc = core::mem::zeroed();
         let rc = (x.table.surface_desc)(sid, &mut desc);
         if rc < 0 { return rc; }
+        const GFX2_POOL_VRAM: u8 = 1; // os32_gfx2.h
+        x.card |= desc.pool == GFX2_POOL_VRAM;
         x.w = desc.w as i32;
         x.h = desc.h as i32;
         x.fmt = info.transfer_fmt;

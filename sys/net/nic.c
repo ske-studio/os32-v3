@@ -181,6 +181,8 @@ int net_tx(const void *frame, u32 len)
 {
     unsigned int flags = link_platform_lock();
     int rc = bound ? bound->tx(frame, len) : OS32_ERR_HOSTDOWN;
+    /* Polled NICs expect a reply even after a long quiet period. */
+    if (!rc && bound->poll) net_rx_note();
     link_platform_unlock(flags);
     io_request(IO_SVC_NET_RX); /* TX completion/cooperative point */
     if (kctx_irq_depth == 0) idle_work_run();
@@ -274,7 +276,7 @@ int net_link_backlog(void)
     return backlog;
 }
 
-/* Called by the common demux after accepting an OS32 link/SFS frame. */
+/* Accepted OS32 RX or successful TX on a polled NIC. */
 void net_rx_note(void)
 {
     last_rx_ms = tick_clock_ms();

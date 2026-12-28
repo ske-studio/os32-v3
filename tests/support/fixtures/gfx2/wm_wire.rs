@@ -70,6 +70,7 @@ pub unsafe extern "C" fn probe() -> i32 {
     configure(api, t);
     os32api::os32_init(api);
     *OWNER.0.get() = Some(Gx {
+        card: false,
         g: ptr::null_mut(),
         screen: ptr::null_mut(),
         table: t,

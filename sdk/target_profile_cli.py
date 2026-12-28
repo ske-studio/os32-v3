@@ -17,7 +17,7 @@ import target_profile
 
 REFUSED = 3
 BROKEN = 2
-PATH_FIELDS = ('crt_user', 'crt_resident', 'app_link', 'app_sys_link', 'shlib_link', 'rust')
+PATH_FIELDS = ('crt_user', 'crt_shared', 'crt_resident', 'app_link', 'app_sys_link', 'shlib_link', 'rust')
 
 
 def make_tokens(target, root):

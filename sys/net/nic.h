@@ -30,7 +30,7 @@ void net_rx_schedule(void);
 void net_rx_batch_demux(void);
 /* NULL starts a direct round with separate device and demux budgets. */
 int progress_fg(struct io_slice *provider_slice);
-/* Keep foreground RX active for this long after an accepted OS32 frame. */
+/* Keep foreground RX active for this long after OS32 RX or successful polled NIC TX. */
 #define NET_RX_ACTIVE_MS 5u
 int net_rx_recent(u32 window_ms);
 /* Nonzero while the last foreground round left link work that can run now

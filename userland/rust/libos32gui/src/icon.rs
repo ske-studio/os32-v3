@@ -12,11 +12,11 @@
 //! - `mask = 0` の画素は**書かない** (下地がそのまま見える)。
 //! - clipping は必ず守る (基底クリップの外へ 1 画素も出さない)。
 //! - 拡大縮小しない。
-//! - 9801 planar / PEGC PACKED8 / Cirrus の違いは [`draw::Painter`] が吸収するので
+//! - 9801 planar / PEGC PACKED8 / Cirrus の違いは GX が吸収するので
 //!   呼び出し側からは見えない (契約 V12-I)。
 
 use crate::clip;
-use crate::draw::Painter;
+use os32api::gfx2::{gfx2_draw_fill, GXColor, GXRect, GX_COLOR_INDEX};
 use os32api::gui::types::SurfaceId;
 
 pub use os32api::gui::stub::GuiIcon16;
@@ -36,26 +36,27 @@ pub fn draw_icon16(surface: SurfaceId, x: i32, y: i32, icon: &GuiIcon16) {
     if t.clip.is_empty() {
         return;
     }
-    let p = Painter::from_target(&t);
-
-    /* アイコンごとクリップの外なら何もしない。 */
-    if p.cell_hidden(x, y, ICON16_SIZE, ICON16_SIZE) {
-        return;
-    }
-    let mut row = 0i32;
-    while row < ICON16_SIZE {
-        let mrow = (row * 2) as usize;
-        let prow = (row * 8) as usize;
-        let mut col = 0i32;
-        while col < ICON16_SIZE {
-            let mbits = icon.mask[mrow + (col >> 3) as usize];
-            if (mbits >> (7 - (col & 7))) & 1 != 0 {
-                let pb = icon.pixels[prow + (col >> 1) as usize];
-                let c = if col & 1 == 0 { pb >> 4 } else { pb & 0x0F };
-                p.put(x + col, y + row, c);
-            }
+    let dst = crate::gstate::st().surfaces[t.idx].surf;
+    let left = i32::from(t.clip.x).saturating_sub(x).max(0);
+    let right = t.clip.right().saturating_sub(x).min(ICON16_SIZE);
+    for row in i32::from(t.clip.y).saturating_sub(y).max(0)..t.clip.bottom().saturating_sub(y).min(ICON16_SIZE) {
+        let pixel = |col: i32| {
+            let mask = icon.mask[(row * 2 + col / 8) as usize];
+            if mask & (0x80 >> (col & 7)) == 0 { return None; }
+            let pair = icon.pixels[(row * 8 + col / 2) as usize];
+            Some(if col & 1 == 0 { pair >> 4 } else { pair & 15 })
+        };
+        let mut col = left;
+        while col < right {
+            let start = col;
+            let color = pixel(col);
             col += 1;
+            while col < right && pixel(col) == color { col += 1; }
+            if let Some(value) = color {
+                let rect = GXRect { x: x + start, y: y + row, w: col - start, h: 1 };
+                let color = GXColor { kind: GX_COLOR_INDEX, value: value.into() };
+                unsafe { gfx2_draw_fill(dst, rect, color) };
+            }
         }
-        row += 1;
     }
 }

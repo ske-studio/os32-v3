@@ -2,6 +2,12 @@
 > 状態: **現行 (2026-10-31)** — 出所: MEMMAP_V3 (D1 で移した)
 ソース: `sdk/crt/`
 
+### 共有リンクの C コマンド
+
+`shared.c` の `_init` は libos32cmd の表の先頭にある `os32_cmd_init` に
+`kapi`、コマンドの `_end`、`os32_crt_open_flags` を渡す。
+戻った `struct _reent *` をコマンドの `_impure_ptr` に置き、ライブラリと同じ stdio の状態を使う。
+
 ### syscalls
 
 シェルの 2 ヒープは API 2・供給元 1

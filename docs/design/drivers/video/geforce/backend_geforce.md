@@ -2,7 +2,9 @@
 > 状態: **現行 (2026-10-30)** — 出所: GF_DRIVER_DESIGN (2026-10-29 確定、D0 で移した)
 ソース: `sys/dev/video/geforce/backend_geforce.c`
 
-GUI とグラフィック内コンソールは CPU 描画→HAL 転送。98 のハードウェア文字合成は GF に無い。通常のテキスト CUI は 98 側に残す。
+[SURFACE_PLACEMENT §3](../../../../decisions/gui/SURFACE_PLACEMENT.md) の 4 条件を満たす。CPU から直接使える番地は無い。
+
+グラフィック内コンソールは CPU 描画→HAL 転送。98 のハードウェア文字合成は GF に無い。通常のテキスト CUI は 98 側に残す。
 `GfxBackend` の probe/prepare/init/query/present_rect/set_palette/enter/leave/shutdown/modes を埋める。fill_rect/blit は NULL、TEXT_OVERLAY・vsync・page-flip 能力は無し、CPU 転送の PACKED8 だけ。
 パレットは既存固定色/lease 方針を通った OS32 の 256 色表を使い、診断 C の 8 色表を本番へ持ち込まない（`sys/hal/gfx/gfx.h`）。モード一覧は 1 行、packed では 480 行を選ぶ。
 prepare は識別/資源確認だけ。init で `video_start`→初回転送→98 セル確認→route01 確認まで行い、初回 enter は無操作。void init 後の probe=0 で既存失敗出口へ渡す（`sys/hal/gfx/gfx_core.c`）。

@@ -90,12 +90,12 @@ def main():
             return r.returncode
         try:
             nano_vendor = set()
-            if any(pathlib.Path(a).name == 'app.ld' for a in args):
+            # Resolve the receipt from the actual selected archive, never a
+            # guessed object basename. SDK staging keeps it beside the lib.
+            archives = [pathlib.Path(n[5:]) for n in mapfile.read_text().splitlines()
+                        if n.startswith('LOAD ') and pathlib.Path(n[5:]).name == 'libos32nano.a']
+            if archives or any(pathlib.Path(a).name == 'app.ld' for a in args):
                 from allocator import check_link
-                # Resolve the receipt from the actual selected archive, never a
-                # guessed object basename. SDK staging keeps it beside the lib.
-                archives = [pathlib.Path(n[5:]) for n in mapfile.read_text().splitlines()
-                            if n.startswith('LOAD ') and pathlib.Path(n[5:]).name == 'libos32nano.a']
                 if len(archives) > 1:
                     raise H.HeaderError('USER link has duplicate libos32nano.a inputs')
                 cross = pathlib.Path(os.environ.get(profile['cross_dir']) or pathlib.Path(shutil.which(linker)).resolve().parent.parent)

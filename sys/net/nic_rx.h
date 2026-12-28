@@ -3,7 +3,7 @@
 #define OS32_NET_NIC_RX_H
 #include "nic.h"
 
-/* Internal OS32 receive timestamp. */
+/* Timestamp for active RX polling. */
 void net_rx_note(void);
 
 /* Foreground, borrowed ops. Scan at most NET_RX_SCAN_MAX frames.

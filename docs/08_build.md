@@ -51,6 +51,11 @@ SHA-256 を照合。第三者ミラーは使わない。プロキシは `https_p
 
 ### §8-2 ビルドパイプライン
 
+`libos32cmd.shlib` と同じ版の `cmd_imports.h` から `shared.o` を組み、SDK に収める。
+os32-userland は `SHARED ?= $(NAMES)` で C コマンド 48 本にこの起動部品を使う。
+ライブラリ本体は Normal の `/sys/lib` に置き、SDK・Minimal・起動 FD には入れない。
+シェルと内蔵コマンド、復旧用の hsync、Rust アプリは引き続き静的にリンクする。
+
 `make all` は `os32-userland/Makefile` があれば機種別 SDK で `os32-userland/commands` と `os32-userland/apps` の一覧から組み、未取得なら外部コマンドと man ページ、GUI アプリ (about・filer・edit_gui)、各プログラム固有の文言を省く。
 
 候補 SHA を `wt/int-*` に push し、`restructure-build` の同じ run の最新 attempt が選択計画の集計まで成功したことを確かめる。清潔な候補作業木で fetch した origin/main を基点に、計画で選んだ機種の起動記録（媒体なしは `"boots": []`）を揃えて `python3 -B tools/ci/land_gate.py <SHA> --evidence <JSON>` を回す。 [CI 設計](design/tools/ci/ci_v2.md)
@@ -344,7 +349,7 @@ Makefile ターゲットとの対応 (`build/deploy.mk`)。**このリポジト�
 | `make apps` / `make game` | 外部リポジトリ (git submodule `apps/` = os32-apps、`game/` = os32-game) を SDK 経由でビルド。空なら `git submodule update --init` を促す |
 | `make external` | H-7 の再開条件 (票 T2H_EXTERNAL_GATE) を満たし承認後に、上記 2 つをまとめてビルド。再開後は KAPI / SDK ライブラリ変更時にも再ビルドする。ポインタ更新条件は下記参照 |
 | `make clean-external` | 外部リポジトリの生成物を削除 |
-| `make deploy` → ゲストで `hsync` | HostDrv 経由の配送 — 再起動不要。`hsync` は既定で `/sys` を外す (稼働中のシェル・共有ライブラリ)。入れ替えるときは `hsync sys` |
+| `make deploy` → ゲストで `hsync` | HostDrv 経由の配送 — 再起動不要。全体同期では `/sys` のうち `/sys/lib/libos32cmd.shlib` だけをコマンドと一緒に写す。中断や `hsync bin`・`hsync sys` の片方だけの更新で版がずれたら、引数なしの `hsync` で揃える |
 | `make nhd-pull` | Windows 側 NHD を作業イメージ `build/nhd/os32.nhd` に取り込む (フォーマットしない)。deploy 系は無ければ自動で pull する |
 | `make nhd-init` | 初回セットアップ — **フォーマットするのでゲスト側データが消える** |
 | `make nhd-mount` / `make nhd-umount` | 作業イメージの手動マウント・アンマウント |
