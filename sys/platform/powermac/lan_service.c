@@ -52,7 +52,7 @@ static const struct GemOps *gem;
 static void (*phy_notify)(const struct gem_phy_sample *, int);
 static struct gem_phy_sample phy_sample;
 static int phy_rc;
-static u8 rh_logged;
+static u8 rh_logged, phy_wait_logged;
 void pm_lan_phy_observer(void (*notify)(const struct gem_phy_sample *, int))
 { phy_notify = notify; }
 static void rh_log(void)
@@ -64,6 +64,17 @@ static void rh_log(void)
         kprintf(0x07, "RH QUIESCE command=%x tx=%u rx=%u\r\n", q->command, q->tx_enable, q->rx_enable);
     kprintf(0x07, "RH PHY port=%u addr=%u id1=%x id2=%x bmsr=%x rc=%d\r\n",
             phy_sample.port, phy_sample.addr, phy_sample.id1, phy_sample.id2, phy_sample.bmsr, phy_rc);
+}
+/* Once per start: a cable that stays out must not fill the log. */
+static void phy_wait_log(int code)
+{
+    if (phy_wait_logged) return;
+    phy_wait_logged = 1;
+    struct gem_phy_sample p;
+    int rc = gem->phy_sample(&s.g, &p);
+    if (rc != GEM_EUNSUPPORTED)
+        kprintf(0x07, "LAN PHY wait code=%d bmcr=%x bmsr=%x anar=%x anlpar=%x rc=%d\r\n",
+                code, p.bmcr, p.bmsr, p.anar, p.anlpar, rc);
 }
 static void off(int code)
 {
@@ -91,7 +102,7 @@ int pm_lan_start(const struct pm_gmac_boot *boot)
         pm_pci_access(&pci, boot->bdf, 4, 2, 0, &command) || (command & 4)) {
         off(LAN_ENODEV); return LAN_ENODEV;
     }
-    rh_logged = 0;
+    rh_logged = phy_wait_logged = 0;
     s.boot = boot;
     pm_hfs_bind_peer(boot->peer_mac);
     r = pm_lan_gem_io(boot, &s.g.io);
@@ -122,6 +133,7 @@ void pm_lan_poll(u64 now)
             phy_rc = r;
             if (r == GEM_OK) phy_rc = gem->phy_sample(&s.g, &phy_sample);
             if (phy_notify) phy_notify(&phy_sample, phy_rc);
+            rh_log();
             if (r == GEM_OK) s.state = PREPARE;
         }
         break;
@@ -139,12 +151,15 @@ void pm_lan_poll(u64 now)
         if (!s.enabling && now >= s.phy_retry_at) {
             r = gem->phy_step(&s.g, now);
             if (r == GEM_OK) { s.g.step = 0; s.enabling = 1; }
-            else if (r < 0 && r != GEM_EUNSUPPORTED) { s.phy_retry_at = now + s.g.io.tb_hz; r = GEM_AGAIN; }
+            else if (r < 0 && r != GEM_EUNSUPPORTED) {
+                phy_wait_log(r);
+                s.phy_retry_at = now + s.g.io.tb_hz; r = GEM_AGAIN;
+            }
         }
         if (s.enabling) {
             r = gem->mac_enable_step(&s.g, now);
             if (r == GEM_OK) {
-                s.state = RUNNING; rh_log(); s.phy_retry_at = now + s.g.io.tb_hz;
+                s.state = RUNNING; s.phy_retry_at = now + s.g.io.tb_hz;
             }
         }
         break;
