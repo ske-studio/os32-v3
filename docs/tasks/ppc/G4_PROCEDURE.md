@@ -142,11 +142,12 @@ LAN は動くが HDD から起動しない時は、CD で起動してから入�
 | 7-1 | `reboot` → すぐ `Command + Option + O + F` | `0 >` | 電源を入れ直す |
 | 7-2 | `printenv boot-device` と `printenv auto-boot?` を打つ | 今の値が出る。**写真 ⑨（戻す時に使う。必ず撮る）** | 撮れるまで先へ進まない |
 | 7-3 | `setenv boot-device ultra1:2,\LOADER.ELF` を打つ | `ok` | 打ち直す |
-| 7-4 | `printenv boot-device` を打つ | `ultra1:2,\LOADER.ELF` | 7-3 からやり直す |
+| 7-4 | `printenv boot-device` を打つ | `ultra1:2,\LOADER.ELF`。**`ultra1` の次が `:` (`,` でない)、`LOADER` の前が `\` (`\|` でない)** | 7-3 からやり直す |
 | 7-5 | 7-2 で `auto-boot?` が `false` だった時だけ、`setenv auto-boot? true` を打つ | `ok` | — |
 | 7-6 | `reset-all` を打つ。何も押さない | 自分で再起動し、起動の絵 → `Remote shell active` まで進む。**写真 ⑩** | 下の「戻し方」 |
 
 `boot-device` の値に引用符は付けない。`\` は 1 つ。
+OF は鍵盤を英語配列として読むので、刻印と違う文字が出る。`:` は `L` の右隣のキーを `Shift` と一緒に押す見込み。`\` は、`|` が出るキーを `Shift` 無しで押す。打った後に画面の文字で確かめる（2026-12-28、`,` と `|` の打ち間違いで HDD から上がらなかった）。
 
 ### 戻し方（起動しない時・元に戻したい時）
 
@@ -159,7 +160,8 @@ reset-all
 ```
    `enet:` から `:tbxi` までが 1 つの値で、間に空白が 1 つある。`hd:,` の後の `\` は 2 つ。
 4. 元の値も分からない時は `set-default boot-device` で、工場出荷の値に戻る。
-5. `0 >` に入れない時は、電源を入れてすぐ `Command + Option + P + R` を押し続け、起動音が 2 回鳴ったら離す。起動の設定が全部、工場出荷の値に戻る。
+5. `boot` が `CLAIM failed` で落ちる時は、`printenv load-base` を見る。今の値が既定（`800000`）と違えば、ユーザーが `set-default load-base` → `reset-all` で戻す（2026-12-28 に `2` になっていて、これで直った）。`setenv` で数字を打たない。
+6. `0 >` に入れない時は、電源を入れてすぐ `Command + Option + P + R` を押し続け、起動音が 2 回鳴ったら離す。起動の設定が全部、工場出荷の値に戻る。
 
 ### 確かめてある事と、まだの事
 
