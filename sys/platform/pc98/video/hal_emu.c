@@ -1,5 +1,6 @@
-/* hal-emu: NP21/W の仮想画面装置。640x480 の 256 色。
- * 面は全部、物理連続の主記憶に置き、塗りと転送だけを装置に頼む。 */
+/* NP21/W hal-emu の起動、v1 と描画面。 */
+#include "reboot.h"
+#include "sys/kern/mm/kmalloc.h"
 #include "hal_emu.h"
 #include "kdebug_measure.h"
 #include "io.h"
@@ -20,15 +21,28 @@
 #define HE_PAGES  ((HE_BYTES + PAGE_SIZE - 1) / PAGE_SIZE)
 #define HE_COLORS 256
 
+static const GfxMode modes[] = {
+    {640, 480, GFX_FMT_PACKED8, 8, 1, 0, 640},
+    {640, 480, GFX_FMT_RGB565, 16, 2, 0, 1280},
+    {640, 480, GFX_FMT_XRGB8888, 32, 3, 0, 2560},
+    {800, 600, GFX_FMT_PACKED8, 8, 4, 0, 832},
+    {800, 600, GFX_FMT_RGB565, 16, 5, 0, 1600},
+    {800, 600, GFX_FMT_XRGB8888, 32, 6, 0, 3200},
+    {1024, 768, GFX_FMT_PACKED8, 8, 7, 0, 1024},
+    {1024, 768, GFX_FMT_RGB565, 16, 8, 0, 2048},
+    {1024, 768, GFX_FMT_XRGB8888, 32, 9, 0, 4096},
+};
+
 static u32 client, display;   /* 面の物理番地 */
 static bool shown, failed;
 static u32 colors[HE_COLORS];
 
-static int submit(struct he_cmd c)
+u32 he_vram, he_heap_bytes;
+
+int he_send(struct he_cmd c)
 {
     static struct he_cmd cmd __attribute__((aligned(64)));
     c.magic = HE_ID;
-    c.fmt = HE_INDEX8;
     cmd = c;
     /* 装置は主記憶を直に読み書きする。 */
     __asm__ volatile("" : : : "memory");
@@ -48,19 +62,19 @@ static u32 at(u32 base, int x, int y) { return base + y * HE_PITCH + x; }
 
 static int fill(u32 dst, int w, int h, u32 color)
 {
-    return submit((struct he_cmd){.op = HE_FILL, .dst = dst, .dp = HE_PITCH,
+    return he_send((struct he_cmd){.fmt = HE_INDEX8, .op = HE_FILL, .dst = dst, .dp = HE_PITCH,
                                   .w = w, .h = h, .fg = color});
 }
 
 static int copy(u32 dst, u32 src, int w, int h)
 {
-    return submit((struct he_cmd){.op = HE_COPY, .dst = dst, .dp = HE_PITCH,
+    return he_send((struct he_cmd){.fmt = HE_INDEX8, .op = HE_COPY, .dst = dst, .dp = HE_PITCH,
                                   .w = w, .h = h, .src = src, .sp = HE_PITCH});
 }
 
 static int load_palette(u32 first, u32 count)
 {
-    return submit((struct he_cmd){.op = HE_PALETTE, .src = V2P(colors + first),
+    return he_send((struct he_cmd){.fmt = HE_INDEX8, .op = HE_PALETTE, .src = V2P(colors + first),
                                   .w = count, .arg = first});
 }
 
@@ -87,14 +101,36 @@ static u32 __attribute__((cold)) reserve(u32 owner, u32 role)
     return 0;
 }
 
+static int reset_device(void *ctx)
+{
+    outpd(HE_PORT, 0);
+    return 0;
+}
+
 int __attribute__((cold)) hal_emu_boot_reserve(void)
 {
     client = reserve(LEDGER_OWNER_BOOT, LEDGER_ROLE_CLIENT);
     display = client ? reserve(LEDGER_OWNER_KERNEL, LEDGER_ROLE_DISPLAY) : 0;
-    if (client && !display)
-        (void)ledger_surface_release(ledger_surface_find(LEDGER_SF_HAL_EMU, LEDGER_ROLE_CLIENT) -
-                                     ledger_surfaces);
-    return display != 0;
+    if (!client) return 0;
+    if (display) {
+        u32 pages = pgalloc_limit_pfn() / 4, first;
+        if (pages > HE_VRAM_MAX / PAGE_SIZE) pages = HE_VRAM_MAX / PAGE_SIZE;
+        if (pages > HE_WORK / PAGE_SIZE &&
+            pgalloc_alloc_n_owner(LEDGER_OWNER_KERNEL, pages, MEM_PHYS_EXEC_FLOOR / PAGE_SIZE,
+                                  pgalloc_limit_pfn(), LEDGER_TOP_DOWN, &first)) {
+            static struct reboot_hook hook = {.run = reset_device};
+            he_vram = first * PAGE_SIZE;
+            he_heap_bytes = pages * PAGE_SIZE - HE_WORK;
+            sys_register_reboot(&hook);
+            return 1;
+        }
+        ledger_surface_release(ledger_surface_find(LEDGER_SF_HAL_EMU, LEDGER_ROLE_DISPLAY) -
+                               ledger_surfaces);
+        display = 0;
+    }
+    ledger_surface_release(ledger_surface_find(LEDGER_SF_HAL_EMU, LEDGER_ROLE_CLIENT) -
+                           ledger_surfaces);
+    return 0;
 }
 
 /* ---- 共通の入口 ---- */
@@ -102,15 +138,13 @@ static int probe(void) { return display && !failed; }
 
 static void enter(void)
 {
-    if (shown) return;
-    shown = !submit((struct he_cmd){.op = HE_MODE, .dst = display, .dp = HE_PITCH,
-                                    .w = HE_WIDTH, .h = HE_HEIGHT});
+    shown = !he_set_front(display, HE_PITCH, HE_WIDTH, HE_HEIGHT, HE_INDEX8);
 }
 
 /* 装置を外すと、エミュレータが PC-98 の画面を出し直す。 */
 static void leave(void)
 {
-    if (shown) (void)submit((struct he_cmd){.op = HE_DISABLE});
+    if (shown) (void)he_send((struct he_cmd){.fmt = HE_INDEX8, .op = HE_DISABLE});
     shown = false;
 }
 
@@ -120,6 +154,13 @@ static int child_defaults(void)
     int rc = fill(client, HE_WIDTH, HE_HEIGHT, 0);
     if (!rc) rc = fill(display, HE_WIDTH, HE_HEIGHT, 0);
     if (!rc) rc = load_palette(0, HE_COLORS);
+    if (!rc) {
+        u16 *rgb = P2V(he_work_pa());
+        for (u32 c = 0; c < 3; ++c)
+            for (u32 i = 0; i < HE_COLORS; ++i)
+                rgb[c * HE_COLORS + i] = i * 257;
+        rc = he_send((struct he_cmd){.op = HE_GAMMA, .src = he_work_pa(), .fmt = HE_INDEX8});
+    }
     if (!rc) gfx2_pal_set(0, HE_COLORS, colors);
     return rc;
 }
@@ -184,7 +225,11 @@ static int blit(int dx, int dy, int sx, int sy, int w, int h)
     return copy(at(client, dx, dy), at(client, sx, sy), w, h);
 }
 
-/* ---- HAL v2 の描画面 (ctx = 面の先頭) ---- */
+/* ---- HAL v2 の描画面 ---- */
+struct he_draw {
+    struct gfx2_surf *surf, ram;
+};
+
 static int native_mode(void *provider, u32 head, u32 fmt, u32 index, GFX2_ModeInfo *out)
 {
     return OS32_ERR_INVAL;
@@ -192,72 +237,69 @@ static int native_mode(void *provider, u32 head, u32 fmt, u32 index, GFX2_ModeIn
 
 static int bind_screen(void *provider, u32 head, const GFX2_ModeInfo *m, struct native_screen *out)
 {
-    u32 pfn;
-    if (!pgalloc_alloc_n_owner(LEDGER_OWNER_KERNEL, HE_PAGES, MEM_PHYS_EXEC_FLOOR / PAGE_SIZE,
-                               pgalloc_limit_pfn(), 0, &pfn)) return OS32_ERR_NOSPC;
-    u8 *pixels = P2V(pfn * PAGE_SIZE);
-    kmemset(pixels, 0, HE_BYTES);
-    *out = (struct native_screen){
-        .draw = {.w = m->w, .h = m->h, .fmt = m->fmt, .pool = GFX2_POOL_SYSMEM,
-                 .pitch = HE_PITCH, .bytes = HE_BYTES, .kva = pixels},
-        .display_fmt = m->fmt, .transfer_fmt = m->fmt, .ctx = pixels
-    };
+    struct he_draw *d = kmalloc(sizeof(*d));
+    if (!d) return OS32_ERR_NOSPC;
+    struct gfx2_surf *s = out->backing;
+    if (!s) {
+        u32 pitch = (m->w * gfx2_fmt_bytes(m->fmt) + HE_ALIGN - 1) & ~(HE_ALIGN - 1);
+        s = &d->ram;
+        *s = (struct gfx2_surf){.owner = LEDGER_OWNER_KERNEL, .pool = GFX2_POOL_SYSMEM,
+              .w = m->w, .h = m->h, .fmt = m->fmt, .pitch = pitch, .bytes = pitch * m->h};
+        int rc = gfx2_sysmem_alloc(s, s->owner);
+        if (rc) {
+            kfree(d);
+            return rc;
+        }
+    }
+    d->surf = s;
+    out->ctx = d;
+    out->display_fmt = out->transfer_fmt = m->fmt;
+    out->draw = (struct gfx2_alias_desc){.w = s->w, .h = s->h, .fmt = s->fmt, .pool = s->pool,
+        .pitch = s->pitch, .bytes = s->bytes, .gpu_off = s->gpu_off, .kva = s->kva};
     return 0;
 }
 
-static void draw_release(void *pixels)
+static void draw_release(void *ctx)
 {
-    pgalloc_free_n_owner(LEDGER_OWNER_KERNEL, V2P(pixels) / PAGE_SIZE, HE_PAGES);
+    struct he_draw *d = ctx;
+    if (d->surf == &d->ram) gfx2_sysmem_free(&d->ram);
+    kfree(d);
 }
 
 static int check_native(void *ctx, const struct gfx2_exec *ex, u32 *how)
 {
-    const GFX2_Op *op = ex->op;
     *how = GFX2_HOW_NOSUPPORT;
-    if (!ex->dst || ex->dst->role != GFX2_ROLE_DRAW || ex->pat || (op->flags & ~GFX2_F_CLIP))
-        return 0;
-    if (op->op == GFX2_OP_FILL && op->rop == GFX2_ROP_PATCOPY) {
-        if (op->fg.v >= HE_COLORS) return OS32_ERR_INVAL;
-        *how = GFX2_HOW_HW;
-    } else if (op->op == GFX2_OP_COPY && op->rop == GFX2_ROP_SRCCOPY && ex->src == ex->dst)
-        *how = GFX2_HOW_HW;
     return 0;
 }
 
 static int run_native(void *ctx, const struct gfx2_exec *ex, const struct native_changes *changed)
 {
-    const struct gfx2_rect *r = &ex->clip;
-    const GFX2_Op *op = ex->op;
-    if (r->w <= 0 || r->h <= 0) return 0;
-    u32 base = V2P(ctx), dst = at(base, r->x, r->y);
-    int rc = op->op == GFX2_OP_FILL ? fill(dst, r->w, r->h, op->fg.v) :
-             copy(dst, at(base, op->sx + r->x - op->dx, op->sy + r->y - op->dy), r->w, r->h);
-    if (!rc) changed->rect(changed->ctx, r);
-    return rc;
+    return OS32_ERR_NOSYS;
 }
 
 static int rows(void *ctx, u32 write, const struct gfx2_rect *r, u8 *p, u32 pitch)
 {
-    u8 *line = (u8 *)ctx + r->y * HE_PITCH + r->x;
-    for (int j = 0; j < r->h; ++j, line += HE_PITCH, p += pitch) {
-        if (write) kmemcpy(line, p, r->w);
-        else kmemcpy(p, line, r->w);
+    struct gfx2_surf *s = ((struct he_draw *)ctx)->surf;
+    u32 cpp = gfx2_fmt_bytes(s->fmt);
+    u8 *line = P2V(he_surf_pa(s) + r->y * s->pitch + r->x * cpp);
+    for (int j = 0; j < r->h; ++j, line += s->pitch, p += pitch) {
+        if (write) kmemcpy(line, p, r->w * cpp);
+        else kmemcpy(p, line, r->w * cpp);
     }
     return 0;
 }
 
 static int present(void *ctx, const struct gfx2_rect *r)
 {
-    return copy(at(display, r->x, r->y), at(V2P(ctx), r->x, r->y), r->w, r->h);
+    return he_present(((struct he_draw *)ctx)->surf, r);
 }
 
 static int front_row(void *ctx, int x, int y, u32 n, const void *in)
 {
-    kmemcpy(P2V(at(display, x, y)), in, n);
-    return 0;
+    return he_front_row(x, y, n, in);
 }
 
-static int palette(void *provider, u32 first, u32 count, const u32 *rgb)
+int he_palette(void *provider, u32 first, u32 count, const u32 *rgb)
 {
     kmemcpy(colors + first, rgb, count * sizeof(*rgb));
     return load_palette(first, count);
@@ -266,11 +308,7 @@ static int palette(void *provider, u32 first, u32 count, const u32 *rgb)
 static const struct native_ops native = {
     .native_mode = native_mode, .bind_screen = bind_screen, .check_native = check_native,
     .run_native = run_native, .rows = rows, .present = present,
-    .front_row = front_row, .palette = palette
-};
-
-static const GfxMode modes[] = {
-    {HE_WIDTH, HE_HEIGHT, GFX_FMT_PACKED8, 8, 0, 0, HE_PITCH}
+    .front_row = front_row, .palette = he_palette
 };
 
 GfxBackend gfx_backend_hal_emu = {
@@ -278,6 +316,7 @@ GfxBackend gfx_backend_hal_emu = {
     .present_rect = present_rect, .set_palette = set_palette, .enter = enter, .leave = leave,
     .fill_rect = fill_rect, .blit = blit,
     .bb_pitch = HE_PITCH, .bb_format = GFX_BB_PACKED8,
-    .modes = modes, .mode_count = 1, .child_defaults = child_defaults,
+    .modes = modes, .mode_count = sizeof(modes) / sizeof(modes[0]),
+    .v2 = &hal_emu_v2, .child_defaults = child_defaults,
     .native_ops = &native, .native_provider = &gfx_backend_hal_emu, .native_release = draw_release
 };

@@ -79,8 +79,8 @@ static const struct gfx_provider providers[] = {
       .driver = "trident", .connector_type = GFX2_CONN_VGA,
       .overlay_fmt = 1u << 1, .overlay_filter = 1u << 1, /* YUY2, nearest */
       .shim_scanout_formats = (1UL << GFX2_FMT_INDEX8) | (1UL << GFX2_FMT_RGB565) | (1UL << GFX2_FMT_XRGB8888) },
-    { .v1 = &gfx_backend_hal_emu, .kind = LEDGER_SF_HAL_EMU, .sync = hal_emu_sync, .fixed_scan = true,
-      .ver_name = "hal-emu", .native_hw = GFX2_CAP2D(GFX2_OP_FILL) | GFX2_CAP2D(GFX2_OP_COPY),
+    { .v1 = &gfx_backend_hal_emu, .kind = LEDGER_SF_HAL_EMU, .sync = hal_emu_sync, .scan_pool = GFX2_POOL_VRAM,
+      .ver_name = "hal-emu",
       .software_ops = &gfx2_v1_shim, .apply_palette = hal_emu_session_palette,
       .driver = "hal_emu", .connector_type = GFX2_CONN_VGA },   /* NP21/W の仮想装置 */
     { .leave_on_switch = false, .v1 = &gfx_backend_cirrus, .kind = LEDGER_SF_CIRRUS, .sync = cirrus_sync, .fixed_scan = true,
