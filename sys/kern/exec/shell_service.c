@@ -7,7 +7,7 @@
  *  font_guard_run (T7b-b3 S2) は段 A/B の後に sys/kern/console/font_guard.c へ。
  *
  *  wrapper は noinline で、このファイルは -fno-optimize-sibling-calls で
- *  組む (build/kernel.mk)。戻り値は volatile に受けてから返し、尾呼出しに
+ *  組む (build/config.mk)。戻り値は volatile に受けてから返し、尾呼出しに
  *  しない — __builtin_return_address(0) が「表を呼んだ shell の番地」で
  *  あり続けるための約束 (設計 §3-2)。
  *

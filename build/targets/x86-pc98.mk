@@ -5,7 +5,7 @@ include build/kernel-objects.mk
 $(KERNEL_OBJ_PREFIX)sys/platform/pc98/video/backend_pc98.o: private KERNEL_CFLAGS += -DPC98_TWO_PAGES
 MOD_OUT := $(BUILD_OUT)
 MOD_DEST := $(BUILD_OUT) $(R1_OUT)
-MOD_CFLAGS = $(CFLAGS_BASE) -Os $(1) $(INC_KERNEL) -I.
+MOD_CFLAGS = $(KERNEL_CFLAGS) -Os $(1) $(INC_KERNEL) -I.
 MOD_LDSCRIPT := build/x86-module.ld
 MOD_STAMP := build/config.mk
 MOD_PACK_ARGS = --vmkernel $(1)/vmkernel.lz4
@@ -15,7 +15,7 @@ C_KERNEL_OBJ += $(2)
 R1_OBJECTS += $(2)
 $(BUILD_OUT)/kernel.elf $(R1_OUT)/kernel.elf: $(2)
 $(foreach s,$(MOD_$(1)_RESIDENT),$(KERNEL_OBJ_PREFIX)$(s:.c=.o) $(R1_OBJ)/$(s:.c=.o)): $(mod_gen)
-$(foreach s,$(MOD_$(1)_RESIDENT),$(KERNEL_OBJ_PREFIX)$(s:.c=.o) $(R1_OBJ)/$(s:.c=.o)): private CFLAGS_BASE += -I$(mo)
+$(foreach s,$(MOD_$(1)_RESIDENT),$(KERNEL_OBJ_PREFIX)$(s:.c=.o) $(R1_OBJ)/$(s:.c=.o)): private KERNEL_CFLAGS += -I$(mo)
 endef
 SQLITE_FP_SRCS := $(SOFTFLOAT_SQLITE_SOURCES)
 SQLITE_FP_CFLAGS := $(SOFTFLOAT_FLAGS)

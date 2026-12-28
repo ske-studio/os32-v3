@@ -16,9 +16,9 @@ def verify(config):
     with tempfile.TemporaryDirectory() as tmp:
         exe = Path(tmp) / "focus"
         gui = build_gui(fixture, tmp)
-        for image, includes in (("pc98", "INC_KERNEL"), ("link-sh", "KB_INC")):
-            query = (f'input-focus-config: ; @echo $(filter -Isys/platform/% -Iplatform/%,'
-                     f'$({includes})) $(filter sys/input/input_delivery.c,$(C_KERNEL))')
+        for image in ("pc98", "link-sh"):
+            query = ('input-focus-config: ; @echo $(filter -Isys/platform/% -Iplatform/%,'
+                     '$(INC_KERNEL)) $(filter sys/input/input_delivery.c,$(C_KERNEL))')
             selected = shlex.split(subprocess.check_output(
                 ["make", "-s", "--no-print-directory", *flags(image), "--eval=" + query,
                  "input-focus-config"], text=True))

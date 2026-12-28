@@ -34,9 +34,9 @@ KDEBUG_GENERATED := $(addprefix $(KDEBUG_GEN)/,kdebug_imports.h kdebug_imports.j
 $(KDEBUG_GENERATED) &: sys/kern/module/kdebug_imports.def tools/gen_kdebug_imports.py tools/mkmod.py sdk/target_profile.py tools/module_schema.py build/kdebug.mk $(MODULE_SCHEMA) $(KDEBUG_DEF_SOURCES)
 	python3 tools/gen_kdebug_imports.py --stage $(KDEBUG_STAGE) --out-dir $(KDEBUG_GEN) --stub $(KDEBUG_STUB)
 
-$(KERNEL_OBJ_PREFIX)sys/kern/kdebug/kdebug_module.o: sys/kern/kdebug/kdebug_module.c build/config.mk build/kdebug.mk $(KDEBUG_GEN)/kdebug_imports.h $(MODULE_SCHEMA)
-	@mkdir -p $(@D)
-	$(CC) $(KERNEL_CFLAGS) $(INC_KERNEL) $(call module_inc,$(KDEBUG_GEN)) -c sys/kern/kdebug/kdebug_module.c -o $@
+TU_CFLAGS_sys/kern/kdebug/kdebug_module.c = $(call module_inc,$(KDEBUG_GEN))
+$(KERNEL_OBJ_PREFIX)sys/kern/kdebug/kdebug_module.o $(R1_OBJ)/sys/kern/kdebug/kdebug_module.o: \
+    $(KDEBUG_GEN)/kdebug_imports.h build/kdebug.mk
 
 $(KDEBUG_OUT)/recover_profile.o: KERNEL_CFLAGS += -DRECOVER_MODULE
 
@@ -89,9 +89,6 @@ $(BUILD_OUT)/kdebug.bin: $(KDEBUG_OUT)/kdebug.elf $(KDEBUG_GEN)/kdebug_imports.j
 $(R1_OUT)/kdebug.bin: $(KDEBUG_OUT)/kdebug.elf $(KDEBUG_GEN)/kdebug_imports.json $(R1_OUT)/vmkernel.lz4 tools/mkmod.py sdk/target_profile.py tools/module_schema.py sdk/kapi.json sdk/include/os32/os32_generations.h build/kdebug.mk
 	$(call pack_kdebug,$(R1_OUT)/vmkernel.lz4)
 
-$(R1_OBJ)/sys/kern/kdebug/kdebug_module.o: sys/kern/kdebug/kdebug_module.c build/config.mk build/kdebug.mk $(KDEBUG_GEN)/kdebug_imports.h
-	mkdir -p $(@D)
-	$(CC) $(KERNEL_CFLAGS) -DOS32_R1_FIXTURE $(INC_KERNEL) $(call module_inc,$(KDEBUG_GEN)) -c sys/kern/kdebug/kdebug_module.c -o $@
 $(R1_OUT)/kernel.elf: $(KDEBUG_KEXPORT_OBJ)
 R1_OBJECTS += $(KDEBUG_KEXPORT_OBJ)
 

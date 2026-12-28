@@ -176,7 +176,6 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 | ARCH-INC-NAMES | ビルドの規則に残る、機種・CPU の名前付きの -I 17 行 (うち 9 行は PowerMac の規則が pc98・x86 を名指す。build/ppc-user.mk・build/targets/ppc-powermac.mk ほか) を `$(INC_MACHINE)`・`$(INC_CPU)` か専用のファイルだけの規則へ (DECISIONS U126) | クリーンインストールの後。両機種の生成物が同じバイトである事を確かめる |
 | F-9 | USER の割当器の既知の限界: 主 arena の EXACT 伸長が割当ごとに 1 回失敗する (O(N))、大塊一覧の O(N) 走査、虫食いの free で extent 表 (32 本) が満杯だと unmap が EFULL (exit で回収)、大塊 realloc の旧 unmap だけ失敗すると成功を返しつつ errno=ENOMEM と旧ブロックが残る。64KiB の確保が ENOSPC で丸め量へ再試行する経路と、生きたブロックを持ったままの trim はホストの試験だけ。主な性能の問題は T3c4 で解消 (副 arena の最小 64KiB、小割当 256 個が 1.57 秒 → 0.10 秒、`~/os32-tmp/evidence/2026-10-18/t3b3_t3c4_np21w/RESULT.md`) | 実アプリの実測で問題が出た時、または P6 の割当器の見直し。採取手順の記録は tools/ops/t3c3.md (旧版 8e4b3936c) |
 | KPEEK-LGY98 | `peek -l` の LAN の出口は e82557.mod (82557) だけ。LGY-98 には生フレームを送る口 (sys/net/link.h) が無く、NP21/W では常にシリアルへ戻る (設計どおり) | LGY-98 で LAN の出口が要る時に、送り口の設計から |
-| RUST-PANIC-EXIT | CPL=3 の Rust のアプリの panic は `sys_exit` で終わる決まり ([MEMMAP_V3](../../decisions/MEMMAP_V3.md) D36) だが、`sdk/rust/os32api/src/lib.rs` の panic の処理は診断を出した後 `loop {}` で回り続ける | 次に os32api を触る段で `sys_exit` に替える |
 | RUST-CPU386 | D36 は `cpu=i386` の明示を前提にするが、`sdk/rust/i686-os32-none.json` に `cpu` が無い。`-Ctarget-cpu=i386` を渡すのは `build/mucom.mk` だけ。最終の ELF の命令の検査は別に在る | ターゲットに書くか、書かずに命令の検査だけに頼るかを確かめて決める。次に Rust のターゲットか nightly を触る段 |
 | INSTALL-FILE-64M | インストーラの大きさの見積もり (userland/system の inst_disk.h・ext2_need.h) だけ、1 ファイル 67,383,296 バイトで断る。ext2 は約 16 GiB まで書ける。今の配布物には影響なし | 64 MB を越えるファイルを CD から入れる時。見積もりに三重間接の表を足す |
 

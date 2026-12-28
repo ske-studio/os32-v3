@@ -804,6 +804,10 @@ static int do_get(const CfgArgs *a)
                 if (blen >= 0) have = 1; else bad = 1;
             }
         }
+    } else if (st != CFG_MISSING) {
+        out_str(status_name(st));
+        out_str("\n");
+        return close_note(db, 1);
     }
     if (bad || cfg_status(db) == CFG_ERROR) rc = 1;
     note_status(db);

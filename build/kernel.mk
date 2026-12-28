@@ -1,7 +1,7 @@
 # x86 kernel products; source selection belongs to build/select.mk.
 
 $(BUILD_ID_OBJ): $(BUILD_ID_SRC)
-	$(CC) $(CFLAGS_BASE) -Iinclude -Isys/include -Isys/hal/time -Isys/hal/gfx -Isys/hal/input -Isys/platform/pc98 -Isys/hal/sound -Isys/arch/x86 -c $< -o $@
+	$(call kernel_cc,$<) -o $@
 
 # kapi/ モジュール
 KAPI_GENERATED := sys/include/kapi_call_generated.h sys/kapi/kapi_generated.c sys/kern/exec/exec_kapi_init.inc \

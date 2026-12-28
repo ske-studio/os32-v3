@@ -232,7 +232,6 @@ endif
 
 # exec のフックの旗は arch を問わず渡す。無い時の実体は exec を持つ像だけが組む。
 include build/sources/hooks.mk
-KERNEL_CFLAGS_EXTRA += $(HOOK_DEFS)
 C_COMMON_EXEC_HOOKS = $(if $(filter 1,$(FEATURE_EXEC)),$(C_COMMON_HOOKS_ABSENT))
 ifeq ($(IMAGE_ORDER),kboot)
 # kboot の像: arch・platform の持ち物も像の機能ごとの組から選ぶ。リンクの並びは所有者集合の順
@@ -285,5 +284,5 @@ ifeq ($(TICK1K),1)
 ifneq ($(ARCH)-$(PLATFORM),x86-pc98)
 $(error TICK1K requires x86-pc98)
 endif
-KERNEL_CFLAGS_EXTRA += -DTICK_IRQ_HZ=1000
+KERNEL_CFLAGS_PLATFORM += -DTICK_IRQ_HZ=1000
 endif

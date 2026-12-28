@@ -195,11 +195,17 @@ static void putchar_raw(char ch, u8 color)
     }
 }
 
+/* GUI の端末へ渡した文は起動ログに混ぜない。 */
+static void console_bootlog(const char *buf, u32 size)
+{
+    if (!con_sink_is_enabled()) bootlog_push(buf, size);
+}
+
 /* 1文字出力 */
 void shell_putchar(char ch, u8 color)
 {
     con_sink_push_print(&ch, 1, color);
-    bootlog_push(&ch, 1);             /* 起動ログ (色は捨てる) */
+    console_bootlog(&ch, 1);
     if (CONSOLE_PUTCHAR_MIRROR && (rshell_active || boot_serial_mirror)) con_output_putchar(ch);
     if (!console_render_allowed()) return;   /* 票 K6C-2 / V86: 描画抑止 */
     putchar_raw(ch, color);
@@ -214,7 +220,7 @@ void shell_print(const char *str, u8 color)
      * shell_print_dec / shell_print_hex32 はここへ落ちるので、あちらに
      * 差し込みは要らない (二重に積むことになる)。 */
     con_sink_push_print(str, kstrlen(str), color);
-    bootlog_push(str, kstrlen(str));  /* 起動ログ (色は捨てる) */
+    console_bootlog(str, kstrlen(str));
     while (*str) {
         if (render) putchar_raw(*str, color);
         if (rshell_active || boot_serial_mirror) con_output_putchar(*str);
@@ -300,7 +306,7 @@ void shell_print_utf8(const char *utf8_str, u8 color)
         return;
     }
     con_sink_push_print(utf8_str, kstrlen(utf8_str), color);
-    bootlog_push(utf8_str, kstrlen(utf8_str));
+    console_bootlog(utf8_str, kstrlen(utf8_str));
     if (rshell_active || boot_serial_mirror) {
         const char *s = utf8_str;
         while (*s) con_output_putchar(*s++);
@@ -341,7 +347,7 @@ void console_write(const char *buf, u32 size, u8 color)
     u32 remaining = size;
 
     con_sink_push_print(buf, size, color);
-    bootlog_push(buf, size);
+    console_bootlog(buf, size);
     if (rshell_active || boot_serial_mirror) {
         u32 i;
         for (i = 0; i < size; i++) con_output_putchar(buf[i]);

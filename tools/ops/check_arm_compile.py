@@ -96,58 +96,6 @@ DEPFLAGS_DROP = ["-MMD", "-MP"]
 # -Wall は付けない — 測るのはエラーであって警告ではなく、出力が膨らむだけ。
 KERNEL_EXTRA_FLAGS = ["-O2", "-D__KERNEL_BUILD__"]
 
-# --- ファイル -> インクルード変数の対応 (build/kernel.mk のルールを写したもの) ---
-# build/kernel.mk の CORE_KERNEL_INCLUDES と描画バックエンドの個別ルール。
-CORE_INC_KERNEL = [
-    "sys/dev/ata/atapi_body.c",
-    "sys/dev/ata/atapi_module.c",
-    "sys/dev/net/e82557/e82557_body.c",
-    "sys/dev/net/e82557/e82557_module.c",
-    "sys/dev/sound/cs4231/pcm_body.c",
-    "sys/dev/sound/cs4231/pcm_module.c",
-    "sys/dev/sound/fm/fm_body.c",
-    "sys/dev/sound/fm/fm_module.c",
-    "sys/dev/video/cirrus/cirrus_body.c",
-    "sys/dev/video/cirrus/cirrus_module.c",
-    "sys/dev/video/geforce/geforce_body.c",
-    "sys/dev/video/geforce/geforce_module.c",
-    "sys/dev/video/geforce/geforce_platform.c",
-    "sys/dev/video/kcg/kcg_body.c",
-    "sys/dev/video/kcg/kcg_module.c",
-    "sys/platform/pc98/input/mouse.c",
-    "sys/dev/block/loop_dev.c",
-    "sys/dev/net/ne2000/ne2000.c",
-    "sys/dev/net/ne2000/lgy98.c",
-    "sys/dev/block/fdc.c",
-    "sys/fs/serialfs/sfs_session_fg.c",
-    "lib/sqlite3/os32_sqlite_test.c",
-]
-DRIVERS_INC_GFX = [
-    "sys/dev/video/cirrus/backend_cirrus.c",
-    "sys/platform/pc98/video/cirrus/cirrus_identify.c",
-    "sys/dev/video/geforce/backend_geforce.c",
-    "sys/dev/video/geforce/gf_present.c",
-    "sys/platform/pc98/video/backend_pc98.c",
-    "sys/platform/pc98/video/backend_pegc.c",
-    "sys/platform/pc98/video/pc98_route.c",
-]
-
-# 先に一致したものを採る。fs/fat/fatfs/ は fs/ より先でなければならない。
-INC_RULES = [
-    ("fs/fat/fatfs/", "INC_FATFS"),
-    ("init/", "INC_KERNEL"),
-    ("mm/", "INC_KERNEL"),
-    ("arch/x86/kernel/", "INC_KERNEL"),
-    ("kernel/", "INC_KERNEL"),
-    ("net/", "INC_KERNEL"),
-    ("drivers/", "INC_DRIVERS"),
-    ("gfx/", "INC_GFX"),
-    ("fs/", "INC_FS"),
-    ("exec/", "INC_EXEC"),
-    ("kapi/", "INC_KAPI"),
-    ("lib/", "INC_LIB"),
-]
-
 # --- 失敗の分類 ---
 # 最初のエラー 1 行だけを見て機械的に決める。**上から順に当てて最初の一致を
 # 採る**。io.h は asm エラーでもあるので、asm より先に見ないと全部 (a) に
@@ -215,7 +163,7 @@ def read(path):
 
 def make_config_vars(config_root=PROJ_DIR):
     """Ask make to expand flags, including functions, defaults and appends."""
-    names = sorted({var for _prefix, var in INC_RULES} | {"CFLAGS_COMMON"})
+    names = ["CFLAGS_COMMON", "INC_KERNEL", "TU_CFLAGS_sys/fs/fat/fatfs/ff.c"]
     env = dict(os.environ)
     # Independent query: do not inherit dry-run/jobserver flags or overrides.
     for name in ("MAKEFLAGS", "MFLAGS", "MAKEOVERRIDES", "GNUMAKEFLAGS"):
@@ -263,17 +211,6 @@ def is_known_non_kernel(path):
         if path == pref or path.startswith(pref):
             return True
     return False
-
-
-def inc_var_for(path):
-    if path in CORE_INC_KERNEL:
-        return "INC_KERNEL"
-    if path in DRIVERS_INC_GFX:
-        return "INC_GFX"
-    for prefix, var in INC_RULES:
-        if path.startswith(prefix):
-            return var
-    return "INC_KERNEL"
 
 
 def build_flags(varmap):
@@ -377,7 +314,7 @@ def resolve_asm_origin(cc, flags, inc, path):
 
 
 def compile_one(cc, flags, incmap, path):
-    inc = shlex.split(incmap[inc_var_for(path)])
+    inc = shlex.split(incmap.get("TU_CFLAGS_" + path, "") + " " + incmap["INC_KERNEL"])
     proc = _run([cc] + flags + inc + ["-c", "-o", os.devnull, path])
     if proc.returncode == 0:
         return {"file": path, "ok": True}
@@ -416,9 +353,7 @@ def main():
         return 1
 
     flags, dropped = build_flags(varmap)
-    incmap = {}
-    for _prefix, var in INC_RULES:
-        incmap[var] = varmap[var]
+    incmap = {k: v for k, v in varmap.items() if k != "CFLAGS_COMMON"}
 
     missing_inc = sorted({v for v in incmap if not incmap[v].strip()})
     if missing_inc:

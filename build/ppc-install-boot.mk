@@ -5,28 +5,27 @@ HD_SPECIAL := sys/arch/ppc/kernel_entry.o sys/platform/powermac/kboot_capture.o 
  sys/platform/powermac/ide_tree.o sys/platform/powermac/ppc_kernel.o
 HD_SHARED := $(filter-out $(addprefix $(KB_OUT)/,$(HD_SPECIAL) sys/platform/powermac/module_pair.o),$(KB_OBJ))
 HD_OBJECTS := $(addprefix $(HD_DIR)/,$(HD_SPECIAL) sys/platform/powermac/product_boot.o)
-HD_FLAGS := $(filter-out -DPM_ROOT_FRAME=%,$(KB_FLAGS)) -DPM_PRODUCT_BOOT=1 -DPM_ROOT_FRAME=0
-$(HD_DIR)/%.o: %.c $(HD_MUT_FILE) $(KB_GEN)/stamp $(KB_OUT)/memmap_layout.h $(KB_SELECT_MK) build/ppc-install-boot.mk
+$(HD_DIR)/%.o: %.c $(KB_OUT)/memmap_layout.h $(KB_GEN)/stamp
 	@mkdir -p $(@D)
-	$(KB_CC) $(HD_FLAGS) -c $(if $(filter $<,$(HD_MUT_SRC)),$(HD_MUT_FILE),$<) -o $@
-$(HD_DIR)/%.o: %.S $(KB_OUT)/memmap_layout.h build/ppc-install-boot.mk
+	$(call kernel_cc,$<,$(PM_PRODUCT)) -o $@
+$(HD_DIR)/%.o: %.S $(KB_OUT)/memmap_layout.h $(KB_GEN)/stamp
 	@mkdir -p $(@D)
-	$(KB_CC) $(HD_FLAGS) -c $< -o $@
-$(HD_DIR)/kernel.ld: sys/arch/ppc/kernel.ld $(KB_OUT)/memmap_layout.h
+	$(call kernel_cc,$<,$(PM_PRODUCT)) -o $@
+$(HD_DIR)/kernel.ld: sys/arch/ppc/kernel.ld $(KB_OUT)/memmap_layout.h $(KB_GEN)/stamp $(PROFILE_MAKEFILES)
 	@mkdir -p $(@D)
-	$(KB_CC) $(HD_FLAGS) -MT $@ -MF $@.d -E -P -x c $< -o $@
+	$(CC) $(KERNEL_CFLAGS) $(PM_PRODUCT) $(INC_KERNEL) -MT $@ -MF $@.d -E -P -x c $< -o $@
 $(HD_DIR)/PRODUCT.ELF: $(KB_ELF) $(HD_SHARED) $(HD_OBJECTS) $(KB_EXTRA) $(HD_DIR)/kernel.ld tools/ppc/product_media.py
 	@set -e; pair=$$(python3 -B tools/ppc/product_media.py pair "$(KB_ELF)"); \
-	$(KB_CC) $(KB_MACHINE) -no-pie -Wl,--gc-sections,--no-undefined,-z,noexecstack \
-	-Wl,--defsym,kboot_tick=tick_count,--defsym,pm_distribution_pair=$$pair $(KB_KEEP_PAIR) \
+	$(RAW_CC) $(CFLAGS_MACHINE) $(KB_LINK_FLAGS) \
+	-Wl,--defsym,pm_distribution_pair=$$pair \
 	-Wl,-T,$(HD_DIR)/kernel.ld $(HD_OBJECTS) $(HD_SHARED) $(KB_EXTRA) -o $@
 $(HD_DIR)/loader.ld: sys/arch/ppc/boot.ld sys/platform/powermac/platform_of_layout.h
 	@mkdir -p $(@D)
-	$(KB_CC) -E -P -x c -imacros sys/platform/powermac/platform_of_layout.h $< -o $@
+	$(RAW_CC) -E -P -x c -imacros sys/platform/powermac/platform_of_layout.h $< -o $@
 HD_LOADER := $(addprefix $(HD_DIR)/,sys/platform/powermac/of_loader_entry.o sys/platform/powermac/of_loader.o sys/arch/ppc/ofw_note.o) $(KB_OUT)/sys/arch/ppc/entry.o
 $(HD_DIR)/sys/platform/powermac/of_loader.o: sys/platform/powermac/of_loader_ext2.c sys/platform/powermac/of_loader_elf.c lib/crc32_core.inc
 $(HD_DIR)/LOADER.ELF: $(HD_LOADER) $(HD_DIR)/loader.ld $(addprefix $(KB_OUT)/,sys/platform/powermac/ofw.o sys/kern/kstring.o sys/kern/kstring_c.o)
-	$(KB_CC) $(KB_MACHINE) -no-pie -Wl,--gc-sections,-T,$(HD_DIR)/loader.ld $(filter %.o,$^) -o $@
+	$(RAW_CC) $(CFLAGS_MACHINE) -no-pie -Wl,--gc-sections,-T,$(HD_DIR)/loader.ld $(filter %.o,$^) -o $@
 $(HD_DIR)/BOOT.HFS: $(HD_DIR)/LOADER.ELF $(HD_DIR)/PRODUCT.ELF tools/ppc/product_media.py tools/ppc/boot_media.py
 	python3 -B tools/ppc/product_media.py hfs $@ $(filter %.ELF,$^)
 # The installed dictionary exceeds the compressed RAM-root staging budget.

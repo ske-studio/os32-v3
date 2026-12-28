@@ -39,7 +39,7 @@
 |---|---|
 | 対象集合 | `build/kernel.mk` の `C_KERNEL` (カーネルに実際にリンクされる C ソースの正典) |
 | フラグ | `build/config.mk` の `CFLAGS_COMMON` を**読んで**使い、x86 専用の `-m32` `-march=i386` `-mno-red-zone` だけを外す。`-O2 -D__KERNEL_BUILD__` を足してカーネル本番ビルドに揃える |
-| インクルード | `build/config.mk` の `INC_*` を読む。`build/kernel.mk` の個別ルールも写してある (`fs/fat/fatfs/` は `INC_FATFS`、`drivers/` の例外集合は `tools/ops/check_arm_compile.py` の `DRIVERS_INC_KERNEL` を参照) |
+| インクルード | Make から `INC_KERNEL` を読み、`sys/fs/fat/fatfs/ff.c` だけは同じく Make から得た `TU_CFLAGS_sys/fs/fat/fatfs/ff.c` を先に渡す。ドライバ別の表は持たない。 |
 | コンパイル | `-c -o /dev/null` (コード生成まで) |
 
 フラグとインクルードを `config.mk` から**読む**のは、ここに書き写すと二重管理に
@@ -542,7 +542,7 @@ NP21/W の既定設定 (約 16MHz) で 3 回、13 本 × 7 長 × 2 ずれ × 2 
 
 **ARM 通過本数は未計測**。`arm-none-eabi-gcc` 14.2.1 がある環境で §1 の Make ターゲットと Python の JSON 出力を実行した。どちらもコンパイル前に停止した。`build/config.mk` の `INC_KERNEL` などは現在の `-Isys/fs` などと旧配置の `-Ifs`・`-Igfx`・`-Iinclude` などを併記する。計測器は各ディレクトリの実在を要求するため、通過数も失敗分類も出力しない。§2 の 54/92 と §9 の 55/93 はそれぞれの基点の値である。
 
-再計測する際は、まず計測器のインクルード検査と現行ビルドの探索先を整合させ、対象集合とフラグを記録して §5 の x86 対照を取り直す。`parse_c_kernel` は x86・pc98 構成を選ぶため、母数が変わった場合は共通ソースと機種専用ソースの増減も記す。
+現行の計測器は §1 のとおり探索先を取得する。再計測時は対象集合とフラグを記録して §5 の x86 対照を取り直す。`parse_c_kernel` は x86・pc98 構成を選ぶため、母数が変わった場合は共通ソースと機種専用ソースの増減も記す。
 
 | 観点 | 基点で確認できる実装・検査 | ARM 計画への反映 |
 |---|---|---|

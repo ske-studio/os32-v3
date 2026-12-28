@@ -30,9 +30,8 @@ def verify(config):
     ppc = config == "link-sh"
     prefix = "powerpc" if ppc else "i386"
     tool = Path(os.environ["PPC_CROSS_DIR" if ppc else "CROSS_DIR"]) / "bin"
-    variable = "KB_INC" if ppc else "INC_KERNEL"
     includes = subprocess.check_output(["make", "-s", "--no-print-directory", *flags(config),
-        "--eval=clock-includes: ; @echo $(" + variable + ")", "clock-includes"], text=True).split()
+        "--eval=clock-includes: ; @echo $(INC_KERNEL)", "clock-includes"], text=True).split()
     fixture = Path("tests/support/fixtures/input_policy")
     with tempfile.TemporaryDirectory() as temp:
         folder = Path(temp)

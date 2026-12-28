@@ -50,7 +50,7 @@ $(error unsupported ARCH $(ARCH))
 endif
 include build/arch/$(ARCH).mk
 include build/sdk-target.mk
-PROFILE_MAKEFILES = $(filter build/%.mk,$(MAKEFILE_LIST))
+PROFILE_MAKEFILES = $(filter build/%.mk sys/conf/%.mk,$(MAKEFILE_LIST))
 
 # === インクルードパス (モジュール別) ===
 # 共通: 全カーネルモジュールが参照する基盤ヘッダ
@@ -69,7 +69,7 @@ endif
 ifneq ($(origin INC_MACHINE),override)
 override INC_MACHINE = $(PLATFORM)
 endif
-inc_base = -I. -Iinclude -Isys/arch/$(1) -Isys/hal/gfx -Isys/hal/input -Isys/hal/sound -Isys/hal/time -Isys/include -Isys/platform/$(2)
+inc_base = -I. -Isys/arch/$(1) -Isys/hal/gfx -Isys/hal/input -Isys/hal/sound -Isys/hal/time -Isys/include -Isys/platform/$(2)
 module_inc = $(if $(filter $(PLATFORM),$(INC_MACHINE)),-I$(1))
 
 # SDK の契約ヘッダ。KernelAPI 構造体の唯一の定義元 (sdk/kapi.json から生成)。
@@ -82,31 +82,16 @@ include build/softfloat.mk
 include build/select.mk
 KERNEL_SRC_INCLUDES = $(addprefix -I,$(KERNEL_SRC_DIRS))
 
-# カーネルコア: 自身 + ドライバ + fs + exec + shell + gfx + lib + kapi
-# (kernel.c は全サブシステムの初期化を行うため全モジュールを参照)
-INC_KERNEL = $(INC_COMMON) $(KERNEL_SRC_INCLUDES) -Isys/dev -Inet -Isys/hal/net -Isys/net -Ifs -Isys/fs -Iexec -Isys/kern/exec -Igfx -Isys/hal/gfx -Isys/kern/console -Isys/kern/gfx/osri -Ilib -Isys/kern -Ikapi -Isys/kapi -Ilib/sqlite3
+# カーネルの -I は 1 本。生成ヘッダの置き場 (PowerMac) は必ず先頭。
+INC_KERNEL = $(KERNEL_GEN_INC) $(INC_COMMON) $(KERNEL_SRC_INCLUDES) \
+  -Isys/dev -Isys/hal/net -Isys/net -Isys/fs -Isys/kern/exec -Isys/kern/gfx/osri \
+  -Ilib -Isys/kapi -Ilib/sqlite3
 
-# ドライバ: 共通 + 自身 + gfx (kcg->gfx依存)
-INC_DRIVERS = $(INC_COMMON) -Isys/dev -Igfx -Isys/hal/gfx -Isys/kern/console -Isys/kern/gfx/osri -Ilib -Isys/kern $(KERNEL_SRC_INCLUDES)
-
-# GFX: 共通 + 自身 + ドライバ (palette依存) + FS (dump時のファイル出力)
-INC_GFX = $(INC_COMMON) -Igfx -Isys/hal/gfx -Isys/kern/console -Isys/kern/gfx/osri -Isys/dev -Ifs -Isys/fs -Ilib -Isys/kern $(KERNEL_SRC_INCLUDES)
-
-# FS: 共通 + 自身 + ドライバ (disk/ide依存)
-INC_FS = $(INC_COMMON) -Ifs -Isys/fs -Ifs/fat/fatfs -Isys/fs/fat/fatfs -Isys/dev $(KERNEL_SRC_INCLUDES) -Ilib -Isys/kern
-
-# FatFS: fs/fat/fatfs/ ディレクトリ内のソースを独自の string.h スタブで解決
-# -Ifs/fat/fatfs -Isys/fs/fat/fatfs を先頭に指定して <string.h> → sys/fs/fat/fatfs/string.h へ誘導
-INC_FATFS = -Ifs/fat/fatfs -Isys/fs/fat/fatfs $(INC_COMMON) -Ifs -Isys/fs -Isys/dev $(KERNEL_SRC_INCLUDES) -Ilib -Isys/kern
-
-# exec: 共通 + exec + kapi + fs + gfx + ドライバ (kbd依存)
-INC_EXEC = $(INC_COMMON) -Iexec -Isys/kern/exec -Ikapi -Isys/kapi -Ifs -Isys/fs -Igfx -Isys/hal/gfx -Isys/kern/console -Isys/kern/gfx/osri -Isys/dev -Ilib -Isys/kern $(KERNEL_SRC_INCLUDES)
-
-# KAPI: 全モジュール (全APIラッパーのため)
-INC_KAPI = $(INC_COMMON) -Ikapi -Isys/kapi $(KERNEL_SRC_INCLUDES) -Isys/dev -Inet -Isys/hal/net -Isys/net -Ifs -Isys/fs -Iexec -Isys/kern/exec -Igfx -Isys/hal/gfx -Isys/kern/console -Isys/kern/gfx/osri -Ilib -Isys/kern -Ilib/sqlite3
-
-# lib: 共通 + 自身 (汎用ライブラリ: カーネル依存なし)
-INC_LIB = $(INC_COMMON) -Ilib -Isys/kern
+# そのソースをどの像で組んでも付く旗。
+TU_CFLAGS_lib/corejson/core_json.c = -DNDEBUG
+TU_CFLAGS_sys/fs/fat/fatfs/ff.c = -Isys/fs/fat/fatfs
+# 常駐 shell の入口は __builtin_return_address(0) で呼び手を確かめる。
+TU_CFLAGS_sys/kern/exec/shell_service.c = -fno-optimize-sibling-calls
 
 # === コンパイルフラグ ===
 # -MMD -MP: ヘッダ依存を .d ファイルに出力する (Makefile 末尾で -include する)。
@@ -153,12 +138,21 @@ C_DIALECT_ERRORS = -Werror=implicit-function-declaration -Werror=implicit-int -W
 #                    int 幅に固定する。
 CFLAGS_COMMON = $(C_STD) $(C_DIALECT_ERRORS) $(CFLAGS_MACHINE)
 
-# カーネル空間。__KERNEL_BUILD__ は include/os32_kapi_shared.h が
-# memmap.h と KAPI_ADDR を出すかどうかの判定に使う。
-KERNEL_CFLAGS = -include sdk/include/os32/os32_unit_stamp.h $(CFLAGS_COMMON) -O2 -Wall -D__KERNEL_BUILD__
 # 計測やデバッグ用の一時フラグをコマンドラインから足す口。
 #   例: make kernel KERNEL_CFLAGS_EXTRA=-DKAPI_PROFILE
-KERNEL_CFLAGS += -DOS32_FEATURE_USERSHELL=$(FEATURE_USERSHELL) $(KERNEL_CFLAGS_EXTRA) $(X87_KERNEL_FLAGS)
+KERNEL_CFLAGS_EXTRA ?=
+
+# カーネル空間。__KERNEL_BUILD__ は include/os32_kapi_shared.h が
+# memmap.h と KAPI_ADDR を出すかどうかの判定に使う。
+# 両機種のカーネルの旗。片方の機種だけの物はここに書かない (OS32_FEATURE_IDE は PC-98 に渡すと
+# SASI 形式の 256 byte のセクタを見分けなくなる。sys/dev/ata/ide.c)。
+KERNEL_CFLAGS = $(CFLAGS_COMMON) -O2 -Wall -D__KERNEL_BUILD__ \
+  -DOS32_FEATURE_USERSHELL=$(FEATURE_USERSHELL) $(HOOK_DEFS) \
+  $(KERNEL_CFLAGS_ARCH) $(KERNEL_CFLAGS_PLATFORM) $(KERNEL_CFLAGS_EXTRA)
+
+# カーネルの .c と .S を組む命令。$(1) ソース、$(2) その像だけの旗、$(3) 差し替えた入力 (無ければ $(1))。
+# ファイル別の旗は -I より前 (PowerPC の softfloat の -I- と、ff.c の string.h のため)。
+kernel_cc = $(CC) $(KERNEL_CFLAGS) $(2) $(TU_CFLAGS_$(1)) $(TU_CFLAGS) $(INC_KERNEL) -c $(or $(3),$(1))
 
 # LAN (LGY-98)。**既定で有効** (Host Services を製品機能に、ユーザー決裁 2026-09-14)。
 #   既定 (stamp 無し) = 有効・FLAGS 0 (driver + リンク層のみ、DIAG/REFLECT 無し)。
@@ -194,9 +188,6 @@ endif
 # 見えない。外部プログラムは main() の第3引数で KernelAPI を受け取る。
 USER_CFLAGS   = -include sdk/include/os32/os32_unit_stamp.h $(CFLAGS_COMMON) -O2 -Wall -D__OS32_USERLAND__
 
-# 旧名。既存の参照が残っている間の互換のために残す。
-CFLAGS_BASE = $(KERNEL_CFLAGS)
-
 # SQLite専用フラグ: -Os (サイズ最適化, -O0のスタック肥大化回避) + -Wno-long-long (int64リテラル)
 # 言語指定は C_STD_SQLITE (gnu89)。CFLAGS_COMMON を継承すると gnu11 になるので
 # 機械・ABI の旗 (CFLAGS_MACHINE) だけを継ぐ。
@@ -208,7 +199,7 @@ LDFLAGS = -m $(ELF_EMULATION) -T $(BUILD_OUT)/os32.ld -Map=$(BUILD_OUT)/kernel.m
 # === 外部プログラム用フラグ ===
 # 外部プログラムの素のインクルードパス。
 #   -Iuserland/lib   ランタイム小物を "rt/dbgserial.h" 形式で引く
-#   -Iinclude -Isys/arch/x86 -Isys/hal/gfx -Isys/hal/input -Isys/hal/sound -Isys/hal/time -Isys/include -Isys/platform/pc98        include/os32_kapi_shared.h ほか
+#   -Isys/arch/x86 -Isys/hal/gfx -Isys/hal/input -Isys/hal/sound -Isys/hal/time -Isys/include -Isys/platform/pc98        include/os32_kapi_shared.h ほか
 # ライブラリ固有の -I はここには置かない。build/libs.mk の INC_<lib> を
 # 必要なターゲットだけに渡すこと (一括で並べると層の逆流が隠れる)。
 #

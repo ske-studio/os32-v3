@@ -100,7 +100,7 @@ ASM_KERNEL = $(ASM_ARCH) $(ASM_FEATURES)
   KB_C := $(C_KERNEL)
   ```
 
-  両像とも LINK と EXEC を使い、ネットワークと生成ヘッダのインクルードパスを指定する。
+  現行の PowerMac はこの `KB_C` と `KB_ASM` から出力を決める。組み直しの依存は `build/config.mk` の `PROFILE_MAKEFILES` が読み込んだ `build/`・`sys/conf/` 配下の mk から引く。旧 `KB_SELECT_MK` の手書き一覧は廃止した。
 - 確かめ:
   - x86: `build_profile_x86.json` が不変 (`build-selection-host`)。手元で `tools/build_compare.py` で kernel.bin と部品が一致。
   - PowerPC: 6 像の `KB_ASM`・`KB_C` の並びを `build_profile_ppc.json (旧版 80da850b3508)` に固定し、`test_build_selection.py` が `make ARCH=ppc PLATFORM=powermac` から引いて比べる (段の前の木で取った値を fixture にする)。手元で 6 像の `PPCKERN.ELF` の sha256 が前後で同じ。今の `test_build_selection.py` がそのまま通る)。

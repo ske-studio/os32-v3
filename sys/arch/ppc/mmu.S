@@ -146,7 +146,7 @@
  * ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 /* NetBSD pmap.c:552-574; FreeBSD mmu_oea.c:685-695. */
-#if defined(__KERNEL_BUILD__) || defined(PPC_MMU)
+#ifdef __KERNEL_BUILD__
 #include "cpu_family.h"
 #else
 #include "ppc_oea.h"
@@ -198,31 +198,13 @@ ppc_tlb_flush_all:
     sync
     addi 3,3,PPC_PAGE_SIZE
     bdnz 1b
-#if defined(__KERNEL_BUILD__) || defined(PPC_MMU)
+#ifdef __KERNEL_BUILD__
     ppc_skip_unless_7400_pair 5,2f
     dssall
 2:
 #endif
     tlbsync
     sync
-    blr
-.globl ppc_tlb_flush_one
-ppc_tlb_flush_one:
-    tlbie 3
-    blr
-.globl ppc_sr_sdr1_load
-ppc_sr_sdr1_load:
-    li 5,0
-    li 6,PPC_SR_COUNT
-    mtctr 6
-1:  lwz 6,0(3)
-    mtsrin 6,5
-    addis 5,5,0x1000
-    addi 3,3,4
-    bdnz 1b
-    sync
-    mtsdr1 4
-    isync
     blr
 .globl ppc_enable_translation
 ppc_enable_translation:
@@ -269,37 +251,4 @@ ppc_write_hid0:
     blr
 SIMPLE ppc_read_dec,"mfdec 3"
 SIMPLE ppc_write_dec,"mtdec 3"
-SIMPLE ppc_read_tb,"mftb 3"
-.globl ppc_bat_reset
-ppc_bat_reset:
-    li 4,0
-    mtibatu 0,4
-    mtibatu 1,4
-    mtibatu 2,4
-    mtibatu 3,4
-    mtdbatu 0,4
-    mtdbatu 1,4
-    mtdbatu 2,4
-    mtdbatu 3,4
-    cmpwi 3,8
-    bne 1f
-    mtspr PPC_SPR_IBAT4U,4
-    mtspr PPC_SPR_IBAT5U,4
-    mtspr PPC_SPR_IBAT6U,4
-    mtspr PPC_SPR_IBAT7U,4
-    mtspr PPC_SPR_DBAT4U,4
-    mtspr PPC_SPR_DBAT5U,4
-    mtspr PPC_SPR_DBAT6U,4
-    mtspr PPC_SPR_DBAT7U,4
-1:  isync
-    blr
-.globl ppc_bat_set
-ppc_bat_set:
-    /* This stage installs only shared RAM BAT0. */
-    mtibatl 0,4
-    mtdbatl 0,4
-    mtibatu 0,5
-    mtdbatu 0,5
-    isync
-    blr
 .section .note.GNU-stack,"",@progbits

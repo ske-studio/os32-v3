@@ -1,38 +1,27 @@
 # sys/platform/pc98/kernel.c — 設計
-> 状態: **現行 (2026-10-30)** — 出所: GF_DRIVER_DESIGN (2026-10-29 確定、D0 で移した)
+> 状態: **現行 (2026-12-28)** — 出所: GF_DRIVER_DESIGN (2026-10-29 確定、D0 で移した)
 ソース: `sys/platform/pc98/kernel.c`
 
 **`GFX=geforce` は `GUI≠1` のとき許す**（F5・N4）。起動予約前に既存の設定読取りで判定し、GUI=1 なら拒否して pc98 を選ぶ。GUI 省略時は既定値 0（`sys/platform/pc98/kernel.c`）。最初の `gfx_init`（GUI または CUI の描画アプリ）で、承認待ち無しに devinit を一度行う（N5、`sys/hal/gfx/gfx_core.c`）。
 
-## 内部設計と契約 (D1)
+## 共通の起動と PC-98 の分担
 
-- root の `vfs_mount("/", boot.root_dev, boot.root_fs)` と panic/halt は kernel に残す。HostDrv は root 成功後だけ呼び、検出なし/HDRV --、mount 失敗/HDRV NG と継続を維持。
-- ISO9660 の登録 → atapi_module_load → kcg_module_load → 子マウント → ROOT_READY、kdebug_load/自己試験/exec の位置は動かさない。
+`kernel_main` は FD なら fd0 の FAT、HDD なら hd0 の ext2 を root に選ぶ。フォントやヒープが低位メモリを再利用する前にローダの引継ぎ情報を写し、ページングと例外の入口を整えてから割り込みを止めたまま共通の `kernel_start` に渡す。
+起動の順は [起動の流れ](../../../decisions/BOOT_FLOW_DESIGN.md) と `sys/kern/init/kernel_start.c` が持つ。
 
-**PCM の load は kernel.c の今の位置に残す。** LAN は kernel.c の `kernel_boot_e82557` が `e82557_boot()` を呼ぶ
-palette_init・bootinfo_report/_image・HEAP と "MOUNT..." の表示は wrapper の外 (kernel.c) に残す。
+| 段 | 共通の処理と PC-98 の仕事 |
+|---|---|
+| 1 memory | ページと台帳を初期化し、PC-98 は確保できた DMA 領域をプールにする。共通で共有メモリ、KAPI、ユーザー共有ページ、ヒープを用意する。 |
+| 2 clock | 割り込みコントローラと時計を初期化してから割り込みを許可する。 |
+| 3 devices | PC-98 は CPU の校正、DMA、入力、FD、ファイルシステム、パレット、PCI、ディスクの準備を経て `/` をマウントする。失敗時は戻り値を表示して共通の `boot_stop` で止まる。成功後に root の設定を読む。 |
+| 4 root | 旧環境の初期化、kdebug と自己試験の後、PC-98 は HostDrv を検出すれば `/host` にマウントする。失敗しても続ける。netcd を使う時は LAN を先に始める。ISO9660 を登録し、ATAPI と KCG を読み、残る LAN の準備を済ませる。共通で子マウントと Unicode の読込みを行う。 |
+| 5 display | リダイレクトとパイプを準備する。PC-98 はシリアルと GFX の設定を読み、`gfx_boot_reserve` で画面用の領域を予約して監査する。その後で `exec_init` を呼ぶ。 |
+| 6 peripherals | PC-98 の監査、exec 後と Unicode 読込み後の自己試験、音源、旧式 NIC、USB の順に進み、共通でソフト音源を登録する。 |
+| 7 services | root の検査、`/usr` のマウント、SQLite・FEP 等のサービスの順に進む。PC-98 は起動画面を出し、表示部品を読み、USB の記録を出す。共通で共有ライブラリ、時刻の再取得、保留中の仕事を済ませ、`/var/log/boot.log` を保存する。 |
+| 8 shell | `sys/kern/init/shell_loop.c` の `shell_loop_run` に渡す。 |
 
-子マウントの CD の判定は文字の判定 (`dname[0..1]=="cd"`) のまま残し、引数を root の名前に変えるだけ。
+## CUI シェルと gshell の切替
 
-2. coreのFAT/FDCまたはIDE/ext2でrootを成立させ、PG/台帳/DMAを準備する現行順を保つ。root後にUnicode → SQLite → settings close → FEP → SERVICES_READY。起動部品は `/boot` から読みPAIR必須でカーネルと対に配る。
-3. ISO9660は常駐で、CDドライブの atapi.mod だけをFD/HDD root上からPOST_ROOTで読む。どちらもcdinst・USER_READYより前に登録する。MINIMALでもCD読取を残す。登録後に `/cd0` 自動mountとloop/hd上ISOのiso9660試行も実行する。CDはインストール元だけでrootにせず、FEP/settings/不変RO SQLite許可を接続しない。
-4. HostDrvはcoreの補助マウントを保ち、hsync bootが途中で止まっても `/host` は残る。gfxの識別glue/永久予約はcore、最初のAS前に共通PDEとBBを準備し、probe/enableはGUI境界。通常部品の登録 → splash (core) → rshell/SerialFS → shellの順は維持する。
+`GUI=1` なら gshell、それ以外なら shell を最初に選ぶ。次のシェルの指定はループの先頭で受け取る。PC-98 の `platform_shell_ops` は字形と共有ライブラリを確認し、画面の切替と直列の診断を受け持つ。GUI を開く時は `gfx_prepare_backend` で予約済みの領域を使い、描画の所有権を gshell に渡す。
 
-補助はすべて元の翻訳単位のstatic。
-例外・戻り値・I/O・ログ・初期化順序を変えない。
-
-常駐シェルの選択と再起動は共通の `shell_loop_run` が行う。PC-98 は `platform_shell_ops` で字形と共有ライブラリの確認、画面の切替、直列の診断を受け持つ。
-
-### T9. CUI シェル ⇄ gshell の切替 — 2026-09-05 追加
-
-shell.bin と gshell.bin はどちらもシェル帯 (0x300000, Level 1) に常駐し、**同時には存在
-しない**。切替は再起動ではなく**カーネルのシェル起動ループでの入れ替え**で行う:
-
-> [要確認] 原文のシェル帯 0x300000 は旧配置。現行 sys/include/memmap.h の MEM_SHELL_LOAD_ADDR は 0x400000。
-
-- 切替のたびにシェル帯は作り直されるので、退避・復元は無い。CUI シェルの履歴・環境変数は
-  `.profile` から再構築される (v1 の割り切り)。
-
-- sys/platform/pc98/kernel.c の予約、同ファイル内 の prepare は 同ファイル内 の cirrus_module_load より先。未登録 Cirrus（sys/dev/video/cirrus/cirrus_module.c）は modes=NULL のまま skip し、probe/enable を追加しない。
-
-> [要確認] 現行 sys/platform/pc98/kernel.c は gfx_boot_reserve() → gfx_prepare_backend() → cirrus_module_load() の順。原文の旧行番号は写していない。
+必要な `/usr` や字形、共有ライブラリが使えない時、gshell を読み込めない時、または gshell が 3 回続けて例外で終了した時は CUI に戻る。CUI シェルの読込み失敗は `boot_stop` で止める。再起動時は前の画面を解放し、シェル帯 (`MEM_SHELL_LOAD_ADDR`、0x400000) に次のシェルを載せ直す。

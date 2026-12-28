@@ -84,12 +84,12 @@ def observe(source, argv, config, errors, observed):
             issue = None
             if kind == "CallExpr" and words & USER:
                 issue = "V2P on USER or lease address"
-            elif cast == "PointerToIntegral" and (sink or function == "pm_v2p_ram"):
+            elif cast == "PointerToIntegral" and sink:
                 issue = "raw physical cast"
             elif cast == "IntegralToPointer" and (
                     words & PHYS_MACROS or refs & {"pd_phys", "pt_phys", "paging_kernel_pd_phys", "phys_addr",
                                                    "reg_pa", "odma_pa", "cmd_pa", "state_phys", "ram_phys", "pack_phys", "P2V", "P2V_IO"}
-                    or function in ("layout_read", "pm_p2v_ram") and "pa" in refs
+                    or function == "layout_read" and "pa" in refs
                     or path == Path("boot/boot_main.c") and "addr" in refs):
                 issue = "raw physical cast"
             if path == Path("boot/boot_main.c"):
@@ -101,8 +101,6 @@ def observe(source, argv, config, errors, observed):
             if path == Path("sys/include/memmap.h") and function in ("P2V", "P2V_IO", "V2P"):
                 issue = None
             if words & {"P2V_CONST", "P2V_IO_CONST"} and "expansionLoc" in begin and begin == end:
-                issue = None
-            if path.parent == Path("sys/platform/powermac") and path.match("platform_*.h") and function in ("pm_p2v_ram", "pm_v2p_ram"):
                 issue = None
             if issue:
                 errors.add(f"{path}:{line} {function}: {issue}")

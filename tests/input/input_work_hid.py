@@ -16,9 +16,8 @@ def verify(config, viewer=False, boot=False, occupied=False, registration=False,
     prefix = "powerpc" if ppc else "i386"
     cc = Path(os.environ["PPC_CROSS_DIR" if ppc else "CROSS_DIR"]) / "bin" / (prefix + "-elf-gcc")
     fixture = Path("tests/support/fixtures/input_policy")
-    variable = "KB_INC" if ppc else "INC_KERNEL"
     includes = subprocess.check_output(["make", "-s", "--no-print-directory", *flags(config),
-        "--eval=work-includes: ; @echo $(" + variable + ")", "work-includes"], text=True).split()
+        "--eval=work-includes: ; @echo $(INC_KERNEL)", "work-includes"], text=True).split()
     sources = ["sys/kern/kstring_c.c", "sys/kern/io_work.c", "sys/kern/io_policy.c", "sys/kern/idle_work.c"]
     defines = []
     if viewer:

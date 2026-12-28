@@ -9,6 +9,7 @@ READELF = i386-elf-readelf
 
 CFLAGS_MACHINE = -m32 -march=i386 -ffreestanding -fno-pie -fno-stack-protector \
                  -nostdlib -mno-red-zone -fcommon -fsigned-char -fno-short-enums $(DEPFLAGS)
+KERNEL_CFLAGS_ARCH = -include sdk/include/os32/os32_unit_stamp.h $(X87_KERNEL_FLAGS)
 MODULE_LD = $(CROSS_DIR)/bin/i386-elf-ld
 MODULE_LDFLAGS = -m elf_i386
 ELF_EMULATION = elf_i386

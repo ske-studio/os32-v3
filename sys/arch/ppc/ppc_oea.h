@@ -84,8 +84,6 @@ void ppc_cpu_load_sdr1(u32 sdr1);
 /* Foreground wait requires EE=1; preserves EE. */
 void ppc_cpu_nap(void);
 void ppc_tlb_flush_all(void);
-void ppc_tlb_flush_one(u32 va);
-void ppc_sr_sdr1_load(const u32 sr[16], u32 sdr1);
 void ppc_cache_copy(void *dst, const void *src, u32 size);
 u32 ppc_read_pvr(void);
 u32 ppc_read_hid0(void);
@@ -103,8 +101,6 @@ static inline unsigned long long ppc_read_tb64(void)
 }
 
 void ppc_write_dec(u32 value);
-void ppc_bat_reset(u32 count);
-void ppc_bat_set(u32 index, u32 lower, u32 upper);
 void ppc_eieio(void);
 void ppc_tlbsync(void);
 void ppc_isync(void);

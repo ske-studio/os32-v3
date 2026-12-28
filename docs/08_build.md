@@ -1243,7 +1243,9 @@ PowerMac の製品 CD で Normal 以上を選ぶと、GUI.PKG から gshell・�
 
 既定は `ARCH=x86 PLATFORM=pc98`。`build/arch/*.mk` がツールと機械旗、
 `build/select.mk` と所有者別の mk が順序を保ったソース/include 集合を選ぶ。
-製品規則は `build/targets/`、共有コンパイル規則は `build/kernel-objects.mk` にある。
+両機種のコンパイル命令 `kernel_cc` と共通の旗は `build/config.mk` にある。
+PC-98 の通常・R1 の規則は `build/kernel-objects.mk`、製品ごとの規則は `build/targets/` を参照。
+[カーネルの構築規則](decisions/build/KERNEL_BUILD_RULES_DESIGN.md) に旗の置き場と IDE の確認方法をまとめた。
 新しい選択 mk は通常の再構築依存であり、同じ出力先の target 変更は拒否する。
 `FEATURE_*` の off は完全非搭載サービスが未実装のため `kernel-compile` 専用。
 像の構成 (どの機能を入れるか) は arch・platform と独立の軸で、`sys/conf/images/<IMAGE>.mk` が決める
@@ -1252,10 +1254,11 @@ PowerMac の製品 CD で Normal 以上を選ぶと、GUI.PKG から gshell・�
 
 PowerPC の `make ARCH=ppc PLATFORM=powermac` は製品の `PPCKERN.ELF` を
 `build/out/ppc-powermac/` に組む。試験像 link-sh の出力は `build/out/ppc-kboot/` 以下。
-規則は `build/targets/ppc-powermac.mk` が持ち、クロスツールは `PPC_CROSS_DIR=/home/hight/opt/cross-ppc` を使う。
-module・SDK・配備へは進めない (明示エラー)。共通のソースが機種のヘッダを読む辺は
+通常と link-sh は `build/targets/ppc-powermac.mk`、HDD 用の製品とローダは `build/ppc-install-boot.mk` で組む。
+クロスツールは `PPC_CROSS_DIR=/home/hight/opt/cross-ppc` を使う。
+共通のソースが機種のヘッダを読む辺は
 `include_layers` が両方の像で数える。
-登録検査 `python3 -B -m tests.infra.ci run --check ppc_boot --config powermac` は PowerPC の構成を QEMU で起動して確認する。
+週次の登録検査 `ppc_boot` は PowerPC の構成を QEMU で起動して確認する。
 原始命令ヘッダだけを足して移植完了とはしない（[arch の手順](../arch/README.md)）。
 
 観測口は `tools/build_profile.py`。`tools/build_compare.sh BASE HEAD` は fonts 不要の

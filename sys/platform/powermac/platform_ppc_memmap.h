@@ -14,7 +14,4 @@
 #define PM_USB_POOL_BASE (MEM_DMA_POOL_END + 1 - PM_USB_DMA_BYTES)
 #define PM_GEM_POOL_BASE (MEM_DMA_POOL_END + 1)
 #define PM_GEM_POOL_END(bytes) (PM_GEM_POOL_BASE + (bytes))
-
-static inline void *pm_p2v_ram(u32 pa) { return (void *)pa; }
-static inline u32 pm_v2p_ram(const void *p) { return (u32)p; }
 #endif

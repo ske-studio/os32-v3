@@ -92,9 +92,9 @@ HOOK_DEFS := $(foreach h,$(EXEC_HOOKS),-D$(call hook_macro,$(h))=$(HOOK_$(h)))
 C_COMMON_HOOKS_ABSENT = $(foreach h,$(EXEC_HOOKS),$(if $(filter 0,$(HOOK_$(h))),exec/absent/exec_$(h).c))
 ```
 
-- `select.mk` が像のファイルの後で `include build/sources/hooks.mk` する (`HOOK_DEFS` は `:=` なので、機能の値が決まった後に読む)。`build/targets/ppc-powermac.mk` の `KB_FLAGS :=` は `select.mk` の include より後にあるので `$(HOOK_DEFS)` を足せる。`KB_SELECT_MK` に `build/sources/hooks.mk` を足す (値を替えたら組み直される)。
+- `build/select.mk` は像の機能が決まった後に `build/sources/hooks.mk` を読み、`HOOK_DEFS` を確定する。両機種とも `PROFILE_MAKEFILES` がこのファイルを組み直しの依存に含める。
 - `select.mk` は `C_COMMON_EXEC_HOOKS = $(if $(filter 1,$(FEATURE_EXEC)),$(C_COMMON_HOOKS_ABSENT))` を作って `C_SELECTED` に足す。x86-pc98 は全部 1 なので空、kboot の core・link は exec を持たないので空。
-- `select.mk` で `KERNEL_CFLAGS_EXTRA += $(HOOK_DEFS)` (TICK1K と同じ足し方で、arch を問わない。`build/targets/x86-pc98.mk` は基点と固定されているので触らない)。R1 の像と kdebug の部品も `KERNEL_CFLAGS_EXTRA` を含む旗で組むので受け取る。PowerPC の像は `build/targets/ppc-powermac.mk` の `KB_FLAGS` に `$(HOOK_DEFS)`。
+- `build/config.mk` の `KERNEL_CFLAGS` に `$(HOOK_DEFS)` を直接含める。PC-98 の通常・R1 と PowerMac、部品に同じ定義が届き、コマンドラインで `KERNEL_CFLAGS_EXTRA` を指定しても残る。
 - 順: PowerPC の像は順の一覧を持たない (所有者集合の順で並ぶ。設計は `docs/design/build/select.md` §4)。
 
 ### 3-4. CPU・配置の 2 組
@@ -134,4 +134,3 @@ C_COMMON_HOOKS_ABSENT = $(foreach h,$(EXEC_HOOKS),$(if $(filter 0,$(HOOK_$(h))),
 - x86: `tools/build_compare.py` で 1227 個の生成物が全部一致。選択の fixture で変わったのは `CFLAGS_BASE` の欄だけ (`-DOS32_HOOK_<名>=1` が 14 個増えた)。
 - PowerPC: 6 像の 952 本の `.o` が、移した 14 本の置き場の名前を読み替えて前と一致 (RAM root の ISO の 3 本を除く)。
 - 層の検査: 共通 → arch の専用ヘッダ (R1) は両方の像で 25 件から 5 件に減った。x86 では `sys/kern/exec/exec_gfx_poll.h → sys/dev/video/geforce/geforce_module.h`・`exec/exec_snd.h → drivers/sound/fm/snd_engine.h` の 2 件が R3 に現れた (arch のヘッダの陰で数えていなかった辺)。辺の合計は x86-pc98 が 118 → 100、ppc-powermac が 74 → 54。
-- `KERNEL_CFLAGS_EXTRA` をコマンドラインで与える組み方 (`test_nofpu.py (旧版 a12cc4f9bd0f)`) では `HOOK_DEFS` が落ち、ヘッダの既定 (在る) になる。x86 のフックを 0 にする段が来たら `HOOK_DEFS` は `KERNEL_CFLAGS` に直に足す。

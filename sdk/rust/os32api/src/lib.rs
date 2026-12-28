@@ -296,6 +296,7 @@ fn panic(info: &PanicInfo) -> ! {
             } else {
                 (a.kprintf)(ATTR_RED, b"  mem_stat system: error=%d\r\n\0".as_ptr(), rc);
             }
+            (a.sys_exit)(-1);
         }
     }
     loop {}

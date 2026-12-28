@@ -2,8 +2,8 @@ Third-party notices. Identical license text is printed once per group.
 Each copyright line identifies the files to which it applies.
 
 ========================================================================
-Files: sys/arch/ppc/boot.ld, sys/arch/ppc/mmu.ld
-Copyright (c) 2013 Mark Kettenis <kettenis@openbsd.org> [Files: sys/arch/ppc/boot.ld, sys/arch/ppc/mmu.ld]
+Files: sys/arch/ppc/boot.ld
+Copyright (c) 2013 Mark Kettenis <kettenis@openbsd.org> [Files: sys/arch/ppc/boot.ld]
 
 License text:
 Permission to use, copy, modify, and distribute this software for any
@@ -19,19 +19,19 @@ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 ========================================================================
-Files: sys/arch/ppc/cache_copy.S, sys/platform/powermac/mmu_boot.c
-Copyright (C) 1996 Wolfgang Solfrank. [Files: sys/arch/ppc/cache_copy.S, sys/platform/powermac/mmu_boot.c]
-Copyright (C) 1996 TooLs GmbH. [Files: sys/arch/ppc/cache_copy.S, sys/platform/powermac/mmu_boot.c]
+Files: sys/arch/ppc/cache_copy.S
+Copyright (C) 1996 Wolfgang Solfrank. [Files: sys/arch/ppc/cache_copy.S]
+Copyright (C) 1996 TooLs GmbH. [Files: sys/arch/ppc/cache_copy.S]
 All rights reserved.
 
-Files: sys/arch/ppc/decrementer.c, sys/arch/ppc/entry.S, sys/arch/ppc/exception.c, sys/arch/ppc/kernel_vectors.S, sys/arch/ppc/mmu.S, sys/arch/ppc/pmap.c, sys/arch/ppc/vectors.S, sys/platform/powermac/ofw.c
-Copyright (C) 1995, 1996 Wolfgang Solfrank. [Files: sys/arch/ppc/decrementer.c, sys/arch/ppc/entry.S, sys/arch/ppc/exception.c, sys/arch/ppc/kernel_vectors.S, sys/arch/ppc/mmu.S, sys/arch/ppc/pmap.c, sys/arch/ppc/vectors.S, sys/platform/powermac/ofw.c]
-Copyright (C) 1995, 1996 TooLs GmbH. [Files: sys/arch/ppc/decrementer.c, sys/arch/ppc/entry.S, sys/arch/ppc/exception.c, sys/arch/ppc/kernel_vectors.S, sys/arch/ppc/mmu.S, sys/arch/ppc/pmap.c, sys/arch/ppc/vectors.S, sys/platform/powermac/ofw.c]
+Files: sys/arch/ppc/entry.S, sys/arch/ppc/kernel_vectors.S, sys/arch/ppc/mmu.S, sys/platform/powermac/ofw.c
+Copyright (C) 1995, 1996 Wolfgang Solfrank. [Files: sys/arch/ppc/entry.S, sys/arch/ppc/kernel_vectors.S, sys/arch/ppc/mmu.S, sys/platform/powermac/ofw.c]
+Copyright (C) 1995, 1996 TooLs GmbH. [Files: sys/arch/ppc/entry.S, sys/arch/ppc/kernel_vectors.S, sys/arch/ppc/mmu.S, sys/platform/powermac/ofw.c]
 All rights reserved.
 
-Files: sys/arch/ppc/mmu.S, sys/platform/powermac/mmu_boot.c
-Copyright (C) 1995, 1996 Wolfgang Solfrank. [Files: sys/arch/ppc/mmu.S, sys/platform/powermac/mmu_boot.c]
-Copyright (C) 1995, 1996 TooLs GmbH. [Files: sys/arch/ppc/mmu.S, sys/platform/powermac/mmu_boot.c]
+Files: sys/arch/ppc/mmu.S
+Copyright (C) 1995, 1996 Wolfgang Solfrank. [Files: sys/arch/ppc/mmu.S]
+Copyright (C) 1995, 1996 TooLs GmbH. [Files: sys/arch/ppc/mmu.S]
 All rights reserved.
 
 $NetBSD: pmap.c,v 1.28 2000/03/26 20:42:36 kleink Exp $
@@ -103,17 +103,17 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ========================================================================
-Files: sys/arch/ppc/mmu.S, sys/platform/powermac/mmu_boot.c
+Files: sys/arch/ppc/mmu.S
 SPDX-License-Identifier: BSD-2-Clause AND BSD-4-Clause
 
-Copyright (c) 2001 The NetBSD Foundation, Inc. [Files: sys/arch/ppc/mmu.S, sys/platform/powermac/mmu_boot.c]
+Copyright (c) 2001 The NetBSD Foundation, Inc. [Files: sys/arch/ppc/mmu.S]
 All rights reserved.
 
 This code is derived from software contributed to The NetBSD Foundation
 by Matt Thomas <matt@3am-software.com> of Allegro Networks, Inc.
 
-Files: sys/arch/ppc/mmu.S, sys/arch/ppc/pmap.c
-Copyright (c) 2001 The NetBSD Foundation, Inc. [Files: sys/arch/ppc/mmu.S, sys/arch/ppc/pmap.c]
+Files: sys/arch/ppc/mmu.S
+Copyright (c) 2001 The NetBSD Foundation, Inc. [Files: sys/arch/ppc/mmu.S]
 All rights reserved.
 
 This code is derived from software contributed to The NetBSD Foundation
@@ -174,8 +174,8 @@ ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 POSSIBILITY OF SUCH DAMAGE.
 
 ========================================================================
-Files: sys/arch/ppc/mmu.S, sys/platform/powermac/mmu_boot.c
-Copyright (C) 2001 Benno Rice. [Files: sys/arch/ppc/mmu.S, sys/platform/powermac/mmu_boot.c]
+Files: sys/arch/ppc/mmu.S
+Copyright (C) 2001 Benno Rice. [Files: sys/arch/ppc/mmu.S]
 All rights reserved.
 
 License text:

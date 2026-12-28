@@ -7,6 +7,7 @@ LD = $(PPC_CROSS_DIR)/bin/powerpc-elf-ld
 OBJCOPY = $(PPC_CROSS_DIR)/bin/powerpc-elf-objcopy
 READELF = $(PPC_CROSS_DIR)/bin/powerpc-elf-readelf
 CFLAGS_MACHINE = -mcpu=7450 -m32 -mbig-endian -msoft-float -mno-altivec -msdata=none -ffreestanding -fno-pie -fno-stack-protector -nostdlib -fcommon -fsigned-char -fno-short-enums $(DEPFLAGS)
+KERNEL_CFLAGS_ARCH = -D__cdecl= -Wextra -Werror -fno-builtin -fno-asynchronous-unwind-tables -ffunction-sections -fdata-sections
 MODULE_LD = $(LD)
 MODULE_LDFLAGS = -m elf32ppc
 ELF_EMULATION = elf32ppc

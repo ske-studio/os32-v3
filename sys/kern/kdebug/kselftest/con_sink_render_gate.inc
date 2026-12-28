@@ -12,7 +12,7 @@ static void test_con_sink_render_gate(void)
 {
     int sx = console_get_cursor_x();
     int sy = console_get_cursor_y();
-    int x, y;
+    int x, y, stayed;
     u16 before = 0;
     u16 after = 0;
     u8  attr = 0;
@@ -25,9 +25,9 @@ static void test_con_sink_render_gate(void)
     con_sink_enable();
     shell_print("Z", TATTR_WHITE);
     tvram_readchar_at(x, y, &after, &attr);
+    stayed = console_get_cursor_x() == x && console_get_cursor_y() == y;
+    con_sink_disable();     /* 不合格の行を起動ログに残すため、判定の前に戻す */
     check(after == before, "console: GUI mode does not draw to text VRAM");
-    check(console_get_cursor_x() == x && console_get_cursor_y() == y,
-          "console: GUI mode does not advance the logical cursor");
-    con_sink_disable();
+    check(stayed, "console: GUI mode does not advance the logical cursor");
     console_set_cursor(sx, sy);
 }

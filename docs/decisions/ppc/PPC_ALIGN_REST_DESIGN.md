@@ -35,7 +35,7 @@
 | `FATAL kboot …` | この段では触らない。起動の流れの段 5 で `FATAL: <名>` に変わる |
 | 共通のソースが出す行 (`MACHCFG …`・`USB DEV …`・`IME: …`) | 触らない |
 
-- 読む側を同じコミットで直す。`tests/support/ppc_vm.py`・`ppc_hdd_install.py`、`tests/system/` の ppc_boot・ppc_link_session・ppc_fd_boot・ppc_ram_sizes・ppc_hwb_command・ppc_netcd・b04_boot_lifetime、`tools/ppc/link_sh_run.py`。
+- 読む側を同じコミットで直す。`tests/support/ppc_vm.py`・`ppc_hdd_install.py`、`tests/system/` の ppc_boot・ppc_link_session・ppc_fd_boot・ppc_ram_sizes・ppc_hwb_command・ppc_netcd・ppc_dma_pool・b04_boot_lifetime、`tools/ppc/link_sh_run.py`。
 - **実機ノートの台本も `LAN STATE`・`RH PHY` を待っている。** この段が入る版を G4 に入れる時は、新しい語を先に伝える。
 
 ## 3. 棚上げ: 消さずに HDD の起動域だけを替える命令

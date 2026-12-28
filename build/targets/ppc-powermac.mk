@@ -1,7 +1,6 @@
 # PowerPC (PowerMac) の製品の規則。最上位の Makefile が ARCH=ppc PLATFORM=powermac の時に読む。
 # IMAGE は powermac (既定) または kboot-link-sh。ソースは build/select.mk で選ぶ。
 PPC_CROSS_DIR ?= /home/hight/opt/cross-ppc
-KB_CC := $(PPC_CROSS_DIR)/bin/powerpc-elf-gcc
 KB_OBJCOPY := $(PPC_CROSS_DIR)/bin/powerpc-elf-objcopy
 KB_NM := $(PPC_CROSS_DIR)/bin/powerpc-elf-nm
 KB_OBJDUMP := $(PPC_CROSS_DIR)/bin/powerpc-elf-objdump
@@ -9,8 +8,6 @@ KBOOT_TERM ?= lan
 # Generated-file owners for the layer checks (tests/support/product.py); every rule below appends.
 KB_GENERATED_OWNERS :=
 KB_ROOT_BINS ?=
-# 起動の写像、rh_observe.c、gem_body.c、platform_hwb_session.h 用。
-KB_C_LEGACY := -DKBOOT_SH=1 -DKBOOT_LINK=1
 ifeq ($(IMAGE),powermac)
 KB_OUT ?= build/out/ppc-powermac
 else ifeq ($(origin KB_OUT),undefined)
@@ -151,7 +148,6 @@ $(KB_OUT)/root-shell.config: force-root-shell-config
 # Entry objects first (kernel.ld keeps .text.entry at the image start).
 KB_ASM := $(GAS_KERNEL)
 KB_C := $(C_KERNEL)
-KB_INC_EXTRA += -Inet -Isys/net -Isys/hal/net
 ifneq ($(KBOOT_TERM),lan)
 $(error KBOOT_TERM must be lan)
 endif
@@ -160,40 +156,28 @@ HD_SETTINGS_EPOCH := $(or $(SOURCE_DATE_EPOCH),0)
 export SOURCE_DATE_EPOCH ?= 946684800
 KB_EXTRA := $(KB_OUT)/gen/sys/kapi/kapi_generated.o $(KB_OUT)/build_id.o
 KB_GEN := $(KB_OUT)/gen
-KB_INC_EXTRA += -I$(KB_GEN)/sys/include -I$(KB_GEN)/sdk/include/os32 \
- -Ikapi -Isys/kapi -Idrivers -Inet -Isys/net -Isys/hal/net -Igfx -Isys/hal/gfx -Isys/kern/console -Isys/kern/gfx/osri -Iexec -Isys/kern/exec \
- -Idrivers/char -Isys/dev/char -Idrivers/net -Idrivers/dma -Isys/dev/dma -Idrivers/input -Isys/platform/pc98/input -Isys/dev/input -Idrivers/pci -Isys/dev/pci \
- -Idrivers/sound -Isys/hal/sound -Idrivers/video -Ifs/fat -Isys/fs/fat -Ifs/ext2 -Isys/fs/ext2 -Isys/platform/pc98/storage -Isys/dev/block -Ifs/ramfs -Isys/fs/ramfs \
- -Ifs/serialfs -Isys/fs/serialfs -Ikernel/module -Isys/kern/module -Ikernel/v86 -Isys/kern/v86 -Ikernel/ime -Isys/kern/ime \
- -Igfx/sync -Isys/hal/gfx/sync -Igfx/v2 -Isys/hal/gfx/v2 -Idrivers/video/geforce -Isys/dev/video/geforce -Isys/platform/pc98/video/geforce -Idrivers/video/kcg -Isys/dev/video/kcg
-KB_INC_EXTRA += -Idrivers/ata -Isys/dev/ata -Ikernel/dev -Isys/kern/dev -Isys/hal/block -Isys/dev/ide -Isys/dev/kcg -Isys/dev/loop -Isys/dev/pci -Ifs -Isys/fs -Ifs/isofs -Isys/fs/isofs -Idrivers/block -Isys/dev/block -Ikernel/cli -Isys/kern/cli
-# Same machine flags as build/arch/ppc.mk:8 for every kernel TU (design section 4).
-KB_MACHINE := -mcpu=7450 -m32 -mbig-endian -msoft-float -mno-altivec -msdata=none \
- -ffreestanding -fno-pie -fno-stack-protector -nostdlib -fcommon -fsigned-char \
- -fno-short-enums
-KB_INC := -I$(KB_GEN)/sys/include -I$(KB_GEN)/sdk/include/os32 -I$(KB_OUT) -I. -Iinclude -Isys/include -Isys/hal/time -Isys/hal/gfx -Isys/hal/input -Isys/hal/sound -Iarch/ppc -Isys/arch/$(INC_CPU) -Iplatform/powermac -Isys/platform/$(INC_MACHINE) -Isdk/include \
- -Isdk/include/os32 -Ikernel -Isys/kern -Isys/hal/input -Iinit -Isys/kern/init -Ikernel/console -Isys/kern/console -Ikernel/irq -Isys/kern/irq -Ikernel/time -Isys/hal/time -Isys/platform/pc98/time -Isys/kern/time \
- -Imm -Isys/kern/mm -Ilib -Isys/kern $(KB_INC_EXTRA)
+KERNEL_GEN_INC = -I$(KB_GEN)/sys/include -I$(KB_GEN)/sdk/include/os32 -I$(KB_OUT)
 KB_MEASURE := $(if $(LANSTIM),-DKDEBUG_MEASURE)
-KB_FLAGS := $(KB_MEASURE) $(if $(filter 1,$(FEATURE_KDEBUG)),-DUSB_STAT_DIAG) -DPM_KDEBUG -DPM_LOAD_KDEBUG=$(FEATURE_KDEBUG) -DPM_ROOT_FRAME=1 -std=gnu11 $(KB_MACHINE) -fno-builtin -fno-asynchronous-unwind-tables \
- -O2 -Wall -Wextra -Werror -Werror=vla -Werror=implicit-int \
- -Werror=implicit-function-declaration -ffunction-sections -fdata-sections \
- -D__cdecl= -D__KERNEL_BUILD__ $(HOOK_DEFS) -DOS32_FEATURE_EXEC=$(FEATURE_EXEC) -DOS32_FEATURE_IDE=$(FEATURE_IDE) -DOS32_FEATURE_LOOP=$(FEATURE_LOOP) -DOS32_FEATURE_USERSHELL=$(FEATURE_USERSHELL) $(KB_C_LEGACY) -MMD -MP $(KB_INC)
+KERNEL_CFLAGS_PLATFORM = $(KB_MEASURE) $(if $(filter 1,$(FEATURE_KDEBUG)),-DUSB_STAT_DIAG) \
+  -DPM_KDEBUG -DPM_LOAD_KDEBUG=$(FEATURE_KDEBUG) -DOS32_FEATURE_EXEC=$(FEATURE_EXEC) \
+  -DOS32_FEATURE_IDE=$(FEATURE_IDE) -DOS32_FEATURE_LOOP=$(FEATURE_LOOP) -DKBOOT_SH=1 -DKBOOT_LINK=1
+PM_PAIRED = -DPM_ROOT_FRAME=1
+PM_PRODUCT = -DPM_ROOT_FRAME=0 -DPM_PRODUCT_BOOT=1
 PPC_RH_BAND ?= 0
 # 2 selects the FD takeover trace, including real-mode stores.
 ifeq ($(PPC_FD_PROFILE)-$(PPC_RH_BAND),1-1)
-KB_FLAGS += -DPM_RH_BAND=2
+KERNEL_CFLAGS_PLATFORM += -DPM_RH_BAND=2
 else
-KB_FLAGS += -DPM_RH_BAND=$(if $(filter 1-1,$(FEATURE_KDEBUG)-$(PPC_RH_BAND)),1,0)
+KERNEL_CFLAGS_PLATFORM += -DPM_RH_BAND=$(if $(filter 1-1,$(FEATURE_KDEBUG)-$(PPC_RH_BAND)),1,0)
 endif
 
 ifeq ($(FEATURE_USB),1)
-$(KB_OUT)/sys/hal/input/legacy_ring.o $(KB_OUT)/sys/hal/input/legacy_keymap.o: private KB_TU_FLAGS += -DINPUT_COOKED_MODS=1
+$(KB_OUT)/sys/hal/input/legacy_ring.o $(KB_OUT)/sys/hal/input/legacy_keymap.o: private TU_CFLAGS += -DINPUT_COOKED_MODS=1
 endif
 
 ifeq ($(FEATURE_SQLITE),1)
-KB_SQLITE_INC := -Ilib/sqlite3 -Ilib/softfloat
-$(KB_OUT)/sys/kern/sqlite_outer.o: private KB_TU_FLAGS += -Ilib/sqlite3 -DOS32_SQLITE_STATIC
+KB_SQLITE_INC := -Ilib/softfloat
+$(KB_OUT)/sys/kern/sqlite_outer.o: private TU_CFLAGS += -DOS32_SQLITE_STATIC
 # The bundled port hard-codes LITTLEENDIAN in three headers. Select the
 # upstream big-endian branches in a PPC-only quote include directory.
 KB_SF_INC := $(KB_OUT)/gen/softfloat
@@ -207,19 +191,11 @@ SQLITE_FP_SRCS := $(SOFTFLOAT_CONV_SOURCES) $(SOFTFLOAT_RESIDENT_SOURCES) lib/sh
 SQLITE_FP_CFLAGS := -mhard-float
 SQLITE_SF_OBJS := $(addprefix $(KB_OUT)/sqlite/,$(notdir $(filter lib/softfloat/%.o,$(SQLITE_FP_SRCS:.c=.o))) softfloat_abi.o)
 $(KB_SF_OBJS) $(SQLITE_SF_OBJS): $(KB_SF_HEADERS)
-$(KB_SF_OBJS) $(SQLITE_SF_OBJS): private KB_QUOTE_FLAGS := -I- -iquote $(KB_SF_INC) -iquote lib/softfloat
+$(KB_SF_OBJS) $(SQLITE_SF_OBJS): private TU_CFLAGS := -I- -iquote $(KB_SF_INC) -iquote lib/softfloat
 
 endif
 
 KB_OBJ := $(addprefix $(KB_OUT)/,$(KB_ASM:.S=.o) $(KB_C:.c=.o))
-# The source lists and link order live in these files: a change there relinks the image.
-KB_SELECT_MK := build/select.mk build/sources/common.mk build/sources/hooks.mk \
- build/arch/ppc-sources.mk build/platform/powermac.mk sys/conf/images/$(IMAGE).mk
-KB_SELECT_MK += sys/conf/modules.mk build/module.mk build/targets/ppc-powermac.mk
-ifeq ($(IMAGE),kboot-link-sh)
-KB_SELECT_MK += sys/conf/images/powermac.mk
-endif
-$(KB_OBJ) $(KB_ELF): $(KB_SELECT_MK)
 
 .PHONY: all kernel audit
 all: kernel
@@ -248,7 +224,7 @@ kernel: $(KB_ELF) $(KB_OUT)/root.iso audit
 .PHONY: ppc-source-date-force
 $(KB_OUT)/config/source-date.flags: ppc-source-date-force
 	@mkdir -p $(@D)
-	@printf '%s\n' '$(KB_CC) $(KB_FLAGS) SOURCE_DATE_EPOCH=$(SOURCE_DATE_EPOCH)' > $@.tmp
+	@printf '%s\n' '$(CC) $(KERNEL_CFLAGS) $(INC_KERNEL) SOURCE_DATE_EPOCH=$(SOURCE_DATE_EPOCH)' > $@.tmp
 	@if cmp -s $@.tmp $@; then rm -f $@.tmp; else mv $@.tmp $@; fi
 # The exec cleanup hook changes when SQLite is toggled in the same output tree.
 $(KB_OUT)/sys/platform/powermac/root_boot.o $(KB_OUT)/sys/platform/powermac/ppc_kernel.o $(KB_OUT)/sys/kern/exec/exec.o $(KB_OUT)/sys/kapi/kapi_sysinfo.o: $(KB_OUT)/config/source-date.flags
@@ -257,8 +233,6 @@ $(KB_OUT)/sys/platform/powermac/root_boot.o $(KB_OUT)/sys/platform/powermac/ppc_
 # コンパイラを通す。機種の名前 (PC-98 の定数など) を間接に使っていれば、ここで未宣言になって止まる。
 # リンクはしない (像には入れない)。
 KB_PENDING_OBJ := $(addprefix $(KB_OUT)/,$(patsubst %.c,%.o,$(filter %.c,$(C_COMMON_PC98_PENDING))))
-$(KB_OUT)/sys/kern/fep_boot.o $(KB_OUT)/sys/kern/sqlite_engine.o: KB_TU_FLAGS += -Ilib/sqlite3 -Ifs -Isys/fs
-$(KB_OUT)/sys/kapi/kapi_db.o: KB_TU_FLAGS += -Ilib/sqlite3
 .PHONY: common-compile
 common-compile: $(KB_PENDING_OBJ)
 
@@ -282,12 +256,11 @@ $(KB_GEN)/stamp: $(KB_OUT)/config/source-date.flags sys/conf/images/$(IMAGE).mk 
 	python3 -B sdk/gen_kapi.py --target ppc-powermac --feature-link $(FEATURE_LINK) --feature-ide $(FEATURE_IDE) --feature-fep $(FEATURE_FEP) --out-dir $(KB_GEN)
 	@touch $@
 endif
-$(KB_OBJ): $(KB_GEN)/stamp
 $(KB_OUT)/build_id.o: $(BUILD_ID_SRC)
 	@mkdir -p $(dir $@)
-	$(KB_CC) $(KB_FLAGS) -c $< -o $@
-$(KB_OUT)/gen/sys/kapi/kapi_generated.o: $(KB_GEN)/stamp $(KB_OUT)/memmap_layout.h build/targets/ppc-powermac.mk build/sources/hooks.mk
-	$(KB_CC) $(KB_FLAGS) -c $(KB_GEN)/sys/kapi/kapi_generated.c -o $@
+	$(call kernel_cc,$<,$(PM_PAIRED)) -o $@
+$(KB_OUT)/gen/sys/kapi/kapi_generated.o: $(KB_GEN)/stamp $(KB_OUT)/memmap_layout.h
+	$(call kernel_cc,$(KB_GEN)/sys/kapi/kapi_generated.c,$(PM_PAIRED)) -o $@
 -include $(KB_OUT)/build_id.d
 -include $(KB_OUT)/gen/sys/kapi/kapi_generated.d
 # Mutation testing (tools/ppc/kboot_accept.py): compile KB_MUT_FILE in place of
@@ -311,12 +284,12 @@ kb_src = $(if $(call kb_replacement,$1),$(call kb_replacement,$1) -I$(dir $1),$1
 KB_INPUT_MEASURE_OBJ := $(addprefix $(KB_OUT)/,diag.o sys/hal/input/input_work.o sys/platform/powermac/usb_boot.o sys/kern/module/kdebug_call.o)
 $(KB_INPUT_MEASURE_OBJ): $(KB_OUT)/config/input-measure.flags
 ifeq ($(INPUT_MEASURE_DIAG_BUILD),1)
-$(KB_INPUT_MEASURE_OBJ): private KB_FLAGS += -DINPUT_MEASURE_DIAG
+$(KB_INPUT_MEASURE_OBJ): private KERNEL_CFLAGS += -DINPUT_MEASURE_DIAG
 endif
 KB_WORK_TIME_OBJ := $(addprefix $(KB_OUT)/,sys/kern/io_work.o sys/kern/io_kapi.o sys/kern/exec/exec.o sys/kern/time/ktime.o)
 $(KB_WORK_TIME_OBJ): $(KB_OUT)/config/input-measure.flags
 ifneq ($(LANSTIM),)
-$(KB_WORK_TIME_OBJ): private KB_FLAGS += -DWORK_TIME_DIAG
+$(KB_WORK_TIME_OBJ): private KERNEL_CFLAGS += -DWORK_TIME_DIAG
 endif
 $(KB_OUT)/config/input-measure.flags: ppc-layout-force
 	@mkdir -p $(@D)
@@ -328,7 +301,7 @@ $(KB_OUT)/config/shell-layout.flags: ppc-layout-force
 	@if cmp -s $@.tmp $@; then rm -f $@.tmp; else mv $@.tmp $@; fi
 $(KB_OUT)/sys/platform/powermac/ppc_kernel.o: $(KB_OUT)/config/shell-layout.flags
 ifeq ($(KBOOT_SHELL_LAYOUT_DIAG),1)
-$(KB_OUT)/sys/platform/powermac/ppc_kernel.o: private KB_TU_FLAGS += -DKBOOT_SHELL_LAYOUT_DIAG=1
+$(KB_OUT)/sys/platform/powermac/ppc_kernel.o: private TU_CFLAGS += -DKBOOT_SHELL_LAYOUT_DIAG=1
 endif
 $(KB_OUT)/config/usb-key-trace.flags: ppc-layout-force
 	@mkdir -p $(@D)
@@ -336,24 +309,23 @@ $(KB_OUT)/config/usb-key-trace.flags: ppc-layout-force
 	@if cmp -s $@.tmp $@; then rm -f $@.tmp; else mv $@.tmp $@; fi
 $(KB_OUT)/sys/hal/input/usb_input.o $(KB_OUT)/sys/platform/powermac/usb_key_report.o $(KB_OUT)/sys/platform/powermac/input_boot.o: $(KB_OUT)/config/usb-key-trace.flags
 ifeq ($(KBOOT_USB_KEY_TRACE),1)
-$(KB_OUT)/sys/hal/input/usb_input.o $(KB_OUT)/sys/platform/powermac/usb_key_report.o $(KB_OUT)/sys/platform/powermac/input_boot.o: private KB_TU_FLAGS += -DKBOOT_USB_KEY_TRACE=1
+$(KB_OUT)/sys/hal/input/usb_input.o $(KB_OUT)/sys/platform/powermac/usb_key_report.o $(KB_OUT)/sys/platform/powermac/input_boot.o: private TU_CFLAGS += -DKBOOT_USB_KEY_TRACE=1
 endif
 ifeq ($(IMAGE),powermac)
-$(KB_OUT)/sys/platform/powermac/ide_tree.o: private KB_TU_FLAGS += -DPM_INSTALL_MEDIA=1
+$(KB_OUT)/sys/platform/powermac/ide_tree.o: private TU_CFLAGS += -DPM_INSTALL_MEDIA=1
 endif
 
-$(KB_OUT)/sys/dev/ata/ide.o: private KB_TU_FLAGS += -Wno-sign-compare
-$(KB_OUT)/lib/lz4.o: KB_TU_FLAGS += -O0
-$(KB_OUT)/sys/kern/console/console.o: KB_TU_FLAGS = -Wno-sign-compare
-$(KB_OUT)/lib/corejson/core_json.o: private KB_TU_FLAGS += -DNDEBUG
-$(KB_OUT)/%.o: %.c $(KB_OUT)/memmap_layout.h build/targets/ppc-powermac.mk build/sources/hooks.mk $(kb_files)
+$(KB_OUT)/sys/dev/ata/ide.o: private TU_CFLAGS += -Wno-sign-compare
+$(KB_OUT)/lib/lz4.o: private TU_CFLAGS += -O0
+$(KB_OUT)/sys/kern/console/console.o: private TU_CFLAGS = -Wno-sign-compare
+$(KB_OUT)/%.o: %.c $(KB_OUT)/memmap_layout.h $(KB_GEN)/stamp $(kb_files)
 	@mkdir -p $(dir $@)
-	$(KB_CC) $(KB_QUOTE_FLAGS) $(KB_FLAGS) $(KB_TU_FLAGS) -c $(call kb_src,$<) -o $@
-$(KB_OUT)/%.o: %.S $(KB_OUT)/memmap_layout.h build/targets/ppc-powermac.mk build/sources/hooks.mk $(kb_files)
+	$(call kernel_cc,$<,$(PM_PAIRED),$(call kb_src,$<)) -o $@
+$(KB_OUT)/%.o: %.S $(KB_OUT)/memmap_layout.h $(KB_GEN)/stamp $(kb_files)
 	@mkdir -p $(dir $@)
-	$(KB_CC) $(KB_FLAGS) -c $(call kb_src,$<) -o $@
-$(KB_OUT)/kernel.ld: sys/arch/ppc/kernel.ld sys/platform/powermac/platform_kboot_layout.h $(KB_OUT)/memmap_layout.h
-	$(KB_CC) $(KB_FLAGS) -MF $@.d -E -P -x c $< -o $@
+	$(call kernel_cc,$<,$(PM_PAIRED),$(call kb_src,$<)) -o $@
+$(KB_OUT)/kernel.ld: sys/arch/ppc/kernel.ld sys/platform/powermac/platform_kboot_layout.h $(KB_OUT)/memmap_layout.h $(KB_GEN)/stamp $(PROFILE_MAKEFILES)
+	$(CC) $(KERNEL_CFLAGS) $(PM_PAIRED) $(INC_KERNEL) -MT $@ -MF $@.d -E -P -x c $< -o $@
 
 # kboot_tick is the acceptance meter's name for the logical 100 Hz tick_count (physical DEC is 1 kHz).
 KB_KEEP_PAIR := -Wl,--undefined=platform_module_pair
@@ -361,33 +333,35 @@ KB_PAIR_TOOL := tools/ppc/root_pair.py
 KB_PAIR_OUTPUT := $(KB_OUT)/root.iso
 FEP_RESIDENT_PLATFORM := sys/platform/powermac/fep_imports.c
 FEP_ARCH_OBJS := $(KB_OUT)/sys/arch/ppc/mmu.o
-$(KB_OUT)/fep/ime_dict.o: private KB_FLAGS += -Wno-type-limits
+$(KB_OUT)/fep/ime_dict.o: private KERNEL_CFLAGS += -Wno-type-limits
 MOD_OUT := $(KB_OUT)
 MOD_DEST := $(KB_OUT)
-MOD_CFLAGS = $(KB_QUOTE_FLAGS) $(KB_FLAGS) -fno-common $(1)
+MOD_CFLAGS = $(KERNEL_CFLAGS) $(TU_CFLAGS) $(INC_KERNEL) -fno-common $(1)
 MOD_LDSCRIPT := build/ppc-module.ld
 MOD_STAMP := $(KB_GEN)/stamp build/targets/ppc-powermac.mk
 MOD_PACK_DEPS := tools/ppc/module_rela.py
 define mod_register   # ppc-powermac
 KB_EXTRA += $(2)
 $(foreach s,$(MOD_$(1)_RESIDENT),$(KB_OUT)/$(s:.c=.o)): $(mod_gen)
-$(foreach s,$(MOD_$(1)_RESIDENT),$(KB_OUT)/$(s:.c=.o)): private KB_TU_FLAGS += -I$(mo)
+$(foreach s,$(MOD_$(1)_RESIDENT),$(KB_OUT)/$(s:.c=.o)): private TU_CFLAGS += -I$(mo)
 endef
 include build/opna.mk
 include build/module.mk
 # Avoid out-of-line register restores on PPC.
-$(KB_OUT)/sqlite/%.o: private KB_FLAGS += -Os
-$(KB_OUT)/sqlite/s_roundPackToF64.o: private KB_FLAGS += -Wno-unused-label
+$(KB_OUT)/sqlite/%.o: private KERNEL_CFLAGS += -Os
+$(KB_OUT)/sqlite/s_roundPackToF64.o: private KERNEL_CFLAGS += -Wno-unused-label
 $(addprefix $(KB_OUT)/sqlite/,os32_sqlite_vfs.o os32_sqlite_module.o softfloat_abi.o divdi3.o \
-    f64_to_i64.o f64_to_ui64.o s_roundPackToF64.o s_normRoundPackToF64.o): private KB_FLAGS += -O2
+    f64_to_i64.o f64_to_ui64.o s_roundPackToF64.o s_normRoundPackToF64.o): private KERNEL_CFLAGS += -O2
 # The RAM root does not carry all of them, but the layer and source checks read the kernel target.
 kernel: $(addsuffix .mod,$(addprefix $(KB_OUT)/,$(MOD_BUILT)))
-$(KB_OUT)/sys/platform/powermac/snd_boot.o: private KB_TU_FLAGS += $(if $(filter kboot-link-sh,$(IMAGE)),-DPM_SND_LOAD_TEST)
+$(KB_OUT)/sys/platform/powermac/snd_boot.o: private TU_CFLAGS += $(if $(filter kboot-link-sh,$(IMAGE)),-DPM_SND_LOAD_TEST)
 include build/ppc-root-pair.mk
 KB_LINK_PREFIX = python3 -B $(KB_PAIR_TOOL) $(ROOT_ISO) $(KB_ELF) --
+KB_LINK_FLAGS = -no-pie -Wl,--gc-sections,--no-undefined,-z,noexecstack \
+    -Wl,--defsym,kboot_tick=tick_count $(KB_KEEP_PAIR)
 # KB_KEEP_RESET は試験が渡すリンクの旗。
-KB_LINK_COMMAND = $(KB_LINK_PREFIX) $(KB_CC) $(KB_FLAGS) -MF $(KB_ELF).d -no-pie -Wl,--gc-sections -Wl,--no-undefined $(KB_KEEP_RESET) $(KB_KEEP_PAIR) \
-	 -Wl,-z,noexecstack -Wl,--defsym,kboot_tick=tick_count -Wl,-T,$(KB_OUT)/kernel.ld \
+KB_LINK_COMMAND = $(KB_LINK_PREFIX) $(RAW_CC) $(CFLAGS_MACHINE) $(KB_LINK_FLAGS) $(KB_KEEP_RESET) \
+	 -Wl,-T,$(KB_OUT)/kernel.ld \
 	 -Wl,-Map,$(KB_ELF:.ELF=.map) $(KB_OBJ) $(KB_EXTRA) -o $(KB_ELF)
 
 # H3 audits (tools/ppc/kboot_audit.py): nothing unresolved, integer-only code by
@@ -397,9 +371,9 @@ KB_LINK_COMMAND = $(KB_LINK_PREFIX) $(KB_CC) $(KB_FLAGS) -MF $(KB_ELF).d -no-pie
 audit: $(KB_ELF)
 	@python3 -B tools/ppc/kboot_audit.py --elf $(KB_ELF) --map $(KB_ELF:.ELF=.map) --objects $(KB_OBJ) $(KB_EXTRA) $(if $(KB_ROOT_OPNA),$(KB_OUT)/opna/opna.elf) --fp-object $(KB_OUT)/sys/arch/ppc/fp_context.o --nm $(KB_NM) --objdump $(KB_OBJDUMP) \
 	 --sources $(filter-out sys/fs/isofs/iso9660.c,$(KB_C)) $(KB_ASM) $(foreach slot,$(kb_slots),$(if $($(slot)_SRC),--mutant $($(slot)_SRC) $($(slot)_FILE))) \
-	 -- $(KB_CC) $(KB_FLAGS) $(KB_SQLITE_INC) $(MOD_INCS)
+	 -- $(RAW_CC) $(KERNEL_CFLAGS) $(PM_PAIRED) $(INC_KERNEL) $(KB_SQLITE_INC) $(MOD_INCS)
 
--include $(KB_OBJ:.o=.d)
+-include $(KB_OBJ:.o=.d) $(KB_OUT)/kernel.ld.d
 
 .PHONY: kernel-link kernel-compile module modules sdk programs libs boot deploy deploy-kernel kernel-r1
 kernel-link:
@@ -412,16 +386,17 @@ module modules boot deploy deploy-kernel kernel-r1 hwdev:
 .PHONY: kdebug
 kdebug: $(KB_OUT)/kdebug.bin
 
-$(KB_OUT)/diag.o: sys/platform/powermac/module_diag.c
+$(KB_OUT)/diag.o: sys/platform/powermac/module_diag.c $(KB_GEN)/stamp
 	@mkdir -p $(@D)
-	$(KB_CC) $(KB_FLAGS) -Ikernel/module -Isys/kern/module -c $< -o $@
+	$(call kernel_cc,$<,$(PM_PAIRED)) -o $@
 KB_SELFTEST := $(KB_OUT)/sys/kern/kdebug/selftest_kbd_inject.o
-$(KB_OUT)/kdebug.elf: $(KB_OUT)/diag.o $(KB_SELFTEST) $(KB_OUT)/sys/kern/kdebug/hwb_access.o $(KB_OUT)/sys/kern/kdebug/kpeek.o $(KB_OUT)/sys/dev/pci/pci_hwb.o $(KB_OUT)/sys/kern/kstring_c.o build/ppc-module.ld sdk/link/generations.ld
+KB_DIAG_OBJ := $(KB_OUT)/diag.o $(KB_SELFTEST) $(KB_OUT)/sys/kern/kdebug/hwb_access.o $(KB_OUT)/sys/kern/kdebug/kpeek.o $(KB_OUT)/sys/dev/pci/pci_hwb.o $(KB_OUT)/sys/kern/kstring_c.o
+$(KB_OUT)/kdebug.elf: $(KB_DIAG_OBJ) build/ppc-module.ld sdk/link/generations.ld
 	$(PPC_CROSS_DIR)/bin/powerpc-elf-ld --emit-relocs --gc-sections -u kdebug_ops -e kdebug_init -T build/ppc-module.ld $(filter %.o,$^) -o $@
 KB_DIAG_METADATA ?= sys/platform/powermac/kdebug_imports.json
 $(KB_OUT)/kdebug.bin: $(KB_OUT)/kdebug.elf $(KB_DIAG_METADATA) tools/mkmod.py tools/ppc/module_rela.py tools/module_schema.py sdk/kapi.json sdk/include/os32/os32_generations.h
 	python3 -B tools/mkmod.py --target ppc-powermac --elf $< --metadata $(KB_DIAG_METADATA) --kapi-abi-gen $(shell python3 -c 'import json; print(json.load(open("sdk/kapi.json"))["version"])') --layout-gen $(shell sed -n 's/^\#define OS32_MEMORY_LAYOUT_GENERATION \([0-9]*\).*/\1/p' sdk/include/os32/os32_generations.h) -o $@
--include $(KB_SELFTEST:.o=.d) $(KB_OUT)/sys/kern/kdebug/kpeek.d $(KB_OUT)/diag.d $(KB_OUT)/kdebug/hwb_access.d $(KB_OUT)/drivers/pci/pci_hwb.d
+-include $(KB_DIAG_OBJ:.o=.d)
 
 %-module deploy-%:
 	@echo 'unsupported product target ppc-powermac: $@' >&2; exit 1
@@ -450,7 +425,7 @@ kb-user: $(KB_USER_FILES)
 
 ifeq ($(IMAGE),powermac)
 ifeq ($(PPC_FD_PROFILE),1)
-$(KB_OUT)/sys/platform/powermac/ver_backend.o $(KB_OUT)/sys/platform/powermac/shell_loop_ops.o $(KB_OUT)/sys/platform/powermac/ppc_kernel.o: private KB_TU_FLAGS += -DPPC_FD_PROFILE=1
+$(KB_OUT)/sys/platform/powermac/ver_backend.o $(KB_OUT)/sys/platform/powermac/shell_loop_ops.o $(KB_OUT)/sys/platform/powermac/ppc_kernel.o: private TU_CFLAGS += -DPPC_FD_PROFILE=1
 endif
 PPC_FD_OUT ?= $(KB_OUT)-fd
 PPC_PHYSICAL_OUT ?= $(KB_OUT)-physical
@@ -469,3 +444,5 @@ $(KB_OUT)/fd.iso: $(KB_ELF) $(KB_OUT)/LOADER.ELF tools/ppc/boot_media.py
 endif
 
 $(mod_libs_deps)
+
+$(sort $(KB_OBJ) $(KB_SF_OBJS) $(KB_PENDING_OBJ) $(KB_DIAG_OBJ) $(KB_EXTRA) $(HD_OBJECTS) $(HD_LOADER)): $(PROFILE_MAKEFILES)

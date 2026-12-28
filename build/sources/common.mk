@@ -24,7 +24,7 @@ ifeq ($(FEATURE_LOOP),1)
 C_COMMON_LOOP += sys/fs/fat/fatx_module.c sys/dev/block/ext2_medium_loop.c sys/dev/block/ext2_medium_usb.c
 endif
 C_COMMON = $(C_COMMON_CORE) $(foreach f,$(IMAGE_FEATURES),$(if $(filter 1,$(FEATURE_$(f))),$(C_COMMON_$(f))))
-INCLUDE_COMMON += sys/hal/input sys/kern sys/hal/gfx sys/hal/sound sys/hal/time sys/include sys/kern/init sys/kern/console sys/kern/irq sys/kern/module sys/kern/time sys/kern/mm sys/dev/ide sys/dev/kcg sys/dev/loop sys/dev/pci sys/hal/block sys/kern/dev sys/dev/block sys/fs/ext2 sys/fs/fat sys/fs/isofs sys/fs/serialfs
+INCLUDE_COMMON += sys/hal/input sys/kern sys/hal/gfx sys/hal/sound sys/hal/time sys/include sys/kern/init sys/kern/console sys/kern/irq sys/kern/module sys/kern/time sys/kern/mm sys/dev/ide sys/dev/kcg sys/dev/loop sys/dev/pci sys/hal/block sys/kern/dev sys/dev/block sys/fs/ext2 sys/fs/fat sys/fs/isofs sys/fs/serialfs sys/kern/ime
 
 # リンクと -I の順は宣言の順。入口はリンカスクリプトが先頭に置く。
 C_SELECTED = $(C_COMMON) $(C_COMMON_EXEC_HOOKS) $(C_ARCH) $(C_PLATFORM) $(C_FEATURES)

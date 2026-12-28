@@ -52,7 +52,7 @@
 - C と Rust の新しい境界ごとに、次の 2 つを揃える。
   - 照合: 入口の名前を C のヘッダと Rust の `#[no_mangle]` で同じにし、最終の像にその名前が在る事を検査で見る。境界を渡る構造体の大きさは、C の `_Static_assert` と Rust の `const` の assert の両方で固定する。例は FEP の変換の核: `sys/kern/ime/kkc.h` と `lib/os32_kkc/src/lib.rs` が `kkc_open` と `KkcSetup` (24 バイト) を両側で持ち、登録検査 `kkc_link` が最終の像の入口の名前と命令を見る。
   - 記録: その部品の票に、移植性 (CPU・機種に依る所) と、割り込みの文脈から呼ぶなら守る制約を満たす根拠を書く。呼ばないなら「呼ばない」と書く。
-- まだ合っていない 2 件 (CPL=3 の panic の終わり方、i686 のターゲットの CPU の指定) は、票 V3_PLAN §9 の RUST-PANIC-EXIT・RUST-CPU386 が持つ。
+- CPL=3 の Rust アプリは panic の診断後に `sys_exit(-1)` で終了する。i686 のターゲットの CPU の指定は、票 V3_PLAN §9 の RUST-CPU386 が持つ。
 
 ## 3. 物理台帳と P2V / V2P
 

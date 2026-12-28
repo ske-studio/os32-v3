@@ -1,7 +1,6 @@
 /* PEM 7.7.1/7.7.3; OpenBSD powerpc/powerpc/pmap.c:842-854,
  * 2451-2552 (ordering and old-EA reconstruction), macppc/locore.S:853-949
- * (miss gate). Single CPU/root, fixed VSIDs; no allocation or A/D writeback.
- * This kernel provider is separate from the standalone pmap.c image. */
+ * (miss gate). Single CPU/root, fixed VSIDs; no allocation or A/D writeback. */
 #include "arch_io.h"
 #include "cpu_family.h"
 #include "ppc_hpt.h"
