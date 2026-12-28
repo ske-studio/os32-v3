@@ -77,6 +77,10 @@ static int lookup(struct disk_fs *fs, const char *name, unsigned type)
     return 1;
 }
 
+/* NetBSD ofwboot/ofdev.c and OpenBSD stand/ofdev.c never ask the disk package
+ * for more than MAXPHYS / MAXBSIZE (64 KiB) in one read. */
+enum { MAX_READ_BLOCKS = 64 };
+
 static int ext2_load(int disk, const struct pm_boot_plan *plan,
                      struct loader_source *out, unsigned *crc)
 {
@@ -106,7 +110,7 @@ static int ext2_load(int disk, const struct pm_boot_plan *plan,
     u32 state = CRC32_INIT;
     for (unsigned i = 0; i < blocks;) {
         unsigned first = file_block(&fs, i), count = 1;
-        while (i + count < blocks && file_block(&fs, i + count) == first + count)
+        while (count < MAX_READ_BLOCKS && i + count < blocks && file_block(&fs, i + count) == first + count)
             ++count;
         u8 *dst = out->mem + i * 1024;
         if (!read_blocks(&fs, first, count, dst)) return -1;
