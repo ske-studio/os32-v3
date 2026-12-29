@@ -1,6 +1,6 @@
 # 持越し台帳 — 延ばした試験・SKIP・ホストだけの合格・未結線
 
-> 状態: **現行 (2026-12-30)** — 開いている行は 96。実機に入っている版は Ra266 が 01b42c6 (int-1229o)、G4 が 3b679c3 (2026-12-29)。行を立てた・閉じた日と理由は各行と閉鎖台帳に書き、ここには足さない。
+> 状態: **現行 (2026-12-30)** — 開いている行は 93。実機に入っている版は Ra266 が d5161a4 (int-1230a)、G4 が 3b679c3 (2026-12-29)。行を立てた・閉じた日と理由は各行と閉鎖台帳に書き、ここには足さない。
 > 規則: **確かめ待ちの試験だけを持つ**。実装・設計・決定待ちの残りは計画の票 ([V3_PLAN §9](v3/V3_PLAN.md#9-台帳から移した残り-試験でない物) か担当の票) に置く (DECISIONS U98)。終わった行は、証拠の所在を票に書いてから 閉鎖台帳 (アーカイブ: `docs/archive/v3/DEFERRED_CLOSED.md`) へ移す (**元の票がアーカイブ済みなら、証拠の所在は閉鎖台帳の行と、その作業をした今の票に書く** — アーカイブは書き換えない、ユーザー決定 2026-10-22)。実行ログを貼らない。同じ延期を票・引き継ぎ・memory に写さない。
 > ここに行が無い SKIP・未実行は合格に数えない ([ROLES §4](agents/ROLES.md))。FAIL・crash・timeout を延期に書き換えない。関門に着いたら、その関門の行を全部消すまで次へ進まない。
 
@@ -10,7 +10,6 @@
 
 | 組 | 行 |
 |---|---|
-| (i) 実機 Ra266 — rshell だけ (像はそのまま) | 3: PCI-MECH1-REALHW・V86-D88-OVER-SFS・HOSTSVC-ACK-PC98 |
 | (i') 実機 Ra266 — 診断像への入れ替えか実装が先 | 5: KSTK-DF・USB-STAT-1・SND-IRQ10-RA266・SND-IRQ0-RA266・SND-HAL-RA266-IF0 |
 | (ii-a) 実機 Ra266 立会い — 鍵盤 | 4: FEP-A-REALHW・TRI-TEXT-STOP-RA266・INPUT-REPEAT・INPUT-S4-CANCEL |
 | (ii-b) 実機 Ra266 立会い — USB の抜き挿し | 4: USB-CLOCK-RA266・USB-TICK-BUDGET-1・USB-LANG・XUSB-RA266 |
@@ -24,16 +23,6 @@
 | 装置・像・道具が揃うのを待つ | 10: PPC-7450-IDLE-SPIN・PPC-745X-NAP-ERRATA・PPC-MMU-RH・PPC-DEC-RATE-G4・NOFPU-RH・FEPLEARN-2・MUCOM-J-WASAPI・SYNTH-L4・I18N-PPC-SCREEN・USB-HID-NONBOOT |
 | その段の前に片付ける | 2: GUI-DIRECT-APPS・DF-NOSPC-REST |
 | 揺れ・検査と道具の側 | 22: PPC-USB-LANQ-DEADLINE・PPC-HWB-CMD-DEADLINE・PPC-ATA-GUEST-DEADLINE・PPC-BOOT-RETRY・FLAKY-PPC-SNDL-EXEC-1・FLAKY-B04-LIFETIME-PPC-MUT-1・FLAKY-PPC-LINK-SESSION-PAR・CI-EARLY-PPC-WEEKLY・CI-WAIT-PPC20・VERIFIED-SYMBOLS-DISK・HEADER-CHECK-NAMES・GFX2-D12-FIXTURE-MODEL・GFX2-K1C-P3・GF2-B4-ORACLE・PPC-BUILD-ROOT-ISO・REPRO-1・X-20・SPLASH-PROBE-1・CI-DROP-TRIBURST-1・CI-DROP-CDREAD-1・CI-DROP-GFINIT-1・CI-DROP-GF5-1 |
-
-## (i) 実機 Ra266 — rshell だけ (像はそのまま)
-
-1 回にまとめる。スキル [os32-realhw-check](../../.claude/skills/os32-realhw-check/SKILL.md) でノートに頼む。
-
-| ID | 何を残したか | 理由・今までの記録 | 次にする事・閉じる条件 |
-|---|---|---|---|
-| PCI-MECH1-REALHW | 実機 Ra266 で、PCI の装置とドライバの結び付き (bind) を `lspci` の表示で確かめる | NP21/W に PCI が無い。書き込みのレーンはホストの検査 pci_scan_host が見る。ID と BAR は合格: 2026-12-18 は更新の前後で差なし、2026-12-30 (01b42c6) は 9 台とも起動の記録と一致。起動の記録は `[pci] bind: 1 bound, 0 quarantined of 9` (82557)。同じ回に 0:0.0 (8086:1237) の status が 1 回だけ a280 (bit 15 = パリティの検出)、再起動の後は 2280。原因は不明 | 次の更新の時に `lspci` を**引数なし**で 1 回 (`-v` は bind を出さない)。bound が 82557 の 1 台だけで、起動の記録と合えば閉じる。GeForce・OHCI・PCM は bind の表を通らない部品なので出ない |
-| V86-D88-OVER-SFS | 実機 Ra266 (開発版 93ada88、2026-11-30) で `sfs run v86 -b /host/Ys.D88` (LAN 版 SerialFS の /host 越しの D88) が起動の直後に「runaway guest (#GP watchdog)」で終わる。同じ像を Ra266 の HDD に写した `v86 -b /home/user/Ys.D88` は起動してタイトルまで出る (fmtone.img の RAW は /host 越しでも HLT まで正常)。本線の NP21/W (HostDrv の /host) では /host 越しでも起動する | V86 のディスク (loop の lo0、D88) を SerialFS の上に置いた時の読みの経路と見るが未調査。Ys.D88 はユーザーの持ち物で Ra266 の /home/user/Ys.D88 にユーザーの指示で置いたまま (2026-11-30「そのまま置いておいて」) | sfs の上の D88 の読み (セクタ ID のずれの扱い・読みの大きさ・期限) を調べ、/host 越しでも起動する事を Ra266 で確かめる |
-| HOSTSVC-ACK-PC98 | host_agent が通常の累積 ACK を配送の acked に入れる直し (565e08263) の後の、実機の LAN での送り直しの枚数 | 2026-12-30 の Ra266 (01b42c6) で `wget` 64 KB×20・256 KB×5 が 25/25 完了、sha256 一致 (64 KB 0.67〜0.71 秒、256 KB 1.50〜1.52 秒)。その版の host_agent には枚数の行が無かった | `delivered N frames, M resent` を出す host_agent (int-1229p 以降) で 1 回採り、枚数を記録して閉じる (合否は設計に無く、観測だけ) |
 
 ## (i') 実機 Ra266 — 診断像への入れ替えか実装が先
 
