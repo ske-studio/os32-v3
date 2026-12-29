@@ -166,7 +166,7 @@ static int nv_fill(GFX2_VideoFrame *frame, int seed)
         u32 pitch, sid = frame->p[p].sid;
         int rc = kapi->gfx2_lock(sid, 0, &va, &pitch);
         if (rc) return rc;
-        for (int y = 0; y < (64 >> p); ++y)
+        for (u32 y = 0; y < (frame->h >> p); ++y)
             for (u32 x = 0; x < pitch; ++x)
                 ((u8 *)va)[y*pitch+x] = seed*71 + p*41 + y*13 + x*7;
         kapi->gfx2_unlock(sid);
@@ -281,6 +281,7 @@ done:
 
 static int mpegdiag_run(GX *g, GXSurface *screen, int seconds, int route)
 {
+    const char *device = route == 2 ? " mpeg=shader" : " mpeg=hw";
     enum { TOTAL = MPEG_COUNT + NV_COUNT };
     struct mpeg_result results[TOTAL] = {0};
     gfx2_mpeg_route(route);
@@ -313,7 +314,7 @@ static int mpegdiag_run(GX *g, GXSurface *screen, int seconds, int route)
         const char *end = i % 2 || i == MPEG_COUNT-1 ? "\n" : "  ";
         if (r.pass)
             snprintf(line, sizeof(line), "mpeg %s: PASS%s%s", mpeg_cases[i].name,
-                     r.rc == GFX2_HOW_HW ? " mpeg=hw" : r.rc == GFX2_HOW_SW ? " mpeg=sw" : "", end);
+                     r.rc == GFX2_HOW_HW ? device : r.rc == GFX2_HOW_SW ? " mpeg=sw" : "", end);
         else snprintf(line, sizeof(line), "mpeg %s: FAIL rc=%d at=%d%s",
                  mpeg_cases[i].name, r.rc, r.at, end);
         print(line);
@@ -321,9 +322,9 @@ static int mpegdiag_run(GX *g, GXSurface *screen, int seconds, int route)
     for (int i = 0; i < NV_COUNT; ++i) {
         struct mpeg_result r = results[MPEG_COUNT+i];
         if (r.rc == GFX2_HOW_SW || r.rc == GFX2_HOW_HW)
-            snprintf(line, sizeof(line), "mpeg nv12-%s: %s mpeg=%s diff=%d\n", nv_cases[i].name,
+            snprintf(line, sizeof(line), "mpeg nv12-%s: %s%s diff=%d\n", nv_cases[i].name,
                      !r.pass ? "FAIL" : route && r.rc == GFX2_HOW_SW ? "SKIP" : "PASS",
-                     r.rc == GFX2_HOW_HW ? "hw" : "sw", r.at);
+                     r.rc == GFX2_HOW_HW ? device : " mpeg=sw", r.at);
         else snprintf(line, sizeof(line), "mpeg nv12-%s: FAIL rc=%d\n", nv_cases[i].name, r.rc);
         print(line);
     }
@@ -334,17 +335,23 @@ static int mpegdiag_run(GX *g, GXSurface *screen, int seconds, int route)
     return !ok || (skipped && (route == 1 || route == 2));
 }
 
-static int mpegdiag(int seconds, int route)
+static int mpeg_enter(GX **g)
 {
-    GX *g;
-    GXSurface *screen;
-    int rc = gfx2_draw_enter(0, &g);
+    int rc = gfx2_draw_enter(0, g);
     if (rc) {
         char line[64];
         snprintf(line, sizeof(line), "mpegdiag: FAIL gfx2_draw_enter rc=%d\n", rc);
         print(line);
         return 1;
     }
+    return 0;
+}
+
+static int mpegdiag(int seconds, int route)
+{
+    GX *g;
+    GXSurface *screen;
+    if (mpeg_enter(&g)) return 1;
     gfx2_draw_screen(g, &screen);
     return mpegdiag_run(g, screen, seconds, route);
 }

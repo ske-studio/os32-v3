@@ -1,7 +1,7 @@
 # GeForce 6200 への訳 (3 冊目: 3D・四角・装置の値・PMPEG)
 
 > 状態: **実装済み** (2026-12-28、G1〜G10。Gz の片付けも済み)。2026-12-29 に今のコードへ合わせて畳んだ (畳む前の版: `git show e216a2a55:docs/decisions/gui/GFX3D_GEFORCE.md`)。1 冊目は [GFX3D_DESIGN.md](GFX3D_DESIGN.md)、記録の意味は [GFX3D_RECORDS.md](GFX3D_RECORDS.md) (以下「3d」)。
-この冊は 3d の §4 で、節の番号は 2〜4 冊目で通し (§1〜§3・§5・§6 は 3d、§7 は [GFX3D_LIB.md](GFX3D_LIB.md))。Ra266 の 6200 (2026-12-28) で `g3ddemo` の立方体 (固定・プログラムの両方の道) と `gfxdiag 3d` が動いた。ほかは実機で未確認 (§4.13)。
+この冊は 3d の §4 で、節の番号は 2〜4 冊目で通し (§1〜§3・§5・§6 は 3d、§7 は [GFX3D_LIB.md](GFX3D_LIB.md))。Ra266 の 6200 (2026-12-28) で `g3ddemo` の立方体 (固定・プログラムの両方の道) と `gfxdiag 3d` が動いた。MPEG のシェーダーは §4.11、ほかの実機確認は §4.13。
 
 要点:
 - 3D・四角・PMPEG は subc 7 の Curie (class 0x4497) と PMPEG。置き場の表は §4.2、束の実行は §4.3。
@@ -23,6 +23,7 @@
 | 2D の命令・拡張の記録を足す | §4.9 (gf3d_quad.c、gf3d_fragment.c) |
 | 装置の値 (温度・ファン・クロックなど) | §4.10 (gf_prop.c) |
 | MPEG | §4.11 (gf_mpeg.c、fence.c) |
+| MPEG の記録 12 | §4.11 (gf_vdec.c、gf_vdec_fp.c) |
 | 残した物の理由 / 実機で確かめる / 手本 | §4.12 / §4.13 / §4.14 |
 
 略号: M = Mesa nv30 (MIT)、X・XN = xf86-video-nouveau/src (MIT)、XK = nouveau の dispnv04 (MIT)、XML = envytools の nv30-40_3d.xml、NM = Mesa nouveau_video.c と nvkm の mpeg/nv31.c・nv40.c・nv44.c (MIT)、V = sys/hal/gfx/v2、GF/ = sys/dev/video/geforce。「装置の値」= 番号だけを装置の事実として採った物 (出所を横に書く)。
@@ -52,7 +53,8 @@
 
 | 物 | どこ | 位置・大きさ | 寿命 |
 |---|---|---|---|
-| 固定の fragment の輪 (G5b・G9b) | VRAM の予約 | `base` + 枠 × 1024。枠 0〜1019 (1020 枠) | 予約は 1 回取ったら返さない |
+| 固定の fragment の輪 (G5b・G9b) | VRAM の予約 | `base` + 枠 × 1024。枠 0〜1001 (1002 枠) | 予約は 1 回取ったら返さない |
+| 動画の固定の fragment | VRAM の予約 | 枠 1002〜1019 | 3 枠 × 6 本 |
 | INDEX8 の色の表 | VRAM の予約 | 枠 1020 | 256 色。初回と表の変更時に IFC で置く |
 | COPY の四角の fragment (G7b) | VRAM の予約 | 枠 1021 | `gf3d.blit_fp` = 0 の時に置く |
 | bicubic の表 (G9b) | VRAM の予約 | 枠 1022・1023 (2 KiB) | `gf3d.bicubic` = 0 の時に置く |
@@ -94,7 +96,7 @@ VRAM の予約は 1 つで、大きさ 0x101000、番地は `base = (ch->B & ~0x
 #define GF3D_SUBC 7U
 #define GF3D_RES_BYTES 0x101000U
 #define GF3D_FRAG_BYTES 1024U             /* 1 枠 = 256 語 */
-#define GF3D_FRAG_SLOTS 1020U             /* 固定の fragment の輪 */
+#define GF3D_FRAG_SLOTS 1002U             /* 固定の fragment の輪 */
 #define GF3D_FRAG_PAL 1020U               /* INDEX8 の色の表 */
 #define GF3D_FRAG_BLIT 1021U              /* COPY の四角 (G7b) */
 #define GF3D_FRAG_BICUBIC 1022U           /* bicubic の表、2 枠 (G9b) */
@@ -893,6 +895,8 @@ swizzle の VOLUME を持たない道の答え: CPU の道は `g3d_texture` が 
 
 - 記録の欄は、装置の命令に要る物を全部持っている: マクロブロックの位置 = `mbx`・`mby`、intra = `pred`、輝度と色差の cbp = `cbp >> 2` と `cbp & 3`、場の DCT = `dct`、絵の種類 = `picture`、予測の種類と前・後 = `pred` と `tap[][].ref`、動き = `tap[][].dx・dy` (半画素の旗は下 1 bit)、場の選び = `tap[][].parity`、面 = `dst`・`src[]` の平面、大きさ = `dst.w`・`dst.h`。足す欄は無い。
 - 色差の動きは、後端が輝度の値を 2 で割って作る。**丸めは記録の決まり (0 の向き) を使う**。手本 `nouveau_vpe_mb_mv` は (v + 1) / 2 を渡していて、正の奇数で 1 違う。どちらが装置の読み方に合うかは X1e。
+
+**記録 12 (gf_vdec.c・gf_vdec_fp.c)**。専用回路 → シェーダー → CPU の 2 番目。Y・C の順に参照 0〜2 口に応じたプログラム (固定枠 1002〜1019) を結ぶ。unit 0・1 が参照、2 が残差、3・4 と 5・6 が各口の地図。場ごとに描き先を結び、texture の cache を掃いて四角を描く。先行する専用回路は `gf_v2_mpeg_wait`、後続の専用回路は `barrier_wait` で先行描画を待つ。詳しくは [DVD_SHADER_DESIGN](DVD_SHADER_DESIGN.md) §3・§4。
 
 ### 4.12 Gz で消す物・残す物
 

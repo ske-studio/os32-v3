@@ -420,7 +420,7 @@ static struct gart_table gart[GFX2_MAX_ADAPTERS];
 3. **`g3ddemo`**: texture を貼った立方体が照明つきで回り、ESC で終わる。GUI の端末から打てば 256 × 192 の窓、文字の画面のシェルから打てば全画面。窓を動かしても崩れない。`-t` は 100 枚描いて `g3ddemo: 100 枚 <ms> ms route=<道>` の 1 行。道の期待: NP21/W・Trident・PEGC・of_fb = cpu、GeForce = fixed (`-p` で program)、Rage 128 = fixed。`-p` が使えない装置では `この装置では使えません`、CPU が足りなければ `この CPU では 3D は使えません` と出て 1 (文は全機種で同じ)。
 4. **3D の後端が無くても通る確かめ**: 43 (束) の照会の返し方は §4.1。検査 gfx2_reserved_status は、3D を受ける仮の後端で「頂点の範囲が面を越える束は INVAL で、`emit` が 1 回も呼ばれない」を見る。
 5. **`gfxdiag dev`** (GeForce): 温度・ファン・クロック・電圧・段を 1 行ずつ。無い物は `-`。
-6. **重ね合わせ・MPEG**: `gfxdiag mpeg` と `gfxdiag overlay` ([GFX_OVERLAY_DIAG](GFX_OVERLAY_DIAG.md))。重ね合わせは形式ごとに照会した道を、MPEG は実行した道を `route=<layer|blit|cpu>`・`mpeg=<hw|sw>` で出す。`route` は SET の `check` = 1 の答えと `gfx2_ext_caps(GFX2_VIDEO_CAP(4, 形式, NEAREST))` から決める: 答えが HOW_SW → `cpu`、HOW_HW で `caps.hw` = 1 (装置に専用の層がある) → `layer`、HOW_HW で `caps.hw` = 0 → `blit`。`mpeg` は `gfx2_mpeg_macroblocks` の戻り値 (HOW_HW → `hw`、HOW_SW → `sw`)。
+6. **重ね合わせ・MPEG**: `gfxdiag mpeg` と `gfxdiag overlay` ([GFX_OVERLAY_DIAG](GFX_OVERLAY_DIAG.md))。重ね合わせは形式ごとに照会した道を、MPEG は実行した道を `route=<layer|blit|cpu>`・`mpeg=<hw|shader|sw>` で出す。`route` は SET の `check` = 1 の答えと `gfx2_ext_caps(GFX2_VIDEO_CAP(4, 形式, NEAREST))` から決める: 答えが HOW_SW → `cpu`、HOW_HW で `caps.hw` = 1 (装置に専用の層がある) → `layer`、HOW_HW で `caps.hw` = 0 → `blit`。`mpeg` は `gfx2_mpeg_macroblocks` の戻り値 (HOW_HW → shader 指定時は `shader`、ほかは `hw`、HOW_SW → `sw`)。
 
 ## 9. 残す違いと、できない物
 
