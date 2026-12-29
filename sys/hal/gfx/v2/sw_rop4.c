@@ -1,14 +1,14 @@
 /* Software ROP4: mask selects the foreground or background ROP3. */
 #include "gfx2_sw.h"
+#include "kstring.h"
 
 static int row_read(const struct gfx2_view *v, u32 x, u32 y, u32 w,
                     u32 cpp, u8 *buf)
 {
-    u32 i, n = w * cpp;
+    u32 n = w * cpp;
     if (v->sync)
         return gfxsync_read_rows(v->sync, x, y, w, 1, buf, n);
-    for (i = 0; i < n; ++i)
-        buf[i] = gfx2_view_at(v, x, y, cpp)[i];
+    kmemcpy(buf, gfx2_view_at(v, x, y, cpp), n);
     return 0;
 }
 

@@ -13,7 +13,7 @@
 |---|---|---|
 | sys/conf/modules.mk の行 (§2) | 組む物の宣言 | — |
 | tools/module_schema.py の `COMPONENTS` の行 | 番号・道・記号・上限 | 表の ID 列は持たない (規則は名前で引く、§3) |
-| tools/prototypes/<名前>_imports.def (PowerMac で常駐の口が違えば `.powermac.def`) | import の表 | 生成器の入力のヘッダは depfile で足り、mk の手書きの一覧 (`*_DEF_SOURCES`) は無くなる |
+| tools/prototypes/<名前>_imports.def (機種で常駐の口が違う行には `"on"` を付ける) | import の表 | 生成器の入力のヘッダは depfile で足り、mk の手書きの一覧 (`*_DEF_SOURCES`) は無くなる |
 | 常駐の受け口のソース (PC-98 は sys/conf/features/<機能>.mk の `C_FEATURES`、PowerMac は機種のソースの一覧) | 受け口は kernel の物 | features の `MODULE_FEATURES`・`MODULE_MK_*` (29 行) と build/sources/order.mk の `MODULE_ORDER_LEGACY` は M1 で消える |
 | 読む道と配る物: sys/include/config.h の `SYS_<名前>_MOD`、PC-98 は build/core.yaml・build/kernel.mk の `KERNEL_PAIRED_MODULES`・tools/pc98_in2_image.py、PowerMac は `KB_ROOT_<名前>`・`ROOT_MANIFEST` の規則・tools/ppc/install_packages.py の `required` | 媒体 | `KERNEL_PAIRED_MODULES` は M4 で `MOD_BUILT` から作る。PowerMac の分は N2 (§8)。config.h の道を module_schema.py から出す案は、この設計ではやらない |
 | build/sources/ownership.mk | 新しい置き場の持ち主 (`OWN_DIRECTORY`) だけ | 生成物の行・組むソースの行は規則が出す (§6) |

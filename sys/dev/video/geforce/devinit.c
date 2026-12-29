@@ -11,6 +11,7 @@
 #include "rom.inc"
 /* Foundation uses the permanent BAR0 map: no PCI scan, waits or VGA windows.
  * nouveau nvkm/subdev/mc/nv04.c:94 nv04_mc_intr_pending uses direct MMIO. */
+/* STUB(gf-words): 16・32 bit の MMIO に LE の口を使う */
 static int foundation_read(void *opaque, u32 bar, u32 off, u32 width, u32 *value)
 {
     struct gf_foundation *f=opaque;
@@ -21,6 +22,7 @@ static int foundation_read(void *opaque, u32 bar, u32 off, u32 width, u32 *value
     else *value=*(volatile u32 *)(f->bar0+off);
     return 0;
 }
+/* STUB(gf-words): 16・32 bit の MMIO に LE の口を使う */
 static int foundation_write(void *opaque, u32 bar, u32 off, u32 width, u32 value)
 {
     struct gf_foundation *f=opaque;
@@ -81,6 +83,7 @@ static struct gf2_chan *command_get(struct gf_display_context *c,
     *out=&p->foundation;
     return &p->chan;
 }
+/* STUB(gf-words): BAR の恒等写像をやめる */
 int gf_production_prepare(struct gf_production *p,
                           const struct gf_production_resources *boot,
                           int (*route98)(void *), void *opaque)

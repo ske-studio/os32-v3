@@ -21,7 +21,7 @@ formatter に cold 属性を付ける。
 
 ## 4. CUI と GUI の共通化
 - 正規の行順: 見出し → CPU → PIC → PIT → KBD → SER → SND → GFX → API → Build → Commit → Image CRC → kdebug（必要時は継続1行）→ sqlite stack → services。
-- 見出しと装置行は各機種の `platform_ver_backend` が提供する。API 以降は共通で、起動元が HDD・FD の場合はバイト数に続けて `HDD loader`・`FD loader` を表示する。CRC 未記録時は `Image CRC: none (loader did not record)` を出す。
+- 見出しと装置行は各機種の `platform_ver_backend` が提供する。API 以降は共通で、起動元が分かる場合はバイト数に続けて `HDD loader`・`FD loader`・`CD loader`・`LAN loader` を表示する。CRC 未記録時は `Image CRC: none (loader did not record)` を出す。
 - kdebug は `off` / `on (pair %08x)` / `rejected %u %s` を先頭行にし、on は `kdebug pages: body=%u owner=%u`、rejected は `kdebug file pair: %08x` を続ける。取得失敗は `kdebug: unknown`。
 
 - formatter は機器・識別・services の kind に INDENT を付ける。CUI はその bit に従って先頭2空白、各行末に改行を追加。見出し・kdebug・sqlite stack は字下げなし。構造体内に空白接頭辞・改行は含めない。

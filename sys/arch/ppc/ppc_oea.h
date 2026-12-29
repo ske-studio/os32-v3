@@ -69,6 +69,7 @@
 #define PPC_ISI_MISS 0x40000000
 #ifndef __ASSEMBLER__
 #include "types.h"
+#include "ppc_tb.h"
 #include "ppc_boot.h"
 /* Identify returns 0 for unknown PVR; caller must diagnose and stop.
  * Remaining CPU functions require real mode with interrupts disabled. */
@@ -89,17 +90,6 @@ u32 ppc_read_pvr(void);
 u32 ppc_read_hid0(void);
 void ppc_write_hid0(u32 value);
 int ppc_read_dec(void);
-static inline unsigned long long ppc_read_tb64(void)
-{
-    u32 hi, lo, again;
-    do {
-        __asm__ volatile("mftbu %0" : "=r"(hi) :: "memory");
-        __asm__ volatile("mftb %0" : "=r"(lo) :: "memory");
-        __asm__ volatile("mftbu %0" : "=r"(again) :: "memory");
-    } while (hi != again);
-    return ((unsigned long long)hi << 32) | lo;
-}
-
 void ppc_write_dec(u32 value);
 void ppc_eieio(void);
 void ppc_tlbsync(void);

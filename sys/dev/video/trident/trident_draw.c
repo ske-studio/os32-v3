@@ -50,6 +50,11 @@ static int v_pull(struct tri_draw *t, int y0, int y1)
             u32 value;
             if (trident_read32(t->device, TRI_SPACE_LFB, t->v.off + y * t->v.pitch + x, &value))
                 return OS32_ERR_IO;
+            if (x >= l && r - x >= 4) {
+                if (__BYTE_ORDER__ == __ORDER_BIG_ENDIAN__) value = __builtin_bswap32(value);
+                __builtin_memcpy(row + x, &value, sizeof value);
+                continue;
+            }
             for (u32 i = 0; i < 4; ++i)
                 if (x + i >= l && x + i < r) row[x + i] = value >> (8 * i);
         }

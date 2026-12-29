@@ -5,6 +5,8 @@
 #define BOOTINFO_SRC_NONE 0U
 #define BOOTINFO_SRC_FD 1U
 #define BOOTINFO_SRC_HDD 2U
+#define BOOTINFO_SRC_CD 3U
+#define BOOTINFO_SRC_LAN 4U
 struct boot_common { int image_valid; u32 image_crc, image_size; };
 const struct boot_common *boot_common_get(void);
 /* Provider publishes native image information after validating its input. */

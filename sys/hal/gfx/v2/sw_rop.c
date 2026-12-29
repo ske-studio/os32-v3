@@ -1,5 +1,6 @@
 /* Software ROP3 for FILL and COPY; inputs and clipping are checked by submit. */
 #include "gfx2_sw.h"
+#include "kstring.h"
 
 int gfx2_sw_rop_rows(const struct gfx2_exec *ex, struct gfx2_rect *touched, bool masked)
 {
@@ -40,7 +41,7 @@ int gfx2_sw_rop_rows(const struct gfx2_exec *ex, struct gfx2_rect *touched, bool
                     if (rc) return rc;
                 } else {
                     const u8 *src = gfx2_view_at(&ex->sv, sx, sy, sf.cpp);
-                    for (u32 i = 0; i < n * sf.cpp; ++i) s[i] = src[i];
+                    kmemcpy(s, src, n * sf.cpp);
                 }
             }
             i32 count = 0;

@@ -54,6 +54,7 @@ struct pm_kboot_info {
     struct pm_region hole[PM_HIGH_HOLES];
     u32 tb_hz, escc_pa, mpic_pa, mpic_bytes;
     u32 root_frame_bytes;
+    u8 boot_source; /* BOOTINFO_SRC_CD or _LAN, from the device OF booted from */
     u32 of_calls_at_detach;
     struct pm_kboot_device mpic;
     struct pm_pci_capture pci;

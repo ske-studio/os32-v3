@@ -205,6 +205,20 @@ static void xgip_scan(struct xgip_pad *p)
     (void)usb_xfer_start(in);
 }
 
+static void xgip_halt_done(struct usb_ctrl_req *r);
+static void xgip_in_recover(struct xgip_pad *p)
+{
+    if (usb_clear_halt(&p->in, xgip_halt_done, p) < 0)
+        (void)usb_xfer_start(&p->in);
+}
+static void xgip_halt_done(struct usb_ctrl_req *r)
+{
+    struct xgip_pad *p = r->ctx;
+    if (p->stopped || r->error == USB_X_CANCELLED) return;
+    if (!r->error || r->error == USB_X_STALL) (void)usb_xfer_start(&p->in);
+    else xgip_in_recover(p);
+}
+
 static void xgip_done(struct usb_xfer *x)
 {
     struct xgip_pad *p = x->ctx;
@@ -213,7 +227,7 @@ static void xgip_done(struct usb_xfer *x)
     else if (x->error == USB_X_OK || x->error == USB_X_SHORT) {
         p->cursor = 0;
         xgip_scan(p);
-    }
+    } else if (x->error != USB_X_CANCELLED) xgip_in_recover(p);
 }
 
 static void xgip_tick(struct usb_dev *d, struct usb_iface *f, u32 now_ms)

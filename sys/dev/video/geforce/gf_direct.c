@@ -52,6 +52,7 @@ static int direct_rect(struct video_fb *fb, int x, int y, int w, int h,
     return 0;
 }
 
+/* STUB(gf-words): 画面の恒等写像をやめる */
 int gf_direct_put(int x, int y, int w, int h, const u8 *src, u32 pitch, int key)
 {
     struct video_fb fb;
@@ -82,6 +83,7 @@ int gf_direct_put(int x, int y, int w, int h, const u8 *src, u32 pitch, int key)
     return 0;
 }
 
+/* STUB(gf-words): 画面の恒等写像をやめる */
 int gf_direct_get(int x, int y, int w, int h, u8 *dst, u32 pitch)
 {
     struct video_fb fb;

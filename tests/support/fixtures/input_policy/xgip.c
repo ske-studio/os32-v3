@@ -161,6 +161,12 @@ void in2_pad_report_native(int slot, const IN2_Gamepad *g)
     ++reports;
 }
 
+int usb_ctrl_async(struct usb_dev *d, struct usb_iface *f, const struct usb_setup *s,
+                   struct usb_dma *b, u32 off, void (*done)(struct usb_ctrl_req *), void *ctx)
+{
+    (void)d; (void)f; (void)s; (void)b; (void)off; (void)done; (void)ctx;
+    return 0;
+}
 int usb_xfer_start(struct usb_xfer *x)
 {
     bad |= !x->done || x->ctx != &storage;

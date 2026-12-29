@@ -92,7 +92,8 @@ KB_PADMAP_NOTICES := assets/padmap/LICENSE assets/padmap/README.OS32
 endif
 KB_ROOT_SQLITE := $(if $(filter kboot-link-sh,$(IMAGE)),$(KB_OUT)/sqlite.mod)
 KB_ROOT_AWACS := $(KB_OUT)/awacs.mod
-KB_ROOT_RAGE128 := $(KB_OUT)/rage128.mod
+# The link-sh test root runs on the OF screen and its 1 MiB frame is nearly full.
+KB_ROOT_RAGE128 := $(if $(filter kboot-link-sh,$(IMAGE)),,$(KB_OUT)/rage128.mod)
 # C-GUI の像は sqlite.mod を持たず MINIMAL なので、fep.mod は読まれない。
 KB_ROOT_FEP := $(if $(filter 1,$(PPC_C_GUI)),,$(KB_OUT)/fep.mod)
 # Sound is played from the installed system; only the test roots carry opna.mod.
@@ -326,9 +327,8 @@ ifeq ($(IMAGE),powermac)
 $(KB_OUT)/sys/platform/powermac/ide_tree.o: private TU_CFLAGS += -DPM_INSTALL_MEDIA=1
 endif
 
-$(KB_OUT)/sys/dev/ata/ide.o: private TU_CFLAGS += -Wno-sign-compare
+$(KB_OUT)/sys/dev/video/geforce/diag/recover_gf_locate.o $(KB_OUT)/sys/dev/pci/pci_locate.o: private TU_CFLAGS += -DGF_PRODUCTION
 $(KB_OUT)/lib/lz4.o: private TU_CFLAGS += -O0
-$(KB_OUT)/sys/kern/console/console.o: private TU_CFLAGS = -Wno-sign-compare
 $(KB_OUT)/%.o: %.c $(KB_OUT)/memmap_layout.h $(KB_GEN)/stamp $(kb_files)
 	@mkdir -p $(dir $@)
 	$(call kernel_cc,$<,$(PM_PAIRED),$(call kb_src,$<)) -o $@
@@ -344,7 +344,6 @@ KB_PAIR_TOOL := tools/ppc/root_pair.py
 KB_PAIR_OUTPUT := $(KB_OUT)/root.iso
 FEP_RESIDENT_PLATFORM := sys/platform/powermac/fep_imports.c
 FEP_ARCH_OBJS := $(KB_OUT)/sys/arch/ppc/mmu.o
-$(KB_OUT)/fep/ime_dict.o: private KERNEL_CFLAGS += -Wno-type-limits
 MOD_OUT := $(KB_OUT)
 MOD_DEST := $(KB_OUT)
 MOD_CFLAGS = $(KERNEL_CFLAGS) $(TU_CFLAGS) $(INC_KERNEL) -fno-common $(1)
@@ -440,7 +439,8 @@ ifneq ($(filter 1,$(PPC_FD_PROFILE) $(PPC_C_GUI)),1)
 # What the package plan takes from the tables, plus the files named only by a deploy row.
 HD_APPS := $(APP_BINS) $(RUST_BINS) $(SHLIB_FILES) $(addprefix $(PPC_USER_OUT)/,$(addsuffix .bin,$(SHELL_APPS))) $(PPC_USER_OUT)/mucom-build/mucom.bin
 HD_USER := $(filter-out $(KB_SND_BINS),$(HD_APPS))
-HD_MODULES := $(addsuffix .mod,$(MOD_BUILT)) kdebug.bin
+HD_SHIPPED := $(foreach m,$(MOD_BUILT),$(if $(MOD_$(m)_SHIP),$(if $(filter $(PLATFORM),$(MOD_$(m)_SHIP)),$(m)),$(m)))
+HD_MODULES := $(addsuffix .mod,$(HD_SHIPPED)) kdebug.bin
 kernel: $(addprefix $(KB_OUT)/,$(HD_MODULES))
 $(HD_PKG_LIST): $(HD_USER) $(addprefix $(HD_DIR)/bound/,$(HD_MODULES))
 endif

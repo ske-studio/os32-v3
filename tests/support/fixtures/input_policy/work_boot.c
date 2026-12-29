@@ -60,6 +60,12 @@ int legacy_active(void) { return 0; }
 #ifndef __PPC__
 u32 usbp_ms(void) { return 0; }
 #endif
+int usb_ctrl_async(struct usb_dev *d, struct usb_iface *f, const struct usb_setup *s,
+                   struct usb_dma *b, u32 off, void (*done)(struct usb_ctrl_req *), void *ctx)
+{
+    (void)d; (void)f; (void)s; (void)b; (void)off; (void)done; (void)ctx;
+    return 0;
+}
 int usb_xfer_start(struct usb_xfer *x) { (void)x; return 0; }
 u32 in2_time_ms(void) { return 0; }
 void input_emit_in2(const InputEvent *e) { (void)e; }

@@ -22,3 +22,9 @@ C_PLATFORM_USB = sys/platform/powermac/usb_key_report.c sys/platform/powermac/us
 C_PLATFORM_LOOP = sys/platform/powermac/loop_boot.c
 C_PLATFORM_IDE = sys/platform/powermac/ide_tree.c sys/platform/powermac/ide_boot.c
 C_PLATFORM_IDE += sys/platform/powermac/apm.c
+
+INCLUDE_PLATFORM += sys/dev/video/geforce
+C_PLATFORM_EXEC += sys/dev/video/geforce/geforce_module.c sys/dev/video/geforce/geforce_platform.c
+C_PLATFORM_EXEC += sys/dev/video/geforce/gf_wc.c sys/dev/video/geforce/gf_production_cfg.c sys/dev/video/geforce/geforce_dma.c
+C_PLATFORM_EXEC += sys/platform/powermac/geforce_port.c sys/platform/powermac/geforce/resources.c
+C_PLATFORM_EXEC += sys/dev/video/geforce/diag/recover_gf_locate.c sys/dev/pci/pci_locate.c

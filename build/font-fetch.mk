@@ -39,7 +39,7 @@ $(JFDOT_FILES) &: tools/fetch_fonts.py
 
 
 # PPC RAM root product: original 16px dots, raw LZ4 KCG1.
-$(FONT_DIR)/shino16.kcgfont: $(FONT_DIR)/JF-Dot-Shinonome16.ttf tools/gen_font16.py tools/gen_g16.py
+$(FONT_DIR)/shino16.kcgfont: $(FONT_DIR)/JF-Dot-Shinonome16.ttf tools/gen_font16.py tools/gen_g16.py lib/unicode_jis_table.h $(FONT_DIR)/izumi16-ext.txt
 	python3 tools/gen_font16.py --ebdt $< $@ --lz4
 
 GUI_FONT_G16 = $(FONT_DIR)/JF-Dot-Shinonome16.g16
@@ -55,3 +55,7 @@ $(PRELOAD16): $(FONT_DIR)/JF-Dot-Shinonome16.ttf tools/g16/gen_preload16.py tool
 # 束 (設計 §2)。EBDT が無い (rc 3)・fontTools が無い (rc 4)・cell に収まらない字 (rc 5) は止める。
 $(GUI_FONT_G16): $(FONT_DIR)/JF-Dot-Shinonome16.ttf tools/gen_g16.py $(PRELOAD16)
 	python3 tools/gen_g16.py --ttf $< --preload $(PRELOAD16) -o $@
+
+.PHONY: gaiji-glyphs
+gaiji-glyphs: $(FONT_DIR)/JF-Dot-Shinonome16.ttf
+	python3 tools/gen_font16.py --gaiji $< sys/platform/pc98/gaiji_glyphs.inc

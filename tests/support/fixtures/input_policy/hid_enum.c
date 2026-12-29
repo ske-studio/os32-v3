@@ -142,7 +142,7 @@ int usb_ctrl_async(struct usb_dev *d, struct usb_iface *f, const struct usb_setu
             if (failure == 8) --r.actual;
         } else {
             bad |= s->type != 0x21 || n || s->request != (controls == 6 ? 11 : 10) ||
-                   le16_rd(s->value) != (controls == 6);
+                   le16_rd(s->value) != (controls == 6 && failure != 8);
             if (failure == 9 || controls == 7) r.error = USB_X_STALL;
         }
     }
@@ -154,7 +154,7 @@ static int alloc(struct usb_hc *h, struct usb_xfer *x) { return 0; }
 static void release(struct usb_hc *h, struct usb_xfer *x) {}
 static int enter(struct usb_hc *h, struct usb_xfer *x)
 {
-    bad |= x->pipe.ep != 0x81 || x->pipe.mps != 8 || x->len != (config[25] == sizeof mouse_desc ? 5 : 10) || !x->short_ok;
+    bad |= x->pipe.ep != 0x81 || x->pipe.mps != 8 || x->len != (config[25] == sizeof mouse_desc ? 5 : failure == 8 ? 8 : 10) || !x->short_ok;
     ++starts;
     td.len = x->len;
     xp = (struct ohci_xp){.ed = &head, .pipe = &x->pipe, .cur = &td, .last = &td};
@@ -307,16 +307,19 @@ static int enumerate(int proto, enum hid_case test)
     if (test == VENDOR) {
         if (unsupported != 1 || controls != 5 || f->cls || f->attached || starts) return 40;
         usbp_mem_free(d.cfg);
-    } else if (failure && !pending.done) {
+    } else if (failure && failure != 9 && !(failure == 8 && proto == 1) && !pending.done) {
         if (f->attached || f->sc || hc.active || starts != (failure == 4)) return 50 + failure;
         usbp_mem_free(d.cfg);
     } else {
+        int active = !pending.done;
+        if (active) {
+            if (unsupported || !f->attached || starts != 1 || controls != (proto == 1 ? 7 : 6)) return 6;
+        }
         if (!failure) {
-            if (unsupported || !f->attached || starts != 1 || controls != (proto == 1 ? 7 : 6) || bad) return 6;
             int rc = proto == 1 ? keyboard(&d, f) : mouse();
             if (rc) return rc;
         }
-        int before = starts, requests = controls, active = !failure;
+        int before = starts, requests = controls;
         if (!!hc.active != active) return 7;
         hc.root_child[0] = hc.devices[1] = &d;
         d.ctrl.dev = &d;
@@ -334,7 +337,7 @@ static int enumerate(int proto, enum hid_case test)
             service();
         }
         if (cancelled != 1 || closed != active || returned != 1 || hc.active ||
-            starts != before || controls != requests || (active && proto == 1 && repeats != 2))
+            starts != before || controls != requests || (!failure && proto == 1 && repeats != 2))
             return 9;
     }
     return bad || blocks || buffers || sources ? 10 : 0;

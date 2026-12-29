@@ -124,8 +124,9 @@ MOD_cirrus_CFLAGS := -DOS32_CIRRUS_MODULE
 MOD_cirrus_RESIDENT := sys/dev/video/cirrus/cirrus_module.c
 
 MODULES += geforce
-MOD_geforce_ON := pc98
-MOD_geforce_NEED := GEFORCE
+MOD_geforce_ON := pc98 powermac
+MOD_geforce_SHIP := pc98
+MOD_geforce_NEED := $(if $(filter powermac,$(PLATFORM)),EXEC,GEFORCE)
 MOD_geforce_SRCS := $(addprefix sys/dev/video/geforce/,geforce_body.c backend_geforce.c gf_present.c \
     gf_hook.c gf_direct.c gf_present_m2mf.c gf_draw_transfer.c gf_draw_bind.c layer_cursor.c \
     gf_v2_alloc.c gf_v2_display.c gf_v2_enum.c gf_v2_fence.c gf_v2_gart.c gf_v2_life.c gf_v2_ops.c \
@@ -158,6 +159,10 @@ MOD_geforce_TREE_SRCS := sys/dev/pci/pci_locate.c sys/platform/pc98/geforce/reso
     display/enc_state.c gf_load_state.c diag/gfinit_decode.c diag/gfinit_pll.c \
     diag/gfinit_resources.c)
 MOD_geforce_CFLAGS := -DOS32_GEFORCE_MODULE
+ifeq ($(PLATFORM),powermac)
+MOD_geforce_TREE_SRCS := $(filter-out sys/platform/pc98/%,$(MOD_geforce_TREE_SRCS))
+MOD_geforce_LDFLAGS := --defsym memcpy=kmemcpy --defsym memset=kmemset
+endif
 $(addprefix $(MOD_OUT)/geforce/,$(MOD_geforce_TREE_SRCS:.c=.o)): private MOD_geforce_CFLAGS := -DGF_PRODUCTION_MODULE -DGF_PRODUCTION -DGF_PRODUCTION_DECODE
 MOD_geforce_RESIDENT := sys/dev/video/geforce/geforce_module.c
 

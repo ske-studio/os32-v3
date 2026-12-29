@@ -24,8 +24,11 @@
 - **出す行** (1 行 96 字まで。静的な置き場に作り、`gfx2_draw_close` の後に `main` が出す。今の `stretch_lines` と同じ):
 
 ```
+gfxdiag calc screen 16bpp
 gfxdiag calc bg4 one pixel_errors=0 n=20 min=…us med=…us
 gfxdiag calc bg4 line pixel_errors=0 n=20 min=…us med=…us
+gfxdiag calc screen 32bpp
+(bg4 の 2 行をもう 1 組)
 gfxdiag calc read4k lock n=20 min=…us med=…us
 gfxdiag calc read4k readback n=20 min=…us med=…us
 gfxdiag calc mix64 cpu n=20 min=…us med=…us
@@ -107,7 +110,7 @@ RGB565 の画面: r5 = R >> 3、g6 = G >> 2、b5 = B >> 3 に切り、g3d_read �
 ### 2-2. 2 番: 4 KB の読み戻し
 
 1. 面: `gfx2_surface_create(a, 1024, 1, GFX2_FMT_XRGB8888, GFX2_POOL_VRAM, GFX2_USE_RENDER2D, &sid)`。作れなければ `read4k NOSYS` で 3 番へ。
-2. 中身: 1,024 語 w[i] = 0x01000193 × (i + 1) (32 bit で回す)。`GFX2_Op put = {.op = GFX2_OP_HOSTDATA, .dst = sid, .data = w の番地, .pitch = 4096, .dw = 1024, .dh = 1}` を `gfx2_submit` で出し、fence を待つ (`stretch_submit` と同じ)。**書き終わりを待ってから**読む。
+2. 中身: 1,024 語 w[i] = 0x01000193 × (i + 1) (32 bit で回す)。`GFX2_Op put = {.op = GFX2_OP_HOSTDATA, .dst = sid, .data = w の番地, .pitch = 4096, .dw = 1024, .dh = 1}` を `gfx2_submit` で出し、fence を待つ (`stretch_submit` と同じ)。**書き終わりを待ってから**読む。 比べるのは下位 24 bit だけ (X の 8 bit は決まった値でない。2026-12-29 の Ra266 で X が違って落ちた見立て)。
 3. (a) lock: `gfx2_lock(sid, GFX2_LOCK_READONLY, &va, &pitch)` → 4,096 B を主記憶へ写す → `gfx2_unlock(sid)`。
 4. (b) READBACK: `GFX2_Op get = {.op = GFX2_OP_READBACK, .src = sid, .data = 受ける番地, .pitch = 4096, .sw = 1024, .sh = 1}` を `gfx2_submit` で出し、fence を待つ。
 5. 先に (a)・(b) を 1 回ずつして、4,096 B の全部が w と同じかを見る (HOSTDATA・lock・READBACK はどれも byte を並べ替えないので、そのまま比べる)。違えば FAIL で、その道は測らない。
@@ -127,7 +130,7 @@ C の整数だけ (浮動小数点も MMX も使わない)。照合はしない 
 ## 3. 手順
 
 1. Ra266 を、この診断の入った版に更新する (実機の操作は個別の承認)。
-2. GeForce の画面を 16 bit にして `gfxdiag calc`、32 bit にしてもう 1 回 (画面の切り替えは今ある `gfxmode`)。出た行を写す。
+2. CUI で `gfxdiag calc` を 1 回。16 bit と 32 bit の画面 (今と同じ大きさ) を自分で順に開き、`gfxdiag calc screen 16bpp`・`32bpp` の見出しの後に 1 番の行を出す。その深さの画面が無い装置では、その回を飛ばす (両方無ければ `bg4 NOSYS`)。2 番・3 番は 1 回だけ。出た行を写す。
 3. NP21/W でも同じコマンドを 1 回 (`bg4 NOSYS` が出て、3 番の数が出て、1 分以内に終わる事)。
 
 触る今ある検査 (gfxdiag の像を見る物) は、実装の時に os32-touched-checks で引く。

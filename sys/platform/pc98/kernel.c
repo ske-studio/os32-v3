@@ -1,5 +1,6 @@
 #include "gfx_config.h"
 #include "display_provider.h"
+#include "platform_display.h"
 #include "platform_kernel_entry.h"
 #include "usb_probe.h"
 #include "sys/dev/usb/usb_core.h"
@@ -286,6 +287,7 @@ void platform_boot_root_ready(void)
     vfs_register_fs(&iso9660_ops);
     atapi_module_load();
     /* Page owners exist now; failure retains the TVRAM CUI. */
+    platform_display_kcg_code();
     kcg_module_load();
 
     if (!netcd_boot) {

@@ -1,4 +1,5 @@
 #include "ppc_trap.h"
+#include "ppc_tb.h"
 #include "via_window.h"
 #include "rh_observe.h"
 #include "sys/hal/time/cpu_calibrate.h"
@@ -23,33 +24,6 @@ static struct {
 } io_clock;
 static u32 io_generation;
 
-
-#ifndef PM_CLOCK_FAKE
-static inline u32 tb_upper(void)
-{
-    u32 value;
-    __asm__ volatile("mftbu %0" : "=r"(value));
-    return value;
-}
-static inline u32 tb_lower(void)
-{
-    u32 value;
-    __asm__ volatile("mftb %0" : "=r"(value));
-    return value;
-}
-#endif
-
-static unsigned long long read_tb(void)
-{
-    u32 upper, lower, again;
-    do {
-        upper = tb_upper();
-        lower = tb_lower();
-        again = tb_upper();
-    } while (upper != again);
-    return ((unsigned long long)upper << 32) | lower;
-}
-
 /* Boot foreground, EE=0, before init; retain no snapshot pointer. */
 void pm_clock_bind(const struct pm_kboot_info *info)
 {
@@ -61,9 +35,9 @@ void pm_clock_bind(const struct pm_kboot_info *info)
 void cpu_delay_us(u32 us)
 {
     if (us > CPU_DELAY_US_MAX) us = CPU_DELAY_US_MAX;
-    u64 start = read_tb();
+    u64 start = ppc_read_tb64();
     u64 ticks = ((u64)bound_hz * us + 999999) / 1000000;
-    while (read_tb() - start < ticks) {}
+    while (ppc_read_tb64() - start < ticks) {}
 }
 
 u32 cpu_loops_per_tick(void) { return 0; }
@@ -78,7 +52,7 @@ int platform_clock_init(u32 tick_hz)
      * remainder*1000000 below 10^15. OF CPU timebase-frequency is required. */
     if (bound_hz < 1000000 || bound_hz > 1000000000 || tick_hz != PM_DEC_HZ)
         return OS32_ERR_INVAL;
-    origin = read_tb();
+    origin = ppc_read_tb64();
     clock_state.tick_hz = tick_hz;
     clock_state.counter_hz = bound_hz;
     u32 shift = 32;
@@ -114,7 +88,7 @@ void platform_clock_read(struct platform_clock_value *out)
 int platform_clock_read_us(u32 *lo, u32 *hi)
 {
     if (!clock_state.ready) return OS32_ERR_NOSYS;
-    unsigned long long delta = read_tb() - origin;
+    unsigned long long delta = ppc_read_tb64() - origin;
     unsigned long long hz = clock_state.counter_hz;
     /* Split before multiplication: even a full 64-bit TB interval fits
      * in us for admitted hz. lib/divdi3.c supplies the integer helpers. */
@@ -128,7 +102,7 @@ int platform_clock_read_us(u32 *lo, u32 *hi)
 static int pm_io_clock_read(u32 *count, u32 *source, u32 *generation)
 {
     if (!io_clock.source) return OS32_ERR_NOSYS;
-    *count = (u32)read_tb();
+    *count = (u32)ppc_read_tb64();
     *source = io_clock.source;
     *generation = io_clock.generation;
     return 0;

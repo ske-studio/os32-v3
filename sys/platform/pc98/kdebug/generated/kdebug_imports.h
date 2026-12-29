@@ -42,6 +42,7 @@
 #include "sys/include/video_wc.h"
 #include "sys/input/input_context.h"
 #include "sys/kapi/kapi_db.h"
+#include "sys/kapi/kapi_sysinfo.h"
 #include "sys/kern/console/display_restore.h"
 #include "sys/kern/console/unicode_file.h"
 #include "sys/kern/exec/appmem.h"
@@ -78,7 +79,6 @@
 extern u32 v86_gp_cs;
 extern u32 v86_gp_ip;
 extern volatile int ring3_in_syscall;
-i32 kapi_mem_stat(i32 app_id, void *out, u32 size);
 u32 kdi_get_kctx_irq_depth(void);
 u32 kdi_get_kctx_exc_depth(void);
 u32 kdi_get_tick_count(void);
@@ -143,7 +143,7 @@ const u8 *kdi_ptr_ring3_ls_start(void);
 const u8 *kdi_ptr_ring3_ls_end(void);
 u32 *kdi_ptr___kernel_resident_end(void);
 #define KDEBUG_IMPORT_COUNT 329
-#define KDEBUG_ABI_GEN 0x8177820au
+#define KDEBUG_ABI_GEN 0xd0b9d171u
 #include "sys/kern/module/module_image.h"
 extern void (*const kdebug_kexports[])(void);
 extern const struct module_symbol_contract kdebug_import_contracts[];

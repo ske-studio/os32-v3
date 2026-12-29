@@ -49,6 +49,12 @@ int gfxsync_row_read(GfxSyncCtx *c, u32 off, u8 *dst, u32 bytes)
         u32 pos = off + i, base = pos & ~3u, v;
         if (base > c->t.bytes || c->t.bytes - base < 4) return OS32_ERR_INVAL;
         if (c->t.read32(c->t.opaque, base, &v)) return OS32_ERR_IO;
+        if (pos == base && bytes - i >= 4) {
+            if (__BYTE_ORDER__ == __ORDER_BIG_ENDIAN__) v = __builtin_bswap32(v);
+            __builtin_memcpy(dst + i, &v, sizeof v);
+            i += 4;
+            continue;
+        }
         do { dst[i++] = (u8)(v >> ((pos & 3u) * 8)); ++pos; }
         while (i < bytes && (pos & 3u));
     }

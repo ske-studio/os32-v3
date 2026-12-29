@@ -2,8 +2,13 @@
 #define USB_HID_BOOT_H
 #include "sys/dev/usb/hid_iface.h"
 #include "sys/dev/usb/hid_report.h"
-/* USB HID 1.11 §7.2, Appendix B; FreeBSD ukbd.c:1344-1360,
- * ums.c:592-603. Cooperative control completion replaces synchronous waits. */
+/* HID 1.11 Appendix B.1, input only. FreeBSD ukbd_attach, ums_attach,
+ * ukbd_intr_callback and usb_do_clear_stall_callback. */
+static const u8 hid_kbd_boot_desc[] = {
+    0x05,0x01, 0x09,0x06, 0xa1,0x01, 0x05,0x07, 0x19,0xe0, 0x29,0xe7,
+    0x15,0x00, 0x25,0x01, 0x75,0x01, 0x95,0x08, 0x81,0x02,
+    0x75,0x08, 0x95,0x01, 0x81,0x01, 0x95,0x06,
+    0x26,0xff,0x00, 0x19,0x00, 0x2a,0xff,0x00, 0x81,0x00, 0xc0 };
 struct hid_boot {
     struct usb_xfer x;
     struct hid_report report;
@@ -38,21 +43,53 @@ static void hid_stop(struct hid_boot *b)
     if (b->x.open) usb_xfer_unsetup_begin(&b->x);
 }
 
-enum { GET_REPORT_DESC, SET_PROTOCOL, SET_IDLE, OPEN_IN, WAIT_CONTROL, FAILED };
+static void hid_halt_done(struct usb_ctrl_req *r);
+static void hid_in_recover(struct hid_boot *b)
+{
+    if (usb_clear_halt(&b->x, hid_halt_done, b) < 0)
+        (void)usb_xfer_start(&b->x);
+}
+static void hid_halt_done(struct usb_ctrl_req *r)
+{
+    struct hid_boot *b = r->ctx;
+    if (b->stopped || r->error == USB_X_CANCELLED) return;
+    if (!r->error || r->error == USB_X_STALL) (void)usb_xfer_start(&b->x);
+    else hid_in_recover(b);
+}
+
+static int hid_in_ok(struct hid_boot *b, struct usb_xfer *x)
+{
+    if (b->stopped || x->error == USB_X_CANCELLED) return 0;
+    if (x->error == USB_X_OK || x->error == USB_X_SHORT) return 1;
+    hid_in_recover(b);
+    return 0;
+}
+
+enum { GET_REPORT_DESC, SET_PROTOCOL, SET_BOOT, SET_IDLE, OPEN_IN, WAIT_CONTROL, FAILED };
 static void hid_control_done(struct usb_ctrl_req *r)
 {
     struct hid_boot *b = r->ctx;
     if (b->stopped) return;
+    int failed = 0;
     if (r->setup.request == USB_REQ_GET_DESCRIPTOR) {
         int ok = !r->error && r->actual == b->length &&
             hid_parse(&b->report, b->desc.va, b->length,
                       0x10000u | b->app);
         usb_dmamem_free(b->dev->hc, &b->desc);
-        b->stage = !ok ? FAILED : !b->iface->app ? SET_PROTOCOL :
-                   b->app == 6 ? SET_IDLE : OPEN_IN;
+        failed = !ok;
+        if (!ok && b->app == 6 && !b->iface->app) {
+            (void)hid_parse(&b->report, hid_kbd_boot_desc, sizeof(hid_kbd_boot_desc), HID_KEYBOARD);
+            b->stage = SET_BOOT;
+        } else b->stage = !ok ? FAILED : !b->iface->app ? SET_PROTOCOL :
+                          b->app == 6 ? SET_IDLE : OPEN_IN;
     } else if (r->setup.request == USB_HID_SET_PROTOCOL) {
-        b->stage = r->error ? FAILED : b->app == 6 ? SET_IDLE : OPEN_IN;
+        failed = r->error;
+        b->stage = b->app == 6 ? SET_IDLE : OPEN_IN;
     } else b->stage = OPEN_IN; /* SET_IDLE refusal is harmless. */
+    if (failed)
+        usbp_log("[usb] HID fail addr=%u iface=%u req=%02x err=%u len=%u/%u",
+                 b->dev->addr, b->iface->num, r->setup.request, r->error,
+                 r->actual, le16_rd(r->setup.length));
 }
 
 static int hid_progress(struct hid_boot *b, u8 proto, void (*done)(struct usb_xfer *))
@@ -83,9 +120,10 @@ static int hid_progress(struct hid_boot *b, u8 proto, void (*done)(struct usb_xf
         s.request = USB_REQ_GET_DESCRIPTOR;
         le16_wr(s.value, 0x2200);
         le16_wr(s.length, b->length);
-    } else if (b->stage == SET_PROTOCOL) {
+    } else if (b->stage == SET_PROTOCOL || b->stage == SET_BOOT) {
         s.request = USB_HID_SET_PROTOCOL;
         le16_wr(s.value, 1);
+        if (b->stage == SET_BOOT) s.value[0] = 0;
     } else s.request = USB_HID_SET_IDLE;
     le16_wr(s.index, b->iface->num);
     b->stage = WAIT_CONTROL;

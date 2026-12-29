@@ -5,6 +5,7 @@
 #include "../../../include/memmap.h"
 #include "geforce_module.h"
 
+/* STUB(gf-words): gfp_map を使う */
 static int production_map(void *owner, const struct recover_bar_extent *bar,
                           u32 bytes, volatile u8 **out)
 {
@@ -20,6 +21,7 @@ static int production_map(void *owner, const struct recover_bar_extent *bar,
     return 0;
 }
 
+/* STUB(gf-words): gfp_unmap を使う */
 static int production_unmap(void *owner, volatile u8 *ptr, u32 bytes)
 {
     (void)owner;

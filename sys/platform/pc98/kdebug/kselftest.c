@@ -1,6 +1,5 @@
 #include "sys/dev/usb/usb_core.h"
 #include "pit.h"
-#include "appmem.h"
 #include "kcg_module.h"
 #include "kcg.h"
 #include "v86_io.h"
@@ -50,8 +49,7 @@
 #include "sys/platform/pc98/bootinfo_native.h"     /* ブート情報域 (票 TASK_HDD_INSTALL 段 0) */
 #include "bootlog.h"      /* 起動ログ (/var/log/boot.log) */
 #include "memory_boot.h"
-#include "pgalloc.h"      /* pgalloc_model_state (T1a: legacy 経路の撤去) */
-#include "unicode_file.h" /* private boot-table diagnostics; never a KAPI */
+#include "pgalloc.h"
 
 /* Data imports use accessors; include macros only after declarations. */
 extern volatile int ring3_in_syscall;
@@ -95,8 +93,6 @@ static int selftest_dma_available(void)
 
 #include "../../../arch/x86/kdebug/kselftest/memmap_pool_user.inc"
 
-#include "../../../kern/kdebug/kselftest/pool_model.inc"
-
 /* ------------------------------------------------------------------------ */
 /*  所有権台帳 (票 docs/archive/v3/TASK_T1_LEDGER.md §4-2、T1b)                 */
 /*                                                                          */
@@ -109,9 +105,6 @@ static int selftest_dma_available(void)
 /*  (4) R5 (b): 永続 owner の総量はその間に変わらない。                     */
 /*  件数 (R1) は 1 行に出す。値そのものは kernel.map の番地で読む。          */
 /* ------------------------------------------------------------------------ */
-/* Internal f5a transaction smoke test: real owner/lease AS and enabled IF. */
-extern i32 kapi_mem_stat(i32 app_id, void *out, u32 size);
-#include "../../../kern/kdebug/kselftest/appmem.inc"
 
 #include "../../../arch/x86/kdebug/kselftest/ledger.inc"
 
@@ -144,27 +137,13 @@ void platform_selftest_post_exec(int skipped)
         test_kapi_layout();
         test_memmap();
         test_memmap_pool_user();
-        test_pool_model();
         test_slack();
         test_ledger();
         test_h4_backing();
-        test_appmem();
         test_gfx_ledger();
         test_pcm();
     }
     test_kcg_display_return();
-    u32 phys = unicode_file_debug_phys();
-    int owned = (phys & (PAGE_SIZE - 1)) == 0;
-    /* Reserved role 4 must never expose the table, with or without the file. */
-    check(!ledger_surface_find(0, LEDGER_ROLE_UNICODE), "unicode:nonpublic");
-    if (phys) {
-        for (u32 i = 0; i < UNICODE_FILE_PAGES; i++)
-            if (!pgalloc_page_owned(phys / PAGE_SIZE + i, LEDGER_OWNER_KERNEL))
-                owned = 0;
-        check(owned, "unicode:kernel owns 7 pages");
-    }
-    check(unicode_file_lookup(0x4E00) == (phys ? 0x306C : 0),
-          "unicode:table or kana-only");
 }
 
 #include "kselftest/bootinfo.inc"

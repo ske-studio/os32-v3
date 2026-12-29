@@ -371,7 +371,7 @@ void console_write(const char *buf, u32 size, u8 color)
             u32 k;
             for (k = 0; k < remaining; k++) tmp[k] = p[k];
             dec = utf8_decode(tmp);
-            if (dec.bytes_used > remaining) {
+            if ((u32)dec.bytes_used > remaining) {
                 /* 分断された文字: ここではスキップして進める */
                 p += remaining;
                 remaining = 0;

@@ -54,6 +54,7 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | 画面の縦スクロール (表示の開始位置) の口 | [SCROLL_DESIGN.md](decisions/gui/SCROLL_DESIGN.md) | `gfx2_draw_scroll`、後端ごとの道、段の表、旧い入口の扱い |
 | 動画の重ね合わせを目で確かめる診断 (`gfxdiag overlay`) | [GFX_OVERLAY_DIAG.md](decisions/gui/GFX_OVERLAY_DIAG.md) | 場面の表、出す文、道の見込み、能力の表の欄 |
 | 子の表示開始と直接色 (16・32 bpp の下地) | [GFX_DIRECT_DESIGN.md](decisions/gui/GFX_DIRECT_DESIGN.md) | [V3_PLAN](tasks/v3/V3_PLAN.md) の GUI の行 |
+| 字の番号と字形を両機種でそろえる (外字・足りない字の絵) | [FONT_JIS_DESIGN.md](decisions/gui/FONT_JIS_DESIGN.md) | 同じ文書の §6 |
 | 表示の多言語化 | [I18N_DESIGN.md](decisions/gui/I18N_DESIGN.md) | [TASK_I18N](tasks/gui/TASK_I18N.md) |
 | 日本語入力 (段 A: 単文節のまま直す / 連文節変換) | [FEP_A_DESIGN.md](decisions/fep/FEP_A_DESIGN.md)・[FEP_RENBUNSETSU_DESIGN.md](decisions/fep/FEP_RENBUNSETSU_DESIGN.md)・候補の表示の 1 本化 [IME_DISPLAY_DESIGN.md](decisions/fep/IME_DISPLAY_DESIGN.md) | [FEP の索引](tasks/fep/00_INDEX.md) |
 | カーネルの起動の流れ (両機種で 1 本) | [BOOT_FLOW_DESIGN.md](decisions/BOOT_FLOW_DESIGN.md)・関数の一覧 [BOOT_FLOW_STUBS.md](decisions/BOOT_FLOW_STUBS.md) | [TASK_PPC_ALIGN_X86](tasks/ppc/TASK_PPC_ALIGN_X86.md) |
@@ -100,6 +101,7 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | PowerMac の装置割り込み | [PPC_IRQ_DESIGN.md](decisions/ppc/PPC_IRQ_DESIGN.md) | MPIC と共通 IRQ の境界、装置ごとの導入順 |
 | PowerMac の画面の大きさ | [PPC_FB_SCALE_DESIGN.md](decisions/ppc/PPC_FB_SCALE_DESIGN.md) | OF の画面を 960x600・640x400 から整数倍に広げる |
 | Rage 128 と表示の HAL | [RAGE128_HAL.md](decisions/ppc/RAGE128_HAL.md) | 足りない物の一覧と進める順。カードの手順と資料は [RAGE128_HW.md](decisions/ppc/RAGE128_HW.md) と [RAGE128_HW2.md](decisions/ppc/RAGE128_HW2.md) (CCE・割り込み・重ね合わせ・拡大・3D)、ドライバの設計は [RAGE128_DRV_DESIGN.md](decisions/ppc/RAGE128_DRV_DESIGN.md) |
+| GeForce を PowerMac でも使う | [GEFORCE_PPC_DESIGN.md](decisions/ppc/GEFORCE_PPC_DESIGN.md) | 段の分け方、機種の口とスタブの一覧。PowerMac での動作は未確認 |
 | ソースを揃える仕事の残り | [PPC_ALIGN_REST_DESIGN.md](decisions/ppc/PPC_ALIGN_REST_DESIGN.md) | 起動のログの行の形と、棚上げの 1 件 (消さずに起動域だけを替える命令) |
 | PowerMac のカーネル例外 | [PPC_KERNEL_FAULT_DESIGN.md](decisions/ppc/PPC_KERNEL_FAULT_DESIGN.md) | syscall 中のアプリ終了、シェル復帰、停止時の表示 |
 | PowerMac の GUI 共有ライブラリ | [PPC_GUI_SHLIB_DESIGN.md](decisions/ppc/PPC_GUI_SHLIB_DESIGN.md) | 生成、読み込み、GUI の起動と配布の段取り |

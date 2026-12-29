@@ -75,8 +75,12 @@ static void __attribute__((cold)) ver_image(const VerSnapshot *s, OS32_VerInfo *
         ver_number(&b, s->boot.image_crc, HEX32_DIGITS);
         ver_text(&b, " ("); ver_number(&b, s->boot.image_size, 0);
         ver_text(&b, " bytes");
-        if (s->boot.source == BOOTINFO_SRC_HDD) ver_text(&b, ", HDD loader");
-        else if (s->boot.source == BOOTINFO_SRC_FD) ver_text(&b, ", FD loader");
+        static const char *const loaders[] = {
+            [BOOTINFO_SRC_FD] = ", FD loader", [BOOTINFO_SRC_HDD] = ", HDD loader",
+            [BOOTINFO_SRC_CD] = ", CD loader", [BOOTINFO_SRC_LAN] = ", LAN loader"
+        };
+        if (s->boot.source && s->boot.source < sizeof(loaders) / sizeof(loaders[0]))
+            ver_text(&b, loaders[s->boot.source]);
         ver_text(&b, ")");
     } else ver_text(&b, "none (loader did not record)");
     ver_end(&b);

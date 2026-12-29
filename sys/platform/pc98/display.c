@@ -109,13 +109,6 @@ int display_recover_cell_write(u32 value)
     return 0;
 }
 
-/* Bible §2-6-5 / UNDOCUMENTED io_disp 0068h KAC Mode. */
-void platform_display_kcg_code(void)
-{
-    outp(MODE_FF1_PORT, MFF1_KCG_CODE);
-    io_wait();
-}
-
 /* PC9800Bible §2-7: retain index, green, red, blue ordering without waits. */
 void display_palette4_write(int index, u8 r, u8 g, u8 b)
 {

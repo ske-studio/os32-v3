@@ -16,8 +16,8 @@ ELF32、R_386_32/PC32、未解決参照拒否、生成 import 型契約、
 
 **インポート表 (名前の並び) とスタブ (`vfs_validate_sqlite: jmp [slot_n]`)** を生成してリンクに混ぜる。
 
-入力は `tools/prototypes/<名>_imports.def`。`--target ppc-powermac` の時は、`<名>_imports.powermac.def` が在ればそちらを使う
-(装置の部品は、機種ごとに常駐から借りる口が違うため)。`--module` に選べる名前は `tools/module_schema.py` の部品の行から作る。
+入力は `tools/prototypes/<名>_imports.def`。機種で常駐から借りる口が違う時は、
+同じ def の行に `"on": "pc98"` か `"on": "powermac"` を付ける。印の無い行は両機種で使う。番号は機種で絞った後に振る。`--module` に選べる名前は `tools/module_schema.py` の部品の行から作る。
 
 contracts の文字列 FNV により CIRRUS_MODULE_ABI_GEN は自動更新（tools/gen_sqlite_imports.py）。kernel と cirrus.mod を同じビルドの対で配る。
 

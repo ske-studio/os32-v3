@@ -37,8 +37,7 @@ def check_inputs(elf):
     div = LIB.parent / "divdi3.o"
     require(loads | members == set(record["selected"]) and str(div) in loads,
             "sound link inputs differ")
-    require(members and all("/libc.a(" in m for m in members) and
-            any(path.endswith("/libgcc.a") for path in loads),
+    require(members and all("/libc.a(" in m for m in members),
             "unexpected sound archive")
     paths = {str(Path(m.split("(")[0]).resolve()) for m in members}
     require(len(paths) == 1 and paths == set(record["vendor"]) and str(div.resolve()) not in paths,

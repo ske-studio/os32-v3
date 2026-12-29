@@ -6,7 +6,7 @@
 #include "sys/dev/video/geforce/gf2_test.h"
 #include "sys/dev/video/geforce/accel_service.h"
 #include "sys/dev/video/geforce/display/api.h"
-#include "pc98_route.h"
+#include "platform_gf.h"
 const GeforceModuleContext *geforce_context;
 static struct gf_production production;
 static int identify(void)
@@ -26,7 +26,7 @@ static int stop(void)
     if (p && p->wc_stop && p->wc_stop() < 0) rc = -1;
     return rc;
 }
-static int route98(void *opaque) { (void)opaque; return pc98_route_select_98(); }
+static int route98(void *opaque) { (void)opaque; return gfp_route_select_host(); }
 int geforce_module_init(GfxBackend *out, const GeforceModuleContext *context)
 {
     geforce_context = context;

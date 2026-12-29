@@ -49,7 +49,8 @@ int gfx2_draw_present_200(GX *g,GXSurface *canvas)
         if (sy != prev) {
             rc = gfx2_draw_get(canvas,(GXRect){0,sy,640,1},src,640*info.cpp);
             if (rc) break;
-            for (int x=0; x<d->desc.w; x++)
+            if (d->desc.w == 640) memcpy(row,src,640*info.cpp);
+            else for (int x=0; x<d->desc.w; x++)
                 memcpy(row+x*info.cpp,src+(x*640/d->desc.w)*info.cpp,info.cpp);
             prev = sy;
         }

@@ -1,4 +1,5 @@
 #include "input_service.h"
+#include "ppc_tb.h"
 #include "sys/input/input_policy.h"
 #include "sys/dev/usb/usb_shell.h"
 #include "sys/dev/usb/usb_parts.h"
@@ -168,18 +169,8 @@ int usbp_irq_line(const struct usb_pci_fn *f)
 }
 
 int usbp_tick_attach(void (*fn)(void)) { return tick_register(0, fn); }
-static u64 tb(void)
-{
-    u32 hi, lo, again;
-    do {
-        __asm__ volatile("mftbu %0" : "=r"(hi));
-        __asm__ volatile("mftb %0" : "=r"(lo));
-        __asm__ volatile("mftbu %0" : "=r"(again));
-    } while (hi != again);
-    return ((u64)hi << 32) | lo;
-}
 /* lib/divdi3.c supplies the integer division. */
-u32 usbp_ms(void) { return (u32)(tb() / (tb_frequency / 1000u)); }
+u32 usbp_ms(void) { return (u32)(ppc_read_tb64() / (tb_frequency / 1000u)); }
 void pm_usb_boot(u32 tb_hz)
 {
     pm_usb_platform_init(tb_hz);

@@ -24,7 +24,7 @@ $(2)/$(1).mod: $(mn).elf $(mn)_imports.json $(mn)_provider_types.o $(call MOD_PA
 
 endef
 define mod_rule    # $(1) 名前
-$(mod_gen) &: tools/prototypes/$(1)_imports.def $(wildcard tools/prototypes/$(1)_imports.$(PLATFORM).def) tools/gen_sqlite_imports.py tools/gen_kdebug_imports.py tools/module_schema.py sdk/kapi.json $(if $(wildcard $(mn)_imports.d),,mod-missing-depfile)
+$(mod_gen) &: tools/prototypes/$(1)_imports.def tools/gen_sqlite_imports.py tools/gen_kdebug_imports.py tools/module_schema.py sdk/kapi.json $(if $(wildcard $(mn)_imports.d),,mod-missing-depfile)
 	@mkdir -p $$(@D)
 	python3 -B tools/gen_sqlite_imports.py --module $(1) --target $(ARCH)-$(PLATFORM) --out-dir $$(@D) --depfile $(mn)_imports.d
 $(foreach s,$(MOD_$(1)_SRCS),$(call mod_cc,$(1),$(s)))

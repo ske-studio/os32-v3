@@ -5,7 +5,7 @@
 前提: 前景 1 本・協調切替 (U71)、整数だけ、両機種で同じ (U107・U111)、測定を部品に入れない (U103)、部品は装置とクラスごと (U104・U110)、組み方は sys/conf/modules.mk の表 (U112)。KAPI は変えない。芯は [USB_DESIGN](USB_DESIGN.md)、部品の分けは [USB_PARTS_DESIGN](USB_PARTS_DESIGN.md)、対応表は [PADMAP_P0_DESIGN](../sound/PADMAP_P0_DESIGN.md)。
 
 ## 2. 選び方 (H1)
-- boot (class 3・subclass 1・protocol 1/2) は先読みをせず、match・attach の列・線の上の並びは今と同じ。それ以外の class 3 だけ、芯が match の前に記述子を読んで app を 1 つに決める。非 boot の attach は SET_PROTOCOL を出さない (HID 1.11 §7.2.6。FreeBSD ums.c は出して誤りを無視 — 外れる理由: boot の側の「誤りなら FAILED」を変えずに済む)。
+- boot (class 3・subclass 1・protocol 1/2) は先読みをせず、match・attach の列・線の上の並びは今と同じ。それ以外の class 3 だけ、芯が match の前に記述子を読んで app を 1 つに決める。非 boot の attach は SET_PROTOCOL を出さない (HID 1.11 §7.2.6。FreeBSD ums.c は出して誤りを無視 — 外れる理由: boot を名乗らない装置は SET_PROTOCOL を持たなくてよく、出さなくても report のまま)。
 **2-1. `struct usb_iface` (usb_core.h)** — `protocol` の次の詰め物に `u8 app;` (16 B のまま)。書くのは芯だけ。0 = 未読か boot、2・4・5・6 = 採った用途の下位 1 B (`0x10000u | app` で元に戻る)、`HID_APP_NONE` = どれも通らない。`usb_cfg_parse` と `cfg_drop` が ifs を 0 にするので戻す所は要らない。
 **2-2. EX_A6 の先読み** — usb_enum.c の `if (!f->cls) {` の先頭に `if (!hid_app_probe(w, d, f)) return 0;`
 ```c
@@ -47,8 +47,8 @@ struct hid_boot { /* x・report・desc・ep・length・dev・iface は今のま�
 static void hid_input_release(struct hid_boot *b);   /* 宣言だけ。各 .c が定義する。呼ぶのは hid_gone だけ */
 /* hid_gone */          if (b && !b->stopped) { b->stopped = 1; hid_input_release(b); }
 /* hid_control_done */  ok = !r->error && r->actual == b->length && hid_parse(&b->report, b->desc.va, b->length, 0x10000u | b->app);
-                        b->stage = !ok ? FAILED : !b->iface->app ? SET_PROTOCOL : b->app == 6 ? SET_IDLE : OPEN_IN;
-/* SET_PROTOCOL の後 */ b->stage = r->error ? FAILED : b->app == 6 ? SET_IDLE : OPEN_IN;
+                        b->stage = !ok ? FAILED : !b->iface->app ? SET_PROTOCOL : b->app == 6 ? SET_IDLE : OPEN_IN; /* boot の鍵盤の !ok は SET_BOOT (USB_DESIGN §4-8) */
+/* SET_PROTOCOL の後 */ b->stage = b->app == 6 ? SET_IDLE : OPEN_IN;
 /* hid_progress */      b->ep = hid_endpoint(b->dev, b->iface, b->iface->app ? 0 : proto, &b->length);
 /* hid_kbd.c */         static void hid_input_release(struct hid_boot *b) { usbp_input_release(USBP_INPUT_KBD, b->iface->src); }   /* hid_mouse.c は USBP_INPUT_MOUSE */
 ```
@@ -109,7 +109,7 @@ const struct usb_class hid_pad_class = { .log = "[usb] hidpad %u:%u.%u addr=%u i
 ```
 - `pad_open` の順: 番号づけ (4-3) → 割り当て (`pad2_map_lookup(le16(ddesc+8), le16(ddesc+10), le16(ddesc+12), &p->map)` が 1 なら map_src=1、0 なら 4-4 で map_src=2。ボタンも軸も hat も 0 個なら -USB_E_INVAL) → `input_src_register(INPUT_KIND_PAD, INPUT_ORIGIN_USB, &p->generation)` (0 以下は -USB_E_NOMEM、正だけ `p->dev` に入れる) → `p->slot = in2_pad_attach(p->dev, &caps, 0, p)` (負は OS32_ERR_INVAL なら -USB_E_INVAL、ほかは -USB_E_NOMEM。xgip_pad.c と同じ)。
 - caps: `.size = sizeof(caps)`・`.name = "HID pad"`・vid・pid・`.map_src` (1 / 2)・`.caps` は割り当てが 0 でない出力だけ最大値 (buttons の bit、lt・rt 255、スティック 32767)。ほかは 0。振動なし。
-- `pad_done`: stopped か誤りなら戻る。一時 `struct { struct hid_pad *p; u32 btn; i16 axis[8]; u8 hat[2], seen; }` を 0 にして `hid_read`。戻りが 0 以上の時だけ btn[id]・hat[id] を置き換え、seen の軸を axis[] に写し axis_seen に足す → 全 ID を OR した Pad2Raw (nbtn・naxis・nhat は番号づけの数) → `pad2_map_apply` が 0 なら `in2_pad_report_native(p->slot, &g)`。最後に `usb_xfer_start`。
+- `pad_done`: `hid_in_ok` が 0 なら戻る。一時 `struct { struct hid_pad *p; u32 btn; i16 axis[8]; u8 hat[2], seen; }` を 0 にして `hid_read`。戻りが 0 以上の時だけ btn[id]・hat[id] を置き換え、seen の軸を axis[] に写し axis_seen に足す → 全 ID を OR した Pad2Raw (nbtn・naxis・nhat は番号づけの数) → `pad2_map_apply` が 0 なら `in2_pad_report_native(p->slot, &g)`。最後に `usb_xfer_start`。
 - emit: `w = what[(flags >> 16) & 511]`。軸: `v = (u32)(value - amin[n]) >> ashift[n]`、`axis[n] = (i16)(v * 65535u / aspan[n] - 32768)`。hat: `d = value - hmin[h]`、4 方向は `1 << d`、8 方向は {1,3,2,6,4,12,8,9}[d]。ボタン: value が 0 でなければ bit。いつも 1 を返す。
 **4-3. 番号づけ (P4)** — 記述子の順 (`report.field[]` の順、欄の中は要素の順)。ほかと、数を越えた分は `what` を 0 のまま。この列を P0 §3 に書き、表の行もこの番号で照合する。
 | 入力 | 条件 | 番号 |

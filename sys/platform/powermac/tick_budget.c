@@ -1,11 +1,10 @@
 #include "arch_tick_budget.h"
+#include "ppc_tb.h"
 #include "clock_source.h"
 
 u32 arch_tick_budget_base(void)
 {
-    u32 value;
-    __asm__ volatile("mftb %0" : "=r"(value));
-    return value;
+    return tb_lower();
 }
 
 u32 arch_tick_budget_elapsed(u32 base)

@@ -32,7 +32,7 @@
 #include "kprintf.h"
 #include "kstring.h"
 #include "../../../hal/gfx/palette.h"
-#include "../../../platform/pc98/video/pc98_route.h"
+#include "platform_gf.h"
 #include "sys/dev/video/geforce/foundation.h"
 #include "geforce_module.h"
 #ifdef OS32_GEFORCE_MODULE
@@ -70,9 +70,6 @@ extern void gfx_display_failed(void) __attribute__((weak));
 #define GF_LEASE_COUNT (VIDEO_PALETTE_ENTRIES - GF_LEASE_FIRST)
 #define GF_CUBE_STEP 51
 
-extern int pc98_route_to_gf(void);
-extern int pc98_route_to_98(void);
-extern int pc98_route_cell_check(void);
 extern int gf_present_rect(const u8 *, u32, volatile u8 *, u32, volatile u8 *,
                            int, int, int, int, int (*)(void *), void *);
 #ifndef OS32_GEFORCE_MODULE
@@ -126,6 +123,7 @@ static int (*interrupt_point)(void *);
 static void *interrupt_context;
 static int failed, active, routed;
 #ifdef OS32_GEFORCE_MODULE
+/* STUB(gf-words): 画面と BAR0 の恒等写像をやめる */
 int gf_draw_home(u32 front_bytes, const struct gf3_span *span,
                  const struct gf3_ram *ram, u32 dl)
 {
@@ -355,7 +353,7 @@ static int geforce_stop_common(bool force)
 #ifdef OS32_GEFORCE_MODULE
     geforce_leave_log(leave_io, rc);
 #endif
-    int route_rc = (was_routed || forced_stop) ? pc98_route_to_98() : 0;
+    int route_rc = (was_routed || forced_stop) ? gfp_route_to_host() : 0;
     if (route_rc) rc = -1;
 #ifdef OS32_GEFORCE_MODULE
     /* A foundation reset alone cannot confirm display shutdown. */
@@ -516,7 +514,7 @@ static void geforce_init(void)
         return;
     }
     geforce_palette_init();
-    pc98_console_set_safe(0);
+    gfp_console_safe(0);
     int rc = video_start(device, mode.id, initial_palette);
     if (rc) { geforce_start_fail("video_start", rc); return; }
 #ifdef OS32_GEFORCE_MODULE
@@ -526,9 +524,9 @@ static void geforce_init(void)
     if (rc < 0) { geforce_start_fail("wc", rc); return; }
     rc = geforce_transfer(0, 0, GF_WIDTH, GF_HEIGHT);
     if (rc) { geforce_start_fail("transfer", rc); return; }
-    rc = pc98_route_cell_check();
+    rc = gfp_route_check();
     if (rc) { geforce_start_fail("cell", rc); return; }
-    rc = pc98_route_to_gf();
+    rc = gfp_route_to_card();
     if (rc) { geforce_start_fail("route", rc); return; }
     active = routed = 1;
     gfx_flip_enabled = gfx_display_page = 0;
@@ -659,7 +657,7 @@ static void geforce_enter(void)
 {
     if (!active && !failed) geforce_init();
     else if (active && !routed) {
-        if (pc98_route_to_gf()) geforce_fail();
+        if (gfp_route_to_card()) geforce_fail();
         else routed = 1;
     }
 #ifdef OS32_GEFORCE_MODULE

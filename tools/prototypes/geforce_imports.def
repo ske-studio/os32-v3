@@ -25,19 +25,22 @@
       "symbol": "pc98_route_to_gf",
       "source": "sys/platform/pc98/video/pc98_route.h",
       "context": "normal",
-      "irq": false
+      "irq": false,
+      "on": "pc98"
     },
     {
       "symbol": "pc98_route_to_98",
       "source": "sys/platform/pc98/video/pc98_route.h",
       "context": "normal",
-      "irq": false
+      "irq": false,
+      "on": "pc98"
     },
     {
       "symbol": "pc98_route_cell_check",
       "source": "sys/platform/pc98/video/pc98_route.h",
       "context": "normal",
-      "irq": false
+      "irq": false,
+      "on": "pc98"
     },
     {
       "symbol": "gfx_display_failed",
@@ -61,13 +64,15 @@
       "symbol": "pc98_route_select_98",
       "source": "sys/platform/pc98/video/pc98_route.h",
       "context": "normal",
-      "irq": false
+      "irq": false,
+      "on": "pc98"
     },
     {
       "symbol": "pc98_console_set_safe",
       "source": "sys/platform/pc98/video/pc98_route.h",
       "context": "normal",
-      "irq": false
+      "irq": false,
+      "on": "pc98"
     },
     {
       "symbol": "geforce_range_reserved",
@@ -268,6 +273,48 @@
       "source": "sys/hal/gfx/v2/gfx2_int.h",
       "context": "normal",
       "irq": false
+    },
+    {
+      "symbol": "gfp_route_to_card",
+      "source": "sys/platform/powermac/platform_gf.h",
+      "context": "normal",
+      "irq": false,
+      "on": "powermac"
+    },
+    {
+      "symbol": "gfp_route_to_host",
+      "source": "sys/platform/powermac/platform_gf.h",
+      "context": "normal",
+      "irq": false,
+      "on": "powermac"
+    },
+    {
+      "symbol": "gfp_route_check",
+      "source": "sys/platform/powermac/platform_gf.h",
+      "context": "normal",
+      "irq": false,
+      "on": "powermac"
+    },
+    {
+      "symbol": "gfp_route_select_host",
+      "source": "sys/platform/powermac/platform_gf.h",
+      "context": "normal",
+      "irq": false,
+      "on": "powermac"
+    },
+    {
+      "symbol": "gfp_console_safe",
+      "source": "sys/platform/powermac/platform_gf.h",
+      "context": "normal",
+      "irq": false,
+      "on": "powermac"
+    },
+    {
+      "symbol": "arch_dma_flush",
+      "source": "sys/arch/ppc/arch_cpu.h",
+      "context": "normal",
+      "irq": false,
+      "on": "powermac"
     }
   ]
 }

@@ -34,6 +34,7 @@ static int allocate(struct gf_foundation *f, u32 start, u32 bytes, u32 align,
     return GF1_OK;
 }
 
+/* STUB(gf-words): インスタンスメモリに LE の口を使う */
 int gf_inst_alloc(struct gf_foundation *f, u32 bytes, u32 align, bool zero,
                   struct gf_inst *out)
 {
@@ -58,6 +59,7 @@ static int access_check(struct gf_foundation *f, const struct gf_inst *obj, u32 
         obj->size > f->imem.aperture_bytes - obj->off) return GF1_EINVAL;
     return GF1_OK;
 }
+/* STUB(gf-words): インスタンスメモリに LE の口を使う */
 int gf_inst_read32(struct gf_foundation *f, const struct gf_inst *obj, u32 off, u32 *v)
 {
     int rc = access_check(f, obj, off);
@@ -65,6 +67,7 @@ int gf_inst_read32(struct gf_foundation *f, const struct gf_inst *obj, u32 off, 
     *v = *(volatile u32 *)(f->bar2 + obj->off + off);
     return GF1_OK;
 }
+/* STUB(gf-words): インスタンスメモリに LE の口を使う */
 int gf_inst_write32(struct gf_foundation *f, const struct gf_inst *obj, u32 off, u32 v)
 {
     int rc = access_check(f, obj, off);

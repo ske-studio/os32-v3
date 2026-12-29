@@ -22,7 +22,7 @@ static void mouse_done(struct usb_xfer *x)
 {
     struct hid_mouse *s = x->ctx;
     struct motion m = {0};
-    if (s->boot.stopped || (x->error != USB_X_OK && x->error != USB_X_SHORT)) return;
+    if (!hid_in_ok(&s->boot, x)) return;
     int id = hid_read(&s->boot.report, x->buf.va, x->actual, motion, &m);
     if (id >= 0) {
         s->held[id] = m.buttons;

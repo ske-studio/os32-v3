@@ -59,6 +59,7 @@
 /* NetBSD 36eddebc Locore.c:218-230,376-398,654-783 adapted to
  * fixed-size cells and a synchronous, single-caller firmware interface. */
 #include "ofw.h"
+#include "arch_io.h"
 static ppc_ci client;
 static unsigned calls, detached;
 /* Dedicated terminal so a rejected CI call has an unambiguous observation. */

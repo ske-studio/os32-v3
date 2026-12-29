@@ -181,6 +181,7 @@ static i32 cursor_offset(struct gf4_ctx *c,u8 head,u32 off,u32 flags,u32 pos)
     if (!rc) rc=cursor_write(c,head,CUR_POSITION,4,pos);
     return rc;
 }
+/* STUB(gf-words): カーソル面を LE で読み書きする */
 int gf4_cursor_image(struct gf4_ctx *c,u8 head,const struct gf4_cursor *im,u32 dl)
 {
     u32 pos;

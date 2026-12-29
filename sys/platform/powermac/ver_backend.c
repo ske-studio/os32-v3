@@ -1,6 +1,7 @@
 #include "ver_backend_contract.h"
 #include "sys/hal/input/usb_input.h"
-#include "bootinfo.h"
+#include "kboot_info.h"
+#include "sys/arch/ppc/kernel_boot.h"
 #include "ofw.h"
 #include "mpic.h"
 #include "ppc_trap.h"
@@ -18,7 +19,7 @@ void pm_ver_note_pvr(u32 pvr)
 static void pm_ver_collect(VerSnapshot *s)
 {
 #if PPC_FD_PROFILE
-    s->boot.source = BOOTINFO_SRC_FD;
+    s->boot.source = ppc_boot_info()->boot_source;
 #endif
     s->dec_hz = PM_DEC_HZ;
     s->usb_kbd = usb_input_keyboard_available();

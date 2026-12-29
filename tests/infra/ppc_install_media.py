@@ -192,7 +192,7 @@ def verify(config):
         if installed.get("/usr/man/" + page.name) != "normal":
             raise Failure(f"missing NORMAL manual {page.name}")
     modules = subprocess.check_output(["make", "-s", *PPC_MAKE, "IMAGE=powermac",
-                                       "--eval=print-modules: ; @echo $(MOD_BUILT)", "print-modules"], text=True)
+                                       "--eval=print-modules: ; @echo $(HD_SHIPPED)", "print-modules"], text=True)
     for module in modules.split():
         if f"/boot/{module}.mod" not in installed:
             raise Failure(f"missing built module {module}")

@@ -155,7 +155,7 @@ static int pad_emit(void *out, u32 usage, long long value, u32 flags)
 static void pad_done(struct usb_xfer *x)
 {
     struct hid_pad *p = x->ctx;
-    if (p->boot.stopped || (x->error != USB_X_OK && x->error != USB_X_SHORT)) return;
+    if (!hid_in_ok(&p->boot, x)) return;
     struct pad_sample s = { .p = p };
     int id = hid_read(&p->boot.report, x->buf.va, x->actual, pad_emit, &s);
     if (id >= 0) {

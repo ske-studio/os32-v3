@@ -29,6 +29,7 @@ static IN2_Gamepad state;
 static struct usb_xfer *stream;
 static struct usb_ctrl_req req;
 
+void usbp_log(const char *fmt, ...) { (void)fmt; }
 void *usbp_mem_alloc(u32 size)
 {
     if (live || size > sizeof(storage)) return 0;

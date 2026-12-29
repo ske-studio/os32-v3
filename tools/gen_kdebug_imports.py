@@ -79,12 +79,16 @@ def declaration(row, root):
     raise ValueError(f'no data declaration: {name}')
 
 
+def platform_imports(document, target):
+    platform = target.split('-')[1]
+    return (r for r in document['imports'] if r.get('on', platform) == platform)
+
+
 def import_rows(target='x86-pc98', path=DEFAULT_DEF):
     document = json.loads(Path(path).read_text())
     if document['schema'] != 3:
         raise ValueError('expected schema 3')
-    platform = target.split('-')[1]
-    rows = (r for r in document['imports'] if r.get('on', platform) == platform)
+    rows = platform_imports(document, target)
     return [dict(r, index=i, kind=r.get('kind', 'FUNC')) for i, r in enumerate(rows)]
 
 

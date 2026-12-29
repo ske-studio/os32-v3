@@ -5,6 +5,21 @@
 #include "gfx2_int.h"
 #include "gfx2_fmt.h"
 #include "lib/gfx2_pixel.h"
+
+static inline bool gfx2_row_valid16(const u8 *p, u32 bytes)
+{
+    while (bytes >= 4) {
+        u32 v;
+        __builtin_memcpy(&v, p, sizeof v);
+        if (v & 0xf0f0f0f0u) return false;
+        p += 4;
+        bytes -= 4;
+    }
+    for (u32 i = 0; i < bytes; ++i)
+        if (p[i] >= 16) return false;
+    return true;
+}
+
 struct gfx2_pattern { u32 kind; /* 0=無し 1=mono 2=色 */ u8 mono[8]; u32 color[64]; GFX2_Color fg, bg; };
 enum gfx2_route { ROUTE_NONE, ROUTE_SW, ROUTE_HW, ROUTE_NATIVE, ROUTE_BAND, ROUTE_SYNC };
 enum gfx2_edge { EDGE_NONE, EDGE_CPU, EDGE_ROWS, EDGE_IFC, EDGE_PCI };

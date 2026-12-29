@@ -1340,7 +1340,7 @@ x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1-3. sw の op" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/gfx2_fmt.h", "sys/include/types.h", "lib/gfx2_pixel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/sw_rop.c", "tests/support/fixtures/gfx2/gfx2_sw_rop.c", "tests/support/fixtures/fail.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["sys/kern/kstring_c.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/gfx2_fmt.h", "sys/include/types.h", "lib/gfx2_pixel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/sw_rop.c", "tests/support/fixtures/gfx2/gfx2_sw_rop.c", "tests/support/fixtures/fail.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -1359,7 +1359,7 @@ x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1-3. sw の op" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/gfx2_fmt.h", "sys/include/types.h", "lib/gfx2_pixel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/sw_rop4.c", "tests/support/fixtures/gfx2/gfx2_sw_rop4.c", "tests/support/fixtures/fail.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["sys/kern/kstring_c.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/gfx2_fmt.h", "sys/include/types.h", "lib/gfx2_pixel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/sw_rop4.c", "tests/support/fixtures/gfx2/gfx2_sw_rop4.c", "tests/support/fixtures/fail.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -1454,7 +1454,7 @@ x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1-3. sw の op" }
 subsystem = "gfx"
 level = "L2"
-sources = ["lib/gfx2_pixel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/sw_ckey.c", "tests/support/fixtures/gfx2/gfx2_sw_ckey.c", "tests/support/fixtures/fail.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["sys/kern/kstring_c.c", "lib/gfx2_pixel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/sw_ckey.c", "tests/support/fixtures/gfx2/gfx2_sw_ckey.c", "tests/support/fixtures/fail.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -3971,15 +3971,15 @@ mutations = [
     { id = "hid_pop", config = "pc98", when = "after_build", replace = "sys/dev/usb/hid_report.c", old = "g = saved[--sp];", new = "--sp;", fail = "HID enumeration probe 31" },
     { id = "hid_padding", config = "pc98", when = "after_build", replace = "sys/dev/usb/hid_report.c", old = "bit + g->width * g->count", new = "bit + ((flags & 1) ? 0 : g->width * g->count)", fail = "HID enumeration probe 31" },
     { id = "hid_shared_id", config = "pc98", when = "after_build", replace = "sys/dev/usb/hid_report.c", old = "unsigned bit = r->bits[i]", new = "unsigned bit = r->bits[0]", fail = "HID enumeration probe 31" },
-    { id = "hid_reject_out", config = "pc98", when = "after_build", replace = "sys/dev/usb/usb_cfgparse.c", old = "kind == USB_CLASS_HID || (p[2] & USB_DIR_IN)", new = "(p[2] & USB_DIR_IN)", fail = "HID enumeration probe 57" },
-    { id = "hid_single_app", config = "pc98", when = "after_build", replace = "sys/dev/usb/hid_report.c", old = "if (!depth && v == 1 && n && local == app)", new = "if (!depth && v == 1 && n)", fail = "HID enumeration probe 54" },
+    { id = "hid_reject_out", config = "pc98", when = "after_build", replace = "sys/dev/usb/usb_cfgparse.c", old = "kind == USB_CLASS_HID || (p[2] & USB_DIR_IN)", new = "(p[2] & USB_DIR_IN)", fail = "HID enumeration probe 6" },
+    { id = "hid_single_app", config = "pc98", when = "after_build", replace = "sys/dev/usb/hid_report.c", old = "if (!depth && v == 1 && n && local == app)", new = "if (!depth && v == 1 && n)", fail = "HID enumeration probe 10" },
     { id = "hid_mps", config = "pc98", when = "after_build", replace = "sys/dev/usb/hid_boot.h", old = "b->x.len = b->report.length;", new = "b->x.len = b->x.pipe.mps;", fail = "HID enumeration probe 10" },
     { id = "hid_boot_protocol", config = "pc98", when = "after_build", replace = "sys/dev/usb/hid_boot.h", old = "le16_wr(s.value, 1);", new = "le16_wr(s.value, 0);", fail = "HID enumeration probe 10" },
-    { id = "hid_ignore_short", config = "pc98", when = "after_build", replace = "sys/dev/usb/hid_kbd.c", old = "x->error != USB_X_OK && x->error != USB_X_SHORT", new = "x->error != USB_X_OK", fail = "HID enumeration probe 16" },
+    { id = "hid_ignore_short", config = "pc98", when = "after_build", replace = "sys/dev/usb/hid_boot.h", old = "x->error == USB_X_OK || x->error == USB_X_SHORT", new = "x->error == USB_X_OK", fail = "HID enumeration probe 16" },
     { id = "hid_raw_array", config = "pc98", when = "after_build", replace = "sys/dev/usb/hid_report.c", old = "index = value - f->min;", new = "index = value;", fail = "HID enumeration probe 11" },
     { id = "hid_rollover", config = "pc98", when = "after_build", replace = "sys/dev/usb/hid_kbd.c", old = "if (usage <= 3) return 0;", new = "if (usage <= 3) return 1;", fail = "HID enumeration probe 12" },
     { id = "hid_unsigned_motion", config = "pc98", when = "after_build", replace = "sys/dev/usb/hid_report.c", old = "value = signed_bits(raw, f->width);", new = "value = (f->flags & HID_RELATIVE) ? (long long)raw : signed_bits(raw, f->width);", fail = "HID enumeration probe 21" },
-    { id = "hid_probe_boot", config = "pc98", when = "after_build", replace = "sys/dev/usb/usb_enum.c", old = "hid_is_boot(f) || f->app", new = "f->app", fail = "HID enumeration probe 10" },
+    { id = "hid_probe_boot", config = "pc98", when = "after_build", replace = "sys/dev/usb/usb_enum.c", old = "hid_is_boot(f) || f->app", new = "f->app", fail = "HID enumeration probe 6" },
     { id = "hid_nonboot_protocol", config = "pc98", when = "after_build", replace = "sys/dev/usb/hid_boot.h", old = "!b->iface->app ?", new = "1 ?", fail = "HID enumeration probe 6" },
     { id = "hid_leak_source", config = "pc98", when = "after_build", replace = "sys/dev/usb/hid_kbd.c", old = "usbp_input_release(USBP_INPUT_KBD, b->iface->src);", new = "(void)b;", fail = "HID enumeration probe 10" },
     { id = "hid_empty_zero", config = "pc98", when = "after_build", replace = "sys/dev/usb/hid_report.c", old = "(f->flags & 64) || (!raw && !(f->flags & HID_VARIABLE))", new = "(f->flags & 64)", fail = "HID enumeration probe 18" },

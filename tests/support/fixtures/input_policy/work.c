@@ -28,6 +28,12 @@ int legacy_active(void) { return guest || v86_is_active(); }
 void usbp_log(const char *fmt, ...) { (void)fmt; }
 void mouse_ext_read_legacy(i16 *x, i16 *y) { *x = *y = 0; }
 u32 usbp_ms(void) { return milliseconds; }
+int usb_ctrl_async(struct usb_dev *d, struct usb_iface *f, const struct usb_setup *s,
+                   struct usb_dma *b, u32 off, void (*done)(struct usb_ctrl_req *), void *ctx)
+{
+    (void)d; (void)f; (void)s; (void)b; (void)off; (void)done; (void)ctx;
+    return 0;
+}
 int usb_xfer_start(struct usb_xfer *x) { (void)x; return 0; }
 u32 in2_time_ms(void) { return milliseconds; }
 void input_emit_in2(const InputEvent *e) { (void)e; ++physical; }

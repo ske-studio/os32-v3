@@ -99,7 +99,7 @@ G2 で GUI.PKG を両機種の Normal 以上に揃えた。G3 の [製品受入]
 | 6 | N4 | 済み。hsync での更新 (`hsync boot` → 再起動 → `hsync`) | 中〜大 | — |
 | 7 | N6 | 実装済み。USB の鍵盤での日本語入力 (ローマ字の FEP、PC-98 と同じ操作)。[設計](../../decisions/ppc/PPC_USB_IME_DESIGN.md) | 中 | G4 は PPC-IME-RH |
 | 8 | N7 | 閉じた。字形の部品 kcg.mod は揃えない (物理、§7 の 9)。パッドは H7 と xgip.mod で済み | — | — |
-| 9 | N8 | 残り: 診断の部品 (§7 の 6) | 中〜大 | — |
+| 9 | N8 | 診断の部品は済み。残りは §7 の 6b だけ | 中〜大 | — |
 | 10 | B06・B12・B13・B02 | 照合した (§2)。残りは §7 の 5・8 | 小〜中 | — |
 | 11 | N9 | 16 MB を超えるメモリと、1920x1200 の GUI の面 | 大 | 済み ([RAM](../../decisions/ppc/PPC_HIGH_RAM_DESIGN.md)、[面](../../decisions/ppc/GFX_HIGH_SURFACE_DESIGN.md))。G4 の確かめ待ち |
 | 12 | N12 | G4 の実パレットと画面モード | 中〜大 | G4 の HDD 起動 |
@@ -118,9 +118,9 @@ G2 で GUI.PKG を両機種の Normal 以上に揃えた。G3 の [製品受入]
 | 3 | `kbdstat` | 差ではない。PC-98 の製品も、計測の像 (KDEBUG_MEASURE) でなければ NOSYS (`kbd.c` の kbd_diag・kbd_diag_log) | — | — |
 | 4 | 起動の固定 2 秒 | PowerMac は LAN を始めた後に必ず 2 秒、直に見回る (段 2 の後は `platform_boot_root_ready` の中)。netcd の mount と検査 b04 の `ready` がこの間の見回りに頼る。PC-98 に無い。起動の流れの段 2〜5 では動かさず、G4 の実機で起動した後に決める | 小 | G4 の起動の後 |
 | 5 | カーネル内の例外からの復帰 | 済み。[確定設計](../../decisions/ppc/PPC_KERNEL_FAULT_DESIGN.md) に従い、syscall 中の例外はアプリだけを終了し、停止時は理由を表示する | — | — |
-| 6 | 診断の部品 (N8) | peek・自己試験・共通 op と import 表・[監査](../../design/kdebug/README.md) を共通化。[段 6](../../decisions/BOOT_FLOW_DESIGN.md) で頁照合と監査を行う。Unicode・pool_model・appmem・slack・PCM の PowerMac 対応は次段 | 中〜大 | — |
+| 6 | 診断の部品 (N8) | 済み。peek・自己試験・共通 op と import 表・[監査](../../design/kdebug/README.md) を共通化。[段 6](../../decisions/BOOT_FLOW_DESIGN.md) で頁照合と監査を行う。pool_model・appmem・Unicode も両機種で試す。slack・PCM・KCG は PC-98 固有 | 中〜大 | — |
 | 6b | `peek -m` の範囲 | PC-98 は任意の物理番地、PowerMac は `hw` が許すレジスタの 1 語だけ。起動の写像の再設計の後に見直す | 小 | 起動の写像 |
-| 6c | 自己試験の `time_now` | 起動の流れの段 2 で入れる。待ちの口 `cpu_delay_us` を PowerMac の clock.c に置き (タイムベース)、PowerMac の kdebug の import に `sys_time_now`・`cpu_delay_us` を足して、`time_now` の項目を両機種で回す。`cpu_calibrate`・lease・ring3 の項目は PC-98 だけのまま | 小 | 18 の段 2 |
+| 6c | 自己試験の `time_now` | 起動の流れの段 2 で済み。待ちの口 `cpu_delay_us` を PowerMac の clock.c に置き (タイムベース)、PowerMac の kdebug の import に `sys_time_now`・`cpu_delay_us` を足して、`time_now` の項目を両機種で回す。`cpu_calibrate`・lease・ring3 の項目は PC-98 だけのまま | 小 | 18 の段 2 |
 | 7 | ブザー | 済み。PCM の出口で矩形波を鳴らす。G4 で耳で確かめるのは未 | — | — |
 | 8 | G4 のパレットと画面モード (N12) | `of_fb_v2.c` は OF の画面 1 つ・256 色に固定 | 中〜大 | G4 の HDD 起動 |
 | 9 | 字形の部品 (N7) | 片方のままでよい。kcg.mod は CG ROM を読む装置のドライバで、PowerMac にその ROM は無い (U146 の例外) | — | — |
@@ -142,7 +142,7 @@ G2 で GUI.PKG を両機種の Normal 以上に揃えた。G3 の [製品受入]
 | 起動のログを LAN でホストへ送る (`link_log.c`) | 片方のままでよい。G4 は直列の端子が無い。PC-98 は boot.log と直列で足りる |
 | 起動の媒体の RAM root | 台帳 PC98-FD-RAMROOT で決める (PC-98 を寄せる候補) |
 
-片方だけの部品 15 個: kdebug・fep は両機種にあり、規則だけが別 (14)。kcg は 9 (PC-98 の装置)。fm・pcm86・pcm・v86・e82557・lgy98・cirrus・geforce・trident・hwdev は PC-98 の装置か CPU、awacs・gem は PowerMac の装置なので片方のまま。
+片方だけの部品 15 個: kdebug・fep は両機種にあり、規則だけが別 (14)。kcg は 9 (PC-98 の装置)。fm・pcm86・pcm・v86・e82557・lgy98・cirrus・trident・hwdev は PC-98 の装置か CPU、geforce は §9、awacs・gem は PowerMac の装置なので片方のまま。
 
 ## 8. ソースが 2 本ある所 (2026-12-27、main 435b441b6 を読んだ見込み)
 
@@ -165,3 +165,16 @@ G2 で GUI.PKG を両機種の Normal 以上に揃えた。G3 の [製品受入]
 | 13 | 時計の換算・日付・ローダの ext2、PowerMac の中の重複 | 18 → 15 | A (BE32・TB 読み)・B (暦) 実装済み。USB の期限の基準とローダの ext2 は機種別に残す。時計の換算は本線で扱う |
 
 診断の呼び口は §7 の 6、組み方の規則は §7 の 14、起動の流れは §7 の 18 で行う。検査は増やさず、直す前との比べもしない (U156)。
+
+## 9. 拡張の装置 (PCI のカード)
+
+PCI などの拡張の装置は両機種で用意する (Trident と 82557 は対象外、U180)。設計は [GEFORCE_PPC_DESIGN](../../decisions/ppc/GEFORCE_PPC_DESIGN.md)。
+
+| 段 | 中身 | 担当 | 状態 |
+|---|---|---|---|
+| gf-build | GeForce の部品と常駐の側が PowerMac で組める。配らず、読み込まない | PowerPC | 実装済み。**ビルドだけ、動作は未確認** |
+| gf-words | 語の並びと番地の扱いを両機種で同じ書き方にする (印 17) | 本線 | 未着手 |
+| gf-attach | PowerMac の繋ぎの STUB 10 を埋め、画面の表に行を足す | PowerPC | 未着手 |
+| gf-g4 | G4 の実機で受入 | PowerPC | カードが決まってから |
+
+逆向きの Rage 128 (PC-98 で組む) は、設計を始めていない。

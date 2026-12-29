@@ -105,7 +105,7 @@ entry(NULL, 0, ci);                     /* r3=0, r4=0, r5=OF client */
 
 ## 5. 起動後の契約と層
 
-- ver は FD 相当の救援環境を PC-98 と同じ「FD loader」で示し、FD 相当の起動プロファイルをサービス登録と ver_backend に渡す。MINIMAL は SQLite 公開登録を抑止し、services は実登録表から public=0 を表示。PC-98 FD と PPC で ver・services・公開サービス検索の結果を照合する。実際の CD/TFTP/HDD は診断ログへ。利用者の ver・ls・mount・cdinst・reboot の綴り、引数、終了状態は共通。ローダ失敗は対象名＋理由（見つからない、途中終了、サイズ不正等）を OF stdout／PC-98 コンソールへ。§9 の差はファームウェア、物理配置、NIC、再起動先に限定する。
+- ver は救援環境の起動元を「CD loader」か「LAN loader」で示し (2026-12-29 まで PC-98 と同じ「FD loader」)、FD 相当の起動プロファイルをサービス登録と ver_backend に渡す。MINIMAL は SQLite 公開登録を抑止し、services は実登録表から public=0 を表示。PC-98 FD と PPC で ver・services・公開サービス検索の結果を照合する。実際の CD/TFTP/HDD は診断ログへ。利用者の ver・ls・mount・cdinst・reboot の綴り、引数、終了状態は共通。ローダ失敗は対象名＋理由（見つからない、途中終了、サイズ不正等）を OF stdout／PC-98 コンソールへ。§9 の差はファームウェア、物理配置、NIC、再起動先に限定する。
 - sys/platform/powermac/ppc_kernel.c の platform_boot_services の現順は IDE → 子 mount → hostfs。最小 RAM root 成立後、GMAC/link の初期化後に pm_hostfs_boot を一度だけ実行し、/etc/netcd.cfg の NETCD を PC-98 と同じ規則で読み、有効なら netcd_register を物理 CD 列挙前に呼ぶ。登録は通信不要。sys/platform/powermac/ide_boot.c の pm_ide_boot の cd0 強制をdev_register_cd(cd.device, -1) に変更し ATAPI 登録後に子 mount。設定なし／SFS・netcd 登録失敗なら ATAPI が cd0、併存時は cd1 を検査。root 自身の発見に cd0 を使わない。
 - Host Agent の ISO 指定と QEMU 試験の ISO fixture を、各々が生成する SfsLink の ImageStore に alias=install で渡す。再接続時も同じ設定で生成する。ゲスト PPC 集合に sfs_block.c と netcd.c を登録し、広告、BOPEN 成功、既知ファイルの内容一致を別々に検査。
 - sys/platform/powermac/hostfs_link_io.c の pm_hostfs_io の SfsIo と sys/platform/powermac/hostfs_boot.c の pm_hostfs_boot のセッションを /host と共有。link が os32.iso9660 を発見し、データは SFS BOPEN/BREAD/BCLOSE で送る（docs/design/tools/host_services.md「今の一覧」）。sys/dev/block/netcd.c の netcd_check・netcd_read の期限・世代・stale 判定をそのまま使う。ホスト不在時は mount が期限で失敗してシェルに戻る。GMAC に第2受信ループを作らない。
@@ -179,7 +179,7 @@ entry(NULL, 0, ci);                     /* r3=0, r4=0, r5=OF client */
 
 ## 段 E の実装で設計者が決めたこと
 
-- fd-media のプロファイルは SQLite の起動を抑え、ver は FD loader と、実際の KAPI 表の読取り専用 DB 診断入口による公開状態を表示する。
+- fd-media のプロファイルは SQLite の起動を抑え、ver は CD loader か LAN loader と、実際の KAPI 表の読取り専用 DB 診断入口による公開状態を表示する。
 - FD 像はカーネルの最終 OF 地図・常駐末尾・root frame 長・選んだ HPT を直列出力し、検査は CD 内 ELF の LOAD と照合する。
 - reboot 送信時の直列ログ位置から新しい firmware・ローダ・ROOT を検査し、新しい boot ID の READY 後に ver を再実行する。
 - CD ローダは媒体を閉じた直後、成功した両 claim の実区間と /memory available の各区間を OF stdout に記録する。

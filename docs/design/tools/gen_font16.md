@@ -9,3 +9,16 @@
 - **セル幅とベースライン**: プロポーショナルの広い字をそのまま 8px に置くと左右が切れ、字ごとの ink box 基準では行が揺れる。
   `tools/gen_font16.py` はベースライン基準で描き、幅を超える字だけ横に縮める。ANK と漢字の baseline は 12 / 13 。
   `--preview` (`:305`) の等倍表示で判読性を確かめ、細い漢字の画線が消えないフォントを選ぶ。
+
+## KCG の 16 ドット字形
+
+`--ebdt INPUT OUTPUT [--lz4|--no-lz4]` は全角の番号を
+`lib/unicode_jis_table.h` の逆引きで読む。同じ番号は後の字を使い、
+表にない番号は euc_jp で読む。どちらにもない番号は空白にする。
+字形は東雲、`assets/fonts/izumi16-ext.txt` の 373 字、東雲の □ の順で探す。
+半角は従来の ANK のまま。
+
+`make gaiji-glyphs` は `--gaiji INPUT OUTPUT` で東雲から
+`sys/platform/pc98/gaiji_glyphs.inc` を作り直す。表の上位バイト 0x76 が
+0x7621〜0x7643 の連番でない場合や字形がない場合は停止する。
+生成物は追跡し、通常のカーネルビルドでは再生成しない。

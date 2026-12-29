@@ -288,8 +288,7 @@ int gfx2_prepare_actual(struct gfx2_adapter *a, const GFX2_Op *o,
 
     if (binding && o->op == GFX2_OP_HOSTDATA && !binding->screen.display_fmt)
         for (u32 y = 0; y < h; ++y)
-            for (u32 x = 0; x < row; ++x)
-                if (e->cpu[y * o->pitch + x] >= 16) return OS32_ERR_INVAL;
+            if (!gfx2_row_valid16(e->cpu + y * o->pitch, row)) return OS32_ERR_INVAL;
     if (binding && !binding->screen.display_fmt) e->planemask = 15;
     else if (!gfx2_fmt_info(format, &fmt))
         e->planemask = ~0u >> (32 - 8 * fmt.cpp);

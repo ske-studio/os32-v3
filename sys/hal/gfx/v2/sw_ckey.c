@@ -1,5 +1,6 @@
 /* HAL v2 software keyed COPY. Inputs have been checked by submit. */
 #include "gfx2_sw.h"
+#include "kstring.h"
 
 int gfx2_sw_ckey(const struct gfx2_exec *ex, struct gfx2_rect *touched)
 {
@@ -37,7 +38,7 @@ int gfx2_sw_ckey(const struct gfx2_exec *ex, struct gfx2_rect *touched)
                 if (rc) return rc;
             } else {
                 const u8 *p = gfx2_view_at(&ex->sv, sx, sy, sf.cpp);
-                for (u32 i = 0; i < sb; ++i) s[i] = p[i];
+                kmemcpy(s, p, sb);
             }
             if (ex->dv.sync) {
                 if (op->flags & GFX2_F_DSTKEY) {

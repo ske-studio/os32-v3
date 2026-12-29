@@ -1,5 +1,5 @@
 /* gfxdiag calc: VDP_MEASURE §2. */
-static char calc_lines[5][96];
+static char calc_lines[9][96];
 static int calc_count, calc_timeout;
 static u32 calc_start;
 
@@ -313,11 +313,12 @@ static void calc_read(u32 a, u32 gen)
         step = path ? "readback" : "lock";
         rc = calc_copy(a, gen, sid, path, buf);
         if (rc) break;
-        for (int i = 0; i < 4096; ++i) {
-            if (((u8 *)buf)[i] == ((u8 *)w)[i]) continue;
+        for (int i = 0; i < 1024; ++i) {
+            u32 got = buf[i] & 0xffffff, want = w[i] & 0xffffff; /* X は決まった値でない */
+            if (got == want) continue;
             bad[path] = 1;
             if (!detail[0]) snprintf(detail, sizeof(detail),
-                "gfxdiag calc read4k FAIL %s byte=%d\n", step, i);
+                "gfxdiag calc read4k FAIL %s x=%d got=%06lx want=%06lx\n", step, i, got, want);
             break;
         }
     }
@@ -395,7 +396,20 @@ static int calc_run(GX *g, u32 a, u32 gen)
     u32 hi;
     int rc = api->sys_time_now(&calc_start, &hi);
     if (rc) { calc_fail("bg4", "time", rc); return rc; }
-    calc_bg(g, a, gen);
+    GFX2_HeadInfo head;
+    rc = api->gfx2_head_info(a, 0, &head);
+    if (rc) { calc_fail("bg4", "head", rc); return rc; }
+    for (int f = 0; f < 2 && !calc_timeout; ++f) {
+        GFX2_ModeInfo m;
+        GFX2_ModeWant want = {.w=head.w,.h=head.h,.bpp=f ? 32 : 16};
+        rc = gfx2_draw_mode_pick(g, &want, &m);
+        if (rc == OS32_ERR_NOSYS) continue;
+        if (!rc) rc = gfx2_draw_mode(g, m.id);
+        if (rc) { calc_fail("bg4", "mode", rc); break; }
+        snprintf(calc_lines[calc_count++], 96, "gfxdiag calc screen %dbpp\n", f ? 32 : 16);
+        calc_bg(g, a, gen);
+    }
+    if (!calc_count) strcpy(calc_lines[calc_count++], "gfxdiag calc bg4 NOSYS\n");
     if (!calc_timeout) calc_read(a, gen);
     if (!calc_timeout) calc_mix();
     return detail[0] != 0;

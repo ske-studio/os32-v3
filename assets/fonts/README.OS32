@@ -75,3 +75,10 @@ CI は IPA / Inconsolata と別のkeyで、このTTFとライセンスだけを�
 束 (TASK_FONTPERF ⓐ): ビルド時に tools/gen_g16.py がこの TTF の EBDT 16px strike
 から JF-Dot-Shinonome16.g16 (描き済みの 16x16 字形 6,955 字 + 先読み 1,600 字、約 290KB) を
 作り、TTF と同じ /usr/share/fonts/ に配る。派生物なので追跡しない (CI も毎回生成)。
+
+KCG の補完字と外字
+------------------
+同じ zip の JF-Dot-Izumi16.ttf (出水、TTF 内の宣言で Public Domain に準ずる)
+から 359 字と、高 を加工した 髙 を採った。東雲の 13 字と合わせて
+izumi16-ext.txt に収録する。由来はファイル冒頭を参照。出水の取得はビルドに不要。
+PC-98 の外字 35 字は東雲から make gaiji-glyphs で再生成する。

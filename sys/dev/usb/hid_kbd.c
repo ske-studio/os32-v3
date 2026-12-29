@@ -20,7 +20,7 @@ static void kbd_done(struct usb_xfer *x)
 {
     struct hid_kbd *s = x->ctx;
     u8 now[32] = {0};
-    if (s->boot.stopped || (x->error != USB_X_OK && x->error != USB_X_SHORT)) return;
+    if (!hid_in_ok(&s->boot, x)) return;
     int id = hid_read(&s->boot.report, x->buf.va, x->actual, key, now);
     if (id >= 0) {
         kmemcpy(s->held[id], now, sizeof(now));
