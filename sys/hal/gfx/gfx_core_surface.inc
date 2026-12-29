@@ -84,7 +84,7 @@ unready:
 
 /* Post-init validates the selected backing and binding. USER publication
  * additionally requires initialization and the query/lease authorization. */
-int gfx_selected_selfcheck(void)
+int __attribute__((cold)) gfx_selected_selfcheck(void)
 {
     struct surface_query_source client, display;
     if (gfx_selected_source(LEDGER_ROLE_CLIENT, &client) ||
@@ -250,6 +250,6 @@ void __attribute__((cold)) gfx_client_to_gshell(void)
 #endif
     gfx_reinit_tvram();
 #ifdef GFX_MEASURE_DIAG
-    if (kdebug.state == KDEBUG_RUNNING) kselftest_run_audit("gui");
+    kdebug_audit("gui");
 #endif
 }

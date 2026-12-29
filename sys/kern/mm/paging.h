@@ -85,7 +85,7 @@ u32 paging_boot_identity_end(void);
 /* 台帳の backing [MEM_LEDGER_META_BASE, MEM_LEDGER_META_END) を present /
  * supervisor / RW にする。FIXED 型 (TASK_T1_LEDGER §3-3) のときだけ
  * memory_boot_init が 1 回呼ぶ。ブート文脈の外では何もしない。1 = 成功。
- * 以後 paging_memmap_selftest はこの範囲を MM_RW と期待する。 */
+ * 以後 paging_master_audit はこの範囲を MM_RW と期待する。 */
 int paging_map_ledger_backing(void);
 
 /* 指定ページの属性を変更。
@@ -347,34 +347,14 @@ int paging_map_user_keep_selftest(void);
  * CR3 は載せ替えない。戻り値: 0=全通過、非0 はビットフラグ。 */
 int paging_app_band_selftest(void);
 
-/* ------------------------------------------------------------------------ */
-/*  地図 (memmap.h) と実物 (PDE 0 の PTE 1024 本) の照合                      */
-/*  (票 docs/archive/kernel_v21/TASK_KSTACK_USER.md §4 の 3)                       */
-/* ------------------------------------------------------------------------ */
-
-/* 記録する食い違い区間の上限。ここを超えた分は数だけ数える。 */
-#define MM_BAD_MAX 8
-#define MM_BAD_WORDS      3
-#define MM_BAD_START      0
-#define MM_BAD_END        1
-#define MM_BAD_KINDS      2
-#define MM_BAD_KIND_SHIFT 4
-
-/* 食い違った区間を 3 ワードずつ: [start, end(inclusive), (期待<<4)|実物]。
- * 期待 / 実物のコードは paging.c の MM_NP / MM_RW / MM_RO / MM_ROU / MM_RWU。
- * 件数は paging_memmap_bad_count (MM_BAD_MAX を超えても数え続ける)。
- * static にしないのは kselftest_pass と同じ理由 — 画面が流れても
- * kernel.map の番地から emu_read_mem で読めるようにするため。 */
-/* Preserve import ABI declaration spelling; the C definition uses MM_BAD_WORDS. */
-extern u32 paging_memmap_bad[MM_BAD_MAX * 3];
-extern u32 paging_memmap_bad_count;
-
-/* tramp_page には exec の KAPI 踏み台ページ (RO+USER) の番地を渡す。
- * boot 口の後は exec_init 前でも静的 BSS の番地を渡す。戻り値: 食い違い区間の本数 (0 = 一致)、
- * -1 = ページング無効で検証対象外。
- * 旧 VRAM/font/Unicode/BB の共有 USER は常に拒否する。 */
-int paging_memmap_selftest(u32 tramp_page);
-int paging_master_audit(u32 tramp_page);
+struct paging_audit_view {
+    u32 *const *tables;
+    const u32 *shm_ro;
+    u32 identity_end, user_base, user_pages;
+    u32 shell_guard, sqlite_guard;
+    u8 enabled, fixed_valid, lowmap_busy;
+};
+void kdi_paging_audit_view(struct paging_audit_view *out);
 /* shared_ro must validate exact registered shlib text VA/frame pairs. */
 int paging_as_audit(const struct addrspace *as, int (*shared_ro)(u32, u32));
 

@@ -63,7 +63,7 @@
 2. `ver` の Commit・Image CRC を新しい成果物と照合し、SERVICES_READY を確認する。shell が来ない、シリアルが応答しない場合は §3 の C。古いアプリは世代違いで拒否されることがある。
 3. ディスクの hsync はまだ古い。LAN で `sfs run /host/sbin/hsync.bin --fep-off` を実行し、成功後に `sfs run /host/sbin/hsync.bin sys` を実行する。全体同期は既定で `/sys` を外す。各回とも終了成功・`errors=0` を確認する。
 4. ディスクの新版で `sfs run hsync --fep-off` を実行し、終了成功・`copied=0`・`errors=0` を確認して再起動する。
-5. 手順 2 の照合を繰り返し、起動ログの部品の PAIR と rc、`mem` (selftest_fail・leftover・audit_fail が全て 0)、`db_test` と依頼した変更点の試験を確認する。GUI の確認は依頼した場合だけ。各段の rc、結果と証拠の所在を報告する。
+5. 手順 2 の照合を繰り返し、起動ログの部品の PAIR と rc、`mem` (selftest_fail・leftover が 0、KDEBUG=1 では audit_fail が 0、KDEBUG=0 では `unmeasured` で可)、`db_test` と依頼した変更点の試験を確認する。GUI の確認は依頼した場合だけ。各段の rc、結果と証拠の所在を報告する。
 
 ## 3. 止まったとき
 

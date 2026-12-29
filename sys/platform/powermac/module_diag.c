@@ -2,6 +2,10 @@
 
 #include "kdebug_imports.h"
 #include "kselftest.h"
+#include "sys/kern/kdebug/selftest_internal.h"
+static void selftest_post_exec(void) { (void)kselftest_run_post_exec(); }
+static void audit(const char *tag) { (void)kaudit_run(tag); }
+static void selftest_post_probe(void) { (void)kselftest_run_post_probe(); }
 
 static void selftest_run(void) { (void)kselftest_run(); }
 
@@ -29,7 +33,9 @@ static i32 diag_call(u32 op, void *buf, u32 size)
 }
 
 const struct kdebug_ops kdebug_ops = {
-    .version = KDEBUG_OPS_VERSION, .selftest_run = selftest_run, .dbg_call = diag_call
+    .version = KDEBUG_OPS_VERSION, .selftest_run = selftest_run, .dbg_call = diag_call,
+    .selftest_post_exec = selftest_post_exec, .audit = audit,
+    .selftest_post_probe = selftest_post_probe
 };
 
 int kdebug_init(struct kdebug_ops *candidate)

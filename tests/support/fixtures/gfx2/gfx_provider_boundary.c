@@ -1,5 +1,7 @@
 #include "sys/platform/pc98/gfx_config.h"
 #include "sys/hal/gfx/gfx_core.c"
+struct kdebug kdebug;
+u8 kdebug_post_probe_armed;
 #include "sys/kern/exec/exec_gfx_poll.h"
 #include "sys/platform/pc98/ver_backend.c"
 void gfx2_planar_head_mode(struct gfx2_adapter *a, int started) {}

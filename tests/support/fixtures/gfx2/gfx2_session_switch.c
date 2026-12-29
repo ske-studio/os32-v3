@@ -1,5 +1,7 @@
 /* Hardware, memory budget and console endpoints for the real display entry points. */
 #include "sys/hal/gfx/gfx_core.c"
+struct kdebug kdebug;
+u8 kdebug_post_probe_armed;
 #include "sys/kern/mm/pgalloc.h"
 #include "sys/fs/fd_redirect.h"
 #include "tests/support/fixtures/fm_control/check.h"

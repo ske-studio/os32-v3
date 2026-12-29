@@ -13,7 +13,7 @@ C_COMMON_USERSHELL = sys/fs/serialfs/sfs_lan_config.c sys/fs/serialfs/sfs_proto.
 C_COMMON_USERSHELL += $(if $(filter 1,$(FEATURE_LINK)),sys/fs/serialfs/sfs_bulk.c sys/fs/serialfs/sfs_link_io.c sys/dev/block/netcd.c)
 C_COMMON_USERSHELL += sys/input/keymaps/hid_jp.c sys/dev/usb/usb_parts.c sys/dev/usb/usb_load.c sys/dev/usb/usb_shell.c sys/dev/usb/ohci_takeover.c sys/hal/input/usb_input.c
 # 共通の場所にあるが PowerPC の像にまだ入っていない物。include を直した順に本来の組へ移し、空になったら消す。
-C_COMMON_PC98_PENDING = sys/kern/v86/a0_weak.c sys/hal/gfx/monitor.c sys/kern/kaudit.c sys/kern/init/kaudit_boot.c sys/fs/fat/fatfs/ff.c sys/fs/fat/fatfs_vfs.c sys/fs/serialfs/sfs_session_fg.c sys/kapi/kapi_generated.c sys/kapi/kapi_sys.c lib/kutf16.c lib/kmath.c
+C_COMMON_PC98_PENDING = sys/kern/v86/a0_weak.c sys/hal/gfx/monitor.c sys/fs/fat/fatfs/ff.c sys/fs/fat/fatfs_vfs.c sys/fs/serialfs/sfs_session_fg.c sys/kapi/kapi_generated.c sys/kapi/kapi_sys.c lib/kutf16.c lib/kmath.c
 C_COMMON_EXEC += sys/dev/pci/pci.c sys/dev/pci/pci_barsize.c sys/dev/pci/pci_decode.c sys/dev/pci/pci_bind.c sys/dev/pci/pci_bind_match.c sys/dev/pci/device_pci.c
 C_EXT2_FORMATTER := sys/fs/ext2/ext2_fmt.c sys/fs/ext2/ext2_layout.c sys/fs/ext2/ext2_time.c
 C_COMMON_EXEC += sys/hal/input/pad2_core.c sys/kern/kselftest_report.c

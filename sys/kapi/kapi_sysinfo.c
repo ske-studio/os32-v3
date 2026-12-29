@@ -14,6 +14,7 @@
 #include "pgalloc.h"
 #include "io.h"
 #include "platform_mem_stat.h"
+#include "kselftest.h"
 
 extern int kselftest_pass, kselftest_fail;
 extern u32 exec_as_leftover_pages;

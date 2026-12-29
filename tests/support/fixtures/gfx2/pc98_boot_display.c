@@ -5,7 +5,7 @@
 enum { TATTR_GRAY, TATTR_RED, TVRAM_COLS=80 };
 #include "gui_fallback.h"
 static struct gui_fallback notice;
-static int observe_first_display, prepared, transferred, hidden, canceled;
+static int prepared, transferred, hidden, canceled;
 static struct { struct { void (*crt_diag_bootlog)(void); } ops; } kdebug;
 static void double_fault_test(void) {}
 static void boot_splash(void) {}

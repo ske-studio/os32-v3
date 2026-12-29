@@ -21,7 +21,8 @@
 #include "v86_io.h"
 #include "v86_bios.h"
 #include "../../../kern/module/module.h"
-#include "../../../kern/kselftest.h"
+#include "kdebug_resident_contract.h"
+
 #include "text_screen.h"
 #include "../../../include/platform_emergency.h"
 #include "../../../hal/gfx/gfx.h"
@@ -33,6 +34,7 @@ enum { V86_HEX_DIGITS = 8, V86_HEX_MASK = 15, V86_HEX_SHIFT = 4 };
 
 struct v86_session_state v86_session;
 u32 v86_restore_mismatch;
+u32 v86_gcap_phase, v86_gcap_alloc_count, v86_gcap_free_count;
 
 /* VRAM/ROM 帯のマップリスト (setup と teardown で同じ表を使う)。
  * setup はゲスト用に USER を付け、teardown で元の属性に戻す。
@@ -265,7 +267,7 @@ release:
     v86_bios_detach_disk();
     v86_session.release_pending = 0;
     gfx_v86_return();
-    kselftest_audit_v86_return();
+    kdebug_audit("v86-return");
     v86_module_session_release();
 done:
     v86_session.closing = 0;

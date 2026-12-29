@@ -40,7 +40,7 @@ int main(int argc, char **argv, KernelAPI *api)
         for (char *c = value; *c; c++) api->shell_putchar(*c, TEST_ATTR);
         return 0;
     }
-    int diag_ok = !stat.kstack_high_water && !stat.audit_runs && !stat.audit_fail &&
+    int diag_ok = !stat.kstack_high_water &&
         !stat.kselftest_fail && (stat.kdebug_state == 1 ? stat.kselftest_pass > 0 :
         !stat.kselftest_pass &&
         (!stat.kdebug_state && !stat.kdebug_pair_crc && !stat.kdebug_pages &&
@@ -50,6 +50,8 @@ int main(int argc, char **argv, KernelAPI *api)
         (stat.kselftest_pass > 0 && stat.kselftest_fail == 0) :
         (stat.kselftest_pass == 0 && stat.kselftest_fail == 0));
 #endif
+    diag_ok = diag_ok && !!(stat.flags & MEMSTAT_AUDIT_VALID) == (stat.kdebug_state == 1) &&
+        (stat.kdebug_state == 1 ? stat.audit_runs > 0 : !stat.audit_runs) && !stat.audit_fail;
     CHECK(accounting_ok && diag_ok);
     /* Rejection is a failure, distinct from an intentional OFF boot. */
     CHECK(stat.kdebug_state < 2);

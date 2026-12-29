@@ -101,7 +101,7 @@ PowerMac の -m が読めるのは `hw` が許すレジスタだけで、1 回�
 
 | 判断 | 対象 | 理由 |
 |---|---|---|
-| 載せる 3 | peek・自己試験と合否数 (済み)、kaudit (残り) | 両機種で状態の採取と動作の確認に使う |
+| 載せる 3 | peek・自己試験と合否数・kaudit (済み) | 両機種で状態の採取と動作の確認に使う |
 | 片方 15 | 観測点、LAN 直送、復帰と仮想復帰、GeForce、Trident、iotime、tick・描画・音の計測、HOST_EMU、CRT、V86 捕獲、NIC trace、HWDEV | PC-98 固有の装置・経路か専用の計測像に依存する |
 
 観測点を登録するのは PC-98 の GeForce と Trident だけ。PowerMac は PROBE_OP に OS32_ERR_NOSYS を返す。
@@ -119,6 +119,9 @@ HW の範囲の引き当て (action 7) は PowerMac だけで扱う。
 自己試験では各機種の `platform_kdebug_kbd.h` から生成したデータ参照マクロを読む。
 
 ### 起動時の自己試験
+
+両機種とも ops 第 6 版の `selftest_post_exec` が共通の段 6 で頁数と写像・貸出し・台帳を照合し、機種の試験に進む。PC-98 は音の部品を読む前に PCM までを終え、最後に Unicode を確かめる。
+`platform_boot_finish` の後に初めて画面の初期化が成功すると `selftest_post_probe` が監査と画面の確認を行う。`audit` は AS 起動、V86 復帰、計測像での GUI 引き渡しから呼ぶ。監査を飛ばした回は `memmap_audit_skip` だけが増える。
 
 - 共通の試験を足す時は `sys/kern/kdebug/selftest_run.inc` に試験の読み込みと呼び出しを足す。
 - 機種だけの試験を足す時はその機種の `platform_selftest()` に足す（PC-98 は `sys/platform/pc98/kdebug/kselftest.c`、PowerMac は `sys/platform/powermac/platform_kdebug_kbd.h`）。

@@ -43,7 +43,6 @@
 #include "../../kern/mm/shlib.h"
 #include "utf8.h"
 #include "system_surface.h"
-#include "../../kern/kselftest.h"
 #include "../../kern/kstack_hw.h"
 #include "exec.h"
 #include "../../kern/irq/irq.h"        /* irq_line_quarantined / irq_storm_masked (§1-1、結線表の line_state に差す) */
@@ -307,17 +306,10 @@ void platform_boot_display(void)
      * 上端の凍結 → ledger_selfcheck("gfx") (TASK_T1_LEDGER §3-3・§3-8)。
      * live AS 0 の起動文脈で、exec_init より前。probe は ⑦ のまま。 */
     gfx_boot_reserve();
-    kaudit_boot_pages();
 }
 
 void platform_boot_peripherals(void)
 {
-    /* トランポリンページができてからでないと踏めない自己診断 (票 T9 §12 R1)。
-     * kselftest_run() はここより前に走っている。 */
-    kaudit_post_exec();
-    if (kdebug.state == KDEBUG_RUNNING) kdebug.ops.selftest_post_exec();
-    if (kdebug.state == KDEBUG_RUNNING) kdebug.ops.selftest_post_unicode();
-
     /* サウンドエンジン初期化 */
     kprintf(KLOG_ATTR, "[BOOT] fm_module_load...\n");
     int snd_rc = fm_module_load();
@@ -334,16 +326,6 @@ void platform_boot_peripherals(void)
     }
 
     pc98_usb_boot();
-}
-
-static bool observe_first_display;
-
-void display_provider_post_init(void)
-{
-    if (!observe_first_display) return;
-    observe_first_display = false;
-    kaudit_post_probe();
-    if (kdebug.state == KDEBUG_RUNNING) kdebug.ops.selftest_post_probe();
 }
 
 void platform_boot_finish(void)
@@ -365,7 +347,6 @@ void platform_boot_finish(void)
 
     if (kdebug.ops.crt_diag_bootlog) kdebug.ops.crt_diag_bootlog();
     display_provider_load_modules();
-    observe_first_display = true;
     usb_shell_flush_boot_log();
 }
 

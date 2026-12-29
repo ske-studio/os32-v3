@@ -50,19 +50,6 @@
 
 STATIC_ASSERT(MEM_BIOS_ROM_END + 1 == KERNEL_LOAD_ADDR, bios_rom_ends_at_kernel);
 
-static int platform_span_has(const struct platform_memory_span *s, u32 a)
-{
-    return a >= s->first && a < s->end;
-}
-
-static u32 native_cache_bits(u32 a)
-{
-    for (u32 i = 0; i < PLATFORM_MEMORY_NATIVE_UC_COUNT; i++)
-        if (platform_span_has(&platform_memory_attributes.native_uc[i], a))
-            return PTE_PCD;
-    return 0;
-}
-
 u32 paging_irq_ops;
 u32 paging_sqlite_stack_guard;
 
@@ -94,7 +81,7 @@ STATIC_ASSERT(MEM_KSTACK_TOP < MEM_SHELL_LOAD_ADDR, kstack_below_shell_band);
 /*  なら実配置でも重ならない。最悪配置の番地は全部定数式なので表明できる。   */
 /*                                                                          */
 /*  実値のほうは 2 つで見る: tools/gen_memmap.py --check (make check) と、    */
-/*  ブート自己診断 paging_memmap_selftest (PDE 0 の PTE 1024 本)。           */
+/*  ブート自己診断 paging_master_audit (マスターのページ表)。               */
 /* ------------------------------------------------------------------------ */
 
 /* 予算そのものが正気か (帯のサイズを増やす変更がここを食い潰したら落ちる) */
@@ -387,96 +374,17 @@ int paging_app_band_selftest(void)
     return rc;
 }
 
-/* ======================================================================== */
-/*  paging_memmap_selftest — 地図 (memmap.h) と実物 (PDE 0 の PTE) の照合     */
-/*  (票 docs/archive/kernel_v21/TASK_KSTACK_USER.md §4 の 3)                       */
-/*                                                                          */
-/*  静的検査 (STATIC_ASSERT / tools/gen_memmap.py) が見るのは「設計が矛盾    */
-/*  していないか」で、ここが見るのは「実装が設計どおりか」。**別のこと**を   */
-/*  見ている。2026-09-17 の穴は前者が無かったので設計に矛盾が入り、後者が    */
-/*  無かったので実装のずれが残った。                                         */
-/*                                                                          */
-/*  期待値は全て memmap.h から引く ([C4])。番地は 1 つも直書きしない。        */
-/*                                                                          */
-/*  ブート直後 (kselftest_run_post_exec) に呼ぶ。旧 VRAM / フォント /        */
-/*  KCG scratch / GFX BB の恒等 alias は CPL=3 起動後も supervisor のまま。      */
-/*  CLIENT は私有 lease VA に写し、共有 PT は昇格させない。      */
-/* ======================================================================== */
-
-#define MM_NP   0   /* not-present */
-#define MM_RW   1   /* present + RW, supervisor */
-#define MM_RO   2   /* present + RO, supervisor */
-#define MM_ROU  3   /* present + RO + USER (KAPI 踏み台だけ) */
-/* present + RW + **USER**。MM_RW と分けるまで、この検査は RW を見た時点で
- * MM_RW を返していて **USER の混入を見分けられなかった** (票 §1-3、
- * Codex 往復 3 B6)。DMA プールに USER が立つと CPL=3 のアプリが装置の
- * 記述子を書ける — 見えない差なので、ここで名前を分ける。 */
-#define MM_RWU  4
-
-/* 期待値。**固定番地 (スタックとそのガード) を浮動番地 (SHM) より先に見る。**
- * 逆にすると、SHM がスタックを飲んでいる今の状態を「期待どおり」と読んで
- * しまい、この自己診断そのものが穴を隠す。 */
-static u8 memmap_want_at(u32 a, u32 tramp)
+void kdi_paging_audit_view(struct paging_audit_view *out)
 {
-    if (a == paging_shell_guard) return MM_NP;
-    if (paging_sqlite_stack_guard && a == paging_sqlite_stack_guard) return MM_NP;
-    if (tramp == boot_user_base && paging_boot_user_page(a)) return MM_ROU;     /* exec.c の KAPI 踏み台 */
-
-    /* コンベンショナルメモリ */
-    if (a <= MEM_NULL_GUARD_END) return MM_NP;
-    if (a < MEM_CONV_END) return MM_RW;
-    if (a < platform_memory_attributes.bios_rom.first) return MM_RW;   /* VRAM */
-    if (a < platform_memory_attributes.bios_rom.end) return MM_RO;
-
-    if (a >= MEM_FIXED_PAGING_GUARD_BASE && a < MEM_FIXED_PAGING_BASE) return MM_NP;
-    if (a >= MEM_FIXED_PAGING_BASE && a < MEM_FIXED_PAGING_FRAME_END) return MM_RW;
-
-    /* カーネル帯域 — ここは KHEAP_BASE 以降が全部浮動番地。
-     * **浮動番地の規則は帯の中にだけ適用する。** 帯の境界 MEM_KERNEL_BAND_END
-     * は固定番地なので、育ちすぎた SHM が境界を越えて「期待どおり」を
-     * 主張してはいけない。そうしないと、予算を超えた配置で SHM 後方ガードが
-     * SQLite 帯の先頭ページを not-present にしても、期待値が同じ壊れた定数から
-     * 作られているせいで一致してしまう (= 自己診断が穴を隠す)。 */
-    if (a >= KERNEL_LOAD_ADDR && a <= MEM_KERNEL_BAND_END) {
-        if (a >= MEM_SHM_GUARD_LO && a < MEM_SHM_BASE) return MM_NP;
-        if (a >= MEM_SHM_BASE && a <= MEM_SHM_END) {
-            u32 page = (a - MEM_SHM_BASE) / PAGE_SIZE;
-            return shm_audit_ro[page / BITS_PER_U32] & (1UL << (page % BITS_PER_U32)) ? MM_ROU : MM_RWU;
-        }
-        if (a >= MEM_SHM_GUARD_HI && a < MEM_SHM_GUARD_HI + PAGE_SIZE)
-            return MM_NP;
-        return MM_RW;                           /* SLACK */
-    }
-
-    /* 固定 PD/PT 枠の後: カーネルスタックとそのガード。 */
-    if (a >= MEM_STACK_GUARD && a <= MEM_STACK_GUARD_END) return MM_NP;
-    /* 台帳の backing は present / supervisor / R/W (T1-U1: USER は立たない)。 */
-    if (a >= MEM_LEDGER_META_BASE && a < MEM_LEDGER_META_END)
-        return MM_RW;
-    if (a < MEM_SHELL_LOAD_ADDR) return MM_RW;
-
-    /* DMA を含め、実 RAM の上端より先は not-present。 */
-    if (a / PAGE_SIZE >= boot_identity_end) return MM_NP;
-    /* DMA プールは USER なしの RW (票 §1-3)。 */
-    if (a >= MEM_DMA_POOL_BASE && a <= MEM_DMA_POOL_END) return MM_RW;
-
-    /* シェル常駐帯域 */
-    return MM_RW;                               /* スタック + heap + 固定PD/PT */
+    *out = (struct paging_audit_view) {
+        .tables = page_tables, .shm_ro = shm_audit_ro,
+        .identity_end = boot_identity_end, .user_base = boot_user_base,
+        .user_pages = boot_user_pages, .shell_guard = paging_shell_guard,
+        .sqlite_guard = paging_sqlite_stack_guard, .enabled = pg_enabled,
+        .fixed_valid = fixed_paging_valid(),
+        .lowmap_busy = paging_lowmap_busy()
+    };
 }
-
-static u8 memmap_seen_at(u32 pte)
-{
-    if (!(pte & PTE_PRESENT)) return MM_NP;
-    /* **USER を先に見る。** RW を見た時点で MM_RW を返していたころは、
-     * 「present + RW + USER」が「present + RW」と同じに見えていた。 */
-    if (pte & PTE_RW) return (pte & PTE_USER) ? MM_RWU : MM_RW;
-    return (pte & PTE_USER) ? MM_ROU : MM_RO;
-}
-
-/* 食い違った区間 (start, end, want<<4|seen) を先頭から最大 MM_BAD_MAX 本。
- * static にしないのは kselftest_pass と同じ理由 (ホストから読む)。 */
-u32 paging_memmap_bad[MM_BAD_MAX * MM_BAD_WORDS];
-u32 paging_memmap_bad_count;
 
 /* 自己診断の変異専用 (paging.h の註)。PDE には触らない。 */
 int paging_poke_user_bit(u32 virt, int set_user)
@@ -491,101 +399,11 @@ int paging_poke_user_bit(u32 virt, int set_user)
     return 0;
 }
 
-int paging_memmap_selftest(u32 tramp_page)
-{
-    u32 i, j, a;
-    u8 want, seen;
-    int runs = 0;
-
-    if (paging_lowmap_busy()) return -1;
-    paging_memmap_bad_count = 0;
-    if (!pg_enabled || !page_tables[0] || !fixed_paging_valid()) return -1;
-
-    i = 0;
-    while (i < (MEM_DMA_POOL_END + 1) / PAGE_SIZE) {
-        a = i * PAGE_SIZE;
-        want = memmap_want_at(a, tramp_page);
-        seen = memmap_seen_at(page_tables[i / PTE_COUNT][i % PTE_COUNT]);
-        if (want == seen) { i++; continue; }
-        /* 同じ (期待, 実物) の組が続くあいだを 1 本の区間にまとめる */
-        for (j = i + 1; j < (MEM_DMA_POOL_END + 1) / PAGE_SIZE; j++) {
-            a = j * PAGE_SIZE;
-            if (memmap_want_at(a, tramp_page) != want) break;
-            if (memmap_seen_at(page_tables[j / PTE_COUNT][j % PTE_COUNT]) != seen) break;
-        }
-        if (runs < MM_BAD_MAX) {
-            paging_memmap_bad[runs * MM_BAD_WORDS + MM_BAD_START] = i * PAGE_SIZE;
-            paging_memmap_bad[runs * MM_BAD_WORDS + MM_BAD_END] = j * PAGE_SIZE - 1;
-            paging_memmap_bad[runs * MM_BAD_WORDS + MM_BAD_KINDS] = ((u32)want << MM_BAD_KIND_SHIFT) | (u32)seen;
-        }
-        runs++;
-        i = j;
-    }
-    paging_memmap_bad_count = (u32)runs;
-    return runs;
-}
-
 #include "paging_lease.inc"
 #include "paging_gfx2.inc"
 
-
-/* T2e e10c (a). Return -1 only for the explicit V86 skip. Counters are
- * accumulated by the lifecycle caller, so deliberate test corruptions do not
- * pollute guest observation. A/D bits are hardware-owned, never compared. */
-int paging_master_audit(u32 tramp)
-{
-    int bad = 0;
-    if (paging_lowmap_busy()) return -1;
-    if (!pg_enabled || !fixed_paging_valid()) return 1;
-    for (u32 di = 0; di < PDE_COUNT; di++) {
-        u32 d = page_directory[di];
-        if (di >= APP_BAND_PDE && di < (MEM_LEASE_END >> PDE_SHIFT)) {
-            if (d) bad++;
-            continue;
-        }
-        /* Registered pointers guard the dereference even for a corrupt PDE. */
-        if (d & PTE_PRESENT) {
-            if (!page_tables[di] || (d & ~(u32)(PAGE_SIZE - 1)) != V2P(page_tables[di]) ||
-                (d & (PAGE_RW | PTE_PS | PTE_PCD | PTE_PWT)) != PAGE_RW) {
-                bad++; continue;
-            }
-        } else if (!page_tables[di] && di * PTE_COUNT >= pgalloc_limit_pfn()) continue;
-        for (u32 ti = 0; ti < PTE_COUNT; ti++) {
-            u32 p = di * PTE_COUNT + ti, a = p * PAGE_SIZE;
-            u32 e = (d & PTE_PRESENT) ? page_tables[di][ti] : 0;
-            u32 want = 0;
-            if (a <= MEM_SHELL_BAND_END) {
-                u8 kind = memmap_want_at(a, tramp);
-                if (kind != MM_NP) want = PTE_PRESENT;
-                if (kind == MM_RW || kind == MM_RWU) want |= PTE_RW;
-                if (kind == MM_RWU || kind == MM_ROU) want |= PTE_USER;
-                want |= native_cache_bits(a);
-            } else if ((p < boot_identity_end || pgalloc_audit_ram(p)) &&
-                       !(a >= platform_memory_geometry.system_first &&
-                         a < platform_memory_geometry.system_end)) want = PAGE_RW;
-            for (u32 ri = 0; ri < ledger_region_count; ri++) {
-                const struct ledger_region *r = &ledger_regions[ri];
-                if (r->type != LEDGER_R_DEVICE || p < r->first || p >= r->end) continue;
-                /* Only the exact static/dynamic union is mapped, not its hull. */
-                want = 0;
-                for (u32 k = 0; k < LEDGER_MAX_RESOURCES; k++) {
-                    if ((r->res_mask & (1U << k)) && ledger_resource_page_mapped(k, p))
-                        want = PAGE_RW | PTE_PCD;
-                }
-            }
-            if (a == paging_shell_guard) want = 0;
-            if (paging_sqlite_stack_guard && a == paging_sqlite_stack_guard) want = 0;
-            if (!(want & PTE_PRESENT)) { if (e & PTE_PRESENT) bad++; continue; }
-            if ((e & (~(u32)(PAGE_SIZE - 1) | PAGE_RW | PTE_USER | PTE_PCD | PTE_PWT)) !=
-                (a | want)) bad++;
-            if ((want & PTE_USER) && !(d & PTE_USER)) bad++;
-        }
-    }
-    return bad;
-}
-
 /* (b), private application and shared PDEs; lease pages are checked by lease.c. */
-int paging_as_audit(const struct addrspace *as, int (*shared_ro)(u32, u32))
+int __attribute__((cold)) paging_as_audit(const struct addrspace *as, int (*shared_ro)(u32, u32))
 {
     u32 *pd;
     if (!as || !as->pd_phys || as->pd_phys % PAGE_SIZE ||

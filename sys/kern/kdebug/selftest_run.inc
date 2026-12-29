@@ -49,3 +49,23 @@ int kselftest_run(void)
     }
     return ksel_fail;
 }
+
+int kselftest_run_post_exec(void)
+{
+    u32 before = ksel_fail;
+    kaudit_boot_pages();
+    int rc = kaudit_run("post-exec");
+    if (rc >= 0) check(rc == 0, "post-exec: lifecycle audit");
+    platform_selftest_post_exec(rc < 0);
+    if (ksel_fail != before)
+        kprintf(0xC1, "[selftest] %d FAILED after exec_init\n", ksel_fail - before);
+    return ksel_fail - before;
+}
+
+int kselftest_run_post_probe(void)
+{
+    u32 before = ksel_fail;
+    check(kaudit_run("post-probe") <= 0, "post-probe: lifecycle audit");
+    check(gfx_selected_selfcheck(), "post-probe: selected sources/bind/BB");
+    return ksel_fail - before;
+}

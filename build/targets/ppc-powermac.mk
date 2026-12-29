@@ -401,7 +401,8 @@ $(KB_OUT)/diag.o: sys/platform/powermac/module_diag.c $(KB_GEN)/stamp
 	@mkdir -p $(@D)
 	$(call kernel_cc,$<,$(PM_PAIRED)) -o $@
 KB_SELFTEST := $(KB_OUT)/sys/kern/kdebug/selftest_kbd_inject.o
-KB_DIAG_OBJ := $(KB_OUT)/diag.o $(KB_SELFTEST) $(KB_OUT)/sys/kern/kdebug/hwb_access.o $(KB_OUT)/sys/kern/kdebug/kpeek.o $(KB_OUT)/sys/dev/pci/pci_hwb.o $(KB_OUT)/sys/kern/kstring_c.o
+KB_DIAG_OBJ := $(KB_OUT)/sys/kern/kdebug/kaudit.o $(KB_OUT)/sys/kern/kdebug/paging_audit.o \
+               $(KB_OUT)/diag.o $(KB_SELFTEST) $(KB_OUT)/sys/kern/kdebug/hwb_access.o $(KB_OUT)/sys/kern/kdebug/kpeek.o $(KB_OUT)/sys/dev/pci/pci_hwb.o $(KB_OUT)/sys/kern/kstring_c.o
 KB_DIAG_OBJ += $(KB_OUT)/kdebug_import_slots.o $(KB_OUT)/kdebug_import_stubs.o
 KB_DIAG_METADATA := $(KB_OUT)/kdebug_imports.json
 KB_DIAG_HEADERS := $(KB_OUT)/kdebug_imports.h $(KB_OUT)/kdebug_import_macros.h

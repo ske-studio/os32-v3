@@ -89,9 +89,9 @@ kernel_start から下表を上から同期呼出しする。段番号は設計�
 - PPC の paging_init は C 共通入口以前に一度だけ実行。S1 は既存写像を引き継ぎ、同じ表を初期化し直さない。
 - PC-98 の IF は S0 終端の校正から有効のまま。kbd・serial は初期化した線だけを開ける。FDC の tick/IRQ 待ち、IDE の IRQ 動作を S3〜S4 でも維持する。
 - S3 は FDC 初期化 → BIOS DA/UA に対応する媒体設定（1.44 MB は 512 B × 18）→ dev_init の順。PPC は token を LAN より先に作る。
-- S6 の PC-98 は fd_redirect_init → pipe_buffer_init → serial・gfx 設定 → gfx_boot_reserve → kaudit_boot_pages → exec_init（appslot_init で APP_ID_SHELL を設定）→ kaudit_post_exec・gfx2 検査・selftest_post_exec/post_unicode → IME → FM → S5 で未開始なら NIC_LEGACY → USB/token。
+- S6 の PC-98 は fd_redirect_init → pipe_buffer_init → serial・gfx 設定 → gfx_boot_reserve → exec_init（appslot_init で APP_ID_SHELL を設定）→ 共通の段の selftest_post_exec (頁の数え・監査・機種の続き) → IME → FM → S5 で未開始なら NIC_LEGACY → USB/token。
 - PC-98 の gfx 予約は exec の大きな確保より先。PPC は S6 で fbcon を結線してから S7 の SQLite 診断を流す。
-- PC-98 の S7 は services_boot → splash → crt 診断・必要時 Trident → gfx_prepare_backend → Cirrus・必要時 GeForce → kaudit_post_probe・selftest_post_probe → shlib_init → idle_work_run → USB ログ flush → bootlog_save。
+- PC-98 の S7 は services_boot → splash → crt 診断・必要時 Trident → gfx_prepare_backend → Cirrus・必要時 GeForce → (画面の最初の初期化の後に selftest_post_probe) → shlib_init → idle_work_run → USB ログ flush → bootlog_save。
 - 可視順の基準は画面の内容・選択シェル・エラー時の操作。初期化前倒しに伴う PAGE/EXEC 等の進捗時刻は変わる。診断表示を偽装しない。
 
 ## 3. 機種の口と状態所有

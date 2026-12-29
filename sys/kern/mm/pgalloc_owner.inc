@@ -407,7 +407,7 @@ done:
 /* R1 stops IRQ/exception ledger operations before they change the ledger.
  * Cooperative lifecycle callers never yield during this scan, so counts and
  * owner totals remain consistent with interrupts enabled. */
-int ledger_selfcheck(const char *tag)
+int __attribute__((cold)) ledger_selfcheck(const char *tag)
 {
     u32 counts[LEDGER_MAX_OWNERS];
     const struct ledger_region *r, *g;

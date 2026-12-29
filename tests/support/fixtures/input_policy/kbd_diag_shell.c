@@ -37,9 +37,8 @@ static i32 memstat(i32 id, void *buf, u32 size)
 }
 /* KAPI_SPEC §4 mem_stat, bit 16: system low map. */
 #ifndef __PPC__
-u32 memmap_audit_runs, as_audit_runs, v86_return_audit_runs, boot_pages_audit_runs;
-u32 memmap_audit_fail, as_audit_fail, v86_return_audit_fail, boot_pages_audit_fail;
-#define EXPECT_FLAGS (MEMSTAT_LEGACY_LOW | MEMSTAT_STACK_VALID | MEMSTAT_AUDIT_VALID)
+u32 audit_runs, audit_fail;
+#define EXPECT_FLAGS (MEMSTAT_LEGACY_LOW | MEMSTAT_STACK_VALID)
 #else
 #define EXPECT_FLAGS 0
 #endif

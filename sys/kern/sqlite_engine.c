@@ -19,6 +19,7 @@ _Static_assert(__builtin_types_compatible_p(__typeof__(&arch_kernel_fp_end),
 #include "memmap.h"
 #include "module/module_runtime.h"
 #include "sys/kern/mm/memory_boot.h"
+#include "kselftest.h"
 #include "module/module.h"
 #include "config.h"
 #include "ime/ime.h"
@@ -213,8 +214,7 @@ int os32_sqlite_start(void)
     module_part_log("sqlite", rc);
     struct module_record *record = module_record_get(sqlite_handle);
     struct memory_page_counts counts;
-    memory_boot_page_counts(kdebug.pages ? kdebug.base_pa / PAGE_SIZE : 0,
-                            kdebug.pages, &counts);
+    kdi_boot_page_counts(&counts);
     /* Separate observation; do not increment the existing boot audit runs.
      * SQLite stays inside SLACK/pool, including quarantined owner pages. */
     kprintf(KLOG_ATTR, "[sqlite] owner=%u state=%u pages=%u body=%u prefix=%u diff=%d\n",
@@ -270,8 +270,7 @@ report:;
     u32 pages = r && r->state != MODULE_ABSENT && r->owner ? ledger_owner_pages(r->owner) : 0;
     u32 fep_pages = fep_module_pages();
     struct memory_page_counts counts;
-    memory_boot_page_counts(kdebug.pages ? kdebug.base_pa / PAGE_SIZE : 0,
-                            kdebug.pages, &counts);
+    kdi_boot_page_counts(&counts);
     /* Observation only: preserve kaudit's existing run count and classifications.
      * Both module bodies remain in SLACK/pool. */
     kprintf(KLOG_ATTR, "[services] %s public=%u sqlite_pages=%u fep_pages=%u quarantine_bytes=%u diff=%d\n",

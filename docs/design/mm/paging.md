@@ -67,12 +67,12 @@ static u32 native_cache_bits(u32 a)
 
 > 出所: TASK_KSTACK_USER (§4 の 2・3) の契約を今のソースと照らして要約 (2026-11-18)
 
-ソース: `sys/kern/mm/paging.c` (`paging_memmap_selftest`・`memmap_want_at`・`paging_set_not_present`・ファイル先頭の `STATIC_ASSERT` 群)・`sys/kern/mm/paging.h` (`paging_memmap_bad`・`paging_memmap_bad_count`・`MM_BAD_*`)・`build/os32.ld` の `ASSERT`。静的な地図の検査は `tools/gen_memmap.py` (`docs/design/tools/gen_memmap.md`)。
+ソースは `sys/kern/kdebug/paging_audit.c`、読み取り口は `sys/kern/mm/paging.c` の `kdi_paging_audit_view`。静的な地図は `tools/gen_memmap.py` で検査する。
 
-### `paging_memmap_selftest(tramp_page)` — 実物のページ表と地図の照合
+### `paging_master_audit(tramp)` — 実物のページ表と地図の照合
 
-- 0 から `MEM_DMA_POOL_END` までの全ページについて、`memmap.h` から導いた期待 (`memmap_want_at`: NP / RW / RO / RO+USER / RW+USER) と実物の PTE を比べる。`tramp_page` (KAPI の踏み台、RO+USER) も期待に入れる。
-- 同じ (期待, 実物) の組が続く区間を 1 本にまとめ、`paging_memmap_bad[]` に 3 語ずつ (先頭、末尾 (含む)、`(期待 << 4) | 実物`) 積む。積むのは `MM_BAD_MAX` 本までだが、本数は超えても数え続ける (`paging_memmap_bad_count`)。戻り値は本数 (0 = 一致)、ページングが無効などで照合できなければ -1。
+- PDE と恒等写像の番地、RW、USER、キャッシュ属性を照合する。低位の期待値は `memmap_want_at` で求め、踏み台には RO+USER を要求する。低位写像が使用中なら −1、照合できない場合は 1、通常は不一致数を返す。監査の呼び手が最初の不一致を 1 行出す。
+- PowerMac では低位 1 MiB は未写像、DMA 池と初期化済み LAN 池の先頭 64 KiB は PCD を期待する。0xFE000000 以上は PTE を照合しない。画面の貸出しでは OF の別名を引く。Rage 128 の表示面は別名を引けず照合できない。
 - **浮動番地の規則はカーネル帯 (`KERNEL_LOAD_ADDR`〜`MEM_KERNEL_BAND_END`) の中にだけ適用する。** 帯の境界は固定番地。境界を越えて育った SHM を期待に含めると、期待値が壊れた定数から作られて予算超過の配置が「一致」に見え、自己診断が穴を隠す。
 - `paging_set_not_present(start, end)` は `start > end` を -1 で断り、`paging_range_reject_count` を数える (呼び手が戻り値を見なくても空振りが残る)。
 

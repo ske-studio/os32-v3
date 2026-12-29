@@ -21,6 +21,8 @@ static const struct platform_memory_geometry platform_memory_geometry = {
 static const struct platform_memory_attributes platform_memory_attributes = {
     { {0, 0}, {0, 0}, {0, 0} },
     {PM_MEMORY_COMPAT_FIRST, PM_MEMORY_COMPAT_END},
-    {PM_MEMORY_COMPAT_FIRST, PM_MEMORY_COMPAT_END}
+    {PM_MEMORY_COMPAT_FIRST, PM_MEMORY_COMPAT_END},
+    {0, MEM_1MB}, MEM_DEVICE_APERTURE_BASE
 };
+
 #endif /* POWERMAC_PLATFORM_MEMORY_DESC_H */

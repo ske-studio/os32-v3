@@ -15,6 +15,8 @@
 extern i32 kdebug_call(u32 op, void *buf, u32 size);
 #include "../fail.h"
 struct kdebug kdebug;
+u8 kdebug_post_probe_armed;
+u32 audit_runs, audit_fail;
 int kselftest_pass, kselftest_fail;
 
 static int detected;
@@ -42,6 +44,7 @@ u32 ledger_owner_pages(u32 owner)
 
 static int loader_state(void)
 {
+    int app_id = 0;
     kdebug.owner = 7;
     kdebug.pages = 9;
     kdebug.open_count = 1;

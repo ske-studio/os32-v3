@@ -5,6 +5,7 @@
 #include "crt_diag.h"
 #include "nic_trace.h"
 #include "sys/kern/kselftest.h"
+#include "sys/kern/kdebug/selftest_internal.h"
 #include "sys/platform/pc98/legacy/v86_gcap.h"
 #include "../../../kern/kdebug/probe_wire.h"
 #ifdef TICK_PROBE
@@ -327,7 +328,7 @@ static i32 recovery_call(u32 op, void *buf, u32 size)
 
 static void selftest_run(void) { (void)kselftest_run(); }
 static void selftest_post_exec(void) { (void)kselftest_run_post_exec(); }
-static void selftest_post_unicode(void) { (void)kselftest_run_post_unicode(); }
+static void audit(const char *tag) { (void)kaudit_run(tag); }
 static void selftest_post_probe(void) { (void)kselftest_run_post_probe(); }
 
 /* mkmod derives the export records from this initializer. */
@@ -335,7 +336,7 @@ const struct kdebug_ops kdebug_ops = {
     .version = KDEBUG_OPS_VERSION,
     .selftest_run = selftest_run,
     .selftest_post_exec = selftest_post_exec,
-    .selftest_post_unicode = selftest_post_unicode,
+    .audit = audit,
     .selftest_post_probe = selftest_post_probe,
     .crt_diag_bootlog = crt_diag_bootlog,
     .gcap_capture = v86_gdc_capture,

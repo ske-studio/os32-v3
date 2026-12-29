@@ -123,7 +123,7 @@ const char *vfs_cwd_user(void);
 const char *vfs_devname_user(const char *prefix);
 
 /* KAPI 踏み台ページ (RO+USER、全 PD 共有) の番地。exec_init 前も静的 BSS の番地を返す。
- * ページ表と memmap.h の照合 (paging_memmap_selftest) が期待値に使う —
+ * ページ表と memmap.h の照合 (paging_master_audit) が期待値に使う —
  * ここは .bss の中なのでビルドごとに動き、定数では書けない。 */
 u32 exec_tramp_page_addr(void);
 void exec_kapi_init(void);

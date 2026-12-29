@@ -266,12 +266,6 @@ void gfx_present_diag(void) { }
 int display_provider_restore_fallback(GfxBackend *b) { (void)b; return 0; }
 u32 display_provider_ver_kind(const GfxBackend *b) { return display_provider_ledger(b); }
 
-/* The GUI ownership handoff audits the physical ledger on PowerMac. */
-int kselftest_run_audit(const char *tag)
-{
-    return !ledger_selfcheck(tag);
-}
-
 int display_provider_font_ready(void)
 {
     return kcg_module_ready();

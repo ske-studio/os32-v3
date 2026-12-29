@@ -39,7 +39,7 @@ PC-98 は K の `platform_boot_machine` → `platform_boot_services` → `platfo
 | 24 | root の後の装置 | B の `pc98_boot_auto_mount` (/host・RTC の表示)、`kernel_boot_root_ready` (netcd・ISO・ATAPI・字形の部品・82557 と LGY-98) | services: LAN の設定と開始・**固定 2 秒**・見回りの引き渡し・/host と netcd・IDE・CD・loop | root_ready の口 |
 | 25 | 子の mount・Unicode | `kernel_boot_root_ready` の末尾 | services の `kernel_mount_children`、T の `pm_console_text_start` の頭 | 共通 4 |
 | 26 | 文字の画面・面の予約 | machine (fd・pipe・直列・GFX の設定・`gfx_boot_reserve`・kaudit) | services (段の数字・`pm_console_text_start`・絵を始める・ポインタの範囲) | fd・pipe は共通 5、残りは display の口 |
-| 27 | exec | machine の `exec_init`、監査と自己試験の続き | X の `pm_exec_boot` (**サービスの後**。fsck の時だけ前) | 共通 5、PC-98 の続きは peripherals の頭 |
+| 27 | exec | machine の `exec_init`、監査と自己試験の続き | X の `pm_exec_boot` (**サービスの後**。fsck の時だけ前) | 共通 5、監査と続きは共通 6 の頭 |
 | 28 | 周辺 | machine の末尾 (空の IME の表示・音・LGY-98・USB・soft OPNA) | services の末尾 (USB・PCI の行・音・soft OPNA・USB の見回り・入力) | peripherals の口、soft OPNA は共通 6 |
 | 29 | fsck・/usr・サービス | services の頭 | run の頭 | 共通 7 |
 | 30 | 絵・表示の部品 | services (二重例外の試験・絵・表示の部品 3 本) | run の `boot_splash_end` | finish の口 |
@@ -117,7 +117,7 @@ void kernel_start(u32 mem_kb)
 }
 ```
 - 自己試験の位置は両機種とも `kdebug_load` の直後で、文字の画面より前。`kdebug.state` は kdebug の無い像でも `KDEBUG_OFF` (0) のまま読める (`struct kdebug kdebug` は sys/kern/module/kdebug_call.c)。PowerMac の今の判定 (`kdebug.ops.selftest_run` が 0 でない) は消す。
-- PC-98 の `selftest_post_exec`・`selftest_post_unicode`・`selftest_post_probe`・`crt_diag_bootlog` と kaudit は PC-98 の口の中に残す (PowerMac の kdebug の表は `selftest_run` と `dbg_call` だけ。票 §7 の 6)。
+- 両機種の kdebug が `selftest_post_exec`・`audit`・`selftest_post_probe` を持つ。`crt_diag_bootlog` は PC-98 の口に残す。
 - `boot_stop(why)`: `FATAL: <why>` を出して止まる (§5)。外から呼べる関数にする (シェルと機種の口も呼ぶ)。割り込みを許可したかは `kernel_start.c` の中の旗 1 つで持つ (`_enable()` の次の行で 1)。
 - `boot_heap_init` の中身 (この形で固定):
 
@@ -176,16 +176,16 @@ void platform_boot_finish(void);       /* サービスの後。共有ライブ�
 | clock_init(hz) | S の今のまま。戻り値だけ `return clock_config_rc;` に替える (0 = tick の線が動く。`platform_clock_info` の `ready` と同じ条件。今返している `pit_init` の番号は、頼んだ周期が組めず既定の周期で動いた時も 0 でない) | L の今の本体の末尾に `if (ppc_dec_start(bound_hz, tick_hz)) return OS32_ERR_INVAL;`・`ppc_dec_sample_enable(true);`・`pm_via_prepare();`・(`PM_RH_BAND == 2` なら `pm_rh_stage(11)`) を足す。`pm_clock_bind` は入口で済み |
 | devices | 校正 (`cpu_calibrate`) → B の 6 点 (8237・鍵盤とマウス・FDC・装置と FS・PCI・IDE、今の順。`palette_init` は装置と FS の後) → `bootinfo_report`・`bootinfo_report_image` → `return vfs_mount("/", boot.root_dev, boot.root_fs);` | 自己 IPI・tick・時計の実証 (`no tick`・`clock_read`・`clock_rate` で止まる) → 段の数字 12 → `pm_pci_enumerate()` → `boot_token_get(lan_boot.boot_id)` → `work_rc = idle_work_register(pm_link_service_once)` と行 → FB の行 → HDD: `pm_ide_boot()`・`rc = pm_root_boot(0)`、失敗は `HDD root hd%d mount/path rc=%d` の行を出して `return rc`、成功は対の像の返却 → `return 0`。媒体: `return start_media_root(info)`。`PM_PRODUCT_BOOT` で HDD の root が無ければ `HDD boot path` で止まる |
 | root_ready | `machcfg_report` → B の /host → netcd・ISO・ATAPI・字形の部品・82557 (netcd の時は 82557 を先、netcd でなければ最後) | `apply_machine_config()` → LAN の設定・`pm_lan_start` か `LAN OFF` の行 → 固定の 2 秒 (今のまま。下) → `if (lan_started) pm_link_enable_lan();` → `pm_hostfs_boot` → `if (pm_root_unit == -1) pm_ide_boot();` → `pm_cd_boot();` → `pm_loop_boot();` |
-| display | `kernel_boot_serial`・`kernel_gfx_config` → `gfx_boot_reserve` → `kaudit_boot_pages` | 段の数字 13 → `if (!pm_console_text_start()) boot_splash_begin();` → ポインタの既定の範囲。`pm_console_text_start` の中の `unicode_file_load()` は消す (共通が先に呼ぶ) |
-| peripherals | `kaudit_post_exec` → 自己試験の続き 2 本 → 音 → LGY-98 → `pc98_usb_boot` | `pm_exec_boot()` (`ppc_trap_set_resident_fault` の 1 行だけにする) → `pm_usb_boot(info->tb_hz)` → PCI の空の口の行 → `pm_snd_boot()` → `if (!work_rc) pm_link_enable_usb();` → `pm_input_boot();` → `if (boot_root_pending()) boot_splash_end();` |
-| finish | `double_fault_test` → 絵 (`TICK_PROBE` の印を含む) → `crt_diag_bootlog` → 表示の部品 → `observe_first_display = true` → `pc98_usb_flush_boot_log()` | `boot_splash_end();` |
+| display | `kernel_boot_serial`・`kernel_gfx_config` → `gfx_boot_reserve` | 段の数字 13 → `if (!pm_console_text_start()) boot_splash_begin();` → ポインタの既定の範囲。`pm_console_text_start` の中の `unicode_file_load()` は消す (共通が先に呼ぶ) |
+| peripherals | 音 → LGY-98 → `pc98_usb_boot` | `pm_exec_boot()` (`ppc_trap_set_resident_fault` の 1 行だけにする) → `pm_usb_boot(info->tb_hz)` → PCI の空の口の行 → `pm_snd_boot()` → `if (!work_rc) pm_link_enable_usb();` → `pm_input_boot();` → `if (boot_root_pending()) boot_splash_end();` |
+| finish | `double_fault_test` → 絵 (`TICK_PROBE` の印を含む) → `crt_diag_bootlog` → 表示の部品 → `pc98_usb_flush_boot_log()` | `boot_splash_end();` |
 
 - **固定の 2 秒は段 2〜5 では動かさない。** root_ready の口の中の今の位置に置き、扱いは G4 の実機で起動した後に決める (票 §7 の 4)。
 - PowerMac で口をまたぐ値は P の static にする: `lan_log_rc` (今もある)・`work_rc`・`lan_started`。`root_ready` は消す。
 - `start_media_root` は、像が無ければ (`!info->root_frame_bytes`) 負の番号を返し、`pm_root_image` か `pm_root_boot` が失敗したらその番号を返す。成功の時だけ `pm_root_release(&img, 1, ...)` (失敗は `root page release` で止まる) と KBOOT ROOT の 2 行を出して 0 を返す。1 行目の書式は `KBOOT ROOT rc=0 registered=1 bytes=%u staging_pages=%u` (検査が読む頭をそのまま残す)。`machcfg_finish(0)`・`machcfg_load_root()`・`apply_machine_config()` の呼び出しは消す。
 - `pm_root_boot(image)` は引数を 1 つにし (`registered` を消す。失敗は止まるので、頁を返す時の答えはいつも「登録済み」)、`path_init`・検証の登録・`kdebug_load` を消す。`path_set_drive`・その失敗の行・`fatx_resident_init`・装置の名前の表は残す。
 - PC-98 の 11 点の表 (boot_platform.c/h と B の `pc98_boot_ops`) は段 4 で消し、B の関数を引数なしにして口から直に呼ぶ (`pc98_boot_floppy` だけ `u32 drive`)。`struct boot_context` は pc98/boot.h へ移す。
-- 監査 (kaudit) と自己試験の続きは、票 §7 の 6 で PowerMac にも入れる時に共通へ移す。
+- 共通 6 の peripherals の直後、機種の初期化に入る前に kdebug が頁照合・監査・機種の試験を行う。finish の後で初回画面確認の旗を立てる。
 
 シェルの ops (段 5。型・本体・呼び手を同じ段で替える):
 
@@ -322,7 +322,7 @@ root の像を持たない起動は無い。像が無ければ止まる (§5)。
 | 起動時の実証 | 無い | 割り込みの口の頭 | 未揃え (票 §7 の 6) |
 | LAN の固定 2 秒 | 無い | root_ready の口の中 | 未揃え (票 §7 の 4)。段 2〜5 では動かさず、G4 の起動の後に決める |
 | 相対パスの既定のドライブ・`dev_init` | 既定のまま、`dev_init` を呼ぶ | `path_set_drive` を呼ぶ、`dev_init` は呼ばない | 未揃え (偶然)。この設計では変えない |
-| 監査 (kaudit) と自己試験の続き | PC-98 の口の中 | 無い | 未揃え (票 §7 の 6)。自己試験の本体は両機種とも共通 4 |
+| 監査と自己試験の続き | 共通 6 と機種の試験 | 共通 6 | 監査と初回画面確認は共通 |
 | `sys_mem_kb` の出所 | 探りの上端そのまま | OF の `/memory` の `reg` の最終区間の上端 | 揃え済み。検査 ppc_ram_sizes が `mem` の Physical を reg の上端、RAM を登録量と照合する |
 | 起動の時の USB の行 | 割り込みから列に積み、idle で出す (boot.log を閉じる前に全部吐く) | その場で出す | 残す (PC-98 は割り込みの中で文字を出せない) |
 | 文字の画面の案内の消し方 | 前に出した案内の行を次の読み込みの前に消す (K の `clear_shell_warning`) | 流れる画面なので消さない | 残す (画面の作り) |

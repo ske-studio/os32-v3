@@ -51,8 +51,11 @@ static inline void io_wait(void) { pc98_host_exit(3); }
 #include "ring3_str.h"
 #include "system_surface.h"
 #include "kstring.h"
+#include "kdebug_resident_contract.h"
 #include "sys/platform/pc98/video/splash_raster.h"
 
+struct kdebug kdebug;
+u8 kdebug_post_probe_armed;
 unsigned input_test_irq;
 u32 gfx_surface_unready;
 static int owner = APP_ID_SHELL, gui;
