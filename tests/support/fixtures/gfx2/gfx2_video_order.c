@@ -350,7 +350,7 @@ int arch_video_wc_active(void) { return 0; }
 int arch_video_wc_eligible(u32 fb, u32 mapped, u32 extent, u32 regs, u32 reg_bytes) { return 1; }
 int arch_video_wc_start(u32 base, u32 bytes) { return 1; }
 int arch_video_wc_stop(void) { return 0; }
-void serial_puts(const char *s) {}
+void serial_puts_polled(const char *s) {}
 static int identified(void) { return 1; }
 static void bound(void) {}
 

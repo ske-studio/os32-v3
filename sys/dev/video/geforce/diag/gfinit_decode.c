@@ -26,7 +26,6 @@
  * no x86 instructions, hardware access, or vendor ROM bytes here. */
 #include "gfinit_decode.h"
 #include "gfinit_pll.h"
-#include "../../../../../lib/crc32_core.inc"
 #define GF_ARRAY(a) (sizeof(a) / sizeof((a)[0]))
 #include "../gfinit_decode/tables.inc"
 #include "../gfinit_decode/bytes.inc"
@@ -104,6 +103,7 @@ int gfinit_decode_script_instruction(const u8 *r, u32 size, u32 init_table,
     return decode_instruction(r, size, pc, o, init_table, true);
 }
 #ifndef GF_PRODUCTION_DECODE
+#include "../../../../../lib/crc32_core.inc"
 int gfinit_decode_rom(const u8 *r, u32 size, const struct recover_profile *p,
                       struct gfinit_decode *d)
 {

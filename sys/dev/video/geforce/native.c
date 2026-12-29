@@ -13,6 +13,7 @@ int gf_production_mapped(struct gf_production *p)
     }
     return 0;
 }
+/* STUB(gf-words): 恒等写像をやめ、MMIO に LE の口を使う */
 int gf_production_mmio(struct gf_production *p, u32 bar, u32 off, u32 width,
                         bool write, u32 *value)
 {

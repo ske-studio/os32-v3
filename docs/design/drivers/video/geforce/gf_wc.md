@@ -19,4 +19,4 @@ BAR1 の 32bit/prefetchable・512 KiB 整列・decode 長・既存予約の資�
 
 BAR0 の実効 UC の確認は読み取りだけの CPUID/MSR 検査で行う。ID bit/Intel/MSR/MTRR と拡張 leaf の範囲を確認した上で、BAR0 に重なる WC 組と WC default を保守的に拒否する。PAT2=UC- の確認と表示域の MTRR 選択・変更・復元は既存 x86 部品が行う。根拠は [Intel SDM Vol.3A 253668-060US](https://www.intel.com/content/dam/www/public/us/en/documents/manuals/64-ia-32-architectures-software-developer-vol-3a-part-1-manual.pdf) §11.11–11.12、表11-6。CPU 命令のみなので [HW3] の既存装置実装参照は不要。
 
-report は計測終了後の文字列 record を serial_puts へ渡す口。計測本体・sample 配列は後段。ホスト T1 は real C の結線と状態不変を検査し、実機 WC/PCI 排出の成立は PM の受入で確認する。
+report は計測終了後の文字列 record を serial_puts_polled へ渡す口。計測本体・sample 配列は後段。ホスト T1 は real C の結線と状態不変を検査し、実機 WC/PCI 排出の成立は PM の受入で確認する。

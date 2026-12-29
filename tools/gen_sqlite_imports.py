@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 import re
 
-from gen_kdebug_imports import declaration, abi_hash, fnv1a, import_stubs
+from gen_kdebug_imports import declaration, abi_hash, fnv1a, import_stubs, platform_imports
 from module_schema import COMPONENTS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,7 +36,8 @@ def generate(out, definition=DEFINITION, contracts_only=False, module="sqlite", 
         raise ValueError('unknown paired import schema')
     entries = []
     names, hashes = set(), set()
-    for index, row in enumerate(doc['imports']):
+    rows = [{k: v for k, v in r.items() if k != 'on'} for r in platform_imports(doc, target)]
+    for index, row in enumerate(rows):
         name = row['symbol']
         if not re.fullmatch(r'[A-Za-z_]\w{0,62}', name) or name in names:
             raise ValueError('invalid/duplicate paired import')
@@ -236,15 +237,6 @@ def generate_component_exports(out, entries, module):
     (out / f'{module}_kexports.c').write_text('\n'.join(core) + '\n')
 
 
-def definition_for(module, target):
-    # A device driver borrows different resident calls on each machine.
-    if target == 'ppc-powermac':
-        own = ROOT / f'tools/prototypes/{module}_imports.powermac.def'
-        if own.exists():
-            return own
-    return ROOT / f'tools/prototypes/{module}_imports.def'
-
-
 if __name__ == '__main__':
     # gen_kdebug_imports.py generates the kdebug and hwdev tables.
     modules = [row['imports_symbol'].removesuffix('_import_slots') for row in COMPONENTS]
@@ -256,4 +248,4 @@ if __name__ == '__main__':
     parser.add_argument('--module', choices=modules, default='sqlite')
     parser.add_argument('--target', choices=('x86-pc98', 'ppc-powermac'), default='x86-pc98')
     args = parser.parse_args()
-    generate(args.out_dir, definition_for(args.module, args.target), contracts_only=args.contracts_only, module=args.module, target=args.target, depfile=args.depfile)
+    generate(args.out_dir, ROOT / f'tools/prototypes/{args.module}_imports.def', contracts_only=args.contracts_only, module=args.module, target=args.target, depfile=args.depfile)

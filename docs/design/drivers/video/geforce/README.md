@@ -5,6 +5,12 @@
 GUI/グラフィックコンソール→RAM CLIENT→`gfx_present/dirty`→`backend_geforce`→video service→GF 部品。KAPI とアプリ側描画経路を変えない（[HW1]、`sys/include/gfx_hal.h`）。
 
 配置は **`geforce.mod`＋核の薄い予約/復帰口**（U5）。下層/中層は `hwdev/gf/`、HAL のバックエンドは `drivers/video/geforce/` (共通層は `gfx/`、TASK_SRC_LAYOUT L2 で移った)、診断 adapter は `kdebug/` と従来 hwdev.mod。本番は KDEBUG=0 で動く。
+## PowerMac
+
+[gf-build](../../../../decisions/ppc/GEFORCE_PPC_DESIGN.md) はビルドだけ、動作は未確認。
+PC-98 と同じソースから `geforce.mod` を作る。PowerMac の配布物と画面の一覧には加えない。
+表示経路・資源の識別・マップ・起動時の予約はスタブのまま。語の読み書きは gf-words、接続は gf-attach で扱う。
+
 ## 索引
 
 - [sys/include/video_service.h](../../../include/video_service.md)

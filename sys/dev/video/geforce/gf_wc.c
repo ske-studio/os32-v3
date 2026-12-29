@@ -54,5 +54,5 @@ int geforce_wc_stop(void)
 
 void geforce_wc_report(const char *record)
 {
-    serial_puts(record);
+    serial_puts_polled(record);
 }

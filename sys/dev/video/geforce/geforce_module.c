@@ -15,7 +15,7 @@
 #include "kstring.h"
 #include "kprintf.h"
 #include "reboot.h"
-#include "pc98_route.h"
+#include "platform_gf.h"
 #include "../../../fs/vfs.h"
 #include "serial_diag.h"
 #include "io.h"
@@ -74,7 +74,7 @@ static void foreground_deadline_update(const struct gf5_test_ops *ops)
         (g->fan.mode==GF5_FAN_AUTO && !g->next_auto)) next=now;
     u32 delay=next>now ? (u32)(next-now) : 0;
     /* tick_count は物理 IRQ と独立した 100Hz のジフィ。 */
-    foreground_next_tick=tick+delay/(USEC_PER_SEC/PIT_HZ);
+    foreground_next_tick=tick+delay/(USEC_PER_SEC/OS32_TICK_HZ);
     foreground_deadline_valid=true;
 }
 
@@ -99,7 +99,7 @@ static void heat_stop_consume(void)
     /* Stop the GPU first. Recover the current app only if it uses GeForce. */
     bool recover_app=heat_bridge.backend_active && heat_bridge.backend_active();
     int stop_rc=heat_bridge.stop ? heat_bridge.stop() : GF5_ESTATE;
-    if (stop_rc || !pc98_route_safe || !pc98_route_safe()) {
+    if (stop_rc || !gfp_route_safe || !gfp_route_safe()) {
         int sync_rc=vfs_sync();
         /* Emergency output must not use a console on the stopped device. */
         serial_puts_polled("[geforce] heat halt reason="); serial_diag_i32(heat_bridge.stop_state.reason);
@@ -187,7 +187,7 @@ static int geforce_return(void *opaque)
     int rc = p->stop ? p->stop() : 0;
     /* Match backend stop: sample after quiesce, before 98 restore/redraw. */
     geforce_leave_log(leave_io, rc);
-    if (pc98_route_to_98()) rc = -1;
+    if (gfp_route_to_host()) rc = -1;
     return rc;
 }
 static int started(struct module_record *r, u32 *exports)

@@ -84,6 +84,7 @@ static int push_get(struct gf2_chan *ch, u32 deadline, bool after_skips, u32 *ge
 
 /* nouveau_dma.h:82-87 WRITE_PUT, user aperture from nouveau_chan.c:440-443.
  * Both the ordinary kick and the wrap publish use this exact drain order. */
+/* STUB(gf-words): 値は LE、バイト列はそのまま書き、PUT 前に掃く */
 static int push_put(struct gf2_chan *ch, u32 put)
 {
     struct gf_io *io = &ch->f->io;
@@ -111,6 +112,7 @@ int gf2_kick(struct gf2_chan *ch)
 
 /* nouveau_dma.c:70-147: reserve a whole packet; leave a word before GET.
  * max excludes the spare tail words, so even a full tail can hold a jump. */
+/* STUB(gf-words): 値は LE、バイト列はそのまま書き、PUT 前に掃く */
 static int push_reserve(struct gf2_chan *ch, u32 words, u32 deadline)
 {
     int rc = push_poll(ch, deadline);
@@ -157,6 +159,7 @@ int gf2_reserve(struct gf2_chan *ch, u32 words, u32 dl_us)
 }
 
 /* include/nvif/push006c.h:50-65: count/header and contiguous method data. */
+/* STUB(gf-words): 値は LE、バイト列はそのまま書き、PUT 前に掃く */
 static int push_write(struct gf2_chan *ch, u8 subc, u16 method, bool noninc,
                       const u32 *data, u16 count)
 {

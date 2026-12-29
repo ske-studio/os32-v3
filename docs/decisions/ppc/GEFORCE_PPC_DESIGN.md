@@ -133,6 +133,7 @@ int pm_geforce_reserve(int pref);
 | build/platform/powermac.mk の後 | `C_PLATFORM_EXEC +=` に常駐 5 本・geforce_port.c・`sys/platform/powermac/geforce/resources.c`・`diag/recover_gf_locate.c`・`sys/dev/pci/pci_locate.c` (後ろの 2 本は PC-98 と同じ `-DGF_PRODUCTION`)。`-I sys/dev/video/geforce` も PowerMac の行に |
 | sys/conf/features/kdebug.mk | `ifeq ($(PLATFORM),pc98)` を外し、debug_probe.c を両機種に |
 | build/sources/common.mk | `sys/hal/gfx/monitor.c` を PENDING の組から共通の EXEC の組へ (PC-98 の一覧の中の並びが変わらない置き方で。変わるなら止めて報告) |
+| build/arch/ppc-sources.mk、build/sources/ownership.mk | gf_wc.c が呼ぶ `arch_video_wc_*` のため、今ある sys/arch/ppc/video_wc.c (いつも 0 = 使えない) を `C_ARCH_EXEC` に足し、用途だけの登録の行を消す (試しのリンクで見つかり、PM が決めた) |
 | build/select.mk・features/geforce.mk・geforce-pc98.mk | 触らない。PowerMac の `FEATURE_GEFORCE` は 0 のまま |
 | build/sources/ownership.mk | 新しい本と、PowerMac にも在る記号の持ち主の行 |
 
@@ -145,7 +146,9 @@ int pm_geforce_reserve(int pref);
 
 - build/config.mk の `KERNEL_CFLAGS` を `-Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers` にする (**`CFLAGS_COMMON` には置かない** — userland に及ぶ)。build/arch/ppc.mk の `-Wextra` を消す (`-Werror` は残す。x86 は -Werror が無いので、新しい物は警告として出る)。
 - 直すのは sign-compare の 3 件: sys/kern/console/console.c、sys/dev/ata/ide.c、sys/dev/video/trident/accel.c。直したら ppc-powermac.mk の ide.o と console.o の `-Wno-sign-compare` を外す。fep の ime_dict.o の `-Wno-type-limits` と sqlite の s_roundPackToF64.o の `-Wno-unused-label` は外して組んで、通れば外す。
-- PC-98 で今の -Wall でも出ている 5 件 (bios_snapshot.c、softfloat の 2、hostdrvfs.c・878) は触らない。geforce の 16 本はソースを直さない。
+- PC-98 で今の -Wall でも出ている 5 件 (bios_snapshot.c、softfloat の 2、hostdrvfs.c の 2) は触らない。geforce の 16 本はソースを直さない。
+- 製品のビルドで使われない static 関数の警告 (PowerPC の -Werror で止まる) は、その関数を持つ `#include` か定義を、呼び手が入っている今ある `#ifndef GF_PRODUCTION_DECODE` などの囲みの中へ移して直す。新しい条件・警告を消す印は足さない。diag/gfinit_decode.c の `lib/crc32_core.inc` がこれに当たる (実装で見つかり、PM が決めた)。
+- sqlite の s_roundPackToF64.o の `-Wno-unused-label` は、外すと組めないので残す。
 
 ### 4g. 行数とファイル数
 

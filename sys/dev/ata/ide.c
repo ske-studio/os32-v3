@@ -350,7 +350,7 @@ int ide_get_info(int drive, IdeInfo *info)
 {
     if (!drive_present[drive & (IDE_MAX_DRIVES - 1)]) return IDE_ERR_NO_DRIVE;
     if (info) {
-        int i;
+        u32 i;
         u8 *dst = (u8 *)info;
         u8 *src = (u8 *)&drive_info[drive & (IDE_MAX_DRIVES - 1)];
         for (i = 0; i < sizeof(IdeInfo); i++) {

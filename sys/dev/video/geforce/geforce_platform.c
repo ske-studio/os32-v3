@@ -61,6 +61,7 @@ int geforce_collect(void)
                                 RECOVER_BAR_COUNT, &boot_owner, boot_resource_ids);
 }
 
+/* STUB(gf-words): gfp_map を使う */
 int geforce_map(void)
 {
     if (!boot_owner || !gf_production_selected()) return -1;

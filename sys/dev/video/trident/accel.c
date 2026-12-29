@@ -81,7 +81,7 @@ static const u8 pattern_rop[ROP_COUNT] = {
 int tri_rop_index(u32 rop3, bool copy)
 {
     const u8 *table = copy ? copy_rop : pattern_rop;
-    for (int i = 0; i < ROP_COUNT; ++i)
+    for (u32 i = 0; i < ROP_COUNT; ++i)
         if (table[i] == rop3) return i;
     return -1;
 }

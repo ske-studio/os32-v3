@@ -146,7 +146,7 @@ KERNEL_CFLAGS_EXTRA ?=
 # memmap.h と KAPI_ADDR を出すかどうかの判定に使う。
 # 両機種のカーネルの旗。片方の機種だけの物はここに書かない (OS32_FEATURE_IDE は PC-98 に渡すと
 # SASI 形式の 256 byte のセクタを見分けなくなる。sys/dev/ata/ide.c)。
-KERNEL_CFLAGS = $(CFLAGS_COMMON) -O2 -Wall -D__KERNEL_BUILD__ \
+KERNEL_CFLAGS = $(CFLAGS_COMMON) -O2 -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -D__KERNEL_BUILD__ \
   -DOS32_FEATURE_USERSHELL=$(FEATURE_USERSHELL) $(HOOK_DEFS) \
   $(KERNEL_CFLAGS_ARCH) $(KERNEL_CFLAGS_PLATFORM) $(KERNEL_CFLAGS_EXTRA)
 

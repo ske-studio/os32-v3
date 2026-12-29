@@ -23,6 +23,41 @@
       "context": "normal",
       "irq": false,
       "source": "sys/dev/ata/ide.h"
+    },
+    {
+      "symbol": "ppc_load8",
+      "source": "sys/arch/ppc/arch_io.h",
+      "context": "normal",
+      "irq": false,
+      "on": "powermac"
+    },
+    {
+      "symbol": "ppc_store8",
+      "source": "sys/arch/ppc/arch_io.h",
+      "context": "normal",
+      "irq": false,
+      "on": "powermac"
+    },
+    {
+      "symbol": "ppc_sync",
+      "source": "sys/arch/ppc/arch_io.h",
+      "context": "normal",
+      "irq": false,
+      "on": "powermac"
+    },
+    {
+      "symbol": "pm_ide_window",
+      "source": "sys/platform/powermac/ide_boot.h",
+      "context": "normal",
+      "irq": false,
+      "on": "powermac"
+    },
+    {
+      "symbol": "pm_atapi_bank",
+      "source": "sys/platform/powermac/ide_boot.h",
+      "context": "normal",
+      "irq": false,
+      "on": "powermac"
     }
   ]
 }

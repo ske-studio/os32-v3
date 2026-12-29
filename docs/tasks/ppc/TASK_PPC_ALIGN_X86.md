@@ -142,7 +142,7 @@ G2 で GUI.PKG を両機種の Normal 以上に揃えた。G3 の [製品受入]
 | 起動のログを LAN でホストへ送る (`link_log.c`) | 片方のままでよい。G4 は直列の端子が無い。PC-98 は boot.log と直列で足りる |
 | 起動の媒体の RAM root | 台帳 PC98-FD-RAMROOT で決める (PC-98 を寄せる候補) |
 
-片方だけの部品 15 個: kdebug・fep は両機種にあり、規則だけが別 (14)。kcg は 9 (PC-98 の装置)。fm・pcm86・pcm・v86・e82557・lgy98・cirrus・geforce・trident・hwdev は PC-98 の装置か CPU、awacs・gem は PowerMac の装置なので片方のまま。
+片方だけの部品 15 個: kdebug・fep は両機種にあり、規則だけが別 (14)。kcg は 9 (PC-98 の装置)。fm・pcm86・pcm・v86・e82557・lgy98・cirrus・trident・hwdev は PC-98 の装置か CPU、geforce は §9、awacs・gem は PowerMac の装置なので片方のまま。
 
 ## 8. ソースが 2 本ある所 (2026-12-27、main 435b441b6 を読んだ見込み)
 
@@ -165,3 +165,16 @@ G2 で GUI.PKG を両機種の Normal 以上に揃えた。G3 の [製品受入]
 | 13 | 時計の換算・日付・ローダの ext2、PowerMac の中の重複 | 18 → 15 | A (BE32・TB 読み)・B (暦) 実装済み。USB の期限の基準とローダの ext2 は機種別に残す。時計の換算は本線で扱う |
 
 診断の呼び口は §7 の 6、組み方の規則は §7 の 14、起動の流れは §7 の 18 で行う。検査は増やさず、直す前との比べもしない (U156)。
+
+## 9. 拡張の装置 (PCI のカード)
+
+PCI などの拡張の装置は両機種で用意する (Trident と 82557 は対象外、U180)。設計は [GEFORCE_PPC_DESIGN](../../decisions/ppc/GEFORCE_PPC_DESIGN.md)。
+
+| 段 | 中身 | 担当 | 状態 |
+|---|---|---|---|
+| gf-build | GeForce の部品と常駐の側が PowerMac で組める。配らず、読み込まない | PowerPC | 実装済み。**ビルドだけ、動作は未確認** |
+| gf-words | 語の並びと番地の扱いを両機種で同じ書き方にする (印 17) | 本線 | 未着手 |
+| gf-attach | PowerMac の繋ぎの STUB 10 を埋め、画面の表に行を足す | PowerPC | 未着手 |
+| gf-g4 | G4 の実機で受入 | PowerPC | カードが決まってから |
+
+逆向きの Rage 128 (PC-98 で組む) は、設計を始めていない。
