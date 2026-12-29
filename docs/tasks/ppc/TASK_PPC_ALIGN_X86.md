@@ -60,11 +60,11 @@ C01 GUI シェルと共有ライブラリ、C02 製品の記憶装置と ext2/FA
 | C03 | FEP・日本語入力は済み (N6)。字形の部品は片方のままでよい (§7 の 9) |
 | C04 | loader と kdebug の窓口は済み。中の命令は残り (§7 の 6)。hwdev は PC-98 の装置の診断なので片方のまま |
 | C05・C13 | 残り (§7 の 6) |
-| C06 | 残りはブザーだけ (§7 の 7)。ほかの不在は物理の理由 (ARCH_COMPAT_CONTRACT §9) |
+| C06 | 済み。残る不在は物理の理由 (ARCH_COMPAT_CONTRACT §9) |
 | C08 | 共通の `irq.c` と USB の割り込みは済み。GEM と音は残り (§7 の 10・11) |
 | C09 | 残り、最後 (§7 の 17) |
 | C10 | 済み |
-| C11 | PCM・ソフト FM・mucom は済み。ブザーは §7 の 7、G4 での音は台帳 PPC-OPNA-S6 |
+| C11 | PCM・ソフト FM・mucom は済み。ブザーも済み (§7 の 7)、G4 での音は台帳 PPC-OPNA-S6 |
 | C14 | 片方のままでよい。OF と、直列の端子が無い G4 の観測の道 |
 
 ## 4. 進み
@@ -102,7 +102,7 @@ G2 で GUI.PKG を両機種の Normal 以上に揃えた。G3 の [製品受入]
 | 9 | N8 | 残り: 診断の部品 (§7 の 6) | 中〜大 | — |
 | 10 | B06・B12・B13・B02 | 照合した (§2)。残りは §7 の 5・8 | 小〜中 | — |
 | 11 | N9 | 16 MB を超えるメモリと、1920x1200 の GUI の面 | 大 | 済み ([RAM](../../decisions/ppc/PPC_HIGH_RAM_DESIGN.md)、[面](../../decisions/ppc/GFX_HIGH_SURFACE_DESIGN.md))。G4 の確かめ待ち |
-| 12 | N12・ブザー | G4 の実パレットと画面モード、ブザー | 中〜大 | G4 の HDD 起動、音の出口 |
+| 12 | N12 | G4 の実パレットと画面モード | 中〜大 | G4 の HDD 起動 |
 | 13 | N10 | 済み。[loop 用 FAT](../../decisions/fs/FAT_MODULE_DESIGN.md) は fatx.mod、USB メモリは usbstor.mod | — | — |
 | 13 | N11 | [装置の割り込みの配送](../../decisions/ppc/PPC_IRQ_DESIGN.md) は段 1〜3 済み。残りは GEM (保留) と音の DBDMA (§7 の 10・11) | 中 | どちらも G4 の後 |
 | 最後 | 片付け | 旧い kboot-* の像、起動の骨格の共通化 (2026-11-24「実装はしないでね」なので始める前にユーザーに確かめる) | 中〜大 | 全部 |
@@ -121,7 +121,7 @@ G2 で GUI.PKG を両機種の Normal 以上に揃えた。G3 の [製品受入]
 | 6 | 診断の部品 (N8) | peek・自己試験・共通 op の振り分けは済み。観測点を登録するのは PC-98 の GeForce・Trident だけ。PowerMac に kaudit ([棚卸し](../../design/kdebug/README.md)) と自己試験の続き (`selftest_post_exec`・`selftest_post_unicode`) を入れ、PC-98 の `platform_boot_peripherals` 冒頭の 3 呼出しを共通の段 6 に移す ([起動の流れ](../../decisions/BOOT_FLOW_DESIGN.md) §3) | 中〜大 | — |
 | 6b | `peek -m` の範囲 | PC-98 は任意の物理番地、PowerMac は `hw` が許すレジスタの 1 語だけ。起動の写像の再設計の後に見直す | 小 | 起動の写像 |
 | 6c | 自己試験の `time_now` | 起動の流れの段 2 で入れる。待ちの口 `cpu_delay_us` を PowerMac の clock.c に置き (タイムベース)、PowerMac の kdebug の import に `sys_time_now`・`cpu_delay_us` を足して、`time_now` の項目を両機種で回す。`cpu_calibrate`・lease・ring3 の項目は PC-98 だけのまま | 小 | 18 の段 2 |
-| 7 | ブザー | `kapi_target_ppc.py` で buz_on・buz_off が不在 | 小 | G4 の音 |
+| 7 | ブザー | 済み。PCM の出口で矩形波を鳴らす。G4 で耳で確かめるのは未 | — | — |
 | 8 | G4 のパレットと画面モード (N12) | `of_fb_v2.c` は OF の画面 1 つ・256 色に固定 | 中〜大 | G4 の HDD 起動 |
 | 9 | 字形の部品 (N7) | 片方のままでよい。kcg.mod は CG ROM を読む装置のドライバで、PowerMac にその ROM は無い (U146 の例外) | — | — |
 | 10 | GEM の割り込み (N11-4) | 保留 (2026-12-27)。PC-98 の LAN は `nic_host_irq_register`、GEM は見回りだけ。今も受信の後 5 ms は眠らず、待つ時も 1 ms 以内に拾うので、体感の速さは変わらない見込み (測っていない)。**再開の条件**: G4 で LAN が動いた事。**その時に実機で見る事**: STATUS の読みで要因が消えて線が下がるか、線の番号。**設計**: 起草だけでレビュー前 (PowerPC の機械の ~/os32-tmp/run/ppc-gem-irq/DESIGN.r1.md) — 確定した設計として扱わない | 中 | G4 の LAN |

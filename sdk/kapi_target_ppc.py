@@ -17,7 +17,6 @@ PROVIDER_EXTERNS = frozenset({
 })
 
 PROVIDER_GROUPS = {
-    'sys': (frozenset({'buz_on', 'buz_off'}), frozenset([])),
     'surface': (frozenset(), frozenset([])),
     'sound': (frozenset({
     }), frozenset(['fm_contract.h', 'snd_engine.h'])),
