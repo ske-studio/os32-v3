@@ -108,7 +108,7 @@ struct gf3d_view { u32 pos, pitch, w, h; };   /* gf3d.h。VRAM の番地と byte
 
   RESY は RGB565 の色としてではなく、`VD_PAIR` (2 byte) として読む。
 - **unit の割り当て**: 0・1 = `src[0]`・`src[1]` の平面、2 = 残差 (場の見立て)、3・4 = 口 0 の語 a・b、5・6 = 口 1 の語 a・b。
-- **11**: 枠は `GF3D_FRAG_SLOTS` を 1020 → 1008 に縮めて空く 1008〜1019。1 本 2 枠 (512 語) で、番号 = 1008 + 2 × (成分 × 3 + `refs`)。`struct gf3d` に `u8 vdec_fp` を足し、置いた物の bit を立てる (`gf3d_init` が epoch ごとに 0 に戻す)。置くのは `gf3d_slot_upload`、結ぶのは `bind_fragment` (static を外す。control = 使う r の数 << 24)。512 語を超えたら 3 枠に広げる。
+- **11**: 固定の枠は 1002〜1019。1 本 3 枠 (768 語) で、先頭の番号 = `GF3D_FRAG_SLOTS` (1002) + 3 × (成分 × 3 + `refs`)。`struct gf3d` の `u8 vdec_fp` に置いた物の bit を立てる (`gf3d_init` が epoch ごとに 0 に戻す)。置くのは `gf3d_slot_upload`、結ぶのは `bind_fragment` (control = 使う r の数 << 24)。
 - **12**: 頂点は gf3d_quad.c の `vertices` と同じ属性の並び (40 B × 4、prim 6)。並びの表は共用の関数に切り出す。`gf3d_vertex_fixed` → `gf3d_vertex` → `gf3d_draw` で積む。
 
 | 成分 | 描き先の大きさ (位置) | tex0 = 画素の座標 (s, t) | tex1 = マスの座標 |
@@ -129,7 +129,7 @@ fragment の中心では Y が s = 4f + 2、C が s = 2f + 1、t = r + 0.5 (f・
 
 - 語の形は libos32g3d の `emit` (userland/lib/g3d/g3d_asm_fp.c) と同じ。座標と計算は fp32 (語 0 の精度の欄 = 0)。定数は 1 命令に 4 個まで、`gf3d_f32(n, d)` で作る。カーネルで浮動小数点の命令は使わない。使う命令は TEX・ADD・MUL・MAD・DP3・FLR・MIN・MAX・MOV。
 - r0 は o.color と同じ場所なので、仮の置き場は r2 から。
-- 大きさ (机の上): Y・`refs` = 2 が約 90 命令 + 定数 28 組 = 約 476 語、TEX 40 回 (参照 32・地図 4・残差 4)。C・`refs` = 2 が約 77 命令、TEX 22 回 (16・4・2)。この長さの 1 本は実機で未確認。
+- 大きさ (生成語): `refs` = 2 の Y は 121 命令 + 定数 43 組 = 656 語、TEX 40 回 (参照 32・地図 4・残差 4)。C は 77 命令 + 定数 29 組 = 424 語、TEX 22 回 (16・4・2)。`refs` = 2 の 1 本の長さは実機で未確認。
 - 描く時の状態 (混ぜない・ディザなし・4 成分とも書く・奥行きなし・cull なし) は、`gf3d_emit` が束の頭で呼ぶ `gf3d_defaults` のまま。
 
 ### 3-3. 机の上の検算
