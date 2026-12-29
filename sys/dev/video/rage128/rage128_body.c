@@ -5,6 +5,7 @@
 
 const struct rage128_context *r128;
 
+/* STUB(rage-cold): ファームウェアの画面が無いカードを断らずに始める */
 int rage128_module_init(GfxBackend *out, const struct rage128_context *ctx)
 {
     r128_snapshot(ctx);

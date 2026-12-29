@@ -39,6 +39,7 @@ int r128_mode_find(u32 id, const GfxMode **out)
     return OS32_ERR_INVAL;
 }
 
+/* STUB(rage-cold): 今の行が無い時の始め方。pitch と上限を of_width から切り離す */
 int r128_mode_build(GfxBackend *out)
 {
     u32 n = 0;
