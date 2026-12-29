@@ -53,6 +53,7 @@ stage2.id の名前で作る。どちらかが既にあれば更新を断る。
 
 HDD 起動中は起動した盤を指定する。write の FILE は PC-98 では 1〜8,192 バイトのローダ、
 PowerMac では hsync boot で揃えた /boot と同じビルドの /cd0/PPC/BOOT.PKG。
+PowerMac は hsync boot を先に済ませる。write だけで再起動すると部品の組が合わず、LAN と鍵盤が使えない。
 まず write で照会し、表示された旧・新 CRC32、シリアル、総セクタ数を --confirm に続けて指定する。
 restore は現在の CRC32、シリアル、総セクタ数を指定して控えを戻す。
 
