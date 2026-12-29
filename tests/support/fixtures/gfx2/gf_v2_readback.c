@@ -6,15 +6,9 @@ static struct gf_foundation foundation;
 static struct gf2_chan channel;
 static struct gf3_ctx accel;
 static struct gf_vram_reservation_node node;
-static u8 vram[16384], staging[4096], output[64];
+static u8 vram[16384], staging[GF3_STAGING_BYTES], output[64];
 static u32 packets, waits, input_dma, output_dma;
 static int engine_rc;
-void *memset(void *dst, int value, unsigned int bytes)
-{
-    u8 *p = dst;
-    for (u32 i = 0; i < bytes; i++) p[i] = (u8)value;
-    return dst;
-}
 static void finish(int rc)
 {
     __asm__ volatile("int $0x80" : : "a"(1), "b"(rc));

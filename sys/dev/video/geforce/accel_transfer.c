@@ -21,9 +21,10 @@
  */
 /* GF_FEAT3_DESIGN section 7, G2/G3 and N1. Adapted from MIT
  * xf86-video-nouveau/src/nouveau_exa.c:242-288,305-371. OS32 borrows F2's
- * one-page staging instead of allocating BOs, and waits for each fragment
+ * staging buffer instead of allocating BOs, and waits for each fragment
  * in gf3_m2mf before reusing staging. No CPU fallback after submission. */
 #include "accel.h"
+#include "kstring.h"
 
 /* nouveau_exa.c:320: hostdata upload is preferred below 16 KiB. */
 #define TRANSFER_IFC_BYTES (16U * 1024U)
@@ -91,7 +92,7 @@ static int transfer(struct gf3_ctx *c, const struct gf3_surface *s,
     if (!c->ch->staging_live) return transfer_result(c, GF2_ENOSPC);
 
     /* nouveau_exa.c:210-237 never reuses outstanding scratch. With one
-     * borrowed page, retire all earlier work before touching it again.
+     * staging buffer, retire all earlier work before touching it again.
      * A failed emit/wait proves no completion, even if RUN is unchanged. */
     if (c->ch->staging_pending) {
         struct gf2_fence fence;
@@ -117,8 +118,7 @@ static int transfer(struct gf3_ctx *c, const struct gf3_surface *s,
             if (upload) {
                 /* nouveau_exa.c:350-357: pack valid bytes, skip RAM gaps. */
                 for (u32 j = 0; j < rows; ++j)
-                    for (u32 b = 0; b < bytes; ++b)
-                        staging[j * bytes + b] = memory[(y + j) * cpu.pitch + x + b];
+                    kmemcpy(staging + j * bytes, memory + (y + j) * cpu.pitch + x, bytes);
                 __sync_synchronize();
             }
             /* A completed fragment ends its wait. Start a new budget for
@@ -145,8 +145,7 @@ static int transfer(struct gf3_ctx *c, const struct gf3_surface *s,
                 /* nouveau_exa.c:268-280: completion precedes CPU unpack. */
                 __sync_synchronize();
                 for (u32 j = 0; j < rows; ++j)
-                    for (u32 b = 0; b < bytes; ++b)
-                        memory[(y + j) * cpu.pitch + x + b] = staging[j * bytes + b];
+                    kmemcpy(memory + (y + j) * cpu.pitch + x, staging + j * bytes, bytes);
             }
             x += bytes;
         }

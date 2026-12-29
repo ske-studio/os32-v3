@@ -108,7 +108,7 @@ static unsigned points, emits, lut_calls;
 static unsigned fence_waits, fail_wait_from;
 static int point(void *unused) { ++points; return point_rc; }
 static u32 bar[GF_VRAM_SIZE_REG/4+1];
-static u8 staging[4096];
+static u8 staging[GF3_STAGING_BYTES];
 static struct geforce_platform platform = {.point=point};
 static const GeforceModuleContext module = {.platform=&platform,.display_out=&slot};
 const GeforceModuleContext *geforce_context=&module;

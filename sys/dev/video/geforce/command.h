@@ -65,7 +65,7 @@ enum gf2_state { GF2_OFF, GF2_INIT, GF2_RUN, GF2_DRAIN, GF2_FAULT };
 #define GF2_HANDLE_VRAM_DMA 0x80000002U
 #define GF2_HANDLE_PCI_DMA 0x80000003U
 #define GF2_HANDLE_LAYER3_FIRST 0x80000100U
-#define GF2_STAGING_BYTES MEM_PAGE_SIZE
+#define GF2_STAGING_BYTES (64U * 1024U)
 #define GF2_STAGING_ALIGN MEM_PAGE_SIZE
 #define GF2_STAGING_MASK U32_MAX
 
@@ -109,8 +109,8 @@ struct gf2_object {
     u16 class_id;
 };
 struct gf2_dma_buf { u32 pa, size; void *va; };
-/* B9 resident adapter converts dma_buf without importing the pool ABI.
- * alloc/free return the raw pool rc. On failed free, call leak; do not reuse
+/* B9 resident adapter allocates contiguous pages for PCI staging.
+ * alloc/free return zero on success. On failed free, call leak; do not reuse
  * memory that may still be device-owned. The table lives until reboot. */
 struct gf2_dma_ops {
     int (*alloc)(u32 bytes, u32 align, u32 mask, struct gf2_dma_buf *);
@@ -227,8 +227,8 @@ int gf2_fault_check(struct gf2_chan *); /* OK or EFAULT */
 /* B8 / command_platform.c. off/len are 4-byte multiples; checked against
  * BAR1 length and addition overflow. Map only the partial push extent via
  * map_ops, UC; the u8* to u32* conversion belongs to this one boundary.
- * Failed map/unmap retains owned state. dma_get requests one physical page,
- * saves raw dma_rc; pool exhaustion ENOSPC leaves VRAM operation possible.
+ * Failed map/unmap retains owned state. dma_get requests contiguous pages,
+ * saves raw dma_rc; allocation failure ENOSPC leaves VRAM operation possible.
  * dma_put is allowed only after quiescence; free failure invokes leak. */
 int gf2_map_vram(struct gf2_chan *, u32 off, u32 len, volatile u32 **va);
 int gf2_unmap_vram(struct gf2_chan *);

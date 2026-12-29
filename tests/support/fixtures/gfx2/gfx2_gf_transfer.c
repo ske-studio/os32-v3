@@ -11,7 +11,7 @@ int gfx2_sysmem_alloc(struct gfx2_surf *s, u32 owner) { __builtin_trap(); }
 int gfx2_sysmem_free(struct gfx2_surf *s) { __builtin_trap(); }
 int gf_v2_apply_palette(void *provider, u32 first, u32 count, const u32 *rgb) { __builtin_trap(); }
 
-static u8 vram[3*32768], gart[8192], staging[4096], bar0[GF_VRAM_SIZE_REG+4];
+static u8 vram[3*32768], gart[8192], staging[GF3_STAGING_BYTES], bar0[GF_VRAM_SIZE_REG+4];
 enum { VRAM_GUARD=0xa5, GART_GUARD=0x5a, BAND_GUARD=0x3c };
 static struct gf_foundation f;
 static struct gf2_chan ch;
@@ -30,11 +30,7 @@ static void finish(int rc)
     __asm__ volatile("int $0x80" : : "a"(1), "b"(rc));
     __builtin_unreachable();
 }
-void *memset(void *p, int value, unsigned bytes)
-{
-    for (unsigned i=0; i<bytes; ++i) ((u8 *)p)[i]=value;
-    return p;
-}
+void *memset(void *p, int value, unsigned bytes);
 static u8 work[16384];
 static u32 allocated, blits, ifcs, downloads, uploads, points;
 /* Each transfer here fits one M2MF packet per fence. */

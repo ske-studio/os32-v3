@@ -69,7 +69,6 @@
 #include "host_mailbox.h"
 #include "e82557_dma_layout.h"
 #include "pcm_cs4231.h"
-#include "sys/dev/video/geforce/command.h"
 #include "../../dev/sound/fm/fm_module.h"
 #include "../../hal/sound/snd2_int.h"
 #include "../../dev/sound/pcm86/pcm86_module.h"
@@ -206,8 +205,7 @@ void platform_boot_reserve(void)
     if (memory_boot_dma_available()) {
         STATIC_ASSERT(E82557_DMA0_PAGES + E82557_DMA1_PAGES +
                       USB_HC_SLOTS * USB_HC_DMA_MAX +
-                      PCM_RING_BYTES / MEM_PAGE_SIZE +
-                      GF2_STAGING_BYTES / MEM_PAGE_SIZE <= DMA_POOL_PAGES,
+                      PCM_RING_BYTES / MEM_PAGE_SIZE <= DMA_POOL_PAGES,
                       pc98_dma_pool_budget);
         dma_pool_init();
     } else {

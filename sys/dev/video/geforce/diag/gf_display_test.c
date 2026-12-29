@@ -156,7 +156,7 @@ static inline i32 display_begin(const struct display_request *q)
 #define DISPLAY_COLORS 8U
 #define DISPLAY_GRID 32U
 #define DISPLAY_EDID_BYTES 128U
-static u8 display_row[GF3_STAGING_BYTES];
+static u8 display_row[MEM_PAGE_SIZE];
 static const u8 display_palette[DISPLAY_COLORS * 3U] = {
     0,0,0, 0,0,255, 0,255,0, 0,255,255,
     255,0,0, 255,0,255, 255,255,0, 255,255,255

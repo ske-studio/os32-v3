@@ -8,7 +8,7 @@ from tests.support.gfx2_host import main, run_cases, settle
 PARTS = ("gf_draw_bind gf_draw_transfer gf_v2_preflight gf_v2_tables backend_geforce gf_v2_life gf_v2_fence gf_v2_gart "
          "accel_surface accel_transfer accel_copy accel_scale accel_m2mf accel_ifc "
          "accel_fill accel_mono accel_rop accel_rop3 vram_view").split()
-UNITS = [f"sys/dev/video/geforce/{name}.c" for name in PARTS]
+UNITS = [*(f"sys/dev/video/geforce/{name}.c" for name in PARTS), "sys/kern/kstring_c.c"]
 
 def verify(config):
     flags = ["-DOS32_GEFORCE_MODULE", "-fdata-sections"]

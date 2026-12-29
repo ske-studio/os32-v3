@@ -42,7 +42,7 @@
 /* Test geometry and RAM budget, not hardware constants. A 64x48 32bpp
  * image and an 8KiB tail cover source/destination and different-pitch copy.
  * The tail fits 32 rows at the 192-byte different-pitch copy stride.
- * The 4097-byte transfer cases cross the existing 4KiB staging boundary. */
+ * The 4097-byte transfer cases cover a row longer than one page. */
 #define TEST_SIDE 64U
 #define TEST_HEIGHT 48U
 #define TEST_HALF (TEST_SIDE * TEST_HEIGHT * 4U)

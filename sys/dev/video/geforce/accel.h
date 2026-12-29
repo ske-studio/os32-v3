@@ -77,7 +77,7 @@ enum gf3_subchannel {
 /* nouveau-v6.1/drivers/gpu/drm/nouveau/nv04_fbcon.c:114-122. */
 #define GF3_MONO_BATCH_WORDS 128U
 /* Section 7 / xf86-video-nouveau/src/nv04_exa.c:399-427.
- * Row limit and F2's one-page staging capacity are separate constraints. */
+ * Row limit and F2's staging capacity are separate constraints. */
 #define GF3_M2MF_MAX_ROWS GF2_METHOD_COUNT_MAX
 #define GF3_STAGING_BYTES GF2_STAGING_BYTES
 

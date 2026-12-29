@@ -23,6 +23,7 @@
  * GF_FEAT3_DESIGN section 7: restart at each row, with scratch padding;
  * never read RAM row gaps or depend on IFC state surviving a push wrap. */
 #include "accel.h"
+#include "kstring.h"
 
 /* nv04_exa.c:326-339,351-370; hwdefs/nv01_2d.xml.h:201-211,783-820. */
 #define IFC_BIND 0x0000U
@@ -89,11 +90,10 @@ int gf3_ifc(struct gf3_ctx *c, const struct gf3_surface *dst,
 
     for (u32 y = 0; y < r.h; ++y) {
         const u8 *src = (const u8 *)ram->ptr + y * input.pitch;
-        /* Explicit byte packing also accepts unaligned input and a final
-         * row with exactly rowbytes available, without padding in RAM. */
-        for (u32 i = 0; i < words; ++i) c->scratch[i] = 0;
-        for (u32 b = 0; b < part.rowbytes; ++b)
-            c->scratch[b / sizeof(u32)] |= (u32)src[b] << ((b % sizeof(u32)) * 8U);
+        /* Clear every word touched by the 8-byte row padding. */
+        for (u32 i = part.rowbytes / sizeof(u32); i < words; ++i)
+            c->scratch[i] = 0;
+        kmemcpy(c->scratch, src, part.rowbytes);
         v[0] = ((r.y + y) << IFC_FIELD_SHIFT) | r.x;
         v[1] = (1U << IFC_FIELD_SHIFT) | r.w;
         v[2] = (1U << IFC_FIELD_SHIFT) | iw;

@@ -3526,6 +3526,7 @@ spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1-12. GeFor
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "sys/kern/kstring_c.c",
   "sys/hal/gfx/v2/video.h", "sdk/include/os32/os32_gfx2_video.h",
   "sys/dev/video/geforce/gf_draw_transfer.c", "sys/dev/video/geforce/accel_copy.c", "sys/dev/video/geforce/accel_scale.c", "sys/dev/video/geforce/gf_draw_transfer.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/kern/mm/pgalloc.h", "sys/dev/video/geforce/gf_v2_preflight.c", "sys/dev/video/geforce/gf_v2_tables.c", "sys/dev/video/geforce/gf_v2_ops.c", "sys/dev/video/geforce/gf_v2_life.c", "sys/dev/video/geforce/accel_surface.c", "sys/dev/video/geforce/accel_transfer.c", "sys/dev/video/geforce/accel_m2mf.c", "sys/dev/video/geforce/vram_view.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gf_v2_readback.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
@@ -14855,6 +14856,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D3_DESIGN.md", section = "5　受�
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "sys/kern/kstring_c.c",
   "sys/hal/gfx/v2/video.h", "sdk/include/os32/os32_gfx2_video.h",
   "lib/gfx2_pixel.h",
   "sdk/include/os32/os32_generations.h",

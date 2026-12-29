@@ -56,6 +56,14 @@ static int run_end(const struct gfx2_binding *b, int y, int x, int end, int set)
 {
     const u8 *line = b->dirty + y * stride(b);
     while (x < end) {
+        if (!(x & 7) && end - x >= 32) {
+            u32 word;
+            __builtin_memcpy(&word, line + x / 8, sizeof(word));
+            if (word == (set ? U32_MAX : 0)) {
+                x += 32;
+                continue;
+            }
+        }
         u8 byte = line[x / 8];
         if (!(x & 7) && end - x >= 8 && byte == (set ? 0xff : 0)) x += 8;
         else if (!!(byte & (0x80u >> (x & 7))) == set) x++;

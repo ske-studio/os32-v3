@@ -10,9 +10,8 @@
 | 82557 | 8 + 2 = 10 | 起動時に確保し常駐 | `sys/include/e82557_dma_layout.h` の E82557_DMA0_PAGES・E82557_DMA1_PAGES、`sys/dev/net/e82557/e82557.c` の e82557_probe | 0xFFFFFFFF |
 | OHCI | 1 枚ずつ 2 回、最大 3 台で 6 | 起動時に ohci.mod が確保し常駐 | `sys/dev/usb/usb_core.h` の USB_HC_DMA_MAX、`sys/platform/pc98/usb_resident.h` の PC98_USB_HCS | 16 MiB |
 | CS4231 | 連続 4 (16 KiB) | 再生開始時に確保し close で返す | `sys/dev/sound/cs4231/pcm_cs4231.h` の PCM_RING_BYTES、同じディレクトリの `pcm_cs4231.c` の pcm_codec_open・pcm_release | 16 MiB (8237) |
-| GeForce | 1 | チャネルを開く時に確保し閉じる時に返す | `sys/dev/video/geforce/command.h` の GF2_STAGING_BYTES、同じディレクトリの `command.c` の gf2_start | U32_MAX |
 
-86 PCM・Trident・FDC はこの池を使わない。GeForce は ENOSPC の時に OK に戻して処理を続け、staging だけが無い。
+86 PCM・Trident・FDC・GeForce はこの池を使わない。GeForce は転送の中継領域 (GF2_STAGING_BYTES、64 KiB) を普通の主記憶から連続で取り、取れない時は中継領域なしで続ける。
 
 LAN_BULK_DESIGN の H2 と従来の dmap は OHCI 1 台分だけを数え、GeForce を含めなかった。
 H2 より前の 3ab45ed は LAN が 4 ページで、USB 2 台と PCM を合わせて 12 ページ。
@@ -27,7 +26,7 @@ pcm_codec_open が無言で PCM_ERR_NOMEM (-4) を返すと、
 ## 2. 実機構成
 
 Ra266 の 2026-12-22 の起動ログで OHCI 2 台・GeForce・82557・CS4231 を確認した。
-必要量は 10 + 4 + 1 + 4 = 19 ページ。LAN を有効にしたまま受け入れる。
+必要量は 10 + 4 + 4 = 18 ページ。LAN を有効にしたまま受け入れる。
 
 ## 3. 配置と予算
 
@@ -41,16 +40,16 @@ Ra266 の 2026-12-22 の起動ログで OHCI 2 台・GeForce・82557・CS4231 �
 ISA の上限 16 MiB 未満に収まる。`sys/kern/mm/dma_pool_math.c` は候補ごとに dma_range_ok を調べ、
 0x7F0000 をまたぐ候補を飛ばす ([HW2])。1 回の上限 DMA_POOL_MAX_BYTES は 32 KiB を維持する。
 
-常駐は最大 16 ページ。残り 16 に PCM 4 と GeForce 1 を置けるので PCM 用の 4 連続が残る。
-Ra266 では LAN と USB の後、GeForce が 14、PCM が次のバンクの 16〜19 を取り、13 ページが空く。
+常駐は最大 16 ページ。残り 16 に PCM 用の 4 連続が残る。
+Ra266 では LAN と USB の後、PCM が次のバンクの 16〜19 を取り、14 ページが空く。
 `sys/platform/pc98/kernel.c` の platform_boot_reserve で次の 1 本を STATIC_ASSERT する。
 
 ```c
 E82557_DMA0_PAGES + E82557_DMA1_PAGES + PC98_USB_HCS * USB_HC_DMA_MAX +
-PCM_RING_BYTES / MEM_PAGE_SIZE + GF2_STAGING_BYTES / MEM_PAGE_SIZE <= DMA_POOL_PAGES
+PCM_RING_BYTES / MEM_PAGE_SIZE <= DMA_POOL_PAGES
 ```
 
-最大 21 ページなので旧容量ならコンパイルで止まる。LAN 受信枠 23、PCM リング、USB の使い方を保つ。
+最大 20 ページなので旧容量ならコンパイルで止まる。LAN 受信枠 23、PCM リング、USB の使い方を保つ。
 LAN を一般池へ移す案は連続確保・全 PD 共有・隔離の仕組みが別に必要になる。
 PCM の先取りも総量不足を解消しない。
 
@@ -66,7 +65,7 @@ PCM の先取りも総量不足を解消しない。
 ## 5. 試験・変異・受入
 
 - dma_pool_bounds は最初の初期化直後に 32 KiB と 24 KiB を取り、次の 16 KiB が BASE + 0x10000 から出ることを調べ、再初期化する。dma_range_ok の候補除外を消す変異で検出する。
-- `sys/kern/kdebug/kselftest/dma_pool.inc` の test_dma_pool は空の実池に LAN 8・2、USB 1×6、GeForce 1、PCM 4 を順に確保する。dmap_buf_ok と dmap_disjoint を調べ、途中失敗でも確保済みを全部返し、空き 32 を照合する。
+- `sys/kern/kdebug/kselftest/dma_pool.inc` の test_dma_pool は空の実池に LAN 8・2、USB 1×6、PCM 4 を順に確保する。dmap_buf_ok と dmap_disjoint を調べ、途中失敗でも確保済みを全部返し、空き 32 を照合する。
 - 週次専用の dma_pool_bounds・ppc_dma_pool・pcm_route などは PM が pc98emu に依頼する。ppc_dma_pool の期待番地は変えない。通常の回を取り込み条件とし、変異は後追い (U84)。
 - pc98emu は KDEBUG=1 で kselftest 全 PASS (dmap、h4 の allocated=32、memmap)、`[mem] pages` の diff=0、sys の DMA pool が 007E0000-00800000、CS4231 と 86 の各構成で mucom の sampl1 が鳴ること、8 MiB 構成で起動して池があることを確認する。
 - 実機 DMA-POOL-RA266 は USB 2 台と PCM の rc=0、現構成 (GFX=geforce) のまま mucom の sampl1 が最後まで鳴ること、LAN 全体の hsync が 50.6 秒前後で再送 0、USB マウスの動作、`[pcm] DMA pool full` が出ないことを確認する。

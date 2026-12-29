@@ -45,7 +45,7 @@
 - 1 つの packet は `count+1` 語の連続を取ってから書く。count は 1〜2047、subchannel 0 は fence 専用、M2MF は 1。
 - PUT を進める前に push の先頭を読んで posted write を流す。
 - 誤りは前景で見つける (`gf2_fault_check`)。最初の 1 件の状態を残して門を閉じ、層 2 を FAULT にする。直しと再投入はしない。`gf2_recover` は epoch を進め、前の object・fence は全部作り直す。
-- PCI の staging は 1 ページ。取れない時も VRAM の中の描画は続ける。
+- PCI の staging は 64 KiB (普通の主記憶から連続で取る)。取れない時も VRAM の中の描画は続ける。
 
 ## 実機でしか分からない事
 

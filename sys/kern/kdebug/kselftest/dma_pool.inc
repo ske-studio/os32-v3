@@ -15,15 +15,15 @@ static int dmap_disjoint(const struct dma_buf *a, const struct dma_buf *b)
 
 static void test_dma_pool(void)
 {
-    /* 起動順に LAN、全 OHCI、GeForce、最後に再生時の PCM。 */
-    enum { gf = 2 + USB_HC_SLOTS * USB_HC_DMA_MAX, pcm = gf + 1 };
+    /* 起動順に LAN、全 OHCI、最後に再生時の PCM。 */
+    enum { pcm = 2 + USB_HC_SLOTS * USB_HC_DMA_MAX };
     struct dma_buf buffers[pcm + 1];
     unsigned count = 0;
     int fit = 1, apart = 1;
 
     check(dma_pool_free_pages() == DMA_POOL_PAGES, "dmap:starts empty");
     for (; count <= pcm; count++) {
-        u32 size = MEM_PAGE_SIZE;  /* OHCI と GeForce は 1 枚ずつ */
+        u32 size = MEM_PAGE_SIZE;  /* OHCI は 1 枚ずつ */
         if (count == 0) size = E82557_DMA0_PAGES * MEM_PAGE_SIZE;
         if (count == 1) size = E82557_DMA1_PAGES * MEM_PAGE_SIZE;
         if (count == pcm) size = PCM_RING_BYTES;

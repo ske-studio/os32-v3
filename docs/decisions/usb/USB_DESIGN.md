@@ -622,13 +622,12 @@ int ehci_quiesce(struct usb_hc *hc, u32 *why) /* 前景。0 = 停止・リセッ
 |---|---|---|---|
 | LAN (82557) | 14,032B → 16KB | 1 | `sys/dev/net/e82557/e82557.c`、`e82557_desc.c` |
 | PCM (CS4231) | 16KB | 1 | `sys/dev/sound/cs4231/pcm_cs4231.h`、`pcm_cs4231.c` |
-| GeForce | 要実測 | ? | `sys/dev/video/geforce/geforce_dma.c` の `geforce_dma_alloc()` (大きさは呼び手次第) |
 | USB 段 1 | OHCI 2 頁 × 2 = 16KB | 4 | §3-1 |
 | USB 段 2 | + EHCI 3 頁 = 12KB | 3 | §4-9-2 |
 | USB 段 3 | + bulk 16KB | 1 | §4-10 |
 
 - USB の頁数は r2 と同じ (512B の構成受信の塊 2 個は OHCI の頁 B の中、§3-1)。
-- 段 1: LAN + PCM + USB = 48KB、span 6 → GeForce が 16KB 以下なら 64KB に収まる。受入 A8 で `dma_pool_free_pages` を全構成の起動後に記録する。
+- 段 1: LAN + PCM + USB = 48KB、span 6 → 64KB に収まる (GeForce はこの池を使わない)。受入 A8 で `dma_pool_free_pages` を全構成の起動後に記録する。
 - 枯渇時: その HC を断り (他は続ける)、`usbstat` と起動ログに「DMA 不足」を出す。EHCI が取れなければ OHCI だけで FS として動く。
 - 池は 2026-12-22 に 128KB (0x7E0000〜0x7FFFFF) へ拡大済み ([DMA の池の設計](../mm/DMA_POOL_DESIGN.md))。段 3 でさらに要る時は、その時の合計で判断する。8MB 機での退行試験 (池の host 試験に 128KB と境界の項目、NP21/W 8MB 構成で起動) を足す。
 
