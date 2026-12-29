@@ -14,7 +14,7 @@ description: レビューを通った段 (作業木のブランチ) を push し
 
 push 前に候補の作業木で `python3 -B tools/ci/land_gate.py --needs-boot origin/main` を実行する。U150 で不要なら両機種とも `"boots": []` でよい。一部だけ出しても照合する。起動が要る時 (U65) は FD・HDD の ver、hsync、selftest、boot.log と PowerMac の起動を確認する。PC-98 の最小一式 B1・B2・C2・C4〜C11・S1・G1・M1 は pc98emu の週次で回す。
 
-候補で `--gate weekly` の検査 (PowerMac のインストール・UDP を使う物など) は、**main に入れた後に**、1 日 2 回にまとめて pc98emu に頼む (U130、U101、U62、ROLES §0「週次専用の登録検査は pc98emu の仕事」)。PM の手元では回さない。変異の回は候補ごとには回さず月曜の週次 (U98)。**週次専用の行も新しい機能の手の項目も取り込みの条件にしない** — VERIFIED と land_gate の ACCEPTED が揃ったらすぐ main に入れ、行と手の項目は入れた後に回し、出た物は U151 の 3 段で直す時期を決める (U100・U101)。push の前に、QEMU も UDP も使わない安い行を手元で 1 回回す (U98): `build_sources` の全構成は `push_candidate.sh` が、`collection_contract_regress` は PM が回す。入れた後の行が落ちたら、検査・登録の側の誤りは次の候補に、製品の誤りは U151 の 3 段で直す時期を決める (U98・U101)。
+週次専用 (`--gate weekly`) の行は、機能の最後に 1 回、触った分を候補の SHA で pc98emu に頼む (U184・U62、ROLES §4-2「週次専用の登録検査」)。main の先端でまとめて回す 1 日 2 回の物は、ユーザーが止めている間は行わない。変異の回は月曜の週次 (U98)。**週次専用の行も新しい機能の手の項目も取り込みの条件にしない** — VERIFIED と land_gate の ACCEPTED が揃ったらすぐ main に入れ、手の項目は入れた後に回す (U100・U101)。週次の行が落ちたら、検査・登録の側の誤りは次の候補に、製品の誤りは U151 の 3 段で直す時期を決める (U98・U101)。
 
 次は P4 の実測例。毎回、候補の実測値と読めるログ・媒体のパスに置き換える。PC-98 配布の HDD 起動の reached には selftest の成功数と失敗数 0 を記録する。land_gate.py は HDD 起動の boots に整数の `selftest_fail` があり、値が 0 であることを確かめる (U27・U30)。
 

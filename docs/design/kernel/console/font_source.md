@@ -15,7 +15,7 @@
 ## 2. 常駐シェルの内部の表 (`ShellService`)
 
 - 表は公開の KAPI に載せない。シェルの起動時だけ入口に渡し、アプリには 0 を渡す。シェルは magic・版・大きさを確かめて使う。
-- どの口も 2 段で確かめる。(A) 戻り番地が今のシェルの text の中。(B) 文脈: open・close はシェルの通常の実行中だけ、read・validate・guard はそれに加えて、同じ登録世代の WM の区間でもよい。断る時は `OS32_ERR_INVAL` と理由の計数だけで、誰も殺さない。
+- フォントの 5 口はどれも 2 段で確かめる (起動の口 `boot_settled`・`boot_rescue` は照合なしで登録する。[救済の起動の設計](../../../decisions/RESCUE_BOOT_DESIGN.md) §4)。(A) 戻り番地が今のシェルの text の中。(B) 文脈: open・close はシェルの通常の実行中だけ、read・validate・guard はそれに加えて、同じ登録世代の WM の区間でもよい。断る時は `OS32_ERR_INVAL` と理由の計数だけで、誰も殺さない。
 - (A) は誤用を見つける物で、悪意への守りではない。戻り番地を見るので、`shell_service.c` は末尾呼び出しの最適化を止めて組む。
 
 ## 3. guard (`font_guard_run`)

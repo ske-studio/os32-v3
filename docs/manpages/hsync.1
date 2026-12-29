@@ -63,7 +63,6 @@ LAN の rshell が使える。PC-98 で NIC がなければシリアルを使う
 - 検査は `fsck /hdN`、未マウントなら `fsck hdN`。遠隔では -p を付ける。
 - 全体を入れ直す場合、/usr が別区画なら先に `mount /hdN/usr DEV ext2` で付ける。
   rshell で `sfs run hsync --root /hdN --verify` を実行する。
-  FD・救済の像が控えを作っていた版の hsync なら、`--no-backup` も付ける (付けないとカーネルだけ断る)。
 - 作り直すには CD を用意して `cdinst` を使う。救済中は install と install --stage2 は使えない。
 - 直した後に `reboot` で HDD から起動し直す。
 
@@ -112,7 +111,7 @@ ext2 かどうかは KAPI を足さずに**根の `stat`** で見る: ext2 は�
   パスは `bin/a.bin` のように根からの相対なので `<根>/bin/a.bin` と突き合わせる。
   名札の写しは他のファイルと同じく `<根>/.deploy/manifest.txt` へ運ばれる。
   `--expect-build` は同期元の名札だけを見るので変わらない。
-- `/sys` / `/boot` を更新したときの再起動の案内。
+- `/sys` / `/boot` を更新したときの再起動の案内 (救済の像だけの更新では出さない)。
 
 **別デバイスへの全体復旧**: 正規化した ext2 マウント根の `st_dev` が稼働ルートと
 違い、範囲を指定しなければ `/sys` も含む全体復旧になる。同一デバイスの別名は
@@ -141,8 +140,6 @@ ext2 かどうかは KAPI を足さずに**根の `stat`** で見る: ext2 は�
 ```
 rshell_serial.py --port <port> --sfs-lan --timeout 600 cmd sfs run hsync --root /hd0 --verify
 ```
-
-FD・救済の像が控えを作っていた版の hsync なら、`--no-backup` も付ける (付けないとカーネルだけ断る)。
 
 4. 終了成功かつ `errors=0` を確認した後だけ、
    FD を外して HDD から再起動し、ver・shell・代表アプリを確認する。

@@ -51,7 +51,7 @@ DB を閉じてから同期するよう案内を添える。
 - **1 つの失敗は 1 件。** 手順 7 の `metadata_failed` の後の `STALE` は同じ失敗の続きなので数え直さない。
 - 公開の前の失敗と手順 8 の失敗では、一時ファイルを消せなかったことを独立した 1 件として数える。
 - 再起動の案内 (`/sys` / `/boot`) は**内容が媒体の上で入れ替わったら**出す: 成功、手順 9 の `sync_failed`、`replace_partial`。
-  `replace_failed` と `replace_unknown` では出さない。
+  `replace_failed` と `replace_unknown`、救済像だけの更新 (`rescue`) では出さない。
 
 ## 予約名 `.hs~`
 

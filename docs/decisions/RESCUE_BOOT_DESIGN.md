@@ -1,14 +1,14 @@
 # レスキューブート (起動の途中で止まった時・カーネルが壊れた時に、RAM の根で起動する)
 
-> 状態: **確定・段 2 まで実装** (2026-12-29、ユーザー「レスキューブート実装」)。main 3b679c39b のソースで確かめた。設計は fable の起草 → Opus と sol のレビュー → 別の Opus の採否 (U86)。ユーザーの決定は DECISIONS U174。
+> 状態: **確定・段 1〜3 と `reboot rescue` を実装済み** (2026-12-30、main d5161a4)。実機は Ra266 で `reboot rescue` の往復だけ合格 (§9)。残りは §12。設計は fable の起草 → Opus と sol のレビュー → 別の Opus の採否 (U86)。ユーザーの決定は DECISIONS U174。
 
 ## 1. 何を作るか
 - 両機種とも `/boot/rescue.img` を 1 本置く。中身は「カーネル + 圧縮した根」。起動ローダーが丸ごとメモリへ読み、カーネルは根を RAM (`rd0`、読み取り専用の ISO9660) に置いて起動する。PowerMac の CD・LAN 起動と同じ形。
 - 救済に入るのは次の 2 つだけ。
-  1. **印が残っている**: 前の起動が、`/` を付けてからシェルの直前までの間で止まり、人が電源を入れ直した (リセットも同じ)。
+  1. **印が残っている**: 前の起動が、印を書いてから (`/` を付け、機種の設定を読んだ直後) シェルの直前までの間で止まり、人が電源を入れ直した (リセットも同じ)。または `reboot rescue` を打った。
   2. **普段のカーネルが無い・検査で落ちた**。
-- 作らない物 (ユーザーの決定): 自動の再起動、見張り、SHIFT・OF の `rescue`・bootargs、`/` を付ける前に止まる場合の手当て、救済が起動しない時の手当て。救済が駄目なら今と同じエラー表示で止まる。
-- 前提: 前景 1 本・協調切替。前の版との互換は考えない。救出起動による KAPI の追加は無い。新しい検査は足さない。
+- 作らない物 (ユーザーの決定): 自動の再起動、見張り、SHIFT・OF の `rescue`・bootargs、印を書く前に止まる場合の手当て、救済が起動しない時の手当て。救済が駄目なら今と同じエラー表示で止まる。
+- 前提: 前景 1 本・協調切替。前の版との互換は考えない。救済による KAPI の追加は無い。新しい検査は足さない。
 
 ## 2. 起動の流れ
 ```
@@ -48,6 +48,7 @@ PowerMac で `vmkernel.elf` が無いだけなら救済へ行かない。入れ�
 - 救済の時だけ、`vk32_boot` に渡す長さをファイル長でなく VK32 の `image_size` 欄 (`VK32_OFF_IMAGE_SIZE(1)`、ファイル長以下である事を先に見る) にする。`vk32_boot` は変えない。
 - 成功したら `bootinfo_set_image(crc, image_size)` の後に、起動情報の 0x3C (bootinfo_wire.h の予約欄) へ記録の番地 (集積域 + `image_size`) を書く。普段と FD は 0 のまま (域は実モードで 0 に埋まる)。写しの `boot_defs.h` に欄の名前を足す。
 - 救済へ行く時に `Rescue boot` を 1 行出す。FD のローダーと IPL は変えない。
+- 画面の行 (先頭が 0): 普段・救済の状態は 3・8、VK32 の検査の理由と `size`・`A20` は 5・10 なので、両方の理由が残る。4 は最後の戻り値、6 は超えた長さ (共通)、7 は `Rescue boot`。救済の像の長さの欄が合わない時だけは、理由の文が出ない。
 
 ### 3-4 PC-98 のカーネル
 | ファイル | する事 |
@@ -84,23 +85,26 @@ PowerMac で `vmkernel.elf` が無いだけなら救済へ行かない。入れ�
 | 書き方 | `ext2_super_update` に種類を 1 つ足す (SB の 1 セクタを読み直し、1 欄を変えて書く) | sys/fs/ext2/ext2_super.c |
 | **立てる** | 根が ext2 で、`/boot/rescue.img` が在る時だけ。書いた直後に、`platform_ide_flush` を 1 回 (IDENTIFY で FLUSH CACHE の対応を確かめてから送る口。失敗は無視)。対応の無い HDD に送ると BSY のまま戻らない (NP21/W で起動が止まった)。電源を切っても残すために要る: ext2 の同期は HDD に flush を送らない (vfs.c) | kernel_start.c の `machcfg_load_root()` の直後。新しい sys/kern/init/boot_mark.c の `boot_mark_set()` |
 | **外す 1** | シェルの直前。CUI は ui.c の前 (`#ifndef SHELL_AS_APP` の中、`remote` の判定の外)。GUI は `composite_full` の後・`gserial::open` の前 (userland/gshell/src/lib.rs) | 内部の表の `boot_settled()` |
-| **外す 2** | ext2 をマウントした時に立っていたら 0 にし、`[boot] the last start from the hard disk did not finish` をログに 1 行 | `ext2_mount` の最後 (ext2_super.c) |
-| 自分からの再起動 | `boot_mark_set` が `sys_register_reboot` (sys/kern/sys.c) に登録した 1 本で外す。予約 fsck の後の再起動、profile の中の `reboot` もこれで済む | boot_mark.c |
+| **外す 2** | ext2 をマウントした時に立っていたら 0 にし、`[boot] the last start from the hard disk did not finish` をログに 1 行。理由は見分けないので、`reboot rescue` で入った時も出る | `ext2_mount` の最後 (ext2_super.c) |
+| `reboot` | `boot_mark_set` が `sys_register_reboot` (sys/kern/sys.c) に登録した 1 本で外す。予約 fsck の後の再起動、profile の中の `reboot` もこれで済む | boot_mark.c |
+| `reboot rescue` | 印を立て直して再起動する。`/boot/rescue.img` が無い・根が ext2 でない時は断る | boot_mark.c の `boot_rescue()` |
 - **表**: sys/kern/exec/shell_service.h の `ShellService` の末尾に `void (*boot_settled)(void)` を足し、版 3→4・大きさ 36→40。公開の KAPI ではない。gshell は ffi.rs の構造体も合わせる。CUI は `__os32_aux` (sdk/crt/crt0_c.c) から印と版を見て呼ぶ。`shell --fsck` と `sh.bin` は呼ばない。
 - 2 回目以降や、立てていない時の `boot_settled()` は何もしない。
-- **自分から救済に入る** (2026-12-30、ユーザー「たして」): `reboot rescue` が、印を立て直して再起動する。内部の表の末尾に `int (*boot_rescue)(void)` を足し、版 4→5・大きさ 40→44。ローダーは印を見るだけなので変えない。救済の起動の記録には、外す 2 の 1 行がそのまま出る。救済の像が起動しない時は印が残り、電源を入れ直しても救済を試し続けるので、起動フロッピーか CD から戻す。
+- 内部の表の末尾の `int (*boot_rescue)(void)` で版 4→5・大きさ 40→44。ローダーは印を見るだけなので変えない。
 
 | 場合 | 次の起動 |
 |---|---|
 | シェルまで上がった後の電源断・リセット・`reboot` | 普通 |
 | 部品・表示・profile・GUI の準備の途中で止まり、電源を入れ直した | 救済 |
 | 健全なのに起動の途中で電源を切った | 救済が 1 回余分。`reboot` で普通 |
+| `reboot rescue` | 救済 |
 | 救済・FD・CD で上がり、HDD が載った | 普通 |
 | 救済で HDD が載らない | また救済。`fsck hdN` の後は、マウントするか、もう 1 回救済を通れば普通に戻る |
+| 救済の像が起動しない | 印が残り、救済を試し続ける。起動フロッピーか CD から戻す |
 | `rescue.img` が無い機械 | 印を立てないので今と同じ |
 
-## 5. 段 3: `.old` をやめる (別の候補、最後)
-救済が両機種で動いた後。`hsync_bootold.inc`・`kernel_backup`・`boot_precheck`・`--no-backup` を消す。起動 CRC の記録は部品の照合と `ver` に要るので残す。同じ候補で直す: assets/profile_fdd、docs の hsync.1・sfs.1・08_build.md・REALHW_FORMAT_UPDATE.md、tools/ops/recover_t4b.md、tools/guest_acceptance.yaml、tests/system/acceptance/ppc_hsync.py、検査 `hsync_boot`、スキル os32-realhw-update・os32-emu-remote。既にある `vmkernel.old` は手で消す。
+## 5. 段 3: `.old` をやめる
+控えは廃止済み。前の版が残した `/boot/vmkernel.old` は手で消す。起動 CRC の記録は部品の照合と `ver` に要るので残す。
 
 ## 6. 大きさ
 手元の int-1229i (572ff3b4d) の成果物から計算。ISO の管理部と LZ4 の道具の差があるので、決定値ではない。
@@ -120,8 +124,8 @@ PowerMac で `vmkernel.elf` が無いだけなら救済へ行かない。入れ�
 | 壊れた所 | 結果 |
 |---|---|
 | 普段のカーネルが無い・壊れている | ○ その回で救済 |
-| `/` を付けた後〜シェルの前で止まる | ○ 電源を入れ直すと救済 |
-| `/` を付ける前に止まる、ext2 が載らない | ✗ 手当てしない。起動 FD・CD を使う |
+| 印を書いた後〜シェルの前で止まる | ○ 電源を入れ直すと救済 |
+| 印を書く前に止まる (`/` を付ける・機種の設定を読む途中を含む)、ext2 が載らない | ✗ 手当てしない。起動 FD・CD を使う |
 | シェルが上がった後の異常 | ✗ 対象外 |
 | 起動ローダーの故障、`rescue.img` を読めない | ✗ 対象外 (物理破損) |
 
@@ -129,7 +133,7 @@ PowerMac で `vmkernel.elf` が無いだけなら救済へ行かない。入れ�
 - **救済の更新**: `hsync boot` → `reboot` → `hsync` → `hsync sys` → `reboot` → 使って確かめる → `hsync rescue`。救済は 1 本で閉じているので、HDD の版と揃っていなくてよい。初めて入れる時は `hsync rescue` を先に打つ。救済で上がっている時は `hsync --root /hdN rescue`。
 - **救済で上がったら**: LAN の rshell がつながる (PC-98 で NIC が無ければシリアル)。
   - 普通に戻す: `reboot`
-  - 入れ直す: `sfs run hsync --root /hdN --verify` (PC-98 は段 3 まで `--no-backup` も付ける)。`/usr` が別区画なら先に `mount /hdN/usr DEV ext2`
+  - 入れ直す: `sfs run hsync --root /hdN --verify`。`/usr` が別区画なら先に `mount /hdN/usr DEV ext2`
   - 直す: `fsck /hdN` (載っていなければ `fsck hdN`、遠隔は `-p`)
   - 作り直す: `cdinst` (CD が要る)。`install` と `install --stage2` は救済からは使えない
 - 救済の `/etc` には書けない。直すのは `/hdN/etc`、作業は `/tmp`。
@@ -147,8 +151,10 @@ PowerMac で `vmkernel.elf` が無いだけなら救済へ行かない。入れ�
 | 1 | `hsync rescue` → 普段のカーネルを改名 → `reboot` → 救済・案内の 1 行・`/hdN`・LAN の rshell → 戻して `reboot` → 普通。普段のカーネルの 1 バイトを壊す (QEMU は ELF の頭)。普通の `hsync` が救済ファイルを触らない。NP21/W はメモリ 8 MB でも。QEMU は `vmkernel.elf` が無い時に HFS から上がる事 | Ra266: 第二段の入れ替え、BIOS で約 0.9 MB を読む時間、救済で 82557 の rshell |
 | 2 | `/etc/profile` で止める → 電源の入れ直し → 救済 → `reboot` → 普通。予約 fsck の後と GUI=1 の後が普通に上がる | Ra266: 起動の途中で**電源を切って**印が残る事 |
 | 3 | `hsync boot` が `.old` を作らずに置き換える | — |
+| 両方の故障 | 普段の像と救済の像の両方を壊し、理由が 2 つとも画面に残る (PC-98。NP21/W で合格、2026-12-30) | — |
 
 ## 12. 未確認
+- 実機で、起動の途中で電源が切れた回から救済に入る流れ。
 - 8 MB の PC-98 で根の展開・シェル・fsck が足りるか。
 - PC-98 の `cdinst` が根 `rd0` から最後まで通るか。
 - e2fsprogs の修復と外部の Linux のマウントが 136 バイト目を変えるか (変わっても普通の起動になるだけ)。

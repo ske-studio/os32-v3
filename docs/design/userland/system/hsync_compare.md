@@ -79,6 +79,7 @@ settings.db などの保護は `hsync_protect.md` にある。HostDrv が返す 
 ## 範囲と経路の検査
 
 - 引数: 知らないオプションはエラー、dir は 1 つだけ (2 つ目はエラー)。
+- `/boot` の `rescue.img` は全体と `boot` の同期から除く。`rescue` はこの 1 本だけを写し、元に無ければ失敗。`--root` でも同じ。
 - dir に `\` があれば `bad_name` で断る。OS32 の区切りは `/` だけなので `..\x` は 1 要素として `..` の検査を通るが、
   HostDrv の先では区切りに化けて同期元の外を指す。列挙で得た名前に `\` があれば取り込まず、ディレクトリごとに `bad_name` で errors。
 - dir は `hsp_normalize` で正規化してから使う。root の外へ出る・長すぎるものは断る。`/` (`hsync .`) は全体同期と同じ。
@@ -109,7 +110,7 @@ settings.db などの保護は `hsync_protect.md` にある。HostDrv が返す 
 - 出力の形: `UPDATE <path> reason=<r> size=<n>`、`SAME <path> size=<n> reason=<r>` (-v)、`MTIME <path> reason=mtime_only size=<n>`、
   `PLAN …`、`FAIL <path> reason=<r> err=<n>`。
 - `/sys` か `/boot` の内容が入れ替わったら、ディスクを更新しただけで稼働中の版は切り替わっていないこと、
-  シェルの再起動 / 再起動が要ることを `NOTE:` で出す。mtime だけの更新では出さない。自動では再起動しない。
+  シェルの再起動 / 再起動が要ることを `NOTE:` で出す。mtime だけの更新と救済像だけの更新 (`rescue`) では出さない。自動では再起動しない。
 
 ## 範囲の外
 
