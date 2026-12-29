@@ -138,7 +138,7 @@ def exercise(cpu, machine, host_iso, loads):
 
                 version = run("ver", "ver")
                 pvr = b"000c" if cpu == "7400" else b"8000"
-                if (b"FD loader)" not in version or b"  services: MINIMAL public=0" not in version.splitlines()
+                if (b"CD loader)" not in version or b"  services: MINIMAL public=0" not in version.splitlines()
                         or not re.search(rb"PVR=" + pvr + rb"[a-fA-F0-9]{4}", version, re.I)):
                     raise Failure("wrong FD profile or CPU")
                 print(cpu, first, boot, version.decode(), flush=True)

@@ -95,7 +95,7 @@ def install(cpu, machine, directory, drive, iso, *, existing=False, erase=False,
             for line, label in [("ver", "ver"), ("mount /cd0 cd0 iso9660", "mount"),
                                 ("ls /cd0/PPC", "packages")]:
                 rc, data = command(op, line, directory, label)
-                if rc or (label == "ver" and b"FD loader)" not in data):
+                if rc or (label == "ver" and b"CD loader)" not in data):
                     raise Failure(f"FD {line}: {data!r}")
                 if label == "packages" and not {"BOOT.PKG", "MINIMAL.PKG"} <= set(data.decode().upper().split()):
                     raise Failure("missing packages on /cd0/PPC")
@@ -324,7 +324,7 @@ def product_shell(cpu, machine, directory, drive, product, license_text, *, soun
             output = display.rsplit(echo + "\n", 1)[1].removesuffix(PROMPT)
             if label == "ver":
                 pvr = "000c" if cpu == "7400" else "8000"
-                if ("FD loader" in output or "PowerMac OS32" not in output
+                if (re.search("(CD|LAN) loader", output) or "PowerMac OS32" not in output
                         or not re.search("PVR=" + pvr + "[0-9a-f]{4}", output, re.I)):
                     raise Failure("wrong HDD product version or CPU")
             if label == "ls" and not ({"etc/", "sys/"} | (set() if minimal else {"db/"})) <= set(output.lower().split()):

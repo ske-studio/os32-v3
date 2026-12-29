@@ -62,12 +62,12 @@ QEMU は現行 CD の LOADER から開始し。各 CPU が自分の空 HDD 像�
 
 |順|設備・操作|合格の観測|
 |---|---|---|
-|1|7400/mac99,via=pmu と 7450/mac99 を別々に起動。空の書込み可能な IDE HDD と fd.iso を接続。|OF が FD の LOADER を実行し ver が FD loader。|
+|1|7400/mac99,via=pmu と 7450/mac99 を別々に起動。空の書込み可能な IDE HDD と fd.iso を接続。|OF が FD の LOADER を実行し ver が CD loader。|
 |2|仮想 CD の install に製品 ISO を提供。|ホストに BOPEN/BREAD、/cd0/PPC に BOOT.PKG、MINIMAL.PKG、MINIMAL2.PKG。物理 FD 媒体にこの 3 本を入れない。|
 |3|QMP の send-key で前景シェルに cdinst＋Return。端末画面の Select [0-3] に構成番号、対象表示と Continue? [y/N] に y。置換ケースは Type ERASE: を待ち Shift＋各文字と Return。|終了成功、同期後に === Installation Complete ===。HDD に APM、HFS、ext2 と製品ファイル。|
 |4|reboot を送り、QMP RESET を待ち停止。別 QEMU に同じ raw HDD のみ接続し、CD 固定の引数を外す。|FD、netcd、TFTP、-kernel のどれからも製品を供給できない。|
 |5|第2 QEMU の一時 -prom-env boot-device に §4 の HDD パスを渡し OF に自動 boot させる。製品 ELF のシンボルで端末画面を読み、QMP 打鍵で ver・ls を実行。|HDD loader、PRODUCT、hd0 の root、製品 shell。ver の CPU と ls の結果を各 CPU 別に保存。|
-|6|製品目録から選んだ /etc のファイルを読み戻す。|導入時の内容一致。二重 mount、FD loader 表示、古い serial 出力による合格を排除。|
+|6|製品目録から選んだ /etc のファイルを読み戻す。|導入時の内容一致。二重 mount、CD loader 表示、古い serial 出力による合格を排除。|
 
 置換と再導入では、MBR と空の表、保証範囲外の残存データを扱う。中断は `Mounted /hd0.` の表示後、同期前。新表が書かれたことを確認し、再実行時に既存 APM として導入を完了する。試験機では unit 0 と `/hd0` の二重 mount がないことから root を確認する。
 

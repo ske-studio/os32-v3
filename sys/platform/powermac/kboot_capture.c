@@ -3,6 +3,8 @@
  * OF-PPC binding 8.2.1: use the existing client-interface wrapper. */
 #include "endian_be.h"
 #include "kboot_info.h"
+#include "bootinfo.h"
+#include "platform_of_layout.h"
 #include "kstring.h"
 #if KBOOT_SH
 #include "usb_boot.h"
@@ -193,6 +195,19 @@ static void tree(int node, unsigned depth, int parent_bridge)
         if (node == -1 && parent_bridge >= 0) pci_incomplete(parent_bridge);
     }
 }
+/* Only for the ver line: an unreadable path counts as a CD and never stops the boot. */
+static u8 boot_source(void)
+{
+    char path[256] = {0}, type[8] = {0};
+    if (ofw_getprop(ofw_finddevice(PM_CHOSEN), "bootpath", path, sizeof(path) - 1) <= 0)
+        return BOOTINFO_SRC_CD;
+    char *arguments = strchr(path, ':');
+    if (arguments) *arguments = 0;
+    int device = ofw_finddevice(path);
+    if (device && device != -1) ofw_getprop(device, "device_type", type, sizeof(type) - 1);
+    return kstrcmp(type, "network") ? BOOTINFO_SRC_CD : BOOTINFO_SRC_LAN;
+}
+
 const struct pm_kboot_info *pm_kboot_capture(ppc_ci ci)
 {
     struct ofw_env env;
@@ -214,6 +229,7 @@ const struct pm_kboot_info *pm_kboot_capture(ppc_ci ci)
     int mac=macrisc(root);
     memory(mem,"available",mac?1:ac,mac?1:sc,&info.available);
     tree(ofw_child(root),0,-1);
+    info.boot_source = boot_source();
     if (!info.tb_hz || !info.mpic.count)
         fail("FAIL:KBOOT:REQUIRED-NODE\r\n");
     pci_irq_finish();
