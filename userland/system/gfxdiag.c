@@ -20,6 +20,150 @@ static void print(const char *s)
 
 #include "gfxdiag_mpeg.h"
 
+enum { MPEG_W = 720, MPEG_H = 480, MPEG_MB = MPEG_W/16 * (MPEG_H/16) };
+
+static void time_blocks(GFX2_MpegMacroblock *blocks, GFX2_VideoAllocation *frames, int coded)
+{
+    memset(blocks, 0, MPEG_MB * sizeof(*blocks));
+    for (int j = 0; j < MPEG_MB; ++j) {
+        GFX2_MpegMacroblock *c = &blocks[j];
+        c->h = (GFX2_ExtHeader){GFX2_EXT_MPEG_BLOCK, coded ? sizeof(*c) : 340};
+        c->dst = frames[0].frame;
+        c->src[0] = frames[1].frame;
+        c->src[1] = frames[2].frame;
+        c->mbx = j % (MPEG_W/16);
+        c->mby = j / (MPEG_W/16);
+        c->pred = GFX2_MPEG_PRED_FRAME;
+        /* 色差でも半画素になるよう、内向きに 3 と 7 を使う。 */
+        int sx = c->mbx < MPEG_W/32 ? 1 : -1, sy = c->mby < MPEG_H/32 ? 1 : -1;
+        c->tap[0][0] = (GFX2_MpegTap){1, 0, 3*sx, 7*sy};
+        c->tap[0][1] = (GFX2_MpegTap){2, 0, 7*sx, 3*sy};
+        c->stage = coded ? GFX2_MPEG_STAGE_LEVEL : GFX2_MPEG_STAGE_ZERO;
+        if (!coded) continue;
+        c->cbp = 63;
+        c->scale = 2;
+        memset(c->matrix, 16, sizeof(c->matrix));
+        for (int b = 0; b < 6; ++b) {
+            short *v = c->coeff[b];
+            v[0] = 4;
+            v[1] = v[9] = v[16] = -2;
+            v[2] = v[8] = v[17] = v[24] = 1;
+        }
+    }
+}
+
+static int time_picture(GX *g, const GFX2_MpegMacroblock **mb)
+{
+    int how = gfx2_mpeg_macroblocks(g, mb, MPEG_MB);
+    if (how < 0) return how;
+    for (int p = 0; p < 2; ++p) {
+        void *va;
+        u32 pitch, sid = mb[0]->dst.p[p].sid;
+        int rc = api->gfx2_lock(sid, GFX2_LOCK_READONLY, &va, &pitch);
+        if (!rc) rc = api->gfx2_unlock(sid);
+        if (rc) return rc;
+    }
+    return how;
+}
+
+static int time_route(GX *g, const GFX2_MpegMacroblock **mb, int route, char *out, int size)
+{
+    gfx2_mpeg_route(route);
+    int rc = time_picture(g, mb);
+    if (rc < 0) goto fail;
+    if (route && rc == GFX2_HOW_SW) {
+        snprintf(out, size, "SKIP\n");
+        return 0;
+    }
+    u32 us[20], total = 0;
+    int n = 0;
+    while (n < 20 && total < 10000000) {
+        u32 start, end, hi;
+        rc = api->sys_time_now(&start, &hi);
+        if (rc) goto fail;
+        rc = time_picture(g, mb);
+        if (rc < 0) goto fail;
+        rc = api->sys_time_now(&end, &hi);
+        if (rc) goto fail;
+        u32 t = end - start;
+        total += t;
+        int i = n++;
+        while (i && us[i-1] > t) {
+            us[i] = us[i-1];
+            --i;
+        }
+        us[i] = t;
+    }
+    u32 min = us[0]/10, med = us[n/2]/10;
+    snprintf(out, size, "n=%d min=%lu.%02lums med=%lu.%02lums\n",
+             n, min/100, min%100, med/100, med%100);
+    return 0;
+fail:
+    snprintf(out, size, "FAIL rc=%d\n", rc);
+    return 1;
+}
+
+static int mpeg_time(void)
+{
+    static const char *const names[] = {"hw", "shader", "cpu"};
+    static const int routes[] = {1, 2, 0};
+    GX *g;
+    GFX2_VideoAllocation frames[3];
+    GFX2_ExtCaps caps;
+    GFX2_MpegMacroblock *blocks = NULL;
+    const GFX2_MpegMacroblock *mb[MPEG_MB];
+    char lines[6][80], status[64];
+    int n = 0, rows = 0, failed = 0;
+    u32 ag = 0;
+    if (mpeg_enter(&g)) return 1;
+    int a, count = api->gfx2_adapter_count();
+    int rc = count < 0 ? count : OS32_ERR_NOSYS;
+    for (a = 0; a < count; ++a) {
+        GFX2_AdapterInfo info;
+        rc = api->gfx2_adapter_info(a, &info);
+        if (rc) goto done;
+        if (info.flags & GFX2_AF_ACTIVE) break;
+        rc = OS32_ERR_NOSYS;
+    }
+    if (rc) goto done;
+    rc = api->gfx2_adapter_gen(a, &ag);
+    if (!rc) rc = api->gfx2_ext_caps(a, ag, GFX2_EXT_MPEG_BLOCK, &caps);
+    if (rc) goto done;
+    for (; n < 3; ++n) {
+        rc = gfx2_video_create(a, ag, GFX2_VIDEO_FMT_NV12, MPEG_W, MPEG_H,
+                               caps.now_hw ? GFX2_POOL_VRAM : GFX2_POOL_SYSMEM, &frames[n]);
+        if (rc) goto done;
+    }
+    for (int f = 1; f < 3; ++f) {
+        rc = nv_fill(&frames[f].frame, f);
+        if (rc) goto done;
+    }
+    blocks = malloc(MPEG_MB * sizeof(*blocks));
+    if (!blocks) {
+        rc = OS32_ERR_NOSPC;
+        goto done;
+    }
+    for (int j = 0; j < MPEG_MB; ++j) mb[j] = &blocks[j];
+    for (int coded = 1; coded >= 0; --coded) {
+        time_blocks(blocks, frames, coded);
+        for (int i = 0; i < 3; ++i) {
+            char *line = lines[rows++];
+            int len = snprintf(line, 80, "mpeg time %s %s: ", names[i], coded ? "coded" : "pred");
+            failed |= time_route(g, mb, routes[i], line + len, 80 - len);
+        }
+    }
+done:
+    gfx2_mpeg_route(3);
+    free(blocks);
+    while (n) gfx2_video_free(a, ag, &frames[--n]);
+    gfx2_draw_close(g);
+    for (int i = 0; i < rows; ++i) print(lines[i]);
+    if (rc) snprintf(status, sizeof(status), "mpegdiag: time FAIL rc=%d\n", rc);
+    else snprintf(status, sizeof(status), "mpegdiag: time %s\n", failed ? "FAIL" : "OK");
+    print(status);
+    return rc || failed;
+}
+
 static int child(char **args)
 {
     int a = atoi(args[0]), head = atoi(args[1]);
@@ -781,9 +925,10 @@ int main(int argc, char **argv, KernelAPI *kernel)
     if (!strcmp(item, "mpeg")) {
         static const char *const routes[] = {"cpu", "hw", "shader", "auto"};
         if (argc == 2) return mpegdiag(seconds, 3);
+        if (argc == 3 && !strcmp(argv[2], "time")) return mpeg_time();
         for (int i = 0; argc == 3 && i < 4; ++i)
             if (!strcmp(argv[2], routes[i])) return mpegdiag(seconds, i);
-        print("Usage: gfxdiag mpeg [auto|hw|shader|cpu] [-t seconds]\n");
+        print("Usage: gfxdiag mpeg [auto|hw|shader|cpu|time] [-t seconds]\n");
         return 2;
     }
     if (!strcmp(item, "legacy") && (argc == 2 || (argc == 3 && !strcmp(argv[2], "step")))) {

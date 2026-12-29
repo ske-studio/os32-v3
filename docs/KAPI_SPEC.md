@@ -90,7 +90,7 @@ make programs
 ### §3-2 版番号と前方互換
 
 現行は v127、KAPI ABI 世代 10。番号と署名は §3-5 の生成表を参照する。
-v127 は NV12 の絵または場を表す `GFX2_EXT_MPEG_PICTURE` (12、`GFX2_MpegPicture` 148 B) を追加。束にはこの記録 1 件だけを置く。能力は記録 6 と共用する。GeForce は参照なし (`refs` = 0) を実装し、参照ありと、ほかの装置は NOSYS。実機は未確認。
+v127 は NV12 の絵または場を表す `GFX2_EXT_MPEG_PICTURE` (12、`GFX2_MpegPicture` 148 B) を追加。束にはこの記録 1 件だけを置く。能力は記録 6 と共用する。GeForce は参照 0〜2 口を描き、ほかの装置は NOSYS。実機での確認状況は [DVD_SHADER_DESIGN](decisions/gui/DVD_SHADER_DESIGN.md) を参照。
 v126 の `gfx2_extended` は `GFX2_EXT_PAL_BLIT` (11、`GFX2_PalBlit` 1112 B) で INDEX8 を表の 256 色から RGB565・XRGB8888 に展開する。STRETCH、SRCCOPY、旗は CLIP のみ。装置が受けなければ NOSYS。
 
 v125 で `MemStat.flags` に `MEMSTAT_STACK_VALID` と `MEMSTAT_AUDIT_VALID` を追加。後者は両機種ともシステム対象で kdebug が動作中の場合に限り立つ。関数表と `min_api` (120) はそのまま。

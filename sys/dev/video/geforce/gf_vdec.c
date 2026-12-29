@@ -68,7 +68,11 @@ static int vd_quad(struct gf_v2 *g, u32 comp, u32 w, u32 h, u32 dl)
 int gf_vdec_picture_check(struct gf_v2 *g, const struct gfx2_ext *x,
                           const GFX2_MpegPicture *pic, struct gf3d_need *need)
 {
-    if (pic->refs || !vd_plane(gfx2_ext_surf(x, pic->dst.p[0].sid)) ||
+    for (u32 i = 0; i < pic->refs; ++i) {
+        if (!vd_plane(gfx2_ext_surf(x, pic->src[i].p[0].sid)) ||
+            !vd_plane(gfx2_ext_surf(x, pic->src[i].p[1].sid))) return OS32_ERR_NOSYS;
+    }
+    if (!vd_plane(gfx2_ext_surf(x, pic->dst.p[0].sid)) ||
         !vd_plane(gfx2_ext_surf(x, pic->dst.p[1].sid)) ||
         !vd_plane(gfx2_ext_surf(x, pic->res_y.sid)) ||
         !vd_plane(gfx2_ext_surf(x, pic->res_c.sid)) ||
@@ -82,14 +86,26 @@ int gf_vdec_picture(struct gf_v2 *g, const struct gfx2_ext *x,
 {
     for (u32 c = 0; c < 2; ++c) {
         if (gf_vdec_program(g, c, pic->refs, dl)) return OS32_ERR_IO;
+        for (u32 i = 0; i < pic->refs; ++i) {
+            struct gf3d_view ref = vd_whole(gfx2_ext_surf(x, pic->src[i].p[c].sid));
+            if (vd_tex(g, i, &ref, c ? VD_PAIR : VD_Y, dl)) return OS32_ERR_IO;
+        }
         struct gf3d_view dst = vd_whole(gfx2_ext_surf(x, pic->dst.p[c].sid));
         dst.w = pic->dst.w / 4;
         struct gf3d_view res = vd_whole(gfx2_ext_surf(x, c ? pic->res_c.sid : pic->res_y.sid));
         for (u32 p = 0; p < 2; ++p) {
             if (pic->picture && pic->picture != p + 1) continue;
             struct gf3d_view src = vd_field(res, p), target = vd_field(dst, p);
-            if (vd_tex(g, 2, &src, c ? VD_WORD : VD_PAIR, dl) ||
-                gf3d_target_view(g, &target, dl)) return OS32_ERR_IO;
+            if (vd_tex(g, 2, &src, c ? VD_WORD : VD_PAIR, dl)) return OS32_ERR_IO;
+            for (u32 i = 0; i < pic->refs; ++i) {
+                const struct gfx2_surf *map = gfx2_ext_surf(x, pic->map.sid);
+                u32 band = 8*c + 4*p + 2*i;
+                struct gf3d_view a = vd_band(map, band), b = vd_band(map, band + 1);
+                if (vd_tex(g, 3 + 2*i, &a, VD_WORD, dl) ||
+                    vd_tex(g, 4 + 2*i, &b, VD_WORD, dl))
+                    return OS32_ERR_IO;
+            }
+            if (gf3d_target_view(g, &target, dl)) return OS32_ERR_IO;
             GF3D_EMIT(g->ch, dl, 0x0110, 0);
             if (flush_texture(g, dl) || vd_quad(g, c, pic->dst.w, pic->dst.h, dl))
                 return OS32_ERR_IO;
