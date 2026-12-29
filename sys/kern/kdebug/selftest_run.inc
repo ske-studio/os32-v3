@@ -25,6 +25,10 @@ void __attribute__((noinline)) check(int cond, const char *name)
 #include "kselftest/ring3_wm_guard.inc"
 #endif
 #include "kselftest/time_now.inc"
+#include "io.h"
+#include "kselftest/pool_model.inc"
+#include "kselftest/appmem.inc"
+#include "kselftest/unicode.inc"
 
 int kselftest_run(void)
 {
@@ -57,6 +61,11 @@ int kselftest_run_post_exec(void)
     int rc = kaudit_run("post-exec");
     if (rc >= 0) check(rc == 0, "post-exec: lifecycle audit");
     platform_selftest_post_exec(rc < 0);
+    if (rc >= 0) {
+        test_pool_model();
+        test_appmem();
+    }
+    test_unicode_file();
     if (ksel_fail != before)
         kprintf(0xC1, "[selftest] %d FAILED after exec_init\n", ksel_fail - before);
     return ksel_fail - before;

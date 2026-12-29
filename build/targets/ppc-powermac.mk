@@ -92,7 +92,8 @@ KB_PADMAP_NOTICES := assets/padmap/LICENSE assets/padmap/README.OS32
 endif
 KB_ROOT_SQLITE := $(if $(filter kboot-link-sh,$(IMAGE)),$(KB_OUT)/sqlite.mod)
 KB_ROOT_AWACS := $(KB_OUT)/awacs.mod
-KB_ROOT_RAGE128 := $(KB_OUT)/rage128.mod
+# The link-sh test root runs on the OF screen and its 1 MiB frame is nearly full.
+KB_ROOT_RAGE128 := $(if $(filter kboot-link-sh,$(IMAGE)),,$(KB_OUT)/rage128.mod)
 # C-GUI の像は sqlite.mod を持たず MINIMAL なので、fep.mod は読まれない。
 KB_ROOT_FEP := $(if $(filter 1,$(PPC_C_GUI)),,$(KB_OUT)/fep.mod)
 # Sound is played from the installed system; only the test roots carry opna.mod.

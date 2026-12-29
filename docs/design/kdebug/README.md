@@ -120,7 +120,7 @@ HW の範囲の引き当て (action 7) は PowerMac だけで扱う。
 
 ### 起動時の自己試験
 
-両機種とも ops 第 6 版の `selftest_post_exec` が共通の段 6 で頁数と写像・貸出し・台帳を照合し、機種の試験に進む。PC-98 は音の部品を読む前に PCM までを終え、最後に Unicode を確かめる。
+両機種とも ops 第 6 版の `selftest_post_exec` が共通の段 6 で頁数と写像・貸出し・台帳を照合し、機種の試験に進む。PC-98 では slack・PCM・KCG もここで確かめる。その後、両機種で頁の池 (`pool_model`) とアプリのメモリ (`appmem`) を試し、最後に Unicode の表を確かめる。監査を飛ばした回も Unicode の試験は行う。ここまでを音の部品の読み込み前に終える。
 `platform_boot_finish` の後に初めて画面の初期化が成功すると `selftest_post_probe` が監査と画面の確認を行う。`audit` は AS 起動、V86 復帰、計測像での GUI 引き渡しから呼ぶ。監査を飛ばした回は `memmap_audit_skip` だけが増える。
 
 - 共通の試験を足す時は `sys/kern/kdebug/selftest_run.inc` に試験の読み込みと呼び出しを足す。
