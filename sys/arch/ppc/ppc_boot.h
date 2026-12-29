@@ -7,7 +7,6 @@ _Static_assert(sizeof(cell) == 4, "firmware cell size");
 _Static_assert(sizeof(void *) == 4, "firmware pointer size");
 static inline cell ppc_ptr_cell(const void *p) { return (cell)p; }
 static inline void *ppc_cell_ptr(cell a) { return (void *)a; }
-void ppc_disable(void);
 void ppc_stop(void) __attribute__((noreturn));
 void powermac_boot(ppc_ci ci);
 #endif

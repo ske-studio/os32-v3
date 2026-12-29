@@ -5,6 +5,7 @@ unsigned int ppc_load8(unsigned int va);
 void ppc_store8(unsigned int va, unsigned int value);
 void ppc_sync(void);
 void ppc_enable(void);
+void ppc_disable(void);
 u32 ppc_irq_save(void);
 void ppc_irq_restore(u32 saved_msr);
 int ppc_irq_enabled(void);
