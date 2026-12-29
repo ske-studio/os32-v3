@@ -72,7 +72,7 @@ static u32 geforce_key(void)
 
 static const struct gfx_provider providers[] = {
     { .leave_on_switch = true, .v1 = &gfx_backend_trident, .kind = LEDGER_SF_TRIDENT, .sync = trident_sync, .fixed_scan = true,
-      .ver_name = "Trident", .client_before_init = true, .key = trident_key,
+      .client_before_init = true, .key = trident_key,
       .cancel = trident_cancel, .load = trident_module_load,
       .native_hw = GFX2_CAP2D(GFX2_OP_FILL) | GFX2_CAP2D(GFX2_OP_COPY) | GFX2_CAP2D(GFX2_OP_LINE),
       .software_ops = &gfx2_v1_shim, .apply_palette = trident_session_palette,
@@ -80,25 +80,24 @@ static const struct gfx_provider providers[] = {
       .overlay_fmt = 1u << 1, .overlay_filter = 1u << 1, /* YUY2, nearest */
       .shim_scanout_formats = (1UL << GFX2_FMT_INDEX8) | (1UL << GFX2_FMT_RGB565) | (1UL << GFX2_FMT_XRGB8888) },
     { .v1 = &gfx_backend_hal_emu, .kind = LEDGER_SF_HAL_EMU, .sync = hal_emu_sync, .scan_pool = GFX2_POOL_VRAM,
-      .ver_name = "hal-emu",
       .overlay_fmt = (1u << 1) | (1u << 2) | (1u << 5), .overlay_filter = (1u << 1) | (1u << 2),
       .software_ops = &gfx2_v1_shim, .apply_palette = hal_emu_session_palette,
       .driver = "hal_emu", .connector_type = GFX2_CONN_VGA },   /* NP21/W の仮想装置 */
     { .leave_on_switch = false, .v1 = &gfx_backend_cirrus, .kind = LEDGER_SF_CIRRUS, .sync = cirrus_sync, .fixed_scan = true,
-      .ver_name = "Cirrus", .auto_probe = true, .load = cirrus_module_load,
+      .auto_probe = true, .load = cirrus_module_load,
       .native_hw = GFX2_CAP2D(GFX2_OP_FILL) | GFX2_CAP2D(GFX2_OP_COPY),
       .software_ops = &gfx2_v1_shim, .apply_palette = cirrus_session_palette, .driver = "cirrus", .connector_type = GFX2_CONN_VGA }, /* Cirrus GD54xx アクセラレータ (H3)。ID 5Bh のみ */
     { .leave_on_switch = false, .v1 = &gfx_backend_geforce, .kind = LEDGER_SF_GEFORCE, .sync = geforce_sync, .scan_pool = GFX2_POOL_VRAM,
-      .ver_name = "GeForce", .client_before_init = true, .init_by_query = true,
+      .client_before_init = true, .init_by_query = true,
       .key = geforce_key, .load = geforce_module_load,
       .ext2d_hw = (1u << GFX2_EXT_MASKED_ROP) | (1u << GFX2_EXT_COMPOSITE),
       .software_ops = &gfx2_v1_shim, .apply_palette = geforce_session_palette, .driver = "geforce", .connector_type = GFX2_CONN_VGA,
       .shutdown_on_switch = true, .stop_before_detach = true },
     { .leave_on_switch = false, .v1 = &gfx_backend_pegc, .kind = LEDGER_SF_PEGC, .sync = pegc_sync, .fixed_scan = true,
-      .ver_name = "PEGC", .auto_probe = true,
+      .auto_probe = true,
       .apply_palette = pegc_session_palette, .driver = "pegc", .connector_type = GFX2_CONN_PC98_ANALOG },   /* 9821 PEGC 256 色 (H2)。9801 では probe が 0 */
     { .leave_on_switch = false, .v1 = DISPLAY_FALLBACK_BACKEND, .kind = LEDGER_SF_PC98, .sync = pc98_sync, .fixed_scan = true,
-      .ver_name = "98", .bundle_role = LEDGER_ROLE_DISPLAY, .key = pc98_key,
+      .bundle_role = LEDGER_ROLE_DISPLAY, .key = pc98_key,
       .software_ops = &gfx2_v1_shim,  .driver = "pc98", .connector_type = GFX2_CONN_PC98_ANALOG,
       .apply_palette = planar_apply_palette, .display_per_plane = true, .start_selected_mode = pc98_start_selected_mode }    /* 9801 標準グラフィック (H1)。最後の受け皿 */
 };

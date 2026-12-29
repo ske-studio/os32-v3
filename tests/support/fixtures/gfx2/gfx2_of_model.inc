@@ -2,6 +2,8 @@
 /* Use the byte-based PowerPC MMIO model on the i386 host. */
 #define USB_TEST_SWAP 1
 #include "sys/hal/gfx/gfx_core.c"
+struct kdebug kdebug;
+u8 kdebug_post_probe_armed;
 #include "sys/kern/mm/pgalloc.h"
 #include "sys/fs/fd_redirect.h"
 #include "tests/support/fixtures/fm_control/check.h"

@@ -52,6 +52,7 @@ static inline int diag_idle(KernelAPI *api, u32 *last, u32 now, int seconds, int
 {
     if (active) *last = now;
     if (now - *last < (u32)seconds * OS32_TICK_HZ) return 0;
+    if (api->console_get_cursor_x()) api->kprintf(ATTR_WHITE, "\n");
     api->kprintf(ATTR_WHITE, "Input timeout.\n");
     return 1;
 }

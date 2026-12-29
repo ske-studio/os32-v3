@@ -44,33 +44,33 @@ slot は 0 始まり、追加は末尾だけ。この表を `tools/hwdev_audit.p
 - 核は **26** 関数で上表に不足・余剰なし。`recover_hal_wait_frame` は直接 CALL が無くてもアドレス参照が必要。
 - kernel imports は **25**。GF4/GF5 試験本体は HWDEV 内で呼ぶ。旧試験用の private slot 42/43 は CUI 表示の開始と終了に使い、48〜50 で既存のシリアルゲート・所有者・入力復元を参照する。カーネル・kdebug・HWDEV は生成した契約と像の CRC で組を照合する。
 
-| HWDEV index | 関数 | 既存 kdebug index |
-|---|---|---|
-| 25 | kprintf | 0 |
-| 26 | kmemset | 69 |
-| 27 | pgalloc_alloc_phys | 108 |
-| 28 | boot_image_info | 205 |
-| 29 | pgalloc_free_n_owner | 207 |
-| 30 | serial_get_setup | 237 |
-| 31 | pci_cfg_read32 | 251 |
-| 32 | pci_cfg_read16 | 252 |
-| 33 | pci_cfg_write32 | 253 |
-| 34 | pci_cfg_write16 | 254 |
-| 35 | gf_production_selected | 297 |
-| 37 | geforce_foundation_ops | 298 |
-| 38 | serial_puts_polled | 119 |
-| 39 | sys_time_now | 122 |
-| 40 | geforce_accel_ops | 299 |
-| 41 | gfx_present | 300 |
-| 42 | gfx_init | 301 |
-| 43 | gfx_shutdown | 302 |
-| 44 | geforce_resource_lookup | 306 |
-| 45 | paging_device_map | 307 |
-| 46 | paging_device_unmap | 308 |
-| 47 | pci_bar_get | 313 |
-| 48 | serial_gate_active | 118 |
-| 49 | res_owner_get | 111 |
-| 50 | input_display_restore_drain | 317 |
+| HWDEV index | 関数 |
+|---|---|
+| 25 | kprintf |
+| 26 | kmemset |
+| 27 | pgalloc_alloc_phys |
+| 28 | boot_image_info |
+| 29 | pgalloc_free_n_owner |
+| 30 | serial_get_setup |
+| 31 | pci_cfg_read32 |
+| 32 | pci_cfg_read16 |
+| 33 | pci_cfg_write32 |
+| 34 | pci_cfg_write16 |
+| 35 | gf_production_selected |
+| 37 | geforce_foundation_ops |
+| 38 | serial_puts_polled |
+| 39 | sys_time_now |
+| 40 | geforce_accel_ops |
+| 41 | gfx_present |
+| 42 | gfx_init |
+| 43 | gfx_shutdown |
+| 44 | geforce_resource_lookup |
+| 45 | paging_device_map |
+| 46 | paging_device_unmap |
+| 47 | pci_bar_get |
+| 48 | serial_gate_active |
+| 49 | res_owner_get |
+| 50 | input_display_restore_drain |
 
 slot 44〜46 は GeForce production adapter 用に保持する共有宣言。HWDEV の診断オブジェクトには呼出しがないため、`tools/hwdev_audit.py` はこの 3 名だけを未使用でも保持し、それ以外の過不足は従来どおり拒否する。
 

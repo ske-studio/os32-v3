@@ -6,7 +6,7 @@
 
 enum gf1_rc {
     GF1_OK=0, GF1_EPCI=-101, GF1_EMAP=-102, GF1_ENOSPC=-103,
-    GF1_EINVAL=-104, GF1_EIRQ=-105, GF1_ESTOP=-106, GF1_EIO=-107
+    GF1_EINVAL=-104, GF1_ESTOP=-106, GF1_EIO=-107
 };
 /* Caller-owned and immovable until free. off is aperture-relative, not V-R. */
 struct gf_inst { u32 off, size; struct gf_inst *next; };

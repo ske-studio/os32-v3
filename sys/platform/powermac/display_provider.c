@@ -61,13 +61,13 @@ int pm_rage128_load(void) __attribute__((weak));
 
 static const struct gfx_provider providers[] = {
     { .v1 = &gfx_backend_rage128, .kind = LEDGER_SF_RAGE128, .load = pm_rage128_load,
-      .driver = "rage128", .ver_name = "Rage128", .auto_probe = false,
+      .driver = "rage128", .auto_probe = false,
       .client_before_init = true, .scan_pool = GFX2_POOL_VRAM, .leave_on_switch = true,
       .bundle_role = LEDGER_ROLE_CLIENT, .connector_type = GFX2_CONN_VGA,
       .overlay_fmt = 0x1e, .overlay_filter = 0x0e, /* YUY2 through YV12, all filters */
       .sync = rage_sync, .apply_palette = session_palette },
     { .leave_on_switch = true, .v1 = DISPLAY_FALLBACK_BACKEND, .kind = LEDGER_SF_OF_FB, .sync = of_fb_sync,
-      .ver_name = "OF-fb", .bundle_role = LEDGER_ROLE_CLIENT, .client_before_init = true, .key = of_fb_key,
+      .bundle_role = LEDGER_ROLE_CLIENT, .client_before_init = true, .key = of_fb_key,
       .scan_pool = GFX2_POOL_SYSMEM, .driver = "of_fb", .connector_type = GFX2_CONN_VGA, .apply_palette = session_palette }
 };
 const struct gfx_provider *const display_table = providers;
@@ -265,12 +265,6 @@ void gfx_present_diag(void) { }
 #endif
 int display_provider_restore_fallback(GfxBackend *b) { (void)b; return 0; }
 u32 display_provider_ver_kind(const GfxBackend *b) { return display_provider_ledger(b); }
-
-/* The GUI ownership handoff audits the physical ledger on PowerMac. */
-int kselftest_run_audit(const char *tag)
-{
-    return !ledger_selfcheck(tag);
-}
 
 int display_provider_font_ready(void)
 {

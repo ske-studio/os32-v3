@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 import re
 
-from gen_kdebug_imports import declaration, abi_hash, fnv1a
+from gen_kdebug_imports import declaration, abi_hash, fnv1a, import_stubs
 from module_schema import COMPONENTS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -95,25 +95,7 @@ def generate(out, definition=DEFINITION, contracts_only=False, module="sqlite", 
         (out / f'{module}_import_slots.c').write_text(
             f'#include "{module}_imports.h"\nunsigned long {module}_import_slots[{prefix}_IMPORT_COUNT]\n'
             f'__attribute__((section(".data.{module}_import_slots"), aligned(4))) = {{{initializer}}};\n')
-        section = f'.section .text.{module}_imports,"ax",@progbits'
-        if target == 'ppc-powermac':
-            asm = [section, '.balign 4']
-        elif target == 'x86-pc98':
-            asm = ['/* Generated i386 cdecl tail jumps, including variadic kprintf. */',
-                   section, '.code32']
-        else:
-            raise ValueError('unknown import stub target ' + target)
-        for e in entries:
-            n = e['name']
-            slot = f'{module}_import_slots+{4*e["index"]}'
-            asm += [f'.globl {n}', f'.type {n}, @function', f'{n}:']
-            if target == 'ppc-powermac':
-                asm += [f'    lis 12,({slot})@ha', f'    lwz 12,({slot})@l(12)',
-                        '    mtctr 12', '    bctr']
-            else:
-                asm.append(f'    jmp *{slot}')
-            asm.append(f'.size {n}, .-{n}')
-        asm += ['.section .note.GNU-stack,"",@progbits']
+        asm = import_stubs(module, entries, target)
         (out / f'{module}_import_stubs.S').write_text('\n'.join(asm) + '\n')
         # Compile-only provider type check; deliberately not a resident kernel input.
         core = [f'#include "{module}_imports.h"', *format_checks]

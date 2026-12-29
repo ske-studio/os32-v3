@@ -209,7 +209,7 @@ CPU ディレクトリは sys/arch/ppc/。行数はコメントを含む概算�
 
 - `tests/system/ppc_boot.py` に各検査の CPU 集合を渡し、同ファイルの build の同時 2 台を維持。1 構成の ISO は 1 回生成して 対象 CPU で共有する。
 - 同ファイルの missing_marker の core READY、link READY→LAN→HEAP、シェル系 Loading→EOT→HEAP、neg1 の既定 trap と READY 禁止を維持する。
-- 2 + 2 + 12 = 16 組に argv、ISO digest、CPU、case、serial を残す。各ゲスト 40 秒と CI 全体の実時間を別々に測る。同じ runner の構成別実時間で registry の ppc_seconds を更新し、CI の束割りを再生成する。証跡: 段 C の実測で ppc-guest-1 は 672→704 秒。段 F の分割後の束割りは [ci_v2 §6](../../design/tools/ci/ci_v2.md#6-全件の所要) に記録する。
+- 2 + 2 + 12 = 16 組に argv、ISO digest、CPU、case、serial を残す。各ゲスト 40 秒と CI 全体の実時間を別々に測る。同じ runner の構成別実時間で registry の ppc_seconds を更新し、CI の束割りを再生成する。証跡: 段 C の実測で ppc-guest-1 は 672→704 秒。段 F の分割後の重みは `tests/registry.toml` の `ppc_seconds`、束割りは plan.json で見る (規則は [ci_v2 §6](../../design/tools/ci/ci_v2.md#6-全件の所要))。
 - cpu_7400.c は `sys/arch/ppc/kernel_cpu.c`（PPC_CPU_HOST_TEST）の置換マクロをコピーし、旧ファイルは変更 0 行。ホスト試験は privileged 操作のみ差し替え、製品の分岐を通す。独立像も同じ分類入力で試す。
 - -mcpu=7450 の既存フラグを維持し、新 CPU で到達する命令列を照合。コンパイラ変更による旧バイト差を混ぜない。
 - 段 A（0.5 日）基準の再現性・map・旧 12 組と独立像の基準を採取。mac99 -cpu 750 の OF 到達を確認し、到達不能なら 750 はホスト負例だけとする。

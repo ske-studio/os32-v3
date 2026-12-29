@@ -429,13 +429,16 @@ static const char *status_name(int st)
 }
 
 /* 設定の DB の部品を積まない起動 (起動 FD など) は、故障と分けて言う。 */
-static const char *open_status(const CfgDb *db)
+static const char *open_status_name(int st, int detail)
 {
-    int st = cfg_status(db);
-
-    if (st == CFG_ERROR && cfg_last_sqlite(db) == OS32_ERR_NOSYS)
+    if (st == CFG_ERROR && detail == OS32_ERR_NOSYS)
         return "UNAVAILABLE (this boot has no settings database service)";
     return status_name(st);
+}
+
+static const char *open_status(const CfgDb *db)
+{
+    return open_status_name(cfg_status(db), cfg_last_sqlite(db));
 }
 
 static const char *type_name(int t)
@@ -1281,7 +1284,7 @@ static int do_import(const CfgArgs *a)
     switch (rc) {
     case CFG_IMPORT_E_STATUS:
         out_str("cannot import: ");
-        out_str(status_name(info.status));
+        out_str(open_status_name(info.status, info.detail));
         break;
     case CFG_IMPORT_E_VERSION:
         out_str("newer backup: schema_version ");

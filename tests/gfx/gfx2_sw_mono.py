@@ -7,5 +7,5 @@ from tests.support.gfx2_host import host_check
 
 
 if __name__ == "__main__":
-    host_check('gfx2_sw_mono', ['sys/hal/gfx/v2/sw_mono.c'],
+    host_check('gfx2_sw_mono', ['sys/hal/gfx/v2/sw_mono.c', 'sys/hal/gfx/v2/sw_fill.c'],
                {1: 'mono pixels'})

@@ -496,7 +496,8 @@ static int device(u32 a)
     return 0;
 }
 
-static char stretch_lines[2][96];
+enum { STRETCH_MAX_SCALE = 10 };
+static char stretch_lines[STRETCH_MAX_SCALE - 1][96];
 
 static int stretch_submit(u32 a, u32 gen, const GFX2_Op *op)
 {
@@ -543,12 +544,18 @@ static int stretch8(u32 a, u32 gen)
     put.dst = dst;
     put.pitch = put.dw = W;
     int software = 0;
-    for (int k = 0; !rc && k < 2; ++k) {
-        const char *name = k ? "clip" : "full";
-        int scale = 2 + k, sw = k ? 170 : 256, sh = k ? 149 : 224;
+    for (int scale = 2; !rc && scale <= STRETCH_MAX_SCALE; ++scale) {
+        int k = scale - 2;
+        int sw = (W - 8) / scale, sh = (H - 8) / scale;
         GFX2_Op op = {.op=GFX2_OP_STRETCH,.rop=GFX2_ROP_SRCCOPY,.src=src,.dst=dst,
             .sw=sw,.sh=sh,.dx=4,.dy=4,.dw=sw*scale,.dh=sh*scale,.flags=GFX2_F_CLIP,
-            .cx=4+k,.cy=4+3*k,.cw=512-4*k,.ch=448-8*k};
+            .cx=4,.cy=4,.cw=sw*scale,.ch=sh*scale};
+        if (scale > 2) {
+            op.cx += 1;
+            op.cy += 3;
+            op.cw = op.dw - 2;
+            op.ch = op.dh - 4;
+        }
         u32 how, start, end, hi;
         rc = api->gfx2_check_actual(a, gen, &op, &how);
         if (rc) break;
@@ -577,8 +584,9 @@ static int stretch8(u32 a, u32 gen)
         }
         if (rc) break;
         snprintf(stretch_lines[k], sizeof(stretch_lines[k]),
-                 "gfxdiag stretch8 %s %s %luus pixel_errors=%d guard_errors=%d\n",
-                 name, how == GFX2_HOW_HW ? "HW" : "SW", end - start, pixels, guards);
+                 "gfxdiag stretch8 %s scale=%d %s %luus pixel_errors=%d guard_errors=%d\n",
+                 scale == 2 ? "full" : "clip", scale,
+                 how == GFX2_HOW_HW ? "HW" : "SW", end - start, pixels, guards);
         rc = pixels || guards;
     }
     if (dst && api->gfx2_surface_free(dst) && !rc) rc = 1;
@@ -588,7 +596,40 @@ static int stretch8(u32 a, u32 gen)
     return rc;
 }
 
-static char pal_lines[24][96];
+struct pal_result {
+    u32 us;
+    int pixels, guards;
+    int done;
+};
+
+static struct pal_result pal_results[2][12];
+
+static void print_pal(const char *fmt, const struct pal_result *r)
+{
+    if (!r[0].done) return;
+    char line[80];
+    snprintf(line, sizeof(line), "%s full %luus %d/%d", fmt, r[0].us, r[0].pixels, r[0].guards);
+    print(line);
+    if (r[11].done) {
+        snprintf(line, sizeof(line), "  table %luus %d/%d", r[11].us, r[11].pixels, r[11].guards);
+        print(line);
+    }
+    print("\n");
+    for (int i = 1; i <= 10 && r[i].done; i += 5) {
+        snprintf(line, sizeof(line), "  scale %d-%d us:", i, i + 4);
+        print(line);
+        for (int k = i; k < i + 5 && r[k].done; ++k) {
+            snprintf(line, sizeof(line), " %lu", r[k].us);
+            print(line);
+        }
+        print("\n  px/g:");
+        for (int k = i; k < i + 5 && r[k].done; ++k) {
+            snprintf(line, sizeof(line), " %d/%d", r[k].pixels, r[k].guards);
+            print(line);
+        }
+        print("\n");
+    }
+}
 
 static u32 pal_color(u32 i, int second)
 {
@@ -596,7 +637,7 @@ static u32 pal_color(u32 i, int second)
     return second ? rgb ^ 0xffffff : rgb;
 }
 
-static int pal_format(u32 a, u32 gen, int fmt, char lines[][96])
+static int pal_format(u32 a, u32 gen, int fmt, struct pal_result *results)
 {
     enum { W = 520, H = 456, ROWS = 8 };
     int cpp = fmt == GFX2_FMT_RGB565 ? 2 : 4;
@@ -626,7 +667,7 @@ static int pal_format(u32 a, u32 gen, int fmt, char lines[][96])
         if (small) {
             p.op.flags = GFX2_F_CLIP;
             p.op.cx = 5; p.op.cy = 7;
-            p.op.cw = (p.op.dw - 2) | 1; p.op.ch = (p.op.dh - 4) | 1;
+            p.op.cw = p.op.dw - 2; p.op.ch = p.op.dh - 4;
         }
         memset(buf, 0xa5, W * ROWS * cpp);
         for (int y = 0; !rc && y < H; y += ROWS) {
@@ -674,9 +715,7 @@ static int pal_format(u32 a, u32 gen, int fmt, char lines[][96])
                 else ++guards;
             }
         }
-        if (!rc) snprintf(lines[k], 96, "gfxdiag palblit %s %s %luus pixel_errors=%d guard_errors=%d\n",
-                          cpp == 2 ? "RGB565" : "XRGB8888", small ? "scale" : pair ? "table" : "full",
-                          end - start, pixels, guards);
+        if (!rc) results[k] = (struct pal_result){end - start, pixels, guards, 1};
     }
     if (dst && api->gfx2_surface_free(dst) && !rc) rc = 1;
     if (src && api->gfx2_surface_free(src) && !rc) rc = 1;
@@ -689,8 +728,8 @@ static int palblit(u32 a, u32 gen)
     GFX2_ExtCaps caps;
     int rc = api->gfx2_ext_caps(a, gen, GFX2_EXT_PAL_BLIT, &caps);
     if (!rc && !caps.now_hw) rc = OS32_ERR_NOSYS;
-    if (!rc) rc = pal_format(a, gen, GFX2_FMT_XRGB8888, pal_lines);
-    if (!rc) rc = pal_format(a, gen, GFX2_FMT_RGB565, pal_lines + 12);
+    if (!rc) rc = pal_format(a, gen, GFX2_FMT_XRGB8888, pal_results[0]);
+    if (!rc) rc = pal_format(a, gen, GFX2_FMT_RGB565, pal_results[1]);
     if (rc == OS32_ERR_NOSYS) strcpy(detail, "gfxdiag palblit FAIL not HW\n");
     return rc;
 }
@@ -772,8 +811,10 @@ int main(int argc, char **argv, KernelAPI *kernel)
     for (int i = 0; i < 4 && overlay.lines[i][0]; i++) print(overlay.lines[i]);
     if (driver_line[0]) print(driver_line);
     for (int i = 0; i < 2; ++i) if (volume_line[i][0]) print(volume_line[i]);
-    for (int i = 0; i < 2 && stretch_lines[i][0]; ++i) print(stretch_lines[i]);
-    for (int i = 0; i < 24 && pal_lines[i][0]; ++i) print(pal_lines[i]);
+    for (int i = 0; i < STRETCH_MAX_SCALE - 1 && stretch_lines[i][0]; ++i) print(stretch_lines[i]);
+    if (pal_results[0][0].done) print("gfxdiag palblit: px/g = pixel_errors/guard_errors\n");
+    print_pal("XRGB8888", pal_results[0]);
+    print_pal("RGB565", pal_results[1]);
     if (properties[0]) print(properties);
     if (detail[0]) { print(detail); return 1; }
     if (rc && (is_video || is_overlay)) snprintf(line, sizeof(line), "gfxdiag %s FAIL %s rc=%d\n", item, stage, rc);

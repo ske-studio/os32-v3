@@ -23,10 +23,7 @@
 #include "pgalloc.h"      /* 台帳: 予約・BB・SURFACE (TASK_T1_LEDGER §3-8) */
 #include "paging.h"       /* paging_map_phys: ⑥ の窓の写像 */
 #include "kprintf.h"
-#ifdef GFX_MEASURE_DIAG
 #include "kdebug_resident_contract.h"
-#include "kselftest.h"
-#endif
 #include "gui.h"
 #include "../../kern/exec/surface_query.h"
 #include "../../kern/exec/appslot.h"
@@ -330,6 +327,7 @@ static __attribute__((noinline)) int begin_display(u32 request, GfxBackend *only
     v1_bridge_end(GFX2_ROLE_DISPLAY, GFX2_CPU_W, 0);
     if (rc) return rc;
     if (gfx_started && display_provider_post_init) display_provider_post_init();
+    if (gfx_started) kdebug_post_probe_once();
     active_pref = pref;
     if (gfx_started) gfx2_planar_head_mode(gfx2_active(), 1);
     return gfx_started ? 0 : OS32_ERR_IO;

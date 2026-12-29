@@ -48,7 +48,7 @@ i32 gf5_rc_map(i32 rc)
         return GF5_ENOTSUP;
     case GF4_EBUSY: return GF5_EBUSY;
     case GF2_ETIME: case GF4_ETIME: case GF_SCRIPT_ETIME: return GF5_ETIME;
-    case GF1_EPCI: case GF1_EMAP: case GF1_EIRQ: case GF1_ESTOP: case GF1_EIO:
+    case GF1_EPCI: case GF1_EMAP: case GF1_ESTOP: case GF1_EIO:
     case GF2_EMAP: case GF2_EIO: case GF2_EFAULT: case GF2_EEXIST:
     case GF2_ECLASS: case GF2_ESTOP: case GF3_EFORMAT: case GF4_EFORMAT:
     case GF4_EPLL: case GF4_EDDC: case GF4_EEDID: case GF_SCRIPT_EIO:

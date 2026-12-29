@@ -23,18 +23,9 @@ contracts の文字列 FNV により CIRRUS_MODULE_ABI_GEN は自動更新（too
 
 ### gen_kdebug_imports
 
-- GF 専用枠は番号でなく既存 4 symbol で同定する。check_nm は実リンク map の移植 4.o を S2 の参照解決にも加え、S6 は accessor 名で照合して同じデータの GETTER と SETTER を区別する。
-- 関数番地は付表どおり 2 記号の KDI_ADDR/KDI_INDEX を、その FUNC が追加された時点で生成する。manifest は symbol と使用する移植 object を対応させ、実リンク対象のソースにある番地参照を nm 照合へ加える。
-
-`kapi_reserved_nosys` の宣言は既存の exec.c に残し、生成器の source=.c 経路で取得する。
-
-- 宣言は既存ヘッダから抽出。ring3_ls_start/endはsys/kern/exec/ring3_ls.hのconst u8配列、__kernel_resident_endはsys/include/memmap.hのu32単体としてPTR生成。
-
-- kapi_reserved_nosysの宣言が元.cだけにある分は既存生成器のsource=.c経路を使う。
-
-- 型付き `KDI_ADDR_name` を必要な2記号だけ生成: `((__typeof__(&name))(uptr)kdebug_import_slots[KDI_INDEX_name])`。KDI_INDEXは生成#define。
-
-- check_nmはこの2件のアドレス利用もmanifestで照合する。stubを比較して常時FAILにしたり、未解決参照がないことを理由にimportを消したりしない。
+- `--target` は既定の `x86-pc98` または `ppc-powermac`。[定義](../kernel/module/kdebug_imports.md) から対象行を選び、宣言を解決して常駐表、部品の slot と stub、ヘッダ、梱包用 JSON を生成する。
+- stub は `gen_sqlite_imports` と共通で、x86 は間接 jmp、PowerPC は lis・lwz・mtctr・bctr で呼出し先へ移る。
+- `shlib_read_page` の番地参照には `KDI_INDEX_shlib_read_page` と型付きの `KDI_ADDR_shlib_read_page` を生成する。
 
 ### gen_build_id
 

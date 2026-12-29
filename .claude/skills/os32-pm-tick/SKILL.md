@@ -1,6 +1,6 @@
 ---
 name: os32-pm-tick
-description: PM の定期の確認 (30 分ごと・待ちに入る前・取り込みの後)。依頼・CI・pc98emu の進み、別の機械のセッションの承認待ち、終わって次を出していない物、main に入っていない枝を順に見る。/loop から呼ぶ。
+description: PM の定期の確認 (30 分ごと・待ちに入る前・取り込みの後)。依頼・CI・pc98emu の進み、実装枠の空き、別の機械のセッションの承認待ち、終わって次を出していない物、main に入っていない枝を順に見る。/loop から呼ぶ。
 ---
 
 # os32-pm-tick — PM の定期の確認
@@ -13,7 +13,8 @@ description: PM の定期の確認 (30 分ごと・待ちに入る前・取り�
    - 別の機械が 1 つも出ないなら、このセッションが Remote Control につながっていない。ユーザーに `/remote-control` を頼む (os32-realhw-update の冒頭)。
 3. pc98emu の最後の知らせ (SendMessage) から時間が空いていないかを見る。空いていれば pc98emu に聞く (ssh で progress.txt を読まない、U83)。
 4. 終わった依頼は `pm_take.sh` で受け取る。終わっていて次の手を出していない物は、すぐ出す (ROLES §2)。
-5. 1 時間に 1 回: main に入っていない `wt/`・`wip/` の枝 (ROLES §6「本線の PM は本線の票を回す」) と、残った待ちのプロセス (PM_ENV §5)。
-6. 運用の決め事が `~/os32-tmp/run/PM_PENDING.md` か正典にあるか (PM_BRIEF §7)。
+5. 実装枠 (作業木 a・b): `pm_status.sh` の「実装枠」と `~/os32-tmp/run/QUEUE.md` を見て、空いた枠に条件の揃った仕事を上から出す。決まりは PM_ENV §6 の 5。
+6. 1 時間に 1 回: main に入っていない `wt/`・`wip/` の枝 (ROLES §6「本線の PM は本線の票を回す」) と、残った待ちのプロセス (PM_ENV §5)。
+7. 運用の決め事が `~/os32-tmp/run/PM_PENDING.md` か正典にあるか (PM_BRIEF §7)。
 
 レビューに出すか、どの段を候補に組むか、受入の合否、取り込みは PM が判断する (PM_ENV §6)。

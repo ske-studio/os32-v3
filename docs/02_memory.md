@@ -95,24 +95,24 @@ engine stack は製品設定の深度100のhost実測24,388Bに対して32KiB (�
 DMA の恒久予約もここで止めるため、BB がさらに上に置かれても、この上端は DMA 開始番地になる。
 PC-98 の描画用 RAM は pgalloc_limit_pfn() までの利用可能な連続頁から取る。起動時の BB は上から、SYSMEM・ロック中の一時面・層や親の控えは下から探す。16 MiB より上も使える。DMA の池と装置の窓は動かさない。
 
-起動時は kdebug 読込と BB 予約の後に `[mem] pages ...` を1行出す (T3b1)。
+両機種とも kdebug が動作中なら、共通の段 6 で exec_init 後に `[mem] pages ...` を 1 行出す。
 `fixed` は固定占有、`slack` / `pool` は通常の使用中ページも含む供給量から
 BB と kdebug を除いたもの、`meta` は metadata と workspace (ARENA_TOP 時も残す固定3頁を含む)、
 `bb` は固定/RAM の BB、`kdebug` は採用した部品の本体、`other` は DMA 等。
 VRAM/MMIO の表示面は BB に加えない。領域台帳と allocator の供給量から求めた総和を
 `memory_boot_ram_kb()` のページ数と照合する。後者は従来どおり低位640KiB〜1MiBを含み、
-15〜16MiBを除く。実行回数と不一致の回数は専用の `boot_pages_audit_runs` /
-`boot_pages_audit_fail` に数え、それぞれ `MemStat.audit_runs` / `MemStat.audit_fail` に加算する。
+15〜16MiBを除く。この照合で `MemStat.audit_runs` が 1 増え、不一致なら
+`MemStat.audit_fail` も 1 増える。
 不一致は `ng diff=総和−物理頁数` と表示し、起動は続ける。
 KDEBUG=1 の自己試験は部品が RUNNING の場合だけ呼び、post_exec の `slack_cycle` は
 空き頁を1頁ずつ確保して再割当拒否・使用中 owner の保持・返却後の空き頁数を確かめる。
 T3b1 のゲスト受入は 2026-10-18 に完了した (経緯: `docs/archive/v3/TASK_T3_LAYOUT.md` §4)。
 
 
-Unicode-JIS は `/sys/unicode.bin` の昇順 7,063 組 (28,252 B) を起動時に一度読み、
+Unicode-JIS は `/sys/unicode.bin` の昇順 7,070 組 (28,280 B) を起動時に一度読み、
 検証成功時だけ kernel owner の連続7頁 (28,672 B) に保持する。一般割当域の
 SLACK または pool の内数で、表ありは owner 使用頁 +7・空き頁 −7、KHEAP 常駐消費0。
-頁末の420 Bは探索しない。失敗時は確保頁を返し、かな算術だけで起動を続ける。
+頁末の392 Bは探索しない。失敗時は確保頁を返し、かな算術だけで起動を続ける。
 表・表ポインタはユーザーへ公開せず、変換は KAPI `unicode_to_jis` を呼ぶ。
 
 旧低位予約は T7a-2e で V86_LOW に統合。

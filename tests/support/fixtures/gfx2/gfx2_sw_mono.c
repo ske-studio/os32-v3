@@ -1,4 +1,11 @@
 #include "gfx2_sw.h"
+void *kmemset(void *dst, int val, u32 n)
+{
+    for (u32 i = 0; i < n; ++i) ((u8 *)dst)[i] = val;
+    return dst;
+}
+
+u8 gfx2_sw_rowbuf[2][GFX2_SW_ROW_BYTES];
 static u8 screen[32], bits[4];
 static int calls, fail;
 int gfx2_fmt_info(u32 f, struct gfx2_fmt_info *o) { (void)f; o->cpp = 1; return 0; }

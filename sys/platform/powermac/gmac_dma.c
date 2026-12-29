@@ -2,6 +2,7 @@
 #include "lan_boot.h"
 #include "sys/dev/net/gem/gem.h"
 #include "memmap.h"
+#include "platform_memory.h"
 #include "platform_ppc_memmap.h"
 #include "sys/kern/mm/paging.h"
 #include "arch_io.h"
@@ -81,4 +82,14 @@ int pm_gmac_dma_init(const struct pm_gmac_boot *boot, struct gem_dma *out)
     result.cpu = pool; result.pa = pa; result.bus = bus; result.bytes = DMA_BYTES;
     *out = result;
     return LAN_OK;
+}
+
+int platform_memory_uc_ram(u32 i, struct platform_memory_span *out)
+{
+    if (!i)
+        *out = (struct platform_memory_span){MEM_DMA_POOL_BASE, MEM_DMA_POOL_END + 1};
+    else if (i == 1 && attempted && status == LAN_OK)
+        *out = (struct platform_memory_span){PM_GEM_POOL_BASE, PM_GEM_POOL_BASE + DMA_BLOCK};
+    else return 0;
+    return 1;
 }

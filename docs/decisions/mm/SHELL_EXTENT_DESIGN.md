@@ -68,7 +68,7 @@
 | 20 | fault の表示 isr_handlers.c:205、double_fault.c:66-69 | そのまま (追跡は 0xF00000 未満。シェルの guard には今も名前を付けていない) |
 | 21 | 起動の時の検査 memory_boot.c:163-164・248-249、paging.c:151-171・226、paging_boot.inc:172、ppc_kernel.c:311-328 | そのまま (起動の時は既定の並び) |
 | 22 | mkvmkernel.py (PDE の表) | そのまま |
-| 23 | paging_boot.inc:74-76 (boot_layout_valid。paging.c:582 の監査からも毎回呼ばれる) | 下の boot_shell_valid に替える |
+| 23 | paging_boot.inc:74-76 (boot_layout_valid。paging_as_audit からも呼ばれる) | 下の boot_shell_valid に替える |
 
 `u32 paging_shell_guard = MEM_SHELL_GUARD;` は paging.c の `#include "paging_boot.inc"` より前に置く。paging_boot.inc に足す:
 
@@ -153,7 +153,7 @@ KAPI は v119 のまま、配置の世代も据え置き (既定の並びは同�
     python3 -c "import sys,struct;i,o,k=sys.argv[1:];b=bytearray(open(i,'rb').read());v,=struct.unpack_from('<I',b,24);struct.pack_into('<I',b,24,v+int(k)*1024);open(o,'wb').write(b)" gshell.bin gshell-pad.bin 1024
 
 1. ふつうの版: 起動 → GUI → 端末で `mem` → アプリ 1 本 → CUI で `mem` (実測の sbrk 上限 004B5000) → GUI。
-2. gshell だけ +1024 KiB: GUI → アプリを 1 本開いて閉じる → CUI。3 往復し、CUI の `mem` の空きページが毎回同じ。PC-98 は audit_fail が増えない (PowerMac の監査は空なので、往復と空きページで見る)。
+2. gshell だけ +1024 KiB: GUI → アプリを 1 本開いて閉じる → CUI。3 往復し、CUI の `mem` の空きページが毎回同じ。KDEBUG=1 では audit_fail が 0、KDEBUG=0 では `unmeasured` で可。
 3. CUI だけ +1024 KiB: CUI の `mem` の実測の sbrk 上限 = ALIGN(0x400000 + text + bss + 64 KiB)。コマンド 1 本 → GUI → CUI。
 4. gshell だけ +3072 KiB: 「gshell load failed -> CUI shell」が出て CUI が動き、空きページは 1 の CUI と同じ。
 

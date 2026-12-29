@@ -36,15 +36,11 @@ int serial_gate_active(void) { return emergency_output.gate_active(); }
 
 ### kselftest_report
 
-`sys/kern/kselftest_report.c` の `kselftest_count()`
-結果・監査を外へ移さない。KDEBUG=0でも必要。
-
-kselftest_pass/fail等の観測シンボルはカーネルに残す。
+自己試験の合否と監査の `audit_runs`・`audit_fail`・`memmap_audit_skip` は両機種の常駐側で数える。
 
 ### kaudit
 
-`sys/kern/kaudit.c` の `kselftest_run_audit()`
-結果・監査を外へ移さない。KDEBUG=0でも必要。
+`sys/kern/kdebug/kaudit.c` の `kaudit_run()` は kdebug 動作中に写像・貸出し・台帳の順で照合する。
 
 ## 索引
 

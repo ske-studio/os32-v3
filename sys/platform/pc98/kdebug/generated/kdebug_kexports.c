@@ -8,7 +8,6 @@ u32 kdi_get_ledger_check_fail(void) { return ledger_check_fail; }
 u32 kdi_get_ledger_exc_ops(void) { return ledger_exc_ops; }
 u32 kdi_get_ledger_irq_ops(void) { return ledger_irq_ops; }
 u32 kdi_get_ledger_region_count(void) { return ledger_region_count; }
-u32 kdi_get_paging_memmap_bad_count(void) { return paging_memmap_bad_count; }
 u32 kdi_get_paging_range_reject_count(void) { return paging_range_reject_count; }
 u32 kdi_get_ring3_range_reject_addr(void) { return ring3_range_reject_addr; }
 u32 kdi_get_ring3_range_reject_count(void) { return ring3_range_reject_count; }
@@ -51,7 +50,6 @@ struct ledger_surface *kdi_ptr_ledger_surfaces(void) { return ledger_surfaces; }
 struct ledger_region *kdi_ptr_ledger_regions(void) { return ledger_regions; }
 struct ledger_resource *kdi_ptr_ledger_resources(void) { return ledger_resources; }
 struct irq_line *kdi_ptr_irq_lines(void) { return irq_lines; }
-u32 *kdi_ptr_paging_memmap_bad(void) { return paging_memmap_bad; }
 u32 kdi_get_v86_gp_cs(void) { return v86_gp_cs; }
 u32 kdi_get_v86_gp_ip(void) { return v86_gp_ip; }
 struct v86_session_state *kdi_ptr_v86_session(void) { return &v86_session; }
@@ -166,8 +164,11 @@ void (*const kdebug_kexports[])(void) = {
     (void (*)(void))paging_current_cr3,
     (void (*)(void))paging_kernel_pd_phys,
     (void (*)(void))paging_map_user_keep_selftest,
-    (void (*)(void))paging_master_audit,
-    (void (*)(void))paging_memmap_selftest,
+    (void (*)(void))kdi_paging_audit_view,
+    (void (*)(void))pgalloc_audit_ram,
+    (void (*)(void))ledger_resource_page_mapped,
+    (void (*)(void))kdi_kaudit_count,
+    (void (*)(void))kdi_boot_page_counts,
     (void (*)(void))paging_pd_clone_selftest,
     (void (*)(void))paging_poke_user_bit,
     (void (*)(void))paging_registered_pt,
@@ -201,7 +202,6 @@ void (*const kdebug_kexports[])(void) = {
     (void (*)(void))kdi_get_ledger_exc_ops,
     (void (*)(void))kdi_get_ledger_irq_ops,
     (void (*)(void))kdi_get_ledger_region_count,
-    (void (*)(void))kdi_get_paging_memmap_bad_count,
     (void (*)(void))kdi_get_paging_range_reject_count,
     (void (*)(void))kdi_get_ring3_range_reject_addr,
     (void (*)(void))kdi_get_ring3_range_reject_count,
@@ -240,13 +240,10 @@ void (*const kdebug_kexports[])(void) = {
     (void (*)(void))kdi_ptr_ledger_regions,
     (void (*)(void))kdi_ptr_ledger_resources,
     (void (*)(void))kdi_ptr_irq_lines,
-    (void (*)(void))kdi_ptr_paging_memmap_bad,
     (void (*)(void))kdi_kselftest_count,
     (void (*)(void))kdi_kselftest_reset,
     (void (*)(void))kdi_get_kselftest_pass,
     (void (*)(void))kdi_get_kselftest_fail,
-    (void (*)(void))kdi_kaudit_last_rc,
-    (void (*)(void))kdi_kaudit_skipped,
     (void (*)(void))console_hw_cursor_enable,
     (void (*)(void))exec_ledger_owner,
     (void (*)(void))gfx_get_height,
@@ -500,8 +497,11 @@ const struct module_symbol_contract kdebug_import_contracts[] = {
     {0xf42a5b2au, 1, 1},
     {0xa3571b25u, 1, 1},
     {0xb5bfef61u, 1, 1},
-    {0xe384bfd8u, 1, 1},
-    {0x1806d6d2u, 1, 1},
+    {0x3eab03deu, 1, 1},
+    {0xc9ad8152u, 1, 1},
+    {0x1f8ad655u, 1, 1},
+    {0x1322ac5eu, 1, 1},
+    {0x6807ec0du, 1, 1},
     {0xf6792203u, 1, 1},
     {0x71f52b47u, 1, 1},
     {0x695a2993u, 1, 1},
@@ -535,7 +535,6 @@ const struct module_symbol_contract kdebug_import_contracts[] = {
     {0x2d3cd748u, 1, 2},
     {0x7d2a9448u, 1, 2},
     {0x179613ffu, 1, 2},
-    {0x438dd895u, 1, 2},
     {0xecd0d269u, 1, 2},
     {0x75baa090u, 1, 2},
     {0x669560eeu, 1, 2},
@@ -574,13 +573,10 @@ const struct module_symbol_contract kdebug_import_contracts[] = {
     {0xecddca6au, 1, 4},
     {0xc257ff52u, 1, 4},
     {0xa275aef5u, 1, 4},
-    {0xf49820c7u, 1, 4},
     {0x23f6ff9du, 1, 5},
     {0x05e680b1u, 1, 5},
     {0x6deca3dau, 1, 5},
     {0x294801c3u, 1, 5},
-    {0x585b9047u, 1, 5},
-    {0xf92b9d05u, 1, 5},
     {0xa293c861u, 1, 1},
     {0x00be8be4u, 1, 1},
     {0x05e2a293u, 1, 1},
@@ -733,7 +729,7 @@ const struct module_symbol_contract kdebug_import_contracts[] = {
 const struct module_symbol_contract kdebug_export_contracts[MODULE_OPS_SLOTS] = {
     [0] = {0xbcb84611u, 1, 0},
     [1] = {0x43c3ee36u, 1, 0},
-    [2] = {0x013e1126u, 1, 0},
+    [2] = {0xf5615aa8u, 1, 0},
     [3] = {0x9ac18c77u, 1, 0},
     [4] = {0x28752bcbu, 1, 0},
     [5] = {0xfdf492cbu, 1, 0},

@@ -18,7 +18,15 @@ static const struct platform_memory_attributes platform_memory_attributes = {
     { {TVRAM_CHAR_BASE, TVRAM_CG_WINDOW},
       {GVRAM_PLANE_B, GVRAM_BRG_END}, {GVRAM_PLANE_I, GVRAM_I_END} },
     {MEM_BIOS_ROM_START, MEM_BIOS_ROM_END + 1},
-    {MEM_CONV_END, MEM_BIOS_ROM_END + 1}
+    {MEM_CONV_END, MEM_BIOS_ROM_END + 1},
+    {0, MEM_NULL_GUARD_END + 1}, ~0U
 };
+
+static inline int platform_memory_uc_ram(u32 i, struct platform_memory_span *out)
+{
+    (void)i;
+    (void)out;
+    return 0;
+}
 
 #endif /* PC98_PLATFORM_MEMORY_DESC_H */

@@ -78,8 +78,6 @@ extern volatile int ring3_in_syscall;
 /*  R/W でなければならない。**USER が立ってはいけない** — 立つと CPL=3 の   */
 /*  アプリが装置の記述子 (CB/RFD、PCM リング) を書き換えられる。            */
 /*                                                                          */
-/*  この検査が意味を持つのは `memmap_seen_at` が MM_RW と MM_RWU を         */
-/*  分けてからで、それより前は RW を見た時点で MM_RW を返していた。         */
 /*  **見分けられることを毎回確かめる**ために、PTE 1 本に USER を立てて       */
 /*  検査が落ちるところまで見て、戻す (往復 3 B6)。                          */
 /* ------------------------------------------------------------------------ */
@@ -125,9 +123,35 @@ extern i32 kapi_mem_stat(i32 app_id, void *out, u32 size);
 
 #include "kselftest/kcg_display_return.inc"
 
-int kselftest_run_post_unicode(void)
+#include "../../../arch/x86/kdebug/kselftest/h4_backing.inc"
+
+#include "../../../kern/kdebug/kselftest/slack_cycle.inc"
+
+#include "kselftest/gfx2_map.inc"
+
+void platform_selftest_post_exec(int skipped)
 {
-    u32 before = ksel_fail;
+    int map_rc = gfx2_map_selftest();
+    check(map_rc == 0, "gfx2: map round trip");
+    if (map_rc) kprintf(KLOG_ATTR, "[gfx2] map selftest rc=%d\n", map_rc);
+    if (!skipped) {
+        check(kst_lease() == 0, "post-exec: synthetic AS S/T/U");
+        check((kstack_high_water() & 0xffffU) < MEM_KSTACK_TOP - MEM_KSTACK_BASE,
+              "kstack bound");
+        check(resident_heap_peak >= exec_heap_used(), "resident peak");
+        check(kst_path_set_drive() == 0, "path_set_drive validates device and preserves rejected state");
+        test_tramp_user_str();
+        test_kapi_layout();
+        test_memmap();
+        test_memmap_pool_user();
+        test_pool_model();
+        test_slack();
+        test_ledger();
+        test_h4_backing();
+        test_appmem();
+        test_gfx_ledger();
+        test_pcm();
+    }
     test_kcg_display_return();
     u32 phys = unicode_file_debug_phys();
     int owned = (phys & (PAGE_SIZE - 1)) == 0;
@@ -141,46 +165,6 @@ int kselftest_run_post_unicode(void)
     }
     check(unicode_file_lookup(0x4E00) == (phys ? 0x306C : 0),
           "unicode:table or kana-only");
-    return ksel_fail - before;
-}
-
-#include "../../../arch/x86/kdebug/kselftest/h4_backing.inc"
-
-#include "../../../kern/kdebug/kselftest/slack_cycle.inc"
-
-#include "kselftest/gfx2_map.inc"
-
-int kselftest_run_post_exec(void)
-{
-    u32 before = ksel_fail;
-    int map_rc = gfx2_map_selftest();
-    check(map_rc == 0, "gfx2: map round trip");
-    if (map_rc) kprintf(KLOG_ATTR, "[gfx2] map selftest rc=%d\n", map_rc);
-    if (kdi_kaudit_skipped(KAUDIT_POST_EXEC)) return 0;
-
-    check(kdi_kaudit_last_rc(KAUDIT_POST_EXEC) == 0, "post-exec: lifecycle audit");
-    check(kst_lease() == 0, "post-exec: synthetic AS S/T/U");
-    check((kstack_high_water() & 0xffffU) < MEM_KSTACK_TOP - MEM_KSTACK_BASE,
-          "kstack bound");
-    check(resident_heap_peak >= exec_heap_used(), "resident peak");
-    check(kst_path_set_drive() == 0, "path_set_drive validates device and preserves rejected state");
-    test_tramp_user_str();
-    test_kapi_layout();
-    test_memmap();
-    test_memmap_pool_user();
-    test_pool_model();
-    test_slack();
-    test_ledger();
-    test_h4_backing();
-    test_appmem();
-    test_gfx_ledger();
-    test_pcm();
-
-    if (ksel_fail != before) {
-        kprintf(0xC1, "[selftest] %d FAILED after exec_init\n",
-                ksel_fail - before);
-    }
-    return ksel_fail - before;
 }
 
 #include "kselftest/bootinfo.inc"
@@ -209,12 +193,3 @@ void platform_selftest(void)
     test_irq_dynamic();
     check(kst_lease() == 0, "private lease S/T/U, master unchanged, owner zero");
 }
-
-int kselftest_run_post_probe(void)
-{
-    u32 before = ksel_fail;
-    check(kdi_kaudit_last_rc(KAUDIT_POST_PROBE) == 0, "post-probe: lifecycle audit");
-    check(gfx_selected_selfcheck(), "post-probe: selected sources/bind/BB");
-    return ksel_fail - before;
-}
-

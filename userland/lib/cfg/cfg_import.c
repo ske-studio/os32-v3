@@ -363,6 +363,7 @@ int cfg_import_file(const char *path, const char *scope, int merge,
     }
     if (cfg_status(db) != CFG_OK) {
         info->status = cfg_status(db);
+        info->detail = cfg_last_sqlite(db);
         imp_close(db, info);
         return CFG_IMPORT_E_STATUS;
     }

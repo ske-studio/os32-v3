@@ -1,14 +1,7 @@
 #!/usr/bin/env python3
-"""Generate the private, positional kdebug import ABI (never part of KAPI).
-
-The JSON .def fixes order, stage and context permissions. Existing signatures
-are extracted from their declaring headers; four legacy local externs use the
-original C source. OP declarations are new contracts owned by this definition.
-Generated files belong in a build directory, not in the source tree.
-"""
+"""Generate the paired kdebug import tables for one target."""
 import argparse
 import json
-import os
 from pathlib import Path
 import re
 import subprocess
@@ -19,29 +12,9 @@ from module_schema import CONSTANTS, SYMBOL_KINDS
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_DEF = ROOT / 'sys/kern/module/kdebug_imports.def'
 KINDS = SYMBOL_KINDS
-STAGE_KINDS = {
-    'S1': ('FUNC',),
-    'S2': ('FUNC',) * 126 + ('GETTER',) * 22 +
-          ('GETTER', 'SETTER') * 11 + ('PTR',) * 5 + ('OP',) * 6,
-    'S3': ('FUNC',) * 14 + ('GETTER',) * 2 + ('PTR',) * 4,
-    'S4': ('FUNC',) * 24,
-    'S5': ('FUNC',) * 30,
-    # S3e: all five moved selftests.
-    'S6': ('FUNC',) * 35 + ('GETTER',) + ('SETTER',) * 2 + ('PTR',) * 3 + ('FUNC',) * 33,
-}
-STAGES = {}
-for _stage, _kinds in STAGE_KINDS.items():
-    STAGES[_stage] = (list(STAGES.values())[-1] if STAGES else 0) + len(_kinds)
-LAST_STAGE = list(STAGE_KINDS)[-1]
+TARGETS = ("x86-pc98", "ppc-powermac")
 GENERATIONS = json.loads((ROOT / 'sdk/kapi.json').read_text())['generations']
-# Identify contracts by symbol: S3b..S3e compact the old selftest slots.
-GF_ONLY_SYMBOLS = frozenset(('pci_cfg_read32', 'pci_cfg_read16',
-                             'pci_cfg_write32', 'pci_cfg_write16', 'gf_production_selected'))
-# Raw function addresses do not create an nm -u reference to the function.
-# This manifest also fixes which moved object may consume each address.
-ADDRESS_IMPORTS = {'shlib_read_page': 'selftest_lease'}
-SELFTEST_OBJECTS = ('selftest_kbd_inject',
-                    'selftest_lease', 'selftest_exec')
+ADDRESS_IMPORTS = {"shlib_read_page"}
 ABI_SYMBOL = '__os32_abi_{kapi_abi}_mem_{memory_layout}_fmt_{os32x_format}'.format(**GENERATIONS)
 
 
@@ -106,19 +79,20 @@ def declaration(row, root):
     raise ValueError(f'no data declaration: {name}')
 
 
-def load_def(path=DEFAULT_DEF, root=ROOT):
+def import_rows(target='x86-pc98', path=DEFAULT_DEF):
     document = json.loads(Path(path).read_text())
-    rows = document['imports']
-    if document['schema'] != 2 or len(rows) != STAGES[LAST_STAGE]:
-        raise ValueError('expected schema 2 and complete stage table')
-    contracts = [(stage, kind) for stage, kinds in STAGE_KINDS.items() for kind in kinds]
+    if document['schema'] != 3:
+        raise ValueError('expected schema 3')
+    platform = target.split('-')[1]
+    rows = (r for r in document['imports'] if r.get('on', platform) == platform)
+    return [dict(r, index=i, kind=r.get('kind', 'FUNC')) for i, r in enumerate(rows)]
+
+
+def load_def(path=DEFAULT_DEF, root=ROOT, target='x86-pc98'):
     entries = []
     names = set()
-    for index, row in enumerate(rows):
+    for row in import_rows(target, path):
         kind = row['kind']
-        expected_stage, expected_kind = contracts[index]
-        if row['index'] != index or row['stage'] != expected_stage or kind != expected_kind:
-            raise ValueError(f'invalid index/stage/kind at {index}')
         symbol = row['symbol']
         if not re.fullmatch(r'[A-Za-z_]\w*', symbol):
             raise ValueError('invalid symbol')
@@ -168,112 +142,31 @@ def symbols(nm, paths, undefined):
     return result
 
 
-def address_references(entries, callers, root):
-    """Account for raw slots in linked moved sources, not stale output files."""
-    names = {e['name'] for e in entries if e['kind_name'] == 'FUNC'}
-    refs = set()
-    for path in callers:
-        if path.stem not in SELFTEST_OBJECTS:
-            continue
-        source = clean_source((root / 'kdebug' / (path.stem + '.c')).read_text())
-        used = set(re.findall(r'\bKDI_ADDR_(\w+)\b', source))
-        for name in used:
-            if ADDRESS_IMPORTS.get(name) != path.stem or name not in names:
-                raise ValueError('invalid address import: ' + name)
-        required = {name for name, stem in ADDRESS_IMPORTS.items()
-                    if stem == path.stem and name in names}
-        if required - used:
-            raise ValueError('missing address import: ' + str(sorted(required - used)))
-        refs |= used
-    return refs
-
-
-def check_nm(entries, nm=None, root=ROOT):
-    nm = nm or str(Path(os.environ.get('CROSS_DIR', '/home/hight/opt/cross')) / 'bin/i386-elf-nm')
-    root = Path(root)
-    map_text = (root / 'build/out/kdebug/kdebug.map').read_text()
-    linked = [root / p for p in re.findall(r'^LOAD (.+\.o)$', map_text, re.M)]
-    moved = [p for p in linked if p.stem in SELFTEST_OBJECTS]
-    groups = {'S1': ['crt_diag'], 'S2': ['kselftest'], 'S3': ['v86_gcap', 'v86_gcap_math']}
-    cumulative = set()
-    for stage, stems in groups.items():
-        paths = ([root / 'build/out/kdebug/crt_diag.o'] if stage == 'S1' else
-                 [root / 'build/out/kdebug/kselftest.o', root / 'build/out/obj/sys/kern/kaudit.o'] if stage == 'S2' else
-                 [root / 'build/out/kdebug' / (name + '.o') for name in stems])
-        if stage == 'S2':
-            paths += moved
-        missing = [str(p) for p in paths if not p.exists()]
-        if missing:
-            raise SystemExit('gen_kdebug_imports: run make kernel first (missing: ' + ', '.join(missing) + ')')
-        refs = symbols(nm, paths, True) - symbols(nm, paths, False)
-        # Linker contracts are not imports: module.ld defines the ABI marker;
-        # __bss_end belongs to the retained kernel SHM boot observation.
-        refs.discard(ABI_SYMBOL)
-        if stage == 'S2':
-            raw_addresses = address_references(entries, moved, root)
-            if raw_addresses:
-                refs.discard('kdebug_import_slots')
-                refs |= raw_addresses
-        if stage == 'S2':
-            refs.discard('__bss_end')
-            refs.discard('__kernel_resident_end')
-            # The module now uses accessors; the retained audit accounts for
-            # the original audit-only references. Keep the S0 inventory fixed.
-            module_refs = symbols(nm, paths[:1], True)
-            operations = {e['name'] for e in entries[:STAGES[stage]] if e['kind_name'] == 'OP'}
-            if not operations <= module_refs:
-                raise ValueError('S2 missing operation references: ' + str(sorted(operations-module_refs)))
-            refs = {next((e['symbol'] for e in entries if e['kind_name'] in ('GETTER', 'SETTER', 'PTR') and e['name'] == name), name)
-                    for name in refs - operations}
-        if stage in ('S1', 'S3'):
-            refs = {next((e['symbol'] for e in entries if e['name'] == name), name) for name in refs}
-        # Later-stage imports may be used by the original units and the
-        # moved selftests; stage boundaries follow the current compact table.
-        later = {e['symbol'] for e in entries[STAGES[stage]:]}
-        cumulative |= refs - later
-        expected = {e['symbol'] for e in entries[:STAGES[stage]] if e['kind_name'] != 'OP'}
-        # Retained ABI slots need not have current module callers, but their
-        # implementation must still exist in the linked kernel export table.
-        retained = {e['symbol'] for e in entries[:STAGES[stage]] if e.get('retained')}
-        missing = expected - cumulative - retained
-        if missing or cumulative - expected:
-            raise ValueError(f'{stage} nm mismatch: missing={sorted(missing)}, unexpected={sorted(cumulative-expected)}')
-    # M3c: read actual linked inputs, never stale GF .o files left in the
-    # output directory. Their old kernel slots remain callable ABI entries.
-    paths = linked
-    if any(p.stem in {Path(name).name for name in hwdev_gf_objects(root)} for p in paths):
-        raise ValueError('GF object still linked into kdebug')
-    callers = [p for p in paths if p.stem not in ('kdebug_import_slots', 'kdebug_import_stubs')]
-    refs = symbols(nm, callers, True) - symbols(nm, callers, False) - {ABI_SYMBOL}
-    raw_addresses = address_references(entries, callers, root)
-    if raw_addresses:
-        refs.discard('kdebug_import_slots')
-        refs |= raw_addresses
-    expected = {e['name'] for e in entries}
-    if refs - expected:
-        raise ValueError('unexpected core references: ' + str(sorted(refs - expected)))
-    # The shared PCI locator legitimately reads config space in kdebug. Other
-    # core objects must still not acquire the GF-only import.
-    non_locator = [p for p in callers if p.stem != 'pci_locate']
-    non_locator_refs = symbols(nm, non_locator, True)
+def import_stubs(module, entries, target):
+    section = f'.section .text.{module}_imports,"ax",@progbits'
+    if target == 'ppc-powermac':
+        asm = [section, '.balign 4']
+    elif target == 'x86-pc98':
+        asm = ['/* Generated i386 cdecl tail-jumps preserve variadic calls. */'
+               if module == 'kdebug' else '/* Generated i386 cdecl tail jumps, including variadic kprintf. */',
+               section, '.code32']
+    else:
+        raise ValueError('unknown import stub target ' + target)
     for e in entries:
-        if e['symbol'] in GF_ONLY_SYMBOLS:
-            core_refs = non_locator_refs if e['symbol'] == 'pci_cfg_read32' else refs
-            if not e.get('retained') or e['name'] in core_refs:
-                raise ValueError('GF-only slot must be retained without core callers: ' + e['name'])
-    # S6 includes data accessors; compare generated names, retaining kind.
-    missing_s6 = {e['name'] for e in entries if e['stage'] == 'S6' and not e.get('retained')} - refs
-    if missing_s6:
-        raise ValueError('S6 nm mismatch: missing=' + str(sorted(missing_s6)))
-    retained = {e['symbol'] for e in entries if e.get('retained')}
-    absent = retained - symbols(nm, [root / 'build/out/kernel.elf'], False)
-    if absent:
-        raise ValueError('retained imports missing from kernel: ' + str(sorted(absent)))
-    return True
+        n = e['name']
+        slot = f'{module}_import_slots+{4*e["index"]}'
+        asm += [f'.globl {n}', f'.type {n}, @function', f'{n}:']
+        if target == 'ppc-powermac':
+            asm += [f'    lis 12,({slot})@ha', f'    lwz 12,({slot})@l(12)',
+                    '    mtctr 12', '    bctr']
+        else:
+            asm.append(f'    jmp *{slot}')
+        asm.append(f'.size {n}, .-{n}')
+    asm += ['.section .note.GNU-stack,"",@progbits']
+    return asm
 
 
-def generate(entries, out_dir, stage=LAST_STAGE, stub=None):
-    selected = entries[:STAGES[stage]]
+def generate(selected, out_dir, target='x86-pc98', stub=None):
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     headers = sorted({e['source'] for e in selected if e.get('source', '').endswith('.h')})
@@ -306,7 +199,7 @@ def generate(entries, out_dir, stage=LAST_STAGE, stub=None):
             if kind != 'SETTER':
                 call = ('*' if kind == 'PTR' and not e['array'] else '') + name + '()'
                 macros.append(f'#define {symbol} ({call})')
-    macros += ['#define ksel_pass (kdi_get_kselftest_pass())', '#define ksel_fail (kdi_get_kselftest_fail())'] if stage != 'S1' else []
+    macros += ['#define ksel_pass (kdi_get_kselftest_pass())', '#define ksel_fail (kdi_get_kselftest_fail())']
     kernel += ['void (*const kdebug_kexports[])(void) = {']
     kernel += [f'    (void (*)(void)){e["name"]},' for e in selected]
     kernel += ['};', 'const unsigned long kdebug_abi_gen = KDEBUG_ABI_GEN;', 'const unsigned long kdebug_kexport_count = KDEBUG_IMPORT_COUNT;']
@@ -314,21 +207,15 @@ def generate(entries, out_dir, stage=LAST_STAGE, stub=None):
     kernel += [f'    {{0x{fnv1a(e["name"].encode()):08x}u, {e["type_ver"]}, {e["kind"]}}},' for e in selected]
     kernel += ['};', 'const struct module_symbol_contract kdebug_export_contracts[MODULE_OPS_SLOTS] = {']
     from mkmod import OPS_NAMES
-    slots = {'S1': [5], 'S2': list(range(1, 6)),
-             'S3': list(range(1, 17)), 'S4': range(1, 18),
-             'S5': range(1, len(OPS_NAMES) + 1),
-             'S6': range(1, len(OPS_NAMES) + 1)}[stage]
+    slots = range(1, len(OPS_NAMES) + 1)
     kernel += [f'    [{slot - 1}] = {{0x{fnv1a(OPS_NAMES[slot - 1].encode()):08x}u, 1, 0}},' for slot in slots]
     kernel += ['};']
     (out / 'kdebug_kexports.c').write_text('\n'.join(kernel) + '\n')
     (out / 'kdebug_import_macros.h').write_text('\n'.join(macros) + '\n')
     (out / 'kdebug_import_slots.c').write_text('#include "kdebug_imports.h"\nunsigned long kdebug_import_slots[KDEBUG_IMPORT_COUNT]\n__attribute__((section(".data.kdebug_import_slots"), aligned(4))) = {0};\n')
-    asm = ['/* Generated i386 cdecl tail-jumps preserve variadic calls. */', '.section .text.kdebug_imports,"ax",@progbits', '.code32']
-    for e in selected:
-        asm += [f'.globl {e["name"]}', f'.type {e["name"]}, @function', f'{e["name"]}:', f'    jmp *kdebug_import_slots+{4*e["index"]}', f'.size {e["name"]}, .-{e["name"]}']
-    asm += ['.section .note.GNU-stack,"",@progbits']
+    asm = import_stubs('kdebug', selected, target)
     (stub or out / 'kdebug_import_stubs.S').write_text('\n'.join(asm) + '\n')
-    metadata = {'module_abi_gen': abi_hash(selected), 'stage': stage, 'count': len(selected), 'imports': selected}
+    metadata = {'module_abi_gen': abi_hash(selected), 'count': len(selected), 'imports': selected}
     (out / 'kdebug_imports.json').write_text(json.dumps(metadata, indent=2) + '\n')
     return metadata
 
@@ -338,19 +225,12 @@ def main():
     parser.add_argument('--def', dest='definition', type=Path, default=DEFAULT_DEF)
     parser.add_argument('--out-dir', type=Path)
     parser.add_argument('--stub', type=Path)
-    parser.add_argument('--stage', choices=STAGES, default=LAST_STAGE)
-    parser.add_argument('--check-nm', action='store_true')
-    parser.add_argument('--nm')
+    parser.add_argument('--target', choices=TARGETS, default=TARGETS[0])
     args = parser.parse_args()
     try:
-        entries = load_def(args.definition)
-        if args.check_nm:
-            check_nm(entries, args.nm)
-            print('kdebug imports: actual nm -u sets match ' +
-                  ' '.join(f'{stage}={count}' for stage, count in STAGES.items()) +
-                  ' (linked core, data accessors and address manifest)')
+        entries = load_def(args.definition, target=args.target)
         if args.out_dir:
-            generate(entries, args.out_dir, args.stage, args.stub)
+            generate(entries, args.out_dir, args.target, args.stub)
     except (ValueError, KeyError, OSError, subprocess.CalledProcessError) as exc:
         print(f'gen_kdebug_imports: {exc}', file=sys.stderr)
         return 1

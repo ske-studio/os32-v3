@@ -13,6 +13,8 @@
 
 ## 2. 到達点
 
+両機種の `kdebug.bin` に `sys/kern/kdebug/kaudit.c` と `sys/kern/kdebug/paging_audit.c` を組み、計数は常駐の `sys/kern/kselftest_report.c` に置く。
+
 SerialFS の入口 `serialfs_session.c` は USERSHELL で共有する。前景の UART・82557 を持つ `sfs_session_fg.c` は PC98_PENDING で選ぶ。
 
 

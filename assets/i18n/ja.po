@@ -2609,7 +2609,7 @@ msgstr "対象は hd0 だけです。\n"
 
 msgctxt "app:inst"
 msgid "inst_foreground"
-msgstr "前景で実行し、%s のルートをマウントしてください。安全な LBA 範囲が必要です。\n"
+msgstr "前景で実行し、%s のルートをマウントしてください。安全な LBA 範囲が必要です。救済の起動では update か restore を --confirm なしで使ってください。\n"
 
 msgctxt "app:inst"
 msgid "inst_rescue"

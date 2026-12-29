@@ -1,4 +1,5 @@
 #include "sys/kern/exec/exec.c"
+struct kdebug kdebug;
 #include "sys/input/input_context.h"
 #include "shell_loop.h"
 #include "in2_int.h"

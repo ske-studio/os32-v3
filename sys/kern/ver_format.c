@@ -157,7 +157,8 @@ void ver_display(const VerSnapshot *s, OS32_VerInfo *out)
     VerLineBuilder b;
     const struct gfx_provider *p = display_provider_by_kind(s->gfx_kind);
     b = ver_line(out, VER_DEVICE, "GFX");
-    ver_gfx_value(&b, s, p ? p->ver_name : NULL);
+    /* gfx2_adapter_info takes its name from the same V1 backend. */
+    ver_gfx_value(&b, s, p ? p->v1->name : NULL);
     ver_end(&b);
 }
 

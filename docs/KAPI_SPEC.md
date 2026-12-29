@@ -92,7 +92,7 @@ make programs
 現行は v126、KAPI ABI 世代 10。番号と署名は §3-5 の生成表を参照する。
 v126 の `gfx2_extended` は `GFX2_EXT_PAL_BLIT` (11、`GFX2_PalBlit` 1112 B) で INDEX8 を表の 256 色から RGB565・XRGB8888 に展開する。STRETCH、SRCCOPY、旗は CLIP のみ。装置が受けなければ NOSYS。
 
-v125 で `MemStat.flags` に `MEMSTAT_STACK_VALID` と `MEMSTAT_AUDIT_VALID` を追加。関数表と `min_api` (120) はそのまま。
+v125 で `MemStat.flags` に `MEMSTAT_STACK_VALID` と `MEMSTAT_AUDIT_VALID` を追加。後者は両機種ともシステム対象で kdebug が動作中の場合に限り立つ。関数表と `min_api` (120) はそのまま。
 v124 で `gfx2_extended` の記録に MPEG の復号を装置に頼む `GFX2_EXT_VIDEO_DECODE` (10) を追加。口の追加は無く、`min_api` は 120 のまま。
 v123 で MPEG 記録をマクロブロック単位に変更し、`gfx2_video_create` に pool を追加。口の追加は無く、`min_api` は 120 のまま。
 v122 で `GFX2_ModeWant` に画面と端子の指定を追加。口の追加は無く、`min_api` は 120 のまま。
@@ -2024,7 +2024,7 @@ HEAP_INVALID を立て、出力の使用量を 0 にする。CPL3 の可変引�
 | 212 | kdebug_owner_pages (RUNNING のときだけ台帳の owner のページ数、それ以外は 0) |
 | 216 | kdebug_open_count (起動時に部品を開こうとした回数) |
 
-kheap_peak / resident_heap_peak は B、resident_heap_fail は常駐確保の失敗回数、leftover_pages は回収で発見した残 page の累計。lease_active は live slot の token 数、audit_runs / audit_fail は memmap・AS・V86 の各計数の和。システム対象では STACK_VALID が両スタックの計測に、AUDIT_VALID が監査の計数に対応する。各ビットが立たない場合、対応する欄の 0 は未計測を示す。PC-98 の固定 kstack (`MEM_KSTACK_BASE`〜`MEM_KSTACK_TOP`) と shell stack (`MEM_SHELL_STACK_TOP - MEM_SHELL_STACK_SIZE`〜`MEM_SHELL_STACK_TOP`) は boot で未使用部を印付けし、200B 拡張部の要求時だけ走査する (132B の trim 配送では走査しない)。両領域の観測済み high-water をそれぞれ保持する。shell から起動した USER の syscall は shell stack 側で測る。`mem` は `kstack=` / `shell_stack=` の 2 値に展開する。peak / fail は起動から保持し、heap reset では戻さない。
+kheap_peak / resident_heap_peak は B、resident_heap_fail は常駐確保の失敗回数、leftover_pages は回収で発見した残 page の累計。lease_active は live slot の token 数、audit_runs は起動時の頁照合と各監査をそれぞれ 1 回と数え、audit_fail は失敗した項目数を積む。低位写像の使用中に飛ばした回は含めない。kdebug 動作中はアプリ対象にもこの 2 値を返し、動作していなければ両方 0。システム対象では STACK_VALID が両スタックの計測に、AUDIT_VALID が監査の計数に対応する。各ビットが立たない場合、対応する欄の 0 は未計測を示す。PC-98 の固定 kstack (`MEM_KSTACK_BASE`〜`MEM_KSTACK_TOP`) と shell stack (`MEM_SHELL_STACK_TOP - MEM_SHELL_STACK_SIZE`〜`MEM_SHELL_STACK_TOP`) は boot で未使用部を印付けし、200B 拡張部の要求時だけ走査する (132B の trim 配送では走査しない)。両領域の観測済み high-water をそれぞれ保持する。shell から起動した USER の syscall は shell stack 側で測る。`mem` は `kstack=` / `shell_stack=` の 2 値に展開する。peak / fail は起動から保持し、heap reset では戻さない。
 
 固定シリアル診断は通常文脈のみ。commit で `OS32: owner-start id=<n> owner=<o> gen=<g>`、teardown の前後差で `OS32: owner-exit id=<n> owner=<o> gen=<g> pages=<p> leftover=<l> irq=<d> exc=<d>` を出す。pages は回収前、leftover は回収後の増分、深さは出力時の観測値。起動中止は start 無しで exit を出す。
 
@@ -2038,12 +2038,12 @@ gshell の CTRL+GRPH+f･10 は全 app slot (2〜5) の id/state/owner_pages/exe
 `unicode_to_jis`。
 
 ひらがな U+3041..3093 とカタカナ U+30A1..30F6 は算術変換し、
-他は起動時に `/sys/unicode.bin` から kernel 所有の7頁へ読んだ7,063組を二分探索する。
+他は起動時に `/sys/unicode.bin` から kernel 所有の7頁へ読んだ7,070組を二分探索する。
 未収録・BMP外・表が無い場合は0（かな算術は表が無くても有効）。表ポインタは公開しない。
 予約済み surface role 4 の query は `OS32_ERR_INVAL`。ファイル形式・読込・失敗・媒体の契約は下記
 (T3d1 で確定、RAM の勘定は [02 §2-1](02_memory.md) の Unicode-JIS の段落)。
 
-**ファイル形式**: `/sys/unicode.bin` は **7,063 組 × 4 B = 28,252 B**。各組は `u16 Unicode, u16 JIS`
+**ファイル形式**: `/sys/unicode.bin` は **7,070 組 × 4 B = 28,280 B**。各組は `u16 Unicode, u16 JIS`
 の順の LE、Unicode の厳密な昇順、ヘッダなし。読み取りは `le16_rd`。生成は `tools/gen_unicode.c` で、
 生成器・原表の更新は依存関係で再生成して `deploy-kernel` にも届ける。原表ヘッダは生成器・対照試験だけに
 使い、製品の kernel/SDK/shlib にはリンクしない。旧 128KiB 直引き形式 (65,536 語) の互換読込は無い
@@ -2052,19 +2052,19 @@ gshell の CTRL+GRPH+f･10 は全 app slot (2〜5) の id/state/owner_pages/exe
 **置き場所**: KHEAP ではなく `pgalloc_alloc_phys(LEDGER_OWNER_KERNEL, 7)` の連続 **7 頁 = 28,672 B**
 を `P2V` で読む (SLACK を含む一般割当域から探す)。低位 scratch は使わず、専用 owner・SURFACE・
 恒久予約は増やさない。成功時は起動中保持し、失敗時は `pgalloc_free_n_owner` で 7 頁を返す。
-`kaudit_boot` の分類は領域の総数なので、7 頁は PFN に応じ slack または pool の内数のまま
+起動時の頁照合の分類は領域の総数なので、7 頁は PFN に応じ slack または pool の内数のまま
 (kernel owner の使用頁 +7、空き −7、`other` へ重複加算しない)。
 
 **読込順序と失敗** (`sys/kern/console/unicode_file.c` の `unicode_file_load`):
 - PC-98 の呼出しは `sys/platform/pc98/kernel.c` の初期自己試験の終了直後。PowerMac は `sys/platform/powermac/ppc_kernel.c` で RAM の root の mount と KCG1 の読み込みが成功した後に呼ぶ。以下の順序は PC-98 の説明。root mount・paging・memory_boot_init・初期試験に
-  よる再初期化が済み、`kaudit_boot_pages`・KAPI 構築 `exec_init`・IME より前。ここまでの起動表示は
+  よる再初期化が済み、KAPI 構築 `exec_init`・`kaudit_boot_pages`・IME より前。ここまでの起動表示は
   ASCII とし、日本語の最初の描画・外部 KAPI 呼出しの前に成否を確定する。
-- `vfs_stat` で長さ 28,252 B を確認し、確保した頁へ `vfs_read`、返却長も一致することを確認する。
+- `vfs_stat` で長さ 28,280 B を確認し、確保した頁へ `vfs_read`、返却長も一致することを確認する。
   全組を一巡して厳密昇順 (従って重複なし) を検証し、成功時だけ内部ポインタを設定する。これが検証の
   唯一の時点 (ready の三状態・4 点照合・公開 setter・初回呼出し時の検証は無い)。
 - 無い・stat/read 失敗・長さ不一致・逆順・重複・確保失敗はすべて起動継続。部分表を公開せず内部ポインタ
   NULL、確保済み頁は返す。診断は起動時 **1 行** `[unicode] unavailable reason=<missing|io|size|order|nomem>; kana-only`
-  (逆順・重複は order)。正常時は `[unicode] loaded pairs=7063 pages=7 pfn=<先頭PFN>`。呼出しごとの
+  (逆順・重複は order)。正常時は `[unicode] loaded pairs=7070 pages=7 pfn=<先頭PFN>`。呼出しごとの
   ログ・再読込・HostDrv への自動退避はしない。
 - 変換は最初にかな算術を行い、ひらがな U+3041..3093 とカタカナ U+30A1..30F6 は表がなくても維持する。
   他は有効表の二分探索、未収録・BMP 外・無効表なら 0。NULL は内部の有無だけを表し、公開の ready API は無い。
@@ -2104,8 +2104,7 @@ app の終了・fault で残った lease は回収で閉じる。lease の作り
 ### §4-15 kdebug_call
 
 HW-BASIC は公開 KAPI を追加せず、この口の private `HW_OP` を使う。
-private import 表は `sys/kern/module/kdebug_imports.def` が正で、317 件
-(末尾 314: `pci_hwb_read`、315: `pci_hwb_write`、316: `exec_hwb_abort_take`)。
+private import 表は `sys/kern/module/kdebug_imports.def` が正で、PC-98 は 330 件、PowerMac は 44 件。
 生成器で契約と ABI 指紋を再生成する。
 
 

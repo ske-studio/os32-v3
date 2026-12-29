@@ -130,7 +130,7 @@ host_agent_service.py --config FILE と host_agent.py に --root DIR、--allow-w
 |sfs lan on / off|次の sfs run から|on は直後の sfs run から、常駐後の off は再起動から|
 |書込みを許す|`--allow-write stage2.bin --allow-write stage2.id`|同じ引数を host_agent_service に付ける|
 
-シリアルは --fast 115200 と --fep-off を使い、最後に SERVICES_READY、部品の PAIR と rc、mem の leftover/audit_fail、db_test を確かめる。
+シリアルは --fast 115200 と --fep-off を使い、最後に SERVICES_READY、部品の PAIR と rc、mem の leftover と監査結果 (KDEBUG=1 では audit_fail が 0、KDEBUG=0 では `unmeasured` で可)、db_test を確かめる。
 
 ## 7 測定 (Ra266、「メモリへ読む」)
 - 内容: ホストの 4 MiB のファイルを /host からメモリへ読む。像は利用者が使う**製品像**で、合否もこれで決める。測定像 (`TICK_PROBE_BUILD=1`) は、届かない時の内訳を見る時だけ使う。

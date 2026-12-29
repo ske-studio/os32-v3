@@ -118,7 +118,7 @@ G2 で GUI.PKG を両機種の Normal 以上に揃えた。G3 の [製品受入]
 | 3 | `kbdstat` | 差ではない。PC-98 の製品も、計測の像 (KDEBUG_MEASURE) でなければ NOSYS (`kbd.c` の kbd_diag・kbd_diag_log) | — | — |
 | 4 | 起動の固定 2 秒 | PowerMac は LAN を始めた後に必ず 2 秒、直に見回る (段 2 の後は `platform_boot_root_ready` の中)。netcd の mount と検査 b04 の `ready` がこの間の見回りに頼る。PC-98 に無い。起動の流れの段 2〜5 では動かさず、G4 の実機で起動した後に決める | 小 | G4 の起動の後 |
 | 5 | カーネル内の例外からの復帰 | 済み。[確定設計](../../decisions/ppc/PPC_KERNEL_FAULT_DESIGN.md) に従い、syscall 中の例外はアプリだけを終了し、停止時は理由を表示する | — | — |
-| 6 | 診断の部品 (N8) | peek・自己試験・共通 op の振り分けは済み。観測点を登録するのは PC-98 の GeForce・Trident だけ。PowerMac に kaudit ([棚卸し](../../design/kdebug/README.md)) と自己試験の続き (`selftest_post_exec`・`selftest_post_unicode`) を入れ、PC-98 の `platform_boot_peripherals` 冒頭の 3 呼出しを共通の段 6 に移す ([起動の流れ](../../decisions/BOOT_FLOW_DESIGN.md) §3) | 中〜大 | — |
+| 6 | 診断の部品 (N8) | peek・自己試験・共通 op と import 表・[監査](../../design/kdebug/README.md) を共通化。[段 6](../../decisions/BOOT_FLOW_DESIGN.md) で頁照合と監査を行う。Unicode・pool_model・appmem・slack・PCM の PowerMac 対応は次段 | 中〜大 | — |
 | 6b | `peek -m` の範囲 | PC-98 は任意の物理番地、PowerMac は `hw` が許すレジスタの 1 語だけ。起動の写像の再設計の後に見直す | 小 | 起動の写像 |
 | 6c | 自己試験の `time_now` | 起動の流れの段 2 で入れる。待ちの口 `cpu_delay_us` を PowerMac の clock.c に置き (タイムベース)、PowerMac の kdebug の import に `sys_time_now`・`cpu_delay_us` を足して、`time_now` の項目を両機種で回す。`cpu_calibrate`・lease・ring3 の項目は PC-98 だけのまま | 小 | 18 の段 2 |
 | 7 | ブザー | 済み。PCM の出口で矩形波を鳴らす。G4 で耳で確かめるのは未 | — | — |
@@ -132,7 +132,7 @@ G2 で GUI.PKG を両機種の Normal 以上に揃えた。G3 の [製品受入]
 | 15 | USB の読み込み表と割り込みの殻 | 要求表と IRQ 登録・解除を共通化。DMA 等は機種側に残す | 中 | 済み |
 | 16 | 試験の 2 重 | `userland/ppc` の未使用・重複分 23 本を削除 | 中 | 済み。hello・fault はリンク試験、sndl_fault・fp_probe は CPU 固有の確認、guiprob は両機種の GUI 受入に残す |
 | 17 | 旧い道の片付け | 像を powermac と link-sh に絞り、PLN1 と PDIAG の命令を廃止。手動の受入道具が残る | 中〜大 | — |
-| 18 | 起動の骨格の共通化 (B01) | `ppc_kernel.c` と PC-98 の `kernel.c` が別の段取り。ユーザー (2026-12-27)「なるべく機種依存のない形で。」(2026-11-24 の「実装はしないでね」に替わる)。段取りは共通の 1 本に置き、機種の側は違う所の関数だけにする。段 1 は済み。段 2〜5 の書き下しは [BOOT_FLOW_DESIGN](../../decisions/BOOT_FLOW_DESIGN.md) §7、関数の一覧は [BOOT_FLOW_STUBS](../../decisions/BOOT_FLOW_STUBS.md)、前後の決まりは同設計の §3-5。段 2 は PowerMac の像を 2 種類にした版の上に作り、PowerMac のタイマーの仕事より先に入れる | 大 | — |
+| 18 | 起動の骨格の共通化 (B01) | `ppc_kernel.c` と PC-98 の `kernel.c` が別の段取り。ユーザー (2026-12-27)「なるべく機種依存のない形で。」(2026-11-24 の「実装はしないでね」に替わる)。段取りは共通の 1 本に置き、機種の側は違う所の関数だけにする。全 5 段は実装済み (設計の状態行)。段と関数の対応は [BOOT_FLOW_DESIGN](../../decisions/BOOT_FLOW_DESIGN.md) §7 と [BOOT_FLOW_STUBS](../../decisions/BOOT_FLOW_STUBS.md)、前後の決まりは同設計の §3-5。段 2 は PowerMac の像を 2 種類にした版の上に作り、PowerMac のタイマーの仕事より先に入れる | 大 | — |
 | 19 | エラーの文の色 | PowerMac の文字画面でも PC-98 と同じくエラーを赤で表示する | 小 | 済み |
 
 逆向き (PowerMac に在って PC-98 に無い物):

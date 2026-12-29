@@ -3226,6 +3226,18 @@
       "name_hash",
       "version"
     ],
+    "struct paging_audit_view": [
+      "enabled",
+      "fixed_valid",
+      "identity_end",
+      "lowmap_busy",
+      "shell_guard",
+      "shm_ro",
+      "sqlite_guard",
+      "tables",
+      "user_base",
+      "user_pages"
+    ],
     "struct pci_dev": [
       "bar",
       "bus",
@@ -3697,7 +3709,6 @@
     "GF1_CYCLE",
     "GF1_EINVAL",
     "GF1_EIO",
-    "GF1_EIRQ",
     "GF1_EMAP",
     "GF1_ENOSPC",
     "GF1_EPCI",

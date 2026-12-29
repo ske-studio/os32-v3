@@ -34,7 +34,7 @@
 ## 0. 前提と結論
 
 - 基点 main b97b327e0 (KAPI v106)。読み取りだけ。ビルド・検査・実機は未実施。前景 1 本・協調切替、整数演算。
-- 略: LIB = userland/lib/gfx/v2、GS = userland/gshell/src、GUI = userland/rust/libos32gui/src、C = sys/hal/gfx/gfx_core.c、GF = sys/dev/video/geforce、HO = docs/decisions/gui/GUI_HANDOFF_DESIGN.md、GD = docs/decisions/gui/GFX_DIRECT_DESIGN.md (本体と追記 1)、GM = PM の作業置き場の `gfx-modes-1222/DESIGN.final.md` (M1〜M4)。
+- 略: LIB = userland/lib/gfx/v2、GS = userland/gshell/src、GUI = userland/rust/libos32gui/src、C = sys/hal/gfx/gfx_core.c、GF = sys/dev/video/geforce、HO = docs/decisions/gui/GUI_HANDOFF_DESIGN.md、GD = docs/decisions/gui/GFX_DIRECT_DESIGN.md、GM = PM の作業置き場の `gfx-modes-1222/DESIGN.final.md` (M1〜M4)。
 - gshell と窓の部品は大きさ・形式を既に変数で持つ。足す物は 4 つ: (1) 直接色での 16 色の持ち方 (LIB)、(2) 鍵 GFXMODE と gshell が起動で当てる所、(3) GeForce の直接色の親子、(4) Settings の Screen ページ。KAPI は足さない。
 - 候補は 2 つ: 候補 1 = G1〜G3 (M2・M3 の後)、候補 2 = G4 (M4 の後)。実機 Ra266 で今見える変化は色の深さだけ (Trident は 640×480 まで、GeForce は M4 と W1 の答えまで 640×480@60)。
 
@@ -114,7 +114,7 @@ GS/screenmode.rs (新設、約 70 行) の `enter_screen(st, fresh)` を lib.rs 
 4. wm::read_screen_info → wm::install_system_palette → マウスの範囲 → cursor::install (lib.rs の今の順)。
 
 - 当てられない時は鍵を残す。一覧に無い時は従来の文、設定失敗で refresh_info が通る時は `GFXMODE 1024x768-32bpp@60: cannot set mode (rc=-1), using the default` の形で実際の戻り値を出す。既定の DRAW を開けない時や refresh_info も失敗した時は別の 1 行を出して CUI へ戻る。
-- 全画面の子から戻った時 (lib.rs): kernel が親の保存した mode を当て直す (HO §4、GD ADDENDUM 確定)。gshell は当て直さない。
+- 全画面の子から戻った時 (lib.rs): kernel が親の保存した mode を当て直す (HO §4、GD §5-1)。gshell は当て直さない。
 - CUI の文字の画面と、CUI から起動した全画面アプリは変えない。GFXMODE を読むのは gshell だけ。 PowerMac だけは例外で、カーネルも起動の時に読み、文字の画面と CUI のアプリも同じ大きさにする (U160、[PPC_FB_SCALE_DESIGN](../ppc/PPC_FB_SCALE_DESIGN.md))。
 
 ### 3-4 Settings の Screen ページ (G4)
@@ -229,7 +229,7 @@ Start → Settings... の 5 行目 `Screen : 1024x768 32bit 60Hz...`。起動ペ
 確かめていない事 (段の最初に見る):
 - gshell の WmGfx 経由の mode_set は今まで呼ばれていない (G2)。
 - gf_v2 の層から head ごとの gamma の表を書いてよいか、層の検査が通るか。だめなら表示の層に 1 口足す (G3)。
-- GeForce の戻りで mode の設定が何回起きるか (geforce_init の active の枝は今の走査を保つと書く。GD ADDENDUM §1 の表は init が home に戻すと読んでいる) (G3)。
+- GeForce の戻りで mode の設定が何回起きるか (geforce_init の active の枝は今の走査を保つと書く。畳む前の GD (追記 1 §1 の表) は init が home に戻すと読んでいた) (G3)。
 - lib/bootjson を gfxmodes.bin と gshell に結べるか。gshell.bin の上限の余り。GeForce の実機の VRAM の量。診断 12 本が画面宛てか。
 
 未決 (ユーザー):

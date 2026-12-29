@@ -28,6 +28,6 @@ formatter に cold 属性を付ける。
 
 ## PowerMac の表示
 
-PowerMac の exec 像は共通の収集・整形と行追加の関数を使う。見出しは `PowerMac OS32 v<SYS_VERSION>`。装置行は CPU（起動時に保存した PVR）、IRQ（MPIC の source 数）、DEC（設定周波数と `(configured)`）、SER（ESCC の設定 baud）、GFX（OF-fb の幅・高さ・bpp と状態）の順。DEC は常に出す。CPU は保存済み、IRQ は数が非ゼロ、SER は状態取得成功時に出す。
-起動時および GUI からの復帰時に OF-fb コンソールが稼働すると、GFX 行に `active` が付く。幅・高さ・bpp のいずれかが取得できなければ GFX 行を省く。
+PowerMac の exec 像は共通の収集・整形と行追加の関数を使う。見出しは `PowerMac OS32 v<SYS_VERSION>`。装置行は CPU（起動時に保存した PVR）、IRQ（MPIC の source 数）、DEC（設定周波数と `(configured)`）、SER（ESCC の設定 baud）、GFX（of_fb の幅・高さ・bpp と状態）の順。DEC は常に出す。CPU は保存済み、IRQ は数が非ゼロ、SER は状態取得成功時に出す。
+起動時および GUI からの復帰時に of_fb コンソールが稼働すると、GFX 行に `active` が付く。幅・高さ・bpp のいずれかが取得できなければ GFX 行を省く。
 起動情報が取れたら Commit と Image CRC を出す。FD 像も kdebug・sqlite stack・services を表示し、SQLite のない像では `sqlite stack high-water=0 of 0` と `services: MINIMAL public=0` になる。

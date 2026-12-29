@@ -156,10 +156,12 @@ int main(int argc, char **argv, KernelAPI *api)
         if (gfx2_draw_present_200(g, screen)) goto done;
 
         fps_frames++;
-        if (api->get_tick() - fps_tick >= 100) {
-            fps = fps_frames;
+        u32 now = api->get_tick();
+        u32 elapsed = now - fps_tick;
+        if (elapsed >= OS32_TICK_HZ) {
+            fps = (fps_frames * OS32_TICK_HZ + elapsed / 2) / elapsed;
             fps_frames = 0;
-            fps_tick = api->get_tick();
+            fps_tick = now;
 
             /* FPS表示 */
             if (gfx2_draw_fill(screen, (GXRect){STAGE_X, STAGE_H + STAGE_Y + 4, 100, 12}, INDEX(0))) goto done;

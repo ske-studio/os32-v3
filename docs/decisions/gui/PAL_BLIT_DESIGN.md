@@ -95,7 +95,7 @@ GUI の窓の中の 256 色のアプリは鍵つきの写しなので、この�
 3. `table`: 表 A と表 B を、待たずに続けて別の領域へ描き、両方を照合する。
 
 番兵も含めて READBACK で全画素を §1 の式と比べる (8888 は 32 bit 全部)。終わりは空の `gfx2_submit` の番号で待つ。
-出力は `gfxdiag palblit <形式> <full|scale|table> <時間>us pixel_errors=N guard_errors=N`。誤りは最初の 1 画素の位置・読んだ値・期待を 1 行。NOSYS なら `gfxdiag palblit FAIL not HW`。
+出力は 1 画面 (12 行) に収める。見出し `gfxdiag palblit: px/g = pixel_errors/guard_errors`、形式ごとに `<形式> full <時間>us px/g  table <時間>us px/g` の 1 行と、`scale 1-5`・`scale 6-10` の時間の行と px/g の行。誤りは最初の 1 画素の位置・読んだ値・期待を 1 行。NOSYS なら `gfxdiag palblit FAIL not HW`。
 
 誤りの読み方: 全部違う → 組み替えた命令か表の texture の語。番号が 1 ずれる → 座標。565 の下の bit だけ → 縮め方。大きい倍率だけ → 補間の精度 (上限の 10 を下げる)。表 A の側だけ違う → 順。
 

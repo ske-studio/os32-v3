@@ -103,7 +103,7 @@ OF の画面では面に貸すメモリは無い。窓は主記憶に置く（[S
 | `r128_reg.h` (新) | 使う番地だけ書き起こし。X の許諾の文を頭に置く |
 | `r128_snapshot.c` (新) | 控えと出力 |
 | `r128_clock.c` (新) | §6 の PLL・DDA・CRTC の純粋な計算。R2a がそのまま使う |
-| `console_text.c`・`display_provider.c`・`platform_bootgfx.h` | §4 の選び方、表の行 (`v1`・`kind`・`load`・`driver = "rage128"`・`ver_name = "Rage128"`・`auto_probe = false`) |
+| `console_text.c`・`display_provider.c`・`platform_bootgfx.h` | §4 の選び方、表の行 (`v1`・`kind`・`load`・`driver = "rage128"`・`auto_probe = false`) |
 | `modules.mk`・`module_schema.py`・`rage128_imports.def`・`ownership.mk`・PowerMac の像の一覧 | 部品 1 本ぶん (`awacs`・`cirrus` の形)。import は `kprintf` だけ |
 
 ### 5.2 OF の採取 (起動の前段)
@@ -318,7 +318,7 @@ D. `gfx_console_init` → `begin_display(0, display_provider_fallback(), true)` 
 - **色** (N `r128fb_putpalreg`): 0058 の bit 5 = 0・bit 8 = 1 (bit 0-2 は保つ) → 00b0 = 番号 → 00b4 = `R<<16 | G<<8 | B`。替わった番号だけ。
 - **`dpms`**: 0054 の bit 8-10 だけ。
 - **V2 の口**: 中身があるのは caps・enum・mode_set・flip・flip_done・palette・dpms・stop。残りは部品の text の中の既定。列挙の終わりは INVAL。`caps.heads = 1`。`native_ops` は必須の口を全部書く (描画は NOSYS)。
-- 実機: 起動の絵・文字・GUI が今と同じ。`ver` が `Rage128 1920x1200x8`。赤い文字。アプリを例外で落とし、行が読める。起動ログに R0 の行と `takeover` の行。
+- 実機: 起動の絵・文字・GUI が今と同じ。`ver` が `rage128 1920x1200x8`。赤い文字。アプリを例外で落とし、行が読める。起動ログに R0 の行と `takeover` の行。
 
 ### 8.2 R2a 解像度 (8 bit)
 - **行の表**は部品の入口で 1 度作る (`r128_mode_build`)。§6.4 の 8 行のうち、幅と高さが OF 以下の物だけを 8 bit で並べる。`GfxMode.pitch` は全部 OF の幅 (影の 1 行。CLIENT の面は結び直さない)。`hw_mode` は §6.4 の並びの 1〜8 で、これが行の ID (R2b の 16 bit は +8、32 bit は +16)。**8 bit の行を配列の先に置く** (`default_mode_from_config` は幅と高さの最初の一致を取る)。

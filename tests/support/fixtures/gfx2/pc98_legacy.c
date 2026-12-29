@@ -38,6 +38,7 @@ static void discard_char(char ch, u8 attr) {}
 
 static u32 now;
 static u32 diag_tick(void) { return now; }
+static int cursor_x(void) { return 0; }
 static i32 advance(void) { now += 100; return 0; }
 static void notice(u8 attr, const char *fmt, ...) {}
 
@@ -75,7 +76,7 @@ static int enter_builtin(u32 mode, u32 *a, u32 *gen)
 }
 
 static KernelAPI api = {
-    .shell_putchar=discard_char, .sys_yield=advance, .kprintf=notice,
+    .shell_putchar=discard_char, .sys_yield=advance, .kprintf=notice, .console_get_cursor_x=cursor_x,
     .caller_identity=identity, .get_tick=diag_tick, .kbd_trygetkey=capture, .pc98_display=pc98_display,
     .gfx2_caps=gfx2_caps, .gfx2_palette_get=gfx2_palette_get,
     .gfx2_adapter_count=gfx2_adapter_count, .gfx2_adapter_info=gfx2_adapter_info,

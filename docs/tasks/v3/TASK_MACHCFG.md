@@ -19,11 +19,11 @@
 
 ## 2. 段
 
-設計の §6 の表 (A〜N1) が 1 ファイル 1 段。受入と変異は設計の §7。
+段の記号とファイルの対応は設計の §6 の表 (A〜N1)。受入と変異は設計の §7。
 
 | 段 | 状態 |
 |---|---|
-| G-a・G1 | **完了 (2026-11-18、e196afb70、PowerPC の PM)**。7450 の NAP を設定に依らず下ろす。G4 実機で、設計の追記 P-R4 の順の 1 手目 (NAP=0) で固まりが無くなった (記録は票 TASK_PPC_REALHW §2) — 2 手目 (DPM と POW も外す) は要らない |
-| B・B1・C・M・M1 | **済 (2026-11-19、terra、astra のレビューの直し 1 回)**。契約 `sys/include/machcfg_contract.h`・`sys/include/config.h` の `SYS_MACHINE_CFG`・`sys/kern/machcfg.c`・host 試験 `machcfg-host`。段 J で sys/kern/machcfg.c をビルドに登録済み。設計の欠け 2 つは設計の末尾の「段 B・C の実装で埋めた設計の欠け」 |
+| G-a・G1 | **完了 (2026-11-18、e196afb70、PowerPC の PM)**。7450 の NAP を設定に依らず下ろす。G4 実機で、設計の §4 の順 (P-R4) の 1 手目 (NAP=0) で固まりが無くなった (記録は票 TASK_PPC_REALHW §2) — 2 手目 (DPM と POW も外す) は要らない |
+| B・B1・C・M・M1 | **済 (2026-11-19、terra、astra のレビューの直し 1 回)**。契約 `sys/include/machcfg_contract.h`・`sys/include/config.h` の `SYS_MACHINE_CFG`・`sys/kern/machcfg.c`・host 試験 `machcfg-host`。段 J で sys/kern/machcfg.c をビルドに登録済み。設計の欠け 2 つは設計の §2 (ファイル長の上限)・§3 (対象外の NAP) |
 | A・B2〜B4・D (D-i・D-ii)・E・H・J・K・N | 済 (main)。B・B1・C・M・M1 も main |
 | F・G-b・I・L・N1 | PowerPC の残り |

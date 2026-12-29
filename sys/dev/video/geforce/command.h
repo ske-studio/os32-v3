@@ -18,7 +18,6 @@ enum gf2_state { GF2_OFF, GF2_INIT, GF2_RUN, GF2_DRAIN, GF2_FAULT };
 /* Section 2: one NV40 DMA channel, last chid reserved as invalid. */
 #define GF2_CHID 0U
 #define GF2_CHID_INVALID 31U
-#define GF2_CHANNEL_CLASS 0x406eU
 #define GF2_RAMFC_BYTES 128U
 #define GF2_USER_BASE 0x00c00000U
 #define GF2_USER_STRIDE 0x1000U

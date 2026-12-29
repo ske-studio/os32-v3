@@ -106,6 +106,7 @@ void kernel_start(u32 mem_kb)
     exec_init();
     /* 6 周辺 */
     boot_stage("peripherals");
+    if (kdebug.state == KDEBUG_RUNNING) kdebug.ops.selftest_post_exec();
     platform_boot_peripherals();
     soft_opna_register();
     /* 7 サービス */
@@ -114,6 +115,7 @@ void kernel_start(u32 mem_kb)
     boot_usr_mount();
     services_boot();
     platform_boot_finish();
+    kdebug_post_probe_armed = 1;
     shlib_init();
     wall_time_rebase_rtc();
     idle_work_run();

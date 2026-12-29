@@ -5,6 +5,7 @@
 #include "shlib.h"
 /* Private SURFACE leases and the v70 single-surface USER entry. */
 #include "lease.h"
+#include "platform_vram.h"
 #include "paging_app.h"
 #include "kselftest_probe.h"
 #ifdef GFX_MEASURE_DIAG
@@ -33,9 +34,12 @@ static int alias_cache(const struct ledger_surface *sf)
     u32 p, want = sf->cache == LEDGER_CACHE_UC ? PTE_PCD : 0;
     u32 *pd = P2V(paging_kernel_pd_phys());
     for (p = sf->first; p < sf->first + sf->npages; p++) {
-        u32 pa = p * PAGE_SIZE, d = pd[PDE_INDEX(pa)], e;
+        u32 pa = p * PAGE_SIZE;
+        void *va = sf->backing >= LEDGER_SB_VRAM ? platform_vram_va(pa) : P2V(pa);
+        if (!va) continue;
+        u32 d = pd[PDE_INDEX(va)], e;
         if (!(d & PTE_PRESENT) || (d & PTE_PS)) return 0;
-        e = ((u32 *)P2V(d & PTE_FRAME_MASK))[p % PTE_COUNT];
+        e = ((u32 *)P2V(d & PTE_FRAME_MASK))[PTE_INDEX(va)];
         if (!(e & PTE_PRESENT) || (e & PTE_FRAME_MASK) != pa ||
             (e & (PTE_PCD | PTE_PWT)) != want) return 0;
     }
@@ -195,7 +199,7 @@ int lease_revoke_all(struct addrspace *as)
     return failed;
 }
 
-int lease_check(const struct addrspace *as)
+int __attribute__((cold)) lease_check(const struct addrspace *as)
 {
     u32 va, i, expected, pte, *pd;
     if (!context(as)) return LEASE_INVAL;
@@ -397,7 +401,7 @@ void kdi_selftest_lease_result(u32 result)
 
 /* Audit all real ASes under a temporary master root, preserving caller IF/CR3.
  * appslot_at includes in-construction and pending-kill slots. */
-int lease_audit_all(void)
+int __attribute__((cold)) lease_audit_all(void)
 {
     u32 refs[LEDGER_MAX_SURFACES] = {0};
     unsigned int flags;

@@ -1,5 +1,7 @@
 #include "sys/platform/pc98/gfx_config.h"
 #include "sys/hal/gfx/gfx_core.c"
+struct kdebug kdebug;
+u8 kdebug_post_probe_armed;
 #include "sys/kern/exec/exec_gfx_poll.h"
 #include "sys/platform/pc98/ver_backend.c"
 void gfx2_planar_head_mode(struct gfx2_adapter *a, int started) {}
@@ -255,9 +257,10 @@ static int ver_target_cases(void)
     ledger_surfaces[0].role = LEDGER_ROLE_DISPLAY;
     gfx_prepare_backend();
     gfx_backend_cirrus = gfx_backend_pegc;
+    gfx_backend_cirrus.name = "cirrus-gd54xx";
     gfx_backend_cirrus.init = cirrus_init;
     gfx_backend_cirrus.probe = cirrus_probe;
-    if (!has_gfx_line("GFX: PEGC 640x480x8 bpp; GUI target")) return 10;
+    if (!has_gfx_line("GFX: packed 640x480x8 bpp; GUI target")) return 10;
     ledger_surfaces[1] = ledger_surfaces[0];
     ledger_surfaces[1].backend = LEDGER_SF_CIRRUS;
     ledger_surfaces[2] = packed;
@@ -266,19 +269,19 @@ static int ver_target_cases(void)
     ledger_surfaces[2].first += packed.npages;
     if (!has_gfx_line("GFX: unknown; GUI target")) return 11;
     gfx_prepare_backend();
-    if (!has_gfx_line("GFX: PEGC 640x480x8 bpp; GUI target")) return 14;
+    if (!has_gfx_line("GFX: packed 640x480x8 bpp; GUI target")) return 14;
     gfx_init_mode(0, NULL, false);
-    if (!has_gfx_line("GFX: PEGC 640x480x8 bpp; active")) return 14;
+    if (!has_gfx_line("GFX: packed 640x480x8 bpp; active")) return 14;
     gfx_backend_pegc.shutdown = pegc_shutdown;
     gfx_shutdown();
     if (pegc_stops != 1 || devres_current() || bad) return 14;
-    if (!has_gfx_line("GFX: PEGC 640x480x8 bpp; GUI target")) return 14;
+    if (!has_gfx_line("GFX: packed 640x480x8 bpp; GUI target")) return 14;
 
     gfx_set_backend_pref(LEDGER_SF_CIRRUS);
     gfx_init_mode(0, NULL, false);
-    if (!has_gfx_line("GFX: 98 640x400x4 bpp; active")) return 15;
+    if (!has_gfx_line("GFX: pc98 640x400x4 bpp; active")) return 15;
     gfx_shutdown();
-    if (!has_gfx_line("GFX: 98 640x400x4 bpp; GUI target")) return 15;
+    if (!has_gfx_line("GFX: pc98 640x400x4 bpp; GUI target")) return 15;
 
     gfx_set_backend_pref(GFX_PREF_AUTO);
     cirrus_present = 1;
@@ -287,15 +290,15 @@ static int ver_target_cases(void)
     if (gfx_is_started() || devres_current() ||
         display_provider_preference() != LEDGER_SF_PC98) return 16;
     gfx_shutdown();
-    if (!has_gfx_line("GFX: 98 640x400x4 bpp; GUI target")) return 16;
+    if (!has_gfx_line("GFX: pc98 640x400x4 bpp; GUI target")) return 16;
 
     gfx_set_backend_pref(GFX_PREF_AUTO);
     cirrus_present = 1;
     fail_cirrus_init = 0;
     gfx_init_mode(0, NULL, false);
-    if (!has_gfx_line("GFX: Cirrus 640x480x8 bpp; active")) return 12;
+    if (!has_gfx_line("GFX: cirrus-gd54xx 640x480x8 bpp; active")) return 12;
     gfx_shutdown();
-    if (!has_gfx_line("GFX: Cirrus 640x480x8 bpp; GUI target")) return 13;
+    if (!has_gfx_line("GFX: cirrus-gd54xx 640x480x8 bpp; GUI target")) return 13;
     return 0;
 }
 

@@ -9,7 +9,6 @@
 #define ledger_exc_ops (kdi_get_ledger_exc_ops())
 #define ledger_irq_ops (kdi_get_ledger_irq_ops())
 #define ledger_region_count (kdi_get_ledger_region_count())
-#define paging_memmap_bad_count (kdi_get_paging_memmap_bad_count())
 #define paging_range_reject_count (kdi_get_paging_range_reject_count())
 #define ring3_range_reject_addr (kdi_get_ring3_range_reject_addr())
 #define ring3_range_reject_count (kdi_get_ring3_range_reject_count())
@@ -37,14 +36,13 @@
 #define ledger_regions (kdi_ptr_ledger_regions())
 #define ledger_resources (kdi_ptr_ledger_resources())
 #define irq_lines (kdi_ptr_irq_lines())
-#define paging_memmap_bad (kdi_ptr_paging_memmap_bad())
 #define v86_gp_cs (kdi_get_v86_gp_cs())
 #define v86_gp_ip (kdi_get_v86_gp_ip())
 #define v86_session (*kdi_ptr_v86_session())
 #define v86_gcap_phase (*kdi_ptr_v86_gcap_phase())
 #define v86_gcap_alloc_count (*kdi_ptr_v86_gcap_alloc_count())
 #define v86_gcap_free_count (*kdi_ptr_v86_gcap_free_count())
-#define KDI_INDEX_shlib_read_page 281
+#define KDI_INDEX_shlib_read_page 280
 #define KDI_ADDR_shlib_read_page ((__typeof__(&shlib_read_page))(uptr)kdebug_import_slots[KDI_INDEX_shlib_read_page])
 #define kbd_inject_drop_count (kdi_get_kbd_inject_drop_count())
 #define ring3_ls_start (kdi_ptr_ring3_ls_start())

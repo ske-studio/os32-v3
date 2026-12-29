@@ -36,7 +36,7 @@
 
 ## 3. 終わり
 
-- `recover status` (IDLE または VERIFIED)、`ver`、`mem` (leftover・audit_fail が 0)。
+- `recover status` (IDLE または VERIFIED)、`ver`、`mem` (leftover が 0、KDEBUG=1 では audit_fail が 0、KDEBUG=0 では `unmeasured` で可)。
 - CUI のまま、最後に **GRPH+2+RESET** (31kHz)、再起動後の `ver` と 09A8h。
 - **A2 をやり直す前と route-test の前は、ユーザーが電源を切って入れ直す** (CPU のリセットが PCI の RST# を出す保証は無く、A2 の PMC.ENABLE bit0 などが残りうる。GRPH+2+RESET は 31kHz の設定と新しい起動のためで、冷えた状態への戻りの代わりにしない)。入れ直した後に ver・Image CRC・recover status (IDLE・sid 0) と PMC・1850h・1854h の初期値を記録し、inspect → A1 からやり直す (新しい起動では前の snapshot を使わない)。
 - 0FACh の初めての書込み — 承認 3 (A2 を止めた後、IDLE・session 0 の新しい起動で。route-test は session 0 だけ受ける):

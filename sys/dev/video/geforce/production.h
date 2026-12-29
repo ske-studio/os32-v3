@@ -23,8 +23,6 @@ struct gf_production_resources {
     struct recover_bar_extent bars[RECOVER_BAR_COUNT];
     struct gfinit_resource_reject reject; /* set when the bus-0 scan rejects */
 };
-/* Failure record target for a resource reject: BDF (dev<<3|fn) << 8 | reg. */
-#define GF_PRODUCTION_REJECT_TARGET(r) ((((r)->dev << 3 | (r)->fn) << 8) | (r)->reg)
 struct gf_production_local { u32 alias, index, value; bool valid; };
 struct gf_production_scratch {
     struct gf_init_context init;

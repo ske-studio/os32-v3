@@ -4,7 +4,7 @@
 
 #include "types.h"
 
-#define UNICODE_FILE_PAIRS       7063
+#define UNICODE_FILE_PAIRS       7070
 #define UNICODE_FILE_PAIR_BYTES  4
 #define UNICODE_FILE_BYTES      (UNICODE_FILE_PAIRS * UNICODE_FILE_PAIR_BYTES)
 #define UNICODE_FILE_PAGES      7

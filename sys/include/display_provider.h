@@ -21,7 +21,6 @@ void display_provider_set_fallback(GfxBackend *be);
 #define GFX_PREF_AUTO 0
 
 struct gfx_provider {
-    const char *ver_name;
     u8 bundle_role;
     bool client_before_init, auto_probe, init_by_query;
     u32 (*key)(void);

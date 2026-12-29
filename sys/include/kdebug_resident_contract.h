@@ -4,7 +4,7 @@
 #include "types.h"
 #include "os32_kapi_shared.h"
 
-#define KDEBUG_OPS_VERSION 5U
+#define KDEBUG_OPS_VERSION 6U
 
 struct hwdev_core_api;
 
@@ -13,7 +13,7 @@ struct kdebug_ops {
     u32 version;
     void (*selftest_run)(void);
     void (*selftest_post_exec)(void);
-    void (*selftest_post_unicode)(void);
+    void (*audit)(const char *tag);
     void (*selftest_post_probe)(void);
     void (*crt_diag_bootlog)(void);
     int (*gcap_capture)(int mode, V86Gcap *out);
@@ -52,5 +52,19 @@ enum kdebug_state {
     /* 3..6 and 9/11/12 come from module_image_result. */
     KDEBUG_NO_PAGES = 7, KDEBUG_SHORT_READ = 8, KDEBUG_INIT_FAILED = 10
 };
+
+extern u8 kdebug_post_probe_armed;
+
+static inline void kdebug_audit(const char *tag)
+{
+    if (kdebug.state == KDEBUG_RUNNING) kdebug.ops.audit(tag);
+}
+
+static inline void kdebug_post_probe_once(void)
+{
+    if (!kdebug_post_probe_armed) return;
+    kdebug_post_probe_armed = 0;
+    if (kdebug.state == KDEBUG_RUNNING) kdebug.ops.selftest_post_probe();
+}
 
 #endif

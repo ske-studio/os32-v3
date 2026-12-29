@@ -12,7 +12,7 @@ import re
 import struct
 import subprocess
 
-from gen_kdebug_imports import ABI_SYMBOL, declaration, symbols, hwdev_gf_objects, hwdev_inventory
+from gen_kdebug_imports import import_rows, ABI_SYMBOL, declaration, symbols, hwdev_gf_objects, hwdev_inventory
 from mkmod import Elf
 from module_schema import COMPONENTS, HEADER_FIELDS
 
@@ -65,11 +65,11 @@ def audit(out, cross):
     private = json.loads((ROOT/'sys/dev/hwdev/hwdev_imports.def').read_text())['imports']
     require([int(r[0]) for r in rows] == [e['index'] for e in private if e['group'] == 'core'],
             'core slot order/count')
-    imports = {r['symbol']: r for r in json.loads((ROOT/'sys/kern/module/kdebug_imports.def').read_text())['imports']}
+    imports = {r['symbol']: r for r in import_rows()}
     core_names = {r[1] for r in rows}
     kernel_names = refs & imports.keys()
     require(refs == core_names | kernel_names, f'missing={refs-core_names-kernel_names}, unused={core_names-refs}')
-    kernel_rows = re.findall(r'^\| (\d+) \| (\w+) \| (\d+) \|$',
+    kernel_rows = re.findall(r'^\| (\d+) \| (\w+) \|$',
                              kernel_table, re.M)
     # The reviewed declaration list owns the private slot order, which differs
     # from kdebug index order. Reconcile it with both object users and the docs.
@@ -78,15 +78,15 @@ def audit(out, cross):
     require(len(kernel_names) == len(private_kernel), 'kernel import table count')
     require({e['symbol'] for e in private_kernel} == kernel_names,
             'private kernel import slots/symbols')
-    expected_kernel = [(str(e['index']), e['symbol'], str(imports[e['symbol']]['index']))
+    expected_kernel = [(str(e['index']), e['symbol'])
                        for e in private_kernel]
-    require(kernel_rows == expected_kernel, 'kernel import table order/symbol/index')
+    require(kernel_rows == expected_kernel, 'kernel import table order/symbol')
     slots = []
     for index, name, source in rows:
         slots.append(dict(index=int(index), symbol=name, declaration=declaration(
             dict(symbol=name, source=source, kind='FUNC'), ROOT),
             users=[p.name for p in gf if name in symbols(nm, [p], True)]))
-    kernel = [dict(symbol=n, kdebug_index=imports[n]['index'], declaration=declaration(imports[n], ROOT))
+    kernel = [dict(symbol=n, declaration=declaration(imports[n], ROOT))
               for n in sorted(kernel_names, key=lambda n: imports[n]['index'])]
     groups = {g: dict(text=0, rodata=0, data=0, bss=0) for g in ('module', 'gf')}
     details = {}

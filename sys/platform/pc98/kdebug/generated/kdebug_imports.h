@@ -55,6 +55,7 @@
 #include "sys/kern/gui.h"
 #include "sys/kern/irq/irq.h"
 #include "sys/kern/irq/irq_math.h"
+#include "sys/kern/kselftest.h"
 #include "sys/kern/kstack_hw.h"
 #include "sys/kern/kstring.h"
 #include "sys/kern/mm/dma_pool.h"
@@ -87,7 +88,6 @@ u32 kdi_get_ledger_check_fail(void);
 u32 kdi_get_ledger_exc_ops(void);
 u32 kdi_get_ledger_irq_ops(void);
 u32 kdi_get_ledger_region_count(void);
-u32 kdi_get_paging_memmap_bad_count(void);
 u32 kdi_get_paging_range_reject_count(void);
 u32 kdi_get_ring3_range_reject_addr(void);
 u32 kdi_get_ring3_range_reject_count(void);
@@ -126,13 +126,10 @@ struct ledger_surface *kdi_ptr_ledger_surfaces(void);
 struct ledger_region *kdi_ptr_ledger_regions(void);
 struct ledger_resource *kdi_ptr_ledger_resources(void);
 struct irq_line *kdi_ptr_irq_lines(void);
-u32 *kdi_ptr_paging_memmap_bad(void);
 void kdi_kselftest_count(int pass);
 void kdi_kselftest_reset(void);
 u32 kdi_get_kselftest_pass(void);
 u32 kdi_get_kselftest_fail(void);
-int kdi_kaudit_last_rc(int tag);
-int kdi_kaudit_skipped(int tag);
 u32 kdi_get_v86_gp_cs(void);
 u32 kdi_get_v86_gp_ip(void);
 struct v86_session_state *kdi_ptr_v86_session(void);
@@ -145,8 +142,8 @@ void kdi_set_kbd_inject_drop_count(u32 value);
 const u8 *kdi_ptr_ring3_ls_start(void);
 const u8 *kdi_ptr_ring3_ls_end(void);
 u32 *kdi_ptr___kernel_resident_end(void);
-#define KDEBUG_IMPORT_COUNT 330
-#define KDEBUG_ABI_GEN 0x4a51eec7u
+#define KDEBUG_IMPORT_COUNT 329
+#define KDEBUG_ABI_GEN 0x8177820au
 #include "sys/kern/module/module_image.h"
 extern void (*const kdebug_kexports[])(void);
 extern const struct module_symbol_contract kdebug_import_contracts[];

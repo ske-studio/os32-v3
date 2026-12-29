@@ -7,9 +7,10 @@
 
 #include "types.h"
 
-#define AUDIT_TAG_MAX 32
-extern u32 audit_runs, audit_fail;
-extern char audit_first_fail_tag[AUDIT_TAG_MAX];
+struct memory_page_counts;
+extern u32 audit_runs, audit_fail, memmap_audit_skip;
+void kdi_kaudit_count(int bad, const char *tag);
+int kdi_boot_page_counts(struct memory_page_counts *out);
 
 /* カーネルが実際に使うプリミティブ (kstring_asm / kmalloc / kprintf) の
  * 境界ケースを実機上で検証する。ブート時に 1 回呼ぶ。
@@ -23,18 +24,8 @@ int kselftest_run(void);
  * 読むのはその 2 つなので、後から増えても「全部通ったか」の意味は変わらない)。
  * 戻り値: 失敗した項目数 (0 = 全て通過)。 */
 int kselftest_run_post_exec(void);
-int kselftest_run_post_unicode(void);
-int kselftest_run_audit(const char *tag);
 int kselftest_run_post_probe(void);
-void kselftest_audit_v86_return(void);
 
-/* These diagnostics remain in the kernel in both KDEBUG modes. */
-enum kaudit_tag { KAUDIT_POST_EXEC, KAUDIT_POST_PROBE, KAUDIT_POST_EXEC_SHM, KAUDIT_TAG_COUNT };
-void kaudit_boot_pages(void);
-void kaudit_post_exec(void);
-void kaudit_post_probe(void);
-int kdi_kaudit_last_rc(int tag);
-int kdi_kaudit_skipped(int tag);
 void kselftest_count(int pass);
 void kdi_kselftest_count(int pass);
 void kdi_kselftest_reset(void);

@@ -104,6 +104,29 @@ static inline int gfx2_put_run(const struct gfx2_exec *ex, i32 x, i32 y, i32 wid
     return ex->runs->put(ex->runs->ctx, &run);
 }
 
+static inline void gfx2_fill_pixel(u8 *pixel, u32 fmt, u32 cpp, u32 value)
+{
+    gfx2_px_write(pixel, fmt, value);
+    if (cpp == 2) __builtin_memcpy(pixel + 2, pixel, 2);
+}
+
+void gfx2_fill_row(u8 *p, i32 width, const u8 *pixel, u32 cpp);
+
+static inline void gfx2_touch_run(struct gfx2_rect *t, i32 x, i32 y, i32 count)
+{
+    if (!t->h) {
+        *t = (struct gfx2_rect){x, y, count, 1};
+    } else {
+        i32 right = t->x + t->w, bottom = t->y + t->h;
+        if (x < t->x) t->x = x;
+        if (y < t->y) t->y = y;
+        if (x + count > right) right = x + count;
+        if (y + 1 > bottom) bottom = y + 1;
+        t->w = right - t->x;
+        t->h = bottom - t->y;
+    }
+}
+
 /* Publish a contiguous segment of a row after the pixels have been computed. */
 static inline int gfx2_finish_span(const struct gfx2_exec *ex, struct gfx2_rect *t,
                                    i32 left, i32 y, i32 end, i32 count,
@@ -116,17 +139,7 @@ static inline int gfx2_finish_span(const struct gfx2_exec *ex, struct gfx2_rect 
         if (rc) return rc;
     }
     if (ex->runs) return gfx2_put_run(ex, x, y, count);
-    if (!t->h) {
-        *t = (struct gfx2_rect){x, y, count, 1};
-    } else {
-        i32 right = t->x + t->w, bottom = t->y + t->h;
-        if (x < t->x) t->x = x;
-        if (y < t->y) t->y = y;
-        if (x + count > right) right = x + count;
-        if (y + 1 > bottom) bottom = y + 1;
-        t->w = right - t->x;
-        t->h = bottom - t->y;
-    }
+    gfx2_touch_run(t, x, y, count);
     return 0;
 }
 

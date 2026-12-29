@@ -356,7 +356,7 @@ i32 gf5_link_clock64(void *owner, u64 *us);
 | GF3_EUNSUPPORTED / GF4_EUNSUPPORTED / GF4_ENODEV | GF5_ENOTSUP |
 | GF4_EBUSY | GF5_EBUSY |
 | GF2_ETIME / GF4_ETIME / GF_SCRIPT_ETIME | GF5_ETIME |
-| GF1_EPCI / GF1_EMAP / GF1_EIRQ / GF1_ESTOP / GF1_EIO / GF2_EMAP / GF2_EIO / GF2_EFAULT / GF2_EEXIST / GF2_ECLASS / GF2_ESTOP / GF3_EFORMAT / GF4_EFORMAT / GF4_EPLL / GF4_EDDC / GF4_EEDID / GF_SCRIPT_EIO / 未知値 | GF5_EIO |
+| GF1_EPCI / GF1_EMAP / GF1_ESTOP / GF1_EIO / GF2_EMAP / GF2_EIO / GF2_EFAULT / GF2_EEXIST / GF2_ECLASS / GF2_ESTOP / GF3_EFORMAT / GF4_EFORMAT / GF4_EPLL / GF4_EDDC / GF4_EEDID / GF_SCRIPT_EIO / 未知値 | GF5_EIO |
 - drain_pauseはadmission(false)→gf2_fence_emit/wait（元dl）→gf2_fifo_pause（既存独自2秒）→GR idle。GR idleはC2-links内の非公開helperが既存ioで00400700を読み、NV40のSYNC_STALL=00004000を除いたbitsの消滅を待つ（`N/nvkm/engine/gr/nv04.c:1211`、`gr/regs.h:160`）。手本の2秒と外側dlで打切り、架空の公開idle APIや追加lock/監視を作らない。既存F2の内側待ちが外側dl内に必ず収まるとは主張しない。
 - unpauseはold_rc退避→ch->last_rc=0→void gf2_fifo_resume→last_rc/state/fault照合。新失敗は保持して負rc、無ければold_rc復元・戻り0。失敗時はF5 FAULT・受付閉で、F2が必ずFAULT化するとは仮定しない（`O/hwdev/gf/fifo.c`）。clock/volt/fan単独には停止を広げない。
 - B6は全生存予約をgf_vram_nextで列挙し1予約1extent、node/owner/ID/generation/offを保持、restoreはmatchして再reserveしない。全確保後・破壊前にcallerへimageを渡しgf5は借用、失敗でも勝手にfreeしない。tripは深いコピー、image.displayはgf4_saved v2。metadata/trip/extent/画像はsizeofとu64合計で計上、固定snapshot上限なし（`D/api.h:13,21,33`、F4:376）。

@@ -2,10 +2,11 @@
 #include "gfx2_sw.h"
 #include "kstring.h"
 
-static void fill_row(u8 *p, i32 width, const u8 *pixel, u32 cpp)
+void gfx2_fill_row(u8 *p, i32 width, const u8 *pixel, u32 cpp)
 {
     if (cpp == 1) {
-        kmemset(p, pixel[0], width);
+        if (width == 1) *p = pixel[0];
+        else kmemset(p, pixel[0], width);
     } else {
         i32 pairs = cpp == 2 ? width / 2 : width;
         for (i32 i = 0; i < pairs; ++i) __builtin_memcpy(p + i * 4, pixel, 4);
@@ -26,12 +27,11 @@ int gfx2_sw_fill(const struct gfx2_exec *ex, struct gfx2_rect *touched)
     /* submit routes patterns and other ROPs separately. Encode once in
      * surface byte order, including on big-endian CPUs. */
     u8 pixel[4];
-    gfx2_px_write(pixel, ex->dv.fmt, ex->op->fg.v);
-    if (fmt.cpp == 2) __builtin_memcpy(pixel + 2, pixel, 2);
+    gfx2_fill_pixel(pixel, ex->dv.fmt, fmt.cpp, ex->op->fg.v);
     if (ex->dv.sync) {
         i32 cap = GFX2_SW_ROW_BYTES / fmt.cpp;
         u8 *row = gfx2_sw_rowbuf[0];
-        fill_row(row, r->w < cap ? r->w : cap, pixel, fmt.cpp);
+        gfx2_fill_row(row, r->w < cap ? r->w : cap, pixel, fmt.cpp);
         for (i32 y = r->y; y < r->y + r->h; ++y) {
             for (i32 off = 0; off < r->w;) {
                 i32 width = r->w - off;
@@ -44,7 +44,7 @@ int gfx2_sw_fill(const struct gfx2_exec *ex, struct gfx2_rect *touched)
         return 0;
     }
     for (i32 y = r->y; y < r->y + r->h; ++y) {
-        fill_row(gfx2_view_at(&ex->dv, r->x, y, fmt.cpp), r->w, pixel, fmt.cpp);
+        gfx2_fill_row(gfx2_view_at(&ex->dv, r->x, y, fmt.cpp), r->w, pixel, fmt.cpp);
         rc = gfx2_put_run(ex, r->x, y, r->w);
         if (rc) return rc;
     }

@@ -1,4 +1,6 @@
 #include "sys/hal/gfx/gfx_core.c"
+struct kdebug kdebug;
+u8 kdebug_post_probe_armed;
 #include "sys/dev/video/of_fb/backend_of_fb.h"
 /* This probe binds only a RAM client. */
 void *platform_vram_va(u32 phys) { __builtin_trap(); }

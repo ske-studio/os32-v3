@@ -64,7 +64,7 @@ PM が `land_gate.py --needs-boot origin/main` で不要と確認した時は両
 | kdebug | on・off の各設定が再起動後も保たれ、on で pair の CRC が像と一致し、mem・peek が応答する。 |
 | exec | `hello` の KAPI OK 表示 の後にシェルへ戻り `ver` が応答。t5a_display から sndl_test・sndl_test.bin を起動し、PASS 表示後に戻る。 |
 | FAT | ファイルを作成・更新し、各時刻と操作時刻の差が 2 秒以内 (FAT のディレクトリ項目の時刻は 2 秒刻みで記録されるため)。 |
-| GUI / 端末 | 打鍵、GUI の出入り、端末 2 つの起動・切替・終了を確認し、終了後の leftover・audit_fail がともに 0。 |
+| GUI / 端末 | 打鍵、GUI の出入り、端末 2 つの起動・切替・終了を確認し、終了後の leftover が 0。KDEBUG=1 では audit_fail が 0、KDEBUG=0 では `unmeasured` で可。 |
 
 週次の PC-98 段の台本と所要は [reference.md](reference.md) §2。
 

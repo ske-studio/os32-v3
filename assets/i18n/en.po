@@ -2691,7 +2691,7 @@ msgstr "Only hd0 is supported.\n"
 
 msgctxt "app:inst"
 msgid "inst_foreground"
-msgstr "Need foreground, mounted %s root and safe LBA range.\n"
+msgstr "Need foreground, mounted %s root and safe LBA range. On rescue media, use update or restore without --confirm.\n"
 
 msgctxt "app:inst"
 msgid "inst_rescue"

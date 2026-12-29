@@ -64,7 +64,6 @@ void _stop(void) { check(0, "restore mapping"); }
 void v86_io_reset_policy(void) { tss_iomap_deny_all(); ++resets; }
 void v86_bios_detach_disk(void) { ++detaches; }
 void gfx_v86_return(void) {}
-void kselftest_audit_v86_return(void) {}
 void v86_module_session_release(void)
 {
     check(!kctx_exc_depth && !kctx_irq_depth && detaches == 1, "foreground release");

@@ -440,7 +440,7 @@ static int exec_launch_image(const char *cmdline, int gui_arg, int line_edit, st
         if (want_ring3) exec_heap_user_init(ctx->as);
         else if (exec_heap_size) exec_heap_init_at(exec_heap_base, exec_heap_size);
 
-        if (want_ring3) exec_selftest_run_audit("AS-launch");
+        if (want_ring3) kdebug_audit("AS-launch");
 
         int initial_gui = is_shell && kstrcmp(resolved, SYS_GSHELL_BIN) == 0;
         u32 context = initial_gui ? INPUT_CONTEXT_GUI :

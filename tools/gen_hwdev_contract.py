@@ -9,7 +9,7 @@ import struct
 import subprocess
 import tempfile
 import zlib
-from gen_kdebug_imports import declaration, fnv1a
+from gen_kdebug_imports import import_rows, declaration, fnv1a
 from module_schema import COMPONENTS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,16 +29,14 @@ def slots():
     doc = DOC.read_text()
     core = re.findall(r'^\| (\d+) \| `(\w+)` \| `([^`]+)` \|$',
                       doc.split('## 2.', 1)[1].split('## 3.', 1)[0], re.M)
-    imports = {e['symbol']: e for e in json.loads((ROOT/'sys/kern/module/kdebug_imports.def').read_text())['imports']}
-    kernel = re.findall(r'^\| (\d+) \| (\w+) \| (\d+) \|$',
+    imports = {e['symbol']: e for e in import_rows()}
+    kernel = re.findall(r'^\| (\d+) \| (\w+) \|$',
                         doc.split('## 3.', 1)[1].split('## 4.', 1)[0], re.M)
     result = []
     for index, name, source in core:
         result.append(dict(index=int(index), symbol=name, source=source, kind='FUNC', group='core'))
-    for index, name, old in kernel:
+    for index, name in kernel:
         e = imports[name]
-        if e['index'] != int(old):
-            raise SystemExit('kernel declaration index mismatch')
         result.append(dict(e, index=int(index), group='kernel'))
     result.sort(key=lambda e: e['index'])
     if [e['index'] for e in result] != list(range(HWDEV_IMPORT_SLOTS)):

@@ -67,7 +67,9 @@ static int key(void)
 }
 
 static void message(u8 attr,const char *fmt,...) {}
+static int cursor_x(void) { return 0; }
 static KernelAPI calls = {
+    .console_get_cursor_x=cursor_x,
     .bootcfg_update=update,.kprintf=message,.caller_identity=identity,.get_tick=tick,.kbd_trygetkey=key,
     .gfx2_flip=gfx2_flip,
     .gfx2_display_enter=gfx2_display_enter,.gfx2_display_leave=leave,

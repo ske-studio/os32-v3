@@ -20,6 +20,7 @@ static int timeouts;
 static int echo, redraw, erase, slots, usage;
 static char screen[128];
 static int column, display_error;
+static int cursor_x(void) { return column; }
 static void put(char ch, u8 attr)
 {
     if (ch == '\b' && column) {
@@ -154,7 +155,7 @@ static int timed_state(u32 slot, IN2_PadState *s)
 int probe(void)
 {
     static KernelAPI api = {.get_tick = tick, .sys_yield = yield_cpu, .kbd_trygetchar = key, .kprintf = output,
-        .shell_putchar = put, .shell_print_utf8 = print_key,
+        .console_get_cursor_x = cursor_x, .shell_putchar = put, .shell_print_utf8 = print_key,
         .in2_pad_caps = caps, .in2_pad_state = state, .in2_read = events,
         .in2_pad_vibrate = vibrate, .exec_run = child};
     if (main(0, 0, &api) || pos != sizeof(script) - 1) return 1;

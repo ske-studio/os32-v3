@@ -6,6 +6,7 @@ int gfx2_sw_alpha(const struct gfx2_exec *ex, struct gfx2_rect *touched)
     const GFX2_Op *op = ex->op;
     struct gfx2_fmt_info sf, df;
     i32 x, y;
+    bool equal_width = op->sw == op->dw;
     u32 ca = op->fg.x & 255u;
     int rc;
 
@@ -39,9 +40,10 @@ int gfx2_sw_alpha(const struct gfx2_exec *ex, struct gfx2_rect *touched)
                 dst = gfx2_sw_rowbuf[1];
             } else dst = gfx2_view_at(&ex->dv, left, y, df.cpp);
             for (x = left; x < left + width; x++) {
-                u32 sx = gfx2_px_nearest((u32)(x - op->dx), op->sw, op->dw);
+                u32 sx = equal_width ? (u32)(x - left) :
+                         gfx2_px_nearest((u32)(x - op->dx), op->sw, op->dw) - first;
                 u8 *dp = dst + (u32)(x - left) * df.cpp;
-                u32 s = gfx2_to_argb(ex->sv.fmt, gfx2_px_read(src + (sx - first) * sf.cpp, ex->sv.fmt), ex->sv.pal);
+                u32 s = gfx2_to_argb(ex->sv.fmt, gfx2_px_read(src + sx * sf.cpp, ex->sv.fmt), ex->sv.pal);
                 u32 d = gfx2_to_argb(ex->dv.fmt, gfx2_px_read(dp, ex->dv.fmt), ex->dv.pal);
                 if (!(op->flags & GFX2_F_ALPHA_PIXEL)) s |= 0xff000000u;
                 u32 out = gfx2_px_over(s, d, ca), raw;
