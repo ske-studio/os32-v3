@@ -50,13 +50,14 @@
 /* NV44A on PCI bus 0; PCI IDs and bit layouts live in pci_decode.h.
  * Keep RECOVER aliases used by the M5 script/PLL implementation. VGA/NV
  * addresses are canonical here, shared with the kpeek read allowlist. */
-#define RECOVER_GF_BUS 0U
+u32 recover_gf_bus(void);
+#define RECOVER_GF_BUS (recover_gf_bus())
 #define RECOVER_GF_DEV_FALLBACK 13U
 u32 recover_gf_dev(void);
 u32 recover_gf_second(void);
 #define RECOVER_GF_DEV (recover_gf_dev())
 #define RECOVER_GF_FN 0U
-#define RECOVER_GF_BDF (RECOVER_GF_DEV << 3)
+#define RECOVER_GF_BDF ((RECOVER_GF_BUS << 8) | (RECOVER_GF_DEV << 3))
 #define RECOVER_GF_DEVICE ((PCI_DEVICE_NV44A << 16) | PCI_VENDOR_NVIDIA)
 #define RECOVER_GF_PMC_IRQ 0x0140U
 #define RECOVER_PMC_ENABLE 0x200U

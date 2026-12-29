@@ -130,6 +130,8 @@ U=userland/lib/gfx/v2。6a-1・6a-2・6b・6c・6d は基点に取り込み済�
 
 ### 6f の診断と受入用プログラム
 
+> 受入用の子 mpegcs・mpegrs (`userland/diag/mpegc.c`・`userland/rust/mpegrs`) と検査 gfx2_mpeg_children は、2026-12-25 の装置診断の整理 (U138) で廃止した。下と §4 の段の表・§5 のそれに関わる文は、当時の記録。今あるのは `gfxdiag mpeg` だけ。
+
 利用者の入口は /bin の `gfxdiag mpeg` (置き場は詳細8 の gfxdiag の行)。詳細4 の動画の項目の後に置く。受入用プログラムは通常像に入れず、gfxdiag から起動しない。
 
 - 共有の本体は userland/system/gfxdiag_mpeg.h の static 関数 `int mpegdiag_run(GX *g, GXSurface *screen, int seconds, int route)`（0 は成功、1 は FAIL あり、または `hw`・`shader` を指定して SKIP あり）。gfxdiag.c と mpegc.c が取り込む。Rust は userland/rust/mpegrs/src/body.rs に同じ場合の表を持つ。
@@ -140,7 +142,7 @@ U=userland/lib/gfx/v2。6a-1・6a-2・6b・6c・6d は基点に取り込み済�
   - 各場合の Frame を確保の逆順に gfx2_video_free する。13 件の成否・rc・at を表順に保持し、最後に集計する。close まで結果も集計も表示しない。
 - 出力の文言は両機種・全部の子で同じ。場合ごとに `mpeg <名前>: PASS` か `mpeg <名前>: FAIL rc=<戻り> at=<最初に違った byte の番号>`、最後に `mpegdiag: pixels PASS <n>/<m> skip=<k>` か `mpegdiag: pixels FAIL <n>/<m> skip=<k>`。終了コードは 0 か 1（userland/lib/rt/testresult.h の規約）。 復元成功時だけ PASS の末尾に ` mpeg=hw`（shader 指定時は ` mpeg=shader`）または ` mpeg=sw` を付ける。
 - 13 場面の順・入力・期待画素は [GFX3D_RECORDS §6](GFX3D_RECORDS.md#6-mpeg-6--1-記録--マクロブロック-1-つ-420) の gfxdiag 表に従う。1 場面につき 1 回実行し、全平面を余白まで比較する。
-- ほかに NV12 の全画面の 11 場面があり、道は `gfxdiag mpeg [auto|hw|shader|cpu]` で選ぶ。`gfxdiag mpeg time` はキー待ちなしで道別の時間を出す。CPU の結果と比べ、許す差の最大は `auto`・`hw` が 1、`shader`・`cpu` が 0。指定の道で CPU が代わりに解いた場面は SKIP ([DVD_SHADER_DESIGN](DVD_SHADER_DESIGN.md) §7)。
+- ほかに NV12 の全画面の 11 場面があり、道は `gfxdiag mpeg [auto|hw|shader|cpu]` で選ぶ。`gfxdiag mpeg time` はキー待ちなしで道別の時間を出す。CPU の結果と比べ、許す差の最大は `auto`・`hw` が 1、`shader`・`cpu` が 0。NV12 の場面は、比較が通っても `auto`・`hw`・`shader` の指定で CPU が解けば SKIP ([DVD_SHADER_DESIGN](DVD_SHADER_DESIGN.md) §7)。
   - 初期値。dst の Frame の全 plane は、lock が返した pitch×plane の行数の全 byte（pitch の余りを含む）を 0xA5 で埋める。参照の Frame（表で「別の Frame」と書いた物。gfx2_video_create で dst と同じ F・w・h に取る）は、成分の plane の有効な標本を表の式で、余りとほかの plane を 0xA5 で埋める。
 
 像の中の名前は ISO 9660 level 1 に合わせる。
@@ -150,7 +152,7 @@ U=userland/lib/gfx/v2。6a-1・6a-2・6b・6c・6d は基点に取り込み済�
 |mpegcs（C・static）|PC-98・PowerMac|userland/diag/mpegc.c。PC-98 は DEFINE_TEST と同じ形の規則を書く（.o の元が mpegc.c で名前が違うので型紙は使わない）。CRT・mpegcs.o・GFX2_OBJ。PowerMac は build/ppc-user.mk に userland/diag/snd2_test.c と同じ形の compile の規則、PPC_USER_APPS、.elf のリンクに PPC_GFX2、.bin の包装に --gfx を付ける専用の規則（詳細8 の M2c-1 の gfxdiag と同じ形）。|
 |mpegrs（Rust・static）|PC-98・PowerMac|userland/rust/mpegrs（staticlib。os32api に依存）。PC-98 は DEFINE_RUST_PROGRAM の第 3 引数に GFX2_OBJ。PowerMac は詳細8 の M2b-6 が build/ppc-user.mk に置く libos32gui の cargo の規則と同じ形（-p mpegrs、powerpc-os32-none、別の target-dir）で archive を作り、PPC_USER_CRT・archive・PPC_GFX2 を PPC_USER_LINK で結び、.bin は --gfx。復元は os32api::gfx2_mpeg::gfx2_mpeg_macroblocks。|
 
-- gfxdiag mpeg、mpegcs、mpegrs はいずれも gfx2_draw_enter で所有 GX を取り、同じ GX で先行描画と復元を行う。GX または queue の確保に失敗して enter が NOSPC を返したら、3 入口とも `mpegdiag: FAIL gfx2_draw_enter rc=<実 rc の数値>` の 1 行だけを出し、待機も close もせず終了コード 1 で戻る。集計が PASS なら画面を保って kbd_getkey で待つ。PM はこの間に撮影し、キーを送る。FAIL なら待たない。いずれも取得した GX を gfx2_draw_close してから結果 13 行と集計を出し、終了する。gfxdiag の mpeg 分岐はここで戻り、共通の OK／FAIL 行を追加しない。
+- gfxdiag mpeg、mpegcs、mpegrs はいずれも gfx2_draw_enter で所有 GX を取り、同じ GX で先行描画と復元を行う。GX または queue の確保に失敗して enter が NOSPC を返したら、3 入口とも `mpegdiag: FAIL gfx2_draw_enter rc=<実 rc の数値>` の 1 行だけを出し、待機も close もせず終了コード 1 で戻る。PASS と SKIP の合計が 24 なら画面を保って kbd_getkey で待つ (`hw`・`shader` の指定は、集計が PASS でも SKIP があれば終了コード 1)。PM はこの間に撮影し、キーを送る。FAIL なら待たない。いずれも取得した GX を gfx2_draw_close してから結果 (画素の 13 件は 2 件ずつ 7 行、NV12 は 11 行) と集計を出し、終了する。gfxdiag の mpeg 分岐はここで戻り、共通の OK／FAIL 行を追加しない。
 - PC-98 は build/programs.mk に上の子の規則と .elf のリンクの `-Map=$(@:.elf=.map)` を置き、mpegc.c を C_TESTS から除く。build/app.conf に gfx2draw と同じ版・gfx、userland/deploy.yaml に /usr/bin/ の試験用として登録する。 PowerMac は build/ppc-user.mk で両子の .elf に guiprob と同じ `private PPC_USER_LINK += -Map=$(@:.elf=.map)` を指定する。
 - build/sources/ownership.mk に `OWN_COMPILE += userland/diag/mpegc.c|pc98|powermac` と mpegrs の OWN_DIRECTORY・OWN_PLACEMENT、userland/rust/Cargo.toml の members に mpegrs、tests/registry.toml の c_dialect と ring3_instructions に mpegc.c を加える。
 - 両機種で .PHONY の gfxdiag-mpeg が mpegcs.bin と mpegrs.bin を作る。PowerMac の受入像では KB_ROOT_BINS に両方を指定する。
@@ -207,7 +209,7 @@ gfx2_mpeg_sdk は実際の U/mpeg_block.c と U/queue.c を USER の KernelAPI �
 |6f-1　gfx2_mpeg_sdk|mpegdiag_run に実際の video_frame.c・video_draw.c を結ぶ。§4 の各結果と集計が PASS、BLIT 模型で未解放 lock がなく src 幅が 17、present 後に面が返っている。別走行で half-pel の src[1] の create が NOSPC なら src[0] → dst の解放、rc=NOSPC（数値）・at=0、次の場合の続行と集計 FAIL（表のうち当該場合だけ失敗） を確認する。同じ Frame の初期化の初回 lock が NOSPC の場合は src[1] → src[0] → dst の解放と同じ結果・続行を確認する。両失敗とも当該場合の MPEG 呼出しはない。入口では GX・queue の各確保失敗で §4 の 1 行だけ、待機・close なし、終了コード 1 を確認する。期待画素の変更と読戻しの省略を検出する。|
 |6f-2　gfx2_mpeg_children|PC-98 の各子の map に mpeg_block.o と mpeg_idct.o があり、.bin に GFX の印があり OS32X の `shlib_protocol=0` を満たす。|
 |6f-3　PowerMac|各子の map と GFX の印、OS32X の `shlib_protocol=0`を同様に確認して報告する。|
-|6f-3　PM のゲスト受入|PC-98（pc98emu の NP21/W）と PowerMac（qemu）で gfxdiag mpeg、mpegcs、mpegrs を実行する。各入口で 結果行を待たず、キー待ち中に (8,8) の 17×16 の像を撮影してからキーを送り、close 後に §4 の結果 13 行と全件 PASS の集計だけが出ることと終了コード 0 を確認する。|
+|6f-3　PM のゲスト受入|PC-98（pc98emu の NP21/W）と PowerMac（qemu）で gfxdiag mpeg、mpegcs、mpegrs を実行する。各入口で 結果行を待たず、キー待ち中に (8,8) の 17×16 の像を撮影してからキーを送り、close 後に結果と全件 PASS の集計だけが出ることと終了コード 0 を確認する (6f 当時の条件は結果 13 行。今の行数は §4)。|
 
 ## 6　既存検査と固定
 

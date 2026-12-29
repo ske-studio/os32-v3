@@ -9,7 +9,7 @@
 
 ## 2. 役とモデル (ROLES §0・§2)
 - 実装は astra (gpt-6.3-astra、effort low)。依頼に RESULT.md 末尾の「## 自己反省」5〜10 行を付ける (U86)。
-- 依頼は軽く (U98): 構造の検査 8 本と前からある変異は CI、変異は足した分だけ 2 本まで、設計は要る節だけ抜いて渡す。
+- 依頼は軽く (U98): 構造の検査 8 本と前からある変異は CI (機種の境目の段だけ層の 2 本を 1 回)、変異は足した分だけ 2 本まで、設計は要る節だけ抜いて渡す。
 - astra の実装のレビューは Opus の reviewer だけ。直しは sol (gpt-6.2-sol、medium) が同じ作業木で続きから (U86)。
 - 直しのレビューも Opus の reviewer。結果は `~/os32-tmp/run/<名>-fix-opus/REVIEW.md` に残す (U72)。
 - sol の tokens used は 256k が見直しの目安、約 384k を超えたらユーザーへ。依頼ごとに控える (U87、単価は ROLES §2)。
@@ -26,14 +26,13 @@
 - 設計・レビュー・文書は出せるだけ並べてよい (ユーザー 2026-12-16)。
 
 ## 5. 候補と受入 (ROLES §0「取り込みの順」・§4-2、スキル os32-land・os32-emu-remote)
-- main に入れる条件は VERIFIED と、毎回の項目 + land_gate の ACCEPTED だけ。週次専用の行と手の項目は入れた後 (U100・U101)。週次専用の行は 1 日 2 回、main の先端でまとめて回し、全部通ったその版だけに `good-` (U130)、製品の不具合なら `bad-`、実機で通ったら `ra266-` のタグ (`tools/ci/tag_version.sh`、U102)。揃った段は 1 本にまとめる。CI は main と `wt/int-*` だけで走る (先回りはしない、U130)。
+- main に入れる条件は VERIFIED と、毎回の項目 + land_gate の ACCEPTED だけ。手の項目は入れた後 (U100・U101)。週次の行をまとめて回して全部通った版だけに `good-` (U130)、製品の不具合なら `bad-`、実機で通ったら `ra266-` のタグ (`tools/ci/tag_version.sh`、U102)。揃った段は 1 本にまとめる。CI は main と `wt/int-*` だけで走る (先回りはしない、U130)。
 - 束ねる → docs_* と lint → push。
 - コードを含む候補の push は `tools/ci/push_candidate.sh <名> <a か b>` だけ (両機種の make all・CI の host の束の検査・run の番号まで。触った検査は段ごとに手元で回し、push の前には回さない。U116・U185)。
-- pc98emu へ: 条件 = 毎回の項目 + land_gate。A を必ず先頭に並べる。入れた後 = 手の項目。**週次専用の行は 1 日 2 回**、前にまとめて回した版からの和集合
-  (`python3 -B .claude/skills/os32-touched-checks/touched_checks.py --base <前に回した版> --weekly-rows`、U130)。
+- pc98emu へ: 条件 = 毎回の項目 + land_gate。A を必ず先頭に並べる。入れた後 = 手の項目。
 - KAPI・CRT・newlib を変えた候補の受入に、ユーティリティの 3 項目 (`printf abc > a.txt` → `sha256sum a.txt`、`gzip -c a.txt > a.gz` → `gunzip -c a.gz`、`seq 1 3`) を足す (U99)。
-- 週次専用は手元で回さない (U62)。例外の `build_sources` 全構成・`ppc_common_compile`・pcat は push の道具が自動で回す (U126)。
-- 週次専用行の変異の回は月曜の週次だけ (U98)。検査の側の誤りだけで落ちたら組み直さず、直しを次の候補へ。
+- 週次の行は機能の最後に 1 回、触った分を候補の SHA で pc98emu に頼む (U184・U62、ROLES §4-2)。1 日 2 回の物は、ユーザーが止めている間は行わない。
+  変異の回は月曜だけ (U98)。検査の側の誤りだけで落ちたら組み直さず、直しを次の候補へ。
 - 受入の進みと結果は pc98emu から SendMessage で受ける。ssh・scp は git を通せない物 (権利物のデータ・手元で組んだ exe) を置く時だけ (U83)。
 - 受入中の候補があるあいだは、文書だけのコミットを main に入れない (次の候補に載せる)。文書だけの候補は make all を回さない (U75、os32-land-docs)。
 
@@ -58,5 +57,5 @@
 
 ## 10. os32powerpc (substream の PM) の読み替え
 - ビルドを伴う依頼は 1 本 (U89)。NP21/W・実機は触らず、要る項目は PR に書いて os32pm へ。main への取り込みを待たず枝に続きを積み、載せ直しは PR の直前の 1 回だけ。PR は「1 つの事ができる」大きさ (U129)。
-- 手元は 5 構成 (core・link・link-sh・powermac・neg1) を組む事と週次専用でない触った検査まで。週次は `--weekly-rows` を PR に付ける。
+- 手元は 2 構成 (PC-98 と PowerMac の `make all`) を組む事と、触った検査まで (U185)。週次は `--weekly-rows` を PR に付ける。
 - 渡すのは main の上の一直線の枝の PR まで。候補の組み立て・pc98emu への依頼・取り込みは os32pm。

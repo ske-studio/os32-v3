@@ -1,3 +1,4 @@
+#include "platform_gf.h"
 #include "platform_vram.h"
 #include "platform_kernel_takeover.h"
 #include "ide_boot.h"
@@ -63,6 +64,8 @@ const struct ppc_boot_devices *ppc_boot_devices(void) { return &boot_devices; }
 
 void *platform_vram_va(u32 phys)
 {
+    void *gf = pm_gf_vram_va(phys);
+    if (gf) return gf;
     const struct pm_rh_fb *fb = pm_rh_full_framebuffer();
     if (!fb || !boot_devices.fb_va || boot_devices.fb_full_rc != PM_RH_FULL_OK) return NULL;
     /* The ledger names the first mapped page, including its leading bytes. */

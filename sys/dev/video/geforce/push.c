@@ -28,6 +28,7 @@
  * (nouveau_chan.c:439-478); the ring and channel have one foreground owner. */
 #include "arch_cpu.h"
 #include "endian_dma.h"
+#include "arch_vram.h"
 #include "command.h"
 #include "wait_diag.h"
 
@@ -132,7 +133,7 @@ static int push_reserve(struct gf2_chan *ch, u32 words, u32 deadline)
             ch->free = ch->max - ch->cur;
             if (ch->free >= words) break;
             /* nouveau_dma.c:110-132: legacy absolute jump, then skip NOPs. */
-            mmio_wr32_le(&ch->va[ch->cur++], ch->B | GF2_PUSH_JUMP);
+            arch_vram_write32_le(&ch->va[ch->cur++], ch->B | GF2_PUSH_JUMP);
             rc = push_get(ch, deadline, true, &get, &spins);
             if (rc) return rc;
             rc = push_put(ch, GF2_PUSH_SKIPS);
@@ -168,8 +169,8 @@ static int push_write(struct gf2_chan *ch, u8 subc, u16 method, bool noninc,
     u32 header = (noninc ? GF2_PUSH_NONINC : 0U) |
                  ((u32)count << GF2_METHOD_COUNT_SHIFT) |
                  ((u32)subc << GF2_METHOD_SUBCHANNEL_SHIFT) | method;
-    mmio_wr32_le(dst++, header);
-    for (u32 i = 0; i < count; ++i) mmio_wr32_le(dst++, data[i]);
+    arch_vram_write32_le(dst++, header);
+    for (u32 i = 0; i < count; ++i) arch_vram_write32_le(dst++, data[i]);
     ch->cur += (u32)count + 1U;
     ch->free -= (u32)count + 1U;
     return GF2_OK;

@@ -40,13 +40,14 @@
 - 置き場は `vram_layout.h` の 1 か所: 末尾に instmem の予約、その下に push 64 KiB、残りを面に使う。
 - 面は予約の ID と世代で照合する (`gf_vram_match`)。範囲だけの一致では使わない。
 - 窓 (view) と tile は予約を借りる (`gf_vram_borrow_get/put`)。借りられている予約の解放は `GF3_EBUSY`。
-- 装置の写像は `paging_device_map` で台帳に載せる (上限 64 件)。台帳に無い present なページは監査で落ちる。
+- 装置の写像は機種の口 `gfp_map` が返す番地を使う。PC-98 (`sys/platform/pc98/geforce/map.c`) は予約の後は `paging_device_map` で台帳に載せる (上限 64 件)。台帳に無い present なページは監査で落ちる。PowerMac の口は [GeForce の PowerMac の設計](../../../../decisions/ppc/GEFORCE_PPC_DESIGN.md) §3。
 - tile の pitch は `max(1024, 2 の冪に切り下げた pitch/4)` の倍数、base は 64 KiB 整列。書き込みの途中で失敗した枠は UNKNOWN で、新旧の借用を両方持ったまま再利用しない。
 
 ## 投入
 
 - 1 つの packet は `count+1` 語の連続を取ってから書く。count は 1〜2047、subchannel 0 は fence 専用、M2MF は 1。
-- PUT を進める前に push の先頭を読んで posted write を流す。
+- push の語は LE で書く。PUT を進める時は、未送出の域を `arch_dma_flush` → 同期 → push の先頭を LE で読んで posted write を流す → PUT の順。
+- IFC の行は元のバイト順を保つよう LE で読み直してから書く。カーソルの画像の検査と書き込みも LE。
 - 誤りは前景で見つける (`gf2_fault_check`)。最初の 1 件の状態を残して門を閉じ、層 2 を FAULT にする。直しと再投入はしない。`gf2_recover` は epoch を進め、前の object・fence は全部作り直す。
 - PCI の staging は 64 KiB (普通の主記憶から連続で取る)。取れない時も VRAM の中の描画は続ける。
 

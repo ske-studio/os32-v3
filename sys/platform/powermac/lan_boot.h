@@ -50,6 +50,8 @@ int pm_gmac_known(void);
 int pm_gmac_capture(struct pm_gmac_boot *out);
 int pm_gmac_clock(const struct pm_gmac_boot *b, u32 clock_va);
 void pm_gmac_boot_id(struct pm_gmac_boot *b, u64 tb, u32 pvr);
+#define PM_PCI_ALT_BUS 0x80u
+int pm_pci_alt(const struct pm_pci *host);
 void pm_pci_boot(const struct pm_pci *window, u32 probe_bdf);
 void pm_pci_enumerate(void);
 int pm_pci_read32(struct pm_pci *, u32 bdf, u32 reg, u32 *value);

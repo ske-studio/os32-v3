@@ -1,6 +1,6 @@
 # DVD (MPEG-2) の復号をプログラマブルシェーダーで助ける
 
-> 状態: **確定** (DECISIONS U183)。§9 の D0〜D7 を実装。D6 の参照 2 口まで Ra266 + GeForce 6200 で合格 (2026-12-30、shader で 24/24・NV12 の 11 場面が差 0、auto で 24/24)。
+> 状態: **確定・実装済み** (DECISIONS U183)。Ra266 + GeForce 6200 で合格 (2026-12-30、§9)。
 > 略号: GF = sys/dev/video/geforce、U = userland/lib/gfx/v2、V = sys/hal/gfx/v2、DG = docs/decisions/gui。
 > ユーザーの指示: 「プログラマブルシェーダーでDVDのデコード支援出来る機能をドライバレベルとHALで用意する事です」「ドライバレベルでは小さく細い部品で作り、処理手順をまとめたドライバの口とHALをつなぐイメージです」「専用は専用で残す」。
 > 前提: 前景 1 本・協調切替、攻撃者なし、装置の故障の手当てなし、前の版との互換は考えない (U152)。U161・U172・U173・U176 に従う。登録検査は増やさない。
@@ -235,13 +235,14 @@ typedef struct {
 
 ## 7. 確かめる道具 (`gfxdiag mpeg`)
 
-- **道の指定**: `gfxdiag mpeg [auto|hw|shader|cpu|time] [-t seconds]` (既定 auto)。`gfx2_mpeg_route` に auto・hw・shader・cpu の順に 3・1・2・0 を渡す。13 場面と下の 11 場面で、装置が解いた時は shader 指定なら `mpeg=shader`、ほかは `mpeg=hw`。
+- **道の指定**: `gfxdiag mpeg [auto|hw|shader|cpu|time] [-t seconds]` (既定 auto)。`gfx2_mpeg_route` に auto・hw・shader・cpu の順に 3・1・2・0 を渡す。13 場面と下の 11 場面で、装置が解いた時は shader 指定なら `mpeg=shader`、ほかは `mpeg=hw`。auto の `mpeg=hw` は、専用回路とシェーダーを区別しない。
 - **全画面の場面** (NV12・絵の全部のマクロブロックを埋める・32×64 以上): intra (こま・場)、こまの半画素 2 方向、後方だけの混ざる B、こまの絵の場の予測 + 場の DCT、場の絵の場の予測、16x8、dual prime (こまの絵、場の絵の 1 枚目と 2 枚目)、2 枚目の場が 1 枚目を読む予測。奇数と負の動き、一部だけ立つ `cbp` を含める。
 - `second` と `dual-bottom` は、各回の道で同じ描き先に上の場を intra で描き、間に lock や待ちを挟まず下の場から読む。どちらかの場が CPU に落ちれば、その場面を SKIP とする。専用回路は場の絵を受けないので、この順は shader と auto で見る (`hw` では必ず SKIP)。
 - **期待の作り方**: 参照は決まった式の模様。同じ入力を CPU だけの道と指定した道で別のこまに復元し、全部の byte を比べる。行の例は `mpeg nv12-intra: PASS mpeg=shader diff=0`。`shader` は差 0 だけが PASS、`hw` と `auto` は差の最大が 1 まで PASS。auto・hw・shader で CPU が解いた NV12 全画面の場面は `SKIP mpeg=sw` と出る (合格に数えない)。`hw`・`shader` は SKIP があれば終了コード 1。
 - **時間**: `gfxdiag mpeg time` は 720×480 NV12 のこまの縦横半画素・2 方向。全 block に DC と AC 計 8 個を入れる coded (LEVEL) と予測だけの pred (ZERO) を各 hw・shader・cpu の順に測る。参照は先に書く。各行の初回は dst の両平面を読みの lock で待って除き、装置指定で CPU が解けば SKIP。
   - 続く最大 20 枚 (合計 10 秒以上で打ち切り) は復元から両平面の lock・unlock までを `sys_time_now` の下位 32 bit の差 (µs) で測る。画素は読まない。昇順の先頭と添字 n / 2 を 0.01 ms 単位で切り捨てる。測る処理は gfxdiag だけ (U103)。
-  - キーを待たず画面を閉じて 6 行と集計を出す。表示例は `mpeg time shader coded: n=20 min=12.34ms med=12.56ms`。使えない道は数値の代わりに `SKIP`、失敗は `FAIL rc=<番号>`。最後は `mpegdiag: time OK` (SKIP を含む、終了コード 0) か `mpegdiag: time FAIL` (準備の失敗は rc 付き、終了コード 1)。
+  - キーを待たず画面を閉じて 6 行と集計を出す。表示例は `mpeg time shader coded: n=20 min=12.34ms med=12.56ms`。使えない道は数値の代わりに `SKIP` (終了コードに影響しない)、失敗した行は `FAIL rc=<番号>`。最後は `mpegdiag: time OK` (終了コード 0) か `mpegdiag: time FAIL` (1)。
+  - 準備で失敗すると 6 行は出ず、`mpegdiag: time FAIL rc=<番号>` だけ。画面を開けない時は `mpegdiag: FAIL gfx2_draw_enter rc=<番号>` だけ。どちらも終了コード 1。
 
 ## 8. 見積もりと実測 (720×480 の 1 枚)
 
@@ -255,6 +256,8 @@ typedef struct {
 
 30 枚/秒の 1 枚は 33.3 ms。予測だけなら両方の道が収まり、全 block に係数がある絵はどちらも収まらない。係数の分 (専用回路 73.6 ms・シェーダー 147.4 ms) の内訳は測っていない。実際の DVD の絵はこの 2 つの間に入る。
 
+SimpleMPEG の実際の再生 (Ra266、640×480): 899 枚が 99.2 秒 (約 9.1 枚/秒)。動画は最後まで再生できた。
+
 | 物 | シェーダーの道 | 専用回路の道 (今) |
 |---|---|---|
 | VRAM へ書く量 | 地図 86,400 B + 残差 768 B × `cbp` ≠ 0 のマクロブロック。全部なら 1,123,200 B (30 枚/秒で 33.7 MB/秒)。場の絵 1 枚はその半分 | 命令 最大 80 B × 1,350 + 係数 4 B × 0 でない個数 (主記憶から装置が読む) |
@@ -265,29 +268,28 @@ typedef struct {
 
 決めた事: 道の既定の順 (専用回路 → シェーダー → CPU) は変えない。係数の多い絵は専用回路が速く、予測だけの差は 4 ms。残りの測って決める事: (1) 係数の分の内訳、(2) 面を 2 組にするか、(3) 残差を 8 bit とはみ出しに分けて送る量を減らすか。どれも今は作らない。
 
-## 9. 実装の段 (1 段 = 半日〜1 日)
+## 9. 入れた段と受入
 
-D0〜D7 は実装済み。Ra266 で全部合格 (2026-12-30。装置で上の場を描いた直後に下の場が読む順も、shader と auto で差 0)。
+全部実装済み。
 
-| 段 | 中身 | 読む節 | 触るファイル | 合わせる検査 |
-|---|---|---|---|---|
-| **D0** 宣言とスタブ | 型・番号・Rust の写し・v127。中核の検査と能力。Rage の 1 行。§3・§4・§6 の公開と共有の関数を全部スタブで置く (装置は NOSYS、U163)。clean ビルド | §3-1・§4・§5 | sdk/kapi.json、sdk/include/os32/os32_gfx2.h・os32_gfx2_mpeg.h・os32_kapi_shared.h、sdk/rust/os32api/src/gfx2.rs・gfx2_mpeg.rs、V/ext_list.c・extended.c、GF/gf_vdec.c・gf_vdec_fp.c・gf_vdec.h・gf3d_list.c、r128_3d.c、U/mpeg_planes.c・mpeg_int.h・x86 と ppc の mpeg_idct_fast.c、sys/conf/modules.mk、build/libs.mk、docs/KAPI_SPEC.md と版を書いた文書 | `kapi_abi`・`kapi_sync`・`gfx2_draw_abi`・`gfx2_mpeg_prefix`・`gfx2_mpeg_wait`・`build_sources`・`include_layers`・`link_layers` |
-| **D1** 道の選び方と診断 | `gfx2_mpeg_route`・`mpeg_full`・道の順。`gfxdiag mpeg` の道の指定と NV12 の場面。CPU と専用回路だけで先に通す | §6-1・§7 | U/mpeg_block.c、userland/system/gfxdiag_mpeg.h・gfxdiag.c | `gfx2_mpeg_sdk` (場面の数・行の文言・mpeg_block.c の目印)・`gfx2_mpeg_prefix`・`gfx2_gfxdiag_image` |
-| **D2** 地図と残差 | `mpeg_planes` | §2・§6-2 | U/mpeg_planes.c | `gfx2_mpeg_sdk`・`gfx2_mpeg_prefix` (新しい単位・`gfx2_caps` の代役) |
-| **D3** IDCT | 32 bit の C と MMX | §6-3 | U/mpeg_idct.c・mpeg_int.h・mpeg_block.c、U/x86/mpeg_idct_fast.c・mpeg_mmx.h・mpeg_iq_fast.c | `gfx2_mpeg_idct` (目印 3 つ。C と MMX の両方を呼ぶ)・`gfx2_draw_abi` (`gfx2_mpeg_coeff_le` の目印)・`gfx2_mpeg_sdk` (`gfx2_mpeg_skip_iq` の目印)・`gfx2_mpeg_iq`・`ring3_instructions` (`MMX` の一覧) |
-| **D4** 描き先と見立て | 部品 1〜6・9〜12、`refs` = 0 のプログラム 2 本。intra の絵だけ通す (`refs` ≠ 0 は check で NOSYS) | §2 の見立て・§3・§4 | GF/gf_vdec.c・gf_vdec_fp.c・gf3d_target.c・gf3d_quad.c・gf3d_fragment.c・gf3d_list.c・gf3d.h | 無し |
-| **区切り** 実機 | Ra266 + 6200 で intra の 2 場面が shader で合格 | §9 の下 | — | — |
-| **D5** 参照 1 口 | 部品 7、`refs` = 1。CPU が書いた 1 枚目の場を 2 枚目が読む場面も実機で差 0 | §3-2 | GF/gf_vdec_fp.c・gf_vdec.c | 無し |
-| **D6** 参照 2 口 | 部品 8、`refs` = 2。2 方向・dual prime・混ざる B。check の制限を外す | §3-2 | 同じ | 無し |
-| **D7** 測定と文書 | `gfxdiag mpeg time`、shader 指定の表示。DG/GFX3D_RECORDS.md §6・DG/GFX3D_GEFORCE.md §4 へ今の形を書く | §7・§8 | gfxdiag.c・gfxdiag_mpeg.h、文書 | `gfx2_mpeg_sdk`・`gfx2_gfxdiag_image` |
+| 段 | 入れた物 | 設計 |
+|---|---|---|
+| D0 | 型・番号・能力の宣言 (KAPI v127) | §3-1・§4・§5 |
+| D1 | 道の選び方、`gfxdiag mpeg` の道の指定と NV12 の場面 | §6-1・§7 |
+| D2・D3 | 地図と残差、32 bit の C と MMX の IDCT | §2・§6-2・§6-3 |
+| D4 | 描き先と見立て、参照の無い絵 | §2・§3・§4 |
+| D5・D6 | 参照 1 口・2 口 | §3-2 |
+| D7 | `gfxdiag mpeg time`、shader 指定の表示 | §7・§8 |
+
+受入の条件は、`gfxdiag mpeg shader` が 24/24 で NV12 の 11 場面が差 0、`auto` が 24/24。Ra266 + GeForce 6200 で合格 (2026-12-30。装置で上の場を描いた直後に下の場が読む順も、shader と auto で差 0)。
 
 **先に確かめる物**は Ra266 + 6200 で合格。ARGB8888 の byte 順、描き先と texture の pitch 2 倍、同じ面の反対の場の読みを D4・D5 の場面で確認した。
 
-**D7 で実機で確かめる物**: `hw` の差の最大、専用回路の絵とシェーダーの絵を続けた時に参照が崩れない事、書き換えた残差と地図が次の束で見える事、係数の分の内訳 (§8)。
+**実機でまだ確かめていない物**: `hw` の差の最大、専用回路の絵とシェーダーの絵を続けた時に参照が崩れない事、書き換えた残差と地図が次の束で見える事、係数の分の内訳 (§8)。
 
 ## 10. 確かめていない事
 
-- §9 の全場面でも、`refs` = 2 の絵の中の intra と前方だけのマクロブロックは通らない。
+- §7 の全場面でも、`refs` = 2 の絵の中の intra と前方だけのマクロブロックは通らない。
 - §9 の道の切り替えと面の書き換え、§8 の係数の分の内訳、§1 の clk。§3-2 の命令・語の数は生成語で確認済み。
 - 専用回路の画素が CPU と同じか、色差の動きの丸め (DG/GFX3D_GEFORCE.md)。
 - PowerMac の GeForce はビルドだけ (U180)。残差と地図の LE の書きも、実機で未確認。

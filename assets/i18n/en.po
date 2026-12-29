@@ -1354,7 +1354,7 @@ msgstr "Alias for mem"
 
 msgctxt "app:sh"
 msgid "reboot_rescue_refused"
-msgstr "reboot: rescue works only from the main shell started from the hard disk, with /boot/rescue.img\n"
+msgstr "reboot: rescue works only from the main shell started from the hard disk,\nwith /boot/rescue.img\n"
 
 msgctxt "app:sh"
 msgid "help_reboot"

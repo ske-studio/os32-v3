@@ -36,7 +36,7 @@ SDK C は GNU89、Rust は repr(C)/extern "C"、両 CPU は ILP32・native endia
 ```c
 /* 新設。W=unsigned long、I=int。関数表の全32欄と順序は段0 B。 */
 typedef struct WmGfx WmGfx;
-I (*gfx_table_get)(W version,W required,const WmGfx **out); /* ShellService の末尾 */
+I (*gfx_table_get)(W version,W required,const WmGfx **out); /* ShellService の offset 32 */
 I gx_enter_wm(const WmGfx *table,W mode,GX **out);          /* resident 専用 */
 I (*copy_window)(W window,GXRect src,I dx,I dy);           /* 欄29 */
 ```

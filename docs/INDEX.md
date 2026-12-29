@@ -60,9 +60,9 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | カーネルの起動の流れ (両機種で 1 本) | [BOOT_FLOW_DESIGN.md](decisions/BOOT_FLOW_DESIGN.md)・関数の一覧 [BOOT_FLOW_STUBS.md](decisions/BOOT_FLOW_STUBS.md) | [TASK_PPC_ALIGN_X86](tasks/ppc/TASK_PPC_ALIGN_X86.md) |
 | 256 色の絵に色の表をつけて 16・32 bit の面へ展開・拡大する口 | [PAL_BLIT_DESIGN.md](decisions/gui/PAL_BLIT_DESIGN.md) | 段 1 = OS32 の側、段 2 = zsnes |
 | 仮想 VDP (タイル・スプライトの絵を描くライブラリ、v4) と世代の番号の口 | [VDP_DESIGN.md](decisions/gui/VDP_DESIGN.md) | 設計の前の測定 `gfxdiag calc` は [VDP_MEASURE.md](decisions/gui/VDP_MEASURE.md) |
-| DVD (MPEG-2) の復号をシェーダーで助ける道 (GeForce、専用回路の道は残す) | [DVD_SHADER_DESIGN.md](decisions/gui/DVD_SHADER_DESIGN.md) | 確定、未実装 |
+| DVD (MPEG-2) の復号をシェーダーで助ける道 (GeForce、専用回路の道は残す) | [DVD_SHADER_DESIGN.md](decisions/gui/DVD_SHADER_DESIGN.md) | 実装済み |
 | 標準の装置の一覧と画面の世代 0〜3 | [DEVICE_LIST.md](decisions/DEVICE_LIST.md) | 載っていない装置には対応しない |
-| レスキューブート (HDD の `/boot/rescue.img` から RAM の根で起動) | [RESCUE_BOOT_DESIGN.md](decisions/RESCUE_BOOT_DESIGN.md) | 段 2 まで実装 |
+| レスキューブート (HDD の `/boot/rescue.img` から RAM の根で起動) | [RESCUE_BOOT_DESIGN.md](decisions/RESCUE_BOOT_DESIGN.md) | 段 3 まで実装 |
 | カーネルのソースの一覧・持ち主・検査の選び方 | [build/select.md](design/build/select.md)・[ownership.md](design/build/ownership.md)、検査の選び方は [ci_v2](design/tools/ci/ci_v2.md) §10 | [TASK_PPC_ALIGN_X86](tasks/ppc/TASK_PPC_ALIGN_X86.md) |
 | カーネルの構築規則・機種別の旗・IDE の確認 | [KERNEL_BUILD_RULES_DESIGN.md](decisions/build/KERNEL_BUILD_RULES_DESIGN.md) | [ビルド手順](08_build.md) |
 | ディスクの初期化・インストールの作り (両機種で 1 本) | [INSTALL_ALIGN_DESIGN.md](decisions/fs/INSTALL_ALIGN_DESIGN.md) | [TASK_PPC_ALIGN_X86](tasks/ppc/TASK_PPC_ALIGN_X86.md) |
@@ -102,7 +102,7 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | PowerMac の装置割り込み | [PPC_IRQ_DESIGN.md](decisions/ppc/PPC_IRQ_DESIGN.md) | MPIC と共通 IRQ の境界、装置ごとの導入順 |
 | PowerMac の画面の大きさ | [PPC_FB_SCALE_DESIGN.md](decisions/ppc/PPC_FB_SCALE_DESIGN.md) | OF の画面を 960x600・640x400 から整数倍に広げる |
 | Rage 128 と表示の HAL | [RAGE128_HAL.md](decisions/ppc/RAGE128_HAL.md) | 足りない物の一覧と進める順。カードの手順と資料は [RAGE128_HW.md](decisions/ppc/RAGE128_HW.md) と [RAGE128_HW2.md](decisions/ppc/RAGE128_HW2.md) (CCE・割り込み・重ね合わせ・拡大・3D)、ドライバの設計は [RAGE128_DRV_DESIGN.md](decisions/ppc/RAGE128_DRV_DESIGN.md) |
-| GeForce を PowerMac でも使う | [GEFORCE_PPC_DESIGN.md](decisions/ppc/GEFORCE_PPC_DESIGN.md) | 段の分け方、機種の口とスタブの一覧。PowerMac での動作は未確認 |
+| GeForce を PowerMac でも使う | [GEFORCE_PPC_DESIGN.md](decisions/ppc/GEFORCE_PPC_DESIGN.md) | 段の分け方、番地の窓、機種の口、手元の G4 に入らない理由。PowerMac での動作は未確認 |
 | Rage 128 を PC-98 でも使う | [RAGE128_PC98_DESIGN.md](decisions/ppc/RAGE128_PC98_DESIGN.md) | 段の分け方と、冷えたカードの立ち上げの未決。PC-98 での動作は未確認 |
 | ソースを揃える仕事の残り | [PPC_ALIGN_REST_DESIGN.md](decisions/ppc/PPC_ALIGN_REST_DESIGN.md) | 起動のログの行の形と、棚上げの 1 件 (消さずに起動域だけを替える命令) |
 | PowerMac のカーネル例外 | [PPC_KERNEL_FAULT_DESIGN.md](decisions/ppc/PPC_KERNEL_FAULT_DESIGN.md) | syscall 中のアプリ終了、シェル復帰、停止時の表示 |

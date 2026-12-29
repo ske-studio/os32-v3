@@ -19,14 +19,9 @@
 static GfxSyncCtx *pc98_sync[2];
 static GfxSyncCtx *pegc_sync[2];
 static GfxSyncCtx *cirrus_sync[2];
-static GfxSyncCtx *geforce_sync[2];
+#include "geforce_provider.inc"
 static GfxSyncCtx *trident_sync[2];
 static GfxSyncCtx *hal_emu_sync[2];
-
-static int geforce_session_palette(void *provider, u32 first, u32 count, const u32 *rgb)
-{
-    return gfx_backend_geforce.native_ops->palette(provider, first, count, rgb);
-}
 
 static int trident_session_palette(void *provider, u32 first, u32 count, const u32 *rgb)
 {
@@ -63,13 +58,6 @@ static void trident_cancel(void)
     if (trident_cancel_surfaces) (void)trident_cancel_surfaces();
 }
 
-#pragma weak geforce_display_key
-static u32 geforce_key(void)
-{
-    return display_surfaces_ready(LEDGER_SF_GEFORCE) && geforce_display_key ?
-           geforce_display_key() : 0;
-}
-
 static const struct gfx_provider providers[] = {
     { .leave_on_switch = true, .v1 = &gfx_backend_trident, .kind = LEDGER_SF_TRIDENT, .sync = trident_sync, .fixed_scan = true,
       .client_before_init = true, .key = trident_key,
@@ -87,12 +75,7 @@ static const struct gfx_provider providers[] = {
       .auto_probe = true, .load = cirrus_module_load,
       .native_hw = GFX2_CAP2D(GFX2_OP_FILL) | GFX2_CAP2D(GFX2_OP_COPY),
       .software_ops = &gfx2_v1_shim, .apply_palette = cirrus_session_palette, .driver = "cirrus", .connector_type = GFX2_CONN_VGA }, /* Cirrus GD54xx アクセラレータ (H3)。ID 5Bh のみ */
-    { .leave_on_switch = false, .v1 = &gfx_backend_geforce, .kind = LEDGER_SF_GEFORCE, .sync = geforce_sync, .scan_pool = GFX2_POOL_VRAM,
-      .client_before_init = true, .init_by_query = true,
-      .key = geforce_key, .load = geforce_module_load,
-      .ext2d_hw = (1u << GFX2_EXT_MASKED_ROP) | (1u << GFX2_EXT_COMPOSITE),
-      .software_ops = &gfx2_v1_shim, .apply_palette = geforce_session_palette, .driver = "geforce", .connector_type = GFX2_CONN_VGA,
-      .shutdown_on_switch = true, .stop_before_detach = true },
+    GEFORCE_PROVIDER_ROW(geforce_module_load),
     { .leave_on_switch = false, .v1 = &gfx_backend_pegc, .kind = LEDGER_SF_PEGC, .sync = pegc_sync, .fixed_scan = true,
       .auto_probe = true,
       .apply_palette = pegc_session_palette, .driver = "pegc", .connector_type = GFX2_CONN_PC98_ANALOG },   /* 9821 PEGC 256 色 (H2)。9801 では probe が 0 */

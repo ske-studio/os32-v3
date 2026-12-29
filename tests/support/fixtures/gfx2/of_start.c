@@ -1,4 +1,6 @@
 #include "sys/hal/gfx/gfx_core.c"
+#include "of_geforce.inc"
+const GfxBackendV2 gfx2_v1_shim = {0};
 struct kdebug kdebug;
 u8 kdebug_post_probe_armed;
 #include "sys/dev/video/of_fb/backend_of_fb.h"

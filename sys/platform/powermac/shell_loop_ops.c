@@ -24,7 +24,7 @@ static int prepare(int gui, struct gui_fallback *notice)
         else if (!pm_rh_full_colors()->clut) why = 3;
         else {
             gfx_prepare_backend();
-            if (display_provider_fallback()->probe() && g_backend == display_provider_fallback()) {
+            if (g_backend && g_backend->probe()) {
                 gfx_client_to_gshell();
                 shell_print("Loading gshell...\n", ATTR_WHITE);
                 console_text_gdc_stop();

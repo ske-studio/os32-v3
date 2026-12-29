@@ -104,6 +104,7 @@ int paging_master_audit(u32 tramp)
         for (u32 ti = 0; ti < PTE_COUNT; ti++) {
             u32 p = di * PTE_COUNT + ti, a = p * PAGE_SIZE;
             if (a >= platform_memory_attributes.unaudited_first) break;
+            if (platform_span_has(&platform_memory_attributes.unaudited, a)) continue;
             u32 e = (d & PTE_PRESENT) ? v->tables[di][ti] : 0;
             u32 want = 0;
             if (a <= MEM_SHELL_BAND_END) {

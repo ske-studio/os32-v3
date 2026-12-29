@@ -28,12 +28,12 @@ OS32カーネルは内蔵シェルを持たず、起動時に外部プログラ�
 | コマンド | 書式 | 説明 |
 |---------|------|------|
 | `mem` / `heap`| `mem` | システム・常駐ヒープの実測と定数地図、アプリ実測 (CPL0 は ID 2–5、CPL3 は自己のみ)。詳細は [mem.1](manpages/mem.1) |
-| `reboot` | `reboot [rescue]` | システム再起動。`rescue` は次の 1 回だけ救済の像で起動する (HDD から起動した常駐シェルだけ) |
+| `reboot` | `reboot [rescue]` | システム再起動。`rescue` は印を立て直して救済の像で起動する。印が消えれば次は普段の起動 (HDD から起動した常駐シェルだけ) |
 | `lsblk` / `dev` | `lsblk` | ブロック・キャラクタデバイス一覧 |
 | `ide` | `ide [0-3]` | IDEドライブのCH/S・LBA情報 |
 | `format` | `format hdUpN [ext2\|fat]` (省略は ext2。FAT16・FAT32 には fat を明記し、区画名・種類・容量を確認して `yes` で進む) か `format DRIVE [SECTORS]`。DRIVE は内蔵 0〜3、loop lo0〜lo3、拡張 hdN (4〜2147483647、先頭ゼロ不可、現在は未対応)。SECTORS は正の 32 ビット符号なし十進数、省略時 2880。不正な引数は使い方を表示して書き込み前に戻る | HD は書込み許可のある端末で、対象の全マウントを解除して実行する。既存の OS32 区画先頭に ext2 を作る (区画が無ければ断る。長さは区画長と群上限で頭打ち)。loop は losetup で装着した像に作る。対象がマウント中なら EXT2_ERR_BUSY (-17) を表示し、シェル終了値は 1。 |
 | `hdprep` | `hdprep [DRIVE] [MB]`。DRIVE は内蔵 0〜3、拡張 hdN (4〜2147483647、先頭ゼロ不可、現在は未対応)。MB は 8〜131072 MiB、省略時は置けるだけ。1 語の拡張番号 `hdN` もドライブ指定で容量は既定。1 語の `1` は hd1 に置けるだけ、`032` は既定の HDD に 32 MiB を要求する | HDD に ext2 の一時置き場を作る。ドライブを省くと PC-98 は hd0、PowerMac は ATA unit 0〜3 中の HDD 1 台を自動選択。対象と範囲を見て `yes` で進む。詳しくは `help hdprep`。 |
-| `usbstat` | `usbstat` | OHCI の状態を表示 (kdebug) |
+| `usbstat` | `usbstat` | USB のコントローラ・ポート・機器・HID・転送失敗の数を表示 (診断像と対の kdebug 部品だけ)。詳細は [usbstat.1](manpages/usbstat.1) |
 | `sndreset` | `sndreset` | 音源のリセット。詳細は [sndreset.1](manpages/sndreset.1) |
 | `os32gui` | `os32gui [on\|off\|-t 秒\|mouse [real\|keys]]` | GUI シェル (/bin/gshell.bin) へ切り替え / 起動時 GUI の既定を `/etc/system.cfg` に書く (GUI v1.1 K4) |
 | `gfxmode` | `gfxmode [候補]`、`gfxmode rage128 [1-4]` | 引数なしで Settings の起動ページと同じ表から一覧または理由を表示。候補を指定すると次回起動のグラフィクスバックエンドを `/etc/system.cfg` の `GFX`（文字列） に書く (GUI v1.1 H2b) |

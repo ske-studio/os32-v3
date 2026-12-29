@@ -80,6 +80,7 @@ static int run(void)
 void _start(void) { int rc=run(); __asm__ volatile("int $0x80"::"a"(1),"b"(rc)); }
 
 /* No recovery trial or PCI discovery is needed for a production snapshot. */
+#include "gf_bus.inc"
 u32 recover_gf_dev(void) { pci++; return 0; }
 int recover_target_address(const struct recover_target *t, u32 dir, struct recover_bus_access *a) { __builtin_trap(); }
 int recover_safe_point(struct recover *r) { __builtin_trap(); }

@@ -28,7 +28,7 @@
 | 部品の枠 | tools/module_schema.py の `validate_components`、sys/kern/module/module_runtime.c の `module_load` | CAP=17 で満杯。検査が「番号は 1..行の数、1..CAP を全部」を求める。枠 1 つ = `struct module_record` 252 B (bss)、方針の行 48 B |
 | 巻戻し | sys/kern/module/module_runtime.c の `module_start`・`module_abort` | start の失敗 → hook (NULL 可) → 参照が 0 ならページを返して ABSENT、残れば隔離。起動の後に降ろす口は無い |
 | netcd・sfs_block | sys/dev/block/netcd.c の `netcd_register`、sys/fs/serialfs/sfs_block.c | 常駐の SFS と `dev_register` だけを使い、NIC を呼ばない。PowerMac は元から常駐 (build/platform/powermac.mk の `C_PLATFORM_USERSHELL`) |
-| 更新 | userland/system/hsync.c、hsync_bootold.inc | `hsync boot` は /boot のカーネルと対の部品を一式運ぶ。宛先だけに在るファイルは消さない |
+| 更新 | userland/system/hsync.c | `hsync boot` は通常のカーネルと対の部品を同期する (rescue.img は `hsync rescue` で別に運ぶ)。宛先だけに在るファイルは消さない |
 | import の生成器 | tools/gen_sqlite_imports.py の `definition_for` と `--module` | 選択肢は module_schema.py の `imports_symbol` から作る形に**もうなっている**。この設計では触らない |
 
 食い違い (r1 から残る物):
@@ -173,7 +173,7 @@ GEM の 14 件 (PPC_GEM_NEEDS.md)。os32powerpc の返事は「口は足りる�
 - 番号や枠の数で配列を引く所は無い (確かめた): `module_records[]` は空きを前から探した添字 (`module_load`) で、番号は記録の中の値。方針は `component_policy` (sys/kern/module/module_image.c) が番号を順に探す。Python は番号を鍵にした辞書 (`POLICIES`)。CAP を回るだけの所は `has_dependents`・`sqlite_fault_address` (sys/arch/x86/kernel/isr_handlers.c)・sys/kern/module/debug_probe.c・tools/np21w_mcp/gui.py の `_module_base`。番号のビット表も無い。番号が飛んでも壊れない。
 - 行の値は段の節に書く (行 18 は S0、行 9 は S3)。行 9 の ops_version は、表の形を変える段 (S1・S2) ごとに 1 つ上げる (今 5)。
 - 媒体: build/core.yaml の lan.mod の項を e82557.mod と lgy98.mod (tags [core]) に替えると、FD・MINIMAL・導入・HDD が揃う (8.3 に収まる)。ほか build/kernel.mk の `KERNEL_PAIRED_MODULES`、tools/pc98_in2_image.py、sys/include/config.h の `SYS_LAN_MOD`。PowerMac の媒体は変えない。
-- 更新の途中: 新しいカーネルは lan.mod を開かず、古いカーネルは e82557.mod を開かない。`hsync boot` は古いカーネルの LAN で /boot 一式を運ぶので、再起動の後は新しい対になり LAN が続く。順は今のまま (hsync boot → 再起動 → ver → hsync → 再起動)。
+- 更新の途中: 新しいカーネルは lan.mod を開かず、古いカーネルは e82557.mod を開かない。`hsync boot` は古いカーネルの LAN で通常のカーネルと対の部品を運ぶので、再起動の後は新しい対になり LAN が続く。順は今のまま (hsync boot → 再起動 → ver → hsync → 再起動)。
 - 古い lan.mod: /boot に 18 KB 残る。**次の更新**の `hsync boot` の後に `rm /boot/lan.mod` を 1 回。hsync に消す仕組みは足さない。
 
 ## 6. 大きさ (見積もり)

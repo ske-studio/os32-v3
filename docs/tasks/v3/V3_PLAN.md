@@ -71,7 +71,7 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 | 柱 | 票 | 残り |
 |---|---|---|
 | P3・P9 | [PPC_ALIGN_X86](../ppc/TASK_PPC_ALIGN_X86.md) | PowerMac を PC-98 に揃える残りの段: 票の §7 の表 (2026-12-26 に照合、os32powerpc) |
-| P5 | PowerMac の音の出口 ([PPC_SOUND_DESIGN](../../decisions/ppc/PPC_SOUND_DESIGN.md)) | PR #68 を QEMU の合格で main へ (U130)。os32powerpc の大きい PR の次 |
+| P5 | PowerMac の音の出口 ([PPC_SOUND_DESIGN](../../decisions/ppc/PPC_SOUND_DESIGN.md)) | 実装と起動の記録は [TASK_AV_HAL](TASK_AV_HAL.md) の U53 段 4・5。S4・S6 の実機の再生は未確認 |
 | P10 | [FEP の索引](../fep/00_INDEX.md) | 段 B8b の受入、P4 の残り、P5 (GFX モード)、P6 の kprintf の調査 |
 | P7 | — | 旧新の混在を世代で拒否する事の確認 |
 | P9 | [PORT_CANDIDATES](PORT_CANDIDATES.md) | gfx2・SND2・INPUT_HAL を使う移植 |

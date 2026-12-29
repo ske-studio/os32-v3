@@ -2,6 +2,9 @@
 #define OS32_PPC_MEMMAP_H
 #include "ppc_oea.h"
 #include "platform_of_layout.h"
+#define PM_GF_BAR2_VA 0x6E800000U
+#define PM_GF_BAR0_VA 0x6F000000U
+#define PM_GF_BAR1_VA 0x70000000U
 #define PM_SND_REG_VA 0xFE3C9000U
 #define PM_SND_ODMA_VA 0xFE3CA000U
 #define PM_RAGE_REG_VA 0xFE3CB000U

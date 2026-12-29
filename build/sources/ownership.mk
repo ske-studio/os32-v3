@@ -168,7 +168,6 @@ OWN_DIRECTORY += userland/rust/v12_api_test|共通実装|-
 OWN_DIRECTORY += sys/kern/kdebug/kselftest|デバイス固有実装|kselftest
 OWN_DIRECTORY += sys/kern/kdebug/recover_common|デバイス固有実装|recover_common
 OWN_DIRECTORY += sys/kern/kdebug/recover_plan|デバイス固有実装|recover_plan
-OWN_DIRECTORY += sys/platform/powermac/geforce|デバイス固有実装|geforce
 OWN_FILE += sys/platform/pc98/geforce/map.c|デバイス固有実装|geforce
 OWN_DIRECTORY += sys/platform/pc98/geforce|デバイス固有実装|geforce
 OWN_DIRECTORY += sys/platform/pc98/input|デバイス固有実装|input

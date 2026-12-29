@@ -41,7 +41,7 @@ unmount の sync 後かつ ctx 解放前に呼ぶ。sync の失敗でも失効�
 
 ## 起動中の印
 
-SB の `s_last_mounted` の先頭 (オフセット 136) に `RSCU` を書く。`ext2_boot_mark` が SB を読み直してこの欄だけを書き換え、`ext2_sync` とは別の時点で更新する。`ext2_mount` は印があればマウントの成功後に消し、前の起動が終わらなかった事を記録する。いつ付けて消すかは [救済の起動](../../../03_disk.md#hdd-から救済用のシステムを起動する)。
+SB の `s_last_mounted` の先頭 (オフセット 136) に `RSCU` を書く。`ext2_boot_mark` が SB を読み直してこの欄だけを書き換え、`ext2_sync` とは別の時点で更新する。`ext2_mount` は印があればマウントの成功後に消し、`[boot] the last start from the hard disk did not finish` を記録する。手の `reboot rescue` でも同じ行が出るので、この行だけで途中で止まったとは言えない。いつ付けて消すかは [救済の起動](../../../03_disk.md#hdd-から救済用のシステムを起動する)。
 
 ## 小さな書き込みの I/O を減らす 2 つの仕掛け
 
