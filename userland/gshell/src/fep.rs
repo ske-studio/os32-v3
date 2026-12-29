@@ -37,9 +37,7 @@
 //! なるのは、scancode 0 のキーが ESC だけで ascii が必ず 0x1B、確定文字列
 //! (かな・漢字・ローマ字出力の UTF-8) に 0x1B が現れないため。
 //!
-//! WM 側は [`feed_kernel`] の 1 行を差し替えるだけで繋がる。それまで
-//! [`feed`] は常に「素通り」を返すので、**FEP をオンにしても打鍵はそのまま
-//! アプリへ届く** (壊れず、ただ変換されない)。
+//! WM 側は [`feed_kernel`] がこの KAPI を呼ぶ。
 //!
 //! ## 未確定文字列と候補窓の描画
 //!
@@ -345,8 +343,8 @@ pub enum Fed {
 
 /// カーネル FEP へ打鍵を 1 件渡す (KAPI `ime_feed_key`、2026-09-06 に K が追加)。
 #[inline]
-fn feed_kernel(keydata: i32) -> Option<i32> {
-    Some(unsafe { (os32api::api().ime_feed_key)(keydata) })
+fn feed_kernel(keydata: i32) -> i32 {
+    unsafe { (os32api::api().ime_feed_key)(keydata) }
 }
 
 /// SHIFT+SPACE。FEP を on/off して表示を更新する (常に WM が消費する)。
@@ -397,11 +395,7 @@ pub fn feed(st: &mut GuiState, scan: u8, ch: u8, mods: u32) -> Fed {
     let shift = (mods & input::MOD_SHIFT != 0) as i32;
     let ctrl = (mods & 0x10 != 0) as i32; // SHIFT_CTRL
     let keydata = (ctrl << 17) | (shift << 16) | ((scan as i32) << 8) | (ch as i32);
-    let v = match feed_kernel(keydata) {
-        Some(v) => v,
-        /* KAPI 未実装: FEP は関与できないので素通りさせる。 */
-        None => return Fed::Pass,
-    };
+    let v = feed_kernel(keydata);
     if v < 0 {
         sync_mode(st);
         return Fed::Consumed;
@@ -426,7 +420,7 @@ fn collect_kernel_commit() {
             break;
         }
         match feed_kernel(-1) {
-            Some(b) if b > 0 && b < 0x100 && b != 0x1B => push_commit(b as u8),
+            b if b > 0 && b < 0x100 && b != 0x1B => push_commit(b as u8),
             _ => break,
         }
     }

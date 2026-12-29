@@ -1837,6 +1837,7 @@
       "map_owner",
       "mapped",
       "max",
+      "mpeg_seq",
       "pci_dma",
       "push_dma",
       "push_extent",

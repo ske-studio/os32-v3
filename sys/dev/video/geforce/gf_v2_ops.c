@@ -263,6 +263,8 @@ static struct gf3_pattern pattern(const struct gfx2_exec *ex)
 
 static int emit(void *ctx, const struct gfx2_exec *ex, u32 fence)
 {
+    if ((!ex->ext || ex->ext->rec->code != GFX2_EXT_LIST) && gf_v2_mpeg_wait(ctx))
+        return OS32_ERR_IO;
     if (ex->ext) {
         const struct gfx2_ext *x = ex->ext;
         switch (x->rec->code) {

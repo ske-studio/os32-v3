@@ -409,7 +409,7 @@ P3 の移動で check・build・sep・selfhost-probe の起動を止める。新
 
 PC-98 と PowerMac のビルド環境は build-setup と ppc-setup が用意する。land_gate.py と ci_fetch は restructure-build の結果を読む。
 
-build-setup の時間切れや apt キャッシュのミスが続き始めたら、PM が `gh workflow run cache-warm --ref main` を実行する。手動起動は workflow が既定枝の main に入ってから使える。保存先は実行した ref の範囲なので、候補枝 `wt/int-*` から再利用するには main を指定する。既定では `ubuntu-24.04` と `ubuntu-latest` の apt と、24.04 で構築する i386 を準備する。`-f warm_ppc=true` を付けると、独立したジョブで PPC のコンパイラも準備する。
+build-setup の時間切れや apt キャッシュのミスが続き始めたら、PM が `gh workflow run cache-warm --ref main` を実行する。手動起動は workflow が既定枝の main に入ってから使える。保存先は実行した ref の範囲なので、候補枝 `wt/int-*` から再利用するには main を指定する。既定では `ubuntu-24.04` の apt と i386 のコンパイラを準備する。`-f warm_ppc=true` を付けると、独立したジョブで PPC のコンパイラも準備する。
 
 cache-warm は、道具と apt を `actions/cache/save` の段で直に保存する。入れ子の composite の後始末 (`Post job cleanup`) は、`Input required and not supplied: path` の警告だけを出して保存しない事がある。成功の表示だけで保存を判断せず、`gh api repos/<所有者>/<名>/actions/caches` の一覧で新しいキーを確かめる。
 

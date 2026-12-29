@@ -75,6 +75,18 @@ int gf_v2_start(struct gf_v2 *, u32 dl);
 int gf_v2_stop(void *ctx);
 const struct gf4_test_ops *gf_v2_disp(void);
 int gf_v2_deadline(struct gf2_chan *, u32 us, u32 *dl);
+
+static inline int gf_v2_mpeg_wait(struct gf_v2 *g)
+{
+    if (!g->ch->mpeg_seq) return 0;
+    struct gf2_fence fence;
+    u32 dl;
+    if (gf_v2_deadline(g->ch, GF3_TIMEOUT_US, &dl) ||
+        gf2_fence_emit(g->ch, &fence, dl) ||
+        gf2_fence_wait(g->ch, fence, dl)) return OS32_ERR_IO;
+    return 0;
+}
+
 int gf_v2_rc(int gf_rc);
 void gf_v2_fence_reset(struct gf_v2 *);
 u32 gf_v2_route_index(const struct gf4_ctx *, const struct gf4_route *);

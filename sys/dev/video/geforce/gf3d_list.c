@@ -87,6 +87,7 @@ static int gf3d_walk(struct gf_v2 *g, const struct gfx2_ext *x, int emit, u32 dl
             mpeg = true;
             continue;
         }
+        if (emit && gf_v2_mpeg_wait(g)) return OS32_ERR_IO;
         mpeg = false;
         gfx2_3d_apply(&st, p);
         switch (p->code) {

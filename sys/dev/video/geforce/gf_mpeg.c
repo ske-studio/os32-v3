@@ -101,7 +101,7 @@ static int engine_wait(struct gf_foundation *f)
     u32 v, start, now;
     if (f->io.timing.clock_us(f->io.opaque, &start)) return GF2_EIO;
     for (;;) {
-        if (rd(f, 0xb200, &v)) return GF2_EIO;
+        if (rd(f, GF2_MPEG_STATUS, &v)) return GF2_EIO;
         if (!(v & 1)) return 0;
         if (f->io.timing.clock_us(f->io.opaque, &now)) return GF2_EIO;
         if (now - start >= 2000000U) return OS32_ERR_BUSY;
@@ -324,8 +324,9 @@ int gf_mpeg_emit(struct gf_v2 *g, const struct gfx2_ext *x, const GFX2_ExtHeader
         {0x38c, 2, {MPEG_COEFF, data_bytes}},
         {0x394, 1, {1}}
     };
+    ch->mpeg_seq = ch->seq + 1;
     for (unsigned i = 0; i < sizeof(run)/sizeof(run[0]); ++i)
         if (gf2_emit(ch, MPEG_SUBC, run[i].method, false, run[i].words, run[i].n, dl))
             return OS32_ERR_IO;
-    return barrier_wait(ch, dl) || engine_wait(ch->f) ? OS32_ERR_IO : 0;
+    return 0;
 }

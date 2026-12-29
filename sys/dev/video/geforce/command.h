@@ -153,7 +153,10 @@ struct gf2_chan {
     const struct gf2_dma_ops *dma_ops;
     struct gf2_dma_buf staging;
     u32 rsvd;
+    u32 mpeg_seq; /* First fence after MPEG EXEC, or zero if idle. */
 };
+
+#define GF2_MPEG_STATUS 0xb200U
 
 /* B0 / fifo.c, final decisions: FB init precedes PCI DMA descriptors and
  * follows the closed FIFO gates. IRQ ACK/enable always belongs to F1. */

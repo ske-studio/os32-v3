@@ -96,6 +96,7 @@ int gf2_start(struct gf2_chan *ch, struct gf_foundation *f)
     ch->fault = (struct gf2_fault){0};
     gf_irq_snapshot(f, &ch->seen);
     ch->seq = 0;
+    ch->mpeg_seq = 0;
     ch->epoch++;
     ch->push_dma = (struct gf2_object){0};
     ch->vram_dma = (struct gf2_object){0};

@@ -42,6 +42,20 @@ int gf2_fence_emit(struct gf2_chan *ch, struct gf2_fence *out, u32 deadline_us)
     return GF2_OK;
 }
 
+static int fence_done(struct gf2_chan *ch, u32 seq, u32 observed, int *done)
+{
+    *done = (i32)(observed - seq) >= 0;
+    if (!*done || !ch->mpeg_seq || (i32)(seq - ch->mpeg_seq) < 0) return GF2_OK;
+
+    /* Before REFERENCE, an idle engine could still be waiting to start. */
+    u32 status;
+    if (ch->f->io.read(ch->f->io.opaque, GF2_FENCE_BAR, GF2_MPEG_STATUS,
+                       GF2_FENCE_WIDTH, &status)) return GF2_EIO;
+    *done = !(status & 1);
+    if (*done) ch->mpeg_seq = 0;
+    return GF2_OK;
+}
+
 int gf2_fence_wait(struct gf2_chan *ch, struct gf2_fence fence, u32 deadline_us)
 {
     struct gf_io *io = &ch->f->io;
@@ -70,7 +84,9 @@ int gf2_fence_wait(struct gf2_chan *ch, struct gf2_fence fence, u32 deadline_us)
         }
         if (io->read(io->opaque, GF2_FENCE_BAR, GF2_FENCE_REFERENCE,
                      GF2_FENCE_WIDTH, &observed)) return GF2_EIO;
-        if ((i32)(observed - fence.seq) >= 0) return GF2_OK;
+        int done;
+        rc = fence_done(ch, fence.seq, observed, &done);
+        if (rc || done) return rc;
         delay = deadline_us - now;
         if (delay > GF2_WAIT_MAX_US) delay = GF2_WAIT_MAX_US;
         if (notify) {
@@ -92,6 +108,5 @@ int gf2_fence_poll(struct gf2_chan *ch, struct gf2_fence fence, int *done)
     if (fence.epoch != ch->epoch) return GF2_EFAULT;
     if (ch->f->io.read(ch->f->io.opaque, GF2_FENCE_BAR, GF2_FENCE_REFERENCE,
                        GF2_FENCE_WIDTH, &observed)) return GF2_EIO;
-    *done = (i32)(observed - fence.seq) >= 0;
-    return GF2_OK;
+    return fence_done(ch, fence.seq, observed, done);
 }

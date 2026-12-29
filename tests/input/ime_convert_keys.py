@@ -59,14 +59,14 @@ static mut BUFFER: Option<Buffer> = None;
 fn state() -> &'static mut Buffer {
     unsafe { (*std::ptr::addr_of_mut!(BUFFER)).as_mut().unwrap() }
 }
-fn feed_kernel(_: i32) -> Option<i32> { state().input.next().map(i32::from) }
+fn feed_kernel(_: i32) -> i32 { state().input.next().map_or(0, i32::from) }
 fn main() {
     let text = "ｶﾞ".repeat(22);
     unsafe {
         BUFFER = Some(Buffer { commit: [0; COMMIT_MAX], commit_len: 0,
                                input: text.as_bytes().to_vec().into_iter() });
     }
-    let first = feed_kernel(0).unwrap();
+    let first = feed_kernel(0);
     push_commit(first as u8);
     collect_kernel_commit();
     let f = state();
