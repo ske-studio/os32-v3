@@ -93,17 +93,16 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 | Ra266 | Xbox 360 形のパッド (XUSB) | 受けは main に在る。F310 の X 側で 1 回確かめる ([手順](../realhw/TASK_USB.md#xusb-の実機の確かめ)、台帳 XUSB-RA266) |
 | Ra266 | GUI の別の解像度・色 (§5) | 16・32 ビット色と大きい解像度の GUI |
 | Ra266 | [TRIDENT_DRIVER](../realhw/TASK_TRIDENT_DRIVER.md) | 端末の文字・スクロール・Backspace と mode の切替の画面の確認 |
-| Ra266 | [GEFORCE6200](../realhw/TASK_GEFORCE6200.md) | 台帳 GF-DATA-RA266 |
+| Ra266 | [GEFORCE6200](../realhw/TASK_GEFORCE6200.md) | TV の経路だけ (台帳 GF-DATA-RA266) |
 | Ra266 | [GF_STAGES](../realhw/TASK_GF_STAGES.md) | T2 以降 |
 | Ra266 | [GFX_ACCEL_HAL](../gui/TASK_GFX_ACCEL_HAL.md) | G4m (不透明 MONO) |
 | Ra266 | [HAL_V2](../gui/TASK_HAL_V2.md) | 実機の照合 |
 | Ra266 | [DEVICE_RESERVATION](../settings/DEVICE_RESERVATION.md) | 設計 §8 の実機の分 (台帳 DEVRES-P1) |
 | Ra266 | [HWDEV](../realhw/TASK_HWDEV.md)・[REALHW_RECOVER](../realhw/TASK_REALHW_RECOVER.md) | 立会いの回 (0FACh の初めての書込み・A1 の snapshot・profile の実測) |
 | Ra266 | [HPT370](../realhw/TASK_HPT370.md) | 読むだけの台本を 1 回流す (結果を見てから設計) |
-| Ra266 | `hsync` の空き不足の断り | 台帳 DF-RA266 |
 | Ra266 | [FD144](../realhw/TASK_FD144.md) | 1.44 MB の媒体 |
 | Ra266 | [KBD_NAV](../gui/TASK_KBD_NAV.md) | K3 (マウスなし) とカナ |
-| G4 | 台帳の (iii) の組 | CD-R 1 枚から HDD へ導入し、USB・LAN・ロゴ・音・時刻を確かめる (U121)。[INPUT_HAL](TASK_INPUT_HAL.md)・[LAN_BULK](../network/TASK_LAN_BULK.md)・[LAN_OPERATOR](../network/TASK_LAN_OPERATOR.md)・[NET_HOSTSVC](../network/TASK_NET_HOSTSVC.md) の G4 の分を含む |
+| G4 | 台帳の (iii) の組 | HDD への導入と時刻は済み (2026-12-29)。残りは USB・LAN・ロゴ・音など (U121)。[INPUT_HAL](TASK_INPUT_HAL.md)・[LAN_BULK](../network/TASK_LAN_BULK.md)・[LAN_OPERATOR](../network/TASK_LAN_OPERATOR.md)・[NET_HOSTSVC](../network/TASK_NET_HOSTSVC.md) の G4 の分を含む |
 | G4 | [MACHCFG](TASK_MACHCFG.md) | PowerPC の実機の全条件の受入 (os32powerpc の担当) |
 | 両方 | [SYNTH_OPNA](TASK_SYNTH_OPNA.md) | 両機種の実音源 (台帳 SYNTH-L4) |
 
@@ -116,7 +115,7 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 | P3 | [INPUT_HAL](TASK_INPUT_HAL.md) | G/R の記録の照合 |
 | P3 | [ARCH_CTX](../portability/TASK_ARCH_CTX.md) | 旧試験の期待の移し替えの照合 |
 | P5 | [SYNTH_OPNA](TASK_SYNTH_OPNA.md) | IL の DOS 統合 (台帳 SYNTH-IL) |
-| P6 | FPU の無い構成 | 今の main での NP21/W の取り直し (台帳 NOFPU-1・NOFPU-EMU-REST) |
+| P6 | FPU の無い構成 | 今の main での NP21/W の取り直し (台帳 NOFPU-1、要る診断は §9 の NOFPU-EMU-REST) |
 | P9 | [GFX_LIB2](../gui/TASK_GFX_LIB2.md) | ゲストの受入 (台帳 GFX2-*) |
 | P4 | [DEVICE_RESERVATION](../settings/DEVICE_RESERVATION.md) | 設計 §8 のゲストの受入 |
 | P5 | [GF_FEATURES](../realhw/TASK_GF_FEATURES.md) | 層 1〜3 の実機受入の記録の照合 |
@@ -147,7 +146,7 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 
 ## 9. 台帳から移した残り (試験でない物)
 
-2026-12-23 に [持越し台帳](../DEFERRED_TESTS.md) から移した、実装・設計・決定待ちの小さな残り (DECISIONS U98)。ここが正典で、台帳には置かない。入力の 2 件 (INPUT-KM-DEAD・GUI-TERM-CTRL) は [TASK_INPUT_HAL](TASK_INPUT_HAL.md) §3、ES1370 は [TASK_AV_HAL](TASK_AV_HAL.md) §0、PowerMac の音の出口は §5 が持つ。
+2026-12-23 と 12-29 に [持越し台帳](../DEFERRED_TESTS.md) から移した、実装・設計・決定待ちの小さな残り (DECISIONS U98)。ここが正典で、台帳には置かない。入力の 2 件 (INPUT-KM-DEAD・GUI-TERM-CTRL) は [TASK_INPUT_HAL](TASK_INPUT_HAL.md) §3、ES1370 は [TASK_AV_HAL](TASK_AV_HAL.md) §0、PowerMac の音の出口は §5 が持つ。
 
 | ID | 残り | いつ・条件 |
 |---|---|---|
@@ -178,6 +177,22 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 | KPEEK-LGY98 | `peek -l` の LAN の出口は e82557.mod (82557) だけ。LGY-98 には生フレームを送る口 (sys/net/link.h) が無く、NP21/W では常にシリアルへ戻る (設計どおり) | LGY-98 で LAN の出口が要る時に、送り口の設計から |
 | RUST-CPU386 | D36 は `cpu=i386` の明示を前提にするが、`sdk/rust/i686-os32-none.json` に `cpu` が無い。`-Ctarget-cpu=i386` を渡すのは `build/mucom.mk` だけ。最終の ELF の命令の検査は別に在る | ターゲットに書くか、書かずに命令の検査だけに頼るかを確かめて決める。次に Rust のターゲットか nightly を触る段 |
 | INSTALL-FILE-64M | インストーラの大きさの見積もり (userland/system の inst_disk.h・ext2_need.h) だけ、1 ファイル 67,383,296 バイトで断る。ext2 は約 16 GiB まで書ける。今の配布物には影響なし | 64 MB を越えるファイルを CD から入れる時。見積もりに三重間接の表を足す |
+| SNDL-PUMP-REALHW | L3 pump の補充の最大間隔 (AV HAL 設計 §13-4)。sndl_test には短い音の再生しか無く、最大間隔を出す口が無い | 再生の観測に最大間隔・cap を出す口を足す → Ra266 で period 256・lead 3 の 60 秒連続再生をし、最大間隔が cap − period 以内なら消す |
+| USB-IDLE-LATENCY-1 | CPU を使い切る処理が協調点に戻らない間、tick の予算の拒否が続くと、HID の配送と IRQ の無い HC の見回りが待たされ、遅れの上限が無い (sol のレビュー 2026-11-23)。拒否の回数 (usb_shell.c の tick_deny) は数えるが、遅れの長さは測れない | 遅れの長さを測る口を足し、Ra266 で測ってから、予算付きの実行点を設けるか、許容する遅れと条件を設計で決める |
+| TRI-P3 | Trident の退避の構成 (既定) で、起動時の作り直しが割り込み停止の中で約 1.2 MB の kmemset をする (resources.c の configure)。P100 で数十 ms と推定、未計測 | 計測と軽い直し。Trident の次の段か、起動時間の計測の回 |
+| TRI-320x240-RA266 | Ra266 の内蔵 Trident (TGUI9682) で 320×240 (画素クロック半分 + 走査線の倍化、水平 31.5 kHz) が出るかの試験のモード。資料では可否が分からなかった。ドライバに TRI_MODE_DOUBLESCAN は在るが、tri_modes は 640×480/400/350 だけ (ユーザー 2026-12-04 に記録の指示) | 試験のモードを作るかはユーザーの判断。作ったら、モニタに崩れずに映り 640×480 へ戻る事を Ra266 のカメラで見る |
+| NOFPU-EMU-REST | FPU の無い構成の確かめに要るゲストの診断 2 件: fp_stop の divzero (非マスク例外でアプリだけ終わる)、db_test の REAL・日時 ([NOFPU_DESIGN](../../decisions/NOFPU_DESIGN.md) §4・5・8) | 診断を足したら消す。確かめは台帳 NOFPU-1 がまとめて持つ |
+| SND-WSS-TICK-PROBE-SIZE | WSS 診断の TICK_PROBE 像が、リンク後の容量検査の上限 520,192 B を超えた (比較基点 edeee6077c で +3,128 B)。今も超えるかは組んで確かめる。停止失敗後の IRQ・DMA 回収はホストで検査 | 診断像を次に使う時。収めた後に起動し、WSS の成功・失敗の窓を確かめる |
+| GFX2-K0B-STOP-KILL | GUI の中の CTRL+STOP で全画面の子を止めた時、WM の exec_kill で畳まれたのか、キーが kbd_getchar に届いて rc=0 で終わったのかを、記録から区別できる印。gxexit の探針が受け取ったキーをシリアルに出すか、kill の数えを kdebug に足す。WM の戻り・シェル・appslot の回収は合格 (req214 の c、2026-12-05) | 次に gxexit を触る段 |
+| SURFACE-BUNDLE-GUEST | KAPI gfx_surface_lease の束 (PC-98 の DISPLAY 4 面) を直接呼ぶゲストの試験が無い。host の試験と、廃止した gfx2_i3 の PEGC の回帰だけで受けた (2026-11-19)。今の lease_test は色表の貸出だけ | 足す時に見る物: PC-98 のプレーンの表示で、4 token を query の順に取得・全解放、順の入れ替えと 3 件で INVAL、世代の更新後の旧 ref で STALE |
+| LZSS-1 | 修正した圧縮器の PKG (種 250 の 2 ファイル) を cdinst で入れて照合する道。cdinst は MINIMAL・GUI・NORMAL・DEBUG の名前だけを展開し、試験の PKG を媒体に載せる道具が無い。host の test_lzss_pkg.py は合格。R0 の Full install (225 files、`hsync -n --verify` で内容一致) は代替の観測で、合格に数えない | 次に ISO・PKG の道具を触る段 |
+| H-5 | CG 窓の WB と、表示の後始末 (GRCG/EGC・68h) を実機で読む道具。公開の物理 read は作らない (設計票 §8 (m))。kernel stack の high-water と、UC 化で present が遅くならない事は閉じた | V86・表示の段 (T7) で読む口を作り、Ra266 で確かめる |
+| GFX2-FLIP-PUBLIC | 公開 `gfx2_flip` の成功・走査面の解放・Trident v1 の modeset を GX から通す試験が無い (呼び手は診断だけ)。公開の gfx2_flip はレガシーとして残す (ユーザー決定 2026-12-16) | 診断以外の呼び手ができる段で足す |
+| PC98-FD-RAMROOT | PC-98 の FD 起動を、PowerMac と共通の読み取り専用の RAM root に替える段 (W6)。未着手。決まっている事 (2026-11-12) は [platform/powermac の「残り」](../../design/platform/powermac/README.md#残り) | やるかはユーザーに聞く。やらないと決まれば行を消す |
+| LAN-BULK-OLD-FD | host_agent を起こし直した時、開いたままの FD が、ALIVE の通知より先に新しいホストを 1 回だけ読み書きし得る。公開する root を替えて起こし直した瞬間に開いていた FD だけが当たる。一括転送は SFS の sid を送らないので、古い sid で断られない (段 8b のレビュー 2026-12-22) | 一括転送の開始の時に、link の確立で得たホストの世代と FD の世代を照合する設計から。/host のファイルを開いたまま root を替えて起こし直し、次の読みが STALE になる事を見る |
+| UTILS-UUDECODE | 取り込みを後回しにした sbase の uudecode。lstat・chmod・umask が無く、ソースの書き換え (10〜20 行) が要る (ユーザー決定 2026-12-23「ソース本体の書き換えが必要ならそれは後回し」) | ユーザーが書き換えを認めた時 |
+| SH-PIPE-64K | シェルのパイプは 64 KiB まで (PIPE_BUF_SIZE、fd_redirect_write)。超えた分は次のコマンドへ渡らず、`cat 大きいファイル \| wc` などが先頭 64 KiB だけの答えになる。前からの作りで、man に書いた (big-file B4 のレビュー 2026-12-24) | パイプの設計の段。足りない分を一時ファイルへ渡すか、理由を出して止める。200 KB を `cat \| wc -c` して同じ数が出る事を見る |
+| GF-PLL-TOL | GeForce の 800×600@60 (40,000 kHz)・1280×800@75・1440×900@60 の行が、PLL の許容差 ±0.5% で落ちて出ない (display/pll_program.c)。得られるのは約 39.5〜39.75 MHz (実機ログ 2026-11-13、段 M4 のレビュー 2026-12-23) | 許容差を手本 (nv・nouveau の選び方) と照らして見直す。同じ段で、93 行の枠を端末ごとに分けるか (DVI-I の行が VGA に押されて減る) も決める |
 
 ## 10. 後で見つかった不具合の 3 段目 (特定の条件でだけ起きる物)
 

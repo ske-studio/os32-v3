@@ -50,7 +50,8 @@
 #include "../../kern/mm/dma_pool.h"   /* DMA プール (同 §1-3) */
 #include "bootinfo.h"
 #include "../../dev/ata/atapi_module.h"
-#include "iso9660.h"
+#include "boot_root.h"
+#include "bootinfo_native.h"
 #include "vfs.h"
 #include "../../fs/serialfs/serialfs.h"
 
@@ -241,6 +242,18 @@ int platform_boot_devices(void)
      * (票 TASK_SERIAL_HOSTFS A-4 — 更新の証拠は Build ではなくこの CRC)。 */
     bootinfo_report_image();
 
+    u32 root = bootinfo_get()->rescue_root;
+    if (root) {
+        struct boot_root_image image;
+        const u8 *record = P2V(root);
+        u32 room = MEM_BOOT_STAGING_BASE + MEM_BOOT_STAGING_SIZE - root - 16;
+        int rc = boot_root_unpack(record, record + 16, room, &image);
+        if (!rc) rc = boot_root_start(&image);
+        if (!pgalloc_free_n_owner(LEDGER_OWNER_BOOT, MEM_BOOT_STAGING_BASE / PAGE_SIZE,
+                                  MEM_BOOT_STAGING_SIZE / PAGE_SIZE))
+            return -1;
+        return rc;
+    }
     return vfs_mount("/", boot.root_dev, boot.root_fs);
 }
 
@@ -284,7 +297,6 @@ void platform_boot_root_ready(void)
         int rc = netcd_register(netcd_alias);
         kprintf(KLOG_ATTR, "[netcd] register rc=%d\n", rc);
     }
-    vfs_register_fs(&iso9660_ops);
     atapi_module_load();
     /* Page owners exist now; failure retains the TVRAM CUI. */
     platform_display_kcg_code();

@@ -132,6 +132,9 @@ int gf_v2_plan(struct gf_v2 *g, const struct gfx2_exec *ex, struct gf_draw_copy 
     if (op->op == GFX2_OP_MONO &&
         (ex->clip.x != op->dx || ex->clip.y != op->dy ||
          r.w != op->dw || r.h != op->dh)) return OS32_ERR_NOSYS;
+    /* The engine would drop every pixel of a zero-alpha one-color expand. */
+    if ((op->bg.x & GFX2_CX_TRANSPARENT) && op->op == GFX2_OP_MONO &&
+        ex->dst->fmt == GFX2_FMT_ARGB8888 && !(op->fg.v >> 24)) return OS32_ERR_NOSYS;
     if (op->op != GFX2_OP_READBACK) {
         rc = surface_for_gf3(g, ex->dst, &dst);
         if (rc) return fit(rc);

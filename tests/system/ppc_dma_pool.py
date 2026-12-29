@@ -45,7 +45,7 @@ def observe(fault):
                   (heap, '{ ' + span + ' probe_span("heap", heap_pfn, PLATFORM_KHEAP_ARENA_BYTES / PAGE_SIZE, '
                          'PLATFORM_KHEAP_ARENA_BYTES); ' + heap + ' }'))
             patch(PM / "pci_boot_memory.inc", ("if (!reserved", "check_reservation(); if (!reserved"))
-            patch(PM / "root_image.c", ("u8 *dst =", span + ' probe_span("root", pfn, pages, length); u8 *dst ='))
+            patch(Path("sys/kern/init/boot_root.c"), ("u8 *dst =", span + ' probe_span("root", pfn, pages, length); u8 *dst ='))
             patch(PM / "display_provider.c", ("bind_client();", span +
                   ' probe_span("shadow", pfn, pages, bytes + offset); bind_client();'))
             init = "r = pm_gmac_dma_init(s.boot, &dma);"

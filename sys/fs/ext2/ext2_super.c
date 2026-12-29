@@ -7,6 +7,7 @@
 /*  ブロック番号を sector_shift で区画相対のセクタ番号に変換する。          */
 /* ======================================================================== */
 
+#include "boot_mark.h"
 #include "kmalloc.h"
 #include "../../kern/mm/pgalloc.h"
 #include "ext2_priv.h"
@@ -27,14 +28,16 @@
  * 載せたまま内側の表の読み取りが落ちた瞬間) に呼ばれるので、共有バッファを
  * 潰すと呼び手が走査中の表が化ける (gotcha §4-24 と同じ壊れ方)。 */
 
-enum super_update { SET_ERROR, SET_LARGE, SET_CHECK };
+enum super_update { SET_ERROR, SET_LARGE, SET_CHECK, SET_BOOT };
 
 static int ext2_super_update(Ext2Ctx *ctx, enum super_update op, int mode)
 {
     u32 sector = ext2_super_lba(ctx->base_lba);
     u8 *buf = ctx->error_sector;
     if (dev_blk_read_lba(ctx->dev, sector, 1, buf) != 0) return EXT2_ERR_IO;
-    if (op == SET_CHECK) {
+    if (op == SET_BOOT) {
+        le32_wr(buf + BOOT_MARK_OFFSET, mode ? BOOT_MARK_VALUE : 0);
+    } else if (op == SET_CHECK) {
         le16_wr(buf + EXT2_SB_MNT_COUNT_OFF, mode);
         le16_wr(buf + EXT2_SB_MAX_MNT_COUNT_OFF, mode ? mode : 0xffff);
     } else if (op == SET_LARGE) {
@@ -46,6 +49,12 @@ static int ext2_super_update(Ext2Ctx *ctx, enum super_update op, int mode)
         le16_wr(field, le16_rd(field) | EXT2_ERROR_FS);
     }
     return dev_blk_write_lba(ctx->dev, sector, 1, buf) ? EXT2_ERR_IO : EXT2_OK;
+}
+
+int ext2_boot_mark(Ext2Ctx *ctx, int set)
+{
+    /* 予約 fsck の書き込み後も、再起動前に最新の SB から印だけを外す。 */
+    return ext2_super_update(ctx, SET_BOOT, set);
 }
 
 int ext2_check_mode(const u8 *sb)
@@ -335,6 +344,7 @@ int ext2_mount(Ext2Ctx *ctx, int ide_drive)
     /* 媒体にエラーの印が残っていても**読み書きでマウントする** (Linux と同じ、
      * ユーザー決裁 2 の条件)。警告だけ出す。エラーの印は fsck が消す。 */
     ctx->fs_error = 0;
+    int marked = le32_rd(ctx->block_buf + BOOT_MARK_OFFSET) == BOOT_MARK_VALUE;
     ctx->check_mode = ext2_check_mode(ctx->block_buf);
     ctx->check_window = ctx->raw_written = 0;
     ctx->mounted_with_errors =
@@ -396,6 +406,10 @@ int ext2_mount(Ext2Ctx *ctx, int ide_drive)
     ctx->meta_dirty = 0;
     ctx->ns_gen = 1;
     ext2_path_memo_reset(ctx);
+    if (marked) {
+        ext2_boot_mark(ctx, 0);
+        kprintf(KLOG_ATTR, "[boot] the last start from the hard disk did not finish\n");
+    }
 
     return EXT2_OK;
 }

@@ -71,6 +71,9 @@ filesystem:
       guest: /boot/vmkernel.elf
       host_only: true
       tags: [core]
+    - host: {pc98: build/out/rescue.img, powermac: "{out}/PPCKERN.ELF"}
+      guest: /boot/rescue.img
+      tags: [core]
     - host: build/out/vmkernel.lz4
       machines: [pc98]
       guest: /boot/vmkernel.lz4

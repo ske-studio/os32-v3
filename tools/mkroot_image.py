@@ -53,6 +53,7 @@ def main():
     source = parser.add_mutually_exclusive_group()
     source.add_argument('--staging', type=Path)
     source.add_argument('--plan', type=Path)
+    parser.add_argument('--rescue', action='store_true')
     parser.add_argument('--fd', action='store_true')
     parser.add_argument('--base', type=Path, default=Path('.'))
     parser.add_argument('--bin', type=Path, action='append', default=[])
@@ -63,6 +64,8 @@ def main():
     args = parser.parse_args()
     if (args.plan or args.staging) and (args.bin or args.sys_bin or args.manifest):
         parser.error("file inputs cannot be mixed with --plan or --staging")
+    if args.rescue and not args.fd:
+        parser.error('--rescue requires --plan --fd')
     if bool(args.plan) != args.fd:
         parser.error('--plan and --fd must be used together')
     tool = shutil.which('genisoimage') or shutil.which('xorriso')
@@ -94,12 +97,18 @@ def main():
 
     try:
         if args.plan:
-            files, problems = mkpkg.fd_plan(mkpkg.load_plan(args.plan), str(args.base),
-                                           loader='boot/loader_fat_new.bin')
+            plan = mkpkg.load_plan(args.plan)
+            files, problems = mkpkg.fd_plan(plan, str(args.base), loader='boot/loader_fat_new.bin')
             if problems:
                 raise ValueError('; '.join(problems))
             with tempfile.TemporaryDirectory(prefix='os32-root-') as tmp:
                 staging = Path(tmp)
+                if args.rescue:
+                    rescue = plan['rescue']
+                    files = [(g, rescue['replace'].get(g, h)) for g, h in files
+                             if g not in rescue['exclude']]
+                    files.extend(rescue['add'].items())
+                    (staging / 'TMP').mkdir()
                 seen = set()
                 for guest, host in files:
                     if host == 'boot/loader_fat_new.bin':

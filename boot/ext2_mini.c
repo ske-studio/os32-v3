@@ -7,12 +7,16 @@
 /* ======================================================================== */
 
 #include "boot_defs.h"
+#include "../sys/include/boot_mark.h"
+#include "../lib/le_internal.h"
+
 #include "../sys/platform/pc98/bootinfo_wire.h"
 #include "../sys/platform/pc98/pc98.h"
 #undef KIB /* memmap.h supplies the kernel definition of the layout unit. */
 #include "../sys/include/memmap.h"
 
 /* 内部状態 */
+int ext2m_marked;
 static u32 s_base_lba;         /* パーティション開始LBA */
 static u32 s_blocks_per_group;
 static u32 s_inodes_per_group;
@@ -120,6 +124,7 @@ int ext2m_init(u32 part_lba)
     /* スーパーブロックはブロック1 (オフセット1024B) */
     read_block(1, blk_buf);
 
+    ext2m_marked = le_read32(blk_buf + BOOT_MARK_OFFSET) == BOOT_MARK_VALUE;
     magic = *(u16 *)&blk_buf[EXT2_SB_MAGIC_OFF];
     if (magic != EXT2_SUPER_MAGIC)
         return -1;

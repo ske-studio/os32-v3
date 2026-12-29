@@ -24,7 +24,7 @@
 | FAT・HostDrv・シリアルの /host | 4 GiB−1 |
 | hsync | 2,047 MiB |
 | 旗なしで開いた FD | 2 GiB−1 |
-| シェルのパイプ | 64 KiB (台帳 SH-PIPE-64K) |
+| シェルのパイプ | 64 KiB (V3_PLAN §9 の SH-PIPE-64K) |
 
 ## 3 KAPI
 

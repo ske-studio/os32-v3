@@ -31,7 +31,7 @@
   "docs/tasks/v3/TASK_TICK_1KHZ.md"
  ],
  "done_in_place": {
-  "docs/tasks/network/TASK_NET_HOSTSVC.md": "PowerMac 実機の os32.time の確かめ (台帳 OS32-TIME-PPC-P6) が残る。実装した Host Services の今の仕様は docs/design/net/README.md",
+  "docs/tasks/network/TASK_NET_HOSTSVC.md": "実機の再送の確かめ (台帳 HOSTSVC-ACK-PC98) が残る。実装した Host Services の今の仕様は docs/design/net/README.md",
   "docs/tasks/ppc/TASK_PPC_REALHW.md": "設計が PowerPC の進行中の作業 (P5 の残り) の土台。os32powerpc の再開の後に落とす",
   "docs/tasks/ppc/TASK_PPC_SEP.md": "機種依存の分離の今の仕組みと、ほかの票へ渡した残件の表の入口 (引き継ぎが指す)"
  }

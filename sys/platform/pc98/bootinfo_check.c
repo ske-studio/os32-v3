@@ -13,6 +13,7 @@
 
 #include "kstring.h"
 #include "bootinfo_native.h"
+#include "memmap.h"
 
 static u16 rd16(const u8 *p)
 {
@@ -143,6 +144,9 @@ int bootinfo_parse(const u8 *raw, unsigned int len, struct bootinfo *out)
             out->img_valid = 1;
             out->img_crc   = crc;
             out->img_size  = size;
+            u32 root = le_read32(raw + BI_OFF_RESCUE_ROOT);
+            if (size <= MEM_BOOT_STAGING_SIZE - 16 && root == MEM_BOOT_STAGING_BASE + size)
+                out->rescue_root = root;
         }
     }
     out->status = BOOTINFO_OK;

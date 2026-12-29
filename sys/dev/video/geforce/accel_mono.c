@@ -86,8 +86,14 @@ static int mono(struct gf3_ctx *c, const struct gf3_surface *s,
     if (rc) goto done;
     rc = gf3_surface_set(c, s, s, true, dl);
     if (rc) goto done;
-    v[0] = MONO_SRCCOPY;
-    rc = gf2_emit(c->ch, GF3_SUBC_GDI, MONO_OPERATION, false, v, 1, dl);
+    if (transparent) {
+        /* SRCCOPY writes 0 where a bit is clear. The ROP path drops those
+         * pixels (xf86-video-nv nv_xaa.c, one-color expand). */
+        rc = gf3_rop3_set(c, GF3_SUBC_GDI, 0xcc, NULL, s->fmt, dl);
+    } else {
+        v[0] = MONO_SRCCOPY;
+        rc = gf2_emit(c->ch, GF3_SUBC_GDI, MONO_OPERATION, false, v, 1, dl);
+    }
     if (rc) goto done;
     v[0] = fmt.gdi;
     rc = gf2_emit(c->ch, GF3_SUBC_GDI, MONO_COLOR_FORMAT, false, v, 1, dl);
@@ -95,8 +101,11 @@ static int mono(struct gf3_ctx *c, const struct gf3_surface *s,
     v[0] = MONO_CGA6;
     rc = gf2_emit(c->ch, GF3_SUBC_GDI, MONO_FORMAT, false, v, 1, dl);
     if (rc) goto done;
-    /* A zero top byte makes the engine drop the pixel. */
-    if (s->fmt == GF3_XRGB8888) { fg |= 0xff000000U; bg |= 0xff000000U; }
+    /* The engine drops a pixel whose bits above the color are zero. */
+    u32 high = fmt.cpp == 1 ? 0xffffff00U : fmt.cpp == 2 ? 0xffff0000U :
+               s->fmt == GF3_XRGB8888 ? 0xff000000U : 0;
+    fg |= high;
+    bg |= high;
     v[0] = (top << 16) | left;
     v[1] = (bottom << 16) | right;
     u32 n = 2;

@@ -1,5 +1,6 @@
 /* OS32 1 KiB ext2 layout, as in boot/ext2_mini.c. Firmware positions are
  * absolute byte offsets on the whole disk. The loader has an 8 KiB stack. */
+#include "boot_mark.h"
 #include "endian_le.h"
 #include "lib/crc32_core.inc"
 
@@ -82,6 +83,7 @@ static int lookup(struct disk_fs *fs, const char *name, unsigned type)
 enum { MAX_READ_BLOCKS = 64 };
 
 static int ext2_load(int disk, const struct pm_boot_plan *plan,
+                     const char *name, int *marked,
                      struct loader_source *out, unsigned *crc)
 {
     static struct disk_fs fs;
@@ -90,6 +92,10 @@ static int ext2_load(int disk, const struct pm_boot_plan *plan,
     fs.outer.number = fs.inner.number = 0;
     if (!read_blocks(&fs, 1, 1, fs.buf) || le16_rd(fs.buf + 56) != 0xef53 ||
         le32_rd(fs.buf + 24)) return -1;
+    if (marked) {
+        *marked = le32_rd(fs.buf + BOOT_MARK_OFFSET) == BOOT_MARK_VALUE;
+        if (*marked) return 0;
+    }
     fs.per_group = le32_rd(fs.buf + 40);
     fs.inode_size = le16_rd(fs.buf + 88);
     if (!fs.inode_size) fs.inode_size = 128;
@@ -97,7 +103,7 @@ static int ext2_load(int disk, const struct pm_boot_plan *plan,
         !get_inode(&fs, 2, 0x4000)) return -1;
     int rc = lookup(&fs, "boot", 0x4000);
     if (rc) return rc;
-    rc = lookup(&fs, "vmkernel.elf", 0x8000);
+    rc = lookup(&fs, name, 0x8000);
     if (rc) return rc;
 
     unsigned size = le32_rd(fs.inode + 4);

@@ -1,5 +1,5 @@
 /* ========================================================================
- *  shell_service.h — 常駐 shell (gshell) だけが使う内部入口の表 (T7b-b2)
+ *  shell_service.h — 常駐 shell (CUI / gshell) だけが使う内部入口の表 (T7b-b2)
  *
  *  設計: ~/os32-tmp/run/t7bb12/DESIGN.final.md §3 (票 docs/tasks/v3/
  *  TASK_T7_AND_FOLLOWUPS.md §2-1〜2-4)。
@@ -34,9 +34,9 @@
 
 /* 表の印 ("SVS1" の little endian) と版。欄の追加・意味の変更で版を上げる。 */
 #define SHELL_SERVICE_MAGIC 0x31535653u
-#define SHELL_SERVICE_VERSION 3u
-/* ILP32 の版3。u32 3語と関数番地6語。 */
-#define SHELL_SERVICE_SIZE 36u
+#define SHELL_SERVICE_VERSION 4u
+/* ILP32 の版4。u32 3語と関数番地7語。 */
+#define SHELL_SERVICE_SIZE 40u
 
 /* shell_service_reject_last の理由番号 (どの段で落ちたか)。 */
 #define SHELL_SVC_REJ_INACTIVE  1   /* 段 A: 登録されていない (retire 後・publish 前) */
@@ -99,6 +99,7 @@ typedef struct {
      * OS32_ERR_BUSY (この呼出しだけ KCG)。 */
     i32 (__cdecl *font_guard_run)(int (*call)(void *), void *ctx);
     int (*gfx_table_get)(u32 version, u32 required, const WmGfx **out);
+    void (*boot_settled)(void);
 } ShellService;
 
 #if defined(__i386__) || (defined(__powerpc__) && __SIZEOF_POINTER__ == 4)

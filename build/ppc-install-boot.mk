@@ -23,7 +23,7 @@ $(HD_DIR)/loader.ld: sys/arch/ppc/boot.ld sys/platform/powermac/platform_of_layo
 	@mkdir -p $(@D)
 	$(RAW_CC) -E -P -x c -imacros sys/platform/powermac/platform_of_layout.h $< -o $@
 HD_LOADER := $(addprefix $(HD_DIR)/,sys/platform/powermac/of_loader_entry.o sys/platform/powermac/of_loader.o sys/arch/ppc/ofw_note.o) $(KB_OUT)/sys/arch/ppc/entry.o
-$(HD_DIR)/sys/platform/powermac/of_loader.o: sys/platform/powermac/of_loader_ext2.c sys/platform/powermac/of_loader_elf.c lib/crc32_core.inc
+$(HD_DIR)/sys/platform/powermac/of_loader.o: sys/platform/powermac/of_loader_ext2.c sys/platform/powermac/of_loader_elf.c lib/crc32_core.inc sys/include/boot_mark.h
 $(HD_DIR)/LOADER.ELF: $(HD_LOADER) $(HD_DIR)/loader.ld $(addprefix $(KB_OUT)/,sys/platform/powermac/ofw.o sys/kern/kstring.o sys/kern/kstring_c.o)
 	$(RAW_CC) $(CFLAGS_MACHINE) -no-pie -Wl,--gc-sections,-T,$(HD_DIR)/loader.ld $(filter %.o,$^) -o $@
 $(HD_DIR)/BOOT.HFS: $(HD_DIR)/LOADER.ELF $(HD_DIR)/PRODUCT.ELF tools/ppc/product_media.py tools/ppc/boot_media.py

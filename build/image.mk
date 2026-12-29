@@ -14,6 +14,12 @@ deploy deploy-u3 deploy-kernel deploy-nhd: $(PC98_LICENSES) build/out/licenses/u
 FDD_IMAGE_DEPS = $(PC98_LICENSES) boot $(BUILD_OUT)/vmkernel.lz4 $(KERNEL_PAIRED_MODULES) programs unicode_bin \
                  $(BUILD_OUT)/settings.db assets-deployed build/packages.yaml \
                  userland/deploy.yaml build/core.yaml tools/mkpkg.py
+all packages deploy deploy-u3 deploy-kernel deploy-nhd: $(BUILD_OUT)/rescue.img
+
+$(BUILD_OUT)/rescue.img: $(FDD_IMAGE_DEPS) build/out/licenses/utils.lz4 assets/rescue-netcd.cfg tools/mkroot_image.py tools/mkrescue.py
+	python3 -B tools/mkroot_image.py --plan build/packages.yaml --fd --rescue --fixed-dates --out $(BUILD_OUT)/rescue.iso
+	python3 -B tools/mkrescue.py $(BUILD_OUT)/vmkernel.lz4 $(BUILD_OUT)/rescue.iso $@
+
 define FDD_IMAGE_ARGS
 args=$$(python3 tools/mkpkg.py --plan build/packages.yaml --base . --fd-args --fd-loader $(1)) || exit 1
 endef

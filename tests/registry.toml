@@ -17900,7 +17900,7 @@ sources = ["sys/platform/powermac/lan_service.c", "sys/dev/net/gem/nic_gem.c", "
     "sys/kern/init/kernel_start.c", "tests/support/fixtures/ppc_dma_pool.inc", "sys/platform/powermac/platform_ppc_memmap.h",
     "sys/platform/powermac/ppc_kernel.c", "sys/platform/powermac/pci_boot_memory.inc",
     "sys/platform/powermac/gmac_dma.c", "sys/platform/powermac/usb_platform.c",
-    "sys/platform/powermac/root_image.c", "sys/hal/gfx/provider.c", "sys/platform/powermac/display_provider.c",
+    "sys/platform/powermac/root_image.c", "sys/kern/init/boot_root.c", "sys/hal/gfx/provider.c", "sys/platform/powermac/display_provider.c",
     "sys/dev/net/gem/gem_ring.c", "sys/dev/usb/ohci_dmamem.c"]
 environment = "qemu-ppc-net"
 arch = { ppc = ["link-sh"] }

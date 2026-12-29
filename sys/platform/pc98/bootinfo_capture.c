@@ -69,3 +69,9 @@ const struct bootinfo *bootinfo_get(void)
     return &s_bootinfo;
 }
 
+/* 救済の根はカーネルの置き場の上に読まれている。根を写すまで使わせない。 */
+int platform_boot_staging_in_use(void)
+{
+    return s_bootinfo.rescue_root != 0;
+}
+

@@ -1197,10 +1197,11 @@ fn draw_and_present() {
         api.bootcfg_get = read_mode;
         api.kprintf = mode_message;
         os32api::os32_init(Box::leak(api));
+        unsafe extern "C" fn boot_settled() {}
         __os32_aux = Box::leak(Box::new(ShellService {
             magic: SHELL_SERVICE_MAGIC, version: SHELL_SERVICE_VERSION, generation: 1,
             font_source_open: None, font_source_read_at: None, font_source_validate: None,
-            font_source_close: None, font_guard_run: None, gfx_table_get: service,
+            font_source_close: None, font_guard_run: None, gfx_table_get: service, boot_settled,
         }));
     }
     let mut st = wm::GuiState::NEW;

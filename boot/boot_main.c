@@ -9,6 +9,7 @@
 /* ======================================================================== */
 
 #include "boot_defs.h"
+#include "../lib/le_internal.h"
 #include "../sys/platform/pc98/pc98.h"
 #include "pc98pt.h"   /* 区画表の共有部 (sys/fs/pc98pt.c、票 TASK_HDD_INSTALL 段 1-4) */
 
@@ -54,13 +55,8 @@ static void bootinfo_set_image(u32 crc, u32 size)
     wr32_low(BOOTINFO_BASE + BI_OFF_IMG_CHECK, crc ^ size ^ BOOTINFO_IMG_KEY);
 }
 
-/* ================================================================ */
-/*  boot_main — ローダーメイン (ASMから呼ばれる)                     */
-/*  戻り値: 0=成功, 負数=エラー                                     */
-/* ================================================================ */
-int boot_main(void)
+static int load_kernel(const char *path, int rescue)
 {
-    u32 part_lba;
     u32 ino;
     int file_size;
     u8 *file_base;
@@ -68,24 +64,9 @@ int boot_main(void)
     u32 img_crc = 0;
     int rc;
 
-    /* 1. パーティション検索 */
-    boot_print_asm(TVRAM_CHAR_BASE + TVRAM_BPR, "Finding partition...");
-    if (find_partition(&part_lba) != 0) {
-        boot_print_asm(TVRAM_CHAR_BASE + 2 * TVRAM_BPR, "No OS32 partition in LBA 1 (PC-98 table)!");
-        return BOOT_ERR_NOPART;
-    }
-
-    /* 2. ext2初期化 */
-    if (ext2m_init(part_lba) != 0) {
-        boot_print_asm(TVRAM_CHAR_BASE + 2 * TVRAM_BPR, "ext2 mount FAIL!");
-        return -1;
-    }
-
-    /* 3. /boot/vmkernel.lz4 を検索 */
-    boot_print_asm(TVRAM_CHAR_BASE + 2 * TVRAM_BPR, "Loading vmkernel.lz4...");
-    ino = ext2m_lookup("/boot/vmkernel.lz4");
+    ino = ext2m_lookup(path);
     if (ino == 0) {
-        boot_print_asm(TVRAM_CHAR_BASE + 3 * TVRAM_BPR, "/boot/vmkernel.lz4 NOT FOUND!");
+        boot_print_asm(TVRAM_CHAR_BASE + 3 * TVRAM_BPR, "Kernel NOT FOUND!");
         return BOOT_ERR_NOT_FOUND;
     }
 
@@ -105,6 +86,12 @@ int boot_main(void)
     /* 5. VK32 v2 の検査と展開 (boot/vk32_boot.c)。外れたら画面に出して止まる
      *    (完全長・entry_count・範囲・decoded == raw_size・CRC32、部品 A-4)。 */
     boot_print_asm(TVRAM_CHAR_BASE + 3 * TVRAM_BPR, "Checking + decompressing...");
+    if (rescue) {
+        if ((u32)file_size < VK32_HEADER_SIZE(1) + 16) return BOOT_ERR_IMAGE;
+        u32 size = le_read32(file_base + VK32_OFF_IMAGE_SIZE(1));
+        if (size > (u32)file_size - 16) return BOOT_ERR_IMAGE;
+        file_size = (int)size;
+    }
     rc = vk32_boot(file_base, (u32)file_size, (u8 *)VK32_LOAD_MIN, &img_crc);
     if (rc != VK32_OK) {
         /* 5 行目 (+800)。4 行目 (+640) は ASM が戻り値の表示で上書きする */
@@ -117,6 +104,38 @@ int boot_main(void)
      *    チェック語を**最後に**書く。 */
     bootinfo_set_image(img_crc, (u32)file_size);
 
+    if (rescue)
+        wr32_low(BOOTINFO_BASE + BI_OFF_RESCUE_ROOT, LAYOUT_MEM_BOOT_STAGING_BASE + file_size);
+
     boot_print_asm(TVRAM_CHAR_BASE + 4 * TVRAM_BPR, "Kernel loaded. Booting...");
     return 0;
+}
+
+/* ================================================================ */
+/*  boot_main — ローダーメイン (ASMから呼ばれる)                     */
+/*  戻り値: 0=成功, 負数=エラー                                     */
+/* ================================================================ */
+int boot_main(void)
+{
+    u32 part_lba;
+
+    /* 1. パーティション検索 */
+    boot_print_asm(TVRAM_CHAR_BASE + TVRAM_BPR, "Finding partition...");
+    if (find_partition(&part_lba) != 0) {
+        boot_print_asm(TVRAM_CHAR_BASE + 2 * TVRAM_BPR, "No OS32 partition in LBA 1 (PC-98 table)!");
+        return BOOT_ERR_NOPART;
+    }
+
+    /* 2. ext2初期化 */
+    if (ext2m_init(part_lba) != 0) {
+        boot_print_asm(TVRAM_CHAR_BASE + 2 * TVRAM_BPR, "ext2 mount FAIL!");
+        return -1;
+    }
+
+    if (!ext2m_marked) {
+        boot_print_asm(TVRAM_CHAR_BASE + 2 * TVRAM_BPR, "Loading vmkernel.lz4...");
+        if (!load_kernel("/boot/vmkernel.lz4", 0)) return 0;
+    }
+    boot_print_asm(TVRAM_CHAR_BASE + 7 * TVRAM_BPR, "Rescue boot");
+    return load_kernel("/boot/rescue.img", 1);
 }

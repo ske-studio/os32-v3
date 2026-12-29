@@ -7,6 +7,7 @@
 
 #define ACTION(id) (0x10000 + KBD_POLICY_ACTION_##id)
 enum { IDLE = -100, STOP = -101 };
+void *__os32_aux; /* crt0 の代役: 常駐シェルに内部の表を渡さない */
 static const int *input;
 static int overflow_keys, cleared;
 static int empty_commands, commands, waits, error, polls, byte_failure;
@@ -180,6 +181,7 @@ static void utf8(const char *s, u8 color) {}
 static int cursor(void) { return 0; }
 static void move(int x, int y) {}
 static const char *cwd(void) { return "/"; }
+static const char *devname(const char *prefix) { return "hd0"; }
 static int open_file(const char *s, int mode)
 {
     return profile_exit && str_eq(s, "/etc/profile") ? 1 : -1;
@@ -262,6 +264,7 @@ int probe(void)
     api.console_get_cursor_y = cursor;
     api.console_set_cursor = move;
     api.sys_getcwd = cwd;
+    api.vfs_devname = devname;
     api.sys_open = open_file;
     api.serial_get_status = serial;
     api.bootcfg_get = no_setting;

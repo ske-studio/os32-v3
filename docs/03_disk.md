@@ -208,6 +208,34 @@ IDENTIFY を読めて E7h の対応表示がない場合は発行を省く。ど
 新第二段は旧上限 508 KiB 以下の VK32 v2 でも起動できる。
 [救済 FD での操作と受入](08_build.md#救済-fd-での第二段の更新と復元)を参照。
 
+#### HDD から救済用のシステムを起動する
+
+/boot/rescue.img があると、HDD のルートをマウントした後に起動中の印を付ける。
+シェルの準備が終わる前に止まったら、電源を入れ直すかリセットすると救済用のシステムが起動する。
+起動途中で電源を切った場合も同じ。救済中に対象の HDD が /hdN にマウントされると印が消え、
+`reboot` で通常の起動に戻る。マウントできなければ印が残るので、修復後にマウントするか、もう一度救済で起動する。
+
+PC-98 は通常のカーネルを読み込めないときや CRC が合わないときに救済を試す。
+PowerMac は ext2 に vmkernel.elf がなければ先に HFS の PRODUCT.ELF を試す。
+ディスク全体を開けない場合は HFS からの起動だけが使える。
+救済用の像も読み込めないときは起動 FD や CD を使う。
+
+通常の hsync と hsync boot は /boot/rescue.img を飛ばす。
+初回はローダーを更新してから `hsync rescue` でこの 1 本を入れる。
+以後は `hsync boot` → `reboot` → `hsync` → `hsync sys` → `reboot` の順に更新し、
+動作を確かめてから `hsync rescue` を実行する。救済用の版は HDD と違ってもよい。
+救済中の更新には `hsync --root /hdN rescue` を使う。N は対象の区画番号に置き換える。
+
+救済中は / が読み取り専用の rd0 になる。作業には /tmp を使い、設定は /hdN/etc を直す。
+LAN の rshell が使える。PC-98 で NIC がなければシリアルを使う。
+
+- 検査は `fsck /hdN`、未マウントなら `fsck hdN`。遠隔では -p を付ける。
+- 全体を入れ直す場合、/usr が別区画なら先に `mount /hdN/usr DEV ext2` で付ける。
+  rshell で `sfs run hsync --root /hdN --verify --no-backup` を実行する。
+  救済中は HDD のカーネルを起動版と照合できないため、控えを作らずに置き換える。
+- 作り直すには CD を用意して `cdinst` を使う。救済中は install と install --stage2 は使えない。
+- 直した後に `reboot` で HDD から起動し直す。
+
 ### §3-5 INT 1Bh ディスクI/O (HDD仕様)
 
 フロッピーディスクの INT 1Bh とはパラメータの指定方法が**異なります**。

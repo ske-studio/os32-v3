@@ -37,7 +37,7 @@ $(BOOT_OUT)/loader_hdd.o: boot/loader_hdd.asm
 	@mkdir -p $(@D)
 	$(AS) -f elf32 -o $@ $<
 
-$(BOOT_OUT)/boot_main.o: boot/boot_main.c boot/boot_defs.h sys/platform/pc98/pc98.h sys/fs/pc98pt.h
+$(BOOT_OUT)/boot_main.o: boot/boot_main.c boot/boot_defs.h lib/le_internal.h sys/platform/pc98/pc98.h sys/fs/pc98pt.h
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS_BOOT) -Ifs -Isys/fs -c -o $@ $<
 
@@ -45,7 +45,7 @@ $(BOOT_PT_OBJ): sys/fs/pc98pt.c sys/fs/pc98pt.h
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS_BOOT) -Ifs -Isys/fs -c -o $@ $<
 
-$(BOOT_OUT)/ext2_mini.o: boot/ext2_mini.c boot/boot_defs.h sys/include/memmap.h sys/platform/pc98/pc98.h
+$(BOOT_OUT)/ext2_mini.o: boot/ext2_mini.c boot/boot_defs.h sys/include/boot_mark.h lib/le_internal.h sys/include/memmap.h sys/platform/pc98/pc98.h
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS_BOOT) -c -o $@ $<
 

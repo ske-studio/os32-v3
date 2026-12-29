@@ -140,7 +140,7 @@ G2 で GUI.PKG を両機種の Normal 以上に揃えた。G3 の [製品受入]
 | 物 | 決め |
 |---|---|
 | 起動のログを LAN でホストへ送る (`link_log.c`) | 片方のままでよい。G4 は直列の端子が無い。PC-98 は boot.log と直列で足りる |
-| 起動の媒体の RAM root | 台帳 PC98-FD-RAMROOT で決める (PC-98 を寄せる候補) |
+| 起動の媒体の RAM root | V3_PLAN §9 の PC98-FD-RAMROOT で決める (PC-98 を寄せる候補) |
 
 片方だけの部品 15 個: kdebug・fep は両機種にあり、規則だけが別 (14)。kcg は 9 (PC-98 の装置)。fm・pcm86・pcm・v86・e82557・lgy98・cirrus・trident・hwdev は PC-98 の装置か CPU、geforce は §9、awacs・gem は PowerMac の装置なので片方のまま。
 

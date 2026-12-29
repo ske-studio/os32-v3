@@ -479,6 +479,7 @@ i32 font_lease_shell_open(const char *p, u32 gen, u32 *id, u32 *size) { pc98_hos
 i32 font_lease_shell_read_at(u32 id, u32 gen, u32 off, void *dst, u32 size) { pc98_host_exit(3); }
 i32 font_lease_shell_validate(u32 id, u32 gen) { pc98_host_exit(3); }
 i32 font_lease_shell_close(u32 id, u32 gen) { pc98_host_exit(3); }
+void boot_settled(void) { __builtin_trap(); }
 int font_guard_run(int (*fn)(void *), void *ctx) { pc98_host_exit(3); }
 #if !defined(PEGC_HOST_DRAW) && !defined(TRIDENT_HOST_DRAW)
 int gfxsync_read_rows(GfxSyncCtx *c, u32 x, u32 y, u32 w, u32 h, u8 *p, u32 pitch)

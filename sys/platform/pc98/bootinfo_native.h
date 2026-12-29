@@ -25,6 +25,7 @@ struct bootinfo {
     u8  img_valid;      /* 1 = ローダが検査済みイメージの CRC を記録した */
     u32 img_crc;        /* img_valid のときだけ意味がある */
     u32 img_size;
+    u32 rescue_root;
 };
 
 /* bootinfo_parse の結果 */

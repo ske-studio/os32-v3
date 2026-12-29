@@ -3102,7 +3102,7 @@ offset	struct as_lease.sid	4
 member_size	struct as_lease.sid	4
 offset	struct as_lease.token	0
 member_size	struct as_lease.token	4
-size	struct bootinfo	48
+size	struct bootinfo	52
 align	struct bootinfo	4
 offset	struct bootinfo.drive	12
 member_size	struct bootinfo.drive	24
@@ -3116,6 +3116,8 @@ offset	struct bootinfo.magic	4
 member_size	struct bootinfo.magic	4
 offset	struct bootinfo.ndrives	11
 member_size	struct bootinfo.ndrives	1
+offset	struct bootinfo.rescue_root	48
+member_size	struct bootinfo.rescue_root	4
 offset	struct bootinfo.source	10
 member_size	struct bootinfo.source	1
 offset	struct bootinfo.status	0
@@ -3174,14 +3176,14 @@ offset	struct bootinfo_wire.img_check	56
 member_size	struct bootinfo_wire.img_check	4
 offset	struct bootinfo_wire.img_crc	48
 member_size	struct bootinfo_wire.img_crc	4
-offset	struct bootinfo_wire.img_rsvd	60
-member_size	struct bootinfo_wire.img_rsvd	4
 offset	struct bootinfo_wire.img_size	52
 member_size	struct bootinfo_wire.img_size	4
 offset	struct bootinfo_wire.magic	0
 member_size	struct bootinfo_wire.magic	4
 offset	struct bootinfo_wire.ndrives	7
 member_size	struct bootinfo_wire.ndrives	1
+offset	struct bootinfo_wire.rescue_root	60
+member_size	struct bootinfo_wire.rescue_root	4
 offset	struct bootinfo_wire.rsvd	42
 member_size	struct bootinfo_wire.rsvd	2
 offset	struct bootinfo_wire.source	6

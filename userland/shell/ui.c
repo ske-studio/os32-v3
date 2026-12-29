@@ -1,4 +1,8 @@
 #include "ls.h"
+#ifndef SHELL_AS_APP
+#include "../../sys/kern/exec/shell_service.h"
+extern void *__os32_aux;
+#endif
 #include "shell.h"
 #include "config.h"
 #include "../lib/input/libos32input_prompt.h"
@@ -676,11 +680,16 @@ void shell_run(const char *startup_notice) {
     int remote = (uart && g_api->serial_is_initialized()) || g_api->host_notice_read;
     /* 起動案内も rshell と同じ画面・シリアルの経路へ。 */
     if (remote) g_api->rshell_set_active(1);
+    if (str_eq(g_api->vfs_devname("/"), "rd0"))
+        g_api->kprintf(ATTR_WHITE, "Rescue system: / is in memory, the hard disk is under /hdN. Type \"reboot\" to start from the hard disk.\n");
 #endif
-
     if (startup_notice) g_api->kprintf(ATTR_WHITE, "%s", startup_notice);
 
 #ifndef SHELL_AS_APP
+    const ShellService *service = __os32_aux;
+    if (service && service->magic == SHELL_SERVICE_MAGIC &&
+        service->version == SHELL_SERVICE_VERSION)
+        service->boot_settled();
     if (remote) (void)execute_command("rshell");
 #endif
 

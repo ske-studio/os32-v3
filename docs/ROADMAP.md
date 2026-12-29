@@ -255,7 +255,7 @@ arch (CPU)・機種の拡張と HAL と関係の薄い新装置の対応を再�
 - [LAN の一括転送](tasks/network/TASK_LAN_BULK.md)。
 - [USB](tasks/realhw/TASK_USB.md) の段 2 (両機種の EHCI)・段 3 (大容量)。
 - [PowerMac の共有ライブラリ](tasks/gui/TASK_GFX_LIB2.md)の立ち上げ。
-- [持越し試験](tasks/DEFERRED_TESTS.md)の IO-TIER-LOAD と TRI-320x240-RA266。負荷の掛け方や実機の利用など、各試験の条件は残る。
+- [持越し試験](tasks/DEFERRED_TESTS.md)の IO-TIER-LOAD と、V3_PLAN §9 の TRI-320x240-RA266。負荷の掛け方や実機の利用など、各試験の条件は残る。
 - [移植の候補](tasks/v3/PORT_CANDIDATES.md)。
 
 外部の apps/game の再開には引き続き H-7 の 8 項目と再開の承認が要る。

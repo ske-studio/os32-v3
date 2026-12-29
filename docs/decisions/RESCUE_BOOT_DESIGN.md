@@ -1,6 +1,6 @@
 # レスキューブート (起動の途中で止まった時・カーネルが壊れた時に、RAM の根で起動する)
 
-> 状態: **確定** (2026-12-29、未実装)。main 3b679c39b のソースで確かめた。設計は fable の起草 → Opus と sol のレビュー → 別の Opus の採否 (U86)。ユーザーの決定は DECISIONS U174。実装はユーザーの指示で後にする。
+> 状態: **確定・段 2 まで実装** (2026-12-29、ユーザー「レスキューブート実装」)。main 3b679c39b のソースで確かめた。設計は fable の起草 → Opus と sol のレビュー → 別の Opus の採否 (U86)。ユーザーの決定は DECISIONS U174。
 
 ## 1. 何を作るか
 - 両機種とも `/boot/rescue.img` を 1 本置く。中身は「カーネル + 圧縮した根」。起動ローダーが丸ごとメモリへ読み、カーネルは根を RAM (`rd0`、読み取り専用の ISO9660) に置いて起動する。PowerMac の CD・LAN 起動と同じ形。
@@ -64,7 +64,7 @@ PowerMac で `vmkernel.elf` が無いだけなら救済へ行かない。入れ�
 ### 3-5 PowerMac のローダー (sys/platform/powermac/)
 - `of_loader_ext2.c` の `ext2_load`: 引数にファイル名と「印を返す所」を足す。SB を読んだ後に 136 バイト目を見る。
 - `of_loader.c` の `powermac_boot`: 「ext2 → 無ければ HFS → `load_image`」を 1 回分にまとめ、失敗したら確保 (`release_image`・`src`) を返して、救済を 1 回だけ試す。ディスク全体 (`:0`) は決まるまで開いておく。
-- 救済は `load_image(&src, mmu, 0, &im)` (LOAD 2 本) で読み、CD と同じ引渡しなし (`handoff=0`、長さ 0) で跳ぶ。`OS32 HDD loader: rescue boot` を 1 行出す。
+- 救済は `load_image(&src, mmu, 0, &im)` (LOAD 2 本) で読み、CD と同じ引渡しなし (`handoff=0`、長さ 0) で跳ぶ。`OS32 HDD loader: rescue boot: <理由>` を 1 行出す。
 - カーネルは変えない。媒体用の像は `PM_INSTALL_MEDIA` で必ず中の根から上がる (ide_tree.c、ppc_kernel.c)。
 
 ### 3-6 シェルの案内 (両機種で同じ)
@@ -82,7 +82,7 @@ PowerMac で `vmkernel.elf` が無いだけなら救済へ行かない。入れ�
 |---|---|---|
 | 形 | SB の 136〜139 バイト目 (`s_last_mounted` の先頭)。立つ = 決めた 4 バイト (リトルエンディアンの 0x55435352、`RSCU`)、下りる = 0。値が完全に一致した時だけ「立っている」。定義は 1 つのヘッダに置き、両ローダーと共有する | ext2.h・boot_defs.h |
 | 書き方 | `ext2_super_update` に種類を 1 つ足す (SB の 1 セクタを読み直し、1 欄を変えて書く) | sys/fs/ext2/ext2_super.c |
-| **立てる** | 根が ext2 で、`/boot/rescue.img` が在る時だけ。書いた直後に `DEV_BLOCK_FLUSH` を 1 回 (失敗は無視)。電源を切っても残すために要る: ext2 の同期は HDD に flush を送らない (vfs.c) | kernel_start.c の `machcfg_load_root()` の直後。新しい sys/kern/init/boot_mark.c の `boot_mark_set()` |
+| **立てる** | 根が ext2 で、`/boot/rescue.img` が在る時だけ。書いた直後に、`platform_ide_flush` を 1 回 (IDENTIFY で FLUSH CACHE の対応を確かめてから送る口。失敗は無視)。対応の無い HDD に送ると BSY のまま戻らない (NP21/W で起動が止まった)。電源を切っても残すために要る: ext2 の同期は HDD に flush を送らない (vfs.c) | kernel_start.c の `machcfg_load_root()` の直後。新しい sys/kern/init/boot_mark.c の `boot_mark_set()` |
 | **外す 1** | シェルの直前。CUI は ui.c の前 (`#ifndef SHELL_AS_APP` の中、`remote` の判定の外)。GUI は `composite_full` の後・`gserial::open` の前 (userland/gshell/src/lib.rs) | 内部の表の `boot_settled()` |
 | **外す 2** | ext2 をマウントした時に立っていたら 0 にし、`[boot] the last start from the hard disk did not finish` をログに 1 行 | `ext2_mount` の最後 (ext2_super.c) |
 | 自分からの再起動 | `boot_mark_set` が `sys_register_reboot` (sys/kern/sys.c) に登録した 1 本で外す。予約 fsck の後の再起動、profile の中の `reboot` もこれで済む | boot_mark.c |
@@ -135,7 +135,7 @@ PowerMac で `vmkernel.elf` が無いだけなら救済へ行かない。入れ�
 
 ## 9. 既にある機械
 - PC-98: ローダーは `install --stage2 hd0 write` で 1 回入れ替える (HDD 起動・遠隔でできる。実機は個別承認)。段 1 の版が印も読むので、段 2 では入れ替えない。**順は、ローダー → `hsync rescue` → 段 2 のカーネル**。
-- PowerMac G4: ローダーは HFS にあり、替える手段は `cdinst` の入れ直しだけ。直したローダー (PR #90) の回に合わせる。ext2 からの読込みが OF で止まる件 (docs/tasks/ppc/G4_PROCEDURE.md) が解けるまで、G4 の救済は確かめられない。
+- PowerMac G4: ローダーは HFS にあり、`install --stage2` の update で HDD 起動のまま入れ替えられる (実機は個別承認)。ext2 からの読込みが OF で止まった件 (docs/tasks/ppc/G4_PROCEDURE.md) を直したローダーが G4 で確かめられるまで、G4 の救済は確かめられない。
 
 ## 10. 今ある検査で合わせる物
 足す検査は無し。段 1: `hdd_staging`・`stage2` (第二段の大きさと分岐)、`ppc_of_loader` (変異の置換元も)、`ppc_install_media` の `CD_FILES` (hsync が増える)、memory_boot を代役で組む検査、媒体・配備の目録、`hsync_space`。段 2: `ShellService` の代役 (tests/support/fixtures/gfx2・input_policy・ppc_link)、`fsck_root_gate`。回す検査はスキル os32-touched-checks で引く。起動の途中でゲストを止める検査が同じディスクを使い回していれば、次が救済になるので像を戻す。

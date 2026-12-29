@@ -1,4 +1,5 @@
 #include "kernel_start.h"
+#include "boot_mark.h"
 #include "arch_io.h"
 #include "boot_fsck.h"
 #include "boot_usr.h"
@@ -89,6 +90,7 @@ void kernel_start(u32 mem_kb)
         boot_stop("root mount failed");
     }
     machcfg_load_root();
+    boot_mark_set();
     /* 4 root の後 */
     boot_stage("root");
     legacy_init();

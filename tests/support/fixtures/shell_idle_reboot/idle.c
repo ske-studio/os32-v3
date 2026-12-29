@@ -12,6 +12,7 @@ int probe(void) { return 0; }
 #define BOOT_TICK 500000u       /* boot and the automatic rshell took a while */
 #define GIVE_UP   (3u * MINUTE)
 
+void *__os32_aux; /* crt0 の代役: 常駐シェルに内部の表を渡さない */
 static KernelAPI api;
 KernelAPI *g_api = &api;
 const char *cmd_names[] = {0};
@@ -58,6 +59,7 @@ static void print(u8 color, const char *fmt, ...)
 }
 static void put(char ch, u8 color) {}
 static const char *cwd(void) { return "/"; }
+static const char *devname(const char *prefix) { return "hd0"; }
 static int no_file(const char *path, int mode) { return OS32_ERR_NOTFOUND; }
 static int no_serial(u32 *mode, u32 *baud, u32 *fifo) { return OS32_ERR_NOSYS; }
 const char *env_get(const char *name) { return "/"; }
@@ -99,6 +101,7 @@ int probe(void)
     api.kprintf = print;
     api.shell_putchar = put;
     api.sys_getcwd = cwd;
+    api.vfs_devname = devname;
     api.sys_open = no_file;
     api.serial_get_status = no_serial;
     /* A2: one notice and one reboot at the first empty read of minute 1. */

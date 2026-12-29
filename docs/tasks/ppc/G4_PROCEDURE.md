@@ -33,7 +33,9 @@
 | LAN・USB の部品 7 つ・`SERVICES_READY` | 正常 |
 | USB の鍵盤（Apple、05ac:0206）・マウス・GUI でのキー入力 | 使える（ユーザーの確認） |
 | 音（`mucom play` の sampl1.muc） | 鳴った（ユーザーの確認）。出る先と長い曲は未確認 |
-| 未確認 | 日本語入力、記号の刻印、字の大きさ、GUI から文字の画面への戻り、`fsck`、`/boot/vmkernel.elf` からの起動 |
+| PCI と USB の口 | `[pci] empty slots by machine check: 0`、OHCI 2 台（01:08.0・01:09.0）。USB と GMAC は別の root |
+| 時計（`date -s` で 2031 年 → 再起動 → 戻す → 再起動） | 年を含めて続いた |
+| 未確認 | 割り込みの線と回数（`KDEBUG=0` では出ない）、日本語入力、記号の刻印、字の大きさ、GUI から文字の画面への戻り、`fsck`、`/boot/vmkernel.elf` からの起動 |
 
 **更新の止め: この G4 では、`hsync boot` も全体の `hsync` もしない。** どちらも `/boot/vmkernel.elf` を置くので、次の起動で止まる恐れがある。
 解く順:

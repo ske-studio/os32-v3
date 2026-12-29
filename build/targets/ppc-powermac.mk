@@ -50,7 +50,7 @@ endif
 ifeq ($(KB_INSTALL_ROOT),1)
 KB_INSTALL_TOOLS := $(addprefix $(PPC_USER_OUT)/cmds/,less.bin grep.bin hexdump.bin)
 # Partition an HDD, or read its partition numbers, before installing.
-KB_INSTALLERS += $(PPC_USER_OUT)/cmds/fdisk.bin
+KB_INSTALLERS += $(PPC_USER_OUT)/cmds/fdisk.bin $(PPC_USER_OUT)/system/hsync.bin
 endif
 endif
 KB_ROOT_SHELL = $(PPC_USER_OUT)/shell.bin

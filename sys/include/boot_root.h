@@ -12,6 +12,8 @@ struct boot_root_image { const u8 *base; u32 bytes; };
  * the filesystem (iso9660).
  * The boot medium is not read after boot. */
 
+int boot_root_unpack(const u8 *record, const u8 *data, u32 frame_bytes,
+                     struct boot_root_image *image);
 int boot_root_start(const struct boot_root_image *image);
 
 #endif

@@ -4,7 +4,7 @@ HostDrv同期コマンド
 
 ## SYNOPSIS
 
-`hsync [-f] [--verify] [-n] [-v] [--unsafe-overwrite] [--expect-build ID] [--force-kapi] [--fep-off] [--no-backup] [--root 根] [path]`
+`hsync [-f] [--verify] [-n] [-v] [--unsafe-overwrite] [--expect-build ID] [--force-kapi] [--fep-off] [--no-backup] [--root 根] [path|rescue]`
 
 ## DESCRIPTION
 
@@ -47,6 +47,24 @@ HDD を宛先にする。判定は宛先 (`--root` を前置したもの) のマ
 場合など) は明示の指定なので対象にしない。`--root` のときは `<根>` の下で同じ規則が
 効く (開始点は `<根>` そのもの、`/hd0/mnt` が別マウントなら `EXCLUDE /hd0/mnt
 reason=other_mount`)。
+
+### 救済用の像を更新する (rescue)
+
+通常の hsync と hsync boot は /boot/rescue.img を飛ばす。
+初回はローダーを更新してから `hsync rescue` でこの 1 本を入れる。
+以後は `hsync boot` → `reboot` → `hsync` → `hsync sys` → `reboot` の順に更新し、
+動作を確かめてから `hsync rescue` を実行する。救済用の版は HDD と違ってもよい。
+救済中の更新には `hsync --root /hdN rescue` を使う。N は対象の区画番号に置き換える。
+
+救済中は / が読み取り専用の rd0 になる。作業には /tmp を使い、設定は /hdN/etc を直す。
+LAN の rshell が使える。PC-98 で NIC がなければシリアルを使う。
+
+- 検査は `fsck /hdN`、未マウントなら `fsck hdN`。遠隔では -p を付ける。
+- 全体を入れ直す場合、/usr が別区画なら先に `mount /hdN/usr DEV ext2` で付ける。
+  rshell で `sfs run hsync --root /hdN --verify --no-backup` を実行する。
+  救済中は HDD のカーネルを起動版と照合できないため、控えを作らずに置き換える。
+- 作り直すには CD を用意して `cdinst` を使う。救済中は install と install --stage2 は使えない。
+- 直した後に `reboot` で HDD から起動し直す。
 
 ### 同期先の根 (--root)
 
@@ -613,4 +631,4 @@ remaining に残り件数を表示する。再起動せず、原因を取り除�
 PowerMac は NORMAL 以上で使う。hsync boot の後は reboot、OF で
 `boot hd:2,\LOADER.ELF`、ver で Image CRC を確認し、hsync、hsync sys の順に実行する。
 /boot/vmkernel.elf の初回配置では控えは無い。以後は起動版と一致する ELF を
-/boot/vmkernel.old に残す。CD からの --root 復旧は未対応。
+/boot/vmkernel.old に残す。

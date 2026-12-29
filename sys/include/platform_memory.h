@@ -25,6 +25,9 @@ u32 platform_memory_probe_high(void);
 /* Ascending high RAM exclusions, half-open PFNs. Zero ends the list. */
 int platform_memory_high_hole(u32 i, struct platform_memory_span *out);
 
+/* Nonzero while the boot staging RAM still holds data the kernel reads. */
+int platform_boot_staging_in_use(void);
+
 #include "platform_memory_desc.h"
 int platform_memory_uc_ram(u32 i, struct platform_memory_span *out);
 

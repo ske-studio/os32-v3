@@ -497,7 +497,7 @@ gfx2_gf_display (表示の物理設定・DMA は模型)。
 - 旧口の色の撤去。消すのは gfx_set_palette_hal・gfx_lease_palette・display_provider_set_palette・of_fb_palette の 4 つと、apply_palette の無い枝。**先に試験を公開の口 (gfx2_palette) へ移す**。display_provider_restore_palette と of_fb_restore_palette は PowerMac の文字画面が使うので、残すか先に置き換える。最初の段の 7 本の整理も同じ段で行う。票。
 - 窓 COPY の LOST の分け方 (§2.4) を直す。次に HAL/window_copy.c を触る時。票。
 - HAL/display.c の flip_poll は、flip_done の NOSYS を着地として扱う枝を残している (この設計は外すと決めていた)。今の提供者では pending ができず届かないので、消してよい (PM 決定 2026-12-23)。票。
-- 公開 flip の成功を GX から通す試験は台帳 GFX2-FLIP-PUBLIC。
+- 公開 flip の成功を GX から通す試験はV3_PLAN §9 の GFX2-FLIP-PUBLIC。
 
 ## 8　採らなかった物（シングルタスクの棚卸し）
 

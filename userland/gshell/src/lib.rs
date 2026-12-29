@@ -270,6 +270,9 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, api: *mut KernelAPI)
     /* デスクトップ。全画面 present は WM だけ (契約 G4)。 */
     unsafe { LANTRACE_GS.mark("composite_start"); }
     wm::composite_full(st);
+    if let Some(service) = ffi::shell_service() {
+        unsafe { (service.boot_settled)() };
+    }
     unsafe { LANTRACE_GS.mark("composite_done"); }
 
     /* 起動時通知 (票 S4 §2 の B3)。**最初の合成の後**に仕込み、実際に出るのは

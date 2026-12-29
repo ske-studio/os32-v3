@@ -9,6 +9,7 @@
 #define PC98_SINGLE_NAME_COUNT 1
 STATIC_ASSERT(IDE_MAX_DRIVES == VFS_DEV_UNIT_MAX, vfs_ide_unit_limit);
 static const struct vfs_device_name pc98_device_names[] = {
+    {"rd", VFS_NAME_DIGIT_PREFIX, VFS_DEV_RAM, 0, 4},
     {"hd", VFS_NAME_DIGIT_PREFIX, VFS_DEV_HD, 0, IDE_MAX_DRIVES},
     {"lo", VFS_NAME_DIGIT_EXACT, VFS_DEV_LOOP, 0, LOOP_MAX_SLOTS},
     {"ud", VFS_NAME_DIGIT_EXACT, VFS_DEV_USB, 0, 2},

@@ -14,6 +14,7 @@
  *  結線 (publish / retire / wm_mark の呼出し、frame[5]) は S3b で
  *  sys/kern/exec/exec.c に入る。ホスト試験は shell_service_host.c (旧版 9520172b43c3)。
  * ======================================================================== */
+#include "boot_mark.h"
 #include "shell_service.h"
 #include "sys/hal/gfx/v2/session.h"
 #include "sys/hal/gfx/v2/gfx2_int.h"
@@ -329,6 +330,7 @@ void shell_service_publish(u32 load_addr, u32 text_size)
     g_shell_service.font_source_close = shell_svc_font_source_close;
     g_shell_service.font_guard_run = shell_svc_font_guard_run;
     g_shell_service.gfx_table_get = shell_gfx_table_get;
+    g_shell_service.boot_settled = boot_settled;
     g_shell_text_lo = load_addr;
     g_shell_text_hi = hi;
     g_shell_active = 1;

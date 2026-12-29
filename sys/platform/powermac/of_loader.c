@@ -157,21 +157,22 @@ void powermac_boot(ppc_ci ci)
     }
     error = "missing MMU";
     if (ofw_getprop(chosen, "mmu", &mmu, sizeof(mmu)) != sizeof(mmu)) goto fail;
+    int disk = -1, marked = 0;
     error = "cannot open";
     if (h.kind) {
         char raw[sizeof(h.path) + 2];
         kstrcpy(raw, h.path);
         kstrcpy(raw + h.path_bytes, ":0");
-        int disk = ofw_open(raw), rc = 1;
+        disk = ofw_open(raw);
+        int rc = 1;
         if (disk != -1) {
-            rc = ext2_load(disk, &h.plan, &src, &v2.image_crc);
-            cell close[1] = {disk};
-            ofw_call("close", 1, 0, close);
+            rc = ext2_load(disk, &h.plan, "vmkernel.elf", &marked, &src, &v2.image_crc);
         } else if (console) {
             /* Firmware without a whole-disk open still boots the installed kernel. */
             static const char line[] = "OS32 HDD loader: no whole-disk open, using HFS\r\n";
             ofw_write(output, line, sizeof(line) - 1);
         }
+        if (marked) { error = "the last start did not finish"; goto release; }
         if (rc < 0) { error = "cannot read ext2 kernel"; goto release; }
         if (!rc) {
             h.version = h.kind = 2;
@@ -181,7 +182,7 @@ void powermac_boot(ppc_ci ci)
     }
     if (!src.mem) {
         src.ih = ofw_open(path);
-        if (src.ih == -1) goto fail;
+        if (src.ih == -1) { src.ih = 0; goto release; }
         char type[16];
         char *sep = strchr(path, ':');
         *sep = 0;
@@ -195,7 +196,7 @@ void powermac_boot(ppc_ci ci)
             ofw_call("close", 1, 0, close);
             src.ih = 0;
             error = "cannot fetch the kernel";
-            if (!loaded) goto fail;
+            if (!loaded) goto release;
         }
     }
     error = load_image(&src, mmu, h.kind, &im);
@@ -207,8 +208,29 @@ release:
         cell close[1] = {src.ih};
         ofw_call("close", 1, 0, close);
     }
+    if (error) release_image(&im);
+    if (error && h.kind && disk != -1) {
+        if (console) {
+            static const char line[] = "OS32 HDD loader: rescue boot: ";
+            ofw_write(output, line, sizeof(line) - 1);
+            ofw_write(output, error, kstrlen(error));
+            ofw_write(output, "\r\n", 2);
+            if (refused.end) report_range(output, "LOADER refused ", refused.start, refused.end);
+        }
+        refused.end = 0;
+        src = (struct loader_source){0};
+        h.kind = 0;
+        error = "cannot read rescue image";
+        if (!ext2_load(disk, &h.plan, "rescue.img", 0, &src, &v2.image_crc))
+            error = load_image(&src, mmu, 0, &im);
+        goto release;
+    }
+    if (disk != -1) {
+        cell close[1] = {disk};
+        ofw_call("close", 1, 0, close);
+    }
     if (error) goto fail;
-    if (console && !h.kind) report_cd_map(output, &im);
+    if (console && !h.kind && disk == -1) report_cd_map(output, &im);
     struct pm_product_boot *handoff = 0;
     if (h.kind) {
         handoff = (void *)(KERNEL_LOAD_ADDR + PM_HANDOFF_OFFSET);
@@ -219,7 +241,6 @@ release:
     ((void (*)(void *, unsigned, ppc_ci))im.entry)(handoff, h.kind ? h.size : 0, ci);
     return;
 fail:
-    release_image(&im);
     if (console) {
         ofw_write(output, path, kstrlen(path));
         ofw_write(output, ": ", 2);

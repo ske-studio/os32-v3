@@ -296,6 +296,7 @@ int ext2_init(void);
 int ext2_raw_open(const char *dev, int write, u32 *sectors);
 int ext2_raw_io(int write, u32 sector, u32 count, void *buf);
 Ext2Ctx *ext2_check_root(void);
+int ext2_boot_mark(Ext2Ctx *ctx, int set);
 int ext2_check_mark(Ext2Ctx *ctx, int mode);
 int ext2_check_request(const char *dev, int mode);
 void ext2_raw_reset(void);

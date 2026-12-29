@@ -1,3 +1,4 @@
+#include "boot_root.h"
 #include "input_service.h"
 #include "sys/input/input_policy.h"
 /* PC-9821 boot wiring. */
@@ -102,6 +103,7 @@ void pc98_boot_dev_fs(void)
     fs_registration_failed |= fatx_resident_init() != VFS_OK;
     fs_registration_failed |= hostdrvfs_init() != VFS_OK;
     fs_registration_failed |= serialfs_init() != VFS_OK;
+    fs_registration_failed |= boot_root_fs_init() != VFS_OK;
     serialfs_session_set_fg(&sfs_session_fg);
     if (fs_registration_failed)
         kprintf(TATTR_WHITE, "VFS: filesystem registration failed\n");

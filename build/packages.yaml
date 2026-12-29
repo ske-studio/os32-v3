@@ -117,9 +117,19 @@ exclude: []
 # 写す (userland/system/install.c の fd_renames / fd_only。足したら両方直す)。
 # FD から HDD に写した集合と MINIMAL から fd.exclude を除いた集合を照合する旧検査は撤去済み。ここを変更する際に tests/ に検査を追加する。
 # ---------------------------------------------------------------------------
+rescue:
+  exclude: [/LOADER.BIN, /VMKRNL.LZ4, /sys/boot_hdd.bin, /sys/loader_h.bin, /etc/profile]
+  add:
+    /sbin/fsck.bin: userland/cmds/fsck.bin
+    /sys/licenses/utils.lz4: build/out/licenses/utils.lz4
+  replace:
+    /etc/netcd.cfg: assets/rescue-netcd.cfg
+
 fd:
   from: [boot, minimal]
   exclude:
+    - guest: /boot/rescue.img
+      reason: 救済の根をこの FD の一覧から作るため、像自身は含めない
     - guest: /sys/licenses/utils.lz4
       reason: fsck と同梱する許諾文。起動 FD に対象コマンドは載せない
     - guest: /sbin/fsck.bin

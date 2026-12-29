@@ -25,10 +25,11 @@ int fatfs_init(void) { filesystems++; return 0; }
 int fatx_resident_init(void) { filesystems++; return 0; }
 int hostdrvfs_init(void) { filesystems++; return 0; }
 int serialfs_init(void) { filesystems++; return 0; }
+int boot_root_fs_init(void) { filesystems++; return 0; }
 void serialfs_session_set_fg(const struct SfsSessionFg *fg) {}
 
 int probe(void)
 {
     pc98_boot_dev_fs();
-    return !(logged && continued && filesystems == 5);
+    return !(logged && continued && filesystems == 6);
 }

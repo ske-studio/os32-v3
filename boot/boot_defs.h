@@ -106,6 +106,7 @@ typedef unsigned long  u32;
 #define BI_OFF_IMG_CRC         0x30
 #define BI_OFF_IMG_SIZE        0x34
 #define BI_OFF_IMG_CHECK       0x38
+#define BI_OFF_RESCUE_ROOT     0x3C
 #define BOOTINFO_IMG_KEY       0x43474D49UL  /* 'I','M','G','C' (LE) */
 
 /* メモリアドレス */
@@ -124,6 +125,7 @@ extern u8 param_heads;
 extern u8 param_spt;
 
 /* ext2 ミニリーダー API */
+extern int ext2m_marked;
 int  ext2m_init(u32 part_lba);
 u32  ext2m_lookup(const char *path);
 void boot_size_error(u32 length, u32 limit);

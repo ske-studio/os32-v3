@@ -40,8 +40,8 @@ PowerMac G4 と QEMU mac99 の機種の部分。CPU は [arch/ppc](../../arch/pp
 ## PCI と物理の窓
 
 - 共通の `pci_init` の列挙に、機種は `pci_config_*` (pci_backend.c) で答える。root は 1 つ (UniNorth の最初の対応 bridge)、**BAR の大きさは測らない** (`pci_config_bar_measure` = 0、割り当ては OF のまま)。
-- 別の root の装置は列挙に入らない。(台帳 PPC-PCI-SEPARATE-ROOT)
-- PCI 構成データの読みの間に machine check (0x200) が届いたら、一度だけ回復して空き (全ビット 1) として返す。条件は RI=1、原因が TEA か MCP (パリティの類が混ざれば停止)、SRR0 が load から resume の手前まで。選択は必ず解除し、解除に失敗した橋は隔離する。選択レジスタ・書き込み・HWB の MMIO の 0x200 は停止する。回復した回数は USB 探索の後の `[pci] empty slots by machine check: N` (記録) と、CD・救済 FD では画面にも出す。同じ slot の再読も数える (台帳 PPC-PCI-MASTER-ABORT)。
+- 別の root の装置は、この共通の列挙 (`lspci`) に入らない。USB は別で、`usb_tree.c` が OF の木から UniNorth の root を全部集め、`usbp_hc_next` が root ごとに OHCI を探して使う。G4 の USB と GMAC は別の root にあり、実機で USB の鍵盤を認識した (2026-12-29)。
+- PCI 構成データの読みの間に machine check (0x200) が届いたら、一度だけ回復して空き (全ビット 1) として返す。条件は RI=1、原因が TEA か MCP (パリティの類が混ざれば停止)、SRR0 が load から resume の手前まで。選択は必ず解除し、解除に失敗した橋は隔離する。選択レジスタ・書き込み・HWB の MMIO の 0x200 は停止する。回復した回数は USB 探索の後の `[pci] empty slots by machine check: N` (記録) と、CD・救済 FD では画面にも出す。同じ slot の再読も数える。G4 実機では 0 (2026-12-29)。
 - `hw` の操作 (HW_OP) は、OF が割り当てた BAR の中の登録済みのレジスタだけを、2 ページの一時窓 `PPC_HWB_WINDOW_VA` で読む (hwb_resource.c・hwb_window.c)。窓は使うたびに元へ戻し、戻せなければ以後使わない。
 
 ## LAN
@@ -73,6 +73,6 @@ PowerMac G4 と QEMU mac99 の機種の部分。CPU は [arch/ppc](../../arch/pp
 
 ## 残り
 
-- PC-98 の FD 起動を共通の RAM root に替える段は未着手 (やるかはユーザーに聞く、台帳 PC98-FD-RAMROOT)。決まっている事 (ユーザー決定 2026-11-12): root を別置きの RAM へ運ぶ (案 B)、kernel は ISO の中に 1 回だけ持つ、1 MB より上への転送は PM の往復、FD の中身は今は削らない。
+- PC-98 の FD 起動を共通の RAM root に替える段は未着手 (やるかはユーザーに聞く、V3_PLAN §9 の PC98-FD-RAMROOT)。決まっている事 (ユーザー決定 2026-11-12): root を別置きの RAM へ運ぶ (案 B)、kernel は ISO の中に 1 回だけ持つ、1 MB より上への転送は PM の往復、FD の中身は今は削らない。
 - ATA の選択の後の待ちは Alt Status を 4 回読む (`IDE_SEL_SETTLE`、PC-98 と同じ回数)。G4 でも 400 ns になるとは仮定しない。G4 で選択・コマンド・DRQ の後の settle と、停止したディスクの起動時の BSY・DRQ を測り、足りなければ値を添えて PM へ (台帳 PPC-G4-ATA-SETTLE)。
 - G4 の実機の受入は台帳 PPC-LINK-G4 ほか。QEMU の合格を実機の合格に数えない。

@@ -60,8 +60,9 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | カーネルの起動の流れ (両機種で 1 本) | [BOOT_FLOW_DESIGN.md](decisions/BOOT_FLOW_DESIGN.md)・関数の一覧 [BOOT_FLOW_STUBS.md](decisions/BOOT_FLOW_STUBS.md) | [TASK_PPC_ALIGN_X86](tasks/ppc/TASK_PPC_ALIGN_X86.md) |
 | 256 色の絵に色の表をつけて 16・32 bit の面へ展開・拡大する口 | [PAL_BLIT_DESIGN.md](decisions/gui/PAL_BLIT_DESIGN.md) | 段 1 = OS32 の側、段 2 = zsnes |
 | 仮想 VDP (タイル・スプライトの絵を描くライブラリ、v4) と世代の番号の口 | [VDP_DESIGN.md](decisions/gui/VDP_DESIGN.md) | 設計の前の測定 `gfxdiag calc` は [VDP_MEASURE.md](decisions/gui/VDP_MEASURE.md) |
+| DVD (MPEG-2) の復号をシェーダーで助ける道 (GeForce、専用回路の道は残す) | [DVD_SHADER_DESIGN.md](decisions/gui/DVD_SHADER_DESIGN.md) | 確定、未実装 |
 | 標準の装置の一覧と画面の世代 0〜3 | [DEVICE_LIST.md](decisions/DEVICE_LIST.md) | 載っていない装置には対応しない |
-| レスキューブート (HDD の `/boot/rescue.img` から RAM の根で起動) | [RESCUE_BOOT_DESIGN.md](decisions/RESCUE_BOOT_DESIGN.md) | 未実装 |
+| レスキューブート (HDD の `/boot/rescue.img` から RAM の根で起動) | [RESCUE_BOOT_DESIGN.md](decisions/RESCUE_BOOT_DESIGN.md) | 段 2 まで実装 |
 | カーネルのソースの一覧・持ち主・検査の選び方 | [build/select.md](design/build/select.md)・[ownership.md](design/build/ownership.md)、検査の選び方は [ci_v2](design/tools/ci/ci_v2.md) §10 | [TASK_PPC_ALIGN_X86](tasks/ppc/TASK_PPC_ALIGN_X86.md) |
 | カーネルの構築規則・機種別の旗・IDE の確認 | [KERNEL_BUILD_RULES_DESIGN.md](decisions/build/KERNEL_BUILD_RULES_DESIGN.md) | [ビルド手順](08_build.md) |
 | ディスクの初期化・インストールの作り (両機種で 1 本) | [INSTALL_ALIGN_DESIGN.md](decisions/fs/INSTALL_ALIGN_DESIGN.md) | [TASK_PPC_ALIGN_X86](tasks/ppc/TASK_PPC_ALIGN_X86.md) |

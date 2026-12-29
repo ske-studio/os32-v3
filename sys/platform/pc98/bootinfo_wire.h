@@ -32,7 +32,7 @@
 #define BI_OFF_IMG_CRC        0x30          /* u32 VK32 ファイル全体の CRC32 (image_crc) */
 #define BI_OFF_IMG_SIZE       0x34          /* u32 読んだファイルの長さ */
 #define BI_OFF_IMG_CHECK      0x38          /* u32 **最後に書く** */
-#define BI_OFF_IMG_RSVD       0x3C          /* u32 0 */
+#define BI_OFF_RESCUE_ROOT    0x3C          /* u32 根の記録の物理番地、通常は 0 */
 #define BOOTINFO_IMG_KEY      0x43474D49UL  /* 'I','M','G','C' (LE) */
 #define BOOTINFO_WIRE_SIZE    0x40
 
@@ -84,7 +84,7 @@ struct bootinfo_wire {
     u32 img_crc;
     u32 img_size;
     u32 img_check;
-    u32 img_rsvd;
+    u32 rescue_root;
 };
 
 

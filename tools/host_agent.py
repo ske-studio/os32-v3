@@ -850,8 +850,7 @@ class HostAgent:
         self._ack(rid, 0, out, flags=F_RELACK)
 
     # ---------------------------------------------------- ACK / WINDOW
-    @staticmethod
-    def _advance_delivery_ack(ent, ack):
+    def _advance_delivery_ack(self, ent, ack):
         if ent is None or ent["st"] != "ACTIVE" or ent["deliver"] is None:
             return False
         d = ent["deliver"]
@@ -862,6 +861,8 @@ class HostAgent:
         d["acked"] = ack
         d["sent"] = max(d["sent"], ack)
         d["stall"] = 0
+        if ack == d["nframes"]:
+            self.log("delivered %d frames, %d resent" % (ack, d["retx"]))
         return True
 
     def _on_window(self, rid, ack, credit, out):

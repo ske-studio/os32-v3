@@ -8,6 +8,8 @@ static void _stop(void) { __builtin_trap(); }
 #include "sys/kern/mm/pgalloc.c"
 #include "memory_boot.h"
 
+int platform_boot_staging_in_use(void) { return 0; } /* 普段の起動: 救済の根は無い */
+
 int paging_boot_context(void) { return 1; }
 int paging_map_ledger_backing(void) { return 1; }
 int paging_verify_identity(u32 first, u32 pages, void *address)

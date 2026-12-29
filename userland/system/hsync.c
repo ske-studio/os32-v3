@@ -223,6 +223,8 @@ static int g_direct_overwrite;       /* 直接上書きで書いた件数 */
 /* 既定の /sys 除外は「全体同期のルート直下」だけに効かせる。
  * `hsync usr` の usr/sys を巻き添えにしない (設計書 §3.2)。 */
 static int g_root_sync;
+static int g_rescue;
+
 
 /* 更新した先に応じた再起動の案内 (設計書 §7.2)。自動では再起動しない */
 static int g_touched_sys;
@@ -276,6 +278,11 @@ static int str_cmp(const char *a, const char *b)
 {
     while (*a && *a == *b) { a++; b++; }
     return (unsigned char)*a - (unsigned char)*b;
+}
+
+static int select_boot_file(const char *name)
+{
+    return (!str_cmp(name, "rescue.img")) == g_rescue;
 }
 
 static int str_has_prefix(const char *s, const char *pre)
@@ -437,6 +444,7 @@ static void ls_cb(const DirEntry_Ext *entry, void *ctx)
         return;
     }
 
+    if (!str_cmp(fl->src_dir, "/host/boot") && !select_boot_file(entry->name)) return;
     if (fl->count >= MAX_FILES) { fl->dropped++; return; }
 
     if (!hsp_name_fits(entry->name, NAME_CAP)) {
@@ -2002,6 +2010,8 @@ static int volume_room(const char *dst, enum destination volume)
             char ch = j == n ? 0 : r[HSI_RECORD_SIZE + j];
             if (!ch || ch == '/') {
                 path[pos] = 0;
+                if (str_has_prefix(hs_rel(path), "/boot/") &&
+                    !select_boot_file(hs_rel(path) + sizeof("/boot/") - 1)) { skip = 1; break; }
                 if (dest_kind(path) == OTHER || hs_is_temp_name(path + base) ||
                     (g_root_sync && !g_recovery && !str_cmp(hs_rel(path), "/sys")) ||
                     dst_protected(path)) { skip = 1; break; }
@@ -2673,6 +2683,11 @@ static void sync_directory(const char *src_dir, const char *dst_dir, int depth)
     }
 
     if (boot) {
+        if (g_rescue && !fl->count) {
+            api->kprintf(ATTR_RED, "  FAIL: missing /host/boot/rescue.img\n");
+            g_errors++;
+            goto out;
+        }
         int kernel = 0;
         for (i = 0; i < fl->count; ++i) {
             if (!str_cmp(fl->names[i], ".") || !str_cmp(fl->names[i], "..")) continue;
@@ -3024,7 +3039,8 @@ static int root_guard(const char *root)
 static void usage(void)
 {
     api->kprintf(ATTR_WHITE, "hsync — HostDrv sync (/host -> / or --root)\n");
-    api->kprintf(ATTR_WHITE, "Usage: hsync [-f] [-n] [-v] [--verify] [--root <根>] [path]\n");
+    api->kprintf(ATTR_WHITE, "Usage: hsync [-f] [-n] [-v] [--verify] [--root <根>] [path|rescue]\n");
+    api->kprintf(ATTR_WHITE, "  rescue          /boot/rescue.img だけを同期 (普段は除外)\n");
     api->kprintf(ATTR_WHITE, "  -f, --force     同一判定を省いて上書き (保護・検証は省かない)\n");
     api->kprintf(ATTR_WHITE, "      --verify    同サイズの内容を比較する (既定と同じ)\n");
     api->kprintf(ATTR_WHITE, "  -n, --dry-run   読んで比べるだけ。1 バイトも書かない (mtime も)\n");
@@ -3244,6 +3260,8 @@ int __cdecl main(int argc, char **argv, KernelAPI *_api)
             return 1;
         }
     }
+    g_rescue = subdir && !str_cmp(subdir, "rescue");
+    if (g_rescue) str_ncpy(norm, "/boot", sizeof(norm));
     g_root_sync = (subdir == NULL);
 
     /* ---- --root (2026-09-26): 同期先の根を替える ----
@@ -3566,6 +3584,7 @@ int __cdecl main(int argc, char **argv, KernelAPI *_api)
             api->kprintf(ATTR_YELLOW,
                          "NOTE: /sys を更新した -> シェル再起動が必要 "
                          "(shlib は起動時ロード)\n");
+        if (g_rescue) g_touched_boot = 0; /* 救済の像は、次の普段の起動を変えない */
         if (g_touched_boot && g_root_len > 0)
             api->kprintf(ATTR_YELLOW,
                          "NOTE: %s/boot を更新した -> HDD (%s) から起動し直すと使われる "
