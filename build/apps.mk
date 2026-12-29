@@ -32,7 +32,9 @@ APP_GRP_g3ddemo = $(DIAG_GUI) $(LIBDIR)/libos32g3d.a $(GFX2_OBJ) $(LIBMATH_OBJ)
 APP_CF_g3ddemo = $(INC_libos32math)
 APP_IN_grep = $(APP_OUT)/lib/rt/out.o
 APP_IN_hexdump = $(APP_OUT)/lib/rt/out.o
-APP_IN_less = $(APP_OUT)/lib/rt/out.o
+APP_IN_less = $(APP_OUT)/lib/rt/out.o $(UTF8_OBJ)
+APP_CF_less = -Os -Ilib
+APP_DEP_less = lib/utf8.h
 APP_MSG_NAMES := g3ddemo less hexdump grep fsck fdisk v86
 define APP_MESSAGES
 APP_CF_$(1) += -Ibuild/out/gen/i18n

@@ -19,7 +19,7 @@
 |進みの見方|割り込みと位置|`tick_pcm_set` からのポーリング|割り込みと位置。番号の無い時は tick|
 |形|装置ごと|44100・22050 Hz、S16、ステレオ|AC'97 の線の上は 48000 Hz が確実で、ほかは VRA か作り直しが要る。`SndCaps` には 22050 Hz を必ず出す|
 |FM|OPN 系の実物 (`fm.mod`) かソフト OPNA|無し|無し。ソフト OPNA|
-|ブザー|`platform_buzzer_on`・`off` (`sys/platform/pc98/system.c`)|`sys/platform/powermac/system.c`|8254 のカウンタ 2 と 61h。[13-power-reset](13-power-reset.md) が持つ|
+|ブザー|`platform_buzzer_on`・`off` (`sys/platform/pc98/system.c`)|`sys/platform/powermac/snd_boot.c` (PCM の矩形波)|8254 のカウンタ 2 と 61h。[13-power-reset](13-power-reset.md) が持つ|
 
 ## ハードウェアの事実
 

@@ -70,6 +70,7 @@ int gx_draw_band(GX *g, struct gx_band b);
 int gx_run_band(GX *g, const struct gx_band *b);
 int gx_op_fallback(GX *g,const GFX2_Op *op);
 int gx_ext_fallback(GX *g, const GFX2_ExtHeader *cmd);
+int gx_save_fence(GX *g);
 int gx_sync(GX *g);
 int gx_enqueue(GX *g,GFX2_Op op,const void *input,u32 bytes);
 int gx_rect_valid(GXRect r);

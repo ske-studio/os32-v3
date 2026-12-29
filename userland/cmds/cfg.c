@@ -428,6 +428,16 @@ static const char *status_name(int st)
     }
 }
 
+/* 設定の DB の部品を積まない起動 (起動 FD など) は、故障と分けて言う。 */
+static const char *open_status(const CfgDb *db)
+{
+    int st = cfg_status(db);
+
+    if (st == CFG_ERROR && cfg_last_sqlite(db) == OS32_ERR_NOSYS)
+        return "UNAVAILABLE (this boot has no settings database service)";
+    return status_name(st);
+}
+
 static const char *type_name(int t)
 {
     switch (t) {
@@ -736,7 +746,7 @@ static int do_status(void)
 
     if (cfg_open(&db, 0) != 0) { out_str("cfg: cannot open\n"); return 1; }
     st = cfg_status(db);
-    out_str(status_name(st));
+    out_str(open_status(db));
     if (st == CFG_OK || st == CFG_VERSION) {
         out_str(" schema_version ");
         out_num(cfg_schema_version(db));
@@ -805,7 +815,7 @@ static int do_get(const CfgArgs *a)
             }
         }
     } else if (st != CFG_MISSING) {
-        out_str(status_name(st));
+        out_str(open_status(db));
         out_str("\n");
         return close_note(db, 1);
     }
@@ -851,7 +861,7 @@ static int do_set(const CfgArgs *a, int del)
     st = cfg_status(db);
     if (st != CFG_OK) {
         out_str("cannot write: ");
-        out_str(status_name(st));
+        out_str(open_status(db));
         out_str("\n");
         note_status(db);
         return close_note(db, 1);
@@ -963,7 +973,7 @@ static int do_list(const CfgArgs *a)
         if (st != CFG_OK && st != CFG_VERSION) {
             note_status(db);
             if (st != CFG_MISSING) {
-                out_str(status_name(st));
+                out_str(open_status(db));
                 out_str("\n");
             }
             return close_note(db, st == CFG_MISSING ? 0 : 1);
@@ -1155,7 +1165,7 @@ static int do_export(const CfgArgs *a)
         st = cfg_status(db);
         if (st != CFG_OK && st != CFG_VERSION) {
             out_str("cannot export: ");
-            out_str(status_name(st));
+            out_str(open_status(db));
             out_str("\n");
             note_status(db);
             if (!first) { api->sys_unlink(norm); }

@@ -4,7 +4,7 @@
 
 /* Only the reset I/O sequence; may return. Caller owns the halt loop. */
 void platform_reset(void);
-/* One buzzer control write each; preserve caller IF, no wait or timer setup. */
+/* Preserve caller IF. PC-98: one control write each. PowerMac: opens and closes a PCM source. */
 void platform_buzzer_on(void);
 void platform_buzzer_off(void);
 

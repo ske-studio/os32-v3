@@ -147,6 +147,7 @@ typedef struct { unsigned long hw, now_hw, now_sw, exact; } GFX2_ExtCaps;
 #define GFX2_EXT_TILED_SURFACE 8u
 #define GFX2_EXT_PROP 9u
 #define GFX2_EXT_VIDEO_DECODE 10u
+#define GFX2_EXT_PAL_BLIT 11u
 #define GFX2_EXT_3D_DRAW 32u
 #define GFX2_EXT_3D_RASTER 33u
 #define GFX2_EXT_3D_VERTEX 34u

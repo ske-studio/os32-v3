@@ -1994,10 +1994,6 @@ msgid "empty"
 msgstr "Error: Empty %s\n"
 
 msgctxt "app:inst"
-msgid "stage_unavailable"
-msgstr "Stage 2 maintenance is unavailable.\n"
-
-msgctxt "app:inst"
 msgid "title"
 msgstr "      OS32 HDD Installer v5.0        \n"
 
@@ -2690,12 +2686,16 @@ msgid "inst_mismatch"
 msgstr "IPL/BIOS geometry mismatch: %u/%u vs %u/%u. No HDD write.\n"
 
 msgctxt "app:inst"
+msgid "inst_hd0_only"
+msgstr "Only hd0 is supported.\n"
+
+msgctxt "app:inst"
 msgid "inst_foreground"
-msgstr "Need foreground, mounted hd0 root and safe LBA range.\n"
+msgstr "Need foreground, mounted %s root and safe LBA range.\n"
 
 msgctxt "app:inst"
 msgid "inst_rescue"
-msgstr "Need foreground rescue FD and OS32 hd0.\n"
+msgstr "Need foreground rescue %s and OS32 %s.\n"
 
 msgctxt "app:inst"
 msgid "inst_read_stage"
@@ -2723,11 +2723,11 @@ msgstr "Invalid %s. No HDD write.\n"
 
 msgctxt "app:inst"
 msgid "inst_undo"
-msgstr "New CRC32=%08x. To undo: install --stage2 hd0 restore\n"
+msgstr "New CRC32=%08x. To undo: install --stage2 %s restore\n"
 
 msgctxt "app:inst"
 msgid "inst_stage_prompt"
-msgstr "%s hd0 LBA 2..17 after approval? [y/N] "
+msgstr "%s %s LBA %s after approval? [y/N] "
 
 msgctxt "app:inst"
 msgid "inst_cancel"
@@ -2751,11 +2751,11 @@ msgstr "No HDD write.\n"
 
 msgctxt "app:inst"
 msgid "inst_recheck"
-msgstr "INCOMPLETE. Keep backup. Recheck CRC32 with write FILE without --confirm, then use install --stage2 hd0 restore --confirm <current CRC32> <serial> <sectors> or rescue FD.\n"
+msgstr "INCOMPLETE. Keep backup. Recheck CRC32 with write FILE without --confirm, then use install --stage2 %s restore --confirm <current CRC32> <serial> <sectors> or rescue %s.\n"
 
 msgctxt "app:inst"
 msgid "inst_keep_fd"
-msgstr "INCOMPLETE. Keep rescue FD and backup. Use --stage2 hd0 restore.\n"
+msgstr "INCOMPLETE. Keep rescue %s and backup. Use --stage2 %s restore.\n"
 
 msgctxt "app:inst"
 msgid "inst_no_erase"

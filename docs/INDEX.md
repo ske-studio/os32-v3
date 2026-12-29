@@ -57,6 +57,7 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | 表示の多言語化 | [I18N_DESIGN.md](decisions/gui/I18N_DESIGN.md) | [TASK_I18N](tasks/gui/TASK_I18N.md) |
 | 日本語入力 (段 A: 単文節のまま直す / 連文節変換) | [FEP_A_DESIGN.md](decisions/fep/FEP_A_DESIGN.md)・[FEP_RENBUNSETSU_DESIGN.md](decisions/fep/FEP_RENBUNSETSU_DESIGN.md)・候補の表示の 1 本化 [IME_DISPLAY_DESIGN.md](decisions/fep/IME_DISPLAY_DESIGN.md) | [FEP の索引](tasks/fep/00_INDEX.md) |
 | カーネルの起動の流れ (両機種で 1 本) | [BOOT_FLOW_DESIGN.md](decisions/BOOT_FLOW_DESIGN.md)・関数の一覧 [BOOT_FLOW_STUBS.md](decisions/BOOT_FLOW_STUBS.md) | [TASK_PPC_ALIGN_X86](tasks/ppc/TASK_PPC_ALIGN_X86.md) |
+| 256 色の絵に色の表をつけて 16・32 bit の面へ展開・拡大する口 | [PAL_BLIT_DESIGN.md](decisions/gui/PAL_BLIT_DESIGN.md) | 段 1 = OS32 の側、段 2 = zsnes |
 | レスキューブート (HDD の `/boot/rescue.img` から RAM の根で起動) | [RESCUE_BOOT_DESIGN.md](decisions/RESCUE_BOOT_DESIGN.md) | 未実装 |
 | カーネルのソースの一覧・持ち主・検査の選び方 | [build/select.md](design/build/select.md)・[ownership.md](design/build/ownership.md)、検査の選び方は [ci_v2](design/tools/ci/ci_v2.md) §10 | [TASK_PPC_ALIGN_X86](tasks/ppc/TASK_PPC_ALIGN_X86.md) |
 | カーネルの構築規則・機種別の旗・IDE の確認 | [KERNEL_BUILD_RULES_DESIGN.md](decisions/build/KERNEL_BUILD_RULES_DESIGN.md) | [ビルド手順](08_build.md) |

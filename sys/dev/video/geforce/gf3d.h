@@ -16,7 +16,8 @@ struct gf3d_need { u32 words, frags; };
 #define GF3D_SUBC 7U
 #define GF3D_RES_BYTES 0x101000U
 #define GF3D_FRAG_BYTES 1024U             /* 1 枠 = 256 語 */
-#define GF3D_FRAG_SLOTS 1021U             /* 固定の fragment の輪 */
+#define GF3D_FRAG_SLOTS 1020U             /* 固定の fragment の輪 */
+#define GF3D_FRAG_PAL 1020U               /* INDEX8 の色の表 */
 #define GF3D_FRAG_BLIT 1021U              /* COPY の四角 (G7b) */
 #define GF3D_FRAG_BICUBIC 1022U           /* bicubic の表、2 枠 (G9b) */
 #define GF3D_FRAG_LIST_MAX 546U           /* 1 束の DRAW の上限 (64 KiB ÷ 120 B) */
@@ -49,6 +50,7 @@ struct gf3d {
     struct gf3d_frag_cursor quad[4];       /* 単色、掛ける、置換、鍵つき (§4.9) */
     const u32 *quad_words;                 /* 直近の動画・マスクの列。NULL は無効 */
     u16 quad_slot;
+    u8 pal;
     u8 blit_fp, bicubic;                   /* 枠 1021 (G7b)・枠 1022 (G9b) を置いてある */
 };
 extern struct gf3d gf3d;                   /* 実体は gf3d_objects.c */

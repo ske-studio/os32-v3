@@ -222,6 +222,7 @@ pub const GFX2_EXT_3D_QUERY: u32 = 42;
 pub const GFX2_EXT_LIST: u32 = 43;
 pub const GFX2_EXT_PROP: u32 = 9;
 pub const GFX2_EXT_VIDEO_DECODE: u32 = 10;
+pub const GFX2_EXT_PAL_BLIT: u32 = 11;
 pub const GX_COLOR_ARGB: u32 = 0;
 pub const GX_COLOR_INDEX: u32 = 1;
 pub const GX_USAGE_CPU: u32 = 0;

@@ -3,6 +3,7 @@
 #include "../lib/rt/diag_wait.h"
 #include "../lib/gfx/libos32gfx2.h"
 #include "os32_g3d.h"
+#include "os32_gfx2_ext2d.h"
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -519,10 +520,19 @@ static int stretch8(u32 a, u32 gen)
     u8 *buf = malloc(W * ROWS);
     if (!buf) return OS32_ERR_NOSPC;
     u32 src = 0, dst = 0;
-    int rc = api->gfx2_surface_create(a, 256, 224, GFX2_FMT_INDEX8, GFX2_POOL_VRAM,
-                                       GFX2_USE_RENDER2D, &src);
-    if (!rc) rc = api->gfx2_surface_create(a, W, H, GFX2_FMT_INDEX8, GFX2_POOL_VRAM,
-                                           GFX2_USE_RENDER2D, &dst);
+    int rc;
+    for (int pool = GFX2_POOL_VRAM; ; pool = GFX2_POOL_SYSMEM) {
+        rc = api->gfx2_surface_create(a, 256, 224, GFX2_FMT_INDEX8, pool,
+                                      GFX2_USE_RENDER2D, &src);
+        if (!rc) rc = api->gfx2_surface_create(a, W, H, GFX2_FMT_INDEX8, pool,
+                                               GFX2_USE_RENDER2D, &dst);
+        if (rc != OS32_ERR_NOSPC || pool == GFX2_POOL_SYSMEM) break;
+        if (src) {
+            rc = api->gfx2_surface_free(src);
+            if (rc) break;
+            src = 0;
+        }
+    }
     GFX2_Op put = {.op=GFX2_OP_HOSTDATA,.dst=src,.data=(u32)buf,.pitch=256,.dw=256,.dh=ROWS};
     for (int y = 0; !rc && y < 224; y += ROWS) {
         for (int i = 0; i < 256 * ROWS; ++i)
@@ -578,6 +588,113 @@ static int stretch8(u32 a, u32 gen)
     return rc;
 }
 
+static char pal_lines[24][96];
+
+static u32 pal_color(u32 i, int second)
+{
+    u32 rgb = i << 16 | (255 - i) << 8 | ((i * 73) & 255);
+    return second ? rgb ^ 0xffffff : rgb;
+}
+
+static int pal_format(u32 a, u32 gen, int fmt, char lines[][96])
+{
+    enum { W = 520, H = 456, ROWS = 8 };
+    int cpp = fmt == GFX2_FMT_RGB565 ? 2 : 4;
+    u8 *buf = malloc(W * ROWS * cpp);
+    if (!buf) return OS32_ERR_NOSPC;
+    u32 src = 0, dst = 0;
+    int rc = api->gfx2_surface_create(a, 256, 224, GFX2_FMT_INDEX8, GFX2_POOL_VRAM,
+                                      GFX2_USE_RENDER2D, &src);
+    if (!rc) rc = api->gfx2_surface_create(a, W, H, fmt, GFX2_POOL_VRAM, GFX2_USE_RENDER2D, &dst);
+    GFX2_Op put = {.op=GFX2_OP_HOSTDATA,.dst=src,.data=(u32)buf,.pitch=256,.dw=256,.dh=ROWS};
+    for (int y = 0; !rc && y < 224; y += ROWS) {
+        for (int i = 0; i < 256 * ROWS; ++i)
+            buf[i] = stretch_pixel(i % 256, y + i / 256);
+        put.dy = y;
+        rc = stretch_submit(a, gen, &put);
+    }
+    put.dst = dst;
+    put.dw = W;
+    put.pitch = W * cpp;
+    for (int k = 0; !rc && k < 12; ++k) {
+        int pair = k == 11, small = k && !pair;
+        int sw = small ? 43 : 256, sh = small ? 37 : 224;
+        int scale = small ? k : pair ? 1 : 2;
+        GFX2_PalBlit p = {.h={GFX2_EXT_PAL_BLIT,sizeof(p)},
+            .op={.op=GFX2_OP_STRETCH,.rop=GFX2_ROP_SRCCOPY,.src=src,.dst=dst,
+                 .sx=3*small,.sy=5*small,.sw=sw,.sh=sh,.dx=4,.dy=4,.dw=sw*scale,.dh=sh*scale}};
+        if (small) {
+            p.op.flags = GFX2_F_CLIP;
+            p.op.cx = 5; p.op.cy = 7;
+            p.op.cw = (p.op.dw - 2) | 1; p.op.ch = (p.op.dh - 4) | 1;
+        }
+        memset(buf, 0xa5, W * ROWS * cpp);
+        for (int y = 0; !rc && y < H; y += ROWS) {
+            put.dy = y;
+            rc = stretch_submit(a, gen, &put);
+        }
+        u32 start, end, hi, done, fence;
+        for (int i = 0; i < 256; ++i) p.pal[i] = pal_color(i, 0);
+        if (!rc) rc = api->sys_time_now(&start, &hi);
+        if (!rc) rc = api->gfx2_extended(a, gen, &p.h);
+        if (!rc && pair) {
+            p.op.dx += 256;
+            for (int i = 0; i < 256; ++i) p.pal[i] = pal_color(i, 1);
+            rc = api->gfx2_extended(a, gen, &p.h);
+        }
+        if (!rc) rc = api->gfx2_submit(a, NULL, 0, gen, &done, &fence);
+        if (!rc && fence) rc = api->gfx2_fence_wait(a, fence, 1000);
+        if (!rc) rc = api->sys_time_now(&end, &hi);
+        if (rc) break;
+        GFX2_Op get = {.op=GFX2_OP_READBACK,.src=dst,.data=(u32)buf,.pitch=W*cpp,.sw=W,.sh=ROWS};
+        int pixels = 0, guards = 0;
+        for (int y = 0; !rc && y < H; y += ROWS) {
+            get.sy = y;
+            rc = stretch_submit(a, gen, &get);
+            for (int i = 0; !rc && i < W * ROWS; ++i) {
+                int x = i % W, row = y + i / W, second = pair && x >= 260;
+                int dx = x - 4 - 256 * second, dy = row - 4;
+                int inside = small ? x >= p.op.cx && x < p.op.cx + p.op.cw &&
+                                     row >= p.op.cy && row < p.op.cy + p.op.ch :
+                                     dx >= 0 && dx < p.op.dw && dy >= 0 && dy < p.op.dh;
+                u32 got = cpp == 2 ? ((u16 *)buf)[i] : ((u32 *)buf)[i];
+                u32 want = cpp == 2 ? 0xa5a5 : 0xa5a5a5a5;
+                if (inside) {
+                    int sx = p.op.sx + (2 * dx + 1) * sw / (2 * p.op.dw);
+                    int sy = p.op.sy + (2 * dy + 1) * sh / (2 * p.op.dh);
+                    u32 c = pal_color(stretch_pixel(sx, sy), second);
+                    want = cpp == 2 ? ((c >> 8) & 0xf800) | ((c >> 5) & 0x7e0) |
+                                      ((c >> 3) & 31) : 0xff000000 | c;
+                }
+                if (got == want) continue;
+                if (!detail[0]) snprintf(detail, sizeof(detail),
+                    "gfxdiag palblit FAIL scale=%d (%d,%d) got=%08lx expected=%08lx\n",
+                    scale, x, row, got, want);
+                if (inside) ++pixels;
+                else ++guards;
+            }
+        }
+        if (!rc) snprintf(lines[k], 96, "gfxdiag palblit %s %s %luus pixel_errors=%d guard_errors=%d\n",
+                          cpp == 2 ? "RGB565" : "XRGB8888", small ? "scale" : pair ? "table" : "full",
+                          end - start, pixels, guards);
+    }
+    if (dst && api->gfx2_surface_free(dst) && !rc) rc = 1;
+    if (src && api->gfx2_surface_free(src) && !rc) rc = 1;
+    free(buf);
+    return rc;
+}
+
+static int palblit(u32 a, u32 gen)
+{
+    GFX2_ExtCaps caps;
+    int rc = api->gfx2_ext_caps(a, gen, GFX2_EXT_PAL_BLIT, &caps);
+    if (!rc && !caps.now_hw) rc = OS32_ERR_NOSYS;
+    if (!rc) rc = pal_format(a, gen, GFX2_FMT_XRGB8888, pal_lines);
+    if (!rc) rc = pal_format(a, gen, GFX2_FMT_RGB565, pal_lines + 12);
+    if (rc == OS32_ERR_NOSYS) strcpy(detail, "gfxdiag palblit FAIL not HW\n");
+    return rc;
+}
+
 static int run(GX *g, const char *item)
 {
     stage = "adapter";
@@ -592,6 +709,7 @@ static int run(GX *g, const char *item)
         if (!strcmp(item, "3d")) return check_3d(g, info.driver);
         if (!strcmp(item, "dev")) return device(a);
         rc = api->gfx2_session_info(a, &session);
+        if (!rc && !strcmp(item, "palblit")) return palblit(a, session.adapter_gen);
         if (!rc && !strcmp(item, "stretch8")) return stretch8(a, session.adapter_gen);
         if (!rc && !strcmp(item, "video")) return video(g, a, session.colors);
         if (!rc) rc = api->gfx2_head_info(a, 0, &head);
@@ -635,8 +753,8 @@ int main(int argc, char **argv, KernelAPI *kernel)
     int is_overlay = !strcmp(item, "overlay");
     if (argc > 2 || (!is_overlay && !is_video && strcmp(item, "dev") && strcmp(item, "3d") && strcmp(item, "display") && strcmp(item, "owner") &&
                      strcmp(item, "surface") && strcmp(item, "mode") && strcmp(item, "rotate") &&
-                     strcmp(item, "scroll") && strcmp(item, "stretch8"))) {
-        print("Usage: gfxdiag [display|owner|surface|stretch8|mode|rotate|video|overlay|mpeg|3d|dev|scroll|legacy [step]] [-t seconds]\n");
+                     strcmp(item, "scroll") && strcmp(item, "stretch8") && strcmp(item, "palblit"))) {
+        print("Usage: gfxdiag [display|owner|surface|stretch8|palblit|mode|rotate|video|overlay|mpeg|3d|dev|scroll|legacy [step]] [-t seconds]\n");
         return 2;
     }
     GX *g;
@@ -655,6 +773,7 @@ int main(int argc, char **argv, KernelAPI *kernel)
     if (driver_line[0]) print(driver_line);
     for (int i = 0; i < 2; ++i) if (volume_line[i][0]) print(volume_line[i]);
     for (int i = 0; i < 2 && stretch_lines[i][0]; ++i) print(stretch_lines[i]);
+    for (int i = 0; i < 24 && pal_lines[i][0]; ++i) print(pal_lines[i]);
     if (properties[0]) print(properties);
     if (detail[0]) { print(detail); return 1; }
     if (rc && (is_video || is_overlay)) snprintf(line, sizeof(line), "gfxdiag %s FAIL %s rc=%d\n", item, stage, rc);

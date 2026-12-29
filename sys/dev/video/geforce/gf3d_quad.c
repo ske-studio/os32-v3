@@ -20,6 +20,7 @@ struct quad {
     struct { GFX2_3dVertex v; GFX2_3dAttr extra[4]; u32 data[40]; } vertex;
     GXRect dst, src, mask;
     u32 color, filter, words;
+    const GFX2_PalBlit *pal;
     const GFX2_VideoFrame *video;
     const int *matrix;
     const u32 *fp;
@@ -239,6 +240,18 @@ static int setup(struct quad *q, const struct gfx2_exec *ex, bool backing)
     }
     const void *rec = q->x->rec;
     if (q->x->rec->code == GFX2_EXT_COMPOSITE) return composite(q, rec);
+    if (q->x->rec->code == GFX2_EXT_PAL_BLIT) {
+        q->pal = rec;
+        const GFX2_Op *op = &q->pal->op;
+        const struct gfx2_surf *s = gfx2_ext_surf(q->x, op->src);
+        if (s->pool == GFX2_POOL_SYSMEM || (s->flags & GFX2_SF_ALIAS) ||
+            s == gfx2_ext_surf(q->x, op->dst) || s->w > 4096 || s->h > 4096 ||
+            op->dw % op->sw || op->dh % op->sh ||
+            op->dw > 10 * op->sw || op->dh > 10 * op->sh) return OS32_ERR_NOSYS;
+        q->dst = (GXRect){op->dx, op->dy, op->dw, op->dh};
+        q->src = (GXRect){op->sx, op->sy, op->sw, op->sh};
+        return 0;
+    }
     if (q->x->rec->code == GFX2_EXT_VIDEO_BLIT) {
         const GFX2_VideoBlit *v = rec;
         q->video = &v->f;
@@ -321,7 +334,7 @@ static int quad_plan(struct gf_v2 *g, const struct gfx2_exec *ex, struct quad *q
     const struct gfx2_surf *d = gfx2_ext_surf(x, q->target.color[0].sid);
     if (d->pool != GFX2_POOL_VRAM || (d->gpu_off & 63) || d->w > 4096 || d->h > 4096 ||
         d->fmt < GFX2_FMT_RGB565 || d->fmt > GFX2_FMT_ARGB8888 ||
-        (q->video && d->fmt == GFX2_FMT_ARGB8888)) return OS32_ERR_NOSYS;
+        ((q->video || q->pal) && d->fmt == GFX2_FMT_ARGB8888)) return OS32_ERR_NOSYS;
     struct gfx2_3d_state *st = &q->st;
     st->target = &q->target;
     st->raster = &q->raster;
@@ -342,6 +355,7 @@ static int quad_plan(struct gf_v2 *g, const struct gfx2_exec *ex, struct quad *q
     vertices(q, ex->op);
     /* Fixed VP (2 + 6*5 + 6), texture flush, fragment binding and NOP. */
     struct gf3d_need need = {.words = GF3D_DEFAULT_WORDS + 38 + 4 + 6 + 2};
+    if (q->pal) need.words += 22;
     if (q->video) need.words += q->filter == GFX2_VIDEO_FILTER_BICUBIC ? 33 : 22;
     if ((rc = gf3d_target_check(g, x, st, &need)) ||
         (rc = gf3d_state_check(g, x, st, &need)) ||
@@ -421,20 +435,64 @@ static int video_texture(struct gf_v2 *g, const struct quad *q, u32 dl)
     return 0;
 }
 
+static const u32 pal_fragment[] = {
+    0x17028200, 0x1c9dc801, 0x0001c800, 0x3fe1c800,
+    0x04000200, 0x1c9c0000, 0x00000002, 0x0000aa02,
+    0x3f7f0000, 0x3b000000, 0x00000000, 0x00000000,
+    0x17001e00, 0x1c9c0000, 0x0001c800, 0x0001c800,
+    0x01401e81, 0x1c9dc800, 0x0001c800, 0x0001c800
+};
+
+static u32 expand_channel(u32 n, u32 max)
+{
+    return !n ? 0 : n == max ? 255 : 255 * n / max + 1;
+}
+
+static int pal_table(struct gf_v2 *g, const struct quad *q, u32 dl)
+{
+    static u32 pal_now[256], table[256];
+    bool changed = !gf3d.pal;
+    for (u32 i = 0; i < 256; ++i) {
+        u32 c = q->pal->pal[i];
+        if (q->x->ref[0].s->fmt == GFX2_FMT_RGB565)
+            c = expand_channel(c >> 19 & 31, 31) << 16 |
+                expand_channel(c >> 10 & 63, 63) << 8 | expand_channel(c >> 3 & 31, 31);
+        table[i] = 0xff000000 | c;
+        if (table[i] != pal_now[i]) changed = true;
+    }
+    if (!changed) return 0;
+    if (gf3d_slot_upload(g, GF3D_FRAG_PAL, table, 256, dl)) return OS32_ERR_IO;
+    for (u32 i = 0; i < 256; ++i) pal_now[i] = table[i];
+    gf3d.pal = 1;
+    return 0;
+}
+
 static int issue_quad(struct gf_v2 *g, const struct quad *q, u32 dl)
 {
     const struct gfx2_3d_state *st = &q->st;
     const struct gfx2_ext *x = q->x;
+    if (q->pal && pal_table(g, q, dl)) return OS32_ERR_IO;
     if (gf2_reserve(g->ch, q->words, dl) || gf3d_defaults(g, dl) ||
         gf3d_target(g, x, st, dl) || gf3d_state(g, x, st, dl) ||
         gf3d_vertex_fixed(g, dl)) return OS32_ERR_IO;
     for (u32 i = 0; i < 2; ++i)
         if (st->tex[i] && gf3d_texture(g, x, st, i, dl)) return OS32_ERR_IO;
     if (q->video && video_texture(g, q, dl)) return OS32_ERR_IO;
+    if (q->pal) {
+        const struct gfx2_surf *s = x->ref[1].s;
+        u32 fmt = 0x0001e128 | (s->pool == GFX2_POOL_VRAM ? 1 : 2);
+        GF3D_EMIT(g->ch, dl, 0x1a20, s->gpu_off, fmt, 0x00030303,
+                  0x80000000, 0xaaff, 0x01013fd6, s->w << 16 | s->h, 0);
+        GF3D_EMIT(g->ch, dl, 0x1844, 0x00100000 | s->pitch);
+        GF3D_EMIT(g->ch, dl, 0x1a00, gf3d.base + GF3D_FRAG_PAL * GF3D_FRAG_BYTES,
+                  0x00018519, 0x00030303, 0x80000000, 0xaae4, 0x01013fd6, 0x01000001, 0);
+        GF3D_EMIT(g->ch, dl, 0x1840, 0x00100000);
+    }
     GF3D_EMIT(g->ch, dl, 0x1fd8, 2);
     GF3D_EMIT(g->ch, dl, 0x1fd8, 1);
     int rc;
     if (q->matrix) rc = matrix_fragment(g, q->matrix, dl);
+    else if (q->pal) rc = gf3d_fragment_put(g, pal_fragment, 20, 0x04000000, dl);
     else if (q->video) {
         bool cubic = q->filter == GFX2_VIDEO_FILTER_BICUBIC;
         rc = gf3d_fragment_put(g, cubic ? bicubic : nv12, cubic ? 116 : 32, 0x04000000, dl);

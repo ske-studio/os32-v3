@@ -13,7 +13,7 @@ from tests.support.media import Failure, main
 
 def verify(config):
     includes = (".", "tests/support/fixtures/input_policy/include", "sdk/include/os32", "sys/platform/pc98", "sys/include", "sys/hal/block",
-                "sys/fs", "sys/fs/ext2", "sys/kern", "lib")
+                "sys/fs", "sys/fs/ext2", "sys/kern", "lib", "userland/lib")
     sources = ("tests/fs/hdprep_pc98.c", "userland/shell/cmd_hdprep.c", "tests/support/fixtures/input_policy/entry.S", "sys/platform/pc98/install_hdprep.c",
                "sys/platform/pc98/install_plan.c", "userland/shell/hdprep_plan.c",
                "sys/fs/pc98pt.c", "sys/dev/block/ext2_medium_ide.c", "sys/platform/pc98/storage/pc98_part.c")

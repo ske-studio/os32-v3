@@ -1,4 +1,6 @@
 #include "gx_internal.h"
+#include "os32_gfx2_ext2d.h"
+#include <string.h>
 
 static int coord(int x) { return x >= -32768 && x <= 32767; }
 
@@ -67,6 +69,23 @@ int gfx2_draw_line(GXSurface *d,int x,int y,int u,int v,GXColor c)
     return gx_enqueue(d->gx,op,NULL,0);
 }
 
+static int palette_blit(GXSurface *d, const GFX2_Op *op)
+{
+    static GFX2_PalBlit p;
+    GX *g = d->gx;
+    u32 fmt = gx_transfer_fmt(d);
+    if (op->op == GFX2_OP_ALPHA || op->flags ||
+        (fmt != GFX2_FMT_RGB565 && fmt != GFX2_FMT_XRGB8888)) return OS32_ERR_NOSYS;
+    int rc = gfx2_draw_flush(g);
+    if (rc) return rc;
+    p.h = (GFX2_ExtHeader){GFX2_EXT_PAL_BLIT, sizeof(p)};
+    p.op = *op;
+    p.op.op = GFX2_OP_STRETCH;
+    memcpy(p.pal, g->owner->index_rgb, sizeof(p.pal));
+    rc = GX_CALL(g, extended, g->a, g->ag, &p.h);
+    return rc ? rc : gx_save_fence(g);
+}
+
 static int blit(GXSurface *d,GXRect dr,GXSurface *s,GXRect sr,GFX2_Op op,const GXColor *key)
 {
     int rc = gx_surface_live(d);
@@ -104,7 +123,11 @@ static int blit(GXSurface *d,GXRect dr,GXSurface *s,GXRect sr,GFX2_Op op,const G
     }
     if (d->gx->owner->index_rgb && gx_transfer_fmt(s) == GFX2_FMT_INDEX8 &&
         gx_transfer_fmt(d) != GFX2_FMT_INDEX8)
+    {
+        rc = palette_blit(d, &op);
+        if (rc != OS32_ERR_NOSYS) return rc;
         return wide(d,(struct gx_band){.op=&op,.src=s,.dr=dr,.sr=sr});
+    }
     return gx_enqueue(d->gx,op,NULL,0);
 }
 

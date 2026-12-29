@@ -16,6 +16,7 @@
 #include "msg_less.h"
 #include <string.h>
 #include "rt/out.h"
+#include "utf8.h"
 
 static KernelAPI *api;
 
@@ -109,8 +110,19 @@ static int str_find(const char *haystack, const char *needle)
 /* 1行を表示 (コンソール幅でクリップ) */
 static void print_line(const char *line, int max_width)
 {
-    int len = strlen(line);
-    if (len > max_width) len = max_width;
+    int len = 0;
+    int col = 0;
+
+    /* 桁の進め方は画面 (console.c) と同じ: タブは 4 桁の区切り、制御文字は 0 桁。 */
+    while (line[len]) {
+        utf8_decode_t ch = utf8_decode((const u8 *)line + len);
+        u32 cp = ch.codepoint;
+
+        if (cp == '\t') col = (col + 4) & ~3;
+        else if (cp >= ' ') col += unicode_to_ank(cp) ? 1 : 2;
+        if (col > max_width) break;
+        len += ch.bytes_used;
+    }
     if (len > 0) {
         api->sys_write(1, line, len);
     }
@@ -178,7 +190,7 @@ static void redraw(void)
     int i;
     api->tvram_clear();
     for (i = 0; i < page_lines && (top_line + i) < line_count; i++) {
-        print_line(lines[top_line + i], con_w);
+        print_line(lines[top_line + i], con_w - 1);   /* 右端まで書くと画面が自分で折り返す */
     }
     show_status();
 }

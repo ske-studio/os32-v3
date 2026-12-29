@@ -10,6 +10,13 @@ typedef struct {
     unsigned long planemask;
 } GFX2_MaskedRop;
 
+/* gfx2_extended または自動選択で使う。gfx2_draw_extended は INVAL。 */
+typedef struct {
+    GFX2_ExtHeader h;
+    GFX2_Op op;
+    unsigned long pal[256]; /* 0x00RRGGBB */
+} GFX2_PalBlit;
+
 typedef struct {
     GFX2_ExtHeader h;
     unsigned long dst, src, mask;

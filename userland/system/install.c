@@ -552,41 +552,38 @@ int __cdecl main(int argc, char **argv, KernelAPI *api)
     }
     /* 保守の引数が不正でも通常のインストールへ進めない。 */
     if (argc >= 2 && argv && argv[1] && str_eq(argv[1], "--stage2")) {
-#ifdef PLATFORM_HAS_STAGE2_MAINTENANCE
-        if (argc >= 4 && argv[2] && str_eq(argv[2], INST_DEV) && argv[3]) {
+        const char *dev = argc >= 4 ? argv[2] : NULL;
+        if (dev && dev[0] == 'h' && dev[1] == 'd' && dev[2] >= '0' && dev[2] <= '3' &&
+            !dev[3] && argv[3]) {
+            int drive = dev[2] - '0';
             if (argc == 4 && str_eq(argv[3], "update"))
-                return platform_install_stage2(api, 0, NULL, NULL);
+                return platform_install_stage2(api, drive, 0, NULL, NULL);
             if (str_eq(argv[3], "restore")) {
-                if (argc == 4) return platform_install_stage2(api, 1, NULL, NULL);
+                if (argc == 4) return platform_install_stage2(api, drive, 1, NULL, NULL);
                 if (argc == 8 && argv[4] && str_eq(argv[4], "--confirm") &&
                     argv[5] && argv[6] && argv[7]) {
                     Stage2Confirm confirm = {argv[5], NULL, argv[6], argv[7]};
-                    return platform_install_stage2(api, 1, NULL, &confirm);
+                    return platform_install_stage2(api, drive, 1, NULL, &confirm);
                 }
             }
             if (str_eq(argv[3], "write") && argc >= 5 && argv[4] && argv[4][0]) {
-                if (argc == 5) return platform_install_stage2(api, 0, argv[4], NULL);
+                if (argc == 5) return platform_install_stage2(api, drive, 0, argv[4], NULL);
                 if (argc == 10 && argv[5] && str_eq(argv[5], "--confirm") &&
                     argv[6] && argv[7] && argv[8] && argv[9]) {
                     Stage2Confirm confirm = {argv[6], argv[7], argv[8], argv[9]};
-                    return platform_install_stage2(api, 0, argv[4], &confirm);
+                    return platform_install_stage2(api, drive, 0, argv[4], &confirm);
                 }
             }
         }
-        api->kprintf(ATTR_RED, "%s", "Usage: install --stage2 hd0 update|restore (rescue FD)\n"
-                     "       install --stage2 hd0 write FILE [--confirm OLDCRC NEWCRC SERIAL SECTORS]\n"
-                     "       install --stage2 hd0 restore --confirm CRC32 SERIAL SECTORS\n");
-#else
-        api->kprintf(ATTR_RED, "%s", os32_msg(M_STAGE_UNAVAILABLE));
-#endif
+        api->kprintf(ATTR_RED, "%s", "Usage: install --stage2 hdN update|restore (rescue)\n"
+                     "       install --stage2 hdN write FILE [--confirm OLDCRC NEWCRC SERIAL SECTORS]\n"
+                     "       install --stage2 hdN restore --confirm CRC32 SERIAL SECTORS\n");
         return 1;
     }
 
     if (argc > 1) {
         api->kprintf(ATTR_RED, "%s", "Usage: install [--recover-settings|--revert-settings [drive]]\n");
-#ifdef PLATFORM_HAS_STAGE2_MAINTENANCE
-        api->kprintf(ATTR_RED, "%s", "       install --stage2 hd0 update|restore\n");
-#endif
+        api->kprintf(ATTR_RED, "%s", "       install --stage2 hdN update|restore\n");
         return 1;
     }
 

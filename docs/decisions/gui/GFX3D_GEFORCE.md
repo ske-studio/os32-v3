@@ -27,7 +27,8 @@
 
 | 物 | どこ | 位置・大きさ | 寿命 |
 |---|---|---|---|
-| 固定の fragment の輪 (G5b・G9b) | VRAM の予約 | `base` + 枠 × 1024。枠 0〜1020 (1021 枠) | 予約は 1 回取ったら返さない |
+| 固定の fragment の輪 (G5b・G9b) | VRAM の予約 | `base` + 枠 × 1024。枠 0〜1019 (1020 枠) | 予約は 1 回取ったら返さない |
+| INDEX8 の色の表 | VRAM の予約 | 枠 1020 | 256 色。初回と表の変更時に IFC で置く |
 | COPY の四角の fragment (G7b) | VRAM の予約 | 枠 1021 | `gf3d.blit_fp` = 0 の時に置く |
 | bicubic の表 (G9b) | VRAM の予約 | 枠 1022・1023 (2 KiB) | `gf3d.bicubic` = 0 の時に置く |
 | 3D の fence の notifier | VRAM の予約 | `base` + 0x100000 から 4 KiB (先頭の 32 B)。**DMA は 4 KiB 境界から始める** (M nv30_screen.c:563-567) | 同じ |
@@ -66,7 +67,8 @@ VRAM の予約は 1 つで、大きさ 0x101000、番地は `base = (ch->B & ~0x
 #define GF3D_SUBC 7U
 #define GF3D_RES_BYTES 0x101000U
 #define GF3D_FRAG_BYTES 1024U             /* 1 枠 = 256 語 */
-#define GF3D_FRAG_SLOTS 1021U             /* 固定の fragment の輪 */
+#define GF3D_FRAG_SLOTS 1020U             /* 固定の fragment の輪 */
+#define GF3D_FRAG_PAL 1020U               /* INDEX8 の色の表 */
 #define GF3D_FRAG_BLIT 1021U              /* COPY の四角 (G7b) */
 #define GF3D_FRAG_BICUBIC 1022U           /* bicubic の表、2 枠 (G9b) */
 #define GF3D_FRAG_LIST_MAX 546U           /* 1 束の DRAW の上限 (64 KiB ÷ 120 B) */
@@ -92,6 +94,7 @@ struct gf3d {
     struct gf3d_frag_cursor quad[4];       /* 単色、掛ける、置換、鍵つき (§4.9) */
     const u32 *quad_words;                 /* 直近の動画・マスクの列。NULL は無効 */
     u16 quad_slot;
+    u8 pal;
     u8 blit_fp, bicubic;                   /* 枠 1021 (G7b)・枠 1022 (G9b) を置いてある */
 };
 extern struct gf3d gf3d;                   /* 実体は gf3d_objects.c */
@@ -852,6 +855,10 @@ static int copy_cpu(struct gf_v2 *g, const struct gfx2_ext *x, const GFX2_3dCopy
 
   手本の語は XN nv40_exa.c の `NVAccelInitNV40TCL` の同じ名の列。**頭の語の命令の番号だけ 0x18 (TXP) を 0x17 (TEX) に替えてある** (四角の texture 座標は割らない。手本の NV12 の列が同じ入力を 0x17 で読んでいる。固定の頂点プログラムは 4 成分を写すので w = 1 で、0x18 でも結果は同じはず)。「組み替え」は、手本の `mov r0, a[col0]` (PFP_PASS、01403e81…) の終わりの bit を落とした命令と、上の列の命令を並べ替えた物。
 
+**色の表による展開 (拡張 11)**
+
+縦横それぞれ 1〜10 倍の整数倍。fragment (20 語、`control` = 0x04000000) は unit 1 から番号 i を読み、(i + 0.5) / 256 で unit 0 の表を最近傍で引く。[命令列と RGB565 の広げ方](PAL_BLIT_DESIGN.md#4-geforce-6200)。
+
 **動画の写し (拡張 7) と重ね合わせ (OVERLAY_SET)**
 - 受けるのは NV12 だけ。先は 7 が `dst` の面、OVERLAY_SET が参照 3 (front)。描く矩形 = `target`、元の角 = `src` の (x, y)・(x + w, y + h)。tex0 = Y の texel の座標、tex1 = その半分 (`gf3d_f32(v, 2)`)。色 0xffffffff、混ぜは切る。`op` = CONVERT は `filter` = 最近傍として同じ道。
 - texture は `gf3d_texture` を通さず、手本 XN nv40_xv_tex.c の `NV40VideoTexture` の語を直に積む (平面の面は器の形式 INDEX8・RGB565 で作ってあり、L8・AL88 として読ませるため)。unit u は 0x1a00 + 32u から 8 語と 0x1840 + 4u の 1 語:
@@ -877,7 +884,7 @@ static int copy_cpu(struct gf_v2 *g, const struct gfx2_ext *x, const GFX2_3dCopy
 - **重ね合わせ**: 参照 0〜2 = 平面、3 = front、4 = 裏。`key_mode` = 0 は、動画の写しと同じ四角を front へ 1 回。`key_mode` = 1 は 2 回描く: (1) 同じ四角を front へ、(2) 裏 (参照 4) を unit 0・最近傍・`GFX2_TX_KEY`・`key` = 裏の形式の生の `key` を COPY と同じく RGB に広げた値・`env` = 1 の固定の fragment で、`target` と同じ矩形・同じ座標 (元の角 = 先の角) で front へ。裏の画素が `key` と等しい所は (2) が捨てるので動画が残り、ほかは裏の画素になる。**front は読まない**。2 回とも 1 つの `emit` (1 つの fence) の中で積む。scissor は 2 回とも `ex->clip`。
 
 **`gf3d_quad_emit` が使う fragment の 2 本** (GF/gf3d_fragment.c、G9b が足す。語を作る中身は G5b の static をそのまま呼ぶ)
-- `gf3d_fragment_put` は直近の動画・マスクの列の番地と枠を覚える。NV12・bicubic・mask は static の番地を使う。行列から作る列は前の 40 語と比べ、内容が変わったらその列の記憶を消す。
+- `gf3d_fragment_put` は直近の動画・マスクの列の番地と枠を覚える。NV12・bicubic・mask・色の表による展開は static の番地を使う。行列から作る列は前の 40 語と比べ、内容が変わったらその列の記憶を消す。
 - `gf3d_fragment_one` は単色・掛ける・置換・鍵つきごとに §4.7 の 8 語の鍵と枠を覚える。色や座標は頂点の値なので同じ語を使える。DRAW の最後の鍵と枠は別に持ち、16 枠ずつ送る道と再生の順を保つ。
 - どちらも一致すればその枠を結ぶ。違えば `frag.at` に `gf3_ifc` で送り、成功してからその枠を覚えて次に進む。空きがなければ §4.7 と同じ fence を待ち、DRAW と四角の控えを消して先頭に戻す。初期化でも忘れる。どちらも 0x08e4 = 位置 | 1、0x1d60 = `control` (固定は §4.7)、0x0b40 = 0 を積む。同じ設定の SET では動画と裏の 2 枠を再利用し、番地だけの更新で IFC の待ちを挟まない。
 

@@ -45,6 +45,10 @@
 
 #include "sys/include/inst_hdd_contract.h"
 #include "inst_disk.h"
+#include "rt/pkg.h"
+
+int inst_boot_pkg_locate(KernelAPI *api, const char *path, PkgInfo *info,
+                         u32 *positions, u32 *sizes);
 
 #define INST_DRIVE        0          /* hd0 = IDE 0 = DA 80h だけ */
 #define INST_DEV          "hd0"

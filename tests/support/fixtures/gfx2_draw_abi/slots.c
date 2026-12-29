@@ -637,7 +637,7 @@ int probe(void)
             if (extended(0, code) != want || (code == 6 && reads != 1)) return 4;
         }
         slot_caps = (GFX2_ExtCaps){11, 22, 33, 44};
-        if (fixed || code == GFX2_EXT_LIST) {
+        if (fixed || code == GFX2_EXT_LIST || code == GFX2_EXT_PAL_BLIT) {
             if (extended(1, code) || slot_caps.hw || slot_caps.now_hw || slot_caps.now_sw != (code <= 3 || code == 6 || code == 7 || code == GFX2_EXT_LIST) || slot_caps.exact != (code <= 3 || code == 6 || code == 7)) return 5;
         } else if (extended(1, code) != OS32_ERR_INVAL || !caps_unchanged(&slot_caps)) return 6;
     }

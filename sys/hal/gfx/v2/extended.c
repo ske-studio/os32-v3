@@ -21,6 +21,7 @@ static int adapter_status(const struct gfx2_adapter *adapter, u32 gen)
 
 static u32 command_bytes(u32 code)
 {
+    if (code == GFX2_EXT_PAL_BLIT) return sizeof(GFX2_PalBlit);
     if (code == GFX2_EXT_MASKED_ROP) return sizeof(GFX2_MaskedRop);
     if (code == GFX2_EXT_COMPOSITE) return sizeof(GFX2_Composite);
     if (code == GFX2_EXT_VIDEO_UPLOAD) return sizeof(GFX2_VideoUpload);
@@ -45,6 +46,8 @@ int gfx2_extended_for(const struct gfx2_ext_caller *caller, u32 a, u32 gen,
     if (header.code == GFX2_EXT_MPEG_BLOCK) return OS32_ERR_INVAL;
     if (header.code == GFX2_EXT_VIDEO_DECODE && header.bytes == command_bytes(header.code))
         return gfx2_ext_video_decode(caller, adapter, cmd);
+    if (header.code == GFX2_EXT_PAL_BLIT && header.bytes == command_bytes(header.code))
+        return gfx2_ext_2d(caller, adapter, cmd);
     if (header.code < GFX2_EXT_MASKED_ROP || header.code > GFX2_EXT_VIDEO_BLIT ||
         header.bytes != command_bytes(header.code))
         return OS32_ERR_INVAL;
@@ -114,6 +117,22 @@ int gfx2_ext_caps_for(const struct gfx2_ext_caller *caller, u32 a, u32 gen,
             caps.now_hw = (adapter->provider->ext2d_now >> code) & 1u;
         }
         caps.now_sw = caps.exact = 1;
+    } else if (code == GFX2_EXT_PAL_BLIT) {
+        static const GFX2_PalBlit p = {.h = {GFX2_EXT_PAL_BLIT, sizeof(p)},
+            .op = {.op = GFX2_OP_STRETCH, .rop = GFX2_ROP_SRCCOPY, .dst = 1, .src = 2,
+                   .dw = 64, .dh = 64, .sw = 64, .sh = 64}};
+        struct gfx2_surf dst, src;
+        gfx2_probe_surf(adapter, GFX2_FMT_INDEX8, 64, 64, &src);
+        struct gfx2_ext_ref ref[] = {{.s = &dst, .access = GFX2_CPU_W},
+                                    {.s = &src, .access = GFX2_CPU_R}};
+        int supported = 1;
+        for (int i = 0; i < 2; ++i) {
+            u32 how;
+            gfx2_probe_surf(adapter, i ? GFX2_FMT_XRGB8888 : GFX2_FMT_RGB565, 64, 64, &dst);
+            if (gfx2_ext_single(adapter, &p.h, ref, 2, NULL, 1, &how) || how != GFX2_HOW_HW)
+                supported = 0;
+        }
+        caps.hw = caps.now_hw = caps.exact = supported;
     } else if (code == GFX2_EXT_LIST || (code >= 0x20000 && code < 0x30000)) {
         int supported = 1;
         if (code != GFX2_EXT_LIST) {

@@ -230,6 +230,7 @@ static int check(void *ctx, const struct gfx2_exec *ex)
         case GFX2_EXT_LIST: return gf3d_check(ctx, x);
         case GFX2_EXT_PROP: return gf_prop_check(ctx, (const void *)x->rec);
         case GFX2_EXT_COMPOSITE:
+        case GFX2_EXT_PAL_BLIT:
         case GFX2_EXT_VIDEO_BLIT:
         case GFX2_EXT_OVERLAY_SET: return gf3d_quad_check(ctx, ex);
         default: return OS32_ERR_NOSYS;
@@ -270,6 +271,7 @@ static int emit(void *ctx, const struct gfx2_exec *ex, u32 fence)
         case GFX2_EXT_LIST: return gf3d_emit(ctx, x);
         case GFX2_EXT_PROP: return gf_prop_set(ctx, (const void *)x->rec);
         case GFX2_EXT_COMPOSITE:
+        case GFX2_EXT_PAL_BLIT:
         case GFX2_EXT_VIDEO_BLIT:
         case GFX2_EXT_OVERLAY_SET: {
             struct gf_v2 *g = ctx;

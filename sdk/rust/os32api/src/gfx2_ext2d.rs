@@ -52,3 +52,10 @@ extern "C" {
         aux: *mut GXSurface, cmd: *const GFX2_ExtHeader,
     ) -> i32;
 }
+
+#[repr(C)]
+pub struct GFX2_PalBlit {
+    pub h: GFX2_ExtHeader,
+    pub op: GFX2_Op,
+    pub pal: [u32; 256],
+}

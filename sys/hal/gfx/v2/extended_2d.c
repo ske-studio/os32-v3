@@ -315,12 +315,41 @@ int gfx2_run_sync(struct gfx2_adapter *a, const struct gfx2_ext_exec *r,
     return rc ? OS32_ERR_IO : 0;
 }
 
+static int pal_blit(const struct gfx2_ext_caller *caller, struct gfx2_adapter *a,
+                    const GFX2_ExtHeader *cmd)
+{
+    static GFX2_PalBlit p;
+    if (!copy_caller_bytes(&caller->access, cmd, &p, sizeof(p)) ||
+        p.h.code != GFX2_EXT_PAL_BLIT || p.h.bytes != sizeof(p) ||
+        p.op.op != GFX2_OP_STRETCH || (p.op.flags & ~GFX2_F_CLIP)) return OS32_ERR_INVAL;
+    const struct gfx2_caller planner = {caller->access.app_id, caller->access.as, caller->access.owner};
+    struct gfx2_exec e;
+    int rc = gfx2_prepare_actual(a, &p.op, &planner, caller->access.origin == CALLER_USER, NULL, &e);
+    if (rc) return rc;
+    u32 fmt = gfx2_surface_format(a, e.dst);
+    if (is_draw(e.src) || e.src->fmt != GFX2_FMT_INDEX8 ||
+        (fmt != GFX2_FMT_RGB565 && fmt != GFX2_FMT_XRGB8888)) return OS32_ERR_INVAL;
+    if (e.clip.w <= 0 || e.clip.h <= 0) return 0;
+    struct gfx2_binding *binding = is_draw(e.dst) ? &a->head[e.dst->head].binding : NULL;
+    struct gfx2_surf *dst = binding ? binding->backing : e.dst;
+    if (!dst) return OS32_ERR_NOSYS;
+    p.op.dst = 1;
+    p.op.src = 2;
+    struct gfx2_ext_ref ref[] = {{.s = dst, .access = GFX2_CPU_W},
+                                {.s = e.src, .access = GFX2_CPU_R}};
+    u32 how;
+    rc = gfx2_ext_single(a, &p.h, ref, 2, &e.clip, 0, &how);
+    if (!rc && binding) gfx2_dirty_mark(binding, &e.clip);
+    return rc;
+}
+
 int gfx2_ext_2d(const struct gfx2_ext_caller *caller, struct gfx2_adapter *a,
                 const GFX2_ExtHeader *cmd)
 {
     union { GFX2_ExtHeader h; GFX2_MaskedRop m; GFX2_Composite c; } local;
     GFX2_ExtHeader header;
     if (!copy_caller_bytes(&caller->access, cmd, &header, sizeof(header))) return OS32_ERR_INVAL;
+    if (header.code == GFX2_EXT_PAL_BLIT) return pal_blit(caller, a, cmd);
     u32 bytes = header.code == GFX2_EXT_MASKED_ROP ? sizeof(local.m) : sizeof(local.c);
     if ((header.code != GFX2_EXT_MASKED_ROP && header.code != GFX2_EXT_COMPOSITE) ||
         header.bytes != bytes || !copy_caller_bytes(&caller->access, cmd, &local, bytes) ||

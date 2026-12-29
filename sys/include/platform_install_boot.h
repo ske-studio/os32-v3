@@ -41,14 +41,26 @@ int platform_install_target(KernelAPI *api, InstTarget *target);
 
 int platform_install_check_media(KernelAPI *api, const u32 *sizes, u32 kernel_len);
 int platform_install_identify(KernelAPI *api);
-#ifdef PLATFORM_HAS_STAGE2_MAINTENANCE
 typedef struct {
     const char *current, *next, *serial, *sectors;
 } Stage2Confirm;
 
-int platform_install_stage2(KernelAPI *api, int restore, const char *image,
+#include "sys/include/ide_contract.h"
+enum { STAGE2_CHUNK = 8192 };
+typedef struct { int drive; u32 bytes; IdeInfo info; char range[24]; } Stage2Area;
+typedef struct {
+    const char *rescue_root, *rescue_source;
+    int (*target)(KernelAPI *, int drive, int hdd, Stage2Area *);
+    int (*disk)(KernelAPI *, const Stage2Area *, u32 off, u8 *buf, u32 n, int write);
+    int (*open)(KernelAPI *, const Stage2Area *, const char *file);
+    int (*next)(KernelAPI *, const Stage2Area *, u32 off, u8 *buf, u32 n);
+    void (*close)(KernelAPI *);
+} Stage2Ops;
+
+int inst_stage2(KernelAPI *, const Stage2Ops *, int drive, int restore,
+                const char *image, const Stage2Confirm *);
+int platform_install_stage2(KernelAPI *api, int drive, int restore, const char *image,
                             const Stage2Confirm *confirm);
-#endif
 /* The machine lists required assets in matching directory/package order and
  * chooses deployment before copying or after destination verification. */
 extern const char *const platform_boot_paths[PLATFORM_BOOT_COUNT];

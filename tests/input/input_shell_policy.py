@@ -27,7 +27,7 @@ def run_shell_probe(config, sources, mismatch, *, app_only=False):
                             "-fno-builtin", "-fno-pie", "-nostdlib", "-static",
                             "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
                             "-I" + str(fixture / "include"), "-Isys/include", "-Isdk/include",
-                            "-Isdk/include/os32", "-Iuserland/shell",
+                            "-Isdk/include/os32", "-Iuserland/shell", "-Iuserland/lib",
                             *(["-DSHELL_AS_APP"] if role == "sh" else []),
                             *(["-msdata=none", "-msoft-float", "-D__cdecl="] if ppc else []),
                             *sources, fixture / "entry.S", "sys/kern/kstring_c.c",

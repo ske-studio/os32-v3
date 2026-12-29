@@ -4,9 +4,10 @@ INSTALL_APPS := install cdinst
 # install と cdinst は取付け先と配置計算を共有する。
 INST_BUILD := $(SHELL_BUILD)/installer
 INST_SRC := $(addprefix sys/platform/$(PLATFORM)/,$(INST_PLATFORM)) $(INST_FS) \
+	userland/system/inst_stage2.c userland/lib/rt/pkg.c \
 	userland/system/inst_hdd.c userland/system/inst_disk.c userland/shell/hdprep_plan.c sys/fs/ext2/ext2_layout.c
 APP_SRCS_install := userland/system/install.c
-APP_SRCS_cdinst := userland/system/cdinst.c userland/lib/rt/pkg.c
+APP_SRCS_cdinst := userland/system/cdinst.c
 inst_objects = $(addprefix $(INST_BUILD)/,$(1:.c=.o))
 INST_OBJ := $(call inst_objects,$(INST_SRC) $(APP_SRCS_install) $(APP_SRCS_cdinst))
 $(INST_OBJ): $(INST_BUILD)/%.o: %.c $(APP_RULES) $(MSG_HEADERS) $(SDK_KAPI_HDR) $(PPC_INST_MUT_FILE) | $(ABI_CONTRACT_ORDER)

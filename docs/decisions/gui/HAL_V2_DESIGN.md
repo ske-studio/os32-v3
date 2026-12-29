@@ -368,6 +368,7 @@ typedef struct { u32 sid, gen; u16 w, h; u8 fmt, pool, usage, tiling; u32 pitch,
 | `gamma`・`dpms` | head ごと | `gamma`・`dpms` |
 | `cursor_image`・`cursor_move`・`cursor_show` | 面は ARGB8888 で 64×64 以内。**呼んだ時に画素を写し切り**、面の参照を持たない (後で free してよい) | `cursor_*` |
 | `extended` の拡張 10 | ABI 3 の任意 hook `decode` で同期復号。NULL なら NOSYS | なし |
+| `extended` の拡張 11 | `GFX2_EXT_PAL_BLIT` は INDEX8 と色の表を RGB565・XRGB8888 へ展開・拡大。装置が受けなければ NOSYS。描画ライブラリは帯で処理する | なし |
 | `present(a, head, rect)` | DISPLAY の別名の、rect と dirty の交わりを VRAM へ写す。同期層でない面と DIRECT は 0 で何もしない。写しの失敗は dirty を残す (次でまた送る)。送った分が外接矩形を縮められない形なら dirty は残る (再送を許す) | — |
 - hook が無い (NULL) 物は NOSYS。
 - 保留の flip の確かめ `gfx2_flip_poll` は `be->flip_done` を呼び、0 で旧面の sid を返せば反映済み、BUSY はまだ、NOSYS (shim) は同期で済んだとして差し替える。

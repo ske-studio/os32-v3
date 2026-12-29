@@ -34,6 +34,12 @@ static int submit(GX *g, struct gx_queue *q, const GFX2_Op *ops, u32 n, u32 *don
     return rc;
 }
 
+int gx_save_fence(GX *g)
+{
+    u32 done;
+    return submit(g, g->owner->queue, NULL, 0, &done);
+}
+
 static int retry_one(GX *g, struct gx_queue *q, const GFX2_Op *op)
 {
     u32 how, done;

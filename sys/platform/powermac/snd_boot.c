@@ -11,11 +11,13 @@
 #include "awacs_imports.h"
 #include "opna_module_contract.h"
 #include "kprintf.h"
+#include "platform_sys.h"
 
 _Static_assert(PAGE_SIZE == AW_PAGE && PAGE_SIZE + AW_SLOTS * AW_BYTES ==
     PM_SND_PAGES * PAGE_SIZE, "command page and sample ring");
 
 static const SndBackend *backend;
+static int output = -1;
 
 static int start(struct module_record *r, u32 entry, u32 *exports)
 {
@@ -71,7 +73,33 @@ void pm_snd_boot(void)
         };
         int dev = snd2_register(backend, &ctx, &info);
         if (dev < 0) rc = dev;
-        else ctx.dev = dev;
+        else output = ctx.dev = dev;
     }
     module_part_log("awacs", rc);
+}
+
+/* No buzzer on this machine: a 2 kHz square wave (22050 / 11) on the PCM output.
+ * Silent while another stream owns the output. The stream ends with its owner. */
+static u32 buzzer;
+static int buzzing;
+
+static void square_wave(void *source, short *out, unsigned frames)
+{
+    static unsigned phase;
+    (void)source;
+    for (; frames--; phase = (phase + 1) % 11, out += 2)
+        out[0] = out[1] = phase < 5 ? 8000 : -8000;
+}
+
+void platform_buzzer_on(void)
+{
+    if (output < 0 || snd2_source_open(output, square_wave, 0, &buzzer)) return;
+    buzzing = 1;
+    snd2_stream_start(buzzer);
+}
+
+void platform_buzzer_off(void)
+{
+    if (buzzing) snd2_source_abort(buzzer);
+    buzzing = 0;
 }

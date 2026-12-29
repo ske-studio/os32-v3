@@ -1,4 +1,4 @@
-# KernelAPI v125 仕様書
+# KernelAPI v126 仕様書
 
 外部プログラム (OS32X) がカーネル機能を利用するためのAPIテーブル仕様。
 
@@ -16,7 +16,7 @@
 | 最大プログラムサイズ | 仮想配置で決まる: image・BSS・libc の初期域は 0x80100000 から、exec_heap の予約起点 0x88000000 の手前まで (配置と検査は [09_exec.md](09_exec.md)「Ring3 の USER 写像」) |
 | プログラム専用ヒープ | exec_heap 0x88000000〜 (既定 64KB だけ map、`mem_map` で伸長) と libc の sbrk |
 | プログラム専用スタック | 宣言した共有ライブラリの最小 base (宣言なしなら 0x90000000) の直下に可変量 (既定 256KiB、OS32X ヘッダの `stack_size`)、その下に guard 1 ページ |
-| 現在のバージョン | **125** |
+| 現在のバージョン | **126** |
 | 合計エントリ数 | **388** (ヘッダ 2 + データ欄 2 + 関数表 384、うち定義済み 303・空き 81)。データ欄は **0x08 に固定** (§4-0) |
 
 ---
@@ -89,7 +89,9 @@ make programs
 
 ### §3-2 版番号と前方互換
 
-現行は v125、KAPI ABI 世代 10。番号と署名は §3-5 の生成表を参照する。
+現行は v126、KAPI ABI 世代 10。番号と署名は §3-5 の生成表を参照する。
+v126 の `gfx2_extended` は `GFX2_EXT_PAL_BLIT` (11、`GFX2_PalBlit` 1112 B) で INDEX8 を表の 256 色から RGB565・XRGB8888 に展開する。STRETCH、SRCCOPY、旗は CLIP のみ。装置が受けなければ NOSYS。
+
 v125 で `MemStat.flags` に `MEMSTAT_STACK_VALID` と `MEMSTAT_AUDIT_VALID` を追加。関数表と `min_api` (120) はそのまま。
 v124 で `gfx2_extended` の記録に MPEG の復号を装置に頼む `GFX2_EXT_VIDEO_DECODE` (10) を追加。口の追加は無く、`min_api` は 120 のまま。
 v123 で MPEG 記録をマクロブロック単位に変更し、`gfx2_video_create` に pool を追加。口の追加は無く、`min_api` は 120 のまま。
