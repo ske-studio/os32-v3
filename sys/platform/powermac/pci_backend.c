@@ -2,7 +2,14 @@
 #include "pci_config_contract.h"
 #include "sys/dev/pci/pci_bind.h"
 
-static struct pm_pci root;
+static struct pm_pci root, alt;
+
+int pm_pci_alt(const struct pm_pci *host)
+{
+    if (!host || !host->bridge) return -1;
+    alt = *host;
+    return 0;
+}
 
 void pm_pci_boot(const struct pm_pci *window, u32 probe_bdf)
 {
@@ -41,9 +48,15 @@ int pci_config_probe(void)
 
 static int select_function(struct pm_pci *p, u32 bus, u32 dev, u32 fn, u32 reg)
 {
-    if (!root.bridge || bus > 255 || dev > 31 || fn > 7 || reg > 255)
+    if (bus > 255 || dev > 31 || fn > 7 || reg > 255)
         return 0;
-    *p = root;
+    if (alt.bridge && bus >= PM_PCI_ALT_BUS) {
+        *p = alt;
+        bus -= PM_PCI_ALT_BUS;
+    } else {
+        if (!root.bridge) return 0;
+        *p = root;
+    }
     p->target_bdf = (bus << 16) | (dev << 11) | (fn << 8);
     return 1;
 }
@@ -67,8 +80,10 @@ void pci_config_write32(u32 bus, u32 dev, u32 fn, u32 reg, u32 value)
 
 void pci_config_write16(u32 bus, u32 dev, u32 fn, u32 reg, u16 value)
 {
-    if (reg == 4)
-        pci_config_write32(bus, dev, fn, reg, value);
+    struct pm_pci p;
+    u32 v = value;
+    if (select_function(&p, bus, dev, fn, reg))
+        pm_pci_access(&p, p.target_bdf, reg, 2, 1, &v);
 }
 
 u32 pm_hwb_cfg_read(u32 bdf, u32 offset, u32 width, u32 *value)

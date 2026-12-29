@@ -8,9 +8,14 @@
 /* The pinned module has its own BSS. Use the device selected by boot. */
 u32 recover_gf_dev(void)
 {
-    return geforce_context->platform->resources->identity.bdf >> 3;
+    return (geforce_context->platform->resources->identity.bdf >> 3) & 31;
+}
+u32 recover_gf_bus(void)
+{
+    return geforce_context->platform->resources->identity.bdf >> 8;
 }
 #else
+u32 recover_gf_bus(void) { return 0; }
 static struct pci_locate gf_loc;
 u32 recover_gf_dev(void)
 {

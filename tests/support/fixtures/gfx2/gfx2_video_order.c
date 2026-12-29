@@ -327,13 +327,14 @@ void gfx_set_backend_pref(int pref) { preference = pref; }
 static int selected;
 void gf_production_select(void) { selected++; }
 int gf_production_selected(void) { return preference == LEDGER_SF_GEFORCE; }
+#include "gf_bus.inc"
 u32 recover_gf_dev(void) { return 9; }
 u32 recover_gf_second(void) { return U32_MAX; }
 int gf_production_identify(struct gf_production_resources *out)
 {
     if (no_gf) return -1;
     *out = (struct gf_production_resources){
-        .identity = {.device=RECOVER_GF_DEVICE},
+        .identity = {.bdf=RECOVER_GF_BDF, .device=RECOVER_GF_DEVICE},
         .bars = {{0x60000000,0x60000000,GF_PRODUCTION_BAR0_BYTES,1},
                  {0xe0000008,0xe0000000,GF_PRODUCTION_BAR1_BYTES,1},
                  {0xdf000000,0xdf000000,GF_PRODUCTION_BAR2_BYTES,1}}

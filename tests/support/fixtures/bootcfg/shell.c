@@ -183,7 +183,7 @@ int main(void)
     CHECK(run(cmd_gfxmode, 2, gfx, 0, 2, 0, 0) && !writes);
     CHECK(run(cmd_gfxmode, 1, gfx, 0, 2, 0, 0) && !writes);
 #ifdef EXPECT_POWERMAC
-    char *names[] = {"auto", "of_fb", "rage128"};
+    char *names[] = {"auto", "of_fb", "rage128", "geforce"};
 #else
     char *names[] = {"auto", "pc98", "pegc", "cirrus", "geforce", "trident", "hal_emu"};
 #endif

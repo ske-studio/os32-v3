@@ -1,6 +1,7 @@
 /* Read-only Ra266 resource gate; no sizing. Uses the existing PCI scan and
  * bridge-window exclusions (gfinit_resources, PCI2050B / FreeBSD references).
  * Fixed lengths: docs/design/hwdev/gf/resources.md, measured gf_a4 acceptance. */
+#include "kprintf.h"
 #include "../../../dev/video/geforce/production.h"
 #include "../../../dev/pci/pci.h"
 #include "../../../kern/mm/pgalloc.h"
@@ -37,6 +38,10 @@ int gf_production_identify(struct gf_production_resources *out)
         next.bars[i]=(struct recover_bar_extent){raw,base,len,1};
     }
     next.identity.bar0=next.bars[0].raw;
+#ifndef GF_PRODUCTION_MODULE
+    if (recover_gf_second() != U32_MAX)
+        kprintf(KLOG_ATTR, "[geforce] second 0:%u.0 ignored\n", recover_gf_second());
+#endif
     *out=next;
     return 0;
 }

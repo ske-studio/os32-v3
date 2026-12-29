@@ -17,6 +17,7 @@ struct platform_memory_attributes {
     struct platform_memory_span low_device; /* Ledger FIXED/UC, not PTE policy. */
     struct platform_memory_span low_absent;
     u32 unaudited_first;
+    struct platform_memory_span unaudited;
 };
 
 /* Confirmed high RAM end PFN; zero when no high RAM was confirmed.

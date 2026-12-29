@@ -41,9 +41,8 @@ static int reserve(void)
 int geforce_collect(void)
 {
     if (gf_production_identify(&boot_resources)) return -1;
-    kprintf(KLOG_ATTR, "[geforce] pci 0:%u.0\n", RECOVER_GF_DEV);
-    if (recover_gf_second() != U32_MAX)
-        kprintf(KLOG_ATTR, "[geforce] second 0:%u.0 ignored\n", recover_gf_second());
+    u32 bdf = boot_resources.identity.bdf;
+    kprintf(KLOG_ATTR, "[geforce] pci %u:%u.0\n", bdf >> 8, (bdf >> 3) & 31);
     struct ledger_resource records[RECOVER_BAR_COUNT];
     for (u32 i = 0; i < RECOVER_BAR_COUNT; ++i) {
         const struct recover_bar_extent *b = &boot_resources.bars[i];
@@ -51,14 +50,14 @@ int geforce_collect(void)
         u32 end = first + b->length / PAGE_SIZE;
         records[i] = (struct ledger_resource){
             .decode_first=first, .decode_end=end,
-            .raw_bar=b->raw, .bus=LEDGER_BUS_PCI, .bdf=RECOVER_GF_BDF,
+            .raw_bar=b->raw, .bus=LEDGER_BUS_PCI, .bdf=bdf,
             .vendor=(u16)boot_resources.identity.device,
             .device=(u16)(boot_resources.identity.device >> 16),
             .revision=boot_resources.identity.revision,
             .bar=i, .width_basis=LEDGER_WB_DATASHEET
         };
     }
-    return ledger_device_commit(DEVRES_GROUP_PCI(RECOVER_GF_BDF), records,
+    return ledger_device_commit(DEVRES_GROUP_PCI(bdf), records,
                                 RECOVER_BAR_COUNT, &boot_owner, boot_resource_ids);
 }
 

@@ -22,7 +22,7 @@ static int eligible(const struct geforce_platform *p)
     u32 owner, rid;
     if (geforce_resource_lookup(base, GEFORCE_WC_BYTES, &owner, &rid)) return 0;
     const struct ledger_resource *s = &ledger_resources[rid];
-    if (s->bus != LEDGER_BUS_PCI || s->bdf != RECOVER_GF_BDF ||
+    if (s->bus != LEDGER_BUS_PCI || s->bdf != p->resources->identity.bdf ||
         s->bar != GF_MODE_VRAM_BAR || s->raw_bar != bar->raw ||
         s->decode_first != first || s->decode_end != first + bar->length / PAGE_SIZE ||
         s->map_first != first || s->map_end != first + GF_MODE_VRAM_BYTES / PAGE_SIZE) return 0;

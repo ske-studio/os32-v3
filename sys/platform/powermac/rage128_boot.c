@@ -13,7 +13,7 @@
 #include "sys/kern/mm/paging.h"
 #include "sys/kern/init/sysconfig.h"
 #include "config.h"
-#include "sys/fs/vfs.h"
+#include "pm_console.h"
 #include "clock_source.h"
 #include "kstring.h"
 #include "kprintf.h"
@@ -80,12 +80,7 @@ int pm_rage128_load(void)
         return -1;
     }
 
-    char value[SYS_CFG_ARG_BYTES];
-    if (bootcfg_update("GFX", "of_fb", 0) || vfs_sync() ||
-        bootcfg_get("GFX", value, sizeof(value)) != 1 || kstrcmp(value, "of_fb")) {
-        kprintf(KLOG_ATTR, "[rage128] one-shot write failed, not loading\n");
-        return -1;
-    }
+    if (pm_gfx_oneshot("rage128")) return -1;
 
     u32 bdf = a->hi & 0x00ffff00, id = 0;
     const struct pm_of_bridge *host = &c->bridge[c->bridge[f->bridge].host];

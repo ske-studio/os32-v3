@@ -19,6 +19,25 @@
 #include "arch_io.h"
 #include <stdint.h>
 #include "kprintf.h"
+#include "pm_console.h"
+#include "platform_gf.h"
+#include "geforce_contract.h"
+#include "geforce_module.h"
+#include "geforce_provider.inc"
+#include "sys/kern/init/sysconfig.h"
+#include "config.h"
+#include "sys/fs/vfs.h"
+
+int pm_gfx_oneshot(const char *tag)
+{
+    char value[SYS_CFG_ARG_BYTES];
+    if (bootcfg_update("GFX", "of_fb", 0) || vfs_sync() ||
+        bootcfg_get("GFX", value, sizeof(value)) != 1 || kstrcmp(value, "of_fb")) {
+        kprintf(KLOG_ATTR, "[%s] one-shot write failed, not loading\n", tag);
+        return -1;
+    }
+    return 0;
+}
 
 struct r128_scan_view pm_scan_view;
 static int reserved_kind;
@@ -35,7 +54,7 @@ static int session_palette(void *provider, u32 first, u32 count, const u32 *rgb)
 int display_provider_set_palette(GfxBackend *be, int first, int count, const u8 *rgb)
 {
     (void)be;
-    if (display_provider_fallback() != &gfx_backend_of_fb) {
+    if (g_backend != &gfx_backend_of_fb) {
         if (!display_provider_present_ok()) return OS32_ERR_BUSY;
         return gfx2_palette_update_v1(gfx2_active(), first, count, rgb);
     }
@@ -45,7 +64,7 @@ int display_provider_set_palette(GfxBackend *be, int first, int count, const u8 
 int display_provider_restore_palette(GfxBackend *be, int first, int count, const u8 *rgb)
 {
     (void)be;
-    if (display_provider_fallback() != &gfx_backend_of_fb)
+    if (g_backend != &gfx_backend_of_fb)
         return gfx2_palette_update_v1(gfx2_active(), first, count, rgb);
     return of_fb_restore_palette(first, count, rgb);
 }
@@ -66,6 +85,7 @@ static const struct gfx_provider providers[] = {
       .bundle_role = LEDGER_ROLE_CLIENT, .connector_type = GFX2_CONN_VGA,
       .overlay_fmt = 0x1e, .overlay_filter = 0x0e, /* YUY2 through YV12, all filters */
       .sync = rage_sync, .apply_palette = session_palette },
+    GEFORCE_PROVIDER_ROW(pm_geforce_load),
     { .leave_on_switch = true, .v1 = DISPLAY_FALLBACK_BACKEND, .kind = LEDGER_SF_OF_FB, .sync = of_fb_sync,
       .bundle_role = LEDGER_ROLE_CLIENT, .client_before_init = true, .key = of_fb_key,
       .scan_pool = GFX2_POOL_SYSMEM, .driver = "of_fb", .connector_type = GFX2_CONN_VGA, .apply_palette = session_palette }
@@ -182,6 +202,10 @@ void display_provider_boot_reserve(int pref, void (*bind_client)(void))
     }
     bind_client();
     reserved_kind = kind;
+    if (pm_geforce_loaded() && !geforce_boot_reserve()) {
+        kprintf(KLOG_ATTR, "[gfx] geforce boot_reserve failed\n");
+        gfx_set_backend_pref(LEDGER_SF_OF_FB);
+    }
     if (window) {
         display_provider_set_fallback(&gfx_backend_rage128);
         kprintf(KLOG_ATTR, "[rage128] takeover window=%08x shadow=%u\n", window, bytes);
@@ -218,7 +242,16 @@ u32 display_provider_display_first(u32 plane)
     struct ledger_surface *s = ledger_surface_find(reserved_kind, LEDGER_ROLE_DISPLAY);
     return !plane && s ? s->first : 0;
 }
-int display_provider_init_failed(GfxBackend *b) { b->shutdown(); return -1; }
+int display_provider_init_failed(GfxBackend *b)
+{
+    if (b == &gfx_backend_geforce) {
+        gfx_set_backend_pref(LEDGER_SF_OF_FB);
+        kprintf(KLOG_ATTR, "[gfx] backend=geforce init failed -> of_fb\n");
+        return 0;
+    }
+    b->shutdown();
+    return -1;
+}
 int display_provider_idle_safe(int pref) { (void)pref; return 0; }
 /* App IDs start at one. Only a successful public init grants permission. */
 static int present_owner;
@@ -227,7 +260,7 @@ static u32 present_generation;
 int display_provider_public_init_ok(int owner)
 {
     struct gfx2_adapter *a = gfx2_active();
-    if (!a || a->v1 != display_provider_fallback() || a->state != GFX2_AD_OK || !a->v1->probe())
+    if (!a || a->v1 != g_backend || a->state != GFX2_AD_OK || !a->v1->probe())
         return OS32_ERR_IO;
     present_generation = a->gen;
     present_owner = owner;
@@ -239,13 +272,13 @@ int display_provider_present_ok(void)
     struct gfx2_adapter *a = gfx2_active();
     /* Palette and scroll share this present gate. */
     return appslot_gui_present_ok() && present_owner && present_owner == appslot_present_owner() &&
-           a && a->v1 == display_provider_fallback() && a->state == GFX2_AD_OK &&
+           a && a->v1 == g_backend && a->state == GFX2_AD_OK &&
            a->v1->probe() && present_generation == a->gen;
 }
 
 int display_provider_shadow_push(int x, int y, int w, int h)
 {
-    return display_provider_fallback()->present_rect(x, y, w, h) ? OS32_ERR_IO : 0;
+    return g_backend->present_rect(x, y, w, h) ? OS32_ERR_IO : 0;
 }
 
 void display_provider_raster_reset(void) { present_owner = 0; }
@@ -263,7 +296,7 @@ void gfx_planar_present_raster(GFX_RasterPalTable *t) { (void)t; }
 #ifdef KDEBUG_MEASURE
 void gfx_present_diag(void) { }
 #endif
-int display_provider_restore_fallback(GfxBackend *b) { (void)b; return 0; }
+int display_provider_restore_fallback(GfxBackend *b) { return b == &gfx_backend_geforce; }
 u32 display_provider_ver_kind(const GfxBackend *b) { return display_provider_ledger(b); }
 
 int display_provider_font_ready(void)
@@ -271,6 +304,6 @@ int display_provider_font_ready(void)
     return kcg_module_ready();
 }
 
-bool gfx_foreground_due(u32 now) { (void)now; return false; }
-void gfx_foreground_poll(void) { }
+bool gfx_foreground_due(u32 now) { return pm_geforce_loaded() && geforce_fg_due(now); }
+void gfx_foreground_poll(void) { if (pm_geforce_loaded()) geforce_foreground_poll(); }
 void gfx_owner_exit(int id) { (void)id; }

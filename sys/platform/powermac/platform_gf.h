@@ -9,5 +9,7 @@ void gfp_console_safe(int on);
 int gfp_route_safe(void) __attribute__((weak));
 int gfp_map(u32 phys, u32 bytes, volatile u8 **va);
 int gfp_unmap(volatile u8 *va, u32 bytes);
-int pm_geforce_reserve(int pref);
+int pm_geforce_load(void);
+int pm_geforce_loaded(void);
+void *pm_gf_vram_va(u32 phys);
 #endif
