@@ -261,17 +261,32 @@ static void nv_test(GX *g, u32 a, u32 ag, int i, int route, struct mpeg_result *
             }
         }
     }
+    int pair = i == NV_DUAL_BOTTOM || i == NV_SECOND;
+    int first = GFX2_HOW_HW;
     for (int f = 0; f < 2; ++f) {
         for (int j = 0; j < count; ++j) {
             blocks[j].dst = frames[f].frame;
-            if (i == NV_DUAL_BOTTOM || i == NV_SECOND)
-                blocks[j].src[i == NV_DUAL_BOTTOM] = frames[f].frame;
+            if (!pair) continue;
+            blocks[j].src[i == NV_DUAL_BOTTOM] = frames[f].frame;
+            GFX2_MpegMacroblock *c = &blocks[count+j];
+            mb[count+j] = c;
+            *c = (GFX2_MpegMacroblock){
+                .h = {GFX2_EXT_MPEG_BLOCK, sizeof(*c)}, .dst = frames[f].frame,
+                .mbx = blocks[j].mbx, .mby = blocks[j].mby,
+                .picture = GFX2_MPEG_PICTURE_TOP, .dct = 1,
+                .stage = GFX2_MPEG_STAGE_DEQUANT, .cbp = 63};
+            for (int b = 0; b < 6; ++b) c->coeff[b][0] = 512 + 192*j + 32*b;
         }
         gfx2_mpeg_route(f ? route : 0);
+        if (pair) {
+            rc = gfx2_mpeg_macroblocks(g, mb + count, count);
+            if (rc < 0) goto done;
+            if (f) first = rc;
+        }
         rc = gfx2_mpeg_macroblocks(g, mb, count);
         if (rc != GFX2_HOW_SW && rc != GFX2_HOW_HW) goto done;
     }
-    res->rc = rc;
+    res->rc = first == GFX2_HOW_SW ? first : rc;
     rc = nv_diff(&frames[0].frame, &frames[1].frame, &res->at);
     res->pass = !rc && res->at <= (route == 1 || route == 3);
 done:

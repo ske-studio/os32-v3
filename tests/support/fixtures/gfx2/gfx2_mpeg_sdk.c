@@ -466,7 +466,17 @@ static int release(u32 a,u32 ag,u32 sid,u32 sg,u32 *gone)
     if (--top==1) {
         int failed=item==HALF_PEL && fault>=3;
         int expected=item>=MPEG_COUNT ? 15 : failed ? 0 : item==YUV422 ? 1 : item==CB_NV12 ? 3 : 7;
-        if (readback!=expected || calls!=(item>=MPEG_COUNT ? 2 : failed ? 0 : 1)) bad=1;
+        int pair=item==MPEG_COUNT+NV_DUAL_BOTTOM || item==MPEG_COUNT+NV_SECOND;
+        if (readback!=expected || calls!=(pair ? 4 : item>=MPEG_COUNT ? 2 : failed ? 0 : 1)) bad=1;
+        if (pair) {
+            for (int sid=2; sid<=5; ++sid)
+                for (int y=0; y<(sid&1 ? 32 : 64); y+=2)
+                    for (int x=0; x<32; ++x) {
+                        int mb=2*(y/(sid&1 ? 16 : 32))+x/16;
+                        int block=sid&1 ? 4+x%2 : 2*(y%32/16)+x%16/8;
+                        if (surfaces[sid].data[y][x]!=64+24*mb+4*block) bad=1;
+                    }
+        }
         ++item;
         shader=item>=MPEG_COUNT;
         readback=calls=0;
@@ -631,7 +641,7 @@ static int diagnostic(void)
         int early=fault==1 || fault==2;
         if (mpegdiag(60,3)!=!!fault || bad || depth || top!=1 || keys!=!fault ||
             closed!=!early || lines!=(early ? 1 : 25) || item!=(early ? 0 : 24) ||
-            checks!=(fault==0 ? 11 : fault==3 ? 3 : 0) ||
+            checks!=(fault==0 ? 13 : fault==3 ? 3 : 0) ||
             created!=(fault==0 ? 3 : fault==3 ? 9 : 0) || scratch!=(fault<3 ? 3 : 0) ||
             presented!=!early || submits!=!early) return 17+fault;
     }
