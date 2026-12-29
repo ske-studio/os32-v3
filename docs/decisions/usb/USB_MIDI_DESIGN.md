@@ -202,7 +202,7 @@ WAIT_REL: div += n。溜めを 1 回の sndl_midi_long で送ってから、今 
 
 | 受入 (利用者の入口、両機種で同じ手順) | PC-98 | PowerMac |
 |---|---|---|
-| M1: SC-8820 を挿して `[usb] midi … iface=2 rc=0` (クラスの行、両機種の実機)。PC-98 は起動の `[usb] usbmidi rc=0` (部品の読みの行、usb_load.c) も | 実機 Ra266。NP21/W は `[usb] no OHCI candidate` だけ | 実機。静的な登録なので `usbmidi rc=0` の行は**出ない**。QEMU mac99 は「起動して、今の USB の鍵盤・マウスが動く」だけ |
+| M1: SC-8820 を挿して `[usb] midi … iface=2 rc=0` (クラスの行、両機種の実機)。PC-98 は起動の `[usbmidi] module rc=0` (部品の読みの行、usb_load.c) も | 実機 Ra266。NP21/W は `[usb] no OHCI candidate` だけ | 実機。静的な登録なので `usbmidi rc=0` の行は**出ない**。QEMU mac99 は「起動して、今の USB の鍵盤・マウスが動く」だけ |
 | M2: `sndl_test midi 1` で鳴る、`exit`・`stop`・`fault` で音が止まり `$?` が 0・130・139、鳴っている間に抜くと `MIDI 1 FAIL` の行で戻る。`sndl_test midi 0` は今のまま | 実機 (耳はユーザー)。装置 0 は pc98emu | 実機。装置 0 は QEMU (ppc_sndl_host) |
 | M3: `midiplay -l`、`midiplay -x`、`midiplay 曲.mid` (USB が在れば USB、無ければ Host)、`-d 0`、2 曲を並べる、途中で Ctrl+STOP → 音が止まり 130、鳴っている間に抜くと文が出て 1、`man midiplay` | 装置 0 は pc98emu で FluidSynth の応答 (noteon 13 回) と Pulse のストリーム。装置 1 は実機 | 同じ (装置 0 は QEMU mac99、装置 1 は実機) |
 

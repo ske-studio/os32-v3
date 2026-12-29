@@ -1,6 +1,5 @@
 #include "hid_report.h"
 #include "usb_parts.h"
-#include "kprintf.h"
 
 struct usb_core_api usb_core;
 struct usb_hcd usb_hcd;
@@ -22,11 +21,9 @@ static int part_start(struct module_record *record, u32 entry, u32 *exports)
 
 static int part_load(struct module_request q, void *out, struct module_handle *h)
 {
-    q.lifecycle.start = part_start;
     part_out = out;
-    int rc = module_load(&q, h);
-    if (!rc) rc = module_start(*h);
-    kprintf(KLOG_ATTR, "[usb] %s rc=%d pair=%08x\n", q.name, rc, q.policy.pair_image_crc);
+    int rc = module_part_load(&q, &(struct module_lifecycle){.start = part_start}, 0, h);
+    module_part_log(q.name, rc);
     return rc;
 }
 

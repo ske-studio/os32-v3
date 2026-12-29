@@ -213,12 +213,12 @@ def observe(config, case):
                       "USB poll before initialization complete")
                 # USB_PARTS_DESIGN §5. Even without the keyboard class the HC starts.
                 window = text.partition("B04 usb_entry")[2].partition("B04 usb_done")[0]
-                parts = re.findall(r"\[usb\] (\w+) rc=(-?\d+) pair=[0-9a-fA-F]{8}", window)
+                parts = re.findall(r"\[(\w+)\] module rc=(-?\d+) pair=[0-9a-fA-F]{8}", window)
                 missing = {"xgip", "usbstor", "usbmouse", "hidpad"} if config == "powermac" else {"xgip"}
                 if case == "device":
                     missing.add("usbkbd")
                 check([name for name, _ in parts] == ["usb", "ohci", "xgip", "usbkbd", "usbstor", "usbmouse", "hidpad"]
-                      and re.search(r"\[usb\] ohci \d+:\d+\.\d+ ports=", window.partition("[usb] hidpad rc=")[2])
+                      and re.search(r"\[usb\] ohci \d+:\d+\.\d+ ports=", window.partition("[hidpad] module rc=")[2])
                       and all((int(rc) != 0) == (name in missing)
                               for name, rc in parts), "USB module order or status")
                 if case == "device" and "unsupported class=03 subclass=01 protocol=01" not in text:
