@@ -1,5 +1,6 @@
 /* The prepared DRAW belongs to the requested mode, even before mode_set. */
 #include "trident.h"
+#include "kstring.h"
 #include "kdebug_measure.h"
 #include "trident_module.h"
 #include "trident_draw.h"
@@ -205,7 +206,7 @@ static int rows(void *ctx, u32 write, const struct gfx2_rect *r, u8 *p, u32 pitc
         u8 *row = d->ram.kva + (r->y + i) * s->pitch + r->x * s->cpp;
         u8 *dst = write ? row : p;
         const u8 *src = write ? p : row;
-        for (int j = 0; j < r->w * s->cpp; ++j) dst[j] = src[j];
+        kmemcpy(dst, src, r->w * s->cpp);
         p += pitch;
     }
     if (write && d->vsync)

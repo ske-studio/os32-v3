@@ -11,7 +11,7 @@ HAL = ("session fence lock check_op surface enum display session_palette draw_bi
        "sw_line sw_mono sw_readback sw_rop sw_rop4 sw_stretch").split()
 UNITS = [*(f"sys/hal/gfx/v2/{p}.c" for p in HAL),
          "sys/hal/gfx/gfx_present.c", "sys/hal/gfx/gfx_dirty.c", "sys/hal/gfx/gfx_scroll.c",
-         "lib/divdi3.c", "sys/kern/exec/appslot.c", "sys/kern/kstring_c.c"]
+         "lib/divdi3.c", "sys/kern/exec/appslot.c", "sys/kern/kstring.c", "sys/kern/kstring_c.c"]
 
 
 def verify(config):

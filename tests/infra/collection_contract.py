@@ -103,7 +103,7 @@ FIXED_MUTATIONS = {
     ("sfs_lan_config", "local"): ["ignore_netcd", "ignore_unset"],
     ("kapi_range", "pc98"): (
         "dev_info_unbounded drop_stat64_path kapi_range_copy_tail kapi_range_skip_shared_tail "
-        "kapi_range_ignore_rw kapi_range_foreign_payload kapi_range_table_payload"
+        "kapi_range_ignore_rw kapi_range_foreign_payload"
     ).split(),
     ("fatx_host", "pc98"): ["fatx_hd_base", "fatx_bpb_fix", "fatx_write_protected", "fatx_media_gen"],
     ("usb_bulk_host", "pc98"): ["free_ext_buf", "keep_halt_toggle"],

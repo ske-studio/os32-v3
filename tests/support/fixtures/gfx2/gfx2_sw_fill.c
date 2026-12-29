@@ -7,6 +7,7 @@ void *kmemset(void *dst, int val, u32 n)
     return dst;
 }
 
+u8 gfx2_sw_rowbuf[2][GFX2_SW_ROW_BYTES];
 static u8 pixels[64];
 static int fail_sync;
 int gfx2_fmt_info(u32 fmt, struct gfx2_fmt_info *out)
@@ -24,9 +25,8 @@ int gfxsync_write_rows(GfxSyncCtx *ctx, u32 x, u32 y, u32 w, u32 h, const u8 *sr
 {
     (void)ctx;
     if (fail_sync) return OS32_ERR_IO;
-    if (w != 1 || h != 1 || pitch != 2) return OS32_ERR_INVAL;
-    pixels[y * 10 + x * 2] = src[0];
-    pixels[y * 10 + x * 2 + 1] = src[1];
+    if (h != 1 || pitch != w * 2 || x + w > 5) return OS32_ERR_INVAL;
+    for (u32 i = 0; i < pitch; ++i) pixels[y * 10 + x * 2 + i] = src[i];
     return 0;
 }
 static int test(void)

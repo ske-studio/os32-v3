@@ -11,7 +11,7 @@ inst_objects = $(addprefix $(INST_BUILD)/,$(1:.c=.o))
 INST_OBJ := $(call inst_objects,$(INST_SRC) $(APP_SRCS_install) $(APP_SRCS_cdinst))
 $(INST_OBJ): $(INST_BUILD)/%.o: %.c $(APP_RULES) $(MSG_HEADERS) $(SDK_KAPI_HDR) $(PPC_INST_MUT_FILE) | $(ABI_CONTRACT_ORDER)
 	@mkdir -p $(@D)
-	$(CC) $(APP_CFLAGS_BASE) -Ibuild/out/gen/i18n -Iuserland/lib/rt -Iuserland/system -DOS32_FEATURE_IDE=$(FEATURE_IDE) -c $(if $(filter $<,$(PPC_INST_MUT_SRC)),$(PPC_INST_MUT_FILE),$<) -o $@
+	$(CC) $(APP_CFLAGS_BASE) -Os -Ibuild/out/gen/i18n -Iuserland/lib/rt -Iuserland/system -DOS32_FEATURE_IDE=$(FEATURE_IDE) -c $(if $(filter $<,$(PPC_INST_MUT_SRC)),$(PPC_INST_MUT_FILE),$<) -o $@
 APP_IN_install = $(call inst_objects,$(INST_SRC)) $(LIBMSG_OBJ)
 APP_IN_cdinst = $(DBG_OBJ) $(APP_IN_install)
 $(DBG_OBJ): userland/lib/rt/dbgserial.c userland/lib/rt/dbgserial.h $(SDK_KAPI_HDR) $(APP_RULES) | $(ABI_CONTRACT_ORDER)

@@ -15,7 +15,7 @@
 #include "msg/os32_msg.h"
 #include "msg_less.h"
 #include <string.h>
-#include <stdio.h>
+#include "rt/out.h"
 
 static KernelAPI *api;
 
@@ -335,7 +335,7 @@ int main(int argc, char **argv, KernelAPI *kapi)
         /* ファイルから読み込み */
         int fd = api->sys_open(argv[1], KAPI_O_RDONLY);
         if (fd < 0) {
-            printf(os32_msg(M_MISSING), argv[1]);
+            os32_out(os32_msg(M_MISSING), argv[1]);
             return 1;
         }
         filename = argv[1];
@@ -349,8 +349,8 @@ int main(int argc, char **argv, KernelAPI *kapi)
     } else {
         /* stdin から読み込み (パイプ入力) */
         if (api->sys_isatty(0)) {
-            printf("Usage: less [FILE]\n");
-            printf("       cmd | less\n");
+            os32_out("Usage: less [FILE]\n");
+            os32_out("       cmd | less\n");
             return 1;
         }
         filename = NULL;
@@ -373,7 +373,7 @@ int main(int argc, char **argv, KernelAPI *kapi)
     if (!api->sys_isatty(1)) {
         int i;
         for (i = 0; i < line_count; i++) {
-            printf("%s\n", lines[i]);
+            os32_out("%s\n", lines[i]);
         }
         return 0;
     }

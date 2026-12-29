@@ -38,6 +38,9 @@ void gfx2_staging_drop(struct gfx2_surf *s)
 }
 void gfx2_vaspace_drop(struct addrspace *a)
 { if (a != &as) violation = 1; drops++; drop_seq = ++seq; }
+/* The fixture substitutes the surface table and its state transitions. */
+bool gfx2_sweep_needed(void) { return true; }
+void gfx2_sweep_empty(void) {}
 int gfx2_surf_state_set(struct gfx2_surf *s, u32 st)
 { s->state = st; return 0; }
 int gfx2_head_restore_v1(struct gfx2_adapter *a, u32 h)

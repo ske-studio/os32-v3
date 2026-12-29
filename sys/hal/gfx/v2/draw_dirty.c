@@ -24,25 +24,41 @@ void gfx2_dirty_free(struct gfx2_binding *b)
 {
     pages_free(&b->dirty_pages);
     b->dirty = NULL;
+    b->dirty_full = (struct gfx2_rect){0};
+}
+
+static bool contains(const struct gfx2_rect *a, const struct gfx2_rect *r)
+{
+    return r->x >= a->x && r->x + r->w <= a->x + a->w &&
+           r->y >= a->y && r->y + r->h <= a->y + a->h;
 }
 
 static void mark(struct gfx2_binding *b, const struct gfx2_rect *r, int set)
 {
+    struct gfx2_rect *full = &b->dirty_full;
+    if (!set) {
+        if (r->x < full->x + full->w && full->x < r->x + r->w &&
+            r->y < full->y + full->h && full->y < r->y + r->h)
+            *full = (struct gfx2_rect){0};
+    } else if (!contains(full, r)) {
+        *full = *r;
+    }
+    if (r->w <= 0 || r->h <= 0) return;
+    int end = r->x + r->w;
+    int first = r->x / 8, last = (end - 1) / 8;
+    u8 left = 0xffu >> (r->x & 7);
+    u8 right = 0xffu << (7 - ((end - 1) & 7));
+    if (first == last) left &= right;
+    u32 pitch = stride(b);
     for (int y = r->y; y < r->y + r->h; ++y) {
-        u8 *line = b->dirty + y * stride(b);
-        int x = r->x, end = x + r->w;
-        while (x < end) {
-            if (!(x & 7) && end - x >= 8) {
-                int bytes = (end - x) / 8;
-                kmemset(line + x / 8, set ? 0xff : 0, bytes);
-                x += bytes * 8;
-                continue;
-            }
-            u8 mask = 0x80u >> (x & 7);
-            if (set) line[x / 8] |= mask;
-            else line[x / 8] &= ~mask;
-            x++;
-        }
+        u8 *line = b->dirty + y * pitch;
+        if (set) line[first] |= left;
+        else line[first] &= ~left;
+        if (first == last) continue;
+        if (last > first + 1)
+            kmemset(line + first + 1, set ? 0xff : 0, last - first - 1);
+        if (set) line[last] |= right;
+        else line[last] &= ~right;
     }
 }
 
@@ -91,7 +107,8 @@ int gfx2_commit_bound(struct gfx2_binding *b, GXRect dst)
         return 0;
     struct gfx2_rect r = {dst.x, dst.y, dst.w, dst.h};
     int right = r.x + r.w, bottom = r.y + r.h;
-    for (int y = r.y; y < bottom; y++)
+    /* An application usually presents the rectangle it has just drawn. */
+    for (int y = contains(&b->dirty_full, &r) ? bottom : r.y; y < bottom; y++)
         if (run_end(b, y, r.x, right, 1) != right) goto runs;
     int full = present(b, &r);
     KDEBUG_ACCOUNT(if (!full) gfx_counters.commits++);

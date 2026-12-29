@@ -14,7 +14,7 @@
 #include "msg_grep.h"
 #include "../lib/rt/decimal64.h"
 #include <string.h>
-#include <stdio.h>
+#include "rt/out.h"
 
 static KernelAPI *api;
 static int failed;
@@ -66,9 +66,9 @@ static int grep_line(char *line, int len, const char *pattern, const char *filen
     if (str_contains(line, pattern) == opt_invert) return 0;
     if (!opt_count_only) {
         char digits[21];
-        if (filename) printf("%s:", filename);
-        if (opt_line_number) printf("%s:", os32_decimal64(digits, number));
-        printf("%s\n", line);
+        if (filename) os32_out("%s:", filename);
+        if (opt_line_number) os32_out("%s:", os32_decimal64(digits, number));
+        os32_out("%s\n", line);
     }
     return 1;
 }
@@ -82,7 +82,7 @@ static void grep_file(const char *path, const char *pattern, int show_filename)
     int fd = path ? api->sys_open(path, KAPI_O_RDONLY | KAPI_O_LARGEFILE) : 0;
     if (fd < 0) {
         if (fd == OS32_ERR_OVERFLOW) failed = 1;
-        printf(fd == OS32_ERR_OVERFLOW ? os32_msg(M_TOO_LARGE) : os32_msg(M_MISSING), path);
+        os32_out(fd == OS32_ERR_OVERFLOW ? os32_msg(M_TOO_LARGE) : os32_msg(M_MISSING), path);
         return;
     }
     while ((sz = api->sys_read(fd, buf, sizeof(buf))) > 0) {
@@ -97,7 +97,7 @@ static void grep_file(const char *path, const char *pattern, int show_filename)
     }
     if (path) api->sys_close(fd);
     if (sz < 0) {
-        printf(os32_msg(M_READ_FAILED), path ? path : "(stdin)");
+        os32_out(os32_msg(M_READ_FAILED), path ? path : "(stdin)");
         failed = 1;
         return;
     }
@@ -107,8 +107,8 @@ static void grep_file(const char *path, const char *pattern, int show_filename)
     if (count) any_match = 1;
     if (opt_count_only) {
         char digits[21];
-        if (filename) printf("%s:", filename);
-        printf("%s\n", os32_decimal64(digits, count));
+        if (filename) os32_out("%s:", filename);
+        os32_out("%s\n", os32_decimal64(digits, count));
     }
 }
 
@@ -134,7 +134,7 @@ int main(int argc, char **argv, KernelAPI *kapi)
                 case 'v': opt_invert = 1; break;
                 case 'c': opt_count_only = 1; break;
                 default:
-                    printf(os32_msg(M_OPTION), argv[i][j]);
+                    os32_out(os32_msg(M_OPTION), argv[i][j]);
                     return 2;
                 }
             }
@@ -149,14 +149,14 @@ int main(int argc, char **argv, KernelAPI *kapi)
     }
 
     if (pattern_idx < 0) {
-        printf("Usage: grep [-invc] PATTERN [FILE...]\n");
+        os32_out("Usage: grep [-invc] PATTERN [FILE...]\n");
         return 2;
     }
 
     if (file_start < 0) {
         /* パターンのみ: stdin から読む */
         if (api->sys_isatty(0)) {
-            printf("Usage: grep [-invc] PATTERN [FILE...]\n");
+            os32_out("Usage: grep [-invc] PATTERN [FILE...]\n");
             return 2;
         }
         grep_file(NULL, argv[pattern_idx], 0);

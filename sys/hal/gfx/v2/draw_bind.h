@@ -4,7 +4,7 @@
 #include "gfx_hal2.h"
 #include "layer_private.h"
 
-struct gfx2_rect;
+struct gfx2_rect { i32 x, y, w, h; };
 struct gfx2_surf;
 
 struct gfx2_alias_desc {                 /* C14 が v1 の今の値から作り、C4 に渡す */
@@ -45,6 +45,7 @@ struct gfx2_binding {
     struct gfx2_surf *alias;
     u32 generation, mode_id;
     u8 *dirty;
+    struct gfx2_rect dirty_full; /* every dirty bit inside is set; w == 0: unknown */
     struct layer_pages dirty_pages;
     struct gfx2_surf *backing;   /* owned by HAL */
     struct layer_head *layers;

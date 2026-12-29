@@ -64,14 +64,18 @@ void *memmove(void *dst, const void *src, u32 n)
 
     if (d == s || n == 0) return dst;
 
-    if (d < s) {
-        /* 前方コピー (memcpy と同じ) */
-        while (n--) *d++ = *s++;
-    } else {
-        /* 後方コピー (重複時に安全) */
-        d += n;
-        s += n;
-        while (n--) *--d = *--s;
+    /* x86 の movs も PPC の C 版も前から各単位を読み切って書くので d < s なら距離を問わない。 */
+    if (d < s) return kmemcpy(d, s, n);
+
+    while (n >= sizeof(u32)) {
+        u32 word;
+        n -= sizeof(word);
+        __builtin_memcpy(&word, s + n, sizeof(word));
+        __builtin_memcpy(d + n, &word, sizeof(word));
+    }
+    while (n) {
+        --n;
+        d[n] = s[n];
     }
     return dst;
 }

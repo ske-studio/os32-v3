@@ -70,11 +70,20 @@ void *kmemcpy(void *dst, const void *src, u32 n)
     }
 
     words = n / (u32)KSTR_WORD;
-    while (words-- != 0) {
-        b0 = s[0]; b1 = s[1]; b2 = s[2]; b3 = s[3];
-        d[0] = b0; d[1] = b1; d[2] = b2; d[3] = b3;
-        s += KSTR_WORD;
-        d += KSTR_WORD;
+    if (KSTR_MISALIGN(s) == 0UL) {
+        typedef u32 alias_word __attribute__((may_alias));
+        while (words-- != 0) {
+            *(alias_word *)d = *(const alias_word *)s;
+            s += KSTR_WORD;
+            d += KSTR_WORD;
+        }
+    } else {
+        while (words-- != 0) {
+            b0 = s[0]; b1 = s[1]; b2 = s[2]; b3 = s[3];
+            d[0] = b0; d[1] = b1; d[2] = b2; d[3] = b3;
+            s += KSTR_WORD;
+            d += KSTR_WORD;
+        }
     }
 
     tail = n & (u32)KSTR_WORD_MASK;

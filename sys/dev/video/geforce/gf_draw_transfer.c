@@ -1,5 +1,6 @@
 /* D2 sections 2.2-2.3. The confirmed display state owns each head's front. */
 #include "gf_draw_transfer.h"
+#include "kstring.h"
 #include "kdebug_measure.h"
 #include "geforce_module.h"
 #include "display/api.h"
@@ -69,7 +70,7 @@ int gf_draw_rows(const struct gfx2_surf *draw, bool write, struct gf3_rect r,
         u8 *p = (u8 *)band->ptr + i*band->pitch;
         u8 *dst = write ? row : p;
         const u8 *src = write ? p : row;
-        for (u32 x = 0; x < span.rowbytes; ++x) dst[x] = src[x];
+        kmemcpy(dst, src, span.rowbytes);
     }
     return 0;
 }

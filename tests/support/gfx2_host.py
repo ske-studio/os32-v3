@@ -174,6 +174,7 @@ def host_check(fixture, sources, observations, *, gc_sections=False, cflags=()):
 
 # Product units used by the public submission and mapping fixture.
 BACKING_SOURCES = (
+    "sys/kern/kstring.c",
     "sys/hal/gfx/v2/backend_reg.c",
     "sys/hal/gfx/v2/surface.c",
     "sys/hal/gfx/v2/sysmem.c",

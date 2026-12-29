@@ -32,7 +32,7 @@ def build_commands(out, pc):
     for name in ("hexdump", "grep"):
         subprocess.run([*cc, "-nostdlib", "-Wl,--gc-sections", "-DLARGE_COMMAND",
                         "-Isdk/include/os32", "-Iuserland/lib", messages,
-                        RT, Path("userland/cmds") / (name + ".c"), "-lc", "-lgcc", "-o", out / name],
+                        RT, "userland/lib/rt/out.c", Path("userland/cmds") / (name + ".c"), "-lc", "-lgcc", "-o", out / name],
                        check=True)
 
 

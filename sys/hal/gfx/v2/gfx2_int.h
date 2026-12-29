@@ -1,6 +1,7 @@
 /* HAL v2 A0 declarations; HAL_V2_DESIGN §11. */
 #ifndef GFX_V2_GFX2_INT_H
 #define GFX_V2_GFX2_INT_H
+#include <stdbool.h>
 #include "types.h"
 #include "os32_gfx2_3d.h"
 /* Standalone HAL fixtures may omit the optional display service. */
@@ -33,7 +34,6 @@ struct addrspace;
 #define GFX2_CPU_W 2u
 #define GFX2_SF_ALIAS 1
 #define GFX2_SF_KEEP 2
-struct gfx2_rect { i32 x, y, w, h; };
 struct gfx2_head {
     u32 scan_sid, pend_sid, mode_id, conn_mask;
     struct gfx2_binding binding;
@@ -161,6 +161,8 @@ int gfx2_surf_destroy(struct gfx2_surf *);
 int gfx2_surf_state_set(struct gfx2_surf *, u32 st);
 void gfx2_scan_ref_swap(struct gfx2_adapter *, u32 head, struct gfx2_surf *);
 void gfx2_dirty_add(struct gfx2_surf *, const struct gfx2_rect *);
+bool gfx2_sweep_needed(void);
+void gfx2_sweep_empty(void);
 void gfx2_closing_sweep(struct gfx2_adapter *);
 u32 gfx2_fence_reserve(struct gfx2_adapter *);
 int gfx2_fence_commit(struct gfx2_adapter *, u32 f, struct gfx2_surf *dst, struct gfx2_surf *src);

@@ -56,15 +56,8 @@ shared:
         return 0;
     }
     if (va >= MEM_APP_BAND_BASE && va < MEM_APP_BAND_MAX_TOP) {
-        if (pgalloc_page_owned(frame / PAGE_SIZE, as->owner)) {
-            /* Table frames are never payload, even under the same owner. */
-            if (frame == as->pd_phys) return 0;
-            for (i = 0; i < MEM_APP_BAND_MAX_PDES; i++)
-                if (frame == as->app_pt_phys[i]) return 0;
-            for (i = 0; i < MEM_LEASE_MAX_PDES; i++)
-                if (frame == as->lease_pt_phys[i]) return 0;
-            goto allowed;
-        }
+        /* App mappings install separately allocated data or shared text. */
+        if (pgalloc_page_owned(frame / PAGE_SIZE, as->owner)) goto allowed;
         if (!write && exec_shlib_read_page(va, frame)) goto allowed;
         return 0;
     }

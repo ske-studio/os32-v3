@@ -1,5 +1,6 @@
 /* HAL v2 software SRCCOPY. Inputs and clipping are validated by submit. */
 #include "gfx2_sw.h"
+#include "kstring.h"
 
 int gfx2_sw_copy(const struct gfx2_exec *ex, struct gfx2_rect *touched)
 {
@@ -9,7 +10,7 @@ int gfx2_sw_copy(const struct gfx2_exec *ex, struct gfx2_rect *touched)
     i32 sx = op->sx + ex->clip.x - op->dx;
     i32 sy = op->sy + ex->clip.y - op->dy;
     i32 row, end, step;
-    u32 bytes, i;
+    u32 bytes;
     int rc;
 
     if (!gfx2_same_format(ex)) return gfx2_sw_ckey(ex, touched);
@@ -43,16 +44,13 @@ int gfx2_sw_copy(const struct gfx2_exec *ex, struct gfx2_rect *touched)
             if (dv->sync) {
                 /* Snapshot a direct source before invoking the destination writer. */
                 if (!sv->sync) {
-                    for (i = 0; i < bytes; i++) gfx2_sw_rowbuf[0][i] = src[i];
+                    kmemcpy(gfx2_sw_rowbuf[0], src, bytes);
                     src = gfx2_sw_rowbuf[0];
                 }
             } else {
                 dst = gfx2_view_at(dv, x, y, fmt.cpp);
-                if (ex->plan.descending && !sv->sync) {
-                    for (i = bytes; i > 0; i--) dst[i - 1] = src[i - 1];
-                } else {
-                    for (i = 0; i < bytes; i++) dst[i] = src[i];
-                }
+                if (sv->sync) kmemcpy(dst, src, bytes);
+                else memmove(dst, src, bytes);
             }
             rc = gfx2_finish_span(ex, touched, x, y, width, width, src, fmt.cpp);
             if (rc) return rc;

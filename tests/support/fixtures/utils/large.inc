@@ -95,10 +95,12 @@ static int file_write(int fd, const void *buf, u32 n) { return _write(fd, (void 
 void os32_yield_tick(void) {}
 
 extern int main(int, char **, KernelAPI *);
+KernelAPI *kapi;
 void run(int argc, char **argv)
 {
     static KernelAPI api = {.sys_isatty = tty, .sys_stat64 = wide,
         .sys_open = file_open, .sys_close = file_close, .sys_lseek64 = file_seek,
         .sys_unlink_target = file_unlink, .sys_read = file_read, .sys_write = file_write};
+    kapi = &api;
     exit(main(argc, argv, &api));
 }

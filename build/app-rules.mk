@@ -27,6 +27,11 @@ ifeq ($(ARCH),x86)
 	cp $(LIBDIR)/nano/libos32nano.a $(LIBDIR)/nano/libos32nano.json $(LIBDIR)/
 endif
 
+$(APP_OUT)/lib/rt/out.o: userland/lib/rt/out.c userland/lib/rt/out.h $(SDK_KAPI_HDR) $(APP_RULES) | $(ABI_CONTRACT_ORDER)
+	@mkdir -p $(@D)
+	$(CC) $(APP_CFLAGS_BASE) -c $< -o $@
+-include $(APP_OUT)/lib/rt/out.d
+
 $(SNDL_FAULT): userland/$(ARCH)/sndl_fault.c $(SDK_KAPI_HDR) $(APP_RULES) | $(ABI_CONTRACT_ORDER)
 	@mkdir -p $(@D)
 	$(CC) $(APP_CFLAGS_BASE) -c $< -o $@

@@ -154,7 +154,7 @@ GUI アプリ      → libos32gui_stub (ジャンプ表への薄いスタブ) �
 | カーネル | i386-elf-gcc | `-std=gnu11 -Werror=implicit-function-declaration -Werror=implicit-int -Werror=vla -m32 -march=i386 -ffreestanding -fno-pie -fno-stack-protector -O2` (言語指定は `C_STD` / `C_DIALECT_ERRORS`、機械の旗は `CFLAGS_MACHINE`) |
 | ブートローダ (C) | i386-elf-gcc | 同じ言語指定 (`CFLAGS_BOOT`) + `-Os` |
 | SQLite | i386-elf-gcc | **`-std=gnu89`** (`C_STD_SQLITE`) + 機械の旗 + `-Os -ffunction-sections -fdata-sections` (サイズ優先)。userland の SQLite 単体も gnu89 |
-| userland・SDK の実装 | i386-elf-gcc | カーネルと同じ言語指定 + `sdk/link/app.ld` でリンク |
+| userland・SDK の実装 | i386-elf-gcc | カーネルと同じ言語指定 + `sdk/link/app.ld` でリンク。両機種で install・cdinst とその共通部品、hsync・cfg の本体、libos32cfg は `-Os` |
 | 外部プログラム (apps / game) | i386-elf-gcc | 各 Makefile の `-std=gnu89` のまま (公開 SDK ヘッダの C89 互換の検証例) |
 | アセンブラ | NASM | `-f elf32` (カーネル) / `-f bin` (ブートセクタ) |
 

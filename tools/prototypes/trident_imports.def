@@ -139,6 +139,12 @@
       "source": "sys/hal/gfx/v2/gfx2_int.h",
       "context": "normal",
       "irq": false
+    },
+    {
+      "symbol": "kmemcpy",
+      "source": "sys/kern/kstring.h",
+      "context": "normal",
+      "irq": false
     }
   ]
 }

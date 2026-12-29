@@ -1,5 +1,6 @@
 /* HAL v2 software readback. Inputs have been validated by submit. */
 #include "gfx2_sw.h"
+#include "kstring.h"
 
 int gfx2_sw_readback(const struct gfx2_exec *ex, u8 *kbuf)
 {
@@ -18,7 +19,7 @@ int gfx2_sw_readback(const struct gfx2_exec *ex, u8 *kbuf)
             if (rc) return rc;
         } else {
             const u8 *src = gfx2_view_at(&ex->sv, op->sx, op->sy + y, info.cpp);
-            for (u32 x = 0; x < op->sw * info.cpp; ++x) dst[x] = src[x];
+            kmemcpy(dst, src, op->sw * info.cpp);
         }
     }
     return 0;

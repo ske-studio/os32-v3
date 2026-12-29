@@ -523,7 +523,7 @@ static int recv_frame(void *buf, u32 cap, u32 *len, int shared)
     if (!drop && count > cap) return OS32_ERR_NOSPC;
     if (!drop) {
         E82557_DESC_ACCESS(rfd + E82557_RFD_HEADER, count, 0);
-        for (u32 i = 0; i < count; i++) ((u8 *)buf)[i] = rfd[E82557_RFD_HEADER + i];
+        kmemcpy(buf, rfd + E82557_RFD_HEADER, count);
         *len = count;
     }
     E82557_HOST_YIELD(); /* completed RFD stays CPU-owned through any recovery */

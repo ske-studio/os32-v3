@@ -341,6 +341,12 @@ keep:
     return OS32_ERR_BUSY;
 }
 
+/* Only a complete drain can rule out pending surfaces on all adapters. */
+static bool sweep_needed;
+
+bool gfx2_sweep_needed(void) { return sweep_needed; }
+void gfx2_sweep_empty(void) { sweep_needed = false; }
+
 int gfx2_surf_state_set(struct gfx2_surf *s, u32 st)
 {
     u32 old = s->state;
@@ -350,6 +356,7 @@ int gfx2_surf_state_set(struct gfx2_surf *s, u32 st)
         (old >= GFX2_ST_IDLE && old <= GFX2_ST_CLOSING && st == GFX2_ST_LOST) ||
         (old >= GFX2_ST_IDLE && old <= GFX2_ST_LOST && st == GFX2_ST_QUAR);
     if (!ok) return OS32_ERR_INVAL;
+    if (st == GFX2_ST_CLOSING || st == GFX2_ST_QUAR) sweep_needed = true;
     s->state = st;
     return 0;
 }
@@ -389,6 +396,7 @@ void gfx2_dirty_add(struct gfx2_surf *s, const struct gfx2_rect *r)
 
 void gfx2_closing_sweep(struct gfx2_adapter *a)
 {
+    if (!sweep_needed) return;
     for (u32 i = 0; i < GFX2_MAX_SURFACES; i++) {
         struct gfx2_surf *s = &gfx2_surfs[i];
         if (s->adapter == a->index && s->state == GFX2_ST_CLOSING &&

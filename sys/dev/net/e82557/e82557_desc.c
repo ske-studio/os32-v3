@@ -1,4 +1,5 @@
 #include "e82557_desc.h"
+#include "kstring.h"
 
 STATIC_ASSERT(E82557_CB_OFF == 0 && E82557_CB_SIZE == 32, cb_layout);
 STATIC_ASSERT(E82557_CB_HEADER + E82557_CFG_LEN <= E82557_CB_SIZE, cfg_fits);
@@ -46,7 +47,7 @@ u32 e82557_rd32(const volatile void *src)
 }
 static void copy_bytes(u8 *dst, const u8 *src, u32 n)
 {
-    for (u32 k = 0; k < n; k++) dst[k] = src[k];
+    kmemcpy(dst, src, n);
     E82557_DESC_ACCESS(dst, n, 1);
 }
 void e82557_cb_header(void *cb, u16 cmd, int el, int s, int i, u32 link)

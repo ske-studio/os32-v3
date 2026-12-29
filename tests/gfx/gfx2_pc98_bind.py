@@ -18,7 +18,7 @@ SOURCES = [
     "sys/platform/pc98/video/backend_pc98.c", "sys/platform/pc98/video/gfx_vram.c",
     "sys/hal/gfx/provider.c", "sys/platform/pc98/gfx_selector.c", "sys/platform/pc98/gfx_init.c",
     "sys/platform/pc98/gfx_scroll.c", "sys/platform/pc98/display.c",
-    "lib/divdi3.c", "sys/kern/exec/ring3_str.c", "sys/kern/exec/appslot.c", "sys/kern/kstring_c.c",
+    "lib/divdi3.c", "sys/kern/exec/ring3_str.c", "sys/kern/exec/appslot.c", "sys/kern/kstring.c", "sys/kern/kstring_c.c",
 ]
 FLAGS = ["-D__cdecl=", "-fdata-sections", "-Itests/support/fixtures/input_policy",
          "-include", "tests/support/fixtures/gfx2/gfx2_pc98_base.inc",

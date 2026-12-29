@@ -8,45 +8,48 @@
 #include "os32api.h"
 #include "msg/os32_msg.h"
 #include "msg_hexdump.h"
-#include <stdio.h>
+#include "rt/out.h"
 #include <string.h>
 
 static KernelAPI *api;
 
+static char *put_hex(char *p, u32 value, int width)
+{
+    static const char digits[] = "0123456789abcdef";
+    for (int i = width - 1; i >= 0; i--) {
+        p[i] = digits[value & 15];
+        value >>= 4;
+    }
+    return p + width;
+}
+
 static void dump_buffer(const unsigned char *buf, int len, u32 base)
 {
-    int i, j;
-    int offset = 0;
-
-    while (offset < len) {
-        /* オフセット表示 */
-        printf("%08x  ", base + offset);
-
-        /* 16進数表示 */
-        for (j = 0; j < 16; j++) {
+    for (int offset = 0; offset < len; offset += 16) {
+        char line[80]; /* 位置 10 + 16進 49 + ASCII 18 + 終端の縦線と改行と NUL */
+        char *p = put_hex(line, base + offset, 8);
+        *p++ = ' ';
+        *p++ = ' ';
+        for (int j = 0; j < 16; j++) {
             if (offset + j < len) {
-                printf("%02x ", buf[offset + j]);
+                p = put_hex(p, buf[offset + j], 2);
             } else {
-                printf("   ");
+                *p++ = ' ';
+                *p++ = ' ';
             }
-            if (j == 7) printf(" ");
+            *p++ = ' ';
+            if (j == 7) *p++ = ' ';
         }
-
-        /* ASCII表示 */
-        printf(" |");
-        for (j = 0; j < 16; j++) {
-            if (offset + j < len) {
-                unsigned char c = buf[offset + j];
-                if (c >= 0x20 && c <= 0x7E) {
-                    printf("%c", c);
-                } else {
-                    printf(".");
-                }
-            }
+        *p++ = ' ';
+        *p++ = '|';
+        for (int j = 0; j < 16 && offset + j < len; j++) {
+            unsigned char c = buf[offset + j];
+            *p++ = c >= 0x20 && c <= 0x7e ? c : '.';
         }
-        printf("|\n");
-
-        offset += 16;
+        *p++ = '|';
+        *p++ = '\n';
+        *p = '\0';
+        os32_out("%s", line);
     }
 }
 
@@ -78,7 +81,7 @@ int main(int argc, char **argv, KernelAPI *kapi)
                     }
                 }
             } else {
-                printf(os32_msg(M_OPTION), argv[i]);
+                os32_out(os32_msg(M_OPTION), argv[i]);
                 return 1;
             }
         } else {
@@ -89,13 +92,13 @@ int main(int argc, char **argv, KernelAPI *kapi)
     if (filepath) {
         fd = api->sys_open(filepath, KAPI_O_RDONLY);
         if (fd < 0) {
-            printf(fd == OS32_ERR_OVERFLOW ? os32_msg(M_TOO_LARGE) : os32_msg(M_MISSING), filepath);
+            os32_out(fd == OS32_ERR_OVERFLOW ? os32_msg(M_TOO_LARGE) : os32_msg(M_MISSING), filepath);
             return 1;
         }
     } else {
         /* stdin */
         if (api->sys_isatty(0)) {
-            printf("Usage: hexdump [-n COUNT] [FILE]\n");
+            os32_out("Usage: hexdump [-n COUNT] [FILE]\n");
             return 1;
         }
         fd = 0;
@@ -116,10 +119,14 @@ int main(int argc, char **argv, KernelAPI *kapi)
     }
     if (filepath) api->sys_close(fd);
     if (sz < 0) {
-        printf(os32_msg(M_READ_FAILED), filepath ? filepath : "(stdin)");
+        os32_out(os32_msg(M_READ_FAILED), filepath ? filepath : "(stdin)");
         return 1;
     }
     if (used) dump_buffer(buf, used, offset);
-    if (offset || used || !max_bytes) printf("%08x\n", offset + used);
+    if (offset || used || !max_bytes) {
+        char end[9];
+        *put_hex(end, offset + used, 8) = '\0';
+        os32_out("%s\n", end);
+    }
     return 0;
 }

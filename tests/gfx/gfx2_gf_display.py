@@ -16,7 +16,7 @@ GF = ("layer_cursor display/cursor gf_draw_bind gf_draw_transfer gf_v2_preflight
       "accel_scale accel_rop accel_rop3 vram_view").split()
 UNITS = [*(f"sys/hal/gfx/v2/{p}.c" for p in HAL), *(f"sys/dev/video/geforce/{p}.c" for p in GF),
          "sys/hal/gfx/gfx_present.c", "sys/hal/gfx/gfx_dirty.c", "sys/hal/gfx/gfx_scroll.c",
-         "lib/divdi3.c", "sys/kern/exec/appslot.c", "sys/kern/kstring_c.c"]
+         "lib/divdi3.c", "sys/kern/exec/appslot.c", "sys/kern/kstring.c", "sys/kern/kstring_c.c"]
 
 def table_fields(source, start, fields):
     # Compile only the published slots under test. The other slots pull in

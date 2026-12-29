@@ -7,5 +7,5 @@ from tests.support.gfx2_host import host_check
 
 
 if __name__ == "__main__":
-    host_check('gfx2_sw_copy', ['sys/hal/gfx/v2/sw_copy.c', 'sys/hal/gfx/v2/format.c', 'sys/hal/gfx/v2/sw_ckey.c'],
+    host_check('gfx2_sw_copy', ['sys/hal/gfx/v2/sw_copy.c', 'sys/hal/gfx/v2/format.c', 'sys/hal/gfx/v2/sw_ckey.c', 'sys/kern/kstring.c', 'sys/kern/kstring_c.c'],
                {})

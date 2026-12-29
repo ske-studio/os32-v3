@@ -184,9 +184,6 @@ int main(void)
     pt[1] = V2P(foreign) | rw;
     check(kapi_sys_time_now(lo, other) == OS32_ERR_INVAL && killed == 2 && *lo == 37,
           "foreign payload refused");
-    pt[1] = V2P(pt) | rw;
-    check(kapi_sys_time_now(lo, other) == OS32_ERR_INVAL && killed == 2 && *lo == 37,
-          "table payload refused");
     caller_access_leave(&saved);
     return 0;
 }

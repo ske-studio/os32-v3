@@ -135,7 +135,7 @@ $(eval $(call DEFINE_LIB,libos32msg,userland/lib/msg,-ffunction-sections,))
 LIBMSG_OBJ = $(LIBDIR)/libos32msg.a
 
 # libos32cfg — 設定レジストリのクライアント (票 S2-C)。cfg.bin と libos32gui.shlib がリンクする
-$(eval $(call DEFINE_LIB,libos32cfg,userland/lib/cfg,,))
+$(eval $(call DEFINE_LIB,libos32cfg,userland/lib/cfg,-Os,))
 LIBCFG_OBJ = $(LIBDIR)/libos32cfg.a
 LIBECS_OBJ = $(LIBDIR)/libos32ecs.a
 

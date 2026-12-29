@@ -14,7 +14,7 @@ from tools.ops.kernel_includes import include_flags
 SOURCES = [
     "tests/support/fixtures/gfx2/gfx2_of_session.c",
     "tests/support/fixtures/gfx2/gfx2_of_platform.c",
-    "lib/divdi3.c", "sys/kern/exec/appslot.c", "sys/kern/kstring_c.c",
+    "lib/divdi3.c", "sys/kern/exec/appslot.c", "sys/kern/kstring.c", "sys/kern/kstring_c.c",
     *[f"sys/hal/gfx/{name}.c" for name in ("gfx_present", "gfx_dirty", "gfx_scroll")],
     *[f"sys/hal/gfx/v2/{name}.c" for name in (
         "session", "surface", "enum", "display", "session_palette", "draw_bind", "layer_head", "layer_present", "overlay", "video_plan", "video_sample", "video_snapshot", "cursor_blend",

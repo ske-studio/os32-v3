@@ -116,10 +116,14 @@ int gfx2_owner_release(struct addrspace *as)
 
 void gfx2_quarantine_drain(struct gfx2_adapter *a)
 {
+    if (!gfx2_sweep_needed()) return;
+    bool pending = false;
     gfx2_leak_pages = 0;
     for (u32 i = 0; i < GFX2_MAX_SURFACES; i++) {
         struct gfx2_surf *s = &gfx2_surfs[i];
+        if (s->state == GFX2_ST_CLOSING) pending = true;
         if (s->state != GFX2_ST_QUAR) continue;
+        pending = true;
         if (s->flags & GFX2_SF_KEEP) {
             gfx2_leak_pages += (s->bytes / MEM_PAGE_SIZE) +
                               (s->bytes % MEM_PAGE_SIZE != 0);
@@ -130,6 +134,7 @@ void gfx2_quarantine_drain(struct gfx2_adapter *a)
         if (gfx2_fence_done(a, s->last_write) && gfx2_fence_done(a, s->last_read))
             (void)gfx2_surf_destroy(s);
     }
+    if (!pending) gfx2_sweep_empty();
 }
 
 void gfx2_ext_owner_exit(u32 owner)

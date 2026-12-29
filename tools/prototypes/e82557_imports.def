@@ -115,6 +115,12 @@
       "source": "sys/net/nic.h",
       "context": "normal",
       "irq": true
+    },
+    {
+      "symbol": "kmemcpy",
+      "source": "sys/kern/kstring.h",
+      "context": "normal",
+      "irq": false
     }
   ]
 }
