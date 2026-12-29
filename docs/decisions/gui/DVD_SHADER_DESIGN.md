@@ -1,6 +1,6 @@
 # DVD (MPEG-2) の復号をプログラマブルシェーダーで助ける
 
-> 状態: **確定、未実装** (2026-12-29、DECISIONS U183)。まだ動かして確かめた物は無い。
+> 状態: **確定** (DECISIONS U183)。§9 の D0〜D4 まで実装 (GeForce の記録 12 は参照なしの intra の絵だけで、参照ありは NOSYS)。D5 から後は実機の確かめ待ち。実機は未確認。
 > 略号: GF = sys/dev/video/geforce、U = userland/lib/gfx/v2、V = sys/hal/gfx/v2、DG = docs/decisions/gui。
 > ユーザーの指示: 「プログラマブルシェーダーでDVDのデコード支援出来る機能をドライバレベルとHALで用意する事です」「ドライバレベルでは小さく細い部品で作り、処理手順をまとめたドライバの口とHALをつなぐイメージです」「専用は専用で残す」。
 > 前提: 前景 1 本・協調切替、攻撃者なし、装置の故障の手当てなし、前の版との互換は考えない (U152)。U161・U172・U173・U176 に従う。登録検査は増やさない。
@@ -155,7 +155,7 @@ int gf_vdec_picture(struct gf_v2 *, const struct gfx2_ext *, const GFX2_MpegPict
 
 `gf3d_walk` (GF/gf3d_list.c) の `switch` に `case GFX2_EXT_MPEG_PICTURE: RUN(gf_vdec_picture, rec); continue;` を足すだけでつながる。専用回路の `gf_mpeg_check`・`gf_mpeg_emit` は今の場所で今のまま。
 
-- **check**: 記録の面の全部 (dst・`src`・RESY・RESC・MAP) が `vd_plane` を満たさなければ NOSYS。大きさ・形式・`refs` は中核が見ている。専用回路の条件 (PMPEG の準備・2032 以下・全部同じ pitch) は要らない。`need->words` に 1,200 を足す (予約の見積り。足りなくても正しく積める、DG/GFX3D_GEFORCE.md §4)。
+- **check**: `refs` ≠ 0 は NOSYS (D5・D6 まで)。記録の面の全部 (dst・`src`・RESY・RESC・MAP) が `vd_plane` を満たさなければ NOSYS。大きさ・形式・`refs` は中核が見ている。専用回路の条件 (PMPEG の準備・2032 以下・全部同じ pitch) は要らない。`need->words` に 1,200 を足す (予約の見積り。足りなくても正しく積める、DG/GFX3D_GEFORCE.md §4)。
 - **emit の順**: 成分 c = Y・C について
   1. `gf_vdec_program(c, refs)` (初めての時の置き込みは、状態を積む前に済む)。
   2. i < `refs` の `vd_tex(i, vd_whole(src[i] の平面 c))`。
@@ -189,7 +189,7 @@ typedef struct {
 
 | 装置 | 記録 12 | 記録 6 |
 |---|---|---|
-| GeForce 6200 (両機種で同じドライバ、U180) | シェーダー | 専用回路 |
+| GeForce 6200 (両機種で同じドライバ、U180) | シェーダー (今は参照なしだけ) | 専用回路 |
 | hal-emu (NP21/W) | NOSYS (プログラムが無い。hal_emu_3d.c の `supported` の既定で落ちる) | 今のまま |
 | Rage 128 Pro | NOSYS (上の 1 行) | NOSYS |
 | Cirrus・Trident・PEGC・of_fb など | NOSYS (3D の束が無い) | NOSYS |
@@ -237,8 +237,8 @@ typedef struct {
 
 - **道の指定**: `gfxdiag mpeg [auto|hw|shader|cpu]` (既定 auto)。`gfx2_mpeg_route` に 3・1・2・0 を渡す。今の 13 場面はそのまま。
 - **足す場面** (NV12・絵の全部のマクロブロックを埋める・32×64 以上): intra (こま・場)、こまの半画素 2 方向、後方だけの混ざる B、こまの絵の場の予測 + 場の DCT、場の絵の場の予測、16x8、dual prime (こまの絵、場の絵の 1 枚目と 2 枚目)、2 枚目の場が 1 枚目を読む予測。奇数と負の動き、一部だけ立つ `cbp` を含める。
-- **期待の作り方**: 参照は決まった式の模様。同じ入力を CPU だけの道と指定した道で別のこまに復元し、全部の byte を比べる。行は `mpeg nv12-dual: PASS mpeg=hw diff=0`。`shader` は差 0 だけが PASS、`hw` と `auto` は差の最大が 1 まで PASS。指定した道が使えず CPU が解いた時は `mpeg=sw` と出る (合格の証拠に数えない)。
-- **時間**: `gfxdiag mpeg time` が 720×480 の同じ入力を、道ごとに 20 枚復元する。1 枚ごとに dst を読みの lock で待ち、**装置の完了まで**を `sys_time_now` で測って最小と中央を出す。入力は、こまの 2 方向で全 block 符号化と、`cbp` = 0 の 2 種。ドライバに測る処理は入れない (U103)。
+- **期待の作り方**: 参照は決まった式の模様。同じ入力を CPU だけの道と指定した道で別のこまに復元し、全部の byte を比べる。行は `mpeg nv12-dual: PASS mpeg=hw diff=0`。`shader` は差 0 だけが PASS、`hw` と `auto` は差の最大が 1 まで PASS。指定した道が使えず CPU が解いた場面は `SKIP mpeg=sw` と出る (合格に数えない)。`hw`・`shader` は SKIP があれば終了コード 1。
+- **時間** (D7 で作る。今は Usage を出して終了コード 2): `gfxdiag mpeg time` が 720×480 の同じ入力を、道ごとに 20 枚復元する。1 枚ごとに dst を読みの lock で待ち、**装置の完了まで**を `sys_time_now` で測って最小と中央を出す。入力は、こまの 2 方向で全 block 符号化と、`cbp` = 0 の 2 種。ドライバに測る処理は入れない (U103)。
 
 ## 8. 見積もり (720×480 の 1 枚。速さは未計測)
 
@@ -254,7 +254,7 @@ typedef struct {
 
 ## 9. 実装の段 (1 段 = 半日〜1 日)
 
-どの段も、触った機種の `make all` と、差分から引いた登録検査を回す。表の id は、期待・代役・変異の目印を合わせる見込みの物。
+D0〜D4 は実装済み。「区切り」から後はまだ。どの段も、触った機種の `make all` と、差分から引いた登録検査を回す。表の id は、期待・代役・変異の目印を合わせる見込みの物。
 
 | 段 | 中身 | 読む節 | 触るファイル | 合わせる検査 |
 |---|---|---|---|---|

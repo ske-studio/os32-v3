@@ -1,4 +1,5 @@
 /* docs/design/drivers/video/geforce/gf_present.md: CPU copy to the mapped BAR1 display surface. */
+#include "endian_dma.h"
 #include "kdebug_measure.h"
 #include "gfx_hal.h"
 #include "../../../hal/gfx/gfx_internal.h"
@@ -54,7 +55,7 @@ int gf_present_rect(const u8 *client, u32 client_pitch,
     }
 
     /* A BAR0 read drains posted BAR1 writes; do not read the display. */
-    if (!rc) (void)*(volatile u32 *)(bar0 + GF_PRESENT_PFB_AMOUNT);
+    if (!rc) (void)mmio_rd32_le(bar0 + GF_PRESENT_PFB_AMOUNT);
     KDEBUG_ACCOUNT(gfx_counters.present_bytes += (u32)w * (u32)row);
     KDEBUG_ACCOUNT(if (!rc) gfx_counters.commits++);
     return rc;

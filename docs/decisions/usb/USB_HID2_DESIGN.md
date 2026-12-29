@@ -47,8 +47,9 @@ struct hid_boot { /* x・report・desc・ep・length・dev・iface は今のま�
 static void hid_input_release(struct hid_boot *b);   /* 宣言だけ。各 .c が定義する。呼ぶのは hid_gone だけ */
 /* hid_gone */          if (b && !b->stopped) { b->stopped = 1; hid_input_release(b); }
 /* hid_control_done */  ok = !r->error && r->actual == b->length && hid_parse(&b->report, b->desc.va, b->length, 0x10000u | b->app);
-                        b->stage = !ok ? FAILED : !b->iface->app ? SET_PROTOCOL : b->app == 6 ? SET_IDLE : OPEN_IN; /* boot の鍵盤の !ok は SET_BOOT (USB_DESIGN §4-8) */
-/* SET_PROTOCOL の後 */ b->stage = b->app == 6 ? SET_IDLE : OPEN_IN;
+                        if (!ok && b->app == 6 && !b->iface->app) b->stage = SET_BOOT; /* boot の鍵盤。組み込みの記述子で続ける (USB_DESIGN §4-8) */
+                        else b->stage = !ok ? FAILED : !b->iface->app ? SET_PROTOCOL : b->app == 6 ? SET_IDLE : OPEN_IN;
+/* SET_PROTOCOL の後 */ b->stage = b->app == 6 ? SET_IDLE : OPEN_IN; /* 完了の誤りでも続ける */
 /* hid_progress */      b->ep = hid_endpoint(b->dev, b->iface, b->iface->app ? 0 : proto, &b->length);
 /* hid_kbd.c */         static void hid_input_release(struct hid_boot *b) { usbp_input_release(USBP_INPUT_KBD, b->iface->src); }   /* hid_mouse.c は USBP_INPUT_MOUSE */
 ```

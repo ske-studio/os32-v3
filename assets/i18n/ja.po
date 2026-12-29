@@ -1353,6 +1353,10 @@ msgid "help_heap"
 msgstr "mem の別名"
 
 msgctxt "app:sh"
+msgid "reboot_rescue_refused"
+msgstr "reboot: rescue は、HDD から起動した常駐シェルで、\n/boot/rescue.img がある時だけ使えます\n"
+
+msgctxt "app:sh"
 msgid "help_reboot"
 msgstr "システムを再起動"
 
@@ -2546,6 +2550,10 @@ msgstr "カーネルが HDD のジオメトリを返しませんでした (hdd_g
 msgctxt "app:inst"
 msgid "inst_empty"
 msgstr "空のディスクに OS32 領域を作成"
+
+msgctxt "app:inst"
+msgid "inst_rebuild_table"
+msgstr "使用できない区画表を作り直す"
 
 msgctxt "app:inst"
 msgid "inst_recreate"

@@ -27,7 +27,7 @@ description: NP21/W の受入 (エミュレータの試験) を、別の機械�
 開始: ROLES §0「取り込みの順」の流れ (U150 で起動が要る時は配布物が取れ次第に毎回の項目、CI 完了後に VERIFIED と land_gate。main に入れた後に手の項目と週次専用の行)。
 版: <枝> <SHA> (restructure-build の run id <id>、最新 attempt <番号>、配布物 os32-<枝>-<SHA7>-a<attempt>)。使い捨ての枠を使う。
 起動 FD だけの場合 (BUILD_INFO が (boot FD)): 候補の FD で起動し、ver だけを実行する。
-配備 (HDD 向け): 配布物の hostdrv.tar.gz を枠の HostDrv に置く → ゲストで hsync --no-backup --fep-off → "copied=0 errors=0" まで hsync → 要れば hsync sys → reset → ver。
+配備 (HDD 向け): 配布物の hostdrv.tar.gz を枠の HostDrv に置く → ゲストで hsync --fep-off → "copied=0 errors=0" まで hsync → 要れば hsync sys → reset → ver。
       ブート領域 (deploy-kernel 相当) が要る時だけ: 枠の NP21/W を止める → 枠の NHD に配備 → 起動 ([D1] の順)。
 依頼は 2 つに分けて書く: **A 取り込みの条件** (毎回の項目 + land_gate。通り次第 ACCEPTED を返してもらう) と **B 入れた後** (手の項目。出た物はすぐ知らせてもらう)。並べる順は、どの候補の物でも **A が必ず先**。**C 週次専用の行**は候補ごとに頼まず、1 日 2 回、main の先端で、前に回した版からの和集合をまとめて頼む。落ちた行だけ、間の版を二分して原因の候補を探す (U100・U101・U130)。
 受入の項目: 1 行に 1 つ。何を打ち・何が出れば合格か (画面の文字・ログの行・数) と期待の出所 (設計の節・U 番号・ユーザーの言葉の日付)。変異や比べる基点があれば書く。

@@ -52,6 +52,7 @@ PC-98 の HDD・FD は像の大きさによらず集積域 `[0x500000, 0x600000)
 
 集積域まで実メモリが必要。HDD は 1 KiB ブロック、FD は [64 KiB 窓](design/boot/loader_fat_new.md) ごとに集積域 `[MEM_BOOT_STAGING_BASE, MEM_BOOT_STAGING_BASE + MEM_BOOT_STAGING_SIZE)` (1 MiB) へ転送し、毎回その直前に A20 を検査する。`python3 -B -m tests.infra.ci run --check hdd_staging` はFD の予算と HDD の 1 MiB 境界、読み先、展開と失敗時の停止を照合する。最後の BIOS 読み以降は展開と CRC 照合で
 入力の寿命が終わる。プール初期化時にこの領域を予約しないため、通常の空きページになる。
+PC-98 の救済の起動だけは、像の後ろに根があるので集積域 1 MiB を予約し、根を展開して起動した後に返す。
 
 実ビルドの地図は `build/out/MEMMAP.md` に生成する
 ([生成文書の見方](INDEX.md#生成文書の見方))。定義は `sys/include/memmap.h`、

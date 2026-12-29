@@ -132,14 +132,15 @@ U=userland/lib/gfx/v2。6a-1・6a-2・6b・6c・6d は基点に取り込み済�
 
 利用者の入口は /bin の `gfxdiag mpeg` (置き場は詳細8 の gfxdiag の行)。詳細4 の動画の項目の後に置く。受入用プログラムは通常像に入れず、gfxdiag から起動しない。
 
-- 共有の本体は userland/system/gfxdiag_mpeg.h の static 関数 `int mpegdiag_run(GX *g, GXSurface *screen)`（0 は全部 PASS、1 は FAIL あり）。gfxdiag.c と mpegc.c が取り込む。Rust は userland/rust/mpegrs/src/body.rs に同じ場合の表を持つ。
+- 共有の本体は userland/system/gfxdiag_mpeg.h の static 関数 `int mpegdiag_run(GX *g, GXSurface *screen, int seconds, int route)`（0 は成功、1 は FAIL あり、または `hw`・`shader` を指定して SKIP あり）。gfxdiag.c と mpegc.c が取り込む。Rust は userland/rust/mpegrs/src/body.rs に同じ場合の表を持つ。
 - 本体の順。(1) a は gfx2_adapter_count と gfx2_adapter_info で flags に GFX2_AF_ACTIVE がある番号、ag は gfx2_adapter_gen。(2) 先行描画として screen に gfx2_draw_fill（(0,0) の 8×8、番号 1）を 1 件積む（flush しない）。(3) 以下を C・Rust とも表の順に行う。
   - gfx2_video_create で dst、必要な src[0]、src[1] の順に確保する。途中で失敗したら、その呼出しの部分確保は create が返す。呼び手は成功済みの Frame だけを逆順に gfx2_video_free し、MPEG を呼ばず確保の rc、at=0 でその場合を FAIL として次へ進む。集計の分母に含め、分子には加えない。
   - 各 plane を gfx2_lock → 初期値の書込み → gfx2_unlock の順で初期化する。初期化の lock が mapping 確保で NOSPC を返したら、その va は使わず、失敗した lock は unlock しない。確保済みの全 Frame を逆順に返し、create 失敗と同じく MPEG を呼ばず実 rc・at=0 でその場合を FAIL に数えて次へ進む。マクロブロック 1 個を実行し、戻りが合えば dst を plane ごとに READONLY で lock → 比較 → unlock する。不一致でも必ず unlock する。
   - wide32 の比較が通った時だけ、全 unlock 後に dst を gfx2_video_blit（CONVERT、filter と correct は 0、src は (0,0) の 17×16、target は screen の (8,8) の 17×16）で写し、成功後に gfx2_draw_present する。BLIT または present が負なら FAIL。
   - 各場合の Frame を確保の逆順に gfx2_video_free する。13 件の成否・rc・at を表順に保持し、最後に集計する。close まで結果も集計も表示しない。
-- 出力の文言は両機種・全部の子で同じ。場合ごとに `mpeg <名前>: PASS` か `mpeg <名前>: FAIL rc=<戻り> at=<最初に違った byte の番号>`、最後に `mpegdiag: PASS <n>/<m>` か `mpegdiag: FAIL <n>/<m>`。終了コードは 0 か 1（userland/lib/rt/testresult.h の規約）。 復元成功時だけ PASS の末尾に ` mpeg=hw` または ` mpeg=sw` を付ける。
+- 出力の文言は両機種・全部の子で同じ。場合ごとに `mpeg <名前>: PASS` か `mpeg <名前>: FAIL rc=<戻り> at=<最初に違った byte の番号>`、最後に `mpegdiag: pixels PASS <n>/<m> skip=<k>` か `mpegdiag: pixels FAIL <n>/<m> skip=<k>`。終了コードは 0 か 1（userland/lib/rt/testresult.h の規約）。 復元成功時だけ PASS の末尾に ` mpeg=hw` または ` mpeg=sw` を付ける。
 - 13 場面の順・入力・期待画素は [GFX3D_RECORDS §6](GFX3D_RECORDS.md#6-mpeg-6--1-記録--マクロブロック-1-つ-420) の gfxdiag 表に従う。1 場面につき 1 回実行し、全平面を余白まで比較する。
+- ほかに NV12 の全画面の 11 場面があり、道は `gfxdiag mpeg [auto|hw|shader|cpu]` で選ぶ。CPU の結果と比べ、許す差の最大は `auto`・`hw` が 1、`shader`・`cpu` が 0。指定の道で CPU が代わりに解いた場面は SKIP ([DVD_SHADER_DESIGN](DVD_SHADER_DESIGN.md) §7)。
   - 初期値。dst の Frame の全 plane は、lock が返した pitch×plane の行数の全 byte（pitch の余りを含む）を 0xA5 で埋める。参照の Frame（表で「別の Frame」と書いた物。gfx2_video_create で dst と同じ F・w・h に取る）は、成分の plane の有効な標本を表の式で、余りとほかの plane を 0xA5 で埋める。
 
 像の中の名前は ISO 9660 level 1 に合わせる。

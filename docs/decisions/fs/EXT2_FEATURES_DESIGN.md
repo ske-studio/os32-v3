@@ -70,6 +70,6 @@ losetup と `mount /m lo0 ext2` を使う。成功例は ls・読み書き・umo
 - 成功は `mke2fs -t ext2 -b 4096`、`mke2fs -t ext2 -b 1024 -I 128`、同じ条件の -I 256、再生不要の `mke2fs -t ext3 -b 1024`。
 - 拒否は `mke2fs -t ext2 -b 2048`、`mke2fs -t ext4 -b 1024`、`mke2fs -t ext3 -b 1024` に `debugfs -w -R "feature needs_recovery"` を施した像。
 - 300 個入りのディレクトリを `e2fsck -fyD` で索引付きにし、1 個作成後に debugfs stat の Flags が 0x0。索引付きで rename・unlink・mkdir・rmdir も試す。setfattr で外部属性を付けた小ファイルを上書きし、続けて `rm` して `e2fsck -fn` が問題を報告しないことを確かめる。`ln -s` で作った短いリンクの `rm` も試す。各操作後に整合を確認する。
-- NP21/W は現行 NHD で root OK、PowerMac は HDD 起動。Ra266 の実物は未確認のため、**更新前に HDD の SB を読んで適合を確認する**。個別承認後に HDD 起動と ver を確認する。復旧用に /boot/vmkernel.old と救済 FD を用意する。
+- NP21/W は現行 NHD で root OK、PowerMac は HDD 起動。Ra266 の実物は未確認のため、**更新前に HDD の SB を読んで適合を確認する**。個別承認後に HDD 起動と ver を確認する。復旧用に /boot/rescue.img と救済 FD を用意する。
 
 番号付きの後続区画を format して表示を確かめ、mount・df・4 GiB 超の書き込みと追記・削除・再起動後の読み取りを両機種で確認する。後続区画の作成と修復には同じ 4 KiB 対応版の核と fsck を使う。root-split の統合時には両機種で paging の後に boot_usr_mount が来ることを確認する。

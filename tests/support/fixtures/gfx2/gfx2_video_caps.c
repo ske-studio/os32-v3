@@ -12,6 +12,7 @@ struct gf1_test_ops gf1_module_ops;
 #include "sys/dev/pci/pci.h"
 #define GF_PRODUCTION_MODULE
 #include "sys/dev/video/geforce/diag/recover_gf_locate.c"
+#include "endian_dma.h"
 #include "first_access.inc"
 
 const struct gf_display_owner gf_production_owner;
@@ -96,6 +97,8 @@ void _start(void)
     if (gf) {
         resources.identity.device = PCI_ID;
         resources.identity.bdf = 9 << 3;
+        platform.bar0_va = (volatile u8 *)gf_bar0;
+        platform.display_va = (volatile u8 *)gf_bar1;
         resources.bars[0].base = (u32)gf_bar0;
         resources.bars[1].base = (u32)gf_bar1;
         platform.wc_stop = stop_wc;

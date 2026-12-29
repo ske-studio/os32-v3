@@ -7,9 +7,9 @@ GUI/グラフィックコンソール→RAM CLIENT→`gfx_present/dirty`→`back
 配置は **`geforce.mod`＋核の薄い予約/復帰口**（U5）。下層/中層は `hwdev/gf/`、HAL のバックエンドは `drivers/video/geforce/` (共通層は `gfx/`、TASK_SRC_LAYOUT L2 で移った)、診断 adapter は `kdebug/` と従来 hwdev.mod。本番は KDEBUG=0 で動く。
 ## PowerMac
 
-[gf-build](../../../../decisions/ppc/GEFORCE_PPC_DESIGN.md) はビルドだけ、動作は未確認。
+[gf-words](../../../../decisions/ppc/GEFORCE_PPC_DESIGN.md) で LE の語の読み書きとマップの呼び出しを共通化した。PowerMac での動作は未確認。
 PC-98 と同じソースから `geforce.mod` を作る。PowerMac の配布物と画面の一覧には加えない。
-表示経路・資源の識別・マップ・起動時の予約はスタブのまま。語の読み書きは gf-words、接続は gf-attach で扱う。
+表示経路・資源の識別・マップ・起動時の予約はスタブのまま。接続は gf-attach で扱う。
 
 ## 索引
 

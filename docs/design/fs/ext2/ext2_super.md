@@ -39,6 +39,10 @@ unmount の sync 後かつ ctx 解放前に呼ぶ。sync の失敗でも失効�
 - 試験: `make check-hdd-stage1-host` のケース `find_bios`・`find_fail`・`mount_bounds`。RAM ディスクの ext2 試験は
   LBA 1 に本物の区画表を置く足場 `hdd_pt_fake.h (旧版 28f26153b2da)` に乗る。
 
+## 起動中の印
+
+SB の `s_last_mounted` の先頭 (オフセット 136) に `RSCU` を書く。`ext2_boot_mark` が SB を読み直してこの欄だけを書き換え、`ext2_sync` とは別の時点で更新する。`ext2_mount` は印があればマウントの成功後に消し、前の起動が終わらなかった事を記録する。いつ付けて消すかは [救済の起動](../../../03_disk.md#hdd-から救済用のシステムを起動する)。
+
 ## 小さな書き込みの I/O を減らす 2 つの仕掛け
 
 出所: TASK_S6P の契約を今のソースと照らして要約 (2026-11-18)。どちらも **write-through の契約を変えない** (書き込みが戻った時点でディスクに反映されている。ext2 にダーティなブロックキャッシュは無い)。

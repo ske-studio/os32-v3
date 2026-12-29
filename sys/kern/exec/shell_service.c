@@ -331,6 +331,7 @@ void shell_service_publish(u32 load_addr, u32 text_size)
     g_shell_service.font_guard_run = shell_svc_font_guard_run;
     g_shell_service.gfx_table_get = shell_gfx_table_get;
     g_shell_service.boot_settled = boot_settled;
+    g_shell_service.boot_rescue = boot_rescue;
     g_shell_text_lo = load_addr;
     g_shell_text_hi = hi;
     g_shell_active = 1;

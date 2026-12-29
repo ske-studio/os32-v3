@@ -1778,10 +1778,12 @@
     ],
     "struct geforce_platform": [
       "bar0_phys",
+      "bar0_va",
       "device",
       "diag_held",
       "diag_use",
       "display_phys",
+      "display_va",
       "identify",
       "opaque",
       "pc98_safe",

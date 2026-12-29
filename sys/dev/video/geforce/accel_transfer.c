@@ -23,6 +23,7 @@
  * xf86-video-nouveau/src/nouveau_exa.c:242-288,305-371. OS32 borrows F2's
  * staging buffer instead of allocating BOs, and waits for each fragment
  * in gf3_m2mf before reusing staging. No CPU fallback after submission. */
+#include "arch_cpu.h"
 #include "accel.h"
 #include "kstring.h"
 
@@ -132,6 +133,7 @@ static int transfer(struct gf3_ctx *c, const struct gf3_surface *s,
                 dl = now + GF3_TIMEOUT_US;
             }
             u32 off = vr.off + y * vr.pitch + x;
+            arch_dma_flush(staging, bytes * rows, upload);
             c->ch->staging_pending = true;
             if (upload)
                 rc = gf3_m2mf(c, GF3_HANDLE_PCI_DMA, GF3_HANDLE_VRAM_DMA,
@@ -142,6 +144,7 @@ static int transfer(struct gf3_ctx *c, const struct gf3_surface *s,
             if (rc) return transfer_result(c, rc);
             c->ch->staging_pending = false;
             if (!upload) {
+                arch_dma_flush(staging, bytes * rows, 0);
                 /* nouveau_exa.c:268-280: completion precedes CPU unpack. */
                 __sync_synchronize();
                 for (u32 j = 0; j < rows; ++j)

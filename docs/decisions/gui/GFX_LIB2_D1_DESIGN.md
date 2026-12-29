@@ -719,7 +719,7 @@ static int read_hold(int argc, char **argv)
 |---|---|---|---|
 |6 でプログラムが戻らない（起動から 2 分たっても文字画面に戻らないとユーザーが伝えた時。2 分は連絡の目安で、ノートの 300 秒が全体の上限）|GFX=pc98 のまま。HDD の中身は 5 の後と同じ。|2 分の時点では、6 の rshell_serial.py がまだ同じシリアルを読んでいる。ノートは、そのコマンドが終わり（300 秒の時間切れか EOT）、ポートを放したのを確かめてから `ver` を 1 回試す。応答が無ければ電源の入れ直し → HDD から起動（GFX=pc98 の CUI）→ 7 の戻し。結果は不合格（戻らない点を記録）。|電源はユーザー、ほかはノート。|
 |5・7 の再起動の後、shell に来ない|設定が切替の途中か、戻しの途中。|電源の入れ直しで HDD から起動を 1 回試す。来なければ FD から起動し、HDD の /etc/system.cfg を控え（system.cfg.k1a）か原本の写しから戻す。|電源と FD はユーザー、コマンドは PM が示してノートが流す。|
-|4 の再起動（1 回目・2 回目のどちらでも）の後、shell に来ない|/boot だけ、または全体が新しい版。/boot/vmkernel.old は置いてあるだけで、HDD のローダは選ばない。/boot だけを戻すと、2 回目の後は新旧が混ざる。|ノートの配備元を、3 で照合した前の版の成果物に切り替える。FD から起動し、`sfs lan on` → `sfs run hsync --root /hd0 --verify --no-backup` で一式を戻す（FD 起動では --no-backup が無いとカーネルを置き換えない。docs/REALHW_FORMAT_UPDATE.md §3 の経路）。終了が成功で errors=0 の後だけ HDD から起動し、ver の Commit と Image CRC が 3 の値と同じ事を照合する。|電源と FD はユーザー、コマンドは PM が示してノートが流す。|
+|4 の再起動（1 回目・2 回目のどちらでも）の後、shell に来ない|/boot だけ、または全体が新しい版。/boot だけを戻すと、2 回目の後は新旧が混ざる。|ノートの配備元を、3 で照合した前の版の成果物に切り替える。FD から起動し、`sfs lan on` → `sfs run hsync --root /hd0 --verify` で一式を戻す（docs/REALHW_FORMAT_UPDATE.md §3 の経路）。終了が成功で errors=0 の後だけ HDD から起動し、ver の Commit と Image CRC が 3 の値と同じ事を照合する。|電源と FD はユーザー、コマンドは PM が示してノートが流す。|
 
 **承認（[ROLES](../../tasks/agents/ROLES.md) §6）。**
 
@@ -744,7 +744,7 @@ static int read_hold(int argc, char **argv)
 
 - 実機の今の版が文書で割れている。ROLES §0 の現況は製品版 cafe6ce（KAPI 91、OS32_KAPI_ABI_GENERATION 2）、持越しの V86-D88-OVER-SFS の行は開発版 93ada88（2026-11-30。OS32_KAPI_ABI_GENERATION を 3 にしたコミット）。main は KAPI 98・ABI の世代 3。文書からは決めず、順の 3 の ver で決める。
 - RA266 §1-1 の GFX= は trident（2026-11-08 の時点）で、標準4面ではない。そのまま走らせると stage＝session で FAIL になる見込み（req224 の PEGC、req229 の Cirrus と同じ形）なので、順の 5 と 7 の切替と戻しが要る。
-- /boot/vmkernel.old は hsync が置くだけで、HDD のローダは選ばない。rshell_serial.py の終了コードはゲストの rc ではない（tools/rshell_serial.py（run_serial））。
+- rshell_serial.py の終了コードはゲストの rc ではない（tools/rshell_serial.py（run_serial））。
 
 ## 6　触る既存の検査と固定
 

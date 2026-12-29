@@ -1,3 +1,4 @@
+#include "endian_dma.h"
 #include "geforce_contract.h"
 #include "gfx_lifecycle.h"
 /*
@@ -118,12 +119,10 @@ void geforce_backend_framebuffer_info(struct video_fb *out, u32 *width, u32 *hei
     *height = selected_front.bytes ? selected_front.height : GF_HEIGHT;
 }
 #endif
-static u32 bar0_phys;
 static int (*interrupt_point)(void *);
 static void *interrupt_context;
 static int failed, active, routed;
 #ifdef OS32_GEFORCE_MODULE
-/* STUB(gf-words): 画面と BAR0 の恒等写像をやめる */
 int gf_draw_home(u32 front_bytes, const struct gf3_span *span,
                  const struct gf3_ram *ram, u32 dl)
 {
@@ -131,7 +130,7 @@ int gf_draw_home(u32 front_bytes, const struct gf3_span *span,
     if (!p || !p->point || front_bytes > GF_MODE_VRAM_BYTES) return OS32_ERR_NOSYS;
     int rc = gf_v2_fence_idle(&gf_v2_inst, dl);
     if (rc) return gf_v2_rc(rc);
-    volatile u8 *base = P2V_IO(p->display_phys);
+    volatile u8 *base = p->display_va;
     const u8 *pixels = ram->ptr;
     for (u32 y = 0; y < span->rows; ++y) {
         rc = p->point(p->opaque);
@@ -139,8 +138,8 @@ int gf_draw_home(u32 front_bytes, const struct gf3_span *span,
         gf_direct_write_row(base + span->off + y * span->pitch,
                             pixels + y * ram->pitch, span->rowbytes);
     }
-    volatile u8 *bar0 = P2V_IO(p->bar0_phys);
-    (void)*(volatile u32 *)(bar0 + GF_VRAM_SIZE_REG);
+    volatile u8 *bar0 = p->bar0_va;
+    (void)mmio_rd32_le(bar0 + GF_VRAM_SIZE_REG);
     return 0;
 }
 
@@ -158,11 +157,10 @@ static u8 initial_palette[VIDEO_PALETTE_BYTES];
 /* Integration supplies a long-lived device and a read-only identity/resource
  * check. The core binds the CLIENT surface into gfx_backend_geforce.bb_base. */
 void geforce_backend_bind(struct video_device *d, int (*identify)(void),
-                          u32 bar0, int (*point)(void *), void *context)
+                          int (*point)(void *), void *context)
 {
     device = d;
     identify_resources = identify;
-    bar0_phys = bar0;
     interrupt_point = point;
     interrupt_context = context;
 }
@@ -473,8 +471,10 @@ static int geforce_transfer(int x, int y, int w, int h)
         return rc;
     }
 #endif
+    const struct geforce_platform *p = geforce_context->platform;
     return gf_present_rect(gfx_backend_geforce.bb_base, gfx_backend_geforce.bb_pitch,
-                           P2V_IO(framebuffer.phys), framebuffer.pitch, P2V_IO(bar0_phys),
+                           p->display_va + (framebuffer.phys - p->display_phys),
+                           framebuffer.pitch, p->bar0_va,
                            x, y, w, h, interrupt_point, interrupt_context);
 }
 

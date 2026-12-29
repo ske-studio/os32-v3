@@ -561,7 +561,7 @@ int  usb_free_device_step(struct usb_dev *d);    /* usb_service から。1 = 返
 | 項目 | OS32 | 手本 / 外れる理由 |
 |---|---|---|
 | 照合 | class 3 のうち subclass 1 / protocol 1=kbd・2=mouse は先読みなし。他は報告記述子を先読みし、鍵盤・マウス・Gamepad・Joystick の順に最初に解析できた用途だけを照合する ([HID2 §2](USB_HID2_DESIGN.md)) | FB:input/ukbd.c:1102-1103、FB:input/ums.c:440 |
-| attach | 入力元を確保し、同じ iface の HID 記述子から報告記述子の長さ (1〜512 B) を得る。GET_DESCRIPTOR (81h/06h/2200h) → boot だけ SET_PROTOCOL(1) → 鍵盤だけ SET_IDLE(0) → 全 ID の最大入力長で割込み IN。SET_PROTOCOL と SET_IDLE の誤りは無視して続ける。boot の鍵盤は、報告記述子の取得完了時に誤り・長さ違い・解析失敗があれば SET_PROTOCOL(0) を出し (誤りは無視)、組み込みの boot 用記述子 (HID 1.11 付録 B.1、入力 8 B) で続ける | HID 1.11 §§7–8。FB: ukbd_attach・ums_attach。記述子の取得完了時の失敗で断るのはマウス・パッド・boot を名乗らない鍵盤。外れる所: 記述子が取れた boot 鍵盤にも SET_PROTOCOL(1) を出す (boot の装置が必ず持つ要求で、線の上の並びを保つ) |
+| attach | 入力元を確保し、同じ iface の HID 記述子から報告記述子の長さ (1〜512 B) を得る。GET_DESCRIPTOR (81h/06h/2200h) → boot だけ SET_PROTOCOL(1) → 鍵盤だけ SET_IDLE(0) → 全 ID の最大入力長で割込み IN。SET_PROTOCOL と SET_IDLE の誤りは無視して続ける。記述子の取得と SET_PROTOCOL の失敗は `[usb] HID fail` の 1 行を出す。boot の鍵盤は、報告記述子の取得完了時に誤り・長さ違い・解析失敗があれば SET_PROTOCOL(0) を出し (誤りは無視)、組み込みの boot 用記述子 (HID 1.11 付録 B.1、入力 8 B) で続ける | HID 1.11 §§7–8。FB: ukbd_attach・ums_attach。記述子の取得完了時の失敗で断るのはマウス・パッド・boot を名乗らない鍵盤。外れる所: 記述子が取れた boot 鍵盤にも SET_PROTOCOL(1) を出す (boot の装置が必ず持つ要求で、線の上の並びを保つ) |
 | 割込み IN の誤り | XGIP の入力も同じ。取り消し以外の誤りは CLEAR_FEATURE (`usb_clear_halt`) を出し、成功か STALL なら IN を出し直す。ほかの誤りは CLEAR_FEATURE から繰り返す (取り外しで止まる)。要求を積めない時は IN を出し直す | FB: ukbd_intr_callback・ums_intr_callback・usb_do_clear_stall_callback。外れる所: 50 ms の間隔と 20 回での再列挙は持たない |
 | 解析 | `hid_report.c` が照合した用途に合う最上位 Application を一つ選ぶ。定数・対象外も ID ごとの位置を進め、選んだ Data Input の Usage のみ保持 | HID 1.11 §6.2。ID 16、深さ 8、Push 4、Input 64、用途 512、幅 1〜32 bit、ID 込み 64 B まで |
 | 読出し | OK/SHORT の実長で読み、未知 ID・長さ不足・無効な値は前回を保持。Variable は最後の用途を反復、Array は値から論理最小を引いて用途に変換。Null と割当てのない配列の 0 は空 | MPS で打ち切らず、余分な詰めは無視 |
@@ -746,7 +746,7 @@ void usb_service(void)
 | 1D HID と入力 | `hid_kbd.c` 240・`hid_kbd_map.c` 170・`hid_mouse.c` 110、`drivers/input/kbd_internal.h` 15 (新)・`kbd_merge.c` 100・`kbd.c` (同ファイル内 の static を外し `kbd_deliver_internal` に改名、`kbd_irq_handler()` を `kbd_merge_event` に、計 ±6 行)・`mouse_ext.c` 80・`mouse.c` (+8) | A5・F11・F11a・F12 |
 | 1E 殻と実機 | `drivers/usb/usb_resident.c` 160・`usb_module.c` 250・`usb_imports.def`・`sys/platform/pc98/usb_platform.c` 200 (usbp_input_* を含む)・`drivers/usb/usb_early_quiesce.c` 120 (常駐側の起動の早い段の静止、末尾の追記)・`pci_mmio.c` 160・`pci_resources.c` (+10)・`sys/dev/pci/pci.c` (+15)、`sys/include/memmap.h`/`sys/kern/irq/tick.h`/`tick_order.h`/`module_schema.h`/`tools/module_schema.py` (+20)、`build/*.mk`・`packages.yaml`、観測口 (下) | A7〜A11 |
 
-- 1E (h)、U36。PC-98 と PowerMac はともにシェルの `usbstat` から既存の `kdebug_call` を通し、対の kdebug 部品が実行時の状態を集計する。製品の KAPI は追加しない。両機種とも稼働 OHCI 数、ルートポート総数、子を認識したルートポート数、構成済み装置数、接続済み HID インターフェース数、失敗して完了した転送の累計を同じ順に表示する。取消と許容した短い転送を除く。部品が無い時は `usbstat: kdebug unavailable`。
+- 1E (h)、U36。PC-98 と PowerMac はともにシェルの `usbstat` から既存の `kdebug_call` を通し、両機種とも `kernel-usb-stat-diag` の診断像と対の kdebug 部品で実行時の状態を集計する。製品の KAPI は追加しない。両機種とも稼働 OHCI 数、ルートポート総数、子を認識したルートポート数、構成済み装置数、接続済み HID インターフェース数、失敗して完了した転送の累計を同じ順に表示する。取消と許容した短い転送を除く。製品像や kdebug が無効の時は `usbstat: この版には USB 統計の診断機能がありません`。
 - 段 2: 2A `ehci_init.c` (起動) 220・2B `ehci_sched.c` 400・2C `ehci_done.c` 220・2D `ehci_roothub.c` 220 (A12)、2b は TT/split の別票。段 3: `umass_bbb.c` 320・`scsi_cmd.c` 200・`usb_blkdev.c` 160 (A13)。
 - 1,000 行を超えるファイルは無い。
 

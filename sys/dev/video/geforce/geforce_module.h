@@ -52,6 +52,7 @@ struct geforce_platform {
     int (*point)(void *);
     void *opaque;
     u32 bar0_phys, display_phys;
+    volatile u8 *bar0_va, *display_va;
     const struct gf_production_resources *resources;
     int (*stop)(void);
     /* Kernel-owned lease: 0=UC, 1=WC, negative=fatal. Stop is idempotent. */
@@ -99,7 +100,7 @@ extern GfxBackend geforce_backend_ops;
 /* G1 definitions; G3 registers these and links gf_direct.o. */
 int gf_direct_ok(void);
 extern const GfxDirectOps gf_direct_ops;
-void geforce_backend_bind(struct video_device *, int (*)(void), u32,
+void geforce_backend_bind(struct video_device *, int (*)(void),
                           int (*)(void *), void *);
 void geforce_backend_stop_bind(int (*stop)(void));
 void geforce_backend_wc_bind(int (*start)(void));

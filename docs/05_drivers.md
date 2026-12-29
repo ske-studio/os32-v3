@@ -376,7 +376,7 @@ TEXTモードではTVRAM属性反転 (ビット2 XOR) によるカーソル表�
 ### §5-9 漢字キャラクタジェネレータ (kcg.c / kcg.h)
 
 PC-98内蔵フォントROMの読み出しは `kcg.mod` が担い、64KiB のキャッシュは部品の BSS に持つ (`sys/dev/video/kcg/kcg_body.c`、facade は `sys/dev/video/kcg/kcg_module.c`)。
-V86 の復帰口は部品の有無によらず core で 68h を CODE に戻し、搭載中の KCG facade の `invalidate` で ROM/CG RAM キャッシュを全失効する。通常の CUI 復帰は保存済み BIOS の機能ビットで EGC/GRCG を停止し、9821 のみ 6Ah の標準・400ライン構成へ戻す。CG 窓 WB・VRAM UC は既存のページ属性を維持する。復帰の順と根拠は [display.md](design/platform/pc98/display.md) が持つ。
+文字 ROM に無い 35 字は、起動で KCG 部品を読む直前と V86 の復帰時に外字 0x7621〜0x7643 へ書き、68h を CODE にする (`sys/platform/pc98/gaiji.c`。V86 から戻った後の外字の表示は実機で未確認)。V86 の復帰口は部品の有無によらず core でこれを行い、その後に搭載中の KCG facade の `invalidate` で ROM/CG RAM キャッシュを全失効する。通常の CUI 復帰は保存済み BIOS の機能ビットで EGC/GRCG を停止し、9821 のみ 6Ah の標準・400ライン構成へ戻す。CG 窓 WB・VRAM UC は既存のページ属性を維持する。復帰の順と根拠は [display.md](design/platform/pc98/display.md) が持つ。
 旧 `.kcgfont` の起動読込・低位 cache/scratch 参照と配布は撤去済み。`kcg_load_font` の旧 slot は起動中も NOSYS、副作用なし。部品欠落・確保失敗・init 失敗時は TVRAM の CUI を維持し、GUI シェルへ入らない。cache は満杯時も既存 slot を置換する。
 
 | 項目 | 仕様 |

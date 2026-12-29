@@ -642,8 +642,7 @@ typedef struct {
  * image_crc は**ローダが検査して起動した** vmkernel.lz4 (VK32 v2) の
  * ファイル全体の CRC32 (ヘッダの image_crc 欄の値、zlib.crc32 と同じ計算で
  * image_crc の欄を 0 として求めたもの)。ローダが記録していなければ
- * crc_valid = 0 (image_crc / image_size も 0)。hsync が `.old` を作る前に
- * 「置き換える /boot/vmkernel.lz4 が今動いている版か」を比べるのに使う。
+ * crc_valid = 0 (image_crc / image_size も 0)。起動した版の CRC は ver で表示する。
  * commit はカーネルを組んだ git のコミット ID (NUL 終端、"-dirty" / "unknown")。
  * 並びを変えない (kernel/bootinfo.c の STATIC_ASSERT が見張る)。 */
 #define BOOT_IMAGE_COMMIT_MAX  24

@@ -1,6 +1,6 @@
 # USB の土台 (PCI の USB カード NEC uPD720101)
 
-> 状態: **実装中 (2026-11-24)** — 設計は確定 ([USB_DESIGN](../../decisions/usb/USB_DESIGN.md))。段 1 の共通の部品と PowerMac の殻は os32powerpc (PowerPC の in2 の段 D まで main)。PC-98 の段 1E の (a)〜(g) は main。**PC-98 の段 1E は受入済み (ユーザー決定 2026-11-24「とりあえず、これで受け入れして」)**。実機 Ra266 (main 2b705d0) で USB のマウス (I-O DATA 1394US2G-PCI の一番上のポート = 0:13.1 port 1、低速) の移動・左クリック (Start のメニュー) を確かめた (2026-11-24 11:32、カメラ)、左ボタンを押したまま抜いて挿し直しても正常に戻る (ユーザーの目視 2026-11-24「正常に戻っているようです」)**。そこまでに直した物: ポートごとの給電 (RhDescriptorA の PSM=1)・BSD に揃えた初期化・tick の予算で見送った見回りの idle への繰り越し・起動の記録と ver の USB の数。観測は HW-BASIC の台本 userland/tests/hw/ohci_probe.hwb・ohci_sched_probe.hwb。受入の外に残した物: (h) kdebug の `usbstat` (U36、PC-98 の受入は USB-STAT-1)、台帳の USB-TICK-BUDGET-1 と V3_PLAN §9 の USB-IDLE-LATENCY-1 (実機の IRQ0 の最大・入力の遅れの測り)。
+> 状態: **実装中 (2026-11-24)** — 設計は確定 ([USB_DESIGN](../../decisions/usb/USB_DESIGN.md))。段 1 の共通の部品と PowerMac の殻は os32powerpc (PowerPC の in2 の段 D まで main)。PC-98 の段 1E の (a)〜(g) は main。**PC-98 の段 1E は受入済み (ユーザー決定 2026-11-24「とりあえず、これで受け入れして」)**。実機 Ra266 (main 2b705d0) で USB のマウス (I-O DATA 1394US2G-PCI の一番上のポート = 0:13.1 port 1、低速) の移動・左クリック (Start のメニュー) を確かめた (2026-11-24 11:32、カメラ)、左ボタンを押したまま抜いて挿し直しても正常に戻る (ユーザーの目視 2026-11-24「正常に戻っているようです」)**。そこまでに直した物: ポートごとの給電 (RhDescriptorA の PSM=1)・BSD に揃えた初期化・tick の予算で見送った見回りの idle への繰り越し・起動の記録と ver の USB の数。観測は HW-BASIC の台本 userland/tests/hw/ohci_probe.hwb・ohci_sched_probe.hwb。受入の外に残した物: (h) 両機種の診断像 `kernel-usb-stat-diag` と対の kdebug 部品で測る `usbstat` (U36、PC-98 の受入は USB-STAT-1)、台帳の USB-TICK-BUDGET-1 と V3_PLAN §9 の USB-IDLE-LATENCY-1 (実機の IRQ0 の最大・入力の遅れの測り)。
 
 音・MIDI・大容量・EHCI など HID のほかの種類の計画は [TASK_USB_CLASSES](TASK_USB_CLASSES.md)。
 
@@ -47,7 +47,7 @@ Xbox 360 形 (interface の FF/5D/01) の受けは xgip.mod に在る。ホス�
 | 段 | 状態 |
 |---|---|
 | 段 1: 1A (型と契約)・1B (OHCI)・1C (中核)・1D の HID の class・1P (PowerMac の殻と QEMU の受入) | os32powerpc、1A から着手 (2026-11-13)。共通の場所に入れる前に本線へ知らせる。memmap.h・sys/kern/irq/tick.h は触らない |
-| 段 1: 1D の drivers/input/ の PC-98 の側・1E (常駐の部品・platform/pc98 の殻・pci_mmio・memmap.h・tick の枠・kdebug の `usbstat` (USB-STAT-1)・Ra266 の実機) | 本線、PowerPC の 1A〜1D の後 |
+| 段 1: 1D の drivers/input/ の PC-98 の側・1E (常駐の部品・platform/pc98 の殻・pci_mmio・memmap.h・tick の枠・診断像の `usbstat` (USB-STAT-1)・Ra266 の実機) | 本線、PowerPC の 1A〜1D の後 |
 | 段 2・3 | EHCI と大容量について、HAL 中心期による保留は 2026-12-17 に解除。着手の順は PM が決める。再開時は EHCI 対応を両機種で揃える ([決定一覧](../restructure/DECISIONS.md) U36)。 |
 
 ## 3. 実機の列挙 (Ra266、2026-11-09〜10、事実だけ)

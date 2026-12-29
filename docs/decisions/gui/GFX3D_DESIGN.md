@@ -88,7 +88,7 @@
 
 ### 4.1 束 (V/ext_list.c、新。C3a = 1〜4、C3b = 5〜8)
 
-束の関数は `gfx2_ext_list_prepare` (手順 1〜4) と `gfx2_ext_list` (手順 5〜8)。束の中の 6 (MPEG の記録) は `gfx2_ext_list_mpeg` が見る (意味は 3d §6)。単独の 2・7・11 と OVERLAY_SET は `gfx2_ext_single` が後端へ渡す。
+束の関数は `gfx2_ext_list_prepare` (手順 1〜4) と `gfx2_ext_list` (手順 5〜8)。束の中の 6 (MPEG のマクロブロック) は `gfx2_ext_list_mpeg` が見る (意味は 3d §6)、12 (MPEG の絵か場) は `gfx2_ext_list_picture` が見る ([DVD_SHADER_DESIGN](DVD_SHADER_DESIGN.md) §5)。単独の 2・7・11 と OVERLAY_SET は `gfx2_ext_single` が後端へ渡す。
 `int gfx2_ext_list(const struct gfx2_ext_caller *, struct gfx2_adapter *, const GFX2_ExtHeader *cmd);` を `gfx2_extended_for` から呼ぶ。`command_bytes` の一致の検査は 43 だけ外し、頭の長さ (12 〜 65536、4 の倍数) を見る。
 
 #### 束の検査と実行の手順 (1〜8)
@@ -105,7 +105,7 @@
 #### 検査の細かい決まり
 
 - 1 の前に頭の 12 byte を写し、`check` > 1 は INVAL。`check` = 1 でも INVAL・STALE・BUSY・NOSPC はその番号で返す。HOW に直すのは NOSYS (→ HOW_NOSUPPORT、中核の NOSYS も) と 0 (→ HOW_HW) だけ。
-- 単独の 6 は INVAL (`gfx2_extended_for`)。束の中の 6 の可変長・`dst` = W・`GFX2_VideoFrame` の sid の付け替えは ext_list.c の `gfx2_ext_list_mpeg` がする。
+- 単独の 6・12 は INVAL (`gfx2_extended_for`)。束の中の 6 の可変長・`dst` = W・`GFX2_VideoFrame` の sid の付け替えは ext_list.c の `gfx2_ext_list_mpeg` がする。
 - なめるのは 2 回。1 回目 = 記録ごとの検査・面を引く・sid の付け替え・access。2 回目 (4 の待ちの後) = 影を `gfx2_3d_apply` で進めながら、32・39 の所で記録どうしの関係を確かめる。最初に当たった記録の番号を返す。記録が 0 個・状態だけの束も同じ道を通る。
 - 面の検査の順: `gfx2_surf_get` の番号のまま → 別の adapter・別名 (`GFX2_SF_ALIAS`) は INVAL → `display_busy`・`layer_raw_busy`・LOCKED は BUSY → IDLE でなければ STALE。同じ面が R と W の両方なら access は R | W で、fence は両方に付ける。
 - REF_CPU を付けるのは、index の面と「元が GART で先が RAW の COPY」の元。待ちは `gfx2_cpu_begin(s, GFX2_CPU_R, 1000000)` で、失敗はその番号のまま。SYSMEM は `kva`、GART は `gfx2_gart_pfns`。

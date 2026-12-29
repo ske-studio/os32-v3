@@ -1353,6 +1353,10 @@ msgid "help_heap"
 msgstr "Alias for mem"
 
 msgctxt "app:sh"
+msgid "reboot_rescue_refused"
+msgstr "reboot: rescue works only from the main shell started from the hard disk, with /boot/rescue.img\n"
+
+msgctxt "app:sh"
 msgid "help_reboot"
 msgstr "Reboot the system"
 
@@ -2628,6 +2632,10 @@ msgstr "The kernel did not return the geometry of the HDD (hdd_geom_info)"
 msgctxt "app:inst"
 msgid "inst_empty"
 msgstr "empty disk: create the OS32 area"
+
+msgctxt "app:inst"
+msgid "inst_rebuild_table"
+msgstr "replace unusable partition table"
 
 msgctxt "app:inst"
 msgid "inst_recreate"

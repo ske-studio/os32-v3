@@ -19,7 +19,7 @@
 | 8 | 既定の出口 | `select_default` は登録の時だけ (snd2_reg.c の `select_default`・`snd2_register`)。`sndl_open` は既定を見ない (pump.c) | USB を挿しても内蔵が先、抜くと既定が無くなる |
 | 9 | 開かれる率 | 44100・22050 だけ (snd2_v1.c の `pcm_open`、soft_opna.c の `soft_output`) | QEMU は 48 kHz だけ (未照合) → 率の変換が要る |
 | 10 | PowerMac | USB は静的 (modules.mk の `MOD_usb_ON`、input_keymap_backend.c の `pm_usb_boot`) | A4 は静的に入れ、P2 が部品へ移す |
-| 11 | 番号・表 | 27 は予約どおり。クラスの表は 8 のまま (今 5 + midi・audio・stor、境目 7・8) | — |
+| 11 | 番号・表 | 27 は予約どおり。クラスの表は上限 8 (usb_internal.h の `USB_CLASS_MAX`)。hub と、部品の読み込みに成功した XGIP・鍵盤・大容量・マウス・HID パッドで最大 6、残り 2 枠は MIDI と音 (境目 7・8) | — |
 | 12 | `ver` の SND 行 | 52 桁に全部の名前を並べる (両機種の ver_backend.c) | 3 台目で切れる → PM 決定 (§10) |
 
 ## 1. 線引き — UAC1 だけ

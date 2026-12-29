@@ -7,5 +7,7 @@
 
 void boot_mark_set(void);
 void boot_settled(void);
+/* 印を立てて再起動する。戻るのは失敗の時だけ (根が HDD の ext2 でない・rescue.img が無い・書けない)。 */
+int boot_rescue(void);
 
 #endif

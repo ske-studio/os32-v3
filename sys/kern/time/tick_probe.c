@@ -10,6 +10,7 @@
 #include "kstring.h"
 #include "../../hal/time/tick_clock.h"
 #include "snd_wake_contract.h"
+#include "pcm_contract.h"
 #else
 extern void *kmemset(void *, int, unsigned int);
 extern unsigned long long tp_host_clock;
@@ -233,7 +234,8 @@ void tick_probe_end(unsigned int id)
 void tick_probe_irq_enter(unsigned int irq)
 {
     if (!data.running) return;
-    if (irq == 10) tick_probe_extra_begin(TP_PCM_IRQ10);
+    int pcm = data.pcm_line && irq == data.pcm_line;
+    if (pcm) tick_probe_extra_begin(TP_PCM_IRQ);
     if (irq == 3 || irq == 5) tick_probe_extra_begin(irq == 3 ? TP_IRQ3 : TP_IRQ5);
     if (irq == 0) {
         unsigned long long t = now();
@@ -241,15 +243,15 @@ void tick_probe_irq_enter(unsigned int irq)
         pending[TP_IRQ0] = (struct tp_mark){t, epoch, splash, 1};
         if (interval.valid) add(TP_INTERVAL, interval, t);
         interval = (struct tp_mark){t, epoch, splash, 1};
-    } else if (irq == 1 || irq == 10) {
-        data.arrival[irq == 10] = now();
-        if (data.arrivals[irq == 10] != ~0U) data.arrivals[irq == 10]++;
+    } else if (irq == 1 || pcm) {
+        data.arrival[pcm] = now();
+        if (data.arrivals[pcm] != ~0U) data.arrivals[pcm]++;
         else data.lost++;
     }
 }
 void tick_probe_irq_leave(unsigned int irq)
 {
-    if (irq == 10) tick_probe_extra_end(TP_PCM_IRQ10);
+    if (data.pcm_line && irq == data.pcm_line) tick_probe_extra_end(TP_PCM_IRQ);
     if (irq == 3 || irq == 5) {
         tick_probe_extra_end(irq == 3 ? TP_IRQ3 : TP_IRQ5);
         return;
@@ -354,6 +356,7 @@ int tick_probe_control(struct tp_control *c)
         kmemset(extra_pending, 0, sizeof(extra_pending));
         interval.valid = if0.valid = 0;
         data.available = available; data.empty_cost = cost;
+        data.pcm_line = pcm_module_irq_line();
         if (s1) {
             if (!available) return -1;
             unsigned int flags = irq_save();

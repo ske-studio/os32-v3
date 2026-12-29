@@ -57,8 +57,8 @@
 | T4b-11a | **隔離像の起動の準備 (PM)**: `np21w_ini.py derive crt31k.ini t4b11_isolated.ini hdd=os32_t2h_install.nhd e_resume=false` (原本と crt31k.ini は書かない)、その ini で起動して今の隔離像の `ver` と 31kHz を記録、本像 crt31k.ini に戻す | 派生 ini | 隔離像で起動・`[pegc] hsync=31k` |
 | T4b-11b | **旧版一式の採取 (host)**: 旧版 53bbee8 を別の作業木で `make all`、配る一式 (カーネル・paired modules・`/sys`・userland) の一覧とハッシュを保存。新版 (main) も同じ形で。配置の世代・KAPI の差を一覧に | ~/os32-tmp/evidence/ | 一覧とハッシュ (配備はしない) |
 | T4b-11c | **旧版を隔離像へ (PM)**: stop → `nhd_deploy.py umount/pull --profile t2h` → 旧版一式を `copy --profile t2h` → `deploy --profile t2h` → 隔離 ini で起動、`ver` の Commit・Image CRC・部品の PAIR を記録 (これが戻り先) | 隔離 NHD | 旧版で起動 |
-| T4b-11d | **新版へ更新 (PM)**: 隔離像で `hsync boot` (または同じ copy 手順) で新版へ、`/boot/vmkernel.old` の CRC が旧版の起動 CRC と一致することを記録、新版で起動 | 隔離 NHD | 新版で起動・.old 一致 |
-| T4b-11e | **旧版一式へ巻戻し (PM)**: stop → pull → T4b-11b の旧版一式 (カーネルは .old と同じ世代、paired modules・`/sys`・userland を揃える) を戻す → deploy → 起動、`ver`・PAIR・ハッシュ・シェルの応答を照合。最後に本像 crt31k.ini で起動して残す | 隔離 NHD | 旧版で起動・混在なし |
+| T4b-11d | **新版へ更新 (PM)**: 隔離像で `hsync boot` (または同じ copy 手順) で新版へ更新して起動 | 隔離 NHD | 新版で起動 |
+| T4b-11e | **旧版一式へ巻戻し (PM)**: stop → pull → T4b-11b の旧版一式 (カーネル・paired modules・`/sys`・userland を揃える) を戻す → deploy → 起動、`ver`・PAIR・ハッシュ・シェルの応答を照合。最後に本像 crt31k.ini で起動して残す | 隔離 NHD | 旧版で起動・混在なし |
 
 - 依頼は 1 段ずつ、完了条件は `make kernel` (T4b-9 は不要) + その段の直接の試験 `MUTATE=0` + `--lint`。変異は PM がレビューの後に 1 回。T4b-1〜3 は同じ作業木で順に積むが、依頼・レビュー・取り込みは段ごと。
 - 2026-10-23 に B1+B2 を 1 回で出して止めた途中の変更 (作業木 wt/t4b、約 240 行) は T4b-1〜3 の材料として残す。
@@ -105,7 +105,7 @@ T4b 以降の段の並べ替え (2026-10-22、装置ごとの部分を別の部�
 2. ② 98 画面 — 0FACh を 98 表示へ → 装置の出力・DMA を止める → legacy decode を解放 → 共通の表示復帰 → テキストを描き直す。A0000h の空きセル 1 つで往復を確かめる。
 3. ③ シリアル 1 命令 — `recover now <session>` が試験の停止 → ①② → 照合を 1 回の要求で行う。
 4. ④ deadman — 命令の境目・poll・待ちの刻みごとに期限と abort を見て、超えたら ①② を自動で行う。救えるのは安全点に戻ってくる命令だけ。
-5. ⑤ reboot / 旧版 — 記録して sync → reboot、新しい起動の ver で S2 と S0 を照合。版の問題なら hsync の .old で旧一式へ戻す。
+5. ⑤ reboot / 旧版 — 記録して sync → reboot、新しい起動の ver で S2 と S0 を照合。版の問題なら 保存した旧一式へ戻す。
 6. ⑥ 無応答 — CPU・バスが止まったら最後のログを残して止まる。ソフトでは戻せないのでユーザーが物理操作で戻し、S2/COLD を取り直す。
 
 試験の前に sync、試験中はディスク更新と hsync を並行しない (ext2 はジャーナル無し)。単なるシリアルの timeout から自動で電源を切らない。

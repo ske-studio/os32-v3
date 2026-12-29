@@ -6,7 +6,7 @@
 
 ## 共通の起動と PC-98 の分担
 
-`kernel_main` は FD なら fd0 の FAT、HDD なら hd0 の ext2 を root に選ぶ。フォントやヒープが低位メモリを再利用する前にローダの引継ぎ情報を写し、ページングと例外の入口を整えてから割り込みを止めたまま共通の `kernel_start` に渡す。
+`kernel_main` は FD なら fd0 の FAT、HDD なら hd0 の ext2 を root に選ぶ。HDD の救済の起動では、像に付いた根を `/` (rd0) と `/tmp` (rd1) にする。フォントやヒープが低位メモリを再利用する前にローダの引継ぎ情報を写し、ページングと例外の入口を整えてから割り込みを止めたまま共通の `kernel_start` に渡す。
 起動の順は [起動の流れ](../../../decisions/BOOT_FLOW_DESIGN.md) と `sys/kern/init/kernel_start.c` が持つ。
 
 | 段 | 共通の処理と PC-98 の仕事 |

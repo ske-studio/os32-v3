@@ -168,8 +168,6 @@ def exercise(args, cpu, machine):
         run(op, "hsync -n boot", "plan", b"PLAN /boot/vmkernel.elf")
         run(op, "hsync boot", "update", b"UPDATE /boot/vmkernel.elf")
         run(op, "hsync boot", "same", b"errors=0")
-        switch(op, a)
-        run(op, "hsync boot", "different", b"reason=boot_image_unknown", fail=True)
     with boot("updated", b) as op:
         verify_version(op, b)
         run(op, "hsync", "full", b"errors=0")
@@ -180,12 +178,8 @@ def exercise(args, cpu, machine):
         run(op, "mem", "mem")
         switch(op, a)
         interrupt(op)
-        run(op, "hsync boot", "retry", b"BACKUP ", b"errors=0")
+        run(op, "hsync boot", "retry", b"UPDATE /boot/vmkernel.elf", b"errors=0")
         run(op, "hsync boot", "repeat", b"errors=0")
-        switch(op, b)
-        rejected = run(op, "hsync boot", "nonbooted", b"reason=not_booted_image", fail=True)
-        if b"UPDATE /boot/" in rejected:
-            raise Failure("published files before rejecting a nonbooted image")
     with boot("restored", a) as op:
         verify_version(op, a)
         switch(op, args.pc98)

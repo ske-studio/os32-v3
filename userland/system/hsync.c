@@ -60,7 +60,7 @@
 /*  替える。FD の新しいカーネルで起動し、シリアル (SerialFS) 越しの /host から */
 /*  /hd0 (HDD、FD 起動では自動マウント) を更新するための口。<根> は**マウント */
 /*  の根そのもの**で、FD でなく、ext2 であること (root_guard)。保護・予約名・ */
-/*  マウントをまたがない規則・名札の照合・/boot/vmkernel.old は <根> からの   */
+/*  マウントをまたがない規則・名札の照合は <根> からの                      */
 /*  相対パスで効く。KAPI の版の門 (v53 / 名札の kapi=) が見るのは**走っている*/
 /*  カーネル** — 書き込みを行うのはそのカーネルなので、宛先の根では変えない。 */
 /* ======================================================================== */
@@ -80,10 +80,6 @@
  * 同じ .inc をこちら側でもコンパイルして同じ値を得る。 */
 #include "lib/crc32_core.inc"
 #include "sys/kern/exec/os32x_hdr.c"
-
-/* `/boot/vmkernel.old` を作ってよいかの純規則 (票 TASK_SERIAL_HOSTFS §1-v3)。
- * ホスト試験は test_serialfs.py (旧版 3080b693e474) (hsync_bootold)。 */
-#include "hsync_bootold.inc"
 
 /* コピーは 64KB 単位。比較はその 64KB を 32KB x 2 に割って使う
  * (設計書 §4.3: ファイル全体を確保しない)。 */
@@ -131,12 +127,6 @@
 #define HR_SYNC_FAILED     "sync_failed"      /* 置換後の vfs_sync が落ちた */
 #define HR_PROT_RESERVED   "protected"        /* 予約名だが保護対象の実体 */
 #define HR_RESERVED_NAME   "reserved_name"    /* コピー元に予約名 .hs~ が在る */
-/* ---- 票 TASK_SERIAL_HOSTFS (vmkernel の .old) ---- */
-#define HR_OLD_NO_INFO     "boot_image_unknown" /* 起動したイメージの記録が無い */
-#define HR_OLD_DISK        "boot_image_unreadable" /* 今の vmkernel.lz4 が VK32 v2 として読めない */
-#define HR_OLD_DIFF        "not_booted_image"   /* 今の vmkernel.lz4 は起動した版でない */
-#define HR_OLD_CORRUPT     "boot_image_corrupt" /* image_crc 欄と中身が合わない */
-#define HR_OLD_FAILED      "backup_failed"      /* .old の複製・検証・rename の失敗 */
 
 /* hsync の**予約接頭辞** (票 H2 §2-4、決裁 D3 (a'))。この接頭辞で始まる名前は
  * hsync が作り、hsync が消す。所有の根拠は「作った印」ではなく**予約された
@@ -229,7 +219,6 @@ static int g_rescue;
 /* 更新した先に応じた再起動の案内 (設計書 §7.2)。自動では再起動しない */
 static int g_touched_sys;
 static int g_touched_boot;
-static int g_no_backup;              /* --no-backup (vmkernel.old を作らない) */
 
 /* --root の根 (正規化済み、末尾 '/' 無し)。既定 (/) は空文字列 — 宛先のパスは
  * 常に `g_root + ルートからの相対` で組むので、既定では今までと同じ文字列になる。 */
@@ -1250,7 +1239,7 @@ static int copy_body(const char *src, int fd, u32 *out_crc, u32 *out_total,
     *out_crc = crc;
     *out_total = total;
     /* FDRECOV-1: コピーで既に読んだ流し CRC だけを照合する。
-     * .old の複製 (宛先からのコピー) と名札に無い余剰は対象外。 */
+     * 名札に無い余剰は対象外。 */
     if (g_man_valid && str_has_prefix(src, "/host/")) {
         int i;
         for (i = 0; i < g_man_count; i++) {
@@ -1267,7 +1256,7 @@ static int copy_body(const char *src, int fd, u32 *out_crc, u32 *out_total,
             }
         }
     }
-    /* Keep the deployment label check above first; backup copies have no record. */
+    /* Keep the deployment label check above first. */
     {
         const u8 *entry = inventory_entry(src);
         if (entry && (total != hsi_get32(entry + 4) ||
@@ -1941,10 +1930,7 @@ static int apply_mtime(const char *target, const char *label, u32 src_mtime)
     return -1;
 }
 
-/* ======== /boot/vmkernel.old (票 TASK_SERIAL_HOSTFS §1-v3) ======== */
-
 #define HS_KERNEL_PATH  PLATFORM_HSYNC_KERNEL
-#define HS_KERNEL_OLD   "/boot/vmkernel.old"
 
 /* Estimate ext2 allocations in blocks of the target volume, including temporary replacement files.
  * Directory growth and sparse old files make this an estimate only. */
@@ -2028,12 +2014,6 @@ static int volume_room(const char *dst, enum destination volume)
         u32 size = hsi_get32(r + 4);
         if (exists && !g_force && st.st_size_lo == size) continue;
         int old = exists ? (int)ext2_file_blocks(st.st_size_lo, space_block) : 0;
-        if (exists && !g_no_backup && !str_cmp(hs_rel(path), HS_KERNEL_PATH)) {
-            char backup[OS32_MAX_PATH];
-            if (str_ncpy(backup, g_root, sizeof(backup)) &&
-                str_ncat(backup, HS_KERNEL_OLD, sizeof(backup)))
-                count_replace(backup, old, existing_blocks(backup), &run, &peak);
-        }
         count_replace(path, ext2_file_blocks(size, space_block), old, &run, &peak);
     }
     u32 need = peak + HS_SPACE_MARGIN;
@@ -2047,156 +2027,6 @@ static int volume_room(const char *dst, enum destination volume)
 static int inventory_room(const char *dst)
 {
     return volume_room(dst, FRONT) && (!usr_ready || volume_room(dst, REAR));
-}
-
-/* path の VK32 の CRC (image_crc 欄を 0 として) と、欄に書いてある値。0 / -1 */
-static int kernel_disk_crc(const char *path, u32 *out, u32 *stored)
-{
-    int fd, got, first = 1;
-    u32 state = CRC32_INIT, pos = 0, off = 0, k;
-
-    *stored = 0;
-    fd = api->sys_open(path, KAPI_O_RDONLY);
-    if (fd < 0) return -1;
-    for (;;) {
-        got = read_fill(fd, file_buf, FILE_BUF_SIZE);
-        if (got < 0) { api->sys_close(fd); return -1; }
-        if (PLATFORM_HSYNC_KERNEL_VK32 && first) {
-            if (hbo_crc_offset(file_buf, (u32)got, &off) != 0) {
-                api->sys_close(fd);
-                return -1;
-            }
-            first = 0;
-        }
-        if (got == 0) break;
-        if (!PLATFORM_HSYNC_KERNEL_VK32) {
-            state = crc32_core_update(state, file_buf, (u32)got);
-            continue;
-        }
-        /* 欄に書いてある値を拾う (欄がチャンクをまたいでも 1 バイトずつ) */
-        for (k = 0; k < 4; k++) {
-            if (off + k >= pos && off + k < pos + (u32)got)
-                *stored |= (u32)file_buf[off + k - pos] << (8 * k);
-        }
-        state = hbo_crc_update(state, file_buf, (u32)got, pos, off);
-        pos += (u32)got;
-        if (got < FILE_BUF_SIZE) break;
-    }
-    api->sys_close(fd);
-    *out = crc32_core_final(state);
-    if (!PLATFORM_HSYNC_KERNEL_VK32) *stored = *out;
-    return 0;
-}
-
-/* 置き換える前の門。0 = 進んでよい / -1 = 断った (表示と errors は済み)。
- * **断るのは置き換えの前** — 旧宛先はそのまま残る。 */
-static int kernel_backup_decide(const char *dst_path, char *old, u32 *boot_crc)
-{
-    BootImageInfo bi;
-    u32 disk_crc = 0, stored = 0;
-    int have = 0, disk_ok, dec;
-
-    /* .old は置き換える vmkernel と**同じ根**に作る (--root /hd0 なら
-     * /hd0/boot/vmkernel.old)。起動した版との照合 (boot_image_info) は
-     * 走っているカーネルの記録なので、FD で起動して --root /hd0 を更新する
-     * ときは HDD の vmkernel と一致せず断る (not_booted_image) — 下の案内。 */
-    if (!str_ncpy(old, g_root, OS32_MAX_PATH) ||
-        !str_ncat(old, HS_KERNEL_OLD, OS32_MAX_PATH)) {
-        /* 組めなかった名前も根付きで出す (--root /hd0 なら /hd0/boot/vmkernel.old) */
-        api->kprintf(ATTR_RED, "  FAIL %s%s reason=%s err=0\n", g_root,
-                     HS_KERNEL_OLD, HR_NAME_TOO_LONG);
-        g_errors++;
-        return -1;
-    }
-
-    if (!g_no_backup && api->version >= 65 &&
-        api->boot_image_info(&bi) == 0 && bi.crc_valid)
-        have = 1;
-    disk_ok = (!g_no_backup && have) ?
-              (kernel_disk_crc(dst_path, &disk_crc, &stored) == 0) : 0;
-    dec = hbo_decide(g_no_backup, have, have ? bi.image_crc : 0,
-                     disk_ok, disk_crc, stored);
-
-    if (dec == HBO_NO_BACKUP) {
-        api->kprintf(ATTR_YELLOW, "  NOTE %s: --no-backup なので %s は作らない\n",
-                     dst_path, old);
-        return HBO_NO_BACKUP;
-    }
-    if (dec != HBO_MAKE) {
-        const char *why = (dec == HBO_REFUSE_INFO) ? HR_OLD_NO_INFO :
-                          (dec == HBO_REFUSE_DISK) ? HR_OLD_DISK :
-                          (dec == HBO_REFUSE_CORRUPT) ? HR_OLD_CORRUPT : HR_OLD_DIFF;
-        api->kprintf(ATTR_RED,
-                     "  FAIL %s reason=%s (booted crc=%08X disk crc=%08X%s)\n"
-                     "       起動した版と確かめられないので %s を作れず、置き換えない。\n"
-                     "       (" PLATFORM_HSYNC_RESCUE " 起動・前回の更新の後に未起動など。承知の上なら --no-backup)\n",
-                     dst_path, why, have ? bi.image_crc : 0, disk_crc,
-                     have ? "" : ", no boot record", old);
-        if (g_root_len > 0)
-            api->kprintf(ATTR_RED,
-                         "       --root %s: 起動したのは別の媒体なので、%s の今の版が\n"
-                         "       起動した版かは確かめられない。旧版を残さずに進むなら --no-backup\n",
-                         g_root, dst_path);
-        g_errors++;
-        return -1;
-    }
-    *boot_crc = disk_crc;
-    return HBO_MAKE;
-}
-
-static int kernel_backup(const char *dst_path, const OS32_Stat64 *ds)
-{
-    char tmp[OS32_MAX_PATH], old[OS32_MAX_PATH];
-    const char *reason = HR_IO;
-    u32 disk_crc, crc = 0, total = 0;
-    int fd, rc;
-    int dec = kernel_backup_decide(dst_path, old, &disk_crc);
-    if (dec != HBO_MAKE) return dec == HBO_NO_BACKUP ? 0 : -1;
-    if (g_dry_run) {
-        api->kprintf(ATTR_CYAN, "  PLAN %s reason=backup (booted crc=%08X)\n",
-                     old, disk_crc);
-        return 0;
-    }
-
-    /* 複製 → 検証 → rename。本名 (.old) が存在しない時間を作らない */
-    if (!file_room(old, ds->st_size_lo)) return -1;
-    if (!build_temp_path(old, tmp, (int)sizeof(tmp))) {
-        fail_file(old, HR_NAME_TOO_LONG, 0);
-        return -1;
-    }
-    fd = api->sys_open(tmp, KAPI_O_WRONLY | KAPI_O_CREAT | KAPI_O_EXCL);
-    if (fd == OS32_ERR_EXIST && remove_stale_temp(tmp) == 0)
-        fd = api->sys_open(tmp, KAPI_O_WRONLY | KAPI_O_CREAT | KAPI_O_EXCL);
-    if (fd < 0) {
-        fail_file(old, HR_OLD_FAILED, fd);
-        return -1;
-    }
-    rc = copy_body(dst_path, fd, &crc, &total, &reason);
-    api->sys_close(fd);
-    if (rc != 0 || total != ds->st_size_lo || api->vfs_sync() != 0 ||
-        verify_readback(tmp, crc, total) != 0) {
-        fail_before_publish(old, tmp, rc ? reason : HR_OLD_FAILED, rc);
-        return -1;
-    }
-    /* **公開する一時ファイル自身を**起動記録と突き合わせる (Codex 2)。
-     * 判定から複製までの間に本名が差し替わっていても、起動した版でない
-     * ものを .old として公開しない。既存の .old はここまで手付かず。 */
-    {
-        u32 tcrc = 0, tstored = 0;
-        int tok = (kernel_disk_crc(tmp, &tcrc, &tstored) == 0);
-        if (hbo_decide(0, 1, disk_crc, tok, tcrc, tstored) != HBO_MAKE) {
-            fail_before_publish(old, tmp, HR_OLD_FAILED, 0);
-            return -1;
-        }
-    }
-    rc = api->sys_rename(tmp, old);
-    if (rc != 0 || api->vfs_sync() != 0) {
-        fail_before_publish(old, tmp, HR_OLD_FAILED, rc);
-        return -1;
-    }
-    api->kprintf(ATTR_GREEN, "  BACKUP %s -> %s size=%d crc=%08X\n",
-                 dst_path, old, (int)total, disk_crc);
-    return 0;
 }
 
 static void sync_file(const char *src_path, const char *dst_path, const u8 *entry)
@@ -2323,13 +2153,6 @@ static void sync_file(const char *src_path, const char *dst_path, const u8 *entr
             api->kprintf(ATTR_WHITE, "  SAME %s size=%d reason=%s\n",
                          dst_path, (int)size, HR_SAME_CONTENT);
         return;
-    }
-
-    /* 票 TASK_SERIAL_HOSTFS: カーネルを置き換える前に、起動した版なら
-     * .old に残す。確かめられなければ**置き換えない** (--no-backup で進む)。
-     * dry-run では判定だけ出す (書かない)。 */
-    if (dst_exists && str_cmp(hs_rel(dst_path), HS_KERNEL_PATH) == 0) {
-        if (kernel_backup(dst_path, &ds) != 0) return;
     }
 
     if (g_dry_run) {
@@ -2583,40 +2406,6 @@ static int boot_pass(const char *name)
     return 0;
 }
 
-static int boot_precheck(void)
-{
-    char dst[OS32_MAX_PATH], old[OS32_MAX_PATH];
-    OS32_Stat64 ss, ds;
-    u32 crc;
-    if (g_no_backup) return 0;
-    if (!str_ncpy(dst, g_root, sizeof(dst)) || !str_ncat(dst, HS_KERNEL_PATH, sizeof(dst))) {
-        fail_file(dst, HR_NAME_TOO_LONG, 0);
-        return 1;
-    }
-    int rc = os32_stat32(api, dst, &ds);
-    if (rc == OS32_ERR_NOTFOUND) return 0;
-    if (!rc) rc = os32_stat32(api, "/host" HS_KERNEL_PATH, &ss);
-    if (rc) { fail_file(dst, HR_IO, rc); return 1; }
-    if ((ds.st_mode & OS_S_IFMT) != OS_S_IFREG || (ss.st_mode & OS_S_IFMT) != OS_S_IFREG) {
-        fail_file(dst, HR_TYPE, 0);
-        return 1;
-    }
-    if (!g_force && ds.st_size_lo == ss.st_size_lo) {
-        const u8 *entry = inventory_entry("/host" HS_KERNEL_PATH);
-        int cmp;
-        if (entry) {    /* sync_file と同じく、目録があれば手元だけ読む */
-            u32 bytes = 0;
-            rc = hsi_local_crc(dst, ss.st_size_lo, &crc, &bytes);
-            cmp = rc ? -1 : crc != hsi_get32(entry + 12);
-        } else {
-            cmp = compare_files("/host" HS_KERNEL_PATH, dst, ss.st_size_lo);
-        }
-        if (cmp < 0) { fail_file(dst, HR_IO, 0); return 1; }
-        if (!cmp) return 0;
-    }
-    return kernel_backup_decide(dst, old, &crc) != HBO_MAKE;
-}
-
 static void sync_directory(const char *src_dir, const char *dst_dir, int depth)
 {
     int boot = !str_cmp(hs_rel(dst_dir), "/boot");
@@ -2688,14 +2477,11 @@ static void sync_directory(const char *src_dir, const char *dst_dir, int depth)
             g_errors++;
             goto out;
         }
-        int kernel = 0;
         for (i = 0; i < fl->count; ++i) {
             if (!str_cmp(fl->names[i], ".") || !str_cmp(fl->names[i], "..")) continue;
             ++remaining;
-            if (boot_pass(fl->names[i]) == 2) kernel = 1;
         }
         if (g_errors != before) goto out;
-        if (kernel && boot_precheck()) goto out;
     }
 
     /* 予約名 `.hs~` の掃除は**この実行が一時ファイルを作る前**に行う
@@ -2959,7 +2745,7 @@ static int running_generation_gate(OS32Header hdr)
     api->kprintf(ATTR_RED,
                  "  配備元と稼働 OS の世代の一致を確かめられない。\n"
 #if PLATFORM_HSYNC_HAS_SFS
-                 "  FD 起動 → sfs lan on → sfs run hsync --root /hd0 --verify --no-backup\n"
+                 "  FD 起動 → sfs lan on → sfs run hsync --root /hd0 --verify\n"
 #else
                  "  CD 起動 → losetup → cdinst (HDD を作り直す)\n"
 #endif
@@ -3053,7 +2839,6 @@ static void usage(void)
     api->kprintf(ATTR_WHITE, "      --force-kapi 配備物の KAPI 配置・版を確かめられなくても続ける\n");
     api->kprintf(ATTR_WHITE, "                  (既定は名札の kapi= がカーネルと違う/新しい/無いなら断る)\n");
     api->kprintf(ATTR_WHITE, "      --fep-off   同期の間だけ FEP 辞書を閉じ、終了時に開き直す (-n は閉じない)\n");
-    api->kprintf(ATTR_WHITE, "      --no-backup " HS_KERNEL_PATH " を置き換える前に vmkernel.old を作らない\n");
     api->kprintf(ATTR_WHITE, "      --root <根>  同期先の根を / から替える (マウントの根・" PLATFORM_HSYNC_RESCUE " でない ext2 だけ)\n");
 #if PLATFORM_HSYNC_HAS_SFS
     api->kprintf(ATTR_WHITE, "                  例: FD 起動で hsync --root /hd0 boot = /host/boot -> /hd0/boot\n");
@@ -3109,7 +2894,6 @@ int __cdecl main(int argc, char **argv, KernelAPI *_api)
     g_root_sync = 1;
     g_touched_sys = 0;
     g_touched_boot = 0;
-    g_no_backup = 0;
     g_abort = NULL;
     file_buf = 0;
     /* 票 H4 */
@@ -3170,10 +2954,6 @@ int __cdecl main(int argc, char **argv, KernelAPI *_api)
                     return 1;
                 }
                 root_arg = argv[++i];
-            } else if (str_cmp(a, "--no-backup") == 0) {
-                /* 票 TASK_SERIAL_HOSTFS: /boot/vmkernel.lz4 を置き換える前の
-                 * .old を作らない (起動した版と確かめられないときに進む口) */
-                g_no_backup = 1;
             } else if (str_cmp(a, "-n") == 0 ||
                        str_cmp(a, "--dry-run") == 0) {
                 g_dry_run = 1;

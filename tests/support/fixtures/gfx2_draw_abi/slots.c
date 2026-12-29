@@ -202,6 +202,7 @@ i32 FONT_ENTRY(shell_validate)(u32, u32) { __builtin_trap(); }
 i32 FONT_ENTRY(shell_close)(u32, u32) { __builtin_trap(); }
 void FONT_ENTRY(close_shell)(void) {}
 void boot_settled(void) { __builtin_trap(); }
+int boot_rescue(void) { __builtin_trap(); }
 #if OS32_HOOK_FONT_GUARD
 int font_guard_run(int (*)(void *), void *) { __builtin_trap(); }
 #else

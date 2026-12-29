@@ -41,7 +41,7 @@ I gx_enter_wm(const WmGfx *table,W mode,GX **out);          /* resident 専用 *
 I (*copy_window)(W window,GXRect src,I dx,I dy);           /* 欄29 */
 ```
 
-外側の ShellService は sys/kern/exec/shell_service.h（SHELL_SERVICE_MAGIC・SHELL_SERVICE_SIZE） の版2/32Bから版3/36Bとし、C/Rust とも共通先頭の magic@0 と version@4 を読み、3 なら固定36Bの契約で offset 32 の取得口を読む。異版は VERSION。内側の WM 表は独立した版である。WM 表の版と大きさは取得口 gfx_table_get(version, required) が 1 回だけ照合する。resident は自分が使う最後の欄までの長さを required に渡す。取得した後に欄ごとの size を確かめない。WM の呼び手の確かめは、この取得口を通れた事で足りる。thunk ごとに shell の text・service の世代・handler/pump の文脈を確かめない（[境目の表 v4](GFX_LIB2_SHARED.md) の S-C-1）。WM 表の追加欄は S-P-3 に従う。
+外側の ShellService は sys/kern/exec/shell_service.h（SHELL_SERVICE_MAGIC・SHELL_SERVICE_SIZE） を版5/44Bとし (版3 の末尾に `boot_settled` と `boot_rescue` を足した形)、C/Rust とも共通先頭の magic@0 と version@4 を読み、5 なら固定44Bの契約で offset 32 の取得口を読む。異版は VERSION。内側の WM 表は独立した版である。WM 表の版と大きさは取得口 gfx_table_get(version, required) が 1 回だけ照合する。resident は自分が使う最後の欄までの長さを required に渡す。取得した後に欄ごとの size を確かめない。WM の呼び手の確かめは、この取得口を通れた事で足りる。thunk ごとに shell の text・service の世代・handler/pump の文脈を確かめない（[境目の表 v4](GFX_LIB2_SHARED.md) の S-C-1）。WM 表の追加欄は S-P-3 に従う。
 
 fixture は C/Rust 間の PC-98 静的/shlib・PowerMac 静的 の各実行境界で A の全型と B の全32 offset を照合する。呼ぶ側と受ける側を別 TU/crate にし、負 x、正 y、異なる w/h、kind/value、矩形直後の dx/dy と負 rc をビット照合。C→Rust と Rust→C の copy_window、fill を通す。PC-98 の shlib は実 stub→export 表→本体を通す。offset 合格だけでは先へ進めない。K0a の tests/support/fixtures/gfx2_draw_abi/ に各言語の受信本体（引数を記録し負 rc を返す）と呼出側を置き、両機種の静的像と PC-98 の探針 shlib・依存付き子 OS32X を生成する。製品の SDK 宣言、WM 欄29、表の呼出規約、stub の検証と間接分岐を共用し、探針専用 export は試験像だけに収録する。
 

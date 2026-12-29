@@ -1,5 +1,5 @@
 /* N4 §4-3. Deliberately enumerate the kernel first. */
-#if PLATFORM_HSYNC_KERNEL_VK32
+#ifndef TEST_POWERMAC
 #define TEST_KERNEL "vmkernel.lz4"
 #define FOREIGN_FLAGS OS32X_FLAG_PPC32
 #else
@@ -32,8 +32,6 @@ static int boot_stat(const char *p, OS32_Stat64 *st, u32 bytes)
     return stat_file(p, st, bytes);
 }
 
-static int no_record(BootImageInfo *out) { return OS32_ERR_IO; }
-
 void _start(void)
 {
     char *argv[] = {"hsync", "--root", "/hd0", "--force-kapi", "-n", "sys/shell.bin"};
@@ -49,17 +47,16 @@ void _start(void)
 
     file_buf = buffer;
     mock.sys_stat64 = boot_stat;
-    mock.boot_image_info = no_record;
     g_inventory_active = g_man_valid = g_force = 0;
     g_dry_run = g_verbose = 1;
     source = "/host" HS_KERNEL_PATH;
     dest = "/hd0" HS_KERNEL_PATH;
     length = 1;
     data[0][0] = 'A';
-    for (int i = 0; i < 3; ++i) {
+    for (int i = 0; i < 2; ++i) {
         console_printf(0, "boot run %d\n", i);
-        interrupted = i == 1;
-        data[1][0] = i ? 'A' : 'B';
+        interrupted = i == 0;
+        data[1][0] = 'A';
         g_errors = g_copied = 0;
         sync_directory("/host/boot", "/hd0/boot", 0);
         console_printf(0, "errors=%d planned=%d\n", g_errors, g_copied);

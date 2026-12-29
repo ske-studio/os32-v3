@@ -22,6 +22,7 @@
 /* IFC sequence: xf86-video-nouveau/src/nv04_exa.c:296-374 (MIT).
  * GF_FEAT3_DESIGN section 7: restart at each row, with scratch padding;
  * never read RAM row gaps or depend on IFC state surviving a push wrap. */
+#include "endian_le.h"
 #include "accel.h"
 #include "kstring.h"
 
@@ -94,6 +95,9 @@ int gf3_ifc(struct gf3_ctx *c, const struct gf3_surface *dst,
         for (u32 i = part.rowbytes / sizeof(u32); i < words; ++i)
             c->scratch[i] = 0;
         kmemcpy(c->scratch, src, part.rowbytes);
+        /* IFC_COLOR carries bytes. Decode the padded row before the LE value writer. */
+        for (u32 i = 0; i < words; ++i)
+            c->scratch[i] = le32_rd(&c->scratch[i]);
         v[0] = ((r.y + y) << IFC_FIELD_SHIFT) | r.x;
         v[1] = (1U << IFC_FIELD_SHIFT) | r.w;
         v[2] = (1U << IFC_FIELD_SHIFT) | iw;

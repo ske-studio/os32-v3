@@ -64,9 +64,11 @@ static int load_kernel(const char *path, int rescue)
     u32 img_crc = 0;
     int rc;
 
+    /* 救済の診断は通常起動の失敗理由より下に出す。 */
+    u32 row = TVRAM_CHAR_BASE + (rescue ? 8 : 3) * TVRAM_BPR;
     ino = ext2m_lookup(path);
     if (ino == 0) {
-        boot_print_asm(TVRAM_CHAR_BASE + 3 * TVRAM_BPR, "Kernel NOT FOUND!");
+        boot_print_asm(row, "Kernel NOT FOUND!");
         return BOOT_ERR_NOT_FOUND;
     }
 
@@ -74,18 +76,18 @@ static int load_kernel(const char *path, int rescue)
     file_size = ext2m_read_file(ino, &file_base, &length);
     if (file_size == EXT2M_ERR_TOO_BIG || file_size == EXT2M_ERR_A20) {
         const char *reason = file_size == EXT2M_ERR_A20 ? "A20" : "size";
-        boot_print_asm(TVRAM_CHAR_BASE + 5 * TVRAM_BPR, reason);
+        boot_print_asm(row + 2 * TVRAM_BPR, reason);
         boot_size_error(length, LAYOUT_MEM_BOOT_STAGING_SIZE);
         return BOOT_ERR_TOO_BIG;
     }
     if (file_size <= 0) {
-        boot_print_asm(TVRAM_CHAR_BASE + 3 * TVRAM_BPR, "File read FAIL!");
+        boot_print_asm(row, "File read FAIL!");
         return BOOT_ERR_READ;
     }
 
     /* 5. VK32 v2 の検査と展開 (boot/vk32_boot.c)。外れたら画面に出して止まる
      *    (完全長・entry_count・範囲・decoded == raw_size・CRC32、部品 A-4)。 */
-    boot_print_asm(TVRAM_CHAR_BASE + 3 * TVRAM_BPR, "Checking + decompressing...");
+    boot_print_asm(row, "Checking + decompressing...");
     if (rescue) {
         if ((u32)file_size < VK32_HEADER_SIZE(1) + 16) return BOOT_ERR_IMAGE;
         u32 size = le_read32(file_base + VK32_OFF_IMAGE_SIZE(1));
@@ -94,8 +96,8 @@ static int load_kernel(const char *path, int rescue)
     }
     rc = vk32_boot(file_base, (u32)file_size, (u8 *)VK32_LOAD_MIN, &img_crc);
     if (rc != VK32_OK) {
-        /* 5 行目 (+800)。4 行目 (+640) は ASM が戻り値の表示で上書きする */
-        boot_print_asm(TVRAM_CHAR_BASE + 5 * TVRAM_BPR, vk32_strerror(rc));
+        /* 4 行目は ASM が戻り値の表示に使う。 */
+        boot_print_asm(row + 2 * TVRAM_BPR, vk32_strerror(rc));
         return BOOT_ERR_IMAGE;
     }
 

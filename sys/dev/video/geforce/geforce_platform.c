@@ -1,4 +1,5 @@
 /* Boot-only reservation, before ledger freeze. No display/device writes. */
+#include "platform_gf.h"
 #include "geforce_module.h"
 #include "gf_production.h"
 #include "gfx_hal.h"
@@ -61,7 +62,6 @@ int geforce_collect(void)
                                 RECOVER_BAR_COUNT, &boot_owner, boot_resource_ids);
 }
 
-/* STUB(gf-words): gfp_map を使う */
 int geforce_map(void)
 {
     if (!boot_owner || !gf_production_selected()) return -1;
@@ -70,7 +70,8 @@ int geforce_map(void)
         u32 first = b->base / PAGE_SIZE;
         u32 pages = i == GF_MODE_REGISTER_BAR ? b->length / PAGE_SIZE :
                     i == GF_MODE_VRAM_BAR ? PAGE_ALIGN_UP(GF_MODE_VRAM_BYTES) / PAGE_SIZE : 0;
-        if (pages && paging_map_phys(b->base, b->base, pages, PAGE_RW | PTE_PCD))
+        volatile u8 **va = i == GF_MODE_REGISTER_BAR ? &platform.bar0_va : &platform.display_va;
+        if (pages && gfp_map(b->base, pages * PAGE_SIZE, va))
             return reserve_fail("bar-map");
         if (pages && !ledger_resource_set_map(boot_resource_ids[i], first, first + pages))
             return reserve_fail("bar-ledger-map");
@@ -79,9 +80,10 @@ int geforce_map(void)
     const struct recover_bar_extent *instmem = &boot_resources.bars[GF_BOOT_INSTMEM_BAR];
     u32 bytes = instmem->length < GF_BOOT_INSTMEM_MAX_BYTES ?
                 instmem->length : GF_BOOT_INSTMEM_MAX_BYTES;
-    if (paging_map_phys(instmem->base, instmem->base, bytes / PAGE_SIZE, PAGE_RW | PTE_PCD))
+    volatile u8 *va;
+    if (gfp_map(instmem->base, bytes, &va))
         return reserve_fail("instmem-map");
-    if (paging_set_not_present(instmem->base, instmem->base + bytes - 1))
+    if (paging_set_not_present((uptr)va, (uptr)va + bytes - 1))
         return reserve_fail("instmem-close");
     /* PFB is not initialized on a cold card. Prepare the whole BAR1 tail;
      * devinit and command start determine V, R and B later. */
@@ -89,9 +91,9 @@ int geforce_map(void)
     u32 display_end = PAGE_ALIGN_UP(GF_MODE_VRAM_BYTES);
     u32 view_phys = vram->base + display_end;
     u32 view_bytes = vram->length - display_end;
-    if (paging_map_phys(view_phys, view_phys, view_bytes / PAGE_SIZE, PAGE_RW | PTE_PCD))
+    if (gfp_map(view_phys, view_bytes, &va))
         return reserve_fail("vram-map");
-    if (paging_set_not_present(view_phys, view_phys + view_bytes - 1))
+    if (paging_set_not_present((uptr)va, (uptr)va + view_bytes - 1))
         return reserve_fail("vram-close");
     platform.bar0_phys = boot_resources.bars[GF_MODE_REGISTER_BAR].base;
     platform.display_phys = boot_resources.bars[GF_MODE_VRAM_BAR].base;

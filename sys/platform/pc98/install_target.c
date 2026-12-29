@@ -372,7 +372,7 @@ void inst_hdd_describe(KernelAPI *api, const InstTarget *t)
     const HdprepPlan *p = &t->plan;
 
     api->kprintf(ATTR_CYAN, os32_msg(M_INST_DRIVE),
-                 inst_mode_name(t->mode));
+                 t->erase_needed ? os32_msg(M_INST_REBUILD_TABLE) : inst_mode_name(t->mode));
     api->kprintf(ATTR_WHITE,
                  "  OS32 area: LBA %u..%u (%u MB), cyl %u..%u at %u heads x %u sectors\n",
                  p->start, p->start + p->len - 1UL, p->len / HDPREP_SECTORS_PER_MB,

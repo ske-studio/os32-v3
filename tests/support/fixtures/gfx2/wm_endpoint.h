@@ -45,6 +45,7 @@ u32 paging_kernel_pd_phys(void) { return 0x123000; }
 #define FIXTURE_FONT_ENTRY(name) exec_font_lease_##name
 #endif
 void boot_settled(void) { __builtin_trap(); }
+int boot_rescue(void) { __builtin_trap(); }
 #if OS32_HOOK_FONT_GUARD
 #define FIXTURE_GUARD font_guard_run
 #else

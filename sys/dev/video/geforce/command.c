@@ -2,6 +2,7 @@
  * Gates follow MIT nouveau c03c1a1, nvkm/engine/fifo/nv04.c:53-60;
  * GR gate: nvkm/engine/gr/nv40.c:268. The composed release order, initial
  * reference test and explicit recovery are OS32's contracts. */
+#include "endian_dma.h"
 #include "command.h"
 #include "../../../include/kprintf.h"
 
@@ -125,7 +126,7 @@ int gf2_start(struct gf2_chan *ch, struct gf_foundation *f)
     /* Section 3 / nouveau_chan.c:439-478: initial free does not wait on GET. */
     ch->cur = ch->put = 0;
     ch->max = GF2_PUSH_MAX;
-    while (ch->cur < GF2_PUSH_SKIPS) ch->va[ch->cur++] = 0;
+    while (ch->cur < GF2_PUSH_SKIPS) mmio_wr32_le(&ch->va[ch->cur++], 0);
     ch->free = ch->max - ch->cur;
     ch->rsvd = 0;
     stage = "dma_new";

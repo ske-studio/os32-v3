@@ -73,7 +73,8 @@ EtherType 0x88B5 のリンクを介してクリップボードや印刷などを
 - **STATUS** (`_on_status`): ACTIVE で結果があれば業務 RESPONSE を再提示、処理中なら制御 PROCESSING、それ以外は TOMBSTONE。
 - **WDATA**: ACTIVE の rid の WDATA は常に累積 ACK する。次の seq の時だけ本文に足す (宣言長まで)。宣言長に達したら要求を処理する。
   宣言長の上限は `DECL_MAX_BYTES` (65536)。
-- **DATA の配送**: WINDOW を受けた rid だけ流し、credit (ページ数) を超えない。ACK が進まない WINDOW が続けば未 ACK の所から出し直す (Go-Back-N)。
+- **DATA の配送**: WINDOW を受けた rid だけ流し、credit (ページ数) を超えない。ACK が進まない WINDOW が続けば未 ACK の所から出し直す (Go-Back-N)。有効な累積 ACK が末尾に届いたら、`--quiet` でなければ
+  `delivered N frames, M resent` を一度出す (M は再送した延べ枚数)。
 
 ## 画像変換の子プロセス
 

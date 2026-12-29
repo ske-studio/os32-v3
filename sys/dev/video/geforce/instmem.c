@@ -1,3 +1,4 @@
+#include "endian_dma.h"
 #include "foundation.h"
 
 /* nv40_instmem_oneinit, nvkm/subdev/instmem/nv40.c:158-206. */
@@ -26,15 +27,14 @@ static int allocate(struct gf_foundation *f, u32 start, u32 bytes, u32 align,
     }
     if (zero) {
         volatile u32 *p = (volatile u32 *)(f->bar2 + pos);
-        for (u32 i = 0; i < bytes / 4; i++) p[i] = 0;
+        for (u32 i = 0; i < bytes / 4; i++) mmio_wr32_le(&p[i], 0);
         __asm__ volatile("" ::: "memory");
-        (void)p[0];
+        (void)mmio_rd32_le(p);
     }
     out->off = pos; out->size = bytes; out->next = *link; *link = out;
     return GF1_OK;
 }
 
-/* STUB(gf-words): インスタンスメモリに LE の口を使う */
 int gf_inst_alloc(struct gf_foundation *f, u32 bytes, u32 align, bool zero,
                   struct gf_inst *out)
 {
@@ -59,23 +59,21 @@ static int access_check(struct gf_foundation *f, const struct gf_inst *obj, u32 
         obj->size > f->imem.aperture_bytes - obj->off) return GF1_EINVAL;
     return GF1_OK;
 }
-/* STUB(gf-words): インスタンスメモリに LE の口を使う */
 int gf_inst_read32(struct gf_foundation *f, const struct gf_inst *obj, u32 off, u32 *v)
 {
     int rc = access_check(f, obj, off);
     if (rc) return rc;
-    *v = *(volatile u32 *)(f->bar2 + obj->off + off);
+    *v = mmio_rd32_le(f->bar2 + obj->off + off);
     return GF1_OK;
 }
-/* STUB(gf-words): インスタンスメモリに LE の口を使う */
 int gf_inst_write32(struct gf_foundation *f, const struct gf_inst *obj, u32 off, u32 v)
 {
     int rc = access_check(f, obj, off);
     if (rc) return rc;
     volatile u32 *p = (volatile u32 *)(f->bar2 + obj->off + off);
-    *p = v;
+    mmio_wr32_le(p, v);
     __asm__ volatile("" ::: "memory");
-    (void)*p;
+    (void)mmio_rd32_le(p);
     return GF1_OK;
 }
 

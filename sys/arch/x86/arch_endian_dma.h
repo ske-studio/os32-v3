@@ -11,6 +11,17 @@ static inline void dma_le32_put(volatile le32_t *p, u32 v)
 {
     p->raw = (unsigned int)v;
 }
+static inline u16 mmio_rd16_le(const volatile void *p)
+{
+    u16 v = *(const volatile unsigned short *)p;
+    __asm__ volatile("" ::: "memory");
+    return v;
+}
+static inline void mmio_wr16_le(volatile void *p, u16 v)
+{
+    __asm__ volatile("" ::: "memory");
+    *(volatile unsigned short *)p = (unsigned short)v;
+}
 static inline u32 mmio_rd32_le(const volatile void *p)
 {
     u32 v = *(const volatile unsigned int *)p;

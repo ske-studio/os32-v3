@@ -40,7 +40,9 @@ boot_main.c (32bit プロテクトモード) — Cメインロジック
   ├── ext2 ミニドライバで /boot/vmkernel.lz4 を集積域 [0x500000,0x600000) に読み込み
   ├── VK32 v2 の検査 + LZ4展開 (kernel.bin→0x100000、core 1 本) — boot/vk32_boot.c
   │   完全長・entry_count・入力と展開先の範囲・decoded == raw_size・展開後とファイル全体の
-  │   CRC32 を見て、外れたら 5 行目に理由を出して止まる
+  │   CRC32 を見て、外れたら 5 行目に理由を出す
+  ├── 起動中の印があるか、通常の像の読込み・検査に失敗すれば /boot/rescue.img を一度試す
+  │   (救済も失敗すれば止まる。[救済の起動](03_disk.md#hdd-から救済用のシステムを起動する))
   ├── 起動したイメージの CRC をブート情報域 (0x7E00) のイメージ欄へ
   └── return 0 (ASMに復帰)
   ↓
@@ -57,7 +59,9 @@ kernel.c :: kernel_main(u32 mem_kb, u32 boot_drive)
   ├── loop_dev_init() (ループバックブロックデバイス)
   ├── fdc_init()
   ├── dev_init() → path_init() → FS初期化 (ext2/fat(FatFs)/iso9660/hostdrv)
-  ├── ide_init() → auto mount (ルート・サブマウント・HostDrv)
+  ├── ide_init() → auto mount (ルート・サブマウント・HostDrv)。FD 以外の通常の根は hd0 の ext2、
+  │   救済の起動では読み取り専用の rd0 と /tmp (rd1)
+  ├── 根の設定を読んだ後、ext2 の根に /boot/rescue.img があれば起動中の印を書く
   ├── kmalloc_init() → paging_init() → paging_reclaim_conventional()
   ├── FPU初期化 → memory_boot_init() (モデル経路の池) → shm_init()
   ├── fd_redirect_init() / pipe_buffer_init()
@@ -68,6 +72,7 @@ kernel.c :: kernel_main(u32 mem_kb, u32 boot_drive)
   ├── boot_splash() (ブートスプラッシュ。ここで最初の gfx_init → HAL バックエンドの probe/init)
   └── シェル起動ループ: exec_run("/sys/shell.bin" または GUI=1 なら "/bin/gshell.bin")
       ├── シェル内で /etc/profile を自動実行 (環境変数・パス初期化)
+      ├── 常駐シェルの準備ができると起動中の印を消す (通常の再起動でも消す)
       ├── CUI の `os32gui` / gshell の ESC は sys_switch_shell() で次シェルを予約して exit →
       │   ループが gui_take_next_shell() (consume 方式) で読んで入れ替える (両方ともシェル帯 0x400000)
       └── gshell はロード失敗 / 連続 fault なら CUI へ戻す (保険)

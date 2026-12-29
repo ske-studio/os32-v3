@@ -18,6 +18,8 @@ int stop_prompt_dispatch(const char *line)
     __builtin_longjmp(landing, 1);
 }
 
+static void screen_size(int *w, int *h) { *w = 80; *h = 25; }
+static int cursor(void) { return 0; }
 static int next_key(void)
 {
     int key = legacy_cooked_take();
@@ -43,6 +45,9 @@ int stop_prompt(void)
     g_api->kbd_policy_delivery_set = set_delivery;
     g_api->ime_trygetkey = next_key;
     g_api->kbd_trygetkey = next_key;
+    g_api->console_get_size = screen_size;
+    g_api->console_get_cursor_x = cursor;
+    g_api->console_get_cursor_y = cursor;
     g_api->sys_open = no_file;
     g_api->sys_getcwd = cwd;
     g_api->vfs_devname = devname;

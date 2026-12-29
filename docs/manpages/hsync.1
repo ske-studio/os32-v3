@@ -4,7 +4,7 @@ HostDrv同期コマンド
 
 ## SYNOPSIS
 
-`hsync [-f] [--verify] [-n] [-v] [--unsafe-overwrite] [--expect-build ID] [--force-kapi] [--fep-off] [--no-backup] [--root 根] [path|rescue]`
+`hsync [-f] [--verify] [-n] [-v] [--unsafe-overwrite] [--expect-build ID] [--force-kapi] [--fep-off] [--root 根] [path|rescue]`
 
 ## DESCRIPTION
 
@@ -54,6 +54,7 @@ reason=other_mount`)。
 初回はローダーを更新してから `hsync rescue` でこの 1 本を入れる。
 以後は `hsync boot` → `reboot` → `hsync` → `hsync sys` → `reboot` の順に更新し、
 動作を確かめてから `hsync rescue` を実行する。救済用の版は HDD と違ってもよい。
+hsync boot は起動ファイルの控えを作らない。以前の /boot/vmkernel.old が残っていれば手で消す。
 救済中の更新には `hsync --root /hdN rescue` を使う。N は対象の区画番号に置き換える。
 
 救済中は / が読み取り専用の rd0 になる。作業には /tmp を使い、設定は /hdN/etc を直す。
@@ -61,8 +62,8 @@ LAN の rshell が使える。PC-98 で NIC がなければシリアルを使う
 
 - 検査は `fsck /hdN`、未マウントなら `fsck hdN`。遠隔では -p を付ける。
 - 全体を入れ直す場合、/usr が別区画なら先に `mount /hdN/usr DEV ext2` で付ける。
-  rshell で `sfs run hsync --root /hdN --verify --no-backup` を実行する。
-  救済中は HDD のカーネルを起動版と照合できないため、控えを作らずに置き換える。
+  rshell で `sfs run hsync --root /hdN --verify` を実行する。
+  FD・救済の像が控えを作っていた版の hsync なら、`--no-backup` も付ける (付けないとカーネルだけ断る)。
 - 作り直すには CD を用意して `cdinst` を使う。救済中は install と install --stage2 は使えない。
 - 直した後に `reboot` で HDD から起動し直す。
 
@@ -111,10 +112,6 @@ ext2 かどうかは KAPI を足さずに**根の `stat`** で見る: ext2 は�
   パスは `bin/a.bin` のように根からの相対なので `<根>/bin/a.bin` と突き合わせる。
   名札の写しは他のファイルと同じく `<根>/.deploy/manifest.txt` へ運ばれる。
   `--expect-build` は同期元の名札だけを見るので変わらない。
-- `/boot/vmkernel.old` は `<根>/boot/vmkernel.old` に作る。ただし**起動した版の照合は
-  走っているカーネルの記録** (FD の版) と比べるので、FD 起動から `<根>` の
-  `vmkernel.lz4` を置き換えると、ほぼ必ず `not_booted_image` で断る。旧版を残さずに
-  進むなら `--no-backup` (下の「カーネルの .old」)。
 - `/sys` / `/boot` を更新したときの再起動の案内。
 
 **別デバイスへの全体復旧**: 正規化した ext2 マウント根の `st_dev` が稼働ルートと
@@ -138,29 +135,21 @@ ext2 かどうかは KAPI を足さずに**根の `stat`** で見る: ext2 は�
    FD の書込み禁止を解除して再試行する。peer は既定 auto。
    LAN に他のホストがあるときだけ `sfs lan peer <ホストNICのMAC>` を指定する。
    自動へ戻すには `sfs lan peer auto`。
-3. 新 FD ではホストから次の1行を送る。`sfs run` は本体キーボードでなく、
+3. ホストから次の1行を送る。`sfs run` は本体キーボードでなく、
    rshell の行全体として送信する。
 
 ```
-rshell_serial.py --port <port> --sfs-lan --timeout 600 cmd sfs run hsync --root /hd0 --verify --no-backup
+rshell_serial.py --port <port> --sfs-lan --timeout 600 cmd sfs run hsync --root /hd0 --verify
 ```
 
-旧 FD (L-F2 `32b07e4` 以降、FDRECOV-1 未搭載) は全体同期で `/sys` を除外するため、
-同じ接続で次の2行を順に実行する。**旧 FD でも `sfs lan on` が失敗したら
-書込み禁止を解除して再試行する** (保存失敗の説明文は出ない)。
+FD・救済の像が控えを作っていた版の hsync なら、`--no-backup` も付ける (付けないとカーネルだけ断る)。
 
-```
-rshell_serial.py --port <port> --sfs-lan --timeout 600 cmd sfs run hsync --root /hd0 --force-kapi --verify --no-backup
-rshell_serial.py --port <port> --sfs-lan --timeout 600 cmd sfs run hsync --root /hd0 --force-kapi --verify --no-backup sys
-```
-
-4. 新 FD の1行、旧 FD の2行とも、終了成功かつ `errors=0` を確認した後だけ、
+4. 終了成功かつ `errors=0` を確認した後だけ、
    FD を外して HDD から再起動し、ver・shell・代表アプリを確認する。
-   `--verify` は同サイズ・同mtimeの破損も修復する。`--no-backup` は起動実績の
-   分からない宛先カーネルの `.old` を作らない。
+   `--verify` は同サイズ・同mtimeの破損も修復する。
 
 一式の原子性は保証しない。通信断・電源断・CRC 不一致時は FD のまま原因を直し、
-新 FD は1行、旧 FD は2行とも再実行する。同期中は配備元を変更しない。
+もう一度実行する。同期中は配備元を変更しない。
 同期は HDD にだけ書き、LAN 設定を済ませた FD の内容は変えない。
 シリアル制御と LAN 転送の両方を使い、raw socket 権限・シリアル速度は既存設定に従う。
 
@@ -495,26 +484,6 @@ STALE  /bin/.hs~wc (一時ファイルを消せない err=-15。次の実行が�
 旨を表示する。shlib は起動時ロード、カーネルはブート時ロードなので、
 **hsync の成功は稼働版の切替完了ではない**。再起動は自動では行わない。
 
-## カーネルの .old (票 TASK_SERIAL_HOSTFS §1-v3)
-
-`/boot/vmkernel.lz4` を置き換える前に、**ディスク上の今の vmkernel.lz4 の CRC**
-(VK32 v2 のファイル全体の CRC32、`image_crc` 欄を 0 として) と**起動したイメージの
-CRC** (ローダが検査して記録した値、`ver` の `Image CRC:`、KAPI v65
-`boot_image_info`) を比べる。
-
-- 一致 → `/boot/vmkernel.old` を**複製 → 読戻し検証 → rename** で作ってから置き換える
-  (`BACKUP` 行)。本名が存在しない時間は作らない
-- 一致しない / 記録が無い / 読めない → **置き換えない** (`reason=not_booted_image` /
-  `boot_image_unknown` / `boot_image_unreadable`)。FD で起動した・前回の更新の後に
-  まだ再起動していない、のどれか。承知の上なら `--no-backup`
-- `--root` のときも照合するのは**走っているカーネルの起動記録**。FD で起動して
-  `--root /hd0` を更新すると FD の版と比べることになり、`not_booted_image` で断る
-  (案内に `--root` の行が付く)。`--no-backup` で `.old` を作らずに進む
-- 戻すのはカーネルだけ。起動しなくなったら FD で起動し、`/hd0/boot/vmkernel.old` を
-  `/hd0/boot/vmkernel.lz4` へ戻す。**KAPI が上がる更新 (`hsync sys` を伴う) では
-  カーネルだけを戻しても `/sys` と食い違うので、復旧は保証しない** (決裁 5)。
-  ext2 は非ジャーナルなので電源断での媒体破損までは保証しない
-
 ## OPTIONS
 
 - `-f`, `--force` — 同一判定 (サイズ・日時・内容比較) を省いて上書きする。
@@ -538,8 +507,6 @@ CRC** (ローダが検査して記録した値、`ver` の `Image CRC:`、KAPI v
   (`reason=manifest_absent` / `manifest_invalid`)、範囲を絞った同期のときは
   表示だけして続ける (名札はルートの世代であって、絞った範囲を保証しない)。
   **読めて不一致と分かった場合は絞り込みでも断る**
-- `--no-backup` — `/boot/vmkernel.lz4` を置き換える前に `/boot/vmkernel.old` を
-  作らない (下の「カーネルの .old」)。起動した版と確かめられないときに進む口
 - `--force-kapi` — KAPI の門 (上の表) で断る状態でも、理由を表示して続ける。
   配置違いのユーザーランドを持ち込むと、アプリは exec で
   `KAPI ABI generation mismatch; rebuild required` と断られ、`/sys` の常駐シェルなら
@@ -601,7 +568,7 @@ hsync sys       /sys を明示して同期 (シェル再起動が必要)
 hsync -f sys    /host/sys/ を比較せず強制同期
 hsync --verify  同サイズの内容を比較する (既定と同じ)
 hsync --unsafe-overwrite   KAPI v52 のカーネルで旧来の直接上書きを使う
-hsync --root /hd0 --no-backup boot   FD 起動から HDD の /hd0/boot を更新する
+hsync --root /hd0 boot   FD 起動から HDD の /hd0/boot を更新する
 hsync --root /hd0 sys      FD 起動から /hd0/sys を更新する
 hsync --root /hd0          FD 起動から /hd0 全体 (sys も含む) を更新する
 ```
@@ -609,7 +576,7 @@ hsync --root /hd0          FD 起動から /hd0 全体 (sys も含む) を更新
 SerialFS 越し (実機、ホストで `rshell_serial.py --serve-host <dir>`):
 
 ```
-sfs run hsync --root /hd0 --no-backup boot
+sfs run hsync --root /hd0 boot
 ```
 
 ## SEE ALSO
@@ -624,11 +591,9 @@ install, ls, ver, cfg
 ## 起動用ファイルの更新
 
 配布元の shell.bin が別機種なら --root の有無にかかわらず machine_mismatch で
-1 件も書かずに終了する。boot は控えを作れることを先に確かめ、部品、LAN 部品、
+1 件も書かずに終了する。boot は部品、LAN 部品、
 カーネルの順に更新する。途中で失敗すると SKIP の reason=boot_incomplete と
 remaining に残り件数を表示する。再起動せず、原因を取り除いて同じ木で hsync boot を打ち直す。
 
 PowerMac は NORMAL 以上で使う。hsync boot の後は reboot、OF で
 `boot hd:2,\LOADER.ELF`、ver で Image CRC を確認し、hsync、hsync sys の順に実行する。
-/boot/vmkernel.elf の初回配置では控えは無い。以後は起動版と一致する ELF を
-/boot/vmkernel.old に残す。

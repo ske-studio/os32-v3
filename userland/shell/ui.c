@@ -46,12 +46,26 @@ static int prompt_wait(void)
     return 0;
 }
 
+#ifndef SHELL_AS_APP
+static int line_y; /* 入力行の先頭がある画面の行 */
+#endif
+
 static int prompt_key(int actions, int empty)
 {
     int key;
-    if (!actions) return sh_getkey();
-    key = input_policy_prompt_key(g_api, sh_trykey, prompt_wait, empty);
-    sh_idle_mark();
+#ifndef SHELL_AS_APP
+    int y = g_api->console_get_cursor_y();
+#endif
+    if (actions) {
+        key = input_policy_prompt_key(g_api, sh_trykey, prompt_wait, empty);
+        sh_idle_mark();
+    } else {
+        key = sh_getkey();
+    }
+#ifndef SHELL_AS_APP
+    /* 待つ間に IME の行の確保や記録の表示で画面が流れた分。 */
+    line_y += g_api->console_get_cursor_y() - y;
+#endif
     return key;
 }
 
@@ -109,7 +123,9 @@ static char hist_buf[HIST_SIZE][HIST_LINE_MAX];
 static int  hist_count = 0;
 static int  hist_idx   = 0;
 static int  hist_dirty = 0;
+#ifdef SHELL_AS_APP
 static int  prev_draw_len = 0;
+#endif
 
 static void hist_add(const char *s) {
     int i;
@@ -146,28 +162,61 @@ static void show_prompt(void) {
  * ホスト TDD が同じソースを #include できるように別ファイルにしてある。 */
 #include "sh_redraw.inc"
 #else
-static void redraw_line(const char *buf, int len, int cursor) {
-    int i, cl, columns = 0;
-    char tmp_buf[CMD_BUF_SIZE];
-    g_api->console_set_cursor(0, g_api->console_get_cursor_y());
-    show_prompt();
-    /* バッファ内容をNUL終端コピーしてUTF-8対応印字 */
-    for (i = 0; i < len && i < CMD_BUF_SIZE - 1; i++) tmp_buf[i] = buf[i];
-    tmp_buf[i] = '\0';
-    g_api->shell_print_utf8(tmp_buf, ATTR_WHITE);
-    for (i = 0; i < len; i++) {
-        columns += sh_char_columns(buf + i);
-    }
-    cl = prev_draw_len - columns;
-    for (i = 0; i < cl; i++) g_api->shell_putchar(' ', ATTR_WHITE);
-    prev_draw_len = columns;
+/* 常駐の BS は左のセルを消す。移動にはプロンプト直後を基準にした
+ * セル位置を使い、折り返しで画面が流れた分は描画後の行から引く。 */
+static int line_cols, line_x, line_end;
 
-    g_api->console_set_cursor(0, g_api->console_get_cursor_y());
-    show_prompt();
-    for (i = 0; i < cursor; i++) {
-        int width = sh_char_columns(buf + i);
-        while (width--) g_api->console_set_cursor(g_api->console_get_cursor_x() + 1, g_api->console_get_cursor_y());
-    }
+static void begin_line(void)
+{
+    int rows;
+    g_api->console_get_size(&line_cols, &rows);
+    line_x = g_api->console_get_cursor_x();
+    line_y = g_api->console_get_cursor_y();
+    line_end = line_x;
+}
+
+/* 行末に全角の先頭だけは置けないので、残り 1 セルを飛ばす。 */
+static int advance_cells(int cell, int width)
+{
+    if (width == 2 && cell % line_cols == line_cols - 1) cell++;
+    return cell + width;
+}
+
+static void set_line_cursor(int cell)
+{
+    g_api->console_set_cursor(cell % line_cols, line_y + cell / line_cols);
+}
+
+static int line_cell(const char *buf, int pos)
+{
+    int cell = line_x;
+    for (int i = 0; i < pos; i++)
+        cell = advance_cells(cell, sh_char_columns(buf + i));
+    return cell;
+}
+
+static void line_drawn(int end)
+{
+    line_end = end;
+    line_y = g_api->console_get_cursor_y() - end / line_cols;
+}
+
+static void erase_tail(int from)
+{
+    set_line_cursor(from);
+    for (int i = from; i < line_end; i++) g_api->shell_putchar(' ', ATTR_WHITE);
+    line_drawn(line_end);
+    set_line_cursor(from);
+    line_end = from;
+}
+
+static void redraw_line(const char *buf, int len, int cursor)
+{
+    /* 折り返し位置が変わると全角の直前にも古い字が残り得る。 */
+    erase_tail(line_x);
+    g_api->shell_print_utf8(buf, ATTR_WHITE);
+    line_drawn(line_cell(buf, len));
+    set_line_cursor(line_cell(buf, cursor));
 }
 #endif
 
@@ -711,7 +760,12 @@ void shell_run(const char *startup_notice) {
         int actions = rc == 0;
         int eof = 0;
         show_prompt();
-        cmd_pos = cmd_len = cmd_buf[0] = prev_draw_len = 0;
+#ifdef SHELL_AS_APP
+        prev_draw_len = 0;
+#else
+        begin_line();
+#endif
+        cmd_pos = cmd_len = cmd_buf[0] = 0;
         cmd_dropped = 0;
         sh_mark_drawn(cmd_buf, 0);
         hist_idx = hist_count;
@@ -741,11 +795,25 @@ process_key:
                     cmd_len = cmd_pos;
                 } else if (key != SH_ACTION + KBD_POLICY_ACTION_REDRAW) continue;
                 sh_drop_drawn();
+#ifndef SHELL_AS_APP
+                if (key == SH_ACTION + KBD_POLICY_ACTION_REDRAW) {
+                    set_line_cursor(line_end);
+                    g_api->shell_putchar('\n', ATTR_WHITE);
+                    show_prompt();
+                    begin_line();
+                }
+#endif
                 redraw_line(cmd_buf, cmd_len, cmd_pos);
                 continue;
             }
 
-            if ((key & 0xFF) == 0x0D) { g_api->shell_putchar('\n', ATTR_WHITE); break; }
+            if ((key & 0xFF) == 0x0D) {
+#ifndef SHELL_AS_APP
+                if (cmd_pos != cmd_len) set_line_cursor(line_end);
+#endif
+                g_api->shell_putchar('\n', ATTR_WHITE);
+                break;
+            }
             if ((key & 0xFF) == 0x08) {
                 if (cmd_pos > 0) {
                     int start = cmd_pos - 1;
@@ -758,10 +826,9 @@ process_key:
                         sh_backspace_tail(cmd_buf, cmd_len, sh_char_columns(cmd_buf + start));
                         prev_draw_len = cmd_len;
 #else
-                        int cells = sh_char_columns(cmd_buf + start);
-                        cmd_pos = cmd_len = start; cmd_buf[cmd_len] = 0;
-                        while (cells--) { g_api->shell_putchar(0x08, ATTR_WHITE); prev_draw_len--; }
-                        sh_mark_drawn(cmd_buf, cmd_len);
+                        cmd_pos = cmd_len = start;
+                        cmd_buf[cmd_len] = 0;
+                        erase_tail(line_cell(cmd_buf, cmd_pos));
 #endif
                     } else {
                         int i, removed = cmd_pos - start;
@@ -797,41 +864,41 @@ process_key:
              * のでここは通らず、CUI 直起動のときだけ効く。 */
             if ((key >> 8) == 0x3B) { /* LEFT */
                 if (cmd_pos > 0) {
-                    int cells;
                     cmd_pos--;
                     while (cmd_pos > 0 && (((u8)cmd_buf[cmd_pos] & 0xC0) == 0x80)) cmd_pos--;
 #ifdef SHELL_AS_APP
-                    cells = 1;
+                    g_api->shell_putchar(0x08, ATTR_WHITE);
 #else
-                    cells = sh_char_columns(cmd_buf + cmd_pos);
+                    set_line_cursor(line_cell(cmd_buf, cmd_pos));
 #endif
-                    while (cells--) g_api->shell_putchar(0x08, ATTR_WHITE);
                     sh_drop_drawn();
                 } continue;
             }
             if ((key >> 8) == 0x3C) { /* RIGHT */
                 if (cmd_pos < cmd_len) {
-                    char ch[CMD_BUF_SIZE]; int n = 0;
-                    ch[n++] = cmd_buf[cmd_pos++];
-                    while (cmd_pos < cmd_len && (((u8)cmd_buf[cmd_pos] & 0xC0) == 0x80)) ch[n++] = cmd_buf[cmd_pos++];
-                    ch[n] = 0;
-                    if (n == 1) g_api->shell_putchar(ch[0], ATTR_WHITE);
-                    else g_api->shell_print_utf8(ch, ATTR_WHITE);
+#ifdef SHELL_AS_APP
+                    int start = cmd_pos;
+#endif
+                    cmd_pos++;
+                    while (cmd_pos < cmd_len && (((u8)cmd_buf[cmd_pos] & 0xC0) == 0x80)) cmd_pos++;
+#ifdef SHELL_AS_APP
+                    if (cmd_pos == start + 1) g_api->shell_putchar(cmd_buf[start], ATTR_WHITE);
+                    else sh_put_run(cmd_buf, start, cmd_pos);
+#else
+                    set_line_cursor(line_cell(cmd_buf, cmd_pos));
+#endif
                     sh_drop_drawn();
                 } continue;
             }
             if ((key >> 8) == 0x3E) { /* HOME */
-                while (cmd_pos > 0) {
-                    int cells;
-                    cmd_pos--;
-                    while (cmd_pos > 0 && (((u8)cmd_buf[cmd_pos] & 0xC0) == 0x80)) cmd_pos--;
 #ifdef SHELL_AS_APP
-                    cells = 1;
+                sh_cursor_back(cmd_buf, 0, cmd_pos);
 #else
-                    cells = sh_char_columns(cmd_buf + cmd_pos);
+                set_line_cursor(line_x);
 #endif
-                    while (cells--) g_api->shell_putchar(0x08, ATTR_WHITE);
-                } sh_drop_drawn(); continue;
+                cmd_pos = 0;
+                sh_drop_drawn();
+                continue;
             }
             if ((key >> 8) == 0x39) { /* DEL */
                 if (cmd_pos < cmd_len) {
@@ -847,6 +914,7 @@ process_key:
                 if (npos == -1) {
 #ifndef SHELL_AS_APP
                     show_prompt();
+                    begin_line();
 #endif
                     redraw_line(cmd_buf, cmd_len, cmd_pos);
                 }
@@ -904,7 +972,7 @@ process_key:
 #ifdef SHELL_AS_APP
                                 prev_draw_len = cmd_len;
 #else
-                                prev_draw_len += sh_char_columns(utf8_tmp);
+                                line_drawn(advance_cells(line_end, sh_char_columns(utf8_tmp)));
 #endif
                                 sh_mark_drawn(cmd_buf, cmd_len);
                             } else {
@@ -927,7 +995,7 @@ process_key:
 #ifdef SHELL_AS_APP
                             prev_draw_len = cmd_len;
 #else
-                            prev_draw_len++;
+                            line_drawn(line_end + 1);
 #endif
                             sh_mark_drawn(cmd_buf, cmd_len);
                         } else {

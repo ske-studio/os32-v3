@@ -145,6 +145,7 @@ static void setup(void)
 {
     pc98_base_init();
     platform.bar0_phys=(u32)gf_bar0;
+    platform.display_va=(volatile u8 *)gf_bar1; platform.bar0_va=(volatile u8 *)gf_bar0;
     platform.display_phys=(u32)gf_bar1;
     foundation.io.timing.clock_us=clock_us;
     channel.state=GF2_RUN; channel.epoch=1; accel.epoch=1; accel.ready=true;
@@ -171,7 +172,7 @@ static void setup(void)
     ledger_surfaces[6].backing=LEDGER_SB_VRAM;
     gfx_backend_geforce=geforce_backend_ops;
     gfx_set_backend_pref(LEDGER_SF_GEFORCE);
-    geforce_backend_bind(&device,geforce_pc98_safe,(u32)gf_bar0,point,0);
+    geforce_backend_bind(&device,geforce_pc98_safe,point,0);
     geforce_backend_stop_bind(stop);
     gui=ROUTE_CASE>=4;
 }

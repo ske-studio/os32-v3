@@ -185,22 +185,32 @@
       "irq": false
     },
     {
-      "symbol": "geforce_resource_lookup",
-      "source": "sys/dev/video/geforce/geforce_module.h",
+      "symbol": "gfp_map",
+      "source": "sys/platform/pc98/platform_gf.h",
       "context": "normal",
-      "irq": false
+      "irq": false,
+      "on": "pc98"
     },
     {
-      "symbol": "paging_device_map",
-      "source": "sys/kern/mm/paging.h",
+      "symbol": "gfp_unmap",
+      "source": "sys/platform/pc98/platform_gf.h",
       "context": "normal",
-      "irq": false
+      "irq": false,
+      "on": "pc98"
     },
     {
-      "symbol": "paging_device_unmap",
-      "source": "sys/kern/mm/paging.h",
+      "symbol": "gfp_map",
+      "source": "sys/platform/powermac/platform_gf.h",
       "context": "normal",
-      "irq": false
+      "irq": false,
+      "on": "powermac"
+    },
+    {
+      "symbol": "gfp_unmap",
+      "source": "sys/platform/powermac/platform_gf.h",
+      "context": "normal",
+      "irq": false,
+      "on": "powermac"
     },
     {
       "symbol": "gfx_policy_scan_changed",

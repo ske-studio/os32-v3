@@ -53,7 +53,7 @@ class Operator:
         boot = boot.lower()
         if (self.pending is not None and self.pending['state'] not in ('done', 'truncated') and
                 self.pending['boot'] != boot):
-            if self.pending['mode'] == 'cui' and self.pending['line'] == 'reboot':
+            if self.pending['mode'] == 'cui' and self.pending['line'] in ('reboot', 'reboot rescue'):
                 self._retire()
             else:
                 self.pending['state'] = 'UNKNOWN'

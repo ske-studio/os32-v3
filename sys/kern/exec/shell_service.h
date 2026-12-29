@@ -34,9 +34,9 @@
 
 /* 表の印 ("SVS1" の little endian) と版。欄の追加・意味の変更で版を上げる。 */
 #define SHELL_SERVICE_MAGIC 0x31535653u
-#define SHELL_SERVICE_VERSION 4u
-/* ILP32 の版4。u32 3語と関数番地7語。 */
-#define SHELL_SERVICE_SIZE 40u
+#define SHELL_SERVICE_VERSION 5u
+/* ILP32 の版5。u32 3語と関数番地8語。 */
+#define SHELL_SERVICE_SIZE 44u
 
 /* shell_service_reject_last の理由番号 (どの段で落ちたか)。 */
 #define SHELL_SVC_REJ_INACTIVE  1   /* 段 A: 登録されていない (retire 後・publish 前) */
@@ -100,6 +100,7 @@ typedef struct {
     i32 (__cdecl *font_guard_run)(int (*call)(void *), void *ctx);
     int (*gfx_table_get)(u32 version, u32 required, const WmGfx **out);
     void (*boot_settled)(void);
+    int (*boot_rescue)(void);      /* 救済で再起動する。戻るのは失敗の時だけ */
 } ShellService;
 
 #if defined(__i386__) || (defined(__powerpc__) && __SIZEOF_POINTER__ == 4)

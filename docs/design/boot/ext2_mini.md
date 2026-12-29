@@ -2,7 +2,7 @@
 > 状態: **現行 (2026-11-18)** — 出所: TASK_HDD_INSTALL §1-v3 N8 の契約を今のソースと照らして要約
 ソース: `boot/ext2_mini.c` (`ext2m_init`・`ext2m_lookup`・`ext2m_read_file`)・宣言 `boot/boot_defs.h` (`EXT2M_ERR_TOO_BIG`・`EXT2M_ERR_SHORT`)・呼び手 `boot/boot_main.c`
 
-HDD ローダが ext2 の `/boot/vmkernel.lz4` を読むための最小の読み手。
+HDD ローダが ext2 の `/boot/vmkernel.lz4` と救済用の `/boot/rescue.img` を読むための最小の読み手。起動中の印があれば `boot_main` は直接救済の像を読み、通常の像の読込み・検査に失敗した時も一度試す。救済も失敗すれば止まる。
 
 <a id="上限-ext2m_read_fileino-buf-max_size"></a>
 ## 読み先と上限

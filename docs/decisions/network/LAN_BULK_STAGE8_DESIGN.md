@@ -102,7 +102,7 @@ SfsLink は HostFS と install の像の指定を共有し、CALL と生の側�
 
 旧像の broadcast HELLO → STAT・LIST・READ → 不許可の WRITE (ROFS)、同じ seq の再提示、別 MAC と DUMP の無応答、目録の new → status → data を確認する。allow-write=false、iso 欄なしで読めること。同じ agent に対しゲストを再起動して link HELLO → SFS CALL で同じ root を読む。同じ NIC に別の peer と root の agent がいても、どちらの HELLO とその後の要求にも別の agent は応答せず台帳も動かさない。CLI 優先も照合する。
 
-旧像へ戻す時はその成果物を root にして sfs run hsync boot。起動しない場合は救済 FD を使う。Ra266 の救済 FD と FD 像を 8b 以降で作り直し、HDD の /boot/vmkernel.old も新版になったら、生の受け口と案内を消す。時期は [持越し台帳](../../tasks/DEFERRED_TESTS.md) で管理する。
+旧像へ戻す時はその成果物を root にして sfs run hsync boot。起動しない場合は救済 FD を使う。Ra266 の救済 FD と FD 像を 8b 以降で作り直し、HDD の /boot/rescue.img も新版になったら、生の受け口と案内を消す。時期は [持越し台帳](../../tasks/DEFERRED_TESTS.md) で管理する。
 
 ## 4 失敗の文言
 

@@ -732,7 +732,7 @@
   gate: T2h
   mode: manual
   status: deferred
-  contract: docs/tasks/DEFERRED_TESTS.md#E11-9
+  contract: docs/archive/v3/DEFERRED_CLOSED.md
   prereq: "17MB PEGC; pending E11-9; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
   entry: Explicit e12 supplemental checks
   observe:
@@ -1845,8 +1845,8 @@
   - 先頭で deploy_source_check.py --root <配備元> --deploy-set <その一式のdeploy-set.json> により配備元の余剰0を確認。余剰があれば --prune-extra で候補を確認し --prune-extra --delete で掃除して再照合、rc=0まで同期しない。新一式は make deploy-u3 HOSTDRV_DIR=<配備元の根> で FD→HostDrv を同じ build で配り、その期待表を使う。
   - 同期前に deploy_source_check.py で .deploy/manifest.txt 全行の配備元の存在/size/CRC を照合し管理対象ゲストパス一覧を保存。欠け/不一致が1件でもあれば同期しない (E1)。SerialFS/HostDrvの根と
     make deploy の名札の対応も確かめる。
-  - 本ビルドの新 FD で起動し FD の新 hsync を使用 → hsync --root /hd0 --no-backup (全体、/sys除外) 完遂 → hsync --root /hd0 sys 完遂。HDDのhsyncで更新しない。
-  - hsync --root /hd0 --no-backup --verify と hsync --root /hd0 sys --verify を両方実行、全件 byte比較の変更0/errors0/extra0を採る。サイズ+mtimeだけの2回目0件を証明にしない。
+  - 本ビルドの新 FD で起動し FD の新 hsync を使用 → hsync --root /hd0 (全体、/sys除外) 完遂 → hsync --root /hd0 sys 完遂。HDDのhsyncで更新しない。
+  - hsync --root /hd0 --verify と hsync --root /hd0 sys --verify を両方実行、全件 byte比較の変更0/errors0/extra0を採る。サイズ+mtimeだけの2回目0件を証明にしない。
   - 'ゲスト書込み後の照合: np21w_ctl.py stop → nhd_deploy.py umount --profile t2h → pull --profile t2h → verify-set --profile t2h --set
     build/out/deploy-set.json。期待表は L-h 成果物に束縛し、core/userland/assets の集合・size・sha256、unicode.bin・vmkernel.lz4・.shlib を含める。非配備
     kernel.bin/sqlite.bin/SDK/raw boot/apps/game は除外、設定 allow-list は任意存在・内容不問、管理対象の欠損/改変/余剰 0。'
@@ -2110,8 +2110,8 @@
     CDも確保。R1c-2(d)予行の合格証拠を要求。'
   - 同期前に deploy_source_check.py で .deploy/manifest.txt 全行の配備元の存在/size/CRC を照合し管理対象ゲストパス一覧を保存。欠け/不一致が1件でもあれば同期しない (E1)。SerialFS/HostDrvの根と
     make deploy の名札の対応も確かめる。
-  - 本ビルドの新 FD で起動し FD の新 hsync を使用 → hsync --root /hd0 --no-backup (全体、/sys除外) 完遂 → hsync --root /hd0 sys 完遂。HDDのhsyncで更新しない。
-  - hsync --root /hd0 --no-backup --verify と hsync --root /hd0 sys --verify を両方実行、全件 byte比較の変更0/errors0/extra0を採る。サイズ+mtimeだけの2回目0件を証明にしない。
+  - 本ビルドの新 FD で起動し FD の新 hsync を使用 → hsync --root /hd0 (全体、/sys除外) 完遂 → hsync --root /hd0 sys 完遂。HDDのhsyncで更新しない。
+  - hsync --root /hd0 --verify と hsync --root /hd0 sys --verify を両方実行、全件 byte比較の変更0/errors0/extra0を採る。サイズ+mtimeだけの2回目0件を証明にしない。
   - deploy_source_check.pyの管理対象ゲストパス一覧とシリアル ls -R (/boot /sys /sbin /usr /etc の配備物) を照合、期待一覧/allow-listにない余剰を列挙。欠け/内容差/余剰が1件でもあればHDD起動しない。verify-setはNP21/W専用なので実機の代用にしない。
   - 個別承認した更新後HDD起動で ver(APIが配備版と一致/Commit/Image CRC)、shlib、mem固定欄、owner-start/exit の正常対照。
   expect:
@@ -2141,9 +2141,9 @@
   entry: '起動不能時: 旧一式の名札照合; v2.1 FD; 旧全体/sys同期; 両--verify; ls -R; HDD'
   observe:
   - 先頭で deploy_source_check.py --root <配備元> --deploy-set <その一式のdeploy-set.json> により配備元の余剰0を確認。余剰があれば --prune-extra で候補を確認し --prune-extra --delete で掃除して再照合、rc=0まで同期しない。新一式は make deploy-u3 HOSTDRV_DIR=<配備元の根> で FD→HostDrv を同じ build で配り、その期待表を使う。
-  - 旧配備元についてもdeploy_source_check.pyで名札全行の存在/size/CRCを同期前に照合。v2.1 FDで起動、旧SerialFS配備元に対し hsync --root /hd0 --no-backup → hsync
-    --root /hd0 sys。旧FDのCRCと新HDDkernelのCRCが違うので --no-backup。
-  - hsync --root /hd0 --no-backup --verify と hsync --root /hd0 sys --verify の変更0/errors0、旧管理対象一覧とシリアルls -Rの余剰0を確認してHDD起動、v2.1のGUI含む旧一式へ復帰。欠け/差/余剰があれば起動しない。CD
+  - 旧配備元についてもdeploy_source_check.pyで名札全行の存在/size/CRCを同期前に照合。v2.1 FDで起動、旧SerialFS配備元に対し (v2.1 の hsync には --no-backup も付ける) hsync --root /hd0 → hsync
+    --root /hd0 sys。
+  - hsync --root /hd0 --verify と hsync --root /hd0 sys --verify の変更0/errors0、旧管理対象一覧とシリアルls -Rの余剰0を確認してHDD起動、v2.1のGUI含む旧一式へ復帰。欠け/差/余剰があれば起動しない。CD
     MinimalはCUIまでの復旧と別記。
   expect:
     source_missing: 0

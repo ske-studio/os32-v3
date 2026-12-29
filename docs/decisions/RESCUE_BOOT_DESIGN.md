@@ -88,6 +88,7 @@ PowerMac で `vmkernel.elf` が無いだけなら救済へ行かない。入れ�
 | 自分からの再起動 | `boot_mark_set` が `sys_register_reboot` (sys/kern/sys.c) に登録した 1 本で外す。予約 fsck の後の再起動、profile の中の `reboot` もこれで済む | boot_mark.c |
 - **表**: sys/kern/exec/shell_service.h の `ShellService` の末尾に `void (*boot_settled)(void)` を足し、版 3→4・大きさ 36→40。公開の KAPI ではない。gshell は ffi.rs の構造体も合わせる。CUI は `__os32_aux` (sdk/crt/crt0_c.c) から印と版を見て呼ぶ。`shell --fsck` と `sh.bin` は呼ばない。
 - 2 回目以降や、立てていない時の `boot_settled()` は何もしない。
+- **自分から救済に入る** (2026-12-30、ユーザー「たして」): `reboot rescue` が、印を立て直して再起動する。内部の表の末尾に `int (*boot_rescue)(void)` を足し、版 4→5・大きさ 40→44。ローダーは印を見るだけなので変えない。救済の起動の記録には、外す 2 の 1 行がそのまま出る。救済の像が起動しない時は印が残り、電源を入れ直しても救済を試し続けるので、起動フロッピーか CD から戻す。
 
 | 場合 | 次の起動 |
 |---|---|

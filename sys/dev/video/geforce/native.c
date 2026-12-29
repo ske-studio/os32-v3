@@ -1,5 +1,6 @@
 /* Native production transport. Permanent boot maps: no kpeek/recover window,
  * no temporary PTE edits. P5 owns paging_map_phys before reservation freeze. */
+#include "endian_dma.h"
 #include "production.h"
 #include "geforce_module.h"
 #include "../../../include/sys.h"
@@ -13,20 +14,17 @@ int gf_production_mapped(struct gf_production *p)
     }
     return 0;
 }
-/* STUB(gf-words): 恒等写像をやめ、MMIO に LE の口を使う */
 int gf_production_mmio(struct gf_production *p, u32 bar, u32 off, u32 width,
                         bool write, u32 *value)
 {
-    u32 phys=p->display.bars[bar].base+off;
+    volatile u8 *base=bar==GF_MODE_REGISTER_BAR ? p->display.bar0_map : p->display.bar1_map;
+    volatile u8 *v=base+off;
     if (width==1) {
-        volatile u8 *v=P2V_IO(phys);
         if (write) *v=(u8)*value; else *value=*v;
     } else if (width==2) {
-        volatile u16 *v=P2V_IO(phys);
-        if (write) *v=(u16)*value; else *value=*v;
+        if (write) mmio_wr16_le(v,*value); else *value=mmio_rd16_le(v);
     } else {
-        volatile u32 *v=P2V_IO(phys);
-        if (write) *v=*value; else *value=*v;
+        if (write) mmio_wr32_le(v,*value); else *value=mmio_rd32_le(v);
     }
     return 0;
 }

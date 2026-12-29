@@ -2,6 +2,7 @@
  * its existing value-only framebuffer loan on each call. BAR1 bounds match
  * geforce_platform.c's permanent boot display map, not the larger WC range.
  * Dword stores and BAR0 drain follow gf_present.c (GF6200_4C_DESIGN §4). */
+#include "endian_dma.h"
 #include "gfx_hal.h"
 #include "gf_direct_rows.h"
 #include "memmap.h"
@@ -52,7 +53,6 @@ static int direct_rect(struct video_fb *fb, int x, int y, int w, int h,
     return 0;
 }
 
-/* STUB(gf-words): 画面の恒等写像をやめる */
 int gf_direct_put(int x, int y, int w, int h, const u8 *src, u32 pitch, int key)
 {
     struct video_fb fb;
@@ -60,7 +60,7 @@ int gf_direct_put(int x, int y, int w, int h, const u8 *src, u32 pitch, int key)
     int rc = direct_rect(&fb, x, y, w, h, src, pitch);
     if (rc) return rc;
     const struct geforce_platform *p = geforce_context->platform;
-    volatile u8 *dst = P2V_IO(fb.phys);
+    volatile u8 *dst = p->display_va + (fb.phys - p->display_phys);
     dst += (u32)y * fb.pitch + (u32)x;
     for (int row = 0; row < h; row++) {
         rc = p->point(p->opaque);
@@ -78,19 +78,18 @@ int gf_direct_put(int x, int y, int w, int h, const u8 *src, u32 pitch, int key)
         dst += fb.pitch;
     }
     /* Drain WC/posted BAR1 writes before the caller submits GPU commands. */
-    volatile u8 *bar0 = P2V_IO(p->bar0_phys);
-    (void)*(volatile u32 *)(bar0 + GF_DIRECT_PFB_AMOUNT);
+    volatile u8 *bar0 = p->bar0_va;
+    (void)mmio_rd32_le(bar0 + GF_DIRECT_PFB_AMOUNT);
     return 0;
 }
 
-/* STUB(gf-words): 画面の恒等写像をやめる */
 int gf_direct_get(int x, int y, int w, int h, u8 *dst, u32 pitch)
 {
     struct video_fb fb;
     int rc = direct_rect(&fb, x, y, w, h, dst, pitch);
     if (rc) return rc;
     const struct geforce_platform *p = geforce_context->platform;
-    const volatile u8 *src = P2V_IO(fb.phys);
+    const volatile u8 *src = p->display_va + (fb.phys - p->display_phys);
     src += (u32)y * fb.pitch + (u32)x;
     for (int row = 0; row < h; row++) {
         rc = p->point(p->opaque);

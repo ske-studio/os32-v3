@@ -90,7 +90,7 @@ make programs
 ### §3-2 版番号と前方互換
 
 現行は v127、KAPI ABI 世代 10。番号と署名は §3-5 の生成表を参照する。
-v127 は NV12 の絵または場を表す `GFX2_EXT_MPEG_PICTURE` (12、`GFX2_MpegPicture` 148 B) を追加。束に 1 件だけ置ける。能力は記録 6 と共用し、装置の対応までは記録 12 に NOSYS を返す。
+v127 は NV12 の絵または場を表す `GFX2_EXT_MPEG_PICTURE` (12、`GFX2_MpegPicture` 148 B) を追加。束にはこの記録 1 件だけを置く。能力は記録 6 と共用する。GeForce は参照なし (`refs` = 0) を実装し、参照ありと、ほかの装置は NOSYS。実機は未確認。
 v126 の `gfx2_extended` は `GFX2_EXT_PAL_BLIT` (11、`GFX2_PalBlit` 1112 B) で INDEX8 を表の 256 色から RGB565・XRGB8888 に展開する。STRETCH、SRCCOPY、旗は CLIP のみ。装置が受けなければ NOSYS。
 
 v125 で `MemStat.flags` に `MEMSTAT_STACK_VALID` と `MEMSTAT_AUDIT_VALID` を追加。後者は両機種ともシステム対象で kdebug が動作中の場合に限り立つ。関数表と `min_api` (120) はそのまま。
@@ -1347,9 +1347,8 @@ LBA28、無ければ word 53 bit0 の現在の CHS、それも無ければ既定
 
 `boot_image_info`。
 
-票 TASK_SERIAL_HOSTFS (アーカイブ: `docs/archive/realhw_v21/TASK_SERIAL_HOSTFS.md`) 部品 A-4 (§1-v3「`.old` の識別は
-カーネルイメージの CRC」)。シェルの `ver` と、部品 B の `hsync` (`/boot/vmkernel.lz4` を
-置き換える前に「今動いている版か」を比べる) が使う。
+票 TASK_SERIAL_HOSTFS (アーカイブ: `docs/archive/realhw_v21/TASK_SERIAL_HOSTFS.md`) 部品 A-4。
+シェルの `ver` が起動したイメージの CRC を表示する。
 
 - **`boot_image_info`** — `BootImageInfo` (40 バイト、`os32_kapi_shared.h`、
   `sys/kern/init/bootinfo.c` の `STATIC_ASSERT` が見張る) を写す。0 / `OS32_ERR_INVAL`

@@ -102,7 +102,7 @@ kernel.bin             → mkvmkernel.py      → build/out/vmkernel.lz4 (LZ4圧
                                                配布像は MAX_IMAGE_SIZE を超えると出力を消して失敗。
                                                形式は VK32 v2 (エントリごとの展開後 CRC32 +
                                                完全長 + ファイル全体の CRC32)。両ローダが
-                                               全部検査して外れたら止まる。
+                                               全部検査し、外れた像は起動しない。
 kernel.elf のリンクに build/out/build_id.c   → tools/gen_build_id.py (コミット ID。中身が
                                                変わったときだけ書くので、組み直すのは
                                                build_id.o とリンクだけ)。
@@ -197,7 +197,7 @@ PC-98 では選択結果 MOD_BUILT を配布順に並べ、通常と R1 で同�
 `make kernel` は [KERNEL_PAIRED_MODULES](../build/kernel.mk) の部品を組み、VK32 の CRC と対にする。
 SQLite は既存 VA0/module 生成器で GNU89 の engine/VFS を組み、typed facade を
 初期化 export から受け取る。`/boot` の部品・Unicode 表を含む一式を `hsync boot`
-で更新する。`vmkernel.old` への巻戻しでは、同じ像と対の部品も一緒に復元する。
+で更新する。旧版への巻戻しでは、同じ像と対の部品も一緒に復元する。
 
 #### 起動時に読む部品の形式 (KMOD v1)
 
@@ -364,7 +364,7 @@ Makefile ターゲットとの対応 (`build/deploy.mk`)。**このリポジト�
 
 | ターゲット | 動作 |
 |-----------|------|
-| `make fd144` | **1.44MB フロッピーイメージ** `images/os32_boot144.img` (生イメージ、1,474,560 バイト)。2HD の `images/os32_boot.d88` とは別物で、既定は 2HD のまま。2026-09-24 から `make all` も作る (中身が CD の MINIMAL と同じなので容量の検査を毎回通す)。票 TASK_FD144 |
+| `make fd144` | **1.44MB フロッピーイメージ** `images/os32_boot144.img` (生イメージ、1,474,560 バイト)。2HD の `images/os32_boot.d88` とは別物で、既定は 2HD のまま。2026-09-24 から `make all` も作る (容量の検査を毎回通す。中身は[起動 FD と MINIMAL](#起動-fd-と-minimal) の式)。票 TASK_FD144 |
 | `make deploy` | HostDrv (`C:\os32`) への同期 — 再起動不要 |
 | `make deploy-kernel` | HostDrv同期 + HostDrv→ext2同期 + NHDコピー — **要NP21/W再起動**。名前に反して**カーネル単独ではなく一式** (ユーザーランド・`/sys` も NHD へ書く) |
 | `make deploy-boot` | ブートローダー (loader_hdd.bin) をNHDブート領域へ書き込み |
@@ -517,7 +517,8 @@ NP21/W を止めずに HostDrv 経由で版の新しいカーネルへ上げる�
 1. ホストで `make all` (外部込みは `external` も) → `make deploy` (HostDrv に一式と名札)
 2. ゲストで **`hsync boot`** — `/boot` だけに絞った同期は「版が新しい」の拒否から
    外してある (`NOTE: /boot だけの同期なので…` が出る)。配置違い
-   (`kapi_layout_mismatch`) と名札の欠落・不正は `/boot` でも断る
+   (`kapi_layout_mismatch`) と名札の欠落・不正は `/boot` でも断る。`/boot/rescue.img` は飛ばす
+   ([救済の起動](03_disk.md#hdd-から救済用のシステムを起動する))
 3. 再起動 (`NOTE: /boot を更新した -> 再起動が必要`)
 4. **`ver` の `API:` で版を確かめる** — 上がっていなければここで止まる
    (次の `hsync` は `kapi_newer_than_kernel` で断るので、壊れはしない)
@@ -555,7 +556,7 @@ PC-98 では `sfs lan peer <相手のMAC>` と `sfs lan on` を設定する。�
 
 #### HDD 起動のまま第二段を更新・復元する（Ra266）
 
-Ra266 は導入記録によると 2026-12-25 に第二段を `6a895d32d` で入れ直した。この版の予算は 510,976 バイト。実機の HDD は読み直していない。古い第二段の HDD は `install --stage2 hd0 write` で書き換えるまで旧上限のまま。救済 FD も新しいローダで作り直す。
+Ra266 の第二段は 2026-12-29 に書き換え済みで、今の上限 (1 MiB) で読める。古い第二段の HDD は `install --stage2 hd0 write` で書き換えるまで旧上限のまま。救済 FD も新しいローダで作り直す。
 
 [第二段の保守](03_disk.md#既設-hdd-の第二段の保守)のうち、ここは PC-98 の hd0 の手順。
 新しい小像（導入済み第二段の上限以内、KAPI v101 以上）と同版の対部品・`/sbin/install.bin` を先に配備し、
@@ -649,7 +650,7 @@ HDD から起動して `ver` で照合しておく。起動できた旧小像と
 6. IDENTIFY・フラッシュ・照合の失敗で `INCOMPLETE` が出たら HDD 起動には進まず、
    (対応の印を出すのに E7h を断るドライブでは、照合が済んでいても `INCOMPLETE` になる。その時も中身の照合は済んでいるが、手順どおり止めて PM に知らせる)
    配信を止めて退避物を残し、救済 FD から復元する。大像を配った後なら先に小像の配信元へ戻し、
-   `/boot/vmkernel.old` が控えと一致すればそれを、違えば外部の控えを使い、小像と同版の
+   外部の控えを使い、小像と同版の
    対部品を戻して照合する。旧第二段にも戻す場合は同じ退避物 2 点を /host に置き、
    `/sbin/install.bin --stage2 hd0 restore` を実行する。PM 決定 2026-12-14 の案 A に従い、
    現在のドライブ番号・ATA シリアル・総セクタ数と退避物の CRC32 のどれかが記録と違えば書かない。
@@ -911,6 +912,8 @@ FD 上のパスはすべて 8.3 に収まること (mkfat12 は収まらない�
 mkpkg が先に断る)。**`core` / `base` に足した物は `fd.exclude` 以外 FD にも入る** — 余白の下限は両 FD とも 64 KiB。
 空きは各候補の `BUILD_INFO.txt` の `free_bytes` を見る。
 [mkfat12.py](../tools/mkfat12.py) は起動 FD の空きが 64 KiB 未満なら生成を失敗させる。MINIMAL を変更したら `make all` の FD の行 (`クラスタ使用: … 残り …KB`) で残量を確認する。
+
+HDD に置く救済用の像 `/boot/rescue.img` は、PC-98 では `build/image.mk` が作る。[tools/mkroot_image.py](../tools/mkroot_image.py) `--rescue` が起動 FD の一覧から [build/packages.yaml の `rescue`](../build/packages.yaml) の `exclude` (ローダー・カーネル・profile 等) を除き、`add` (fsck 等) を足して `netcd.cfg` を差し替えた ISO を作り、`tools/mkrescue.py` が圧縮して `vmkernel.lz4` の後ろに付ける。上限は 1 MiB。PowerMac はルート入りの `PPCKERN.ELF` をそのまま使う。
 #### 命令を足す時に書く場所
 
 一般の命令は `os32-userland/` に .c と .1 を置き、commands に名前を足す。

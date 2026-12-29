@@ -33,7 +33,7 @@
 #  CRC32 は IEEE 802.3 (zlib.crc32)。ローダ (HDD: boot/vk32_boot.c、FD:
 #  boot/loader_fat_new.asm の pm_vk32_boot) が全部を検査し、外れたら止まる。
 #  image_crc はローダがブート情報域に残し、カーネルが `ver` / KAPI
-#  boot_image_info で見せる (hsync の `.old` の識別に使う)。
+#  boot_image_info で見せる。
 # ========================================================================
 
 import os

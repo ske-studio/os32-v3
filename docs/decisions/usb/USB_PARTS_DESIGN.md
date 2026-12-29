@@ -36,7 +36,7 @@
 | DMA の区切り | sys/dev/usb/usb_dmamem.c | 中身は `struct ohci_dmamem` (HCCA・ED の木・16 B の区切り) で、OHCI の物 |
 | cd.mod | sys/dev/ata/cd_module.c の `cd_start`、cd_body.c | ドライブが無くても、ISO9660 の登録を抱えて 3 ページ載ったまま |
 | ISO9660 | sys/fs/isofs/iso9660.c、sys/kern/init/boot_root.c | Device の口だけを使い ATAPI を呼ばない。netcd・loop も使う。PowerMac は root (RAM の ISO9660) を開く前に要る |
-| 組む旗 | build/config.mk の `CFLAGS_BASE = $(KERNEL_CFLAGS)`、build/targets/ppc-powermac.mk の `KB_FLAGS` | 部品は常駐と同じ旗。`USB_STAT_DIAG` (`struct usb_hc` の形が変わる) も両方に届く。PowerMac は FEATURE_KDEBUG=1 の普段の像でも立つ |
+| 組む旗 | build/config.mk の `CFLAGS_BASE = $(KERNEL_CFLAGS)`、build/targets/ppc-powermac.mk の `KB_FLAGS` | 部品は常駐と同じ旗。`USB_STAT_DIAG` (`struct usb_hc` の形が変わる) も両方に届く。両機種とも `kernel-usb-stat-diag` で立て、製品像では外す |
 
 ## 3. 部品の一覧と番号
 | 部品 | 番号 | 中身 | 大きさ | ページ |

@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 PATHS = ('snd-start', 'snd-advance', 'snd-teardown',
-         'snd-other', 'if0-resident', 'irq0', 'irq10')
+         'snd-other', 'if0-resident', 'irq0', 'pcm-irq')
 
 
 def verify(rate, log):

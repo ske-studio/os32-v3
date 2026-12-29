@@ -86,7 +86,7 @@ int tick_probe_call(void *buf, unsigned int size)
         for (unsigned int id = 0; id < TP_EXTRA_COUNT; id++) {
             const struct tp_stat *v = &s->extra[bank][id];
             kprintf(7, "%s count=%u ", (const char *const[]){"mtrr-wc", "irq3", "irq5", "slot-budget", "pit-read",
-                "snd-other", "snd-start", "snd-pause", "snd-advance", "snd-resync", "snd-teardown", "irq10"}[id], v->count);
+                "snd-other", "snd-start", "snd-pause", "snd-advance", "snd-resync", "snd-teardown", "pcm-irq"}[id], v->count);
             cycles("worst", v->worst); cycles("total", v->total);
             if (id == TP_PIT && v->count) cycles("average", average(v->total, v->count));
             kprintf(7, "\n");
@@ -97,10 +97,11 @@ int tick_probe_call(void *buf, unsigned int size)
         cycles("irq0-occupancy-numerator", s->bank[bank][TP_IRQ0].total);
         cycles("occupancy-denominator", s->elapsed[bank]); kprintf(7, "\n");
     }
-    kprintf(7, "IRQ1 count=%u IRQ10 count=%u\n", s->arrivals[0], s->arrivals[1]);
+    kprintf(7, "IRQ1 count=%u pcm-irq line=%u count=%u\n",
+            s->arrivals[0], s->pcm_line, s->arrivals[1]);
     cycles("irq1-last-arrival", s->arrival[0]);
-    cycles("irq10-last-arrival", s->arrival[1]);
-    kprintf(7, "\nIRQ1/IRQ10 request-to-delivery and lost requests: unmeasured; external trace required\n");
+    cycles("pcm-irq-last-arrival", s->arrival[1]);
+    kprintf(7, "\nIRQ1/pcm-irq request-to-delivery and lost requests: unmeasured; external trace required\n");
     kprintf(7, "IF0: resident C wrappers only; raw ASM/modules unmeasured; no gate verdict\n");
     return 0;
 }

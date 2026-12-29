@@ -95,7 +95,7 @@ hsync の全体同期 + 明示 sys 同期が配る全範囲 (根直下・data �
 失敗時は同期・HDD 起動へ進まない。旧一式を使う復旧時も旧一式の名札と管理対象集合で
 同じ照合をする (新一式の deploy-set を旧一式の照合に流用しない)。
 
-この結果に続き、PM は `hsync --root /hd0 --no-backup --verify` と
+この結果に続き、PM は `hsync --root /hd0 --verify` と
 `hsync --root /hd0 sys --verify` の両方で変更 0 / errors 0 を確認し、管理対象一覧と
 HDD の `ls -R` を突き合わせ、allow-list 以外の余剰を列挙する。
 NP21/W の隔離 NHD では stop → umount → pull → `verify-set` により

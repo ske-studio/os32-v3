@@ -22,7 +22,7 @@
 - bulk OUT は今の道で送れる: ohci_sched.c の `ohci_xfer_alloc`・`anchor`・`ohci_xfer_enter`、ohci_init.c の `ohci_start`。実機で通った実績は無い (M1 が最初)。
 - 芯の構成記述子の読みは MIDI の interface を落とさないが、**端点の検査もしない** (usb_cfgparse.c の `usb_cfg_parse` は HID・ハブ・大容量だけ)。interface 4 つ・端点 4 つ・512 B まで (usb_core.h の `USB_DEV_IFACE_MAX`・`USB_IFACE_EP_MAX`・`USB_CFG_MAX`、usb_enum.c の `usb_enum_step`)。
 - 抜去の順: usb_detach.c の `usb_free_device_step` で DEV_DETACHED、**次の回**の `usb_free_device_step` でクラスの detach。その間の `usb_xfer_start` は usb_xfer.c が断る。HC の停止は usb_hc_dead.c の `usb_hc_dead` が DEV_DETACHED と `gone` を同じ回に呼ぶ。
-- クラスの表は 8 (usb_internal.h の `USB_CLASS_MAX`)。今 5、midi・audio・stor でちょうど 8。終了の回収は sys/kern/exec/exec_finish.inc の `exec_reclaim_resources`。µs の時計は `sys_time_now` (sys/kern/time/ktime.c)。
+- クラスの表は上限 8 (usb_internal.h の `USB_CLASS_MAX`)。hub と、部品の読み込みに成功した XGIP・鍵盤・大容量・マウス・HID パッドで最大 6、残り 2 枠は MIDI と音。終了の回収は sys/kern/exec/exec_finish.inc の `exec_reclaim_resources`。µs の時計は `sys_time_now` (sys/kern/time/ktime.c)。
 - 無修正の移植の先例: sbase・zlib・nkf (build/utils.mk の `$(UTIL_OBJ)/lib/sbase/%.o` の `-include`、`$(UTIL_DEST)/gunzip.elf` の `--wrap`)。この組は日本語の表に入っていない (build/apps.mk の `APP_MSG_NAMES`)。
 - SC:p.166「GM1 System On で Rx.BANK SELECT は OFF、電源投入と GS リセットで ON」。SC:p.170「GM1 System On・GS リセットとも、次のメッセージまで 50 ms 以上あける」。GS リセットは `F0 41 dev 42 12 40 00 7F 00 41 F7`。
 

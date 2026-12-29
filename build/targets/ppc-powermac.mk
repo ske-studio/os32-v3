@@ -173,7 +173,7 @@ KB_EXTRA := $(KB_OUT)/gen/sys/kapi/kapi_generated.o $(KB_OUT)/build_id.o $(if $(
 KB_GEN := $(KB_OUT)/gen
 KERNEL_GEN_INC = -I$(KB_GEN)/sys/include -I$(KB_GEN)/sdk/include/os32 -I$(KB_OUT)
 KB_MEASURE := $(if $(LANSTIM),-DKDEBUG_MEASURE)
-KERNEL_CFLAGS_PLATFORM = $(KB_MEASURE) $(if $(filter 1,$(FEATURE_KDEBUG)),-DUSB_STAT_DIAG) \
+KERNEL_CFLAGS_PLATFORM = $(KB_MEASURE) $(if $(filter 1,$(USB_STAT_DIAG_BUILD)),-DUSB_STAT_DIAG) \
   -DPM_KDEBUG -DPM_LOAD_KDEBUG=$(FEATURE_KDEBUG) -DOS32_FEATURE_EXEC=$(FEATURE_EXEC) \
   -DOS32_FEATURE_IDE=$(FEATURE_IDE) -DOS32_FEATURE_LOOP=$(FEATURE_LOOP) -DKBOOT_SH=1 -DKBOOT_LINK=1
 PM_PAIRED = -DPM_ROOT_FRAME=1
@@ -211,6 +211,11 @@ KB_OBJ := $(addprefix $(KB_OUT)/,$(KB_ASM:.S=.o) $(KB_C:.c=.o))
 
 .PHONY: all kernel audit
 all: kernel
+
+.PHONY: kernel-usb-stat-diag
+kernel-usb-stat-diag:
+	$(MAKE) KB_OUT=$(KB_OUT)/usb-stat-diag USB_STAT_DIAG_BUILD=1 kernel
+
 BOOT_ISO := $(KB_OUT)/boot.iso
 ifeq ($(IMAGE),powermac)
 include build/ppc-install-boot.mk

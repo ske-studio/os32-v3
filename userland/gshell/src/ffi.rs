@@ -65,7 +65,7 @@ pub struct WmGfx {
     pub head_info: unsafe extern "C" fn(u32, u32, *mut os32api::gfx2::GFX2_HeadInfo) -> i32,
 }
 
-/// `sys/kern/exec/shell_service.h` の `ShellService` と同じ並び (i386 で 40 バイト、version 4)。
+/// `sys/kern/exec/shell_service.h` の `ShellService` と同じ並び (i386 で 44 バイト、version 5)。
 #[repr(C)]
 pub struct ShellService {
     pub magic: u32,
@@ -87,6 +87,7 @@ pub struct ShellService {
                              ctx: *mut u8) -> i32>,
     pub gfx_table_get: unsafe extern "C" fn(u32, u32, *mut *const WmGfx) -> i32,
     pub boot_settled: unsafe extern "C" fn(),
+    pub boot_rescue: unsafe extern "C" fn() -> i32,
 }
 
 #[cfg(target_pointer_width = "32")]

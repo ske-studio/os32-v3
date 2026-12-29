@@ -17,7 +17,7 @@
 | **P4 デバイス窓の資源** | 候補 ①② まで main | 順は 識別 → 予約 → 写像 → probe・enable → 面の公開。[pgalloc](../../design/mm/pgalloc.md)・[DEVICE_RESERVATION](../settings/DEVICE_RESERVATION.md) |
 | **P5 実機ドライバ・ディスク** | 装置ごとに進行 | [実機の票](../realhw/PLAN.md)。画面はカメラで観測する。ディスクの速さは受入完了 |
 | **P6 実行モデル** | 実装済み | 協調型。固まった前景は CTRL+STOP で取り戻す。自動の番犬・プリエンプションは作らない。長い KAPI は終わってから止める。GUI アプリからの `exec_run` は断る。STOP は WM を塞いでいる張本人、いなければ前景の連鎖の末尾 (ユーザー決定 2026-09-30・11-04)。[09_exec](../../09_exec.md) |
-| **P7 KAPI / ABI** | v117、ABI 世代 6、305 本 | [整理の設計](../../decisions/sdk/KAPI_TRIM_DESIGN.md) に沿って S6 の破断を実施。S7 は入力の検証と内部の整理、S8 は受入。snd2_v1.c は診断用に残す。os32-userland のコマンドの C ライブラリは共有にする ([DECISIONS](../restructure/DECISIONS.md) U171、[設計](../../decisions/sdk/LIBC_SHARED_DESIGN.md)) |
+| **P7 KAPI / ABI** | v127、ABI 世代 10、303 本 (枠 384) | [整理の設計](../../decisions/sdk/KAPI_TRIM_DESIGN.md) に沿って S6 の破断を実施。S7 は入力の検証と内部の整理、S8 は受入。snd2_v1.c は診断用に残す。os32-userland のコマンドの C ライブラリは共有にする ([DECISIONS](../restructure/DECISIONS.md) U171、[設計](../../decisions/sdk/LIBC_SHARED_DESIGN.md)) |
 | **P8 GUI 層** | 閉じた | microUI は廃止、GUI は os32gui |
 | **P9 アプリ層** | §5・§8 | アプリは gfx2・SND2・INPUT_HAL につなぐ。[PORT_CANDIDATES](PORT_CANDIDATES.md) |
 | **P10 データ・設定層** | 学習 DB の受入が残る (台帳 FEPLEARN-2) | 辞書のメタ情報と学習の別ファイルは main。F3b (同じ DB の排他 open) が残る |
@@ -47,7 +47,7 @@
 | 区画の表示・編集と区画の名前 ([FDISK_DESIGN](../../decisions/fs/FDISK_DESIGN.md)) | 両機種の fdisk、hdUpN、区画を残す入れ直し | 段 1〜4 は main (276af3789・138c58c9f・d8448464d)。段 1〜4 は req438・440・441 で合格。段 5 (FAT の初期化と番号付き mount) は実装、両機種の受入と DOS の確認待ち |
 | ext2 の検査と修復 ([fsck](../../design/fs/ext2/fsck.md)) | 両機種の fsck | 段 S1・S2 は main (276af3789・138c58c9f)、req440 で合格。段 S3 (起動用の区画の修復) は実装済み、両機種の受入待ち |
 | 大きいファイル ([BIG_FILE_DESIGN](../../decisions/fs/BIG_FILE_DESIGN.md)) | 1 ファイル 4 GiB 超と、後ろの区画の 4 KiB ブロック | 段 B1〜B4 は main (138c58c9f・d8448464d・93e9b23fd)、req440〜442 で合格。段 B5 (LAN で 4 GiB 超) は実装済み・両機種で受入待ち |
-| 起動区画とデータ区画を分ける ([ROOT_SPLIT_DESIGN](../../decisions/fs/ROOT_SPLIT_DESIGN.md)) | 先頭の小さい区画で起動し、/usr などを後ろに置く | 段 R1 は main (d8448464d)、NP21/W で合格 (req441)。Ra266 は入れ直しの時。段 R2 (`cdinst -u DEV`、先頭を確定してから追加展開) は実装済み、両機種の受入待ち |
+| 起動区画とデータ区画を分ける ([ROOT_SPLIT_DESIGN](../../decisions/fs/ROOT_SPLIT_DESIGN.md)) | 先頭の小さい区画で起動し、/usr などを後ろに置く | 段 R1 は main (d8448464d)、NP21/W で合格 (req441)。Ra266 は 2026-12-25 に入れ直し済みで、区画を分けて入れた記録は未照合。段 R2 (`cdinst -u DEV`、先頭を確定してから追加展開) は実装済み、両機種の受入待ち |
 
 PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求をホストへ、5-3 EMS をネットワークへ) は**柱に入れていない** — 草案 §1-6 の振り分け (5-1 は v3 では捨てる、5-2 は 5-5 で置き換え (実機に無いプリンタを DOS に見せる部分だけ v3 後半の候補)、5-3 は v4 か保留) によるもので、**ユーザーの明示の決定ではない**。取り上げるときはユーザーに判断を仰ぐ。
 
@@ -80,7 +80,7 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 
 | 機械 | 票 | 残り |
 |---|---|---|
-| Ra266 | HDD の入れ直し (版 d8448464d、[引き継ぎ](../agents/HANDOVER_2026-10-25.md)) | 3 区画でクリーンインストール。ユーザーが機械の前に来た時に始める |
+| Ra266 | HDD の入れ直し (2026-12-25、版 6a895d32d で済み、[08_build](../../08_build.md)) | 起動・FAT・データの 3 区画で入った記録の照合 |
 | Ra266 | フォント・T7 | 画面の確認 (台帳 T7B-REALHW) |
 | Ra266 | 部品化 (T4〜T5c) | 台帳 T4T7-RH・KSTK-DF |
 | Ra266 | [HAL_WIRING](TASK_HAL_WIRING.md) | W7 (キャッシュの整合) |
@@ -88,7 +88,7 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 | Ra266 | [LAN_BULK](../network/TASK_LAN_BULK.md) | 版を戻す順 |
 | Ra266 | [LAN_82557](../realhw/TASK_LAN_82557.md) | L-E のうち `lpr` と `wget` (hsync・rshell・時刻・クリップボードは合格) |
 | Ra266 | [INPUT_HAL](TASK_INPUT_HAL.md) | S4 の取消 (台帳 INPUT-S4-CANCEL)、GUI のホイールと端末の Ctrl+C |
-| Ra266 | [AV_HAL](TASK_AV_HAL.md) | 内蔵 PCM (台帳 SND-IRQ0-RA266・SND-HAL-RA266-IF0) |
+| Ra266 | [AV_HAL](TASK_AV_HAL.md) | 内蔵 PCM (台帳 SND-IRQ10-RA266・SND-IRQ0-RA266・SND-HAL-RA266-IF0、診断像で 1 回) |
 | Ra266 | [USB](../realhw/TASK_USB.md) の H6 | F310 の D 形の A・B・X の割り当て。先に F310 をノートに挿して採る |
 | Ra266 | Xbox 360 形のパッド (XUSB) | 受けは main に在る。F310 の X 側で 1 回確かめる ([手順](../realhw/TASK_USB.md#xusb-の実機の確かめ)、台帳 XUSB-RA266) |
 | Ra266 | GUI の別の解像度・色 (§5) | 16・32 ビット色と大きい解像度の GUI |
@@ -110,7 +110,7 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 
 | 柱 | 票 | 残り |
 |---|---|---|
-| P1・P2 | 部品化 (T4〜T5c) | 台帳 T4C1-GUEST・T4B-EXT2・T5A2-GUEST |
+| P1・P2 | 部品化 (T4〜T5c) | 台帳 T4C1-GUEST・T4B-EXT2 |
 | P3 | [IO_TIER](TASK_IO_TIER.md) | LAN の一括転送の負荷 (台帳 IO-TIER-LOAD) |
 | P3 | [INPUT_HAL](TASK_INPUT_HAL.md) | G/R の記録の照合 |
 | P3 | [ARCH_CTX](../portability/TASK_ARCH_CTX.md) | 旧試験の期待の移し替えの照合 |
@@ -121,7 +121,7 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 | P5 | [GF_FEATURES](../realhw/TASK_GF_FEATURES.md) | 層 1〜3 の実機受入の記録の照合 |
 | P9 | [CONSOLE_DUAL](../gui/TASK_CONSOLE_DUAL.md) | 設計の受入の記録の照合 (コードは main) |
 | P9 | [T2H_EXTERNAL_GATE](T2H_EXTERNAL_GATE.md) | 外部 apps 10 本・game 16 本の配備と通し受入 (台帳 H-7) |
-| P9 | GUI の端末に掛かる古い行 | 台帳 (iv-a) の E9-1・E11-9・T3C2-GUI・T5A-ACC・GUI-IMETAB-STDIN・B05-INST-AUTH-NEG-1 |
+| P9 | GUI の端末に掛かる古い行 | 台帳 (iv-a) の E9-1・T3C2-GUI |
 | P9 | ファイルの置き換え | 残りの 3 項目 (台帳 SAFE-REPLACE-REST) |
 | 横断 | [PPC_FP_NEWLIB](../ppc/TASK_PPC_FP_NEWLIB.md) | T (今の main の像で F・N・S・B をまとめて回し直す) |
 
@@ -131,9 +131,9 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 |---|---|---|---|
 | P5 | fdisk・fsck・大きいファイル・区画分け (§5) | fdisk の段 5・fsck の段 S3・大きいファイルの段 B5・区画分けの段 R2 は実装済み。残りは両機種の受入 | 受入で不具合が出た時 |
 | P5 | [USB_CLASSES](../realhw/TASK_USB_CLASSES.md) の大容量 | B1・S1〜S5 実装済み (S2〜S5 は両機種の受入待ち) (USB メモリ・MO・CD/DVD) | S2〜S5 を両機種で受け入れる (HDD まわりと Ra266 の入れ直しは済み) |
-| P5 | 同 EHCI | E0〜E5 | 同上。E1 は票 §9 の条件も |
-| P5 | 同 MIDI | M1〜M3 | 同上 |
-| P5 | 同 音 | A1〜A4 | 同上 |
+| P5 | 同 EHCI | E0〜E5 (未着手) | E0 の前提 (B1) は済み。E1 は票 §9 の残る条件 2 つ |
+| P5 | 同 MIDI | M1〜M3 (未着手) | 前提の段は無い。実装の順は票 §3。実機の受入は SC-8820 |
+| P5 | 同 音 | A1〜A4 (未着手) | 使う B1 は済み。A1 と E0 は同時に進めない (票 §3) |
 | P5 | 同 R1 | 外した種類の機器の調べ | 段 E5 の後 |
 | P9 | [I18N](../gui/TASK_I18N.md) | PowerMac の GUI の画面 (台帳 I18N-PPC-SCREEN) | PowerMac の GUI (PPC_ALIGN_X86 の G2) |
 | P9 | ホイール・端末の Ctrl+C・操作音 | PowerMac の GUI での受入 | 同上。操作音は音の出口も |
@@ -146,7 +146,7 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 
 ## 9. 台帳から移した残り (試験でない物)
 
-2026-12-23 と 12-29 に [持越し台帳](../DEFERRED_TESTS.md) から移した、実装・設計・決定待ちの小さな残り (DECISIONS U98)。ここが正典で、台帳には置かない。入力の 2 件 (INPUT-KM-DEAD・GUI-TERM-CTRL) は [TASK_INPUT_HAL](TASK_INPUT_HAL.md) §3、ES1370 は [TASK_AV_HAL](TASK_AV_HAL.md) §0、PowerMac の音の出口は §5 が持つ。
+2026-12-23・12-29・12-30 に [持越し台帳](../DEFERRED_TESTS.md) から移した、実装・設計・決定待ちの小さな残り (DECISIONS U98)。ここが正典で、台帳には置かない。入力の 2 件 (INPUT-KM-DEAD・GUI-TERM-CTRL) は [TASK_INPUT_HAL](TASK_INPUT_HAL.md) §3、ES1370 は [TASK_AV_HAL](TASK_AV_HAL.md) §0、PowerMac の音の出口は §5 が持つ。
 
 | ID | 残り | いつ・条件 |
 |---|---|---|
@@ -179,10 +179,14 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 | INSTALL-FILE-64M | インストーラの大きさの見積もり (userland/system の inst_disk.h・ext2_need.h) だけ、1 ファイル 67,383,296 バイトで断る。ext2 は約 16 GiB まで書ける。今の配布物には影響なし | 64 MB を越えるファイルを CD から入れる時。見積もりに三重間接の表を足す |
 | SNDL-PUMP-REALHW | L3 pump の補充の最大間隔 (AV HAL 設計 §13-4)。sndl_test には短い音の再生しか無く、最大間隔を出す口が無い | 再生の観測に最大間隔・cap を出す口を足す → Ra266 で period 256・lead 3 の 60 秒連続再生をし、最大間隔が cap − period 以内なら消す |
 | USB-IDLE-LATENCY-1 | CPU を使い切る処理が協調点に戻らない間、tick の予算の拒否が続くと、HID の配送と IRQ の無い HC の見回りが待たされ、遅れの上限が無い (sol のレビュー 2026-11-23)。拒否の回数 (usb_shell.c の tick_deny) は数えるが、遅れの長さは測れない | 遅れの長さを測る口を足し、Ra266 で測ってから、予算付きの実行点を設けるか、許容する遅れと条件を設計で決める |
+| USB-PPC-MASK | PowerMac の USB の処理全体で割り込みを止める時間。診断像で測った usb_service() だけの最大は、QEMU の 7450 で 2,111 µs、7455 で 1,811 µs (起動を含む、5e8af30c8)。機器の走査とログを含む全体と、実機の内訳は未測定。合格の線は設計に無い | USB-IDLE-LATENCY-1 と同じ段。測った値を出す口を足し、走査・転送の完了・探索のどこで使うかを G4 で見る |
+| PPC-G4-ATA-SETTLE | G4 の ATA で、選択・コマンド・DRQ の後の待ち (Alt Status 4 回 = `IDE_SEL_SETTLE`) が 400 ns (`IDE_WAIT_NS`) に足りるかと、止まったディスクの起動時の BSY・DRQ の経過。測る口が PowerMac に無い (`platform_hwb_iotime` は NOSYS)。HDD の導入と HDD 起動では誤りは出ていない | PowerMac の `iotime` を実装し、G4 の HDD を更新できるようになった回で測る。足りなければ対象・区間・実測値を添えて PM へ |
+| IMGVIEW-REMOTE-CLOSE | CUI でシリアル・LAN の rshell から開いた imgview を、遠隔の Esc で閉じられない (Ra266 6d4f968、NP21/W 01b42c6 でも同じ)。imgview は本体の鍵だけを待ち、LAN で実行中のアプリへ鍵を渡す口が無い | 遠隔の入力の設計から。直す時は両機種・シリアルと LAN で同じ動きにする |
+| STDIN-FEP | CUI で FEP が ON の時も、アプリの `read(0)` は FEP を通らない (`vfs_fd_stdin.inc` が `input_getchar_kapi` を直に呼ぶ)。前からの作り | stdin を FEP に通すかはユーザーの判断 |
 | TRI-P3 | Trident の退避の構成 (既定) で、起動時の作り直しが割り込み停止の中で約 1.2 MB の kmemset をする (resources.c の configure)。P100 で数十 ms と推定、未計測 | 計測と軽い直し。Trident の次の段か、起動時間の計測の回 |
 | TRI-320x240-RA266 | Ra266 の内蔵 Trident (TGUI9682) で 320×240 (画素クロック半分 + 走査線の倍化、水平 31.5 kHz) が出るかの試験のモード。資料では可否が分からなかった。ドライバに TRI_MODE_DOUBLESCAN は在るが、tri_modes は 640×480/400/350 だけ (ユーザー 2026-12-04 に記録の指示) | 試験のモードを作るかはユーザーの判断。作ったら、モニタに崩れずに映り 640×480 へ戻る事を Ra266 のカメラで見る |
 | NOFPU-EMU-REST | FPU の無い構成の確かめに要るゲストの診断 2 件: fp_stop の divzero (非マスク例外でアプリだけ終わる)、db_test の REAL・日時 ([NOFPU_DESIGN](../../decisions/NOFPU_DESIGN.md) §4・5・8) | 診断を足したら消す。確かめは台帳 NOFPU-1 がまとめて持つ |
-| SND-WSS-TICK-PROBE-SIZE | WSS 診断の TICK_PROBE 像が、リンク後の容量検査の上限 520,192 B を超えた (比較基点 edeee6077c で +3,128 B)。今も超えるかは組んで確かめる。停止失敗後の IRQ・DMA 回収はホストで検査 | 診断像を次に使う時。収めた後に起動し、WSS の成功・失敗の窓を確かめる |
+| SND-WSS-TICK-PROBE-SIZE | WSS 診断の TICK_PROBE 像が、リンク後の容量検査の上限 520,192 B を超えた (比較基点 edeee6077c で +3,128 B)。その後に上限を 638 KiB (653,312 B) に上げ、2026-12-30 に組んだ像は 531,434 B (USB の診断と併せて 531,566 B) で収まる。停止失敗後の IRQ・DMA 回収はホストで検査 | 診断像を次に使う時。起動して、WSS の成功・失敗の窓を確かめる |
 | GFX2-K0B-STOP-KILL | GUI の中の CTRL+STOP で全画面の子を止めた時、WM の exec_kill で畳まれたのか、キーが kbd_getchar に届いて rc=0 で終わったのかを、記録から区別できる印。gxexit の探針が受け取ったキーをシリアルに出すか、kill の数えを kdebug に足す。WM の戻り・シェル・appslot の回収は合格 (req214 の c、2026-12-05) | 次に gxexit を触る段 |
 | SURFACE-BUNDLE-GUEST | KAPI gfx_surface_lease の束 (PC-98 の DISPLAY 4 面) を直接呼ぶゲストの試験が無い。host の試験と、廃止した gfx2_i3 の PEGC の回帰だけで受けた (2026-11-19)。今の lease_test は色表の貸出だけ | 足す時に見る物: PC-98 のプレーンの表示で、4 token を query の順に取得・全解放、順の入れ替えと 3 件で INVAL、世代の更新後の旧 ref で STALE |
 | LZSS-1 | 修正した圧縮器の PKG (種 250 の 2 ファイル) を cdinst で入れて照合する道。cdinst は MINIMAL・GUI・NORMAL・DEBUG の名前だけを展開し、試験の PKG を媒体に載せる道具が無い。host の test_lzss_pkg.py は合格。R0 の Full install (225 files、`hsync -n --verify` で内容一致) は代替の観測で、合格に数えない | 次に ISO・PKG の道具を触る段 |

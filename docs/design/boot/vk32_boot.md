@@ -1,5 +1,5 @@
 # boot/vk32_boot.c — 設計
-> 状態: **現行 (2026-11-18)** — 出所: TASK_SERIAL_HOSTFS 部品 A-4 (§1-v3「`.old` の識別はカーネルイメージの CRC」「FD ローダ」) の契約を今のソースと照らして要約
+> 状態: **現行 (2026-11-18)** — 出所: TASK_SERIAL_HOSTFS 部品 A-4 (§1-v3「カーネルイメージの CRC」「FD ローダ」) の契約を今のソースと照らして要約
 ソース: `boot/vk32_boot.c` (`vk32_boot`)・形式 `boot/boot_defs.h` (「VK32 ヘッダ (v2)」・`VK32_ERR_*`・`VK32_LOAD_MIN`・`VK32_LOAD_END`)・呼び手 `boot/boot_main.c`・FD の同じ手続き `boot/loader_fat_new.asm` (`pm_vk32_boot`)・生成 `tools/mkvmkernel.py`
 
 `vmkernel.lz4` (VK32 v2) を検査して展開する HDD ローダの手続き。FD ローダの `pm_vk32_boot` は**同じ順序・同じ `VK32_ERR_*`**で
@@ -35,14 +35,15 @@ CRC32 は zlib.crc32 と同じ。v1 の像はどちらのローダも `VK32_ERR_
    展開後の CRC32 → `ERR_ENTRY_CRC` (-12)
 
 足し算は桁あふれしない形 (差で比べる) で書く。1〜6 で止まる像は展開先を 1 バイトも書かない。7 で止まる像は、ヘッダの
-エントリ (壊した後の値) の外を 1 バイトも書かない。外れたらローダは理由 (`vk32_strerror`) を画面に出して止まる。
+エントリ (壊した後の値) の外を 1 バイトも書かない。外れたらローダは理由 (`vk32_strerror`) を画面に出す。FD ローダはそこで止まる。
+HDD ローダは通常の像なら `/boot/rescue.img` を一度試し、それも失敗すれば止まる。救済の像は後ろに根が付くので、ヘッダの
+image_size の長さだけを検査に渡す。
 
 ## 起動したイメージの記録
 
 通ったら HDD ローダは `bootinfo_set_image(image_crc, 長さ)` でブート情報域のイメージ欄に書く (形式は
 `docs/design/platform/pc98/bootinfo_check.md`)。FD ローダも同じ欄を書く。カーネルは KAPI `boot_image_info` と `ver`・起動画面の
-`Image CRC:` で見せ、hsync はこの値と `/boot/vmkernel.lz4` の image_crc を比べて `.old` を作るかを決める
-(`docs/manpages/hsync.1`「カーネルの .old」)。
+`Image CRC:` で見せる。部品の照合にも使う。
 
 ## 写しの一致
 

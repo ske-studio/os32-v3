@@ -12,7 +12,7 @@ from tests.support.media import Failure, main
 def check(config):
     for plan in ("docs/tasks/realhw/TASK_USB.md", "docs/decisions/INPUT_HAL_DESIGN.md"):
         content = Path(plan).read_text()
-        if "usb_stat_get" in content or "USB-STAT-1" not in content or "usbstat" not in content:
+        if "usb_stat_get" in content:
             raise Failure("USB status acceptance plan")
     fixture = Path("tests/support/fixtures/input_policy")
     cc = Path(os.environ["CROSS_DIR"]) / "bin/i386-elf-gcc"

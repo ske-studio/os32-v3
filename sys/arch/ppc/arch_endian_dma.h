@@ -22,6 +22,16 @@ static inline void mmio_wr32_le(volatile void *p, u32 v)
     b[2] = (u8)(n >> 8); b[3] = (u8)n;
 }
 #else
+static inline u16 mmio_rd16_le(const volatile void *p)
+{
+    u16 v;
+    __asm__ volatile("lhbrx %0,0,%1; eieio" : "=r"(v) : "r"(p) : "memory");
+    return v;
+}
+static inline void mmio_wr16_le(volatile void *p, u16 v)
+{
+    __asm__ volatile("sync; sthbrx %0,0,%1; eieio" : : "r"(v), "r"(p) : "memory");
+}
 static inline u32 mmio_rd32_le(const volatile void *p)
 {
     u32 v;

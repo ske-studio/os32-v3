@@ -41,7 +41,7 @@ hsync の終了は印のファイルを待って判定する (12-03 修正、HDD
 - 自前ビルドの NP21/W は署名が無い。Windows の Smart App Control が On だと起動できない (CodeIntegrity 3077)。
 - NP21/W の ai-debug 版を更新したら、本線の `~/np21w-src` で組んだ exe を ssh で pc98emu の NP21/W の置き場 (§1) に置き、pc98emu に枠の立て直しを頼む。
   - **ssh (pc98emu、192.168.1.23:2222) がつながらない時** (2026-11-24 は時間切れ): 本線で組んだ exe を非公開のリポジトリ `ske-studio/np21w` の pre-release に添付し、pc98emu が `gh release download <tag> -R ske-studio/np21w` で取って sha256 を照らし、**別名** (例 `C:\np21w\np21x64w-keyedge.exe`) で置いて使い捨ての枠にだけ `--exe` で使う (ユーザー承認 2026-11-24「非公開 release に置く」)。pc98emu の機械には NP21/W を組む道具 (VS Build Tools・yasm・nasm) が無い。受入の台本は `np21w_ctl.py start/stop` に同じ `--exe` を渡す。一時の ini は書いて閉じてから渡す (開いたままの一時の ini は drvfs 越しに NP21/W が読めず aidebug 無しで上がる、依頼 48)。
-- 新しく写した HostDrv の置き場は mtime がゲストと合わないので、最初の `hsync` は内容の比べで長くなる (1 回で揃う)。base の NHD の中身は古い版のことがあるので、使う前に `hsync --no-backup` が要る。
+- 新しく写した HostDrv の置き場は mtime がゲストと合わないので、最初の `hsync` は内容の比べで長くなる (1 回で揃う)。base の NHD の中身は古い版のことがあるので、使う前に `hsync` が要る。
 - 負荷 (2026-11-19 の実測、Ryzen 7 7730U・16 論理): 待機中は 1 本で 1 コアの 11〜21%、`hsync -n` 中は 40〜78% を数秒。2 本同時で全体の CPU は最大 16.8%。重い試験と NHD の同時書き込みは未測定。
 - 枠を切り替える時は NP21W_AIDEBUG_TOKEN_FILE を外すか、その枠の token に書き換える。
 - 起動中の 1 本の写しを取ると壊れた写しになる。NHD を写す時はその枠を止める。

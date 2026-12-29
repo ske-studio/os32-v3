@@ -124,7 +124,7 @@ $(foreach s,$(MOD_$(1)_RESIDENT),$(KB_OUT)/$(s:.c=.o)): $(mod_gen)
 $(foreach s,$(MOD_$(1)_RESIDENT),$(KB_OUT)/$(s:.c=.o)): private KB_TU_FLAGS += -I$(mo)
 endef
 ```
-- **旗の決まり**: 部品の C は kernel の旗の変数 (PC-98 は `CFLAGS_BASE`、PowerMac は `KB_FLAGS`) を名前で引いて組む。写し・`filter-out`・別の並びを作らない。struct の形を変える旗 (PowerMac の普段の像の `USB_STAT_DIAG`、PC-98 の診断の像の旗) は kernel の旗に在るので部品にも届く。部品だけの旗は足すだけ。kernel の旗が変われば `MOD_STAMP` で部品も組み直す。最適化は `MOD_CFLAGS` の中 (PC-98 は `-Os`、PowerMac は kernel の `-O2` のまま)。PowerMac で `-Os` にしない理由は §9 の 3。
+- **旗の決まり**: 部品の C は kernel の旗の変数 (PC-98 は `CFLAGS_BASE`、PowerMac は `KB_FLAGS`) を名前で引いて組む。写し・`filter-out`・別の並びを作らない。struct の形を変える旗 (両機種の診断像の `USB_STAT_DIAG`) は kernel の旗に在るので部品にも届く。部品だけの旗は足すだけ。kernel の旗が変われば `MOD_STAMP` で部品も組み直す。最適化は `MOD_CFLAGS` の中 (PC-98 は `-Os`、PowerMac は kernel の `-O2` のまま)。PowerMac で `-Os` にしない理由は §9 の 3。
 - PC-98: build/targets/x86-pc98.mk の今の include の行を `include build/module.mk` に替え (build/usb-module.mk の行も表へ)、手の一覧 3 つに `$(MOD_OBJS)` を使い、`$(BUILD_OUT)/kernel.elf $(R1_OUT)/kernel.elf: sys/conf/modules.mk` を足す (`PROFILE_MAKEFILES` は build/ の下しか拾わない)。
 - PowerMac: `include build/ppc-awacs-module.mk` の行を `include build/module.mk` に替える (同じ位置。fep・sqlite の後、build/ppc-root-pair.mk の前 — そこの規則が `KB_EXTRA` を読む時に展開する)。`KB_SELECT_MK += sys/conf/modules.mk build/module.mk`。監査 (`audit`) の `-I$(AWACS_OUT)` は `$(MOD_INCS)` に。snd_boot.o の `-DPM_SND_LOAD_TEST` は今の 1 行のまま残す。`KB_ROOT_AWACS`・`KB_ROOT_FEP` は `$(KB_OUT)/awacs.mod`・`$(KB_OUT)/fep.mod` に (fep は手書きの mk の出力の行を直すだけ)。
 

@@ -39,25 +39,24 @@
    - hsync が続けて出す案内 (PC-98 は救済 FD からの全体復旧、PowerMac は CD からの `cdinst` で HDD を作り直す) は、壊れた時の道。この更新では従わず手順 1 へ進む。
    - `shlib_protocol` だけの変更なら計画成功が期待値。新旧の `generations` を照合して手順 1 に進む。形式の変更時はヘッダを読めない他の原因もあるので、媒体の SHA と形式を必ず照合する。
    - `build=` が違う、理由や世代が想定外、ABI や形式が違うのに計画が通った場合は書かずに報告する。LAN の配備元の root と §1 の判定を再確認する。PM の記録によると、2026-12-03 は古い root から boot を同期し、再起動後に shell が動かなくなった。
-   - **退避を含む最初の書込み前に**、予行に使った成果物をノートの空の場所に展開する。`boot/vmkernel.lz4`、`boot/kdebug.bin`、その版の部品一覧にある全 `.mod`、`sys/shell.bin`、`sys/lib/libos32gui.shlib`、`sbin/hsync.bin` の存在を確認する。この一式と boot 直下の全ファイルを LAN で公開中の root と相対パス・SHA-256 で照合し、実機でも `sfs run ls /host/boot` の一覧を突き合わせる。欠落・混在・出所不明なら書かない。
-   - 対象 HDD の第二段の導入記録で読込み上限を確認し、配備する `vmkernel.lz4` のバイト数と比べる。上限不明か超過なら書かない。Ra266 は導入記録によると 2026-12-25 に第二段を `6a895d32d` で入れ直した。この版の予算は 510,976 バイト。実機の HDD は読み直していない。古い第二段の HDD は `install --stage2 hd0 write` で書き換えるまで旧上限のまま。手動コピーでは第二段は変わらない ([第二段の更新・復元](08_build.md#hdd-起動のまま第二段を更新復元するra266) 参照)。
+   - **最初の書込み前に**、予行に使った成果物をノートの空の場所に展開する。`boot/vmkernel.lz4`、`boot/kdebug.bin`、その版の部品一覧にある全 `.mod`、`sys/shell.bin`、`sys/lib/libos32gui.shlib`、`sbin/hsync.bin` の存在を確認する。この一式と boot 直下の全ファイルを LAN で公開中の root と相対パス・SHA-256 で照合し、実機でも `sfs run ls /host/boot` の一覧を突き合わせる。欠落・混在・出所不明なら書かない。
+   - 対象 HDD の第二段の導入記録で読込み上限を確認し、配備する `vmkernel.lz4` のバイト数と比べる。上限不明か超過なら書かない。Ra266 の第二段は 2026-12-29 に書き換え済みで、今の上限 (1 MiB) で読める。古い第二段の HDD は `install --stage2 hd0 write` で書き換えるまで旧上限のまま。手動コピーでは第二段は変わらない ([第二段の更新・復元](08_build.md#hdd-起動のまま第二段を更新復元するra266) 参照)。
 1. 古い OS のまま、古い `cp` で起動に要る物を写す (各コマンドの rc=0 と、sfs run では `sfs: exit=0` を確かめる。**1 本でも失敗したら再起動しないで止める**、§3 の A)。
 
    | 写す物 | 理由 |
    |---|---|
-   | `/boot` の全部 (`vmkernel.lz4`・`kdebug.bin`・部品の `.mod` 全部) | 部品はカーネルの像の CRC と対で照合される (`sys/kern/module/module_image.c` の pair)。sqlite と fep は起動に、lan は次の段の `sfs run` に要る |
+   | `/boot` の起動用ファイル (`vmkernel.lz4`・`kdebug.bin`・部品の `.mod` 全部) | 部品はカーネルの像の CRC と対で照合される (`sys/kern/module/module_image.c` の pair)。sqlite と fep は起動に、lan は次の段の `sfs run` に要る |
    | `/sys/shell.bin` | `sys/kern/init/shell_loop.c` の `exec_run_shell` で起動。古いままだと §1 の FATAL |
    | `/sys/lib/libos32gui.shlib` | GUI に要る (古いままだと CUI に落ちる)。shell までなら無くてもよい |
 
    ```
-   cp /boot/vmkernel.lz4 /boot/vmkernel.old
    sfs run cp /host/boot/<各ファイル> /boot/<同じ名前>
    sfs run cp /host/sys/shell.bin /sys/shell.bin
    sfs run cp /host/sys/lib/libos32gui.shlib /sys/lib/libos32gui.shlib
    ```
-   - PowerMac は LAN の `/host` が起動の時から見えるので `sfs run` を付けない。カーネルは `/boot/vmkernel.elf`。導入したまま 1 度も `hsync boot` をしていない HDD にはこのファイルが無く (HFS の起動区画のカーネルで上がる)、控えの `cp` は `No such file` になる。その時は控えを飛ばして進める。
-   - 照合済みの boot 直下のファイルを 1 本ずつ写す。`obs/` などのディレクトリは除く。実機では `/host` が見えるのは `sfs run` の中だけ。
-   - 手動コピーでは自動退避がない。`vmkernel.old` は控えで、HDD ローダ (`boot/boot_main.c`) が探すのは `/boot/vmkernel.lz4` だけ。旧カーネルだけを戻しても部品や shell が合わない。
+   - PowerMac は LAN の `/host` が起動の時から見えるので `sfs run` を付けない。カーネルは `/boot/vmkernel.elf`。
+   - 照合済みの boot 直下のファイルを 1 本ずつ写す。救済用の `rescue.img` と `obs/` などのディレクトリは除く。実機では `/host` が見えるのは `sfs run` の中だけ。
+   - 旧版へ戻す場合は部品と shell も同じ版に揃える。
    - `libos32snd.shlib` は手順 3 の sys 同期で更新する。それまで音を使うアプリは起動しない。
    - **全コピー成功後だけ** `sync` を実行する。`sync` は `vfs_sync()` の戻り値を捨てて 0 を返すため、rc では永続化を確認できない (`userland/shell/cmd_mnt.c`)。プロンプトが戻り、画面やシリアルログに I/O エラーがない場合だけ `reboot` する。
 2. `ver` の Commit・Image CRC を新しい成果物と照合し、SERVICES_READY を確認する。shell が来ない、シリアルが応答しない場合は §3 の C。古いアプリは世代違いで拒否されることがある。
@@ -69,15 +68,15 @@
 
 想定外の結果が出た段で操作を止め、状態を報告する。戻し先は手順 0 で記録した旧版。戻し方をユーザーと確認してからノートに依頼する。
 
-- **A. コピー途中で失敗 (再起動前、戻しは実機未確認)**。再起動せず、常駐中の古い shell を保つ。失敗したコピーを再試行するか、配備元を旧版に切り替えて旧版の一覧から手順 1 の対象一式を写し直す。退避済みの `vmkernel.old` は上書きしない。途中の像は起動した像と違い、通常の `hsync boot` は `not_booted_image` で断ることがある。旧版の `sfs run hsync -n --verify boot` と `sfs run hsync -n --verify sys` が `copied=0` になることを確認してから (`PLAN … reason=mtime_only` は時刻だけの差で、出てよい)手順 1 末尾と同じ条件で同期・再起動する。
+- **A. コピー途中で失敗 (再起動前、戻しは実機未確認)**。再起動せず、常駐中の古い shell を保つ。失敗したコピーを再試行するか、配備元を旧版に切り替えて旧版の一覧から手順 1 の対象一式を写し直す。旧版の `sfs run hsync -n --verify boot` と `sfs run hsync -n --verify sys` が `copied=0` になることを確認してから (`PLAN … reason=mtime_only` は時刻だけの差で、出てよい)手順 1 末尾と同じ条件で同期・再起動する。
 - **B. 新版の shell が動く (逆方向の更新は実機未確認)**。手順 3 で /sbin の更新前に止まった場合は、配備元を切り替える前に新版の hsync を確保する (`sfs run cp /host/sbin/hsync.bin /hsync-new.bin`、未使用の名前を選び rc=0 を確認)。旧版を配備元にし、新旧を入れ替えて手順 0〜5 を行う。退避した場合の手順 0 は `sfs run /hsync-new.bin -n boot` を使う。新版の hsync を確保・起動できない、または HDD 起動で LAN が使えない場合は C へ。新版の組込み `cp` で旧版の起動用一式を写し、再起動後は旧版の hsync を配備元から使う。
 - **C. shell が来ない、シリアルが応答しない、または B を続けられない**。ユーザーが求めた更新の続きなら、HDD への復旧書込みの承認は要らない (U159)。ほかは [D2] に従う。[hsync の FD 復旧手順](manpages/hsync.1) に従う。ノートの配備元を旧版に戻し、ユーザーに救済 FD での起動を頼む。HDD が別デバイスの `/hd0` であることを確認し、`sfs lan on` の成功を確かめる。続けて次の順で戻す。手順 1 の直後に止まった時も、手順 3 の後まで進んだ時も同じ (2026-12-26 に NP21/W の LAN の形、/usr が別区画の HDD で両方を通した)。
 
   ```
   sfs lan on                                          (FD に書く。書込み禁止を外しておく)
-  sfs run hsync -n --no-backup --root /hd0 boot       (計画だけ)
-  sfs run hsync --no-backup --root /hd0 boot
-  sfs run hsync --no-backup --root /hd0 sys
+  sfs run hsync -n --root /hd0 boot       (計画だけ)
+  sfs run hsync --root /hd0 boot
+  sfs run hsync --root /hd0 sys
   sync
   ```
   各回の `errors=0` を確認し、ユーザーに FD を抜いて HDD からの起動を頼む。`ver` の Commit・Image CRC・SERVICES_READY を旧版と照合してから、残りを配備元の旧版の hsync で戻す。
@@ -87,12 +86,12 @@
   reboot
   sfs run hsync --fep-off                             (copied=0)
   ```
-  - `--no-backup` が無いと、FD で起動した像と HDD の像が違うため `not_booted_image` で断る。
+  - FD・救済の像が控えを作っていた版の hsync なら、`--no-backup` も付ける (付けないとカーネルだけ断る)。
   - 手順 3 の後は HDD の `/sbin/hsync.bin` が新版で、旧カーネルでは `KAPI data layout mismatch` で動かない。だから `/host` の物を直に使う。
-  - 範囲を付けない `hsync --root /hd0 --verify --no-backup` (手順 0 と hsync の案内が出す形) は、/usr が別区画の HDD では `usr_not_mounted` で断り、1 件も書かない。Ra266 はこの形なので使わない。
+  - 範囲を付けない `hsync --root /hd0 --verify` (手順 0 と hsync の案内が出す形) は、/usr が別区画の HDD では `usr_not_mounted` で断り、1 件も書かない。Ra266 はこの形なので使わない。
   - 新版にだけある部品 (`/boot` の `.mod`) は戻した後も残る。旧版の起動に影響は無かった。
 
-**世代をまたぐ FD からの戻しは、NP21/W で確認済み、実機では未確認**。PM の記録によると、2026-12-04 の復旧は同じ世代内で FD から `hsync --no-backup --root /hd0 boot` を行い、HDD 起動後に全体同期したもの。
+**世代をまたぐ FD からの戻しは、NP21/W で確認済み、実機では未確認**。PM の記録によると、2026-12-04 の復旧は同じ世代内で FD から HDD の boot を同期し、HDD 起動後に全体同期したもの。
 
 ## 4. 予行と実績
 

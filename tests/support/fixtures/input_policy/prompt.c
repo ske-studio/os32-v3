@@ -176,8 +176,13 @@ static void print(u8 color, const char *fmt, ...)
         va_end(ap);
     }
 }
-static void put(char ch, u8 color) {}
+static void put(char ch, u8 color)
+{
+    /* 常駐は行の取消時に入力部分を空白で消し、プロンプトを再出力しない。 */
+    if (ch == ' ' && waits == 1 && !queued && *input == IDLE) cleared = 1;
+}
 static void utf8(const char *s, u8 color) {}
+static void screen_size(int *w, int *h) { *w = 80; *h = 25; }
 static int cursor(void) { return 0; }
 static void move(int x, int y) {}
 static const char *cwd(void) { return "/"; }
@@ -260,6 +265,7 @@ int probe(void)
     api.kprintf = print;
     api.shell_putchar = put;
     api.shell_print_utf8 = utf8;
+    api.console_get_size = screen_size;
     api.console_get_cursor_x = cursor;
     api.console_get_cursor_y = cursor;
     api.console_set_cursor = move;

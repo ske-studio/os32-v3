@@ -11,6 +11,8 @@
 #include "sys/include/platform_install_boot.h"
 #ifndef SHELL_AS_APP
 extern void os32_resident_sbrk_stats(u32 out[3]); /* private resident CRT */
+#include "sys/kern/exec/shell_service.h"
+extern void *__os32_aux;
 #endif
 
 /* ======================================================================== */
@@ -144,7 +146,20 @@ static int cmd_mem(int argc, char **argv)
 
 static int cmd_reboot(int argc, char **argv)
 {
-    (void)argc; (void)argv;
+    if (argc > 1) {
+        if (argc != 2 || !str_eq(argv[1], "rescue")) {
+            shell_print_help(argv[0]);
+            return SH_STATUS_USAGE;
+        }
+#ifndef SHELL_AS_APP
+        const ShellService *service = __os32_aux;
+        if (service && service->magic == SHELL_SERVICE_MAGIC &&
+            service->version == SHELL_SERVICE_VERSION)
+            (void)service->boot_rescue();
+#endif
+        sh_msg(ATTR_RED, M_REBOOT_RESCUE_REFUSED); /* 成功なら戻らない */
+        return SH_STATUS_ERROR;
+    }
     g_api->sys_reboot();
     return 0;
 }
@@ -763,7 +778,7 @@ static int cmd_kbdstat(int argc, char **argv)
 static const ShellCmd sys_cmds[] = {
     { "mem",    cmd_mem,    "",              M_HELP_MEM },
     { "heap",   cmd_mem,    "",              M_HELP_HEAP },
-    { "reboot", cmd_reboot, "",              M_HELP_REBOOT },
+    { "reboot", cmd_reboot, "[rescue]",      M_HELP_REBOOT },
     { "lsblk",  cmd_lsblk,    "",              M_HELP_LSBLK },
     { "dev",    cmd_lsblk,    "",              M_HELP_DEV },
     { "ide",    cmd_ide,    "[0-3]",         M_HELP_IDE },

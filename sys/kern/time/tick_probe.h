@@ -14,7 +14,7 @@ struct tp_stat {
 };
 enum { TP_WC, TP_IRQ3, TP_IRQ5, TP_BUDGET, TP_PIT,
        TP_SND_OTHER, TP_SND_START, TP_SND_PAUSE, TP_SND_ADVANCE, TP_SND_RESYNC,
-       TP_SND_TEARDOWN, TP_PCM_IRQ10, TP_EXTRA_COUNT };
+       TP_SND_TEARDOWN, TP_PCM_IRQ, TP_EXTRA_COUNT };
 enum tp_soft_phase { TP_SOFT_ENTER, TP_SOFT_LEAVE, TP_SOFT_FEED, TP_SOFT_PHASES };
 #define TP_SOFT_RECENT 16
 struct tp_soft_switch { unsigned int resume_us, suspend_us; };
@@ -27,7 +27,8 @@ struct tp_snapshot {
 
     struct tp_stat bank[2][TP_METRICS]; /* normal, splash/crossing */
     unsigned long long elapsed[2], splash_enter, splash_leave, empty_cost;
-    unsigned long long arrival[2]; /* IRQ1 / IRQ10; external trace correlation */
+    unsigned int pcm_line;
+    unsigned long long arrival[2]; /* IRQ1 / PCM; external trace correlation */
     unsigned int s1_mode, s1_notifications;
     unsigned int available, running, lost, arrivals[2];
     unsigned long if0_caller[2];

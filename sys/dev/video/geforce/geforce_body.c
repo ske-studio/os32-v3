@@ -45,7 +45,7 @@ int geforce_module_init(GfxBackend *out, const GeforceModuleContext *context)
     p->point = gf_production_point;
     p->opaque = &production;
     p->stop = stop;
-    geforce_backend_bind(p->device, p->identify, p->bar0_phys, p->point, p->opaque);
+    geforce_backend_bind(p->device, p->identify, p->point, p->opaque);
     geforce_backend_stop_bind(p->stop);
     geforce_backend_wc_bind(p->wc_start);
     *out = geforce_backend_ops;

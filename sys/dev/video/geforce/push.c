@@ -26,6 +26,8 @@
  * Adapted from nouveau c03c1a1, nouveau_dma.c:41-147 and nouveau_dma.h:82-96.
  * The lifecycle owner initializes the 32 NOPs and free=max-cur before use
  * (nouveau_chan.c:439-478); the ring and channel have one foreground owner. */
+#include "arch_cpu.h"
+#include "endian_dma.h"
 #include "command.h"
 #include "wait_diag.h"
 
@@ -84,15 +86,16 @@ static int push_get(struct gf2_chan *ch, u32 deadline, bool after_skips, u32 *ge
 
 /* nouveau_dma.h:82-87 WRITE_PUT, user aperture from nouveau_chan.c:440-443.
  * Both the ordinary kick and the wrap publish use this exact drain order. */
-/* STUB(gf-words): 値は LE、バイト列はそのまま書き、PUT 前に掃く */
 static int push_put(struct gf2_chan *ch, u32 put)
 {
     struct gf_io *io = &ch->f->io;
     int rc = gf2_fault_check(ch);
     if (rc) return rc;
+    /* On wrap, cur still includes the tail jump. The new PUT points at SKIPS. */
+    arch_dma_flush((void *)&ch->va[ch->put], (ch->cur - ch->put) * sizeof(u32), 1);
     __asm__ volatile ("" ::: "memory");
     __sync_synchronize();
-    (void)ch->va[0];
+    (void)mmio_rd32_le(ch->va);
     return io->write(io->opaque, GF_MODE_REGISTER_BAR,
                      PUSH_USER + GF2_USER_PUT, sizeof(u32),
                      ch->B + put * sizeof(u32)) ? GF2_EIO : GF2_OK;
@@ -112,7 +115,6 @@ int gf2_kick(struct gf2_chan *ch)
 
 /* nouveau_dma.c:70-147: reserve a whole packet; leave a word before GET.
  * max excludes the spare tail words, so even a full tail can hold a jump. */
-/* STUB(gf-words): 値は LE、バイト列はそのまま書き、PUT 前に掃く */
 static int push_reserve(struct gf2_chan *ch, u32 words, u32 deadline)
 {
     int rc = push_poll(ch, deadline);
@@ -130,7 +132,7 @@ static int push_reserve(struct gf2_chan *ch, u32 words, u32 deadline)
             ch->free = ch->max - ch->cur;
             if (ch->free >= words) break;
             /* nouveau_dma.c:110-132: legacy absolute jump, then skip NOPs. */
-            ch->va[ch->cur++] = ch->B | GF2_PUSH_JUMP;
+            mmio_wr32_le(&ch->va[ch->cur++], ch->B | GF2_PUSH_JUMP);
             rc = push_get(ch, deadline, true, &get, &spins);
             if (rc) return rc;
             rc = push_put(ch, GF2_PUSH_SKIPS);
@@ -159,14 +161,16 @@ int gf2_reserve(struct gf2_chan *ch, u32 words, u32 dl_us)
 }
 
 /* include/nvif/push006c.h:50-65: count/header and contiguous method data. */
-/* STUB(gf-words): 値は LE、バイト列はそのまま書き、PUT 前に掃く */
 static int push_write(struct gf2_chan *ch, u8 subc, u16 method, bool noninc,
                       const u32 *data, u16 count)
 {
-    ch->va[ch->cur++] = (noninc ? GF2_PUSH_NONINC : 0U) |
-                        ((u32)count << GF2_METHOD_COUNT_SHIFT) |
-                        ((u32)subc << GF2_METHOD_SUBCHANNEL_SHIFT) | method;
-    for (u32 i = 0; i < count; ++i) ch->va[ch->cur++] = data[i];
+    volatile u32 *dst = ch->va + ch->cur;
+    u32 header = (noninc ? GF2_PUSH_NONINC : 0U) |
+                 ((u32)count << GF2_METHOD_COUNT_SHIFT) |
+                 ((u32)subc << GF2_METHOD_SUBCHANNEL_SHIFT) | method;
+    mmio_wr32_le(dst++, header);
+    for (u32 i = 0; i < count; ++i) mmio_wr32_le(dst++, data[i]);
+    ch->cur += (u32)count + 1U;
     ch->free -= (u32)count + 1U;
     return GF2_OK;
 }

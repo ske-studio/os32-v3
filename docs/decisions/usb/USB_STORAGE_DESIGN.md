@@ -194,7 +194,7 @@ extern const struct ext2_medium_ops ext2_medium_usb_ops;
 | S3・S4 | — | S3: usb_blkdev.c (+100)、scsi_cmd.c (+30)、vfs.c (+20)、vfs_fd.c (+6)、sys/kern/sys.c (+3)。S4: usb_blkdev.c (+50) |
 | S5 | ext2_medium_usb.c 約 60 | ext2_medium_contract.h、ext2_fmt.c、ext2_vfs.c、vfs.c、両機種の boot (各 1 行)、cmd_sys.c (+10) と文の表、os32_kapi_shared.h (1 行) |
 - 部品 usbstor.mod (仮の番号 26 = 予約どおり。使っている行は 23、上限 32 で足りる): text 約 6 KB・ファイル 約 10 KB・RAM 3 ページ (unit 4 つの bss 約 1.6 KB を含む)。DMA は 16 KB (機器が在る間) + HC の池の 64 B ×2 (機器ごと)。 常駐の増え: B1 約 0.1 KB、S2・S3 約 0.6 KB、S5 約 0.4 KB。usb.mod +約 0.2 KB、ohci.mod +約 0.1 KB。起動 FD: 部品は載せない (USB の部品と同じ)。kernel の増えは上の合計。
-- KAPI は足さない。クラスの表は 8 のまま (今 5 + midi・audio・stor でちょうど、境目 7)。機器ごとの 64 B ×2 は今の `buf_alloc` の 64 B の塊 (ohci_dmamem.c の `ohci_buf_alloc`) から取り、頁 B の空き 2,048 B (usb-audio、境目 9) には触らない。
+- KAPI は足さない。クラスの表は上限 8 (usb_internal.h の `USB_CLASS_MAX`)。hub と、部品の読み込みに成功した XGIP・鍵盤・大容量・マウス・HID パッドで最大 6、残り 2 枠は MIDI と音 (境目 7)。機器ごとの 64 B ×2 は今の `buf_alloc` の 64 B の塊 (ohci_dmamem.c の `ohci_buf_alloc`) から取り、頁 B の空き 2,048 B (usb-audio、境目 9) には触らない。
 - **BSD-2 の表示**: umass_bbb.c と scsi_cmd.c は FreeBSD の umass.c・usb_msctest.c の手順を写すので、頭に元の著作権表示と BSD-2 の文を置き、THIRD_PARTY.md に行、両機種の LICENSES に原文を足す (検査 third_party_licenses)。今の ohci_*.c・usb_*.c は頭に出所だけで THIRD_PARTY.md に行が無い — 同じ形に揃えるかは PM。
 
 ## 10. 検査

@@ -3,6 +3,7 @@
 ソース: `sys/platform/pc98/boot.c`
 
 root は FD「種別」判定でなく **BOOT_DRIVE_FDD/FDD_144 との完全一致**。
+- 救済の起動 (ブート情報の `rescue_root` がある) はこの指定を使わず、`kernel.c` の `platform_boot_devices` が根を展開して `/` に rd0、`/tmp` に rd1 を付ける。
 - FDC 媒体指定は全起動で `fdc_set_media_by_daua(0, boot_drive)`。144 表示だけ TYPE_MASK と ALT を使う。root 判定と統一しない。
 
 |境目（表のスロット）|wrapper が持つ処理／前後関係|

@@ -43,7 +43,7 @@ git fetch -q origin main && git switch -c wt/<名> origin/main   # 続きの流�
 時間: 検査の段は 15 分を目安 (U98)。超えそうなら止めて、先に RESULT.md を書く (残した検査は「未実施」と書く。CI が回す)。
 新しい [[check]] は tests/registry.toml の末尾にまとめず、同じ subsystem の最後の登録の直後に足す。新しい検査の environment は、宣言どおりの道具だけで回ることを確かめる (CI は environment で道具の違うジョブに振り分ける。host のジョブで回る検査は python・python-yaml だけ、ユーザー 2026-12-19)。
 新しいファイルは `git add -N` で索引に載せる (PM が依頼の前に載せた物のほかに足した時は、パスを報告に書く)。新しいソースを足す時は Make のソース一覧で構成を決める。所属は最も近いディレクトリの既定を使い、例外だけを `build/sources/ownership.mk` に書く。src_owner と build_sources で確かめる。
-完了条件: ROLES §0「検査」に従う。基点 <SHA>、触った像 <対象: PC-98 は `omake -j4 all`、PowerMac は `omake -j4 ARCH=ppc PLATFORM=powermac all` (`PLATFORM=powermac` だけでは組めない)>、対象の登録検査 <ID と構成 — この段が足した・書き換えた検査と、設計の「触る既存の検査と固定の一覧」の検査だけ。週次専用の行と、CI に任せる構造の検査 (`touched_checks.py` が「CI に任せる」と出す 8 本と、「組み立ての入口だけが理由」「KAPI の生成物だけが理由」の物、U99・U130) は書かない。検査は PM が id で名指しする。新しいソースを足した段だけ src_owner と build_sources を 1 回> を指定する。変異は、この段で足した・書き換えた物が RED になる事を 1 回だけ確かめる (`run --check <id> --mutate --mutation <変異の id>`)。前からある変異は回さない。足す変異は 1 段 2 本まで (超える時は理由を RESULT.md に 1 行)。手本がある移植は PORT_FLOW の例外に従う。CROSS_DIR=/home/hight/opt/cross を明示 (作業木に .env は無い)、<PowerMac を組む・PowerMac の検査を回す依頼は PPC_CROSS_DIR=/home/hight/opt/cross-ppc も明示>、`make` は `/home/hight/os32-tmp/bin/omake` で回す (作業木ごとの鍵を取り、4 コアで make を呼ぶ。検査の中の make も PATH の make-lock で 1 回ずつ鍵を取るので、検査をまとめて回す命令は omake で包まない。鍵が塞がっていてもあきらめずに待つ。PM_ENV「ビルドは木ごとに 1 つ」)、ccache は共有の `CCACHE_DIR=/home/hight/os32-tmp/ccache-shared` (上限 10 GB。作業木の外でも相対パスで組むので main の分が当たる。run の置き場に ccache を作らせない。ユーザー決定 2026-12-12)、ログは ~/os32-tmp/run/<名>/。最後の変更の後に回し直すのは、その変更が触ったファイルを使う検査だけ。ほかは前のログを数えてよい (どの変更の後のログかを書く)。並列の試験が Inconsolata の .part を取り合って落ちたら単独で再実行し報告に書く。 像の大きさの前後は、最初の make all の直後 (編集の前) に控え、最後の make all の後と比べる。PowerMac の `all` は gshell・sh も組む。触った検査は 2 列に分けて同時に回してよい (試行、ユーザー 2026-12-21「Cためす」): 列ごとに `--output $TMPDIR/out/<列>` を分け、検査の命令は omake で包まない。qemu の試験が時間切れで落ちたら 1 列で回し直して報告に書く。 週次専用 (`--gate weekly`) の検査は実装者に回させない。回せない・ERROR の物は報告に挙げさせ、PM が pc98emu に頼む (U62)。
+完了条件: ROLES §0「検査」に従う。基点 <SHA>、触った像 <対象: PC-98 は `omake -j4 all`、PowerMac は `omake -j4 ARCH=ppc PLATFORM=powermac all` (`PLATFORM=powermac` だけでは組めない)>、対象の登録検査 <ID と構成 — この段が足した・書き換えた検査と、設計の「触る既存の検査と固定の一覧」の検査だけ。週次専用の行と、CI に任せる構造の検査 (`touched_checks.py` が「CI に任せる」と出す 8 本と、「組み立ての入口だけが理由」「KAPI の生成物だけが理由」の物、U99・U130・U185) は書かない。検査は PM が id で名指しする。新しいソースを足した段だけ src_owner と build_sources を 1 回> を指定する。変異は、この段で足した・書き換えた物が RED になる事を 1 回だけ確かめる (`run --check <id> --mutate --mutation <変異の id>`)。前からある変異は回さない。足す変異は 1 段 2 本まで (超える時は理由を RESULT.md に 1 行)。手本がある移植は PORT_FLOW の例外に従う。CROSS_DIR=/home/hight/opt/cross を明示 (作業木に .env は無い)、<PowerMac を組む・PowerMac の検査を回す依頼は PPC_CROSS_DIR=/home/hight/opt/cross-ppc も明示>、`make` は `/home/hight/os32-tmp/bin/omake` で回す (作業木ごとの鍵を取り、4 コアで make を呼ぶ。検査の中の make も PATH の make-lock で 1 回ずつ鍵を取るので、検査をまとめて回す命令は omake で包まない。鍵が塞がっていてもあきらめずに待つ。PM_ENV「ビルドは木ごとに 1 つ」)、ccache は共有の `CCACHE_DIR=/home/hight/os32-tmp/ccache-shared` (上限 10 GB。作業木の外でも相対パスで組むので main の分が当たる。run の置き場に ccache を作らせない。ユーザー決定 2026-12-12)、ログは ~/os32-tmp/run/<名>/。最後の変更の後に回し直すのは、その変更が触ったファイルを使う検査だけ。ほかは前のログを数えてよい (どの変更の後のログかを書く)。並列の試験が Inconsolata の .part を取り合って落ちたら単独で再実行し報告に書く。 像の大きさの前後は、最初の make all の直後 (編集の前) に控え、最後の make all の後と比べる。PowerMac の `all` は gshell・sh も組む。触った検査は 2 列に分けて同時に回してよい (試行、ユーザー 2026-12-21「Cためす」): 列ごとに `--output $TMPDIR/out/<列>` を分け、検査の命令は omake で包まない。qemu の試験が時間切れで落ちたら 1 列で回し直して報告に書く。 週次専用 (`--gate weekly`) の検査は実装者に回させない。回せない・ERROR の物は報告に挙げさせ、PM が pc98emu に頼む (U62)。
 直しの前後で像を組み直してバイトを比べる確認は、決まった完了条件に入れない (U149)。影響の範囲は、差分と、像の中身を見る登録検査で確かめる。
 返答本文に報告 (25〜35 行以内: 変更ファイル、試験と変異の結果ログの所在、設計からの逸脱、未決)。 あわせて `~/os32-tmp/run/<名>/` に決まった名前のファイルを書かせる (2026-12-16 承認、flow-audit 案 7): `RESULT.md` (**60 行まで**。通った検査は件数とログの置き場を 1 行、列挙するのは落ちた物・未実施・設計からの読み替え・像の大きさの前後だけ。受入の手順は PM が頼んだ段だけ。触った週次専用の行は PM が道具で出すので書かない)、`COMMIT_MSG.txt` (コミット文の下書き、1 段落)。PM はこの 2 つを読む。
 <astra への依頼> `RESULT.md` の末尾に「## 自己反省」を 5〜10 行で書く。作業の途中で頼まれていない所を直したくなったら、直さずにここへ書く (どこを・なぜ)。
@@ -117,3 +117,16 @@ OS32 (/home/hight/os32-v3) の <書き手> 実装 <段> を読み取りだけで
 - 「要修正」でも直しが数行なら PM が作業木で直して試験を回し、その直しを書き手と別のモデルに見せる (小さい差分のまとめレビュー)。
 - 軽い指摘で次の段に回すものは、確定設計 (`docs/decisions/<領域>/` の写し) の末尾に「<段> の取り込みで <次の段> へ送る項目」として書き、同じ取り込みでコミットする。票の送り項目の表 (例 [TASK_REALHW_RECOVER](../../../docs/tasks/realhw/TASK_REALHW_RECOVER.md) §4) にも 1 行足す。
 - 取り込みは os32-land。
+
+## 5. 段の Opus に 1 段を任せる (U184)
+
+`Agent(subagent_type: "general-purpose", model: "opus")` を 1 段に 1 本。前の段の Opus は続けて使わない。渡す物:
+
+- 作業木 (a か b、枝、基点の SHA)、設計の節抜き (§2)、段の範囲と「しない事」、前の段の未決。
+- 実装は §2 の型で astra に頼み、§2-1 で待つ。**自分でコードを書かない** (1〜2 行の直しは可。差分に含めてレビューに出す)。
+- 触った検査だけを回す。機種の境目 (共通のソースから機種の口を使う、機種のヘッダ) に触ったら `link_layers`・`include_layers` を `--config pc98` と powermac で 1 回。
+- 差分は §4 の型で **自分とは別の** `reviewer` に読ませる。reviewer を起こせない時は、その事を報告して PM に任せる。直しは sol (§4)。
+- コミット・push・main・候補・NP21/W・実機・ini・配備はしない。設計に無い事が出たら決めずに止まって返す。
+- 報告 (15 行以内): できるようになった事 / 判断が要る事 / 確かめていない事 / レビューの判定と直した番号 / 検査のログの置き場 / astra・sol の tokens used。長い記録は `~/os32-tmp/run/<段>/`。
+
+PM は受け取ったら、`git diff --stat` と設計の範囲、検査のログの最後の行と時刻 (最後の変更より後か)、レビューの全文を自分で見る。報告の「合格」だけで次へ進まない。段の Opus の使用量 (通知の subagent_tokens) も控える。

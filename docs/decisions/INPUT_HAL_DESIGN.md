@@ -206,7 +206,7 @@ if (old != down) {
 | B[n] | build登録/manifest/試験CHECKを各回1〜3ファイル・≤150行 | 各結線前に必要分だけ直列、両archをビルドしてから次へ |
 
 - AVのN5/P0〜P5（4pad/GIP→XUSB→一般HID→map）はUSB段1受入後、1実装ファイル+試験を基本に別段化。ドライバ拡張はHALへ接続する装置の続きであり、この回は実装しない。
-- PC-98 USB残り1E: (a)platform殻+試験≤350行、(b)PCI MMIO予約+resource結線+試験≤350、(c)早期EHCI静止+接続+試験≤300、(d)resident+試験≤300、(e)module+試験≤400、(f)tick登録+定義+試験≤250、(g)build/manifest各≤150、(h)U36 の kdebug コマンド `usbstat`。PC-98 は `make kernel-usb-stat-diag` の対の部品と KDEBUG=1 で USB-STAT-1 を受入。各1〜3ファイル、殻は2回に分けてもよい。
+- PC-98 USB残り1E: (a)platform殻+試験≤350行、(b)PCI MMIO予約+resource結線+試験≤350、(c)早期EHCI静止+接続+試験≤300、(d)resident+試験≤300、(e)module+試験≤400、(f)tick登録+定義+試験≤250、(g)build/manifest各≤150、(h)U36 の診断像専用コマンド `usbstat`。PC-98 と PowerMac はともに `kernel-usb-stat-diag` の像と対の部品を使い、KDEBUG=1 で USB-STAT-1 を確かめる。各1〜3ファイル、殻は2回に分けてもよい。
 - PC-98のDMA/PCI/tickはPPCのOF/TB実装を流用しない。BIOS EHCI引継ぎ/CF=0はOHCI段1から必要。新ハード設計をこの文書で追加せず、USB正典のRenesas S16265EJ5V0DS・FreeBSD ukbd.c:1102/1344・ums.c:218/592等の参照を継承する。
 
 修飾なしの単独キーに割り当てた SWITCH_APP は最初の make で切替を確定する。同じ押下の repeat と break は消費し、窓には配送しない。
@@ -430,7 +430,7 @@ PC-98 と PowerMac の各初期化入口で ikm_policy_init の失敗を注入�
 |gshell/src/pump.rs の gshell_gui_pump、input::capture、X3 の待ち|X4 が上限付きの raw・pointer 取込みと窓用リング追記、X3 が焦点・ドラッグ・閉じる操作を担当。カーソル描画は既存 backend。通常の syscall / wait の FG1 巡で repeat を進める|HAL へ WM callback を登録しない。HAL 側は旧出口までとし、同一打鍵を別の GUI キューへ複製しない|
 |kern/input_legacy.c と機種別 InputLegacyProvider|PC-98 の serial 優先・GUI 注入・IME、PowerMac の LAN decoder/lookahead と USB の優先順、peek と try の消費差を保つ。wait は既存 idle_wait_step を使う|端末を先読みして消費する仕事は追加しない。将来の振動出力は USB サービス所有。現行 in2_pad_vibrate は接続 pad 不在を返す|
 
-USB サービスの IRQ マスク区間には HC・機器・iface の走査、転送 callback、探索が入る（usb_service.c）。scan(32) は HC ごとの一呼出の上限。6b の追加走査は保留4枠と io_request の登録表最大16枠。期限では従来の状態評価を1回行い、配送値を1枠に保存する。通知に割当・待機・時計予算換算を含めない。採時・集約は kdebug 有効時に限る。USB 診断値は PC-98 の tick_target()、PowerMac の usb_service() の呼出し前後を測る。PC-98 の前処理、PowerMac の後続の機器走査・ログ、両機種の IRQ 取得・復元はこの区間の外にある。IRQ マスク全体と IRQ0 全体の実測は USB-TICK-BUDGET-1・USB-PPC-MASK で扱う。
+USB サービスの IRQ マスク区間には HC・機器・iface の走査、転送 callback、探索が入る（usb_service.c）。scan(32) は HC ごとの一呼出の上限。6b の追加走査は保留4枠と io_request の登録表最大16枠。期限では従来の状態評価を1回行い、配送値を1枠に保存する。通知に割当・待機・時計予算換算を含めない。採時・集約は kdebug 有効時に限る。USB 診断値は PC-98 の tick_target()、PowerMac の usb_service() の呼出し前後を測る。PC-98 の前処理、PowerMac の後続の機器走査・ログ、両機種の IRQ 取得・復元はこの区間の外にある。IRQ マスク全体と IRQ0 全体の実測は USB-TICK-BUDGET-1 と V3_PLAN §9 の USB-PPC-MASK で扱う。
 
 ### 11.2 登録と通知の寿命
 

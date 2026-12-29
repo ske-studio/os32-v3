@@ -59,10 +59,9 @@ ini は PM が選ぶ隔離像専用のもの (以下 `<隔離ini>`)、31kHz と�
 4. `python3 tools/nhd_deploy.py deploy --profile t2h`、
    `python3 tools/np21w_ctl.py start --ini <隔離ini> --wait-ready`。
    `ver` の旧版 Commit/Image CRC と部品起動を保存。その旧一式を復元元として保持。
-5. 隔離像で新版へ更新し、`hsync boot` の `/boot/vmkernel.old` と旧起動 CRC の一致を保存。
-   `/sys` と paired modules は別途旧一式を保持する (`.old` はカーネルだけを保証する)。
+5. 隔離像で `hsync boot` で新版へ更新し、起動後の `ver` を記録する。
 6. 停止→新しい pull→旧一式を復元→隔離像へ deploy→同じ隔離iniで起動。
-   `.old` の kernel と同じ世代の paired modules・`/sys`・userland を揃え、
+   旧 kernel と同じ世代の paired modules・`/sys`・userland を揃え、
    `ver`、部品 PAIR、ハッシュ、起動・シェルの正常応答を照合する。
 7. 演習終了後 `python3 tools/np21w_ctl.py stop`、
    `python3 tools/np21w_ctl.py start --ini crt31k.ini --wait-ready`。

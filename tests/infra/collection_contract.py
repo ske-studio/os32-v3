@@ -122,7 +122,7 @@ FIXED_MUTATIONS = {
         "reader_owner", "sfs_end"],
     ("ppc_ram_sizes", "powermac"): ["fixed_physical"],
     ("high_ram", "host"): ["omit_exclude", "omit_trim", "omit_hpt", "zero_probe"],
-    ("hsync_boot", "pc98"): ["omit_machine_gate", "omit_boot_precheck"],
+    ("hsync_boot", "pc98"): ["omit_machine_gate"],
     ("ppc_sndl_product", "powermac"): (
         "hdd_cmd_missing snd_pkg_lib snd_pkg_diag"
     ).split(),
@@ -1074,7 +1074,7 @@ def verify_x86_workflow(workflow):
     plan = jobs["plan"]
     script = next(step["run"] for step in plan["steps"] if step.get("id") == "plan")
     check('--github-output "$GITHUB_OUTPUT"' in script, "missing plan outputs")
-    for phase, limit in (("early", 12), ("late", 1)):
+    for phase, limit in (("early", 16), ("late", 1)):
         key = "x86_" + phase
         job = jobs["checks-x86-" + phase]
         inputs = dict(bundle="${{ matrix.bundle }}", kapi_base="${{ needs.plan.outputs.kapi_base }}",

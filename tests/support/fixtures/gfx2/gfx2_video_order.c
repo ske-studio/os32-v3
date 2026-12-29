@@ -1,3 +1,4 @@
+#include "memmap.h"
 /* D4 §5. Exercise the product planner with real SYSMEM surfaces. */
 #include "types.h"
 static unsigned int irq_save(void) { return 0; }
@@ -344,6 +345,12 @@ int paging_map_phys(u32 va, u32 pa, u32 n, u32 flags)
     if (va != pa || flags != (PAGE_RW | PTE_PCD)) __builtin_trap();
     maps++;
     return (fault == 1 && va == PEGC_LINEAR_ALT_BASE) || (fault == 2 && va == 0xe0000000);
+}
+int gfp_map(u32 phys, u32 bytes, volatile u8 **va)
+{
+    if (paging_map_phys(phys, phys, bytes / PAGE_SIZE, PAGE_RW | PTE_PCD)) return -1;
+    *va = P2V_IO(phys);
+    return 0;
 }
 int paging_set_not_present(u32 start, u32 end) { return 0; }
 int arch_video_wc_active(void) { return 0; }

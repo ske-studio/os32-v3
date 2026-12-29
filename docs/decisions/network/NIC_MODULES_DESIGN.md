@@ -14,7 +14,7 @@
 | PM | 部品の名前は **e82557.mod** と **lgy98.mod** |
 | PM | 呼び手の無い sfs_lan (と検査 sfs_stale_peer のその分) は段 S1 で消す。sfs_lan.h の使われている定数は残す |
 | PM | 行は段 S0 で 18 (LGY98) だけ足す。19 GEM・20 ATAPI・21 OHCI は番号の予約で、行は PowerMac がその部品を作る段で足す (順は問わない) |
-| PM | 古い /boot/lan.mod は、次の更新の `hsync boot` が vmkernel.old を置き換えた後に消す。実機 Ra266 で消す操作は、その時に PM がユーザーに確かめる |
+| PM | 古い /boot/lan.mod は、次の更新の `hsync boot` の後に消す。実機 Ra266 で消す操作は、その時に PM がユーザーに確かめる |
 | 採否 (Opus) | 読む条件は E (§4)。装置でない物 (netcd・sfs_block) は常駐。部品の参照は tick・IRQ・DMA だけ。公開した後は部品を降ろさず、LGY-98 にも替えない。段は S0 → S5 の順 |
 
 ## 1. 実物の確認
@@ -174,7 +174,7 @@ GEM の 14 件 (PPC_GEM_NEEDS.md)。os32powerpc の返事は「口は足りる�
 - 行の値は段の節に書く (行 18 は S0、行 9 は S3)。行 9 の ops_version は、表の形を変える段 (S1・S2) ごとに 1 つ上げる (今 5)。
 - 媒体: build/core.yaml の lan.mod の項を e82557.mod と lgy98.mod (tags [core]) に替えると、FD・MINIMAL・導入・HDD が揃う (8.3 に収まる)。ほか build/kernel.mk の `KERNEL_PAIRED_MODULES`、tools/pc98_in2_image.py、sys/include/config.h の `SYS_LAN_MOD`。PowerMac の媒体は変えない。
 - 更新の途中: 新しいカーネルは lan.mod を開かず、古いカーネルは e82557.mod を開かない。`hsync boot` は古いカーネルの LAN で /boot 一式を運ぶので、再起動の後は新しい対になり LAN が続く。順は今のまま (hsync boot → 再起動 → ver → hsync → 再起動)。
-- 古い lan.mod: /boot に 18 KB 残る。vmkernel.old (古いカーネル) と対で、戻した時の LAN になる。**次の更新**の `hsync boot` が vmkernel.old を置き換えた後に `rm /boot/lan.mod` を 1 回。hsync に消す仕組みは足さない。
+- 古い lan.mod: /boot に 18 KB 残る。**次の更新**の `hsync boot` の後に `rm /boot/lan.mod` を 1 回。hsync に消す仕組みは足さない。
 
 ## 6. 大きさ (見積もり)
 S3・S4 の後の実測: e82557.mod 14,424 B、lgy98.mod 11,436 B、PC-98 の常駐は text+data+bss で 50,784 B 減った。下は設計の時の見積もり。

@@ -69,7 +69,7 @@
 - 描画先の形式は DRAW の transfer_fmt、一般の面は desc.fmt で決める。ARGB の色はそのまま詰める (量子化しない)。
 - 直接色の先の `GX_COLOR_INDEX` は、GX ごとの LIB の表 (無ければ既定の 256 色) で引く (`surface.c` の `gx_pack`・`gx_index_palette`)。`gfx2_draw_palette` は、直接色で kernel が 0 か NOSYS を返した時に LIB の表へ入れる。表の持ち方は GUI_MODES_DESIGN §2。
 - 生の番号を比べる COPY の鍵は INDEX8 の元だけ。
-- `gfxdiag`: `mpeg` は `main` で処理する。`run` は `3d`・`dev`・`palblit`・`stretch8`・`video`・`overlay`・`scroll` を先に処理する。残りの `display`・`owner`・`surface`・`rotate`・`mode` は transfer_fmt が INDEX8 でなければ rc=1。
+- `gfxdiag`: `mpeg` は `main` で処理する (道の指定 `[auto|hw|shader|cpu]` は `mpeg` だけで、既定は `auto`)。`run` は `3d`・`dev`・`calc`・`palblit`・`stretch8`・`video`・`overlay`・`scroll` を先に処理する (`calc` より後は session の照会の後)。残りの `display`・`owner`・`surface`・`rotate`・`mode` は transfer_fmt が INDEX8 でなければ rc=1。
 - `gfxdiag` と tilemap は「コードは変えない・試験だけ」とした (`gx_pack_n` は渡した表で変換する、tilemap は戻り値を捨てる、`gfx2_palette_apply` は NOSYS を返すため)。
 - `tilemap_set_palette` は `gfx2_draw_palette` を呼んで戻り値を捨てる。画面宛てが直接色なら LIB の表に入る。
 - `hwscroll_probe` に直接色の分岐は足さないとした (色表の設定の失敗で -1 で終わるため)。`hwscroll_probe` は今の木に無い。

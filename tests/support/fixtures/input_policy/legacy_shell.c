@@ -7,6 +7,8 @@ static void *landing[5];
 static int accepted, reads;
 const char *cmd_names[] = {0};
 
+static void screen_size(int *w, int *h) { *w = 80; *h = 25; }
+static int cursor(void) { return 0; }
 static int get_key(void)
 {
     int key = legacy_cooked_take();
@@ -31,6 +33,7 @@ static const char *devname(const char *prefix) { (void)prefix; return "hd0"; }
 static int no_delivery(u32 mode) { (void)mode; return OS32_ERR_NOSYS; }
 static int no_setting(const char *key, char *out, u32 cap) { (void)key; (void)out; (void)cap; return 0; }
 static KernelAPI api = {.kbd_policy_delivery_set = no_delivery, .ime_getkey = get_key, .shell_putchar = put_char, .kprintf = print,
+                        .console_get_size = screen_size, .console_get_cursor_x = cursor, .console_get_cursor_y = cursor,
                         .sys_getcwd = cwd, .sys_open = open_file, .serial_get_status = serial_status,
                         .bootcfg_get = no_setting, .vfs_devname = devname};
 KernelAPI *g_api = &api;

@@ -24,6 +24,8 @@
  */
 /* NV44A analog: MIT nouveau c03c1a1 dispnv04/crtc.c:245-606;
  * see docs/design/hwdev/gf/display/cursor.md for the assignment ownership. */
+#include "endian_dma.h"
+#include "endian_le.h"
 #include "calc.h"
 void gf_mode_cursor(struct gfinit_mode *o)
 {
@@ -155,7 +157,7 @@ static i32 cursor_input(const struct gf4_cursor *im,u32 *pos,const struct gf4_he
     for (u32 y=0;y<im->h;++y) {
         const u32 *src=(const u32 *)((const u8 *)im->argb_pm+y*im->pitch);
         for (u32 x=0;x<im->w;++x) {
-            u32 pixel=src[x],alpha=pixel>>24;
+            u32 pixel=le32_rd(&src[x]),alpha=pixel>>24;
             if (((pixel>>16)&0xffU)>alpha || ((pixel>>8)&0xffU)>alpha ||
                 (pixel&0xffU)>alpha) return GF4_EFORMAT;
         }
@@ -181,7 +183,6 @@ static i32 cursor_offset(struct gf4_ctx *c,u8 head,u32 off,u32 flags,u32 pos)
     if (!rc) rc=cursor_write(c,head,CUR_POSITION,4,pos);
     return rc;
 }
-/* STUB(gf-words): カーソル面を LE で読み書きする */
 int gf4_cursor_image(struct gf4_ctx *c,u8 head,const struct gf4_cursor *im,u32 dl)
 {
     u32 pos;
@@ -212,10 +213,10 @@ int gf4_cursor_image(struct gf4_ctx *c,u8 head,const struct gf4_cursor *im,u32 d
     for (u32 y=0;y<CUR_SIDE;++y) {
         const u32 *src=y<im->h ? (const u32 *)((const u8 *)im->argb_pm+y*im->pitch) : NULL;
         for (u32 x=0;x<CUR_SIDE;++x) {
-            u32 pixel=src && x<im->w ? src[x] : 0;
+            u32 pixel=src && x<im->w ? le32_rd(&src[x]) : 0;
             u32 alpha=pixel>>24;
             if (alpha>0 && alpha<255) pixel=(pixel&0x00ffffffU)|((alpha+1U)<<24);
-            dst[y*CUR_SIDE+x]=pixel;
+            mmio_wr32_le(&dst[y*CUR_SIDE+x],pixel);
         }
     }
     /* End CPU borrowing before the register sequence or re-show. */

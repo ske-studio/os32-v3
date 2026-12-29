@@ -22,6 +22,8 @@ static void *landing[5];
 static u32 tick, key_tick, reboot_tick;
 static int key_code, reboots, notices, commands;
 
+static void screen_size(int *w, int *h) { *w = 80; *h = 25; }
+static int cursor(void) { return 0; }
 static u32 now(void) { return tick; }
 static void halt(void)
 {
@@ -100,6 +102,9 @@ int probe(void)
     api.kbd_policy_action_read = no_action;
     api.kprintf = print;
     api.shell_putchar = put;
+    api.console_get_size = screen_size;
+    api.console_get_cursor_x = cursor;
+    api.console_get_cursor_y = cursor;
     api.sys_getcwd = cwd;
     api.vfs_devname = devname;
     api.sys_open = no_file;

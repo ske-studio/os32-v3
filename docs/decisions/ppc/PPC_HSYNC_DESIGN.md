@@ -11,7 +11,8 @@ man_load、man_gate で /host/.deploy/manifest.txt（format=2）を読み、機�
 man_kapi_gate の順に確かめる。新しい KAPI の時は boot だけを先に通す。
 scan_protected_entities、inventory_room の後で sync_directory が列挙し、
 sync_file がサイズと内容を比べる。replace_file は .hs~ に書き、sync、読戻し、
-mtime、rename、sync の順で公開する。errors があれば終了値 1。boot と sys は再起動を案内する。
+mtime、rename、sync の順で公開する。errors があれば終了値 1。boot と sys は再起動を案内する
+(`hsync rescue` は boot の案内を出さない)。
 
 ## 2. 導入と起動の境界
 
@@ -26,12 +27,10 @@ cdinst は /PPC/BOOT.PKG の HFS 像にある LOADER.ELF と PRODUCT.ELF の 20 
 |---|---|---|
 |ext2 のカーネル|/boot/vmkernel.lz4|/boot/vmkernel.elf|
 |初回|導入時から ext2|ext2 に無い間だけ HFS|
-|控え|VK32 の CRC 欄を 0 として計算|ELF 全体の CRC32|
-|復旧|FD から hsync --root /hd0 --no-backup|CD から入れ直す。HDD は作り直し|
+|復旧|救済の起動、または FD から hsync --root /hd0|救済の起動。使えなければ CD から入れ直す。HDD は作り直し|
 |遠隔|シリアルの sfs run hsync|LAN の hsync|
 
-両機種とも控えは /boot/vmkernel.old。ローダは控えを選ばない。PowerMac の CD からの
-hsync --root は段 C3 に送る。ローダの更新は両機種とも `install --stage2` で行う。
+PowerMac の CD からの hsync --root は段 C3 に送る。ローダの更新は両機種とも `install --stage2` で行う。
 
 ## 4. 設計
 
@@ -39,8 +38,10 @@ hsync --root は段 C3 に送る。ローダの更新は両機種とも `install
 
 `sys/platform/powermac/of_loader.c` の select_file が plan とブート区画を確かめ、
 powermac_boot が盤全体を :0 で開く。of_loader_ext2.c の ext2_load は LE の ext2 で
-/boot/vmkernel.elf を探す。無い時と、OF が :0 を開けない時 (1 行表示する) は HFS の `\PRODUCT.ELF`。読めない、壊れた、
-ELF が不正の時は停止する。古いローダ用の警告は出さない。
+/boot/vmkernel.elf を探す。無い時と、OF が :0 を開けない時 (1 行表示する) は HFS の `\PRODUCT.ELF`。盤全体を開ければ、起動中の印がある時、
+読み込みの異常や ELF の不正の時は、ext2 の /boot/rescue.img を一度試す。通常の ELF が無い時は先に HFS を試す。
+盤全体が開けない時は HFS だけ。救済も失敗すれば停止する。古いローダ用の警告は出さない。
+救済の起動は引渡し無し (kind=0) で、根は像に入った rd0 ([起動の順](../../design/platform/powermac/README.md#起動の順))。
 
 位置は root_start × 512 + block × 1024。区画の中に収まることを見てから 64 ビットの
 上位、下位を seek に渡す。単一・二重間接を覚え、連続ブロックをまとめて claim した域に
@@ -59,8 +60,8 @@ image_size、予約 2 語を足す。LOAD の下限は 256 + 引渡しの長さ�
 `sys/platform/powermac/product_boot.c` の pm_validate_product は両方を受け続ける。
 pm_boot_plan が返す計画を引渡しと照合する。root の開始と長さは mount 時に
 apm.c の platform_part_resolve が実際の APM から得る。v2 のみ boot_common に CRC とサイズを
-渡し、boot_image_info と ver の Image CRC が控えの判定に使える。v1 は crc_valid=0。
-組の印 pm_distribution_pair は root 入りの CD カーネル由来で、控えの CRC と別。
+渡し、boot_image_info と ver の Image CRC に使う。v1 は crc_valid=0。
+組の印 pm_distribution_pair は root 入りの CD カーネル由来で、起動した像の CRC と別。
 
 ### 4-2. 機種の門
 
@@ -74,24 +75,23 @@ shell_header_unconfirmed で断る。別根では sys の無い木も使える�
 
 ### 4-3. /boot の順
 
-sync_directory で同期先の根直下の boot だけ、掃除より先に boot_precheck する。
-宛先にカーネルがあり、サイズか内容が違う（-f を含む）時は kernel_backup_decide で
-起動記録と照合する。同じ、宛先に無い、--no-backup の時は省く。
-kernel_backup が控えを作るのはカーネルを置き換える直前だけ。
+以下は通常の更新 (`hsync`・`hsync boot`) の順。/boot/rescue.img は入らず、`hsync rescue` がその 1 本だけを同期する
+([救済の起動](../../03_disk.md#hdd-から救済用のシステムを起動する))。
+sync_directory は同期先の根直下の boot だけ、部品 → LAN → カーネルの順に置き換え、失敗したら以降を書かない。
+控えは作らない。
 PC-98 の LAN は e82557.mod と lgy98.mod の両方を同じ巡に置く。PowerMac は gem.mod。
 
 |場面|打ち直した結果|
 |---|---|
-|a 部品の途中で切れた|旧版が起動版なので続行。同じ部品を飛ばし、控えを作って更新|
-|b 全部書けた後、未再起動で同じ木|同じカーネルを判定せず正常終了|
-|c 未再起動で別の新しい木|not_booted_image で boot に書かず終了値 1|
+|a 部品の途中で切れた|同じ部品を飛ばし、残りを更新|
+|b 全部書けた後、未再起動で同じ木|同じ内容を飛ばして正常終了|
+|c 未再起動で別の新しい木|新しい木で置き換える|
 |d rename 後の sync 前後で切れた|一時ファイルは sync・読戻し済み。旧版なら a、新版なら b。残る .hs~ は掃除|
 
 #### PC-98 で変わる場面
 
 |場面|表示・結果|
 |---|---|
-|控えを拒否|従来の FAIL、終了値 1。部品も書かない|
 |boot の 1 件が失敗|FAIL、終了値 1。以降を書かず SKIP ＜根＞/boot reason=boot_incomplete remaining=件数|
 |列挙順|通常の部品、LAN、カーネル。-n、-v も同じ順|
 |同じカーネル|判定なし|
@@ -104,7 +104,7 @@ PC-98 の LAN は e82557.mod と lgy98.mod の両方を同じ巡に置く。Powe
 に同一ビルドの {out}/hdd/PRODUCT.ELF、{bound} の部品、シェル、名札を置く。
 verify_powermac がビルド ID と全 KMOD の PAIR_CRC を照合する。CI は PowerMac の
 成果物に hostdrv-powermac.tar.gz を同梱する。ELF は荷物に入れない。
-PowerMac の hsync は NORMAL だけに入れる。PC-98 は救済 FD の base を保つ。
+PowerMac の HDD では hsync は NORMAL だけに入れる。救済の像の根にも /sbin/hsync.bin を収める。PC-98 は救済 FD の base を保つ。
 
 ### 4-5. ローダの入れ替えと復旧
 

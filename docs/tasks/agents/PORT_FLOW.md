@@ -108,7 +108,7 @@ PM の解釈:
 - **製品の関数の呼び出しを 1 つ足したら、その関数の兄弟の stub を持つ試験の土台を全部洗う** — `vfs_fd_invalidate_mount` の stub を持つ土台は、新しい `vfs_fd_stale_mount` も要る。`#include` で取り込む土台だけでなく、python が切り出して組む試験 (`*_host_source.c`・`index('static ...')`) も含める。触ったファイルを組む試験を 1 本ずつ手元で回してから push する (2026-11-07、Host Services の D の統合で、kernel-shell・hostsvc-serialfs・kapi-ranges を CI で 1 本ずつ落とした)。
 - **ゲストの SQL は、製品の SQLite の OMIT の設定 (lib/sqlite3/os32_sqlite_config.h) で通る形だけ使う** — CAST・CTE・window 関数などは prepare で必ず誤りになる。host の普通の SQLite では通るので気づけない。`test_sqlite_product_sql.py (旧版 482e526b6bca)` に新しい SQL の置き場を足す。KAPI の `db_column_text` は INTEGER の列を文字にしないので、整数は `db_column_int` か SQL の `''||列` で読む (2026-11-07、hsync の CAST で実機の同期が全部止まり、fep_meta_test は CAST と INTEGER の読み方で 2 回落ちた)。
 - **新しいソースを足す段・その枝を合わせるときは、ソースの一覧を揃える** — 揃える物は ROLES §4-3 の表。一覧が分かれる前に作った枝は `build/kernel.mk` の行が衝突するので、`kernel.mk` は main 側を取り、新しいソースを一覧へ写す (2026-11-07、kdebug の採取点の段 A1 の `debug_probe.c` でリンクの未定義と CI の build の選択の試験を順に落とした)。
-- **共有の形式 (sdk/kapi.json・OS32X ヘッダ・部品の表) を変える段は、push の前にその形を固定で持つ試験を回す** — 当たる検査は os32-touched-checks で引く。KAPI の生成物だけが理由の物は `push_candidate.sh` が回す。
+- **共有の形式 (sdk/kapi.json・OS32X ヘッダ・部品の表) を変える段は、push の前にその形を固定で持つ試験を回す** — 当たる検査は os32-touched-checks で引く。KAPI の生成物だけが理由の物は CI に任せる。
 - **相手が止まって再開する部品 (LAN のサーバ・ホストの agent・媒体) は、host の試験の偽物に「再起動」と「止まっている間に溜まった要求」を持たせる** — 実機で初めて見つかった (2026-11-08、Host Services の ESTALE と SYN の 89 回)。
 - **レビューの指摘を次の依頼に回す前に、PM が「動くアプリは 1 つだけ」で読み直す** — 依頼文に前提を書いても、指摘をそのまま流すと持ち主の区別・並行の再入の守りが入り込む (2026-11-07、GeForce の熱の停止。ユーザー「なんかシングルタスクOSって忘れてませんか？」)。
 

@@ -332,6 +332,7 @@ void _start(void)
     gf_v2_inst.gart.bind[0]=(struct gf_v2_gart_bind){.first=1,.n=1};
     gf3_range_query_set(&accel,gf_v2_gart_range,&gf_v2_inst);
     if (gf_vram_registry_init(&ch)) finish(1);
+    platform.display_va=(volatile u8 *)vram; platform.bar0_va=(volatile u8 *)bar0;
     platform.display_phys=(uptr)vram; platform.bar0_phys=(uptr)bar0; platform.point=point;
     if (MISFIT) {
         state.head[0].enabled=state.head[1].enabled=true;

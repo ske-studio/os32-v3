@@ -66,7 +66,7 @@ OS32 実機 (Ra266) を os32-v3 main <SHA> に更新してください。ユー�
   `rshell_serial.py --sfs-lan … cmd "sfs run hsync boot"`) は
   [TASK_LAN_82557](../../../docs/tasks/realhw/TASK_LAN_82557.md) の状態行。LAN が使えないときは
   シリアル版 (`--serve-host <hostdrv>`) で同じ順 ([RA266](../../../docs/decisions/realhw/RA266.md) §0 の引用)。
-- `hsync boot` は `/boot/vmkernel.old` を残す。HDD ローダ (`boot/boot_main.c`) が読むのは `/boot/vmkernel.lz4` だけで、退避した .old は選ばない。
+- 初回はローダーを更新し、`hsync rescue` で救済を入れる。以後は更新後の動作を確かめてから救済を更新する。
 
 ## 2. 結果の受け取り (PM)
 
@@ -103,7 +103,7 @@ OS32 実機 (Ra266) を os32-v3 main <SHA> に更新してください。ユー�
 - 全体の hsync は `--fep-off` を付け、使用中の `/db/kkc.dic` を閉じて `/db/kkc.con` と一緒に更新する。学習は `/etc/fep_user.db` に残る。旧版の `/db/fep_m.db` は更新後に消してよい。
 - 全体の `hsync` は `/sys` を既定で外す (`userland/system/hsync.c`)。shell のコマンドや共有ライブラリを変えた版で `hsync sys` を抜かすと、新しいカーネルに古い shell のまま動く (2026-10-24、route-test の Usage が出ないことで気づいた)。
 - シリアルで hsync するときは `rshell_serial.py --fast 115200 --serve-host …` を使う (ユーザー指示 2026-11-05、9600 の 1.2MB の boot に 20〜30 分かかった)。取りこぼし・化け・rc≠0 が出たら 57600 → 38400 → 9600 と下げ、通った速度を報告に書く。LAN が使えるなら LAN が先 (下の経路の優先度)。
-- **部品の名前が変わった版へ更新した後は、`/boot` に古い部品 (lan.mod・cd.mod) が残る**。新しいカーネルは開かないので害は場所を取るだけ。消すのは次の更新の `hsync boot` の後 (`vmkernel.old` も新しい名前の版になってから)。それより前に消すと、`vmkernel.old` に戻した時に部品が足りない ([NIC_MODULES_DESIGN](../../../docs/decisions/network/NIC_MODULES_DESIGN.md) §5)。cd.mod は atapi.mod に替わった ([USB_PARTS_DESIGN](../../../docs/decisions/usb/USB_PARTS_DESIGN.md) §7)。atapi.mod の版を入れた更新ではまだ消さず、その次の更新で `rm /boot/cd.mod` を 1 回。usb.mod は同じ名前のまま中身が替わるので消さない。
+- **部品の名前が変わった版へ更新した後は、`/boot` に古い部品 (lan.mod・cd.mod) が残る**。新しいカーネルは開かないので害は場所を取るだけ。旧版へ戻す時は部品も旧版一式から戻す ([NIC_MODULES_DESIGN](../../../docs/decisions/network/NIC_MODULES_DESIGN.md) §5)。cd.mod は atapi.mod に替わった ([USB_PARTS_DESIGN](../../../docs/decisions/usb/USB_PARTS_DESIGN.md) §7)。atapi.mod の版を入れた更新ではまだ消さず、その次の更新で `rm /boot/cd.mod` を 1 回。usb.mod は同じ名前のまま中身が替わるので消さない。
 - ノートの os32-v3 が古いと `tools/` の約束が合わない。最初に git pull。
 
 ## PowerMac の HDD 更新

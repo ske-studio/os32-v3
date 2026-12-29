@@ -1,6 +1,8 @@
 /* Production startup: docs/design/hwdev/gf/devinit.md. A2 order is the existing
  * recover_gf_prepare_plan (recover_gf.c:410), without plan/approval machinery.
  * main0..4, baseline, calc, load_state and required CHECK remain in service.c. */
+#include "geforce_module.h"
+#include "endian_dma.h"
 #include "production.h"
 #include "../../pci/pci.h"
 #include "../../../../lib/serial_diag.h"
@@ -11,26 +13,24 @@
 #include "rom.inc"
 /* Foundation uses the permanent BAR0 map: no PCI scan, waits or VGA windows.
  * nouveau nvkm/subdev/mc/nv04.c:94 nv04_mc_intr_pending uses direct MMIO. */
-/* STUB(gf-words): 16・32 bit の MMIO に LE の口を使う */
 static int foundation_read(void *opaque, u32 bar, u32 off, u32 width, u32 *value)
 {
     struct gf_foundation *f=opaque;
     (void)bar;
     if (f->revoked) return -1;
     if (width==1) *value=*(volatile u8 *)(f->bar0+off);
-    else if (width==2) *value=*(volatile u16 *)(f->bar0+off);
-    else *value=*(volatile u32 *)(f->bar0+off);
+    else if (width==2) *value=mmio_rd16_le(f->bar0+off);
+    else *value=mmio_rd32_le(f->bar0+off);
     return 0;
 }
-/* STUB(gf-words): 16・32 bit の MMIO に LE の口を使う */
 static int foundation_write(void *opaque, u32 bar, u32 off, u32 width, u32 value)
 {
     struct gf_foundation *f=opaque;
     (void)bar;
     if (f->revoked) return -1;
     if (width==1) *(volatile u8 *)(f->bar0+off)=(u8)value;
-    else if (width==2) *(volatile u16 *)(f->bar0+off)=(u16)value;
-    else *(volatile u32 *)(f->bar0+off)=value;
+    else if (width==2) mmio_wr16_le(f->bar0+off,value);
+    else mmio_wr32_le(f->bar0+off,value);
     return 0;
 }
 static struct gf_production *foundation_production(void *opaque)
@@ -83,7 +83,6 @@ static struct gf2_chan *command_get(struct gf_display_context *c,
     *out=&p->foundation;
     return &p->chan;
 }
-/* STUB(gf-words): BAR の恒等写像をやめる */
 int gf_production_prepare(struct gf_production *p,
                           const struct gf_production_resources *boot,
                           int (*route98)(void *), void *opaque)
@@ -101,9 +100,9 @@ int gf_production_prepare(struct gf_production *p,
     p->foundation.expected_command=RECOVER_COMMAND_STOP;
     p->map_ops=&gf_production_instmem_map_ops;p->map_owner=p;
     p->video=(struct video_device){&p->display,&gf_video_ops};
-    p->display.bar0_map=(void *)P2V_IO(p->display.bars[0].base);
+    p->display.bar0_map=(void *)geforce_context->platform->bar0_va;
     p->foundation.bar0=p->display.bar0_map;
-    p->display.bar1_map=(void *)P2V_IO(p->display.bars[GF_MODE_VRAM_BAR].base);
+    p->display.bar1_map=(void *)geforce_context->platform->display_va;
     p->prepared=1;p->display.reusable=true;
     return 0;
 }

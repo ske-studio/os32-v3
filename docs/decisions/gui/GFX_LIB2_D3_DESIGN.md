@@ -347,7 +347,7 @@ GX の拡張（gfx2_draw_extended。段 F-3a、T は F-3d）は同期点で、fl
 |Cirrus|詳細2の INDEX8 CLIENT の密な素塗り/同面 COPY だけ。mask 全幅なら同じ操作へ縮約可。部分 mask、LINE、成分 mask は SW。|
 |Trident|旧 hook は INDEX8 CLIENT 同一 base/pitch に限る。新設の面指定経路は GE 初期化、feature、同 cpp・mode byte pitch、両 off の pitch 整除、off/pitch を足した終端座標、領域所有を純粋に検査する。SHADOW S は SW。初回の結線対象は INDEX8 V。565/XRGB は低層の能力として記録し同じ実面 fixture が成立する段まで SW。 今の main は DRAW も通常面も S で、この経路に渡る面が無い（段 E は持越し。§4）。|
 |Trident の鍵・柄・線|単一点の鍵だけ候補。src一致を飛ばす／dst一致だけ通すのうち S≠D で識別できる3組を物理観測し、再現した向きだけ結線。範囲鍵、両鍵、全1に複製される鍵、観測前は SW。mono pattern は割当あり・宛先位相が面内原点と一致する時に upload→塗り→sync。LINE は実線の軸平行から結線、端点を除いた長さと逆向きを照合、斜線は全8象限でタイが一致するまで SW。部分 planemask は全て SW。 同じく段 E の物で、持越しの間は全部 SW。|
-|GF 0221|詳細2の V/G 転送条件。素 FILL/COPY/MONO、柄ROP、STRETCH は実 reservation/gen/base/pitch/fmt/範囲を check/emit 共通 preflight（下の「GF の共通判定」の gf_v2_plan）で照合。MONO は不透明・対応形式・**元の dst 矩形全体を描いても clip と一致**する時だけ。STRETCH は下の許可式を使う。重複 COPY の方向を保証できない場合は HAL SW、HOW_NOSUPPORT なら §2.3 末尾の表の条件で T。|
+|GF 0221|詳細2の V/G 転送条件。素 FILL/COPY/MONO、柄ROP、STRETCH は実 reservation/gen/base/pitch/fmt/範囲を check/emit 共通 preflight（下の「GF の共通判定」の gf_v2_plan）で照合。MONO は対応形式で**元の dst 矩形全体を描いても clip と一致**する時 (透過も同じ)。ARGB8888 で透過かつ前景の α=0 は NOSYS。1 色の展開は、透過なら ROP3 0xcc で 0 の bit の背景を残し、不透明なら SRCCOPY。8・16 bit と XRGB8888 は色より上の使わない bit を 1 にする (実機の画面は未確認)。STRETCH は下の許可式を使う。重複 COPY の方向を保証できない場合は HAL SW、HOW_NOSUPPORT なら §2.3 末尾の表の条件で T。|
 |GF の部分 mask|INDEX8/565 の V、単色 FILL または P 非依存・同形式 V COPY のみを評価。鍵・LINE・柄・32bpp は SW。実画素で登録済みの (fmt,op,ALU) 集合は新設 G/gf_v2_tables.c の表で、製品は空で始める。§5 の照合を通った組だけを静的に登録する。|
 |GF の COMPOSITE|NV44 class の物理合成は hw=1。3D の予約は NOSYS のまま。2D の整数合成は S、直接読書可能な V/G、または同期帯で完了する。|
 |GF の DRAW|v1 の policy によらず、適合すればHAL が取った V を backing にする（下の「GF の DRAW を V に置く形」。段 D-c・D-d）。V の DRAW 宛は、密な出力だけ通常面と同じ判定で HW、ほかは rows の SW。|

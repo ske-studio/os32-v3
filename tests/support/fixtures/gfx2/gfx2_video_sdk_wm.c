@@ -29,6 +29,7 @@ i32 font_lease_shell_read_at(u32 id,u32 gen,u32 off,void *dst,u32 size) { __buil
 i32 font_lease_shell_validate(u32 id,u32 gen) { __builtin_trap(); }
 i32 font_lease_shell_close(u32 id,u32 gen) { __builtin_trap(); }
 void boot_settled(void) { __builtin_trap(); }
+int boot_rescue(void) { __builtin_trap(); }
 int font_guard_run(int (*fn)(void *),void *ctx) { __builtin_trap(); }
 
 static int trusted(const struct caller_access *c)

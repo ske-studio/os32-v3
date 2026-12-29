@@ -416,6 +416,8 @@ KEY なら、段 0 の texel の RGB (8 bit に広げた値) が `key` と等し
 
 ## 6. MPEG (6) — 1 記録 = マクロブロック 1 つ (4:2:0)
 
+絵か場 1 枚を NV12 で渡す記録 12 (`GFX2_MpegPicture`) は [DVD_SHADER_DESIGN](DVD_SHADER_DESIGN.md) §5。束に 12 を 1 件だけ置き、単独の指定は INVAL、非対応の装置への `check` = 1 は `GFX2_HOW_NOSUPPORT`。
+
 ```c
 typedef struct {
     GFX2_ExtHeader h;                      /* bytes = 340 + 128 × (cbp の立っている bit の数) */
@@ -463,9 +465,9 @@ typedef struct {
   - `static void restore(const struct mpeg_plan *plan, u32 b, const short *coeff)` (mpeg_block.c)。`coeff` は立っていない block なら NULL (残差 0)。LEVEL は `mpeg_iq` → `mpeg_idct`、DEQUANT は `mpeg_idct`。x0 = b < 4 なら `mbx × 16 + (b & 1) × 8`、ほかは `mbx × 8`。y0 = `rows × mby`、行 j (0〜7) の y = y0 + (b < 4 ? (b / 2) × 8 : 0) + j。場の絵は `2 × y + picture − 1`、こまの絵の輝度で `dct` = FIELD は `y0 + 2 × j + b / 2`。端の検査は要らない。
   - 平面の選び: I420 は Cb = p[1]・Cr = p[2]、YV12 はその逆、NV12 は両方 p[1] で `step` = 2、`byte` は Cb 0・Cr 1。
 - **こまの面**: `int gfx2_video_create(unsigned long a, unsigned long ag, unsigned long fmt, unsigned long w, unsigned long h, unsigned long pool, GFX2_VideoAllocation *out)`。`pool` は `GFX2_POOL_SYSMEM` (用途 `GFX2_USE_STAGING`、今のまま) か `GFX2_POOL_VRAM` (用途 `GFX2_USE_TEXTURE`)。ほかは INVAL (今の引数の検査と同じ所で見る)。大きさは丸めない。MPEG に使うこまは、呼び手が符号化の大きさで作る。`video_plan_input` の大きさの検査は今のまま (等しい)。pool を選ぶのは呼び手で、`gfx2_ext_caps(a, ag, GFX2_EXT_MPEG_BLOCK, &c)` の `c.now_hw` が 1 なら VRAM、0 なら SYSMEM。場の絵が多い流れは SYSMEM を選んでよい (VRAM のこまを SW で解くと読みが遅い)。
-- **能力**: `gfx2_ext_caps(GFX2_EXT_MPEG_BLOCK)` は `now_sw = exact = 1`。`hw = now_hw` は、仮の束 (64×64 の NV12・VRAM の仮の面 2 枚 (`gfx2_probe_surf`、1 冊目 §4.1) を dst、`pred` = INTRA、`stage` = DEQUANT、`cbp` = 0x3f、係数は 0 番だけ 1) を `a->be->check` に渡して 0 が返り、かつ `arch_cpu_3d_ok()` と `caps.tier3d_now` ≠ 0 の時だけ 1。
+- **能力**: `gfx2_ext_caps(GFX2_EXT_MPEG_BLOCK)` は `now_sw = exact = 1`。`hw = now_hw` は、仮の束 (64×64 の NV12・VRAM の仮の面 2 枚 (`gfx2_probe_surf`、1 冊目 §4.1) を dst、`pred` = INTRA、`stage` = DEQUANT、`cbp` = 0x3f、係数は 0 番だけ 1) か、仮の記録 12 (64×64、`refs` = 0) のどちらかを `a->be->check` が受け、かつ `arch_cpu_3d_ok()` と `caps.tier3d_now` ≠ 0 の時だけ 1。記録 12 だけの能力値は無い。
 - **ABI と写し**: 公開の型の大きさと `gfx2_video_create` の引数が変わるので ABI の世代を 1 つ上げる。Rust の写し (sdk/rust/os32api/src/gfx2_mpeg.rs と gfx2_video.rs) を同じ形に直す。`gfx2_chk_*` の typedef を `GFX2_MpegMacroblock` に 1 行 (1108 byte)。
-- **`gfxdiag mpeg`** (gfxdiag_mpeg.h。場面の数と名は変えない): 1 場面 = 1 マクロブロック = `gfx2_mpeg_macroblocks` を 1 回 (n = 1)。`check` = 1 の問い合わせは消す。こまは `gfx2_ext_caps(6)` の答えで pool を選ぶ。PASS の行の終わりに、戻り値が `GFX2_HOW_HW` なら ` mpeg=hw`、`GFX2_HOW_SW` なら ` mpeg=sw` を付ける (戻り値が負で正しい 2 場面と、FAIL の行には付けない)。変える場面の大きさ: dual-prime 16×32、cb-* の 3 つは 32×32。ほかは今のまま。INTRA の場面 (level-dc・cb-*・yuv422) は `cbp` = 0x3f、6 block とも DC = 1024、`scale` = 2、`matrix` は 2 つとも全部 16。表に無い画素は元の値のまま (初期値と参照の値は今の `mpeg_byte` のまま。参照の色差は 0xa5 なので、inter の場面の色差は 0xa5)。
+- **`gfxdiag mpeg`** (gfxdiag_mpeg.h。下の表の 13 場面。ほかに NV12 の全画面の 11 場面、DVD_SHADER_DESIGN §7): 表の 1 場面 = 1 マクロブロック = `gfx2_mpeg_macroblocks` を 1 回 (n = 1)。`check` = 1 の問い合わせは消す。こまは `gfx2_ext_caps(6)` の答えで pool を選ぶ。PASS の行の終わりに、戻り値が `GFX2_HOW_HW` なら ` mpeg=hw`、`GFX2_HOW_SW` なら ` mpeg=sw` を付ける (戻り値が負で正しい 2 場面と、FAIL の行には付けない)。変える場面の大きさ: dual-prime 16×32、cb-* の 3 つは 32×32。ほかは今のまま。INTRA の場面 (level-dc・cb-*・yuv422) は `cbp` = 0x3f、6 block とも DC = 1024、`scale` = 2、`matrix` は 2 つとも全部 16。表に無い画素は元の値のまま (初期値と参照の値は今の `mpeg_byte` のまま。参照の色差は 0xa5 なので、inter の場面の色差は 0xa5)。
 
 | 場面 | cbp と入力 | 戻り | 期待 |
 |---|---|---|---|

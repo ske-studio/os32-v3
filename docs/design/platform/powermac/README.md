@@ -28,6 +28,7 @@ PowerMac G4 と QEMU mac99 の機種の部分。CPU は [arch/ppc](../../arch/pp
 - 装置の窓 (I/G) は静的で、`ppc_boot_alias_plan` が窓どうしの重なりを、`ppc_boot_load_root` が RAM・像・HPT・ほかの窓との重なりを断る。GMAC・VIA・ATA・DAC は駄目ならその装置だけを外して続ける。窓を足す時は `slots[]` に足す。
 - **allocator が RAM を持つ前に GMAC の bus master を止める** (`pci_boot_memory`)。ファームウェアの DMA が残ると RAM が壊れる。止まった事を読み戻せなければ起動を止める。
 - root は、OF から HDD の引渡し (`pm_root_unit`) があればその区画の ext2、無ければ同梱の RAM root (`rd0`、ISO9660)。製品の像は HDD だけ。
+  HDD 上の救済の像 `/boot/rescue.img` はルート入りで引渡し無し (kind=0) で起動し、`/` は読み取り専用の `rd0` (ISO9660)、`/tmp` は `rd1`。
   両方の起動で物理 HDD を hdN に登録する。子の mount では root を除き、導入時には対象の /hd0 か /hdN を確認後に外す。
   RAM root の上限は LZ4 圧縮後 1,024 KiB。`gfxdiag`・`lanbench` は
   HDD の荷物から導入する (`lanbench` は `/usr/bin`)。`IMAGE=powermac PPC_ROOT_DIAG=1` で組むと
@@ -74,5 +75,5 @@ PowerMac G4 と QEMU mac99 の機種の部分。CPU は [arch/ppc](../../arch/pp
 ## 残り
 
 - PC-98 の FD 起動を共通の RAM root に替える段は未着手 (やるかはユーザーに聞く、V3_PLAN §9 の PC98-FD-RAMROOT)。決まっている事 (ユーザー決定 2026-11-12): root を別置きの RAM へ運ぶ (案 B)、kernel は ISO の中に 1 回だけ持つ、1 MB より上への転送は PM の往復、FD の中身は今は削らない。
-- ATA の選択の後の待ちは Alt Status を 4 回読む (`IDE_SEL_SETTLE`、PC-98 と同じ回数)。G4 でも 400 ns になるとは仮定しない。G4 で選択・コマンド・DRQ の後の settle と、停止したディスクの起動時の BSY・DRQ を測り、足りなければ値を添えて PM へ (台帳 PPC-G4-ATA-SETTLE)。
+- ATA の選択の後の待ちは Alt Status を 4 回読む (`IDE_SEL_SETTLE`、PC-98 と同じ回数)。G4 でも 400 ns になるとは仮定しない。G4 で選択・コマンド・DRQ の後の settle と、停止したディスクの起動時の BSY・DRQ を測り、足りなければ値を添えて PM へ (V3_PLAN §9 の PPC-G4-ATA-SETTLE)。
 - G4 の実機の受入は台帳 PPC-LINK-G4 ほか。QEMU の合格を実機の合格に数えない。

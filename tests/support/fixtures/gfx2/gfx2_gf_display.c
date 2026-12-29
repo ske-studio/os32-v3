@@ -397,6 +397,7 @@ static void setup_gf_display(void)
     alternate=*backend;
     backend=&alternate;
 #endif
+    platform.display_va=(volatile u8 *)scan; platform.bar0_va=(volatile u8 *)bar;
     platform.display_phys=(uptr)scan;
     platform.bar0_phys=(uptr)bar;
     foundation.io.timing.clock_us=clock_us;

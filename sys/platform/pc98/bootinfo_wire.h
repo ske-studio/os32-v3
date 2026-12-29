@@ -22,7 +22,7 @@
 #define BI_OFF_SUM            0x28          /* u16 ドライブ記録 (0x08〜0x27) のバイト和 */
 #define BI_OFF_RSVD           0x2A          /* u16 0 */
 #define BI_OFF_CHECK          0x2C          /* u32 = BOOTINFO_CHECK。**最後に書く** */
-/* イメージ欄 (v2、票 TASK_SERIAL_HOSTFS 部品 A-4 / §1-v3「.old の識別」)。
+/* イメージ欄 (v2、票 TASK_SERIAL_HOSTFS 部品 A-4)。
  * ローダが vmkernel.lz4 を**検査し終えてから**書く (主部の封印より後 —
  * HDD ローダは PM の boot_main、FD ローダは PM の pm_entry32)。主部の sum /
  * check には含めず、自分のチェック語 img_check を**最後に**書く:

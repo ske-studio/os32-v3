@@ -6,7 +6,7 @@
 
 > 完了の基準: B・C・D1・E1・F の見え方がそろい、最後の起動が今までの画面 (OF-fb) に戻る
 
-> 読んだ木: main 1a247e3e9。機体: PowerMac3,3、Rage 128 Pro (1002:5046)、1920x1200、モニターは EIZO EV2455 (アナログ)。HDD は `hd1` (OF では `ultra1`)。
+> 読んだ木: main 1a247e3e9。その後の版 (c13d6aff3 以降) は 3D と動画の重ね合わせを持つので、使う像で G の見え方が変わる (§5)。機体: PowerMac3,3、Rage 128 Pro (1002:5046)、1920x1200、モニターは EIZO EV2455 (アナログ)。HDD は `hd1` (OF では `ultra1`)。
 > 略号: R/ = `sys/dev/video/rage128/`、P/ = `sys/platform/powermac/`。**ノ** = 実機ノートのセッション (LAN の rshell・LOG・カメラ)、**ユ** = ユーザー (G4 の鍵盤・画面・電源)。
 > 組んでも動かしてもいない。「確かめた」はコードを読んだ事、実機の値は全部見込み。
 
@@ -63,7 +63,7 @@
 | E1 | 続き | GUI (8 bit)、ポインタ | 操作でき、CUI に戻れる |
 | E2 | 続き | GUI (1024x768x32)、Settings → Screen | 色と位置が合う |
 | F | 続き | 割り込み・帰線 | 59〜61。割り込みの合否は LOG の行で見る (段 F) |
-| G | Rage | 3D の見本 (960x600、CPU が描く) | 1 行が出る |
+| G | Rage | 3D の見本 (960x600、1a247e3 は CPU が描く。c13d6aff3 以降はカードの見込み) | 1 行が出る |
 | 終 | of_fb | 元に戻った事 | `ver` が OF-fb (e216a2a55 以降の像は `of_fb`) |
 
 ## 4. 段ごとの表
@@ -133,14 +133,15 @@
 |---|---|---|---|
 | F | `gfxmode vblank` を 3 回 | `gfxmode: N vblanks per second`、N が 59〜61。LOG の `[rage128] step=4` と `vblank irq=… ok` を控える。`none`・`no line`・`register rc` は割り込み無効 (帰線はレジスタを読む)、どの行も無ければ未判定。N だけでは割り込みの合格にしない (1a247e3 の像が出すのは `none` の行だけ) | `vblank is not available on this device`・N が外れる: 控える |
 | G の前 | `gfxmode set 960x600` → 型の 1・2 | 文字の画面が 960x600 (2 倍の字) で上がる | 出ない: 戻し方 3、次は `gfxmode set default` |
-| G | `g3ddemo -t` | 回る立方体、`g3ddemo: 100 … ms route=cpu` | `route=fixed` は想定外。控える |
-| G | `gfxdiag 3d` → `gfxmode set default` → `reboot` | `gfxdiag 3d driver=rage128 route=cpu tex=…`、`gfxdiag 3d OK`。立体の場面が入った像では、間に `gfxdiag 3d volume argb8888 NOSYS` と `gfxdiag 3d volume rgba16f NOSYS` も出る (FAIL ではない)。次の起動は of_fb の 1920x1200 | `FAIL` を控える |
+| G | `g3ddemo -t` | 回る立方体、`g3ddemo: 100 … ms route=cpu` | c13d6aff3 以降の像は `route=fixed` の見込み (実機で未確認、台帳 R128-3D-RAW)。`cpu` なら控える。1a247e3 の像で `fixed` は想定外 |
+| G | `gfxdiag 3d` → `gfxmode set default` → `reboot` | `gfxdiag 3d driver=rage128 route=cpu tex=…` (c13d6aff3 以降の像の道は上の行と同じ見込み)、`gfxdiag 3d OK`。立体の場面が入った像では、間に `gfxdiag 3d volume argb8888 NOSYS` と `gfxdiag 3d volume rgba16f NOSYS` も出る (FAIL ではない)。次の起動は of_fb の 1920x1200 | `FAIL` を控える |
 
-## 5. まだ無いので手順に入れない物
+## 5. 手順に入れない物と、版の違い
 
-- Rage 128 のカードの 3D (R/`r128_3d*.c` は全部スタブで NOSYS、`caps` も足さない R/`r128_v2.c`)。この日の 3D は CPU の道だけ。
-- GeForce の 3D は PowerMac では使えない (部品が `MOD_geforce_ON := pc98`、`sys/conf/modules.mk`。PowerMac の表は rage128 と of_fb の 2 行、P/`display_provider.c`)。
-- 動画の重ね合わせ (R/`r128_overlay.c` はスタブ)、2 つ目の画面 (`heads` = 1)、`gfxmode diag` (PowerMac のカーネルは読まない)。値だけを出して引き取らない設定、送り方 (輪・CCE・MMIO) や割り込みを段ごとに止める設定も無い。
+- Rage 128 のカードの 3D: 1a247e3 の像ではスタブで、CPU の道だけ。c13d6aff3 以降は実装済み (R/`r128_3d.c`)、実機で未確認。深度つきの 3D は断られる疑いがある (台帳 R128-3D-RAW)。
+- GeForce の 3D は PowerMac では使えない (部品は組めるが配らず、`MOD_geforce_SHIP := pc98`、`sys/conf/modules.mk`。PowerMac の表は rage128 と of_fb の 2 行、P/`display_provider.c`)。
+- 動画の重ね合わせ (1a247e3 の像ではスタブ。c13d6aff3 以降は実装済み R/`r128_overlay.c`、実機で未確認。この手順では見ない)。
+- 2 つ目の画面 (`heads` = 1)、`gfxmode diag` (PowerMac のカーネルは読まない)。値だけを出して引き取らない設定、送り方 (輪・CCE・MMIO) や割り込みを段ごとに止める設定も無い。
 
 ## 6. コードを読んで見つけた、実機で危ない所
 
@@ -174,4 +175,4 @@
   2. HDD を新しい像で入れ直してよいか、いつするか (中身は消える)。
   3. 6 章 1 (最初の引き取りで輪・CCE・割り込みが一度に始まる) を先に直すか、このまま行くか。
   4. G4 の前に居られる時間 (約 1.5 時間)。「同じ所で 2 回止まったら終わり」でよいか。
-  5. 3D はカードの側がまだ無いので、960x600 で CPU の時間だけ採る、でよいか (640x400 まで下げるか)。
+  5. 3D は 960x600 で時間を採る、でよいか (640x400 まで下げるか)。1a247e3 の像は CPU、c13d6aff3 以降はカードの道の見込み。

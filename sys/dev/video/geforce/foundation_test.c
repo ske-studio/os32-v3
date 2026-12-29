@@ -1,4 +1,5 @@
 /* Foreground layer-1 bridge; serial command policy belongs to C9. */
+#include "endian_dma.h"
 #include "gf1_test.h"
 #include "gf2_test.h"
 #include "diag/gfinit_bus.h"
@@ -12,8 +13,8 @@ static int diagnostic_read(void *opaque, u32 bar, u32 off, u32 width, u32 *value
     (void)bar;
     if (f->revoked) return -1;
     if (width==1) *value=*(volatile u8 *)(f->bar0+off);
-    else if (width==2) *value=*(volatile u16 *)(f->bar0+off);
-    else *value=*(volatile u32 *)(f->bar0+off);
+    else if (width==2) *value=mmio_rd16_le(f->bar0+off);
+    else *value=mmio_rd32_le(f->bar0+off);
     return 0;
 }
 static int diagnostic_write(void *opaque, u32 bar, u32 off, u32 width, u32 value)
@@ -22,8 +23,8 @@ static int diagnostic_write(void *opaque, u32 bar, u32 off, u32 width, u32 value
     (void)bar;
     if (f->revoked) return -1;
     if (width==1) *(volatile u8 *)(f->bar0+off)=(u8)value;
-    else if (width==2) *(volatile u16 *)(f->bar0+off)=(u16)value;
-    else *(volatile u32 *)(f->bar0+off)=value;
+    else if (width==2) mmio_wr16_le(f->bar0+off,value);
+    else mmio_wr32_le(f->bar0+off,value);
     return 0;
 }
 static int prepare(struct gf_foundation *f, const struct recover_bar_extent *bars, u32 n)
@@ -36,7 +37,7 @@ static int prepare(struct gf_foundation *f, const struct recover_bar_extent *bar
     for (u32 i=0;i<n;i++)
         if (!bars[i].valid || bars[i].raw!=bus->bars[i]) return GF1_EPCI;
     f->io.read=diagnostic_read;f->io.write=diagnostic_write;
-    f->bar0=P2V_IO(bars[0].base);
+    f->bar0=geforce_context->platform->bar0_va;
     f->instmem_bar=bars[2];
     f->map_ops=&gf_production_instmem_map_ops;f->map_owner=bus;
     f->expected_command=RECOVER_COMMAND_STOP;
