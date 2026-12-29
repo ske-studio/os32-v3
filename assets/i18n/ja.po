@@ -2552,10 +2552,6 @@ msgid "inst_recreate"
 msgstr "既存の OS32 領域を再作成"
 
 msgctxt "app:inst"
-msgid "inst_old_table"
-msgstr "既存の OS32 領域を再作成 (旧形式の区画表)"
-
-msgctxt "app:inst"
 msgid "inst_ide"
 msgstr "IDE コントローラを初期化しています...\n"
 

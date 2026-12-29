@@ -22,7 +22,6 @@ NHD_LOCAL が無ければ Windows 側から自動で取り込む (NP21/W 停止�
   python3 nhd_deploy.py deploy             — umount + NHDをNP21/Wにコピー
   python3 nhd_deploy.py format             — ext2を再フォーマット (データ全消去)
   python3 nhd_deploy.py init               — Windows側NHDを/tmpにコピー+フォーマット+マウント
-  python3 nhd_deploy.py migrate-pt [--no-push] — 旧配置の区画表を標準配置へ + ローダ + カーネル
 """
 
 import sys
@@ -89,6 +88,9 @@ NHD_HEADER_SECTORS = 1
 HDD_PARTITION_LBA = 1632
 PARTITION_SKIP = NHD_HEADER_SECTORS + HDD_PARTITION_LBA  # 1633
 PARTITION_OFFSET = PARTITION_SKIP * 512  # 836096 バイト (1633 * 512)
+
+# boot/boot_defs.h の MAX_IMAGE_SIZE と tests/infra/hdd_staging.py が照合する。
+KERNEL_MAX_BYTES = 638 * 1024
 
 
 # === pull の来歴 (stamp) ===
@@ -380,7 +382,7 @@ def ensure_local_nhd():
 
 
 # ensure_mounted_for_kernel() が立てる。立っている間の do_mount は、NHD を
-# **取り込んだ後・マウントの前**に旧配置の門を通す (Codex ラリー 2 の 2)。
+# **取り込んだ後・マウントの前**に区画表の門を通す (Codex ラリー 2 の 2)。
 # 引数にしないのは、試験が do_mount / ensure_mounted を引数なしの贋物に
 # 差し替えるため。
 _GUARD_NEXT_MOUNT = False
@@ -396,7 +398,7 @@ def do_mount():
 
     if not ensure_local_nhd():
         return False
-    if _GUARD_NEXT_MOUNT and not legacy_pt_guard():
+    if _GUARD_NEXT_MOUNT and not pt_guard():
         return False
 
     # マウントポイント作成
@@ -483,18 +485,16 @@ def ensure_mounted():
 
 
 def ensure_mounted_for_kernel():
-    """v64 以降のカーネル・ユーザーランドを写す呼び手 (sync / sync-from-hostdrv) 用。
+    """カーネル・ユーザーランドを写す呼び手 (sync / sync-from-hostdrv) 用。
 
     既にマウント済みならその NHD を門に通し、未マウントなら do_mount が取り込み
-    (ensure_local_nhd) の**後**・losetup の前に門を通す。migrate-pt の
-    カーネルの写し (do_copy) は旧配置の NHD へ書くのが目的なので通常の
-    ensure_mounted を使う。
+    (ensure_local_nhd) の**後**・losetup の前に門を通す。
     """
     global _GUARD_NEXT_MOUNT
     if is_mounted():
         if not verify_mounted_nhd():
             return False
-        return legacy_pt_guard() and ensure_mounted()
+        return pt_guard() and ensure_mounted()
     _GUARD_NEXT_MOUNT = True
     try:
         return ensure_mounted()
@@ -667,9 +667,9 @@ def do_deploy(force=False):
 
     if not ensure_local_nhd():
         return False
-    # 旧配置の区画表へ v64 以降のカーネルを送らない (Opus M2)。--force でも通さない。
+    # --force でも標準配置の OS32 区画を確かめる。
     # push なので NHD として読めない像 (0 バイト・壊れたヘッダ) も送らない (Opus ラリー 3)
-    if not legacy_pt_guard(push=True):
+    if not pt_guard(push=True):
         return False
 
     ok, reason = verify_pull_stamp()
@@ -809,7 +809,6 @@ def update_partition_table(nhd_path):
     開始 = HDD_PARTITION_LBA (1632)、長さ = そこから NHD の終わりまでのシリンダ。
     幾何は NHD ヘッダの値 (NP21/W は IDE の IDENTIFY も BIOS もこの値で見せる)。
     配置と規則の正典は sys/fs/pc98pt.h、Python 側は tools/pc98pt.py。
-    2026-09-23 までの版は開始を +6/+7/+8-9 に書く独自配置だった (F10)。
     """
     with open(nhd_path, 'r+b') as f:
         geom = pc98pt.nhd_geometry(f.read(512))
@@ -828,254 +827,8 @@ def update_partition_table(nhd_path):
     return start, length
 
 
-# === 区画表の移行 (旧配置 → 標準配置) ===
-# 票 TASK_HDD_INSTALL §1-v3 N3。新しいカーネル・ローダは**標準配置しか読まない**
-# (旧配置の互換は持たない)。旧配置の NHD を新しいカーネルで起動するには、
-# 区画表・第二段ローダ (LBA 2〜17)・/boot/vmkernel.lz4 の 3 つを**同時に**
-# 入れ替える必要がある。`make deploy-kernel` はカーネルしか替えないので移行しない。
-
-EXT2_MAGIC = 0xEF53
-LOADER_LBA = 2
-LOADER_MAX_SECTORS = 16   # 8KB (IPL が LBA 2 から 16 セクタを読む)
-# ローダが読める圧縮カーネルの上限 (boot/boot_defs.h の MAX_IMAGE_SIZE = 638KiB)
-KERNEL_MAX_BYTES = 638 * 1024
-# 移行を必要とするカーネルの KAPI 版 (v64 から標準配置しか読まない)
-PT_STANDARD_KAPI = 64
-
-
-class MigrateError(Exception):
-    """移行を断る理由 (NHD には何も書いていない)。"""
-
-
-def _ext2_blocks_at(img, hs, start):
-    """区画の先頭に ext2 のスーパーブロックがあれば 512B セクタ換算の大きさ、無ければ None。
-
-    OS32 の ext2 は 1KiB ブロック専用 (sys/fs/ext2/ext2_fmt.c・ローダの ext2_mini)。
-    s_log_block_size が 0 でない FS は容量を正しく数えられない上に OS32 が
-    読めないので、ここで MigrateError にする (Codex C2)。
-    """
-    img.seek(hs + start * 512 + 1024)
-    sb = img.read(1024)
-    if len(sb) < 1024 or struct.unpack_from('<H', sb, 56)[0] != EXT2_MAGIC:
-        return None
-    log = struct.unpack_from('<I', sb, 24)[0]
-    if log != 0:
-        raise MigrateError("ext2 のブロック長が {}B (OS32 は 1KiB だけを扱う)"
-                           .format(1024 << min(log, 16)))
-    return struct.unpack_from('<I', sb, 4)[0] * 2
-
-
-def plan_migrate_pt(img):
-    """開いた NHD を調べて移行の計画を返す (書かない)。
-
-    戻り値 dict: state = 'legacy' (移行する) / 'standard' (もう標準配置)、
-    geom、idx、start、length、new_sector (legacy のときだけ)。
-    断るときは MigrateError。条件:
-      - 空でない項目が**ちょうど 1 つ**で sid = 0xE2 (OS32)
-      - 旧配置で読んだ範囲がディスクの中・シリンダ境界
-      - その先頭に ext2 があり、ファイルシステムが区画に収まる
-    """
-    img.seek(0)
-    geom = pc98pt.nhd_geometry(img.read(512))
-    hs = geom['header_size']
-    img.seek(hs + pc98pt.PT_LBA * 512)
-    sector = img.read(512)
-    if len(sector) != 512:
-        raise MigrateError("LBA 1 を読めない")
-
-    used = pc98pt.used_entries(sector)
-    if len(used) != 1:
-        raise MigrateError("区画項目が {} 個 (ちょうど 1 つの OS32 区画だけを移行する)"
-                           .format(len(used)))
-    idx = used[0]
-    ent = pc98pt.entry_at(sector, idx)
-    if ent[pc98pt.OFF_SID] != pc98pt.SID_OS32:
-        raise MigrateError("項目 {} の sid が 0x{:02X} (OS32 = 0xE2 ではない)"
-                           .format(idx, ent[pc98pt.OFF_SID]))
-
-    heads, spt, total = geom['heads'], geom['spt'], geom['total']
-
-    # もう標準配置か (標準で読めて、その先頭に ext2 がある)
-    try:
-        s_std, l_std = pc98pt.entry_range(ent, heads, spt, total)
-        fs_sect = _ext2_blocks_at(img, hs, s_std)
-        if fs_sect is not None and fs_sect <= l_std:
-            return {'state': 'standard', 'geom': geom, 'idx': idx,
-                    'start': s_std, 'length': l_std}
-    except pc98pt.PtError:
-        pass
-
-    try:
-        start, length = pc98pt.legacy_entry_range(ent, heads, spt, total)
-    except pc98pt.PtError as exc:
-        raise MigrateError("旧配置としても読めない: {}".format(exc))
-
-    fs_sect = _ext2_blocks_at(img, hs, start)
-    if fs_sect is None:
-        raise MigrateError("旧配置の開始 LBA {} に ext2 が無い".format(start))
-    if fs_sect > length:
-        raise MigrateError("ext2 ({} セクタ) が区画 ({} セクタ) より大きい"
-                           .format(fs_sect, length))
-
-    try:
-        new_ent = pc98pt.make_os32(start, length, heads, spt)
-    except pc98pt.PtError as exc:
-        raise MigrateError("標準配置で表せない: {}".format(exc))
-    new_sector = bytearray(sector)
-    new_sector[idx * 32:(idx + 1) * 32] = new_ent
-    # 書いたものを標準の読み手で読み戻して同じ範囲になること
-    found = pc98pt.find_os32(bytes(new_sector), heads, spt, total)
-    if found is None or found[1:] != (start, length):
-        raise MigrateError("変換後の読み戻しが一致しない: {}".format(found))
-    return {'state': 'legacy', 'geom': geom, 'idx': idx, 'start': start,
-            'length': length, 'new_sector': bytes(new_sector)}
-
-
-def migrate_pt_raw(nhd_path, loader_data):
-    """区画表とローダだけを書き換える (カーネルは呼び手)。書く前に全部検査する。
-
-    戻り値 plan。state が 'standard' なら何も書かない。
-    """
-    if len(loader_data) > LOADER_MAX_SECTORS * 512:
-        raise MigrateError("ローダが {}B を超える ({} bytes)".format(
-            LOADER_MAX_SECTORS * 512, len(loader_data)))
-    with open(nhd_path, 'r+b') as img:
-        plan = plan_migrate_pt(img)
-        if plan['state'] != 'legacy':
-            return plan
-        hs = plan['geom']['header_size']
-        # ローダ → 区画表の順 (区画表が最後。途中で落ちたら旧配置のまま残る)
-        img.seek(hs + LOADER_LBA * 512)
-        img.write(loader_data.ljust(LOADER_MAX_SECTORS * 512, b'\x00'))
-        img.seek(hs + pc98pt.PT_LBA * 512)
-        img.write(plan['new_sector'])
-        img.flush()
-        os.fsync(img.fileno())
-    # 読み戻し
-    with open(nhd_path, 'rb') as img:
-        img.seek(hs + pc98pt.PT_LBA * 512)
-        if img.read(512) != plan['new_sector']:
-            raise MigrateError("区画表の読み戻しが一致しない")
-        img.seek(hs + LOADER_LBA * 512)
-        if img.read(len(loader_data)) != loader_data:
-            raise MigrateError("ローダの読み戻しが一致しない")
-    return plan
-
-
-def migrate_preflight(nhd_path, loader_bin, kernel_file, push, stamp_check=None):
-    """migrate-pt の**全部の検査**。どの書き込みよりも前に呼ぶ (Codex C1 / Opus m1)。
-
-    戻り値 (plan, loader_data)。断るときは MigrateError (NHD には何も書いていない)。
-    stamp_check は push するときの来歴の検査 (既定 verify_pull_stamp)。
-    """
-    for path, what in ((loader_bin, 'ローダ'), (kernel_file, 'カーネル')):
-        if not os.path.isfile(path):
-            raise MigrateError("{} {} が無い (make all を先に)".format(what, path))
-    try:
-        with open(loader_bin, 'rb') as f:
-            loader_data = f.read()
-        ksize = os.path.getsize(kernel_file)
-    except OSError as exc:
-        raise MigrateError("ローダ / カーネルを読めない ({}: {})".format(type(exc).__name__, exc))
-    if not loader_data or len(loader_data) > LOADER_MAX_SECTORS * 512:
-        raise MigrateError("ローダが空か {}B を超える ({} bytes)".format(
-            LOADER_MAX_SECTORS * 512, len(loader_data)))
-    if ksize == 0 or ksize > KERNEL_MAX_BYTES:
-        raise MigrateError("カーネルが空か {}B を超える ({} bytes)".format(
-            KERNEL_MAX_BYTES, ksize))
-    try:
-        with open(nhd_path, 'rb') as img:
-            plan = plan_migrate_pt(img)
-    except (pc98pt.PtError, OSError) as exc:
-        # 読めない NHD も「断る」側へ (例外で落ちずに、何も書かずに止まる)
-        raise MigrateError("{}: {}".format(type(exc).__name__, exc))
-    if plan['state'] == 'legacy' and plan['start'] != HDD_PARTITION_LBA:
-        # ホスト側のマウントは PARTITION_OFFSET (LBA 1632) 固定。違う位置の
-        # ext2 にカーネルを置く手段が無いので断る。
-        raise MigrateError("区画の開始 LBA {} が {} でない (このツールはマウントできない)"
-                           .format(plan['start'], HDD_PARTITION_LBA))
-    if plan['state'] == 'legacy' and push:
-        ok, reason = (stamp_check or verify_pull_stamp)()
-        if not ok:
-            raise MigrateError("push できない (NHD 全体の上書きを断る来歴): {}".format(reason))
-    return plan, loader_data
-
-
-def do_migrate_pt(loader_bin, kernel_file, push=True):
-    """旧配置の NHD を標準配置へ移し、ローダとカーネルを同時に入れ替える (N3)。
-
-    [D1] NP21/W を**止めてから**実行する (push は NP21/W の NHD を上書きする)。
-    順序: **全部の検査** (migrate_preflight) → カーネルを ext2 の /boot へ →
-    ローダ → 区画表 (最後) → push。検査で断ったら NHD は 1 バイトも変わらない。
-    書き始めた後に落ちたら push しない (ローカルの作業用 NHD だけが途中の状態)。
-    """
-    if is_mounted():
-        if not verify_mounted_nhd() or not do_umount():
-            return False
-    if not ensure_local_nhd():
-        return False
-    try:
-        plan, loader_data = migrate_preflight(NHD_LOCAL, loader_bin, kernel_file, push)
-    except MigrateError as exc:
-        print("Error: 移行を断る: {} (何も書いていない)".format(exc), file=sys.stderr)
-        return False
-    if plan['state'] == 'standard':
-        print("区画表は既に標準配置 (開始 LBA {} 長さ {})。移行は不要 — "
-              "カーネルは deploy-kernel、ローダは deploy-boot で".format(
-                  plan['start'], plan['length']))
-        return True
-    print("移行: 旧配置 → 標準配置 (開始 LBA {} 長さ {}、H={} S={})".format(
-        plan['start'], plan['length'], plan['geom']['heads'], plan['geom']['spt']))
-
-    # 1. カーネル (ext2 の /boot/vmkernel.lz4)
-    if not do_copy([kernel_file], dest_dir='/boot', rename='vmkernel.lz4'):
-        return False
-    if not do_umount():
-        return False
-    # 2-3. ローダ → 区画表
-    try:
-        migrate_pt_raw(NHD_LOCAL, loader_data)
-    except (MigrateError, pc98pt.PtError, OSError) as exc:
-        print("Error: 区画表 / ローダの書き換えに失敗: {} (push しない)".format(exc),
-              file=sys.stderr)
-        return False
-    print("  loader: {} bytes -> LBA {}-{}".format(
-        len(loader_data), LOADER_LBA, LOADER_LBA + LOADER_MAX_SECTORS - 1))
-    print("  partition table: 標準配置で書いて読み戻し一致")
-    if not push:
-        print("完了 (--no-push: NP21/W 側へはまだ送っていない)")
-        return True
-    return do_deploy()
-
-
-def tree_kapi_version():
-    """このツリーのカーネルの KAPI 版 (sdk/include/os32/os32_kapi_shared.h)。読めなければ None。"""
-    path = os.path.join(PROJ_DIR, 'sdk', 'include', 'os32', 'os32_kapi_shared.h')
-    try:
-        with open(path, encoding='utf-8') as f:
-            for line in f:
-                m = re.match(r'#define\s+KAPI_VERSION\s+(\d+)', line)
-                if m:
-                    return int(m.group(1))
-    except OSError:
-        return None
-    return None
-
-
 def classify_pt_layout(img):
-    """NHD の区画表が**カーネルから見て**どう読めるか (書かない)。
-
-    「旧配置があるか」の判定。「自動で移行できるか」(plan_migrate_pt) とは分ける
-    (Codex ラリー 2 の 1)。カーネル (ext2_find_partition) と同じく、sid 0xE2 の
-    **最初の**項目だけを見る。戻り値 (状態, 理由):
-      'standard' … 標準配置で読める (v64 のカーネルが区画を見つける)
-      'legacy'   … 標準配置では読めず、旧配置 (v63 まで) なら読める
-      'broken'   … OS32 の項目はあるが、どちらでも範囲にならない
-      'none'     … OS32 の項目が無い (v64 のカーネルは hd0 を ext2 としてマウントしない)
-      'not_nhd'  … NHD のヘッダが無い・読めない (区画の位置を決められない)
-    """
-    # 'not_nhd' は**ヘッダが NHD でない**ときだけ。読み取りの失敗 (OSError) は
-    # ここで握らず呼び手へ投げる — 門は「読めない」を通さない (Codex ラリー 3)
+    """最初の OS32 項目を標準配置で調べる。読み取りの失敗は呼び手に伝える。"""
     img.seek(0)
     try:
         geom = pc98pt.nhd_geometry(img.read(512))
@@ -1094,58 +847,26 @@ def classify_pt_layout(img):
         try:
             pc98pt.entry_range(ent, heads, spt, total)
             return 'standard', "項目 {}".format(i)
-        except pc98pt.PtError:
-            pass
-        try:
-            pc98pt.legacy_entry_range(ent, heads, spt, total)
-            return 'legacy', "項目 {} は旧配置".format(i)
         except pc98pt.PtError as exc:
-            return 'broken', "項目 {} は標準でも旧配置でも読めない: {}".format(i, exc)
+            return 'broken', "項目 {} を標準配置で読めない: {}".format(i, exc)
     return 'none', "sid 0xE2 (OS32) の項目が無い"
 
 
-def legacy_pt_guard(nhd_path=None, kapi=None, push=False):
-    """v64 以降のカーネルを、そのカーネルが区画を見つけられない NHD へ配らない (Opus M2)。
+def pt_guard(nhd_path=None, push=False):
+    """配備前に標準配置の OS32 区画を確かめる。
 
-    戻り値 True = 配ってよい。v64 のカーネルとローダは標準配置しか読まないので、
-    標準配置で読める ('standard') ときだけ通す。
-      'legacy'  … 断る。自動で移行できるか (plan_migrate_pt) も調べて、できなければ
-                  その理由を出す (移行できないからといって通さない — Codex ラリー 2 の 1)
-      'broken' / 'none' … 断る。v64 のカーネルは / も /hd0 もマウントできない
-      'not_nhd' / ファイルが無い … 通す (警告を出す)。区画の位置を決められない
-                  = ホストの NHD として扱えない物で、呼び手は NHD が要る処理
-                  (マウント・写し) の手前でもう一度この門を通る (取り込みの後)
-    push=True (do_deploy: NP21/W の NHD を丸ごと上書きする経路) は 'not_nhd' も断る
-    — 0 バイトやヘッダの壊れた NHD_LOCAL で NP21/W の NHD を潰さない (Opus ラリー 3 の 1)。
-    **通すのはこの 2 つだけ**。開けない・読めない (OSError ほか) は断る。分類が
-    legacy と決まった後の移行の可否の調べで出た例外は、種類を問わず「移行できない
-    理由」として出して断る (Codex ラリー 3)。
+    ローカル像が無いときは取り込み後に再検査する。
+    NHD ヘッダが無いファイルは警告し、像全体を送る push では断る。
     """
     path = nhd_path or NHD_LOCAL
-    kapi = tree_kapi_version() if kapi is None else kapi
     if not os.path.isfile(path):
         return True
-    auto = None
-    read_error = None
     try:
         with open(path, 'rb') as img:
             state, why = classify_pt_layout(img)
-            if state == 'legacy':
-                try:
-                    plan_migrate_pt(img)
-                except Exception as exc:  # noqa: BLE001 — 移行できない理由として出す
-                    auto = "{}: {}".format(type(exc).__name__, exc)
-                    if isinstance(exc, OSError):
-                        read_error = auto
-    except Exception as exc:  # noqa: BLE001 — 開けない・読めないは通さない (版を問わず)
+    except Exception as exc:  # noqa: BLE001 — 開けない・読めないは通さない
         print("Error: {} の区画表を読めない ({}: {})。配置を確かめられないので配らない"
               .format(path, type(exc).__name__, exc), file=sys.stderr)
-        return False
-    # 移行の可否を調べる途中の**読み取りの失敗**は、下の版の分岐 (v63 以下は旧配置を
-    # 通す) より前に断る。旧配置を通すのは「読めた」ときだけ (Codex 確認の minor)
-    if read_error is not None:
-        print("Error: {} を読む途中で失敗した ({})。配置を確かめ切れないので配らない"
-              .format(path, read_error), file=sys.stderr)
         return False
     if state == 'not_nhd':
         if push:
@@ -1155,23 +876,10 @@ def legacy_pt_guard(nhd_path=None, kapi=None, push=False):
         print("Warning: {} は NHD として読めない ({})。区画表の配置は検査していない"
               .format(path, why), file=sys.stderr)
         return True
-    if kapi is None or kapi < PT_STANDARD_KAPI:
-        return True
     if state == 'standard':
         return True
-    if state == 'legacy':
-        print("Error: {} の区画表は旧配置 (v63 まで、{})。KAPI v{} のカーネルは標準配置しか"
-              "読まないので、このまま配ると / がマウントできない。".format(path, why, kapi),
-              file=sys.stderr)
-        if auto is None:
-            print("  先に 'make nhd-migrate-pt' (区画表・ローダ・カーネルを同時に移す) を。"
-                  "docs/08_build.md §8-4", file=sys.stderr)
-        else:
-            print("  自動の移行 (migrate-pt) もできない: {}。区画表を手で直すか "
-                  "'make nhd-init' で作り直す ([D2])".format(auto), file=sys.stderr)
-        return False
-    print("Error: {} の区画表を KAPI v{} のカーネルは読めない ({})。配らない"
-          .format(path, kapi, why), file=sys.stderr)
+    print("Error: {} の区画表を標準配置で読めない ({})。配らない"
+          .format(path, why), file=sys.stderr)
     return False
 
 
@@ -1345,7 +1053,7 @@ def do_sync(tag_filter=None):
         return False
     if not ensure_local_nhd():
         return False
-    if not legacy_pt_guard():
+    if not pt_guard():
         return False
     cfg = load_deploy_yaml()
     if cfg is None:
@@ -1485,9 +1193,8 @@ def do_sync_from_hostdrv():
               file=sys.stderr)
         return False
 
-    # 旧配置の NHD へ v64 以降のカーネルを配らない (Opus M2)。NHD が無ければここは
-    # 通り、ensure_mounted_for_kernel が**取り込んだ後・マウントの前**にもう一度見る
-    if not legacy_pt_guard():
+    # ローカル像が無ければ、取り込み後・マウント前にもう一度確かめる。
+    if not pt_guard():
         return False
     if not ensure_mounted_for_kernel():
         return False
@@ -1808,8 +1515,6 @@ def main():
         print("  pull                   — NP21/W側NHDを取り込む (来歴を記録)")
         print("  format                 — ext2を再フォーマット (全消去)")
         print("  init                   — Windows側NHDをコピー+フォーマット+マウント")
-        print("  migrate-pt [--no-push] [--loader BIN] [--kernel LZ4]")
-        print("                         — 旧配置の区画表を標準配置へ + ローダ + カーネルを同時に (NP21/W 停止中)")
         print("")
         print("パス:")
         print("  NHDローカル:  {}".format(NHD_LOCAL))
@@ -1907,26 +1612,6 @@ def main():
 
     elif cmd == 'init':
         return do_init()
-
-    elif cmd == 'migrate-pt':
-        loader = os.path.join(PROJ_DIR, 'boot', 'loader_hdd.bin')
-        kernel = os.path.join(PROJ_DIR, 'build', 'out', 'vmkernel.lz4')
-        push = True
-        i = 2
-        while i < len(sys.argv):
-            if sys.argv[i] == '--no-push':
-                push = False
-                i += 1
-            elif sys.argv[i] == '--loader' and i + 1 < len(sys.argv):
-                loader = sys.argv[i + 1]
-                i += 2
-            elif sys.argv[i] == '--kernel' and i + 1 < len(sys.argv):
-                kernel = sys.argv[i + 1]
-                i += 2
-            else:
-                print("Usage: migrate-pt [--no-push] [--loader BIN] [--kernel LZ4]")
-                return False
-        return do_migrate_pt(loader, kernel, push=push)
 
     elif cmd == 'sync':
         # --tag TAG オプションをパース

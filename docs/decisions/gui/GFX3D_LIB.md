@@ -1,69 +1,42 @@
 # ライブラリ libos32g3d と、見本・診断・全画面の口 (4 冊目)
 
-> 状態: **実装済み** (2026-12-28、L1〜L6)。本文の「スタブ」「後の段」は書いた時の順を示す記録。1 冊目は [GFX3D_DESIGN.md](GFX3D_DESIGN.md)、記録の意味は [GFX3D_RECORDS.md](GFX3D_RECORDS.md) (以下「3d」)、GeForce への訳は GFX3D_GEFORCE.md (以下「3g」)。
+> 状態: **実装済み** (2026-12-28、L1〜L6)。2026-12-29 に今のコードに合わせて畳んだ (畳む前の版は `git show e216a2a55:docs/decisions/gui/GFX3D_LIB.md`)。1 冊目は [GFX3D_DESIGN.md](GFX3D_DESIGN.md)、記録の意味は [GFX3D_RECORDS.md](GFX3D_RECORDS.md) (以下「3d」)、GeForce への訳は GFX3D_GEFORCE.md (以下「3g」)。
 節の番号は 2〜4 冊目で通し (この冊は §7。GeForce への訳は [GFX3D_GEFORCE.md](GFX3D_GEFORCE.md) の §4)。CPU で描く道はエミュレータで動いた (`g3ddemo`)。カードの道は Ra266 の 6200 (2026-12-28) で `g3ddemo` と `gfxdiag 3d` が動いた。ほかは実機で未確認 (§7.6)。
 略号: L/ = userland/lib/g3d、U/ = userland/lib/gfx/v2、M = Mesa nv30 (MIT、手本)、P・T・Z・M の面の名は §7.1 の B。
 
+要点:
+- libos32g3d は .shlib (`/sys/lib/libos32g3d.shlib`) で公開は 20 本。型と宣言の正は `sdk/include/os32/os32_g3d.h`。GX を触るのはアプリの側だけ。
+- 道は `g3d_open` で CPU・FIXED・PROGRAM に決まり、途中で混ぜない。
+- CPU の描き手の範囲は Rage の列と同じで、これより広げない (§7.2)。
+- 実機・装置で確かめていない事は §7.6。
+
+| 何をする時 (触るソース) | 読む節 |
+|---|---|
+| アプリから 3D を描く (公開の型・定数・上限) | §7.1「型・定数と上限」・B・F |
+| .shlib・stub・口の表を触る (L/g3d_table.c、sdk/g3d/stub.c) | §7.1 A |
+| 開く・閉じる・面の確保・出す (L/g3d_list.c) | §7.1 B・C・F |
+| 束の上限・状態・描き方の切り方 (L/g3d_list.c) | §7.1 D |
+| texture・プログラムの物 (L/g3d_list.c) | §7.1 E |
+| 変換・照明・切り落とし (L/g3d_tl.c) | §7.1a |
+| CPU の描き手を直す (L/g3d_sw.c・g3d_sw_tex.c・g3d_sw_env.c) | §7.2 |
+| プログラムの文を書く・命令を足す (L/g3d_asm.c・g3d_asm_fp.c) | §7.3 |
+| 見本と診断を回す (g3ddemo、`gfxdiag 3d`・`dev`、窓へ写す 2 本) | §7.4 |
+| 全画面の口・gfxmode (U/draw_display.c・context.c・surface.c・modekey.c) | §7.5 |
+| 実機で確かめる | §7.6、§7.4「`gfxdiag 3d`」の X1b |
+
 ## 7. ライブラリ libos32g3d (L1〜L6)
 
-### 7.1 公開の口 (sdk/include/os32/os32_g3d.h の全文。段 L1 が置く)
+### 7.1 公開の口 (宣言の正は sdk/include/os32/os32_g3d.h)
 
-```c
-#ifndef OS32_G3D_H
-#define OS32_G3D_H
-/* libos32g3d: 3D の描画。C89。アプリは libos32g3d.a と libos32gfx2.a を結ぶ。
- * 実体は /sys/lib/libos32g3d.shlib (exec の時にカーネルが載せる)。 */
-#include "os32_gfx2_draw.h"
-#include "os32_gfx2_3d.h"
+全文は置かない。型・定数・関数の宣言の正は `sdk/include/os32/os32_g3d.h`。C89。アプリは `libos32g3d.a` と `libos32gfx2.a` を結び、実体の `/sys/lib/libos32g3d.shlib` は exec の時にカーネルが載せる。公開は 20 本。
 
-typedef struct G3D G3D;
-typedef struct { float x, y, z, rhw; unsigned long color, spec; float s, t, s2, t2; } G3D_TLV;     /* 40 B。CPU の並び */
-typedef struct { float x, y, z, nx, ny, nz; unsigned long color; float s, t, s2, t2; } G3D_Vertex; /* 44 B */
-typedef struct { float m[4][4]; } G3D_Mat;      /* m[行][列]。列ベクトル: v' = M v */
-typedef struct { unsigned long kind /* 0 平行 1 点 */; float pos[3], color[3], ambient[3], range; } G3D_Light;
-typedef struct { float ambient[4], diffuse[4], specular[4], power; } G3D_Material;
-typedef struct { char name[16]; unsigned long word; } G3D_AsmConst;   /* word = プログラムの頭からの語の番号 */
-typedef char g3d_chk_TLV[sizeof(unsigned long) != 4 || sizeof(G3D_TLV) == 40 ? 1 : -1];
-typedef char g3d_chk_Vertex[sizeof(unsigned long) != 4 || sizeof(G3D_Vertex) == 44 ? 1 : -1];
-
-#define G3D_ROUTE_CPU 0
-#define G3D_ROUTE_FIXED 1
-#define G3D_ROUTE_PROGRAM 2
-#define G3D_ROUTE_AUTO 3                /* g3d_open の want だけ。装置があれば FIXED、無ければ CPU */
-#define G3D_TARGET_COLOR 0x10000ul      /* 38 の sid に書く: g3d_open の色の面 */
-#define G3D_TARGET_DEPTH 0x10001ul      /* 38 の sid に書く: g3d_open の深度の面 */
-#define G3D_MAX_OBJECTS 64              /* texture とプログラムを合わせた数。番号は 1〜64 */
-#define G3D_MAX_LIGHTS 8
-
-int g3d_open(GX *g, int w, int h, unsigned long want, G3D **out);
-int g3d_close(G3D *d);                                   /* gfx2_draw_close(g) より前に呼ぶ */
-int g3d_info(G3D *d, unsigned long *route, GFX2_Caps *caps);
-int g3d_state(G3D *d, const GFX2_ExtHeader *record);     /* 33・35・36・37・38 (op 0)・40・41 */
-int g3d_texture(G3D *d, const GFX2_SurfaceSpec *spec, unsigned long *id);
-int g3d_upload(G3D *d, unsigned long id, unsigned long level, unsigned long face, unsigned long slice,
-               const void *pixels, unsigned long pitch);
-int g3d_mipmaps(G3D *d, unsigned long id);
-int g3d_program(G3D *d, const GFX2_3dProgram *head, const unsigned long *code,
-                const G3D_AsmConst *consts, unsigned long nconst, unsigned long *id);
-int g3d_free(G3D *d, unsigned long id);
-int g3d_clear(G3D *d, unsigned long mask, unsigned long argb, float depth, unsigned long stencil);
-int g3d_draw_tlv(G3D *d, unsigned long prim, const G3D_TLV *v, unsigned long n,
-                 const unsigned short *index, unsigned long ni);
-int g3d_draw(G3D *d, unsigned long prim, const G3D_Vertex *v, unsigned long n,
-             const unsigned short *index, unsigned long ni);
-int g3d_matrix(G3D *d, unsigned long which /* 0 model-view 1 投影 */, const G3D_Mat *m);
-int g3d_lights(G3D *d, const G3D_Light *l, unsigned long n, const G3D_Material *m);
-int g3d_flush(G3D *d);
-int g3d_frame(G3D *d, unsigned long *sid);               /* 描き終えた 1 枚 (画面と同じ形式・線形) の面の sid */
-int g3d_present(G3D *d, int x, int y);                   /* g3d_open に渡した GX の画面へ出す */
-int g3d_read(G3D *d, int x, int y, int w, int h, unsigned long *argb);   /* 色を 0xAARRGGBB (CPU の並び) で読む */
-int g3d_asm(unsigned long stage, const char *text, GFX2_3dProgram *head, unsigned long *code,
-            unsigned long max_words, G3D_AsmConst *consts, unsigned long *nconst);
-int g3d_fp_constant(G3D *d, unsigned long id, const char *name, const float v[4]);
-#endif
-```
-
-公開は 20 本。
+#### 型・定数と上限
+- **上限**: `G3D_MAX_OBJECTS` = 64 (texture とプログラムを合わせた数。番号は 1〜64)、`G3D_MAX_LIGHTS` = 8。
+- **道**: `G3D_ROUTE_CPU` 0、`G3D_ROUTE_FIXED` 1、`G3D_ROUTE_PROGRAM` 2、`G3D_ROUTE_AUTO` 3 (`g3d_open` の want だけ。装置があれば FIXED、無ければ CPU)。
+- **描き先の名** (記録 38 の sid に書く): `G3D_TARGET_COLOR` = 0x10000 (`g3d_open` の色の面)、`G3D_TARGET_DEPTH` = 0x10001 (深度の面)。
+- **型**: `G3D_TLV` は 40 B、CPU の並び (x・y・z・rhw・color・spec・s・t・s2・t2)。`G3D_Vertex` は 44 B (位置・法線・color・s・t・s2・t2)。`G3D_Mat` は `m[行][列]` で列ベクトル (v' = M v)。`G3D_Light` の `kind` は 0 平行・1 点。`G3D_AsmConst` の `word` はプログラムの頭からの語の番号。
+- **引数の意味**: `g3d_state` が受ける記録は 33・35・36・37・38 (op 0)・40・41。`g3d_matrix` の `which` は 0 model-view・1 投影。`g3d_frame` の sid は描き終えた 1 枚 (画面と同じ形式・線形) の面。`g3d_present` は `g3d_open` に渡した GX の画面へ出す。`g3d_read` の色は 0xAARRGGBB (CPU の並び)。
+- **順**: `g3d_close` は `gfx2_draw_close(g)` より前に呼ぶ。
 
 #### A. 作り (L1)
 
@@ -72,55 +45,22 @@ int g3d_fp_constant(G3D *d, unsigned long id, const char *name, const float v[4]
 
 | ファイル | 中身 |
 |---|---|
-| sdk/include/os32/os32_g3d.h | 上の全文 |
-| sdk/include/os32/os32_g3d_table.h | 口の表の並びと版 (下)。stub と .shlib の両方が読む、並びの 1 か所 |
+| sdk/include/os32/os32_g3d.h | 公開の型・定数・関数の宣言 (正) |
+| sdk/include/os32/os32_g3d_table.h | 口の表の並びと版 (下の段落)。stub と .shlib の両方が読む、並びの 1 か所 |
 | sdk/g3d/stub.c | アプリに結ぶ stub。`libos32g3d.a` になる (build/libs.mk に `$(eval $(call DEFINE_LIB,libos32g3d,sdk/g3d,-ffunction-sections,))` の 1 行) |
 | L/g3d_int.h | `struct G3D`・`G3D_Host`・中の関数の宣言 |
 | L/g3d_table.c | `.shlib_hdr` の頭と口の表、世代と KAPI の並びの印、`g3d_shlib_init` |
-| L/g3d_list.c | 84〜95 と `g3d_frame`・`g3d_read`・`g3d_program` (L1) |
-| L/g3d_tl.c・g3d_sw.c・g3d_sw_tex.c・g3d_sw_env.c・g3d_asm.c・g3d_asm_fp.c | [GFX3D_STUBS](GFX3D_STUBS.md) 96〜107 のとおり。L1 が NOSYS のスタブで置く |
+| L/g3d_list.c | 開く・閉じる・束・状態・描く・消す・物 (texture・プログラム)・`g3d_frame`・`g3d_present`・`g3d_read` (L1) |
+| L/g3d_tl.c | `g3d_matrix`・`g3d_lights`・`g3d_draw` (L2、§7.1a) |
+| L/g3d_sw.c・g3d_sw_tex.c・g3d_sw_env.c | CPU の描き手: 図形と深度 (L3a)・texture (L3b)・env と混ぜ (L3c) (§7.2) |
+| L/g3d_asm.c・g3d_asm_fp.c | `g3d_asm`・頂点の組立て (L4a)、fragment の組立てと `g3d_fp_constant` (L4b) (§7.3) |
 
-- os32_g3d_table.h:
-```c
-#define G3D_SHLIB_VERSION 1
-#define G3D_ENTRIES(X) X(init) X(open) X(close) X(info) X(state) X(texture) X(upload) X(mipmaps) X(program) \
-    X(free) X(clear) X(draw_tlv) X(draw) X(matrix) X(lights) X(flush) X(frame) X(present) X(read) X(asm) X(fp_constant)
-enum {
-#define X(n) G3D_E_##n,
-    G3D_ENTRIES(X)
-#undef X
-    G3D_NFUNC                                   /* 21 */
-};
-```
+- 口の表の並びと版の正は `sdk/include/os32/os32_g3d_table.h` (`G3D_SHLIB_VERSION` = 1、`G3D_ENTRIES`、`G3D_NFUNC` = 21)。
   口を足す時は `G3D_ENTRIES` の末尾に足し、`G3D_SHLIB_VERSION` を上げる。
-- L/g3d_table.c (両機種で同じソース。snd の header.asm・header_ppc.S に当たる物を C で書く):
-```c
-extern char __shlib_data_start[], __shlib_data_pages[], __shlib_text_pages[];
-#define X(n) (void *)g3d_e_##n,
-const struct { unsigned long magic, version, nfunc; void *data, *dpages, *tpages; unsigned long protocol, zero;
-               void *entry[G3D_NFUNC]; } __os32_shlib_header __attribute__((section(".shlib_hdr"), used)) =
-    { 0x42494C53ul, G3D_SHLIB_VERSION, G3D_NFUNC, __shlib_data_start, __shlib_data_pages, __shlib_text_pages,
-      OS32_SHLIB_PROTOCOL, 0, { G3D_ENTRIES(X) } };
-#undef X
-OS32_KAPI_LAYOUT_STAMP();
-unsigned long g3d_data_anchor = 1;              /* 生の像を data の頭まで届かせる (mkshlib の「invalid shlib code range」) */
-```
-  `.os32_generations` の 4 語は、snd の header-stamped.S が置く物と同じ値を C の配列で置く。そのためのマクロ `OS32_GENERATIONS_STAMP()` を sdk/include/os32/os32_generations.h に足す (L1)。
+- L/g3d_table.c (両機種で同じソース。snd の header.asm・header_ppc.S に当たる物を C で書く): `.shlib_hdr` の頭は magic 0x42494C53、`G3D_SHLIB_VERSION`、`G3D_NFUNC`、data と頁の記号、`OS32_SHLIB_PROTOCOL`、0、口の表。`OS32_KAPI_LAYOUT_STAMP()` を置く。`g3d_data_anchor` は生の像を data の頭まで届かせるための物 (無いと mkshlib が「invalid shlib code range」)。
+  `.os32_generations` の 4 語は、snd の header-stamped.S が置く物と同じ値を C の配列で置く。マクロは sdk/include/os32/os32_generations.h の `OS32_GENERATIONS_STAMP()`。
 - 口の関数は `g3d_e_<名>`。`g3d_e_init(KernelAPI *api)` は api を .shlib の中の `kapi` に控えて 0 を返す。`g3d_e_open(const G3D_Host *host, GX *g, int w, int h, unsigned long want, G3D **out)` だけ引数が公開の口と違う。ほかは公開の口と同じ引数。
-- `G3D_Host` (L/g3d_int.h。stub が static const で持ち、アプリの関数の番地を入れる):
-```c
-typedef struct {
-    int (*ident)(GX *, GXSurface *, unsigned long *a, unsigned long *ag, unsigned long *sid, unsigned long *sgen);
-    int (*screen)(GX *, GXSurface **);
-    int (*screen_info)(GX *, int *w, int *h, unsigned long *colors);
-    int (*create)(GX *, int w, int h, unsigned long fmt, unsigned long usage, GXSurface **);
-    int (*free)(GXSurface *);
-    int (*copy)(GXSurface *, GXRect, GXSurface *, GXRect, const GXColor *);
-    int (*present)(GX *, const GXRect *);
-    int (*flush)(GX *);
-    int (*flip)(GX *, GXSurface *);
-} G3D_Host;   /* 順に gfx2_draw_ident・screen・screen_info・create・free・copy・present・flush・flip */
-```
+- `G3D_Host` は、stub が static const で持ち、アプリの libos32gfx2 の関数の番地を入れる表 (宣言の正は L/g3d_int.h)。順に `gfx2_draw_ident`・`screen`・`screen_info`・`create`・`free`・`copy`・`present`・`flush`・`flip`。
 - **GX に足す公開の口 1 本** (L1、U/surface.c、os32_gfx2_draw.h):
   `int gfx2_draw_ident(GX *g, GXSurface *s, unsigned long *a, unsigned long *ag, unsigned long *sid, unsigned long *sgen);`
   `s` が NULL なら `gx_live(g)` の後に `a`・`ag` だけを書き、`sid`・`sgen` に 0。`s` があれば今の `gx_bound_identity(s, …)` をそのまま呼ぶ (`s->gx` の owner が `g` の owner と違えば INVAL)。出力の番地が NULL なら INVAL。
@@ -135,8 +75,8 @@ SHLIB_g3d_PACK := --c-table sdk/include/os32/os32_g3d_table.h
 SHLIB_g3d_DEPS := sdk/include/os32/os32_g3d.h sdk/include/os32/os32_g3d_table.h userland/lib/g3d/g3d_int.h
 ```
   x86 は `-fPIC` を付けない (描き手の速さのため。生の像は `g3d_data_anchor` で data に届く)。
-- tools/mkshlib.py に `--c-table <ヘッダ>` を足す (L1): ヘッダから `#define …_SHLIB_VERSION <数>` と、`…_ENTRIES(X)` の中の `X(` の数を読み、像の頭の version・nfunc と比べる。並びの照合はしない (並びは X の表の 1 か所だけ)。magic・頁の数・protocol・`.os32_kapi_layout` の印は今までどおり見る。
-- 配備: userland/deploy.yaml に、libos32gui2.shlib の行と同じ形で `/sys/lib/libos32g3d.shlib` を足す。`gfxdiag.bin`・`g3ddemo.bin` を置く像には必ず一緒に置く (無いと exec が通らない)。
+- tools/mkshlib.py の `--c-table <ヘッダ>` は、ヘッダから `#define …_SHLIB_VERSION <数>` と、`…_ENTRIES(X)` の中の `X(` の数を読み、像の頭の version・nfunc と比べる。並びの照合はしない (並びは X の表の 1 か所だけ)。magic・頁の数・protocol・`.os32_kapi_layout` の印は今までどおり見る。
+- 配備: userland/deploy.yaml が、libos32gui2.shlib の行と同じ形で `/sys/lib/libos32g3d.shlib` を置く。`gfxdiag.bin`・`g3ddemo.bin` を置く像には必ず一緒に置く (無いと exec が通らない)。
 - **.shlib の中で使ってよい物**: KAPI、`-lc` の `memcpy`・`memset`・`strncmp`。**使わない物**: libm (`floorf`・`sqrtf`・`powf`・`log2f`・`sinf`)、libgcc が要る演算 (64 bit の割り算・余り、float と 64 bit 整数の変換、float から unsigned への変換)、`__builtin_sqrtf` (PowerPC 750 に命令が無く、関数の呼び出しになる)、`malloc` (確保は `kapi->mem_alloc`・`mem_free`)、MMX。64 bit の整数は、掛け算・足し引き・比べ・定数の桁ずらしだけ。
 - **両機種で同じソース。** 違いは次の 3 つの中だけに置く: `g3d_le16`・`g3d_le32` (面へ書く語を LE にする。x86 は素通し、PowerPC は `__builtin_bswap16/32`)、float の bit 列の出し入れ (`union { float f; unsigned long u; }`)、ほかは無い。
 
@@ -182,40 +122,7 @@ SHLIB_g3d_DEPS := sdk/include/os32/os32_g3d.h sdk/include/os32/os32_g3d_table.h 
 
 #### C. 文脈 G3D の中身 (L/g3d_int.h、L1。後の段は自分の欄だけを足す)
 
-```c
-struct g3d_obj {                         /* 番号 1〜64 の物。kind 0 = 空き */
-    unsigned long kind;                  /* 1 = 面 (texture・描き先)、2 = プログラム */
-    GFX2_SurfaceSpec spec;
-    unsigned long sid;                   /* 装置の道の面、fragment のプログラムの BUFFER。ほかは 0 */
-    GFX2_SurfaceLayout layout;
-    unsigned long *level[11];            /* CPU の道: 段ごとの画素 0xAARRGGBB (CPU の並び)。mem_alloc */
-    GFX2_3dProgram head;                 /* プログラム: g3d_asm の出力の写し */
-    unsigned long *code;                 /* 語の写し (CPU の並び)。mem_alloc */
-    G3D_AsmConst *consts; unsigned long nconst;   /* mem_alloc */
-    unsigned long slot, slot_bytes, used;         /* fragment: 今の枠、1 枠の byte、今の枠を束が指したか */
-    unsigned char *va;                            /* fragment の面を lock 中の番地。0 = lock していない */
-};
-struct G3D {
-    const G3D_Host *host; GX *gx;
-    unsigned long a, ag, route, w, h, fmt, zfmt, screen_fmt;
-    GFX2_Caps caps;
-    GXSurface *present[2], *mid;  unsigned long present_sid[2], mid_sid;  /* GART の時は mid_sid だけ */
-    GXSurface *line;  unsigned long line_sid;                 /* T を行の並びに直す VRAM の面。GART の M と一緒の時だけ */
-    unsigned long flip /* 0 写す 1 flip */, flipped /* 1 回でも flip した */, back /* 次に書く present[] */;
-    unsigned long color_sid, depth_sid;                       /* 装置の道の T・Z */
-    GFX2_3dRaster rs; GFX2_3dDepthStencil ds; GFX2_3dBlend bl; GFX2_3dTarget tg;   /* 影。sid の欄はライブラリの番号 */
-    GFX2_3dTexture tx[16];  unsigned long prog[2];            /* prog[段] = プログラムの番号。0 = 固定 */
-    GFX2_F32 vpc[468][4];   unsigned long vpc_n;              /* 37 の影と、書いた番号の最大 + 1 */
-    unsigned char *list;    unsigned long used, open;         /* 束 (65536 B)。used は頭を含む byte */
-    unsigned long vb_sid[4], vb, vpos, vb_locked, vb_used;    /* 頂点の面。vb_used は開いている束が指す面の bit */
-    unsigned char *vb_va;
-    struct g3d_obj obj[G3D_MAX_OBJECTS];
-    G3D_Mat mv, proj, mvp;  G3D_Light light[G3D_MAX_LIGHTS];  unsigned long nlight;  G3D_Material mat;   /* L2 */
-    void *tl;               unsigned long tl_cap;                                                         /* L2 の作業域 */
-    struct g3d_sw sw;                                         /* L3a〜c (§7.2) */
-    unsigned long pal[256]; unsigned char *lut, *lut_ok;      /* INDEX8 の画面: 色表の写しと 65536 個の表 */
-};
-```
+文脈の欄は userland/lib/g3d/g3d_int.h の `struct G3D` (物 1 つは同じヘッダの `struct g3d_obj`) の宣言が正。
 G3D は約 40 KiB。1 つのアプリが 2 つ以上開いてよい (互いに独立)。
 
 #### D. 束・状態・描く・消す (L1)
@@ -233,11 +140,11 @@ G3D は約 40 KiB。1 つのアプリが 2 つ以上開いてよい (互いに�
 - **`g3d_clear(d, mask, argb, depth, stencil)`**: `mask` が 0・`GFX2_CLEAR_*` に無い bit は INVAL。描き先に無い物の bit は落とす (深度が Z16 の時の stencil = 2、色に α が無い時の 0x80)。落とした結果が 0 なら何もせず 0。深度は 0〜1 に止めてから、Z16 は `(unsigned long)(int)(depth × 65535 + 0.5)`、Z24S8 は `(int)(depth × 16777215 + 0.5)`。記録 39 `{mask, argb, 深度, stencil & 255}` を束に足す。
 - **`g3d_draw_tlv(d, prim, v, n, index, ni)`**: `v` が NULL、`n` = 0、`index` があって `ni` = 0、index の値が `n` 以上は INVAL。`prim` は 1〜10 (ほかは INVAL)。CPU の道は 1・2・4・5・6・7 だけ (ほかは NOSYS)。頂点の数 (index があれば `ni`、無ければ `n`) がその図形の最小 (点 1、線 2、三角形 3) に足りなければ何もせず 0。端数 (線の奇数、三角形の 3 で割った余り) は捨てる。`caps.vs_version` が 2 で FLAT の時は、図形ごとにばらして最後の頂点の色と鏡面を写し、滑らかな塗りで送る (`prim` 3・8〜10 は NOSYS)。
   - 幅 `stride`: unit 1 に texture が結んであれば 40、無ければ 32。y に `caps.y_bias_256 / 256.0f` を足す。
-  - **面に置く時** (頂点の面がある): 下の「切る」の 1 回分ごとに、要る byte = その回の頂点の数 × `stride` + (index があればその回の index の数 × 2 を 4 に切り上げ) を数え、頂点も index も毎回置き直す (`caps.gart_bytes` = 0 の装置では index は先に展開し、頂点だけを置く。いちばん大きい 6000 × 40 + 12000 = 252000 B が 256 KiB の面に入る)。今の面の残りに入らなければ次の面へ移る (下の「回す」)。頂点は 3d §3 の並びで、語ごとに `g3d_le32` (x・y・z・rhw・color・spec・s・t・[s2・t2])。index は頂点の後ろに `g3d_le16`。束に 34 (`n` = 4 か 5 個の属性、`sid` = 面、`offset` = 置いた位置 + 表の byte、`stride`、`inline_words` 0) と 32 (`first` 0、`count` = `ni` か `n`、index があれば `index_sid` = 同じ面・`index_off`・`index_bits` 16、`restart` 0) を足す。1 回の描きごとに 34 と 32 の組 (`first` は 0 だけなので、34 の `offset` で場所を指す)。
+  - **面に置く時** (頂点の面がある): 下の「切る」の 1 回分ごとに、要る byte = その回の頂点の数 × `stride` + (index があればその回の index の数 × 2 を 4 に切り上げ) を数え、頂点も index も毎回置き直す (`caps.gart_bytes` = 0 の装置では index は先に展開し、頂点だけを置く。TLV の面でいちばん大きい 6000 × 40 + 12000 = 252000 B が 256 KiB の面に入る)。今の面の残りに入らなければ次の面へ移る (下の「回す」)。頂点は 3d §3 の並びで、語ごとに `g3d_le32` (x・y・z・rhw・color・spec・s・t・[s2・t2])。index は頂点の後ろに `g3d_le16`。束に 34 (`n` = 4 か 5 個の属性、`sid` = 面、`offset` = 置いた位置 + 表の byte、`stride`、`inline_words` 0) と 32 (`first` 0、`count` = `ni` か `n`、index があれば `index_sid` = 同じ面・`index_off`・`index_bits` 16、`restart` 0) を足す。1 回の描きごとに 34 と 32 の組 (`first` は 0 だけなので、34 の `offset` で場所を指す)。
   - **束に埋める時** (頂点の面が無い): index は先に展開する。34 は全部の属性が `sid` 0、`inline_words = stride / 4 × 頂点の数`、後ろに頂点の語を CPU の並びのまま。32 は index 無し。
-  - **切る**: 1 回に出す頂点の数の上限 `chunk` = min(`caps.max_prim`、6000、埋める時は `caps.max_inline_words / (stride / 4)`、束の残りに入る数)。index つきで `n` ≤ 6000 なら毎回 `n` 頂点の全部を置き、index を `chunk` (さらに `caps.max_index`) で切る。`n` > 6000 なら index を展開してから切る。切り方: 点は 1、線は 2、三角形は 3 の倍数。折れ線は最後の点を次の頭に持ち越す。輪 (3) は、切らずに入ればそのまま、入らなければ最初の点を最後に足した折れ線 (4) として切る。帯は偶数個の所で切り、最後の 2 点を次の頭に持ち越す。扇は中心と最後の点を次の頭に持ち越す。8・9・10 は切らない (上限を超えたら NOSYS)。
+  - **切る**: 1 回に出す頂点の数の上限 `chunk` = min(6000、⌊262144 / `stride`⌋、`caps.max_prim`、埋める時は `caps.max_inline_words / (stride / 4)`、束の残りに入る数)。44 byte の頂点 (`g3d_e_draw_model`) の面の容量の上限は 5957 (三角形の並びなら 5955)。`g3d_draw_tlv` の装置の道が index を残すのは、FLAT の展開が無く、index あり・`n` ≤ 6000・`caps.gart_bytes` ≠ 0 の時だけで、その時は毎回 `n` 頂点の全部を置き、index を `chunk` (さらに `caps.max_index`) で切る。ほかは index を展開してから切る。`g3d_e_draw_model` は index を展開する。切り方: 点は 1、線は 2、三角形は 3 の倍数。折れ線は最後の点を次の頭に持ち越す。輪 (3) は、切らずに入ればそのまま、入らなければ最初の点を最後に足した折れ線 (4) として切る。帯は偶数個の所で切り、最後の 2 点を次の頭に持ち越す。扇は中心と最後の点を次の頭に持ち越す。8・9・10 は切らない (上限を超えたら NOSYS)。
   - 束の残りが 34 + 32 + 切り方のいちばん小さい 1 回分 (埋める時の語。帯は 4 点、扇・三角形は 3 点) に足りなければ、先に `g3d_flush` して束を開き直し、`chunk` を計算し直してから足す。
-- **頂点の面を回す**: 面は書く前に `kapi->gfx2_lock(sid, GFX2_LOCK_DISCARD, …)` (その面を指す前の束の fence をここで待つ)。`g3d_flush` は lock 中の面を全部 unlock してから束を出し、**次の面** (`vb = (vb + 1) & 3`、`vpos` = 0) へ移る。1 つの束の中で面がいっぱいになった時も次の面へ移る。移る先が、開いている束がもう指している面 (`vb_used` の bit) なら、先に `g3d_flush` する。
+- **頂点の面を回す**: 面は書く前に `kapi->gfx2_lock(sid, GFX2_LOCK_DISCARD, …)` (その面を指す前の束の fence をここで待つ)。`g3d_flush` は lock 中の面を全部 unlock してから束を出し、**次の面** (`vb = (vb + 1) % vb_n`。`vb_n` は頂点の面の数で 4、`caps.gart_bytes` = 0 の装置では、VRAM の 1 枚が試し描きに通れば 1、通らなければ 0 で、面を使わず束に埋める。`vpos` = 0) へ移る。1 つの束の中で面がいっぱいになった時も次の面へ移る。移る先が、開いている束がもう指している面 (`vb_used` の bit) なら、先に `g3d_flush` する。
 - **`g3d_flush(d)`**: CPU の道は unlock して 0。装置の道は、まず lock 中の頂点の面と fragment のプログラムの面を unlock する (束が開いていなくても)。束が開いていなければ 0。開いていれば、`h.bytes` = `used`、`kapi->gfx2_extended(a, ag, &list->h)`。戻りに関わらず束を閉じる (`open` = 0、`vb_used` = 0)。0 と IO 以外は何も積まれていない (3d §2.1)。その束に入れた描きは消えるので、アプリは状態を替えて出し直す。装置が断る組み合わせの NOSYS は、ここ (と、中で flush した `g3d_state`・`g3d_clear`・`g3d_draw_tlv`・`g3d_draw`) で返る。`check` = 1 の問い合わせはしない。
 - 同じ絵の中で道を混ぜない (道は `g3d_open` で決まり、変わらない)。
 
@@ -438,7 +345,7 @@ struct g3d_sw {
 #### 定数の書き直し (L4b)
 `g3d_fp_constant(d, id, name, v)`: `id` が fragment のプログラムでなければ INVAL。`name` (15 文字まで比べる) と同じ名の件が 1 つも無ければ INVAL。その物の `used` が 1 (今の枠を、開いている束か前に出した束が指している) なら、次の枠 (`slot + 1`。16 なら `g3d_flush` して 0 に戻る) へ `code` の全部を書き写して `slot` を進め、`used` = 0 にする。それから同じ名の件の全部について、枠の中の `word` から 4 語を書き (`code` の写しも直す)、fragment の影がこの番号なら束に 36 を足し直して `used` = 1。面は書く前に lock する (その面を指す前の束の fence を lock が待つ)。unlock は `g3d_flush` の時。
 
-#### 受け渡し (L4a が L/g3d_int.h に置く。`g3d_asm_parse` は [GFX3D_STUBS](GFX3D_STUBS.md) の 120)
+#### 受け渡し (L4a が L/g3d_int.h に置く。`g3d_asm_parse` の宣言も同じヘッダ)
 ```c
 struct g3d_asm_src { unsigned long kind /* 0 無し 1 r 2 入力 3 定数 4 texture の unit 5 飛び先 */, index,
     swz /* 2 bit × 4。x が下 */, neg, abs; float imm[4]; const char *symbol; int name /* 名前つき定数の番号。直の定数と頂点は −1 */; };
@@ -489,7 +396,9 @@ struct g3d_asm_insn { char op[8]; unsigned long sat, cc_update, cond /* 無け�
 7. `g3d_close`。ここまでの 0 以外は `gfxdiag 3d FAIL rc=<n>` の行で、立体の行は 1 つも出さない。
 8. ここまで通り `g3d_close` も 0 の時だけ、続けて立体の場面 (下) を行う。通れば `gfxdiag 3d OK`。
 
-**立体の場面** (swizzle と線形の VOLUME を装置が読めるか。`check_3d` は、`g3d_close` の後に次の 1〜4 を呼ぶ関数 `volume_3d(g, &caps)` の答えを返す)
+##### 立体の場面
+
+swizzle と線形の VOLUME を装置が読めるか。`check_3d` は、`g3d_close` の後に次の 1〜4 を呼ぶ関数 `volume_3d(g, &caps)` の答えを返す。
 1. 能力は最初の `g3d_info` の値を使う。`caps.ps_version` か `caps.vs_version` が 1 でない、または `caps.max_tex_d` < 4 なら、2 行とも `NOSYS` にして 0。CPU の道 (`max_tex_d` = 1) と Rage 128 はここに来る。
 2. `g3d_open(g, 64, 64, G3D_ROUTE_PROGRAM, &d)`。0 以外はその rc で FAIL。続けて `volume_program` で下の 2 つのプログラムを 1 回だけ入れる (2 つの形式で共通)。
 3. 形式 ARGB8888、RGBA16F の順に `volume_format`。1 つ目が違っても 2 つ目を見る。最初の 0 以外を rc にする。
@@ -515,102 +424,7 @@ struct g3d_asm_insn { char op[8]; unsigned long sat, cc_update, cond /* 無け�
 - **描き方**: 四角を 6 枚、TRISTRIP で 1 枚ずつ。段 l・枚 z の四角は左上 (4 + 12z, 4 + 8l)、大きさは段の幅 × 高さ (1 画素 = 1 texel。LOD は段 0 の四角で 0、段 1 の四角で 1 になる)。s・t は 0〜1、頂点の z = (z + 0.5) ÷ 段の枚数、rhw = 1。深度の比べは切 (既定)、裏表も既定。texture は最近傍、`mip` = 1。
 - 33 を渡さないので `scale[0]` = 0 = 頂点は画面の座標と rhw (0x1e94 = 0x103)。
 
-```c
-static char volume_line[2][96];
-
-static u32 volume_color(int l, int x, int y, int z)
-{
-    u32 r = l ? 255 - 85*x : 36*x, g = l ? 255 - 170*y : 85*y, b = l ? 255 - 170*z : 85*z;
-    return r << 16 | g << 8 | b;
-}
-
-static u16 half(u32 v)                     /* v / 255 の半精度 */
-{
-    float f = v / 255.0f;
-    u32 bits;
-    memcpy(&bits, &f, sizeof(bits));
-    return v ? (bits >> 13) - (112u << 10) : 0;
-}
-
-static int volume_program(G3D *d, u32 stage, const char *text)
-{
-    u32 code[16], n = 0, id;
-    GFX2_3dProgram p;
-    int rc = g3d_asm(stage, text, &p, code, 16, NULL, &n);
-    if (!rc) rc = g3d_program(d, &p, code, NULL, 0, &id);
-    if (rc) return rc;
-    p.h.bytes = offsetof(GFX2_3dProgram, code);
-    p.sid = id;
-    return g3d_state(d, &p.h);
-}
-
-static int volume_format(G3D *d, int f)
-{
-    static const char names[][9] = {"argb8888", "rgba16f"};
-    GFX2_SurfaceSpec spec = {.w=8,.h=4,.d=4,.fmt=f ? GFX2_FMT_RGBA16F : GFX2_FMT_ARGB8888,
-                             .usage=GFX2_USE_TEXTURE,.shape=GFX2_SHAPE_VOLUME,.levels=2,.samples=1};
-    u32 id;
-    int rc = g3d_texture(d, &spec, &id);
-    if (rc == OS32_ERR_NOSYS) {
-        snprintf(volume_line[f], sizeof(volume_line[f]), "gfxdiag 3d volume %s NOSYS\n", names[f]);
-        return 0;
-    }
-    if (rc) return rc;
-    for (int l = 0; !rc && l < 2; ++l)
-        for (int z = 0; !rc && z < 4 >> l; ++z) {
-            u32 px[4*8*2];
-            u16 *h = (u16 *)px;
-            int w = 8 >> l;
-            for (int y = 0; y < 4 >> l; ++y)
-                for (int x = 0; x < w; ++x) {
-                    u32 c = volume_color(l, x, y, z), i = y*w + x;
-                    if (!f) { px[i] = 0xff000000 | c; continue; }
-                    h[4*i] = half(c >> 16);
-                    h[4*i+1] = half((c >> 8) & 255);
-                    h[4*i+2] = half(c & 255);
-                    h[4*i+3] = half(255);
-                }
-            rc = g3d_upload(d, id, l, 0, z, px, w * (f ? 8 : 4));
-        }
-    GFX2_3dTexture tx = {.h={GFX2_EXT_3D_TEXTURE,sizeof(tx)}, .sid=id, .mip=1,
-                         .wrap_s=2, .wrap_t=2, .wrap_r=2};
-    if (!rc) rc = g3d_state(d, &tx.h);
-    if (!rc) rc = g3d_clear(d, 0x70, 0x00204060, 1.0f, 0);
-    for (int l = 0; !rc && l < 2; ++l)
-        for (int z = 0; !rc && z < 4 >> l; ++z) {
-            G3D_TLV v[4] = {0};
-            for (int i = 0; i < 4; ++i) {
-                v[i].s = i & 1;
-                v[i].t = i >> 1;
-                v[i].x = 4 + 12*z + (i & 1) * (8 >> l);
-                v[i].y = 4 + 8*l + (i >> 1) * (4 >> l);
-                v[i].z = (z + 0.5f) / (4 >> l);
-                v[i].rhw = 1;
-            }
-            rc = g3d_draw_tlv(d, GFX2_PRIM_TRISTRIP, v, 4, NULL, 0);
-        }
-    for (int l = 0; !rc && l < 2; ++l)
-        for (int z = 0; !rc && z < 4 >> l; ++z) {
-            u32 got[32];
-            int w = 8 >> l, h = 4 >> l;
-            rc = g3d_read(d, 4 + 12*z, 4 + 8*l, w, h, got);
-            for (int i = 0; !rc && i < w*h; ++i) {
-                u32 want = volume_color(l, i % w, i / w, z);
-                for (int k = 0; !rc && k < 24; k += 8) {
-                    int diff = (int)((got[i] >> k) & 255) - (int)((want >> k) & 255);
-                    if (diff >= -8 && diff <= 8) continue;
-                    snprintf(volume_line[f], sizeof(volume_line[f]),
-                             "gfxdiag 3d volume %s FAIL L%d(%d,%d,%d) want=%06lx got=%06lx\n",
-                             names[f], l, i % w, i / w, z, want, got[i] & 0xffffff);
-                    rc = 1;
-                }
-            }
-        }
-    if (!rc) snprintf(volume_line[f], sizeof(volume_line[f]), "gfxdiag 3d volume %s OK\n", names[f]);
-    int end = g3d_free(d, id);
-    return rc ? rc : end;
-}
-```
+- **手順と比べ方** (コードは userland/system/gfxdiag.c の `volume_format` ほか): texel の ARGB8888 は α 0xff、RGBA16F は各成分 v / 255 の半精度 (0 は 0)、α は 1.0。`g3d_upload` は段と z ごと。texture の端は wrap 2 (端に止める)。描く前に `g3d_clear(d, 0x70, 0x00204060, 1.0f, 0)`。全部の四角を描いた後、四角ごとに `g3d_read` して全 texel を成分ごとに差 8 まで比べる。終わりに `g3d_free`。
 
 プログラム:
 
@@ -621,9 +435,6 @@ static int volume_format(G3D *d, int f)
 fragment (stage 0): TEX r1, in.tex0, tex3D 0
                     MOV o.color, r1
 ```
-
-- `#include <stddef.h>` を足す。半精度の番地と高さが同じ名 `h` で別の塊にある。実装者は綴りを整えてよいが、大きさ・色・位置・文は変えない。
-- 変える関数: `check_3d`・`main` と、新しい static の `volume_color`・`half`・`volume_program`・`volume_format`・`volume_3d` (見積もり +95 行)。カードの側は 3g §4.8。
 
 実機で見る事は 2 つ (X1b):
 1. `gfxdiag 3d` → driver の行、`gfxdiag 3d volume argb8888 OK`、`gfxdiag 3d volume rgba16f OK`、`gfxdiag 3d OK`。
@@ -650,7 +461,7 @@ gfxdiag dev OK
 
 ### 7.5 全画面の口と端子 (L6、U/draw_display.c・context.c・surface.c・modekey.c、gfxmodes.c)
 
-`struct GX` に足す欄: `u32 flip_home; u32 vbl[2]; u8 vbl_ok[2]; u32 gamma_set, dpms_set; GXSurface *second; u32 second_sid;`。5 本とも先頭は `gx_live(g)`。「持ち主だけ」= `gx_exclusive(g)` なら BUSY、`g->kind != GX_OWNER` なら BUSY。
+この節の口が使う `struct GX` の欄の正は U/gx_internal.h。5 本とも先頭は `gx_live(g)`。「持ち主だけ」= `gx_exclusive(g)` なら BUSY、`g->kind != GX_OWNER` なら BUSY。flip・gamma・dpms は WM の下 (`g->wm`) でも BUSY、vblank は WM の下では NOSYS。
 
 - **flip できる面**: `#define GX_USAGE_SCANOUT 2u`。`gfx2_draw_create` は usage 2 の時、`g->owner->screen` が無い・w・h・fmt が画面の面と違うなら INVAL、`surface_create(a, w, h, fmt, GFX2_POOL_VRAM, GFX2_USE_RENDER2D | GFX2_USE_SCANOUT, &sid)` の戻りをそのまま返す (SYSMEM へは落とさない)。
 - **`gfx2_draw_scroll(GX *g, int top)`** は全画面の持ち主が使う。表示の r 行目は面の `(top + r) % 高さ` 行目で、描画座標は変わらない。見せたい絵は先に present する。動画と SW カーソルはスクロールと併用できず BUSY になる。HW カーソルは画面上の位置を保つ。行 0 はスクロールを続け、`GFX2_DRAW_SCROLL_OFF` は解除する。mode の変更では新しい走査面を取る前に解除する。詳しくは [縦スクロールの設計](SCROLL_DESIGN.md) §2〜4 を参照。
@@ -658,22 +469,22 @@ gfxdiag dev OK
   `next` = NULL: `flip_home` が 0 なら 0。違えば `flip_home` へ同じ形で flip → `gfx2_draw_vblank` を 1 回 → `flip_home = 0` → `gfx2_draw_present(g, NULL)` (H4: 切り替えの後は裏の全体が dirty)。
   `gfx2_draw_close` は、`flip_home` があれば先に `gfx2_draw_flip(g, NULL)` を呼ぶ (失敗は捨てる)。
 - **`gfx2_draw_vblank(GX *g, unsigned long head)`**: `head` ≥ 2 は INVAL。`GX_CALL(g, vblank_wait, g->a, head, g->vbl[head], 1000, &seen)`、0 なら `g->vbl[head] = seen`。その head で最初の 1 回 (`vbl_ok` = 0) は、続けてもう 1 回呼ぶ (1 回目は今の番号を知るだけ)。戻りはカーネルの番号のまま (帰線の無い装置は NOSYS)。持ち主でなくてよい。
-- **`gfx2_draw_gamma(GX *g, unsigned long head, const unsigned short *rgb768)`**: 持ち主だけ。`rgb768` が NULL は INVAL。表は R 256 個・G 256 個・B 256 個、値は 0〜65535。`GX_CALL(g, gamma, …)`。0 なら `gamma_set |= 1 << head`。`gfx2_draw_close` は、印のある head に直線の表 (`i × 257`) を書いてから閉じる。
-- **`gfx2_draw_dpms(GX *g, unsigned long head, unsigned long state)`**: 持ち主だけ。`state` > 3 は INVAL。`GX_CALL(g, dpms, …)`。0 なら `dpms_set` のその head の bit を、state が 0 以外で立て、0 で消す。`gfx2_draw_close` は、印のある head を `GFX2_DPMS_ON` にしてから閉じる。
-- **`gfx2_draw_head(GX *g, unsigned long head, unsigned long conn_mask, unsigned long mode, GXSurface **screen)`** (引数に `conn_mask` を足す): 持ち主だけ。`screen` が NULL・`conn_mask` = 0・`mode` = 0 は INVAL。adapter の世代が違えば、今の `gfx2_draw_mode` と同じに STALE で閉じる。
-  - `head` が今の画面の head (`g->head.head`) の時: 今の `gfx2_draw_mode` の中身を `static int mode_apply(GX *g, u32 conn_mask, u32 id)` に出し、`mode_set` に渡す端子を引数にする。`gfx2_draw_mode(g, id)` は `mode_apply(g, 今の head の connector_mask, id)`。`gfx2_draw_head` は `mode_apply(g, conn_mask, mode)` の後に `gfx2_draw_screen(g, screen)`。
+- **`gfx2_draw_gamma(GX *g, unsigned long head, const unsigned short *rgb768)`**: 持ち主だけ。`rgb768` が NULL・`head` ≥ 2 は INVAL。表は R 256 個・G 256 個・B 256 個、値は 0〜65535。`GX_CALL(g, gamma, …)`。0 なら `gamma_set |= 1 << head`。`gfx2_draw_close` は、印のある head に直線の表 (`i × 257`) を書いてから閉じる。
+- **`gfx2_draw_dpms(GX *g, unsigned long head, unsigned long state)`**: 持ち主だけ。`head` ≥ 2・`state` > 3 は INVAL。`GX_CALL(g, dpms, …)`。0 なら `dpms_set` のその head の bit を、state が 0 以外で立て、0 で消す。`gfx2_draw_close` は、印のある head を `GFX2_DPMS_ON` にしてから閉じる。
+- **`gfx2_draw_head(GX *g, unsigned long head, unsigned long conn_mask, unsigned long mode, GXSurface **screen)`** (`conn_mask` は端子の mask): 持ち主だけ。`screen` が NULL・`conn_mask` = 0・`mode` = 0 は INVAL。adapter の世代が違えば、今の `gfx2_draw_mode` と同じに STALE で閉じる。
+  - `head` が今の画面の head (`g->head.head`) の時: `gfx2_draw_mode` の中身は `static int mode_apply(GX *g, u32 conn_mask, u32 id)` で、`mode_set` に渡す端子が引数。`gfx2_draw_mode(g, id)` は `mode_apply(g, 今の head の connector_mask, id)`。`gfx2_draw_head` は `mode_apply(g, conn_mask, mode)` の後に `gfx2_draw_screen(g, screen)`。
   - ほかの head (2 つ目の画面): `head` が `caps.heads` 以上は INVAL。その head の表から `mode` を探し (今の `find_mode`)、`m.conn_mask` があって `conn_mask` と重ならなければ INVAL、`m.reserved` が 0 (固定の装置の行) なら NOSYS。`gx_quiesce(g)` → `surface_create(a, m.w, m.h, m.fmt, m.reserved, GFX2_USE_SCANOUT, &sid)` → `mode_set(a, head, conn_mask, mode, sid)` (失敗したら面を消して返す)。面の記録は `g->second` に 1 つ (`screen` = 0、`g->surfaces` につなぐ)。もう開いていれば、新しい面で `mode_set` が通った後に前の sid を消し、同じ記録の `desc` を入れ替える。**2 つ目の画面は裏を持たない**: この面へ描いた物がそのまま出る (`gfx2_draw_present` は 1 つ目だけ)。アプリはこの面を `gfx2_draw_free` しない。消えるのは `gfx2_draw_close` の時 (持ち主の返却で H4 が head を止める。アプリから 2 つ目だけを止める口は作らない — 公開の `gfx2_mode_set` は `conn_mask` 0 を受けない)。
-- **端子の欄**: `typedef struct { unsigned short w, h, bpp, hz; unsigned char head, conn, zero[2]; } GFX2_ModeWant;` (12 B。`head`・`conn` は 0 = 今の head・今つながっている端子、1 以上 = 番号 + 1)。`gfx2_draw_mode_pick` は、`head` があれば `GX_CALL(g, head_info, g->a, head − 1, &head)` の表を引き、行を残す条件の端子を `conn ? 1u << (conn − 1) : head.connector_mask` にする。ほかは今のまま。Rust の側にこの型の写しがあれば同じ 12 B にする。
+- **端子の欄**: `GFX2_ModeWant` (宣言の正は os32_gfx2_draw.h。12 B。`head`・`conn` は 0 = 今の head・今つながっている端子、1 以上 = 番号 + 1)。`gfx2_draw_mode_pick` は、`head` があれば `GX_CALL(g, head_info, g->a, head − 1, &head)` の表を引き、行を残す条件の端子を `conn ? 1u << (conn − 1) : head.connector_mask` にする。ほかは今のまま。Rust の側にこの型の写しがあれば同じ 12 B にする。
 - **gfxmode (gfxmodes.c)**。使い方の行:
   `Usage: gfxmode list [bpp] [on <n>] | monitor [<h-h> <v-v> <MHz>|none] | test <bpp>|<WxH> [bpp] [Hz] [on <n>] | set <bpp>|<WxH> [bpp] [Hz]|default | second <n> <WxH> [bpp] [Hz] | vblank | gamma <r> <g> <b> | dpms standby|suspend|off`
   - `monitor` の各行の頭に端子の番号を 1 桁足す (`0* VGA    …`)。`<n>` はこの番号。
   - `list … on <n>`: 端子 n で使える行だけを出す。`test … on <n>`: `gfx2_draw_mode_pick` に `conn = n + 1` を渡して選び、`gfx2_draw_head(g, 0, 1u << n, id, &s)` で端子ごと切り替えて今の絵を出す。終わりは今の `test` と同じ (閉じると元の端子と mode に戻る)。`set` は端子を保存しない (起動の時の端子は Gd が DVI → アナログ → TV の順で選ぶ)。
-  - `second <n> <WxH> [bpp] [Hz]`: `head = 2`・`conn = n + 1` で選び、`gfx2_draw_head(g, 1, 1u << n, id, &s)`、`pattern` を `s` に描き (`pattern` に面の引数を足す)、キーか 10 秒で閉じる。選べない時は今の `test` と同じ行、ほかの失敗は `gfxmode: second screen failed (<rc>)`。
+  - `second <n> <WxH> [bpp] [Hz]`: `head = 2`・`conn = n + 1` で選び、`gfx2_draw_head(g, 1, 1u << n, id, &s)`、`pattern` を `s` に描き、キーか 10 秒で閉じる。選べない時は今の `test` と同じ行、ほかの失敗は `gfxmode: second screen failed (<rc>)`。
   - `vblank`: `gfx2_draw_vblank(g, 0)` を 1 秒 (`OS32_TICK_HZ` tick) の間くり返して数え、閉じてから `gfxmode: <n> vblanks per second`。NOSYS は `gfxmode: vblank is not available on this device`。
   - `gamma <r> <g> <b>` (各 0〜100): 今の画面が 8 bit 以下なら 32 bit、無ければ 16 bit に替え、模様を描いて表示してから表 `i × 257 × 値 / 100` を `gfx2_draw_gamma(g, 0, …)`、キーか 10 秒で閉じる (閉じると直線に戻る)。失敗は `gfxmode: gamma failed (<rc>)`。
   - `dpms standby|suspend|off`: `gfx2_draw_dpms(g, 0, 1〜3)`、キーか 10 秒で閉じる (閉じると点く)。失敗は `gfxmode: dpms failed (<rc>)`。
-  - どれも引数の誤りは使い方の行で 2、失敗は 1、ほかは 0。docs/07_shell.md の gfxmode の節と docs/design/userland/system/gfxmodes.md に同じ内容を足す。
-  - **シェルの側** (userland/shell/cmd_sys.c): 今は `list`・`test`・`set`・`monitor` だけを gfxmodes.bin へ渡し、引数の数も見ている。`second`・`vblank`・`gamma`・`dpms` を渡す語に足し、`list`・`test` の数の上限を `on <n>` の 2 語ぶん広げる (数の検査の本体は gfxmodes.bin の側)。
+  - どれも引数の誤りは使い方の行で 2、失敗は 1、ほかは 0。
+  - **シェルの側** (userland/shell/cmd_sys.c の `cmd_gfxmode`): `list`・`test`・`set`・`monitor`・`second`・`vblank`・`gamma`・`dpms` を gfxmodes.bin へ渡す。引数の数の検査は gfxmodes.bin の側。
 
 ### 7.6 確かめていない事 (この冊の分)
 

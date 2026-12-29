@@ -1,5 +1,32 @@
 ## 第8部 ビルドシステム (GCC/NASM/Make)
 
+> 状態: 現行の正典 (ビルド・配備・検査)。畳んだ日 2026-12-29、畳む前の版 `git show e216a2a55:docs/08_build.md`。
+
+| 何をする時 | 読む見出し |
+|---|---|
+| 全体を組む・掃除する / host 試験のフォントを用意する | 「§8-1 ビルド手順」「host 画面比較試験用の日本語フォント (IPAex)」 |
+| 静的ライブラリ・診断を組む | 「USER の静的ライブラリと診断」 |
+| ビルドの流れ・コンパイラの旗・カーネルの像の容量 | 「§8-2 ビルドパイプライン」 |
+| PowerMac を組む / arch・platform・像を選ぶ | 「CPU・機種のビルド選択」 |
+| 部品 (KMOD) の形式と上限 | 「起動時に読む部品の形式 (KMOD v1)」「起動時に読む部品の大きさの上限と由来」 |
+| ソースの置き場 / 新しい CPU・機種に着手する | 「§8-3 ディレクトリ構造」「新しい CPU・機種に着手する前に」 |
+| NHD に配備する・Makefile ターゲットを引く | 「`tools/nhd_deploy.py` (現行の標準デプロイツール)」 |
+| 配備の経路を選ぶ・HostDrv に配備する・`hsync` の名札と門 | 「配備 3 経路の使い分け (正典)」「`tools/hostdrv_deploy.py`」 |
+| 実機を更新する (hsync・LAN) | 「hsync に配信する全量の木を公開する」「LAN 配信の起動」 |
+| KAPI の版を変えた後の更新の順 / NHD の区画表の配置 | 「KAPI v63 への移行 (…)」の節 |
+| 第二段を更新・復元する | 「HDD 起動のまま第二段を更新・復元する（Ra266）」「救済 FD での第二段の更新と復元」 |
+| CD・パッケージ・起動 FD を作る | 「`tools/mkpkg.py` と CD のパッケージ」「PKG の LZSS データ部」「起動 FD と MINIMAL」 |
+| 命令を足す / OS32X のヘッダの宣言 | 「命令を足す時に書く場所」「`build/app.conf` (OS32X ヘッダ設定)」 |
+| 外部アプリの SDK / `apps/`・`game/` | 「外部アプリ用の SDK」「submodule (`apps/` `game/`) の扱い」 |
+| 登録検査を回す・環境を揃える | 「登録検査の回し方」(手順と環境の箇条) |
+| T2h の試験専用 kernel・隔離 NHD・manifest の一覧 | 「T2h の試験専用 kernel と隔離 NHD」 |
+| 整列の監査 / 文書を動かす | 「`tools/audit_cast_align.sh`」「索引からの到達」「`tools/move_docs.py`」 |
+| 開発環境を作る | 「§8-5 開発環境の構築」以下 |
+| nano allocator の入力台帳 | 「nano allocator の入力台帳 (T2f f1a)」 |
+| 候補を push する前 / GitHub Actions | 「候補の push 前の照合」「§8-6 GitHub Actions での本体ビルド」(取り込み判定の `land_gate.py` は「§8-2 ビルドパイプライン」の冒頭) |
+
+見出しの行番号は `grep -n '^#' docs/08_build.md` で出し、要る見出しから次の見出しまでを読む。
+
 ### §8-1 ビルド手順
 
 ```bash
@@ -137,7 +164,7 @@ GUI アプリ      → libos32gui_stub (ジャンプ表への薄いスタブ) �
 
 **PC-98 の像と媒体の容量**
 
-- PC-98 の通常・R1 共通で `vmkernel.lz4` の公開上限は [物理メモリ配置](02_memory.md) に従う。標準 2HD の 1,221 データクラスタから必須部品とディレクトリの 519、余白の 64 を引いた値（1 クラスタ 1,024 B）を HDD・CD・両 FD の共通配布像の生成に適用する。[mkvmkernel.py](../tools/mkvmkernel.py) が [boot_defs.h](../boot/boot_defs.h) の `MAX_IMAGE_SIZE` を読む。
+- PC-98 の通常・R1 共通で `vmkernel.lz4` の公開上限は [物理メモリ配置](02_memory.md) に従う。公開上限は、標準 2HD の 1,221 データクラスタから必須部品とディレクトリの 519、余白の 64 を引いた値（1 クラスタ 1,024 B）に由来し、HDD・CD・両 FD の共通配布像の生成に適用する。FD の生成時は実測予算とこの公開上限の小さい方を適用する。[mkvmkernel.py](../tools/mkvmkernel.py) が [boot_defs.h](../boot/boot_defs.h) の `MAX_IMAGE_SIZE` を読む。
 - FD 生成時は `mkfat12 --boot-budget` で必須部品を配置して予算を測る。超過時はビルドを止める。生成後の FAT と各ファイルを読み戻し、64 KiB の空きを確認する。CI の `BUILD_INFO.txt` に両 FD のクラスタ幅、カーネル長と占有数、空き数とバイト数、余白、2HD 予算を記録する。
 - HDD 第二段の読込み上限は集積域の 1 MiB。カーネルや FD の部品に依存せず、[一度のリンク](../build/boot.mk)で作る。集積域の配置と寿命は [物理メモリ配置](02_memory.md) を参照。
 - 生 FD は [FAT12 の媒体定義](../tools/mkfat12.py) で容量が決まり、D88 は [変換時](../tools/mkd88.py) にヘッダとセクタごとの付加情報を加える。媒体ごとのバイト数は [ディスク仕様](03_disk.md) の表を参照。ISO の論理ブロックは [ISO 9660 の定義](../sys/fs/isofs/iso9660.h) で 2,048 B。配布 ISO 全体のバイト数は生成したファイルで確認する。
@@ -206,7 +233,7 @@ SQLite は既存 VA0/module 生成器で GNU89 の engine/VFS を組み、typed 
 
 欄: image = ファイル (容器) の長さ、mem = body (BSS 込み)、load_span = `payload_offset + mem_size` (上の「起動時に読む部品の形式」)、表 = reloc / export の件数 (import の件数は上限を持たず、本体の契約と完全一致で照合する)。
 由来の区分: **実測** (日付・値)、**導出** (式)、**決定** (誰が・いつ・票)、**由来不明** (値だけ — 当時の推測を添える)。「式に一致」は今回 (2026-10-22) 数字を照合しただけで、当時の記載は無い。
-今の大きさは main 79ba4b0 (HWDEV M3b) と同じ木の成果物 (`~/wt/os32-v3/hwdev_m3b/build/out/`、2026-10-22 09:23) のヘッダ word 3・10・11・22・24・26 を読んだ値 (KDEBUG は M3c 取り込み後の値を併記、HWDEV は層4統合木 `981ed9e5` に本容量変更を加えた成果物、2026-11-04 の実測)。余裕の % は 今 ÷ 上限。
+今の大きさは成果物のヘッダ word 3・10・11・22・24・26 を読んだ値 (欄に日付の無い行は main 79ba4b0 と同じ木の 2026-10-22 の値。KDEBUG は M3c 取り込み後の値を併記、HWDEV は層4統合木 `981ed9e5` に本容量変更を加えた成果物、2026-11-04 の実測)。余裕の % は 今 ÷ 上限。
 
 | 部品 (ID) | image / mem / load_span の上限 | reloc / export の上限 | 由来 | 今の大きさ (% = 今 ÷ 上限) |
 |---|---|---|---|---|
@@ -340,7 +367,6 @@ Makefile ターゲットとの対応 (`build/deploy.mk`)。**このリポジト�
 | `make fd144` | **1.44MB フロッピーイメージ** `images/os32_boot144.img` (生イメージ、1,474,560 バイト)。2HD の `images/os32_boot.d88` とは別物で、既定は 2HD のまま。2026-09-24 から `make all` も作る (中身が CD の MINIMAL と同じなので容量の検査を毎回通す)。票 TASK_FD144 |
 | `make deploy` | HostDrv (`C:\os32`) への同期 — 再起動不要 |
 | `make deploy-kernel` | HostDrv同期 + HostDrv→ext2同期 + NHDコピー — **要NP21/W再起動**。名前に反して**カーネル単独ではなく一式** (ユーザーランド・`/sys` も NHD へ書く) |
-| `make nhd-migrate-pt` | 旧配置の区画表を PC-98 標準配置へ + ローダ + カーネルを同時に (KAPI v64 への初回だけ、[下の節](#区画表の移行-v64))。NP21/W 停止中 ([D1]) |
 | `make deploy-boot` | ブートローダー (loader_hdd.bin) をNHDブート領域へ書き込み |
 | `make deploy-nhd` | deploy.yaml フルデプロイ + NHDコピー — **要NP21/W再起動** |
 | `make prune-source-extra` / `make prune-source-extra-delete` | HostDrv 配備元の名札外ファイルを一覧 (dry-run) / 削除。拡張子を限定せず、設定保護・allow-list は除外。正典は 票 T2H_EXTERNAL_GATE |
@@ -372,10 +398,7 @@ KernelAPI の構造体を変えたときは `make clean` → `make all` が必�
 
 `make kernel-r1` は `OS32_R1_FIXTURE` を付け、object / 依存ファイルを
 `build/out/r1/obj/`、像・map・`manifest.json` を `build/out/r1/` に作る。
-製品の object と像は共有しない。撤去前の隔離試験では CPU 入口を模擬して
-実台帳と停止経路を検査し、clean を挟まない両ビルド順で製品 hash が変わらないことを
-確認した。両順ビルドは先頭 runner だけが `$TMPDIR` 内のソースの写しで行い、
-その写しだけで `__DATE__` / `__TIME__` を `SOURCE_DATE_EPOCH` で固定した。
+製品の object と像は共有しない。
 
 試験像だけにある BSS `r1_fixture_arm[7]` の各添字に
 `R1_FIXTURE_ARM` (`sys/kern/r1_fixture.h`) を `emu_write_mem` で書くと一度だけ発火する。
@@ -389,9 +412,6 @@ KernelAPI の構造体を変えたときは `make clean` → `make all` が必�
 `r1_fixture_generation` に書く世代は `OS32: owner-start` 行の `gen=`、番地は `build/out/r1/kernel.map`。
 ID・世代不一致では arm を消費しない。0 は PARKED + `parked_from_wait`、5 は生存中の
 RUNNING 親に限る。3 は USER syscall 中の開いた session に限り、終了中には発火しない。
-host 試験は移譲後の通常文脈での解放・次起動、親の syscall 出口 kill、PARKED の abort 保持と
-PD 読込み前 kill、隔離 owner の page 保持と `owner-exit` の pages / leftover、
-lease 失敗後の描画停止と次の待機返却時の再 attach を検査する。
 製品 KAPI には操作口を追加しない。実ゲストでの停止・復旧確認は PM の R1c で行う。
 
 `nhd_deploy.py <command> --profile t2h` は remote を
@@ -452,7 +472,7 @@ python3 tools/gen_memmap.py --manifest --check
 
 通常 CI は変更パスと所属に合う登録構成の和を選ぶ。媒体は製品宣言で計算する。取り込み時は清潔な候補 HEAD から同じ基点で照合する。
 
-週次の全件は、pc98emu の Windows タスクスケジューラ「pc98emu weekly」が毎週月曜 01:00 JST に実行する（U63、初回 12-07、ログオン中のみ、スリープ解除なし）。GitHub では workflow_dispatch で手動実行できる。手元で週次の全構成を回すときは、リポジトリのルートで `python3 -B -m tests.infra.ci run --gate weekly` を実行する。変異も回すときは `--mutate` を付ける。
+週次の全件は、pc98emu の Windows タスクスケジューラ「pc98emu weekly」が毎週月曜 01:00 JST に実行する（U63、ログオン中のみ、スリープ解除なし）。GitHub では workflow_dispatch で手動実行できる。手元で週次の全構成を回すときは、リポジトリのルートで `python3 -B -m tests.infra.ci run --gate weekly` を実行する。変異も回すときは `--mutate` を付ける。
 - Ubuntu の apt 依存は [build-setup](../.github/actions/build-setup/action.yml) の一覧を参照。Python は `requirements.txt` と `markdown-it-py`、Rust は `rust-toolchain.toml`（`rust-src` を含む）に従い、フォントは `tools/preflight.sh --fix-fonts` で揃える。
 - 媒体用の手元の版は xorriso 1.5.6、genisoimage 9:1.1.11-5、hfsutils 3.2.6、libfaketime 0.9.10 系。媒体のサブ make は `env -i` で起動するため、xorriso は apt で共有ライブラリごと入れる。CI の固定版は [ppc-setup](../.github/actions/ppc-setup/action.yml) を参照。
 - PPC ゲスト用に `qemu-system-ppc`（手元は 10.2.1）、`seabios`、`/usr/share/qemu/openbios-ppc` が要る。ネットワーク検査は IPv4 ループバックに UDP ソケットを bind できる環境で回す。
@@ -464,18 +484,11 @@ python3 tools/gen_memmap.py --manifest --check
 <a id="kapi-v63-移行"></a>
 #### KAPI v63 への移行 (データ欄の固定配置、票 TASK_KAPI_DATA_FIELDS (アーカイブ: `docs/archive/kernel_v21/TASK_KAPI_DATA_FIELDS.md`))
 
-以下は v63 移行当時の記録。v63 で KernelAPI のデータ欄を 0x4B8 に固定し、OS32X ヘッダを v3 にした
-([KAPI_SPEC.md §4-0](KAPI_SPEC.md#4-0-データ欄の固定配置とヘッダ-v3-v63票-task_kapi_data_fields))。**v62 以前のバイナリ (アプリ・常駐シェル・
-`libos32gui.shlib`) は一度だけ全部断られる**ので、初回は次の順で入れ替える:
-
-1. `make clean && make clean-external` — 古い `.o` は crt の `kapi` の改名
-   (`os32_kapi_v63`) でリンクが落ちるが、`.bin` は残るので必ず消す
-2. `make all external` (実機向けは `make fd144` も) — 全部ヘッダ v3 で作り直す
-3. **NHD は NP21/W を止めて一式** (`make deploy-nhd`、カーネル・`/sys`・shlib・
-   userland をまとめて。順序は問わない)。実機は **FD / CD を入れ直す**
-4. HostDrv + `hsync` だけでは移れない — 旧 `hsync` は名札の `kapi=` を見ないし、
-   `/sys` (常駐シェル) が旧いまま新カーネルに載ると起動時に止まる
-   (`FATAL: shell.bin: ABI or layout mismatch; rebuild required`)
+KernelAPI のデータ欄は位置を固定している (位置と OS32X ヘッダの版は [KAPI_SPEC.md §4-0](KAPI_SPEC.md#4-0-データ欄の固定配置とヘッダ-v3-v63票-task_kapi_data_fields))。
+配置や世代が変わる版は `make clean && make clean-external` で全部組み直し (古い `.bin` が残るので必ず消す)、
+**NHD は NP21/W を止めて一式** (`make deploy-nhd`、カーネル・`/sys`・shlib・userland をまとめて)、実機は FD / CD を作り直して入れる。
+HostDrv + `hsync` だけでは移れない (`/sys` の常駐シェルが旧いまま新カーネルに載ると起動時に
+`FATAL: shell.bin: ABI or layout mismatch; rebuild required` で止まる)。
 
 **同一の形式・ABI・配置・shlib 世代内の機能版更新では「カーネルを先、ユーザーランドを後」** (v64 以降、ユーザー決裁 2026-09-24)。
 データ欄が固定なので、この条件内で新しいカーネルは古いユーザーランドを動かせる。OS32X (現行 v5) の世代照合契約は [KAPI_SPEC.md §4](KAPI_SPEC.md#4-kernelapi-構造体レイアウト)、現行値は [sdk/kapi.json](../sdk/kapi.json) を参照。
@@ -485,69 +498,35 @@ shlib ローダが要求版で断ったときは、GUI を選んでいても CUI
 `GUI shlib: needs a newer kernel -> CUI shell` (カーネルを先に更新する案内) を出す —
 配置違いの `ABI or layout mismatch; rebuild required` とは直し方が逆なので案内を分けてある。
 
-<a id="区画表の移行-v64"></a>
-**v64 の区画表の移行 (NHD、票 TASK_HDD_INSTALL (アーカイブ: `docs/archive/realhw_v21/TASK_HDD_INSTALL.md`) N3)**:
-v64 のカーネルとローダは区画表 (LBA 1) を **PC-98 標準配置**でしか読まない
-(開始 = +8/+9/+10-11。2026-09-23 までの OS32 は +6/+7/+8-9 の独自配置で書いていた)。
-旧配置の NHD を新しいカーネルで起動すると `/` (hd0) がマウントできず、新しいローダは
-`No OS32 partition in LBA 1` で止まる。**`make deploy-kernel` だけでは移行しない**
-(カーネルと ext2 の中身しか替えない)。NP21/W を止めて ([D1])、次の 1 操作で
-区画表・第二段ローダ (LBA 2〜17)・`/boot/vmkernel.lz4` を**同時に**入れ替える:
+**区画表の配置**: カーネルとローダは LBA 1 の区画表を **PC-98 標準配置**で読み、
+最初の OS32 項目 (sid 0xE2) の開始 (+8/+9/+10-11) と終了シリンダ (+14-15) から範囲を求める。
+項目が無いか範囲が壊れていればマウントしない。インストーラは BIOS 幾何で標準配置の表を書く。
 
-```bash
-make all                      # boot/loader_hdd.bin と build/out/vmkernel.lz4
-make nhd-migrate-pt           # = python3 tools/nhd_deploy.py migrate-pt (push まで)
-```
-
-`migrate-pt` は空でない項目が**ちょうど 1 つ**の OS32 区画 (sid 0xE2) で、旧配置で読んだ
-範囲の先頭に ext2 があり FS が区画に収まるときだけ、**同じ開始 LBA・長さ**を標準配置で
-書き直す (カーネル → ローダ → 区画表の順、区画表は読み戻して比較)。それ以外は NHD を
-1 バイトも変えずに断る。既に標準配置なら何も書かない。`--no-push` で NP21/W 側へ送らずに
-止められる。確認は起動 → `/` のマウント → 既存ファイルの md5 (受入 H2)。
-CD / FD のインストーラ (`cdinst` / `install`) は段 2 から標準配置・BIOS 幾何で書く。
-空の hd0 か OS32 の区画 1 つ (旧配置の 8/17 の NHD を含む) を**作り直す**ので、旧配置の NHD は
-`migrate-pt` の代わりに入れ直してもよい (中のファイルは消える)。規則は
-TASK_HDD_INSTALL (アーカイブ: `docs/archive/realhw_v21/TASK_HDD_INSTALL.md`) の「段 2 の実装メモ」。
-
-- **旧配置の NHD には下の HostDrv の手順 (`make deploy` → ゲストで `hsync boot`) を使わない。**
-  カーネルだけが v64 になり、次の起動で `/` がマウントできない (ローダは旧いままなので起動は
-  進み、カーネルが `[EXT2] hd0: partition table is in the pre-v64 OS32 layout; migrate it
-  (host: make nhd-migrate-pt) or reinstall` を出す)。ホスト側の `deploy` / `deploy-kernel`
-  (`sync-from-hostdrv`) / `deploy-nhd` (`sync`) は、ローカルの NHD が旧配置でこのツリーの
-  KAPI が v64 以上なら**配らずに断る** (`nhd_deploy.py` の `legacy_pt_guard`、`--force` でも
-  通さない)。「旧配置か」は自動で移行できるかと**別に**判定する — 旧配置の OS32 項目に別の区画が
-  並んでいて `migrate-pt` が断る NHD も断る (その理由も出す)。OS32 の項目が無い・どちらの配置でも
-  読めない NHD も断る。通すのは **NHD のヘッダが無いファイル** (警告を出す) と**ファイルが無いとき**だけで、開けない・読めない・切り詰められた NHD や、移行の可否を調べる途中の例外 (OSError を含む) は断る。ただし **`deploy` (NP21/W の NHD を丸ごと上書きする push) は、ヘッダの無い・0 バイトの NHD も断る** (壊れたローカルの像で NP21/W の NHD を潰さない)。ローカルの NHD の読み取りの失敗 (OSError、旧配置の移行の可否を調べる途中のものを含む) は版に関係なく、`deploy` / `sync` / `sync-from-hostdrv` / `migrate-pt` のどれでも断る。
-  ローカルの NHD が無いときは、取り込み (`ensure_local_nhd`) の**後・マウントの前**にもう一度見る。
-  `hsync` はゲスト側なので止められない — 先に `make nhd-migrate-pt`。
+- `tools/nhd_deploy.py` の `sync` と `sync-from-hostdrv` は `pt_guard` でローカル像を調べる。
+  未マウントなら取り込み後・`losetup` 前、マウント済みなら像の照合後にも調べる。
+  OS32 項目が無い、範囲が壊れている、LBA 1 が短い、読み取りに失敗した場合は配備を断る。
+  ファイルが無ければ取り込みに進み、NHD ヘッダの無いファイルは警告して通す。
+  像全体を送る `deploy` はヘッダ無し・0 バイトも断る。`--force` でも検査を省かない。
 - **現行の `format N` は書込み許可のある端末で対象 HD の全マウントを解除して実行する**。マウント中は BUSY、区画の位置を BIOS 幾何で決められないと NOPART で終了する。当たる場面: DA 80h の HDD から起動して `format 1`
   (HDD ローダは自分の DA しか AH=84h を聞かない)、段 0 より前のローダ (0x7E00 のブート情報域を
   書かない) で起動した標準配置の NHD。FD から起動し直せば 80h / 81h の両方が得られる。
   マウント (読むだけ) は IDENTIFY の幾何でも通る。
-- **逆の組み合わせ (v63 以前のカーネル + 標準配置の表) も危険**。旧カーネルは +6〜+9 を
-  開始と読むので、標準配置の OS32 項目 (1632 = シリンダ 12) を **LBA 12** と解釈する。
-  そのカーネルで `format 0` を打つと LBA 12 から書き、第二段ローダ (LBA 2〜17) と ext2 を
-  壊す。移行した NHD・`hdprep` した HDD を旧カーネルで起動しない (FD 起動の FD も v64 に
-  揃える)。
 
-HostDrv 経由 (NP21/W を止めない) で v63 以降の稼働機を v64 以降へ上げる手順:
+NP21/W を止めずに HostDrv 経由で版の新しいカーネルへ上げる順 (カーネルを先。ABI・配置・shlib の世代が同じ版上げだけ。違う時は `hsync boot` が何も書かずに断るので、上の「NHD は一式」):
 
-1. ホストで `make all external` → `make deploy` (HostDrv に一式と名札 `kapi_version=64…`)
+1. ホストで `make all` (外部込みは `external` も) → `make deploy` (HostDrv に一式と名札)
 2. ゲストで **`hsync boot`** — `/boot` だけに絞った同期は「版が新しい」の拒否から
    外してある (`NOTE: /boot だけの同期なので…` が出る)。配置違い
    (`kapi_layout_mismatch`) と名札の欠落・不正は `/boot` でも断る
 3. 再起動 (`NOTE: /boot を更新した -> 再起動が必要`)
-4. **`ver` の `API: v64` で版を確かめる** — 上がっていなければここで止まる
+4. **`ver` の `API:` で版を確かめる** — 上がっていなければここで止まる
    (次の `hsync` は `kapi_newer_than_kernel` で断るので、壊れはしない)
-
-名札の上限は 2026-12-17 に 320 件から 640 件に広げた。外部込み (`make external`) の一式は 320 件を超えるので、旧版 (320) の hsync が入った NHD・実機は、`/boot` だけの同期でも名札の不正として断る。先に外部抜きの一式 (`clean-external` の後の `make deploy`、320 件以下) で `hsync boot` → 再起動 → `hsync` で新しい hsync を入れてから、外部込みの配備に移る。
 5. `hsync` (ユーザーランド)、続けて `hsync sys` (常駐シェル・`libos32gui.shlib`)
    → shlib を替えたらもう一度再起動
 
-`/boot` 以外 (`hsync bin`、全体同期、`/bootx` のような似た名前) は従来どおり断る。
-**`make deploy-kernel` はカーネル単独の配備ではない** — HostDrv 同期の後に
-HostDrv の中身 (ユーザーランド・`/sys` を含む一式) を NHD の ext2 へ書き、
-NP21/W の停止が要る ([D1])。停止できるならこちらで一式を入れても順序の問題は出ない。
+`/boot` 以外 (`hsync bin`、全体同期、`/bootx` のような似た名前) は版の新しい配備物を断る。
+名札の上限は 640 件 (`userland/system/hsync_manifest.h` の `HS_MAN_MAX`)。
+NP21/W を止められるなら `make deploy-kernel` ([D1]、ユーザーランド・`/sys` を含む一式) で入れても順序の問題は出ない。
 
 #### LAN 配信の起動
 
@@ -578,7 +557,7 @@ PC-98 では `sfs lan peer <相手のMAC>` と `sfs lan on` を設定する。�
 
 Ra266 は導入記録によると 2026-12-25 に第二段を `6a895d32d` で入れ直した。この版の予算は 510,976 バイト。実機の HDD は読み直していない。古い第二段の HDD は `install --stage2 hd0 write` で書き換えるまで旧上限のまま。救済 FD も新しいローダで作り直す。
 
-[第二段の保守](03_disk.md#既設-hdd-の第二段の保守)は PC-98 の hd0 専用。
+[第二段の保守](03_disk.md#既設-hdd-の第二段の保守)のうち、ここは PC-98 の hd0 の手順。
 新しい小像（導入済み第二段の上限以内、KAPI v101 以上）と同版の対部品・`/sbin/install.bin` を先に配備し、
 HDD から起動して `ver` で照合しておく。起動できた旧小像と対部品は外部にも残す。
 **書込みの承認の前の条件**: 救済 FD で起動して対象を読める事を確かめておく (HDD から起動できなくなった時の戻しが救済 FD のため)。区画は複数でもよい (最初の OS32 区画の開始が LBA 18 以上で、ほかの区画も LBA 2〜17 に重ならない事を `install` が確かめる)。ただし区画が複数の HDD を扱えるのは d8448464d (2026-12-24) 以降の救済 FD だけ。
@@ -638,7 +617,7 @@ HDD から起動して `ver` で照合しておく。起動できた旧小像と
 
 #### 救済 FD での第二段の更新と復元
 
-[第二段の保守](03_disk.md#既設-hdd-の第二段の保守)は PC-98 の既設 hd0 用。
+[第二段の保守](03_disk.md#既設-hdd-の第二段の保守)のうち、ここは PC-98 の既設 hd0 の手順。
 引数なしの `install` は新規導入の入口なので使わない。`hsync boot` は第二段を更新しない。
 
 1. 起動済みの小像（導入済み第二段の上限以内）と同版の対部品を対象外にも保存する。
@@ -706,7 +685,6 @@ U3 の予行・実機更新の準備は `make deploy-u3 HOSTDRV_DIR=<空の作�
 - **HostDrv だけでは検証にならない** ([V1])。ゲストの PATH は NHD の `/usr/bin` を先に見るので、
   古いバイナリが黙って動き、合格したように見える。
 - ユーザーランドは `make deploy` → ゲストで `hsync` で再起動なしに差し替えられる
-  (ホットデプロイの物理末尾 256KB 窓は 2026-09-09 に撤去)
   (カーネルと `/sys` は不可)。
 - 配備マニフェストは所有層ごとに分かれている (`build/core.yaml`、`userland/deploy.yaml`、
   `apps/deploy.yaml`、`game/deploy.yaml`)。統合は `tools/deploy_manifests.py`。
@@ -915,11 +893,6 @@ diff / du / cal / man。残すコマンド・FD の profile・インストーラ
 場合は、その参照自身が書いたバイトも再利用する。窓はファイル境界でリセット
 しない。圧縮器もこの逐次コピーと同じ値で一致を判定する必要がある。
 `cdinst.c` は `pkg.c` に展開を委ね、ホストの `mkpkg.read_pkg` も同じ規則を使う。
-撤去前の圧縮試験では固定種 0〜299 (既知の失敗入力は種250、SHA-256 を
-試験に固定) と窓・重複参照・末尾の境界を、Python と実物の32ビット
-`pkg_parse` / `pkg_extract` で照合した。変異では更新前の窓だけを見る
-旧圧縮器を復元し、両方の読み手で破損が検出されることも確認した。
-
 ##### 起動 FD と MINIMAL
 
 起動 FD (2HD `images/os32_boot.d88` / 1.44MB `images/os32_boot144.img`) の内容は **(BOOT + MINIMAL − `fd.exclude`) + `fd.only`**。FAT 上の配置名には `fd.rename` を適用する。対象と理由は [build/packages.yaml の `fd`](../build/packages.yaml) に集約している。
@@ -928,25 +901,16 @@ diff / du / cal / man。残すコマンド・FD の profile・インストーラ
 
 たとえば filer は、`/etc` と `/` の `st_dev` が一致し、`vfs_devname("/")` が FD のときに `/etc/filetypes` の短い名前 `/etc/filetype` を読む。
 短い名前へ落ちるのは LFN の無い FS (FAT) の上だけ — HDD で正規名が欠けたり壊れたりしても、
-FD ルートの上に HDD の ext2 を載せても、残っている短い名前を黙って掴まない (ホスト試験:
-`test_packages.py` case 8、`test_sh_truncation.py` 25n〜25q)。旧フォントの 8.3 名
-`/sys/font/default.kcg` を読む旧フォントローダ (`kernel/boot_font.c`) は b37783b2 (T7a-1b) で撤去済み。
+FD ルートの上に HDD の ext2 を載せても、残っている短い名前を黙って掴まない。
 今のフォントは KCG の部品 (`kcg.mod`、窓口は `sys/dev/video/kcg/kcg_module.c`) から取る。
 FD に旧フォントを手で置いても読まない。**install.bin (FD → HDD) は
 `fd.rename` を逆に当てて正規名で写し**、ブート領域へ書く物と FD だけの物は写さない
-(`userland/system/install.c` の `fd_renames` / `fd_only`。当時の記録では case 9 が packages.yaml と
-突き合わせ、実物の install.c を回して HDD の集合 = MINIMAL − `fd.exclude` を見る)。
+(`userland/system/install.c` の `fd_renames` / `fd_only`。HDD の集合 = MINIMAL − `fd.exclude`)。
 
 FD 上のパスはすべて 8.3 に収まること (mkfat12 は収まらない名前を黙って切り詰めるので、
-mkpkg が先に断る)。**`core` / `base` に足した物は `fd.exclude` 以外 FD にも入る** — 空きは 2026-09-25 に
-**2HD 359KB / 1221KB、1.44MB 568KB / 1424KB** (MINIMAL をレスキュー兼インストーラに絞った後。
-絞る前は 2HD が数 KB 溢れて作れず、1.44MB は 211KB)。2026-11-08 (アプリの .text を読み取り専用にして末尾をページの境目に揃え、2HD が 54KB に減ったので `fd.exclude` に hexdump.bin を足した後 — ユーザー決定) は **2HD 75KB、1.44MB 266KB** (1.44MB は hexdump を外す前の値)。2026-11-11 に sqlite.mod を除外した後は **2HD 443KB、1.44MB 655KB**。2026-12-23: 許諾の文を LZ4 にし、lz4 を足し、less・hexdump を戻した後は **2HD 140,288 B、1.44MB 361,984 B**。2026-12-28: 許諾の文の LZ4 を高圧縮にした後は **2HD 84,992 B、1.44MB 307,200 B** (直す前は 76,800 B)。
+mkpkg が先に断る)。**`core` / `base` に足した物は `fd.exclude` 以外 FD にも入る** — 余白の下限は両 FD とも 64 KiB。
+空きは各候補の `BUILD_INFO.txt` の `free_bytes` を見る。
 [mkfat12.py](../tools/mkfat12.py) は起動 FD の空きが 64 KiB 未満なら生成を失敗させる。MINIMAL を変更したら `make all` の FD の行 (`クラスタ使用: … 残り …KB`) で残量を確認する。
-以前 FD にだけあった試験用の `/bin/timetest.bin` / `/bin/pcmtest.bin` は外した。撤去前の配布試験では case 7 が
-実物の 2 つのイメージを FAT12 として読み戻し、構成とバイト列で等しいことを確かめた。case 7b は
-配布物の `os32_boot.d88` のセクタを並べ直して `os32_boot.img` (RAW) と同じバイト列かを確かめた
-(各トラックの R が重複なく 1〜spt であることも)。
-
 #### 命令を足す時に書く場所
 
 一般の命令は `os32-userland/` に .c と .1 を置き、commands に名前を足す。
@@ -1009,10 +973,7 @@ tools/audit_cast_align.sh user     # userland/・SDK の実ビルド TU
 tools/audit_cast_align.sh all
 ```
 
-候補が出ても実際に壊れるとは限らない。仕分けの記録は
-`docs/archive/arch_port/M0_PORTABILITY_AUDIT.md`。
-旧5本 (正規表現版) は比較のあと撤去した (ユーザー決定 2026-10-01、git の履歴 `8612b06` 以前とリポジトリ外のバックアップに残る)。
-重複していた `create_fat12_d88.py` は撤去。FD生成は `tools/mkfat12.py` を使う。
+候補が出ても実際に壊れるとは限らない。
 
 #### 索引からの到達
 
@@ -1139,7 +1100,7 @@ SDK用nano/adapterの入力は [`sdk/allocator/nano_inputs.json`](../sdk/allocat
 機種に合う構築スクリプトで再構築する。以下は PC-98 の例。
 ARM Ltd (2012, 2013) のnanoファイルのBSD 3-clause表示を
 [`nano.LICENSE`](../sdk/allocator/nano.LICENSE) に全文保持し、配布全体の
-`COPYING.NEWLIB` もhashで記録した。f1bで追加のソース/patchを使う際はその入力と表示も追加する。
+`COPYING.NEWLIB` もhashで記録した。追加のソース/patchを使う際はその入力と表示も追加する。
 
 手元の実toolchainはnewlib 4.4.0.20231231 / GCC 13.2.0、`CFLAGS=-g -O2`。
 構築スクリプトのnewlib設定と一致し、`libc_nano.a` / `libg_nano.a` は存在しない。
@@ -1150,10 +1111,9 @@ malloc/freeは `libc_a-malloc.o`、calloc/reallocは各非reentrant wrapper、
 `_malloc_r` / `_free_r` / `_calloc_r` / `_realloc_r` は
 `libc_a-mallocr.o` / `libc_a-freer.o` / `libc_a-callocr.o` / `libc_a-reallocr.o`。
 台帳は全12 reentrant入口、整列/統計wrapper、sbrkr/lockの計22メンバーを記録する。
-当初9メンバーは手元の `build-newlib-nano` の実objectともbyte一致した。
 `_mallocr.c` が `<newlib.h>` の `_NANO_MALLOC` を見て `nano-mallocr.c` を取り込む。
 
-f7 から USER ELF は `build/out/lib/libos32nano.a` (検証済み libc の6 memberを
+USER ELF は `build/out/lib/libos32nano.a` (検証済み libc の6 memberを
 私有化したもの + adapter) を `-lc` より前にリンクする。`make sdk` は archive、
 `libos32nano.json` (adapter/CRT/私有member の hash)、リンク検査器とライセンスを配る。
 `link_guard.py` は選択された全入力 (多重定義の負け側を含む) を hash で検査する。
@@ -1165,7 +1125,7 @@ morecore だけを持つ。USER の `_sbrk` と malloc は adapter の primary �
 副 arena の先頭1 pageに管理情報を置き、nano の呼出しが失敗して戻った後に状態を切り替える。
 各 arena の free list は独立し、pointer 所属で free/realloc を振り分ける。空副 arena は
 unmap 成功時だけ list から確定除去し、失敗時は復元する。primary/BSS は返さない。
-65536 bytes 以上も f7 では nano 経路で、大塊の直接 map は f8 で切り替える。
+`OS32_NANO_LARGE` (65,536 bytes) 以上の確保は nano を通さず直接 map する (`sdk/allocator/nano_adapter.c`)。
 
 `python3 tools/check_nano_inputs.py --target x86-pc98 --cross-dir "$CROSS_DIR"` は実アーカイブ/memberのhash、提供symbol、
 実 `-lc` リンクmapを検査する。i386出力はrelocatableとして検査し、実行はしない。
@@ -1200,15 +1160,14 @@ upstream/configure/GCC/target/ABI/multilib/CFLAGS/patchesとbuilder内容を正�
 さらに `sorted(local.members)` / `sorted(local.archives)` の名前だけを含める。
 名前を追加すると古いreceiptを持つキャッシュを作り直し、hash値だけの変更ではキーは変わらない。
 SDK節・local hash値・symbolsは除外する。OS/GCC/newlib版をキーのprefixにも付ける。
-旧キーのキャッシュは再構築する。検査器だけの変更は再構築せず、現在の検査器でreceiptを再検査する。
-GitHub Actionsでの新規構築はf1a作業中は未実施、PMがCI runで確認する。
-システムの `libc.a` の手編集・allocator公開切替は行わない。
+検査器だけの変更は再構築せず、現在の検査器でreceiptを再検査する。
+システムの `libc.a` は手で編集しない。
 
 ### §8-6 GitHub Actions での本体ビルド
 
 #### 候補の push 前の照合
 
-移行後は PM が最新の origin/main の完全 SHA を基点に、清潔な detached HEAD の候補作業木を用意する。両クロス環境を設定し、候補ルート、基点の完全 SHA、適用順の `段名=完全SHA`（親が一つのコミットごとに一つ）を渡す。
+PM が最新の origin/main の完全 SHA を基点に、清潔な detached HEAD の候補作業木を用意する。両クロス環境を設定し、候補ルート、基点の完全 SHA、適用順の `段名=完全SHA`（親が一つのコミットごとに一つ）を渡す。
 
 ```bash
 tools/ci/build_candidate.py "$candidate" "$base" "A=$sha_a" "B=$sha_b"
@@ -1223,7 +1182,7 @@ tools/ci/build_candidate.py "$candidate" "$base" "A=$sha_a" "B=$sha_b"
 
 GHCR イメージの公開は [CI イメージ設計](decisions/tools/CI_IMAGE_DESIGN.md) を参照。restructure-build の artifacts・powerpc・x86 と PPC の検査の束は、plan が照会したこのイメージのコンテナの中で動く (作業木は `/__w/os32-v3/os32-v3`)。イメージが引けない時と、入力の鍵 (`tools/ci/image/inputs.txt`) に合うタグが無い時は、plan のログに `ci_image=none (VM setup)` が出て、元の VM の setup で動く。host の束・plan・collect は VM のまま。
 
-今回の checks 成果物には実失敗の構成ログと evidence/ 以下の証拠を収める。
+checks 成果物には実失敗の構成ログと evidence/ 以下の証拠を収める。
 
 main への push では、同じ SHA・基点の `wt/int-*` の最新 attempt で計画と集計の成功を確認できれば、plan に候補の run ID を記録して残りを省く。`tools/ci_fetch.sh --sha <SHA>` はその候補から VERIFIED の媒体を取る。確認できなければ通常どおり実行する。
 
@@ -1234,7 +1193,7 @@ build-setup が時間切れになった時や、runner イメージの更新で 
 1. 手動実行の各 runner のログで、ジョブ末尾の `Cache saved with key: apt-debs-v1-…` を確認し、キー全体を控える。既にヒットしていた場合は `Cache apt archives` の `Cache restored from key:` で確認する。
 2. 次の候補 CI で、対応する runner の `Cache apt archives` に同じキーの `Cache restored from key:` が出ることを確認する。キーには ImageVersion が入るため、イメージ更新で違うキーになった場合は対象のイメージで再度準備する。
 
-外のリポジトリ (os32-zsnes など) が os32-v3 を別のパスに置いて `.github/actions/build-setup` を呼ぶと、入れ子のローカルの composite action (`.github/actions/cache`) の後始末が `Input required and not supplied: path` になり、クロスコンパイラのキャッシュの保存が空振りする (os32-v3 本体の run では起きない)。キャッシュはリポジトリごとなので、外のリポジトリはワークフローの側で同じキー (`build_cross.sh` の GCC_VER・NEWLIB_VER と `check_nano_inputs.py --target x86-pc98 --cache-key`) を計算し、`actions/cache/save@v4` で `~/opt/cross` を保存する (os32-zsnes e9c08f7、run 47116795424 で保存を確認)。
+外のリポジトリ (os32-zsnes など) が os32-v3 を別のパスに置いて `.github/actions/build-setup` を呼ぶと、入れ子のローカルの composite action (`.github/actions/cache`) の後始末が `Input required and not supplied: path` になり、クロスコンパイラのキャッシュの保存が空振りする (os32-v3 本体の run では起きない)。キャッシュはリポジトリごとなので、外のリポジトリはワークフローの側で同じキー (`build_cross.sh` の GCC_VER・NEWLIB_VER と `check_nano_inputs.py --target x86-pc98 --cache-key`) を計算し、`actions/cache/save@v4` で `~/opt/cross` を保存する。
 
 媒体の無い main の SHA は、Git 履歴と PyYAML がある作業木で `tools/ci_fetch.sh --sha <SHA> --media-ancestor` を使う。
 文書差分だけを第一親へたどり、直近の取得可能な PC-98 媒体の SHA と run を表示する。`--dry-run` で取得前に確認できる。
@@ -1260,7 +1219,7 @@ PC-98 の通常・R1 の規則は `build/kernel-objects.mk`、製品ごとの規
 PowerPC の `make ARCH=ppc PLATFORM=powermac` は製品の `PPCKERN.ELF` を
 `build/out/ppc-powermac/` に組む。試験像 link-sh の出力は `build/out/ppc-kboot/` 以下。
 通常と link-sh は `build/targets/ppc-powermac.mk`、HDD 用の製品とローダは `build/ppc-install-boot.mk` で組む。
-クロスツールは `PPC_CROSS_DIR=/home/hight/opt/cross-ppc` を使う。
+クロスツールは `PPC_CROSS_DIR=$HOME/opt/cross-ppc` を使う。
 共通のソースが機種のヘッダを読む辺は
 `include_layers` が両方の像で数える。
 週次の登録検査 `ppc_boot` は PowerPC の構成を QEMU で起動して確認する。

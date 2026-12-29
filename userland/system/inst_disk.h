@@ -9,12 +9,8 @@
 /*                 LBA 1632 以上の最初の BIOS シリンダ境界 (8/17 → 1632、    */
 /*                 16/63 → 2016)、長さは 置けるだけ。    */
 /*    モード       空のディスク (区画項目 0、LBA 0 に 55AA 無し) か、        */
-/*                 **再作成** (項目がちょうど 1 つで、OS32 が作ったもの =   */
-/*                 sid 0xE2・名前 "OS32"・開始 = 期待値)。旧配置 (2026-09-23 */
-/*                 までの cdinst / install が書いた +6/+7/+8-9) の OS32 項目も */
-/*                 開始が期待値なら再作成の対象 (8/17 の NHD を入れ直すため)。 */
-/*                 それ以外 (未知の区画・2 つ以上・開始が違う・壊れた項目)  */
-/*                 は断る。                                                 */
+/*                 再作成 (標準配置の OS32 区画、名前 "OS32"、開始が予約域   */
+/*                 以降のシリンダ境界で、他の区画と重ならないもの)。         */
 /*    媒体         IPL 1〜512 B、ローダ 1〜8192 B (IPL が LBA 2 から 16      */
 /*                 セクタ読む)、vmkernel.lz4 1 B〜上限 (boot/boot_defs.h    */
 /*                 MAX_IMAGE_SIZE)、展開先の容量 (ブロックと inode)。        */
@@ -49,14 +45,13 @@
 
 /* ---- モード --------------------------------------------------------------- */
 #define INST_MODE_EMPTY         1   /* 区画項目が無い */
-#define INST_MODE_RECREATE      2   /* OS32 の項目 1 つ (標準配置) を作り直す */
-#define INST_MODE_RECREATE_OLD  3   /* OS32 の項目 1 つ (旧配置) を作り直す */
+#define INST_MODE_RECREATE      2   /* 既存の OS32 区画を作り直す */
 
 /* ---- 断る理由 (HDPREP_E_* と重ならない値) --------------------------------- */
 #define INST_E_FOREIGN      (-40)   /* 項目が 1 つだが OS32 の物ではない */
 #define INST_E_MULTI        (-41)   /* 項目が 2 つ以上 */
-#define INST_E_START        (-42)   /* OS32 の項目だが開始が期待値でない */
-#define INST_E_BROKEN       (-43)   /* OS32 の項目だがどちらの配置でも読めない */
+#define INST_E_START        (-42)   /* OS32 の項目だが開始が予約域内か境界外 */
+#define INST_E_BROKEN       (-43)   /* OS32 の項目だが範囲が壊れている */
 #define INST_E_IPL_SIZE     (-44)   /* IPL が 0 か 512 B 超 */
 #define INST_E_LOADER_SIZE  (-45)   /* ローダが 0 か 8192 B 超 */
 #define INST_E_KERNEL_SIZE  (-46)   /* vmkernel.lz4 が 0 か 上限超 */
@@ -70,11 +65,11 @@
 #define INST_E_GEOM         (-54)   /* hdd_geom_info が hd0 の幾何を返さない */
 
 /* 区画表と LBA 0 からモードを決める。heads / spt は BIOS 幾何、disk_total は
- * IDENTIFY の総数、expect_start は計画の開始 (hdprep_plan の start)。
+ * IDENTIFY の総数。
  * 戻り値 0 = *out_mode にモード / 負 = 断る理由 (HDPREP_E_MBR_SIG か INST_E_*)。 */
 int inst_classify(const unsigned char *lba0, const unsigned char *lba1,
                   unsigned long heads, unsigned long spt,
-                  unsigned long disk_total, unsigned long expect_start,
+                  unsigned long disk_total,
                   int *out_mode);
 
 /* 媒体の大きさ (バイト)。0 = OK / INST_E_*_SIZE */

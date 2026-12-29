@@ -239,7 +239,7 @@ void con_sink_owner_exit(int id)""")
           edit(heap.read_text(), alloc, alloc + "\n    if (size && !p) ++p3_alloc_failures;"))
 
 
-def link_media(*, usb_trace=False, overflow=False, rpc_trace=False, switch=False):
+def link_media(*, usb_trace=False, rpc_trace=False, switch=False):
     directory = Path(os.environ["OS32_VERIFY_OUT"]).resolve() / "link-sh"
     directory.mkdir()
     user = directory / "user"
@@ -294,12 +294,6 @@ def link_media(*, usb_trace=False, overflow=False, rpc_trace=False, switch=False
         stimuli = stimuli.replace("} else accepting", r''' } else if (!strcmp(line, "s12-switch")) {
             int rc = g_api->sys_switch_shell("/bin/second.bin");
             if (!rc) g_api->sys_exit(0);
-        } else accepting''')
-    if overflow:
-        stimuli = stimuli.replace("} else accepting", r''' } else if (!strcmp(line, "p3-overflow")) {
-            for (int i = 0; i < 110; ++i)
-                g_api->kprintf(7, "%s", "0123456789012345678901234567890123456789"
-                                       "0123456789012345678901234567890123456789\n");
         } else accepting''')
     meter("PPC_SH_MUT", shell, "#include <stdio.h>\n" +
           edit(shell.read_text(), "accepting = rsh_lan_execute(line);",

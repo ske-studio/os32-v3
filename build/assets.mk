@@ -34,7 +34,7 @@ fonts-clean:
 	rm -f $(FONT_TTFS) $(GUI_FONT_FILES) $(GUI_FONT_G16) $(PRELOAD16) $(FONT_DIR)/*.part $(FONT_DIR)/.license_accepted
 
 # --- 旧ビットマップ形式: host 画面比較 fixture 専用 (配布しない) ---
-# 本文用はゴシック。明朝は 16x16 だと細い横画が飛ぶ (CLAUDE.md の Known Gotchas)。
+# 本文用はゴシック。明朝は 16x16 だと細い横画が飛ぶ。
 # ipaexg.ttf が無ければ上の規則で取得が走る。
 $(FONT_DIR)/ipaexg16.kcgfont: $(FONT_DIR)/ipaexg.ttf tools/gen_font16.py
 	python3 tools/gen_font16.py $< $@

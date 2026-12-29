@@ -1659,7 +1659,7 @@ class HostAgent:
 
     @staticmethod
     def _clip_trim_get(data):
-        # CRLF→LF、64KB 超は UTF-8 境界で切る (CLAUDE.md §4-27)。
+        # CRLF→LF、64KB 超は UTF-8 境界で切る (docs/design/tools/host_agent.md「ネットワーク越しの Host Services」)。
         data = data.replace(b"\r\n", b"\n")
         if len(data) > CLIP_GET_MAX:
             cut = CLIP_GET_MAX

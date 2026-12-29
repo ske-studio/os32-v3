@@ -259,7 +259,7 @@ def boot_cpu(cpu, media, version):
         exercise(vm, op, late, confirm_short)
 
     try:
-        result = boot(cpu, "usb-lan", media, version, scenario, 180, "usb-mouse,id=mouse")
+        result = boot(cpu, "usb-lan", media, version, scenario, "usb-mouse,id=mouse")
     except Exception:
         if not short:
             raise

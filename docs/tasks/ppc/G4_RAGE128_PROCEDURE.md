@@ -48,7 +48,7 @@
 | `[rage128] no OF row -> of_fb`・`compare skipped: …` | 時計の値が式に合わない | of_fb で上がる。値を PM へ。先へ進まない |
 | `[rage128] invalid BAR …`・`PCI unavailable …`・`vram=…`・`map failed`・`[gfx] module init rc=…` | 機種の側か部品の読み込みで断った | of_fb で上がる。その行を PM へ |
 | `[rage128] ring none`・`cce pio none` | 輪・CCE が立たず下の送り方へ落ちた | 進んでよい。控える |
-| `[rage128] vblank irq none` | 割り込みが 100 ms 来なかった | 進んでよい。F は読み取りの待ちになる |
+| `[rage128] vblank irq none`・`vblank irq no line`・`vblank irq=… register rc=…` | 割り込みは無効 (100 ms 来ない・線が無い・登録に失敗) | 進んでよい。F は読み取りの待ちになる |
 
 ## 3. 段の一覧 (止まらなければ再起動 5 回、約 1.5 時間)
 
@@ -56,15 +56,15 @@
 |---|---|---|---|
 | 0 | of_fb | 新しい像・LOG が seq 0 から届く・保存済みの行を消す | `ver` の Commit が 1a247e3 |
 | A | telnet から | 値だけ (カードは読むだけ、画面は灰色) | 照合の 7 行が `ok`、`match=1` |
-| B | Rage | 今の大きさ (1920x1200x8) のまま引き取る | 文字が読める、`ver` が Rage128 |
+| B | Rage | 今の大きさ (1920x1200x8) のまま引き取る | 文字が読める、`ver` が Rage128 (e216a2a55 以降の像は `rage128`) |
 | C | B の続き | 文字のカーソル・塗り・写し・スクロール | `hal_test done`、絵が合う |
 | D1 | 続き | 大きさの切り替え、8 bit (低い方から) | 各行が出て 10 秒で戻る |
 | D2 | 続き | 16・32 bit | 色の帯の順が合う |
 | E1 | 続き | GUI (8 bit)、ポインタ | 操作でき、CUI に戻れる |
 | E2 | 続き | GUI (1024x768x32)、Settings → Screen | 色と位置が合う |
-| F | 続き | 割り込み・帰線 | 59〜61 |
+| F | 続き | 割り込み・帰線 | 59〜61。割り込みの合否は LOG の行で見る (段 F) |
 | G | Rage | 3D の見本 (960x600、CPU が描く) | 1 行が出る |
-| 終 | of_fb | 元に戻った事 | `ver` が OF-fb |
+| 終 | of_fb | 元に戻った事 | `ver` が OF-fb (e216a2a55 以降の像は `of_fb`) |
 
 ## 4. 段ごとの表
 
@@ -72,7 +72,7 @@
 
 | 誰 | 打つ命令 | 正しい見え方・控える物 | 違った時 |
 |---|---|---|---|
-| ノ | `ver` | `Commit: 1a247e3`、`GFX:` に `OF-fb` と `1920x1200` | 像を入れ直す (7 章) |
+| ノ | `ver` | `Commit: 1a247e3`、`GFX:` に `OF-fb` と `1920x1200` (e216a2a55 以降の像は `of_fb`) | 像を入れ直す (7 章) |
 | ノ | `ls /boot` | `rage128.mod` がある | 無ければ止める |
 | ノ | `gfxmode set default` | `gfxmode: saved default`。**保存した行が残ると、B の最初の `init` で時計まで書く** (P/`console_text.c`) | `could not save` = 止める |
 | ノ | `g3ddemo -t` | `g3ddemo: 100 … ms route=cpu` の 1 行 (G と比べる基準。重ければ ESC) | 控えて進む |
@@ -95,9 +95,9 @@
 | 誰 | 打つ・する | 正しい見え方・控える物 | 違った時 |
 |---|---|---|---|
 | ユ | 画面を見る | 起動の絵 → 文字。字の大きさ・桁は今までと同じ。ちらつき・縦の帯が無い | 黒・乱れ: 撮って戻し方 2 |
-| ノ | `ver` | `GFX:` に `Rage128` と `1920x1200` | `OF-fb` = 引き取っていない。2 章の表 |
+| ノ | `ver` | `GFX:` に `Rage128` と `1920x1200` (e216a2a55 以降の像は `rage128`) | `OF-fb` (同じく `of_fb`) = 引き取っていない。2 章の表 |
 | ノ | `nosuchcmd` | エラーが赤い字 | 色が違う: 撮って進む (D2 の前に PM へ) |
-| ノ | LOG の `ring ok`・`cce pio ok`・`ring none`・`cce pio none`・`vblank irq none` | どれが出たかを控える | どれも無く文字が出た = MMIO。進む |
+| ノ | LOG の `ring ok`・`cce pio ok`・`ring none`・`cce pio none`・`vblank irq=… ok`・`vblank irq none`・`vblank irq no line`・`register rc` | どれが出たかを控える | どれも無く文字が出た = MMIO。進む |
 
 **段 C (文字のカーソル・塗り・写し・スクロール)**
 
@@ -131,7 +131,7 @@
 
 | 段 | 打つ命令 | 正しい見え方・控える物 | 違った時 |
 |---|---|---|---|
-| F | `gfxmode vblank` を 3 回 | `gfxmode: N vblanks per second`、N が 59〜61。LOG に `vblank irq none` が無い | `vblank is not available on this device`・N が外れる: 控える |
+| F | `gfxmode vblank` を 3 回 | `gfxmode: N vblanks per second`、N が 59〜61。LOG の `[rage128] step=4` と `vblank irq=… ok` を控える。`none`・`no line`・`register rc` は割り込み無効 (帰線はレジスタを読む)、どの行も無ければ未判定。N だけでは割り込みの合格にしない (1a247e3 の像が出すのは `none` の行だけ) | `vblank is not available on this device`・N が外れる: 控える |
 | G の前 | `gfxmode set 960x600` → 型の 1・2 | 文字の画面が 960x600 (2 倍の字) で上がる | 出ない: 戻し方 3、次は `gfxmode set default` |
 | G | `g3ddemo -t` | 回る立方体、`g3ddemo: 100 … ms route=cpu` | `route=fixed` は想定外。控える |
 | G | `gfxdiag 3d` → `gfxmode set default` → `reboot` | `gfxdiag 3d driver=rage128 route=cpu tex=…`、`gfxdiag 3d OK`。立体の場面が入った像では、間に `gfxdiag 3d volume argb8888 NOSYS` と `gfxdiag 3d volume rgba16f NOSYS` も出る (FAIL ではない)。次の起動は of_fb の 1920x1200 | `FAIL` を控える |
@@ -147,7 +147,7 @@
 | # | 所 | 起きる事 | 確かめた事 / 推測 | 実機の前に直すか |
 |---|---|---|---|---|
 | 1 | R/`r128_mode.c`、R/`r128_pkt.c` | **最初の引き取り (B) で、輪 (バスの主・DMA)・microcode・描画部のリセット・割り込みまで一度に始まる。**「値 → 引き取り → 描画 → 割り込み」の順に分けられない | 確かめた: 点灯のたびに輪 → CCE → MMIO の順で試し、続けて割り込みを始める。分ける設定は無い | **直す** (起動の設定で上限を決める口。無いと B で止まった時に原因が 4 つから絞れない) |
-| 2 | R/`r128_irq.c`、P/`rage128_boot.c` | 割り込みが動いた事を示す行が無い。線が引けなかった時 (0xff) は無言 | 確かめた | 直す (1 行)。直さないなら F は「分からない」になる |
+| 2 | R/`r128_irq.c`、P/`rage128_boot.c` | 割り込みの成否は LOG の行で分かる: `step=4` の `vblank irq=… ok` が成功、`none`・`no line`・`register rc` は無効、無記録は未判定 (1a247e3 の像が出すのは `none` だけ) | 確かめた | 直さない |
 | 3 | P/`rage128_boot.c`、P/`link_log.c` | 300 ms で値の行 (約 40 行) を送り切れないと、B で止まった時に値が欠ける | 確かめた: 1 回 256 byte を開く・書く・返事の往復で送る。推測: 足りるか | A の時刻を見て決める |
 | 4 | R/`r128_send_ring.c` | 再起動の前に止める口は、輪が立った時だけ登録。CCE・MMIO で割り込みだけ動いている時は、許しを立てたままリセットへ行く | 確かめた。推測: 機械ごとのリセットなら無害 | 軽い直し (任意) |
 | 5 | R/`r128_irq.c` | 割り込みの許しは bit 0 だけ替える。OF がほかの bit を立てていたら、線が下がらず止まり得る | 推測。A の `0040=` で分かる | 直さない (A で 0 を見る) |

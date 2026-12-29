@@ -34,7 +34,7 @@
 - **共通 `sys/dev/block/ext2_medium_ide.c`** (98/storage/ext2_medium_ide.c:18-27・156-243 を移す)。名前 `ext2_dev_for`・`platform_ext2_resolve`・`ext2_medium_ide_ops` と式はそのまま。変えるのは次だけ。
   1. 番号なしの時の `ext2_find_partition_ex` の直呼びを、機種の口 `platform_part_resolve(unit, 0, …)` に替える。
   2. `find_part` は `(unsigned)drv > 255` を `EXT2_ERR_INVAL` で断る。届かなくなる `[EXT2] format: no BIOS geometry …` の枝 (:216-220) は消す。
-  3. mount の成功の行は共通で `[EXT2] hd%d: partition LBA %u +%u` (番号なしの時)。幾何の出どころと旧い配置の案内は PC-98 の口が出す。
+  3. mount の成功の行は共通で `[EXT2] hd%d: partition LBA %u +%u` (番号なしの時)。幾何の出どころは PC-98 の口が出す。
 - **機種の口は 1 つ** (sys/include/platform_device.h、`platform_fat_part` の隣。両機種に今ある関数の引数を揃える):
   `int platform_part_resolve(int unit, unsigned number, int formatting, u32 *start, u32 *len, int *later);`
   number 1〜 = その番号の区画、0 = 最初の OS32 の区画。失敗の時は start・len に触らない。

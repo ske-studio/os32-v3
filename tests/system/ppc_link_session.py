@@ -258,7 +258,7 @@ def exercise(vm, op, late):
             previous = entry[3]
 
 
-def boot(cpu, case, media, version, scenario=exercise, seconds=180, usb_device="usb-kbd,id=kbd"):
+def boot(cpu, case, media, version, scenario=exercise, usb_device="usb-kbd,id=kbd"):
     iso, metadata = media
     directory = Path("evidence") / cpu / case
     directory.mkdir(parents=True)
@@ -270,7 +270,7 @@ def boot(cpu, case, media, version, scenario=exercise, seconds=180, usb_device="
                 sha=os.getenv("GITHUB_SHA") or os.getenv("OS32_BUILD_COMMIT"), run=os.getenv("GITHUB_RUN_ID"),
                 attempt=os.getenv("GITHUB_RUN_ATTEMPT"), origin=start, qemu=version,
                 argv=guest_args(iso, cpu, directory, devices, True))))
-            with guest(iso, cpu, directory, devices=devices, deadline=start+seconds, stderr=err,
+            with guest(iso, cpu, directory, devices=devices, deadline=start+180, stderr=err,
                        interactive=True) as vm:
                 vm.network = io
                 with peer(vm, directory) as op:

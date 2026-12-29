@@ -10,11 +10,6 @@
   +12 終了セクタ +13 終了ヘッド +14-15 終了シリンダ
   +16 名前 16B
 区画はシリンダ単位。終わり (排他) = (終了シリンダ + 1) × heads × spt。
-
-2026-09-23 までの OS32 の**旧配置** (cdinst / install / 旧 nhd_deploy.py が書いた):
-  +6 開始セクタ  +7 開始ヘッド  +8-9 開始シリンダ
-  +10 終了セクタ +11 終了ヘッド +12-13 終了シリンダ
-旧配置を読むのは移行 (`nhd_deploy.py migrate-pt`) の 1 か所だけ。
 """
 import struct
 
@@ -104,15 +99,6 @@ def entry_at(sector, idx):
     return bytes(sector[idx * ENTRY_SIZE:(idx + 1) * ENTRY_SIZE])
 
 
-def entry_empty(ent):
-    return ent[OFF_MID] == 0 and ent[OFF_SID] == 0
-
-
-def used_entries(sector):
-    """空でない項目の添字の一覧 (mid / sid は旧配置でも同じ位置)。"""
-    return [i for i in range(MAX_ENTRIES) if not entry_empty(entry_at(sector, i))]
-
-
 def entry_range(ent, heads, spt, disk_total=0):
     """標準配置の項目の (開始 LBA, 長さ)。pc98pt_entry_range と同じ規則。"""
     scyl = struct.unpack_from("<H", ent, OFF_SCYL)[0]
@@ -143,19 +129,6 @@ def find_os32(sector, heads, spt, disk_total=0):
         start, length = entry_range(ent, heads, spt, disk_total)
         return i, start, length
     return None
-
-
-def legacy_entry_range(ent, heads, spt, disk_total=0):
-    """**旧配置** (+6/+7/+8-9 開始、+10/+11/+12-13 終了) の (開始, 長さ)。移行専用。"""
-    scyl = struct.unpack_from("<H", ent, 8)[0]
-    start = chs_to_lba(scyl, ent[7], ent[6], heads, spt)
-    ecyl = struct.unpack_from("<H", ent, 12)[0]
-    end = (ecyl + 1) * heads * spt
-    if end <= start:
-        raise PtError("旧配置: 終わり {} <= 開始 {}".format(end, start))
-    if disk_total and end > disk_total:
-        raise PtError("旧配置: 終わり {} がディスク ({}) の外".format(end, disk_total))
-    return start, end - start
 
 
 # ---- NHD (T98-NEXT) のヘッダ -------------------------------------------------

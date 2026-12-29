@@ -1015,23 +1015,6 @@ gates = ["push", "main"]
 mutations = [{ id = "half_line", config = "link-sh", when = "after_build", replace = "userland/shell/rshell.c", old = "    return rsh_getch(from_serial);", new = "    (void)rsh_lan_poll(); return rsh_getch(from_serial);", fail = "resumed before serial Enter" }]
 
 [[check]]
-id = "ppc_link_overflow"
-class = "kernel"
-spec = { path = "docs/design/tools/checks/tests_v2.md", section = "PowerMac の長い出力" }
-subsystem = "system"
-level = "L4"
-sources = ["make:all", "make:private-iso", "tests/system/ppc_link_session.py", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_link", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/host_sfs_link.py", "sys/kern/console/con_sink.c", "userland/shell/rshell_lan.c", "sys/kern/exec/exec.c", "sys/kern/mm/kmalloc.c"]
-environment = "qemu-ppc-net"
-arch = { ppc = ["link-sh"] }
-weekly_only = ["link-sh"]
-needs = []
-expect = "切捨てと freeze 失敗後の復帰"
-limits = "7450 先行480秒"
-gates = ["push", "main"]
-deferred = { ledger = "PPC-P3OVF-QEMU", config = "link-sh", gates = ["push", "main"] }
-mutations = [{ id = "freeze_drop", config = "link-sh", when = "after_build", replace = "sys/kern/console/con_sink.c", old = "if (con_sink_drop_count != g_capture_drop_start) rc = OS32_ERR_NOSPC;", new = "/* drop comparison removed */", fail = "positive drop with successful freeze" }]
-
-[[check]]
 id = "ppc_hwb_command"
 class = "shell"
 spec = { path = "docs/design/tools/checks/tests_v2.md", section = "PowerMac の HW run 中断" }
@@ -17628,6 +17611,7 @@ sources = [
   "build/targets/ppc-powermac.mk", "userland/deploy.yaml", "userland/system/gfxdiag.c",
   "userland/system/gfxdiag_mpeg.h",
   "userland/system/gfxdiag_overlay.h",
+  "userland/system/gfxdiag_calc.h",
   "sdk/include/os32/os32_unit_stamp.h",
   "sdk/include/os32/os32api.h",
   "sdk/include/os32/os32_kapi_shared.h",

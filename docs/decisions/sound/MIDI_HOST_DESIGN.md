@@ -150,7 +150,7 @@ D は成立済みの A〜C の記録を使い、E を待たずに進める。
 ## 8　合否、試験と変異
 登録 ID → spec・fixture と既存入力の対応（T/F は§7）。spec は B が docs/design/tools/host_services.md の MIDI 所有・期限節、C が docs/design/userland/lib/snd/midi.md の同名検査節。各段で該当節を先に作る。
 - B　host_agent_midi → T/host_agent_midi_test.py、midi_tcp → T/midi_tcp_test.py（各ファイル内の偽子）。A の実配備と D・E の §9 は手動受入で登録自動試験と分ける。
-- B　powermac の ppc_link_session、ppc_link_overflow、ppc_usb_lan、ppc_usb_lanq、ppc_hwb_command、ppc_product_rshell（operator 含む）、ppc_netcd、ppc_netcd_host。netcd_read_deadline と b04_boot_peer も関連回帰。operator の接続前・再試行・接続後は midi_tcp でも確認。
+- B　powermac の ppc_link_session、ppc_usb_lan、ppc_usb_lanq、ppc_hwb_command、ppc_product_rshell（operator 含む）、ppc_netcd、ppc_netcd_host。netcd_read_deadline と b04_boot_peer も関連回帰。operator の接続前・再試行・接続後は midi_tcp でも確認。
 - C　midi_host、midi_api、midi_abi、midi_link → T/<ID>.py、順に F/host.c、F/api.c、旧新実包装、F/link.c。pc98 の SDK・共有像と host32、共通 Link は B の PPC 群も再走。kapi_abi、kapi_sync、c_dialect、ring3_instructions、sndl_pcm_le は登録対象構成で実施。
 各行は正常走行の期待と独立の置換。コンパイル失敗や試験自体の停止は検出に数えない。
 |検査|期待|検出する変異|

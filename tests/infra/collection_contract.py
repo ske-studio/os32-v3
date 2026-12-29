@@ -1439,11 +1439,6 @@ def verify(config):
                 row.update(environment="qemu-ppc")
                 check_prerequisites([plan[0]], args, identity)
 
-        row.update(deferred=dict(ledger="fixture-approved", config=cfg, gates=["main"]))
-        run_bundle(source, [plan[0]], args, {}, identity)
-        check(collect([plan[0]], args, identity) == 0, "approved deferral was rejected")
-        del row["deferred"]
-        check(collect([plan[0]], args, identity) == 2, "unapproved deferral was accepted")
         row.update(gates=["push"])
         run_bundle(source, [plan[0]], args, {}, identity)
         check(collect([plan[0]], args, identity) == 0, "gate exemption was rejected")

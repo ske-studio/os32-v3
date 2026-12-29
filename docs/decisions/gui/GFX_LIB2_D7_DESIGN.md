@@ -6,7 +6,7 @@
 
 ## 1　公開する範囲
 
-[境目の表](GFX_LIB2_SHARED.md) S-L-8、S-L-32〜42、S-R-1 に従う。アプリは gfx2_ext_caps で装置にある機能と今使える機能を区別できる。両機種とも 3D は予約のまま。描画、ソフト代行、query の結果、tiled 面の作成、payload の定義は追加しない。
+[境目の表](GFX_LIB2_SHARED.md) S-L-8、S-L-32〜42、S-R-1 に従う。アプリは gfx2_ext_caps で装置にある機能と今使える機能を区別できる。両機種とも 3D は予約のまま。描画、ソフト代行、query の結果、tiled 面の作成、payload の定義は追加しない。この節の予約の期待は 2026-12-16 の段の物 (今は 32〜42 の単独指定は INVAL、束は [GFX3D_DESIGN](GFX3D_DESIGN.md) §4.1)。
 
 K0a（1dbd216c5）の SDK C/Rust 型、生成 wrapper、WM 表、共通入口は導入済み。sdk/include/os32/os32_gfx2.h の GFX2_ExtHeader は code, bytes の8B、GFX2_ExtCaps は hw, now_hw, now_sw, exact の16B。各欄は native endian の32bit。KAPI 版、公開構造体、module の操作表は変えない。
 

@@ -148,7 +148,6 @@ const char *inst_mode_name(int mode)
     switch (mode) {
     case INST_MODE_EMPTY:        return os32_msg(M_INST_EMPTY);
     case INST_MODE_RECREATE:     return os32_msg(M_INST_RECREATE);
-    case INST_MODE_RECREATE_OLD: return os32_msg(M_INST_OLD_TABLE);
     default:                     return "?";
     }
 }

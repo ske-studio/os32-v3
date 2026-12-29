@@ -73,7 +73,7 @@ int gfx2_draw_present(GX *g,const GXRect *r);
 |gfx2_draw_present(g,NULL)|現 DRAW の全 dirty。矩形指定時は dirty との交差。成功確定した部分だけ clean。|
 gfx2_draw_extended と gfx2_draw_cursor_image/move/show の名前を予約し、署名は担当詳細票で確定する。enter の mode=0 は preferred。screen_surface の role は DISPLAY=1、CLIENT=2、GFX2_ROLE_DRAW=3。既存 GFX2_Op は80B、submit の署名と形式は sdk/include/os32/os32_gfx2.h の通り。
 GFX2_ModeInfo の末尾 reserved（offset 36、W）を scan_pool とする。全体は40 B。非零は SCANOUT 候補面の作成に使う pool。0 は現 head の表示 sid を使う固定 scan で、候補面の確保・返却は不要。fmt=0 は専有4面、packed fmt は固定 packed を表す（[境目の表](GFX_LIB2_SHARED.md) S-H-2）。どちらも mode_set に渡す sid は head_info の scanout_sid で、DRAW の sid は adapter が OK の間 INVAL（標準4面で LOST の間は、既存の検査を通れば shim の NOSYS。flip は context の IO が先。詳細1 §2.1・境目の表 S-H-2・S-F-2）。固定 scan の head の scanout_sid は既存の DISPLAY の alias の sid（K1c-登録が接続する。固定 scan の head は提供者の登録の印で見分け、印の無い GeForce・of_fb は scan の参照が無ければ今の 0。境目の表 S-H-2、詳細8 §2.3）。
-拡張番号は独立の GFX2_EXT_*。1 MASKED_ROP、2 COMPOSITE、3 VIDEO_UPLOAD、4 OVERLAY_SET、5 OVERLAY_OFF、6 MPEG_BLOCK、7 VIDEO_BLIT を予約。32〜42 は順に 3D_DRAW、3D_RASTER、3D_VERTEX、3D_TEXTURE、3D_PROGRAM、3D_CONSTANT、3D_TARGET、3D_CLEAR、3D_DEPTH_STENCIL、3D_BLEND、3D_QUERY。未知 code・不正長は INVAL。K0 の予約口は active/gen と header（bytes=8）確認後 NOSYS、出力・状態・fence は不変。3D は全機種で now_hw=now_sw=exact=0。NV44A の hw は確認済み分類だけ。2D・動画の payload、能力の入力別細分は詳細票で追加する。
+拡張番号は独立の GFX2_EXT_*。1 MASKED_ROP、2 COMPOSITE、3 VIDEO_UPLOAD、4 OVERLAY_SET、5 OVERLAY_OFF、6 MPEG_BLOCK、7 VIDEO_BLIT を予約。32〜42 は順に 3D_DRAW、3D_RASTER、3D_VERTEX、3D_TEXTURE、3D_PROGRAM、3D_CONSTANT、3D_TARGET、3D_CLEAR、3D_DEPTH_STENCIL、3D_BLEND、3D_QUERY。未知 code・不正長は INVAL。K0 の予約口は active/gen と header（bytes=8）確認後 NOSYS、出力・状態・fence は不変。3D は全機種で now_hw=now_sw=exact=0。NV44A の hw は確認済み分類だけ。2D・動画の payload、能力の入力別細分は詳細票で追加する。3D の予約口と能力のこの期待は 2026-12-06 の段の物 (今は 32〜42 の単独指定は INVAL、束は [GFX3D_DESIGN](GFX3D_DESIGN.md) §4.1)。
 8 は照会専用 GFX2_EXT_TILED_SURFACE。ext_caps(8) の hw は装置の tiled 面対応の証拠、now_hw/now_sw は現提供経路で公開 tiled 面を割当・利用できるか、exact は公開 layout 契約の充足。初期 linear のみなら now と exact は0。extended(8) は INVAL。3D_TEXTURE（35）はテクスチャ命令の能力を返す。詳細7で両 code を別々に照合する。
 公開エラーは INVAL（-9、引数・形式・長さ）、VERSION（-12、GUI 版不一致）、BUSY（-17、他 owner・排他・復帰中）、STALE（-11、失効・世代違い）、NOSPC（-4、資源不足）、NOSYS（-10、正当な入力に対応経路なし）、IO（-1、装置故障）。LOST は装置状態。実面照会の how は NOSUPPORT=0、SW=1、HW=2。
 TIMEOUT（-19）は、提供者の装置の待ち（帰線・GE の idle・DDC など）が既存の上限の中で終わらなかった時に、提供者の rc をそのまま返す値。HAL は旧表示への復元をしない。fence の待ちの期限切れは装置故障として IO。
@@ -157,7 +157,7 @@ run_native と rows は、戻った時に完了している。完了を待たな
 - 色表は session が adapter に 1 つ所有し（head ごとに持たない。実体はシステムに 1 配列の影で、enter が既定に戻す。詳細1 §2.4）、窓の有効 lease と通知は全色更新の成否に一致する。 （詳細1・2・8）
 - GeForce 6200 を機能の基準とし、厳密な結果を出せる実面だけ HW に渡す。残る2Dは整数優先の SW で提供する。動画の SW は後段に送る。 （詳細1・2・3・4・5・6）
 - 再送できるのは有効な同一世代で対象命令が副作用前の不適合 NOSYS を返し、先行 HW fence がないか正常完了した場合だけ。部分発行済みの命令は再送しない。 （詳細3）
-- 3D の予約11分類は全機種で副作用なし NOSYS。tiled 面の能力とテクスチャ命令の能力は独立する。 （詳細7）
+- 32〜42 の単独指定は INVAL、束は [GFX3D_DESIGN](GFX3D_DESIGN.md) §4.1。tiled 面の能力とテクスチャ命令の能力は独立する。 （詳細7）
 - 両 CPU は同じ公開 ABI と利用者入口を使い、旧 gfx_* 23口は全機能・呼び手の移行完了まで維持する。 （詳細8）
 
 

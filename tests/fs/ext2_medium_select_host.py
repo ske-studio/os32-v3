@@ -109,11 +109,8 @@ def observe(exe, case, folder):
         table[:2] = bytes([0x80, 0xe2])
         struct.pack_into("<H", table, 10, 1)
         struct.pack_into("<H", table, 14, max(1, c.capacity//17-1))
-    if c.state == "legacy":
-        struct.pack_into("<HHHH", table, 8, 17, 0, 18, 0)
     if c.state == "range":
         table[8] = 255
-        table[12:14] = b'\xff\xff'  # Invalid under the old layout too.
     with (folder/hd).open("wb") as f:
         f.truncate(max(c.capacity, 2)*512)
         f.seek(512)
@@ -216,8 +213,7 @@ def verify(config):
             image.seek(1024 + 24)
             if image.read(4) != struct.pack("<I", 2):
                 raise Failure("FAIL usb_4k")
-        for case in (Case(state="mounted", rc=-17), Case(state="range", rc=INVAL),
-                     Case(state="legacy", rc=NOPART)):
+        for case in (Case(state="mounted", rc=-17), Case(state="range", rc=INVAL)):
             with tempfile.TemporaryDirectory(dir=tmp) as folder:
                 observe(exe, case, Path(folder))
         for case in cases():

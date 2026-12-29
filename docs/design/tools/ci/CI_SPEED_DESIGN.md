@@ -226,8 +226,8 @@ C-2 が main に入った後の、最初の全件の成功 run の summary を�
 手順は [registry_v2「PowerPC の構成別重み」](../checks/registry_v2.md#powerpc-の構成別重みppc_seconds) のまま (x86 も同じ測り方)。
 
 1. 標本は `identity.mutate=true`・`rc=0`・全行 PASS・全必須変異 RED の `summary-N`。N はその run の成功した試行の番号で、中の `identity.attempt` が N と同じ事を確かめる (別の試行・失敗した試行の集計を使わない)。
-2. 行ごとに正常秒 + 全変異秒を切り上げ、`tests/registry.toml` の `x86_seconds`・`ppc_seconds` に書く。対象は、標本の `rows` にある x86・ppc の行のうち (a) 標本の SHA の登録でその構成に重みが無い行 (DEFERRED の行を除く。§6.2 の `unmeasured` と同じ条件で、名前の一覧では決めない) (b) 実測が登録の 1.3 倍を越えるか 0.7 倍を下回る行。書いた後に、同じ標本と新しい登録で (a) を数え直し、5 で PM へ返した行のほかは 0 行である事を確かめる。(a) の行の名前と数は ci_v2 §6 の表に残す (設計の時点は 13 行: x86 9 (gfx2_draw_abi・gfx2_session_exit・gfx2_session_handoff・kapi_range・nfd_bios_read・v86_kcg_ports・v86_mouse_pack・v86_mouse_ports・v86_mouse_wiring)、ppc 4 (gfx2_draw_abi・gfx2_of_pixels・gfx2_of_session・input_exec_boundary)。標本の run 48729117756 では 14 行で、gfx2_pixel_ops / powermac が増えた。§18)。
-3. 前後で `python3 -B -m tests.infra.ci plan --full --gate push --mutate` (registry_v2 の手順 3 と同じ関門) の (id, config) と必須変異の集合が同じ事を確かめ、束への割り当てと束ごとの登録の和を、前後の登録と実測の秒と一緒に ci_v2 §6 に表で残す。更新を入れた枝の新しい成功 run で、x86・ppc の束の `durations` の実測を同じ表に足す。
+2. 行ごとに正常秒 + 全変異秒を切り上げ、`tests/registry.toml` の `x86_seconds`・`ppc_seconds` に書く。対象は、標本の `rows` にある x86・ppc の行のうち (a) 標本の SHA の登録でその構成に重みが無い行 (§6.2 の `unmeasured` と同じ条件で、名前の一覧では決めない) (b) 実測が登録の 1.3 倍を越えるか 0.7 倍を下回る行。書いた後に、同じ標本と新しい登録で (a) を数え直し、5 で PM へ返した行のほかは 0 行である事を確かめる。(a) の行の名前と数は ci_v2 §6 の表に残す (設計の時点は 13 行: x86 9 (gfx2_draw_abi・gfx2_session_exit・gfx2_session_handoff・kapi_range・nfd_bios_read・v86_kcg_ports・v86_mouse_pack・v86_mouse_ports・v86_mouse_wiring)、ppc 4 (gfx2_draw_abi・gfx2_of_pixels・gfx2_of_session・input_exec_boundary)。標本の run 48729117756 では 14 行で、gfx2_pixel_ops / powermac が増えた。§18)。
+3. 前後で `python3 -B -m tests.infra.ci plan --full --gate push --mutate` (registry_v2 の手順 3 と同じ関門) の (id, config) と必須変異の集合が同じ事を確かめ、束への割り当てと束ごとの登録の和を、前後の登録と実測の秒と一緒に ci_v2 §6 に表で残す (直近 1 回分。前の表は git の履歴)。更新を入れた枝の新しい成功 run で、x86・ppc の束の `durations` の実測を同じ表に足す。
 
 ### 6.2 知らせ (collect が出す)
 
@@ -236,7 +236,7 @@ C-2 が main に入った後の、最初の全件の成功 run の summary を�
 | 種類 | 条件 | 今 (run 48659350859) |
 |---|---|---|
 | `over` | x86・ppc の PASS の行で、実測 (正常 + 全変異) が 60 秒以上、かつ登録の 3 倍を越える | 8 行 (gfx2_packed_core 3,749/45、gfx2_session_switch 946/25、gfx2_pc98_bind 479/12、gfx2_gf_display 348/55、gfx2_trident_draw 185/30、gfx2_cirrus_draw 159/6、gfx_provider_boundary 72/2、gfx2_mpeg_prefix 65/8) |
-| `unmeasured` | x86・ppc の行に登録の重みが無い (DEFERRED の行を除く) | 13 行 |
+| `unmeasured` | x86・ppc の行に登録の重みが無い | 13 行 |
 | `budget` | 束の `durations` に対する知らせ (host を含む) | 4 束 (x86-checks-1・-2・-5、host) |
 
 - 60 秒の下限は、数秒の行の揺れ (登録 2 秒・実測 7 秒) を拾わないため。
@@ -409,7 +409,7 @@ def execute(candidate, row, cpu, config, mutations, env, log, outcomes, destinat
 - **順**: `pool.map` は渡した順に結果を返す。ログの行と `outcomes` の鍵は登録の順で、今と同じ。
 - **木**: 写しは正常の verify が通った後の `tree` (build の後の状態) から作る。働き手は自分の木だけを書き換え、終わりに戻す (今の `finally` のまま) ので、同じ木で次の変異を回せる。写しは 96 MB で 1 本 1 秒未満 (手元)。
 - **秒**: 並列では変異の秒の和が壁時計を越え、今の引き算だと正常秒が負になる (束の JSON の検証が拒む)。正常秒は「行の壁時計 − 変異の段の壁時計」にし、変異の段の壁時計を行の `mutation_wall` に残す。変異ごとの `seconds` は今のまま、その変異 1 本の経過。
-- **秒の読み方**: 変異ごとの秒の和は「使った計算の量」、`mutation_wall` は壁時計で、並列の行では和の方が大きい。collect の変異の表は「Mutation seconds」(和) の隣に「Mutation wall」の列を足し、遅い検査の行と束の秒は壁時計 (行の `seconds` + `mutation_wall`、束の `durations`) で出す。`read_bundle` は `mutation_wall` を `seconds` と同じ条件 (有限で 0 以上の数) で検証し、欠けた行は invalid にする。`check_prerequisites` が前提の不足で書く行 (今は `seconds=0`・`mutations={}`) にも、免除の行 (`exemption` で NOT_APPLICABLE・DEFERRED になり `execute` を呼ばない行) にも、collect が欠けた行に作る NOT_RUN の行にも `mutation_wall=0` を入れる。`timing` は行のループの先頭で空にする (`execute` の直前だけで作ると、免除の行で未定義か前の行の値になる)。collection_contract の前提不足の fixture で、足りない道具の名前の診断が invalid に化けずに残る事を見る。build・正常の verify で止まった行は 0、変異の段が例外で抜けた行は抜けた時点までの壁時計を持つ (行の状態は今と同じ ERROR)。§6.2 の `budget` は束の壁時計、`over` は重みのある x86・ppc の行だけなので、印の行 (host) で数え方は変わらない。
+- **秒の読み方**: 変異ごとの秒の和は「使った計算の量」、`mutation_wall` は壁時計で、並列の行では和の方が大きい。collect の変異の表は「Mutation seconds」(和) の隣に「Mutation wall」の列を足し、遅い検査の行と束の秒は壁時計 (行の `seconds` + `mutation_wall`、束の `durations`) で出す。`read_bundle` は `mutation_wall` を `seconds` と同じ条件 (有限で 0 以上の数) で検証し、欠けた行は invalid にする。`check_prerequisites` が前提の不足で書く行 (今は `seconds=0`・`mutations={}`) にも、免除の行 (`exemption` で NOT_APPLICABLE になり `execute` を呼ばない行) にも、collect が欠けた行に作る NOT_RUN の行にも `mutation_wall=0` を入れる。`timing` は行のループの先頭で空にする (`execute` の直前だけで作ると、免除の行で未定義か前の行の値になる)。collection_contract の前提不足の fixture で、足りない道具の名前の診断が invalid に化けずに残る事を見る。build・正常の verify で止まった行は 0、変異の段が例外で抜けた行は抜けた時点までの壁時計を持つ (行の状態は今と同じ ERROR)。§6.2 の `budget` は束の壁時計、`over` は重みのある x86・ppc の行だけなので、印の行 (host) で数え方は変わらない。
 - **証拠**: `save_evidence` の先は `destination/<変異 ID>` で、変異ごとに別。
 - **例外**: 変異 1 本の OSError・ValueError は今と同じくその変異の ERROR。ほかの例外は `pool.map` の結果を読む所で上がり、今と同じに行の外へ出る。
 - `ppc_link_session` の `sfs_end` の特別扱い (媒体の sha256 を行のログに出す) は体と一緒に `run_mutation` に移る。

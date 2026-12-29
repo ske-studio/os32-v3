@@ -88,9 +88,12 @@ UART trace、QMP 履歴、画面、要求と世代ごとの出力を evidence �
 
 7450 と 7455 で serial の ESC 行を保持し、USB で echo half を打つ。LAN の echo resumed は10秒内に ack され、1秒間 running のまま結果を返さない。USB Enter の後で同じ世代・rid の応答が一度だけ届き、画面では ESC 行の棄却が実行に先行する。
 
-## PowerMac の長い出力
+## 遠隔シェルの長い出力
 
-7450 で110行を出力し、480秒内に truncated と正の drop、freeze の非零終了値を観測する。同じ VM で echo recovered の完全な応答を確認する。PPC-P3OVF-QEMU により延期中。
+`con_sink.c` か `rshell_lan.c` で出力が落ちた時の処理を変えた候補だけ、受入で PC-98 と PowerMac のそれぞれで次の手順を 1 回行う。
+
+1. 遠隔シェルで 8 KB を超えるファイルを `cat` し、「不完全 (truncated)」と正の `drop` の数が出ることを確かめる。
+2. 続けて同じ遠隔シェルで `echo recovered` を実行し、応答が最後まで返ることを確かめる。
 
 ## PowerMac の HW run 中断
 

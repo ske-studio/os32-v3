@@ -102,13 +102,8 @@ int platform_part_resolve(int unit, unsigned number, int formatting,
     int rc = pc98pt_find_os32(pt_sect, heads, spt, info.total_sectors,
                          (int *)0, &start, &len);
     if (rc != PC98PT_OK) {
-        if (formatting && rc == PC98PT_ERR_RANGE &&
-            !pc98pt_os32_is_legacy(pt_sect, heads, spt, info.total_sectors))
+        if (formatting && rc == PC98PT_ERR_RANGE)
             return EXT2_ERR_INVAL;
-        if (!formatting && pc98pt_os32_is_legacy(pt_sect, heads, spt, info.total_sectors))
-            kprintf(KLOG_LEGACY_LIGHT_RED, "[EXT2] hd%d: partition table is in the pre-v64 OS32 layout; "
-                          "migrate it (host: make nhd-migrate-pt) or reinstall\n",
-                    unit);
         return EXT2_ERR_NOPART;
     }
     if (!formatting)

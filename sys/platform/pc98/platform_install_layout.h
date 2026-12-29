@@ -36,7 +36,7 @@ typedef struct {
 #define INST_IPL_MAX        512UL
 #define INST_LOADER_LBA     2UL
 /* boot/boot_hdd.asm は LBA 2 から 16 セクタ読む (tools/nhd_deploy.py の
- * LOADER_MAX_SECTORS と同じ) */
+ * do_write_boot の MAX_LOADER_SECTORS と同じ) */
 #define INST_LOADER_MAX     8192UL
 /* boot/boot_defs.h MAX_IMAGE_SIZE。試験が突き合わせる */
 #define INST_KERNEL_MAX     (638UL * 1024UL)

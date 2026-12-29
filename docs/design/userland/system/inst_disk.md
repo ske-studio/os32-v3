@@ -4,29 +4,25 @@
 CHS 計画と区画表の生成は hdprep と共用の `sys/platform/pc98/install_plan.c` にある。区画表は `sys/fs/pc98pt.c`、ext2 は
 `sys/fs/ext2/ext2_layout.c` の計算を使う。
 
-## モード (`inst_classify(lba0, lba1, heads, spt, disk_total, expect_start, &mode)`)
+## モード (`inst_classify(lba0, lba1, heads, spt, disk_total, &mode)`)
 
-幾何は BIOS 幾何、`expect_start` は計画の開始 (`hdprep_plan` の start)。
+幾何は BIOS 幾何。
 
 | 表の中身 | 結果 |
 |---|---|
 | 項目 0 で LBA 0 に 55AA 無し | `INST_MODE_EMPTY` |
 | 項目 0 で 55AA あり | `HDPREP_E_MBR_SIG` |
-| 項目 2 つ以上 (mid だけの項目も数える) | `INST_E_MULTI` (-41) |
-| 1 つで sid ≠ 0xE2、または名前が `OS32` (後ろは空白か NUL) でない (`OS32X`・`os32` も違う) | `INST_E_FOREIGN` (-40) |
-| OS32 の項目が標準配置で読め、開始 = 期待値 (項目が表のどこにあっても) | `INST_MODE_RECREATE` |
-| 同上で開始 ≠ 期待値 (1 シリンダ前後も) | `INST_E_START` (-42) |
-| 旧配置でだけ読め、旧配置の開始 = 期待値 (8/17 のシリンダ 12 = LBA 1632) | `INST_MODE_RECREATE_OLD` |
-| 旧配置の開始 ≠ 期待値 (16/63 ではシリンダ 12 = LBA 12,096 で期待 2016 と違う) | `INST_E_START` |
-| どちらの配置でも読めない・ディスクの外 | `INST_E_BROKEN` (-43) |
-
-8/17 の標準配置の表を 16/63 で読むと開始 12,096 になり断る。
+| OS32 の項目が無い、または最初の OS32 項目の名前が `OS32` (後ろは空白か NUL) と違う | 単独なら `INST_E_FOREIGN` (-40)、複数なら `INST_E_MULTI` (-41) |
+| 標準配置で範囲を読めない・ディスクの外 | 単独なら `INST_E_BROKEN` (-43)、複数なら `INST_E_MULTI` |
+| 開始が起動用の予約領域内、またはシリンダ境界から外れる | 単独なら `INST_E_START` (-42)、複数なら `INST_E_MULTI` |
+| 他の項目の範囲が壊れている、起動用の予約領域に入る、または対象区画と重なる | `INST_E_MULTI` |
+| 上の検査を通った OS32 区画 | `INST_MODE_RECREATE` (既存の開始と長さを使う) |
 
 ## 媒体の大きさ (`inst_check_boot_files`)
 
 IPL 1〜512B (`INST_E_IPL_SIZE`)、ローダ 1〜8192B (`INST_LOADER_MAX`、`INST_E_LOADER_SIZE`)、vmkernel.lz4 1〜638 KiB (MAX_IMAGE_SIZE)
 (`INST_KERNEL_MAX`、`INST_E_KERNEL_SIZE`)。定数は `boot/boot_defs.h` の `MAX_IMAGE_SIZE`・`tools/nhd_deploy.py` の
-`LOADER_MAX_SECTORS` × 512・`boot/boot_hdd.asm` が読むローダのセクタ数と一致させる (試験 `consts`)。
+`KERNEL_MAX_BYTES`・`do_write_boot` の `MAX_LOADER_SECTORS` × 512・`boot/boot_hdd.asm` が読むローダのセクタ数と一致させる (試験 `consts`)。
 
 ## 容量 (`inst_check_space(part_sectors, need, &room)`)
 

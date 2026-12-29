@@ -1,14 +1,37 @@
 # GeForce 6200 への訳 (3 冊目: 3D・四角・装置の値・PMPEG)
 
-> 状態: **実装済み** (2026-12-28、G1〜G10)。本文の「まだ無い段」「後の段」「スタブ」は書いた時の順を示す記録。1 冊目は [GFX3D_DESIGN.md](GFX3D_DESIGN.md)、記録の意味は [GFX3D_RECORDS.md](GFX3D_RECORDS.md) (以下「3d」)。
-この冊は 3d の §4 で、節の番号は 2〜4 冊目で通し (§1〜§3・§5・§6 は 3d、§7 は [GFX3D_LIB.md](GFX3D_LIB.md))。Ra266 の 6200 (2026-12-28) で `g3ddemo` の立方体 (固定・プログラムの両方の道) と `gfxdiag 3d` が動いた。ほかは実機で未確認 (§4.13)。 GeForce は割り込みと定期の見回りを使わない形に変えた (2026-12-29)。本文の割り込みの説明 (`vblank_irq`、NOTIFY、`drain`) は書いた時の物で、今の形は [layers.md](../../design/drivers/video/geforce/layers.md) が正。
+> 状態: **実装済み** (2026-12-28、G1〜G10。Gz の片付けも済み)。2026-12-29 に今のコードへ合わせて畳んだ (畳む前の版: `git show e216a2a55:docs/decisions/gui/GFX3D_GEFORCE.md`)。1 冊目は [GFX3D_DESIGN.md](GFX3D_DESIGN.md)、記録の意味は [GFX3D_RECORDS.md](GFX3D_RECORDS.md) (以下「3d」)。
+この冊は 3d の §4 で、節の番号は 2〜4 冊目で通し (§1〜§3・§5・§6 は 3d、§7 は [GFX3D_LIB.md](GFX3D_LIB.md))。Ra266 の 6200 (2026-12-28) で `g3ddemo` の立方体 (固定・プログラムの両方の道) と `gfxdiag 3d` が動いた。ほかは実機で未確認 (§4.13)。
+
+要点:
+- 3D・四角・PMPEG は subc 7 の Curie (class 0x4497) と PMPEG。置き場の表は §4.2、束の実行は §4.3。
+- 装置が扱えない組は `check` が NOSYS を返す。2D・合成・動画は中核の SW の道へ落ち、3D の束は NOSYS がアプリまで返る (途中で CPU の道へ替えない)。
+- GeForce は割り込みと定期の見回りを使わない (2026-12-29)。装置の印は待ちと照会が `gf_irq_poll` で回収する (層をまたぐ決まりは [layers.md](../../design/drivers/video/geforce/layers.md) が正)。
+- §4.8 の面の並びは lock・texture・COPY のどれにも効く。
+
+| 何をする時 | 読む節 (ソース) |
+|---|---|
+| 能力の答え、口の表の振り分け | §4.1、§4.3 (gf_v2_ops.c) |
+| 予約・object・命令の予約・定数 | §4.2 (gf3d_objects.c、gf3d.h、push.c) |
+| 記録の順、状態の積み直し、期限 | §4.3 (gf3d_list.c) |
+| 描き先・消し / 頂点・図形・プログラム / 状態 | §4.4 (gf3d_target.c) / §4.5 (gf3d_draw.c、gf3d_program.c) / §4.6 (gf3d_state.c) |
+| texture の形式を足す、固定の fragment | §4.7 (gf3d_texture.c、gf3d_fragment.c) |
+| 面の置き方・lock できる面 | §4.8「`gf3d_layout` と `gf3d_level`」「swizzle」(gf3d_layout.c、gf3d_copy.c) |
+| `tiling` | §4.8「`gf3d_layout_tiled`・`tiling` の枠」(gf_v2_alloc.c、tile.c) |
+| COPY の道を直す | §4.8「COPY の道」「四角の道」「swizzle の VOLUME の道」(gf3d_copy.c) |
+| 手本の並びと違う理由 / query | §4.8「Mesa と違えた理由」/「query」(gf3d_query.c) |
+| 2D の命令・拡張の記録を足す | §4.9 (gf3d_quad.c、gf3d_fragment.c) |
+| 装置の値 (温度・ファン・クロックなど) | §4.10 (gf_prop.c) |
+| MPEG | §4.11 (gf_mpeg.c、fence.c) |
+| 残した物の理由 / 実機で確かめる / 手本 | §4.12 / §4.13 / §4.14 |
+
 略号: M = Mesa nv30 (MIT)、X・XN = xf86-video-nouveau/src (MIT)、XK = nouveau の dispnv04 (MIT)、XML = envytools の nv30-40_3d.xml、NM = Mesa nouveau_video.c と nvkm の mpeg/nv31.c・nv40.c・nv44.c (MIT)、V = sys/hal/gfx/v2、GF/ = sys/dev/video/geforce。「装置の値」= 番号だけを装置の事実として採った物 (出所を横に書く)。
 
 ## 4. GeForce 6200 (NV44A、class 0x4497) への訳
 
 ### 4.1 能力の答え
 `tier3d` 3、`vs_version = ps_version = 1`、`max_tex_w = h = 4096`、`max_tex_d` 512、`max_tex_stages` 16、`max_streams` 16、`max_rt` 4、`max_aniso` 16、`max_vp_const` 468、`max_samples` 4、`max_prim` 65535、`max_index` 0xffffff (0x1814 の番号の欄が 24 bit)、`max_inline_words` 16000、`y_bias_256` 0。
-欄は `gf_v2_ops.c` の `caps` に置き、**その機能の段が入った時に埋める** (段の表の「能力」)。途中の版で嘘を言わない。`tier3d_now` は G5b まで 0 (それまでの段は束の `check` の前で断られ、ライブラリは CPU の道のまま)。G5b で 1・lang 0・2 枚、G6 で lang 1・16 枚。
+欄は `gf_v2_ops.c` の `caps` と、下の表の `gf3d_*_caps` が埋める。
 `gf3d_caps(g, o)`: `!gf3d.ready || gf3d.epoch != g->ch->epoch` なら何も書かない。ほかは `gf3d_target_caps`・`gf3d_draw_caps`・`gf3d_texture_caps`・`gf3d_fragment_caps`・`gf3d_program_caps`・`gf3d_copy_caps`・`gf3d_query_caps` をこの順に呼ぶ (後が前を上書きする)。`caps` (gf_v2_ops.c) は自分の欄を埋めた最後に呼ぶ。 `tier3d_now` が立った時だけ `fmt_surface` に A8・L8・ARGB1555 を加える。VRAM・GART の 1 段の texture・マスク用で、`fmt_render2d`・`fmt_scanout` は広げない。通常の 2D 描画は NOSYS で中核へ戻す。CPU が直接触れない VRAM は帯の READBACK・HOSTDATA で 1 byte を INDEX8、2 byte を RGB565 として画素の byte をそのまま渡す。
 
 | 関数 | 書く欄 |
@@ -22,6 +45,8 @@
 | `gf3d_query_caps` (G8) | `max_samples` 4 |
 
 ### 4.2 土台 (G1a・G1b)
+
+#### 置き場の表と作る順
 
 **置き場の表** (3D・四角・PMPEG の全部。ほかの節はこの表を指す)
 
@@ -46,12 +71,12 @@ VRAM の予約は 1 つで、大きさ 0x101000、番地は `base = (ch->B & ~0x
 |---|---|
 | 1 | GF/command.h に `GF2_RESERVE_MAX` (8174 語) と、`struct gf2_chan` の末尾に `u32 rsvd;` (大きさ 1044 → 1048。hwdev の契約の生成物は作り直す)。GF/push.c に `int gf2_reserve(struct gf2_chan *ch, u32 words, u32 dl)`。決まりは下の「命令の予約」 |
 | 2 | VRAM の予約と query の枠を取る (上の表) |
-| 3 | object を 4 つ作る。handle は `GF3D_HANDLE(i)` (下。i は `GF3D_OBJ_*`)。FENCE と QUERY は `gf2_dma_new(ch, handle, GF3_CLASS_NOTIFY, GF3_DMA_TARGET_VRAM, GF3_DMA_ACCESS_RW, 先頭, 先頭 + 大きさ − 1, &obj)`。先頭は VRAM の中の番地で、FENCE = `gf3d.base + GF3D_FENCE_OFF` (大きさ 32)、QUERY = 上の表の式 (大きさ 1024)。SWZSURF (0x309e) と CURIE (0x4497) は `gf2_gr_object_new(ch, handle, class, &obj)`。Curie は subc 7 に結ぶ (method 0 に handle)。SWZSURF は作るだけで、結ぶのと DMA を渡すのは G7b |
+| 3 | object を 4 つ作る。handle は `GF3D_HANDLE(i)` (下。i は `GF3D_OBJ_*`)。FENCE と QUERY は `gf2_dma_new(ch, handle, GF3_CLASS_NOTIFY, GF3_DMA_TARGET_VRAM, GF3_DMA_ACCESS_RW, 先頭, 先頭 + 大きさ − 1, &obj)`。先頭は VRAM の中の番地で、FENCE = `gf3d.base + GF3D_FENCE_OFF` (大きさ 32)、QUERY = 上の表の式 (大きさ 1024)。SWZSURF (0x309e) と CURIE (0x4497) は `gf2_gr_object_new(ch, handle, class, &obj)`。Curie は subc 7 に結ぶ (method 0 に handle)。SWZSURF を結ぶのと DMA を渡すのは COPY (G7b、§4.8) |
 | 4 | 0x0180 から 13 語: `GF3_HANDLE_NOTIFY` (M2MF と同じ notifier)、VRAM、GART、VRAM、NULL、VRAM、VRAM、VRAM、GART、FENCE、QUERY、NULL、NULL。0x01b4 から 2 語: VRAM、VRAM。VRAM = `GF3_HANDLE_VRAM_DMA`、GART = `GF3_HANDLE_GART_DMA`、**NULL = `GF3_HANDLE_NULL` (数の 0 ではない)**。QUERY を NULL にすると PGRAPH の割り込み 0x80 で輪が閉じる (M nv30_screen.c:627-648) |
 | 5 | 初期の語: 0x1450 = 4、0x1ea4 = {0x10, 0x01000100, 0xff800006}、0x1fc4 = 0x06144321、0x1fc8 = {0xedcba987, 0x6f}、0x1fd0 = 0x00171615、0x1fd4 = 0x001b1a19、0x1ef8 = 0x0020ffff、0x1d64 = 0x01d300d4、0x03b0 = 1 << 20、0x1da4 = 0 (M:660-689) |
 | 6 | 初期の語の最後に、どの束も変えない既定を 1 回積む: 0x173c (VB_ELEMENT_BASE) = 0 |
 
-**命令の予約** (G1a)
+#### 命令の予約 (G1a)
 
 - 上限は command.h の `#define GF2_RESERVE_MAX ((GF2_PUSH_MAX - GF2_PUSH_SKIPS) / 2U - 1U)`。輪の大きさは変えない。
 - `gf2_reserve(ch, words, dl)`: `dl` は `gf2_emit` と同じ絶対の期限。words が 0 か上限を超えれば `GF2_EINVAL` で、何も変えない。ほかは `gf2_fault_check` → state が RUN でなければ `GF2_ESTATE` → `push_reserve(ch, words, dl)` → 0 なら `ch->rsvd = words` (足さずに置き換える)。失敗したら rsvd = 0 にしてその番号を返す。
@@ -61,6 +86,8 @@ VRAM の予約は 1 つで、大きさ 0x101000、番地は `base = (ch->B & ~0x
 - 使い切らなかった残りは、次の `gf2_reserve` が置き換える。`gf2_kick` は rsvd を変えない。
 - COPY は §4.8 の元の矩形ごと、gf3d_draw は包みごとに割って積む。単位は包み 1 つ (頭 1 語 + data 2047 語まで。埋めた頂点は頂点の境目 = floor(2047 / (stride / 4)) × (stride / 4) 語、index は 0x180c が 4094 個、0x1810 が 2047 個、0x1814 が 2047 語)。包みの前に、残りの予約が包みに足りなければ「この DRAW の残りの語」と上限の小さい方を予約する。この 2 行は gf3d.h の `gf3d_room` (下) の 1 本に置き、初期の語・状態の組も同じ物を使う (G1b)。
 - **予約は速さのためだけで、足りなくても正しく積める。** VRAM 間の M2MF と `gf3_scale_emit` は輪の順で実行する。途中で fence を使う処理 (IFC、新たな fragment の置き込み、GART の M2MF、MPEG) の後で予約が足りなくなれば、`gf2_emit` が包みごとに空きを取る。
+
+#### gf3d.h の定数と gf3d_init (G1b)
 
 **GF/gf3d.h に置く物 (G1b)**
 ```c
@@ -78,59 +105,17 @@ VRAM の予約は 1 つで、大きさ 0x101000、番地は `base = (ch->B & ~0x
 #define GF3D_DEFAULT_WORDS 256U           /* gf3d_defaults の語の上限。予約の大きさだけに使う */
 enum { GF3D_OBJ_SWZSURF, GF3D_OBJ_CURIE, GF3D_OBJ_FENCE, GF3D_OBJ_QUERY, GF3D_OBJ_COUNT };
 #define GF3D_HANDLE(i) (GF3_HANDLE_GART_DMA + 1U + (i))   /* i = 4・5 は PMPEG の object と DMA (G10a) */
-
-struct gf3d_frag_cursor { u32 at, slot, key[8]; bool have; };
-struct gf3d {
-    struct gf2_object obj[GF3D_OBJ_COUNT];
-    struct gf_vram_reservation_node node;  /* 常駐。1 回取ったら返さない */
-    u32 base;                              /* 予約の先頭。0 = まだ取っていない */
-    u32 epoch;                             /* この epoch で gf3d_init を試した */
-    u8 ready;                              /* object と初期の語まで済んだ */
-    struct gf_inst query;                  /* query の枠 */
-    u8 query_kind[32];                     /* 0xff 結果なし、0 隠れの数、1 時刻 (G8) */
-    u8 vp_fixed;                           /* 固定の頂点プログラムが 496 番地にある (G3) */
-    const GFX2_3dProgram *vp_loaded;       /* 0 番地にある lang 1 の頂点の記録。束の中だけ (G6) */
-    struct gf3d_frag_cursor frag;          /* DRAW の輪と最後の鍵 (§4.7) */
-    struct gf3d_frag_cursor quad[4];       /* 単色、掛ける、置換、鍵つき (§4.9) */
-    const u32 *quad_words;                 /* 直近の動画・マスクの列。NULL は無効 */
-    u16 quad_slot;
-    u8 pal;
-    u8 blit_fp, bicubic;                   /* 枠 1021 (G7b)・枠 1022 (G9b) を置いてある */
-};
-extern struct gf3d gf3d;                   /* 実体は gf3d_objects.c */
-u32 gf3d_slot_rd(struct gf_v2 *, u32 id, u32 k);          /* query の枠の k 語目。gf_inst_read32。失敗は 0xffffffff (= 未完了) */
-void gf3d_slot_wr(struct gf_v2 *, u32 id, u32 k, u32 v);  /* gf_inst_write32 */
-
-/* 続く now 語が予約に入っていなければ、残り left 語 (上限まで) を取り直す */
-static inline int gf3d_room(struct gf2_chan *ch, u32 now, u32 left, u32 dl)
-{
-    if (ch->rsvd >= now) return 0;
-    if (left < now) left = now;
-    return gf2_reserve(ch, left > GF2_RESERVE_MAX ? GF2_RESERVE_MAX : left, dl);
-}
-/* n / d の F32。0 の向きへ切り捨て。1 <= d <= 2^31。浮動小数点も 64 bit の割り算も使わない */
-static inline u32 gf3d_f32(i32 n, u32 d)
-{
-    u32 a = n < 0 ? 0u - (u32)n : (u32)n, q = a / d, r = a % d, e = 150;
-    if (!a) return 0;
-    while (q >= 0x1000000u) { q >>= 1; ++e; }
-    while (q < 0x800000u) {
-        q <<= 1; r <<= 1; --e;
-        if (r >= d) { r -= d; q |= 1; }
-    }
-    return (n < 0 ? 0x80000000u : 0) | e << 23 | (q & 0x7fffffu);
-}
 ```
+ほかは gf3d.h が正 (`struct gf3d`、`gf3d_room`、`gf3d_f32`)。
+- `struct gf3d` の実体 `gf3d` は gf3d_objects.c。`epoch` はこの epoch で `gf3d_init` を試した印、`ready` は object と初期の語まで済んだ印。
+- query の枠の `gf3d_slot_rd` の失敗は 0xffffffff (= 未完了)。
+- `gf3d_room(ch, now, left, dl)`: 予約が `now` 語以上残っていれば何もしない。ほかは max(`left`, `now`) と `GF2_RESERVE_MAX` の小さい方を `gf2_reserve` する。
+- `gf3d_f32(n, d)`: n / d の F32。0 の向きへ切り捨て。1 <= d <= 2^31。浮動小数点も 64 bit の割り算も使わない。
+
 整数から F32 を作る所は全部 `gf3d_f32` を使う (0〜255 の色は `gf3d_f32(v, 255)`)。
 
 **`gf3d_init(c, ch, dl)`** (gf3d_objects.c、G1b)。呼ぶのは `gf_v2_start` (GF/gf_v2_life.c) の中、`gf_v2_gart_start` が 0 を返した直後 (GART の DMA の object が要るため。`gf3_init` の終わりではまだ無い)。`gf_v2_start` は epoch が変わるたびに走るので、輪を作り直した時も同じ道を通る。
-```c
-    rc = gf_v2_gart_start(g, dl);
-    if (rc) return rc;
-    (void)gf3d_init(g->g3, g->ch, dl);          /* 失敗は 3D 無しで進む */
-    if (g->ch->state != GF2_RUN) return OS32_ERR_IO;
-    g->lost = 0;
-```
+`gf3d_init` の失敗は 3D 無しで進み、その後に輪が RUN でなければ `OS32_ERR_IO`。
 1. 前に失敗していれば (`gf3d.epoch` が 0 でなく `ready` が 0) `GF3_ESTATE`。語を断られた輪は 2D ごと止まるので、作り直した輪に同じ語をもう一度積まない。`gf3d.epoch == ch->epoch` なら 0。
 2. `base`・`node` のほかの欄を 0 に、`query_kind[]` を 0xff にし、**最後に** `gf3d.epoch = ch->epoch` を入れる (前の epoch の inst は F2 の stop が返している。GART の object と同じ型)。
 3. `base` が 0 なら予約を取る: `ch->B` が 0x102000 未満なら `GF2_ENOSPC`。`at` (手元) = `(ch->B & ~0xfffU) - GF3D_RES_BYTES`、`gf_vram_reserve(ch, &gf3d, at, GF3D_RES_BYTES, &gf3d.node)` が 0 の時だけ `gf3d.base = at`、違えばその番号を返す。予約は返さない (registry は recover で消えない)。`gf_v2_start` は後端の登録より前に走るので、中核の `heap_range` はこの帯を避ける。
@@ -138,11 +123,11 @@ static inline u32 gf3d_f32(i32 n, u32 d)
 5. subc 7 に上の表の 3〜6 を `gf2_emit` で積み、`gf2_fence_emit` → `gf2_fence_wait`。3〜5 の結果を `[gf3d] init rc=%d` で 1 行出し、0 なら `ready = 1`。失敗は object を消さずにその番号を返す。
 6. `gf_mpeg_init` を呼ぶ (失敗は MPEG 無しで進む)。
 
-終了の時にする事は無い (`gf3_fini` は触らない)。GF/accel_objects.c の `STUB(G1b)` の印は消す。
+終了の時にする事は無い (`gf3_fini` は触らない)。
 
 ### 4.3 束の実行 (gf3d_list.c、G1b)
 
-骨組みだけを書き、記録ごとの中身は部ごとの関数 ([GFX3D_STUBS](GFX3D_STUBS.md) の 26〜69) を呼ぶ。呼ぶ側が条件を見るので、まだ無い部は NOSYS を返すだけ。
+記録ごとの中身は部ごとの関数 (宣言は GF/gf3d.h と gf_mpeg.h) を呼ぶ。
 
 **なめ方は 1 本** (`static int gf3d_walk(struct gf_v2 *g, const struct gfx2_ext *x, int emit, u32 dl, struct gf3d_need *need)`、gf3d_list.c)。`gf3d_check` は `emit = 0`、`gf3d_emit` の 3 回目は `emit = 1` で同じ関数を通る (呼ぶ条件と順を 1 か所にする)。
 
@@ -150,7 +135,7 @@ static inline u32 gf3d_f32(i32 n, u32 d)
 
 | 記録 | する事 (`emit = 0` は左、`emit = 1` は右の関数) |
 |---|---|
-| 33 | `gfx2_3d_apply`。RASTER・STATE・FRAG を立てる |
+| 33 | `gfx2_3d_apply`。RASTER・STATE・FRAG を立てる (今の頂点が lang 1 なら VPROG も) |
 | 34 | apply。VERTEX を立てる |
 | 35 | apply。TEX(unit) を立て、unit が 0・1 なら FRAG も |
 | 36 | apply。stage 0 は FRAG (今の頂点が lang 1 なら VPROG も。0x1ff4 に fragment の `in_mask` が入るため)、stage 1 は VPROG・RASTER・VERTEX (0x1ff0 を固定と lang 1 で別の所が積むため) |
@@ -191,7 +176,7 @@ if (emit && gf_v2_deadline(g->ch, GF3_TIMEOUT_US, &dl)) return OS32_ERR_IO;
 **`gf3d_emit(g, x)`**: 返すのは 0 か `OS32_ERR_IO` だけ (ほかの番号は全部 IO にする)。
 0. `ready` と epoch を見る。`gf_v2_deadline(g->ch, GF3_TIMEOUT_US, &dl)`。`gf3d_walk(g, x, 0, 0, &need)` で `need` を得る。
 1. **固定の fragment**: `need.frags` が 0 でなければ `gf3d_fragment_upload(g, x, dl)` (§4.7。中で `gf3_ifc` が fence を出して待つので、`rsvd` は 0 に戻る)。
-2. **既定**: `gf2_reserve(ch, min(need.words + GF3D_GROUP_WORDS, GF2_RESERVE_MAX), dl)`。続けて `gf3d_defaults(g, dl)` (128。G9b の四角も同じ物を呼ぶ)。積む語: 0x1a0c + 32i = 0 (i = 0〜15)、0x1dac = 0、0x147c = 0、0x1ee8 = 0、0x1d7c = 0xffff0000、0x1478 = 0、0x1e98 = 0x01000000、`gf3d_state(g, NULL, &既定の影, dl)` (全部 NULL の影)、0x1710 = 0、0x1fd8 = 2、0x1fd8 = 1、0x1718 = 0 を 3 回。
+2. **既定**: `gf2_reserve(ch, min(need.words + GF3D_GROUP_WORDS, GF2_RESERVE_MAX), dl)`。続けて `gf3d_defaults(g, dl)` (G9b の四角も同じ物を呼ぶ)。積む語: 0x1a0c + 32i = 0 (i = 0〜15)、0x1dac = 0、0x147c = 0、0x1ee8 = 0、0x1d7c = 0xffff0000、0x1478 = 0、0x1e98 = 0x01000000、`gf3d_state(g, NULL, &既定の影, dl)` (全部 NULL の影)、0x1710 = 0、0x1fd8 = 2、0x1fd8 = 1、0x1718 = 0 を 3 回。
 3. **記録の順に**: `gf3d_walk(g, x, 1, dl, &need)`。
 4. 最後の 0x0110 = 0 の 1 語は `gf3d_walk` の終わりが積む (取り直した期限を使うため)。`gf3d_emit` は積まない。
 
@@ -199,12 +184,12 @@ if (emit && gf_v2_deadline(g->ch, GF3_TIMEOUT_US, &dl)) return OS32_ERR_IO;
 能力が古いまま 3D が使えなくなった時 (recover の後に `gf3d_init` が失敗した時) は、束が NOSYS (HOW_NOSUPPORT) で返る。
 2D の object は別の subc で、3D の状態と混ざらない。描いた面を後の 2D が読む時は fence の番号が後なので、輪の順で足りる。
 
-**口の表の振り分け** (gf_v2_ops.c、G1b が全部置く。まだ無い段の関数はスタブが断る)
+**口の表の振り分け** (gf_v2_ops.c)
 
 | `ext` の番号 | `check` | `emit` | `readback` |
 |---|---|---|---|
 | 43 | `gf3d_check(g, x)` | `gf3d_emit(g, x)` | `gf3d_query_read(g, x, buf)` |
-| 2・7・4 (OVERLAY_SET) | `gf3d_quad_check(g, ex)` | 締め切りを取って `gf3d_quad_emit(g, ex, dl)` | NOSYS |
+| 2・7・11・4 (OVERLAY_SET) | `gf3d_quad_check(g, ex)` | 締め切りを取って `gf3d_quad_emit(g, ex, dl)` | NOSYS |
 | 9 | `gf_prop_check` | `gf_prop_set` | `gf_prop_get(g, rec, (i32 *)buf)` |
 | ほか | NOSYS | IO | NOSYS |
 
@@ -353,7 +338,7 @@ if (emit && gf_v2_deadline(g->ch, GF3_TIMEOUT_US, &dl)) return OS32_ERR_IO;
 
 **texture (G5a、gf3d_texture.c)**
 
-**`gf3d_texture_check`** の NOSYS: 置き場が SYSMEM / 多標本の面 / 下の表に無い形式 / CUBE で `gf3d_level` の `linear` が 1 (G7b が入ると swizzle になる)。**VOLUME は swizzle も線形も受ける** (§4.8、読めるかは X1b) / RGBA16F・RGBA32F・R32F で `min` か `mag` が 1 / UNNORMALIZED で 2D でない・`mip` ≠ 0・端が 2・3・4 以外 / KEY で unit ≠ 0・`min`・`mag`・`mip` のどれかが 0 でない (fragment が lang 1 の時は `gf3d_program_check` が断る) / COMPARE で形式が深度でない。`need->words += 13`。
+**`gf3d_texture_check`** の NOSYS: 置き場が SYSMEM / 多標本の面 / 下の表に無い形式 / CUBE で `gf3d_level` の `linear` が 1。**VOLUME は swizzle も線形も受ける** (§4.8、読めるかは X1b) / RGBA16F・RGBA32F・R32F で `min` か `mag` が 1 / UNNORMALIZED で 2D でない・`mip` ≠ 0・端が 2・3・4 以外 / KEY で unit ≠ 0・`min`・`mag`・`mip` のどれかが 0 でない (fragment が lang 1 の時は `gf3d_program_check` が断る) / COMPARE で形式が深度でない。`need->words += 13`。
 
 **`gf3d_texture(g, x, st, unit, dl)`** が積む語 (u = unit、L = `gf3d_level` の段 0):
 
@@ -442,11 +427,13 @@ LRP は使わない (NV40 の実例が無い。ADD と MAD の 2 命令にする
 
 ### 4.8 面の並び (`gf3d_layout`)・COPY・query (G7a・G7b・G7c・G8)
 
-**`gf3d_layout(ctx, s, l)`** (G7a。口の表の `.layout` に入れる)
+#### gf3d_layout と gf3d_level (G7a)
+
+**`gf3d_layout(ctx, s, l)`** (G7a。口の表の `.layout`)
 
 整数だけ。見るのは `w`・`h`・`d`・`fmt`・`pool`・`usage`・`shape`・`levels`・`samples`・`tiling` と BUFFER の `bytes` だけ (作る前の面でも、できた面の引き直しでも同じ答え)。
 1. BUFFER: `l->bytes` = `s->bytes` を 256 に切り上げ。ほかは触らない。
-2. NOSYS: **今までの形** (2D・1 段・1 標本・`tiling` 0・`fmt` < 0x40・TARGET でない。R8c が 1 行で足す。中核は NOSYS を受けて今の線形の式に戻るので、答えは変わらない) / 置き場が SYSMEM / w か h が 4096 を超える・d が 512 を超える / 線形の pitch が 0xffff を超える (装置の欄は 16 bit) / `levels` > 13 (VOLUME は 10) / 多標本で `levels` ≠ 1・2D でない・SCANOUT・圧縮 / CUBE・VOLUME で 2 の累乗でない / TARGET で RGB565・XRGB8888・ARGB8888・Z16・Z24S8 以外 (§4.4) / `tiling` = 1 は `gf3d_layout_tiled` の答え。
+2. NOSYS: **今までの形** (2D・1 段・1 標本・`tiling` 0・`fmt` < 0x40・TARGET でない。R8c。中核は NOSYS を受けて今の線形の式に戻るので、答えは変わらない) / 置き場が SYSMEM / w か h が 4096 を超える・d が 512 を超える / 線形の pitch が 0xffff を超える (装置の欄は 16 bit) / `levels` > 13 (VOLUME は 10) / 多標本で `levels` ≠ 1・2D でない・SCANOUT・圧縮 / CUBE・VOLUME で 2 の累乗でない / TARGET で RGB565・XRGB8888・ARGB8888・Z16・Z24S8 以外 (§4.4) / `tiling` = 1 は `gf3d_layout_tiled` の答え。
 3. W = w、H = h。4 標本は W・H を 2 倍、2 標本は W を 2 倍。D = VOLUME なら d、ほかは 1。B = 1 画素 (圧縮は 4×4 の 1 塊: DXT1 8、DXT3・DXT5 16) の byte。幅の塊の数 nbx(W) は圧縮なら ⌈W / 4⌉、ほかは W。nby も同じ。
 4. **同じ pitch の並び** (線形) にする条件 (gf3d_layout.c の static の 1 本にし、`gf3d_level` も同じ物を使う): 圧縮なら、SCANOUT か w・h・d のどれかが 2 の累乗でない時か置き場が GART の時。圧縮でなければ、`gf3d_layout_swizzle(s, l)` が NOSYS の時 (いつも呼ぶ。条件は下の 1 か所だけに書く)。pitch = nbx(W) × B を 64 に切り上げ。SCANOUT はさらに max(1024, pitch ÷ 4 以下の最大の 2 の累乗) に切り上げ。
 5. 4 に当たらず圧縮: 段ごとに pitch = nbx × B (詰める)。RAW でない。
@@ -457,7 +444,9 @@ LRP は使わない (NV40 の実例が無い。ADD と MAD の 2 命令にする
 
 **`gf3d_level(g, s, ref, &off, &pitch, &linear)`**: `linear` = 段が同じ pitch の行で並ぶ (1) か、swizzle か詰めた圧縮 (0) か。simple な面 (2D・1 段・1 標本・`tiling` 0・`fmt` < 0x40・TARGET でない。並びは中核の線形の式) は `gf3d_layout` を引かずに off = 0、pitch = `s->pitch`、`linear` = 1。ほかは `gf3d_layout` を引き直し、off = 段の off + 面の番号 × `face_bytes` + 枚の番号 × 1 枚 (形が VOLUME で `flags` に `GFX2_LAYOUT_RAW` がある時だけ、枚の分を足さず段の頭を返す。多標本は 2D だけなので、この条件は swizzle の立体とちょうど同じ)、pitch = 段の pitch、`linear` = `tiling` が 1 か上の 4 に当たるなら 1、違えば 0 (多標本は 4 に当たるので 1。`flags` の RAW とは別の物)。`gf3d_layout` の答えをそのまま返す (NOSYS も)。
 
-**`gf3d_layout_swizzle(s, l)`** (gf3d_copy.c。**G7b が入るまでは NOSYS で、線形になる**)。0 を返すのは、次の全部に当たる面だけ。
+#### swizzle (gf3d_layout_swizzle、VOLUME を含む)
+
+**`gf3d_layout_swizzle(s, l)`** (gf3d_copy.c)。0 を返すのは、次の全部に当たる面だけ。
 
 | 条件 | 2D・CUBE | VOLUME |
 |---|---|---|
@@ -511,23 +500,7 @@ LRP は使わない (NV40 の実例が無い。ADD と MAD の 2 命令にする
 
 - 軸の大きさが 1 なら、その軸は桁を出さない。場合分けは要らない。
 - d が 1 の段は 2D の swizzle と同じ番号になる。手本は d ≤ 1 で `swizzle2d_ptr` に切り替える (M nv30_transfer.c:595-610・645-655) が、上の式で ld = 0 と置いた物と同じなので、OS32 は式を 1 本だけ持つ。
-- 実装は次の 1 つ (gf3d_copy.c)。2D・CUBE の swizzle は `d` = 1 で同じ式になる。r は 2D の 2048 まで回す。
-
-```c
-/* Mesa nv30_transfer.c の swizzle3d_ptr。d = 1 なら swizzle2d_ptr と同じ番号。 */
-static u32 spread(const struct image *im, u32 v, u32 axis)
-{
-    const u32 size[] = {im->w, im->h, im->d};
-    u32 out = 0, bit = 0;
-    for (u32 r = 1; r < 4096; r <<= 1)
-        for (u32 i = 0; i < 3; ++i) {
-            if (r >= size[i]) continue;
-            if (i == axis && (v & r)) out |= 1u << bit;
-            ++bit;
-        }
-    return out;
-}
-```
+- 実装は `spread` の 1 つ (gf3d_copy.c)。2D・CUBE の swizzle は `d` = 1 で同じ式になる。回す r は 2D の 2048 まで足りる。
 
 - y と z の分は 1 行に 1 回だけ求める。x は桁の組 xm = `spread(im, im->w − 1, 0)` を使い、xb = (xb − xm) & xm で 1 画素ずつ進める。線形の面は xm = 0xffffffff とすれば同じ式で 1 ずつ進む。
 
@@ -545,6 +518,8 @@ VOLUME の並びと使える道:
 - 線形の立体を装置が読めるかは確かめていない (§4.13)。
 - texture の語 (§4.7) は swizzle でも同じ関数で決まる: `linear` が 0 なので 0x2000 を立てず、0x1840 + 4u = d << 20 (pitch は 0)。手本と同じ (M nv30_texture.c:248-249・288-294)。
 - mipmap は装置で作らない (`g3d_mipmaps` は VOLUME に NOSYS)。swizzle の立体へは描けず、縮める COPY に立体の道が無い。段はアプリが `g3d_upload` で段ごと・枚ごとに入れる。
+
+#### gf3d_layout_tiled・並びのまとめ・tiling の枠 (G7c)
 
 **`gf3d_layout_tiled(g, s, l)`** (G7c)。受けるのは VRAM の 2D・1 段・1 標本・圧縮でない形式だけ (GART を含めほかは NOSYS)。pitch = `gf5_tile_pitch(幅 × byte)`、bytes = pitch × 高さ を pitch × 64 の倍数へ切り上げ、境界 65536、RAW でない。
 
@@ -573,7 +548,7 @@ VOLUME の並びと使える道:
 - `gf_v2_release`: `priv[3]` があれば同じ取り方で `ops->tile_clear(ops->ctx, priv[3] − 1)`。set・clear は `SERVICE_TIMED_OP` が待ちの期限を取り直す。clear の成否によらず予約を返し、成功した時だけ node と `priv[0..3]` を消す。最初の失敗を返す。
 - `tiling` = 0 の面は今のまま (`priv[3]` = 0)。GART の面に `tiling` = 1 は `gf3d_layout_tiled` が NOSYS。
 
-**COPY (G7b)**
+#### COPY の道 (G7b)
 
 `gf3d_copy_check` が上から順に見て、最初に合った道を選ぶ。ただし元か先が swizzle の VOLUME の組は、1 より前に分けて 6 か NOSYS にする (1〜5 には来ない)。どれにも合わなければ NOSYS。「swizzle」は `gf3d_layout_swizzle` が 0 を返す面、「線形と同じ並びの段」は段の幅 ≤ 2 か高さ 1 の段。段の位置 = `gpu_off` + 面 × `face_bytes` + `level[段].off` + 枚 × `slice_bytes` (swizzle の VOLUME は枚の分を足さない)。
 
@@ -589,9 +564,9 @@ VOLUME の並びと使える道:
 - 同じ面・同じ段・同じ面・同じ枚の等倍は、どの道よりも前に NOSYS で断る (同じ面で `off` も枚 `z` も同じ時。swizzle の VOLUME の `off` は枚を含まないので、枚も比べる)。
 - 3・4 に渡す `struct gf3_surface` は面の全体を指す: `off` = `gpu_off`、`bytes` = 面の bytes、`pitch` = 面の pitch、`width` = 段 0 の幅 (多標本は倍)、`height` = bytes ÷ pitch、`fmt` は byte の幅で選ぶ (4 → `GF3_ARGB8888`、2 → `GF3_RGB565`、1 → `GF3_Y8`)、`reservation_id`・`generation` = `priv[0]`・`priv[1]`、`dma` = GART なら `GF3_HANDLE_GART_DMA`。段は矩形の y に「(段の位置 − `gpu_off`) ÷ pitch」を足して指す。先が swizzle の時だけ、`off` = 段の位置、`bytes` = 段の slice_bytes、`width`・`height` = 段の大きさ、`pitch` = 64、`swz` = `1 | log2(段の幅) << 16 | log2(段の高さ) << 24`。
 - filter: 3・4 は `GFX2_3dCopy.filter` が 0 なら 0 (最近傍)、1 なら 2 (双線形・隅)。多標本 → 1 標本は必ず 2 で、元の矩形を標本の倍 (2 標本は幅 2 倍、4 標本は幅・高さ 2 倍) にする。
-- **accel.h・accel_scale.c の直し (G7b)**:
-  - `struct gf3_surface` の最後に `u32 swz;` (0 = 線形)。今の初期化子は欄を増やさなくてよい (0 になる)。
-  - `gf3_scale_emit` の `bool` の引数を `u32 filter` に替える: 0 = 最近傍 (線形の先は 2D と同じ CORNER・半歩の補正・DITHER、swizzle の先だけ CENTER・切り捨て)、1 = 双線形・中心 (0x00010000 | 0x01000000、今の true と同じ)、2 = 双線形・隅 (0x00020000 | 0x01000000)。今の呼び手 (gf_v2_ops.c の STRETCH、gf_v2_weak.c の弱い実体、fixture gf_v2_ops.c の代わり) は false → 0、true → 1。
+- **accel.h・accel_scale.c の口 (G7b)**:
+  - `struct gf3_surface` の最後に `u32 swz;` (0 = 線形)。初期化子で欄を書かなければ 0。
+  - `gf3_scale_emit` の引数 `u32 filter`: 0 = 最近傍 (線形の先は 2D と同じ CORNER・半歩の補正・DITHER、swizzle の先だけ CENTER・切り捨て)、1 = 双線形・中心 (0x00010000 | 0x01000000、今の true と同じ)、2 = 双線形・隅 (0x00020000 | 0x01000000)。STRETCH (gf_v2_ops.c) はフィルタの旗を 0・1 で渡す。
   - `dst->swz` ≠ 0 の時: `gf3_surface_set` を呼ばず、subc 6 に SWZSURF を結ぶ (0x0000 = G1b の SWZSURF の handle) → 0x0184 = `GF3_HANDLE_VRAM_DMA` → 0x0300 から 2 語 = (4 byte 0x0a、2 byte 0x04、1 byte 0x01) | log2 幅 << 16 | log2 高さ << 24、`dst->off`。続けて今の列 (SIFM を subc 6 に結ぶ…)。`gf3_scale_check` は、先の検査を「VRAM の予約の中・`off` が 64 の倍数・幅と高さが 2〜2048 の 2 の累乗」に替える (SURFACE2D の形式と pitch は見ない)。
   - SIFM の SURFACE (0x0198) を毎回書く: `swz` なら SWZSURF の handle、違えば `GF3_HANDLE_SURFACE2D`。
   - filter = 0 で先が swizzle の時、または filter = 2 の時は 0x02fc = 1 (切り捨て) を先に積み、終わりに 0x02fc = 0 (今の初期値の DITHER) へ戻す。filter = 1 は積まない (2D の STRETCH は今のまま)。
@@ -601,6 +576,8 @@ VOLUME の並びと使える道:
 - `gf3_scale_emit` と VRAM 間の `gf3_m2mf` は同じ輪の順で進み、束の fence で完了を見る。GART の M2MF は CPU にも見える面、PCI の M2MF は staging の再利用があるためその場で待つ。`gf3_ifc` は新しい語を置いた時に fence を待つ。
 - 道 1〜5 は CPU で並べ替えない。`GFX2_REF_CPU` を COPY の元に付けるのは中核の 1 冊目 §4.1 の決まり (元が GART で先が RAW) のままで、道 1〜5 では待ちが 1 回増えるだけ。道 6 はこの pfn で GART の元を読む。
 - M2MF の後の NOP と OFFSET_OUT (条件つきの描画が壊れるのを防ぐ、M nv30_transfer.c) は `gf3_m2mf` が自分で積む。
+#### 四角の道 (道 5)
+
 - **四角の道 (道 5、gf3d_copy.c)**。積む語は次の順。値の無い所は手本と同じ固定の値。`F(n)` は `gf3d_f32(n, 1)`。
 
 | 順 | method | 語 |
@@ -642,6 +619,8 @@ VOLUME の並びと使える道:
   - `need->words` には 140 と `GF3D_GROUP_WORDS` を足す。後の積み直しは `gf3d_walk` がする (§4.3 の表の 38 の op 1)。
   - 深度の面は色の形式で読む (Z16 は 2 byte、Z24S8 は 4 byte の行)。最近傍・等倍だけ (深度の拡大縮小は NOSYS)。
 
+#### swizzle の VOLUME の道 (道 6)
+
 - **swizzle の VOLUME の道 (道 6、gf3d_copy.c)**。束の COPY の実行の中で、CPU が GART の面 (pfn) と VRAM の窓 (`gf_vram_view_map`) を 1 画素ずつ写す。手本の `nv30_transfer_rect_cpu` (M nv30_transfer.c:657-676) と同じやり方。
 
   装置の命令では、立体の 1 枚を swizzle の段へ入れられない。SIFM の SWZSURF は 2D だけ (手本は立体なら断る、M nv30_transfer.c:405-406)、四角は立体へ描けない (同 :60)、M2MF は行の間隔が一定の時だけで (同 :515)、1 枚の画素は段の中に散らばる (連続するのは D = 1 の段と、W ≤ 2 かつ H ≤ 2 の段だけ)。手本も m2mf・sifm・blit の全部に断られて CPU の道に落ちる (同 :571-577・678-699)。先の面の頭は段の頭で、z を別に渡す (M nv30_miptree.c:108-112・120・385-388)。
@@ -668,64 +647,8 @@ VOLUME の並びと使える道:
 
   **実行** `copy_cpu`。戻り値は 0 か、0 以外 (`gf3d_emit` が全部 IO にする)。
 
-```c
-static struct gf_vram_view copy_view[2];   /* 前景 1 本。閉じ損ねた窓を持ち続けるため静的 */
-
-static i32 copy_view_close(void *owner, struct gf_vram_view *view)
-{
-    (void)owner;
-    if (!view->mapped) return 0;
-    __sync_synchronize();
-    (void)view->va[0];                     /* UC の書き込みを流し切る */
-    return gf_vram_view_unmap(view);
-}
-
-/* 道 6。Mesa nv30_transfer.c の nv30_transfer_rect_cpu。 */
-static int copy_cpu(struct gf_v2 *g, const struct gfx2_ext *x, const GFX2_3dCopy *c,
-                    const struct image *s, const struct image *d, u32 cpp, u32 dl)
-{
-    const struct image *im[] = {s, d};
-    const u32 left[] = {c->sx, c->dx}, top[] = {c->sy, c->dy};
-    const u32 *pfn = s->s->pool == GFX2_POOL_GART ? x->ref[c->src.sid - 1].pfn : NULL;
-    volatile u8 *va[2] = {NULL, NULL};
-    u32 first[2], mask[2];
-    struct gf2_fence f;
-    int rc = 0;
-    GF3D_EMIT(g->ch, dl, 0x0110, 0);
-    if (gf2_fence_emit(g->ch, &f, dl) || gf2_fence_wait(g->ch, f, dl)) return OS32_ERR_IO;
-    for (int i = 0; i < 2 && !rc; ++i) {
-        bool raw = im[i]->swz || im[i]->vol;
-        mask[i] = raw ? spread(im[i], im[i]->w - 1, 0) : ~0u;
-        first[i] = raw ? spread(im[i], left[i], 0) : left[i];
-        if (!i && pfn) continue;
-        if (i && s->s == d->s) { va[1] = va[0]; continue; }
-        copy_view[i].close = copy_view_close;
-        rc = gf_vram_view_map(&copy_view[i], g->ch, im[i]->s->gpu_off, im[i]->s->bytes, &va[i]);
-    }
-    for (u32 y = 0; !rc && y < c->sh; ++y) {
-        u32 row[2], at[2] = {first[0], first[1]};
-        for (int i = 0; i < 2; ++i) {
-            const struct image *p = im[i];
-            row[i] = p->off - p->s->gpu_off + (p->swz || p->vol ?
-                     (spread(p, top[i] + y, 1) | spread(p, p->z, 2)) * cpp :
-                     (top[i] + y) * p->pitch);
-        }
-        for (u32 n = 0; n < c->sw; ++n) {
-            u32 so = row[0] + at[0] * cpp;
-            const volatile u8 *from = pfn ? (const volatile u8 *)P2V((pfn[so >> 12] << 12) + (so & 4095)) : va[0] + so;
-            volatile u8 *to = va[1] + row[1] + at[1] * cpp;
-            if (cpp == 4) *(volatile u32 *)to = *(const volatile u32 *)from;
-            else if (cpp == 2) *(volatile u16 *)to = *(const volatile u16 *)from;
-            else *to = *from;
-            for (int i = 0; i < 2; ++i) at[i] = (at[i] - mask[i]) & mask[i];
-        }
-    }
-    for (int i = 0; i < 2; ++i)
-        if (copy_view_close(NULL, &copy_view[i])) rc = OS32_ERR_IO;
-    return rc;
-}
-```
-
+  - 元が GART の時は pfn を `P2V` して読む (窓を開かない)。1 画素は cpp (4・2・1) の幅の volatile のアクセスで写す。
+  - 窓は static の `copy_view[2]` (前景 1 本。閉じ損ねた窓を持ち続けるため静的)。閉じる `copy_view_close` は、`__sync_synchronize` の後に `va[0]` を 1 回読んで UC の書き込みを流し切ってから外す。閉じ損ねは IO。
   - 順: 0x0110 (描き終わりを待つ) → fence を出して待つ → 窓 → 写す → 窓を閉じる。前の束と、同じ束の前の描画・COPY が、元を書き終わり先を読み終わってから CPU が触る。
   - 窓は面の全体。`gpu_off` は頁の境界、`bytes` は線形なら 64 の倍数、swizzle なら 4 の倍数なので、窓の条件 (4 byte 境界・1 つの予約の中) に合う。元と先が同じ面の時は 1 つを共用する (重なる窓は `ledger_device_map_prepare` が断る)。
   - 画素は頁をまたがない (元も先も、位置は cpp の倍数)。値は語の並びを変えずに写す (ライブラリが装置の並びで書いてある)。
@@ -743,7 +666,9 @@ static int copy_cpu(struct gf_v2 *g, const struct gfx2_ext *x, const GFX2_3dCopy
   | 38 の TARGET | 用途に TARGET が要る | TARGET つきの立体は線形なので、1 枚ずつ描ける |
   | `gfx2_lock` | RAW は NOSYS (3d §1.1) | NOSYS。中身を読むには、線形の 2D の面へ COPY して lock する |
 
-**Mesa と違えた理由** (コードと手本から言える事だけを書く。推測は「推測」と書く)
+#### Mesa と違えた理由
+
+(コードと手本から言える事だけを書く。推測は「推測」と書く)
 
 | OS32 の条件 | 手本 | 理由 |
 |---|---|---|
@@ -755,19 +680,9 @@ static int copy_cpu(struct gf_v2 *g, const struct gfx2_ext *x, const GFX2_3dCopy
 | TARGET つきの立体は線形 | 立体を描き先にしない (M nv30_screen.c:321-325) | 手本の理由は swizzle の立体へ描けない事。OS32 は線形にして描けるまま残す |
 | 上の条件に合わない立体は線形 | 2 の累乗の立体は必ず swizzle (M nv30_miptree.c:444-449・467-468)。線形は 2 の累乗でない時だけ (同 :444-451・471-488、M nv30_texture.c:290-292) | GART は CPU が lock で書くため、TARGET は描くため、8・16 byte は swizzle の並びが分からないため、512 超は手本に例が無いため |
 
-**VOLUME の swizzle と期限で変える関数** (行は見積もり。診断の側は 3l §7.4)
+swizzle の VOLUME を持たない道の答え: CPU の道は `g3d_texture` が NOSYS、Rage 128 は面を作る所で NOSYS、`layout` の口が無いカードは中核が NOSYS。
 
-| ファイル | 関数 | 直し | 行 |
-|---|---|---|---|
-| GF/gf3d_copy.c | `gf3d_layout_swizzle` | VOLUME の枝 (3 辺 512、TARGET、段に D を掛ける、64 の検査を飛ばす)、`bytes` の切り上げ | +10 |
-| 同 | `struct image`・`image_level` | `d`・`z`・`vol` | +6 |
-| 同 | `spread`・`copy_view_close`・`copy_cpu` (新、static) | 上の全文 | +70 |
-| 同 | `copy_image` | 道 6 の選び方、同じ面の検査に `z` | +7 |
-| GF/gf3d_layout.c | `gf3d_level` | RAW の VOLUME は枚を足さない | +1 |
-| GF/gf3d_list.c | `gf3d_walk`・`gf3d_emit` | 期限と 0x0110 (§4.3) | +1 |
-
-- 変えない: `surface_layout`、gf3d_texture.c、gf3d.h、`max_tex_d` 512、V、userland/lib/g3d、sdk/kapi.json。CPU の道 (`g3d_texture` が NOSYS)・Rage 128 (面を作る所で NOSYS)・`layout` の口が無いカード (中核が NOSYS) の立体への答えも変えない。
-- 登録検査は増やさない。gf3d_copy.c・gf3d_layout.c・gf3d_list.c を名指しする検査は無い。gfxdiag.c は tests/registry.toml が入力に持つ。実装者は、この 4 つのソースと文書を `touched_checks.py` に渡し、出た直接の検査と両機種の `make all` (gfxdiag.c は共通) を回す。
+#### query (G8)
 
 **query (G8、gf3d_query.c)**。枠は §4.2 の表の instmem の 32 × 32 B で、4 語ずつ `gf3d_slot_rd`・`gf3d_slot_wr` で読み書きする。
 
@@ -785,6 +700,8 @@ static int copy_cpu(struct gf_v2 *g, const struct gfx2_ext *x, const GFX2_3dCopy
 
 ### 4.9 2D の命令を 3D の四角で (G9b、gf3d_quad.c)
 
+#### 入口・受けない物・積む順
+
 **入口**
 - GF/gf3d.h に `static inline int gf3d_quad_op(const GFX2_Op *op)`: `op->op == GFX2_OP_ALPHA`、または `GFX2_OP_COPY` で `flags & GFX2_F_SRCKEY`、または `GFX2_OP_LINE` で `sx != dx && sy != dy` の時 1。
 - gf_v2_ops.c の `check`: LINE で `gf3d_quad_op` が 1 なら `reduce_draw` を通さず `gf3d_quad_check(ctx, ex)`。`gf_v2_plan` の頭 (`check_shape` より前): `gf3d_quad_op(ex->op)` なら `return gf3d_quad_check(g, ex)`。`emit`: `gf_v2_plan` が 0 で締め切りを取った後、`gf3d_quad_op(op)` なら `gf3d_quad_emit(g, ex, dl)` (0 でなければ IO)。
@@ -801,10 +718,12 @@ static int copy_cpu(struct gf_v2 *g, const struct gfx2_ext *x, const GFX2_3dCopy
    - 33 (`flags` = `GFX2_RS_SCISSOR`、`sx・sy・sw・sh` = `ex->clip`。`ex->clip` が空の拡張の記録は、先の面と描く矩形の交わり) と 41 (下の混ぜの表) → `gf3d_state`。
    - `gf3d_vertex_fixed`。
    - texture: 35 (`unit`、`sid` = 番号 + 1、`wrap_s = wrap_t = wrap_r = 2`、`min = mag` = 0 か 1、`flags` = `GFX2_TX_UNNORMALIZED` と要れば `GFX2_TX_KEY`、`key`、`env`) → `gf3d_texture`。動画の平面だけは直に積む (下)。その後に 0x1fd8 = 2、0x1fd8 = 1。
-   - fragment: 固定の物は `gf3d_fragment_one(g, x, &st, dl)`、決まった語は `gf3d_fragment_put(g, words, n, control, dl)` (どちらも新。下)。
+   - fragment: 固定の物は `gf3d_fragment_one(g, x, &st, dl)`、決まった語は `gf3d_fragment_put(g, words, n, control, dl)` (下)。
    - 頂点: 34 (3d §3 の並びの inline、4 頂点。texture が 2 枚か動画なら幅 40、ほかは 32) → `gf3d_vertex`、32 (`prim` = 6 帯、`first` = 0、`count` = 4。線は `prim` = 2、`count` = 2) → `gf3d_draw`。
    - 最後に 0x0110 = 0 を 1 回。
 4. 頂点の値: 四角は (x0,y0)・(x1,y0)・(x0,y1)・(x1,y1) の順。x0・y0 は描く矩形の左上、x1・y1 は右下 (幅・高さを足した値) の整数。z = 0、1/w = 0x3f800000、霧と鏡面の語 = 0xff000000、色は下の表。s・t は元の矩形の同じ角 (texel の整数)。矩形は切らずに置き、切るのは scissor に任せる (切った角の texel が端数になるのを避ける)。F32 は `gf3d_f32(n, d)` (§4.2)。座標は d = 1、線の中心は d = 2。
+
+#### op の道と ROP4
 
 **op の道**
 
@@ -813,17 +732,19 @@ static int copy_cpu(struct gf_v2 *g, const struct gfx2_ext *x, const GFX2_3dCopy
 | ALPHA、`GFX2_F_ALPHA_PIXEL` あり | 元を unit 0、最近傍。固定の fragment、`env` = 0 (掛ける) | α = `fg.x & 255` として 0xαααααααα (元は掛け済みの色なので、色にも α を掛ける) | 1、5 (`gfx2_px_over` の式 s × α + d × (1 − s.a × α) になる) |
 | ALPHA、なし | 同じ、`env` = 1 (置き換え)。元が ARGB8888 で先も ARGB8888 は NOSYS (元の α を 1 と読ませる口が無い) | 0xffffffff | 13、14、`color` = α << 24。α = 255 は混ぜを切る |
 | COPY + SRCKEY | 元が ARGB8888 なら NOSYS。ほかは元を unit 0、最近傍、`GFX2_TX_KEY`、`key` = `skey.v` を 0xRRGGBB にした値 (565 は上位の bit の繰り返しで広げる)。固定の fragment、`env` = 1 | 0xffffffff | 切る |
-| 斜めの LINE | texture なし。固定の fragment。頂点は (dx + 0.5, dy + 0.5) から (sx + 0.5, sy + 0.5) へ (終点を除く) | ARGB8888 は `fg.v` の α もそのまま。ほかは `fg.v` を先の形式から 0xAARRGGBB に (α = 255) | `i = gf_v2_fill_alu(op->rop)` (新。gf_v2_preflight.c の `masked` の中の `fill[]` をファイルの static に上げ、番号を返す。無ければ −1) が 0 以上なら `flags` = 4・`logic` = i (i = 3 は切る)。−1・模様つき・planemask が全部でない時は NOSYS |
+| 斜めの LINE | texture なし。固定の fragment。頂点は (dx + 0.5, dy + 0.5) から (sx + 0.5, sy + 0.5) へ (終点を除く) | ARGB8888 は `fg.v` の α もそのまま。ほかは `fg.v` を先の形式から 0xAARRGGBB に (α = 255) | `i = gf_v2_fill_alu(op->rop)` (gf_v2_preflight.c の static の `fill[]` の番号を返す。無ければ −1) が 0 以上なら `flags` = 4・`logic` = i (i = 3 は切る)。−1・模様つき・planemask が全部でない時は NOSYS |
 
 - 混ぜの欄が「切る」でない行は、41 の `flags` = 2 (混ぜる)、`eq_rgb = eq_a` = 0。「切る」は 41 を全部 0 で渡す。
 - ALPHA は拡大・縮小つき (`sw・sh` と `dw・dh` が違ってよい)。元の角は (sx, sy)・(sx + sw, sy + sh)。
 - 斜めの線は X1d で SW (`gfx2_px_line`) と同じ画素かを見る。違えば gf3d_quad.c の定数 1 つで NOSYS に戻す。
 
 **ROP4 (上下の rop が違う物)**
-- 四角でなく、今ある 2D の命令 3 つに開く (gf_v2_ops.c の `check`・`emit` の ROP4 の枝。今は上下が違うと NOSYS を返している所)。受けるのは `rop` = 0xaacc (mask が 1 の画素は元を写し、0 の画素は先のまま) だけ。ほかの組は NOSYS (SW の帯)。
+- 四角でなく、今ある 2D の命令 3 つに開く (gf_v2_ops.c の `masked_copy`)。受けるのは `rop` = 0xaacc (mask が 1 の画素は元を写し、0 の画素は先のまま) だけ。ほかの組は NOSYS (SW の帯)。
 - 条件: 元と先が別の面・同じ形式・どちらも VRAM、模様・鍵・filter なし、planemask が全部。
 - 開いた 3 つ (どれも元の `ex` の写しで `op` だけ替える。位置・大きさ・`clip`・`cpu`・`cpu_pitch` は元のまま): (1) COPY、rop 0x66 (先 ^= 元)。(2) MONO、`fg.v` = 0、`bg.x` = `GFX2_CX_TRANSPARENT`、mask は `ex->cpu` (mask が 1 の画素を 0 にする)。(3) COPY、rop 0x66。mask = 1 の画素は 0 ^ S = S、mask = 0 の画素は D ^ S ^ S = D になる。
 - `check` は 3 つを順に `gf_v2_plan` に通し、全部 0 なら 0 (1 つでも NOSYS なら NOSYS。先が ARGB8888 は (1) が断るので SW)。`emit` は 3 つを順に今の op の道で積む (同じ fence)。
+
+#### COMPOSITE と色の表による展開
 
 **COMPOSITE (拡張 2)**
 - 描く矩形 = (`dx`, `dy`, `w`, `hgt`)。元の角 = (`sx`, `sy`)、mask の角 = (`mx`, `my`)。面の元は unit 0・tex0、mask は unit 1・tex1 (単色の元でも mask は unit 1)。どちらも最近傍。単色の元は頂点の色 = `solid` (掛け済みの ARGB をそのまま)、面の元は 0xffffffff。
@@ -859,6 +780,8 @@ static int copy_cpu(struct gf_v2 *g, const struct gfx2_ext *x, const GFX2_3dCopy
 
 縦横それぞれ 1〜10 倍の整数倍。fragment (20 語、`control` = 0x04000000) は unit 1 から番号 i を読み、(i + 0.5) / 256 で unit 0 の表を最近傍で引く。[命令列と RGB565 の広げ方](PAL_BLIT_DESIGN.md#4-geforce-6200)。
 
+#### 動画の写しと重ね合わせ
+
 **動画の写し (拡張 7) と重ね合わせ (OVERLAY_SET)**
 - 受けるのは NV12 だけ。先は 7 が `dst` の面、OVERLAY_SET が参照 3 (front)。描く矩形 = `target`、元の角 = `src` の (x, y)・(x + w, y + h)。tex0 = Y の texel の座標、tex1 = その半分 (`gf3d_f32(v, 2)`)。色 0xffffffff、混ぜは切る。`op` = CONVERT は `filter` = 最近傍として同じ道。
 - texture は `gf3d_texture` を通さず、手本 XN nv40_xv_tex.c の `NV40VideoTexture` の語を直に積む (平面の面は器の形式 INDEX8・RGB565 で作ってあり、L8・AL88 として読ませるため)。unit u は 0x1a00 + 32u から 8 語と 0x1840 + 4u の 1 語:
@@ -883,7 +806,9 @@ static int copy_cpu(struct gf_v2 *g, const struct gfx2_ext *x, const GFX2_3dCopy
 - bicubic の表 (512 個 × 4 byte、手本 XN nouveau_xv.c の `NVXVComputeBicubicFilter`): 置き場は枠 1022・1023 (§4.2 の表)。最初に BICUBIC を出す時に作って `gf3_ifc` で置き、`gf3d.bicubic` = 1。作り方は整数で: i = 0〜511、x = (2i + 1) / 1024。f(t) は |t| < 1 で (18|t|³ − 33|t|² + 18) / 24、1 ≤ |t| < 2 で (−6|t|³ + 33|t|² − 60|t| + 36) / 24。w0 = f(x + 1)、w1 = f(x)、w2 = f(x − 1)、w3 = f(x − 2)。byte 0 = trunc((w0 + w1) × 127)、byte 1 = trunc((1 − x + w3 / (w2 + w3)) × 127)、byte 2 = trunc((1 + x − w1 / (w0 + w1)) × 127)、byte 3 = 0 (符号つき 8 bit、0 の向きへ切り捨て。分母を 1024³ × 24 に通分して 64 bit で計算する)。
 - **重ね合わせ**: 参照 0〜2 = 平面、3 = front、4 = 裏。`key_mode` = 0 は、動画の写しと同じ四角を front へ 1 回。`key_mode` = 1 は 2 回描く: (1) 同じ四角を front へ、(2) 裏 (参照 4) を unit 0・最近傍・`GFX2_TX_KEY`・`key` = 裏の形式の生の `key` を COPY と同じく RGB に広げた値・`env` = 1 の固定の fragment で、`target` と同じ矩形・同じ座標 (元の角 = 先の角) で front へ。裏の画素が `key` と等しい所は (2) が捨てるので動画が残り、ほかは裏の画素になる。**front は読まない**。2 回とも 1 つの `emit` (1 つの fence) の中で積む。scissor は 2 回とも `ex->clip`。
 
-**`gf3d_quad_emit` が使う fragment の 2 本** (GF/gf3d_fragment.c、G9b が足す。語を作る中身は G5b の static をそのまま呼ぶ)
+#### fragment の 2 本
+
+**`gf3d_quad_emit` が使う fragment の 2 本** (GF/gf3d_fragment.c、G9b。語を作る中身は G5b の static)
 - `gf3d_fragment_put` は直近の動画・マスクの列の番地と枠を覚える。NV12・bicubic・mask・色の表による展開は static の番地を使う。行列から作る列は前の 40 語と比べ、内容が変わったらその列の記憶を消す。
 - `gf3d_fragment_one` は単色・掛ける・置換・鍵つきごとに §4.7 の 8 語の鍵と枠を覚える。色や座標は頂点の値なので同じ語を使える。DRAW の最後の鍵と枠は別に持ち、16 枠ずつ送る道と再生の順を保つ。
 - どちらも一致すればその枠を結ぶ。違えば `frag.at` に `gf3_ifc` で送り、成功してからその枠を覚えて次に進む。空きがなければ §4.7 と同じ fence を待ち、DRAW と四角の控えを消して先頭に戻す。初期化でも忘れる。どちらも 0x08e4 = 位置 | 1、0x1d60 = `control` (固定は §4.7)、0x0b40 = 0 を積む。同じ設定の SET では動画と裏の 2 枠を再利用し、番地だけの更新で IFC の待ちを挟まない。
@@ -922,6 +847,8 @@ static int copy_cpu(struct gf_v2 *g, const struct gfx2_ext *x, const GFX2_3dCopy
 
 記録の決まりは 3d §6。
 
+#### 装置で通る条件
+
 **装置で通る条件** (`gf_mpeg_check` が見る。1 つでも外れたら NOSYS → ライブラリが SW で解く。中核は `check` を `emit` より前に束の全体で呼ぶので、外れた記録が途中にあっても何も書かない内に返る。`gf_mpeg_emit` は見直さない)
 - `gf_mpeg` の使える印が立っていて、epoch が同じ。
 - こま (列の最初の記録で 1 回。束の中の 6 は全部同じ絵である事を中核が見ている): dst が NV12。dst と `fmt` ≠ 0 の src の 2 平面とも VRAM、`raw` = 0、1 標本、`tiling` = 0、`gpu_off` と pitch が 64 の倍数、pitch が全部 dst の Y と同じ。`w`・`h` が 2032 以下 (大きさのレジスタ 0x27c が 11 bit。envytools pmpeg.xml)。
@@ -929,20 +856,25 @@ static int copy_cpu(struct gf_v2 *g, const struct gfx2_ext *x, const GFX2_3dCopy
 - 使う tap (FRAME は k = 0、FIELD・DUAL_PRIME は k = 0・1。INTRA は見ない) の `ref` が 0 か、2 以下で `src[ref − 1].fmt` ≠ 0。
 - `ref` ≠ 0 の使う tap が指す 16 × 16 (FIELD・DUAL_PRIME は場の 16 × 8) が、半画素の 1 画素ぶんを含めて、こま (W = `dst.w`・H = `dst.h`) の中に収まる (絵の外を指す動きは装置へ出さない)。輝度の `dx`・`dy` で見る: 横は 0 ≤ x + ⌊dx / 2⌋ かつ x + ⌊dx / 2⌋ + 16 + (dx & 1) ≤ W。縦は、FRAME が 0 ≤ yl + ⌊dy / 2⌋ かつ yl + ⌊dy / 2⌋ + 16 + (dy & 1) ≤ H、FIELD・DUAL_PRIME が場の行で 0 ≤ `mby` × 8 + ⌊dy / 2⌋ かつ `mby` × 8 + ⌊dy / 2⌋ + 8 + (dy & 1) ≤ H / 2 (x・yl は 2 の「記録 1 つ」と同じ)。色差は、輝度が収まれば収まる。
 
+#### 初期化と装置の印 (G10a)
+
 1. **G10a (gf_mpeg.c・irq.c・fifo.c)**。状態は gf_mpeg.c の中の static の 1 つ (`struct gf_mpeg`: `ch`、`epoch`、object、文脈の `struct gf_inst`、命令と係数の DMA の object、頁の先頭、使える印)。`gf_mpeg_init(c, ch, dl)` の順:
    1. `epoch` が `ch->epoch` と違えば object・文脈・DMA の object の控えを 0 にする (前の実体は層 2 の停止が片付けている。gf_v2_gart.c と同じ扱い)。使える印を 0 にする。
    2. 頁をまだ取っていなければ、続きの 28 頁 (112 KiB) を `pgalloc_alloc_n_owner(LEDGER_OWNER_KERNEL, 28, MEM_PHYS_EXEC_FLOOR / PAGE_SIZE, pgalloc_limit_pfn(), LEDGER_TOP_DOWN, &first)` で取る。取れなければ NOSPC で戻る (MPEG 無し)。1 度取ったら返さない。番地は `P2V(first × 4096)`。命令 16 KiB (先頭から)・係数 96 KiB (16 KiB から) の 1 組。束は 64 KiB までなので、命令は最大 192 記録 × 20 + 2 = 3842 語、係数は最大 22708 語で、どちらも 1 束が必ず入る。
    3. エンジンの初期の語: 0x00b0e0 = 0x20、0x00b0e8 = 0x20、0x00b32c = 0、0x00b314 = 0x100、0x00b220 = 0x31、0x00b300 = 0x02001ec1、0x00b32c の bit 0 を 1、0x00b100 = 0xffffffff、0x00b140 = 0xffffffff。0x00b200 の bit 0 が 0 になるのを最大 2000 ms 待つ (過ぎたら BUSY で戻り、0x00b140 = 0 に戻す)。
-   4. 文脈: `gf_inst_alloc(f, 264 × 4, 16, true, &ctx)`、0x78 の語 = 0x02001ec1、`gf_inst_read32` で 0 番地を読み戻す。`gf2_fifo_bind_mpeg(ch, ctx.off)` (新、fifo.c。`gf2_fifo_bind_gr` と同じ作りで、レジスタ 0x00330c と RAMFC の 0x54 に `ctx_off >> 4`)。
-   5. object: `gf_mpeg_object_new(ch, handle, &obj)` = `gf_inst_alloc(f, 16, 16, false)` → 0 番地 = 0x3174、4・8・12 = 0 → 読み戻し → `gf2_ramht_add(ch, handle, GF2_RAMHT_ENGINE_MPEG, inst.off, &cookie)`。`GF2_RAMHT_ENGINE_MPEG` = 2 を command.h に足す。失敗は `gf2_gr_object_new` と同じ番号で返す。
+   4. 文脈: `gf_inst_alloc(f, 264 × 4, 16, true, &ctx)`、0x78 の語 = 0x02001ec1、`gf_inst_read32` で 0 番地を読み戻す。`gf2_fifo_bind_mpeg(ch, ctx.off)` (fifo.c。`gf2_fifo_bind_gr` と同じ作りで、レジスタ 0x00330c と RAMFC の 0x54 に `ctx_off >> 4`)。
+   5. object: `gf_mpeg_object_new(ch, handle, &obj)` = `gf_inst_alloc(f, 16, 16, false)` → 0 番地 = 0x3174、4・8・12 = 0 → 読み戻し → `gf2_ramht_add(ch, handle, GF2_RAMHT_ENGINE_MPEG, inst.off, &cookie)`。`GF2_RAMHT_ENGINE_MPEG` = 2 は command.h。失敗は `gf2_gr_object_new` と同じ番号で返す。
    6. 命令と係数の DMA: `gf2_dma_new(ch, handle2, GF2_DMA_IN_MEMORY, GF2_DMA_TARGET_PCI, GF2_DMA_ACCESS_RW, first × 4096, first × 4096 + 112 KiB − 1, &dma)` (線形の PCI の DMA。**GART の DMA は頁の表の形 (線形でない) なので、PMPEG には渡せない**)。
-   7. 輪に積む: subc 0 に PMPEG の object をこの輪の初期化で 1 回だけ結ぶ (0x0000 = handle)。同じ subc の PFIFO REFERENCE (0x0050) は結び付けを変えない。続けて 0x0190 = handle2、0x01a0 = handle2、0x01b0 = `GF2_HANDLE_VRAM_DMA`。fence を出して待つ (3 つの method は割り込みの中で処理される)。成功したら使える印 = 1、`epoch` = `ch->epoch`。
+   7. 輪に積む: subc 0 に PMPEG の object をこの輪の初期化で 1 回だけ結ぶ (0x0000 = handle)。同じ subc の PFIFO REFERENCE (0x0050) は結び付けを変えない。続けて 0x0190 = handle2、0x01a0 = handle2、0x01b0 = `GF2_HANDLE_VRAM_DMA`。fence を出して待つ (3 つの method はソフトの処理が要り、fence の待ちが呼ぶ `gf_irq_poll` の中の `gf_mpeg_irq` がする)。成功したら使える印 = 1、`epoch` = `ch->epoch`。
    - handle = `GF3D_HANDLE(4)`、handle2 = `GF3D_HANDLE(5)`。
    - 途中で失敗したら、その回に作った物を `gf2_object_del`・`gf_inst_free` で返し、0x00b140 = 0 にして、失敗の番号を返す (`gf3d_init` は MPEG 無しで進む)。使える印が 0 の間、`gf_mpeg_check` は NOSYS。
-   - **irq.c**: `GF_IRQ_PMC_MPEG` = 0x00000001 を足して `GF_IRQ_PMC_KNOWN` に入れる。`unused_drain` は、attach の時 (initial) だけ 0x00b100 を掃き、poll の時は飛ばす。`drain` の中で、`poll` か PMC の bit 0 が立っていれば `gf_mpeg_irq(f)` を呼ぶ (fifo・graph の掃きの後)。
+   - **irq.c**: 割り込みは使わない。`gf_irq_poll` (fence の待ちと照会、命令の置き場の空き待ち、`gf_irq_snapshot` などが呼ぶ) が、FIFO の印の回収と `gf_irq_graph` の後に `gf_mpeg_irq(f)` を呼ぶ。
    - **`gf_mpeg_irq(f)`**: 使える印に関係なく動く。stat = 0x00b100、type = 0x00b230、mthd = 0x00b234、data = 0x00b238 を読む。stat = 0 なら戻る。stat の 0x01000000 が立っていて、(a) type = 0x20 で mthd = 0 なら 0x00b308 を読んで同じ値を書く。(b) type = 0x10 で mthd が 0x190・0x1a0・0x1b0 なら、`data << 4` が命令と係数の DMA か `ch->vram_dma` の `inst.off` と同じ時だけ、その object の 0・4・8 番地 (dma0・dma1・dma2) を `gf_inst_read32` で読み、base = `(dma2 & 0xfffff000) | (dma0 >> 20)`、size = dma1 + 1、dma0 の 0x2000 が立っている事を見て: 0x190 は 0x00b300 の 0x00030000 の欄 = `dma0 & 0x00030000`、0x00b334 = base、0x00b324 = size。0x1a0 は 0x00b300 の 0x000c0000 の欄 = `(dma0 & 0x00030000) << 2`、0x00b360 = base、0x00b364 = size。0x1b0 は `dma0 & 0x00030000` が 0 の時だけ 0x00b370 = base、0x00b374 = size。最後に必ず 0x00b100 = stat、0x00b230 = 1。
    - 終わり (層 3 の停止) に足す物は無い (層 2 の停止がエンジンと instmem を片付ける)。
-2. **G10b (gf_mpeg.c)**。`gf3d_walk` が、6 が続く列の最初の記録で 1 回だけ呼び、列の残りは飛ばす。列 = `first` から、番号が 6 でない記録か束の終わりまで。`int gf_mpeg_check(struct gf_v2 *, const struct gfx2_ext *, const GFX2_ExtHeader *first)` は条件だけを見る (0 か NOSYS。中核の `check` と `gf3d_emit` の見積りの 2 回通る)。語数は数えない (列の頭の fence で予約が 0 になり、`gf2_emit` が包みごとに空きを取る)。引数の `need` は消す。`gf_mpeg_emit` の答えは 0 か IO だけ。
+
+#### 束の実行と待ち (G10b)
+
+2. **G10b (gf_mpeg.c)**。`gf3d_walk` が、6 が続く列の最初の記録で 1 回だけ呼び、列の残りは飛ばす。列 = `first` から、番号が 6 でない記録か束の終わりまで。`int gf_mpeg_check(struct gf_v2 *, const struct gfx2_ext *, const GFX2_ExtHeader *first)` は条件だけを見る (0 か NOSYS。中核の `check` と `gf3d_emit` の見積りの 2 回通る)。語数は数えない (列の頭の fence で予約が 0 になり、`gf2_emit` が包みごとに空きを取る)。`gf_mpeg_emit` の答えは 0 か IO だけ。
    - **列の頭**: fence を出して待つ (前の 3D・2D と前の束の復元が終わってから始める)。初期化で結んだ subc 0 のまま、輪へ、0x0200 + 8 × 番号 から 2 語 = Y の `gpu_off`・CbCr の `gpu_off` を、使うこまの分だけ積む。**こまの番号 = 0 が dst、1 が src[0]、2 が src[1]** (tap の `ref` と同じ値)。
    - **命令の面の頭** (位置 0): 2 語 = 0x720000c0、0。
    - **記録 1 つ** (x = `mbx` × 16、yl = `mby` × 16、yc = `mby` × 8、cur = 0):
@@ -964,35 +896,15 @@ static int copy_cpu(struct gf_v2 *g, const struct gfx2_ext *x, const GFX2_3dCopy
 
 ### 4.12 Gz で消す物・残す物
 
-順: (1) V/layer_head.c の `layer_head_adopt` の `a->v1->cursor_show` の行を `if (a->be->cursor_show) (void)a->be->cursor_show(a->ctx, h->head, 0);` に替える。(2) 下の一覧を消す。(3) 検査の一覧を直す。`STUB(` の付いた関数は数えない。
-
-**消す物** (呼び手が無い事は `git grep -w` で見た)
-
-| # | 消す物 | 場所 | 残っている参照 |
-|---|---|---|---|
-| 1 | gf_v2_weak.c を部品から外す (弱い実体 39 本。全部に強い実体がある) | sys/conf/modules.mk | gf_v2_*.c・accel_*.c の強い実体 |
-| 2 | `geforce_set_mode`・`geforce_dpms`・`geforce_cursor_image`・`geforce_cursor_move`・`geforce_cursor_show`・`geforce_vsync`・`geforce_page_flip`・`geforce_gamma` と、v1 の表の 8 つの欄 | GF/backend_geforce.c | 定義と表の行だけ。v1 の口を呼ぶのは V/v1_shim.c (`.v2` の無い adapter だけ)、V/gfx2_v1_display.h (pegc・of_fb・r128 が自分の v1 で使う)、V/layer_head.c (順の (1) で替える) |
-| 3 | `display_result` (static) | GF/backend_geforce.c | 2 の 8 本の中だけ |
-| 4 | `geforce_heat_stop_request` (部品の側の写し) | GF/backend_geforce.c | 部品の中に呼び手なし。常駐の側 (geforce_module.c) は残す |
-| 5 | `gf_start` の `display4` の枝より後ろ (層 4 より前の表示の開始)。`display4` が無い時は −1 を返す 1 行にする | GF/service.c | `display4` を入れるのは `gf4_service_init` だけで、失敗すると部品の初期化が止まる |
-| 6 | `gf_display_palette` の `display4` の枝より後ろ、`gf_display_blank` の `display4` の枝より後ろ。どちらも 5 と同じく −1 を返す 1 行にし、使わなくなった `GF_SEQ_*` の定数も消す (関数と表の欄は残す) | GF/display/palette.c・blank.c | 呼び手は `gf_palette`・`gf_blank` だけで、`display4` がある時しか届かない |
-| 7 | `gf_display_modeset` と static の `load_section`・`load_row`・`load_wait` | GF/display/modeset.c (ファイルの後ろの半分は残す)、宣言 GF/internal.h | 呼び手は 5 で消える所だけ |
-| 8 | checks.c の全部 (`gf_display_checks`・`display_check`・`check_saved`) | GF/display/checks.c、宣言 GF/internal.h | 同じ |
-| 9 | load_row.c の全部 (`gf_load_row`) | GF/display/load_row.c、宣言 GF/internal.h | 7 と、fixture の代わり 2 つ (下) |
-| 10 | `gf4_hw_state_reset` | GF/display/hw_state.c・hw_state.h | 定義と宣言だけ |
-| 11 | `gf5_rom_release` | GF/feature5_rom.c・feature5.h | 定義と宣言だけ |
-| 12 | `video_query`・`video_display_start`・`video_blank` | GF/service.c、sys/include/video_service.h | 定義と宣言だけ |
-
-- 消した後に使われなくなった static (`gf_failure` は `gf_palette`・`gf_blank` が使うので残る) は、`-Werror=unused-function` が出した物を消す。使われなくなった include も外す。
-- ビルドの一覧: sys/conf/modules.mk の `gf_v2_weak.c`・`display/checks.c`・`display/load_row.c`、build/hwdev.mk の `GF_DISPLAY_SOURCES` の `checks`・`load_row`。
+済み (2026-12-29 に確かめた)。v1 の表示の関数と欄 (backend_geforce.c)、`display4` より後ろの古い表示の開始、`gf_display_modeset`・`checks.c`・`load_row.c`・`gf4_hw_state_reset`・`gf5_rom_release`・`video_query` の組は消えている。`gf_v2_weak.c` は部品に入れず、tests/support/fixtures/gfx2/ に置く (部品の一部だけを組む host の試験の代わり)。`layer_head_adopt` は `a->be->cursor_show` を呼ぶ。残っている物:
 
 **残す物** (届かないように見えるが、診断・受入・ほかの機種・表が使う)
 
 | 残す物 | 理由 |
 |---|---|
-| `struct video_ops` と `gf_video_ops` の 8 つの欄 (`gf_display_query`・`gf_display_mode_info`・`gf_start`・`gf_display_framebuffer`・`gf_palette`・`gf_display_start`・`gf_blank`・`gf_display_stop`、その下の `gf_display_blank`・`gf_display_palette`) | 表は devinit.c が渡す。型は tools/hwdev_layout.json の契約。中身は消す物の 5・6 だけ減る |
+| `struct video_ops` と `gf_video_ops` の 8 つの欄 (`gf_display_query`・`gf_display_mode_info`・`gf_start`・`gf_display_framebuffer`・`gf_palette`・`gf_display_start`・`gf_blank`・`gf_display_stop`、その下の `gf_display_blank`・`gf_display_palette`) | 表は devinit.c が渡す。型は tools/hwdev_layout.json の契約。`display4` が無い時の `gf_start`・`gf_display_palette`・`gf_display_blank` は −1 を返す |
 | `gf5_tiles_init`・`gf5_tiles_retire`・`gf5_tile_find`・`gf5_tile_set`・`gf5_tile_clear` | G7c が使う |
-| `gf5_perf_count`・`gf5_perf_get`・`gf5_perf_select`・`gf5_heat_step`、`gf5_volt_*`・`gf5_gpio_*`、`gf5_fan_*`・`gf5_therm_*`、`gf5_state_save`・`gf5_state_restore`・`gf5_state_boot_target`・`gf5_state_free`、`gf4_diagnostic_save`・`gf4_diagnostic_abandon`・`gf4_hw_save` の組 | 診断だけが使う (1 冊目 §1 の 7) |
+| `gf5_perf_count`・`gf5_perf_get`・`gf5_perf_select`・`gf5_heat_step`、`gf5_volt_*`・`gf5_gpio_*`、`gf5_fan_*`・`gf5_therm_*`、`gf5_state_save`・`gf5_state_restore`・`gf5_state_boot_target`・`gf5_state_free`、`gf4_diagnostic_save`・`gf4_diagnostic_abandon`・`gf4_hw_save` の組 | 診断と装置の値 (§4.10、`gf5_test_ops` の表を通る) が使う (1 冊目 §1 の 7) |
 | `gf_foundation_revoke`・`geforce_foundation_display` | foundation_test.c |
 | gf4 の口の `scan_prepare`・`scan_discard` | diag/gf_display_test.c |
 | `gf_accept_transfer` | build/geforce-pc98.mk が `-Dgf_present_rect=gf_accept_transfer` で受入の像に使う |
@@ -1000,23 +912,8 @@ static int copy_cpu(struct gf_v2 *g, const struct gfx2_ext *x, const GFX2_3dCopy
 | `gfinit_resources`・`gfinit_resources_rejected`・`gf_production_identify`・`pci_locate_fn0` | カーネル・hwdev の側が使う (部品の中では届かないが、ソースは共用) |
 | `gf_display_baseline`・`gf_init_run` | recover.c |
 | `gf3_service_start` | command_test.c |
-| `display_deadline`・`display_ops`・`feature5_poll` (backend_geforce.c) | 2 の 8 本のほかに呼び手がある |
-| `STUB(` の付いた関数の全部、`gf2_reserve` | 後の段が中身を入れる |
+| `display_deadline`・`display_ops`・`feature5_poll` (backend_geforce.c) | backend_geforce.c の中に呼び手がある |
 | `GfxBackend` の v1 の 8 つの欄 (型) | pegc・of_fb・r128 が使う |
-
-**gf_v2_weak.c を使う検査の直し**: 弱い実体は「部品の一部だけを組む host の試験」の代わりなので、tests/support/fixtures/gfx2/gf_v2_weak.c へ移す (中身は同じ。include は fixture の gf_v2_ops.c と同じ書き方で `sys/dev/video/geforce/` を指す)。検査は足さない・減らさない。
-
-| 直す所 | 直し方 |
-|---|---|
-| tests/gfx/gfx2_gf_channel.py の `SOURCES` (gfx2_how・gfx2_gf_range が同じ一覧を使う)、gfx2_layer_issue.py | 道を新しい置き場に |
-| tests/gfx/gfx2_gf_display.py の `GF` の一覧 (gfx2_gf_route・gfx2_gf_preflight・gfx2_transfer_edges・gfx2_video_caps・gfx2_handoff_devices・gfx2_gf_user_mode が同じ一覧を使う) | 一覧から外す (強い実体の単位を全部並べているので要らない) |
-| tests/registry.toml の `sources`: gfx2_how・gfx2_gf_channel・gfx2_gf_range・gfx2_layer_issue | 道を新しい置き場に |
-| 同: gfx2_gf_display・gfx2_gf_route・gfx2_gf_preflight・gfx2_transfer_edges・gfx2_video_caps・gfx2_handoff_devices・gfx2_gf_user_mode | その道を消す |
-| docs/decisions/gui/HAL_V2_DESIGN.md の weak の仮の実体の文 | 「`gf_v2_weak.c` は tests/support/fixtures/gfx2/ に置く」に |
-| tests/support/fixtures/gfx2/gfx2_gf_pll.c・gfx2_tmds_budget.c | `gf_load_row` の代わりを消す |
-| 移した gf_v2_weak.c と fixture の gf_v2_ops.c の `gf3_scale_emit` | G7b が引数を替えた後なら `u32 filter` に揃える |
-
-tools/ci/replay/move_map.json は過去の移動の記録なので触らない ([SRC_MOVE](../../SRC_MOVE.md))。
 
 ### 4.13 確かめていない事 (この冊の分)
 
@@ -1048,7 +945,7 @@ tools/ci/replay/move_map.json は過去の移動の記録なので触らない (
 | G10b | 幅・高さが 2032 を超えるこま | 大きさのレジスタが 11 bit なので条件で外した (SW で解く) |
 | G10a | subc 0 に PMPEG の object を初期化で 1 回結ぶ時に割り込み (type 0x20) が来るか、部品の import に `pgalloc_alloc_n_owner`・`pgalloc_limit_pfn` があるか | 来ても処理する。無ければ足す |
 | G10b | PMPEG の tile のレジスタ | 今の tile.c は書かないので、`tiling` = 1 のこまは条件から外した |
-| Gz | 一覧はビルドで確かめていない | 消した後の `make all` で見る |
+| Gz | 一覧はビルドで確かめていない | 済み (一覧の物はコードから消えている、§4.12) |
 
 前提で扱わない: `gf3d_emit` の途中の失敗の後の状態の戻し (次の束が頭で既定を積む)、object を作る途中の装置の故障、`gf5_tile_set` が FAULT になった後、PMPEG のエラーの割り込み (掃くだけ)、枠・番号の一周、lang 1 の命令の中身、rhw が 0 以下の頂点。
 

@@ -1,9 +1,35 @@
 # PowerMac G4 の ATI Rage 128 Pro の表示ドライバ
 
-> 状態: **確定 (2026-12-27)**。起草 fable、レビュー Opus・sol、採否 Opus、確定 PM。R7 と 3D (R8a〜R8d) まで実装済み (2026-12-28)。実機では動かしていない。本文の「スタブ」「まだ無い」は書いた時の記録で、行数は見込み。
+> 状態: **確定 (2026-12-27)**。起草 fable、レビュー Opus・sol、採否 Opus、確定 PM。R7 と 3D (R8a〜R8d) まで実装済み (2026-12-28)。実機では動かしていない。2026-12-29 に今のコードに合わせて畳んだ。畳む前の版は `git show e216a2a55:docs/decisions/ppc/RAGE128_DRV_DESIGN.md`。
 > 前に読む物: [RAGE128_HW.md](RAGE128_HW.md) (以下 HW)、[RAGE128_HAL.md](RAGE128_HAL.md)、[DISPLAY_PROVIDER_DESIGN.md](../gui/DISPLAY_PROVIDER_DESIGN.md) (以下 供給)。CCE・重ね合わせ・拡大・3D の手順は [RAGE128_HW2.md](RAGE128_HW2.md) (以下 HW2)。3D の口の設計は [GFX3D_DESIGN.md](../gui/GFX3D_DESIGN.md) と [GFX3D_RECORDS.md](../gui/GFX3D_RECORDS.md) (以下 3D)。
 > 出典の略号: X = xf86-video-r128 (524f48c4f7c8)、N = NetBSD r128fb.c 1.51、F = FreeBSD drm stable/12、K = xorg-server 1.5.0 の KDrive ATI、H = Haiku の ati、M = Mesa の r128、XO = xf86-video-r128 6.8.4 の r128_accel.c、K0 = K の前の版の r128_blendtmp.h。関数名で指す。ソースの略号: R/ = `sys/dev/video/rage128/`、P/ = `sys/platform/powermac/`、V/ = `sys/hal/gfx/v2/`、GF/ = `sys/dev/video/geforce/`。レジスタの番地と語の値は 16 進。「type 0 (番地, n)」は `(n−1)<<16 | 番地>>2` の頭と n 語。
 > メーカーの資料と GPL の実装は使わない (U162)。**食い違う所は、PowerMac で動いている N を先に採る。** モードの設定だけは N に無いので X。
+
+**要点**
+- 部品 `/boot/rage128.mod` の独立の後端。`GFX=rage128` は受入が済むまで 1 回きり (§4)。戻る先は of_fb。
+- 起動の部品は R0 の診断 (§5) を出した後、要る物が揃えばそのまま後端を登録して画面を引き取る (§8.1)。
+- 描画は CCE のパケットの形で組み、送り方は MMIO・CCE の PIO・PCI GART の輪の 3 つ (§8.5・§8.6)。`RAGE128_STEP` で止める段を選べる (§8.5)。
+- **実機では 1 度も動かしていない**。確かめる事は §5.6、§8 の各段の末尾、§12。
+
+| 何をする時 (症状・機能・ソース) | 読む節 |
+|---|---|
+| 画面が出ない・固まった・戻し方・`GFX=rage128` の選び方 | §4、§10 |
+| 部品が読めない・引き取らない、起動の順、失敗の表 (`rage128_boot.c`・`rage128_body.c`・`r128_v1.c`・`display_provider.c`) | §3、§8.1 |
+| 起動ログの `[rage128]` の診断の行 (`r128_snapshot.c`) | §5 |
+| モード・PLL・DDA・CRTC の計算と行の表 (`r128_clock.c`・`r128_mode.c`) | §6、§8.2、§8.3 |
+| パレット・色が違う (`r128_dac.c`) | §2、§8.1、§8.3 |
+| EDID・DDC・一覧から行が消える (`r128_ddc.c`・`edid_range.c`) | §8.3 |
+| カーソル (`r128_cursor.c`) | §8.4 |
+| VRAM の割り当て・写し・例外の行の表示 (`console_text.c`・`lock.c`) | §7 |
+| 2D の命令・fence・リセット (`r128_2d.c`・`r128_send_mmio.c`・`r128_pkt.c`・`r128_v2.c`) | §8.5 の小見出し |
+| 裏と走査・flip・子の画面 (`r128_draw.c`) | §8.5「画面の裏と走査の面」、§7 |
+| CCE・PCI GART (`r128_send_cce.c`・`r128_send_ring.c`) | §8.6 |
+| 割り込み・帰線待ち (`r128_irq.c`) | §8.7 |
+| 重ね合わせ YUV (`r128_overlay.c`) | §8.8 |
+| 拡大・α・合成 (`r128_scale.c`) | §8.9 |
+| 3D (`r128_3d*.c`) | §8.10、GFX3D_RECORDS §5 |
+| 段の記号 → 触るファイル・検査 | §9 |
+| 実機で確かめていない事 | §12 |
 
 ## 1. 結論
 
@@ -29,7 +55,7 @@
 | 部分 | 置き場 | 中身 |
 |---|---|---|
 | 部品 | `sys/dev/video/rage128/` → `/boot/rage128.mod` | レジスタ・時刻・色・カーソル・描画・割り込み・重ね合わせ・3D |
-| 常駐の読み込み | `sys/dev/video/rage128/rage128_module.c` | `gfx_module_load` を呼ぶ (`cirrus_module.c` の形、約 60 行) |
+| 常駐の読み込み | `sys/dev/video/rage128/rage128_module.c` | `gfx_module_load` を呼ぶ (`cirrus_module.c` の形) |
 | 機種の側 | `sys/platform/powermac/rage128_boot.c` | カードを引く、写す、VRAM の量、窓の物理を返す `pm_rage128_window`、PCI の Command、割り込みの線、DMA の頁、1 回きりの書き戻し |
 | 供給の表 | `display_provider.c` (PowerMac) | rage128 の行を of_fb の**前**に足す。台帳の組は起動ごとに 1 つ (§8.1 の C)。組を取った行がその起動の受け皿で、rage128 で取れなければ最後の行 (of_fb) |
 
@@ -61,7 +87,7 @@
 
 **R4c の頁** (`pm_rage128_load`、`rage128_module_load` の前): `pgalloc_alloc_n_owner(LEDGER_OWNER_KERNEL, 25, 0, 0x1000, LEDGER_BOTTOM_UP, &pfn)` で 16 MB より下に続きの 25 頁を取る (持ち主は KERNEL。`LEDGER_OWNER_GFX` は装置の持ち主なので pgalloc が断る)。頭の 17 頁が輪、後ろの 8 頁が表。VA は `P2V`。0 で埋めて `dma_sync(…, 1)`。取れなければ 4 つの欄を NULL・0 にして続ける (起動ログに `[rage128] ring pages none`)。起動の間は返さない。
 
-**R5 の線**: `pci_capture.inc` の `pci_function` が、今 OHCI にだけ呼んでいる `pci_irq()` を 1002:5046 にも呼ぶ (`PM_IRQ_ROWS` は 8 のままで足りる)。`pm_rage128_load` はカードを引いた時の host・bus・dev・fn で `pm_irq_pci` を呼び、0xff でなければ `pm_mpic_line_add` を呼んでから `ctx.irq` に入れる。
+**R5 の線**: `pci_capture.inc` の `pci_function` は、OHCI と 1002:5046 に `pci_irq()` を呼ぶ (`PM_IRQ_ROWS` は 8 のままで足りる)。`pm_rage128_load` はカードを引いた時の host・bus・dev・fn で `pm_irq_pci` を呼び、0xff でなければ `pm_mpic_line_add` を呼んでから `ctx.irq` に入れる。
 
 ## 4. 選び方と、画面が出なくなった時の戻し方
 
@@ -99,7 +125,7 @@ OF の画面では面に貸すメモリは無い。窓は主記憶に置く（[S
 | `dac_window.c`・`.h` | `pm_pci_window(c, 関数の番号, reg, *pa, *bytes)` を出す。`pm_dac_window` の条件は変えない |
 | `rage128_boot.c` (新) | 5.3 と、`display_provider.c` の行の `load` |
 | `rage128_module.c` (新) | `gfx_module_load`。`gfx_backend_rage128 = GFX_BACKEND_ABSENT` |
-| `rage128_body.c` (新) | 部品の入口。5.4 を呼び、**R0 の間は 1 を返す** (後端を登録しない) |
+| `rage128_body.c` (新) | 部品の入口。5.4 を呼ぶ (その後は §8.1 の B4) |
 | `r128_reg.h` (新) | 使う番地だけ書き起こし。X の許諾の文を頭に置く |
 | `r128_snapshot.c` (新) | 控えと出力 |
 | `r128_clock.c` (新) | §6 の PLL・DDA・CRTC の純粋な計算。R2a がそのまま使う |
@@ -128,7 +154,6 @@ OF の画面では面に貸すメモリは無い。窓は主記憶に置く（[S
 4. 色表: 00b0 を控える → 00b0 = 0 → 00b4 を 256 回読む (番号は自分で進む) → 00b0 を戻す。0058 の bit 5 (どちらの色表か) も出す。`clut` と違う数と最初の違いを 1 行で出す。
 5. 走査の行: 0210 の bit 16-26 を `now_us` で 500 ms の間読み続け、値が前より小さくなった回数と、最初と最後の折り返しの時刻から垂直の周波数を、最大の行の番号と一緒に出す。割り込みの線が無くても測れる。
 6. 自己照合 (5.5)。
-7. 1 を返す。
 
 ### 5.5 自己照合
 選ばれた組 (PLL の 4 + DIV_SEL) を `div` とする。`rd = PLL3 & 0x3ff`、`fb = div & 0x7ff`、分周の符号 = `div` の bit 16-18。
@@ -139,7 +164,7 @@ OF の画面では面に貸すメモリは無い。窓は主記憶に置く（[S
 
 ### 5.6 出力と受入
 1 行は `[rage128] ` + 番地=値 を 4 組まで、全体で 60 行以内。
-**実機で見る事**: (1) 画面は今のまま、文字も GUI も出る。(2) `/var/log/boot.log` の `[rage128]` の行。(3) 起動の後に `GFX` が `of_fb` へ戻っている。(4) もう 1 度 `reboot` すると `[rage128]` の行が出ない。人がする事は、起動の操作だけ。
+**実機で見る事 (R0 当時の受入。今の選び方・診断・引き取り・再起動は §4・§8.1 と tasks/ppc/G4_RAGE128_PROCEDURE.md)**: (1) 画面は今のまま、文字も GUI も出る。(2) `/var/log/boot.log` の `[rage128]` の行。(3) 起動の後に `GFX` が `of_fb` へ戻っている。(4) もう 1 度 `reboot` すると `[rage128]` の行が出ない。人がする事は、起動の操作だけ。
 **決まる値**: VRAM の量 (00f8)・メモリの種類・rd・XCLK・DIV_SEL・窓の前半と後半 (0100・0104・0108)・CONFIG_CNTL・DAC の 8 bit・CCE と bus master の今の状態・FIFO の数・EDID の有無・2 つ目の CRTC の材料。
 
 ## 6. 計算 (整数だけ。単位は 10 kHz、`Div(a,b)` = 四捨五入の割り算)
@@ -226,13 +251,11 @@ XCLK 103・118・140 MHz × メモリの表 4 種 × 全部の行と深さ (288 
 
 | 段 | 頭 | 中 | 最後の 4 KB |
 |---|---|---|---|
-| R1〜R3 | 走査 (窓の 8 MB まで) | heap は出さない | カーソルの絵 |
-| R4a-1 | `[0, 0x7C0000)` 内蔵の走査 (今までどおり全部の深さ)、`[0x7C0000, 0x800000)` 作業域 (256 KB) | `[0x800000, …)` heap | 同じ |
-| R4a-2 から | `[0, 0x240000)` 内蔵の走査 (8 bit、1920x1200 = 2,304,000 byte)、`[0x240000, 0x280000)` 作業域 (256 KB) | `[0x280000, …)` heap | 同じ |
+| R4a-2 から | `[0, 0x240000)` 内蔵の走査 (8 bit、1920x1200 = 2,304,000 byte)、`[0x240000, 0x280000)` 作業域 (256 KB) | `[0x280000, …)` heap | カーソルの絵 |
 
-- 作業域と heap の頭は R/`r128_send.h` の定数 `R128_WORK_BASE`・`R128_HEAP_BASE` の 2 つで、R4a-2 が値を替える。R4a-1 の間は 16・32 bit の走査がまだ内蔵の走査に置かれる (1600x1200x32 = 7,680,000 byte) ので、低い所に heap を置くと画面と重なる。
+- 作業域と heap の頭は R/`r128_send.h` の定数 `R128_WORK_BASE`・`R128_HEAP_BASE` の 2 つ。
 - 台帳の面は 1 組。DISPLAY = 窓 8 MB (種別 rage128、1 行 = 幅)、CLIENT = 影 (RAM、OF の 幅 × 高さ、持ち主は `LEDGER_OWNER_BOOT` で GUI の開始に gshell へ移る)。R2a の小さい行は同じ影の中に入れる。OF の画面より大きい 8 bit の行は R2a の一覧に出さない。
-- 走査 1 枚の大きさ: 1280x1024x32 = 5,242,880、1600x1200x32 = 7,680,000、1920x1200x16 = 4,608,000、1920x1200x32 = 9,216,000 byte。窓に入らないのは最後の 1 つだけなので、**1920x1200x32 は R4a-2 から一覧に出す** (`r128_mode_depths` の「窓 − 4 KB」の条件を、`r128_heap_range` の大きさに替える)。
+- 走査 1 枚の大きさ: 1280x1024x32 = 5,242,880、1600x1200x32 = 7,680,000、1920x1200x16 = 4,608,000、1920x1200x32 = 9,216,000 byte。窓に入らないのは最後の 1 つだけなので、**1920x1200x32 も一覧に出る** (`r128_mode_depths` の条件は `r128_heap_range` の大きさ)。
 - **R4a-2 から、16・32 bit の走査は VRAM の面だけ**。内蔵の走査は 8 bit 1 枚の大きさしか無く、広い行を写すと作業域と heap を壊す。`validate` は SYSMEM の面を 8 bit の行の時だけ通す。
 - **32 MB の時**: heap は 30,928,896 byte。1920x1200x32 の走査と裏 (18.4 MB) が同時に入る。
 - **16 MB の時**: heap は 14,151,680 byte。1600x1200x32 と 1920x1200x32 は走査 1 枚だけが VRAM で、裏は RAM (帯ごとに HOST_DATA で送る)。物の大きさで決まり、ほかの行は裏も VRAM に入る。
@@ -246,15 +269,15 @@ XCLK 103・118・140 MHz × メモリの表 4 種 × 全部の行と深さ (288 
 ### 7.2 VRAM へ入る道・出る道は 1 本ずつ
 - **書く**: 窓に全部入る面は素の写し。はみ出す面は HOST_DATA (面の途中で切り替えない)。
 - **読む**: 窓に入る面は「描画を待って掃く → 読む」。はみ出す面は「作業域へ帯で写す → 待って掃く → 作業域から読む」。どちらも VRAM の行の頭を 4 byte 境界まで byte で読み、続きは素の u32 で読み、末尾の端数だけ byte で読む。RAM 側が揃わない時は語を一度変数に受けて写す。帯は 1 行 7680 byte でも 34 行入る。
-- **アプリの写像** (R4a-2、GeForce と同じ): VRAM の heap の面は、窓の外の物もアプリが錠を取って読み書きできる。写像は物理の番地 (`bar0 + gpu_off`) で作る。直すのは 2 つ。
-  - V/`lock.c` の `gfx2_surf_page` の VRAM の枝: 先に `cache = a->be->vram_map_attr` を見て、0 の時だけ `platform_vram_va(phys)` を引く (NULL なら NOSYS、あれば今の式で `cache` を出す)。今は `platform_vram_va` を先に引くので、窓の外が NOSYS で断られる。
+- **アプリの写像** (R4a-2、GeForce と同じ): VRAM の heap の面は、窓の外の物もアプリが錠を取って読み書きできる。写像は物理の番地 (`bar0 + gpu_off`) で作る。効くのは 2 つ。
+  - V/`lock.c` の `gfx2_surf_page` の VRAM の枝: 先に `cache = a->be->vram_map_attr` を見て、0 の時だけ `platform_vram_va(phys)` を引く (NULL なら NOSYS、あれば PTE の属性から `cache` を出す)。`platform_vram_va` を先に引くと、窓の外が NOSYS で断られる。
   - 後端の表 `r128_v2` に `.vram_map_attr = PTE_PCD`。
   - `platform_vram_va` は OF の画面の写像だけを知る今の形のまま。PC-98 は `vram_map_attr` が 0 なので動きは変わらない。`caps.vram_cpu_bytes` は GeForce と同じに 0。
 
 ### 7.3 どの口が、いつ写すか
 | 面 | 口 | 動き |
 |---|---|---|
-| SYSMEM の走査 (文字の画面・起動の絵・v1 のアプリ、R3 までは GUI も) | `mode_set` | 全行を内蔵の走査へ写す |
+| SYSMEM の走査 (文字の画面・起動の絵・v1 のアプリ) | `mode_set` | 全行を内蔵の走査へ写す |
 | 同じ | `front_row`・`present`・v1 の `present_rect` | 汚れた所だけ写す |
 | 同じ | `flip` | 新しい面の全行を写す |
 | VRAM の走査 (R4a-2 から) | `mode_set`・`flip` | CRTC_OFFSET を面の `gpu_off` に、CRTC_PITCH を面の 1 行に。写さない |
@@ -262,26 +285,30 @@ XCLK 103・118・140 MHz × メモリの表 4 種 × 全部の行と深さ (288 
 
 
 ### 7.4 例外の行
-常駐の 1 変数 `pm_scan_view` (走査の VA・1 行・幅・高さ・画素の byte 数・開始位置・CRTC_OFFSET の番地・内蔵の走査の VA) を、部品が書く (R3 までは `r128_scan`、R4a-2 からは `r128_front_show`)。`fault_line` はこれだけを読み、CPU で描く。描画の回路・色表は使わない (直接色は 0xFF と 0x00 で埋める)。組を of_fb で取った時は今の of_fb の番地を同じ変数に入れる。
+常駐の 1 変数 `pm_scan_view` (走査の VA・1 行・幅・高さ・画素の byte 数・開始位置・CRTC_OFFSET の番地・内蔵の走査の VA) を、部品が書く (`r128_front_show`)。`fault_line` はこれだけを読み、CPU で描く。描画の回路・色表は使わない (直接色は 0xFF と 0x00 で埋める)。組を of_fb で取った時は今の of_fb の番地を同じ変数に入れる。
 
-VA があって `offset_reg` もある時は、先に `pm_scan_view.offset` (その面の開始位置) を `offset_reg` に LE で書く。帰線まで預けた切り替えが残っていても、文字を書いた面が映る。走査の面が窓の外 (VA = NULL) の時の枝は R4a-2 が書く。順: `offset_reg` に LE で 0 を書く → `pm_scan_view.va` = 内蔵の走査の VA (幅・高さ・1 行・画素の byte 数は今の値のまま。022c を替えないので合う) → 頭から `PM_RH_TOP + 32 × 倍率` 行を 0 で塗る → 今の道で描く。`va` が NULL でなくなるので、塗るのは 1 回だけになる。
+VA があって `offset_reg` もある時は、先に `pm_scan_view.offset` (その面の開始位置) を `offset_reg` に LE で書く。帰線まで預けた切り替えが残っていても、文字を書いた面が映る。走査の面が窓の外 (VA = NULL) の時の順: `offset_reg` に LE で 0 を書く → `pm_scan_view.va` = 内蔵の走査の VA (幅・高さ・1 行・画素の byte 数は今の値のまま。022c を替えないので合う) → 頭から `PM_RH_TOP + 32 × 倍率` 行を 0 で塗る → 今の道で描く。`va` が NULL でなくなるので、塗るのは 1 回だけになる。
 アプリが落ちた時は文を出した後も GUI が続くので、部品の「前面へ書く口」(§8.5) が、`va` が前面の値と違うのを見て `r128_front_show(0)` で元の面へ戻す。
 
 ## 8. 各段
 
 ### 8.1 R1 骨 (8 bit、OF の解像度のまま)
 
-**受け皿** (共通の `sys/hal/gfx/provider.c` と `sys/include/display_provider.h`): 変数 1 つと `display_provider_fallback()`・`display_provider_set_fallback(be)` の 2 本。初期値は `DISPLAY_FALLBACK_BACKEND`。gfx_core.c と .inc の、初期値以外の使う所をこの関数に替える (供給 §8 の残り)。PC-98 は set を呼ばないので今のまま。GUI の入口 (`shell_loop_ops.c`)・2 画面の問い (`display_dual.c`)・`public_init_ok`・`present_ok`・影の転送・`default_mode_from_config` も同じ関数を通す。`display_provider_builtin_pref` は受け皿の種別を返す。
+#### 受け皿と表の行・of_fb からの引き継ぎ
 
-**表の rage128 の行に足す欄**: `client_before_init = true` (最初の `init` が影を読む)、`scan_pool = GFX2_POOL_SYSMEM`、`leave_on_switch = true`、`bundle_role = LEDGER_ROLE_CLIENT`、`connector_type = GFX2_CONN_VGA`、`sync = rage_sync`、`apply_palette = session_palette` (今の `of_fb_session_palette` を改名して 2 行で共用)。部品は `native_provider = ctx->backend` を入れる。
+**受け皿** (共通の `sys/hal/gfx/provider.c` と `sys/include/display_provider.h`): 変数 1 つと `display_provider_fallback()`・`display_provider_set_fallback(be)` の 2 本。初期値は `DISPLAY_FALLBACK_BACKEND`。gfx_core.c と .inc の、初期値以外の使う所はこの関数を通す (供給 §8)。PC-98 は set を呼ばないので今のまま。GUI の入口 (`shell_loop_ops.c`)・2 画面の問い (`display_dual.c`)・`public_init_ok`・`present_ok`・影の転送・`default_mode_from_config` も同じ関数を通す。`display_provider_builtin_pref` は受け皿の種別を返す。
+
+**表の rage128 の行に足す欄**: `client_before_init = true` (最初の `init` が影を読む)、`scan_pool = GFX2_POOL_VRAM` (§8.5)、`leave_on_switch = true`、`bundle_role = LEDGER_ROLE_CLIENT`、`connector_type = GFX2_CONN_VGA`、`sync = rage_sync`、`apply_palette = session_palette` (2 行で共用)。部品は `native_provider = ctx->backend` を入れる。
 
 **of_fb の口が今している仕事の引き継ぎ** (無いと、GUI を閉じた後に文字の画面が戻らない)
-- `display_text_hide()` は、PowerMac の `display_provider.c` に `display_provider_post_init()` (gfx_core.c に既にある weak の口) を定義して呼ぶ。of_fb の `enter` からは消す。部品は呼ばない。
+- `display_text_hide()` は、PowerMac の `display_provider.c` に `display_provider_post_init()` (gfx_core.c の weak の口) の定義が呼ぶ。of_fb の `enter` と部品は呼ばない。
 - `display_provider_set_palette`・`display_provider_restore_palette`: 今の受け皿が of_fb でなければ `gfx2_palette_update_v1(gfx2_active(), first, count, rgb)` を返す。set は先に `display_provider_present_ok()` を見て、偽なら BUSY。
 - `of_fb_leave_palette` の 3 か所は `display_provider_fallback()->leave()` にする。rage128 の `init` と `leave` は `ctx->clut` の 256 色を書く (文字の色は OF の色表の番号)。`enter` は `gfx_palette_default256` の 256 色を書き、`gfx2_pal_set` にも入れる (`of_fb_enter_frame` と同じ)。
 - `shutdown` は走査を止めない。次の `probe` は 1。
 - `init` の失敗は `[rage128] init step=%s rc=%d` を 1 行出し、以後 `probe` は 0。`display_provider_init_failed` は渡された後端の `shutdown()` を呼ぶ。
 - 縦の巻きは v1 の口 (`display_scroll`) では受けない。VRAM の面の表示の開始位置 (0224) をずらす形で、両機種共通の公開の口から使えるようにする (U164。形と段は [SCROLL_DESIGN](../gui/SCROLL_DESIGN.md)、Rage の分は R4a-2 の直後の SC5)。
+
+#### 起動の順と失敗の表
 
 **順** (B と C はカードに書かない。書くのは R0 の診断の 0008・00b0 の番号の口だけ)
 
@@ -292,10 +319,10 @@ B. `pm_rage128_load` (`rage128_boot.c`)。戻り値は今のまま (0 = 登録�
 2. 00f8 を読む = VRAM の量。8 MB 未満・64 MB 超・頁の倍数でない時は `[rage128] vram=%x` を出して -1。
 3. 窓 8 MB (0xFE800000) とカーソルの 1 頁 (0xFE3CF000) を `paging_map_phys`。失敗は今の `[rage128] map failed` で -1。
 4. 文脈に `vram`・`window_bytes`・`cursor`・`scan_view`・`backend` を入れて `rage128_module_load`。部品の入口 `rage128_module_init` は、頭で `r128_snapshot` (R0 の診断) → **要る物が揃わなければ `[rage128] no %s -> of_fb` を出して 1** (`ctx->clut` が無い = OF の 256 色が採れていない、OF の画面の幅・高さが 0、**OF の幅・高さと同じ行が §6.4 の表に無い** = `[rage128] no OF row -> of_fb`、保存した GFXMODE があっても同じ) → 後端の表を埋める → 0 を返す。D に入る前に分かる足りない物は、全部ここか B の中で断る (窓は 0 になり、C は of_fb の記述で今のとおり通る)。`gfx_module_load` は口の検査と登録の参照が通った後にだけ `gfx_backend_rage128` へ写す。
-5. 今の `[rage128] diag end rc=%d` を出す。rc が 0 なら、続けて `idle_work_run()` を 300 ms 回す。画面の引き取りで CPU が止まっても、診断の値が LAN のログに残る。新しい `pm_rage128_window()` (weak、`rage128_boot.c`) は、rc が 0 だった時だけ BAR0 の物理を返し、ほかは 0。
+5. 今の `[rage128] diag end rc=%d` を出す。rc が 0 なら、続けて `idle_work_run()` を 300 ms 回す。画面の引き取りで CPU が止まっても、診断の値が LAN のログに残る。`pm_rage128_window()` (weak、`rage128_boot.c`) は、rc が 0 だった時だけ BAR0 の物理を返し、ほかは 0。
 
 C. `display_provider_boot_reserve` (PowerMac の `display_provider.c`)。今の of_fb の手順を、記述 (種別・資源の範囲・DISPLAY の頁数と頭のずれ・1 行) だけ替えて 1 度通す。
-1. 頭の検査は今のまま (OF の画面が 8 bit で開いている事)。二度目を断る条件は `saved.display` から「組を取った種別」の変数に替える。
+1. 頭の検査は今のまま (OF の画面が 8 bit で開いている事)。二度目は「組を取った種別」の変数 (`reserved_kind`) で断る。
 2. 記述を選ぶ。`pm_rage128_window()` が 0 でなければ rage128 = `LEDGER_SF_RAGE128`、BAR0 の頭から 2048 頁、ずれ 0、1 行 = 幅。ほかは of_fb = 今の値。
 3. `ledger_device_commit(DEVRES_GROUP_FIXED, …)`。0 以外は今と同じに戻る。
 4. `ledger_resource_set_map` → 影 (`pgalloc_alloc_n_owner`) → CLIENT → DISPLAY。今のコードと後始末の 2 行のまま。DISPLAY は MMIO・UC・`LEDGER_OWNER_GFX`・貸さない。
@@ -310,14 +337,16 @@ D. `gfx_console_init` → `begin_display(0, display_provider_fallback(), true)` 
 |---|---|---|
 | B1 カードが無い・BAR が合わない・書き戻せない・PCI | 台帳は空。書き戻しの後なら `GFX=of_fb` | of_fb。C が of_fb の記述で今のとおり通る |
 | B2・B3 VRAM の量・写像 | 台帳は空。写した頁 (使わない) | of_fb。同上 |
-| B4 部品が無い・版が違う・メモリ不足・口の検査・OF の色表が無い | 台帳は空。部品は `module_abort` で外れ、`gfx_backend_rage128` は空のまま。入口まで届いていれば診断の行は出ている | of_fb。同上 |
+| B4 部品が無い・版が違う・メモリ不足・口の検査・clut、使える OF モード、OF と同寸の行のどれかが欠ける | 台帳は空。部品は `module_abort` で外れ、`gfx_backend_rage128` は空のまま。入口まで届いていれば診断の行は出ている | of_fb。同上 |
 | C1 OF の画面が無い、C3 窓の資源、C4 影・面が取れない | C4 は窓の資源 1 件 (面は後始末の 2 行で返る) | 無し。of_fb だけの版でも同じ結果 (of_fb の影は 1 行が OF の値なので、同じか大きい)。`FB off step=target`、起動は続く |
 | D `probe`・`init` | 組と部品 | 無し。起動は続き、起動ログは保存される。次の起動は of_fb (§4) |
 
-- **最初の `mode_set`** (N `r128fb_init`): 消灯 (0054 の bit 10) → 掃き → CONFIG_CNTL の下位 2 bit = 0、0228 = 0、0224 = 0、022c = 幅 ÷ 8 → 描画の既定 (R4a-1 からはここでは書かない。§8.5 の「送りの始め・止め」) → 色表 256 個 → 影と全行を黒にする → 点灯 (0054 の bit 8〜10 = 0)。時刻は触らない。OF の画面が無い時 (C1) は R2a で時刻を書くようになるまで文字の画面なし。
+#### 最初の mode_set・色・V2 の口
+
+- **最初の `mode_set`** (N `r128fb_init`): 消灯 (0054 の bit 10) → 掃き → CONFIG_CNTL の下位 2 bit = 0、0228 = 0 → (0224 と 022c は `r128_front_show` が書き、描画の既定はここでは書かない。§8.5) → 色表 256 個 → 影と全行を黒にする → 点灯 (0054 の bit 8〜10 = 0)。時刻は触らない。OF の画面が無い時 (C1) は R2a で時刻を書くようになるまで文字の画面なし。
 - **色** (N `r128fb_putpalreg`): 0058 の bit 5 = 0・bit 8 = 1 (bit 0-2 は保つ) → 00b0 = 番号 → 00b4 = `R<<16 | G<<8 | B`。替わった番号だけ。
 - **`dpms`**: 0054 の bit 8-10 だけ。
-- **V2 の口**: 中身があるのは caps・enum・mode_set・flip・flip_done・palette・dpms・stop。残りは部品の text の中の既定。列挙の終わりは INVAL。`caps.heads = 1`。`native_ops` は必須の口を全部書く (描画は NOSYS)。
+- **V2 の口**: `r128_v2` (R/r128_v2.c)。列挙の終わりは INVAL。`caps.heads = 1`。`native_ops` は必須の口を全部書く。
 - 実機: 起動の絵・文字・GUI が今と同じ。`ver` が `rage128 1920x1200x8`。赤い文字。アプリを例外で落とし、行が読める。起動ログに R0 の行と `takeover` の行。
 
 ### 8.2 R2a 解像度 (8 bit)
@@ -328,18 +357,18 @@ D. `gfx_console_init` → `begin_display(0, display_provider_fallback(), true)` 
 - v2 の `mode_set` で 8 bit の行へ替えた時は、of_fb (`of_fb_v2.c` の `shim_mode_set`) と同じに、`selected_mode` と `gfx_current_height` を新しい行にする。`gfx_current_height` は文脈の欄 `int *height` で渡す (GeForce・Trident・Cirrus と同じ)。**16・32 bit の行では書かない** (v1 の側は 8 bit の行のまま)。
 - **時刻の行** (`struct r128_mode`) の高さは信号の側の値。960x600 は 1200 (`double_scan` = 1)、論理の高さ (`GfxMode.height`) は 600。640x400 は 400。写しはどちらも 1 行を 1 回 (2 度出しと上下の黒はカードがする。of_fb の倍率・中央寄せは持ち込まない)。
 - **走査の 1 行**は幅を 64 画素に切り上げた値 (800 だけ 832)。影の 1 行 (OF の幅) と別なので、写しは「影の 1 行で読み、走査の 1 行で書く」。
-- `caps` の最大の幅・高さは OF の値を入れる (`shim_caps` は `modes[0]` を読むので、640x480 になってしまう)。
+- `caps` の最大の幅・高さは OF の値から入れる (§8.5 の「能力と heap」。`shim_caps` は `modes[0]` を読むので、640x480 になってしまう)。
 - **順**: 消灯 → CONFIG_CNTL → OVR_CLR = 0 → DDA → CRTC → PLL → DAC → 色表 → 写す → 点灯。CCE が動いている段 (R4b から) は「止める → 替える → 始める」で囲む。
 - FP_GEN_CNTL ほかは OF の値のまま (接続は CRT)。出ない行が在れば X の共通の段を足す。
 - **失敗**: PLL の待ちが切れた・読み返しが違う → 直前の行を同じ順で書き戻し、INVAL。その行は起動の間、一覧から外す。**行の ID は振り直さない**。
-- `default_mode_from_config` は bpp を見ず (文字の画面はいつも 8 bit)、周波数は無し・60 を受ける。`gfxmode set` は `@60` を付けて保存するので、今のままだと捨てられる。
+- `default_mode_from_config` は bpp を見ず (文字の画面はいつも 8 bit)、周波数は無し・60 を受ける。`gfxmode set` は `@60` を付けて保存する。
 - 実機: `gfxmode list` に 8 行。各行を `gfxmode test` で出し、モニターの表示の解像度と周波数、640x400 の上下の黒、10 秒で戻る事。1 行を `set` して起動し、文字の画面の桁。
 
 ### 8.3 R2b 16・32 bit、R2c EDID
 - R2b: 深さの欄・同期の補正・DDA を深さで計算し直す。色表は直線 (32 bit は 0〜255、16 bit は赤青を 8 個ずつ・緑を 4 個ずつ同じ値)。8 bit に戻る時は保存した色を書き直す。形式は RGB565 と XRGB8888。実機: 赤・緑・青・白の帯の順。
-- 16・32 bit の行は v2 の列挙のために `modes[]` に並べるだけで、v1 は選ばない (`gfx_mode_fits` が CLIENT の形式の違いで断る)。影 (CLIENT) は 8 bit のまま、作り直さない。GUI の面は `bind_screen` が作る (幅 × 高さ × 画素の byte 数。`index8_draw.h` の物は 1 byte 用なので、R/ に自分の物を書く。of_fb と共用の `index8_draw.h`・`index8_v2.h` は触らない)。
+- 16・32 bit の行は v2 の列挙のために `modes[]` に並べるだけで、v1 は選ばない (`gfx_mode_fits` が CLIENT の形式の違いで断る)。影 (CLIENT) は 8 bit のまま、作り直さない。GUI の面は `bind_screen` が作る (幅 × 高さ × 画素の byte 数。`index8_draw.h` の物は 1 byte 用なので、R/r128_draw.c が自分の物を持つ)。
 - カードが 16・32 bit の行の間、v1 の `present_rect` (`r128_present`) は何もしないで 0 を返し、色の口 (`r128_palette`・`r128_enter`・`r128_leave`) は控えに入れるだけで色表に書かない。8 bit の行へ戻る切り替えの中で、控えの 256 色を書く。
-- 一覧に出す条件: 走査の 1 行 × 高さ ≤ 窓 − 4 KB (R4a-2 で替える。§7.1)。
+- 一覧に出す条件は §7.1。
 
 **R2c の細かい決まり**
 
@@ -351,15 +380,15 @@ D. `gfx_console_init` → `begin_display(0, display_provider_fallback(), true)` 
   - I2C は普通の手順: 始め → 0xA0 → 0x00 → 始め直し → 0xA1 → 128 byte (最後の byte だけ NAK) → 終わり。縁ごとに `udelay(10)`。時計を離した後は Y_時計 が 1 になるのを 1 ms まで待つ。番地に ACK が無ければその組は終わり。
   - 上限は 2 組の合計で 100 ms (byte を読むたびに時計を見る)。切れたら・2 組とも確かめを通らなければ NOSYS。次の組へ移る時と終わりは 2 本とも離す (EN = 0)。MASK は立てたまま (X と同じ)。
 - 範囲の計算は V/edid_range.c の 3 本 (PC-98 のカーネルにも入る):
-  - `gfx_edid_range(block, out)`: GF/edid.c の `gf4_edid_range` の走査 (54 byte 目から 18 byte ごとに 4 つ) と static `range()` を、計算を変えずに移す。0xfd の記述が 2 つ以上あれば、後の有効な物が勝つ (今と同じ)。有効な記述が無ければ `*out` は全部 0。
-  - `gfx_range_ok(r, pixclk_khz, htotal, vtotal)`: `r` の 5 欄が全部 0 なら 1。ほかは GF/edid.c の `in_range` の比べを 64 bit の積のまま移す: `khz ≥ h_min_khz × ht`、`khz ≤ h_max_khz × ht`、`khz × 1000 ≥ ht × vt × v_min_hz`、`khz × 1000 ≤ ht × vt × v_max_hz`、`khz ≤ pixclk_max_khz`。**`pixclk_max_khz` が 0 の時は最後の比べをしない** (`GFX2_ConnectorInfo` の「0 = 書いていない」と同じ)。GeForce の `in_range` は「`range_valid` が偽なら通す」を残し、比べだけをこれに替える。GeForce の行の選び方は変わらない。EDID の読み取りで上限 0 を `~(u32)0` に替え、宣言の範囲は上限がある時だけ渡す。
-  - `gfx_edid_name(block, out16)`: GF/gf_v2_enum.c の `enum_conn` の中の名前の輪 (最初の 0xfc の記述、13 字まで、0x20〜0x7e、後ろの空白を落とす) を移す。記述が無ければ `out16[0] = 0`。
+  - `gfx_edid_range(block, out)`: 54 byte 目から 18 byte ごとに 4 つを見る。0xfd の記述が 2 つ以上あれば、後の有効な物が勝つ。有効な記述が無ければ `*out` は全部 0。
+  - `gfx_range_ok(r, pixclk_khz, htotal, vtotal)`: `r` の 5 欄が全部 0 なら 1。ほかは 64 bit の積で比べる: `khz ≥ h_min_khz × ht`、`khz ≤ h_max_khz × ht`、`khz × 1000 ≥ ht × vt × v_min_hz`、`khz × 1000 ≤ ht × vt × v_max_hz`、`khz ≤ pixclk_max_khz`。**`pixclk_max_khz` が 0 の時は最後の比べをしない** (`GFX2_ConnectorInfo` の「0 = 書いていない」と同じ)。GeForce の `in_range` は「`range_valid` が偽なら通す」を持ち、比べはこれを使う。EDID の読み取りで上限 0 を `~(u32)0` に替え、宣言の範囲は上限がある時だけ渡す。
+  - `gfx_edid_name(block, out16)`: 最初の 0xfc の記述、13 字まで、0x20〜0x7e、後ろの空白を落とす。記述が無ければ `out16[0] = 0`。
 - `r128_edid_filter(rows, n, keep)`: `gfx_edid_range` の答えが全部 0 なら何もしない。ほかは `format ≠ 0xff` の行を `t = r128_mode_timing(&rows[i])` で引く。OF が今出している信号と走査の周波数・全体の行数が同じ行 (`of = r128_mode_timing(&rows[keep])`、`t->khz × of->ht == of->khz × t->ht` と `vt` の一致) は、大きさと深さを問わず残す。ほかの行は `gfx_range_ok(&r, t->khz, t->ht, t->vt)` が 0 なら §8.2 の外し方 (`format = 0xff`) で外す。2 度出しの行は信号の側の `vt` で比べる。呼び手は `rage128_module_init` で、`r128_mode_build` の後に `if (!r128_edid_load()) r128_edid_filter((GfxMode *)out->modes, out->mode_count, out->default_mode)` (この時の `default_mode` は必ず OF の行なので、外れない)。
-- `console_text.c` の `default_mode_from_config` は、`format` が `GFX_FMT_PACKED8` の行だけを比べる (of_fb の行も全部この値)。外した行 (0xff) も 16・32 bit の行も飛ばす。今は幅と高さしか見ないので、保存した GFXMODE が外した行を指していると、その行を既定にしてしまう。
+- `console_text.c` の `default_mode_from_config` は、`format` が `GFX_FMT_PACKED8` の行だけを比べる (of_fb の行も全部この値)。外した行 (0xff) も 16・32 bit の行も飛ばす (幅と高さだけで比べると、保存した GFXMODE が外した行を指した時に、その行を既定にしてしまう)。
 - 後端の `enum_conn` (r128_v2.c): `gfx2_display_enum_conn` の後、EDID を持っている時だけ `edid_blocks = 1` (拡張は読まない)、`gfx_edid_name` で `monitor_name`、範囲が全部 0 でなければ `range_src = GFX2_RANGE_EDID` と 5 欄。EDID が無い時は今のまま (`edid_blocks = 0`、`range_src = GFX2_RANGE_DEVICE`)。
 - 後端の `edid` の殻は `r128_edid_block(block, out)` を返す。EDID が無ければ NOSYS、`block` = 0 なら 128 byte を写して 0、ほかは INVAL (中核が `edid_blocks` で先に断るので届かない)。
 - 起動ログ: `[rage128] edid of`・`edid ddc a`・`edid ddc b`・`edid none` のどれか 1 行と、外した行の数。
-- import に足す (rage128 と geforce の両方の一覧): `gfx_edid_range`・`gfx_range_ok`・`gfx_edid_name`。行を作る `gf4_range_modes` は GeForce に残す。
+- import (rage128 と geforce の両方の一覧): `gfx_edid_range`・`gfx_range_ok`・`gfx_edid_name`。行を作る `gf4_range_modes` は GeForce に残す。
 - 実機: 一覧が 8 行のまま、出所の 1 行。
 
 ### 8.4 R3 カーソル (N `r128fb_set_cursor`・`r128fb_set_curpos`、X `r128_crtc_set_cursor_position`)
@@ -370,7 +399,9 @@ D. `gfx_console_init` → `begin_display(0, display_provider_fallback(), true)` 
 
 ### 8.5 R4a-1 2D (MMIO の送り)、R4a-2 VRAM の画面
 
-**切れ目**: R4a-1 = 送り・既定・リセット・2D・番号・能力・heap。画面の走査と裏は今のまま (内蔵の走査と RAM) で、見える物は変わらない。R4a-2 = 裏と走査を VRAM へ、flip、モード、子の画面、例外の行、アプリの錠。縦の巻き (SC5) は R4a-2 の直後の別の差分。下の節は、見出しに段を書いた物のほかは R4a-1。
+**切れ目**: R4a-1 = 送り・既定・リセット・2D・番号・能力・heap。R4a-2 = 裏と走査を VRAM へ、flip、モード、子の画面、例外の行、アプリの錠。下の節は、見出しに段を書いた物のほかは R4a-1。
+
+#### 送りの土台 (描画の既定・空き・idle・待ちの上限)
 
 - **描画の既定** (`r128_2d_defaults`、直に書く): 1a00 = 0、1660 (AUX_SC_CNTL) = 0、16e8 (DEFAULT_SC_BOTTOM_RIGHT) = 0x1fff1fff、16ec = 0、16f0 = 0x1fff1fff、16cc = 0xffffffff、16c4 = 0 (host data は LE)、15c0 = 0。16e8 は N・X・XO の全部が書く。GMC の bit 3 を立てない命令はこの値で切られるので、OF やリセットの後の値に頼らない。
 - **組む側**は type 0・type 3 を CPU の語順の束に組む。type 0 = `(n−1)<<16 | 番地>>2`、bit 15 を立てると同じ番地へ n 回。2D は CCE でも type 0 の列のまま送る (画像と字の 9400 だけ別)。
@@ -381,8 +412,10 @@ D. `gfx_console_init` → `begin_display(0, display_provider_fallback(), true)` 
   - `r128_send(words, n)`: 送り方が無ければ IO。`send` が TIMEOUT なら `r128_engine_reset()` を 1 回呼び、IO を返す (送り直さない。前に送った分ごと失われているので、中核の失敗の道に任せる)。
   - 始動 (`*_start`) と止め (`*_halt`) の中は送り方の関数を直に呼ぶので、リセットに入らない。
 
+#### 振り分けと面の条件
+
 **振り分け (r128_v2.c の殻)**
-- `check`: `ex->ext` があれば記録の番号 (`ex->ext->rec->code`) で分ける。43 → `r128_3d_check(ctx, ex->ext)`、2・7 → `r128_scale_ext_check(ex)` (切り抜きが `ex->clip` にあるので `ex` ごと渡す。スタブの引数は R4a-1 が替える)、ほか (4・6・9 を含む) → NOSYS。`ext` が無ければ `r128_2d_check(ex)`、NOSYS なら `r128_scale_check(ex)` の番号を返す。
+- `check`: `ex->ext` があれば記録の番号 (`ex->ext->rec->code`) で分ける。43 → `r128_3d_check(ctx, ex->ext)`、2・7 → `r128_scale_ext_check(ex)` (切り抜きが `ex->clip` にあるので `ex` ごと渡す)、ほか (4・6・9 を含む) → NOSYS。`ext` が無ければ `r128_2d_check(ex)`、NOSYS なら `r128_scale_check(ex)` の番号を返す。
 - `emit`: 同じ分け方で `r128_3d_emit`・`r128_scale_ext_emit`・`r128_2d_emit`・`r128_scale_emit`。どちらへ行くかは `check` と同じ順で決める (`r128_2d_check` が 0 なら 2D)。`fence` の引数は使わない。
 - `ext` がある時は `ex->op` を見ない。
 - `kick` は何もしないで 0 (送りは `r128_send` の中で済んでいる)。`release` は何もしないで 0。
@@ -399,6 +432,8 @@ D. `gfx_console_init` → `begin_display(0, display_provider_fallback(), true)` 
 - `ex->planemask` を形式の全部の bit (8 bit = 0xff、15・16 bit = 0xffff、32 bit = 0xffffffff) で and し、全部と違う時だけ、命令の前に 16cc = その値、後に 16cc = 0xffffffff を足す。
 - `r128_2d_emit` の頭で `r128_engine_use(0)`。
 
+#### 命令ごとの受け方と語
+
 **命令ごとの受け方と語 (MMIO でも CCE でも同じ type 0 の列。`r128_send` に 1 回で渡す)**
 
 | op | 受ける条件 (ほかは NOSYS) | 語 (この順) |
@@ -413,6 +448,8 @@ D. `gfx_console_init` → `begin_display(0, display_provider_fallback(), true)` 
 - **MONO・HOSTDATA・READBACK の `rop` は見ない**。公開の口は MONO・HOSTDATA・ALPHA・READBACK の `rop` を 0 に決めていて (V/`plan_actual.c` の `fields`)、裏の検査 (`check_backing`) も 0 で来る。0xCC を求めると裏が VRAM に置けない。GMC には、いつも 0xCC を書く。
 - COPY の向き (N `r128fb_bitblt`): 元と先が同じ面の時だけ見る。`dy ≤ sy` なら上から (16c0 の bit 1 = 1)、違えば下から (bit 1 = 0、`sy`・`dy` に `h − 1` を足す)。`dx ≤ sx` なら左から (bit 0 = 1)、違えば右から (bit 0 = 0、`sx`・`dx` に `w − 1` を足す)。別の面なら 16c0 = 3。
 - 塗りと写しの口は N と同じ X_Y (1590・1594) と WIDTH_HEIGHT (1598)。Y_X・HEIGHT_WIDTH の口と混ぜない。
+
+#### 画像の書き込み・1 bit の字・読み戻し
 
 **画像の書き込み (HOSTDATA、色)**
 - 先の面の全体が窓に入る (`gpu_off + bytes ≤ window_bytes − 4096`) 時: `r128_idle(100 ms)` の後、`clip` の行だけを素の写しで VRAM へ書く (§7.2)。行は `ex->cpu + (y − op->dy) × ex->cpu_pitch + (clip.x − op->dx) × 画素の byte 数` から `clip.w × 画素の byte 数`。
@@ -433,6 +470,8 @@ D. `gfx_console_init` → `begin_display(0, display_provider_fallback(), true)` 
 - はみ出す面: 帯 = `0x40000 ÷ 元の pitch` 行 (切り捨て)。帯ごとに、COPY の語で作業域 (位置 `R128_WORK_BASE`、1 行は元と同じ) の (0, 0) へ写す → `r128_idle(100 ms)` → 作業域の行 `row` の頭から `op->sw × 画素の byte 数` だけを、`kbuf + (済んだ行 + row) × op->pitch` へ写す (間の byte には触らない)。作業域の p_o は `(元の 1 行の画素 ÷ 8)<<21 | R128_WORK_BASE>>5`。
 - 番号は `r128_idle` の物をそのまま返す。
 
+#### 完了 (fence) とリセット
+
 **完了 (fence)**
 - R/r128_2d.c に static 3 つ: `emitted` (最後に送った番号)、`done` (済んだ番号)、`failed` (失われた番号)。初めは全部 0。
 - `r128_fence_emit(v2, dl_us)`: type 0 (15e0, 1) と `v2` の 2 語を `r128_send`。0 なら `emitted = v2`。`dl_us` は使わない。
@@ -446,15 +485,17 @@ D. `gfx_console_init` → `begin_display(0, display_provider_fallback(), true)` 
 - `r128_engine_reset()`: 今の送り方を先に止める。CCE の PIO と輪は `halt` (07fc = 0 → 0704 = 0x08000000 → `r128_engine_pulse()`)、MMIO は `r128_engine_pulse()` を直に。CCE の方式の間は描画のレジスタの直書きが効かない (HW2 §1.8) ので、この順でないと既定が書けない。続けて `failed = emitted` → 今の送り方を「無し」にして `r128_send_start()`。その番号を返す (0 でなければ IO)。15e0 は書き直さない (次の番号が届けば上の式が合う)。microcode は選び直しの中で入れ直す。送り方が下がっても能力は取り直さない (`check` と `gart_bind` が NOSYS と答える)。
 - `r128_2d_defaults()` は上の「描画の既定」を直に書き、今の役 `r128_role` (0 = 2D、1 = 拡大、2 = 3D。R/r128_2d.c に置く extern の変数) を 0 に戻す。呼ぶのは `r128_mmio_start` と `r128_engine_pulse` の 2 か所だけ (CCE が動いている間に直書きをしない)。
 
+#### 送りの始め・止め・能力と heap
+
 **送りの始め・止め**
 
-- 送り方は表 1 つ (`struct r128_sender`: `start`・`send`・`idle`・`halt`・`hostdata`) で、MMIO (`r128_mmio`、R4a-1)・CCE の PIO (`r128_cce`、R4b)・輪 (`r128_ring`、R4c) の 3 つ。呼ぶ側は前面の `r128_send_start`・`r128_send`・`r128_idle`・`r128_send_stop`・`r128_hostdata` (R4a-1) だけを使う。R4b・R4c は自分の表の中身だけを書く。
+- 送り方は表 1 つ (`struct r128_sender`: `start`・`send`・`idle`・`halt`・`hostdata`) で、MMIO (`r128_mmio`、R4a-1)・CCE の PIO (`r128_cce`、R4b)・輪 (`r128_ring`、R4c) の 3 つ。呼ぶ側は前面の `r128_send_start`・`r128_send`・`r128_idle`・`r128_send_stop`・`r128_hostdata` (R4a-1) だけを使う。
 - `r128_send_start()`: 今の送り方があれば何もしないで 0。無ければ `r128_ring` → `r128_cce` → `r128_mmio` の順に `start` を呼び、0 を返した物を今の送り方にする (NOSYS は次へ)。`r128_mmio_start` は `r128_2d_defaults()` を書いて 0 (必ず通る)。
-- **`r128_send_start()` を呼ぶのは `r128_mode_light()` の末尾と `r128_engine_reset()` の 2 か所だけ** (前者は R4a-1 が足す)。点灯は、v1 の `init`・v2 の `mode_set`・`r128_mode_switch` の失敗の道の全部が通る。
+- **`r128_send_start()` を呼ぶのは `r128_mode_light()` の末尾と `r128_engine_reset()` の 2 か所だけ**。点灯は、v1 の `init`・v2 の `mode_set`・`r128_mode_switch` の失敗の道の全部が通る。
 - **どこまで始めるかを起動の設定で選べる** (実機の切り分け用、2026-12-28)。`/etc/system.cfg` の整数 `RAGE128_STEP`: 1 = `r128_mmio` だけ、2 = `r128_cce` まで、3 = `r128_ring` まで、4 = 帰線の割り込みまで (既定。無い時とほかの値も 4)。`pm_rage128_load` が読んで `rage128_context.step` に入れ、`r128_send_start` は上の段の送り方を飛ばし、`r128_irq_start` は 4 の時だけ始める。LOG に `[rage128] step=N`、割り込みは `vblank irq=N ok`・`vblank irq none`・`vblank irq no line`・`vblank irq=N register rc=…` のどれか 1 行。3D の能力は CCE が要るので 2 以上。
 - `r128_send_stop()`: 今の送り方が無ければ 0。あれば、その `idle(100 ms)` を直に呼ぶ → 0 なら `r128_fence_state` を 1 回呼ぶ (止める前に済んだ番号を `done` に入れる。止めた後は聞けない) → `halt` → 今の送り方を「無し」に。`idle` か `halt` が 0 でなければ IO を返す (送り方は「無し」にする)。`r128_mmio_halt` は何もしないで 0。
-- `r128_send_stop()` を呼ぶのは 3 か所: 後端の `stop` (R4a-1)、v1 の `init` の頭 (R4a-1)、`r128_mode_switch` の頭 (R4b。今の行と同じで何もしない時は呼ばない)。層の止めは中核が先に済ませるので、後端の `stop` からは呼ばない。v1 の `shutdown` は空のまま。
-- v1 の `init` (R4a-1): 影の検査の後、最初に `r128_send_stop()` (番号は見ない)。今の既定の直書き 7 本は消す。`init` は GUI を閉じるたびに来るので、2 回目からは CCE を止めてから CONFIG_CNTL を書く形になる。
+- `r128_send_stop()` を呼ぶのは、再起動の前の口 (§8.6) のほかに 3 か所: 後端の `stop` (R4a-1)、v1 の `init` の頭 (R4a-1)、`r128_mode_switch` の頭 (R4b。今の行と同じで何もしない時は呼ばない)。層の止めは中核が先に済ませるので、後端の `stop` からは呼ばない。v1 の `shutdown` は空のまま。
+- v1 の `init` (R4a-1): 影の検査の後、最初に `r128_send_stop()` (番号は見ない)。`init` は GUI を閉じるたびに来るので、2 回目からは CCE を止めてから CONFIG_CNTL を書く形になる。
 - `r128_send_kind()`: 今の送り方。0 = 無し、1 = MMIO、2 = CCE の PIO、3 = 輪。
 - `r128_send` に渡す語は**包みの切れ目で終わる**事 (PIO が奇数を type 2 で埋めるため)。n は 4097 まで。送り方が無ければ IO。`r128_mmio_send` は type 0 だけを解き、ほかの包みは IO。
 
@@ -470,17 +511,19 @@ D. `gfx_console_init` → `begin_display(0, display_provider_fallback(), true)` 
 - `r128_surf_alloc`: 置き場が VRAM で `gpu_off` が 32 の倍数なら 0 (台帳は持たない)、GART は 0、ほかは INVAL。`r128_surf_kva`: 面の全体が窓に入れば `vram + gpu_off`、入らなければ NOSYS。
 - **口**: `check` は FILL・COPY・MONO・HOSTDATA・READBACK を、全幅でも 1 画素でも HW と答える (裏を VRAM に置く条件)。v1 の `direct_ops` は書かない (v1 のアプリは CPU で影に描き、写すだけ)。
 
+#### 画面の裏と走査の面 (R4a-2)
+
 **画面の裏と走査の面 (r128_draw.c・r128_v2.c、R4a-2)**
 
-`display_provider.c` の rage128 の行を `scan_pool = GFX2_POOL_VRAM` にする。中核 (`prepare_backing`) が VRAM の裏を作って `screen_bind` に渡し、描画は裏へ、`present` で裏から前面へ写す。1920x1200x32 を一覧に出す (§7.1)。
+`display_provider.c` の rage128 の行は `scan_pool = GFX2_POOL_VRAM`。中核 (`prepare_backing`) が VRAM の裏を作って `screen_bind` に渡し、描画は裏へ、`present` で裏から前面へ写す。1920x1200x32 も一覧に出る (§7.1)。
 
 - **前面** = R/r128_draw.c の `static struct gfx2_surf front` の 1 つ。今カードが出している面を、`pool` = VRAM・`w`・`h`・`fmt`・`pitch`・`bytes`・`gpu_off` で持つ。内蔵の走査も同じ形で表す (`gpu_off` = 0、`pitch` = `scan_pixels(行) × 画素の byte 数`)。描く時は `ex.dst = &front` でそのまま渡せるので、内蔵だけの枝は作らない。
-- `void r128_front_show(u32 wait)`: `front` をカードに出す。**022c・0224・`pm_scan_view` を書くのはこの関数だけ** (例外の行の §7.4 を除く)。順: 022c の新しい値 (`1 行の画素 ÷ 8`) が今の値と違えば `wait` を 0 にして 022c を書く → `r128_flip_arm(front.gpu_off, wait)` (R5。0 = 預けた、NOSYS = 古い預かりを消した) → NOSYS なら 0224 = `front.gpu_off` を直に書く → `pm_scan_view` = `front` の値 (VA は面の全体が窓に入れば `vram + gpu_off`、入らなければ NULL。`offset_reg`・`builtin` は今のまま)。R5 が入るまでは `r128_flip_arm` のスタブが NOSYS なので、いつも直に書く。
-- `r128_mode.c` の `program` から 0224 と 022c の 2 行を、`r128_v1.c` の `init` の頭から同じ 2 行を消す (0228 = 0 は残す)。モードの切り替えに失敗して前の行を書き戻した時、走査の位置が 0 に落ちず、前の面のまま出る。
+- `void r128_front_show(u32 wait)`: `front` をカードに出す。**022c・0224・`pm_scan_view` を書くのはこの関数だけ** (例外の行の §7.4 を除く)。順: 022c の新しい値 (`1 行の画素 ÷ 8`) が今の値と違えば `wait` を 0 にして 022c を書く → `r128_flip_arm(front.gpu_off, wait)` (R5。0 = 預けた、NOSYS = 古い預かりを消した) → NOSYS なら 0224 = `front.gpu_off` を直に書く (縦の巻き (SC5) の間は、位置に `mirror_row × front.pitch` を足す) → `pm_scan_view` = `front` の値 (VA は面の全体が窓に入れば `vram + gpu_off`、入らなければ NULL。`offset_reg`・`builtin` は変えない)。
+- `r128_mode.c` の `program` と `r128_v1.c` の `init` は 0224 と 022c を書かない (0228 = 0 は書く)。モードの切り替えに失敗して前の行を書き戻した時も、走査の位置が 0 に落ちず、前の面のまま出る。
 - `r128_scan(src, pitch)` (8 bit の行だけで呼ぶ): `front` = 今の行の内蔵の走査 → 全行を前面へ書く (下の「RAM から」) → `r128_front_show(0)`。
 - `validate`: 共通の条件 (今の `state`・`fmt`・`w`・`h`・`pitch`・`bytes`) に加え、SYSMEM は「8 bit の行で `kva` がある」、VRAM は「`gpu_off` が 32 の倍数で、1 行が 8 画素の倍数」(`kva` は見ない)。ほかの置き場は INVAL。
-- `flip`: VRAM の面なら `front = *s` (上の欄だけ) → `r128_front_show(0)`。写さない。SYSMEM の面なら今の `r128_scan`。`mode_set` は今のまま `flip` を呼ぶ。幅 800 の VRAM の面は 1 行が 64 画素の倍数にならない。
-- `screen_bind`: GF/gf_draw_bind.c の `bind_screen` と同じ形。`kmalloc` した `struct r128_screen { struct gfx2_surf *surf; struct gfx2_surf ram; }` を持ち、**先に `out->backing` を読む**。あれば `surf` = それ、無ければ `ram` を `gfx2_sysmem_alloc` で取って `surf = &ram`。最後に `*out` を 1 度に書く: `ctx`、`backing` = 読んだ値、`display_fmt` = `transfer_fmt` = `m->fmt`、`draw` = `surf` の w・h・fmt・pool・pitch・bytes・gpu_off と `kva` (RAM の時だけ、VRAM は NULL)。今の `kmemset(out, …)` は渡された裏を消すので無くす。`r128_release` は `ram` を使った時だけ `gfx2_sysmem_free`、続けて `kfree`。借りた裏は中核が返す。import に `kmalloc`・`kfree`・`gfx2_sysmem_alloc`・`gfx2_sysmem_free`。
+- `flip`: VRAM の面なら `r128_front_set` (`front = *s` の上の欄だけ → `r128_front_show`。帰線を待つ形は §8.7)。写さない。SYSMEM の面なら今の `r128_scan`。`mode_set` は今のまま `flip` を呼ぶ。幅 800 の VRAM の面は 1 行が 64 画素の倍数にならない。
+- `screen_bind`: GF/gf_draw_bind.c の `bind_screen` と同じ形。`kmalloc` した `struct r128_screen { struct gfx2_surf *surf; struct gfx2_surf ram; }` を持ち、**先に `out->backing` を読む**。あれば `surf` = それ、無ければ `ram` を `gfx2_sysmem_alloc` で取って `surf = &ram`。最後に `*out` を 1 度に書く: `ctx`、`backing` = 読んだ値、`display_fmt` = `transfer_fmt` = `m->fmt`、`draw` = `surf` の w・h・fmt・pool・pitch・bytes・gpu_off と `kva` (RAM の時だけ、VRAM は NULL)。`out` は `kmemset` しない (渡された裏が消える)。`r128_release` は `ram` を使った時だけ `gfx2_sysmem_free`、続けて `kfree`。借りた裏は中核が返す。import に `kmalloc`・`kfree`・`gfx2_sysmem_alloc`・`gfx2_sysmem_free`。
 - `screen_rows(ctx, write, r, p, pitch)`: 裏が RAM なら今の写し。VRAM なら読み = `r128_2d_readback`、書き = 下の「RAM から」と同じ HOSTDATA。
 - `present(ctx, r)`: 裏が VRAM なら前面への COPY → `r128_idle(100 ms)` (GeForce と同じに、写し終わってから返す)。裏が RAM なら下の「RAM から」。
 - `front_row(ctx, x, y, n, p)`: 下の「RAM から」で 1 行。**`ctx` は見ない** (文字の画面は NULL を渡す)。
@@ -498,19 +541,23 @@ D. `gfx_console_init` → `begin_display(0, display_provider_fallback(), true)` 
 | `child_defaults` の黒 | `dst` = `&front`、`clip` = 全面、`planemask` = 全部 | FILL、`rop` = 0xF0、`fg.v` = 0、`dw`・`dh` = 全面 |
 
 - **子の画面** (`child_defaults`、r128_v1.c): 中核 (`rebind_child`) は親の走査を出したままこの口を呼ぶ。影を 0 で埋める → 前面を FILL で黒 → `r128_idle(100 ms)` → `r128_enter()` → 0 (GeForce の `geforce_clear_fronts` と同じ)。**`r128_scan` を呼ばない**: 16・32 bit の行で内蔵の走査へ全行を書くと heap を壊す。今の `clear()` (影と `r128_scan`) は v1 の `init` だけが使う。
-- r128_draw.c の表の `.check_native`・`.run_native` は今の static のまま。裏が VRAM なら中核が後端の `check`・`emit` を使うので、足す物は無い (スタブ `r128_native_check`・`r128_native_run` は R4a-1 で消す)。
+- r128_draw.c の表の `.check_native`・`.run_native` は今の static のまま。裏が VRAM なら中核が後端の `check`・`emit` を使うので、足す物は無い。
 - `console_text.c` の `fault_line` の VA = NULL の枝 (§7.4)、V/`lock.c` と `.vram_map_attr` (§7.2)、U/`context.c` の裏の置き直し (§7.1)。
 
-- 縦の巻き (0224 をずらす公開の口、U164) は、[SCROLL_DESIGN](../gui/SCROLL_DESIGN.md) §5・§6 のとおり SC5 が入れる。R4a-2 とは別の差分にする (GeForce の SC4 が置く `gfx2_mirror_new`・`gfx2_mirror_drop` が先に要る)。
+- 縦の巻き (0224 をずらす公開の口、U164) は、[SCROLL_DESIGN](../gui/SCROLL_DESIGN.md) §5・§6 (SC5)。`r128_draw.c` の `origin` が持つ (`gfx2_mirror_new`・`gfx2_mirror_drop` を使う)。
 - 失敗: リセット 1 回 → IO。走査には触らないので文字は出る。
 - 実機 (R4a-1): 画面・文字・GUI が今と同じ (GUI を閉じて開き直しても)。今の入口で VRAM の面を使う物は無いので、2D の絵が合うかは R4a-2 で見る。
 - 実機 (R4a-2) で最初に見る点: (0) `hal_test` が `expected` = HW で通る。(1) 左右で形の違う字。8 の倍数でない x と、切り抜きで左が欠ける位置。(2) 赤・緑・青の塗りと、色の絵の写しの向き。(3) 窓を重なる向き (左上・右下) へ動かす。続けて一覧を送り、1024x768x32 と、窓の外の道を通る 1920x1200x32 の両方で色と位置を見る。800x600 の 3 つの深さで絵が斜めに崩れない事。(4) 32 bit の GUI から全画面のアプリを起こして戻る。(5) アプリを例外で落とし、文が読め、その後 GUI が続く。(6) `gfxmode test` で大きい行どうしを替えた後も窓の動きが遅くならない。
 
 ### 8.6 R4b CCE の PIO、R4c PCI GART の輪
+#### microcode と始動の確かめ
+
 - **microcode**: F の 256 組を `r128_microcode.h` に、F の頭書き (著作権と MIT の文) ごと置く。元の形のソースが無い事と出所を `docs/decisions/ppc/rage128/` に書く。入れる関数は `r128_cce_microcode()` の 1 本 (R4b と R4c が呼ぶ): 07d4 = 0 → 256 回、07dc = 組の 1 語目・07e0 = 2 語目。
 - CCE が動いている間は**描画のレジスタを直に書かない**。直に触ってよいのは、表示の側 (CRTC・色・カーソル・割り込み・重ね合わせ)、15e0・15e4 の読み、0184 の掃き、07b8・0710 の読み、0714 の書き。
 - **始動の確かめ**は GUI_SCRATCH_REG1 (15e4) を使う (15e0 は fence の番号なので触らない)。始める前に 15e4 = 0 を直に書き、始めた後に type 0 (15e4, 1) と 0x52313238 の 2 語をその送り方の `send` で送り、15e4 が同じ値になるのを 100 ms まで読む。QEMU の ati-vga (CCE が動かない見込み) と、初回の見分けのため。
 - 始動の中の idle は `r128_mmio_idle(50 ms)`。確かめの `send` は送り方の関数を直に呼ぶ (前面の `r128_send` は使わない) ので、切れても (TIMEOUT) リセットには入らず、`start` が NOSYS を返して次の送り方へ行く。
+
+#### R4b: CCE の PIO
 
 **R4b (CCE の PIO、K の PIO の道)**
 
@@ -520,6 +567,8 @@ D. `gfx_console_init` → `begin_display(0, display_provider_fallback(), true)` 
 - `r128_cce_halt()`: 07fc = 0 → 0704 = 0x08000000 → `r128_engine_pulse()`。0 を返す。
 - `r128_cce_hostdata(ex)` は `ex->op->op` で色と 1 bit の字に分ける。語の束は §8.5 の `r128_words` を使う。色 (F `r128_cce_dispatch_blit`): 行の単位で包みに分ける。1 つの包みの行数 = min(残り, `16352 ÷ (clip.w × 画素の byte 数)`)、語数 = `(clip.w × 行数 × 画素の byte 数 + 3) ÷ 4` (4088 語まで)。包みごとに `r128_send` を 3 回: (1) type 0 (1748, 1)・7。(2) `0xC0009400 | (語数 + 6)<<16`、`0x73CC30F2 | 形式<<8`、p_o(先)、0xffffffff、0xffffffff、`y<<16|x`、`行数<<16|w`、語数、データ。(3) type 0 (1748, 1)・3。データは §8.5 の「行の切れ目なしの列」を包みごとに頭から。
 - 同じく 1 bit の字 (包みは (2) だけ。(1) と (3) は送らない): 行数 = min(残り, `4087 ÷ (W32 ÷ 32)` (包みの頭が 10 語で、置き場は 4097 語))。(2) の包みは `0xC0009400 | (語数 + 8)<<16`、`0x33CC00FA | 形式<<8` (背景を描かない時は `| 0x1000`)、p_o(先)、`clip.y'<<16 | clip.x`、`(clip.y' + 行数 − 1)<<16 | (clip.x + clip.w − 1)`、`fg.v`、`bg.v`、`clip.y'<<16 | (x0 & 0xffff)`、`行数<<16 | W32`、語数、データ (`clip.y'` はその包みの頭の行)。**先の p_o と切り抜きの両方を持つ並びは手本に無い** (F は p_o だけ、XO は切り抜きだけ。HW2 §1.7 の「欄の有無は GMC の bit で決まる」から組んだ)。実機で字が崩れたら、CCE の間の MONO を `r128_2d_check` で NOSYS にする (中核が CPU で描いて色の HOSTDATA で送る)。
+
+#### R4c: PCI GART の輪
 
 **R4c (PCI GART の輪、F `r128_cce_init_ring_buffer`・`r128_do_cce_start`)**
 
@@ -531,23 +580,22 @@ D. `gfx_console_init` → `begin_display(0, display_provider_fallback(), true)` 
 - 画像と字の送りは `r128_cce_hostdata` をそのまま使う (表 `r128_ring` に結んである)。
 - **アプリの GART の面**: `r128_gart_bind(ctx, pfn, n, gpu_off)` は、輪が今の送り方 (`r128_send_kind()` = 3) でなければ NOSYS。`r128_idle(100 ms)` の後、表の番号 17 から「0 が n 個続く最初の所」を探し (無ければ NOSPC)、`pfn[j] << 12` を LE で書いて `dma_sync` し、`*gpu_off = 番号 << 12` (GART の頭からの byte。輪の 17 頁を含む数え方)。`r128_gart_unbind(ctx, gpu_off, n)` は `r128_idle(100 ms)` (送りを止めた後は 0 を返すので、そのまま外せる) の後、その n 個を 0 にして `dma_sync`。カードから見た番地は `r128_card_addr(面)` = 0x02000000 + `gpu_off` (§2 の 5 の 1 関数)。
 - `caps.gart_bytes` = 輪が今の送り方なら `(8192 − 17) × 4096`、違えば 0。`gart_pfn_limit` = 0x1000 (16 MB)。面の掃きは共通の側 (3D の H3)。
-- **能力の答えを取り直す**: `gart_bytes`・`tier3d_now`・`vblank_irq` は送り方と割り込みで決まり、それが決まるのは点灯の時。`r128_mode_light` の末尾を 点灯 → `r128_send_start()` (R4a-1) → `r128_irq_start()` (R5) → `gfx2_active()` が自分のアダプタなら `gfx2_caps_refresh` の順にする。`r128_mode_light` は `init`・`mode_set`・切り替えの失敗の道の全部が通るので、置く所はここ 1 つ。R4c と R5 の先に入る方が足す (import も)。アダプタがまだ無ければ呼ばない (登録の時に中核が `caps` を呼ぶ)。
+- **能力の答えを取り直す**: `gart_bytes`・`tier3d_now`・`vblank_irq` は送り方と割り込みで決まり、それが決まるのは点灯の時。`r128_mode_light` の末尾を 点灯 → `r128_send_start()` (R4a-1) → `r128_irq_start()` (R5) → `gfx2_active()` が自分のアダプタなら `gfx2_caps_refresh` の順。`r128_mode_light` は `init`・`mode_set`・切り替えの失敗の道の全部が通るので、置く所はここ 1 つ。アダプタがまだ無ければ呼ばない (登録の時に中核が `caps` を呼ぶ)。
 - **再起動の前に止める**: R/r128_send_ring.c に `static struct reboot_hook hook` と `static int r128_reboot(void *)` (`r128_irq_stop()` → `r128_send_stop()` の番号を返す) を置き、輪が初めて立った時に 1 回だけ `hook.run = r128_reboot` を入れて `sys_register_reboot(&hook)` (import に足す)。PIO と MMIO だけの時は登録しない (バスの主になっていない)。
-- `r128_mode_switch` の頭の `r128_send_stop()` は R4b が足す (§8.5)。
 - 実機: 起動ログの `cce pio ok`・`ring ok`。R4a-2 と同じ操作で絵が同じ。CCE の間のモード替えとカーソル。GART の面を結ぶ・外す・結び直す (§12)。
 
 ### 8.7 R5 割り込み
 - 線: 文脈の `irq` (§3)。0xff なら割り込み無しで動く。
-- `r128_irq_start()` は `r128_mode_light` が毎回、`r128_send_start()` の後に呼ぶ (§8.6 の「能力の答えを取り直す」)。機種の側は `pm_mpic_line_add` が負を返したら `irq` を 0xff にする。もう動いていれば 0。`irq` = 0xff か、下の「進まない」で落とした後は NOSYS (その起動の間は試さない)。順 (F `r128_driver_irq_preinstall`・`r128_enable_vblank`): 0040 に `rd & ~1` → 0044 = 1 → `irq_register(irq, irq_handler, NULL, IRQ_F_SHARED)` (0 でなければ NOSYS) → 0040 に `rd | 1` (F は全部を上書きするが、bit 0 だけ替える) → 数が進むのを 100 ms まで `idle_wait_step` で待つ。進まなければ `r128_irq_stop()` して NOSYS、起動ログに `[rage128] vblank irq none`。
+- `r128_irq_start()` は `r128_mode_light` が毎回、`r128_send_start()` の後に呼ぶ (§8.6 の「能力の答えを取り直す」)。機種の側は `pm_mpic_line_add` が負を返したら `irq` を 0xff にする。もう動いていれば 0。`RAGE128_STEP` が 1〜3 なら試さず NOSYS。4 で `irq` = 0xff・登録の失敗・下の「進まない」のどれかなら、以後は NOSYS (その起動の間は試さない)。起動ログは `vblank irq no line`・`vblank irq=<番号> register rc=<番号>`・`vblank irq none`・成功の `vblank irq=<番号> ok` で区別する。順 (F `r128_driver_irq_preinstall`・`r128_enable_vblank`): 0040 に `rd & ~1` → 0044 = 1 → `irq_register(irq, irq_handler, NULL, IRQ_F_SHARED)` (0 でなければ NOSYS) → 0040 に `rd | 1` (F は全部を上書きするが、bit 0 だけ替える) → 数が進むのを 100 ms まで `idle_wait_step` で待つ。進まなければ `r128_irq_stop()` して NOSYS、起動ログに `[rage128] vblank irq none`。
 - 手続き `static int irq_handler(unsigned int irq, void *arg)` (`irq_handler_fn` の型): 0044 を読み、bit 0 が 0 なら `IRQ_NONE`。立っていれば 0044 = 1 → 0044 を 1 回読む → 預かった flip があれば 0224 = その位置、預かりを消す → 数を 1 増やす → `IRQ_HANDLED`。
 - `r128_irq_stop()`: 動いていなければ何もしない。0040 に `rd & ~1` → `irq_unregister` (登録と同じ引数) → 預かった flip があれば 0224 に書いて消す。
-- 後端の `flip` (VRAM の面): 今の「`flags` があれば NOSYS」を「`GFX2_FLIP_VBLANK` のほかがあれば NOSYS」に替え、`r128_front_show(flags に GFX2_FLIP_VBLANK があれば 1)` を呼ぶ。`front` と `pm_scan_view` は預けた時点で新しい面にしてよい (前の面の返却は中核が `flip_done` まで待つ)。022c が替わる時は預けない (§8.5)。
+- 後端の `flip` (VRAM の面): `GFX2_FLIP_VBLANK` のほかの `flags` があれば NOSYS。`r128_front_show(flags に GFX2_FLIP_VBLANK があれば 1)` を呼ぶ (`r128_front_set` 経由)。`front` と `pm_scan_view` は預けた時点で新しい面にしてよい (前の面の返却は中核が `flip_done` まで待つ)。022c が替わる時は預けない (§8.5)。
 - `r128_flip_arm(offset, wait)`: 先に前の預かりを消す。`wait` が 0 か割り込みが動いていなければ NOSYS (呼び手が 0224 を直に書く。直に書いた後に古い預かりが上書きする事は無い)。ほかは「位置と今の時刻 (`now_us`) → 旗」の順に置いて 0 (旗を最後にするので、割り込みは止めなくてよい)。手続きが取る時は「旗を消す → 0224 に書く」。呼ぶのは `r128_front_show` だけ。
 - `r128_flip_done(ctx, head, retired_sid)`: 預かりが無い (手続きが書いた・直に書いた) → `*retired_sid = 1` で 0。預かりが残り 50 ms 経った → その場で 0224 に書いて消し、`*retired_sid = 1` で 0。ほかは `*retired_sid = 0` で 0。**中核 (`gfx2_flip_poll`) は 0 かどうかだけを見る**ので、済んだ印は 1 を入れる。
 - `r128_vblank_wait(ctx, head, after, dl_us, seen)`: どちらの道でも、初めに 数 ≠ `after` なら `*seen` = 数で 0。割り込みが動いている時は min(`dl_us`, 50 ms) まで `idle_wait_step` で眠り、進まなければ TIMEOUT (`*seen` は書かない。GeForce と同じ番号)。動いていない時は 0044 = 4 (bit 2 を消す) → bit 2 が立つのを同じ上限で待ち (X `R128WaitForVerticalSync`)、立ったら数を 1 増やして `*seen` = 数で 0、切れたら TIMEOUT。
 - 割り込みが来なくなった時の戻りは上の 2 つ (`flip_done` の 50 ms と `vblank_wait` の上限) で、tick の口は足さない。
 - `caps`: `flip_vblank` = 1、`vblank_irq` = 割り込みが動いていれば 1。
-- import に足す: `irq_register`・`irq_unregister`。文脈の版を上げる。
+- import: `irq_register`・`irq_unregister`。
 - 実機: 1 秒の数が 59〜61。全画面の flip で裂けない。
 
 ### 8.8 R6 重ね合わせ (YUV)
@@ -606,7 +654,7 @@ D. `gfx_console_init` → `begin_display(0, display_provider_fallback(), true)` 
 - 順: 142c = p_o(先) → 146c = `0x38CC30F2 | 先の形式<<8` → 16c0 = 3 → 1a00 = 下の値 → 1c9c = 下の値 → (混ぜる時だけ 1cb4 = 0) → 1a20 = 元の形式 → 199c = 元の 1 行の画素 ÷ 8 → 19a0 = `(sw << 16) ÷ dw` → 19a4 = `(sh << 16) ÷ dh` → 19a8 = HACC → 19ac = VACC → 1994 = `元の残りの h<<16 | w` → 1998 = `元の gpu_off + 始点の y × pitch + 始点の x × 画素の byte 数` → 19b0 = `clip.x<<16 | clip.y` → 19b4 = `clip.h<<16 | clip.w` (最後に書くと始まる)。
 - 1a00: 混ぜない (STRETCH・動画・ALPHA_PIXEL の無い ALPHA・合成の SRC) = `0x00010040`、最近傍なら `| 0x100`。混ぜる = `0x00000040 | 元の係数<<16 | 先の係数<<20`、元の画素の α を使う時 `| 0x40000000`、最近傍なら `| 0x100`。ALPHA_PIXEL は元 1・先 5 (前掛けの over。合成の OVER と同じ値)。
 - 1c9c: 混ぜない = `0x00800000`。混ぜる = `0x00800200` (bit 9 = α を入れる、K0 `R128PrepareBlend`)。
-- `r128_engine_use(what)`: `what` = 0 (2D)・1 (拡大)・2 (3D)。今と同じなら何もしない。3D から出る時は type 0 で 1748 = 3 → 1a00 = 0 → 16cc = 0xffffffff。拡大から出る時は 1a00 = 0。3D へ入る時は 1748 = 3。今の役は `r128_role` (§8.5)。初めと描画部のリセットの後は 0。R8a はこれが入ってから書く。
+- `r128_engine_use(what)`: `what` = 0 (2D)・1 (拡大)・2 (3D)。今と同じなら何もしない。3D から出る時は type 0 で 1748 = 3 → 1a00 = 0 → 16cc = 0xffffffff → 1d44 (3D の色の mask) = 0xffffffff。拡大から出る時は 1a00 = 0。3D へ入る時は 1748 = 3。今の役は `r128_role` (§8.5)。初めと描画部のリセットの後は 0。
 - 能力 (`r128_scale_caps`): `caps2d_hw` に STRETCH・ALPHA、`fmt_src_stretch` に上の元の形式、`fmt_surface` に YUY2・UYVY (GeForce と同じに、元にする面を VRAM に作れるように)、`stretch_min_q16` = 1、`stretch_max_q16` = 0x1000000 (GeForce と同じ)。`exact` には入れない。
 
 - 実機: 最近傍で等倍 → 2 倍 → 半端 → 縮小。CPU の時と同じ位置に出る。
@@ -615,7 +663,7 @@ D. `gfx_console_init` → `begin_display(0, display_provider_fallback(), true)` 
 ### 8.10 R8 3D
 GFX3D_DESIGN §7 の R8a〜R8d の 4 段。記録・`layout`・能力の答えは 3D が決める。ここの約束:
 - CCE が要る (PIO で足りる)。立たなければ `tier3d_now` = 0 で、3D はライブラリの CPU の道。
-- 前に R7 の全部が要る (2D ↔ 3D の切り替え `r128_engine_use` と、大きさの違う COPY)。
+- R7 (§8.9) の全部を使う (2D ↔ 3D の切り替え `r128_engine_use` と、大きさの違う COPY)。
 - 役が 3D のままでも、描き先・texture・束が替わったら状態を積み直す。2D → 3D・3D → 2D とも 1748 = 3 と状態一式 (HW2 §7.2・§7.7)。束の全部を `check` してから `emit` する。
 - 埋めた頂点 (2500) は 1 つの束の記録が 4092 語までなので、いつも 1 つの包みに入る (能力の `max_inline_words`。切るのはライブラリ)。index つきと GART の頂点 (2300) を包みに分ける決まりは GFX3D_RECORDS §5。
 - GART の頂点は輪が今の送り方の時だけ (R4c)。無ければライブラリが束に埋める (`gart_bytes` = 0 で分かる)。深度の面は並びが装置の物なので CPU で触らない。
@@ -624,23 +672,23 @@ GFX3D_DESIGN §7 の R8a〜R8d の 4 段。記録・`layout`・能力の答え�
 
 ## 9. 段の表
 
-| 段 | 触るファイル (「R/」= `sys/dev/video/rage128/`、「P/」= `sys/platform/powermac/`) | 前に要る物 → 後 | 読む節 | 触る既存の検査 | 行 |
-|---|---|---|---|---|---|
-| R0 | §5.1 の表 | 供給の段 1〜4 が main に → 全部 | §2〜§6 | ppc_g4_boot、ppc_dac_window、bootcfg、gfx_provider_boundary、gfx2_of_session、awacs_boot (部品の表) | 550 |
-| R1 | R/`r128_v1.c`・`rage128_body.c`・`r128_v2.c`・`r128_draw.c`・`r128_dac.c`、P/`rage128_boot.c`・`display_provider.c`・`console_text.c`・`shell_loop_ops.c`・`display_dual.c`、`gfx_core*.inc`、`provider.c`・`display_provider.h` | R0 の値、NVRAM の自動起動 (推奨) → R2a・R3 | §3、§4、§7、§8.1、供給 §8 | gfx_provider_boundary、gfx2_of_session、gfx2_of_dac、gfx2_session_switch、gfx_powermac_shell、ppc_fb_band、ppc_gui_product | 600 |
-| R2a | R/`r128_mode.c`・`r128_clock.c`、P/`console_text.c` | R1 → R2b・R2c | §6、§8.2 | gfx2_of_session | 300 |
-| R2b | R/`r128_mode.c`・`r128_dac.c`・`r128_draw.c` | R2a → R4a-1・R6 | §2、§7.3、§8.3 | — | 100 |
-| R2c | R/`r128_ddc.c`、`geforce/edid.c`、`sys/hal/gfx/v2/` に 1 本 | R2a | §8.3 | gfx2_gf_range、gfx2_gf_modes | 220 |
-| R3 | R/`r128_cursor.c` | R1 | §8.4 | — | 150 |
-| R4a-1 | R/`r128_pkt.c`・`r128_send_mmio.c`・`r128_2d.c`・`r128_v2.c`・`r128_v1.c`・`r128_mode.c` | R2b、3D の G0・H1・H2 → R4a-2・R4b・R7 | §2、§7.1、§7.2、§8.5 (R4a-2 と書いた節のほか) | — | 550 |
-| R4a-2 | R/`r128_draw.c`・`r128_v2.c`・`r128_v1.c`・`r128_mode.c`・`r128_2d.c`、P/`display_provider.c`・`console_text.c`、V/`lock.c`、`userland/lib/gfx/v2/context.c` | R4a-1 → SC5・R6、R5 の flip | §7、§8.5 の「画面の裏と走査の面」 | gfx2_gx_extended、gfx2_of_session | 420 |
-| SC5 | R/`r128_draw.c` | R4a-2、[SCROLL_DESIGN](../gui/SCROLL_DESIGN.md) の SC1〜SC4 | SCROLL_DESIGN §5・§6 | — | 70 |
-| R4b | R/`r128_send_cce.c`・`r128_microcode.h` | R4a-1 → R4c・R8 | §8.6、HW2 §1.1〜1.3・1.7・1.8 | — | 350 |
-| R4c | R/`r128_send_ring.c`、P/`rage128_boot.c` | R4b、3D の H3 | §8.6、HW2 §1.4・1.6 | ppc_dma_pool | 330 |
-| R5 | R/`r128_irq.c`、P/`pci_capture.inc`・`rage128_boot.c` | R1、3D の H4。flip を動かすのは R4a-2 (VRAM の走査) の後 | §8.7 | ppc_g4_boot | 220 |
-| R6 | R/`r128_overlay.c` | R2b と R4a-2 (VRAM の走査)、3D の C4a | §8.8、HW2 §3、GFX3D_DESIGN §4.4 | — | 330 |
-| R7 | R/`r128_scale.c`、R/`r128_v2.c` (能力の 1 行) | R4a-1 (画面で見るのは R4a-2 の後)、合成と拡張 7 は 3D の C5a → R8a | §8.9、HW2 §4.1 | — | 350 |
-| R8a〜d | GFX3D_DESIGN §7 の R8a〜R8d | R4b、R7、3D の C3b・C2 | §8.10、GFX3D_RECORDS §5、HW2 §7 | — | 1,150 |
+| 段 | 触るファイル (「R/」= `sys/dev/video/rage128/`、「P/」= `sys/platform/powermac/`) | 読む節 | 触る既存の検査 |
+|---|---|---|---|
+| R0 | §5.1 の表 | §2〜§6 | ppc_g4_boot、ppc_dac_window、bootcfg、gfx_provider_boundary、gfx2_of_session、awacs_boot (部品の表) |
+| R1 | R/`r128_v1.c`・`rage128_body.c`・`r128_v2.c`・`r128_draw.c`・`r128_dac.c`、P/`rage128_boot.c`・`display_provider.c`・`console_text.c`・`shell_loop_ops.c`・`display_dual.c`、`gfx_core*.inc`、`provider.c`・`display_provider.h` | §3、§4、§7、§8.1、供給 §8 | gfx_provider_boundary、gfx2_of_session、gfx2_of_dac、gfx2_session_switch、gfx_powermac_shell、ppc_fb_band、ppc_gui_product |
+| R2a | R/`r128_mode.c`・`r128_clock.c`、P/`console_text.c` | §6、§8.2 | gfx2_of_session |
+| R2b | R/`r128_mode.c`・`r128_dac.c`・`r128_draw.c` | §2、§7.3、§8.3 | — |
+| R2c | R/`r128_ddc.c`、`geforce/edid.c`、`sys/hal/gfx/v2/` に 1 本 | §8.3 | gfx2_gf_range、gfx2_gf_modes |
+| R3 | R/`r128_cursor.c` | §8.4 | — |
+| R4a-1 | R/`r128_pkt.c`・`r128_send_mmio.c`・`r128_2d.c`・`r128_v2.c`・`r128_v1.c`・`r128_mode.c` | §2、§7.1、§7.2、§8.5 (R4a-2 と書いた節のほか) | — |
+| R4a-2 | R/`r128_draw.c`・`r128_v2.c`・`r128_v1.c`・`r128_mode.c`・`r128_2d.c`、P/`display_provider.c`・`console_text.c`、V/`lock.c`、`userland/lib/gfx/v2/context.c` | §7、§8.5 の「画面の裏と走査の面」 | gfx2_gx_extended、gfx2_of_session |
+| SC5 | R/`r128_draw.c` | SCROLL_DESIGN §5・§6 | — |
+| R4b | R/`r128_send_cce.c`・`r128_microcode.h` | §8.6、HW2 §1.1〜1.3・1.7・1.8 | — |
+| R4c | R/`r128_send_ring.c`、P/`rage128_boot.c` | §8.6、HW2 §1.4・1.6 | ppc_dma_pool |
+| R5 | R/`r128_irq.c`、P/`pci_capture.inc`・`rage128_boot.c` | §8.7 | ppc_g4_boot |
+| R6 | R/`r128_overlay.c` | §8.8、HW2 §3、GFX3D_DESIGN §4.4 | — |
+| R7 | R/`r128_scale.c`、R/`r128_v2.c` (能力の 1 行) | §8.9、HW2 §4.1 | — |
+| R8a〜d | GFX3D_DESIGN §7 の R8a〜R8d | §8.10、GFX3D_RECORDS §5、HW2 §7 | — |
 
 触るファイルの足し (表に無い物):
 
@@ -654,10 +702,10 @@ GFX3D_DESIGN §7 の R8a〜R8d の 4 段。記録・`layout`・能力の答え�
 - R4c: R/`rage128_module.h`・`r128_mode.c`・`r128_v2.c`、`tools/prototypes/rage128_imports.def`。
 - R5: R/`rage128_module.h`・`r128_mode.c`・`r128_v2.c`、`tools/prototypes/rage128_imports.def`。
 
-関数の一覧は [RAGE128_STUBS](RAGE128_STUBS.md)。
+関数の宣言は R/`r128.h`・`r128_send.h`・`r128_disp.h` にある。
 
 - 検査は足さない (U156)。表の検査は期待を直す見込みの物で、回す物は段ごとに差分から引く。§6 の式は R0 の自己照合が実機で確かめる。
-- 並べて書ける組: R1 の後は {R2a → R2b・R2c}・{R3}・{R5}。R4a-1 の後は {R4a-2 → SC5・R6}・{R4b → R4c}・{R7}。R8a は R4b と R7 の後。R4c と R5 は同じ関数 (`pm_rage128_load`・`r128_mode_light`・`caps`) に行を足すので、並べて書いたら後の方が合わせる。実機の受入は 1 台なので番号の順。
+- 実機の受入は 1 台なので番号の順。
 - 実機で確かめる事は §5.6 と §8 の各段の末尾。受入の入口は両機種で同じ `gfxmode list`・`test`・`set`・`set default` と Settings、`ver`。足すコマンドは無い。
 
 ## 10. 危険と、起きた時
@@ -666,10 +714,10 @@ GFX3D_DESIGN §7 の R8a〜R8d の 4 段。記録・`layout`・能力の答え�
 |---|---|---|
 | モニターが「範囲の外」 | R2 | `gfxmode test` の間は 10 秒。それ以外は電源 (§4) |
 | 部品の中で止まる | R0〜 | 電源 (§4)。LAN は表示より前に開くが、起動の途中では rshell は届かない |
-| 最初の `init` の中で核ごと止まる | R1 | 起動ログは残らない。値は R0 の版を先に 1 回起動して採る。画面の写真を撮る (OF の絵が残る = 消灯の前、真っ黒 = 消灯〜点灯の間)。電源 |
+| 最初の `init` の中で核ごと止まる | R1 | 起動ログは残らない。部品は 1 回きりで読み (§4)、引き取りの前の LAN のログと画面の写真を採る。ログが届かなければ値は未取得。画面の写真 (OF の絵が残る = 消灯の前、真っ黒 = 消灯〜点灯の間)。電源 |
 | 描画が止まる | R4a-1〜 | リセット 1 回 → IO → 文字は出る |
 | DMA が RAM を壊す | R4c〜 | 表に載せるのは自分で取った頁だけ。電源 |
-| 割り込みが鳴り続ける | R5 | 100 ms の確かめで許しを落とす |
+| 割り込みが鳴り続ける | R5 | 100 ミリ秒の確かめで止まるのは割り込みが来ない時。鳴り続ける場合の手当てはこの確かめには無い |
 
 ## 11. 決めた点 (PM、2026-12-27)
 

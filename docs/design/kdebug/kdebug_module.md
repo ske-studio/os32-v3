@@ -8,7 +8,7 @@ state<0 / 配列上限以上→UNKNOWN
 
 既存 19 口の順序は維持。
 
-- kdebug の既存 import は未使用になっても削除・並替え禁止、必要分だけ末尾追加。内部 ops 版 / 契約 CRC も更新。
+- kdebug の import の番号は機種ごとに詰めて振る (`tools/gen_kdebug_imports.py` の `import_rows`)。常駐側と部品を同時に再生成し、ops 版と契約 CRC を合わせる。
 
 KDEBUG=1 のみロード、PAIR は kernel 像 CRC。
 任意の装置部品を自動発見・交換する仕組みはない

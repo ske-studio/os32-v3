@@ -1,6 +1,6 @@
 # sys/fs/pc98pt.c — 設計
 > 状態: **現行 (2026-12-24)** — 出所: TASK_HDD_INSTALL 段 1 (§1-v3 N3・N4) の契約を今のソースと照らして要約
-ソース: `sys/fs/pc98pt.c`・`sys/fs/pc98pt.h` (`PC98PartEntry`・`pc98pt_get`・`pc98pt_put`・`pc98pt_entry_range`・`pc98pt_find_os32`・`pc98pt_os32_is_legacy`・`pc98pt_make_os32`)・ホストの写し `tools/pc98pt.py` (`make_os32`・`find_os32`)
+ソース: `sys/fs/pc98pt.c`・`sys/fs/pc98pt.h` (`PC98PartEntry`・`pc98pt_get`・`pc98pt_put`・`pc98pt_entry_range`・`pc98pt_find_os32`・`pc98pt_make_os32`)・ホストの写し `tools/pc98pt.py` (`make_os32`・`find_os32`)
 
 PC-98 の区画表 (LBA 1、32B × 16 項目) の読み書きを 1 か所に集めた純粋関数。読み手はカーネルの ext2
 (`platform_part_resolve`)・FAT (`sys/fs/fat/fatfs_vfs.c`)・HDD ローダ (`boot/boot_main.c`)、書き手は fdisk・hdprep・インストーラ
@@ -28,13 +28,6 @@ PC-98 の区画表 (LBA 1、32B × 16 項目) の読み書きを 1 か所に集�
   16 ビット超、終わり ≤ 開始、`disk_total` ≠ 0 で終わりがディスクの外 (`RANGE`)。`disk_total` = 0 はディスク側の上限を
   見ない (総数を知らないローダ)。
 - `pc98pt_find_os32`: sid 0xE2 の**最初の**項目の範囲。無ければ `NOTFOUND`、範囲が壊れていれば `RANGE`。
-
-## 旧配置 (`pc98pt_os32_is_legacy`)
-
-2026-09-23 までの OS32 は開始を +6/+7/+8-9、終了シリンダを +12-13 に書いていた。旧配置を**読む互換はしない**。
-sid 0xE2 の最初の項目が標準配置では読めず、旧配置では範囲として成り立つときだけ 1 を返し、カーネルは「移行が要る」と
-案内する (`make nhd-migrate-pt`、`docs/08_build.md` §8-4 の「v64 の区画表の移行」)。標準配置で読める表を旧配置として
-誤認しない。
 
 ## 書き手 (`pc98pt_make_os32`)
 

@@ -3,7 +3,7 @@
 
 配備 (hostdrv_deploy.py / nhd_deploy.py sync) はマニフェストの内容を書くだけで、
 マニフェストから外れたファイルを消さない。KAPI のレイアウトが変わると古い
-バイナリは別関数へ飛んで rshell ごと沈黙する (CLAUDE.md の Known Gotchas) ので、
+バイナリは別関数へ飛んで rshell ごと沈黙する (docs/08_build.md の prune-stale) ので、
 配備のたびに掃除する。
 
 対象は **システム側ディレクトリ (/, /bin, /sbin, /usr/bin, /sys, /debug) 直下の

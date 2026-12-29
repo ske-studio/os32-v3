@@ -54,6 +54,7 @@
 - 候補を出す = os32-land・os32-emu-remote、文書だけの候補 = os32-land-docs、実装を頼む = os32-delegate。
 - 設計 = os32-design-rally、台帳の行 = os32-ledger、実機の確かめ = os32-realhw-check、定期の確認 = os32-pm-tick。
 - ユーザーが決めた = os32-decision-fold、触った検査 = os32-touched-checks、CI を読む = os32-ci-read。
+- 実機の更新 = os32-realhw-update、NP21/W を叩く = run-os32、票のアーカイブ = os32-archive、設計を畳む = os32-design-fold、CI の所要 = os32-ci-inventory。
 
 ## 10. os32powerpc (substream の PM) の読み替え
 - ビルドを伴う依頼は 1 本 (U89)。NP21/W・実機は触らず、要る項目は PR に書いて os32pm へ。main への取り込みを待たず枝に続きを積み、載せ直しは PR の直前の 1 回だけ。PR は「1 つの事ができる」大きさ (U129)。

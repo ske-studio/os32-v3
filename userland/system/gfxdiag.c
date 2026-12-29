@@ -734,6 +734,8 @@ static int palblit(u32 a, u32 gen)
     return rc;
 }
 
+#include "gfxdiag_calc.h"
+
 static int run(GX *g, const char *item)
 {
     stage = "adapter";
@@ -748,6 +750,7 @@ static int run(GX *g, const char *item)
         if (!strcmp(item, "3d")) return check_3d(g, info.driver);
         if (!strcmp(item, "dev")) return device(a);
         rc = api->gfx2_session_info(a, &session);
+        if (!rc && !strcmp(item, "calc")) return calc_run(g, a, session.adapter_gen);
         if (!rc && !strcmp(item, "palblit")) return palblit(a, session.adapter_gen);
         if (!rc && !strcmp(item, "stretch8")) return stretch8(a, session.adapter_gen);
         if (!rc && !strcmp(item, "video")) return video(g, a, session.colors);
@@ -792,8 +795,8 @@ int main(int argc, char **argv, KernelAPI *kernel)
     int is_overlay = !strcmp(item, "overlay");
     if (argc > 2 || (!is_overlay && !is_video && strcmp(item, "dev") && strcmp(item, "3d") && strcmp(item, "display") && strcmp(item, "owner") &&
                      strcmp(item, "surface") && strcmp(item, "mode") && strcmp(item, "rotate") &&
-                     strcmp(item, "scroll") && strcmp(item, "stretch8") && strcmp(item, "palblit"))) {
-        print("Usage: gfxdiag [display|owner|surface|stretch8|palblit|mode|rotate|video|overlay|mpeg|3d|dev|scroll|legacy [step]] [-t seconds]\n");
+                     strcmp(item, "scroll") && strcmp(item, "stretch8") && strcmp(item, "palblit") && strcmp(item, "calc"))) {
+        print("Usage: gfxdiag [display|owner|surface|stretch8|palblit|calc|mode|rotate|video|overlay|mpeg|3d|dev|scroll|legacy [step]] [-t seconds]\n");
         return 2;
     }
     GX *g;
@@ -811,6 +814,7 @@ int main(int argc, char **argv, KernelAPI *kernel)
     for (int i = 0; i < 4 && overlay.lines[i][0]; i++) print(overlay.lines[i]);
     if (driver_line[0]) print(driver_line);
     for (int i = 0; i < 2; ++i) if (volume_line[i][0]) print(volume_line[i]);
+    for (int i = 0; i < calc_count; ++i) print(calc_lines[i]);
     for (int i = 0; i < STRETCH_MAX_SCALE - 1 && stretch_lines[i][0]; ++i) print(stretch_lines[i]);
     if (pal_results[0][0].done) print("gfxdiag palblit: px/g = pixel_errors/guard_errors\n");
     print_pal("XRGB8888", pal_results[0]);

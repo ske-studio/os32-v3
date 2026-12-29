@@ -172,7 +172,7 @@ def snapshot(destination):
             shutil.copy2(ROOT / path, destination / path)
 
 
-STATES = ("PASS", "FAIL", "ERROR", "NOT_RUN", "NOT_APPLICABLE", "DEFERRED", "REUSED")
+STATES = ("PASS", "FAIL", "ERROR", "NOT_RUN", "NOT_APPLICABLE", "REUSED")
 
 
 PPC_PACK_SECONDS = 720
@@ -612,7 +612,7 @@ def collect(plan, args, identity, plan_errors=(), ci_image=None):
             if outcome["result"] == "ERROR":
                 rc = 2
         cpu = bundle.partition("-")[0]
-        if cpu in ("x86", "ppc") and status != "DEFERRED":
+        if cpu in ("x86", "ppc"):
             weight = row.get(f"{cpu}_seconds", {}).get(config)
             seconds = item["seconds"] + item["mutation_wall"]
             if weight is None:

@@ -192,7 +192,7 @@ B は最初の ADD で epoch を保存し、以後 ADD/ARM/STATUS/DRAIN の入�
 ARM の LIST 照合から ATTACH までは yield しない。wire と採取 ID は変更しない。
 これは §2 の「解除時に設定も無効化」を遅延照合で具体化する。点ごとの世代付き採取 ID は設けない。
 ### 3. 生成契約・固定値
-`sys/kern/module/kdebug_imports.def` は control の既存 index=321、schema=2、計322本を維持（追加 import 不要）。
+この追記の時点の `sys/kern/module/kdebug_imports.def` は control の既存 index=321、schema=2、計322本を維持（追加 import 不要）。今の定義は同じ `.def` と、機種ごとの番号を振る `tools/gen_kdebug_imports.py` の `import_rows` を参照。
 `tools/module_schema.py` の KDEBUG `ops_version=4` を `5` に上げ、旧像を loader で拒否する。
 `python3 tools/gen_module_schema.py` → `sys/kern/module/module_schema.h`、
 `python3 tools/gen_kdebug_imports.py --stage S6 --out-dir kdebug/generated` を実行する。

@@ -1,6 +1,6 @@
 # Rage 128 の残りの段の関数の一覧
 
-設計は [RAGE128_DRV_DESIGN](RAGE128_DRV_DESIGN.md)、3D の分 (R8a〜R8d) は [GFX3D_STUBS](../gui/GFX3D_STUBS.md) の 73〜83。置き方の決まりは [POLICY_DEV](../../POLICY_DEV.md) §1 (U163)。
+設計は [RAGE128_DRV_DESIGN](../../decisions/ppc/RAGE128_DRV_DESIGN.md)、3D の分 (R8a〜R8d) は [GFX3D_STUBS](../gui/GFX3D_STUBS.md) の 73〜83。置き方の決まりは [POLICY_DEV](../../POLICY_DEV.md) §1 (U163)。
 
 略: R/ = `sys/dev/video/rage128/`、P/ = `sys/platform/powermac/`、V/ = `sys/hal/gfx/v2/`、GF/ = `sys/dev/video/geforce/`。名と引数は案で、書く段が替えてよい (この表も直す)。
 

@@ -13,7 +13,9 @@ schema 3 は 1 件 1 行。既存の宣言を示す `source` と `symbol` を書
 機種ごとに残った行を先頭から 0 始まりで採番し、常駐表と部品を対で生成する。公開 KAPI の版と並びは変えない。
 
 9 (resume mark) と80 (launch) の自己試験は状態を変更せず0を返す。
-34 (DB)・60 (IRQ reset)・169/170 (IRQ quiet) はホスト試験が使うため実処理を保持する。
+34 (DB)・60 (IRQ reset)・PC-98 の irq_test_quiet の GETTER/SETTER (IRQ quiet) はホスト試験が使うため実処理を保持する。
+
+表は一部の例。機種と順序は `.def` の `on` を `tools/gen_kdebug_imports.py` の `import_rows` で絞った結果を参照。
 
 | 記号 | 種類 | 呼出し名 |
 |---|---|---|

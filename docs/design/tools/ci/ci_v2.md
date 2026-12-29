@@ -66,7 +66,6 @@ ISO 9660 の一次ボリューム記述子は、OS32 のマウント条件を満
 | ERROR | 必要な道具の欠落などで正常に判定できない。 |
 | NOT_RUN | 必須の実行結果が欠けている。 |
 | NOT_APPLICABLE | 登録の対象条件が構成に当てはまらない。該当条件を記す。 |
-| DEFERRED | 承認済みの延期台帳 ID と取り込み条件を記す。 |
 | REUSED | 同じ SHA・同じ環境の完了した成功実行の結果を使う状態。名前だけを定義している。照合は実装していない (A6)。 |
 
 変異には検査名・構成・変異 ID を付ける。検査ごとに宣言数、実行数、狙った異常を検出して赤になった数、変異の所要秒を出す。環境異常での終了は検出数に含めない。
@@ -83,7 +82,7 @@ verify は毎回、候補の木内の空ディレクトリを OS32_VERIFY_OUT �
 
 CI は媒体を組むジョブで `OS32_BUILD_COMMIT` に候補の HEAD の短縮 SHA (7 桁) を渡し、tools/gen_build_id.py がそれを os32_build_commit に書く。build/kernel.mk が build_id.o をリンクして vmkernel.lz4 を生成し、build/image.mk の FDD 媒体にもこのカーネルが入るため、文書だけのコミットでも媒体の sha256 が変わる。継承の判定には完成した媒体の sha256 を使う。
 
-collect は §2 の照合を行い、通常検査の状態別件数と変異の件数を別表にする。必須の FAIL・ERROR・NOT_RUN、必須変異の欠け・未検出があれば赤。対象外は理由を残し、延期は台帳の取り込み条件を満たす時だけ許す。集計には候補 SHA・run ID・集計した attempt 番号を記す。
+collect は §2 の照合を行い、通常検査の状態別件数と変異の件数を別表にする。必須の FAIL・ERROR・NOT_RUN、必須変異の欠け・未検出があれば赤。対象外は理由を残す。集計には候補 SHA・run ID・集計した attempt 番号を記す。
 collect の結果は成果物 `summary-<attempt>` に残る。通常の失敗と変異の UNDETECTED・ERROR の構成別ログは `checks-<attempt>-<束>` にある。
 
 | 入力例 | 期待する判定 |
@@ -91,7 +90,6 @@ collect の結果は成果物 `summary-<attempt>` に残る。通常の失敗と
 | 必須の起動記録がない | 起動検査を NOT_RUN として取り込みを止める。§8 の模擬と §10 の U150 は除く。検査行の NOT_RUN は許さない。 |
 | 起動検査で期待する画面に届かない | FAIL とログを残し、他の束を最後まで集めて赤にする。 |
 | 同じ SHA・環境の成功実行がある | 候補の push は実行する。main への push は、同じ SHA の候補の run が VERIFIED なら回さない (`tools/ci/reuse_candidate.py`)。 |
-| 実機検査に承認済み台帳 ID があり、今回の取り込みを許す条件に該当する | DEFERRED として別計上し、取り込みを許す。 |
 | 文書だけを変更した取り込み候補 | §10 で選んだ文書検査と変異の成功を同じ候補の最新 attempt で照合する。 |
 
 ## §5 成果物
@@ -130,7 +128,7 @@ x86 は通常の構成と週次専用の構成を別の群にする（2026-12-02
 
 **所要の報告**: 通常検査と変異にかかった秒数を分けて結果表に残す。統合 push の所要は最初の run 作成から最後の必須ジョブ完了までを測る。途中と全件、待ちと実行を分けて同じ定義で報告し、短縮のために検査を落とさない。
 
-**重みの知らせ**: collect は要約末尾と `summary.json` の `weight_warnings` に同じ知らせを出す。x86・ppc の PASS 行の実測が 60 秒以上かつ登録の 3 倍超なら `over`、x86・ppc の行が DEFERRED 以外で未登録なら `unmeasured`、束 (host を含む) の所要が `BUNDLE_SECONDS` (900 秒) を超えたら `budget` とする。知らせは終了コードに影響しない。
+**重みの知らせ**: collect は要約末尾と `summary.json` の `weight_warnings` に同じ知らせを出す。x86・ppc の PASS 行の実測が 60 秒以上かつ登録の 3 倍超なら `over`、x86・ppc の行に重みの登録が無ければ `unmeasured`、束 (host を含む) の所要が `BUNDLE_SECONDS` (900 秒) を超えたら `budget` とする。知らせは終了コードに影響しない。
 
 **踏んだ罠**: hosted の揺れで束の所要は上限を超える。run 46292575385 の ppc-guest-2 904 秒と run 46297670987 の ppc-net-1 914 秒は例外として認めた。`ppc_link_session/link-sh` は hosted で 575〜670 秒と動いた。
 
@@ -150,7 +148,7 @@ x86 は通常の構成と週次専用の構成を別の群にする（2026-12-02
 
 ### 重みの更新の記録
 
-重みの更新は直近だけをここに置く。前の更新は git の履歴で見る。[CI_SPEED_DESIGN](CI_SPEED_DESIGN.md) がここに残すと決めた数え (K1・429・再検討) は消さない。行ごとの重みの正は `tests/registry.toml`。
+重みの更新は直近 1 回分だけをここに置き、行→束、束の登録重みの合計、更新前後の重みと実測秒、run・attempt を表にして、実測は更新を入れた枝の run の成功後に追記する。前の表は git の履歴で見る。[CI_SPEED_DESIGN](CI_SPEED_DESIGN.md) がここに残すと決めた数え (K1・429・再検討) は消さない。行ごとの重みの正は `tests/registry.toml`。
 
 2026-12-16 C2: x86 の先発を 7 → 12 枠に。登録し直した x86_seconds は stage2 46・gfx2_overlay 68・gfx2_wm_bind 159・gfx2_wm_commit 150・gfx2_wm_lease 96・gfx2_mpeg_export 182 (各 1 標本、run 49680303908・49689554685 など)。
 照合待ち: 取り込み後の最初の成功 run でこの重みを見直す。

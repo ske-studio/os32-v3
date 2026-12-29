@@ -54,15 +54,15 @@ sys/kern/kdebug/hwb_wire.h をシェルと kdebug の私有 wire とする。HW_
 
 PPC の build/targets/ppc-powermac.mk の kdebug.elf は diag.o、共通ソースからモジュール用に組む hwb_access.o、sys/kern/kstring_c.o をリンクする。PowerMac の platform_hwb.h は型付きスロットを呼び、IO は NOSYS を返す。OF 資源・PCI 排他・窓は同機種のカーネル、例外復帰命令は arch/ppc に置く。カーネル側とモジュール側で同じスロット構造宣言を使う。
 
-sys/platform/powermac/kdebug_imports.json の index 0 の snapshot を保ち、順に `u32 (*abort_take)(void)`、表の pci_hwb_read/write と同型の cfg_read/write、platform_hwb_bar と同型の bar、phys、block、phys_check を追加する（phys/block の型も表の通り）。abort_take の提供者は exec_hwb_abort_take。kdebug_imports.h の単一 snapshot 型の配列を異種の関数型を保持する export 表へ改める。各フィールドの型・順とスロット offset をビルドで検査し、梱包した import の index・名前の hash・kind・type_ver をローダで照合する。必須スロット不成立なら dbg_call を公開しない。公開 SDK や x86 の import 表への追加は不要。
+import は sys/kern/module/kdebug_imports.def から生成し、番号は PowerMac の行を選んだ後のもの（tools/gen_kdebug_imports.py の import_rows）を使う。abort_take の提供者は exec_hwb_abort_take、cfg_read/write・bar・phys・block・phys_check の提供者は同じ順の pm_hwb_* の 6 本で、表の末尾に置く。各フィールドの型・順とスロット offset をビルドで検査し、梱包した import の index・名前の hash・kind・type_ver をローダで照合する。必須スロット不成立なら dbg_call を公開しない。公開 SDK や x86 の import 表への追加は不要。
 
-| PPC import index | 型付き slot（関数型は上表と共通） | カーネルの提供者・用途 |
+| PPC の提供関数 | 型付き slot（関数型は上表と共通） | カーネルの提供者・用途 |
 |---|---|---|
-| 0 / 1 | 既存 snapshot / abort_take | 既存 LIST / POINT |
-| 2 / 3 | cfg_read / cfg_write | UniNorth の幅別取引 |
-| 4 | bar | action 7 の割当照合・変換 |
-| 5 / 6 | phys / block | 単発アクセス / 連続ストア |
-| 7 | `u32 (*phys_check)(u32 addr, u32 width, u32 bytes)` | action 8。カーネルの不変資源表で全域を照合し status を返す。窓の取得、PCI 取引、MMIO は行わない。 |
+| exec_hwb_abort_take | abort_take | POINT |
+| pm_hwb_cfg_read / pm_hwb_cfg_write | cfg_read / cfg_write | UniNorth の幅別取引 |
+| pm_hwb_bar | bar | action 7 の割当照合・変換 |
+| pm_hwb_phys / pm_hwb_block | phys / block | 単発アクセス / 連続ストア |
+| pm_hwb_phys_check | `u32 (*phys_check)(u32 addr, u32 width, u32 bytes)` | action 8。カーネルの不変資源表で全域を照合し status を返す。窓の取得、PCI 取引、MMIO は行わない。 |
 
 PPC の hwb_access は共通接頭部の長さと版を確認後、action 8 に厳密に 44 バイトを要求する。長さ・版の違反は OS32_ERR_INVAL。末尾を読むのは長さ確定後とし、space=PHYS、width=1/2/4、bdf・bar・offset・value・status=0、addr の自然整列、bytes が正の幅の倍数、bytes−1 ≤ UINT32_MAX−addr を検証する。内容違反なら call=0/status=HW_ARG、slot 呼出し 0 件。合格時だけ platform_hwb.h から phys_check を一度呼び、call=0、value=0、status=検査結果。fill は OK を受けて最初の WRITE に進む。
 

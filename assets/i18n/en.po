@@ -2634,10 +2634,6 @@ msgid "inst_recreate"
 msgstr "re-create the existing OS32 area"
 
 msgctxt "app:inst"
-msgid "inst_old_table"
-msgstr "re-create the existing OS32 area (old table layout)"
-
-msgctxt "app:inst"
 msgid "inst_ide"
 msgstr "Initializing IDE controller...\n"
 

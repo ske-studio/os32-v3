@@ -46,7 +46,7 @@ x86 の構成には任意の `x86_seconds` 表を付け、以下と同じ測定�
 
 1. hosted の `restructure-build` で conclusion が `success` の run を選ぶ。[workflow の collect ジョブ](../../../../.github/workflows/restructure-build.yml) は `if: always()` で失敗時も成果物を保存する。成功した attempt N の成果物 `summary-<N>` の `summary.json` だけを使い、`identity.attempt` が N に一致し、`identity.mutate` が true、`rc` が 0 で、対象行の全必須変異が RED であることを確認する。
 2. 対象の `(id, config)` に一致する `rows[]` の `status` が `PASS` であることを確認する。その行の `seconds` と同じ行の `mutations` にある全変異の `seconds` を合計し、最後に切り上げた正の整数を `tests/registry.toml` の該当検査の `ppc_seconds.<構成>` に書く。run 45992489854 の attempt 1 では、`ppc_boot_clock/core` の正常 6.37 秒と変異 5.91、6.24、5.81 秒の合計は約 24.3 秒で、登録値は 25 秒になる。
-3. 更新の前後で `python3 -B -m tests.infra.ci plan --full --gate push --mutate` を実行し、`(id, config)` の集合と各行の必須変異の集合が一致することを確認する。各行の束への割り当てと束ごとの登録重みを表にする。更新を入れた枝の新しい成功 run で、同じ手順で選んだ `summary.json` の `durations` にある各 `bundle-<束名>` の所要を記録する。更新前後の登録重みと実測秒を [ci_v2.md §6 全件の所要](../ci/ci_v2.md#6-全件の所要) の表に記録する。
+3. 更新の前後で `python3 -B -m tests.infra.ci plan --full --gate push --mutate` を実行し、`(id, config)` の集合と各行の必須変異の集合が一致することを確認する。各行の束への割り当てと束ごとの登録重みを表にする。更新を入れた枝の新しい成功 run で、同じ手順で選んだ `summary.json` の `durations` にある各 `bundle-<束名>` の所要を記録する。更新前後の登録重みと実測秒を [ci_v2.md §6 全件の所要](../ci/ci_v2.md#6-全件の所要) の表に記録する (残すのは直近 1 回分。前の表は git の履歴)。
 
 ### 検査の入力
 
@@ -94,7 +94,6 @@ P6-1 が登録を読み、P6-2 の手元・CI 共通入口が環境・分類・a
 | ERROR | ツール不足・基盤異常・別 SHA の行など。赤、終了値 2 |
 | NOT_RUN | 必要なのに結果が欠けた ID・構成を集計側で補い、赤 |
 | NOT_APPLICABLE | 登録の対象条件から外れた理由を記録 |
-| DEFERRED | 承認済み延期台帳 ID と今回の取り込み条件を記録し、条件を満たす場合だけ許す |
 | REUSED | 対象コミット・検査条件・環境・必要生成物・元の実行結果（直接の PASS）の一致を確認できる場合だけ。当面は使用せず、適用対象は毎回実行する（U11）。再利用の採否は A6 |
 
 SKIP は出さない。変異は通常の PASS を確かめた後、登録から M として別に計画する。操作が指定対象に一意に作用し、狙った FAIL と診断が得られた時だけ検出に数える。例の欠落時には本体が missing boot.iso を出す。正常対照の失敗、操作不能、環境 ERROR は検出に数えない。検査ごとに宣言数・実行数・検出数・変異秒を別集計し、必須変異の欠け・未検出は赤。通常のみと変異込みの回の所要を区別する。main 候補も変更の影響から検査を選び、適用する必須変異を計画する。週次の全件は pc98emu の機械で日曜の深夜に自動実行し（U63）、手動は workflow_dispatch で全件を照合する（CI 設計 §10）。
@@ -111,5 +110,3 @@ CI は同じ入口の plan から CPU の束を引き、run に `--bundle` と
 `--plan-file` を渡す。collect は候補の登録から計画を再計算し、各結果と照合する。
 統合枝 wt/int-* と main は main 関門、途中の枝は push 関門。計画には登録が読むソースと入力の所有を載せる。変更範囲の判定は CI 設計 §10 に従い、判定できない変更は全件を実行する。
 任意欄 weekly_only は、その登録の構成のうち週次・手動の回（関門 weekly）だけで回す構成名の配列（U51・12-02 のユーザー決定）。push と main の候補の計画からは束・ジョブ・行ごと外れ、weekly では gates の main と同じに扱って全件を回す。
-任意欄 deferred は ledger（現行の持越し台帳の行 ID）・config・gates を持つ。
-この組を承認した登録だけが当該関門で DEFERRED になる。config は構成名または同じ台帳 ID が対象とする構成名の配列。対象構成の変異は延期し、それ以外の構成の変異を実行する。

@@ -15,7 +15,7 @@ JSON の読み方は `docs/design/userland/lib/cfg/cfg_json.md`、トランザ�
 ## 2 巡
 
 1. **1 巡目 (検証だけ、DB は開かない)**: ヘッダ → 各行の構文 → 対象行の意味の検証 → (scope, key) の重複。1 行でも不正なら何も書かない。対象行の上限は `CFG_IMPORT_MAX_ROWS` (8192 = 現行 export の最大 32 scope × 256 key)、超えたら `CFG_IMPORT_E_MANY`。
-2. `cfg_open(&db, 1)` → 状態が `CFG_OK` でなければ `CFG_IMPORT_E_STATUS` (`cannot import: <状態>`、MISSING なら `settings.db missing: run 'cfg init'` を足す) → `cfg_begin` → 置換なら `cfg_delete_scope(db, scope)` (scope が NULL なら全部)。`--merge` は消さない。
+2. `cfg_open(&db, 1)` → 状態が `CFG_OK` でなければ `CFG_IMPORT_E_STATUS` (`cannot import: <状態>`、MISSING なら `settings.db missing: run 'cfg init'` を足す。`CFG_ERROR` かつ `OS32_ERR_NOSYS` は `UNAVAILABLE (this boot has no settings database service)` と表示) → `cfg_begin` → 置換なら `cfg_delete_scope(db, scope)` (scope が NULL なら全部)。`--merge` は消さない。
 3. **2 巡目**: ファイルを先頭から読み直し、**1 巡目と同じ検証を全行に掛け直しながら** `cfg_set_*`・`cfg_set_null` で書く。重複表も作り直す。件数・ヘッダの版が 1 巡目と違えば `CFG_IMPORT_E_CHANGED` (`input changed during import`)。巡回の間にファイルが差し替えられた場合を commit の前に止める。
 4. `cfg_commit` → `cfg_close`。
 

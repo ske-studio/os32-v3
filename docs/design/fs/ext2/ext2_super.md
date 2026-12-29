@@ -33,8 +33,7 @@ unmount の sync 後かつ ctx 解放前に呼ぶ。sync の失敗でも失効�
 - 区画表の CHS は **BIOS 幾何** (`bootinfo_part_geom`、DA 80h/81h の AH=84h の値) で LBA にする。BIOS 幾何が無ければ
   IDENTIFY の既定に落ちる。IDENTIFY 8/17 のディスクで LBA 272 に化ける表が、BIOS 幾何 16/63 なら 2016 を指す。
   終わりは IDENTIFY の総数の内側でなければならない。
-- マウントは `[EXT2] hdN: CHS geometry from BIOS|IDENTIFY` (PC-98 の口) と `[EXT2] hdN: partition LBA s +n` (共通) の 2 行を出す。旧配置の OS32 項目を見つけたら
-  `migrate it (host: make nhd-migrate-pt) or reinstall` を出してマウントしない。
+- マウントは `[EXT2] hdN: CHS geometry from BIOS|IDENTIFY` (PC-98 の口) と `[EXT2] hdN: partition LBA s +n` (共通) の 2 行を出す。
 - 区画が短すぎる・FS のブロック数が区画より大きい (`fs (N blocks) exceeds partition`) ならマウントしない。
 - `part_len` を文脈に持ち、ブロック I/O (`ext2_super_block_io.inc`) は区画の外 (×2 の桁あふれを含む) をデバイスに出さない。
 - 試験: `make check-hdd-stage1-host` のケース `find_bios`・`find_fail`・`mount_bounds`。RAM ディスクの ext2 試験は

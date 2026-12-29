@@ -26,8 +26,8 @@ GUI から CUI へ戻ると、保存している描画先とモードに `GUI ta
 `gf2 leave` 後の `geforce ...; GUI target` は選択が残っていることを表す。
 このとき実際の表示出力は98へ戻っている。
 
-PowerMac では、起動時や GUI からの復帰時に of_fb コンソールが稼働すると、
-of_fb の幅・高さ・bpp に `active` を付ける。幅・高さ・bpp のいずれかが
+PowerMac の GFX は選択した後端名と幅×高さ×bpp を出す。起動時や GUI からの
+復帰時にコンソールが稼働すると `active` を付ける。幅・高さ・bpp のいずれかが
 得られない場合は GFX 行を省く。
 
 ## SEE ALSO
