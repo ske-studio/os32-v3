@@ -398,6 +398,85 @@ int pm_install_stage_package(KernelAPI *api, const char *path, const u32 *offset
     return stage(api, path, offsets[0], sizes);
 }
 
+static void make_plan(const PmApmPlan *p, u8 *plan)
+{
+    const u32 values[] = {p->boot_hfs.entry, p->root_ext2.entry, p->root_ext2.start_lba,
+                          p->root_ext2.sectors, p->root_ext2.type};
+    for (unsigned i = 0; i < 5; ++i) pm_put_word(plan+i*4, values[i]);
+}
+
+static void embed_plan(u8 *buf, u32 off, u32 n, const u8 *plan)
+{
+    for (unsigned slot = 0; slot < 2; ++slot) {
+        u32 pos = be32(descriptor+12+slot*4);
+        if (pos+20 <= off || pos >= off+n) continue;
+        for (unsigned j = 0; j < 20; ++j)
+            if (pos+j >= off && pos+j < off+n) buf[pos+j-off] = plan[j];
+    }
+}
+
+static u32 stage2_lba;
+static u8 stage2_plan[20];
+
+static char *decimal(char *out, u32 value)
+{
+    if (value >= 10) out = decimal(out, value / 10);
+    *out++ = '0' + value % 10;
+    return out;
+}
+
+static int stage2_target(KernelAPI *api, int drive, int hdd, Stage2Area *area)
+{
+    HdprepGeom g;
+    if (api->ide_write_sectors(drive, 0, 0, 0) ||
+        api->ide_identify(drive, &area->info) || area->info.phys_sector_size != 512 ||
+        !area->info.serial[0] || inspect(api, drive, &g, 0) || g.table_writes ||
+        g.media.root_ext2.entry != 3) return -1;
+    make_plan(&g.media, stage2_plan);
+    stage2_lba = g.media.boot_hfs.start_lba;
+    area->bytes = g.media.boot_hfs.sectors * 512;
+    char *p = decimal(area->range, stage2_lba);
+    *p++ = '.';
+    *p++ = '.';
+    *decimal(p, stage2_lba + g.media.boot_hfs.sectors - 1) = 0;
+    return 0;
+}
+
+static int stage2_disk(KernelAPI *api, const Stage2Area *area, u32 off, u8 *buf, u32 n, int write)
+{
+    u32 lba = stage2_lba + off / 512;
+    if (write) return api->ide_write_sectors(area->drive, lba, n / 512, buf);
+    for (u32 i = 0; i < n; i += 512)
+        if (api->ide_read_sector(area->drive, lba++, buf + i)) return -1;
+    return 0;
+}
+
+static int stage2_open(KernelAPI *api, const Stage2Area *area, const char *file)
+{
+    static PkgInfo info;
+    u32 positions[PLATFORM_BOOT_COUNT], sizes[PLATFORM_BOOT_COUNT];
+    if (inst_boot_pkg_locate(api, file, &info, positions, sizes) || sizes[0] != area->bytes)
+        return -1;
+    return pm_install_stage_package(api, file, positions, sizes);
+}
+
+static int stage2_next(KernelAPI *api, const Stage2Area *area, u32 off, u8 *buf, u32 n)
+{
+    if (read_source(api, &staged, off, buf, n)) return -1;
+    embed_plan(buf, off, n, stage2_plan);
+    return 0;
+}
+
+int platform_install_stage2(KernelAPI *api, int drive, int restore, const char *image,
+                            const Stage2Confirm *confirm)
+{
+    static const Stage2Ops ops = {
+        "rd0", "/cd0/PPC/BOOT.PKG", stage2_target, stage2_disk, stage2_open,
+        stage2_next, pm_install_release_assets
+    };
+    return inst_stage2(api, &ops, drive, restore, image, confirm);
+}
+
 static int write_hfs(KernelAPI *api, const InstTarget *t,
                      const u32 *sizes)
 {
@@ -406,9 +485,7 @@ static int write_hfs(KernelAPI *api, const InstTarget *t,
     if (platform_install_check_media(api, sizes, 1) || p->boot_hfs.sectors > PM_HFS_SECTORS ||
         sizes[0]/512 != p->boot_hfs.sectors || staged.fd < 0) return OS32_ERR_INVAL;
     u8 plan[20], block[8192], check[512];
-    const u32 values[] = {p->boot_hfs.entry, p->root_ext2.entry, p->root_ext2.start_lba,
-                          p->root_ext2.sectors, p->root_ext2.type};
-    for (unsigned i = 0; i < 5; ++i) pm_put_word(plan+i*4, values[i]);
+    make_plan(p, plan);
     int rc;
     u32 count = p->boot_hfs.sectors;
     for (unsigned pass = 0; pass < 2; ++pass) {
@@ -423,12 +500,7 @@ static int write_hfs(KernelAPI *api, const InstTarget *t,
                 crc = crc32_core_update(crc, block, n);
             }
             u8 *sector = block+within;
-            for (unsigned slot = 0; slot < 2; ++slot) {
-                u32 pos = be32(desc+12+slot*4);
-                if (pos+20 <= off || pos >= off+512) continue;
-                for (unsigned j = 0; j < 20; ++j)
-                    if (pos+j >= off && pos+j < off+512) sector[pos+j-off] = plan[j];
-            }
+            embed_plan(sector, off, 512, plan);
             u32 lba = p->boot_hfs.start_lba+i;
             if (!pass) rc = api->ide_write_sector(t->plan.drive, lba, sector);
             else {

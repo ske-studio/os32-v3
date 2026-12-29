@@ -1912,10 +1912,6 @@ msgid "empty"
 msgstr "エラー: %s は空です\n"
 
 msgctxt "app:inst"
-msgid "stage_unavailable"
-msgstr "第2段の保守は利用できません。\n"
-
-msgctxt "app:inst"
 msgid "title"
 msgstr "      OS32 HDD インストーラ v5.0\n"
 
@@ -2608,12 +2604,16 @@ msgid "inst_mismatch"
 msgstr "IPL と BIOS のジオメトリが違います (%1$u/%2$u と %3$u/%4$u)。\nHDD には書き込んでいません。\n"
 
 msgctxt "app:inst"
+msgid "inst_hd0_only"
+msgstr "対象は hd0 だけです。\n"
+
+msgctxt "app:inst"
 msgid "inst_foreground"
-msgstr "前景で実行し、hd0 のルートをマウントしてください。安全な LBA 範囲が必要です。\n"
+msgstr "前景で実行し、%s のルートをマウントしてください。安全な LBA 範囲が必要です。\n"
 
 msgctxt "app:inst"
 msgid "inst_rescue"
-msgstr "救済 FD の前景で実行してください。OS32 の hd0 が必要です。\n"
+msgstr "救済 %1$s の前景で実行してください。OS32 の %2$s が必要です。\n"
 
 msgctxt "app:inst"
 msgid "inst_read_stage"
@@ -2641,11 +2641,11 @@ msgstr "%s が不正です。HDD には書き込んでいません。\n"
 
 msgctxt "app:inst"
 msgid "inst_undo"
-msgstr "新しい CRC32=%08x。元に戻すには install --stage2 hd0 restore\n"
+msgstr "新しい CRC32=%1$08x。元に戻すには install --stage2 %2$s restore\n"
 
 msgctxt "app:inst"
 msgid "inst_stage_prompt"
-msgstr "hd0 の LBA 2..17 を%sしますか? y/Y で実行、それ以外で中止 [y/N] "
+msgstr "%2$s の LBA %3$s を%1$sしますか? y/Y で実行、それ以外で中止 [y/N] "
 
 msgctxt "app:inst"
 msgid "inst_cancel"
@@ -2669,11 +2669,11 @@ msgstr "HDD には書き込んでいません。\n"
 
 msgctxt "app:inst"
 msgid "inst_recheck"
-msgstr "未完了です。バックアップを保管してください。--confirm なしの write FILE で\nCRC32 を再確認し、次のコマンドまたは救済 FD を使ってください。\ninstall --stage2 hd0 restore --confirm <current CRC32> <serial> <sectors>\n"
+msgstr "未完了です。バックアップを保管してください。--confirm なしの write FILE で\nCRC32 を再確認し、次のコマンドまたは救済 %2$s を使ってください。\ninstall --stage2 %1$s restore --confirm <current CRC32> <serial> <sectors>\n"
 
 msgctxt "app:inst"
 msgid "inst_keep_fd"
-msgstr "未完了。救済 FD とバックアップを保管し、--stage2 hd0 restore を使ってください。\n"
+msgstr "未完了。救済 %1$s とバックアップを保管し、--stage2 %2$s restore を使ってください。\n"
 
 msgctxt "app:inst"
 msgid "inst_no_erase"

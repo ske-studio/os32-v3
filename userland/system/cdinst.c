@@ -366,33 +366,6 @@ static int report_missing_packages(int choice)
     return missing;
 }
 
-/* 大文字小文字を無視してサフィックス一致判定 */
-static int str_endswith(const char *s, const char *suffix)
-{
-    int slen = 0, suflen = 0;
-    const char *p;
-    char c1, c2;
-
-    for (p = s; *p; p++) slen++;
-    for (p = suffix; *p; p++) suflen++;
-#ifdef PLATFORM_INSTALL_STREAM_PACKAGE
-    if (suflen != slen) return 0;
-#else
-    if (suflen > slen) return 0;
-#endif
-
-    p = s + slen - suflen;
-    while (*suffix) {
-        c1 = *p; c2 = *suffix;
-        if (c1 >= 'A' && c1 <= 'Z') c1 += 32;
-        if (c2 >= 'A' && c2 <= 'Z') c2 += 32;
-        if (c1 != c2) return 0;
-        p++;
-        suffix++;
-    }
-    return 1;
-}
-
 /* ======================================================================== */
 /*  BOOT.PKG の読み込み (承認前。書くのはマウントの確認の後)                 */
 /*  boot_hdd.bin → LBA 0 (IPL)、loader_hdd.bin → LBA 2〜                    */
@@ -415,41 +388,16 @@ static int pkg_data_ok(const char *path, const PkgInfo *info);
 static int load_boot_pkg(BootImg *b)
 {
     static PkgInfo info;
-    u32 comp_size, offset;
-    int ret, i;
-#ifdef PLATFORM_INSTALL_STREAM_PACKAGE
-    u32 positions[PLATFORM_BOOT_COUNT] = {0};
-#else
-    int rd, fd;
-#endif
-
+    u32 positions[PLATFORM_BOOT_COUNT];
     b->data = 0;
-    for (i = 0; i < PLATFORM_BOOT_COUNT; i++) {
-        b->assets[i] = 0;
-        b->sizes[i] = 0;
-    }
-
-    ret = pkg_parse(api, PKG_BOOT, &info);
-    if (ret != PKG_OK) {
-        api->kprintf(COL_RED, os32_msg(M_BOOT_PARSE), ret);
-        return ret;
-    }
+    int ret = inst_boot_pkg_locate(api, PKG_BOOT, &info, positions, b->sizes);
+    if (ret != PKG_OK) return ret;
     DBGF("[cdinst] BOOT.PKG: %d files, flags=0x%02x",
          info.entry_count, info.header.flags);
-
-    /* BOOT.PKGは非圧縮でなければならない */
-    if (info.header.flags & PKG_FLAG_LZSS) {
-        println(COL_RED, os32_msg(M_COMPRESSED));
-        return PKG_ERR_CORRUPT;
-    }
-
-    comp_size = info.header.comp_size;
-    if (comp_size == 0) {
-        println(COL_RED, os32_msg(M_NO_DATA));
-        return PKG_ERR_CORRUPT;
-    }
     if (!pkg_data_ok(PKG_BOOT, &info)) return PKG_ERR_CORRUPT;
 #ifndef PLATFORM_INSTALL_STREAM_PACKAGE
+    int fd, rd;
+    u32 comp_size = info.header.comp_size;
     b->data = (u8 *)api->mem_alloc(comp_size);
     if (!b->data) {
         println(COL_RED, os32_msg(M_BOOT_MEMORY));
@@ -465,50 +413,13 @@ static int load_boot_pkg(BootImg *b)
         boot_img_free(b);
         return PKG_ERR_IO;
     }
-
-#endif
-    offset = 0;
-    for (i = 0; i < info.entry_count; i++) {
-        const PkgEntry *ent = &info.entries[i];
-        if (ent->type != PKG_TYPE_FILE) continue;
-        if (ent->size > comp_size - offset) {
-            println(COL_RED, os32_msg(M_MISMATCH));
-            boot_img_free(b);
-            return PKG_ERR_CORRUPT;
-        }
-        for (int j = 0; j < PLATFORM_BOOT_COUNT; j++) {
-            if (str_endswith(ent->path, platform_boot_entries[j])) {
-#ifdef PLATFORM_INSTALL_STREAM_PACKAGE
-                if (!ent->size || b->sizes[j]) {
-                    api->kprintf(COL_RED, os32_msg(M_DUPLICATE), ent->path);
-                    return PKG_ERR_CORRUPT;
-                }
-                positions[j] = info.data_offset + offset;
+    for (int i = 0; i < PLATFORM_BOOT_COUNT; i++)
+        b->assets[i] = b->data + (positions[i] - info.data_offset);
+    return 0;
 #else
-                b->assets[j] = b->data + offset;
-#endif
-                b->sizes[j] = ent->size;
-                break;
-            }
-        }
-        offset += ent->size;
-    }
-    for (i = 0; i < PLATFORM_BOOT_COUNT; i++) {
-#ifdef PLATFORM_INSTALL_STREAM_PACKAGE
-        if (b->sizes[i]) continue;
-#else
-        if (b->assets[i]) continue;
-#endif
-        api->kprintf(COL_RED, os32_msg(M_LACKS_FILE), platform_boot_entries[i]);
-        boot_img_free(b);
-        return PKG_ERR_CORRUPT;
-    }
-#ifdef PLATFORM_INSTALL_STREAM_PACKAGE
     ret = PLATFORM_INSTALL_STREAM_PACKAGE(api, PKG_BOOT, positions, b->sizes);
     if (ret) inst_hdd_refused(api, os32_msg(M_BOOT_PLAN), ret);
     return ret;
-#else
-    return 0;
 #endif
 }
 

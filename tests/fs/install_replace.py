@@ -26,7 +26,7 @@ CC = ["cc", "-m32", "-nostdinc", "-isystem", BUILTIN_HEADERS, "-ffreestanding",
       "-fno-pie", "-no-pie", "-O1", "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections"]
 COMMON = ["-idirafter", Path(os.getenv("CROSS_DIR", Path.home() / "opt/cross")) / "i386-elf/include",
           "-DNDEBUG", "-Isys/kern", "lib/bootjson.c", "lib/corejson/core_json.c",
-          "userland/lib/msg/os32_msg.c", FIX / "host.c", "sys/kern/kstring_c.c", "userland/system/inst_hdd.c", "userland/system/inst_disk.c",
+          "userland/lib/msg/os32_msg.c", FIX / "host.c", "sys/kern/kstring_c.c", "userland/system/inst_hdd.c", "userland/system/inst_stage2.c", "userland/system/inst_disk.c",
           "userland/shell/hdprep_plan.c", "sys/fs/ext2/ext2_layout.c"]
 
 

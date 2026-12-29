@@ -277,3 +277,84 @@ void inst_print_args(InstPrint out, u8 attr, const char *fmt, const char *en, ..
     va_end(ap);
     os32_msg_walk(fmt, args, n, &sink, &output);
 }
+
+/* 大文字小文字を無視してサフィックス一致判定 */
+static int str_endswith(const char *s, const char *suffix)
+{
+    int slen = 0, suflen = 0;
+    const char *p;
+    char c1, c2;
+
+    for (p = s; *p; p++) slen++;
+    for (p = suffix; *p; p++) suflen++;
+#ifdef PLATFORM_INSTALL_STREAM_PACKAGE
+    if (suflen != slen) return 0;
+#else
+    if (suflen > slen) return 0;
+#endif
+
+    p = s + slen - suflen;
+    while (*suffix) {
+        c1 = *p; c2 = *suffix;
+        if (c1 >= 'A' && c1 <= 'Z') c1 += 32;
+        if (c2 >= 'A' && c2 <= 'Z') c2 += 32;
+        if (c1 != c2) return 0;
+        p++;
+        suffix++;
+    }
+    return 1;
+}
+
+int inst_boot_pkg_locate(KernelAPI *api, const char *path, PkgInfo *info,
+                         u32 *positions, u32 *sizes)
+{
+    int i, ret;
+    u32 comp_size, offset;
+    for (i = 0; i < PLATFORM_BOOT_COUNT; i++) positions[i] = sizes[i] = 0;
+    ret = pkg_parse(api, path, info);
+    if (ret != PKG_OK) {
+        api->kprintf(ATTR_RED, os32_msg(M_BOOT_PARSE), ret);
+        return ret;
+    }
+
+    /* BOOT.PKGは非圧縮でなければならない */
+    if (info->header.flags & PKG_FLAG_LZSS) {
+        api->kprintf(ATTR_RED, "%s\n", os32_msg(M_COMPRESSED));
+        return PKG_ERR_CORRUPT;
+    }
+
+    comp_size = info->header.comp_size;
+    if (comp_size == 0) {
+        api->kprintf(ATTR_RED, "%s\n", os32_msg(M_NO_DATA));
+        return PKG_ERR_CORRUPT;
+    }
+    offset = 0;
+    for (i = 0; i < info->entry_count; i++) {
+        const PkgEntry *ent = &info->entries[i];
+        if (ent->type != PKG_TYPE_FILE) continue;
+        if (ent->size > comp_size - offset) {
+            api->kprintf(ATTR_RED, "%s\n", os32_msg(M_MISMATCH));
+            return PKG_ERR_CORRUPT;
+        }
+        for (int j = 0; j < PLATFORM_BOOT_COUNT; j++) {
+            if (str_endswith(ent->path, platform_boot_entries[j])) {
+#ifdef PLATFORM_INSTALL_STREAM_PACKAGE
+                if (!ent->size || sizes[j]) {
+                    api->kprintf(ATTR_RED, os32_msg(M_DUPLICATE), ent->path);
+                    return PKG_ERR_CORRUPT;
+                }
+#endif
+                positions[j] = info->data_offset + offset;
+                sizes[j] = ent->size;
+                break;
+            }
+        }
+        offset += ent->size;
+    }
+    for (i = 0; i < PLATFORM_BOOT_COUNT; i++) {
+        if (positions[i]) continue;
+        api->kprintf(ATTR_RED, os32_msg(M_LACKS_FILE), platform_boot_entries[i]);
+        return PKG_ERR_CORRUPT;
+    }
+    return 0;
+}

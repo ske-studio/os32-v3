@@ -6,6 +6,12 @@
 
 `install`
 
+`install --stage2 hdN update|restore`
+
+`install --stage2 hdN write FILE [--confirm OLDCRC NEWCRC SERIAL SECTORS]`
+
+`install --stage2 hdN restore --confirm CRC32 SERIAL SECTORS`
+
 ## DESCRIPTION
 
 起動媒体から HDD (ext2) へ OS32 のシステムファイルをインストールする。PowerMac は起動資材を `/cd0` から読む。
@@ -38,6 +44,21 @@ OS32 が入っているディスクは、区画表とほかの区画を残し、
 `N` は 0。書き込みで止まると `INCOMPLETE` と出して終了コード 1 を返す。
 format で止まれば元の表が残り、次も `ERASE` が必要になる。新しい表を書き終えてから
 止まれば、次は OS32 の区画を作り直す。詳しくは cdinst。
+
+## 起動域だけを更新する
+
+前景で実行する。PC-98 は hd0 の第二段、PowerMac は hd0〜hd3 のうち指定した HDD の
+Apple_HFS を替える。区画表と ext2 は残る。更新前の控えを外部の /host に stage2.bin と
+stage2.id の名前で作る。どちらかが既にあれば更新を断る。
+
+HDD 起動中は起動した盤を指定する。write の FILE は PC-98 では 1〜8,192 バイトのローダ、
+PowerMac では hsync boot で揃えた /boot と同じビルドの /cd0/PPC/BOOT.PKG。
+まず write で照会し、表示された旧・新 CRC32、シリアル、総セクタ数を --confirm に続けて指定する。
+restore は現在の CRC32、シリアル、総セクタ数を指定して控えを戻す。
+
+救済起動では update が PC-98 の /sys/loader_h.bin または PowerMac の /cd0/PPC/BOOT.PKG を使う。
+書き込み中に止まったら救済媒体から起動し、同じ /host を接続して restore を実行する。
+どちらも対象を確認して y で承認し、照合完了後に再起動する。
 
 ## SEE ALSO
 

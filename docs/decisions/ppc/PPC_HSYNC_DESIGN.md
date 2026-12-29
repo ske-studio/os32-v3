@@ -17,7 +17,7 @@ mtime、rename、sync の順で公開する。errors があれば終了値 1。b
 
 APM の #1 は map、#2 は LBA 64 から 8 MiB の Apple_HFS、#3 は Apple_UNIX_SVR2 の ext2。
 cdinst は /PPC/BOOT.PKG の HFS 像にある LOADER.ELF と PRODUCT.ELF の 20 バイトの plan を
-埋めて書き、読み戻す。稼働中の生書きの門は維持する。HFS に更新用の書き手を足さない。
+埋めて書き、読み戻す。稼働中の生書きの門は維持する。起動域の更新もこの HFS 像を使う。
 物理 CD の root に netcd.cfg は無い。CD 起動では既存 HDD の root を登録しない。
 
 ## 3. PC-98 との対応
@@ -31,7 +31,7 @@ cdinst は /PPC/BOOT.PKG の HFS 像にある LOADER.ELF と PRODUCT.ELF の 20 
 |遠隔|シリアルの sfs run hsync|LAN の hsync|
 
 両機種とも控えは /boot/vmkernel.old。ローダは控えを選ばない。PowerMac の CD からの
-hsync --root は段 C3 に送る。ローダは導入時だけ更新する。
+hsync --root は段 C3 に送る。ローダの更新は両機種とも `install --stage2` で行う。
 
 ## 4. 設計
 
@@ -108,10 +108,24 @@ PowerMac の hsync は NORMAL だけに入れる。PC-98 は救済 FD の base �
 
 ### 4-5. ローダの入れ替えと復旧
 
-N4 より前の HDD は先に入れ直す。CD 起動後、/host に新しい ISO を公開し、
-`losetup /host/install.iso 0` → `umount /cd0` → `mount /cd0 lo0 iso9660` →
-`ls /cd0/PPC` → `cdinst`。HDD の内容は消える。再起動後は OF で
-`boot hd:2,\LOADER.ELF`。自動起動は実機の boot-device を読んでから別に決める。
+PowerMac では /host の配布木と同じビルドの ISO を用意し、配布側で
+`--allow-write stage2.bin --allow-write stage2.id` を指定する。生書きは前景の
+`/sbin/install.bin` から行う。`--stage2` がない盤だけ先に `hsync sbin` を実行する。
+新しい KAPI が必要と表示されたら、通常の更新を先に済ませる。
+前の更新の `stage2.bin` と `stage2.id` が /host に残っていれば、組で別名にして空ける。
+
+1. `losetup /host/g4.iso 0` → `mount /cd0 lo0 iso9660` で BOOT.PKG を見えるようにする。
+2. `hsync boot` で /boot のカーネルと部品を先に揃える。これで起動域の書き込みが途中で止まっても組が合う。
+3. `install --stage2 hdN write /cd0/PPC/BOOT.PKG` で対象を確認する。hdN は起動した HDD に置き換える。
+4. 同じ命令に `--confirm 旧CRC32 新CRC32 シリアル 総セクタ数` を表示どおりに付け、照合完了後に再起動する。
+
+OF がディスク全体を開けない機体と、まだ一度も `hsync` を通していない盤には、/boot と同じビルドの像だけを使う。
+PC-98 は [ビルド手順](../../08_build.md#救済-fd-での第二段の更新と復元) を参照。
+
+書き込みが途中で止まると HDD から起動できない。網から導入用の像で起動し、控えのある /host を接続して
+`install --stage2 hdN restore` → `y` → 再起動の順で戻す。復元が止まったら同じ命令を繰り返す。
+控えは最初の更新前の版で、上書きしない。`stage2.id` がない場合は退避中に止まっており、HDD は元のまま。
+残った退避ファイルを別名にして更新をやり直す。
 
 ## 5. 受入
 
