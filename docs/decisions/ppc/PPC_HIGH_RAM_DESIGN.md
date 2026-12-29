@@ -49,11 +49,11 @@
 | C | BSD の形: RAM を DBAT で恒等に、HTAB を RAM に合わせて 16 MiB | 7400 は BAT 4 本 = 1 GiB | HTAB 16 MiB | 却下: 案 D に反する。BAT は PTE より先に効き、見張りの頁と「HPT を写さない」約束が崩れる。根の切替ごとの全消去が重い |
 表の量 (式は 1-2、`limit` = 使う RAM の末尾 PFN): 64 MiB 88 頁 / 128 MiB 113 頁 (452 KiB) / 512 MiB 263 頁 (1.03 MiB) / 1.5 GiB 216+447 = **663 頁 (2.59 MiB)**、[12,15) MiB の 768 頁に入る (残り 105)。今は 4 頁。
 段 0 の実測 (QEMU mac99 7400): reg は [0, RAM)、HPT は 0x01000000。高位の available は [16,64) MiB、[72 MiB, 末尾−約 3.7 MiB)、末尾の手前 0.94 MiB の 3 つ → **穴は HPT・[64,72) MiB (load-base)・末尾の手前 1.72 MiB の 3 つ**、末尾の 1 MiB は切り落とし。手で計算した期待 (正は §7 の host の道具):
-| -m | 使う RAM の末尾 = Physical | 高位で使う量 | RAM (低位 15,360 KB を足す) |
-|---|---|---|---|
-| 128 | 133,169,152 B = 130,048 KB | 103,584 KB | 118,944 KB |
-| 512 | 535,822,336 B = 523,264 KB | 496,800 KB | 512,160 KB |
-| 1536 | 1,609,564,160 B = 1,571,840 KB | 1,545,376 KB | 1,560,736 KB |
+| -m | Physical (reg の上端) | 使う RAM の末尾 | 高位で使う量 | RAM (低位 15,360 KB を足す) |
+|---|---|---|---|---|
+| 128 | 131,072 KB | 133,169,152 B = 130,048 KB | 103,584 KB | 118,944 KB |
+| 512 | 524,288 KB | 535,822,336 B = 523,264 KB | 496,800 KB | 512,160 KB |
+| 1536 | 1,572,864 KB | 1,609,564,160 B = 1,571,840 KB | 1,545,376 KB | 1,560,736 KB |
 - カーネルが直に見える範囲: 登録した RAM 全部が恒等 (VA = PA < 2 GiB)。アプリの帯 0x80000000〜・lease・装置の窓と重ならない。PowerMac の PCI は 0x80000000 以上で、2 GiB の上限は物理とも合う。
 - HPT は **128 KiB のまま** (BSD の式 — NetBSD 36eddebc sys/arch/powerpc/oea/pmap.c:3325-3333、FreeBSD b907757 sys/powerpc/aim/mmu_oea.c:826-836 — は 1.5 GiB で 16 MiB だが、あちらは HTAB が写しの本体)。64 MiB 分は総容量で、同じ組に集まればそれ未満でも追い出しが起きる (sol)。それでも miss が増えるだけ。
 - GF の PT 70 頁 (R8): 共通の式が「高位 RAM の有る機械」に一律で足す予約 (memory_boot.c)。PowerMac に GeForce は無いが、式を機種で分けると PC-98 の配置が変わるので N9 では触らない (280 KiB、1.5 GiB でも入る)。
@@ -93,7 +93,7 @@ static void high_plan(struct pm_kboot_info *info, u32 hpt)
 ```
 - `PM_HIGH_LIMIT` = `MEM_PHYS_RAM_CEILING`。HPT の場所は今のまま ([16,32) MiB の available の先頭。[15,16) MiB へは移さない)。
 - 低位 [1,15) MiB の証明  と `info->admitted_end` (16 MiB、低位の診断用) は変えない。
-- 表示: 引き継ぎの前に `KB HIGH end=%08x holes=%u` と穴ごとに 1 行 (今の `KB` 行とは別の行)。G4 の地図は物理 CD のカーネルの `KBOOT OF-RANGE` (ppc_kernel.c、全区間) で採る。
+- 表示: 引き継ぎの前に `KB HIGH end=%08x holes=%u` と穴ごとに 1 行 (今の `KB` 行とは別の行)。G4 の地図は物理 CD のカーネルの `[boot] of-range` (ppc_kernel.c、全区間) で採る。
 - 手本: reg と available を分け、空きは available から — NetBSD 36eddebc sys/arch/powerpc/powerpc/ofw_machdep.c:217, 266, 518 と oea/pmap.c:3175-3320、OpenBSD 6eae951 sys/arch/macppc/macppc/ofw_machdep.c:144-153、FreeBSD b907757 aim/mmu_oea.c:732。IEEE 1275 PowerPC binding 2.1。
 
 ### 3-2. 共通の口 (sys/include/platform_memory.h に宣言 1 つ、定義は両機種の memory.c)
@@ -124,7 +124,7 @@ for (u32 i = 0; platform_memory_high_hole(i, &h) && h.first < high_end; i++) {
 }
 u32 memory_boot_high_end(void) { return boot_high_used; }   /* 新: 登録した末尾 PFN (0 = 高位なし) */
 ```
-- 表の大きさ・穴・合計・表示は**全部この `high_end` 1 つ**から計算する。`memory_boot_sum_kb` は穴を引く。`memory_boot_page_counts`  の `in.high_end` は逆算をやめて `boot_high_used` を使う (PC-98 は穴が無いので同じ値)。
+- 表の大きさ・穴・登録量は**全部この `high_end` 1 つ**から計算する。`memory_boot_sum_kb` は穴を引く。`memory_boot_page_counts`  の `in.high_end` は逆算をやめて `boot_high_used` を使う (PC-98 は穴が無いので同じ値)。
 - 末尾 PFN = 最後の RAM の末尾 (pgalloc.c の `limit` と一致する)。`physmem` の重ねは種類の大きい方が勝つので RAM を足した後に抜いてよい。穴は台帳の区間に載せない。
 - 写し: `pgalloc_stage_online` は RAM の区間だけ張るので、穴 (HPT も) は写らない。
 
@@ -134,7 +134,8 @@ u32 memory_boot_high_end(void) { return boot_high_used; }   /* 新: 登録した
 /* pci_boot_memory.inc の後 */
 for (u32 p = info->hpt_pa / PAGE_SIZE; p < (info->hpt_pa + info->hpt_bytes) / PAGE_SIZE; p++)
     if (pgalloc_audit_ram(p)) kboot_stop("hpt_in_ram");              /* HPT が使う RAM と交わらない */
-/* ppc_kernel.c */ sys_mem_kb = memory_boot_high_end() ? memory_boot_high_end() * 4 : KBOOT_MEM_KB;
+/* ppc_kernel.c */ const struct pm_region *last = &info->ram.v[info->ram.count - 1];
+sys_mem_kb = (last->start + last->size) / KIB;
 ```
 - `paging_init` に 16 MiB を渡し続けるのが要: [16,32) MiB に HPT が在るので、そこは stage_online に張らせる (kernel_boot.c の「HPT が写っていない」検査はそのまま通る)。
 - **BAT・SDR1・SR・HPT の大きさは変えない。7400 と 7450 で分ける所は無い** (MPC7450UM 5.4・5.5、PEM 7.6.1 — 節の番号は実装者が手元の版で確かめる)。
@@ -155,7 +156,7 @@ for (u32 p = info->hpt_pa / PAGE_SIZE; p < (info->hpt_pa + info->hpt_bytes) / PA
 - §3-5 の面 (端末のヒープ・影・退避・描画) は高位に成るが、**DMA しない** (画面へは CPU が写す)。
 
 ## 5. `mem` の表示 (PC-98 の出力は 1 バイトも変えない。PM 決定)
-- 意味: `Physical` = 使う RAM の末尾の番地 (`sys_mem_kb`。末尾の OF の予約は含まない)、`RAM` = 登録量 (`sys_ram_kb`。穴と [15,16) MiB を除く。台帳の表の頁は含む)。例は §2 の表。
+- 意味: `Physical` = OF の `/memory` の `reg` の最終区間の上端 (`sys_mem_kb`。末尾の OF の予約も含む)、`RAM` = 登録量 (`sys_ram_kb`。穴と [15,16) MiB を除く。台帳の表の頁は含む)。例は §2 の表。
 - 文言の出し分け: `MemStat` は 220 B のまま。`flags` の空きに `#define MEMSTAT_LEGACY_LOW 16UL` (os32_kapi_shared.h の次。「低位に V86 の窓・VRAM・ROM と 15-16MB の system space が在る」)。**システムの照会 (app_id 0) の時だけ**、PC-98 の `platform_mem_stat_diag` (pc98/platform_mem_stat.h) が立てる。PowerMac は触らない (R7)。shell は `mem_stat(0)` (cmd_sys.c) を先に呼ぶ。システムの flags は今は画面に出ない  ので PC-98 の文は変わらない。
 | 行 (cmd_sys.c) | bit 有り (PC-98、今の文のまま) | bit 無し (PowerMac) |
 |---|---|---|
@@ -188,9 +189,9 @@ for (u32 p = info->hpt_pa / PAGE_SIZE; p < (info->hpt_pa + info->hpt_bytes) / PA
 | 段 | 項目 | 変異 |
 |---|---|---|
 | 1 | host: 非整列の端・隣り合う穴の併合・reg の境界をまたぐ available・表が満杯・high_fit の端が穴の中、の 5 例で、穴の頁が eligible で無い・合計・頁の勘定の diff=0。穴なしは今と同じ値 | ① exclude を外す ② trim を外す |
-| 2 | QEMU mac99 7400・7450 × -m 64・128・512・1536: 起動の `KBOOT OF-RANGE` を host の道具に通した Physical・RAM と `mem` が一致 (§2 の表は手計算の控え)。`hpt_in_ram` で止まらない。**高い頁の証拠**: 16 MiB 超 (全部) と 256 MiB 超 (512・1536) の頁を取り、書いて読み、返す。穴の頁が写っていない (検査の像の kdebug)。800x600 の GUI が出る | ① HPT を表に入れない → 止まる ② probe_high が 0 → RAM 15 MiB |
+| 2 | QEMU mac99 7400・7450 × -m 64・128・512・1536: 起動の `[boot] of-range` を host の道具に通した Physical・RAM と `mem` が一致 (§2 の表は手計算の控え)。`hpt_in_ram` で止まらない。**高い頁の証拠**: 16 MiB 超 (全部) と 256 MiB 超 (512・1536) の頁を取り、書いて読み、返す。穴の頁が写っていない (検査の像の kdebug)。800x600 の GUI が出る | ① HPT を表に入れない → 止まる ② probe_high が 0 → RAM 15 MiB |
 | 3 | 起動の記録に `renbunsetsu ready` が出て、連文節の変換が 1 つ通る (-m 128)。40 GB の ext2 で `fsck -n /` が最後まで。`mem` の 3 行が §5 のとおり、PC-98 は NP21/W で前の版と同じ文。旧 220 B の呼び出し (mem_stat_test) | ① PowerMac でも bit を立てる ② `Physical` を 16384 に戻す |
-- 実機 G4 (CD-R + HDD 導入の日): 物理 CD の `KBOOT OF-RANGE` の全区間と `KB HIGH`・穴 (写真 → host の道具で期待値)。`mem`。`fsck -n /` (40 GB)。連文節。**USB の鍵盤を 10 分使い、その間に高位の頁へ書いた模様が壊れない** (R5)。LAN の rshell・reboot。大きいファイルの cp。
+- 実機 G4 (CD-R + HDD 導入の日): 物理 CD の `[boot] of-range` の全区間と `KB HIGH`・穴 (写真 → host の道具で期待値)。`mem`。`fsck -n /` (40 GB)。連文節。**USB の鍵盤を 10 分使い、その間に高位の頁へ書いた模様が壊れない** (R5)。LAN の rshell・reboot。大きいファイルの cp。
 
 ## 8. G4 の 1920x1200 の GUI の面は足りるか — **足りない見込み** (計算)
 - 低位のアリーナ = [5 MiB, `arena_end`)。1.5 GiB では表 663 頁が [12,15) MiB から引かれ、`arena_end` = 3,177 PFN → 1,897 頁 (7.4 MiB)。固定の池 (音・USB 32 頁、GEM 96 頁) を引いて **1,769 頁**。RAM が多いほど表が増えてここは狭くなる (128 MiB なら 2,319 頁)。

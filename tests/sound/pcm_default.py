@@ -14,6 +14,8 @@ MODEL = r'''
 #include "sys/dev/sound/soft_opna/soft_opna.c"
 #include "pcm_contract.h"
 #include "sys/platform/pc98/ver_backend.c"
+#include "sys/kern/ver_collect.c"
+#include "display_provider.h"
 
 int arch_fp_present(void) { return 0; }
 void platform_boot_diag(struct boot_diag *out) { *out = (struct boot_diag){0}; }
@@ -27,8 +29,8 @@ static int snd_line(void)
     static const char expected[] = "SND: OPN=configured PCM=PC-9801-86, CS4231 (default)";
     VerSnapshot snapshot = {0};
     OS32_VerInfo report = {0};
-    pc98_ver_collect(&snapshot);
-    pc98_ver_devices(&snapshot, &report);
+    ver_collect_media(&snapshot);
+    ver_8259_devices(&snapshot, &report);
     for (u32 i = 0; i < report.count; ++i)
         if (!kstrcmp(report.lines[i].text, expected))
             return sizeof expected - 1 == OS32_VER_COLS;

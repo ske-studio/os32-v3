@@ -36,6 +36,6 @@ int pm_root_boot(const struct boot_root_image *image)
     rc = fatx_resident_init();
     if (rc) return rc;
     rc = path_set_drive(vfs_devname("/"));
-    if (rc && !image) kprintf(KLOG_ATTR, "HDD root hd%d path rc=%d\r\n", pm_root_unit, rc);
+    if (rc && !image) kprintf(KLOG_ATTR, "[boot] root hd%d path rc=%d\n", pm_root_unit, rc);
     return rc;
 }

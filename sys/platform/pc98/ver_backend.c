@@ -1,13 +1,8 @@
-#include "sys/dev/usb/usb_shell.h"
-#include "display_provider.h"
 #include "ver_backend_contract.h"
 #include "boot_diag.h"
 #include "cpu.h"
-#include "gfx_hal.h"
 #include "config.h"
-#include "kstring.h"
 #include "input_service.h"
-#include "av_contract.h"
 
 static void pc98_ver_collect(VerSnapshot *s)
 {
@@ -21,21 +16,12 @@ static void pc98_ver_collect(VerSnapshot *s)
     s->pit_input = diag.timer_input;
     s->irq_master_vector = diag.irq_master_vector;
     s->irq_slave_vector = diag.irq_slave_vector;
-    usb_shell_tick_counts(&s->usb);
-    SND2_DevInfo info;
-    for (u32 i = 0; !snd2_dev_info(i, &info); ++i) {
-        if (i) kstrncat(s->pcm, ", ", sizeof s->pcm);
-        kstrncat(s->pcm, info.name, sizeof s->pcm);
-        if (info.flags & SND2_DEV_DEFAULT) kstrncat(s->pcm, " (default)", sizeof s->pcm);
-    }
+    s->kbd_irq = input_irq();
 }
 
-#define VER_DEVICE (OS32_VER_DEVICE | OS32_VER_INDENT)
-
-static void __attribute__((cold)) pc98_ver_devices(const VerSnapshot *s, OS32_VerInfo *out)
+static void ver_8259_devices(const VerSnapshot *s, OS32_VerInfo *out)
 {
     VerLineBuilder b;
-    const struct gfx_provider *p = display_provider_by_kind(s->gfx_kind);
     b = ver_line(out, VER_DEVICE, "CPU");
     ver_text(&b, "x86 32-bit; calib=");
     ver_text(&b, s->cpu_measured ? "measured" : "default");
@@ -60,7 +46,7 @@ static void __attribute__((cold)) pc98_ver_devices(const VerSnapshot *s, OS32_Ve
     } else ver_text(&b, "unknown");
     ver_end(&b);
     b = ver_line(out, VER_DEVICE, "KBD");
-    ver_text(&b, "8251-compatible; IRQ"); ver_number(&b, input_irq(), 0);
+    ver_text(&b, "8251-compatible; IRQ"); ver_number(&b, s->kbd_irq, 0);
     ver_text(&b, " (configured)");
     ver_end(&b);
     b = ver_line(out, VER_DEVICE, "SER");
@@ -73,27 +59,12 @@ static void __attribute__((cold)) pc98_ver_devices(const VerSnapshot *s, OS32_Ve
         ver_text(&b, s->ser_fifo ? "yes" : "no");
     }
     ver_end(&b);
-    b = ver_line(out, VER_DEVICE, "SND");
-    ver_text(&b, "OPN=configured PCM=");
-    ver_text(&b, s->pcm[0] ? s->pcm : "none");
-    ver_end(&b);
-    if (s->usb.reach || s->usb.idle) {
-        b = ver_line(out, VER_DEVICE, "USB tick");
-        ver_text(&b, "reach="); ver_number(&b, s->usb.reach, 0);
-        ver_text(&b, " deny="); ver_number(&b, s->usb.deny, 0);
-        ver_end(&b);
-        b = ver_line(out, VER_DEVICE, "USB scan");
-        ver_text(&b, "run="); ver_number(&b, s->usb.run, 0);
-        ver_text(&b, " idle="); ver_number(&b, s->usb.idle, 0);
-        ver_end(&b);
-    }
-    b = ver_line(out, VER_DEVICE, "GFX");
-    ver_gfx_value(&b, s, p ? p->ver_name : NULL);
-    ver_end(&b);
+    ver_media(s, out, "OPN=configured PCM=");
+    ver_display(s, out);
 }
 
 const struct ver_backend platform_ver_backend = {
     .head = "PC-9821 OS32 v" SYS_VERSION " (Ring3 Native)",
     .collect = pc98_ver_collect,
-    .devices = pc98_ver_devices,
+    .devices = ver_8259_devices,
 };

@@ -1,6 +1,7 @@
 /* Common ver/About identity lines and bounded line builder. */
 #include "ver_backend_contract.h"
 #include "bootinfo.h"
+#include "display_provider.h"
 #include "kdebug_resident_contract.h"
 #include "config.h"
 #include "kstring.h"
@@ -20,7 +21,7 @@ void ver_text(VerLineBuilder *b, const char *text)
 }
 
 /* Fixed-size snapshot strings need not be scanned beyond their storage. */
-void ver_saved_text(VerLineBuilder *b, const char *text, u32 size)
+static void ver_saved_text(VerLineBuilder *b, const char *text, u32 size)
 {
     u32 n = 0;
     while (n < size && text[n]) n++;
@@ -119,6 +120,47 @@ static void __attribute__((cold)) ver_debug(const VerSnapshot *s, OS32_VerInfo *
     ver_end(&b);
 }
 
+static void ver_gfx_value(VerLineBuilder *b, const VerSnapshot *s, const char *backend_name)
+{
+    if (!backend_name || !s->gfx.width || !s->gfx.height || !s->gfx.bpp)
+        ver_text(b, "unknown");
+    else {
+        ver_text(b, backend_name); ver_text(b, " ");
+        ver_number(b, s->gfx.width, 0); ver_text(b, "x");
+        ver_number(b, s->gfx.height, 0); ver_text(b, "x");
+        ver_number(b, s->gfx.bpp, 0); ver_text(b, " bpp");
+    }
+    ver_text(b, s->gfx_active ? "; active" : "; GUI target");
+}
+
+void __attribute__((cold)) ver_media(const VerSnapshot *s, OS32_VerInfo *out, const char *prefix)
+{
+    VerLineBuilder b;
+    b = ver_line(out, VER_DEVICE, "SND");
+    ver_text(&b, prefix);
+    ver_text(&b, s->pcm[0] ? s->pcm : "none");
+    ver_end(&b);
+    if (s->usb.reach || s->usb.idle) {
+        b = ver_line(out, VER_DEVICE, "USB tick");
+        ver_text(&b, "reach="); ver_number(&b, s->usb.reach, 0);
+        ver_text(&b, " deny="); ver_number(&b, s->usb.deny, 0);
+        ver_end(&b);
+        b = ver_line(out, VER_DEVICE, "USB scan");
+        ver_text(&b, "run="); ver_number(&b, s->usb.run, 0);
+        ver_text(&b, " idle="); ver_number(&b, s->usb.idle, 0);
+        ver_end(&b);
+    }
+}
+
+void ver_display(const VerSnapshot *s, OS32_VerInfo *out)
+{
+    VerLineBuilder b;
+    const struct gfx_provider *p = display_provider_by_kind(s->gfx_kind);
+    b = ver_line(out, VER_DEVICE, "GFX");
+    ver_gfx_value(&b, s, p ? p->ver_name : NULL);
+    ver_end(&b);
+}
+
 void __attribute__((cold)) ver_format(const VerSnapshot *s, OS32_VerInfo *out)
 {
     VerLineBuilder b;
@@ -142,17 +184,4 @@ void __attribute__((cold)) ver_format(const VerSnapshot *s, OS32_VerInfo *out)
         ver_image(s, out);
     }
     ver_debug(s, out);
-}
-
-void ver_gfx_value(VerLineBuilder *b, const VerSnapshot *s, const char *backend_name)
-{
-    if (!backend_name || !s->gfx.width || !s->gfx.height || !s->gfx.bpp)
-        ver_text(b, "unknown");
-    else {
-        ver_text(b, backend_name); ver_text(b, " ");
-        ver_number(b, s->gfx.width, 0); ver_text(b, "x");
-        ver_number(b, s->gfx.height, 0); ver_text(b, "x");
-        ver_number(b, s->gfx.bpp, 0); ver_text(b, " bpp");
-    }
-    ver_text(b, s->gfx_active ? "; active" : "; GUI target");
 }

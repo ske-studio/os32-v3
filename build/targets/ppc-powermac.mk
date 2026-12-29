@@ -107,7 +107,9 @@ KB_ROOT_TEMPLATE := $(ROOT_MANIFEST)
 ifeq ($(KB_INSTALL_ROOT),1)
 ifeq ($(PPC_FD_PROFILE)-$(INSTALL_CD_PHYSICAL),1-)
 ROOT_DEPS += assets/ppc-fd-netcd.cfg
+KB_MEDIA := LAN
 else
+KB_MEDIA := CD
 KB_ROOT_TEMPLATE := $(KB_OUT)/physical-root.json
 $(KB_ROOT_TEMPLATE): $(KB_OUT)/root-template.json build/targets/ppc-powermac.mk
 	@mkdir -p $(@D)
@@ -115,12 +117,24 @@ $(KB_ROOT_TEMPLATE): $(KB_OUT)/root-template.json build/targets/ppc-powermac.mk
 	mv $@.tmp $@
 $(KB_ELF): $(KB_ROOT_TEMPLATE)
 endif
+KB_PROFILE := $(KB_OUT)/profile-$(KB_MEDIA)
+ROOT_DEPS += $(KB_PROFILE)
+$(KB_PROFILE): assets/profile_fdd build/targets/ppc-powermac.mk
+	@mkdir -p $(@D)
+	@sed 's/(FDD Boot)/($(KB_MEDIA) Boot)/; /^echo /q' $< > $@.tmp
+	$(if $(filter %/cdinst.bin,$(KB_INSTALLERS)),@echo 'echo Install from $(if $(filter LAN,$(KB_MEDIA)),network ,)CD: cdinst' >> $@.tmp)
+ifeq ($(KB_MEDIA),LAN)
+	$(if $(filter %/cdinst.bin,$(KB_INSTALLERS)),@printf '%s\n' \
+	  'echo "If no network CD is found: losetup /host/<ISO> 0"' \
+	  'echo Next: mount /cd0 lo0 iso9660   Finally: cdinst' >> $@.tmp)
+endif
+	mv $@.tmp $@
 endif
 override ROOT_MANIFEST := $(KB_OUT)/root-manifest.json
-$(ROOT_MANIFEST): $(KB_ROOT_TEMPLATE) $(PPC_SYSTEM_CFG) $(KB_ROOT_SHELL) $(KB_ROOT_DIAG) $(KB_ROOT_FEP) $(KB_ROOT_AWACS) $(KB_ROOT_RAGE128) $(KB_ROOT_SQLITE) $(KB_ROOT_GEM) $(KB_ROOT_ATAPI) $(KB_ROOT_USB) $(KB_PADMAP_NOTICES) $(KB_ROOT_FATX) $(KB_ROOT_OPNA) $(KB_OUT)/root-shell.config build/targets/ppc-powermac.mk
+$(ROOT_MANIFEST): $(KB_ROOT_TEMPLATE) $(KB_PROFILE) $(PPC_SYSTEM_CFG) $(KB_ROOT_SHELL) $(KB_ROOT_DIAG) $(KB_ROOT_FEP) $(KB_ROOT_AWACS) $(KB_ROOT_RAGE128) $(KB_ROOT_SQLITE) $(KB_ROOT_GEM) $(KB_ROOT_ATAPI) $(KB_ROOT_USB) $(KB_PADMAP_NOTICES) $(KB_ROOT_FATX) $(KB_ROOT_OPNA) $(KB_OUT)/root-shell.config build/targets/ppc-powermac.mk
 	@mkdir -p $(@D)
 	python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d.update((p,s) for p,s in (arg.split("=",1) for arg in sys.argv[2:]) if s); print(json.dumps(d))' "$<" \
-	  /sys/shell.bin=$(KB_ROOT_SHELL) /etc/system.cfg=$(PPC_SYSTEM_CFG) /boot/kdebug.bin=$(KB_ROOT_DIAG) \
+	  $(if $(KB_PROFILE),/etc/profile=$(KB_PROFILE)) /sys/shell.bin=$(KB_ROOT_SHELL) /etc/system.cfg=$(PPC_SYSTEM_CFG) /boot/kdebug.bin=$(KB_ROOT_DIAG) \
 	  $(foreach m,$(KB_ROOT_FEP) $(KB_ROOT_AWACS) $(KB_ROOT_RAGE128) $(KB_ROOT_SQLITE) $(KB_ROOT_GEM) $(KB_ROOT_ATAPI) $(KB_ROOT_USB) $(KB_ROOT_FATX) $(KB_ROOT_OPNA),/boot/$(notdir $(m))=$(m)) \
 	  $(if $(KB_PADMAP_NOTICES),/sys/licenses/padmap/license=$(firstword $(KB_PADMAP_NOTICES)) /sys/licenses/padmap/os32.txt=$(lastword $(KB_PADMAP_NOTICES))) \
 	  $(foreach b,$(KB_INSTALLERS),/sbin/$(notdir $(b))=$(b)) > $@.tmp

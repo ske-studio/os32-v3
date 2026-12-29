@@ -59,7 +59,7 @@ EHCI 1.0 の仕様書は、Intel が公開している PDF を E1 の前に PM �
 ```text
 機種の体:  usb_parts_load(usb, ohci, クラス…)                 // 今のまま。usb の handle は static に残す
            EHCI の機能が在り、早い段の静止が通っている時だけ:
-               usb_parts_load_hcd(&ehci の依頼, &usb_ehcd)    // 行 "[usb] ehci rc=%d pair=%08x"。失敗は usb_ehcd を 0 にして続く
+               usb_parts_load_hcd(&ehci の依頼, &usb_ehcd)    // 行 "[ehci] module rc=%d pair=%08x"。失敗は usb_ehcd を 0 にして続く
            OHCI の HC を全部始める → usb_ehcd.ops が在れば EHCI の HC を始める → tick を登録し service を 1 回
 usb_parts_hc_start(hcd, hc):                                  // 順は今のまま (線 → start → 登録)。足すのは 3 つ
     hc->ops = hcd->ops;  線を取るのは hcd->isr が在る時だけ   // EHCI は NULL: 取らず、"IRQ unavailable" の行も出さない
@@ -208,7 +208,7 @@ hw mmioread32 v + 8 -> hcc        # bit 0 = 64 bit
 - 並列の設計との境目 (票 TASK_USB_CLASSES の「設計どうしの境目」)。**usb-stor**: 境目 6 (1 xfer 16 KB、alloc は `max_len`、enter は `len`)。`usb_wait` は service を回すだけで EHCI の直しは無い。登録の行に速さ (`d->speed`)。CLEAR_HALT の `pipe.toggle = 0` は EHCI でもそのまま効く。16 KB は池から (境目 9)。
   **usb-audio**: iso は OHCI だけで、高速の音の機器は §1 の規則で OHCI へ。OHCI のページ B の空きは A1 の物 (境目 9)、EHCI は自分の 2 ページだけ。**usb-midi**: SC-8820 は全速で OHCI。クラスの表は 8 のまま (境目 7)。**fat-mod**: 重ならない。
 - 受入 (利用者の入口。両機種で同じ手順):
-  1. 起動の行に `[usb] ehci rc=0` と `[usb] ehci B:D.F ports=N`。鍵盤・マウス・パッドが今までどおり動く。
+  1. 起動の行に `[ehci] module rc=0` と `[usb] ehci B:D.F ports=N`。鍵盤・マウス・パッドが今までどおり動く。
   2. USB メモリを直に挿す → `lsblk` → `mount /u ud0 fat` → `time cksum /u/<数 MB のファイル>` → 全速の上限 (1.19 MB/s) を超える。値を記録する。抜く → `umount` で `ud0` が消える (**IAAD が実機で落ちる事の確かめを兼ねる**。消えなければ E5a を止める)。
   3. 同じ USB メモリをハブ越しに → 同じ手順で読める (遅い)。起動の記録に §1 の行。
   4. ハブを抜き、同じ口に USB メモリ → 2 と同じ速さ。鍵盤を抜いて挿し直す → 打てる。

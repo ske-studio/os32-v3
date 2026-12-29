@@ -11,8 +11,8 @@ import time
 
 def missing_shell_marker(output, *later):
     """RAM root staging is released before GEM starts its initial poll window."""
-    for marker in ("KBOOT ROOT rc=0 registered=1 ", "KBOOT ROOT owner_before=",
-                   "LAN STATE state=1 link=0", "Loading shell...", *later):
+    for marker in ("[boot] root rc=0 registered=1 ", "[boot] root owner_before=",
+                   "[lan] state=1 link=0", "Loading shell...", *later):
         if marker not in output:
             return marker
         output = output.split(marker, 1)[1]

@@ -3,7 +3,6 @@
 struct usb_hc;
 int ohci_takeover(struct usb_hc *hc);
 int usb_shell_start(void);
-struct usb_tick_counts;
-void usb_shell_tick_counts(struct usb_tick_counts *out);
+#include "usb_driver_contract.h"
 void usb_shell_flush_boot_log(void);
 #endif

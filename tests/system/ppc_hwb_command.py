@@ -51,7 +51,7 @@ def ohci(vm, deadline):
     if values[0] != 0x003f106b or values[1] >> 8 != 0x0c0310 or not values[2] & ~15:
         raise Failure("OHCI PCI values")
     mmio = re.search(r'op=mmioread32[^\n]*?addr=(0x[\da-fA-F]+)', screen)
-    for bus, dev, fn, addr in re.findall(r'USB OHCI BAR0 bdf=(\w+):(\w+)\.(\d+) pa=(\w+)', serial):
+    for bus, dev, fn, addr in re.findall(r'\[usb\] ohci bar0 bdf=(\w+):(\w+)\.(\d+) pa=(\w+)', serial):
         bdf = f"{int(bus,16)}:{int(dev,16)}.{fn}"
         rev = re.search(rf'ohci {re.escape(bdf)} ports=\d+ rev=([\da-f]+)', serial)
         if (mmio and int(mmio[1], 16) == int(addr, 16) and rev and

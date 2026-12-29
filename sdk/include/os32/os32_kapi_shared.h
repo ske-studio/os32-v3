@@ -47,7 +47,7 @@ typedef signed long    i32;
 #include "os32_ver_info.h"
 #include "os32_host_notice.h"
 
-#define KAPI_VERSION      124   /* 版ごとの変更は docs/KAPI_SPEC.md §3-2 と git */
+#define KAPI_VERSION      125   /* 版ごとの変更は docs/KAPI_SPEC.md §3-2 と git */
 
 /* ======================================================================== */
 /*  SQLite DB API 共有定数・構造体                                           */
@@ -81,6 +81,8 @@ typedef signed long    i32;
 #define MEMSTAT_HEAP_INVALID  4UL
 #define MEMSTAT_TRIM_PENDING  8UL
 #define MEMSTAT_LEGACY_LOW   16UL /* system only: V86, VRAM, ROM and 15-16 MiB system space */
+#define MEMSTAT_STACK_VALID  32UL /* system only: both stack high-water marks */
+#define MEMSTAT_AUDIT_VALID  64UL /* system only: audit_runs and audit_fail */
 typedef struct {
     u32 size;
     i32 app_id;

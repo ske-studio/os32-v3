@@ -1,4 +1,4 @@
-# KernelAPI v124 仕様書
+# KernelAPI v125 仕様書
 
 外部プログラム (OS32X) がカーネル機能を利用するためのAPIテーブル仕様。
 
@@ -16,7 +16,7 @@
 | 最大プログラムサイズ | 仮想配置で決まる: image・BSS・libc の初期域は 0x80100000 から、exec_heap の予約起点 0x88000000 の手前まで (配置と検査は [09_exec.md](09_exec.md)「Ring3 の USER 写像」) |
 | プログラム専用ヒープ | exec_heap 0x88000000〜 (既定 64KB だけ map、`mem_map` で伸長) と libc の sbrk |
 | プログラム専用スタック | 宣言した共有ライブラリの最小 base (宣言なしなら 0x90000000) の直下に可変量 (既定 256KiB、OS32X ヘッダの `stack_size`)、その下に guard 1 ページ |
-| 現在のバージョン | **124** |
+| 現在のバージョン | **125** |
 | 合計エントリ数 | **388** (ヘッダ 2 + データ欄 2 + 関数表 384、うち定義済み 303・空き 81)。データ欄は **0x08 に固定** (§4-0) |
 
 ---
@@ -89,7 +89,8 @@ make programs
 
 ### §3-2 版番号と前方互換
 
-現行は v124、KAPI ABI 世代 10。番号と署名は §3-5 の生成表を参照する。
+現行は v125、KAPI ABI 世代 10。番号と署名は §3-5 の生成表を参照する。
+v125 で `MemStat.flags` に `MEMSTAT_STACK_VALID` と `MEMSTAT_AUDIT_VALID` を追加。関数表と `min_api` (120) はそのまま。
 v124 で `gfx2_extended` の記録に MPEG の復号を装置に頼む `GFX2_EXT_VIDEO_DECODE` (10) を追加。口の追加は無く、`min_api` は 120 のまま。
 v123 で MPEG 記録をマクロブロック単位に変更し、`gfx2_video_create` に pool を追加。口の追加は無く、`min_api` は 120 のまま。
 v122 で `GFX2_ModeWant` に画面と端子の指定を追加。口の追加は無く、`min_api` は 120 のまま。
@@ -1950,7 +1951,7 @@ USER の exec_heap 使用量は常駐ヒープではなく AS 側から採る。
 HEAP_INVALID を立て、出力の使用量を 0 にする。CPL3 の可変引数の窓は
 `kprintf` の呼出し側の制限であり、固定引数と出力バッファを使う `mem_stat` には関係しない。
 
-以下は全欄 4B、app_id だけ i32、他は u32。システム対象では AS / slot 欄と state は 0、flags は LEGACY_LOW だけ。
+以下は全欄 4B、app_id だけ i32、他は u32。システム対象では AS / slot 欄と state は 0、flags は LEGACY_LOW、STACK_VALID、AUDIT_VALID だけを使う。
 範囲の端は特記しない限り exclusive、VA は仮想アドレス。
 
 | offset | 欄 | 単位・意味 |
@@ -1958,7 +1959,7 @@ HEAP_INVALID を立て、出力の使用量を 0 にする。CPL3 の可変引�
 | 0 | size | B、実際に写した長さ |
 | 4 | app_id | 対象 ID (システム=0) |
 | 8 | state | AppSlot の状態値 |
-| 12 | flags | HAS_AS=1、POISONED=2、HEAP_INVALID=4、TRIM_PENDING=8、LEGACY_LOW=16 (システム対象だけ。低位に V86 窓・VRAM・15〜16MB の system space が在る機種) |
+| 12 | flags | HAS_AS=1、POISONED=2、HEAP_INVALID=4、TRIM_PENDING=8、LEGACY_LOW=16 (システム対象だけ。低位に V86 窓・VRAM・15〜16MB の system space が在る機種)、STACK_VALID=32、AUDIT_VALID=64 |
 | 16 | kheap_total | B、kernel heap 総量 |
 | 20 | kheap_used | B、kernel heap 使用量 |
 | 24 | kheap_free | B、kernel heap 空き |
@@ -2021,7 +2022,7 @@ HEAP_INVALID を立て、出力の使用量を 0 にする。CPL3 の可変引�
 | 212 | kdebug_owner_pages (RUNNING のときだけ台帳の owner のページ数、それ以外は 0) |
 | 216 | kdebug_open_count (起動時に部品を開こうとした回数) |
 
-kheap_peak / resident_heap_peak は B、resident_heap_fail は常駐確保の失敗回数、leftover_pages は回収で発見した残 page の累計。lease_active は live slot の token 数、audit_runs / audit_fail は memmap・AS・V86 の各計数の和。固定 kstack (`MEM_KSTACK_BASE`〜`MEM_KSTACK_TOP`) と shell stack (`MEM_SHELL_STACK_TOP - MEM_SHELL_STACK_SIZE`〜`MEM_SHELL_STACK_TOP`) は boot で未使用部を印付けし、200B 拡張部の要求時だけ走査する (132B の trim 配送では走査しない)。両領域の観測済み high-water をそれぞれ保持する。shell から起動した USER の syscall は shell stack 側で測る。`mem` は `kstack=` / `shell_stack=` の 2 値に展開する。peak / fail は起動から保持し、heap reset では戻さない。
+kheap_peak / resident_heap_peak は B、resident_heap_fail は常駐確保の失敗回数、leftover_pages は回収で発見した残 page の累計。lease_active は live slot の token 数、audit_runs / audit_fail は memmap・AS・V86 の各計数の和。システム対象では STACK_VALID が両スタックの計測に、AUDIT_VALID が監査の計数に対応する。各ビットが立たない場合、対応する欄の 0 は未計測を示す。PC-98 の固定 kstack (`MEM_KSTACK_BASE`〜`MEM_KSTACK_TOP`) と shell stack (`MEM_SHELL_STACK_TOP - MEM_SHELL_STACK_SIZE`〜`MEM_SHELL_STACK_TOP`) は boot で未使用部を印付けし、200B 拡張部の要求時だけ走査する (132B の trim 配送では走査しない)。両領域の観測済み high-water をそれぞれ保持する。shell から起動した USER の syscall は shell stack 側で測る。`mem` は `kstack=` / `shell_stack=` の 2 値に展開する。peak / fail は起動から保持し、heap reset では戻さない。
 
 固定シリアル診断は通常文脈のみ。commit で `OS32: owner-start id=<n> owner=<o> gen=<g>`、teardown の前後差で `OS32: owner-exit id=<n> owner=<o> gen=<g> pages=<p> leftover=<l> irq=<d> exc=<d>` を出す。pages は回収前、leftover は回収後の増分、深さは出力時の観測値。起動中止は start 無しで exit を出す。
 

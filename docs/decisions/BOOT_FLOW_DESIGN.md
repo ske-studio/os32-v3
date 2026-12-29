@@ -14,7 +14,7 @@ PC-98 は K の `platform_boot_machine` → `platform_boot_services` → `platfo
 | # | 役目 | PC-98 | PowerMac | 段 4 の後の置き場 |
 |---|---|---|---|---|
 | 1 | 引継ぎの写し | machine の頭: `kstack_hw_init`・`pc98_boot_bind`・`platform_boot_capture` | E の `ppc_kernel_start` (OF の木) → `ppc_kernel_real_start` (boot_info・PVR と CPU) | 入口 |
-| 2 | メモリの量 | `memory_boot_detect` → `sys_mem_kb` (生の上端) | E の `memory_boot_detect` (戻り値は捨てる)、machine で `sys_mem_kb` = 使う上端 (台帳の後) | 入口 / PowerMac は reserve の口の 1 行目 |
+| 2 | メモリの量 | `memory_boot_detect` → `sys_mem_kb` (生の上端) | E の `memory_boot_detect` (戻り値は捨てる)、machine で `sys_mem_kb` = OF の `/memory` の `reg` の最終区間の上端 (台帳の後) | 入口 / PowerMac は reserve の口の 1 行目 |
 | 3 | 画面を消す・表題 | C の `kernel_boot_cpu` の頭 | 無い (文字の画面は 26) | 入口 (PC-98) |
 | 4 | CPU の表・例外 | `kernel_boot_cpu`: `arch_boot_segments`・`arch_boot_exception_stack`・`arch_boot_vectors` | `ppc_kernel_real_start`: ベクタの写し・セグメント・HPT・SDR1・例外 | 入口 |
 | 5 | ページング | M の `kernel_boot_memory`: `paging_init`・`paging_reclaim_conventional`・`kcg_init`・`arch_boot_after_paging` | `ppc_kernel_real_start`: `paging_init`・`arch_boot_after_paging` | 入口 |
@@ -146,7 +146,7 @@ C が走る。例外の入口が生きている。カーネルの写像でペー
 | PowerMac `ppc_kernel_real_start` | 今のまま (`machcfg_begin` を除く) の後ろで `pm_boot_entry()` を呼んで `kernel_start(PM_BOOT_MEM_KB)`。実モードの部分は 1 行も動かさない |
 
 - `pm_boot_entry()` は P に置く。中身は P の `platform_boot_machine` の頭の順のまま: 観測の帯と段の数字 → `if (!info) arch_cpu_stop()` → **`pm_clock_bind(info)`** (待ちの基準 `bound_hz` をここで決める) → ESCC → stream → `pm_rh_text_open(dev->fb_va)` → `lan_log_rc = pm_lan_log_register()` → 救助 CD の報告 (`#if PPC_FD_PROFILE`) → `lan_boot = info->gmac` → `pm_lan_phy_observer` → `pci_boot_quiesce(info, dev)` (GMAC を止め、最初の root bridge を立てる)。E に置かない理由: `PPC_FD_PROFILE` は ppc_kernel.o だけに渡る旗で、E では黙って 0 になる。検査 ppc_fb_band の変異 `bind` と b04 の `log` の目印も P の文に掛かる。
-- `sys_mem_kb` は機種が入れる。PC-98 は入口で detect の戻り値 (今のまま)。PowerMac は今の式 (`memory_boot_high_end()` があればその上端、無ければ `PM_BOOT_MEM_KB`) を変えず、`platform_boot_reserve()` の 1 行目に置く。E の `memory_boot_detect` の戻り値は使わない。定数は `PM_BOOT_MEM_KB` 1 つ (platform_memory_desc.h。E の `PPC_BOOT_MEM_KB` と P の `KBOOT_MEM_KB` を消す)。
+- `sys_mem_kb` は機種が入れる。PC-98 は入口で detect の戻り値 (今のまま)。PowerMac は `platform_boot_reserve()` で OF の `/memory` の `reg` の最終区間の上端を KB に直して入れる。E の `memory_boot_detect` の戻り値は使わない。定数は `PM_BOOT_MEM_KB` 1 つ (platform_memory_desc.h。E の `PPC_BOOT_MEM_KB` と P の `KBOOT_MEM_KB` を消す)。
 - PC-98 の入口は `handoff_*` の 2 変数をやめ、`boot_context` をファイルの static にして、上の表の順を直に書く。`kernel_boot_cpu` は K へ移す。
 
 入口を 1 本にしない理由: 表を作る順とページングを始める時点は CPU とファームウェアで決まる。PowerMac の実モードの順は G4 の実機でしか確かめられず、共通から呼ぶ形にすると実機でしか分からない順の変更になる。段を足す時に触る所ではない。
@@ -323,7 +323,7 @@ root の像を持たない起動は無い。像が無ければ止まる (§5)。
 | LAN の固定 2 秒 | 無い | root_ready の口の中 | 未揃え (票 §7 の 4)。段 2〜5 では動かさず、G4 の起動の後に決める |
 | 相対パスの既定のドライブ・`dev_init` | 既定のまま、`dev_init` を呼ぶ | `path_set_drive` を呼ぶ、`dev_init` は呼ばない | 未揃え (偶然)。この設計では変えない |
 | 監査 (kaudit) と自己試験の続き | PC-98 の口の中 | 無い | 未揃え (票 §7 の 6)。自己試験の本体は両機種とも共通 4 |
-| `sys_mem_kb` の出所 | 探りの上端そのまま | 台帳が使う上端 (`memory_boot_high_end()`、無ければ `PM_BOOT_MEM_KB`) | 未揃え。PowerMac の入口の探りは OF の表の穴と HPT を除く前の値で、検査 ppc_ram_sizes が `mem` の上端を OF と比べる。この設計では変えない |
+| `sys_mem_kb` の出所 | 探りの上端そのまま | OF の `/memory` の `reg` の最終区間の上端 | 揃え済み。検査 ppc_ram_sizes が `mem` の Physical を reg の上端、RAM を登録量と照合する |
 | 起動の時の USB の行 | 割り込みから列に積み、idle で出す (boot.log を閉じる前に全部吐く) | その場で出す | 残す (PC-98 は割り込みの中で文字を出せない) |
 | 文字の画面の案内の消し方 | 前に出した案内の行を次の読み込みの前に消す (K の `clear_shell_warning`) | 流れる画面なので消さない | 残す (画面の作り) |
 

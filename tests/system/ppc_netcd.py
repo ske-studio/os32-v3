@@ -93,7 +93,7 @@ def offline(case, iso):
         if (len(lines) != 1 or f"[atapi] module rc={rc} pair=" not in lines[0]
                 or not 0 <= log.find(lines[0]) < log.find("Loading shell...")):
             raise Failure(f"unexpected ATAPI startup: {lines}")
-        if ("HOSTFS init rc=" in log) != (case == "sfs"):
+        if ("[hostfs] init rc=" in log) != (case == "sfs"):
             raise Failure("unexpected SFS start result")
         if case == "register" and "[netcd] register rc=-" not in log:
             raise Failure("missing registration failure")

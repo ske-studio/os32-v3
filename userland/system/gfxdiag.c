@@ -535,8 +535,9 @@ static int stretch8(u32 a, u32 gen)
     int software = 0;
     for (int k = 0; !rc && k < 2; ++k) {
         const char *name = k ? "clip" : "full";
+        int scale = 2 + k, sw = k ? 170 : 256, sh = k ? 149 : 224;
         GFX2_Op op = {.op=GFX2_OP_STRETCH,.rop=GFX2_ROP_SRCCOPY,.src=src,.dst=dst,
-            .sw=256,.sh=224-k,.dx=4,.dy=4,.dw=512,.dh=448-2*k,.flags=GFX2_F_CLIP,
+            .sw=sw,.sh=sh,.dx=4,.dy=4,.dw=sw*scale,.dh=sh*scale,.flags=GFX2_F_CLIP,
             .cx=4+k,.cy=4+3*k,.cw=512-4*k,.ch=448-8*k};
         u32 how, start, end, hi;
         rc = api->gfx2_check_actual(a, gen, &op, &how);
@@ -560,7 +561,7 @@ static int stretch8(u32 a, u32 gen)
             for (int i = 0; i < W * ROWS; ++i) {
                 int x = i % W, row = y + i / W;
                 if (x >= op.cx && x < op.cx + op.cw && row >= op.cy && row < op.cy + op.ch)
-                    pixels += buf[i] != stretch_pixel((x - op.dx) / 2, (row - op.dy) / 2);
+                    pixels += buf[i] != stretch_pixel((x - op.dx) / scale, (row - op.dy) / scale);
                 else guards += buf[i] != GUARD;
             }
         }

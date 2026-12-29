@@ -659,12 +659,12 @@ def accept_reset(media, out, timeout, via, mutation=None):
     try:
         s.start()
         op = s.agent.operator
-        via_ready = re.compile(rf'VIA kind={via} [^\r\n]* rc=ok ')
+        via_ready = re.compile(rf'\[via\] kind={via} [^\r\n]* rc=ok ')
         s.wait(lambda: s.ready() and op.ready['mode'] == 'cui' and
                via_ready.search(s.serial()),
                f'{via} VIA and CUI READY', 60)
         for line in s.serial().splitlines():
-            if f'VIA kind={via} ' in line:
+            if f'[via] kind={via} ' in line:
                 print(line, flush=True)
         s.echo()
         s.wait(lambda: s.word('g_capture') == 0, 'echo capture released')

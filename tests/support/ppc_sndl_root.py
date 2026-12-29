@@ -33,6 +33,7 @@ def product_disk(product, directory, extras):
     build_volume(hfs, directory / "LOADER.ELF", directory / "PRODUCT.ELF")
     tree = directory / "root"
     files = json.loads((product / "root-manifest.json").read_text())
+    files.pop("/etc/profile", None)  # The CD greeting and its PATH do not belong on an HDD.
     files.update(extras)
     for name, source in files.items():
         dest = tree / name.lstrip("/")

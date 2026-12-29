@@ -152,7 +152,11 @@ int main(void)
         CHECK(run(cmd_os32gui, 2, gui, rc, i, i, 0));
         CHECK(run(cmd_os32gui, 1, gui, rc, i, i, !i) && writes == 1);
         CHECK(run(cmd_os32gui, 3, timed, rc, 1, i, 0));
+#ifdef EXPECT_POWERMAC
+        CHECK(run(cmd_gfxmode, 3, gfx, rc, 1, 0, 0) && !writes);
+#else
         CHECK(run(cmd_gfxmode, 3, gfx, rc, 1, i, 0));
+#endif
     }
     char *list[] = {"gfxmode", "list", "8"};
     char *test[] = {"gfxmode", "test", "16"};

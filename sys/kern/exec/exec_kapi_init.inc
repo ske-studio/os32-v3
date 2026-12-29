@@ -303,7 +303,7 @@ extern int __cdecl wrap_sys_redirect_push(int fd, int src_fd);
 extern int __cdecl wrap_gfx2_surface_create_ex(u32 a, const GFX2_SurfaceSpec *spec, u32 *sid, GFX2_SurfaceLayout *layout);
 
 kapi->magic = 0x4B415049UL;
-kapi->version = 124;
+kapi->version = 125;
 
     kapi->get_tick = wrap_get_tick;
     kapi->kprintf = (void *)console_printf;

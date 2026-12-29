@@ -204,7 +204,7 @@ POLICY_DEV §10「x86 に揃える」(ユーザー決定 2026-11-20、動作実�
 | LAN の固定 2 秒 | 無い | root_ready の口の中 | 未揃え | (票 §7 の 4)。段 2〜5 では動かさず、G4 の起動の後に決める |
 | 相対パスの既定のドライブ・`dev_init` | 既定のまま、`dev_init` を呼ぶ | `path_set_drive` を呼ぶ、`dev_init` は呼ばない | 未揃え | (偶然)。この設計では変えない |
 | 監査 (kaudit) と自己試験の続き | PC-98 の口の中 | 無い | 未揃え | (票 §7 の 6)。自己試験の本体は両機種とも共通 4 |
-| `sys_mem_kb` の出所 | 探りの上端そのまま | 台帳が使う上端 (`memory_boot_high_end()`、無ければ `PM_BOOT_MEM_KB`) | 未揃え | PowerMac の入口の探りは OF の表の穴と HPT を除く前の値で、検査 ppc_ram_sizes が `mem` の上端を OF と比べる。この設計では変えない |
+| `sys_mem_kb` の出所 | 探りの上端そのまま | OF の `/memory` の `reg` の最終区間の上端 | 揃え済み | 検査 ppc_ram_sizes が `mem` の Physical を reg の上端、RAM を登録量と照合する |
 | 文字の画面の案内の消し方 | 前に出した案内の行を次の読み込みの前に消す (K の `clear_shell_warning`) | 流れる画面なので消さない | 残す | (画面の作り) |
 | ローダの ext2 読み取り | BIOS で 1 セクタずつ読み、A20 を確認して転送 | OF で領域を確保し、連続ブロックを読みながら CRC を計算 | 残す (物理) | PC-98 の HDD ローダは 8 KiB に収める必要があり、領域の確保と転送方法も異なる |
 | 高位 RAM | BIOS の申告を 1 MiB ごとに検証 | OF の reg と available の交差から HPT を除く | 違いを残す (物理) | [ファームウェアの違いと共通の登録上限](ppc/PPC_HIGH_RAM_DESIGN.md) |

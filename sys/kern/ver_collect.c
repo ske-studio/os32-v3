@@ -8,6 +8,19 @@
 #include "bootinfo.h"
 #include "kstring.h"
 #include "kapi_sysinfo.h"
+#include "av_contract.h"
+#include "usb_driver_contract.h"
+
+static void ver_collect_media(VerSnapshot *s)
+{
+    usb_shell_tick_counts(&s->usb);
+    SND2_DevInfo info;
+    for (u32 i = 0; !snd2_dev_info(i, &info); ++i) {
+        if (i) kstrncat(s->pcm, ", ", sizeof s->pcm);
+        kstrncat(s->pcm, info.name, sizeof s->pcm);
+        if (info.flags & SND2_DEV_DEFAULT) kstrncat(s->pcm, " (default)", sizeof s->pcm);
+    }
+}
 
 void ver_collect(VerSnapshot *s)
 {
@@ -25,5 +38,6 @@ void ver_collect(VerSnapshot *s)
     kstrncpy(s->services.state, "MINIMAL", sizeof s->services.state);
 #endif
     platform_ver_backend.collect(s);
+    ver_collect_media(s);
     /* Build is filled by kapi_sys_build_time_copy (V9), without reports. */
 }

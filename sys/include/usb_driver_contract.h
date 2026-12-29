@@ -2,6 +2,8 @@
 #define USB_DRIVER_CONTRACT_H
 #include "types.h"
 
+struct usb_tick_counts;
+void usb_shell_tick_counts(struct usb_tick_counts *out);
 struct usb_hc;
 struct usb_hc_ops;
 struct usb_class;

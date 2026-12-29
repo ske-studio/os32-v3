@@ -230,7 +230,7 @@ static int has_gfx_line(const char *expected)
     VerSnapshot snapshot = {0};
     OS32_VerInfo report = {0};
     gfx_ver_state(&snapshot.gfx, &snapshot.gfx_kind, &snapshot.gfx_active);
-    pc98_ver_devices(&snapshot, &report);
+    ver_8259_devices(&snapshot, &report);
     for (u32 i = 0; i < report.count; i++)
         if (!kstrcmp(report.lines[i].text, expected)) return 1;
     return 0;

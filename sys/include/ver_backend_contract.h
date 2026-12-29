@@ -3,6 +3,8 @@
 
 #include "ver_info.h"
 
+#define VER_DEVICE (OS32_VER_DEVICE | OS32_VER_INDENT)
+
 typedef struct {
     OS32_VerLine *line;
     const char *label;
@@ -12,10 +14,10 @@ typedef struct {
 
 VerLineBuilder ver_line(OS32_VerInfo *out, u32 kind, const char *label);
 void ver_text(VerLineBuilder *b, const char *text);
-void ver_saved_text(VerLineBuilder *b, const char *text, u32 size);
 void ver_number(VerLineBuilder *b, u32 value, int hex_digits);
-void ver_gfx_value(VerLineBuilder *b, const VerSnapshot *s, const char *backend_name);
 void ver_end(VerLineBuilder *b);
+void ver_media(const VerSnapshot *s, OS32_VerInfo *out, const char *prefix);
+void ver_display(const VerSnapshot *s, OS32_VerInfo *out);
 
 struct ver_backend {
     const char *head;

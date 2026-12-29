@@ -67,16 +67,24 @@ static int cmd_mem(int argc, char **argv)
         g_api->kprintf(ATTR_WHITE, "  diag: sbrk_used=%u sbrk_peak=%u sbrk_capacity=%u exec_peak=%u exec_capacity=%u\n",
             sbrk[0], sbrk[1], sbrk[2], stat.resident_heap_peak, stat.resident_heap_total);
 #endif
-        g_api->kprintf(ATTR_WHITE,
-            "  diag: kstack=%u shell_stack=%u kheap_peak=%u resident_peak=%u resident_fail=%u\n",
-            stat.kstack_high_water & 0xffffU, stat.kstack_high_water >> 16, stat.kheap_peak, stat.resident_heap_peak, stat.resident_heap_fail);
+        if (stat.flags & MEMSTAT_STACK_VALID)
+            g_api->kprintf(ATTR_WHITE, "  diag: kstack=%u shell_stack=%u",
+                stat.kstack_high_water & 0xffffU, stat.kstack_high_water >> 16);
+        else
+            g_api->kprintf(ATTR_WHITE, "%s", "  diag: kstack=unmeasured shell_stack=unmeasured");
+        g_api->kprintf(ATTR_WHITE, " kheap_peak=%u resident_peak=%u resident_fail=%u\n",
+            stat.kheap_peak, stat.resident_heap_peak, stat.resident_heap_fail);
         g_api->kprintf(ATTR_WHITE,
             "  diag: leftover=%u irq_ops=%u exc_ops=%u bad_free=%u fault=%u reclaim=%u stop_park=%u\n",
             stat.leftover_pages, stat.ledger_irq_ops, stat.ledger_exc_ops, stat.ledger_bad_free,
             stat.fault_kill_count, stat.reclaim_count, stat.stop_park_count);
-        g_api->kprintf(ATTR_WHITE,
-            "  diag: lease=%u audit_runs=%u audit_fail=%u selftest_pass=%u selftest_fail=%u\n",
-            stat.lease_active, stat.audit_runs, stat.audit_fail, stat.kselftest_pass, stat.kselftest_fail);
+        g_api->kprintf(ATTR_WHITE, "  diag: lease=%u", stat.lease_active);
+        if (stat.flags & MEMSTAT_AUDIT_VALID)
+            g_api->kprintf(ATTR_WHITE, " audit_runs=%u audit_fail=%u", stat.audit_runs, stat.audit_fail);
+        else
+            g_api->kprintf(ATTR_WHITE, "%s", " audit_runs=unmeasured audit_fail=unmeasured");
+        g_api->kprintf(ATTR_WHITE, " selftest_pass=%u selftest_fail=%u\n",
+            stat.kselftest_pass, stat.kselftest_fail);
     }
     g_api->kprintf(ATTR_CYAN, "%s", "Memory Map (ranges: [base,end)):\n");
     if (legacy) {
@@ -621,6 +629,12 @@ static int cmd_gfxmode(int argc, char **argv)
             shell_print_help(argv[0]);
             return SH_STATUS_USAGE;
         }
+        int i = 0;
+        while (bootcfg_gfx_option(i) && !str_eq(bootcfg_gfx_option(i), "pegc")) ++i;
+        if (!bootcfg_gfx_option(i)) {
+            g_api->kprintf(ATTR_RED, "%s", "gfxmode: diag requires PEGC\n");
+            return SH_STATUS_ERROR;
+        }
         if (cfg_set_key("GFXDIAG", argv[2]) != 0) {
             g_api->kprintf(ATTR_RED, "%s", "gfxmode: failed to write /etc/system.cfg\n");
             return SH_STATUS_ERROR;
@@ -773,7 +787,7 @@ static const ShellCmd sys_cmds[] = {
     { "ide",    cmd_ide,    "[0-3]",         M_HELP_IDE },
     { "format", cmd_format, "<0-3|hdN|lo0-lo3|ud0-ud1> [SECTORS] | hdUpN [ext2|fat]", M_HELP_FORMAT },
     { "os32gui",cmd_os32gui,"[on|off|-t seconds|mouse [real|keys]]", M_HELP_OS32GUI },
-    { "gfxmode",cmd_gfxmode,"<backend>|rage128 [1-4]|list [bpp] [on <n>] | monitor [<h-h> <v-v> <MHz>|none] | test <bpp>|<WxH> [bpp] [Hz] [on <n>] | set <bpp>|<WxH> [bpp] [Hz]|default | second <n> <WxH> [bpp] [Hz] | vblank | gamma <r> <g> <b> | dpms standby|suspend|off|diag stripes|altwin|off",M_HELP_GFXMODE },
+    { "gfxmode",cmd_gfxmode,"<backend>|rage128 [1-4]|list [bpp] [on <n>] | monitor [<h-h> <v-v> <MHz>|none] | test <bpp>|<WxH> [bpp] [Hz] [on <n>] | set <bpp>|<WxH> [bpp] [Hz]|default | second <n> <WxH> [bpp] [Hz] | vblank | gamma <r> <g> <b> | dpms standby|suspend|off|diag stripes|altwin|off (PEGC)",M_HELP_GFXMODE },
     { "gfinit", shell_cmd_gfinit, "inspect <sid> | abort <sid> --allow-write", M_HELP_GFINIT },
     { "gf2", shell_cmd_gf2, "status|start|reference|stop|recover|cycle|bad-handle|bad-method|vblank", M_HELP_GF2 },
     { "tri", shell_cmd_tri, "all|modes|mode <n>|dpms|cursor|cpu32|poll|ge mask <n>", M_HELP_TRI },

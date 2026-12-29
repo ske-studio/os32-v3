@@ -17,8 +17,8 @@ void font_guard_fault(u32 vector, u32 pc, u32 addr)
 {
     (void)ppc_irq_save();
     pm_console_halt();
-    kprintf(0x07, "Font fault - system halted\r\n");
-    kprintf(0x07, "[font] fault vector=0x%x PC=0x%x addr=0x%x\r\n", vector, pc, addr);
+    kprintf(KLOG_ATTR, "Font fault - system halted\n");
+    kprintf(KLOG_ATTR, "[font] fault vector=0x%x PC=0x%x addr=0x%x\n", vector, pc, addr);
     pm_console_fault("Font fault", vector, pc, addr, " System halted.", 1);
     arch_cpu_stop();
 }
@@ -28,7 +28,7 @@ void sqlite_engine_fault(u32 vector, u32 pc, u32 addr)
 {
     (void)ppc_irq_save();
     pm_console_halt();
-    kprintf(0x07, "SQLite fault vector=0x%x PC=0x%x addr=0x%x\r\n", vector, pc, addr);
+    kprintf(KLOG_ATTR, "SQLite fault vector=0x%x PC=0x%x addr=0x%x\n", vector, pc, addr);
     pm_console_fault("SQLite fault", vector, pc, addr, " System halted.", 1);
     arch_cpu_stop();
 }

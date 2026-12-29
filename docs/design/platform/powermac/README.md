@@ -51,7 +51,7 @@ PowerMac G4 と QEMU mac99 の機種の部分。CPU は [arch/ppc](../../arch/pp
 - シェル像は root の処理後に装置を確認して [/boot/gem.mod](../../../decisions/ppc/PPC_GEM_MODULE_DESIGN.md) を読む。 root の前に機種の枠を登録し、起動成功時だけ 2 秒間直接 poll してから `pm_link_enable_lan` でその枠に渡す。媒体 root が無いと LAN を止めて媒体待ちに入る。部品だけが無い場合は LAN を止めてシェルへ進む。HDD 選択・mount の停止条件は変わらない。
 - 起動初期からのログは 64 × 256 B の輪に保存し、接続後に先頭から送る。
 
-- 装置の核は `sys/dev/net/gem/` (手本は OpenBSD・FreeBSD の gem、PHY は表に在る ID だけ)、段取りは `lan_service.c` の `pm_lan_poll` の状態 0〜6 (OFF・RESETTING・PREPARE・PUBLISH・PHY_WAIT・RUNNING・QUARANTINED)。印は `LAN STATE state= link=` と `LAN OFF code=`。
+- 装置の核は `sys/dev/net/gem/` (手本は OpenBSD・FreeBSD の gem、PHY は表に在る ID だけ)、段取りは `lan_service.c` の `pm_lan_poll` の状態 0〜6 (OFF・RESETTING・PREPARE・PUBLISH・PHY_WAIT・RUNNING・QUARANTINED)。印は `[lan] state= link=` と `[lan] off code=`。
 - RUNNING になると共通の NIC の口 (`nic_gem.c`) に結び、link・SFS・rshell は PC-98 と同じ共通のコードが使う。進めるのは前景 (`idle_work`) で、DEC の tick は頼むだけ。
 - **GEM の受信は RX_COMPLETION の手前までしか読まない** (実機は descriptor を書き終える前に OWN が落ちて見える)。リンクの直後 2 秒は送らない (実機の BCM5411 で消える)。片側だけの reset の時間切れは数えて進み、全体の reset の時間切れだけ隔離する。
 - DMA は descriptor の 64 KiB を I/G、buffer を cache 同期で扱う。UniNorth の DMA の窓は先頭 16 MiB。

@@ -127,7 +127,7 @@ expect = "7400・7450 各4容量で高位頁を読み書きし、OF と mem の�
 limits = "mac99、64〜1536 MiB。表が低位に収まる容量のみ"
 gates = ["push", "main"]
 mutations = [
-    { id = "fixed_physical", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "sys_mem_kb = memory_boot_high_end() ?", new = "sys_mem_kb = 0 ?", fail = "Physical expected" },
+    { id = "fixed_physical", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "sys_mem_kb = (last->start + last->size) / KIB;", new = "sys_mem_kb = 16384;", fail = "Physical expected" },
 ]
 
 [[check]]
@@ -5542,7 +5542,7 @@ expect = "cfg の set・import・del による font/gen を照合。PPC_SPLASH_D
 limits = "空の IDE HDD と mac99 TCG。外来表と実機は別段"
 gates = ["push", "main"]
 mutations = [
- { id = "installed_view_double_lba", config = "powermac", when = "after_build", replace = "sys/platform/powermac/apm.c", old = "*start = part.start;", new = "*start = part.start + part.start;", fail = "HDD root hd0 mount/path rc=" }]
+ { id = "installed_view_double_lba", config = "powermac", when = "after_build", replace = "sys/platform/powermac/apm.c", old = "*start = part.start;", new = "*start = part.start + part.start;", fail = "[boot] root hd0 mount/path rc=" }]
 
 [[check]]
 id = "ppc_hdd_install_replace"
@@ -17767,7 +17767,7 @@ class = "device"
 spec = { path = "docs/decisions/sound/SND_86PCM_DESIGN.md", section = "3 登録、線、共有" }
 subsystem = "sound"
 level = "L2"
-sources = ["sys/platform/pc98/ver_backend.c", "sys/kern/ver_format.c", "sys/hal/sound/snd2_reg.c", "sys/hal/sound/snd2_v1.c", "sys/hal/sound/snd2_caps.c", "sys/dev/sound/soft_opna/soft_opna.c", "sys/kern/kstring_c.c", "sys/kern/kstring.c", "tools/ops/kernel_includes.py"]
+sources = ["sys/platform/pc98/ver_backend.c", "sys/kern/ver_collect.c", "sys/kern/ver_format.c", "sys/hal/sound/snd2_reg.c", "sys/hal/sound/snd2_v1.c", "sys/hal/sound/snd2_caps.c", "sys/dev/sound/soft_opna/soft_opna.c", "sys/kern/kstring_c.c", "sys/kern/kstring.c", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []

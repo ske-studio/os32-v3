@@ -39,15 +39,15 @@ static i32 memstat(i32 id, void *buf, u32 size)
 #ifndef __PPC__
 u32 memmap_audit_runs, as_audit_runs, v86_return_audit_runs, boot_pages_audit_runs;
 u32 memmap_audit_fail, as_audit_fail, v86_return_audit_fail, boot_pages_audit_fail;
-#define EXPECT_LOW MEMSTAT_LEGACY_LOW
+#define EXPECT_FLAGS (MEMSTAT_LEGACY_LOW | MEMSTAT_STACK_VALID | MEMSTAT_AUDIT_VALID)
 #else
-#define EXPECT_LOW 0
+#define EXPECT_FLAGS 0
 #endif
 static int low_map_flag(void)
 {
     MemStat system = {0};
     platform_mem_stat(&system, 0);
-    return system.flags == EXPECT_LOW;
+    return system.flags == EXPECT_FLAGS;
 }
 static int no_keyboard(KbdDiag *out) { reads++; return OS32_ERR_NOSYS; }
 /* KAPI_TRIM_DESIGN S2: only 1 indicates NP21/W. */

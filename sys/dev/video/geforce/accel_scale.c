@@ -49,6 +49,10 @@ static u32 scale_start(u32 delta, u32 count, u32 extent, u32 step, bool direct)
     return start;
 }
 
+/* scale_start has 1/16 steps: from 11 times on, a tile can start one
+ * source pixel too far, which is a wrong palette index. */
+#define GF3_INDEX8_SCALE_MAX 10U
+
 struct gf3_scale_input {
     struct gf3_format fmt;
     u32 off, size, x, du, dv;
@@ -67,9 +71,12 @@ static int scale_plan(struct gf3_ctx *c, const struct gf3_surface *src,
     /* AY8 to Y8: Mesa nv30_transfer.c:400-420,498-502 (MIT). */
     if (src->fmt == GF3_INDEX8 || dst->fmt == GF3_INDEX8) {
         if (src->fmt != dst->fmt || src->dma || dst->dma || src->swz || dst->swz ||
-            filter || dr->w != 2 * sr->w || dr->h != 2 * sr->h)
+            filter)
             return GF3_EFORMAT;
-        if (sr->w < 2 || sr->h < 2 || sr->h > 1024)
+        if (sr->w < 2 || sr->h < 2 || sr->h > 1024 ||
+            dr->w % sr->w || dr->h % sr->h ||
+            dr->w / sr->w < 2 || dr->w / sr->w > GF3_INDEX8_SCALE_MAX ||
+            dr->h / sr->h < 2 || dr->h / sr->h > GF3_INDEX8_SCALE_MAX)
             return GF3_ERANGE;
     }
     if (dst->swz) {

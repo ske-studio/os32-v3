@@ -53,6 +53,13 @@ void usb_input_usage(u8 handle, u8 usage, int down, int repeat)
 #endif
 }
 
+int usb_input_keyboard_available(void)
+{
+    for (unsigned i = 0; i < 4; ++i)
+        if (slots[USBP_INPUT_KBD][i].src) return 1;
+    return 0;
+}
+
 int usb_input_mouse_available(void)
 {
     for (unsigned i = 0; i < 4; ++i)

@@ -101,7 +101,7 @@ def install(cpu, machine, directory, drive, iso, *, existing=False, erase=False,
                     raise Failure("missing packages on /cd0/PPC")
             if not {bulk.S_OPENED, bulk.S_DATA} <= operations:
                 raise Failure("missing install alias block traffic")
-            if "KBOOT FD resident=" not in (directory / "boot-serial.log").read_text(errors="replace"):
+            if "[boot] fd resident=" not in (directory / "boot-serial.log").read_text(errors="replace"):
                 raise Failure("missing FD loader boot")
             observe(vm, "foreground", lambda s: s.endswith(PROMPT), op)
             start = elapsed(cpu, "FD boot and media", start)
@@ -267,8 +267,8 @@ def product_shell(cpu, machine, directory, drive, product, license_text, *, soun
 
         def startup(serial):
             nonlocal shown, sent
-            if "HDD root hd0 mount/path rc=" in serial:
-                raise Failure("HDD root hd0 mount/path rc=" + serial.split("HDD root hd0 mount/path rc=")[1].splitlines()[0])
+            if "[boot] root hd0 mount/path rc=" in serial:
+                raise Failure("[boot] root hd0 mount/path rc=" + serial.split("[boot] root hd0 mount/path rc=")[1].splitlines()[0])
             if shown is None and "[splash] /boot/splash.osri shown" in serial:
                 shown = time.monotonic()
                 path = vm.directory / "splash.ppm"

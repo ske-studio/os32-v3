@@ -19,11 +19,11 @@ int pm_hostfs_boot(u32 tb_hz, int rc, int enabled)
     if (!rc) rc = idle_work_register(sfs_link_poll);
     if (!rc) rc = serialfs_init();
     if (!rc) rc = sfs_persistent_start(&cfg);
-    if (rc) kprintf(0x07, "HOSTFS init rc=%d\r\n", rc);
+    if (rc) kprintf(KLOG_ATTR, "[hostfs] init rc=%d\n", rc);
     if (!rc) {
         char alias[64];
         if (sysconfig_get_str(SYS_NETCD_CFG, "NETCD", alias, sizeof(alias)) > 0)
-            kprintf(0x07, "[netcd] register rc=%d\n", netcd_register(alias));
+            kprintf(KLOG_ATTR, "[netcd] register rc=%d\n", netcd_register(alias));
     }
     return rc;
 }

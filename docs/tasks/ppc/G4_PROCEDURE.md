@@ -92,7 +92,7 @@ boot cd:,\PPC\LOADER.ELF late
 | D | CD の中身の用意まで。この後は文字の画面。D の後で文字が出ないなら、USB・音・入力の用意の途中 |
 
 起動の途中に次の行が見えても正常です。CD には鍵盤の部品だけを載せています。
-`[usb] xgip rc=2`・`hidpad rc=2`・`usbmouse rc=2`・`usbstor rc=2`
+`[xgip] module rc=2`・`[hidpad] module rc=2`・`[usbmouse] module rc=2`・`[usbstor] module rc=2`
 
 ## 3. HDD に入れる
 
