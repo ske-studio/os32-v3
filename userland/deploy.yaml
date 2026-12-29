@@ -107,6 +107,9 @@ filesystem:
     - host: "{user}/libos32gui2.shlib"
       guest: /sys/lib/libos32gui2.shlib
       tags: [gui]
+    - host: "{user}/libos32cmd.shlib"
+      guest: /sys/lib/libos32cmd.shlib
+      tags: [programs]
     - host: "{user}/libos32g3d.shlib"
       guest: /sys/lib/libos32g3d.shlib
       tags: [gui]

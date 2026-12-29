@@ -489,6 +489,7 @@ static int capture_parent(void **out)
         drop_parent(image);
         return OS32_ERR_IO;
     }
+    gfx2_windows_to_ram(a);
     *out = image;
     return 0;
 }

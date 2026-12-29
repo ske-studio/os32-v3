@@ -4,7 +4,7 @@ use crate::gstate::{st, SurfaceEnt};
 use os32api::gfx2::*;
 use os32api::gui::types::{Rect, SurfaceId};
 
-pub(crate) fn create(w: i16, h: i16, is_window: bool) -> GuiResult<*mut GXSurface> {
+pub(crate) fn create(w: i16, h: i16, is_window: bool, usage: u32) -> GuiResult<*mut GXSurface> {
     if w <= 0 || h <= 0 {
         return Err(GuiErr::INVAL);
     }
@@ -13,7 +13,7 @@ pub(crate) fn create(w: i16, h: i16, is_window: bool) -> GuiResult<*mut GXSurfac
     const INDEX8: u32 = 1;
     let fmt = if is_window { s.fmt } else { INDEX8 };
     let mut surf = core::ptr::null_mut();
-    let rc = unsafe { gfx2_draw_create(s.gx, w.into(), h.into(), fmt, GX_USAGE_CPU, &mut surf) };
+    let rc = unsafe { gfx2_draw_create(s.gx, w.into(), h.into(), fmt, usage, &mut surf) };
     if rc < 0 {
         Err(GuiErr(rc))
     } else {
@@ -22,7 +22,11 @@ pub(crate) fn create(w: i16, h: i16, is_window: bool) -> GuiResult<*mut GXSurfac
 }
 
 pub(crate) fn alloc(w: i16, h: i16, is_window: bool) -> GuiResult<SurfaceId> {
-    let surf = create(w, h, is_window)?;
+    let surf = create(w, h, is_window, GX_USAGE_CPU)?;
+    add(surf, w, h, is_window)
+}
+
+pub(crate) fn add(surf: *mut GXSurface, w: i16, h: i16, is_window: bool) -> GuiResult<SurfaceId> {
     let id = st().alloc(SurfaceEnt {
         used: true,
         generation: 0,

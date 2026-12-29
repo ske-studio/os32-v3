@@ -391,6 +391,8 @@ static i32 svc_start_failure(struct gf4_ctx *c,const char *stage,i32 rc)
  * DCB CR pair as well as the legacy pairs; never unlock or reroute here.
  * PMC bit0: devinit/nv04.c:406-412; ENGINE_CTRL bit4: crtc.c:496-499. */
 #define SVC_ENGINE_CTRL 0x600860U
+#define SVC_DDC_SETTLE_US 20000U
+#define SVC_DDC_RETRIES 4U
 #define SVC_DDC_SENSE0 0x3eU
 #define SVC_DDC_DRIVE0 0x3fU
 #define SVC_DDC_SENSE1 0x36U
@@ -549,9 +551,10 @@ static i32 svc_detect_prepare(struct gf_foundation *f)
     return rc;
 }
 
-/* On the active VGA path replace the diagnostic probe with one direct
- * base read if detection had neither EDID nor a declared range. */
-static void svc_probe_after_mode(struct gf4_ctx *c)
+/* The PC-98 relay also carries the DDC lines: the monitor answers only once
+ * the display is routed here. On the active VGA path read the base block if
+ * detection had neither EDID nor a declared range; the relay needs a moment. */
+void gf4_probe_after_route(struct gf4_ctx *c)
 {
     i32 saved_rc=c->last_rc;
     u32 saved_deadline=c->deadline;
@@ -561,7 +564,12 @@ static void svc_probe_after_mode(struct gf4_ctx *c)
                !(bound & (1U<<gf_v2_route_index(c,active)));
     if (retry) {
         u32 before=c->state->nmodes;
+        const struct gf_io *io=&c->ch->f->io;
         i32 rc=gf4_retry_edid(c,active);
+        for (u32 i=0;rc==GF4_EDDC && i<SVC_DDC_RETRIES;++i) {
+            if (io->timing.wait_us(io->opaque,SVC_DDC_SETTLE_US)) break;
+            rc=gf4_retry_edid(c,active);
+        }
         kprintf(KLOG_ATTR,"[gf4] edid-after-mode conn=%u bus=%u rc=%d added=%u\n",
                 active->connector,active->i2c_index,rc,c->state->nmodes-before);
     }
@@ -667,7 +675,6 @@ i32 gf4_service_start(struct gf4_ctx *c,u32 dl)
         stage="initial_deadline";
         rc=gf4_stage_deadline(c,f,&dl);
         if (!rc) rc=svc_initial(c,dl,&stage);
-        if (!rc) svc_probe_after_mode(c);
     }
     if (!rc && g->heat.down_active) {
         struct gf5_clock current;

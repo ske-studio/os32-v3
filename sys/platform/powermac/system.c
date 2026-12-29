@@ -1,3 +1,4 @@
+#include "ppc_oea.h"
 #include "platform_sys.h"
 #include "sys/arch/ppc/kernel_boot.h"
 #include "sys/dev/macintosh/via.h"
@@ -27,54 +28,21 @@ static void via_write(void *cookie, u32 offset, u8 value)
 static unsigned long long via_tb(void *cookie)
 {
     (void)cookie;
-    u32 hi, lo, again;
-    do {
-        __asm__ volatile("mftbu %0" : "=r"(hi));
-        __asm__ volatile("mftb %0" : "=r"(lo));
-        __asm__ volatile("mftbu %0" : "=r"(again));
-    } while (hi != again);
-    return ((unsigned long long)hi << 32) | lo;
+    return ppc_read_tb64();
 }
 
 enum {
     MAC_RTC_EPOCH_YEAR = 1904, MAC_RTC_EPOCH_WEEKDAY = 5, /* Friday */
-    RTC_SECS_PER_MIN = 60, RTC_SECS_PER_HOUR = 3600, RTC_SECS_PER_DAY = 86400
 };
-
-static int pm_rtc_leap_year(int year)
-{
-    return year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
-}
 
 static void pm_rtc_date(ClockDate *date)
 {
-    static const u8 month_days[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
     u32 seconds;
     *date = (ClockDate){0};
     if (via_read_rtc(&controller, &seconds))
         return;
 
-    u32 days = seconds / RTC_SECS_PER_DAY;
-    u32 day_seconds = seconds % RTC_SECS_PER_DAY;
-    date->wday = (days + MAC_RTC_EPOCH_WEEKDAY) % 7;
-    int year = MAC_RTC_EPOCH_YEAR;
-    while (days >= 365u + pm_rtc_leap_year(year)) {
-        days -= 365u + pm_rtc_leap_year(year);
-        ++year;
-    }
-    unsigned month = 0;
-    for (; month < 11; ++month) {
-        unsigned length = month_days[month] + (month == 1 && pm_rtc_leap_year(year));
-        if (days < length)
-            break;
-        days -= length;
-    }
-    date->year = year;
-    date->month = month + 1;
-    date->day = days + 1;
-    date->hour = day_seconds / RTC_SECS_PER_HOUR;
-    date->min = day_seconds / RTC_SECS_PER_MIN % 60;
-    date->sec = day_seconds % RTC_SECS_PER_MIN;
+    os_seconds_to_date(seconds, MAC_RTC_EPOCH_YEAR, MAC_RTC_EPOCH_WEEKDAY, date);
 }
 
 #define MAC_RTC_UNIX_OFFSET 2082844800u

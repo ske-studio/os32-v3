@@ -127,9 +127,9 @@ def verify(config, capture=False):
                         "sys/kapi/input_policy_provider.c",
                         "sys/hal/input/keymap_registry.c", "sys/hal/input/keymap_eval.c",
                         "sys/input/keymaps/hid_jp.c", "sys/input/keymaps/pc98_jp.c",
-                        "sys/platform/powermac/input_keymap_backend.c" if ppc else "sys/platform/pc98/input_keymap.c",
+                        "sys/kern/input_bridge.c", *([] if ppc else ["sys/platform/pc98/input_keymap.c"]),
                         "-Isys/hal/input", "sys/hal/input/legacy_mode.c", "sys/hal/input/legacy_ring.c",
-                        "sys/hal/input/legacy_keymap.c", "sys/hal/input/kbd_merge.c", "sys/hal/input/input_work.c", "sys/kern/io_work.c",
+                        "sys/hal/input/legacy_keymap.c", "sys/hal/input/kbd_merge.c", "sys/hal/input/input_work.c", "sys/kern/io_work.c", "sys/kern/io_policy.c",
                         "sys/kern/input_wait.c", "sys/kern/input_legacy.c", "sys/kern/kbd_inject.c",
                         "sys/hal/input/keymap_state.c", fixture / "wire.c", fixture / "entry.S", wrap]
         if not ppc:
@@ -145,7 +145,7 @@ def verify(config, capture=False):
                             fixture / "uart_irq.asm", "-o", irq_obj], check=True)
             command += [irq_obj, "sys/dev/char/serial.c", "sys/dev/char/serial_plan.c",
                         "sys/platform/pc98/input/kbd.c",
-                        "sys/arch/x86/input_interrupt.c", "-Isys/arch/x86/kernel", "-Ilib"]
+                        "-Isys/arch/x86/kernel", "-Ilib"]
             for source in ("sys/kern/ime/ime.c", "sys/kern/ime/ime_romkana.c", "lib/utf8.c"):
                 obj = folder / (Path(source).stem + ".o")
                 subprocess.run([cc, "-std=gnu11", "-Os", "-ffunction-sections", "-fdata-sections",

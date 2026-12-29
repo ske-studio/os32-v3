@@ -1,3 +1,4 @@
+#include "input_service.h"
 #include "input_policy.h"
 #include "../fail.h"
 #include "os32_kapi_shared.h"
@@ -14,6 +15,7 @@
 #endif
 
 unsigned input_test_irq;
+void gfx_foreground_poll(void) {}
 static int exclusive, caller = 1, user, deny_read;
 static KernelAPI api;
 static uptr fault_jump[5];
@@ -61,6 +63,7 @@ static void discard(void) {}
 
 int in2_excl_keyboard(void) { return exclusive; }
 static unsigned diagnostics;
+void kprintf(u8 attr, const char *fmt, ...) { (void)attr; (void)fmt; ++diagnostics; }
 #ifdef FAIL_INIT
 int legacy_shell_dispatch(void);
 int write_gui_raw(const int *raw);
@@ -80,15 +83,11 @@ void input_emit_in2(const InputEvent *e) { (void)e; }
 int in2_excl_drop_raw(u8 sc, int is_break) { (void)sc; (void)is_break; return 0; }
 
 #ifdef __PPC__
-#include "input_usb.h"
 #include "usb_platform.h"
 int input_src_info(u8 src, u16 gen, u8 *kind, u8 *origin)
 { *kind = INPUT_KIND_KBD; *origin = INPUT_ORIGIN_USB; return src == 1 && gen == 1; }
-int usb_input_alloc(int kind) { (void)kind; return 1; }
-void usbp_log(const char *fmt, ...) { (void)fmt; ++diagnostics; }
 #else
 #include "sys/hal/input/in2_int.h"
-void kprintf(u8 attr, const char *fmt, ...) { (void)attr; (void)fmt; ++diagnostics; }
 int input_src_register(u8 kind, u8 origin, u16 *gen)
 { (void)kind; (void)origin; *gen = 1; return 1; }
 void input_src_release(u8 src, u16 gen) { (void)src; (void)gen; }
@@ -369,6 +368,7 @@ int ring3_wait_pending(void) { return wait_pending(); }
 int exec_park_kbd(void) { return 0; }
 int exec_park_poll(u32 tick) { return 0; }
 #ifdef __PPC__
+int rshell_active;
 int con_sink_capture_active(void) { return 0; }
 #endif
 void idle_wait_step(void) { __builtin_trap(); }
@@ -737,15 +737,16 @@ static int test_provider(void)
     if (check_unavailable(base, sizeof base)) return 2;
     user = 0;
 #ifdef __PPC__
-    pm_input_keymap_boot();
+    input_bridge_boot(IKM_PLATFORM_MAC, 0);
 #else
     u16 generation;
+    static const InputOps uart = { .terminal_try = serial_trygetchar, .terminal_peek = serial_peekchar };
+    input_register(&uart);
+    input_bridge_boot(IKM_PLATFORM_PC98, &pc98_jp_backend);
     if (pc98_input_keymap_register(&generation) != 1) return 3;
 #endif
 #ifdef FAIL_INIT
 #ifdef __PPC__
-    if (usbp_input_src_alloc(USBP_INPUT_KBD) != 1) return 3;
-
     if (km_source_bind(1, 1, KM_MAP_HID)) return 3;
     const u16 keys[] = {4, 40};
 #else

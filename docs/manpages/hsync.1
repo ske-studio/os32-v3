@@ -164,7 +164,7 @@ inventory のある木では宛先の CRC とレコードを照合する。配�
 
 | 条件 | 動作 | reason |
 |---|---|---|
-| 同期範囲外 (通常の全体同期時のルート直下 `sys`) | 除外 | `default_sys_exclusion` |
+| 同期範囲外 (通常の全体同期時のルート直下 `sys`。`lib/libos32cmd.shlib` は写す) | 除外 | `default_sys_exclusion` |
 | `/etc/settings.db*` とその一族・同一実体・その配下 | 保護 | `settings_db` |
 | コピー元が通常ファイルでない / 種別が取れない | エラー | `type_conflict` / `type_unknown` |
 | 宛先が通常ファイルでない (ディレクトリ等) | エラー (削除も切り詰めもしない) | `type_conflict` |
@@ -311,6 +311,8 @@ CRC は偶発的破損の検出用であり、同一内容の厳密な証明・�
 常駐シェル (shell.bin)、共有ライブラリ (lib/)、unicode.bin、フォントが入って
 おり、走っているものを背後から差し替えると次の exec まで実体と食い違う。
 入れ替えたいときは `hsync sys` と明示する。**`-f` でも除外は解除しない。**
+例外は `/sys/lib/libos32cmd.shlib` だけで、これを使うコマンドと一緒に写す。
+コマンドが `cannot open` か `version mismatch` で止まる時は、引数なしの `hsync` で揃う。
 別デバイスへの全体復旧 (`--root /hd0`) は `/sys` も同期する。
 
 除外はルート直下だけに効く。`hsync usr` の `usr/sys` は対象に含まれる。
@@ -574,7 +576,7 @@ CRC** (ローダが検査して記録した値、`ver` の `Image CRC:`、KAPI v
 ## EXAMPLES
 
 ```
-hsync           /host 配下全体を / に同期 (ルート直下の sys は除く)
+hsync           /host 配下全体を / に同期 (ルート直下の sys は libos32cmd.shlib だけ)
 hsync -n        何が変わる予定かだけを見る (1 バイトも書かない)
 hsync -v bin    /host/bin/ → /bin/ 、スキップ理由も表示
 hsync sys       /sys を明示して同期 (シェル再起動が必要)
@@ -583,7 +585,7 @@ hsync --verify  同サイズの内容を比較する (既定と同じ)
 hsync --unsafe-overwrite   KAPI v52 のカーネルで旧来の直接上書きを使う
 hsync --root /hd0 --no-backup boot   FD 起動から HDD の /hd0/boot を更新する
 hsync --root /hd0 sys      FD 起動から /hd0/sys を更新する
-hsync --root /hd0          FD 起動から /hd0 全体 (sys を除く) を更新する
+hsync --root /hd0          FD 起動から /hd0 全体 (sys も含む) を更新する
 ```
 
 SerialFS 越し (実機、ホストで `rshell_serial.py --serve-host <dir>`):

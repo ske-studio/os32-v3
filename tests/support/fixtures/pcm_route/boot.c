@@ -1,6 +1,8 @@
 static void model_halt(void);
 #define _halt model_halt
 #include "sys/dev/sound/cs4231/pcm_module.c"
+#include "os32_generations.h"
+#include "os32_kapi_shared.h"
 #include "sys/dev/sound/fm/opn_probe.h"
 
 static int available, reserved, route, id, family, fm_called, pcm_called, accepted;
@@ -115,13 +117,13 @@ unsigned inp(unsigned port)
 
 int platform_irq_reserved(unsigned irq) { return irq != 12 || reserved; }
 static int memory_boot_dma_available(void) { return available; }
-static int soft_registered;
 void snd2_refresh_fm_caps(void) {}
-static void soft_opna_register(void) { ++soft_registered; }
 static struct fm_probe_record probe;
 static int fm_result, fifo_calls;
 static int fm_module_load(void) { fm_called = 1; return fm_result; }
 static const struct fm_probe_record *fm_boot_probe(void) { return &probe; }
+static int soft_registered;
+static void soft_opna_register(void) { ++soft_registered; }
 static int pcm86_module_load(void)
 {
     fifo_calls += fm_called && !soft_registered && !pcm_called ? 1 : 2;
@@ -130,11 +132,18 @@ static int pcm86_module_load(void)
 void kprintf(u8 attr, const char *fmt, ...) {}
 int tick_register(unsigned slot, tick_fn callback) { return 0; }
 int platform_module_pair(u32 *out) { *out = 1; return 1; }
-/* A minimal valid container header for each private facade version. */
-static int previous_pcm, header_rc;
+/* A minimal valid container header. */
 const u32 pcm_kexports[PCM_IMPORT_COUNT];
 const struct module_symbol_contract pcm_import_contracts[PCM_IMPORT_COUNT];
 const struct module_symbol_contract pcm_export_contracts[1];
+const struct module_request pcm_request = {
+    .path = "/boot/pcm.mod", .name = "pcm",
+    .policy = { .kapi_abi_gen = KAPI_VERSION, .layout_gen = OS32_MEMORY_LAYOUT_GENERATION,
+        .module_abi_gen = PCM_MODULE_ABI_GEN, .ops_version = PCM_MODULE_OPS_VERSION,
+        .import_count = PCM_IMPORT_COUNT, .imports = pcm_import_contracts,
+        .exports = pcm_export_contracts, .module_id = MODULE_ID_PCM },
+    .imports = pcm_kexports
+};
 void tick_pcm_set(tick_fn fn) {}
 void *kmemcpy(void *dst, const void *src, u32 n)
 {
@@ -145,8 +154,10 @@ void *kmemcpy(void *dst, const void *src, u32 n)
 int module_load(const struct module_request *request, struct module_handle *handle)
 {
     if (!fm_called) return MODULE_INIT_FAILED;
-    const struct module_image_policy *p = &request->policy;
-    u32 imports = previous_pcm ? 27 : PCM_IMPORT_COUNT;
+    struct module_image_policy policy = request->policy;
+    policy.img_valid = platform_module_pair(&policy.pair_image_crc);
+    const struct module_image_policy *p = &policy;
+    u32 imports = PCM_IMPORT_COUNT;
     u32 end = MODULE_HEADER_SIZE + imports * MODULE_RECORD_SIZE;
     u32 header[MI_WORDS] = {
         [MI_MAGIC] = MODULE_MAGIC, [MI_FORMAT] = MODULE_FORMAT_VERSION,
@@ -154,15 +165,14 @@ int module_load(const struct module_request *request, struct module_handle *hand
         [MI_ID] = MODULE_ID_PCM, [MI_PHASE] = MODULE_PHASE_POST_ROOT,
         [MI_FLAGS] = MODULE_FLAG_PAIR, [MI_PAIR_CRC] = p->pair_image_crc,
         [MI_LAYOUT] = p->layout_gen, [MI_KAPI] = p->kapi_abi_gen,
-        [MI_OPS_VERSION] = previous_pcm ? 1 : 2,
-        [MI_ABI] = previous_pcm ? 0xfa509e1du : PCM_MODULE_ABI_GEN,
+        [MI_OPS_VERSION] = 2,
+        [MI_ABI] = PCM_MODULE_ABI_GEN,
         [MI_PAYLOAD_OFF] = MODULE_PAGE_SIZE, [MI_PAYLOAD_SIZE] = 4,
         [MI_MEM_SIZE] = MODULE_PAGE_SIZE, [MI_TEXT_SIZE] = 4, [MI_BSS_OFF] = 4,
         [MI_RELOC_OFF] = MODULE_HEADER_SIZE, [MI_IMPORT_OFF] = MODULE_HEADER_SIZE,
         [MI_IMPORT_COUNT] = imports, [MI_EXPORT_OFF] = end, [MI_NAMES_OFF] = end
     };
-    header_rc = module_image_header((const u8 *)header, sizeof(header), header[MI_IMAGE_SIZE], p, 0);
-    return header_rc;
+    return module_image_header((const u8 *)header, sizeof(header), header[MI_IMAGE_SIZE], p, 0);
 }
 int module_start(struct module_handle handle) { ++accepted; return 0; }
 const u32 *module_exports(struct module_handle handle)
@@ -228,10 +238,6 @@ void _start(void)
     pcm_quarantined = 1;
     ok &= pcm_boot_refusal() != 0;
     pcm_quarantined = 0;
-    previous_pcm = 1;
-    if (!exercise(1, 0, 0x20, 4, 0xff, 0) || header_rc != MODULE_ABI_MISMATCH) {
-        __asm__ volatile("int $0x80" : : "a"(1), "b"(3));
-    }
     if (ok && !window()) ok = -1;
     __asm__ volatile("int $0x80" : : "a"(1), "b"(ok < 0 ? 2 : !ok));
     __builtin_unreachable();

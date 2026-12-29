@@ -9,7 +9,7 @@ static int observe_first_display, prepared, transferred, hidden, canceled;
 static struct { struct { void (*crt_diag_bootlog)(void); } ops; } kdebug;
 static void double_fault_test(void) {}
 static void boot_splash(void) {}
-static void pc98_usb_flush_boot_log(void) {}
+static void usb_shell_flush_boot_log(void) {}
 void display_provider_load_modules(void) {}
 static void clear_shell_warning(const char *s) {}
 static void boot_diag_exec(const char *s, int rc, int gui, int streak) {}

@@ -65,7 +65,7 @@ void exec_heap_user_init(struct addrspace *as) { (void)as; heap_used = 0; }
 static u32 dispatches;
 u32 io_dispatch_total_count(void) { return dispatches; }
 #endif
-static void discard_stop(void)
+void input_discard_stop(void)
 {
     ++stop_discards;
     kbd_discard_stop();
@@ -121,7 +121,7 @@ void boot_stop(const char *why)
     if (round_no != 6) bad = 1;
     __builtin_longjmp(entered, 1);
 }
-static int first_poll(void)
+int input_trygetkey(void)
 {
     ++polls;
     KbdPolicySnapshot s;
@@ -396,8 +396,6 @@ int probe(void)
     kapi = &probe_api;
 #include "exec_kapi_init.inc"
     ring3_tramp_page = (u32)trampoline;
-    static const InputOps ops_input = {.trygetkey = first_poll, .discard_stop = discard_stop};
-    input_register(&ops_input);
     input_interrupt_init();
     appslot_init();
 #ifdef __PPC__

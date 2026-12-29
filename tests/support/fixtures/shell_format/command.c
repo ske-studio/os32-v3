@@ -21,14 +21,8 @@ static int drive, denied, permission_calls, permission_drive, format_rc;
 static const char *target, *reason;
 static int shown_rc, complete, denied_message;
 static u32 sectors;
-static int lookup_unit, lookups, unsupported;
+static int unsupported;
 static int cancelled, missing;
-int platform_hd_drive_lookup(int number, HdDriveTarget *out)
-{
-    ++lookups;
-    lookup_unit = number;
-    return HD_DRIVE_UNSUPPORTED;
-}
 
 static int record_format(int drv, u32 count)
 {
@@ -123,14 +117,14 @@ int probe(void)
         char *argv[] = {"format", cases[i].name, cases[i].count, 0};
         calls = helps = permission_calls = complete = 0;
         target = 0;
-        lookups = unsupported = 0;
+        unsupported = 0;
         int rc = cmd_format(1 + !!argv[1] + !!argv[2], argv);
         if (argv[1] && argv[1][0] == 'h' && cases[i].drv >= 4) {
             if (rc != SH_STATUS_ERROR || calls || permission_calls || helps || target ||
-                unsupported != 1 || lookups != 1 || lookup_unit != cases[i].drv) return 5;
+                unsupported != 1) return 5;
             continue;
         }
-        if (lookups || unsupported) return 6;
+        if (unsupported) return 6;
         if (cases[i].drv < 0) {
             if (rc != SH_STATUS_USAGE || calls || permission_calls || helps != 1) return 1;
         } else if (rc || calls != 1 || helps || drive != cases[i].drv ||

@@ -3,8 +3,4 @@
 
 #define PLATFORM_TERMINAL_ESC_CANCELS 0
 
-#ifndef IN2_PUBLIC_EXCLUSIVE
-#define IN2_PUBLIC_EXCLUSIVE 1
-#endif
-
 #endif

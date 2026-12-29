@@ -65,6 +65,8 @@
 
 ## 4. 選び方と、画面が出なくなった時の戻し方
 
+OF の画面では面に貸すメモリは無い。窓は主記憶に置く（[SURFACE_PLACEMENT §3](../gui/SURFACE_PLACEMENT.md)）。
+
 **選び方**: `pm_console_text_start` の頭 (root の mount の後、`gfx_boot_reserve` の前) で `GFX` を読み、`display_provider_pref_named` → `gfx_set_backend_pref` → `display_provider_load_modules`。rage128 の行は `auto_probe = false` なので、名指しの時だけ読む。
 
 **1 回きり** (rage128 の行の `load` の中、部品を読む前):
@@ -217,6 +219,8 @@ XCLK 103・118・140 MHz × メモリの表 4 種 × 全部の行と深さ (288 
 - 1920x1200 の 8 bit は、R0・R1 の控えが有効 (CRTC_GEN_CNTL の bit 25 が立ち、復号した幅と高さが同じ) なら控えの時刻と DDA を書く。ほかの深さと、控えが無効の時は計算する。
 
 ## 7. 面と写し
+
+[SURFACE_PLACEMENT §3](../gui/SURFACE_PLACEMENT.md) の 4 条件を満たす。CPU から直接使える番地はカードのメモリの一部にだけある。
 
 ### 7.1 VRAM の割り当て (位置と 1 行は 32 byte の倍数)
 

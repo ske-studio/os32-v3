@@ -1,4 +1,4 @@
-#include "../usb_resident.h"
+#include "sys/dev/usb/usb_core.h"
 #include "pit.h"
 #include "appmem.h"
 #include "kcg_module.h"

@@ -8,7 +8,19 @@ sh_rules := build/shlib.mk $(if $(PPC_USER_OUT),build/ppc-user.mk,build/targets/
 sh_stamp := sdk/os32x_hdr.py sdk/os32_generations.py
 sh_snd := $(SHLIB_OBJDIR)/snd
 sh_entries := userland/lib/snd/entries.inc
-SHLIBS := snd gui gui2 g3d
+SHLIBS := snd gui gui2 g3d cmd
+SHLIB_cmd_SRCS := userland/lib/cmd/cmdlib.c
+SHLIB_cmd_LIBS := $(APP_CRT_DIR)/syscalls.o $(APP_CRT_DIR)/help.o $(NANO_LIB)
+SHLIB_cmd_NAMES := __assert_func __errno __getline __os32_libc_exit _close _exit _fstat _lseek _open _read _sbrk _stat _write \
+    abort atexit atoi bsearch calloc close exit fclose fflush fgetc fgets fileno fopen fprintf fputc fputs fread \
+    free freopen fstat fwrite getc getchar isblank iscntrl isdigit isspace isxdigit lseek malloc memchr memcmp \
+    memcpy memmove memset nl_langinfo open os32_help_exists os32_help_show os32_ls os32_nano_trim os32_yield_tick \
+    perror printf putc putchar puts qsort read realloc sbrk setbuf setlocale setvbuf snprintf sprintf strcasecmp \
+    strchr strcmp strcpy strcspn strdup strerror strlcpy strlen strncasecmp strncmp strndup strpbrk strrchr strspn \
+    strstr strtod strtol strtoll strtoul time unlink vfprintf vprintf vsnprintf write
+SHLIB_cmd_ROOTS := os32_cmd_init $(SHLIB_cmd_NAMES) _printf_float
+SHLIB_cmd_PACK := --names "$(SHLIB_cmd_NAMES)" --imports $(SHLIB_OBJDIR)/cmd-shlib/cmd_imports.h
+
 SHLIB_g3d_SRCS := $(addprefix userland/lib/g3d/,g3d_table.c g3d_list.c g3d_tl.c g3d_sw.c g3d_sw_tex.c g3d_sw_env.c g3d_asm.c g3d_asm_fp.c)
 SHLIB_g3d_CFLAGS := -Iuserland/lib/g3d
 SHLIB_g3d_ROOTS := __os32_shlib_header g3d_data_anchor
@@ -58,7 +70,7 @@ $(1).elf $(1).inputs.json $(1).map &: $(2) $(SHLIB_LDSCRIPT) sdk/link_guard.py s
 	$$(SHLIB_LD) -m $(SDK_TARGET_ELF_EMULATION) --no-undefined --gc-sections -z noexecstack \
 	    $(if $(filter %.alt,$(1)),--defsym=__os32_shlib_base=$(SHLIB_ALT_BASE)) -T $(SHLIB_LDSCRIPT) \
 	    -Map=$(1).map -o $(1).elf $(addprefix -u ,$(3)) --start-group $(2) --end-group \
-	    -L$$(dir $$(SHLIB_LIBC)) -lc $(if $(4),-L$$(dir $$(SHLIB_LIBGCC)) -lgcc)
+	    -L$$(dir $$(SHLIB_LIBC)) -lc -L$$(dir $$(SHLIB_LIBGCC)) -lgcc
 
 endef
 
@@ -71,12 +83,12 @@ ifneq ($(SHLIB_$(1)_RUST),)
 $(sh_archive): shlib-cargo $(SHLIB_$(1)_RUST) $(RUST_KAPI_RS)
 	cd userland/rust && $$(SHLIB_CARGO_ENV) OS32_SDK_TARGET=$(SDK_TARGET) RUSTC_WRAPPER=$(CURDIR)/sdk/rustc_stamp.py cargo build --release -p libos32$(1) $(SHLIB_$(1)_CARGO) --target ../../$(SHLIB_RUST) --target-dir $(abspath $(SHLIB_CARGO))
 endif
-$(foreach stem,$(sh_base) $(sh_base).alt,$(call sh_link,$(stem),$(sh_inputs),$(SHLIB_$(1)_ROOTS),$(SHLIB_$(1)_RUST)))
+$(foreach stem,$(sh_base) $(sh_base).alt,$(call sh_link,$(stem),$(sh_inputs),$(SHLIB_$(1)_ROOTS)))
 $(sh_base).raw $(sh_base).alt.raw: %.raw: %.elf
 	$$(OBJCOPY) -O binary $$< $$@
 
-$(sh_base).shlib: $(addprefix $(sh_base).,raw alt.raw elf inputs.json map) tools/mkshlib.py $(sh_stamp) $(SHLIB_$(1)_RUST) $(SHLIB_$(1)_DEPS)
-	python3 -B tools/mkshlib.py $$< $$@ --elf $(sh_base).elf --alt $(sh_base).alt.raw $(SHLIB_$(1)_PACK) --target $(SDK_TARGET)
+$(sh_base).shlib $(if $(filter cmd,$(1)),$(SHLIB_OBJDIR)/cmd-shlib/cmd_imports.h) &: $(addprefix $(sh_base).,raw alt.raw elf inputs.json map) tools/mkshlib.py $(sh_stamp) $(SHLIB_$(1)_RUST) $(SHLIB_$(1)_DEPS)
+	python3 -B tools/mkshlib.py $$< $(sh_base).shlib --elf $(sh_base).elf --alt $(sh_base).alt.raw $(SHLIB_$(1)_PACK) --target $(SDK_TARGET)
 
 shlib: $(sh_base).shlib
 ifneq ($(PPC_USER_OUT),)
@@ -99,5 +111,5 @@ ifndef PPC_USER_OUT
 .PHONY: clean-shlib
 clean-programs: clean-shlib
 clean-shlib:
-	rm -f $(SHLIB_CLEAN) $(sh_snd)/header.o
+	rm -f $(SHLIB_OBJDIR)/cmd-shlib/cmd_imports.h $(APP_CRT_DIR)/shared.o $(SHLIB_CLEAN) $(sh_snd)/header.o
 endif

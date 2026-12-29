@@ -158,7 +158,7 @@ NHD 配備は HostDrv を更新しない。古い HostDrv から `hsync` する�
 ### 4-42. 古い共有ライブラリ
 
 窓が出ず、例外も中断も 0 件なら、ゲストの `/sys/lib/libos32gui.shlib` と手元のサイズを照合する。
-`hsync` は既定で `/sys` を除外する。`hsync sys` 後も、起動時に読む共有ライブラリの切替には再起動が要る。
+`hsync` は既定で `/sys` を除外する (`libos32cmd.shlib` だけは写す)。`hsync sys` 後も、起動時に読む共有ライブラリの切替には再起動が要る。
 `fault_kill_count` が増える場合の WM 文脈は [exec の設計](design/exec/exec.md#落とし穴) を参照。
 
 ### 4-43. key(text=) の英大文字

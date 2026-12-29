@@ -3,7 +3,6 @@
 #include "kdebug_resident_contract.h"
 #include "sys/net/nic.h"
 #include "trident_device_fake.h"
-#include "sys/platform/powermac/platform_mem_stat.h"
 
 #include "gfx_measure_wire.h"
 #include "session.h"
@@ -16,6 +15,7 @@
 extern i32 kdebug_call(u32 op, void *buf, u32 size);
 #include "../fail.h"
 struct kdebug kdebug;
+int kselftest_pass, kselftest_fail;
 
 static int detected;
 int platform_np2_detect(void) { return detected; }
@@ -48,15 +48,15 @@ static int loader_state(void)
     kdebug.pair_crc = 0xabcd;
     const u32 states[] = {KDEBUG_INIT_FAILED, KDEBUG_RUNNING};
     for (unsigned i = 0; i < 2; ++i) {
-        MemStat st = {0};
+        MemStat snap = {0};
         kdebug.state = states[i];
-        platform_mem_stat_diag(&st);
-        if (st.kdebug_state != (PM_LOAD_KDEBUG ? states[i] : KDEBUG_OFF) ||
-            st.kdebug_pages != 9 * PM_LOAD_KDEBUG ||
-            st.kdebug_pair_crc != 0xabcd * PM_LOAD_KDEBUG ||
-            st.kdebug_open_count != PM_LOAD_KDEBUG ||
-            st.kdebug_owner_pages != 12 * PM_LOAD_KDEBUG * i ||
-            owner_lookups != PM_LOAD_KDEBUG * i) return 6;
+#include "sys/kapi/mem_stat_diag.inc"
+        if (snap.kdebug_state != states[i] ||
+            snap.kdebug_pages != 9 ||
+            snap.kdebug_pair_crc != 0xabcd ||
+            snap.kdebug_open_count != 1 ||
+            snap.kdebug_owner_pages != 12 * i ||
+            owner_lookups != i) return 6;
     }
     return 0;
 }

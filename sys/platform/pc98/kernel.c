@@ -1,7 +1,9 @@
 #include "gfx_config.h"
 #include "display_provider.h"
 #include "platform_kernel_entry.h"
-#include "usb_resident.h"
+#include "usb_probe.h"
+#include "sys/dev/usb/usb_core.h"
+#include "sys/dev/usb/usb_shell.h"
 #include "kernel_start.h"
 /* ============================================================
  * kernel.c — PC-9801 32ビットOS カーネル
@@ -79,6 +81,7 @@
 #include "../../arch/x86/kernel/double_fault.h"
 #include "kapi_db.h"
 #include "bootlog.h"
+#include "port_service.h"
 #include "../../kern/module/module.h"
 
 /* tvram_clear は console.c 側に実装済みのため削除 */
@@ -114,7 +117,6 @@ extern u32 sys_mem_kb;
 /* 起動段の補助は同じ翻訳単位の .inc に置く。 */
 static int boot_legacy_started;
 static void kernel_gfx_config(void);
-static void kernel_boot_serial(void);
 
 static struct boot_context boot;
 
@@ -203,7 +205,7 @@ void platform_boot_reserve(void)
      * 自己診断で R4 の同居と回収後の空き数を確認する。 */
     if (memory_boot_dma_available()) {
         STATIC_ASSERT(E82557_DMA0_PAGES + E82557_DMA1_PAGES +
-                      PC98_USB_HCS * USB_HC_DMA_MAX +
+                      USB_HC_SLOTS * USB_HC_DMA_MAX +
                       PCM_RING_BYTES / MEM_PAGE_SIZE +
                       GF2_STAGING_BYTES / MEM_PAGE_SIZE <= DMA_POOL_PAGES,
                       pc98_dma_pool_budget);
@@ -296,7 +298,10 @@ void platform_boot_root_ready(void)
 
 void platform_boot_display(void)
 {
-    kernel_boot_serial();
+    if (sysconfig_get_int(SYS_SYSTEM_CFG, "BOOTSERIAL", 0) == 1) {
+        port_init(SYS_SERIAL_BAUD);
+        bootlog_mirror_start();
+    }
     kernel_gfx_config();
 
     /* ⑥ gfx の識別 → 候補の窓の一括予約 (owner = DEVICE gfx) → 写像 → PEGC の
@@ -363,10 +368,9 @@ void platform_boot_finish(void)
     if (kdebug.ops.crt_diag_bootlog) kdebug.ops.crt_diag_bootlog();
     display_provider_load_modules();
     observe_first_display = true;
-    pc98_usb_flush_boot_log();
+    usb_shell_flush_boot_log();
 }
 
-#include "boot_serial.inc"
 #include "kernel_gfx_config.inc"
 
 #include "kernel_gui_shlib.inc"

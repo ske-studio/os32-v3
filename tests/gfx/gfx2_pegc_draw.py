@@ -16,7 +16,7 @@ PEGC_SOURCES = [
 
 def verify(config):
     kernel = Path("sys/platform/pc98/kernel.c").read_text()
-    boot = kernel[kernel.index("void platform_boot_finish(void)"):kernel.index('#include "boot_serial.inc"')]
+    boot = kernel[kernel.index("void platform_boot_finish(void)"):kernel.index('#include "kernel_gfx_config.inc"')]
     shell = kernel[kernel.index("static void pc98_shell_loading("):kernel.index("static void pc98_shell_result(")]
     loop = Path("sys/kern/init/shell_loop.c").read_text()
     shell += loop[loop.index("static void shell_display_release("):loop.index("static void shell_stop(")]

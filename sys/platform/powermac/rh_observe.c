@@ -2,6 +2,7 @@
  * NetBSD macppc/dev/ofb.c:195-202 (firmware display address). No mode setting.
  * translate is the OF MMU method (phys.lo mode true, bottom to top).
  * State is owned here: no firmware access from bind/stage/phy. */
+#include "endian_be.h"
 #include "arch_io.h"
 #include "rh_observe.h"
 #ifndef KBOOT_LINK
@@ -35,7 +36,7 @@ static int prop(int node, const char *name, u32 *out)
 {
     u8 b[4];
     if (ofw_getprop(node, name, b, sizeof(b)) != 4) return 0;
-    *out = ((u32)b[0]<<24) | ((u32)b[1]<<16) | ((u32)b[2]<<8) | b[3];
+    *out = be32(b);
     return 1;
 }
 static int translate(int mmu, u32 va, u32 *pa)

@@ -4,6 +4,8 @@
 #include "sys/fs/fd_redirect.h"
 #include "tests/support/fixtures/fm_control/check.h"
 
+__attribute__((weak)) void gfx2_windows_to_ram(struct gfx2_adapter *a) { (void)a; }
+
 #if CASE >= 35
 #include "gfx_dirty.h"
 #include "pc98.h"
@@ -605,8 +607,9 @@ int gfx2_caller_get(struct gfx2_caller *c)
 #if OF_FIXTURE
 void pm_rh_text_open(u32 fb_va) {}
 void pm_rh_text_putc(char ch) {}
+int bootlog_is_active(void) { return 0; }
 #include "sys/platform/powermac/console_text.c"
-void mouse_set_bounds(i16 x_min, i16 y_min, i16 x_max, i16 y_max)
+void pointer_set_bounds(i16 x_min, i16 y_min, i16 x_max, i16 y_max)
 {
     (void)x_min; (void)y_min; (void)x_max; (void)y_max;
 }

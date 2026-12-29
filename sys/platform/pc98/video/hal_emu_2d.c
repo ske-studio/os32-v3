@@ -23,7 +23,7 @@ int he_2d_check(const struct gfx2_exec *ex)
         if (flags == GFX2_F_DSTKEY && o->dkey.v == o->dkey.x) return 0;
         break;
     case GFX2_OP_STRETCH:
-        if (!flags && o->src != o->dst && r->x == o->dx && r->y == o->dy &&
+        if (!flags && ex->src != ex->dst && r->x == o->dx && r->y == o->dy &&
             r->w == o->dw && r->h == o->dh) return 0;
         break;
     case GFX2_OP_MONO:
@@ -31,12 +31,12 @@ int he_2d_check(const struct gfx2_exec *ex)
         break;
     case GFX2_OP_ROP4:
         if (!(flags & ~GFX2_F_PAT) && !((r->x - o->dx) & 7) &&
-            (r->w + 7u) / 8 * r->h <= HE_WORK && (o->src != o->dst || ex->src->pitch == ex->dst->pitch))
+            (r->w + 7u) / 8 * r->h <= HE_WORK)
             return 0;
         break;
     case GFX2_OP_ALPHA:
         if (flags == GFX2_F_ALPHA_PIXEL && (o->fg.x & 255) == 255 &&
-            ex->dst->fmt == GFX2_FMT_ARGB8888 && o->src != o->dst &&
+            ex->dst->fmt == GFX2_FMT_ARGB8888 && ex->src != ex->dst &&
             o->sw == o->dw && o->sh == o->dh) return 0;
         break;
     case GFX2_OP_LINE:

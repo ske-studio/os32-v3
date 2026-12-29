@@ -19,8 +19,7 @@ static Device device;
 static struct fat_part part;
 static int allowed, part_error, busy, loads, missing;
 static int (*start)(struct module_record *, u32, u32 *);
-const u32 fatx_kexports[1];
-const struct module_symbol_contract fatx_import_contracts[1], fatx_export_contracts[1];
+const struct module_request fatx_request = {.path = "/boot/fatx.mod", .name = "fatx"};
 
 int platform_module_pair(u32 *out) { return 1; }
 int module_load(const struct module_request *r, struct module_handle *h)

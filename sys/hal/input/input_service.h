@@ -6,33 +6,20 @@
 #include "../../include/types.h"
 #include "os32_kapi_shared.h"
 #include "../../include/kbd.h"
+#include "keymap.h"
 
 typedef struct InputOps {
     u32 irq; /* Configured line, supplied by the platform; no hardware probe. */
-    int (*getchar)(void);
-    int (*getkey)(void);
-    int (*trygetchar)(void);
-    int (*trygetkey)(void);
-    int (*peekkey)(void);
-    int (*trygetchar_local)(void);
-    int (*getchar_kapi)(void);
-    int (*getkey_kapi)(void);
-    int (*getkey_wait)(int interruptible);
-    int (*has_key)(void);
-    int (*is_pressed)(int scancode);
-    int (*trygetrawkey)(void);
-    u32 (*modifiers)(void);
-    u32 (*dropped_count)(void);
-    u8 (*shift_state)(void);
-    void (*gui_mode)(int on);
-    void (*discard_stop)(void);
+    int (*terminal_try)(void);
+    int (*terminal_peek)(void);
     int (*diag)(KbdDiag *out);
     int (*diag_log)(u32 after_seq, KbdDiagLogEnt *out, int max);
 } InputOps;
 
+int input_bridge_boot(u8 machine, const KmBackend *native);
+int input_terminal_enabled(void);
 u32 input_irq(void);
 void input_register(const InputOps *ops);
-int input_getchar(void);
 int input_getkey(void);
 int input_trygetchar(void);
 int input_trygetkey(void);
@@ -41,7 +28,6 @@ int input_trygetchar_local(void);
 int input_getchar_kapi(void);
 int input_getkey_kapi(void);
 int input_getkey_wait(int interruptible);
-int input_has_key(void);
 int input_is_pressed(int scancode);
 int input_trygetrawkey(void);
 u32 input_get_modifiers(void);

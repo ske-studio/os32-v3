@@ -845,3 +845,18 @@ __attribute__((weak)) int gfx2_dkey_run(struct gfx2_adapter *a, const struct gfx
     return OS32_ERR_NOSYS;
 }
 __attribute__((weak)) void gfx2_dkey_end(void) {}
+__attribute__((weak)) int gfx2_emit_sync(struct gfx2_adapter *a, const struct gfx2_exec *e)
+{
+    (void)a; (void)e;
+    return OS32_ERR_NOSYS;
+}
+__attribute__((weak)) int gfx2_check_exec(struct gfx2_adapter *a, const struct gfx2_exec *e, u32 *how)
+{
+    (void)a; (void)e; (void)how;
+    return OS32_ERR_NOSYS;
+}
+__attribute__((weak)) u32 gfx2_surface_mask(const struct gfx2_adapter *a, const struct gfx2_surf *s)
+{
+    (void)a; (void)s;
+    return 0;
+}

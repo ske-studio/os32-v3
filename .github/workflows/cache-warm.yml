@@ -27,6 +27,15 @@ jobs:
       - uses: ./.github/actions/build-setup
         with:
           warm-cache: ${{ matrix.mode }}
+      # The post step of a nested composite action loses its inputs and saves nothing.
+      - uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/apt-archives
+          key: ${{ env.APT_CACHE_KEY }}
+      - uses: actions/cache/save@v4
+        with:
+          path: ~/opt/cross
+          key: ${{ env.CROSS_CACHE_KEY }}
 
   warm-ppc:
     if: inputs.warm_ppc
@@ -36,3 +45,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/ppc-setup
+      - uses: actions/cache/save@v4
+        with:
+          path: ~/opt/cross-ppc
+          key: ${{ env.PPC_CACHE_KEY }}

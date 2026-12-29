@@ -6,7 +6,7 @@
 void clock_register(const ClockOps *ops);
 /* sys/hal/time/clock_service.h: legacy ABI型と内部の西暦型を区別。 */
 typedef struct { u8 year, month, day, wday, hour, min, sec; } RTC_Time;
-typedef struct { int year; u8 month, day, wday, hour, min, sec; } ClockDate;
+#include "os_time.h"  /* ClockDate は西暦を持つ内部型 */
 typedef struct ClockOps {
     void (*read_date)(ClockDate *);
     int (*cpu_measured)(void);

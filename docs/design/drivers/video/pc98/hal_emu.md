@@ -2,6 +2,8 @@
 > 状態: **現行 (2026-12-28)** — 出所: ユーザー決定 U170
 ソース: `sys/platform/pc98/video/hal_emu.c`、`sys/platform/pc98/video/hal_emu.h`、`sys/platform/pc98/video/hal_emu_v2.c`、`sys/platform/pc98/video/hal_emu_3d.c`、`sys/platform/pc98/video/hal_emu_mpeg.c`、`sys/platform/pc98/video/hal_emu_video.c`、`sys/platform/pc98/video/hal_emu_layer.c`、`sys/platform/pc98/video/hal_emu_2d.c`
 
+[SURFACE_PLACEMENT §3](../../../../decisions/gui/SURFACE_PLACEMENT.md) の 4 条件を満たす。CPU から直接使える番地は全ての面にある。
+
 NP21/W (ai-debug フォーク) の仮想画面装置 hal-emu を HAL v2 につなぎ、PC-98 の表示装置の 1 つとして使う。装置の契約の正典は同フォークの ba53bdb の `docs/06-hal-emu.md` と `src/win9x/halemu/abi.h`。
 
 - **使える条件**: NP21/W の ini の `[NekoProject21]` に `hal-emu=true` と `DRAWTYPE=2`。無ければ装置は見つからない。

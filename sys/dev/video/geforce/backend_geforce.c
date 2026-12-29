@@ -533,6 +533,10 @@ static void geforce_init(void)
     active = routed = 1;
     gfx_flip_enabled = gfx_display_page = 0;
     gfx_current_height = GF_HEIGHT;
+#ifdef OS32_GEFORCE_MODULE
+    const struct gf4_test_ops *display = display_ops();
+    if (display && display->ctx) gf4_probe_after_route(display->ctx);
+#endif
 }
 
 int geforce_foundation_display(bool start)

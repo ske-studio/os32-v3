@@ -31,7 +31,7 @@
 |`platform_display.h`|`platform_display_kcg_code`|PM の形|KCG の番号は無い|
 |`platform_emergency.h`|`platform_boot_puts`・`platform_fault_cell`|新規|COM1 と VGA テキストか線形 FB|
 |`platform_fdisk.h`|`platform_fdisk_open`・`_add`・`_delete`・`_write`|新規|MBR の表 (見積りの後に増えた口)|
-|`platform_hd_drive.h`|`platform_hd_drive_lookup`|共有の形|両機種とも 8 行。`hd_partition_number` は共通|
+| `platform_hd_drive.h` | `hd_drive_number`・`hd_partition_number` | 共通 | ドライブ名と区画番号の解析 |
 |`platform_host.h`|`platform_host_open` ほか|共有|`sys/kern/dev/device_host.c`。使えない時は PM の `host_unavailable.c`|
 |`platform_install_boot.h`|`platform_hdprep_*`・`platform_install_*`|後で新規|CUI の段では使わない|
 |`platform_irq.h`|`platform_irq_mask`・`_unmask`・`_claim`・`_complete`・`_eoi_master` ほか|組み直し|8259 への書き方は `pic.c`・`irq_complete.c` の形。`irq_policy.c` の動的な線と予約の表は PC-98 の配線と 86 音源の都合なので、新しく書く|
@@ -40,7 +40,7 @@
 |`platform_splash.h`|`platform_splash_*` 9 本|無し (最初)|PC-98 の実ラスタの絵。GUI の段で考える|
 |`platform_sys.h`|`platform_reset`・`platform_buzzer_on`・`_off`|新規|8042 か CF9h の再起動、8254 と 61h|
 |`platform_timer.h`|`platform_clock_read`・`platform_timer_program`・`_sample`|値 + 新規|8254 は値、時計は CMOS の RTC|
-|`platform_usb_stat.h`|`platform_usb_stat_view`|共有の形|数え方は `usb_resident.c` の形|
+|`platform_usb_stat.h`|`platform_usb_stat_view`|共有の形|数え方は `usb_shell.c` の形|
 
 ## 固定名のヘッダ (`sys/platform/<機種>/`)
 
@@ -62,8 +62,8 @@
 |`platform_install_layout.h`|機種で定義|導入先の配置と起動資材|
 |`platform_osri.h`|PM の形|PCM が無い時は 0|
 |`platform_link_inline.h`|PC-98 の形|`tick_count` と割り込み禁止。tick の枠の番号だけ機種の物|
-|`platform_ledger.h`・`platform_usb_identity.h`・`platform_build_info.h`|共有の形|空か 1 行の定義|
-|`platform_ver.h`・`platform_mem_stat.h`|PM の形|`ver_backend.c` は PC/AT の表示の行|
+|`platform_ledger.h`・`platform_usb_identity.h`|共有の形|空か 1 行の定義|
+|`platform_mem_stat.h`|PM の形|`ver_backend.c` は PC/AT の表示の行|
 |`platform_hwb.h`・`_hwb_pci.h`・`_hwb_session.h`|PC-98 の形|kdebug を入れる段で足す|
 |`platform_hwb_addr.h`|済み|検査専用の 8 行が `sys/platform/pcat/` に在る|
 |`platform_paging_window.h`|共有の形|PC-98 と同じ kdebug の窓。中身は空|
@@ -78,7 +78,7 @@
 |`type`・`user_read`・`exec_caller`・`exec_wait`・`ktime`・`probe`・`recover`・`av`|共有|機種の物を含まない|
 |`pci`・`pci_dev`・`pci_decode`・`pci_bind`・`pci_hwb`|共有|`sys/dev/pci/`|
 |`pci_config`|共有 (移す)|[12-pci-usb-lan](12-pci-usb-lan.md)|
-|`usb_driver`・`usb_stat`|共有 + 分離|契約は共有で、UHCI の部品の入口を足す。常駐の側の `usb_resident.c` は `PC98_USB_HCS` (HC の数) と `PC98_TICK_USB` を使うので、PC/AT の値を持つ版が要る|
+|`usb_driver`・`usb_stat`|共有 + 分離|契約は共有で、UHCI の部品の入口を足す。常駐の `usb_shell.c` は共通の `USB_HC_SLOTS` を使い、tick の枠は機種の `usbp_tick_attach` が選ぶ|
 |`nic_driver`|共有|`nic_module.c`・`nic_irq.c`|
 |`lan`|共有 + 分離|`e82557_module.c` は PC-98 の `tick_order.h` を引き、`PC98_TICK_E82557` と `PC98_TICK_COUNT` を使う。枠の番号を機種が渡す形に直す|
 |`ide`・`atapi`|共有|`sys/dev/ata/`。チャネルの選び方は `platform_ide_bus.h`・`platform_atapi_bus.h`|
@@ -185,7 +185,7 @@
 |---|---|---:|---:|---|---|
 |1|像、Multiboot 1、最初の COM|180〜320|100〜180|COM1 に機種名|選択器の条件が増えた|
 |2|E820、8259・8254、COM の双方向、RTC|220〜380|180〜320|tick が進み COM で往復|`sysclk.c`・`cpu_calibrate.c` は機種の側へ移った。共有に戻す判断が要る|
-|3|IDE、MBR、ext2、シェル|140〜250|100〜180|COM から `/bin/sh.bin`、作成と再起動の後の読み戻し|減: 64 bit の VFS、4 KiB ブロック、fsck が共通で使える。増: `platform_fdisk_*`・`hd_drive`|
+|3|IDE、MBR、ext2、シェル|140〜250|100〜180|COM から `/bin/sh.bin`、作成と再起動の後の読み戻し|減: 64 bit の VFS、4 KiB ブロック、fsck が共通で使える。増: `platform_fdisk_*`|
 |4|PCI と 82557|90〜170|90〜180|相手との送受信|減: 部品の共通の口 (`nic_module.c`) が在る。有効な IRQ が必須|
 |5|USB の入力 (OHCI)|100〜190|60〜130|QMP の打鍵でシェル|減: USB の部品が両機種で共通。HID の一般のパッドも付く|
 |小計|CUI|730〜1,310|530〜990||1,260〜2,300 行|

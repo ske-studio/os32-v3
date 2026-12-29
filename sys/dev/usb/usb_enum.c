@@ -138,6 +138,17 @@ static int hid_app_probe(struct usb_walk *w, struct usb_dev *d, struct usb_iface
     return 1;
 }
 
+/* 機器が使えるようになった時に 1 回。種別が装置に無ければ、最初の口の物。 */
+static void log_device(const struct usb_dev *d)
+{
+    const struct usb_iface *f = &d->ifs[0];
+    int own = d->ddesc[4] != 0;
+    usbp_log("USB DEV addr=%u vid:pid=%04x:%04x class=%02x subclass=%02x protocol=%02x",
+             d->addr, le16_rd(d->ddesc + 8), le16_rd(d->ddesc + 10),
+             own ? d->ddesc[4] : f->class_code, own ? d->ddesc[5] : f->subclass,
+             own ? d->ddesc[6] : f->protocol);
+}
+
 int usb_enum_step(struct usb_walk *w)
 {
     struct usb_hc *hc = w->hc;
@@ -213,7 +224,7 @@ int usb_enum_step(struct usb_walk *w)
     case EX_A5:
         if (!usb_walk_request(w, d, 0, USB_REQ_SET_CONFIGURATION, d->cfg[5], 0, 0, 0)) return 0;
         if (w->error) cfg_failed(w, CFG_SET);
-        else { e->step = EX_A6; w->iface = w->phase = 0; }
+        else { log_device(d); e->step = EX_A6; w->iface = w->phase = 0; }
         return 0;
     case EX_A6:
         hc->devices[d->addr] = d;

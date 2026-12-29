@@ -125,7 +125,7 @@ def observe(iso, stripe, photo, colors):
     evidence = Path("evidence/7450/palette").resolve()
     with guest(iso, "7450", evidence, devices=["-nic", "none", "-usb", "-device", "usb-kbd"],
                deadline=time.monotonic() + 150) as vm:
-        vm.wait(lambda s: None if "Loading /sys/shell.bin" in s else "PowerMac shell")
+        vm.wait(lambda s: None if "Loading shell..." in s else "PowerMac shell")
         original = shell(vm, "S0")
         samples = [(x, y) for x in range(20, 640, 40) for y in (0, 200, 399)]
         bands = show(vm, "S1", "stripe", stripe, samples)

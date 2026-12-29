@@ -13,6 +13,7 @@ extern KernelAPI *kapi;
 #include "os32api.h"
 extern KernelAPI *kapi;
 extern char _end[];
+char *os32_crt_heap_start = _end;
 #define CRT_CHUNK_ALIGN 4u
 static struct os32_nano_arena primary_arena;
 /* -1 permanently rejects a malformed initial handoff, including sbrk(0). */
@@ -120,7 +121,7 @@ int os32_nano_configure(struct os32_nano_arena *primary,
 static int initialize(struct _reent *r)
 {
     if (!primary_initialized) {
-        uintptr_t initial = (uintptr_t)&_end;
+        uintptr_t initial = (uintptr_t)os32_crt_heap_start;
         primary_initialized = -1;
         if (initial > UINTPTR_MAX - (CRT_CHUNK_ALIGN - 1u)) goto fail;
         initial = (initial + CRT_CHUNK_ALIGN - 1u) & ~(CRT_CHUNK_ALIGN - 1u);

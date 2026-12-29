@@ -5,17 +5,11 @@ _Static_assert(PC98_TICK_COUNT <= TICK_SLOT_COUNT, "PC98 tick slots exceed table
 #include "lgy98.h"
 #include "sys/net/nic.h"
 #include "lgy98_imports.h"
-#include "platform_module_pair.h"
 #include "config.h"
 #include "ne2000.h"
-#include "os32_generations.h"
 #include "../../../kern/module/module.h"
-#include "kprintf.h"
 #include <stddef.h>
 
-extern const u32 lgy98_kexports[];
-extern const struct module_symbol_contract lgy98_import_contracts[];
-extern const struct module_symbol_contract lgy98_export_contracts[];
 static struct nic_slot slot;
 static void lgy98_tick_entry(void) { nic_slot_tick(&slot); }
 
@@ -34,22 +28,11 @@ void lgy98_boot(int rx_count_no_fcs)
         CONFIG_LGY98_BASE, CONFIG_LGY98_IRQ, CONFIG_LGY98_FLAGS, rx_count_no_fcs
     };
     if (tick_register(PC98_TICK_LGY98, lgy98_tick_entry)) return;
-    u32 pair = 0;
-    int pair_valid = platform_module_pair(&pair);
-    const struct module_request request = {
-        .path = SYS_LGY98_MOD, .name = "lgy98",
-        .policy = {
-            KAPI_VERSION, OS32_MEMORY_LAYOUT_GENERATION, LGY98_MODULE_ABI_GEN,
-            pair, LGY98_MODULE_OPS_VERSION, pair_valid,
-            LGY98_IMPORT_COUNT, lgy98_import_contracts, lgy98_export_contracts, MODULE_ID_LGY98
-        },
-        .imports = lgy98_kexports,
-    };
-    int rc = nic_module_load(&slot, &request, &where);
+    int rc = nic_module_load(&slot, &lgy98_request, &where);
     if (rc == MODULE_INIT_FAILED) return;
     if (!rc && !(where.flags & LGY98_FLAG_REFLECT)) {
         rc = nic_slot_publish(&slot, NULL);
         if (!rc) rc = net_start(NET_NIC_AUTO, NULL);
     }
-    kprintf(KLOG_ATTR, "[lgy98] module rc=%d pair=%08x\n", rc, pair);
+    module_part_log("lgy98", rc);
 }

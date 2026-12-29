@@ -141,7 +141,7 @@ def verify(config):
                 directory / "tx.in").open("r+b", buffering=0) as tx, guest(
                 None, "7450", directory, devices=devices, deadline=time.monotonic() + 150,
                 boot_device=r"hd:2,\LOADER.ELF", elf=directory / "PRODUCT.ELF") as vm:
-            vm.wait(lambda s: None if "Loading /sys/shell.bin" in s else "HDD shell")
+            vm.wait(lambda s: None if "Loading shell..." in s else "HDD shell")
             exercise(vm, MidiPeer(vm, rx, tx))
 
 

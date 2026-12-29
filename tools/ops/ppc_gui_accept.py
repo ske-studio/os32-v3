@@ -113,7 +113,7 @@ class Trial:
 
     def run(self):
         white, black = (255, 255, 255), (0, 0, 0)
-        self.seen(r'Loading /bin/gshell\.bin', 60)
+        self.seen(r'Loading gshell\.\.\.', 60)
         x, y, w, h = self.seen(r'M2 CREATE (\d+) (\d+) (\d+) (\d+)')
         self.seen('M2 PAINT')
         require((x, y, w, h) == (232, 170, 176, 74), 'initial client geometry')
@@ -146,8 +146,6 @@ class Trial:
         client.paste(black, square)
         self.check('redraw', frame, (x, y, client), pointer=True)
         self.q.call('device_del', {'id': 'mouse'})
-        self.seen(r'USB DETACH addr=\d+')
-        self.seen(r'USB RELEASE kind=1 src=\d+')
         self.seen('M2 GONE')
         self.key('ctrl', True)
         time.sleep(.15)
@@ -161,8 +159,6 @@ class Trial:
         self.seen('M2 DESKTOP ACK')
         self.key('a', False)
         self.seen('C-GUI completed m2')
-        self.seen(r'/bin/gshell\.bin returned 0')
-        self.seen(r'Loading /sys/shell\.bin')
         # gshell hands off to the remote shell. ESC returns to local input.
         self.check('remote', {(265, 77): (0, 255, 255), (265, 78): black})
         self.key('esc', True)

@@ -17,6 +17,8 @@ struct gfx2_session_ops {
 };
 struct gfx2_binding;
 struct gfx2_surf;
+struct gfx2_adapter;
+void gfx2_windows_to_ram(struct gfx2_adapter *a);
 int gfx2_commit_bound(struct gfx2_binding *draw, GXRect dst);
 int gfx2_copy_bound_rect(struct gfx2_surf *s, GXRect src, struct gfx2_binding *draw, GXRect dst);
 int gfx2_bind_window(u32 window, u32 a, u32 ag, u32 sid, u32 sg, u32 w, u32 h);

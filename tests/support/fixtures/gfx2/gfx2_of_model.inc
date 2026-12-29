@@ -107,6 +107,7 @@ int gfx_fullscreen_owner(void) { return appslot_gfx_owner() != APP_ID_SHELL; }
 int paging_lease_unmap(struct addrspace *mapped, u32 base, u32 pages) { return 0; }
 void pm_rh_text_open(u32 fb_va) {}
 void pm_rh_text_putc(char ch) {}
+int bootlog_is_active(void) { return 0; }
 #include "sys/platform/powermac/console_text.c"
 extern int bootjson_mode(const char *, unsigned, unsigned *, unsigned *, unsigned *, unsigned *);
 int bootcfg_get(const char *key, char *out, unsigned cap)
@@ -114,7 +115,7 @@ int bootcfg_get(const char *key, char *out, unsigned cap)
     (void)key; (void)out; (void)cap;
     return 0;
 }
-void mouse_set_bounds(i16 x_min, i16 y_min, i16 x_max, i16 y_max)
+void pointer_set_bounds(i16 x_min, i16 y_min, i16 x_max, i16 y_max)
 {
     (void)x_min; (void)y_min; (void)x_max; (void)y_max;
 }

@@ -66,12 +66,6 @@ int pm_gmac_dma_init(const struct pm_gmac_boot *, struct gem_dma *out);
 int pm_gmac_dma_sync(void *cpu, u32 bytes, enum dma_sync op);
 int pm_lan_gem_io(const struct pm_gmac_boot *, struct gem_io *out);
 int pm_dma_bus(u32 pa, u32 bytes, u32 *bus);
-int pm_lan_log_register(void);
-/* Scratch remains valid until the next peek; complete only after a peek.
- * LAN_OK removes the head, LAN_AGAIN retains it. status bit 0 means saturation. */
-int pm_lan_log_peek(const u8 **data, u32 *len, u64 *seq,
-                    u64 *records, u64 *bytes, u32 *status);
-void pm_lan_log_complete(int result);
 void pm_lan_phy_observer(void (*notify)(const struct gem_phy_sample *, int));
 int pm_lan_start(const struct pm_gmac_boot *);
 void pm_lan_poll(u64 now);

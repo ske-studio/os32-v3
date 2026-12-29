@@ -43,7 +43,9 @@ runs:
           # Image updates can change both installed dependencies and apt indexes.
           test -n "$ImageVersion"
           digest="$(printf '%s\n' "$packages" | sha256sum | cut -d ' ' -f 1)"
-          echo "key=apt-debs-v1-${ID}-${VERSION_ID}-${{ runner.arch }}-${ImageVersion}-${digest}" >> "$GITHUB_OUTPUT"
+          key="apt-debs-v1-${ID}-${VERSION_ID}-${{ runner.arch }}-${ImageVersion}-${digest}"
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+          echo "APT_CACHE_KEY=$key" >> "$GITHUB_ENV"
           echo "packages=$packages" >> "$GITHUB_OUTPUT"
 
       - name: Cache apt archives

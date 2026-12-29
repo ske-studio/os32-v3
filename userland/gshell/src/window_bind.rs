@@ -113,9 +113,9 @@ pub fn drop_bind(st: &mut GuiState, i: usize, wake: bool) {
 // restore_screen からの呼び出しは M2b-1。
 #[allow(dead_code)]
 pub fn after_restore(st: &mut GuiState) {
-    let (a, ag) = {
+    let (a, ag, card) = {
         let x = gx::current();
-        (x.a, x.ag)
+        (x.a, x.ag, x.card)
     };
     for i in 0..st.windows.len() {
         let b = st.windows[i].bind;
@@ -125,7 +125,7 @@ pub fn after_restore(st: &mut GuiState) {
         if let Some(slot) = st.slot_of_owner(st.windows[i].owner) {
             crate::ring::remove_paint(st, slot, st.windows[i].id(i));
         }
-        if b.a != a || b.ag != ag {
+        if card || b.a != a || b.ag != ag {
             drop_bind(st, i, true);
         }
     }

@@ -225,6 +225,8 @@ USER アプリの target は PC-98 が `x86-pc98`、PowerMac が `ppc-powermac` 
 `python3 $(OS32_SDK)/bin/target_profile_cli.py --target <target> --make --root $(OS32_SDK)`
 で呼出し規約・ELF emulation・CRT・台本・Rust 定義・ツールチェーン・旗を引きます。
 `command.mk` は USER の CRT 一式、アプリの入力、書庫と nano のグループ、`-lc -lgcc` の順でリンクします。
+`SHARED` は OS と一緒に配る C コマンドだけに指定します。SDK の既定は空で、静的にリンクします。
+os32-userland では C コマンド 48 本を既定で共有リンクし、`_read` で `os32_yield_tick` を呼んでほかの窓に実行を譲ります。
 
 Rust では `RUSTC_WRAPPER=$(OS32_SDK)/bin/rustc_stamp.py` を使い、
 `OS32_SDK_TARGET` に target を指定します（既定は `x86-pc98`）。

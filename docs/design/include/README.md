@@ -76,6 +76,10 @@ void platform_buzzer_off(void);  /* BSR_BUZ_OFF の1書込み */
 
 - 呼出文脈・IF は呼出元のまま。reset/beep に CLI/STI、待ち、再試行、tick 依存、PIT 再設定を加えない。
 
+### usb_platform
+
+HC と IRQ は両機種とも USB_HC_SLOTS 枠。機種の usbp_hc_next は候補をゼロ初期化して PCI 資源と早期引き取り済みなら保存値を渡す。usbp_tick_attach は機種の枠に共通の tick を登録する。保留した行は共通の usb_shell.c が出す。PCI の設定と BAR の写像は機種が受け持ち、usbp_cfg_write8 は PC-98 の EHCI 引き取りだけで使う。入力元の確保・マウス・ホイール・解放は sys/hal/input/usb_input.c にまとめる。
+
 ### platform_irq
 
 kernel が必要とする状態/操作だけ
@@ -100,15 +104,7 @@ void platform_timer_sample(struct platform_timer_sample *out); /* 呼出側 IF=0
 
 ### pointer_service
 
-```c
-void pointer_register(const PointerOps *ops);
-typedef struct PointerOps {
-    void (*poll)(MouseState *);
-    int (*available)(void);
-    void (*bounds)(i16, i16, i16, i16);
-    void (*cursor_mode)(int), (*cursor_show)(void), (*cursor_hide)(void);
-} PointerOps;
-```
+`sys/hal/input/mouse_pointer.c` が `pointer_*` を実装する。機種ごとに `MousePointerBackend` で使用可否、移動とボタンの採取、文字セルへの換算を登録する。
 
 - `MouseState`（i16×4+u8×2=10B）、ボタン・モード・カーソルの公開値は `sys/hal/input/pointer_service.h` へ。ドライバ内部のバスマウス/NP21操作は移さない。
 

@@ -49,8 +49,8 @@ docs/design/`userland/shell/sh_redraw.md` と sh_launch.md:6 が想定する端�
 
 |項目|PC-98|PowerMac|
 |---|---|---|
-|ポリシー初期化（sys/platform/ 以下）|pc98/input_keymap.c:22|powermac/input_keymap_backend.c:18|
-|GUI のバイト入力|pc98/input/kbd.c:392–402,444–446|powermac/input_boot.c:14–43,66–78|
+|ポリシー初期化|`input_bridge_boot`  で本体と HID の配列を登録|同じ関数で HID だけ登録|
+|GUI のバイト入力|`sys/kern/input_bridge.c` から `input_legacy_try` へ|同じ|
 |端末からの期待|sh → tick → exit → 端末|同じ。共通の ui.c と sh_policy.inc で直す|
 |現行像の差|`build/programs.mk` に端末あり|`build/targets/ppc-powermac.mk` の GUI 受入用追加は gshell のみ|
 

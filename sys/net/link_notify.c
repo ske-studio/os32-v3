@@ -46,6 +46,8 @@ void link_notify_session(u16 sess, u16 epoch, int extended, u32 generation,
     want_window = 1; /* Initial rid=0 WINDOW starts the host's notification TX. */
 }
 
+u32 link_notify_generation(void) { return host_generation; }
+
 void link_notify_rx(u32 seq, const u8 *payload, u16 len)
 {
     if (!active || !payload || len < LINK_NOTIFY_DATA_OFF ||

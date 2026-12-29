@@ -10,6 +10,8 @@
 
 ## 索引
 
+- [画面の面の置き場と合成](../../decisions/gui/SURFACE_PLACEMENT.md)・[窓の面をカードに置く](../../decisions/gui/WINDOW_VRAM_DESIGN.md)
+
 - [gfx/gfx_core](gfx_core.md)
 
 - [sys/kern/gfx/osri/gfx_osri.h](gfx_osri.h.md)

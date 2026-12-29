@@ -59,13 +59,11 @@ def run(config, folder, diagnostic=False, loader_source=None):
                "sys/kern/kstring_c.c", "sys/fs/fd_redirect.c", "sys/kern/exec/shell_service.c",
                "sys/input/input_context.c", "sys/input/input_interrupt.c", "sys/input/input_ime_gate.c",
                "sys/hal/input/input_work.c", "sys/input/input_delivery.c", "sys/input/input_policy.c", "sys/kapi/input_policy_provider.c",
-               "sys/kern/exec/launch.c", "sys/kern/io_kapi.c", "sys/hal/input/input_service.c",
+               "sys/kern/exec/launch.c", "sys/kern/io_kapi.c",
                "sys/hal/input/in2_excl.c", "sys/hal/input/in2_reclaim.c",
                "sys/hal/input/legacy_ring.c", "sys/hal/input/legacy_mode.c",
                "sys/hal/input/keymap_registry.c", "sys/hal/input/keymap_eval.c",
                "sys/input/keymaps/hid_jp.c", "sys/input/keymaps/pc98_jp.c"]
-    arch = "ppc" if ppc else "x86"
-    sources.append(f"sys/arch/{arch}/input_interrupt.c")
     generated, wrapper_recipe = next((source, cmd) for source, cmd in build_recipes
                                       if Path(source).name == "kapi_generated.c")
     wrapper = folder / (prefix + "-kapi.o")

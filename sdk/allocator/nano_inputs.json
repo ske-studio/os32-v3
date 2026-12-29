@@ -86,10 +86,10 @@
   },
   "sdk_build": {
     "sources": {
-      "sdk/allocator/nano_adapter.c": "c51387cb3bd1d77beeab820281dfd341b4d124aaf1e385851ea2fdda19f46be2",
+      "sdk/allocator/nano_adapter.c": "9380bb5ec5df6fe0fb9f2c8fd800f02672b32f56b689fa5d0523f3af8826570d",
       "sdk/allocator/nano_adapter.h": "fe7d202c48a0056c656629b06810f46568efbaa53778eaab3ada14f52e2258e3",
       "sdk/allocator/build_nano.py": "e1d89c7af7d36848c1a6574f3b791cbd2b44f015e6dddc5030aa2f5e1f986cd6",
-      "sdk/allocator/check_link.py": "460782073eb9db1ee45c6dedced1ce3a12105ee66aee6022851159f9ff0257cf"
+      "sdk/allocator/check_link.py": "0a27bf9edabf613c29a9552ec782849272c6ac2c9e8d3606d72edcf4aedf3f0c"
     },
     "patches": [],
     "mode": "objcopy-private-members",

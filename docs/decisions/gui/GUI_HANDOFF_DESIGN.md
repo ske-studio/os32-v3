@@ -23,6 +23,8 @@
 
 ## 2　初回の分岐と結び直し
 
+親の控えが完成した時点で、カード上の窓を空の主記憶の面に差し替える。確保できなければその窓はカードに残す。
+
 C の enter_display から S の gfx2_session_start に入り、C の capture_parent で backend、legacy200（高さ由来）、hw_mode、各 head の mode_id・conn_mask・scan 参照、DRAW を持つ head の draw_pitch と色を 1 頁に保存する。packed・4 プレーンとも gfx2_draw_wait の後に layer を park する。CLIENT・DRAW の画素と dirty_queue は保存しない（[大きい画面の設計](BIGFB_DESIGN.md) §1）。保存失敗なら止めない。
 
 v2/session.h の操作表の末尾に rebind(mode) を必須とし、C の session_ops に rebind_child を登録する。初回だけ capture 成功後に呼ぶ。0 は公開成功、1 は変更前の不一致で stop → start_child、負値は失敗。再入は start_child に直接進む。
@@ -74,6 +76,8 @@ sys/include/gfx_hal.h の GfxBackend の layers の後に `int (*child_defaults)
 5. sys/dev/video/of_fb/backend_of_fb.c の of_fb_present の転送元は saved とは別の RAM である。§3 の消去は確保余りや物理面には及ばない。物理面には既存の reset・transfer だけで反映し、保護行と OSRI 除外を維持する。
 
 ## 4　停止・再入・親の復元
+
+描く面が一度でもカードにあった場合、復元後の全面合成に続いて全窓のつなぎを外す。各アプリが次の poll で面を作り直し、全面を描き直す。
 
 - C の stop_session_display は Trident・Cirrus・GeForce・PEGC の対応形式で stop_display による論理停止だけを行う。権限失効、v1 退役、started 解除、v2 stop、binding 解放、head 切離しを行い、key と物理出力を保つ。DISPLAY_FALLBACK_BACKEND（標準 planar・OF）と未対応形式は stop_for_switch と通常の選択を使う。
 - S の gfx2_session_stop が子の leave の結果を記憶し、gfx_resume_parent は未停止なら止める。key 保持で gfx_started=0 になるのは交代中と leave から終了まで。起動準備は従来どおりで直後の BUILTIN 要求はない。

@@ -1,17 +1,12 @@
 #include "kcg_module.h"
 #include "kcg_imports.h"
 #include "kcg_contract.h"
-#include "platform_module_pair.h"
 #include "config.h"
-#include "os32_generations.h"
 #include "os32_kapi_shared.h"
 #include "kstring.h"
 #include "kprintf.h"
 #include "../../../include/platform_display.h"
 
-extern const u32 kcg_kexports[];
-extern const struct module_symbol_contract kcg_import_contracts[];
-extern const struct module_symbol_contract kcg_export_contracts[];
 static struct module_handle kcg_handle;
 static KcgModuleApi candidate;
 
@@ -59,24 +54,11 @@ static int kcg_detach(struct module_record *r)
 int kcg_module_load(void)
 {
     if (kcg_handle.generation) return MODULE_BUSY;
-    u32 pair = 0;
-    int pair_valid = platform_module_pair(&pair);
-    const struct module_request request = {
-        .path = SYS_KCG_MOD, .name = "kcg",
-        .policy = {
-            KAPI_VERSION, OS32_MEMORY_LAYOUT_GENERATION, KCG_MODULE_ABI_GEN,
-            pair, KCG_MODULE_OPS_VERSION, pair_valid,
-            KCG_IMPORT_COUNT, kcg_import_contracts, kcg_export_contracts,
-            MODULE_ID_KCG
-        },
-        .imports = kcg_kexports,
-        .lifecycle = {.start = kcg_start, .detach = kcg_detach}
-    };
-    int rc = module_load(&request, &kcg_handle);
-    if (!rc) rc = module_start(kcg_handle);
-    if (!rc && !module_exports(kcg_handle)) rc = MODULE_INIT_FAILED;
-    kprintf(KLOG_ATTR, "[KCG] ROM module rc=%d pair=%08x cache=%u\n",
-            rc, pair, KCG_ROM_CACHE_BYTES);
+    int rc = module_part_load(&kcg_request,
+        &(struct module_lifecycle){.start = kcg_start, .detach = kcg_detach},
+        0, &kcg_handle);
+    module_part_log("KCG", rc);
+    kprintf(KLOG_ATTR, "[KCG] cache=%u\n", KCG_ROM_CACHE_BYTES);
     if (rc) kprintf(KLOG_ATTR, "[KCG] ROM stub; TVRAM CUI retained\n");
     return rc;
 }

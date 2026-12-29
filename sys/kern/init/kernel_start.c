@@ -35,20 +35,14 @@
 
 static int interrupts_enabled;
 
-/* 画面とログの両方に出す。PC-98 の kprintf は console_printf の別名なので 1 回。 */
-#define BOOT_SAY(color, ...) do { \
-    console_printf(color, __VA_ARGS__); \
-    if (kprintf != console_printf) kprintf(KLOG_ATTR, __VA_ARGS__); \
-} while (0)
-
 static void boot_stage(const char *name)
 {
-    BOOT_SAY(KLOG_ATTR, "[boot] %s\n", name);
+    console_printf(KLOG_ATTR, "[boot] %s\n", name);
 }
 
 void boot_stop(const char *why)
 {
-    BOOT_SAY(TATTR_RED, "FATAL: %s\n", why);
+    console_printf(TATTR_RED, "FATAL: %s\n", why);
     if (interrupts_enabled)
         for (;;) idle_wait_step();
     for (;;) _stop();
@@ -91,7 +85,7 @@ void kernel_start(u32 mem_kb)
     wall_time_start();
     int rc = platform_boot_devices();
     if (rc) {
-        BOOT_SAY(KLOG_ATTR, "root: rc=%d\n", rc);
+        console_printf(KLOG_ATTR, "root: rc=%d\n", rc);
         boot_stop("root mount failed");
     }
     machcfg_load_root();

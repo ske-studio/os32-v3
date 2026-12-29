@@ -1,6 +1,8 @@
 #ifndef USB_PLATFORM_H
 #define USB_PLATFORM_H
+#include "usb_driver_contract.h"
 #include "types.h"
+#define USB_HC_SLOTS 3u
 #if __has_include("platform_usb_identity.h")
 #include "platform_usb_identity.h"
 #else
@@ -13,7 +15,10 @@ struct usb_pci_fn {
     USB_PLATFORM_ROOT
     u32 bar_base[6], bar_size[6];
 };
-struct usb_dma { u32 bus; void *va; u32 size, cookie; };
+struct usb_hc;
+/* Return 0 for the next candidate, clearing *hc before filling it. */
+int usbp_hc_next(u32 *cur, struct usb_hc *hc);
+struct usb_dma { u32 bus; void *va; u32 size; };
 /* Page allocation, alignment and no 64KB crossing [HW2]; failure < 0.
  * Quarantine retains storage for the entire boot lifetime. */
 int usbp_dma_alloc(u32 size, u32 align, struct usb_dma *out);
@@ -56,9 +61,7 @@ int usbp_input_src_alloc(int kind);
 #ifdef KBOOT_USB_KEY_TRACE
 void usbp_input_key_trace(u8 src, u8 usage, int down, int repeat);
 #endif
-void usbp_input_mouse(u8 src, i16 dx, i16 dy, u8 buttons);
+int usbp_input_mouse(u8 src, i16 dx, i16 dy, u8 buttons);
 void usbp_input_wheel(u8 src, i16 delta);
-void usbp_input_release(int kind, u8 src);
-/* One-line startup/change diagnostics, also used by usbstat. */
-void usbp_log(const char *fmt, ...);
+int usbp_input_release(int kind, u8 src);
 #endif

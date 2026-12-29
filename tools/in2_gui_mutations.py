@@ -1,7 +1,7 @@
 """Exclusive-input acceptance image edits and guest observations."""
 D_MUTATIONS = {
-    'closed': ('explicit', 'sys/kapi/kapi_in2.c', '#include "platform_input_caps.h"',
-               '#define IN2_PUBLIC_EXCLUSIVE 0\n#include "platform_input_caps.h"'),
+    'closed': ('explicit', 'sys/kapi/kapi_in2.c', '#include "../hal/input/in2_export.h"',
+               '#define IN2_PUBLIC_EXCLUSIVE 0\n#include "../hal/input/in2_export.h"'),
     'background': ('explicit', 'sys/hal/input/in2_excl.c',
                    'if (!owner || owner != av_focus_owner()) return OS32_ERR_BUSY;\n    unsigned f = irq_save();\n    if (owner != acq_owner',
                    'unsigned f = irq_save();\n    if (owner != acq_owner'),

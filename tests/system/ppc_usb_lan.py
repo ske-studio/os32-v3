@@ -149,10 +149,9 @@ def exercise(vm, op, late, confirm_short):
 
     op.enabled = False
     (op.root / "f").write_bytes(b"usb-rpc\n")
-    wait(lambda: b"protocol=02" in serial(), "mouse enumeration", 60)
-    check(b"protocol=01" not in serial(), "keyboard already enumerated")
+    wait(lambda: b"Remote shell active" in serial(), "remote shell", 60)
     vm.command("device_add", deadline, driver="usb-kbd", id="kbd")
-    wait(lambda: b"protocol=01" in serial(), "keyboard enumeration")
+    wait(lambda: b"[usb] HID kbd" in serial(), "keyboard enumeration")
     key("esc")
     op.enabled = True
     close_shell()
@@ -225,7 +224,7 @@ def exercise(vm, op, late, confirm_short):
         command("echo unplugged", b"unplugged\n")
         offset = len(serial())
         vm.command("device_add", deadline, driver="usb-kbd", id="kbd2")
-        wait(lambda: b"protocol=01" in serial()[offset:], "keyboard re-enumeration")
+        wait(lambda: b"[usb] HID kbd" in serial()[offset:], "keyboard re-enumeration")
         key("esc")
         close_shell()
         type_line("echo alive")

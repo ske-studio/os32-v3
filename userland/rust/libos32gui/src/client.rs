@@ -324,7 +324,8 @@ pub fn poll(out: &mut [GuiEvent]) -> GuiResult<Poll> {
     for i in 0..crate::uistate::s().windows.len() {
         let win = crate::uistate::s().windows[i];
         if win.used {
-            first = first.and(crate::window::rebind(win.id));
+            let result = crate::window::rebind(win.id);
+            if result != Err(GuiErr::NOSPC) { first = first.and(result); }
         }
     }
     first?;
@@ -415,7 +416,7 @@ pub fn commit(window: u32) -> GuiResult<()> {
     if window != 0 { return commit_one(window); }
     for i in 0..crate::uistate::s().windows.len() {
         let win = crate::uistate::s().windows[i];
-        if win.used { commit_one(win.id)?; }
+        if win.used && !win.surface.is_null() { commit_one(win.id)?; }
     }
     Ok(())
 }

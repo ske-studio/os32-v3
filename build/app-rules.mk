@@ -6,6 +6,9 @@ $(APP_CRT_DIR)/$(1).o: $(2) $(SDK_KAPI_HDR) $(APP_RULES) | $(ABI_CONTRACT_ORDER)
 	$$(CC) $$(APP_CFLAGS_BASE) -c $$< -o $$@
 endef
 $(eval $(call APP_CRT_RULE,syscalls,sdk/crt/syscalls.c $(CRT_SYSCALLS_DEPS) userland/lib/rt/ls.c sdk/include/os32/ls.h))
+cmd_dir := $(if $(PPC_USER_OUT),$(PPC_USER_OUT),$(BUILD_OUT))/cmd-shlib
+$(APP_CRT_DIR)/shared.o: private APP_CFLAGS_BASE += -I$(cmd_dir)
+$(eval $(call APP_CRT_RULE,shared,sdk/crt/shared.c $(cmd_dir)/cmd_imports.h))
 $(eval $(call APP_CRT_RULE,help,sdk/crt/help.c sdk/include/os32/help.h))
 $(eval $(call APP_CRT_RULE,crt0_c,$(APP_START) sdk/include/os32/help.h sdk/include/os32/os32_kapi_generated.h sdk/include/os32/os32_unit_stamp.h))
 

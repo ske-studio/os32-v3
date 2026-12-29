@@ -50,6 +50,7 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | 表示のドライバの番号・部品の読み込み・供給 | [DISPLAY_PROVIDER_DESIGN.md](decisions/gui/DISPLAY_PROVIDER_DESIGN.md) | 両機種で共通の表 1 つ |
 | 表示の HAL の口・3D・動画の補助・装置の値 | [GFX3D_DESIGN.md](decisions/gui/GFX3D_DESIGN.md) | 形・土台・段の表。公開のヘッダの全文・記録の意味・Rage 128 は [GFX3D_RECORDS.md](decisions/gui/GFX3D_RECORDS.md)、GeForce 6200 は [GFX3D_GEFORCE.md](decisions/gui/GFX3D_GEFORCE.md)、hal-emu は [HAL_EMU_DESIGN.md](decisions/gui/HAL_EMU_DESIGN.md)・[HAL_EMU_OFFLOAD_DESIGN.md](decisions/gui/HAL_EMU_OFFLOAD_DESIGN.md) (CPU に残る仕事を装置に回す)、ライブラリ・見本は [GFX3D_LIB.md](decisions/gui/GFX3D_LIB.md)、残りの段の関数の一覧は [GFX3D_STUBS.md](decisions/gui/GFX3D_STUBS.md) |
 | 描き先の色の鍵 (DSTKEY) の COPY をカードで動かす形 | [GFX_DSTKEY_DESIGN.md](decisions/gui/GFX_DSTKEY_DESIGN.md) | 中核で 3 つの写しに開く。形式ごとの可否と確かめ方 |
+| 画面の面をカードと主記憶のどちらに置くか、合成を誰がするか | [SURFACE_PLACEMENT.md](decisions/gui/SURFACE_PLACEMENT.md) | 新しい表示装置を足す人が答える 4 つの問い。窓の実装は [WINDOW_VRAM_DESIGN.md](decisions/gui/WINDOW_VRAM_DESIGN.md) |
 | 画面の縦スクロール (表示の開始位置) の口 | [SCROLL_DESIGN.md](decisions/gui/SCROLL_DESIGN.md) | `gfx2_draw_scroll`、後端ごとの道、段の表、旧い入口の扱い |
 | 動画の重ね合わせを目で確かめる診断 (`gfxdiag overlay`) | [GFX_OVERLAY_DIAG.md](decisions/gui/GFX_OVERLAY_DIAG.md) | 場面の表、出す文、道の見込み、能力の表の欄 |
 | 子の表示開始と直接色 (16・32 bpp の下地) | [GFX_DIRECT_DESIGN.md](decisions/gui/GFX_DIRECT_DESIGN.md) (本体と追記 2 つ、後の物が優先) | [V3_PLAN](tasks/v3/V3_PLAN.md) の GUI の行 |
@@ -115,6 +116,7 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | PCI の IRQ を機器の種類で振り直す (共通の層と PC-98・PowerMac G4 の backend) | [tasks/realhw/TASK_PCI_IRQ_ROUTE.md](tasks/realhw/TASK_PCI_IRQ_ROUTE.md) | [decisions/realhw/RA266.md](decisions/realhw/RA266.md) §1-1 |
 | アプリの終わりの約束 (main から戻った時・--help の早期終了で newlib の後始末をしてから終わる、x86 と PowerPC で同じ) | [sdk/README.md「アプリを書くときの約束」](../sdk/README.md#アプリを書くときの約束) | `sdk/crt/crt0_c.c`・`sdk/crt/ppc/start.c`・`sdk/crt/syscalls.c` |
 | KAPI の一度限りの整理 (消す 52 本・番号の詰め直し・前方互換の決まり) | [decisions/sdk/KAPI_TRIM_DESIGN.md](decisions/sdk/KAPI_TRIM_DESIGN.md) | [KAPI_SPEC.md](KAPI_SPEC.md) |
+| os32-userland のコマンドの C ライブラリの共有 | [decisions/sdk/LIBC_SHARED_DESIGN.md](decisions/sdk/LIBC_SHARED_DESIGN.md) | [sdk/README](../sdk/README.md) |
 | HAL の整理 (呼び手の無い物の削除、維持する物、前方互換、反する作りの直しの案) | [decisions/sdk/HAL_TRIM_DESIGN.md](decisions/sdk/HAL_TRIM_DESIGN.md) | [HAL_PLAN](tasks/v3/HAL_PLAN.md) |
 | GeForce の PCI の位置を起動時の列挙で見つける (決め打ち 0:13.0 の撤去) | [design/kdebug/recover_gf_locate.md](design/kdebug/recover_gf_locate.md)・[design/drivers/pci/pci_locate.md](design/drivers/pci/pci_locate.md) | |
 | 実機 Ra266 の PCI の IDE カード HighPoint HPT370 (大きな HDD・UDMA・DVD マルチドライブ) | [tasks/realhw/TASK_HPT370.md](tasks/realhw/TASK_HPT370.md) | [decisions/realhw/RA266.md](decisions/realhw/RA266.md) §1-1 |

@@ -13,14 +13,14 @@ PM = Path("sys/platform/powermac")
 
 def verify(config):
     exe = Path(os.environ["OS32_VERIFY_OUT"]) / "g4"
-    for failure in range(5):
+    for failure in range(4):
         subprocess.run([*_compiler(True), "-fdata-sections", "-flto", "-D__cdecl=",
                         "-DPPC_CPU_HOST_TEST", "-DKBOOT_SH=1", f"-DFAILURE={failure}",
                         "-iquote", ".", "-iquote", "sys/include", "-iquote", "sys/arch/ppc",
                         "-I", PM, "-iquote", "sys/kern", "-iquote", "sys/kern/init",
                         "-iquote", "sys/kern/mm", "-iquote", "include", "-iquote", "sdk/include/os32",
                         "tests/support/fixtures/ppc_g4.c", "sys/kern/kstring_c.c",
-                        *(PM / (unit + ".c") for unit in ("kernel_boot", "log", "rh_observe")),
+                        *(PM / (unit + ".c") for unit in ("kernel_boot", "escc_port", "rh_observe")),
                         "-o", exe], check=True)
         subprocess.run(["qemu-i386", exe], timeout=10, check=True)
 

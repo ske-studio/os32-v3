@@ -1,13 +1,12 @@
 /* OF PCI Binding 2.1 ranges; NetBSD macppc/pci/uninorth.c:191-271.
  * Capture before OF detach. No dependency on a GMAC node or its DMA init. */
+#include "endian_be.h"
 #include "usb_boot.h"
 #include "ofw.h"
 #include "kstring.h"
 struct pm_usb_root pm_usb_roots[PM_USB_ROOTS];
 u32 pm_usb_root_count;
 static u8 prop[512];
-static u32 word(const u8 *p)
-{ return ((u32)p[0]<<24)|((u32)p[1]<<16)|((u32)p[2]<<8)|p[3]; }
 static int get(int node, const char *name)
 {
     cell a[3] = {(cell)node, ppc_ptr_cell(name), 0};
@@ -30,7 +29,7 @@ void pm_usb_capture(void)
 {
     int root = ofw_finddevice("/");
     u32 ac = 2;
-    if (get(root, "#address-cells") == 4) ac = word(prop);
+    if (get(root, "#address-cells") == 4) ac = be32(prop);
     if (ac < 1 || ac > 2) return;
     for (int node = ofw_child(root); node && node != -1; node = ofw_peer(node)) {
         struct pm_usb_root r = {.host_id = node};
@@ -38,11 +37,11 @@ void pm_usb_capture(void)
         if (n < 3 || kstrncmp((char *)prop, "pci", 3) || !uninorth(node)) continue;
         /* UniNorth host bridges have a 16MB register aperture. */
         n = get(node, "reg");
-        if (n < (int)((ac + 1) * 4) || (ac == 2 && word(prop))) continue;
-        r.pa = word(prop + (ac - 1) * 4);
-        if (r.pa > 0xff000000u || word(prop + ac * 4) < PM_USB_DMA_WINDOW) continue;
+        if (n < (int)((ac + 1) * 4) || (ac == 2 && be32(prop))) continue;
+        r.pa = be32(prop + (ac - 1) * 4);
+        if (r.pa > 0xff000000u || be32(prop + ac * 4) < PM_USB_DMA_WINDOW) continue;
         if (get(node, "bus-range") != 8) continue;
-        r.first = word(prop); r.last = word(prop + 4);
+        r.first = be32(prop); r.last = be32(prop + 4);
         if (r.first > r.last || r.last > 255) continue;
         n = get(node, "ranges");
         u32 stride = (3 + ac + 2) * 4;
@@ -51,10 +50,10 @@ void pm_usb_capture(void)
         for (u32 i = 0; i < r.nwin; i++) {
             const u8 *p = prop + i * stride;
             struct pm_pci_window *w = &r.win[i];
-            w->ss = (word(p) >> 24) & 3;
-            w->pci_base = word(p + 8); w->cpu_base = word(p + (ac + 2) * 4);
-            w->bytes = word(p + (ac + 4) * 4);
-            if (word(p + 4) || (ac == 2 && word(p + 12)) || word(p + (ac + 3) * 4) ||
+            w->ss = (be32(p) >> 24) & 3;
+            w->pci_base = be32(p + 8); w->cpu_base = be32(p + (ac + 2) * 4);
+            w->bytes = be32(p + (ac + 4) * 4);
+            if (be32(p + 4) || (ac == 2 && be32(p + 12)) || be32(p + (ac + 3) * 4) ||
                 w->bytes > ~0u - w->pci_base || w->bytes > ~0u - w->cpu_base) {
                 r.nwin = 0; break;
             }

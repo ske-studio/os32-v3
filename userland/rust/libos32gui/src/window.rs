@@ -328,20 +328,36 @@ pub(crate) fn resubmit(id: u32) -> GuiResult<()> {
 }
 
 pub(crate) fn resize(id: u32, w: i16, h: i16) -> GuiResult<()> {
-    exchange(id, w, h, GUI_OP_WIN_RESIZE)?;
+    exchange(id, w, h)?;
     let slot = s().win_slot(id).ok_or(client::GuiErr::STALE)?;
     let rect = s().windows[slot].client;
     on_configure(id, Rect::new(rect.x, rect.y, w, h));
     Ok(())
 }
 
-fn exchange(id: u32, w: i16, h: i16, op: u32) -> GuiResult<()> {
-    let (i, old) = bound_surface(id)?;
-    let surf = crate::surface::create(w, h, true)?;
-    if let Err(err) = bind(op, id, surf, w, h) {
-        unsafe { gfx2_draw_free(surf) };
-        return Err(err);
+fn place(op: u32, id: u32, w: i16, h: i16) -> GuiResult<*mut GXSurface> {
+    use os32api::gfx2::{gfx2_draw_fill, GXColor, GXRect, GX_COLOR_INDEX, GX_USAGE_CPU, GX_USAGE_REUSE};
+    let attempt = |usage| {
+        let surf = crate::surface::create(w, h, true, usage)?;
+        let rect = GXRect { x: 0, y: 0, w: w.into(), h: h.into() };
+        let black = GXColor { kind: GX_COLOR_INDEX, value: 0 };
+        let rc = unsafe { gfx2_draw_fill(surf, rect, black) };
+        let result = if rc < 0 { Err(client::GuiErr(rc)) } else { client::flush() };
+        if let Err(err) = result.and_then(|_| bind(op, id, surf, w, h)) {
+            unsafe { gfx2_draw_free(surf) };
+            return Err(err);
+        }
+        Ok(surf)
+    };
+    match attempt(GX_USAGE_REUSE) {
+        Err(client::GuiErr::INVAL | client::GuiErr::NOSYS) => attempt(GX_USAGE_CPU),
+        result => result,
     }
+}
+
+fn exchange(id: u32, w: i16, h: i16) -> GuiResult<()> {
+    let (i, old) = bound_surface(id)?;
+    let surf = place(GUI_OP_WIN_RESIZE, id, w, h)?;
     crate::gstate::st().surfaces[i] = crate::gstate::SurfaceEnt { surf, w, h, ..old };
     unsafe { gfx2_draw_free(old.surf) };
     Ok(())
@@ -349,19 +365,14 @@ fn exchange(id: u32, w: i16, h: i16, op: u32) -> GuiResult<()> {
 
 fn bind_new(slot: usize, id: u32, w: i16, h: i16) -> GuiResult<()> {
     use os32api::gui::proto::GUI_OP_WIN_BIND;
-    let surface = crate::surface::alloc(w, h, true)?;
-    s().windows[slot].surface = surface;
-    let (_, ent) = bound_surface(id)?;
-    if let Err(err) = bind(GUI_OP_WIN_BIND, id, ent.surf, w, h) {
-        crate::surface::destroy_surface(surface);
-        return Err(err);
-    }
+    let surf = place(GUI_OP_WIN_BIND, id, w, h)?;
+    s().windows[slot].surface = crate::surface::add(surf, w, h, true)?;
     Ok(())
 }
 
 pub(crate) fn rebind(id: u32) -> GuiResult<()> {
     use os32api::gfx2::gfx2_draw_close;
-    use os32api::gui::proto::{GuiReqWindow, GuiRespBindInfo, GUI_OP_WIN_BIND, GUI_OP_WIN_BIND_INFO};
+    use os32api::gui::proto::{GuiReqWindow, GuiRespBindInfo, GUI_OP_WIN_BIND_INFO};
     client::write_req(&GuiReqWindow { window: id });
     client::call(GUI_OP_WIN_BIND_INFO, 0)?;
     let info = client::read_resp::<GuiRespBindInfo>();
@@ -386,12 +397,10 @@ pub(crate) fn rebind(id: u32) -> GuiResult<()> {
     }
     if info.bound != 0 { return Ok(()); }
     let (w, h) = (info.w as i16, info.h as i16);
-    if surface_of(id).is_null() {
-        let slot = s().win_slot(id).ok_or(client::GuiErr::STALE)?;
-        bind_new(slot, id, w, h)?;
-    } else {
-        exchange(id, w, h, GUI_OP_WIN_BIND)?;
-    }
+    let slot = s().win_slot(id).ok_or(client::GuiErr::STALE)?;
+    let old = s().windows[slot].surface;
+    if !old.is_null() { crate::surface::destroy_surface(old); }
+    bind_new(slot, id, w, h)?;
     client::invalidate(id, Rect::new(0, 0, w, h))
 }
 

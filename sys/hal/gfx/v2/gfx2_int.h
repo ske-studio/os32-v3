@@ -68,6 +68,7 @@ struct gfx2_adapter {
 #define GFX2_REF_CPU 4u                   /* access の bit。中核が emit の前に CPU で読める所まで待つ */
 struct gfx2_surf_layout {                 /* 公開の GFX2_SurfaceLayout + align */
     u32 bytes, face_bytes, levels, flags; GFX2_SurfaceLevel level[13]; u32 align; };
+/* 窓の pool・gpu_off・heap_off・sys_*・kva・priv は gfx2_windows_to_ram で差し替わる。 */
 struct gfx2_surf {
     u32 sid, gen, adapter, alloc_ag, owner, state; /* C4 だけが書く (state は C7 の lock/unlock も gfx2_surf_state_set 経由で) */
     u16 d; u8 shape, levels, samples, raw; /* 作成の時だけ */
@@ -184,6 +185,7 @@ int gfx2_map(struct gfx2_surf *, struct addrspace *, u32 *va);
 int gfx2_unmap(struct gfx2_surf *);
 int gfx2_surf_page(const struct gfx2_surf *, u32 k, u32 *pa, u32 *attr);
 int gfx2_cpu_visible(const struct gfx2_surf *);
+void gfx2_windows_to_ram(struct gfx2_adapter *a);
 int gfx2_check_exec(struct gfx2_adapter *a, const struct gfx2_exec *ex, u32 *how);   /* C8 */
 int gfx2_map_audit(const struct addrspace *);
 int gfx2_sysmem_alloc(struct gfx2_surf *, u32 owner);

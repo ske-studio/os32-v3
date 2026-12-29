@@ -411,7 +411,9 @@ PC-98 と PowerMac のビルド環境は build-setup と ppc-setup が用意す�
 
 build-setup の時間切れや apt キャッシュのミスが続き始めたら、PM が `gh workflow run cache-warm --ref main` を実行する。手動起動は workflow が既定枝の main に入ってから使える。保存先は実行した ref の範囲なので、候補枝 `wt/int-*` から再利用するには main を指定する。既定では `ubuntu-24.04` と `ubuntu-latest` の apt と、24.04 で構築する i386 を準備する。`-f warm_ppc=true` を付けると、独立したジョブで PPC のコンパイラも準備する。
 
-各 runner のジョブ末尾で `Cache saved with key:` に出た `apt-debs-v1-…` のキー全体を控える。既にヒットしていた場合は `Cache apt archives` の `Cache restored from key:` でキーを確認する。次の候補 CI で、対応する runner の `Cache apt archives` に同じキーの `Cache restored from key:` が出ることを確認する。apt のキーは ImageVersion を含む。
+cache-warm は、道具と apt を `actions/cache/save` の段で直に保存する。入れ子の composite の後始末 (`Post job cleanup`) は、`Input required and not supplied: path` の警告だけを出して保存しない事がある。成功の表示だけで保存を判断せず、`gh api repos/<所有者>/<名>/actions/caches` の一覧で新しいキーを確かめる。
+
+各 runner の `Cache saved with key:` に出た `apt-debs-v1-…` のキー全体を控える。既にヒットしていた場合は `Cache apt archives` の `Cache restored from key:` でキーを確認する。次の候補 CI で、対応する runner の `Cache apt archives` に同じキーの `Cache restored from key:` が出ることを確認する。apt のキーは ImageVersion を含む。
 
 ## §8 取り込み SHA の固定
 

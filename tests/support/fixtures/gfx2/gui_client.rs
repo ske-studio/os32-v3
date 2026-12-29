@@ -164,7 +164,7 @@ unsafe extern "C" fn gfx2_draw_create(
     out: *mut *mut GXSurface,
 ) -> i32 {
     record(101);
-    if (g as u32, fmt, usage) != (7, 1, 0) {
+    if (g as u32, fmt, usage) != (7, 1, 1) {
         return -1;
     }
     record(w as u32);
@@ -261,7 +261,7 @@ pub unsafe extern "C" fn probe() -> i32 {
     }
     FAIL = 26;
     if window::create_raw(&spec) != Err(client::GuiErr(-12))
-        || !trace(&[16, 22, 101, 80, 60, 26, 10, 1, 80, 60, 102, 1, 17])
+        || !trace(&[16, 22, 101, 80, 60, 1, 0, 0, 80, 60, 0, 103, 26, 10, 1, 80, 60, 102, 1, 17])
     {
         return 3;
     }
@@ -269,23 +269,23 @@ pub unsafe extern "C" fn probe() -> i32 {
     let mut id = 0;
     if crate::shlib::os32gui_win_create(&spec, &mut id) != 0
         || id != 10
-        || !trace(&[16, 22, 101, 80, 60, 26, 10, 2, 80, 60])
+        || !trace(&[16, 22, 101, 80, 60, 2, 0, 0, 80, 60, 0, 103, 26, 10, 2, 80, 60])
     {
         return 4;
     }
-    if client::win_resize(10, 90, 70).is_err() || !trace(&[101, 90, 70, 19, 10, 3, 90, 70, 102, 2])
+    if client::win_resize(10, 90, 70).is_err() || !trace(&[101, 90, 70, 3, 0, 0, 90, 70, 0, 103, 19, 10, 3, 90, 70, 102, 2])
     {
         return 5;
     }
     FAIL = 19;
     if client::win_resize(10, 91, 71) != Err(client::GuiErr(-12))
-        || !trace(&[101, 91, 71, 19, 10, 4, 91, 71, 102, 4])
+        || !trace(&[101, 91, 71, 4, 0, 0, 91, 71, 0, 103, 19, 10, 4, 91, 71, 102, 4])
     {
         return 6;
     }
     FAIL = 0;
     WIN = 8;
-    if window::create_raw(&spec) != Ok(8) || !trace(&[16, 22, 101, 80, 60, 26, 8, 5, 80, 60]) {
+    if window::create_raw(&spec) != Ok(8) || !trace(&[16, 22, 101, 80, 60, 5, 0, 0, 80, 60, 0, 103, 26, 8, 5, 80, 60]) {
         return 7;
     }
     if client::commit(0).is_err() || !trace(&[103, 4, 10, 4, 8]) {
@@ -683,7 +683,7 @@ unsafe fn common_poll() -> i32 {
             || out[0].payload[..4] != (-12i32).to_ne_bytes()
             || out[1].kind != GUI_EV_PAINT
             || !trace(&[
-                27, 8, 27, 11, 103, 2, 101, 92, 72, 19, 8, sid, 92, 72, 102, sid,
+                27, 8, 27, 11, 103, 2, 101, 92, 72, sid, 0, 0, 92, 72, 0, 103, 19, 8, sid, 92, 72, 102, sid,
             ])
         {
             return 27;
@@ -708,6 +708,7 @@ unsafe fn common_poll() -> i32 {
                 101,
                 92,
                 72,
+                first, 0, 0, 92, 72, 0, 103,
                 19,
                 8,
                 first,
@@ -719,6 +720,7 @@ unsafe fn common_poll() -> i32 {
                 101,
                 92,
                 72,
+                first + 1, 0, 0, 92, 72, 0, 103,
                 19,
                 8,
                 first + 1,
@@ -730,6 +732,7 @@ unsafe fn common_poll() -> i32 {
                 101,
                 92,
                 72,
+                first + 2, 0, 0, 92, 72, 0, 103,
                 19,
                 8,
                 first + 2,
@@ -741,6 +744,7 @@ unsafe fn common_poll() -> i32 {
                 101,
                 92,
                 72,
+                first + 3, 0, 0, 92, 72, 0, 103,
                 19,
                 8,
                 first + 3,
@@ -783,7 +787,7 @@ unsafe fn common_poll() -> i32 {
     FAIL = 26;
     let sid = NEXT + 1;
     if client::poll(&mut out).err() != Some(client::GuiErr(-12))
-        || !trace(&[27, 8, 101, 80, 60, 26, 8, sid, 80, 60, 102, sid, 27, 11])
+        || !trace(&[27, 8, 102, sid - 1, 101, 80, 60, sid, 0, 0, 80, 60, 0, 103, 26, 8, sid, 80, 60, 102, sid, 27, 11])
     {
         return 29;
     }
@@ -792,8 +796,8 @@ unsafe fn common_poll() -> i32 {
         || !trace(&[
             27, 8,
             101, 80, 60,
-            26, 8, sid + 1, 80, 60,
-            102, sid - 1, 5, 8,
+            sid + 1, 0, 0, 80, 60, 0, 103, 26, 8, sid + 1, 80, 60,
+            5, 8,
             27, 11, 103, 2,
         ])
     {
@@ -804,10 +808,10 @@ unsafe fn common_poll() -> i32 {
     if client::poll(&mut out).is_err()
         || !trace(&[
             27, 8, 105, 100,
-            101, 80, 60, 26, 8, sid + 2, 80, 60,
+            101, 80, 60, sid + 2, 0, 0, 80, 60, 0, 103, 26, 8, sid + 2, 80, 60,
             5, 8,
             27, 11,
-            101, 80, 60, 26, 11, sid + 3, 80, 60,
+            101, 80, 60, sid + 3, 0, 0, 80, 60, 0, 103, 26, 11, sid + 3, 80, 60,
             5, 11,
             103, 2,
         ])
@@ -823,7 +827,7 @@ unsafe fn common_poll() -> i32 {
         || window::surface_of(8) == old
         || crate::surface::surface_size(window::surface_of(8)) != (80, 60)
         || !trace(&[102, sid + 2, 103, 4, 8, 27, 8, 101, 80, 60,
-                    26, 8, sid + 4, 80, 60, 5, 8, 27, 11, 103, 2])
+                    sid + 4, 0, 0, 80, 60, 0, 103, 26, 8, sid + 4, 80, 60, 5, 8, 27, 11, 103, 2])
     {
         return 37;
     }

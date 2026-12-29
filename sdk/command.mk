@@ -30,7 +30,10 @@ $(messages): assets/i18n/en.po assets/i18n/ja.po $(OS32_SDK)/i18n/en.po $(OS32_S
 endif
 
 archives := $(addprefix $(OS32_SDK)/lib/,$(LIBS))
-group = --start-group $(1) $(nano) --end-group
+SHARED ?=
+cmd_crt = $(call sdk_value,$(if $(filter $(1),$(SHARED)),SDK_TARGET_CRT_SHARED,SDK_TARGET_CRT_USER))
+cmd_nano = $(if $(filter $(1),$(SHARED)),,$(nano))
+group = --start-group $(1) $(call cmd_nano,$(2)) --end-group
 objects = $(addprefix $(OUT)/,$(1).o $(IN_$(1):.c=.o))
 apps := $(addprefix $(OUT)/,$(COMMANDS))
 ifneq ($(strip $(RUST_APPS)),)
@@ -72,13 +75,13 @@ $(objs): $(OUT)/%.o: %.c Makefile $(sdk_rules) $(messages)
 	    $(CF_$(notdir $*)) -MMD -MP -c $< -o $@
 -include $(objs:.o=.d)
 
-$(foreach name,$(COMMANDS),$(eval $(OUT)/$(name).elf: $(call objects,$(name))))
-$(addsuffix .elf,$(apps)): $(OUT)/%.elf: $(archives) $(sdk_rules) $(nano) $(call sdk_value,SDK_TARGET_CRT_USER) $(call sdk_value,SDK_TARGET_APP_LINK)
+$(foreach name,$(COMMANDS),$(eval $(OUT)/$(name).elf: $(call objects,$(name)) $(call cmd_crt,$(name)) $(call cmd_nano,$(name))))
+$(addsuffix .elf,$(apps)): $(OUT)/%.elf: $(archives) $(sdk_rules) $(call sdk_value,SDK_TARGET_APP_LINK)
 	python3 -B $(bin)/link_guard.py --target $(OS32_TARGET) --ar $(prefix)ar $(prefix)ld \
 	    -m $(call sdk_value,SDK_TARGET_ELF_EMULATION) -T $(call sdk_value,SDK_TARGET_APP_LINK) \
 	    $(link) --gc-sections -L$(dir $(shell $(cc) -print-file-name=libc.a)) \
 	    -L$(dir $(shell $(cc) -print-libgcc-file-name)) -o $(@D)/$*.elf \
-	    $(call sdk_value,SDK_TARGET_CRT_USER) $(call objects,$*) $(call group,$(archives)) -lc -lgcc
+	    $(call cmd_crt,$*) $(call objects,$*) $(call group,$(archives),$*) -lc -lgcc
 
 $(addsuffix .bin,$(apps) $(rust_apps)): $(OUT)/%.bin: $(OUT)/%.elf $(mkos32x)
 	$(prefix)objcopy -O binary $(@D)/$*.elf $(@D)/$*.raw

@@ -31,7 +31,7 @@ int vfs_stat(const char *path, OS32_Stat *st) { return 0; }
 int vfs_open(const char *path, int mode)
 {
     pos = 0;
-    if (!kstrcmp(path, SYS_OPNA_MOD)) {
+    if (!kstrcmp(path, "/boot/opna.mod")) {
         ++opens;
         if (missing) return -1;
         file = mod;

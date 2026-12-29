@@ -1,9 +1,8 @@
-/* 期待の出所: PC-98 の kbd_legacy_provider と同じ意味 (POLICY_DEV §10、今の PC-98 の振る舞い) */
+/* 期待の出所: 両機種の共通の打鍵処理 (POLICY_DEV §10) */
 #include "fixtures/fail.h"
 #include "keymap.h"
 #include "sys/input/input_context.h"
-#include "input_boot.h"
-#include "input_usb.h"
+#include "sys/input/input_policy.h"
 #include "input_service.h"
 #include "in2_int.h"
 #include "kbd_contract.h"
@@ -43,11 +42,16 @@ int kbd_inject_take(u8 *out)
 void kbd_set_gui_mode(int on) { kbd_gui_mode = on; }
 int con_sink_capture_active(void) { return 0; }
 int ring3_wait_pending(void) { return 0; }
-void pm_input_usb_note_remote(void) {}
-int pm_input_usb_take(void) { return 37; }
-int pm_input_usb_peek(void) { return 37; }
-u32 pm_input_usb_dropped(void) { return 0; }
-u8 platform_fep_key_shift(void) { return 0; }
+int legacy_cooked_take(void) { return 37; }
+int legacy_cooked_peek(void) { return 37; }
+int rshell_active;
+void gfx_foreground_poll(void) {}
+void ring3_abort_check(void) {}
+u32 in2_time_ms(void) { return now_us / 1000; }
+int input_work_register(void) { return 0; }
+int km_backend_register(const KmBackend *map) { return 0; }
+int ikm_policy_init(u8 machine, const KmBackend *native, const KmBackend *hid, int (*pressed)(void)) { return 0; }
+void kprintf(u8 color, const char *fmt, ...) {}
 void kbd_discard_stop(void) {}
 int legacy_raw_take(void) { return -1; }
 static int published, applied, gui_keys;
@@ -93,7 +97,7 @@ static void check_ime(void)
 
 int main(void)
 {
-    pm_input_boot();
+    input_bridge_boot(IKM_PLATFORM_MAC, 0);
     if (input_getkey_kapi() != 37 || input_trygetkey() != 37 || waits || polls) return 4;
     check_ime();
     FAIL_IF(input_legacy_provider()->flush_actions != input_ime_action_flush, "flush-actions");

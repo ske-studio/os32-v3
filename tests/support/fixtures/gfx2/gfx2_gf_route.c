@@ -6,6 +6,8 @@
 #include "sys/dev/video/geforce/display/api.h"
 #include "sys/dev/video/geforce/feature5.h"
 #include "sys/kern/mm/pgalloc.h"
+struct gf4_ctx;
+void gf4_probe_after_route(struct gf4_ctx *c) {}
 
 enum { W=640, H=480, DIRTY_PAGES=(W*H/8+PAGE_SIZE-1)/PAGE_SIZE };
 GfxBackend gfx_backend_geforce;

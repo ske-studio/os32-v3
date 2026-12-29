@@ -1,6 +1,5 @@
 /* Serial service; UART state, gates and hardware pacing stay in the driver. */
 #include "port_service.h"
-#include "console_output.h"
 #include "exec_wait_contract.h"
 #include "os32_kapi_shared.h"
 
@@ -28,8 +27,6 @@ static const PortOps port_empty_port = {
     .init_vfast = port_empty_vfast, .get_status = port_empty_status, .diag = port_empty_diag,
 };
 static const PortOps *port_provider = &port_empty_port;
-static const ConOutputOps port_empty_output = { .putchar = port_empty_putchar };
-static const ConOutputOps *output_provider = &port_empty_output;
 
 void port_puts(const char *str)
 {
@@ -85,5 +82,3 @@ int port_get_status(u32 *mode, u32 *baud, u32 *fifo)
 { return port_provider->get_status(mode, baud, fifo); }
 void port_diag_get(u32 *oe, u32 *fe, u32 *pe, u32 *overflow)
 { port_provider->diag(oe, fe, pe, overflow); }
-void con_output_register(const ConOutputOps *ops) { output_provider = ops; }
-int con_output_putchar(char c) { return output_provider->putchar(c); }

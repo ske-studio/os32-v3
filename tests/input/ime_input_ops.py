@@ -34,7 +34,7 @@ def verify(config):
                         "-Os", "-ffreestanding", "-nostdlib", "-static", "-D__cdecl=",
                         "-I.", "-I" + folder, "-Isys/include", "-Isdk/include/os32",
                         fixture / "ime_input_ops.c", fixture / "entry.S",
-                        "sys/hal/input/input_service.c", "-o", exe], check=True)
+                        "-o", exe], check=True)
         result = subprocess.run(["qemu-i386", exe], timeout=10)
         if result.returncode:
             raise Failure(f"IME input mismatch (probe {result.returncode})")

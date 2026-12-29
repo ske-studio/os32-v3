@@ -28,6 +28,7 @@ def check(profile, prefix, mapfile, receipt):
         raise ValueError('receipt target/ABI differs')
     tool = prefix / 'bin' / profile['prefix']
     definitions, hashes, symbols = {}, {}, {}
+    shared = False
     for name in sorted(selected_inputs(mapfile)):
         match = re.fullmatch(r'(.+\.a)\((.+)\)', name)
         path = Path(match[1] if match else name)
@@ -48,8 +49,18 @@ def check(profile, prefix, mapfile, receipt):
         body = (subprocess.check_output([str(tool) + 'ar', 'p', str(path), match[2]])
                 if match else path.read_bytes())
         hashes[name] = hashlib.sha256(body).hexdigest()
-        for symbol in symbols[path].get(match[2] if match else None, []):
+        defined = symbols[path].get(match[2] if match else None, [])
+        if not match and 'os32_cmd_library' in defined:
+            shared = True
+            continue
+        for symbol in defined:
             definitions.setdefault(symbol, []).append(name)
+    if shared:
+        source = Path(mapfile).read_text()
+        for symbol in ('__sf', '__atexit', '__atexit0', '__global_locale', '_impure_data'):
+            for name in definitions.get(symbol, []):
+                reason = re.search(r'^' + re.escape(name) + r'\s+(.+)$', source, re.M)
+                raise ValueError(f'static {symbol}: {name} ' + (reason[1] if reason else ''))
     for symbol in FORBIDDEN:
         if definitions.get(symbol):
             raise ValueError('unconnected nano entry/state: ' + symbol)

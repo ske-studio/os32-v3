@@ -155,6 +155,7 @@ void __wrap_gfx2_pal_set(u32 first, u32 count, const u32 *rgb)
 
 #elif defined(GF_HANDOFF_BACKEND)
 #include "sys/dev/video/geforce/backend_geforce.c"
+void gf4_probe_after_route(struct gf4_ctx *c) {}
 struct gf4_state gf4_display_state;
 
 i32 gf5_service_poll(struct gf5 *f) { __builtin_trap(); }

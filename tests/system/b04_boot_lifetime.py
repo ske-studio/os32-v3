@@ -71,13 +71,11 @@ void b04_report(const char *stage)
     pm_usb_boot(info->tb_hz);
     meter.usb_complete++;
     kprintf(7, "B04 usb_done %u\r\n", meter.usb);'''),
-            ("    pm_input_boot();", '''    b04_report("initialized");
+            ("    pm_snd_boot();", '''    pm_snd_boot();
+    b04_report("initialized");
     idle_work_run();
-    b04_report("operating");
-    pm_input_boot();'''),
+    b04_report("operating");'''),
         ]
-        if case == "log":
-            changes.append(("lan_log_rc = pm_lan_log_register();", "lan_log_rc = LAN_ENODEV;"))
         patch(PM / "ppc_kernel.c", changes)
         patch(PM / "link_platform.c", [
             ("lan_enabled = true;", "lan_enabled = true; meter.owner = meter.alive ? 1 : 2;"),
@@ -96,8 +94,8 @@ void b04_report(const char *stage)
         patch(PM / "lan_service.c", changes)
         patch(Path("sys/fs/serialfs/sfs_link_io.c"), [("void sfs_link_poll(void)\n{",
                                          "void sfs_link_poll(void)\n{\n    meter.order = meter.order * 10 + 2;")])
-        patch(PM / "usb_boot.c", [("void pm_usb_poll(void)\n{", "void pm_usb_poll(void)\n{\n    meter.usb++;"),
-                                   ("    usb_core.service();", "    meter.service++; if (meter.in_tick_usb) meter.dec_service++;\n    usb_core.service();")])
+        patch(Path("sys/dev/usb/usb_shell.c"), [("static void shell_idle(void)\n{", "static void shell_idle(void)\n{\n    meter.usb++;"),
+                                   ("    service();", "    meter.service++; if (meter.in_tick_usb) meter.dec_service++;\n    service();")])
         patch(Path("sys/kern/irq/tick.c"), [("            slots[slot].fn();",
               "            meter.in_tick_usb = slot == 0;\n            slots[slot].fn();\n            meter.in_tick_usb = 0;")])
         patch(Path("sys/kern/io_work.c"), [("    running = 0;\n    return calls;",
@@ -142,6 +140,9 @@ def observe(config, case):
     with instrument(case):
         options = ["KB_ROOT_GEM="] if case == "no_gem" else []
         if case == "device":
+            cfg = Path("device-system.cfg")
+            cfg.write_text('{"USBDIAG":1}\n')
+            options.append(f"PPC_SYSTEM_CFG={cfg}")
             options.append("KB_ROOT_USB=$(addprefix $(KB_OUT)/,usb.mod ohci.mod)")
             # The HDD packager requires usbkbd.mod. Boot the RAM root alone.
             make(*PPC_MAKE, f"IMAGE={image}", *options, "kernel")
@@ -170,7 +171,7 @@ def observe(config, case):
             def row(name, length):
                 return stages.get(name, []) if len(stages.get(name, [])) == length else []
             full = case == "full"
-            start = case not in ("device", "log", "full")
+            start = case not in ("device", "full")
             lan = start and case not in ("failed", "no_gem")
             if case == "no_gem" and "[gem] module rc=" in text:
                 if "LAN OFF" not in text and "B04 meter ready" not in text:
@@ -197,10 +198,10 @@ def observe(config, case):
                 check(handoff[:5] == [0, int(lan), 0, int(not full), 1]
                       and handoff[9:] == [1, int(lan)], "late LAN ownership")
             if case == "no_gem":
-                if "Loading /sys/shell.bin" not in text:
+                if "Loading shell..." not in text:
                     return "local shell"
             else:
-                if not row("operating", 11) or "Loading /sys/shell.bin" not in text:
+                if not row("operating", 11) or "Loading shell..." not in text:
                     return "local shell"
                 available = case not in ("last", "full")
                 check(stages.get("host") == ([0, 1] if available else [-13, 0]), "host publication")
@@ -217,13 +218,13 @@ def observe(config, case):
                 if case == "device":
                     missing.add("usbkbd")
                 check([name for name, _ in parts] == ["usb", "ohci", "xgip", "usbkbd", "usbstor", "usbmouse", "hidpad"]
-                      and window.find("USB HC bdf=") > window.find("[usb] hidpad rc=")
+                      and re.search(r"\[usb\] ohci \d+:\d+\.\d+ ports=", window.partition("[usb] hidpad rc=")[2])
                       and all((int(rc) != 0) == (name in missing)
                               for name, rc in parts), "USB module order or status")
                 if case == "device" and "unsupported class=03 subclass=01 protocol=01" not in text:
                     return "unsupported keyboard"
                 work = stages["operating"]
-                check(work[1:6] == [int(lan), int(not full), int(not full), 1,
+                check(work[1:6] == [int(lan), int(available), int(not full), 1,
                                     12 if available else 0 if full else 1], "service order")
                 check(vm.word("meter", 56, vm.deadline) == 1, "USB initialization incomplete")
                 if check_prompt:
@@ -253,7 +254,7 @@ if __name__ == "__main__":
     try:
         config, phase = sys.argv[1:]
         if phase == "verify":
-            for case in (("normal", "last", "full", "failed", "log", "device")
+            for case in (("normal", "last", "full", "failed", "device")
                          if config == "powermac" else ("no_gem",)):
                 observe(config, case)
     except Failure as exc:

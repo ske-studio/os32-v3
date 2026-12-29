@@ -18,10 +18,11 @@ PC-98キーボードコントローラ制御。IRQ1割り込みハンドラで�
 | 関数 | 説明 |
 |------|------|
 | `kbd_init()` | キーボード初期化、IRQ1有効化 |
-| `kbd_getchar()` | ASCII文字を1文字返す (ブロッキング) |
-| `kbd_getkey()` | スキャンコード+ASCII (u16) を返す |
-| `kbd_has_key()` | バッファにデータがあるか |
-| `kbd_get_modifiers()` | 修飾状態 (`SHIFT_*`: SHIFT 01 / CAPS 02 / カナ 04 / GRPH 08 / CTRL 10) |
+| `input_getchar_kapi()` | ASCII 文字を 1 文字待つ |
+| `input_getkey()` | スキャンコードと ASCII を返す |
+| `input_peekkey()` | 次の打鍵を取り出さずに読む |
+| `input_shift_state()` | 最後に取り出した打鍵の修飾 |
+| `input_get_modifiers()` | 現在の修飾状態 (SHIFT 01 / CAPS 02 / カナ 04 / GRPH 08 / CTRL 10) |
 
 **修飾キー**: SHIFT・CTRL・GRPH は make で ON、break で OFF。**カナ・CAPS は機械式ロック**で、ロックすると make、
 外すと break が来るので同じく make で ON、break で OFF (方式 B。2026-09-26 までは make で反転して break を捨てていた
@@ -29,7 +30,7 @@ PC-98キーボードコントローラ制御。IRQ1割り込みハンドラで�
 NP21/W の観測 — 経緯と未確認点 (実機) は 票 TASK_KBD_NAV §2。修飾キーはすべて V86 セッション中も
 追う (打鍵データはゲストだけへ渡す)。起動時は `kbd_init` が 053Ah のカナ・CAPS ビットを引き継ぐ (起動行 `[kbd] ... lock=XX`)。
 
-**特殊キー (kbd_getkey()のスキャンコード)**:
+**特殊キー (input_getkey()のスキャンコード)**:
 
 | キー | scan | ASCII |
 |------|------|-------|
@@ -449,7 +450,7 @@ usb.mod は芯の各 .o を直接リンクする。7 部品の生成物は装置
 - **読む順**: `usb_parts_load` ([usb_parts.c](../sys/dev/usb/usb_parts.c)) が usb・ohci・xgip・usbkbd・usbstor・usbmouse・hidpad の順に読み、1 本ごとに `[usb] <部品> rc=… pair=…` を出す。
   usb か ohci が読めなければ USB なしで起動を続け、機器の種類の部品が読めなければその機器だけ動かない。読んだ部品は降ろさない。
 - **割り込み**: `ohci_isr` ([ohci_body.c](../sys/dev/usb/ohci_body.c)) は要因を `isr_pending` に置くだけ。完了・列挙・入力は 100 Hz の `usb_service` が進める。IRQ が取れない HC は見回りだけで動く。
-- **機種の口**: DMA・IRQ・時刻・ログは [usb_resident.c](../sys/platform/pc98/usb_resident.c)、入力は [usb_module_runtime.c](../sys/platform/pc98/usb_module_runtime.c)。部品との契約は [usb_driver_contract.h](../sys/include/usb_driver_contract.h)。
+- **常駐側**の [usb_shell.c](../sys/dev/usb/usb_shell.c) が HC の開始・tick・ログを、[usb_load.c](../sys/dev/usb/usb_load.c) が DMA と IRQ を、[usb_input.c](../sys/hal/input/usb_input.c) が入力を受け持つ。機種の口は [usb_platform.h](../sys/include/usb_platform.h)、部品との契約は [usb_driver_contract.h](../sys/include/usb_driver_contract.h)。
 - **媒体**: PC-98 の 7 本は NORMAL と HDD の `/boot` に入る。起動 FD と MINIMAL には入れない。
 - **PowerMac**: 対応表の登録後、USB の根がある時に usb・ohci・xgip・usbkbd・usbstor・usbmouse・hidpad の順に読み込みを試みる。救済 FD と CD の root には usb・ohci・usbkbd の 3 本だけを収める。試験像の usbstor は fatx.mod を収める root に入れ、C-GUI 試験像は usbstor と hidpad を省く。xgip は HDD だけに入れ、試験像と導入用の root には載せない。全 OHCI を静めてから 1 台ずつ IRQ を登録して開始する。
 

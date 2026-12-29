@@ -91,7 +91,7 @@ def offline(case, iso):
         lines = [line for line in log.splitlines() if "[atapi]" in line]
         rc = 2 if case == "unset" else 0
         if (len(lines) != 1 or f"[atapi] module rc={rc} pair=" not in lines[0]
-                or not 0 <= log.find(lines[0]) < log.find("Loading /sys/shell.bin")):
+                or not 0 <= log.find(lines[0]) < log.find("Loading shell...")):
             raise Failure(f"unexpected ATAPI startup: {lines}")
         if ("HOSTFS init rc=" in log) != (case == "sfs"):
             raise Failure("unexpected SFS start result")

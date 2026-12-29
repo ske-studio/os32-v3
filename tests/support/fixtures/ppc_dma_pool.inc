@@ -11,7 +11,7 @@ static void check_mapping(u32 pa, int uncached)
 
 static void check_reservation(void)
 {
-    for (u32 p = 0x7f0; p < 0x860; p++) {
+    for (u32 p = 0x7e0; p < 0x860; p++) {
         u32 unused;
         int owned = 0;
         if (p < 0x800) {
@@ -24,7 +24,7 @@ static void check_reservation(void)
         } else owned = pgalloc_page_owned(p, LEDGER_OWNER_BOOT);
         if (!owned || pgalloc_alloc_n_owner(LEDGER_OWNER_BOOT, 1, p, p+1, LEDGER_BOTTOM_UP, &unused))
             boot_stop("probe_owner");
-        check_mapping(p * PAGE_SIZE, 0);
+        check_mapping(p * PAGE_SIZE, p < 0x800);
     }
     kprintf(7, "DMA reserved\r\n");
 }
@@ -32,7 +32,7 @@ static void check_reservation(void)
 void probe_span(const char *name, u32 first, u32 pages, u32 bytes)
 {
     if (!pages || pages != (bytes + PAGE_SIZE - 1) / PAGE_SIZE ||
-        (first < 0x860 && first + pages > 0x7f0)) boot_stop("probe_span");
+        (first < 0x860 && first + pages > 0x7e0)) boot_stop("probe_span");
     for (u32 i = 0; i < pages; i++)
         if (!pgalloc_page_owned(first+i, LEDGER_OWNER_BOOT)) boot_stop("probe_span_owner");
     kprintf(7, "DMA %s pfn=%u pages=%u bytes=%u\r\n", name, first, pages, bytes);
@@ -43,7 +43,7 @@ static void recycle_usb(void)
     struct usb_dma d;
     if (usbp_dma_alloc(PAGE_SIZE, PAGE_SIZE, &d)) boot_stop("probe_alloc");
     recycled = V2P(d.va);
-    if (recycled != 0x7f0000) boot_stop("probe_base");
+    if (recycled != 0x7e0000) boot_stop("probe_base");
     check_mapping(recycled, 1);
     for (u32 i = 0; i < PAGE_SIZE; i++) ((volatile u8 *)d.va)[i] = 0xaa;
     if (usbp_dma_free(&d)) boot_stop("probe_free");
@@ -65,8 +65,8 @@ void probe_usb(void *va)
 static void check_mappings(void)
 {
     if (!rings_ready || !usb_ready) return;
-    for (u32 p = 0x7f0; p < 0x860; p++)
-        check_mapping(p * PAGE_SIZE, p < 0x800 ? p < 0x7f0 + usb_pages : p < 0x810);
+    for (u32 p = 0x7e0; p < 0x860; p++)
+        check_mapping(p * PAGE_SIZE, p < 0x810);
     kprintf(7, "DMA running\r\n");
 }
 

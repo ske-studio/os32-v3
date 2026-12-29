@@ -116,7 +116,7 @@ python3 .claude/skills/run-os32/driver.py deploy
 止めてから行う操作で ([D1])、承認の対象 ([D2])。`make deploy-kernel` /
 `deploy-boot` は手で、`docs/08_build.md` §8-4 の手順に従って行う。
 
-`hsync` は既定で `/sys` を外す (走っている常駐シェルと共有ライブラリ)。
+`hsync` は既定で `/sys` を外す (走っている常駐シェルと共有ライブラリ。`libos32cmd.shlib` だけは写す)。
 入れ替えるときだけゲストで `hsync sys` と明示する。
 
 ## 人の道

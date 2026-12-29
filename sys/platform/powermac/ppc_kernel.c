@@ -26,9 +26,10 @@
 #include "hwb_resource.h"
 #include "kboot_info.h"
 #include "via_window.h"
-#include "kboot_log.h"
+#include "ofw.h"
 #include "lan_boot.h"
 #include "usb_boot.h"
+#include "sys/dev/usb/usb_shell.h"
 #include "mpic.h"
 #include "sys/kern/irq/irq.h"
 #include "ppc_trap.h"
@@ -57,10 +58,10 @@
 #include "sys/kern/console/gfx_console.h"
 #include "sys/hal/gfx/v2/gfx2_int.h"
 #include "config.h"
+#include "bootlog.h"
 #include "console.h"
 #include "text_screen.h"
 #include "sys/kern/gfx/osri/gfx_osri_boot.h"
-#include "input_boot.h"
 #include "hostfs.h"
 #include "kdebug_resident_contract.h"
 #include "kstring.h"
@@ -141,6 +142,7 @@ static void check_dec_samples(const struct ppc_dec_sample *s0,
 void pm_trap_report(const struct ppc_frame *f, u32 reason, const char *status, int halt)
 {
     u32 addr = ppc_fault_address(f);
+    if (halt) pm_console_halt();
     kprintf(KBOOT_ATTR, "FATAL trap vector=0x%x reason=0x%x addr=0x%x\r\n",
             f->vector, reason, addr);
     kprintf(KBOOT_ATTR, "  frame srr0=0x%x srr1=0x%x lr=0x%x sp=0x%x\r\n",
@@ -203,7 +205,6 @@ static void rh_phy_notify(const struct gem_phy_sample *p, int rc)
     pm_rh_phy(p->port, p->addr, p->id1, p->id2);
 }
 
-static int lan_log_rc;
 static int work_rc;
 static int lan_started;
 
@@ -288,15 +289,13 @@ void pm_boot_entry(void)
     pm_rh_stage(1);
     if (!info) arch_cpu_stop();
     pm_clock_bind(info);
-    if (dev->escc_csr_va && pm_log_escc_init(dev->escc_csr_va, dev->escc_data_va))
-        pm_rh_stage(PM_RH_ESCC_INIT);
+    /* 端末が開くまで、文を起動時の画面と直列に写す。 */
+    pm_rh_text_open(dev->fb_va);
+    if (!pm_escc_port_init(dev->escc_csr_va, dev->escc_data_va)) pm_rh_stage(PM_RH_ESCC_INIT);
+    bootlog_mirror_start();
 #if PM_RH_BAND == 2
     pm_rh_stage(10);
 #endif
-
-    pm_console_stream_init();
-    pm_rh_text_open(dev->fb_va);
-    lan_log_rc = pm_lan_log_register();
 
 #if PPC_FD_PROFILE
     report_regions("reg", &info->ram);
@@ -489,11 +488,11 @@ void platform_boot_root_ready(void)
     int hostfs_rc = sfs_lan_config_read(1, &lan);
     if (!hostfs_rc && lan.fixed)
         kmemcpy(lan_boot.peer_mac, lan.peer, sizeof(lan.peer));
-    if (!work_rc && dev->gmac_ready && lan_log_rc == 0) {
+    if (!work_rc && dev->gmac_ready) {
         lan_started = pm_lan_start(&lan_boot) == LAN_OK;
     } else {
         kprintf(KBOOT_ATTR, "LAN OFF code=%d\r\n",
-                work_rc ? work_rc : dev->gmac_ready ? lan_log_rc : LAN_ENODEV);
+                work_rc ? work_rc : LAN_ENODEV);
     }
 
     unsigned long long start = ppc_read_tb64();
@@ -533,8 +532,6 @@ void platform_boot_peripherals(void)
     kprintf(KBOOT_ATTR, "[pci] empty slots by machine check: %u\r\n",
             ppc_pci_machine_checks());
     pm_snd_boot();
-    if (!work_rc) pm_link_enable_usb();
-    pm_input_boot();
     if (boot_root_pending()) boot_splash_end();
 }
 

@@ -121,6 +121,7 @@ int gf4_set_mode(struct gf4_ctx *,const struct gf4_route *,u32,const struct gf3_
 int gf4_ddc_probe(struct gf4_ctx *,u8,u32);
 int gf4_ddc_read(struct gf4_ctx *,u8,u8,u8 out[128],u32);
 void gf4_stop_secondary(struct gf4_ctx *);
+void gf4_probe_after_route(struct gf4_ctx *);
 int gf4_dpms_set(struct gf4_ctx *,u8,enum gf4_dpms,u32);
 int gf4_cursor_image(struct gf4_ctx *,u8,const struct gf4_cursor *,u32);
 int gf4_cursor_move(struct gf4_ctx *,u8,i32,i32);

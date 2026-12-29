@@ -20,7 +20,7 @@ def capture(vm, name):
 
 
 def prompt(vm):
-    vm.wait(lambda log: None if "Loading /sys/shell.bin" in log else "shell")
+    vm.wait(lambda log: None if "Loading shell..." in log else "shell")
     observe(vm, "prompt", lambda screen: screen.endswith(PROMPT))
 
 
@@ -183,7 +183,7 @@ def desktop(vm):
     wheel(vm)
     start(vm, 5)
     vm.keys("\n", vm.deadline)
-    prompt(vm)
+    observe(vm, "prompt", lambda screen: screen.endswith(PROMPT))
     capture(vm, "cui")
 
 
@@ -254,7 +254,7 @@ def high_session(vm):
     time.sleep(1)
     start(vm, 5)
     vm.keys("\n", vm.deadline)
-    prompt(vm)
+    observe(vm, "prompt", lambda screen: screen.endswith(PROMPT))
     pages(vm, "cui")
     if high_desktop(vm, "again") != initial:
         raise Failure("desktop page count changed")

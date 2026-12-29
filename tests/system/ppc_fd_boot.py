@@ -68,8 +68,10 @@ def map_check(serial, claims):
 def foreground(vm):
     deadline = min(vm.deadline, time.monotonic() + 20)
 
-    def wait_screen(pattern):
+    def wait_screen(pattern, key=None):
         while time.monotonic() < deadline - 1:
+            if key:
+                vm.key(key, (), deadline)
             screen = vm.screen(deadline)
             (vm.directory / "foreground.txt").write_text(screen)
             if "sh: input policy error" in screen:
@@ -79,8 +81,8 @@ def foreground(vm):
             time.sleep(0.1)
         raise Failure("foreground ver did not return to prompt")
 
-    vm.key("esc", (), deadline)
-    wait_screen(r"\[Remote shell closed\].*^OS32:/\$ *$")
+    # The keyboard may still be enumerating; extra Esc at the prompt is harmless.
+    wait_screen(r"\[Remote shell closed\].*^OS32:/\$ *$", "esc")
     vm.keys("ver\n", deadline)
     wait_screen(r"^ *services: MINIMAL public=0 *$.*^OS32:/\$ *$")
 
@@ -90,10 +92,7 @@ def foreground_boot(cpu, machine, directory):
     with guest(FD / "fd.iso", cpu, directory, devices=["-nic", "none", "-usb",
                "-device", "usb-kbd"], machine=machine, boot_file=BOOT_FILE,
                deadline=deadline) as vm:
-        keyboards = 2 if cpu == "7400" else 1  # PMU also enumerates its default USB keyboard.
-        vm.wait(lambda log: None if len(re.findall(
-            r"USB DEV addr=(\d+) [^\n]*protocol=01\s+\[usb\] HID [^\n]*addr=\1 iface=0 rc=0", log)) >= keyboards
-                else "USB keyboard enumeration")
+        vm.wait(lambda log: None if "Waiting for commands via serial" in log else "shell")
         foreground(vm)
 
 

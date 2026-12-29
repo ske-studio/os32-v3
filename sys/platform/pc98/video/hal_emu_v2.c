@@ -271,6 +271,13 @@ static int check(void *ctx, const struct gfx2_exec *ex)
     const GFX2_Op *o = ex->op;
     if (o->op == GFX2_OP_READBACK) return usable(ex->src) ? 0 : OS32_ERR_NOSYS;
     if (!usable(ex->dst)) return OS32_ERR_NOSYS;
+    struct gfx2_exec shape;
+    if (!ex->planemask) {   /* gfx2_check_op は形だけを渡す。矩形の全体で答える */
+        shape = *ex;
+        shape.planemask = ~0u;
+        shape.clip = (struct gfx2_rect){o->dx, o->dy, o->dw, o->dh};
+        ex = &shape;
+    }
     u32 mask = ~0u >> (32 - gfx2_fmt_bytes(ex->dst->fmt) * 8);
     if ((ex->planemask & mask) != mask) return OS32_ERR_NOSYS;
     if (basic_2d(ex)) return 0;

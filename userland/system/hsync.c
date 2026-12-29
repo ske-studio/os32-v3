@@ -29,7 +29,7 @@
 /*  共有ライブラリ (lib/)、unicode.bin、フォントが入っている。走っている     */
 /*  ものを背後から差し替えると、次の exec まで実体と食い違う。入れ替えたい   */
 /*  ときは `hsync sys` と明示する (2026-09-09、ホットデプロイ撤去に伴い)。   */
-/*  除外は `-f` でも解除しない。                                            */
+/*  libos32cmd.shlib だけはコマンドと一緒に写す。                            */
 /*                                                                          */
 /*  **置き換えは一時ファイル経由** (票 H2、KAPI v53)。宛先と同じディレクトリ */
 /*  の予約名 `.hs~<名前>` へ O_EXCL で作り、書き込み・sync・読戻し検証・      */
@@ -1562,10 +1562,14 @@ static int dst_protected(const char *dst_path)
 
 /* ======== 1 ファイルの判定と処理 (設計書 §3.1 の判定順) ======== */
 
+#define HS_CMD_DIR  "/sys/lib"
+#define HS_CMD_NAME "/libos32cmd.shlib"
+#define HS_CMD_PATH HS_CMD_DIR HS_CMD_NAME
+
 static void note_target(const char *dst)
 {
     const char *rel = hs_rel(dst);
-    if (str_has_prefix(rel, "/sys/"))  g_touched_sys = 1;
+    if (str_has_prefix(rel, "/sys/") && str_cmp(rel, HS_CMD_PATH)) g_touched_sys = 1;
     if (str_has_prefix(rel, "/boot/")) g_touched_boot = 1;
 }
 
@@ -3043,7 +3047,7 @@ static void usage(void)
     api->kprintf(ATTR_WHITE, "  -h, --help      この表示\n");
     api->kprintf(ATTR_WHITE, "  path            ファイルまたはディレクトリを 1 つ指定 (例: bin, bin/gshell.bin)\n");
     api->kprintf(ATTR_WHITE, "  既定: 同サイズなら日時が一致しても内容を比較し、違えばコピーする\n");
-    api->kprintf(ATTR_WHITE, "  稼働ルートの全体同期は sys を除外。別デバイスの --root 全体復旧は sys も含む\n");
+    api->kprintf(ATTR_WHITE, "  稼働ルートの全体同期は sys を除外 (libos32cmd.shlib は同期)。別デバイスの --root 全体復旧は sys も含む\n");
     api->kprintf(ATTR_WHITE, "  置き換えは一時ファイル `%s<名前>` 経由。この接頭辞は hsync の予約\n",
                  HS_TEMP_PREFIX);
 }
@@ -3411,7 +3415,7 @@ int __cdecl main(int argc, char **argv, KernelAPI *_api)
         api->kprintf(ATTR_CYAN, "hsync: /host -> %s\n", g_root_len ? g_root : "/");
         /* 稼働ルートの全体同期だけ sys を除外する。 */
         if (!g_recovery) api->kprintf(ATTR_YELLOW,
-                     "  note: ルート直下の sys は既定で除外 "
+                     "  note: ルート直下の sys は既定で除外 (libos32cmd.shlib は同期) "
                      "(入れ替えるなら `hsync sys`)。-f でも解除しない\n");
     }
 
@@ -3465,6 +3469,16 @@ int __cdecl main(int argc, char **argv, KernelAPI *_api)
         } else sync_file(src, dst, NULL);
     } else if (!subdir || start_point_ok(src, dst) == 0) {
         sync_directory(src, dst, 0);
+        /* 全体同期では dst は g_root。コマンドと同じ版のライブラリも写す。 */
+        if (g_root_sync && !g_recovery && !g_abort) {
+            /* 最小構成には /sys/lib が無い。作れなければ sync_file が報告する。 */
+            int fits = str_ncat(dst, HS_CMD_DIR, sizeof(dst));
+            if (fits && !g_dry_run) api->sys_mkdir(dst);
+            if (!fits || !str_ncat(dst, HS_CMD_NAME, sizeof(dst)))
+                g_abort = "path too long";
+            else
+                sync_file("/host" HS_CMD_PATH, dst, inventory_entry("/host" HS_CMD_PATH));
+        }
     }
 
     if (g_abort) {

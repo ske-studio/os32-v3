@@ -1,6 +1,7 @@
 /* OF memory model: OpenBSD macppc/ofw_machdep.c:136-153;
  * NetBSD powerpc/ofw_machdep.c:201,264 (separate reg/available).
  * OF-PPC binding 8.2.1: use the existing client-interface wrapper. */
+#include "endian_be.h"
 #include "kboot_info.h"
 #include "kstring.h"
 #if KBOOT_SH
@@ -14,10 +15,6 @@ static void fail(const char *why)
 {
     ofw_write(output,why,kstrlen(why));
     ppc_stop();
-}
-static u32 be32(const unsigned char *p)
-{
-    return ((u32)p[0]<<24)|((u32)p[1]<<16)|((u32)p[2]<<8)|p[3];
 }
 /* getproplen first: getprop alone may silently truncate at the supplied cap. */
 static int read_property(int node, const char *name)

@@ -222,7 +222,11 @@ typedef struct { u32 v; u32 x; } GFX2_Color;   /* 8B。v = 値、x = 透過色�
 
 ## 7. 面
 
+どの面をカードに置き、いつ手放すかは [SURFACE_PLACEMENT](SURFACE_PLACEMENT.md) が正典。ここでは確保・解放・写像の手順を扱う。
+
 ### 7-1. 状態と許可
+
+窓の面だけは、子への引き継ぎで IDLE かつ未写像の時に pool を VRAM から SYSMEM へ差し替える。
 ```c
 typedef struct { u32 sid, gen; u16 w, h; u8 fmt, pool, usage, tiling; u32 pitch, bytes, gpu_off, state; } GFX2_SurfaceDesc; /* 32B */
 ```
@@ -430,6 +434,8 @@ v1 の INDEX8 の口・`GFX_ScreenInfo`・`GFX_CAP_*` は変えない。weak の
 - ユーザーランドの `gfx2_color_pack(fmt, argb, pal256, *out)` (userland/lib/gfx/v2/color.c): INDEX8 は渡された 256 色から最近色 (§3-2)。`format.c` をカーネルと共有する。
 
 ### 11-2. 中核の共有の型 (sys/hal/gfx/v2/gfx2_int.h) と持ち主
+
+窓の面だけは gfx2_windows_to_ram が pool と格納先の情報を差し替える。番号・世代・寸法・pitch は保つ。
 欄ごとの持ち主はヘッダの註にある。書く所を 1 つに保つ欄:
 
 | 欄 | 書くファイル |
