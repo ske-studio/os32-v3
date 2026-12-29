@@ -3,7 +3,6 @@ ifeq ($(origin KERNEL_CFLAGS),undefined)
 include build/config.mk
 endif
 KDEBUG_OUT ?= $(BUILD_OUT)/kdebug
-KDEBUG_STAGE := S6
 KDEBUG_GEN := sys/platform/pc98/kdebug/generated
 KDEBUG_STUB := sys/arch/x86/kdebug/generated/kdebug_import_stubs.S
 MODULE_SCHEMA := sys/kern/module/module_schema.h
@@ -26,13 +25,13 @@ C_KERNEL_OBJ += $(KDEBUG_KEXPORT_OBJ)
 $(BUILD_OUT)/kernel.elf: $(KDEBUG_KEXPORT_OBJ)
 
 # Generate all contracts from the same .def and source declarations.
-KDEBUG_DEF_SOURCES := $(shell python3 -c 'import json; print(" ".join(sorted({e["source"] for e in json.load(open("sys/kern/module/kdebug_imports.def"))["imports"] if "source" in e})))')
+KDEBUG_DEF_SOURCES := $(shell python3 -B -c 'import sys; sys.path.insert(0,"tools"); from gen_kdebug_imports import import_rows; print(" ".join(sorted({e["source"] for e in import_rows("x86-pc98") if "source" in e})))')
 # Keep generated source inputs in the tree, like the KAPI contract: read-only
 # static checks (including CI without a cross compiler) need these under -n.
 KDEBUG_GENERATED := $(addprefix $(KDEBUG_GEN)/,kdebug_imports.h kdebug_imports.json \
     kdebug_kexports.c kdebug_import_slots.c kdebug_import_macros.h) $(KDEBUG_STUB)
 $(KDEBUG_GENERATED) &: sys/kern/module/kdebug_imports.def tools/gen_kdebug_imports.py tools/mkmod.py sdk/target_profile.py tools/module_schema.py build/kdebug.mk $(MODULE_SCHEMA) $(KDEBUG_DEF_SOURCES)
-	python3 tools/gen_kdebug_imports.py --stage $(KDEBUG_STAGE) --out-dir $(KDEBUG_GEN) --stub $(KDEBUG_STUB)
+	python3 tools/gen_kdebug_imports.py --target x86-pc98 --out-dir $(KDEBUG_GEN) --stub $(KDEBUG_STUB)
 
 TU_CFLAGS_sys/kern/kdebug/kdebug_module.c = $(call module_inc,$(KDEBUG_GEN))
 $(KERNEL_OBJ_PREFIX)sys/kern/kdebug/kdebug_module.o $(R1_OBJ)/sys/kern/kdebug/kdebug_module.o: \

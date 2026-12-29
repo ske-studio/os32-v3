@@ -1,11 +1,9 @@
 #include "sys/kern/module/module.h"
 
-#include "diag_slots.h"
+#include "kdebug_imports.h"
 #include "kselftest.h"
 
 static void selftest_run(void) { (void)kselftest_run(); }
-
-struct pm_diag_slots kdebug_import_slots __attribute__((section(".data.kdebug_import_slots")));
 
 #ifdef USB_STAT_DIAG
 #include "sys/dev/usb/usb_stat.h"
@@ -22,7 +20,7 @@ static i32 diag_call(u32 op, void *buf, u32 size)
         if (req->width != 1 || req->bdf > HW_BDF_MASK || range->bar >= 6 ||
             (req->space != HW_IO && req->space != HW_PHYS) || !range->bytes ||
             req->value || req->status) req->status = HW_ARG;
-        else req->status = kdebug_import_slots.bar(req->bdf, range->bar, req->space,
+        else req->status = pm_hwb_bar(req->bdf, range->bar, req->space,
             req->addr, range->offset, range->bytes, &pa);
         req->value = req->status == HW_OK ? pa : 0;
         return 0;

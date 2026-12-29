@@ -168,7 +168,7 @@ endif
 # settings.db uses the PC-98 generator default before the PowerMac media override.
 HD_SETTINGS_EPOCH := $(or $(SOURCE_DATE_EPOCH),0)
 export SOURCE_DATE_EPOCH ?= 946684800
-KB_EXTRA := $(KB_OUT)/gen/sys/kapi/kapi_generated.o $(KB_OUT)/build_id.o
+KB_EXTRA := $(KB_OUT)/gen/sys/kapi/kapi_generated.o $(KB_OUT)/build_id.o $(if $(filter 1,$(FEATURE_KDEBUG)),$(KB_OUT)/kdebug_kexports.o)
 KB_GEN := $(KB_OUT)/gen
 KERNEL_GEN_INC = -I$(KB_GEN)/sys/include -I$(KB_GEN)/sdk/include/os32 -I$(KB_OUT)
 KB_MEASURE := $(if $(LANSTIM),-DKDEBUG_MEASURE)
@@ -402,9 +402,25 @@ $(KB_OUT)/diag.o: sys/platform/powermac/module_diag.c $(KB_GEN)/stamp
 	$(call kernel_cc,$<,$(PM_PAIRED)) -o $@
 KB_SELFTEST := $(KB_OUT)/sys/kern/kdebug/selftest_kbd_inject.o
 KB_DIAG_OBJ := $(KB_OUT)/diag.o $(KB_SELFTEST) $(KB_OUT)/sys/kern/kdebug/hwb_access.o $(KB_OUT)/sys/kern/kdebug/kpeek.o $(KB_OUT)/sys/dev/pci/pci_hwb.o $(KB_OUT)/sys/kern/kstring_c.o
+KB_DIAG_OBJ += $(KB_OUT)/kdebug_import_slots.o $(KB_OUT)/kdebug_import_stubs.o
+KB_DIAG_METADATA := $(KB_OUT)/kdebug_imports.json
+KB_DIAG_HEADERS := $(KB_OUT)/kdebug_imports.h $(KB_OUT)/kdebug_import_macros.h
+KB_DIAG_C := $(KB_OUT)/kdebug_kexports.c $(KB_OUT)/kdebug_import_slots.c
+KB_GENERATED_OWNERS += $(KB_OUT)/kdebug_kexports.c|機種固有実装|powermac
+KB_GENERATED_OWNERS += $(KB_OUT)/kdebug_import_slots.c|デバイス固有実装|kdebug
+KB_GENERATED_OWNERS += $(KB_OUT)/kdebug_import_stubs.S|デバイス固有実装|kdebug
+KB_GENERATED_OWNERS += $(foreach h,$(KB_DIAG_HEADERS),$(h)|デバイス固有実装|kdebug|ordinary)
+KB_DIAG_SOURCES := $(shell python3 -B -c 'import sys; sys.path.insert(0,"tools"); from gen_kdebug_imports import import_rows; print(" ".join(sorted({e["source"] for e in import_rows("ppc-powermac") if "source" in e})))')
+$(KB_DIAG_HEADERS) $(KB_DIAG_METADATA) $(KB_DIAG_C) $(KB_OUT)/kdebug_import_stubs.S &: sys/kern/module/kdebug_imports.def tools/gen_kdebug_imports.py tools/mkmod.py tools/module_schema.py sdk/target_profile.py sdk/kapi.json build/targets/ppc-powermac.mk $(KB_DIAG_SOURCES)
+	python3 -B tools/gen_kdebug_imports.py --target ppc-powermac --out-dir $(KB_OUT)
+$(KB_DIAG_C:.c=.o): %.o: %.c $(KB_GEN)/stamp $(KB_OUT)/memmap_layout.h
+	$(call kernel_cc,$<,$(PM_PAIRED)) -o $@
+$(KB_OUT)/kdebug_import_stubs.o: $(KB_OUT)/kdebug_import_stubs.S
+	$(call kernel_cc,$<,$(PM_PAIRED)) -o $@
+$(KB_DIAG_OBJ) $(KB_OUT)/sys/kern/kdebug/kdebug_module.o $(KB_OUT)/kdebug_kexports.o: | $(KB_DIAG_HEADERS)
+-include $(KB_OUT)/kdebug_kexports.d
 $(KB_OUT)/kdebug.elf: $(KB_DIAG_OBJ) build/ppc-module.ld sdk/link/generations.ld
 	$(PPC_CROSS_DIR)/bin/powerpc-elf-ld --emit-relocs --gc-sections -u kdebug_ops -e kdebug_init -T build/ppc-module.ld $(filter %.o,$^) -o $@
-KB_DIAG_METADATA ?= sys/platform/powermac/kdebug_imports.json
 $(KB_OUT)/kdebug.bin: $(KB_OUT)/kdebug.elf $(KB_DIAG_METADATA) tools/mkmod.py tools/ppc/module_rela.py tools/module_schema.py sdk/kapi.json sdk/include/os32/os32_generations.h
 	python3 -B tools/mkmod.py --target ppc-powermac --elf $< --metadata $(KB_DIAG_METADATA) --kapi-abi-gen $(shell python3 -c 'import json; print(json.load(open("sdk/kapi.json"))["version"])') --layout-gen $(shell sed -n 's/^\#define OS32_MEMORY_LAYOUT_GENERATION \([0-9]*\).*/\1/p' sdk/include/os32/os32_generations.h) -o $@
 -include $(KB_DIAG_OBJ:.o=.d)

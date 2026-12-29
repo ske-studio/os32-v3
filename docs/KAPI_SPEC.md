@@ -2104,8 +2104,7 @@ app の終了・fault で残った lease は回収で閉じる。lease の作り
 ### §4-15 kdebug_call
 
 HW-BASIC は公開 KAPI を追加せず、この口の private `HW_OP` を使う。
-private import 表は `sys/kern/module/kdebug_imports.def` が正で、317 件
-(末尾 314: `pci_hwb_read`、315: `pci_hwb_write`、316: `exec_hwb_abort_take`)。
+private import 表は `sys/kern/module/kdebug_imports.def` が正で、PC-98 は 330 件、PowerMac は 44 件。
 生成器で契約と ABI 指紋を再生成する。
 
 

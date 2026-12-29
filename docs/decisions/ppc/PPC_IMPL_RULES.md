@@ -18,7 +18,7 @@ CI は統合の枝で os32-v3 の PM が 1 回だけ回すので、PowerPC の�
 | 4 | 写しの木で組む試験 (subprocess で gcc、HEADERS/TREE_FILES/MIRROR/FILES の一覧、関数の切り出し、自前の -I、間接 include、.c の include、`__ASSEMBLER__` で cpu.h を読む物) | 触ったヘッダ・ソースの名前を tools/・build/・Makefile・docs/ で grep し、全部追従 |
 | 5 | 移動後の入力が登録から抜ける | tests/registry.toml の sources と変異対象を確認し、変更した登録を lint と変異付きで確かめる |
 | 6 | tools/source_roots.py の SCAN_ROOTS (新しい置き場が走査の外) | 新しい置き場を足す |
-| 7 | kdebug の import (sys/kern/module/kdebug_imports.def の source 欄、slot は詰めない・並べ替えない) と l01.json (旧版 8f0af0167c2f) の指紋。FEP の MODULE_ABI_GEN の指紋 (部品の contracts の字面から計算) | 指紋を変えない。contracts のヘッダはコメント 1 字も触らない |
+| 7 | kdebug の import と指紋。l01.json (旧版 8f0af0167c2f) と FEP の MODULE_ABI_GEN の指紋 | kdebug は `sys/kern/module/kdebug_imports.def` を機種で絞り、行順で採番して常駐と部品を対で再生成する。l01.json と FEP の指紋は変えない。FEP の contracts のヘッダはコメント 1 字も触らない |
 | 8 | test_ci_stab.py (旧版 9638b0458a02) の規則 (`if not mutant:` を書かない、covers に足す、試験の補助関数に `run` という名前を使わない) | 旧手順（8d01bcd79a67 の記録） |
 | 9 | 新しい host32 の試験が 32 ビットの libc (crt1.o) に頼る (CI と WSL に無い、この PC にはあるので手元では通る) | `gcc -m32 -ffreestanding -fno-pie -no-pie -nostdlib -static`、`_start` から exit (手本 test_abi_boundary.py (旧版 5f8d37427f37)、host32.py (旧版 09c54f7f5df1)) |
 | 10 | 層の検査 | `python3 -B -m tests.infra.ci run --check include_layers` と `python3 -B -m tests.infra.ci run --check link_layers` で違反 0 件を確認する |

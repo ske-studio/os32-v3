@@ -113,6 +113,11 @@ PC-98 の復帰一時停止中にも使えるものは停止判定の前に置�
 機種固有の op は PC-98 の `recovery_call` と PowerMac の `diag_call` が先に扱う。
 HW の範囲の引き当て (action 7) は PowerMac だけで扱う。
 
+### 常駐側の関数やデータを使う時
+
+[import の定義](../kernel/module/kdebug_imports.md) に 1 行足す。両機種とも部品は生成した stub 経由で関数を呼ぶ。
+自己試験では各機種の `platform_kdebug_kbd.h` から生成したデータ参照マクロを読む。
+
 ### 起動時の自己試験
 
 - 共通の試験を足す時は `sys/kern/kdebug/selftest_run.inc` に試験の読み込みと呼び出しを足す。

@@ -29,7 +29,3 @@ const struct hwdev_core_api *(__cdecl *hwdev_core_get)(void);
 6. umbrella を同じクロスコンパイラで `-E -P`。行番号とコメントは含めず、文字列/文字リテラル内部を維持して外側の空白を除く。リテラルの escape は展開・変更しない。日時・絶対パス等のビルド依存マクロを共有ヘッダで使わない。正規化 slot 宣言は `core:<index>:<symbol>:<declaration>\n` と `kernel:<index>:<symbol>:<declaration>\n` の順 (declaration は同じ空白正規化)。最後に正規化ヘッダテキストを連結した UTF-8 byte 列の同じ CRC-32 を `contract_crc` とする。署名の const・引数順・callback 型、enum・配列長の変更も対象となる。
 7. `hwdev_identity` は §1 の32Bを維持。`hwdev_core_api` の固定 prefix は `u32 abi, size, contract_crc, layout_crc` (16B) に確定し、その後に §2 の26ポインタ (計120B、abi=1)。manifest にも `layout_crc` を持たせ、M2 は version/size、両 CRC、PAIR と core image CRC の完全一致を登録前に検査する。CRC 値 0 を未指定/wildcard にしない。
 8. M2 の生成器は `tools/gen_hwdev_contract.py`、共通生成物は `hwdev/generated/`。KMOD の `module_abi_gen` は `contract_crc` と同値。kernel の facade も同じ CRC・配置 assert を使い、core 表全体の RO span と26関数の text 範囲を照合してから slot を充填する。module runtime は検証済みの RO 範囲と IMAGE_CRC を record に保持する。
-
-生成器の nm 検査は実際の kdebug map の LOAD 入力を読み、GF オブジェクトの混入・
-核の未知参照・上の口への核の参照・retained の欠落・kernel 側の旧実装欠落を拒否する。
-出力ディレクトリに残る古い GF オブジェクトはリンク入力として数えない。

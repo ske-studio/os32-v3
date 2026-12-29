@@ -1049,7 +1049,7 @@ sources = [
     "sys/kern/kdebug/kselftest/gfx_owner.inc",
     "sys/kern/kdebug/kselftest/bootlog.inc",
     "sys/kern/kdebug/kselftest/fd_redirect_access_guard.inc",
-    "sys/kern/kdebug/kpeek.c", "sys/kern/kdebug/kpeek.h", "sys/platform/powermac/platform_kpeek.h", "sys/platform/powermac/module_diag.c", "sys/platform/powermac/diag_slots.h", "sys/platform/powermac/kdebug_imports.h", "sys/platform/powermac/kdebug_imports.json", "sys/platform/powermac/hwb_resource.c", "userland/shell/cmd_peek.c", "make:all", "make:private-iso", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_hwb", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/host_sfs_link.py", "sys/kern/exec/exec.c", "sys/kern/exec/exec_abort.inc", "sys/platform/powermac/pci_backend.c", "userland/shell/cmd_hw.c"]
+    "sys/kern/kdebug/kpeek.c", "sys/kern/kdebug/kpeek.h", "sys/platform/powermac/platform_kpeek.h", "sys/platform/powermac/module_diag.c", "sys/platform/powermac/hwb_resource.c", "userland/shell/cmd_peek.c", "make:all", "make:private-iso", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_hwb", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/host_sfs_link.py", "sys/kern/exec/exec.c", "sys/kern/exec/exec_abort.inc", "sys/platform/powermac/pci_backend.c", "userland/shell/cmd_hw.c"]
 environment = "qemu-ppc-net"
 arch = { ppc = ["link-sh"] }
 weekly_only = ["link-sh"]

@@ -8,12 +8,10 @@
 - GETTER/SETTERは値、PTRは番地。データの記号欄は元symbol、名前欄は生成する呼出し名。
 - 生成SETTER/GETTER/PTRは既存公開データの接続であり、新しい状態操作API「3口」とは別勘定（容量には算入）。
 
-私有 import は S7 で時計の旧試験用 4 枠、path の写し 2 枠、pcm_open の 1 枠を除き、
-0〜328 に詰めた。番号は .def に従い、kernel と kdebug を対で再生成・再ビルドする。
-公開 KAPI の版と並びは変えない。pcm_open の実体は音の診断と試験が使う。
+schema 3 は 1 件 1 行。既存の宣言を示す `source` と `symbol` を書き、関数以外は `kind` を指定する。OP は宣言を `declaration` に直接書く。
+両機種で使う行には `on` を書かない。片方だけなら `pc98` または `powermac` を指定する。
+機種ごとに残った行を先頭から 0 始まりで採番し、常駐表と部品を対で生成する。公開 KAPI の版と並びは変えない。
 
-con_sink の push 群・stat・read・owner_exit (256〜262) と drop_count SETTER (292) は
-retained。enable/disable は実 TVRAM/cursor の描画試験が使う。
 9 (resume mark) と80 (launch) の自己試験は状態を変更せず0を返す。
 34 (DB)・60 (IRQ reset)・169/170 (IRQ quiet) はホスト試験が使うため実処理を保持する。
 
@@ -78,15 +76,3 @@ retained。enable/disable は実 TVRAM/cursor の描画試験が使う。
 | `ring3_ls_start` | PTR | `kdi_ptr_ring3_ls_start` |
 | `ring3_ls_end` | PTR | `kdi_ptr_ring3_ls_end` |
 | `__kernel_resident_end` | PTR | `kdi_ptr___kernel_resident_end` |
-
-## 11. M3c の旧 import 保持と像の境界
-
-| kdebug slot | symbol | 扱い |
-|---:|---|---|
-| 251 | pci_cfg_read32 | retained |
-| 252 | pci_cfg_read16 | retained |
-| 253 | pci_cfg_write32 | retained |
-| 254 | pci_cfg_write16 | retained |
-| 297 | gf_production_selected | retained (P4、HWDEV の診断入口だけが呼ぶ) |
-
-GF だけが使っていた上の口は .def の retained で保持する。
