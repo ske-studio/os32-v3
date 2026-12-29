@@ -32,6 +32,12 @@ static int check_shape(const struct gf_v2 *g, const struct gfx2_exec *ex)
             d->pool == GFX2_POOL_VRAM && s->fmt == d->fmt ? 0 : OS32_ERR_NOSYS;
     switch (op->op) {
     case GFX2_OP_STRETCH: {
+        /* fmt_src_stretch has one shared ratio range. Only advertise
+         * this restricted pair through the concrete operation check. */
+        if (d->fmt == GFX2_FMT_INDEX8)
+            return s && s != d && s->fmt == d->fmt && s->pool == GFX2_POOL_VRAM &&
+                !s->tiling && !d->tiling && op->rop == GFX2_ROP_SRCCOPY &&
+                !(op->flags & ~GFX2_F_CLIP) ? 0 : OS32_ERR_NOSYS;
         static const u32 targets = (1u << GFX2_FMT_RGB565) | (1u << GFX2_FMT_XRGB8888);
         return s && (s->pool == GFX2_POOL_VRAM || s->pool == GFX2_POOL_GART) &&
             gf_v2_scale_registered(s->fmt) && (targets & (1u << d->fmt)) &&

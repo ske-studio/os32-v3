@@ -89,7 +89,6 @@ static int caps(void *ctx, GFX2_Caps *o)
     o->palette_entries = 256; o->gamma_bits = 8;
     o->cursor_w = o->cursor_h = 64; o->cursor_fmt = 1u << GFX2_FMT_ARGB8888;
     o->flip_vblank = 1;
-    o->vblank_irq = 1;
     const struct gf5_test_ops *features = gf_v2_features();
     struct gf5_thermal sample;
     o->thermal = features && features->therm_read && !features->therm_read(features->ctx, &sample);

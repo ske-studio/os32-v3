@@ -24,7 +24,6 @@
  * OS32 policy: foreground capture, no ACK, repair, restart or replay.
  */
 #include "command.h"
-#include "../../../include/io.h"
 #include "../../../../lib/serial_diag.h"
 
 /* GF_FEAT2_DESIGN sections 2/6; fifo/regsnv04.h:20-22,35-124. */
@@ -61,17 +60,14 @@ static int close_gate(struct gf_foundation *f, u32 off)
 
 static void merge(struct gf_irq_stats *latest, const struct gf_irq_stats *now)
 {
-    latest->entries = now->entries;
     latest->fifo = now->fifo;
     latest->graph = now->graph;
     latest->vblank[0] = now->vblank[0];
     latest->vblank[1] = now->vblank[1];
-    latest->pmc |= now->pmc;
     latest->pfifo |= now->pfifo;
     latest->pgraph |= now->pgraph;
     latest->nsource |= now->nsource;
     latest->nstatus |= now->nstatus;
-    latest->unknown |= now->unknown;
 }
 
 static int capture(struct gf2_chan *ch)
@@ -139,13 +135,13 @@ static void log_fault(const struct gf2_fault *f)
 
 int gf2_fault_check(struct gf2_chan *ch)
 {
-    struct gf_irq_stats now;
-    gf_irq_snapshot(ch->f, &now);
-    u32 fifo_delta = now.fifo - ch->seen.fifo;
-    u32 graph_delta = now.graph - ch->seen.graph;
-    ch->seen = now;
+    const struct gf_irq_stats *now = &ch->f->stats;
+    u32 fifo_delta = now->fifo - ch->seen_fifo;
+    u32 graph_delta = now->graph - ch->seen_graph;
+    ch->seen_fifo = now->fifo;
+    ch->seen_graph = now->graph;
     if (ch->fault.latched) {
-        merge(&ch->fault.latest, &now);
+        merge(&ch->fault.latest, now);
         return GF2_EFAULT;
     }
     if (!fifo_delta && !graph_delta)
@@ -153,19 +149,15 @@ int gf2_fault_check(struct gf2_chan *ch)
     ch->fault = (struct gf2_fault){0};
     ch->fault.latched = true;
     ch->fault.epoch = ch->epoch;
-    ch->fault.first = ch->fault.latest = now;
-    if (now.first.fifo_latched || now.first.graph_latched) {
-        ch->fault.first.pmc = now.first.pmc;
-        ch->fault.first.pfifo = now.first.pfifo;
-        ch->fault.first.pgraph = now.first.pgraph;
-        ch->fault.first.nsource = now.first.nsource;
-        ch->fault.first.nstatus = now.first.nstatus;
+    ch->fault.first = ch->fault.latest = *now;
+    if (now->first.fifo_latched || now->first.graph_latched) {
+        ch->fault.first.pfifo = now->first.pfifo;
+        ch->fault.first.pgraph = now->first.pgraph;
+        ch->fault.first.nsource = now->first.nsource;
+        ch->fault.first.nstatus = now->first.nstatus;
     }
     int rc = capture(ch);
-    /* F1 owns ACK/masks; its enable contract requires IRQ save/restore. */
-    unsigned saved = irq_save();
     rc |= gf_irq_enable(ch->f, false, false, ch->heads);
-    irq_restore(saved);
     /* fifo/nv04.c:53-60,340: close, omitting :345-349/:397-398 restart.
      * gr/nv40.c:268 supplies FIFO bit0; OS32 closes it instead of resuming. */
     rc |= close_gate(ch->f, FAULT_DMA_PUSH);

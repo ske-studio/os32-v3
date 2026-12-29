@@ -165,7 +165,7 @@ static int gf_pre_cleanup(void *opaque)
         if (bars[i] != owner->bus.bars[i]) gfinit_bus_revoke(&owner->bus);
     int command_rc = gf_command_cleanup(owner);
     /* Revoked layer 2 returns its saved fault without stopping. Layer 1
-     * must still unbind the tick and unmap CPU access; retain the lease. */
+     * must still unmap CPU access; retain the lease. */
     if (command_rc && !owner->foundation.revoked) return command_rc;
     int rc = gf_foundation_call(GF1T_STOP);
     if (command_rc) return command_rc;

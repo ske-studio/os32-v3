@@ -16,14 +16,14 @@ struct gf_imem {
 };
 /* Small pre-ACK record, one latch per engine observation period. */
 struct gf_irq_first {
-    u32 pmc, pfifo, pgraph, nsource, nstatus;
+    u32 pfifo, pgraph, nsource, nstatus;
     u32 gr_trap, gr_method, gr_data, gr_class;
     bool fifo_latched, graph_latched;
 };
 /* Natural u32 wrap; vblank counts observations, not all elapsed frames. */
 struct gf_irq_stats {
-    u32 entries, fifo, graph, vblank[2];
-    u32 pmc, pfifo, pgraph, nsource, nstatus, unknown;
+    u32 fifo, graph, vblank[2];
+    u32 pfifo, pgraph, nsource, nstatus;
     /* Survives clean polls and head changes. Re-enabling an engine clears
      * that engine's latch; latest observations above retain their meaning. */
     struct gf_irq_first first;
@@ -43,10 +43,8 @@ struct gf_foundation {
     u32 wanted_fifo, wanted_graph, wanted_heads; /* requested IRQ masks */
     u32 expected_pmc;
     u16 expected_command;
-    u8 irq_line;
-    bool bm, mapped, registered, running;
+    bool bm, mapped, running;
     int last_rc;
-    volatile bool notify_wait; /* IRQ clears this to end the reference delay. */
     bool revoked; /* sticky until reboot; not a successful hardware stop */
 };
 /* Production owns adapter/owner; fake MMIO supplies the same contract.
@@ -70,7 +68,7 @@ int gf_mc_init(struct gf_foundation *);
  * Foundation owns the successful map; the permanent boot reservation is unchanged. */
 int gf_instmem_map(struct gf_foundation *, const struct recover_bar_extent *bar,
                    u32 bytes);
-/* After engine stop, IRQ detach and BM clear: release variable handles,
+/* After engine stop and BM clear: release variable handles,
  * then fixed regions, before this call. Uses the same borrowed adapter and
  * bar2/aperture_bytes; GF1_OK clears mapped/bar2, GF1_EMAP retains ownership
  * needed for cleanup. foundation_stop owns this release, not the caller. */
@@ -82,17 +80,13 @@ int gf_inst_alloc(struct gf_foundation *, u32 bytes, u32 align, bool zero,
 void gf_inst_free(struct gf_foundation *, struct gf_inst *);
 int gf_inst_read32(struct gf_foundation *, const struct gf_inst *, u32 off, u32 *);
 int gf_inst_write32(struct gf_foundation *, const struct gf_inst *, u32 off, u32);
-int gf_irq_attach(struct gf_foundation *); /* shared IRQ, sources still closed */
 int gf_irq_enable(struct gf_foundation *, bool fifo, bool graph, unsigned heads);
-int gf_irq_handler(unsigned irq, void *arg); /* irq_handler_fn */
 void gf_irq_snapshot(struct gf_foundation *, struct gf_irq_stats *);
-int gf_irq_detach(struct gf_foundation *);
-/* IRQ0: one pass whenever running; no wait, allocation or printf. */
 void gf_irq_poll(struct gf_foundation *);
-void gf_tick_poll(void *arg); /* module callback connects to gf_irq_poll */
+void gf_irq_graph(struct gf_foundation *);
 int gf_engine_stop(struct gf_foundation *); /* reset pulses, no submission restart */
-/* Start: master/MC/instmem/bind/attach, then running and ACK/enable under CLI.
- * Stop (also rollback): running=false/unbind/mask, engine stop, unregister,
+/* Start: master/MC/instmem, then running and ACK/enable.
+ * Stop (also rollback): running=false/mask, engine stop,
  * BM clear, map release. A repeated stopped stop succeeds. Errors retain the
  * resources required for safe cleanup. last_rc preserves the gf1_rc detail;
  * display owner adapters translate to the existing 0/-1 video contract. */

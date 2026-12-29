@@ -64,6 +64,14 @@ static int scale_plan(struct gf3_ctx *c, const struct gf3_surface *src,
     struct gf3_span ss, ds, cs;
     int rc;
     rc = gf3_surface_check(c, src, *sr, GF3_USE_SIFM_SRC, sf, &ss); if (rc) return rc;
+    /* AY8 to Y8: Mesa nv30_transfer.c:400-420,498-502 (MIT). */
+    if (src->fmt == GF3_INDEX8 || dst->fmt == GF3_INDEX8) {
+        if (src->fmt != dst->fmt || src->dma || dst->dma || src->swz || dst->swz ||
+            filter || dr->w != 2 * sr->w || dr->h != 2 * sr->h)
+            return GF3_EFORMAT;
+        if (sr->w < 2 || sr->h < 2 || sr->h > 1024)
+            return GF3_ERANGE;
+    }
     if (dst->swz) {
         struct gf_vram_reservation key;
         u32 w = dst->width, h = dst->height;
@@ -79,7 +87,6 @@ static int scale_plan(struct gf3_ctx *c, const struct gf3_surface *src,
         rc = gf3_surface_check(c, dst, (struct gf3_rect){0,0,dst->width,dst->height},
                                GF3_USE_2D, &df, &cs);
         if (rc) return rc;
-        if (dst->fmt == GF3_INDEX8) return GF3_EFORMAT;
     }
     if ((src->dma ? src->dma : GF3_HANDLE_VRAM_DMA) ==
         (dst->dma ? dst->dma : GF3_HANDLE_VRAM_DMA) &&
@@ -105,6 +112,7 @@ static int scale_plan(struct gf3_ctx *c, const struct gf3_surface *src,
             return GF3_ERANGE;
         ++width;
     }
+    if (src->fmt == GF3_INDEX8 && width > 1024) return GF3_ERANGE;
     in->off = ss.off - prefix;
     in->size = (sr->h << 16) | width;
     /* Both extents fit in 11 bits, hence both ratios fit in 12.20. */
@@ -154,7 +162,8 @@ int gf3_scale_emit(struct gf3_ctx *c, const struct gf3_surface *src,
     rc = gf2_emit(c->ch, GF3_SUBC_MISC, SIFM_DMA_IMAGE, false, v, 1, dl); if (rc) goto done;
     v[0] = dst->swz ? GF3D_HANDLE(GF3D_OBJ_SWZSURF) : GF3_HANDLE_SURFACE2D;
     rc = gf2_emit(c->ch, GF3_SUBC_MISC, 0x0198, false, v, 1, dl); if (rc) goto done;
-    if (dst->swz || filter == 2) {
+    bool truncate = dst->swz || filter == 2 || dst->fmt == GF3_INDEX8;
+    if (truncate) {
         v[0] = 1;
         rc = gf2_emit(c->ch, GF3_SUBC_MISC, 0x02fc, false, v, 1, dl); if (rc) goto done;
     }
@@ -188,7 +197,7 @@ int gf3_scale_emit(struct gf3_ctx *c, const struct gf3_surface *src,
             if (rc) goto done;
         }
     }
-    if (dst->swz || filter == 2) {
+    if (truncate) {
         v[0] = 0;
         rc = gf2_emit(c->ch, GF3_SUBC_MISC, 0x02fc, false, v, 1, dl);
     }

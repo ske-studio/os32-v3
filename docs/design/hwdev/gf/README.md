@@ -21,8 +21,8 @@ HAL に GF のレジスタ・ROM・recover token を出さない。
 順番は **route00→ID/定数長/base/資源/写像確認→Command=0x0106 設定・生の 16bit 読戻し確認→ROM 採取・解読→A2 の legacy 無効化/解錠→main0〜4→基準値採取→mode 計算→共有列→必須 CHECK→層1 start→初回転送/セル→route01**。A1 は本番の全経路から外す。
 本番は既知 27 命令専用 runner。解読・整数 PLL・資源検査・A2 のハード手順・局所復元を共有し、recover の plan/node/capture/REC 実行器や kpeek を本番から呼ばない（`sys/dev/video/geforce/diag/gfinit_exec.c`、`gfinit.c`）。
 配置は **`geforce.mod`＋核の薄い予約/復帰口**（U5）。下層/中層は `hwdev/gf/`、HAL のバックエンドは `drivers/video/geforce/` (共通層は `gfx/`、TASK_SRC_LAYOUT L2 で移った)、診断 adapter は `kdebug/` と従来 hwdev.mod。本番は KDEBUG=0 で動く。
-層1 start は毎回 `gf_master_enable` → IRQ を閉じて MC 初期化 → instmem (容量計算・BAR2 map・固定領域確保) → tick bind → IRQ attach → running と source ACK/enable・PMC enable。Command の書き込みと `expected_command` の更新のあいだに MMIO を挟まない。再開始も同じ start に入る。
-終了/障害/reboot 前は **新規呼出し停止→層1 stop (running 停止・tick 解除・source mask/ACK → engine 停止・PMC 読取り → IRQ 解除 → BM 解除 → instmem 解放/unmap) →局所 index/lock/窓復元→1850=0→1854=0→PMC140=0→route00→decode 安全確認→98 復元・予約セル往復・再描画**（`docs/design/kdebug/recover_common/s0.md`）。
+層1 start は毎回 `gf_master_enable` → IRQ を閉じて MC 初期化 → instmem (容量計算・BAR2 map・固定領域確保) → running と source ACK/enable。PMC の割り込み総元は 0 のまま。Command の書き込みと `expected_command` の更新のあいだに MMIO を挟まない。再開始も同じ start に入る。
+終了/障害/reboot 前は **新規呼出し停止→層1 stop (running 停止・source mask/ACK → engine 停止・PMC 読取り → BM 解除 → instmem 解放/unmap) →局所 index/lock/窓復元→1850=0→1854=0→PMC140=0→route00→decode 安全確認→98 復元・予約セル往復・再描画**（`docs/design/kdebug/recover_common/s0.md`）。
 途中失敗では停止に必要な所有状態を保持する。identity/BAR 失効時は旧装置へのアクセスをせず、BAR2 の CPU 写像を解除して所有を保持し、98 への切替を試みる。
 S0 は PLL/PFB/旧 timing の完全復元ではなく PARTIAL/S1 未保証を保つ。無応答 MMIO/CPU 停止は既存の物理リセット手順へ戻す。
 ## 索引
@@ -31,11 +31,10 @@ S0 は PLL/PFB/旧 timing の完全復元ではなく PARTIAL/S1 未保証を保
 
 - `sys/dev/video/geforce/master.c` — PCI Bus Master / latency (B0)
 - `sys/dev/video/geforce/instmem.c` — instance 確保・解放・アクセス (B1)
-- `sys/dev/video/geforce/irq.c` — IRQ 登録・dispatch・ACK・統計 (B2)
+- `sys/dev/video/geforce/irq.c` — 前景の待ちと照会で PFIFO・PGRAPH・PMPEG・帰線の印を読み、記録して ACK (B2)
 - `sys/dev/video/geforce/engine_stop.c` — engine 停止 (B3)
 - `sys/dev/video/geforce/mc.c` — NV44 MC 初期化 (B4)
 - `sys/dev/video/geforce/instmem_map.c` — BAR2 写像の生存期間 (B5)
-- `sys/platform/pc98/video/geforce/geforce_tick.c` — 常駐 tick 登録・参照管理 (B6)
 - `sys/dev/video/geforce/foundation.c` — 層1 の開始・停止 (C0)
 - `sys/dev/video/geforce/diag/gf_foundation_test.c` — serial `gf1` 試験 adapter (C9)。module 側の `sys/dev/video/geforce/foundation_test.c` が dispatch / prepare を持つ。
 

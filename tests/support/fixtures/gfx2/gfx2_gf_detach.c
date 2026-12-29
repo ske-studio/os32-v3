@@ -76,7 +76,6 @@ i32 debug_probe_unregister(struct module_handle handle){__builtin_trap();}
 i32 debug_probe_register(struct module_handle owner,const struct probe_decl *decls,u32 count){__builtin_trap();}
 void sys_register_reboot(struct reboot_hook *hook){__builtin_trap();}
 int pc98_route_to_98(void){__builtin_trap();}
-int geforce_tick_bind(void (*poll)(void *),void *arg){return 0;}
 
 int pgalloc_free_n_owner(u32 owner, u32 pfn, int n)
 {

@@ -10,7 +10,6 @@
     "sys/dev/video/geforce/production.h",
     "sys/dev/video/geforce/foundation.h",
     "sys/dev/video/geforce/internal.h",
-    "sys/platform/pc98/video/geforce/geforce_tick.h",
     "sys/dev/video/geforce/gf1_test.h",
     "sys/dev/video/geforce/diag/gfinit_bus.h",
     "sys/include/debug_probe.h",
@@ -151,38 +150,6 @@
       "irq": false
     },
     {
-      "symbol": "irq_register",
-      "source": "sys/kern/irq/irq.h",
-      "context": "normal",
-      "irq": false
-    },
-    {
-      "symbol": "irq_unregister",
-      "source": "sys/kern/irq/irq.h",
-      "context": "normal",
-      "irq": false
-    },
-    {
-      "symbol": "irq_save",
-      "source": "sys/include/io.h",
-      "context": "normal",
-      "irq": true,
-      "declaration": "unsigned int irq_save(void);"
-    },
-    {
-      "symbol": "irq_restore",
-      "source": "sys/include/io.h",
-      "context": "normal",
-      "irq": true,
-      "declaration": "void irq_restore(unsigned int flags);"
-    },
-    {
-      "symbol": "geforce_tick_bind",
-      "source": "sys/platform/pc98/video/geforce/geforce_tick.h",
-      "context": "normal",
-      "irq": false
-    },
-    {
       "symbol": "paging_map_phys",
       "source": "sys/kern/mm/paging.h",
       "context": "normal",
@@ -203,12 +170,6 @@
     {
       "symbol": "serial_puts_polled",
       "source": "lib/serial_diag.h",
-      "context": "normal",
-      "irq": false
-    },
-    {
-      "symbol": "tick_register",
-      "source": "sys/kern/irq/tick.h",
       "context": "normal",
       "irq": false
     },

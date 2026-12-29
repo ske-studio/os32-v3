@@ -1,6 +1,6 @@
 # 3D の残りの段の関数の一覧 (U163)
 
-> 状態: **確定**。
+> 状態: **確定**。 GeForce は割り込みと定期の見回りを使わない形に変えた (2026-12-29)。本文の割り込みの説明 (`vblank_irq`、NOTIFY、`drain`) は書いた時の物で、今の形は [layers.md](../../design/drivers/video/geforce/layers.md) が正。
 
 やり方は [POLICY_DEV §1](../../POLICY_DEV.md)、段と設計は [GFX3D_DESIGN](GFX3D_DESIGN.md) (1 冊目)・[GFX3D_RECORDS](GFX3D_RECORDS.md) (3d)・[GFX3D_GEFORCE](GFX3D_GEFORCE.md) (3g、§4)・[GFX3D_LIB](GFX3D_LIB.md) (3l、§7)。
 スタブを置いた後の残りは `git grep -n 'STUB(' -- sys userland sdk` で出す。**この表の「今」の欄は直さない** (置く前の状態)。宣言を変えた段は、この表の行も同じ差分で直す。113 から後ろは、スタブの段の後に足した行。

@@ -12,8 +12,9 @@
 #define GF3_DRAW_PITCH_ALIGN 64U
 #define GF3_DRAW_BASE_ALIGN 256U
 
+/* INDEX8 SIFM AY8: Mesa nv30_transfer.c:445-451 (MIT). */
 static const struct gf3_format formats[] = {
-    {1, 1, 1, 3, 3, 0, 0}, {2, 4, 4, 1, 1, 1, 7},
+    {1, 1, 1, 3, 3, 0, 9}, {2, 4, 4, 1, 1, 1, 7},
     {4, 6, 6, 3, 3, 4, 4}, {4, 10, 11, 3, 3, 4, 3},
     {1, 1, 1, 3, 3, 0, 8}, {2, 0, 0, 0, 0, 0, 5},
     {2, 0, 0, 0, 0, 0, 6}

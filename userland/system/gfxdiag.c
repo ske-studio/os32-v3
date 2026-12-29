@@ -495,6 +495,88 @@ static int device(u32 a)
     return 0;
 }
 
+static char stretch_lines[2][96];
+
+static int stretch_submit(u32 a, u32 gen, const GFX2_Op *op)
+{
+    u32 done = 0, fence = 0;
+    int rc = api->gfx2_submit(a, op, 1, gen, &done, &fence);
+    if (fence) {
+        int wait = api->gfx2_fence_wait(a, fence, 1000);
+        if (!rc) rc = wait;
+    }
+    return rc ? rc : done != 1;
+}
+
+static u8 stretch_pixel(int x, int y)
+{
+    return (u8)(x + 37 * y);
+}
+
+static int stretch8(u32 a, u32 gen)
+{
+    enum { W = 520, H = 456, ROWS = 8, GUARD = 0xa5 };
+    u8 *buf = malloc(W * ROWS);
+    if (!buf) return OS32_ERR_NOSPC;
+    u32 src = 0, dst = 0;
+    int rc = api->gfx2_surface_create(a, 256, 224, GFX2_FMT_INDEX8, GFX2_POOL_VRAM,
+                                       GFX2_USE_RENDER2D, &src);
+    if (!rc) rc = api->gfx2_surface_create(a, W, H, GFX2_FMT_INDEX8, GFX2_POOL_VRAM,
+                                           GFX2_USE_RENDER2D, &dst);
+    GFX2_Op put = {.op=GFX2_OP_HOSTDATA,.dst=src,.data=(u32)buf,.pitch=256,.dw=256,.dh=ROWS};
+    for (int y = 0; !rc && y < 224; y += ROWS) {
+        for (int i = 0; i < 256 * ROWS; ++i)
+            buf[i] = stretch_pixel(i % 256, y + i / 256);
+        put.dy = y;
+        rc = stretch_submit(a, gen, &put);
+    }
+    put.dst = dst;
+    put.pitch = put.dw = W;
+    int software = 0;
+    for (int k = 0; !rc && k < 2; ++k) {
+        const char *name = k ? "clip" : "full";
+        GFX2_Op op = {.op=GFX2_OP_STRETCH,.rop=GFX2_ROP_SRCCOPY,.src=src,.dst=dst,
+            .sw=256,.sh=224-k,.dx=4,.dy=4,.dw=512,.dh=448-2*k,.flags=GFX2_F_CLIP,
+            .cx=4+k,.cy=4+3*k,.cw=512-4*k,.ch=448-8*k};
+        u32 how, start, end, hi;
+        rc = api->gfx2_check_actual(a, gen, &op, &how);
+        if (rc) break;
+        software |= how != GFX2_HOW_HW;
+        memset(buf, GUARD, W * ROWS);
+        for (int y = 0; !rc && y < H; y += ROWS) {
+            put.dy = y;
+            rc = stretch_submit(a, gen, &put);
+        }
+        if (!rc) rc = api->sys_time_now(&start, &hi);
+        if (!rc) rc = stretch_submit(a, gen, &op);
+        if (!rc) rc = api->sys_time_now(&end, &hi);
+        if (rc) break;
+        GFX2_Op get = {.op=GFX2_OP_READBACK,.src=dst,.data=(u32)buf,.pitch=W,.sw=W,.sh=ROWS};
+        int pixels = 0, guards = 0;
+        for (int y = 0; !rc && y < H; y += ROWS) {
+            get.sy = y;
+            rc = stretch_submit(a, gen, &get);
+            if (rc) break;
+            for (int i = 0; i < W * ROWS; ++i) {
+                int x = i % W, row = y + i / W;
+                if (x >= op.cx && x < op.cx + op.cw && row >= op.cy && row < op.cy + op.ch)
+                    pixels += buf[i] != stretch_pixel((x - op.dx) / 2, (row - op.dy) / 2);
+                else guards += buf[i] != GUARD;
+            }
+        }
+        if (rc) break;
+        snprintf(stretch_lines[k], sizeof(stretch_lines[k]),
+                 "gfxdiag stretch8 %s %s %luus pixel_errors=%d guard_errors=%d\n",
+                 name, how == GFX2_HOW_HW ? "HW" : "SW", end - start, pixels, guards);
+        rc = pixels || guards;
+    }
+    if (dst && api->gfx2_surface_free(dst) && !rc) rc = 1;
+    if (src && api->gfx2_surface_free(src) && !rc) rc = 1;
+    free(buf);
+    if (!rc && software) snprintf(detail, sizeof(detail), "gfxdiag stretch8 FAIL not HW\n");
+    return rc;
+}
+
 static int run(GX *g, const char *item)
 {
     stage = "adapter";
@@ -509,6 +591,7 @@ static int run(GX *g, const char *item)
         if (!strcmp(item, "3d")) return check_3d(g, info.driver);
         if (!strcmp(item, "dev")) return device(a);
         rc = api->gfx2_session_info(a, &session);
+        if (!rc && !strcmp(item, "stretch8")) return stretch8(a, session.adapter_gen);
         if (!rc && !strcmp(item, "video")) return video(g, a, session.colors);
         if (!rc) rc = api->gfx2_head_info(a, 0, &head);
         if (rc) return rc;
@@ -551,8 +634,8 @@ int main(int argc, char **argv, KernelAPI *kernel)
     int is_overlay = !strcmp(item, "overlay");
     if (argc > 2 || (!is_overlay && !is_video && strcmp(item, "dev") && strcmp(item, "3d") && strcmp(item, "display") && strcmp(item, "owner") &&
                      strcmp(item, "surface") && strcmp(item, "mode") && strcmp(item, "rotate") &&
-                     strcmp(item, "scroll"))) {
-        print("Usage: gfxdiag [display|owner|surface|mode|rotate|video|overlay|mpeg|3d|dev|scroll|legacy [step]] [-t seconds]\n");
+                     strcmp(item, "scroll") && strcmp(item, "stretch8"))) {
+        print("Usage: gfxdiag [display|owner|surface|stretch8|mode|rotate|video|overlay|mpeg|3d|dev|scroll|legacy [step]] [-t seconds]\n");
         return 2;
     }
     GX *g;
@@ -570,6 +653,7 @@ int main(int argc, char **argv, KernelAPI *kernel)
     for (int i = 0; i < 4 && overlay.lines[i][0]; i++) print(overlay.lines[i]);
     if (driver_line[0]) print(driver_line);
     for (int i = 0; i < 2; ++i) if (volume_line[i][0]) print(volume_line[i]);
+    for (int i = 0; i < 2 && stretch_lines[i][0]; ++i) print(stretch_lines[i]);
     if (properties[0]) print(properties);
     if (detail[0]) { print(detail); return 1; }
     if (rc && (is_video || is_overlay)) snprintf(line, sizeof(line), "gfxdiag %s FAIL %s rc=%d\n", item, stage, rc);

@@ -1843,7 +1843,8 @@
       "push_extent",
       "put",
       "rsvd",
-      "seen",
+      "seen_fifo",
+      "seen_graph",
       "seq",
       "staging",
       "staging_live",
@@ -2547,13 +2548,10 @@
       "imem",
       "instmem_bar",
       "io",
-      "irq_line",
       "last_rc",
       "map_ops",
       "map_owner",
       "mapped",
-      "notify_wait",
-      "registered",
       "revoked",
       "running",
       "stats",
@@ -2638,11 +2636,9 @@
       "nsource",
       "nstatus",
       "pfifo",
-      "pgraph",
-      "pmc"
+      "pgraph"
     ],
     "struct gf_irq_stats": [
-      "entries",
       "fifo",
       "first",
       "graph",
@@ -2650,8 +2646,6 @@
       "nstatus",
       "pfifo",
       "pgraph",
-      "pmc",
-      "unknown",
       "vblank"
     ],
     "struct gf_load_io": [

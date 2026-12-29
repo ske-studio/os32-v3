@@ -1,8 +1,6 @@
 /* Layer 1 lifecycle. MIT nouveau references below are relative to
  * drivers/gpu/drm/nouveau/; the composed stop order is OS32 policy. */
 #include "foundation.h"
-#include "../../../include/io.h"
-#include "../../../platform/pc98/video/geforce/geforce_tick.h"
 
 #define GF1_PMC_IRQ_ENABLE 0x000140U
 #define GF1_IRQ_ALL 0xffffffffU
@@ -55,22 +53,18 @@ static void release_instances(struct gf_foundation *f)
 }
 
 /* nouveau_drm_remove, nouveau_drm.c:933-941: device teardown precedes
- * PCI disable. OS32 also unbinds its resident tick before IRQ/map release.
+ * PCI disable.
  * Run the hardware stop even without bm: a failed master readback can leave
  * Command changed before master.c has published the successful BM state. */
 int gf_foundation_stop(struct gf_foundation *f)
 {
-    unsigned flags = irq_save();
-    int rc;
     f->running = false;
-    rc = geforce_tick_bind(0, 0) ? GF1_EIRQ : GF1_OK;
-    if (!rc && !f->revoked) rc = mask_sources(f);
-    irq_restore(flags);
     if (f->revoked) {
         /* Only CPU access is revoked here; hardware ownership is retained. */
         int unmap_rc = f->mapped ? gf_instmem_unmap(f) : GF1_OK;
-        return f->last_rc = rc ? rc : unmap_rc ? unmap_rc : GF1_EPCI;
+        return f->last_rc = unmap_rc ? unmap_rc : GF1_EPCI;
     }
+    int rc = mask_sources(f);
     if (rc) return f->last_rc = rc;
     rc = gf_engine_stop(f);
     if (rc) return f->last_rc = rc;
@@ -81,8 +75,6 @@ int gf_foundation_stop(struct gf_foundation *f)
                    sizeof(stopped_pmc), &stopped_pmc))
         return f->last_rc = GF1_EIO;
     f->expected_pmc = stopped_pmc;
-    rc = gf_irq_detach(f);
-    if (rc) return f->last_rc = rc;
     rc = gf_master_disable(f);
     if (rc) return f->last_rc = rc;
     release_instances(f);
@@ -103,13 +95,9 @@ int gf_foundation_start(struct gf_foundation *f)
     if (!rc) rc = mask_sources(f);
     if (!rc) rc = gf_mc_init(f);
     if (!rc) rc = gf_instmem_init(f);
-    if (!rc && geforce_tick_bind(gf_tick_poll, f)) rc = GF1_EIRQ;
-    if (!rc) rc = gf_irq_attach(f);
     if (!rc) {
-        unsigned flags = irq_save();
         f->running = true;
         rc = gf_irq_enable(f, true, true, GF1_HEAD_A);
-        irq_restore(flags);
     }
     if (rc) {
         int stop_rc = gf_foundation_stop(f);
@@ -121,8 +109,6 @@ int gf_foundation_start(struct gf_foundation *f)
 /* Publish loss of the hardware lease without touching the old device. */
 void gf_foundation_revoke(struct gf_foundation *f)
 {
-    unsigned flags = irq_save();
     f->revoked = true;
     f->running = false; /* revoke publication */
-    irq_restore(flags);
 }

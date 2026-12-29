@@ -1,6 +1,6 @@
 /* Layer 5 internal contract: GF_FEAT5_DESIGN §§2-7 and final A0 addendum;
  * GF_FEAT4_DESIGN, "A0完全共有境界" supplies the complete shared schema.
- * Cooperative foreground only. IRQ records events; it never runs F5 work. */
+ * Cooperative foreground only. */
 #ifndef HWDEV_GF_FEATURE5_H
 #define HWDEV_GF_FEATURE5_H
 #include <stdbool.h>
@@ -299,7 +299,7 @@ struct gf5_test_ops;
 struct gf_production;
 i32 gf5_service_init(struct gf_production *, struct gf4_ctx *, const struct gf5_test_ops **slot);
 /* Foreground HAL operations and diagnostic waits only. busy/non-RUN is a
- * no-op; clock64 -> fan_tick. Never hook IRQ/geforce_tick/kernel idle. */
+ * no-op; clock64 -> fan_tick. Never hook IRQ/tick/kernel idle. */
 i32 gf5_service_poll(struct gf5 *);
 /* Reread module slot per dispatch. SAVING/RESTORING: NULL. SAVED: only
  * restore/free/last_rc/boot_target allowed. FAULT retains management while resources

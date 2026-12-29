@@ -43,7 +43,7 @@ PC-98 の圧縮像 `vmkernel.lz4` を空けるために、GeForce の EDID の�
   - `gf4_data_bind(data, state)` — 2 つの貸し先が両方 NULL の時だけ貸す。どちらかが残っていれば GF4_EBUSY、版と大きさが合わなければ GF4_ESTATE。
 - 貸す時。`sys/platform/pc98/kernel.c` の起動列が、`cirrus_module_load` の後、GFX の選好が GeForce の時だけ `geforce_module_load` を呼ぶ。選好が GeForce になるのは `/etc/system.cfg` が GFX=geforce の起動と、auto で GeForce が見つかった起動 (`sys/platform/pc98/gfx_surfaces.c`)。`geforce_module_load` (`sys/dev/video/geforce/geforce_module.c`) は**ロードの前**に `gf4_data_bind(&context.display_data, &context.display_state)` を呼び、その context を部品の `geforce_module_init` (`sys/dev/video/geforce/geforce_body.c`) に渡す。
 - 受け取る所。部品の `gf4_service_init` (`sys/dev/video/geforce/display/service.c`) が `geforce_context->display_data`・`display_state` を、部品の static の `svc_production_ctx` の `.data`・`.state` に写す。どちらかが NULL なら GF4_EINVAL、初期化のやり直しで前と違う番地なら GF4_ESTATE。
-- 返す時。`geforce_detach` (geforce_module.c) が 1 を返す直前に `context.display_data`・`context.display_state` を 0 にする。0 を返す道 (資源が残る、tick の解除の失敗) では残す。
+- 返す時。`geforce_detach` (geforce_module.c) が 1 を返す直前に `context.display_data`・`context.display_state` を 0 にする。0 を返す道 (資源が残る) では残す。
 
 ### 2.2 計算を呼ぶ所と時
 
@@ -88,7 +88,7 @@ state を読む所は、部品の `display/*.c` (`c->state`)、`gf_hook_scan_cha
 | display/service.c の gf4_service_init | 引数・所有者を検査し、初回だけ版とサイズを書いて ctx に番地を保存。再初期化は同じ番地と表を照合して gf4_service_bind へ進む。別所有者は ESTATE。予約・mode・next_mode_id は初期化し直さない |
 | display/links.c の links_admission と display/scan.c の gf4_scan_changed | backend_geforce.c の gf_hook_scan_changed は head 0 で v2 所有外のとき、実体から一覧と既定番号を更新。初回の slot 公開前でも読める。通知の引数は変えない |
 | display/recover.c の停止・再開・回復、diag/gf_display_test.c の診断 | 同じ ctx 経由で参照。head の個別解放と再検出による表の更新は従来どおり。BSS 全体を消さない |
-| geforce_module.c の geforce_detach | probe 解除拒否は早期に戻る。adapter 解除以降は通常 slot を閉じ、資源残り・tick 解除失敗なら restore slot を戻す。成功時は両方閉じる |
+| geforce_module.c の geforce_detach | probe 解除拒否は早期に戻る。adapter 解除以降は通常 slot を閉じ、資源残りなら restore slot を戻す。成功時は両方閉じる |
 | sys/kern/module/module_runtime.c の開始失敗と回収 | 回収拒否なら部品と状態を保持。成功なら両 slot の閉鎖後に一緒に廃棄。geforce_body.c の platform が指す production の寿命は変えない。同一起動中の再ロードはなく、廃棄後は表示の入口から参照できない |
 
 ## 4. 契約・容量・ほかの機種

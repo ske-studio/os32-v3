@@ -14,10 +14,7 @@ $(GEFORCE_DMA_KERNEL_OBJ) $(GEFORCE_DMA_R1_OBJ): $(LAYOUT_HEADER) build/kernel.m
 -include $(GEFORCE_DMA_KERNEL_OBJ:.o=.d) $(GEFORCE_DMA_R1_OBJ:.o=.d)
 
 # Identification is also needed before module loading / ledger freeze.
-GEFORCE_BOOT_OBJS := $(GEFORCE_OUT)/boot_locate.o $(GEFORCE_OUT)/boot_pci_locate.o $(GEFORCE_OUT)/boot_resources.o $(GEFORCE_OUT)/boot_scan.o $(GEFORCE_OUT)/geforce_tick.o
-$(GEFORCE_OUT)/geforce_tick.o: sys/platform/pc98/video/geforce/geforce_tick.c sys/platform/pc98/video/geforce/geforce_tick.h build/geforce-pc98.mk
-	mkdir -p $(@D)
-	$(CC) $(KERNEL_CFLAGS) -Os $(GEFORCE_INC) -c $< -o $@
+GEFORCE_BOOT_OBJS := $(GEFORCE_OUT)/boot_locate.o $(GEFORCE_OUT)/boot_pci_locate.o $(GEFORCE_OUT)/boot_resources.o $(GEFORCE_OUT)/boot_scan.o
 $(GEFORCE_OUT)/boot_resources.o: sys/platform/pc98/geforce/resources.c
 $(GEFORCE_OUT)/boot_scan.o: sys/dev/video/geforce/diag/gfinit_resources.c
 $(GEFORCE_OUT)/boot_locate.o: sys/dev/video/geforce/diag/recover_gf_locate.c

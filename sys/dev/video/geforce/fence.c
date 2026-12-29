@@ -5,10 +5,6 @@
 #include "accel.h"
 #include "wait_diag.h"
 
-/* GFX3D_DESIGN §6 Ge, accel_m2mf.c M2MF_NOP. */
-#define M2MF_NOTIFY 0x0104U
-#define M2MF_WRITE_INTERRUPT 1U
-#define M2MF_NOP 0x0100U
 #define GF2_FENCE_BAR 0U
 #define GF2_FENCE_WIDTH 4U
 #define GF2_FENCE_REFERENCE \
@@ -45,14 +41,18 @@ int gf2_fence_emit(struct gf2_chan *ch, struct gf2_fence *out, u32 deadline_us)
 static int fence_done(struct gf2_chan *ch, u32 seq, u32 observed, int *done)
 {
     *done = (i32)(observed - seq) >= 0;
-    if (!*done || !ch->mpeg_seq || (i32)(seq - ch->mpeg_seq) < 0) return GF2_OK;
-
-    /* Before REFERENCE, an idle engine could still be waiting to start. */
-    u32 status;
-    if (ch->f->io.read(ch->f->io.opaque, GF2_FENCE_BAR, GF2_MPEG_STATUS,
-                       GF2_FENCE_WIDTH, &status)) return GF2_EIO;
-    *done = !(status & 1);
-    if (*done) ch->mpeg_seq = 0;
+    if (*done && ch->mpeg_seq && (i32)(seq - ch->mpeg_seq) >= 0) {
+        /* Before REFERENCE, an idle engine could still be waiting to start. */
+        u32 status;
+        if (ch->f->io.read(ch->f->io.opaque, GF2_FENCE_BAR, GF2_MPEG_STATUS,
+                           GF2_FENCE_WIDTH, &status)) return GF2_EIO;
+        *done = !(status & 1);
+        if (*done) ch->mpeg_seq = 0;
+    }
+    if (*done) {
+        gf_irq_graph(ch->f);
+        return gf2_fault_check(ch);
+    }
     return GF2_OK;
 }
 
@@ -60,14 +60,6 @@ int gf2_fence_wait(struct gf2_chan *ch, struct gf2_fence fence, u32 deadline_us)
 {
     struct gf_io *io = &ch->f->io;
 
-    bool notify = ch->f->notify_wait;
-    if (notify) {
-        const u32 interrupt = M2MF_WRITE_INTERRUPT, zero = 0;
-        int rc = gf2_emit(ch, GF3_SUBC_M2MF, M2MF_NOTIFY, false, &interrupt, 1, deadline_us);
-        if (!rc) rc = gf2_emit(ch, GF3_SUBC_M2MF, M2MF_NOP, false, &zero, 1, deadline_us);
-        if (!rc) rc = gf2_kick(ch);
-        if (rc) return rc;
-    }
     for (;;) {
         u32 now, observed, delay;
         int rc = fence_state(ch);
@@ -89,14 +81,8 @@ int gf2_fence_wait(struct gf2_chan *ch, struct gf2_fence fence, u32 deadline_us)
         if (rc || done) return rc;
         delay = deadline_us - now;
         if (delay > GF2_WAIT_MAX_US) delay = GF2_WAIT_MAX_US;
-        if (notify) {
-            /* Like gf_production_wait, but interruptible. No timer tick
-             * is short enough to bound a halt by GF2_WAIT_MAX_US. */
-            u32 start = now;
-            while (ch->f->notify_wait && now - start < delay)
-                if (io->timing.clock_us(io->opaque, &now)) return GF2_EIO;
-            notify = ch->f->notify_wait;
-        } else if (io->timing.wait_us(io->opaque, delay)) return GF2_EIO;
+        gf_irq_poll(ch->f);
+        if (io->timing.wait_us(io->opaque, delay)) return GF2_EIO;
     }
 }
 
@@ -108,5 +94,8 @@ int gf2_fence_poll(struct gf2_chan *ch, struct gf2_fence fence, int *done)
     if (fence.epoch != ch->epoch) return GF2_EFAULT;
     if (ch->f->io.read(ch->f->io.opaque, GF2_FENCE_BAR, GF2_FENCE_REFERENCE,
                        GF2_FENCE_WIDTH, &observed)) return GF2_EIO;
-    return fence_done(ch, fence.seq, observed, done);
+    rc = fence_done(ch, fence.seq, observed, done);
+    if (rc || *done) return rc;
+    gf_irq_poll(ch->f);
+    return gf2_fault_check(ch);
 }

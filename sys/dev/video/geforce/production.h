@@ -44,7 +44,7 @@ struct gf_production {
     struct gfinit_resource_reject reject;
     struct gf_production_local indexes[GF_PRODUCTION_INDEXES];
     struct gf_production_local locks[GF_PRODUCTION_LOCKS];
-    /* Layer 1 outlives scratch/ROM; IRQ arg refers to this same object. */
+    /* Layer 1 outlives scratch/ROM. */
     struct gf_foundation foundation;
     /* Layer 2 owns one immovable channel for the production lifetime. */
     struct gf2_chan chan;

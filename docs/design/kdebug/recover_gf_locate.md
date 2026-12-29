@@ -48,7 +48,6 @@ u32 recover_gf_second(void);                 /* U32_MAX = 2 枚目なし */
 
 - `geforce_platform.c` の `reserve()`: identify に合格した直後に `[geforce] pci 0:<dev>.0`、2 枚目があれば
   `[geforce] second 0:<dev>.0 ignored` を出す。台帳の `ledger_resource.bdf` も `RECOVER_GF_BDF`。
-- `sys/dev/video/geforce/irq.c` の `gf_irq_attach()`: 割り込み線は見つけた BDF の `PCI_CFG_INT_LINE` (0x3C) を読む (固定の線は持たない)。
 - `sys/dev/video/geforce/diag/gf5_test.c` の `info()`: `GF5 DATA stage=info target=0:<dev>.0/10de:0221` (行の形は固定)。
 - 位置ではなく ID + subsys に結びつく決まり (BAR 長の定数、[production](../hwdev/gf/production.md)・[resources](../hwdev/gf/resources.md)) は
   位置が変わっても崩れない。資源の門の「ブリッジは GPU の経路外」はバス 0 に限ることで保たれる。

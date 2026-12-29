@@ -21,6 +21,7 @@ static u32 prefix_end, puts, gets, dma_waits, stops, releases;
 
 int serial_gate_active(void) { return 1; }
 void serial_puts_polled(const char *s) {}
+void gf_irq_poll(struct gf_foundation *f) { (void)f; }
 int gf2_fault_check(struct gf2_chan *c) { return 0; }
 void *memset(void *p, int c, unsigned n) { return kmemset(p, c, n); }
 static int clock_us(void *ctx, u32 *now) { *now = 1; return 0; }

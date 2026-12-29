@@ -136,9 +136,9 @@ static int observe(struct recover *r, void *arg)
         }
         rc = snapshot(o, p);
         if (rc) goto done;
-        p->delta.entries = p->reply.stats.entries - before.stats.entries;
         p->delta.fifo = p->reply.stats.fifo - before.stats.fifo;
         p->delta.graph = p->reply.stats.graph - before.stats.graph;
+        /* Check zero versus nonzero observations, not the refresh rate. */
         p->delta.vblank[0] = p->reply.stats.vblank[0] - before.stats.vblank[0];
         p->delta.vblank[1] = p->reply.stats.vblank[1] - before.stats.vblank[1];
         p->delta_valid = true;
@@ -230,12 +230,10 @@ static void emit(const struct gf1_observer *o, const struct gf1_phase *p,
     number(" pmc_expected=", p->snapshot, p->reply.pmc, true);
     number(" pmc_actual=", p->pmc_valid, p->pmc, true);
     number(" flags=", p->snapshot, p->reply.flags, true);
-    number(" delta_entries=", p->delta_valid, p->delta.entries, false);
     number(" delta_fifo=", p->delta_valid, p->delta.fifo, false);
     number(" delta_graph=", p->delta_valid, p->delta.graph, false);
     number(" delta_vblankA=", p->delta_valid, p->delta.vblank[0], false);
     number(" delta_vblankB=", p->delta_valid, p->delta.vblank[1], false);
-    number(" unknown=", p->snapshot, p->reply.stats.unknown, true);
     number(" bytes=", p->page, p->reply.bytes, false);
     number(" bad_off=", p->page, p->reply.bad_off, true);
     number(" crc_before=", p->before_valid, p->crc_before, true);

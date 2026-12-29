@@ -5,7 +5,6 @@
 #include "debug_probe.h"
 #include "geforce_module.h"
 #include "geforce_imports.h"
-#include "../../../platform/pc98/video/geforce/geforce_tick.h"
 #include "production.h"
 #include "platform_module_pair.h"
 #include "config.h"
@@ -226,16 +225,12 @@ static int geforce_detach(struct module_record *r)
     /* Device context and restoration callbacks live for the whole boot. */
     const struct geforce_platform *p=context.platform;
     const struct gf_production *owner=p ? p->opaque : 0;
-    if (rc || mod.registered || (owner && (owner->foundation.registered ||
+    if (rc || mod.registered || (owner && (
         owner->foundation.running || owner->foundation.bm ||
         owner->foundation.mapped || owner->foundation.imem.used ||
         owner->chan.state != GF2_OFF || owner->chan.fault.latched ||
         owner->chan.mapped || owner->chan.vram_reserved ||
         owner->chan.staging_live))) {
-        display_restore_slot=restore;
-        return 0;
-    }
-    if (geforce_tick_bind(0,0)) {
         display_restore_slot=restore;
         return 0;
     }

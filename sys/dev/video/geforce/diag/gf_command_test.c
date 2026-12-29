@@ -136,9 +136,9 @@ static int vblank(struct gf2_observer *o)
     }
     if (!rc) rc = command_call(o, GF2T_SNAPSHOT);
     if (!rc) {
-        o->delta.entries = o->reply.stats.entries - before.entries;
         o->delta.fifo = o->reply.stats.fifo - before.fifo;
         o->delta.graph = o->reply.stats.graph - before.graph;
+        /* Check zero versus nonzero observations, not the refresh rate. */
         o->delta.vblank[0] = o->reply.stats.vblank[0] - before.vblank[0];
         o->delta.vblank[1] = o->reply.stats.vblank[1] - before.vblank[1];
         if (!o->delta.vblank[0] || o->delta.vblank[1] ||
@@ -213,12 +213,11 @@ static void number(const char *key, u32 value, bool hex)
 static void stats(const char *key, const struct gf_irq_stats *s)
 {
     serial_puts_polled(key);
-    number(" entries=", s->entries, false);
     number(" fifo=", s->fifo, false); number(" graph=", s->graph, false);
     number(" vblankA=", s->vblank[0], false); number(" vblankB=", s->vblank[1], false);
-    number(" pmc=", s->pmc, true); number(" pfifo=", s->pfifo, true);
+    number(" pfifo=", s->pfifo, true);
     number(" pgraph=", s->pgraph, true); number(" nsource=", s->nsource, true);
-    number(" nstatus=", s->nstatus, true); number(" unknown=", s->unknown, true);
+    number(" nstatus=", s->nstatus, true);
 }
 static void emit(struct gf2_observer *o, const char *phase, u32 session, bool available)
 {

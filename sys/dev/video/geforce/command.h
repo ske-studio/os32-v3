@@ -135,7 +135,7 @@ struct gf2_chan {
     u32 B, cur, put, free, max, seq, epoch;
     volatile u32 *va;
     struct gf2_fault fault;
-    struct gf_irq_stats seen;
+    u32 seen_fifo, seen_graph;
     u8 bitmap[GF2_RAMHT_BITMAP_BYTES];
     struct gf2_object push_dma, vram_dma, pci_dma;
     struct gf_inst grctx;

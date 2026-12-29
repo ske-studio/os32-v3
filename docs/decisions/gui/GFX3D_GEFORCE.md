@@ -1,7 +1,7 @@
 # GeForce 6200 への訳 (3 冊目: 3D・四角・装置の値・PMPEG)
 
 > 状態: **実装済み** (2026-12-28、G1〜G10)。本文の「まだ無い段」「後の段」「スタブ」は書いた時の順を示す記録。1 冊目は [GFX3D_DESIGN.md](GFX3D_DESIGN.md)、記録の意味は [GFX3D_RECORDS.md](GFX3D_RECORDS.md) (以下「3d」)。
-この冊は 3d の §4 で、節の番号は 2〜4 冊目で通し (§1〜§3・§5・§6 は 3d、§7 は [GFX3D_LIB.md](GFX3D_LIB.md))。Ra266 の 6200 (2026-12-28) で `g3ddemo` の立方体 (固定・プログラムの両方の道) と `gfxdiag 3d` が動いた。ほかは実機で未確認 (§4.13)。
+この冊は 3d の §4 で、節の番号は 2〜4 冊目で通し (§1〜§3・§5・§6 は 3d、§7 は [GFX3D_LIB.md](GFX3D_LIB.md))。Ra266 の 6200 (2026-12-28) で `g3ddemo` の立方体 (固定・プログラムの両方の道) と `gfxdiag 3d` が動いた。ほかは実機で未確認 (§4.13)。 GeForce は割り込みと定期の見回りを使わない形に変えた (2026-12-29)。本文の割り込みの説明 (`vblank_irq`、NOTIFY、`drain`) は書いた時の物で、今の形は [layers.md](../../design/drivers/video/geforce/layers.md) が正。
 略号: M = Mesa nv30 (MIT)、X・XN = xf86-video-nouveau/src (MIT)、XK = nouveau の dispnv04 (MIT)、XML = envytools の nv30-40_3d.xml、NM = Mesa nouveau_video.c と nvkm の mpeg/nv31.c・nv40.c・nv44.c (MIT)、V = sys/hal/gfx/v2、GF/ = sys/dev/video/geforce。「装置の値」= 番号だけを装置の事実として採った物 (出所を横に書く)。
 
 ## 4. GeForce 6200 (NV44A、class 0x4497) への訳

@@ -3,7 +3,6 @@
  * GR gate: nvkm/engine/gr/nv40.c:268. The composed release order, initial
  * reference test and explicit recovery are OS32's contracts. */
 #include "command.h"
-#include "../../../include/io.h"
 #include "../../../include/kprintf.h"
 
 enum {
@@ -30,12 +29,17 @@ static int close_gates(struct gf2_chan *ch)
     return GF2_OK;
 }
 
+static void command_seen(struct gf2_chan *ch)
+{
+    gf_irq_poll(ch->f);
+    ch->seen_fifo = ch->f->stats.fifo;
+    ch->seen_graph = ch->f->stats.graph;
+}
+
 static int command_irq(struct gf2_chan *ch, bool enable)
 {
-    unsigned flags = irq_save();
-    if (enable) gf_irq_snapshot(ch->f, &ch->seen);
+    if (enable) command_seen(ch);
     int rc = gf_irq_enable(ch->f, enable, enable, ch->heads);
-    irq_restore(flags);
     return rc ? GF2_EIO : GF2_OK;
 }
 
@@ -94,7 +98,7 @@ int gf2_start(struct gf2_chan *ch, struct gf_foundation *f)
     ch->heads = f->wanted_heads; /* Preserve F1's VBLANK request. */
     ch->state = GF2_INIT;
     ch->fault = (struct gf2_fault){0};
-    gf_irq_snapshot(f, &ch->seen);
+    command_seen(ch);
     ch->seq = 0;
     ch->mpeg_seq = 0;
     ch->epoch++;

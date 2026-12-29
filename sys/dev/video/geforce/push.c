@@ -52,15 +52,16 @@ static int push_poll(struct gf2_chan *ch, u32 deadline)
     return GF2_OK;
 }
 
-static int push_wait(struct gf2_chan *ch)
+static int push_wait(struct gf2_chan *ch, u32 *spins)
 {
+    if (!((*spins)++ & 31)) gf_irq_poll(ch->f);
     struct gf_io *io = &ch->f->io;
     return io->timing.wait_us(io->opaque, GF2_WAIT_MIN_US) ? GF2_EIO : GF2_OK;
 }
 
 /* nouveau_dma.c:41-66,70-91: ignore transient GETs outside the ring/skips.
  * Unlike the reference timeout, the operation's absolute deadline is fixed. */
-static int push_get(struct gf2_chan *ch, u32 deadline, bool after_skips, u32 *get)
+static int push_get(struct gf2_chan *ch, u32 deadline, bool after_skips, u32 *get, u32 *spins)
 {
     struct gf_io *io = &ch->f->io;
     for (;;) {
@@ -76,7 +77,7 @@ static int push_get(struct gf2_chan *ch, u32 deadline, bool after_skips, u32 *ge
             if (*get >= GF2_PUSH_SKIPS &&
                 (!after_skips || *get > GF2_PUSH_SKIPS)) return GF2_OK;
         }
-        rc = push_wait(ch);
+        rc = push_wait(ch, spins);
         if (rc) return rc;
     }
 }
@@ -118,16 +119,17 @@ static int push_reserve(struct gf2_chan *ch, u32 words, u32 deadline)
     /* GF_FEAT2_DESIGN section 3: publish pending packets before GET waits. */
     rc = gf2_kick(ch);
     if (rc) return rc;
+    u32 spins = 0;
     while (ch->free < words) {
         u32 get;
-        rc = push_get(ch, deadline, false, &get);
+        rc = push_get(ch, deadline, false, &get, &spins);
         if (rc) return rc;
         if (get <= ch->cur) {
             ch->free = ch->max - ch->cur;
             if (ch->free >= words) break;
             /* nouveau_dma.c:110-132: legacy absolute jump, then skip NOPs. */
             ch->va[ch->cur++] = ch->B | GF2_PUSH_JUMP;
-            rc = push_get(ch, deadline, true, &get);
+            rc = push_get(ch, deadline, true, &get, &spins);
             if (rc) return rc;
             rc = push_put(ch, GF2_PUSH_SKIPS);
             if (rc) return rc;
@@ -135,7 +137,7 @@ static int push_reserve(struct gf2_chan *ch, u32 words, u32 deadline)
         }
         ch->free = get - ch->cur - 1U;
         if (ch->free < words) {
-            rc = push_wait(ch);
+            rc = push_wait(ch, &spins);
             if (rc) return rc;
         }
     }

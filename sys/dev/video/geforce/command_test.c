@@ -60,6 +60,7 @@ static int wait_fault(struct gf2_chan *ch, u32 deadline)
     struct gf_io *io = &ch->f->io;
     for (;;) {
         u32 now, delay;
+        gf_irq_poll(ch->f);
         int rc = gf2_fault_check(ch);
         if (rc) return rc;
         if (io->timing.clock_us(io->opaque, &now)) return GF2_EIO;
@@ -203,7 +204,10 @@ static int call(struct gf_foundation *f, const struct gf2_test_request *q,
              reference(ch, q->deadline_us) : GF2_ESTATE;
         break;
     case GF2T_SNAPSHOT:
-        if (ch->state != GF2_OFF && f->running) rc = gf2_fault_check(ch);
+        if (ch->state != GF2_OFF && f->running) {
+            gf_irq_poll(f);
+            rc = gf2_fault_check(ch);
+        }
         break;
     case GF2T_STOP:
         rc = owner ? owner->stop(owner->owner, q->deadline_us) :

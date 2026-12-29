@@ -3,11 +3,9 @@
 #include "gf2_test.h"
 #include "diag/gfinit_bus.h"
 #include "../../../include/memmap.h"
-#include "../../../include/io.h"
 #include "geforce_module.h"
 
-/* The lease bus owns the diagnostic foundation. IRQ/tick only use its
- * permanent pointer, never PCI checks or the recover window. */
+/* The lease bus owns the diagnostic foundation. */
 static int diagnostic_read(void *opaque, u32 bar, u32 off, u32 width, u32 *value)
 {
     struct gf_foundation *f=((struct gfinit_bus *)opaque)->foundation;
@@ -31,7 +29,7 @@ static int diagnostic_write(void *opaque, u32 bar, u32 off, u32 width, u32 value
 static int prepare(struct gf_foundation *f, const struct recover_bar_extent *bars, u32 n)
 {
     if (!f || !bars || n!=RECOVER_BAR_COUNT || !f->io.opaque ||
-        f->revoked || f->bm || f->registered || f->mapped || f->running || f->imem.used)
+        f->revoked || f->bm || f->mapped || f->running || f->imem.used)
         return GF1_EINVAL;
     struct gfinit_bus *bus=f->io.opaque;
     if (bus->foundation!=f || !bus->ready) return GF1_EINVAL;
@@ -78,9 +76,7 @@ static int call(struct gf_foundation *f, const struct gf1_test_request *q,
     case GF1T_STOP: rc=gf_foundation_stop(f);break;
     case GF1T_REVOKE: gf_foundation_revoke(f);break;
     case GF1T_HEADS: {
-        unsigned flags=irq_save();
         rc=f->running ? gf_irq_enable(f,f->wanted_fifo!=0,f->wanted_graph!=0,q->heads) : GF1_EINVAL;
-        irq_restore(flags);
         break;
     }
     case GF1T_INST_PAGE: rc=f->running ? inst_page(f,reply) : GF1_EINVAL;break;
@@ -92,7 +88,7 @@ static int call(struct gf_foundation *f, const struct gf1_test_request *q,
     case GF1T_SNAPSHOT: break;
     }
     reply->command=f->expected_command;reply->pmc=f->expected_pmc;
-    reply->flags=(f->bm?1U:0)|(f->mapped?2U:0)|(f->registered?4U:0)|
+    reply->flags=(f->bm?1U:0)|(f->mapped?2U:0)|
         (f->running?8U:0)|(f->revoked?16U:0);
     gf_irq_snapshot(f,&reply->stats);
     return reply->rc=rc;

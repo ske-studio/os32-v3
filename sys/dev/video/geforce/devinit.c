@@ -9,7 +9,7 @@
 #include "../../../include/kprintf.h"
 #include "../../../../lib/crc32_core.inc"
 #include "rom.inc"
-/* IRQ/tick use the permanent BAR0 map: no PCI scan, waits or VGA windows.
+/* Foundation uses the permanent BAR0 map: no PCI scan, waits or VGA windows.
  * nouveau nvkm/subdev/mc/nv04.c:94 nv04_mc_intr_pending uses direct MMIO. */
 static int foundation_read(void *opaque, u32 bar, u32 off, u32 width, u32 *value)
 {
