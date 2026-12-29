@@ -2,6 +2,7 @@
 #include "gf_v2.h"
 #include "gf3d.h"
 #include "gf_mpeg.h"
+#include "gf_vdec.h"
 #include "sys/hal/gfx/v2/gfx2_3d.h"
 
 static bool ready(const struct gf_v2 *g)
@@ -26,7 +27,7 @@ static int word(struct gf_v2 *g, u16 method, u32 value, u32 dl)
     return gf2_emit(g->ch, GF3D_SUBC, method, false, &value, 1, dl);
 }
 
-static int flush_texture(struct gf_v2 *g, u32 dl)
+int flush_texture(struct gf_v2 *g, u32 dl)
 {
     int rc = word(g, 0x1710, 0, dl);
     if (!rc) rc = word(g, 0x1fd8, 2, dl);
@@ -91,6 +92,7 @@ static int gf3d_walk(struct gf_v2 *g, const struct gfx2_ext *x, int emit, u32 dl
         mpeg = false;
         gfx2_3d_apply(&st, p);
         switch (p->code) {
+        case GFX2_EXT_MPEG_PICTURE: RUN(gf_vdec_picture, rec); continue;
         case GFX2_EXT_3D_RASTER:
             dirty |= RASTER | STATE | FRAG;
             if (st.program[1] && st.program[1]->lang) dirty |= VPROG;

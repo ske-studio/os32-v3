@@ -62,6 +62,30 @@ int gfx2_extended_for(const struct gfx2_ext_caller *caller, u32 a, u32 gen,
     return OS32_ERR_NOSYS;
 }
 
+static bool picture_supported(struct gfx2_adapter *a, struct gfx2_surf *y, struct gfx2_surf *uv)
+{
+    struct gfx2_surf ry, rc, map;
+    gfx2_probe_surf(a, GFX2_FMT_RGB565, 64, 64, &ry);
+    gfx2_probe_surf(a, GFX2_FMT_ARGB8888, 32, 32, &rc);
+    gfx2_probe_surf(a, GFX2_FMT_ARGB8888, 4, 64, &map);
+    struct gfx2_ext_ref refs[] = {
+        {.s=y, .access=GFX2_CPU_W}, {.s=uv, .access=GFX2_CPU_W},
+        {.s=&ry, .access=GFX2_CPU_R}, {.s=&rc, .access=GFX2_CPU_R}, {.s=&map, .access=GFX2_CPU_R}
+    };
+    struct {
+        GFX2_ExtList list;
+        GFX2_MpegPicture pic;
+    } probe = {
+        .list.h = {GFX2_EXT_LIST, sizeof(probe)},
+        .pic = {.h={GFX2_EXT_MPEG_PICTURE, sizeof(probe.pic)},
+                .dst={.fmt=GFX2_VIDEO_FMT_NV12, .w=64, .h=64, .p={{1,0},{2,0}}},
+                .res_y={3,0}, .res_c={4,0}, .map={5,0}}
+    };
+    struct gfx2_ext x = {&probe.list.h, sizeof(probe), refs, 5};
+    struct gfx2_exec ex = {.ext = &x};
+    return !a->be->check(a->ctx, &ex);
+}
+
 static void gfx2_mpeg_caps(struct gfx2_adapter *a, GFX2_ExtCaps *caps)
 {
     caps->now_sw = caps->exact = 1;
@@ -82,7 +106,7 @@ static void gfx2_mpeg_caps(struct gfx2_adapter *a, GFX2_ExtCaps *caps)
     for (int i = 0; i < 6; ++i) probe.mb.coeff[i][0] = 1;
     struct gfx2_ext x = {&probe.list.h, sizeof(probe), refs, 2};
     struct gfx2_exec ex = {.ext = &x};
-    caps->hw = caps->now_hw = !a->be->check(a->ctx, &ex);
+    caps->hw = caps->now_hw = !a->be->check(a->ctx, &ex) || picture_supported(a, &y, &uv);
 }
 
 int gfx2_ext_caps_for(const struct gfx2_ext_caller *caller, u32 a, u32 gen,

@@ -1,16 +1,7 @@
 #include "../mpeg_int.h"
+#include "mpeg_mmx.h"
 
 typedef short v4[4] __attribute__((aligned(8)));
-
-static int cpu_mmx(void)
-{
-    unsigned a, d, f, g;
-    __asm__("pushfl; popl %0; movl %0,%1; xorl $0x200000,%1; pushl %1; popfl;"
-            "pushfl; popl %1; pushl %0; popfl" : "=&r"(f), "=&r"(g) : : "cc");
-    if (!((f ^ g) & 0x200000)) return 0;
-    __asm__("cpuid" : "=a"(a), "=d"(d) : "a"(1) : "ebx", "ecx");
-    return d >> 23 & 1;
-}
 
 /* MMX で 4 項ずつ。level が契約の -2047〜2047 なら結果は mpeg_iq と同じ。CPU に MMX が無ければ 0 を返し、何も書かない。 */
 int mpeg_iq_fast(const GFX2_MpegMacroblock *cmd, unsigned b, const short *level, short out[64])

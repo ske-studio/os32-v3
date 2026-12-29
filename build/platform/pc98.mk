@@ -12,6 +12,7 @@ C_PLATFORM += sys/platform/pc98/storage/pc98_part.c
 C_PLATFORM += sys/net/nic_irq.c
 C_PLATFORM += sys/platform/pc98/usb_platform.c sys/dev/usb/ehci_quiesce.c sys/dev/usb/ehci_handoff.c
 C_PLATFORM += sys/platform/pc98/usb_load.c
+C_PLATFORM += sys/dev/video/rage128/rage128_module.c sys/platform/pc98/rage128_port.c
 
 $(BUILD_OUT)/lgy98/ne2000_io.o: sys/dev/net/ne2000/ne2000_io.asm $(LAYOUT_HEADER)
 	mkdir -p $(@D)

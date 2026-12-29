@@ -1,15 +1,16 @@
 /* D6 §5: real GX queue, byte-addressed surfaces with guarded rows. */
 #include "userland/lib/gfx/v2/mpeg_int.h"
 
-enum { PITCH=40, HEIGHT=32, GUARD=0xa5 };
+enum { PITCH=72, HEIGHT=64, GUARD=0xa5 };
 static struct surface {
     GFX2_SurfaceDesc d;
     u8 data[HEIGHT][PITCH];
     int locked;
-} surfaces[11];
+} surfaces[14];
 static u8 expected[4][HEIGHT][PITCH];
 static u32 generation=7, descs, locks, submits, adapters, held[9], depth;
-static int bad, diagnosing;
+static int bad, diagnosing, shader, scratch, checks, created;
+static int caps(u32 a,GFX2_Caps *c,u32 n);
 enum scenario { NORMAL, PENDING, SINGLE, SOFTWARE, UNRESOLVED, INVALID };
 static enum scenario scenario;
 static const char *events;
@@ -26,7 +27,7 @@ static int adapter(u32 a,u32 *g) { ++adapters; *g=generation; return 0; }
 static int desc(u32 sid,GFX2_SurfaceDesc *d)
 {
     ++descs;
-    if (!sid || sid>10) return OS32_ERR_INVAL;
+    if (!sid || sid>13) return OS32_ERR_INVAL;
     *d=surfaces[sid].d;
     return 0;
 }
@@ -34,7 +35,7 @@ static int lock(u32 sid,u32 flags,void **va,u32 *pitch)
 {
     observe(sid<=3 ? 'D' : 'R');
     ++locks;
-    if (!sid || sid>10 || depth>=9) return OS32_ERR_INVAL;
+    if (!sid || sid>13 || depth>=9) return OS32_ERR_INVAL;
     if (surfaces[sid].locked) return OS32_ERR_BUSY;
     if (!diagnosing && flags!=(sid<=3 ? 0 : GFX2_LOCK_READONLY)) bad=1;
     held[depth++]=sid;
@@ -108,7 +109,7 @@ static int ext_caps(u32 a,u32 ag,u32 code,GFX2_ExtCaps *out)
 }
 
 static KernelAPI api = {
-    .gfx2_extended=extended, .gfx2_ext_caps=ext_caps, .caller_identity=identity, .gfx2_adapter_gen=adapter, .gfx2_surface_desc=desc,
+    .gfx2_caps=caps, .gfx2_extended=extended, .gfx2_ext_caps=ext_caps, .caller_identity=identity, .gfx2_adapter_gen=adapter, .gfx2_surface_desc=desc,
     .gfx2_lock=lock, .gfx2_unlock=unlock, .gfx2_submit=submit,
     .gfx2_fence_wait=wait, .gfx2_check_actual=actual
 };
@@ -119,7 +120,7 @@ static int session(u32 a,GFX2_SessionInfo *s)
     *s=(GFX2_SessionInfo){.adapter_gen=generation,.transfer_fmt=GFX2_FMT_INDEX8};
     return 0;
 }
-static int caps(u32 a,GFX2_Caps *c,u32 n) { *c=(GFX2_Caps){.heads=1}; return 0; }
+static int caps(u32 a,GFX2_Caps *c,u32 n) { *c=(GFX2_Caps){.heads=1,.ps_version=shader}; return 0; }
 static int head(u32 a,u32 h,GFX2_HeadInfo *i) { *i=(GFX2_HeadInfo){.attached=1}; return 0; }
 static int screen(u32 a,u32 h,u32 role,u32 *sid) { *sid=1; return 0; }
 static const WmGfx wm = {
@@ -392,6 +393,8 @@ static int ownership(GX *g)
     return 0;
 }
 
+#include "os32_gfx2_3d.h"
+#include <string.h>
 #include <stdarg.h>
 #include <stdio.h>
 #undef snprintf
@@ -424,6 +427,14 @@ static int count(void) { return 1; }
 static int info(u32 a,GFX2_AdapterInfo *out) { out->flags=GFX2_AF_ACTIVE; return 0; }
 static int create(u32 a,u16 w,u16 h,u8 fmt,u8 pool,u8 use,u32 *sid)
 {
+    if (use==GFX2_USE_TEXTURE) {
+        if (scratch>=3 || pool!=GFX2_POOL_VRAM) return OS32_ERR_INVAL;
+        *sid=11+scratch++;
+        ++created;
+        surfaces[*sid].d=(GFX2_SurfaceDesc){.sid=*sid,.gen=9,.w=w,.h=h,.fmt=fmt,
+            .pitch=PITCH,.bytes=PITCH*h,.pool=pool};
+        return 0;
+    }
     if (item==HALF_PEL && fault==3 && top==7) return OS32_ERR_NOSPC;
     if (top>=10) return OS32_ERR_NOSPC;
     *sid=++top;
@@ -433,8 +444,9 @@ static int create(u32 a,u16 w,u16 h,u8 fmt,u8 pool,u8 use,u32 *sid)
 }
 static int diag_lock(u32 sid,u32 flags,void **va,u32 *pitch)
 {
+    if (sid>=11 && (flags!=GFX2_LOCK_DISCARD || sid!=11+depth)) bad=1;
     if (item==HALF_PEL && fault==4 && sid==8 && !flags) return OS32_ERR_NOSPC;
-    if (sid>=2 && sid<=4 && flags==GFX2_LOCK_READONLY) {
+    if (sid>=2 && sid<=(item>=MPEG_COUNT ? 5 : 4) && flags==GFX2_LOCK_READONLY) {
         int bit=1<<(sid-2);
         if (readback & bit) bad=1;
         readback|=bit;
@@ -443,20 +455,81 @@ static int diag_lock(u32 sid,u32 flags,void **va,u32 *pitch)
 }
 static int release(u32 a,u32 ag,u32 sid,u32 sg,u32 *gone)
 {
+    if (sid>=11) {
+        if (depth || sid!=10+scratch || sg!=9) bad=1;
+        --scratch;
+        *gone=1;
+        return 0;
+    }
     if (depth || sid!=top || (item==WIDE32 && !presented)) bad=1;
     *gone=1;
     if (--top==1) {
         int failed=item==HALF_PEL && fault>=3;
-        int expected=failed ? 0 : item==YUV422 ? 1 : item==CB_NV12 ? 3 : 7;
-        if (readback!=expected || calls!=(failed ? 0 : 1)) bad=1;
+        int expected=item>=MPEG_COUNT ? 15 : failed ? 0 : item==YUV422 ? 1 : item==CB_NV12 ? 3 : 7;
+        if (readback!=expected || calls!=(item>=MPEG_COUNT ? 2 : failed ? 0 : 1)) bad=1;
         ++item;
+        shader=item>=MPEG_COUNT;
         readback=calls=0;
     }
     return 0;
 }
+/* DVD_SHADER_DESIGN §2. i386 の LE の面だけから診断の描き先を復元する。 */
+static int picture(const GFX2_ExtList *list)
+{
+    const GFX2_MpegPicture *m=(const void *)(list+1);
+    if (depth || list->h.bytes!=sizeof(*list)+sizeof(*m) || m->h.bytes!=sizeof(*m) ||
+        m->map.sid!=11 || m->res_y.sid!=12 || m->res_c.sid!=13 || m->refs>2)
+        return OS32_ERR_INVAL;
+    if (list->check) {
+        ++checks;
+        return fault ? GFX2_HOW_NOSUPPORT : GFX2_HOW_HW;
+    }
+    for (int c=0; c<2; ++c) {
+        int step=1<<c, height=64>>c;
+        for (int y=0; y<height; ++y) {
+            int p=y&1;
+            if (m->picture && m->picture!=p+1u) continue;
+            for (int x=0; x<32; ++x) {
+                int sum=0, residual=0;
+                for (int s=0; s<2; ++s) {
+                    int row=(8*c+4*p+2*s)*4+y/(16>>c);
+                    u32 a,b;
+                    memcpy(&a,&surfaces[11].data[row][4*(x/16)],4);
+                    memcpy(&b,&surfaces[11].data[row+4][4*(x/16)],4);
+                    if (!s && (b>>24)) {
+                        u16 r;
+                        memcpy(&r,&surfaces[12+c].data[y][2*x],2);
+                        residual=(int)r-256;
+                    }
+                    int wt=(b>>16)&255;
+                    if (!wt) {
+                        if (a!=((4097u-p)<<16 | 4096u) || (b&0xffffff)) bad=1;
+                        continue;
+                    }
+                    int i=x+step*((int)(a&65535)-4096);
+                    int j=y-p+(int)(a>>16)-4096;
+                    int dx=step*(b&255), dy=(b>>8)&255;
+                    if (s>=m->refs || i<0 || i+dx>=32 || j<0 || j+dy>=height)
+                        return OS32_ERR_INVAL;
+                    u8 (*src)[PITCH]=surfaces[m->src[s].p[c].sid].data;
+                    sum+=wt*((src[j][i]+src[j][i+dx]+src[j+dy][i]+src[j+dy][i+dx]+2)/4);
+                }
+                int v=(sum+1)/2+residual;
+                surfaces[m->dst.p[c].sid].data[y][x]=v<0 ? 0 : v>255 ? 255 : v;
+            }
+        }
+    }
+    return 0;
+}
+
 static int extended(u32 a,u32 ag,const GFX2_ExtHeader *cmd)
 {
-    if (cmd->code==43) return OS32_ERR_NOSYS;
+    if (cmd->code==43) {
+        const GFX2_ExtList *list=(const void *)cmd;
+        if (((const GFX2_ExtHeader *)(list+1))->code==GFX2_EXT_MPEG_PICTURE)
+            return picture(list);
+        return OS32_ERR_NOSYS;
+    }
     const GFX2_VideoBlit *b=(const void *)cmd;
     if (depth || item!=WIDE32 || b->src.w!=17 || b->src.h!=16 || b->f.w!=32 ||
         b->op!=GFX2_VIDEO_OP_CONVERT || b->target.x!=8 || b->target.y!=8 ||
@@ -502,17 +575,22 @@ int snprintf(char *out,size_t size,const char *fmt,...)
 static void print(const char *s)
 {
     static const char *names[]={"level-dc","dequant-inter","dequant-even","signed-ac",
-        "half-pel","field-split","dual-prime","cb-i420","cb-yv12","cb-nv12","yuv422","empty","wide32"};
+        "half-pel","field-split","dual-prime","cb-i420","cb-yv12","cb-nv12","yuv422","empty","wide32",
+        "intra","intra-field","half","b","field-dct","field","16x8","dual","dual-top","dual-bottom","second"};
     char pass[80];
     const char *want;
     if (fault==1 || fault==2) want="mpegdiag: FAIL gfx2_draw_enter rc=-4\n";
     else {
         if (closed!=1) bad=1;
-        if (lines>=13) want=fault ? "mpegdiag: FAIL 12/13\n" : "mpegdiag: PASS 13/13\n";
-        else if (fault && lines==4) want="mpeg half-pel: FAIL rc=-4 at=0\n";
+        if (lines>=24) want=fault ? "mpegdiag: pixels FAIL 12/24 skip=11\n" : "mpegdiag: pixels PASS 24/24 skip=0\n";
+        else if (lines>=13) {
+            snprintf(pass,sizeof(pass),fault ? "mpeg nv12-%s: SKIP mpeg=sw diff=0\n" : "mpeg nv12-%s: PASS mpeg=hw diff=0\n",names[lines]);
+            want=pass;
+        }
+        else if (fault && lines==4) want="mpeg half-pel: FAIL rc=-4 at=0  ";
         else {
-            snprintf(pass,sizeof(pass),"mpeg %s: PASS%s\n",names[lines],
-                     lines==YUV422 || lines==EMPTY ? "" : " mpeg=sw");
+            snprintf(pass,sizeof(pass),"mpeg %s: PASS%s%s",names[lines],
+                     lines==YUV422 || lines==EMPTY ? "" : " mpeg=sw", lines%2 || lines==12 ? "\n" : "  ");
             want=pass;
         }
     }
@@ -545,11 +623,16 @@ static int diagnostic(void)
     api.kbd_trygetkey=key;
     for (fault=0; fault<=4; ++fault) {
         item=readback=blit=presented=keys=closed=lines=calls=allocs=0;
+        if (fault==3) ++generation;
+        checks=created=0;
+        shader=0;
         top=1;
         submits=0;
         int early=fault==1 || fault==2;
-        if (mpegdiag(60)!=!!fault || bad || depth || top!=1 || keys!=!fault ||
-            closed!=!early || lines!=(early ? 1 : 14) || item!=(early ? 0 : 13) ||
+        if (mpegdiag(60,3)!=!!fault || bad || depth || top!=1 || keys!=!fault ||
+            closed!=!early || lines!=(early ? 1 : 25) || item!=(early ? 0 : 24) ||
+            checks!=(fault==0 ? 11 : fault==3 ? 3 : 0) ||
+            created!=(fault==0 ? 3 : fault==3 ? 9 : 0) || scratch!=(fault<3 ? 3 : 0) ||
             presented!=!early || submits!=!early) return 17+fault;
     }
     return 0;

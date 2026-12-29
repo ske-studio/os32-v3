@@ -132,7 +132,7 @@ MOD_geforce_SRCS := $(addprefix sys/dev/video/geforce/,geforce_body.c backend_ge
     gf_v2_alloc.c gf_v2_display.c gf_v2_enum.c gf_v2_fence.c gf_v2_gart.c gf_v2_life.c gf_v2_ops.c \
     gf3d_objects.c gf3d_list.c gf3d_target.c gf3d_draw.c gf3d_state.c \
     gf3d_texture.c gf3d_fragment.c gf3d_program.c gf3d_layout.c gf3d_copy.c \
-    gf3d_query.c gf3d_quad.c gf_mpeg.c gf_prop.c \
+    gf3d_query.c gf3d_quad.c gf_mpeg.c gf_vdec.c gf_vdec_fp.c gf_prop.c \
     gf_v2_preflight.c gf_v2_tables.c)
 # Keep the service subdirectories (both fifo.c and display/fifo.c are linked).
 MOD_geforce_TREE_SRCS := sys/dev/pci/pci_locate.c sys/platform/pc98/geforce/resources.c \
@@ -192,7 +192,8 @@ MOD_awacs_SRCS := $(addprefix sys/dev/sound/awacs/,awacs_body.c awacs_codec.c aw
 MOD_awacs_LDFLAGS := --gc-sections -u awacs_module_ops
 MOD_awacs_RESIDENT := sys/platform/powermac/snd_boot.c
 MODULES += rage128
-MOD_rage128_ON := powermac
+MOD_rage128_ON := pc98 powermac
+MOD_rage128_SHIP := powermac
 MOD_rage128_NEED := EXEC
 MOD_rage128_SRCS := $(addprefix sys/dev/video/rage128/,rage128_body.c r128_clock.c r128_mode.c r128_snapshot.c r128_v1.c r128_v2.c r128_draw.c r128_dac.c \
     r128_ddc.c r128_cursor.c r128_pkt.c r128_send_mmio.c \

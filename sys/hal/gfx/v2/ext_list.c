@@ -204,6 +204,67 @@ static bool stencil_valid(const GFX2_3dStencil *s)
            s->fail <= 7 && s->zfail <= 7 && s->zpass <= 7;
 }
 
+static int bind_mpeg_plane(struct list_scan *l, GFX2_VideoRef *r, u32 access,
+                           u32 fmt, u32 w, u32 h)
+{
+    int rc = bind_surface(l, &r->sid, access);
+    if (rc) return rc;
+    const struct gfx2_surf *s = gfx2_ext_surf(&l->x, r->sid);
+    if (s->fmt != fmt || s->w != w || s->h != h) return OS32_ERR_INVAL;
+    return s->gen == r->gen ? 0 : OS32_ERR_STALE;
+}
+
+static int bind_mpeg_frames(struct list_scan *l, GFX2_VideoFrame *d, GFX2_VideoFrame src[2])
+{
+    struct gfx2_video_plane cell[3];
+    unsigned n = gfx2_video_planes(d->fmt, d->w, d->h, cell);
+    for (int i = 0; i < 3; ++i) {
+        GFX2_VideoFrame *f = i ? &src[i-1] : d;
+        if (!f->fmt) continue;
+        for (unsigned p = 0; p < n; ++p) {
+            int rc = bind_mpeg_plane(l, &f->p[p], i ? GFX2_CPU_R : GFX2_CPU_W,
+                                     cell[p].fmt, cell[p].w, cell[p].h);
+            if (rc) return rc;
+        }
+    }
+    return 0;
+}
+
+static int gfx2_ext_list_picture(struct list_scan *l, GFX2_ExtHeader *rec)
+{
+    GFX2_MpegPicture *m = (void *)rec;
+    if (rec->bytes != sizeof(*m) || l->x.bytes != sizeof(GFX2_ExtList) + sizeof(*m))
+        return OS32_ERR_INVAL;
+    GFX2_VideoFrame *d = &m->dst;
+    u32 w = d->w, h = d->h;
+    if (m->picture > GFX2_MPEG_PICTURE_BOTTOM || m->refs > 2 || d->fmt != GFX2_VIDEO_FMT_NV12 ||
+        !w || !h || w > 65535 || h > 65535 || ((w | h) & 15) || (m->picture && (h & 31)))
+        return OS32_ERR_INVAL;
+    for (u32 i = 0; i < 2; ++i) {
+        const GFX2_VideoFrame *f = &m->src[i];
+        if (i < m->refs) {
+            if (f->fmt != d->fmt || f->w != w || f->h != h) return OS32_ERR_INVAL;
+        } else if (f->fmt) return OS32_ERR_INVAL;
+    }
+    int rc = bind_mpeg_frames(l, d, m->src);
+    if (rc) return rc;
+    for (u32 i = 0; i < m->refs; ++i) {
+        bool y = m->src[i].p[0].sid == d->p[0].sid;
+        bool uv = m->src[i].p[1].sid == d->p[1].sid;
+        if ((y || uv) && !(m->picture && y && uv)) return OS32_ERR_INVAL;
+    }
+    rc = bind_mpeg_plane(l, &m->res_y, GFX2_CPU_R, GFX2_FMT_RGB565, w, h);
+    if (!rc) rc = bind_mpeg_plane(l, &m->res_c, GFX2_CPU_R, GFX2_FMT_ARGB8888, w/2, h/2);
+    if (!rc) rc = bind_mpeg_plane(l, &m->map, GFX2_CPU_R, GFX2_FMT_ARGB8888, w/16, h);
+    if (rc) return rc;
+    for (unsigned p = 0; p < 2; ++p) {
+        u32 sid = d->p[p].sid;
+        if (m->res_y.sid == sid || m->res_c.sid == sid || m->map.sid == sid)
+            return OS32_ERR_INVAL;
+    }
+    return 0;
+}
+
 static int gfx2_ext_list_mpeg(struct list_scan *l, GFX2_ExtHeader *rec)
 {
     GFX2_MpegMacroblock *m = (void *)rec;
@@ -225,21 +286,8 @@ static int gfx2_ext_list_mpeg(struct list_scan *l, GFX2_ExtHeader *rec)
             if (f->fmt && (f->fmt != d->fmt || f->w != d->w || f->h != d->h))
                 return OS32_ERR_INVAL;
         }
-        struct gfx2_video_plane cell[3];
-        unsigned n = gfx2_video_planes(d->fmt, d->w, d->h, cell);
-        for (int i = 0; i < 3; ++i) {
-            GFX2_VideoFrame *f = i ? &m->src[i-1] : d;
-            if (!f->fmt) continue;
-            for (unsigned p = 0; p < n; ++p) {
-                GFX2_VideoRef *r = &f->p[p];
-                int rc = bind_surface(l, &r->sid, i ? GFX2_CPU_R : GFX2_CPU_W);
-                if (rc) return rc;
-                const struct gfx2_surf *s = gfx2_ext_surf(&l->x, r->sid);
-                if (s->fmt != cell[p].fmt || s->w != cell[p].w || s->h != cell[p].h)
-                    return OS32_ERR_INVAL;
-                if (s->gen != r->gen) return OS32_ERR_STALE;
-            }
-        }
+        int rc = bind_mpeg_frames(l, d, m->src);
+        if (rc) return rc;
         l->mpeg = m;
     }
     if (m->mbx >= m->dst.w / 16 || m->mby >= m->dst.h / 16) return OS32_ERR_INVAL;
@@ -258,6 +306,8 @@ static int record(struct list_scan *l, GFX2_ExtHeader *p, u32 left)
     if (l->results && l->commands) return OS32_ERR_INVAL;
 
     switch (p->code) {
+    case GFX2_EXT_MPEG_PICTURE:
+        return gfx2_ext_list_picture(l, p);
     case GFX2_EXT_MPEG_BLOCK:
         return gfx2_ext_list_mpeg(l, p);
     case GFX2_EXT_3D_DRAW: {

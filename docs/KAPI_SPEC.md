@@ -1,4 +1,4 @@
-# KernelAPI v126 仕様書
+# KernelAPI v127 仕様書
 
 外部プログラム (OS32X) がカーネル機能を利用するためのAPIテーブル仕様。
 
@@ -16,7 +16,7 @@
 | 最大プログラムサイズ | 仮想配置で決まる: image・BSS・libc の初期域は 0x80100000 から、exec_heap の予約起点 0x88000000 の手前まで (配置と検査は [09_exec.md](09_exec.md)「Ring3 の USER 写像」) |
 | プログラム専用ヒープ | exec_heap 0x88000000〜 (既定 64KB だけ map、`mem_map` で伸長) と libc の sbrk |
 | プログラム専用スタック | 宣言した共有ライブラリの最小 base (宣言なしなら 0x90000000) の直下に可変量 (既定 256KiB、OS32X ヘッダの `stack_size`)、その下に guard 1 ページ |
-| 現在のバージョン | **126** |
+| 現在のバージョン | **127** |
 | 合計エントリ数 | **388** (ヘッダ 2 + データ欄 2 + 関数表 384、うち定義済み 303・空き 81)。データ欄は **0x08 に固定** (§4-0) |
 
 ---
@@ -89,7 +89,8 @@ make programs
 
 ### §3-2 版番号と前方互換
 
-現行は v126、KAPI ABI 世代 10。番号と署名は §3-5 の生成表を参照する。
+現行は v127、KAPI ABI 世代 10。番号と署名は §3-5 の生成表を参照する。
+v127 は NV12 の絵または場を表す `GFX2_EXT_MPEG_PICTURE` (12、`GFX2_MpegPicture` 148 B) を追加。束に 1 件だけ置ける。能力は記録 6 と共用し、装置の対応までは記録 12 に NOSYS を返す。
 v126 の `gfx2_extended` は `GFX2_EXT_PAL_BLIT` (11、`GFX2_PalBlit` 1112 B) で INDEX8 を表の 256 色から RGB565・XRGB8888 に展開する。STRETCH、SRCCOPY、旗は CLIP のみ。装置が受けなければ NOSYS。
 
 v125 で `MemStat.flags` に `MEMSTAT_STACK_VALID` と `MEMSTAT_AUDIT_VALID` を追加。後者は両機種ともシステム対象で kdebug が動作中の場合に限り立つ。関数表と `min_api` (120) はそのまま。

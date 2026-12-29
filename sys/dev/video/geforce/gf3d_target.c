@@ -49,6 +49,42 @@ static int scissor(struct gf_v2 *g, const struct gfx2_rect *r, u32 dl)
     return 0;
 }
 
+static int target_setup(struct gf_v2 *g, const struct attachment *c, struct attachment z,
+                        u32 n, u32 w, u32 h, u32 fmt, const GFX2_3dRaster *r, u32 dl)
+{
+    GF3D_EMIT(g->ch, dl, 0x1da4, 0);
+    GF3D_EMIT(g->ch, dl, 0x0200, w << 16, h << 16, fmt);
+    GF3D_EMIT(g->ch, dl, 0x02b8, 0, 0, (w - 1) << 16, (h - 1) << 16);
+    GF3D_EMIT(g->ch, dl, 0x022c, z.pitch);
+    GF3D_EMIT(g->ch, dl, 0x020c, c[0].pitch, c[0].pos, z.pos);
+    if (n >= 2) GF3D_EMIT(g->ch, dl, 0x0218, c[1].pos, c[1].pitch);
+    for (u32 i = 2; i < n; ++i) {
+        GF3D_EMIT(g->ch, dl, 0x0288 + 4 * (i - 2), c[i].pos);
+        GF3D_EMIT(g->ch, dl, 0x0280 + 4 * (i - 2), c[i].pitch);
+    }
+    GF3D_EMIT(g->ch, dl, 0x0220, ((1u << n) - 1) | (n >= 2 ? 0x10 : 0));
+    GF3D_EMIT(g->ch, dl, 0x1d88, h);
+    if (r && r->scale[0]) {
+        GF3D_EMIT(g->ch, dl, 0x0a20, r->translate[0], r->translate[1], r->translate[2],
+                  r->translate[3], r->scale[0], r->scale[1], r->scale[2], r->scale[3]);
+        GF3D_EMIT(g->ch, dl, 0x0394, r->znear, r->zfar);
+    } else {
+        const u32 one = 0x3f800000;
+        GF3D_EMIT(g->ch, dl, 0x0a20, 0, 0, 0, 0, one, one, one, one);
+        GF3D_EMIT(g->ch, dl, 0x0394, 0, one);
+    }
+    GF3D_EMIT(g->ch, dl, 0x0a00, w << 16, h << 16);
+    return 0;
+}
+
+int gf3d_target_view(struct gf_v2 *g, const struct gf3d_view *v, u32 dl)
+{
+    struct attachment c = {.pitch = v->pitch, .pos = v->pos};
+    struct gfx2_rect rect = {.w = v->w, .h = v->h};
+    int rc = target_setup(g, &c, c, 1, v->w, v->h, 0x148, NULL, dl);
+    return rc ? rc : scissor(g, &rect, dl);
+}
+
 int gf3d_target(struct gf_v2 *g, const struct gfx2_ext *x,
                 const struct gfx2_3d_state *st, u32 dl)
 {
@@ -71,28 +107,9 @@ int gf3d_target(struct gf_v2 *g, const struct gfx2_ext *x,
     fmt |= c[0].samples == 4 ? 0x4000 : c[0].samples == 2 ? 0x3000 : 0;
     fmt |= c[0].linear ? 0x100 : 0x200 | (__builtin_ctz(w) << 16) | (__builtin_ctz(h) << 24);
 
-    GF3D_EMIT(g->ch, dl, 0x1da4, 0);
-    GF3D_EMIT(g->ch, dl, 0x0200, w << 16, h << 16, fmt);
-    GF3D_EMIT(g->ch, dl, 0x02b8, 0, 0, (w - 1) << 16, (h - 1) << 16);
-    GF3D_EMIT(g->ch, dl, 0x022c, z.pitch);
-    GF3D_EMIT(g->ch, dl, 0x020c, c[0].pitch, c[0].pos, z.pos);
-    if (n >= 2) GF3D_EMIT(g->ch, dl, 0x0218, c[1].pos, c[1].pitch);
-    for (u32 i = 2; i < n; ++i) {
-        GF3D_EMIT(g->ch, dl, 0x0288 + 4 * (i - 2), c[i].pos);
-        GF3D_EMIT(g->ch, dl, 0x0280 + 4 * (i - 2), c[i].pitch);
-    }
-    GF3D_EMIT(g->ch, dl, 0x0220, ((1u << n) - 1) | (n >= 2 ? 0x10 : 0));
-    GF3D_EMIT(g->ch, dl, 0x1d88, h);
-    if (st->program[1] && st->program[1]->lang && r && r->scale[0]) {
-        GF3D_EMIT(g->ch, dl, 0x0a20, r->translate[0], r->translate[1], r->translate[2],
-                  r->translate[3], r->scale[0], r->scale[1], r->scale[2], r->scale[3]);
-        GF3D_EMIT(g->ch, dl, 0x0394, r->znear, r->zfar);
-    } else {
-        const u32 one = 0x3f800000;
-        GF3D_EMIT(g->ch, dl, 0x0a20, 0, 0, 0, 0, one, one, one, one);
-        GF3D_EMIT(g->ch, dl, 0x0394, 0, one);
-    }
-    GF3D_EMIT(g->ch, dl, 0x0a00, w << 16, h << 16);
+    if (!st->program[1] || !st->program[1]->lang) r = NULL;
+    int rc = target_setup(g, c, z, n, w, h, fmt, r, dl);
+    if (rc) return rc;
     struct gfx2_rect rect;
     return gfx2_3d_rect(x, st, 0, &rect) ? scissor(g, &rect, dl) : 0;
 }

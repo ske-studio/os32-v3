@@ -75,6 +75,7 @@ static void compare(u32 addr, u32 want, u32 got)
     else LOG("%04x want=%08x got=%08x", addr, want, got);
 }
 
+/* STUB(rage-cold): rd・XCLK・メモリの種類を、書かれていないカードでも得る */
 static void check(const struct rage128_context *ctx, u32 sel, const u32 *pll,
                   const u32 *reg, u32 measured)
 {

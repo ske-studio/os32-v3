@@ -215,18 +215,22 @@ typedef struct {
 
 1. `gfx2_caps` の `ps_version` が 0 なら NOSYS (シェーダーの無い装置で面を作らない)。
 2. 口を決め (§2)、全部の tap が絵の中かを見る。外れたら NOSYS。式は gf_mpeg.c の `inside` と同じで、**区画ごと**に当てる: 横 (16 × `mbx`, 16, w)、縦はこまの予測 (16 × `mby`, 16, h)、こまの絵の場の予測 (8 × `mby`, 8, h/2)、場の絵 (16 × `mby`, 16, h/2)、16x8 (16 × `mby` + 8k, 8, h/2)。輝度が収まれば色差も収まる (大きさも起点も半分、動きは 0 の向きに半分) ので、色差は見ない。
-3. 面の組を用意する。`static struct { u32 a, ag, w, h; GFX2_VideoRef ref[3]; }`。`a`・`ag`・w・h のどれかが違えば、古い組を `gfx2_surface_free_ref` で返して作り直す。途中で作れなければ、作った分を返して NOSYS。
-4. 記録 12 の束を `check` = 1 で出す。`GFX2_HOW_NOSUPPORT` なら NOSYS (こまが主記憶にある時など。残差を作る前に分かる)。
+3. 面の組を用意する。`static struct { u32 a, ag, w, h; GFX2_VideoRef ref[3]; u8 no; }`。`no` は断られた `refs` の印 (bit = 1 << `refs`)。`a`・`ag`・w・h のどれかが違えば、古い組を `gfx2_surface_free_ref` で返し、`no` を 0 にして新しい値を覚える。`no` に今の `refs` の bit が立っていれば、面を作らずに NOSYS。組が無ければ作る。途中で作れなければ、作った分を返し、`no` = 7 にして NOSYS。
+4. 記録 12 の束を `check` = 1 で出す。`GFX2_HOW_NOSUPPORT` なら、組を返し、`no` に今の `refs` の bit を立てて NOSYS (こまが主記憶にある時、D4・D5 でまだ受けない `refs` など。残差を作る前に分かる)。
+   - 断られた組は持ち続けない。作って返すのは `refs` の種類ごとに 1 回まで (I・P・B が混ざっても 3 回) で、その後は面に触らない。通る `refs` が別にあれば、次のその絵で 1 回作り直し、その後は持つ。
+   - 試し直すのは `a`・`ag`・w・h が変わった時だけ。`gfx2_mpeg_route` では消さない (mpeg_block.c に手を入れない)。こまの置き場は使い手が始めに能力で 1 回決める (§5) ので、同じ大きさで置き場だけが変わる場合は見ない。印が古くても CPU が解くので絵は同じ。
+   - 通った組は `a`・`ag`・w・h が変わるまで持つ。終了の時に残っている組は、カーネルが返す (V/owner_release.c の `gfx2_owner_release`)。
 5. MAP → RESY → RESC の順に lock (`GFX2_LOCK_DISCARD`。前の絵の描画が読み終わるまで待つ)。ラスタの順にマスと残差を書く。LEVEL は `mpeg_iq_fast` か `mpeg_iq` → IDCT、DEQUANT は IDCT。面へは 32 bit ずつ LE で書く (RESY は横 2 画素、RESC は Cb・Cr の 1 組。U173)。lock の途中の失敗は、取った分を返してその番号。
 6. unlock し、`check` = 0 で出す。
 
 ### 6-3. IDCT
 
-`static inline void mpeg_residual(const short in[64], short out[64])` (U/mpeg_int.h) が `mpeg_idct_fast` を呼び、0 が返れば `mpeg_idct`。`restore` と `mpeg_planes` の両方が使うので、CPU の道も速くなる。
+`void mpeg_residual(const GFX2_MpegMacroblock *c, u32 b, const short *coeff, short residual[64])` (U/mpeg_block.c) は LEVEL なら先に逆量子化する。DC だけならここで残差を 64 個埋めて返す。それ以外は `mpeg_idct_fast` を呼び、0 が返れば `mpeg_idct`。`restore` と `mpeg_planes` の両方が使うので、CPU の道も速くなる。
 
 - **32 bit だけの式** (今と同じ答え): 1 回目 (横) は今の和のまま。2 回目 (縦) は、1 回目の値 q を `H = (q + 16384) >> 15`、`L = q − (H << 15)` に分け、`SH = Σ H × T`、`SL = Σ L × T` として `(SH + (SL >> 15) + 16384) >> 15` を −256〜255 に切る。T の 1 行の絶対値の和は 86,567 なので、係数が −2048〜2047 なら SL は 1.42×10⁹、SH は 4.7×10⁸ 以下で 32 bit に収まる。極端な値と乱数で今の 64 bit の式と一致する事を机の上で確かめた。
-- **C** (U/mpeg_idct.c、両機種): 上の式にし、左右・上下の対称で積を半分にする。0 だけの行と、DC だけの block を飛ばす。
+- **C** (U/mpeg_idct.c、両機種): 上の式にし、左右・上下の対称で積を半分にする。0 だけの行を飛ばす。
 - **MMX** (U/x86/mpeg_idct_fast.c): `int mpeg_idct_fast(const short in[64], short out[64])`。H と L は 16 bit に収まるので `pmaddwd` で積和できる。置き場・CPUID の見方・MMX が無ければ 0 を返す形は U/x86/mpeg_iq_fast.c と同じ (`cpu_mmx` は共用のヘッダ U/x86/mpeg_mmx.h へ移す)。終わりに `emms`。
+  横の段で行の前後 8 byte が両方とも 0 なら、H と L の対応する列に 0 を書いて積和を飛ばす。
 - **PowerMac** (U/ppc/mpeg_idct_fast.c): 0 を返すだけ。速くした C を使う。
 
 ## 7. 確かめる道具 (`gfxdiag mpeg`)

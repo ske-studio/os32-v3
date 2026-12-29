@@ -1,7 +1,7 @@
 #include "../fail.h"
 #include "userland/lib/gfx/v2/mpeg_int.h"
 
-static int probe(void)
+static int probe(int fast)
 {
     static const short ac[8] = {11, 9, 6, 2, -2, -6, -9, -11};
     static const short negative[8] = {-11, -10, -6, -2, 2, 6, 10, 11};
@@ -21,26 +21,26 @@ static int probe(void)
 
     for (int dc = -1; dc <= 1; ++dc) {
         in[0] = dc * 8;
-        mpeg_idct(in, out);
+        if (!fast || !mpeg_idct_fast(in, out)) mpeg_idct(in, out);
         for (int i = 0; i < 64; ++i)
             if (out[i] != dc) FAIL("DC");
     }
     in[0] = 0;
     for (int step = 1; step <= 8; step *= 8) {
         in[step] = 64;
-        mpeg_idct(in, out);
+        if (!fast || !mpeg_idct_fast(in, out)) mpeg_idct(in, out);
         for (int i = 0; i < 64; ++i)
             if (out[i] != ac[(i / step) % 8]) FAIL("AC");
         in[step] = 0;
     }
     in[1] = -65;
-    mpeg_idct(in, out);
+    if (!fast || !mpeg_idct_fast(in, out)) mpeg_idct(in, out);
     for (int i = 0; i < 64; ++i)
         if (out[i] != negative[i % 8]) FAIL("AC negative");
 
     for (int i = 0; i < 64; ++i)
         in[i] = 2047;
-    mpeg_idct(in, out);
+    if (!fast || !mpeg_idct_fast(in, out)) mpeg_idct(in, out);
     for (int i = 0; i < 64; ++i)
         if (out[i] != dense[i]) FAIL("dense");
     return 0;
@@ -48,5 +48,5 @@ static int probe(void)
 
 void _start(void)
 {
-    __asm__ volatile("int $0x80" : : "a"(1), "b"(probe()));
+    __asm__ volatile("int $0x80" : : "a"(1), "b"(probe(0) || probe(1)));
 }

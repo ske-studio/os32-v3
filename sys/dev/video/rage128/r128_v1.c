@@ -49,6 +49,7 @@ static void clear(void)
     r128_scan(r128->backend->bb_base, 0);
 }
 
+/* STUB(rage-cold): 冷えたカードでは、選んだ行が今の行でも必ず書く */
 static void init(void)
 {
     GfxBackend *be = r128->backend;

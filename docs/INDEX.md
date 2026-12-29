@@ -103,6 +103,7 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | PowerMac の画面の大きさ | [PPC_FB_SCALE_DESIGN.md](decisions/ppc/PPC_FB_SCALE_DESIGN.md) | OF の画面を 960x600・640x400 から整数倍に広げる |
 | Rage 128 と表示の HAL | [RAGE128_HAL.md](decisions/ppc/RAGE128_HAL.md) | 足りない物の一覧と進める順。カードの手順と資料は [RAGE128_HW.md](decisions/ppc/RAGE128_HW.md) と [RAGE128_HW2.md](decisions/ppc/RAGE128_HW2.md) (CCE・割り込み・重ね合わせ・拡大・3D)、ドライバの設計は [RAGE128_DRV_DESIGN.md](decisions/ppc/RAGE128_DRV_DESIGN.md) |
 | GeForce を PowerMac でも使う | [GEFORCE_PPC_DESIGN.md](decisions/ppc/GEFORCE_PPC_DESIGN.md) | 段の分け方、機種の口とスタブの一覧。PowerMac での動作は未確認 |
+| Rage 128 を PC-98 でも使う | [RAGE128_PC98_DESIGN.md](decisions/ppc/RAGE128_PC98_DESIGN.md) | 段の分け方と、冷えたカードの立ち上げの未決。PC-98 での動作は未確認 |
 | ソースを揃える仕事の残り | [PPC_ALIGN_REST_DESIGN.md](decisions/ppc/PPC_ALIGN_REST_DESIGN.md) | 起動のログの行の形と、棚上げの 1 件 (消さずに起動域だけを替える命令) |
 | PowerMac のカーネル例外 | [PPC_KERNEL_FAULT_DESIGN.md](decisions/ppc/PPC_KERNEL_FAULT_DESIGN.md) | syscall 中のアプリ終了、シェル復帰、停止時の表示 |
 | PowerMac の GUI 共有ライブラリ | [PPC_GUI_SHLIB_DESIGN.md](decisions/ppc/PPC_GUI_SHLIB_DESIGN.md) | 生成、読み込み、GUI の起動と配布の段取り |

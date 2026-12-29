@@ -36,18 +36,23 @@ static int describe(GX *g, const GFX2_VideoFrame *frames[3])
     return 0;
 }
 
+void mpeg_residual(const GFX2_MpegMacroblock *c, u32 b, const short *coeff, short residual[64])
+{
+    short iq[64];
+    if (c->stage == GFX2_MPEG_STAGE_LEVEL) {
+        if (!mpeg_iq_fast(c, b, coeff, iq)) mpeg_iq(c, b, coeff, iq);
+        coeff = iq;
+    }
+    if (mpeg_idct_dc(coeff, residual)) return;
+    if (!mpeg_idct_fast(coeff, residual)) mpeg_idct(coeff, residual);
+}
+
 static void restore(const struct mpeg_plan *plan, u32 b, const short *coeff)
 {
     const GFX2_MpegMacroblock *c = plan->cmd;
     const struct mpeg_view *dst = &plan->dst;
     short residual[64] = {0};
-    if (coeff && c->stage == GFX2_MPEG_STAGE_LEVEL) {
-        short iq[64];
-        if (!mpeg_iq_fast(c, b, coeff, iq)) mpeg_iq(c, b, coeff, iq);
-        mpeg_idct(iq, residual);
-    } else if (coeff) {
-        mpeg_idct(coeff, residual);
-    }
+    if (coeff) mpeg_residual(c, b, coeff, residual);
 
     u32 x0 = b < 4 ? 16 * c->mbx + (b & 1) * 8 : 8 * c->mbx;
     u32 y0 = plan->rows * c->mby;
@@ -128,6 +133,24 @@ done:
     return rc;
 }
 
+static u32 routes = 3;
+
+void gfx2_mpeg_route(unsigned long allow)
+{
+    routes = allow & 3;
+}
+
+static int mpeg_full(const GFX2_MpegMacroblock *const *mb, u32 n)
+{
+    const GFX2_MpegMacroblock *first = mb[0];
+    u32 cols = first->dst.w / 16;
+    u32 rows = first->dst.h / (first->picture ? 32 : 16);
+    if (first->dst.fmt != GFX2_VIDEO_FMT_NV12 || n != cols * rows) return 0;
+    for (u32 i = 0; i < n; ++i)
+        if (mb[i]->mbx != i % cols || mb[i]->mby != i / cols) return 0;
+    return 1;
+}
+
 int gfx2_mpeg_macroblocks(GX *g, const GFX2_MpegMacroblock *const *mb, unsigned long n)
 {
     static GFX2_ExtList *list;
@@ -148,6 +171,7 @@ int gfx2_mpeg_macroblocks(GX *g, const GFX2_MpegMacroblock *const *mb, unsigned 
     }
     rc = gx_sync(g);
     if (rc) return rc;
+    if (!(routes & 1)) goto picture;
     if (!list) list = malloc(65536);
     if (!list) return OS32_ERR_NOSPC;
     for (u32 i = 0; i < n;) {
@@ -169,8 +193,19 @@ int gfx2_mpeg_macroblocks(GX *g, const GFX2_MpegMacroblock *const *mb, unsigned 
             out->stage = GFX2_MPEG_STAGE_DEQUANT;
         }
         rc = GX_CALL(g, extended, g->a, g->ag, &list->h);
-        if (rc == OS32_ERR_NOSYS) return execute(g, mb + start, n - start);
+        if (rc == OS32_ERR_NOSYS) {
+            if (!start) goto picture;
+            return execute(g, mb + start, n - start);
+        }
         if (rc) return rc;
     }
     return GFX2_HOW_HW;
+
+picture:
+    if ((routes & 2) && mpeg_full(mb, n)) {
+        rc = mpeg_planes(g, mb, n);
+        if (!rc) return GFX2_HOW_HW;
+        if (rc != OS32_ERR_NOSYS) return rc;
+    }
+    return execute(g, mb, n);
 }

@@ -778,7 +778,14 @@ int main(int argc, char **argv, KernelAPI *kernel)
     if (seconds <= 0) return 2;
     const char *item = argc > 1 ? argv[1] : "display";
     if (argc == 8 && !strcmp(item, "child")) return child(argv + 2);
-    if (argc == 2 && !strcmp(item, "mpeg")) return mpegdiag(seconds);
+    if (!strcmp(item, "mpeg")) {
+        static const char *const routes[] = {"cpu", "hw", "shader", "auto"};
+        if (argc == 2) return mpegdiag(seconds, 3);
+        for (int i = 0; argc == 3 && i < 4; ++i)
+            if (!strcmp(argv[2], routes[i])) return mpegdiag(seconds, i);
+        print("Usage: gfxdiag mpeg [auto|hw|shader|cpu] [-t seconds]\n");
+        return 2;
+    }
     if (!strcmp(item, "legacy") && (argc == 2 || (argc == 3 && !strcmp(argv[2], "step")))) {
         const char *where;
         int height;

@@ -177,7 +177,8 @@ static int walk(const struct gfx2_ext *x, bool emit)
         }
         bool draw = p->code == GFX2_EXT_3D_DRAW;
         if (!draw && p->code != GFX2_EXT_3D_CLEAR) {
-            if (p->code == GFX2_EXT_MPEG_BLOCK || p->code == GFX2_EXT_3D_QUERY ||
+            if (p->code == GFX2_EXT_MPEG_BLOCK || p->code == GFX2_EXT_MPEG_PICTURE ||
+                p->code == GFX2_EXT_3D_QUERY ||
                 p->code == GFX2_EXT_3D_CONSTANT ||
                 (p->code == GFX2_EXT_3D_PROGRAM && ((const GFX2_3dProgram *)rec)->lang) ||
                 (p->code == GFX2_EXT_3D_TEXTURE && ((const GFX2_3dTexture *)rec)->unit >= 2))

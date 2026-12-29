@@ -192,7 +192,7 @@ int gf3d_slot_upload(struct gf_v2 *g, u32 slot, const u32 *words, u32 n, u32 dl)
     return upload(g, slot, (n + SLOT_WORDS - 1) / SLOT_WORDS, dl);
 }
 
-static int bind_fragment(struct gf_v2 *g, u32 slot, u32 control, u32 dl)
+int bind_fragment(struct gf_v2 *g, u32 slot, u32 control, u32 dl)
 {
     GF3D_EMIT(g->ch, dl, 0x08e4, (gf3d.base + slot * GF3D_FRAG_BYTES) | 1);
     GF3D_EMIT(g->ch, dl, 0x1d60, control);

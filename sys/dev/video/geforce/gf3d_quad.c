@@ -288,19 +288,24 @@ static int setup(struct quad *q, const struct gfx2_exec *ex, bool backing)
     return 0;
 }
 
-static void vertices(struct quad *q, const GFX2_Op *op)
+u32 *gf3d_quad_attrs(GFX2_3dVertex *v, u32 stride, u32 count)
 {
-    GFX2_3dVertex *v = &q->vertex.v;
-    u32 stride = q->video || q->st.tex[1] ? 40 : 32;
     v->n = stride == 40 ? 5 : 4;
-    v->inline_words = q->draw.count * stride / 4;
+    v->inline_words = count * stride / 4;
     GFX2_3dAttr *a = v->a;
     a[0] = (GFX2_3dAttr){0, 0, 0, stride, GFX2_ATTR_F32, 4};
     a[1] = (GFX2_3dAttr){3, 0, 16, stride, GFX2_ATTR_BGRA8, 4};
     a[2] = (GFX2_3dAttr){4, 0, 20, stride, GFX2_ATTR_BGRA8, 4};
     a[3] = (GFX2_3dAttr){8, 0, 24, stride, GFX2_ATTR_F32, 2};
     if (v->n == 5) a[4] = (GFX2_3dAttr){9, 0, 32, stride, GFX2_ATTR_F32, 2};
-    u32 *p = (u32 *)(a + v->n);
+    return (u32 *)(a + v->n);
+}
+
+static void vertices(struct quad *q, const GFX2_Op *op)
+{
+    GFX2_3dVertex *v = &q->vertex.v;
+    u32 stride = q->video || q->st.tex[1] ? 40 : 32;
+    u32 *p = gf3d_quad_attrs(v, stride, q->draw.count);
     for (u32 i = 0; i < q->draw.count; ++i, p += stride / 4) {
         int x = i & 1, y = i >> 1;
         if (q->draw.prim == 2) {

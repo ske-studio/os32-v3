@@ -16,7 +16,7 @@ struct gf3d_need { u32 words, frags; };
 #define GF3D_SUBC 7U
 #define GF3D_RES_BYTES 0x101000U
 #define GF3D_FRAG_BYTES 1024U             /* 1 枠 = 256 語 */
-#define GF3D_FRAG_SLOTS 1020U             /* 固定の fragment の輪 */
+#define GF3D_FRAG_SLOTS 1008U             /* 固定の fragment の輪 */
 #define GF3D_FRAG_PAL 1020U               /* INDEX8 の色の表 */
 #define GF3D_FRAG_BLIT 1021U              /* COPY の四角 (G7b) */
 #define GF3D_FRAG_BICUBIC 1022U           /* bicubic の表、2 枠 (G9b) */
@@ -51,6 +51,7 @@ struct gf3d {
     const u32 *quad_words;                 /* 直近の動画・マスクの列。NULL は無効 */
     u16 quad_slot;
     u8 pal;
+    u8 vdec_fp;                            /* 枠 1008〜1019、2 枠で 1 本 */
     u8 blit_fp, bicubic;                   /* 枠 1021 (G7b)・枠 1022 (G9b) を置いてある */
 };
 extern struct gf3d gf3d;                   /* 実体は gf3d_objects.c */
@@ -105,6 +106,8 @@ int gf3d_check(struct gf_v2 *, const struct gfx2_ext *);
 int gf3d_emit(struct gf_v2 *, const struct gfx2_ext *);
 void gf3d_caps(const struct gf_v2 *, GFX2_Caps *);
 int gf3d_target_check(struct gf_v2 *, const struct gfx2_ext *, const struct gfx2_3d_state *, struct gf3d_need *);
+struct gf3d_view { u32 pos, pitch, w, h; };
+int gf3d_target_view(struct gf_v2 *, const struct gf3d_view *, u32 dl);
 int gf3d_target(struct gf_v2 *, const struct gfx2_ext *, const struct gfx2_3d_state *, u32 dl);
 int gf3d_clear_check(struct gf_v2 *, const struct gfx2_ext *, const struct gfx2_3d_state *, const GFX2_3dClear *, struct gf3d_need *);
 int gf3d_clear(struct gf_v2 *, const struct gfx2_ext *, const struct gfx2_3d_state *, const GFX2_3dClear *, u32 dl);
@@ -151,6 +154,9 @@ static inline int gf3d_quad_op(const GFX2_Op *op)
            (op->op == GFX2_OP_LINE && op->sx != op->dx && op->sy != op->dy);
 }
 
+int flush_texture(struct gf_v2 *, u32 dl);
+int bind_fragment(struct gf_v2 *, u32 slot, u32 control, u32 dl);
+u32 *gf3d_quad_attrs(GFX2_3dVertex *, u32 stride, u32 count);
 int gf3d_quad_check(struct gf_v2 *, const struct gfx2_exec *);
 int gf3d_quad_emit(struct gf_v2 *, const struct gfx2_exec *, u32 dl);
 
