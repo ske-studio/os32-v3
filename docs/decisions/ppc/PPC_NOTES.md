@@ -25,7 +25,7 @@
 上の PowerMac3,5 とは別の機体。混同しない。打つ手順は [G4_PROCEDURE](../../tasks/ppc/G4_PROCEDURE.md)。
 - PHY は BCM5400 (ID 0x0020/0x6047)。PowerMac3,5 は BCM5411 (0x0020/0x6071)。どちらも、使う前にリセットと専用の値が要る。
 - **OF が LAN を使わない起動 (HDD から直に) では、OS32 が PHY を自分で初期化しないと LAN が動かない。** 2026-12-28 までは OF の残した状態で動いていた。起動の種類は `RH QUIESCE` で見分ける (OF が使った後は tx=1 rx=1、使っていなければ tx=0 rx=0)。
-- **スイッチの灯りは通信中も点かない。** LAN の判定は `ver` の返事と、LOG の `LAN STATE state=5 link=1`。
+- **スイッチの灯りは通信中も点かない。** LAN の判定は `ver` の返事と、LOG の `[lan] state=5 link=1` (KAPI v124 の 9e8336e12 までの版では `LAN STATE state=5 link=1`)。
 - boot.log は、LAN がつながる前に保存される事がある。`state=5` の行が無い事は、つながっていない証拠にならない。
 - OF は鍵盤を英語配列で読む。`boot` が `CLAIM failed` で落ち、TFTP の要求も来ない時は `load-base` が既定 (0x800000) から変わっている。
 - HDD は `ultra1` (OS32 では `hd1`)。入れ直した直後の `ver` に `Image CRC` の行は無い (HFS の `PRODUCT.ELF` で上がるため)。`/boot/vmkernel.elf` で上がった時に出る。

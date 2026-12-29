@@ -37,7 +37,7 @@
 |---|---|---|---|
 | 1 | `gfxmode rage128` | `GFX=rage128` を含む緑の 1 行 | 使い方が出る = 像が古い。止める |
 | 2 | LOG の採取を新しいファイルで始めてから `reboot` | 台本で HDD から上がる | 戻し方 3 |
-| 3 | LOG を見る | `[rage128] output_match=1` → 値の行 → `[rage128] edid … removed=0` → `[rage128] diag end rc=0` → `[rage128] takeover window=94000000 shadow=2304000` → `ring ok` か `cce pio ok` → `FB text ready generation=` | 下の表 |
+| 3 | LOG を見る | `[rage128] output_match=1` → 値の行 → `[rage128] edid … removed=0` → `[rage128] diag end rc=0` → `[rage128] takeover window=94000000 shadow=2304000` → `ring ok` か `cce pio ok` → 文字の画面にプロンプトが戻り、リモートから打った `ver` に返事が来る | 下の表 |
 | 4 | カメラで画面全体を 1 枚 | 起動の絵の後、今までと同じ文字の画面 | 戻し方 |
 | 5 | `cat /etc/system.cfg` | `GFX=of_fb` (1 回きりが効いた) | `rage128` のまま = 止めて PM へ |
 

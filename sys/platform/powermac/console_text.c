@@ -19,12 +19,10 @@
 #include "lib/bootjson.h"
 #include "console.h"
 #include "text_screen.h"
-#include "bootlog.h"
 #include "kprintf.h"
 #include "rh_observe.h"
 #include "sys/kern/exec/appslot.h"
 
-#define KBOOT_ATTR 0x07
 
 static struct gfx_console_target target;
 static int pm_text_was_up;
@@ -98,7 +96,7 @@ static void text_off(const char *step, int rc)
     pm_console_detach();
     if (target.sid) (void)gfx_console_close(&target);
     kcg_file_unload();
-    kprintf(KBOOT_ATTR, "FB off step=%s rc=%d\r\n", step, rc);
+    kprintf(KLOG_ATTR, "[fb] off step=%s rc=%d\n", step, rc);
 }
 
 static u8 text_index(const struct pm_rh_colors *colors, unsigned grb)
@@ -164,8 +162,6 @@ int pm_console_text_start(void)
             console_hw_cursor_enable();
         }
         if (!con_backend_safe()) rc = -1;
-        else if (bootlog_is_active()) kprintf(KBOOT_ATTR, "FB text ready generation=%u fg=%u bg=%u\r\n",
-                     target.generation, colors->foreground, colors->background);
     }
     if (rc) text_off(step, rc);
     else pm_text_was_up = 1;
@@ -176,7 +172,7 @@ void display_provider_console_return(void)
 {
     if (!pm_text_was_up || pm_console_text_ready()) return;
     int rc = gfx_console_close(&target);
-    if (rc) kprintf(KBOOT_ATTR, "FB close rc=%d\r\n", rc);
+    if (rc) kprintf(KLOG_ATTR, "[fb] close rc=%d\n", rc);
     target = (struct gfx_console_target){0};
     rc = gfx_console_init();
     const struct pm_rh_colors *colors = pm_rh_full_colors();
@@ -193,8 +189,6 @@ void display_provider_console_return(void)
     if (rc) { text_off("retarget", rc); return; }
     pm_console_text_state(1, 1, 1, target.generation);
     pm_text_was_up = 1;
-    if (bootlog_is_active()) kprintf(KBOOT_ATTR, "FB text ready generation=%u fg=%u bg=%u\r\n",
-            target.generation, colors->foreground, colors->background);
 }
 
 void display_provider_owner_exit(int id)

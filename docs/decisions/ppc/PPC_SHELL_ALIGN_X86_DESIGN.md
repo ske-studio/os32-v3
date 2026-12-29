@@ -293,7 +293,7 @@ void shell_loop_run(const struct shell_loop_ops *ops); /* 新設 */
 
 ### 製品の無入力起動
 
-製品と link-sh は 7450・7455 の各 CPU で Loading /sys/shell.bin、EOT、LINK HEAP の順に到達する。
+製品と link-sh は 7450・7455 の各 CPU で Loading /sys/shell.bin、EOT、`[link] heap` の順に到達する。
 
 ### 製品のコンパイル集合
 

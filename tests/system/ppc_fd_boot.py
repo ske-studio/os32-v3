@@ -33,7 +33,7 @@ def loader_ranges(serial, kind):
 
 
 def map_check(serial, claims):
-    found = re.search(r"KBOOT FD resident=(\d+) frame=(\d+) hpt=(\d+)", serial)
+    found = re.search(r"\[boot\] fd resident=(\d+) frame=(\d+) hpt=(\d+)", serial)
     if not found:
         raise Failure("missing final KBOOT map")
     resident, frame, hpt = map(int, found.groups())
@@ -46,7 +46,7 @@ def map_check(serial, claims):
 
     def ranges(kind):
         return [(int(a), int(b)) for a, b in re.findall(
-            rf"KBOOT OF-RANGE {kind} (\d+) (\d+)", serial)]
+            rf"\[boot\] of-range {kind} (\d+) (\d+)", serial)]
 
     def covers(regions, first, last):
         for start, stop in sorted(regions):
@@ -112,7 +112,7 @@ def exercise(cpu, machine, host_iso, loads):
                     op.wait(lambda: b">> OpenBIOS " in serial.read_bytes()[offset:],
                             time.monotonic()+45, "missing firmware restart")
                 # A bad claim can stop KBOOT before the shell starts.
-                op.wait(lambda: re.search(rb"LOADER available |KBOOT ROOT ",
+                op.wait(lambda: re.search(rb"LOADER available |\[boot\] root ",
                                           serial.read_bytes()[offset:]),
                         time.monotonic()+70, "missing CD loader to KBOOT ROOT")
                 early = serial.read_bytes()[offset:].decode(errors="replace")
@@ -127,7 +127,7 @@ def exercise(cpu, machine, host_iso, loads):
                 first = op.operator.ready["boot"]
                 boot = serial.read_bytes()[offset:].decode(errors="replace")
                 if not re.search(r">> OpenBIOS .*?OS32 CD loader: [^\n]*PPCKERN\.ELF.*?"
-                                 r"KBOOT ROOT rc=0 registered=1 bytes=[1-9]", boot, re.S):
+                                 r"\[boot\] root rc=0 registered=1 bytes=[1-9]", boot, re.S):
                     raise Failure("missing CD loader to KBOOT ROOT")
                 map_check(boot, claims)
                 def run(line, label):

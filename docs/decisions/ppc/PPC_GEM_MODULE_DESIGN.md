@@ -93,11 +93,11 @@ const struct NicDriver *gem_driver_get(struct GemWhere *where)
 ```
 root を開く → pm_lan_start: 時計・PCI の ID・master の確かめ (PCI master の確認) → pm_lan_gem_io
   → gem_driver_get(&where)   "[gem] module rc=0 pair=xxxxxxxx"   … 部品の像だけ。静的な像は行なし
-  → gem->enter_reset         "LAN STATE state=1 link=0"          … 今のまま
+  → gem->enter_reset         "[lan] state=1 link=0"          … 今のまま
 2 秒の直の poll → pm_link_enable_lan → pm_hostfs_boot → USB → awacs
 ```
-- 装置が無い: 今の `LAN OFF code=-2`。部品は読まず `[gem]` の行も出ない (82557 と同じ)。
-- 部品が読めない (無い・対が合わない・root が無い): `[gem] module rc=<正の番号> pair=…` (無い時は 2。ほかの部品と同じ形) → `LAN OFF code=-2` → 画面と鍵盤で続く (PC-98 の lgy98.mod を外した像と同じ)。**root の無い link-sh は LAN が出ない** (PM・os32pm 決定)。部品は降ろさない。
+- 装置が無い: 今の `[lan] off code=-2`。部品は読まず `[gem]` の行も出ない (82557 と同じ)。
+- 部品が読めない (無い・対が合わない・root が無い): `[gem] module rc=<正の番号> pair=…` (無い時は 2。ほかの部品と同じ形) → `[lan] off code=-2` → 画面と鍵盤で続く (PC-98 の lgy98.mod を外した像と同じ)。**root の無い link-sh は LAN が出ない** (PM・os32pm 決定)。部品は降ろさない。
 - root 無しで LAN を使う検査・道具 (rg `root_frame_bytes`・`start_media_root`・`root_ready` で棚卸し): **1 つ**。
 
 | 検査・道具 | root 無しの LAN | 扱い |
@@ -137,7 +137,7 @@ MOD_gem_RESIDENT := sys/platform/powermac/gem_boot.c
   - **変異は直に書き換える型 (`replace`) だけを使う**: `KB_MUT_SRC`・`KB_MUT_FILE` の差し替え (ppc-powermac.mk) は常駐の TU 用で、規則で組む部品には届かない。
   - tests/registry.toml の `sys/platform/powermac/nic_gem.{c,h}` 26 か所 (nic_dispatch・lan_nic_fg の変異の `replace` と sources) を新しい道に。変異 gem_reuses_lgy_slot の `replace` は gem.h に。fixtures/nic_dispatch/dispatch.c (代役 `pm_lan_running_gem` を `struct GemWhere` に入れて `nic_gem_attach(0, &w)` を 1 回)、fixtures/sfs_stale_peer/names.c、tests/system/sfs_stale_peer.py (gem の名前と優先度の抜き先を gem_body.c の `.name`・`.priority` に、82557・LGY-98 と同じ正規表現)、tests/system/nic_dispatch.py、tests/registry.config_sources.toml (道具で作り直し)、tools/ci/replay/move_map.json、awacs_boot (行の数)、docs の「nic_gem.c」の道。b04_boot_lifetime・ppc_dma_pool の patch が当たる文 (`r = pm_gmac_dma_init(s.boot, &dma);`・`enum service_state before`・`pm_gmac_rh_sample();\n    if (q->clock_rc)`) は残す。
 - **試験 2 本 (今ある場合の差し替え)**:
-  1. b04_boot_lifetime の "missing": observe の期待を「root 無し → `[gem] module rc=` が 0 以外 → `LAN OFF` → `ready` の行で LAN の開始 1 回・DMA 0・直の poll 0 → 待ちに入り、前景の link dispatch は**起きない**」に替える (`lan` を false として扱う枝に入れ、`link` の行の要求を消し、`waiting`・`media` は残す)。同じ場合の中で、root は読めて gem.mod だけ無い走行 (一覧から /boot/gem.mod を抜いた link-sh) を 1 回足す: `[gem] module rc=` が 0 以外、`LAN OFF`、`Loading /sys/shell.bin` まで進む。変異: `gem_driver_get` (gem_boot.c) が rc を見ずに `&slot.drv` を返す。
+  1. b04_boot_lifetime の "missing": observe の期待を「root 無し → `[gem] module rc=` が 0 以外 → `[lan] off` → `ready` の行で LAN の開始 1 回・DMA 0・直の poll 0 → 待ちに入り、前景の link dispatch は**起きない**」に替える (`lan` を false として扱う枝に入れ、`link` の行の要求を消し、`waiting`・`media` は残す)。同じ場合の中で、root は読めて gem.mod だけ無い走行 (一覧から /boot/gem.mod を抜いた link-sh) を 1 回足す: `[gem] module rc=` が 0 以外、`[lan] off`、`Loading /sys/shell.bin` まで進む。変異: `gem_driver_get` (gem_boot.c) が rc を見ずに `&slot.drv` を返す。
   2. ppc_link_session: 起動の行に `[gem] module rc=0` を足す (/host の往復は今の場合が見る)。変異: `nic_gem_attach` が `gem_where` を置かない。
 - **(f) 完了条件**: PowerMac の 6 構成 + 救済 FD (`make … fd-media`) + 物理 CD (`physical-install-elfs`) + C-GUI を組む。PC-98 の `make all` (schema・共通の表)。`nm -u` で import を確定。大きさ (常駐 text・bss、gem.mod、root の枠、救済 FD・C-GUI の枠) を実測して書く。越えたら止まって報告。回す検査: b04_boot_lifetime・ppc_link_session・ppc_dma_pool・nic_dispatch・lan_nic_fg・sfs_stale_peer・awacs_boot・ppc_fd_media・`tests.infra.ci lint`。KAPI は変えない。
 
@@ -191,7 +191,7 @@ static const struct NetNicOps ops_irq = { tx, rx, mac, 0, credit, fg_service }; 
 | core・link・neg1・sh | — | 表ごしの呼びで数十 B 増える | 変わらない |
 - 救済 FD・物理 CD・C-GUI・MINIMAL の枠は別々に G1 で実測する (常駐 −約 12.9 KB、root は生で +約 16.5 KB)。
 - 前後: lan-stream (`fixed_frames` = nic_gem.c の表の 1 語、G2 の後は 2 つの表) とは先に入った方に後が合わせる (G1 が先なら道が変わる事を本線に知らせる)。usb-split・N11-3 とは pci_capture.inc の pci_irq 呼び出し と ownership.mk でぶつかるだけ。N2 は読んだ木で段の中身を特定できていない [未] — ぶつかるとすれば ppc-powermac.mk の root の一覧。
-- 受け入れ QEMU (7400・7450、link-sh・製品 CD・HDD 導入後): G1 = `[gem] module rc=0 pair=…` → `LAN STATE state=5 link=1`、`ls /host`、LAN の rshell で `ver`・`ls`、救済 FD で netcd の読み 1 つ、gem.mod を外した像は 1 行を出して画面と鍵盤で続く。G2 (-icount 無し) = 同じ操作 + 試験 ① の読み、開く直前に送った 1 枚・8 枚を超える連続・reset の後の受信が届く、`pm_irq_pci` が 0xFF の像 (変異) で見回りのまま /host が動く。
+- 受け入れ QEMU (7400・7450、link-sh・製品 CD・HDD 導入後): G1 = `[gem] module rc=0 pair=…` → `[lan] state=5 link=1`、`ls /host`、LAN の rshell で `ver`・`ls`、救済 FD で netcd の読み 1 つ、gem.mod を外した像は 1 行を出して画面と鍵盤で続く。G2 (-icount 無し) = 同じ操作 + 試験 ① の読み、開く直前に送った 1 枚・8 枚を超える連続・reset の後の受信が届く、`pm_irq_pci` が 0xFF の像 (変異) で見回りのまま /host が動く。
 - 実機 G4 (U41: QEMU の後)。台帳: PPC-LINK-G4 の前提に「製品像は /boot/gem.mod を読む」。新しい行 **N11-GEM-RH**「PowerMac3,3 で GMAC の線 (0x29 の見込み) が配られ、1 枚だけ受けて RX_DONE が立ち、`[irq] storm` が出ず、LAN の rshell で ver・ls」(期待の> 出所: この設計 §6 と PPC_IRQ_DESIGN §2)。
 - 未決: 無し。
 - **反論 1 (S6・O5「C の側は OS32_GEM_MODULE だけ」)**: gem_body.c の表は、静的な像のうち nic_gem.c と sys/net が在る link と、無い core・neg1・sh を分ける必要があり、`KBOOT_LINK` を 1 か所だけ見る (§3 の `GEM_NIC`)。ほかの C の条件は OS32_GEM_MODULE だけにした。

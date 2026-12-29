@@ -146,7 +146,7 @@ int usbp_mmio_map(const struct usb_pci_fn *f, u32 bar, volatile void **va)
         maps[slot].va = address;
         maps[slot].used = 1;
         *va = (volatile void *)address;
-        usbp_log("USB OHCI BAR0 bdf=%02x:%02x.%u pa=%08x",
+        usbp_log("[usb] ohci bar0 bdf=%02x:%02x.%u pa=%08x",
                  f->bus, f->dev, f->fn, pa);
         return 0;
     }

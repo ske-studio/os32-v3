@@ -5542,7 +5542,7 @@ expect = "cfg の set・import・del による font/gen を照合。PPC_SPLASH_D
 limits = "空の IDE HDD と mac99 TCG。外来表と実機は別段"
 gates = ["push", "main"]
 mutations = [
- { id = "installed_view_double_lba", config = "powermac", when = "after_build", replace = "sys/platform/powermac/apm.c", old = "*start = part.start;", new = "*start = part.start + part.start;", fail = "HDD root hd0 mount/path rc=" }]
+ { id = "installed_view_double_lba", config = "powermac", when = "after_build", replace = "sys/platform/powermac/apm.c", old = "*start = part.start;", new = "*start = part.start + part.start;", fail = "[boot] root hd0 mount/path rc=" }]
 
 [[check]]
 id = "ppc_hdd_install_replace"

@@ -80,7 +80,6 @@ int platform_boot_staging_in_use(void)
     return ppc_boot_info()->root_frame_bytes != 0;
 }
 
-#define KBOOT_ATTR 0x07
 
 static struct pm_gmac_boot lan_boot;
 static volatile u32 ipi_seen;
@@ -124,12 +123,12 @@ static void check_dec_samples(const struct ppc_dec_sample *s0,
         }
     }
 #define DEC_WORDS(x) (u32)((x) >> 32), (u32)(x)
-    kprintf(KBOOT_ATTR, "KBOOT dec_rate got=%08x%08x L=%08x%08x U=%08x%08x "
-            "dmin=%08x%08x dmax=%08x%08x ticks=%u reason=%s\r\n",
+    kprintf(KLOG_ATTR, "[boot] dec_rate got=%08x%08x L=%08x%08x U=%08x%08x "
+            "dmin=%08x%08x dmax=%08x%08x ticks=%u reason=%s\n",
             DEC_WORDS(got), DEC_WORDS(low), DEC_WORDS(high), DEC_WORDS(dmin),
             DEC_WORDS(dmax), ticks, why);
-    kprintf(KBOOT_ATTR, "KBOOT dec_rate a0=%08x%08x b0=%08x%08x a1=%08x%08x "
-            "b1=%08x%08x width0=%08x%08x width1=%08x%08x\r\n",
+    kprintf(KLOG_ATTR, "[boot] dec_rate a0=%08x%08x b0=%08x%08x a1=%08x%08x "
+            "b1=%08x%08x width0=%08x%08x width1=%08x%08x\n",
             DEC_WORDS(a0), DEC_WORDS(b0), DEC_WORDS(a1), DEC_WORDS(b1),
             DEC_WORDS(b0-a0), DEC_WORDS(b1-a1));
 #undef DEC_WORDS
@@ -143,11 +142,11 @@ void pm_trap_report(const struct ppc_frame *f, u32 reason, const char *status, i
 {
     u32 addr = ppc_fault_address(f);
     if (halt) pm_console_halt();
-    kprintf(KBOOT_ATTR, "FATAL trap vector=0x%x reason=0x%x addr=0x%x\r\n",
+    kprintf(KLOG_ATTR, "FATAL trap vector=0x%x reason=0x%x addr=0x%x\n",
             f->vector, reason, addr);
-    kprintf(KBOOT_ATTR, "  frame srr0=0x%x srr1=0x%x lr=0x%x sp=0x%x\r\n",
+    kprintf(KLOG_ATTR, "  frame srr0=0x%x srr1=0x%x lr=0x%x sp=0x%x\n",
             f->srr0, f->srr1, f->lr, f->gpr[1]);
-    kprintf(KBOOT_ATTR, "%s\r\n", status);
+    kprintf(KLOG_ATTR, "%s\n", status);
     pm_console_fault("FATAL trap", f->vector, f->srr0, addr, status, halt);
 }
 
@@ -213,7 +212,7 @@ static void report_regions(const char *name, const struct pm_regions *regions)
 {
     for (unsigned i = 0; i < regions->count; i++) {
         const struct pm_region *r = &regions->v[i];
-        kprintf(KBOOT_ATTR, "KBOOT OF-RANGE %s %u %u\r\n",
+        kprintf(KLOG_ATTR, "[boot] of-range %s %u %u\n",
                 name, r->start, r->start + r->size);
     }
 }
@@ -233,7 +232,7 @@ static void shell_layout_report(const struct pm_kboot_info *info)
 {
     u32 root = arch_mmu_current_root();
     u32 resident_end = (u32)&__kernel_resident_end;
-    kprintf(KBOOT_ATTR, "KBOOT HPT hpt=0x%x bytes=%u\r\n", info->hpt_pa, info->hpt_bytes);
+    kprintf(KLOG_ATTR, "[boot] hpt=0x%x bytes=%u\n", info->hpt_pa, info->hpt_bytes);
     for (u32 i = 0; i < info->hole_count; i++) {
         const struct pm_region *h = &info->hole[i];
         for (u32 off = 0; off < h->size; off += PAGE_SIZE)
@@ -249,11 +248,11 @@ static void shell_layout_report(const struct pm_kboot_info *info)
         for (u32 i = 0; i < PAGE_SIZE / sizeof(u32); i++)
             if (page[i] != (pfn ^ i)) boot_stop("high_read");
         if (!pgalloc_free_n_owner(LEDGER_OWNER_BOOT, pfn, 1)) boot_stop("high_free");
-        kprintf(KBOOT_ATTR, "KBOOT HIGH checked=%u holes=%u\r\n", pfn, info->hole_count);
+        kprintf(KLOG_ATTR, "[boot] high checked=%u holes=%u\n", pfn, info->hole_count);
     }
     report_regions("reg", &info->ram);
     report_regions("available", &info->available);
-    kprintf(KBOOT_ATTR, "KBOOT OF-IMAGE end=%u reserved=%u reg=%u available=%u\r\n",
+    kprintf(KLOG_ATTR, "[boot] of-image end=%u reserved=%u reg=%u available=%u\n",
             resident_end, info->image_end - resident_end, info->ram.count, info->available.count);
     unsigned image = 0, heap = 0, stack = 0, guard = 0, available = 0;
     for (u32 va = MEM_SHELL_LOAD_ADDR; va < MEM_SHELL_STACK_TOP; va += PAGE_SIZE) {
@@ -276,7 +275,7 @@ static void shell_layout_report(const struct pm_kboot_info *info)
         else if (va < MEM_SHELL_GUARD) heap++;
         else stack++;
     }
-    kprintf(KBOOT_ATTR, "KBOOT SHELL-LAYOUT image=%u heap=%u guard=%u stack=%u available=%u\r\n",
+    kprintf(KLOG_ATTR, "[boot] shell-layout image=%u heap=%u guard=%u stack=%u available=%u\n",
             image, heap, guard, stack, available);
 }
 #endif
@@ -300,7 +299,7 @@ void pm_boot_entry(void)
 #if PPC_FD_PROFILE
     report_regions("reg", &info->ram);
     report_regions("available", &info->available);
-    kprintf(KBOOT_ATTR, "KBOOT FD resident=%u frame=%u hpt=%u\r\n",
+    kprintf(KLOG_ATTR, "[boot] fd resident=%u frame=%u hpt=%u\n",
             (u32)&__kernel_resident_end, info->root_frame_bytes, info->hpt_pa);
 #endif
 
@@ -340,7 +339,7 @@ void platform_boot_irq_controller(void)
     }
     u32 online = pgalloc_model_state() == PGALLOC_ONLINE && pgalloc_free_pages() > 0;
     if (!online || !heap_ok || !shm_ok) {
-        kprintf(KBOOT_ATTR, "KBOOT MEMORY online=%u heap=%u shm=%u\r\n",
+        kprintf(KLOG_ATTR, "[boot] memory online=%u heap=%u shm=%u\n",
                 online, heap_ok, shm_ok);
     }
 
@@ -349,7 +348,7 @@ void platform_boot_irq_controller(void)
     int guard = probe_dsi(MEM_STACK_GUARD);     /* kernel stack guard page */
     int flush = probe_flush();
     if (!dsi || !isi || !guard || !flush) {
-        kprintf(KBOOT_ATTR, "KBOOT TRAP dsi=%s isi=%s guard=%s flush=%s\r\n",
+        kprintf(KLOG_ATTR, "[boot] trap dsi=%s isi=%s guard=%s flush=%s\n",
                 dsi ? "pass" : "bad", isi ? "pass" : "bad",
                 guard ? "pass" : "bad", flush ? "pass" : "bad");
     }
@@ -367,7 +366,7 @@ static void apply_machine_config(void)
     ppc_cpu_power_apply(pvr, machcfg_get()->nap7450);
     machcfg_report("powermac", pvr, pm_machcfg_seed(pvr, &seed));
     u32 hid = ppc_read_hid0();
-    kprintf(KBOOT_ATTR, "MACHCFG HID0 pvr=0x%x hid0=0x%x nap=%u\r\n",
+    kprintf(KLOG_ATTR, "MACHCFG HID0 pvr=0x%x hid0=0x%x nap=%u\n",
             ppc_read_pvr(), hid, (unsigned)!!(hid & PPC_HID_NAP));
 }
 
@@ -380,7 +379,7 @@ static int start_media_root(const struct pm_kboot_info *info)
     int rc = pm_root_image(&img, info->root_frame_bytes);
     if (!rc) rc = pm_root_boot(&img);
     if (rc) {
-        kprintf(KBOOT_ATTR, "KBOOT ROOT rc=%d\r\n", rc);
+        kprintf(KLOG_ATTR, "[boot] root rc=%d\n", rc);
         return rc;
     }
     u32 pages = MEM_BOOT_STAGING_SIZE / PAGE_SIZE;
@@ -388,9 +387,9 @@ static int start_media_root(const struct pm_kboot_info *info)
     if (pm_root_release(&img, 1, PM_ROOT_FRAME_BASE / PAGE_SIZE, pages,
                         &free_before, &free_after))
         boot_stop("root page release");
-    kprintf(KBOOT_ATTR, "KBOOT ROOT rc=0 registered=1 bytes=%u staging_pages=%u\r\n",
+    kprintf(KLOG_ATTR, "[boot] root rc=0 registered=1 bytes=%u staging_pages=%u\n",
             img.bytes, pages);
-    kprintf(KBOOT_ATTR, "KBOOT ROOT owner_before=%u owner_after=%u free_before=%u free_after=%u\r\n",
+    kprintf(KLOG_ATTR, "[boot] root owner_before=%u owner_after=%u free_before=%u free_after=%u\n",
             owned_before, ledger_owner_pages(LEDGER_OWNER_BOOT), free_before, free_after);
     return 0;
 }
@@ -405,7 +404,7 @@ int platform_boot_devices(void)
                     pm_mpic_send_self_ipi(0) &&
                     wait_until(&ipi_seen, 2, info->tb_hz, 200) && ipi_seen == 2;
     if (!delivered) {
-        kprintf(KBOOT_ATTR, "KBOOT MPIC sources=%u priority=0 cpu=0 delivery=%s\r\n",
+        kprintf(KLOG_ATTR, "[boot] mpic sources=%u priority=0 cpu=0 delivery=%s\n",
                 pm_mpic_source_count(), delivered ? "pass" : "bad");
     }
 
@@ -449,14 +448,14 @@ int platform_boot_devices(void)
     pm_pci_enumerate();
     boot_token_get(lan_boot.boot_id);
     work_rc = idle_work_register(pm_link_service_once);
-    if (work_rc) kprintf(KBOOT_ATTR, "TERMINAL WORK error rc=%d\r\n", work_rc);
-    kprintf(KBOOT_ATTR, "FB full_rc=%d color_rc=%d\r\n",
+    if (work_rc) kprintf(KLOG_ATTR, "[boot] terminal work error rc=%d\n", work_rc);
+    kprintf(KLOG_ATTR, "[fb] full_rc=%d color_rc=%d\n",
             dev->fb_full_rc, dev->fb_color_rc);
     if (pm_root_unit != -1) {
         pm_ide_boot();
         int rc = pm_root_boot(0);
         if (rc) {
-            kprintf(KBOOT_ATTR, "HDD root hd%d mount/path rc=%d\r\n", pm_root_unit, rc);
+            kprintf(KLOG_ATTR, "[boot] root hd%d mount/path rc=%d\n", pm_root_unit, rc);
             return rc;
         }
 #if OS32_HOOK_IME && !PM_PRODUCT_BOOT
@@ -491,7 +490,7 @@ void platform_boot_root_ready(void)
     if (!work_rc && dev->gmac_ready) {
         lan_started = pm_lan_start(&lan_boot) == LAN_OK;
     } else {
-        kprintf(KBOOT_ATTR, "LAN OFF code=%d\r\n",
+        kprintf(KLOG_ATTR, "[lan] off code=%d\n",
                 work_rc ? work_rc : LAN_ENODEV);
     }
 
@@ -529,7 +528,7 @@ void platform_boot_peripherals(void)
     const struct pm_kboot_info *info = ppc_boot_info();
     pm_exec_boot();
     pm_usb_boot(info->tb_hz);
-    kprintf(KBOOT_ATTR, "[pci] empty slots by machine check: %u\r\n",
+    kprintf(KLOG_ATTR, "[pci] empty slots by machine check: %u\n",
             ppc_pci_machine_checks());
     pm_snd_boot();
     if (boot_root_pending()) boot_splash_end();

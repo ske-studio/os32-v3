@@ -13,12 +13,12 @@ from tests.support.ppc_hdd_install import observe, PROMPT
 def expected(log):
     ranges = {"reg": set(), "available": set()}
     seen = set()
-    for kind, lo, hi in re.findall(r"KBOOT OF-RANGE (reg|available) (\d+) (\d+)", log):
+    for kind, lo, hi in re.findall(r"\[boot\] of-range (reg|available) (\d+) (\d+)", log):
         seen.add(kind)
         ranges[kind].update(range(max(4096, (int(lo)+4095)//4096), min(524288, int(hi)//4096)))
     hpt = re.search(r"hpt=0x([0-9a-fA-F]+) bytes=(\d+)", log)
     # Physical CDs log the address in decimal and use the fixed 128 KiB HPT.
-    fd = re.search(r"KBOOT FD resident=\d+ frame=\d+ hpt=(\d+)", log)
+    fd = re.search(r"\[boot\] fd resident=\d+ frame=\d+ hpt=(\d+)", log)
     if seen != ranges.keys() or not (hpt or fd):
         raise Failure("missing OF ranges or HPT")
     first = (int(hpt[1], 16) if hpt else int(fd[1])) // 4096
@@ -39,7 +39,7 @@ def check_size(iso, cpu, machine, size, directory):
         observe(vm, "prompt", lambda s: s.endswith(PROMPT))
         log = whole_lines((directory / "boot-serial.log").read_text(errors="replace"))
         physical, ram = expected(log)
-        checked = re.search(r"KBOOT HIGH checked=(\d+)", log)
+        checked = re.search(r"\[boot\] high checked=(\d+)", log)
         if not checked or int(checked[1])*4 <= (256 if size >= 512 else 16)*1024:
             raise Failure("high page")
         vm.keys("mem\n", vm.deadline)

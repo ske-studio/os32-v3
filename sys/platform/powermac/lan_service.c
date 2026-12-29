@@ -82,8 +82,8 @@ static void rh_log(void)
     rh_logged = 1;
     const struct pm_gmac_rh_sample *q = pm_gmac_rh_sample();
     if (q->valid)
-        lan_progress(0x07, "RH QUIESCE command=%x tx=%u rx=%u\r\n", q->command, q->tx_enable, q->rx_enable);
-    lan_progress(0x07, "RH PHY port=%u addr=%u id1=%x id2=%x bmsr=%x rc=%d\r\n",
+        lan_progress(KLOG_ATTR, "[gem] quiesce command=%x tx=%u rx=%u\n", q->command, q->tx_enable, q->rx_enable);
+    lan_progress(KLOG_ATTR, "[gem] phy port=%u addr=%u id1=%x id2=%x bmsr=%x rc=%d\n",
             phy_sample.port, phy_sample.addr, phy_sample.id1, phy_sample.id2, phy_sample.bmsr, phy_rc);
 }
 /* Once per start: a cable that stays out must not fill the log. */
@@ -94,13 +94,13 @@ static void phy_wait_log(int code)
     struct gem_phy_sample p;
     int rc = gem->phy_sample(&s.g, &p);
     if (rc != GEM_EUNSUPPORTED)
-        lan_failure(0x07, "LAN PHY wait code=%d bmcr=%x bmsr=%x anar=%x anlpar=%x rc=%d\r\n",
+        lan_failure(KLOG_ATTR, "[lan] phy wait code=%d bmcr=%x bmsr=%x anar=%x anlpar=%x rc=%d\n",
                 code, p.bmcr, p.bmsr, p.anar, p.anlpar, rc);
 }
 static void off(int code)
 {
     s.state = OFF;
-    lan_failure(0x07, "LAN OFF code=%d\r\n", code);
+    lan_failure(KLOG_ATTR, "[lan] off code=%d\n", code);
 }
 static void reset(void)
 {
@@ -111,7 +111,7 @@ int pm_lan_start(const struct pm_gmac_boot *boot)
 {
     const struct pm_gmac_rh_sample *q = pm_gmac_rh_sample();
     if (q->clock_rc) {
-        kprintf(0x07, "RH CLOCK rc=%d\r\n", q->clock_rc);
+        kprintf(KLOG_ATTR, "[gem] clock rc=%d\n", q->clock_rc);
         off(q->clock_rc); return q->clock_rc;
     }
     struct pm_pci pci = {boot->bus_first, boot->bus_last, boot->bdf,
@@ -132,7 +132,7 @@ int pm_lan_start(const struct pm_gmac_boot *boot)
     if (!drv) { off(LAN_ENODEV); return LAN_ENODEV; }
     gem = drv->dev;
     gem->enter_reset(&s.g); s.state = RESETTING;
-    lan_progress(0x07, "LAN STATE state=%u link=%u\r\n", (u32)s.state, 0u);
+    lan_progress(KLOG_ATTR, "[lan] state=%u link=%u\n", (u32)s.state, 0u);
     return LAN_OK;
 }
 void pm_lan_poll(u64 now)
@@ -197,7 +197,7 @@ void pm_lan_poll(u64 now)
             if (!r) r = net_start(drv->name, pm_hfs_link_allowed_peer());
             if (r) { off(r); return; }
             link_bound = 1;
-            lan_progress(0x07, "LINK HEAP used=%u\r\n", kmalloc_used());
+            lan_progress(KLOG_ATTR, "[link] heap used=%u\n", kmalloc_used());
         }
         if (link_hello_ok) pm_rh_stage(PM_RH_LINK_HELLO_ESTABLISHED);
         link_diagnostic();
@@ -211,7 +211,7 @@ void pm_lan_poll(u64 now)
         else { off(r); return; }
     }
     if (s.state != before)
-        lan_progress(0x07, "LAN STATE state=%u link=%u\r\n", (u32)s.state, (u32)(s.state == RUNNING));
+        lan_progress(KLOG_ATTR, "[lan] state=%u link=%u\n", (u32)s.state, (u32)(s.state == RUNNING));
 }
 
 /* This query never advances the service. */

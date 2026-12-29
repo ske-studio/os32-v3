@@ -72,10 +72,10 @@ void pm_via_prepare(void)
     if (!boot_error)
         clock_register(&pm_rtc_clock);
     if (boot_error)
-        kprintf(7, "VIA kind=%s pa=%08x va=%08x rc=%d compatible=%s\r\n",
+        kprintf(KLOG_ATTR, "[via] kind=%s pa=%08x va=%08x rc=%d compatible=%s\n",
                 name, info->via.pa, window->va, boot_error, info->via.compatible);
     else
-        kprintf(7, "VIA kind=%s pa=%08x va=%08x rc=ok compatible=%s\r\n",
+        kprintf(KLOG_ATTR, "[via] kind=%s pa=%08x va=%08x rc=ok compatible=%s\n",
                 name, info->via.pa, window->va, info->via.compatible);
 }
 
@@ -84,5 +84,5 @@ void platform_reset(void)
     _disable();
     int rc = boot_error ? boot_error : via_restart(&controller);
     if (!rc) return;
-    kprintf(7, "VIA reset rc=%d\r\n", rc);
+    kprintf(KLOG_ATTR, "[via] reset rc=%d\n", rc);
 }

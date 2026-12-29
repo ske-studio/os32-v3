@@ -54,11 +54,11 @@ void b04_report(const char *stage)
         changes = [
             ("int platform_boot_devices(void)", definitions + fillers + "int platform_boot_devices(void)"),
             ("    boot_token_get(lan_boot.boot_id);", "    boot_token_get(lan_boot.boot_id);\n" + registrations),
-            ('    kprintf(KBOOT_ATTR, "FB full_rc=', r'''
+            ('    kprintf(KLOG_ATTR, "[fb] full_rc=', r'''
     kprintf(7, "B04 registration %d %u\r\n", work_rc, idle_work_compat_count());
     idle_work_run();
     b04_report("before");
-    kprintf(KBOOT_ATTR, "FB full_rc='''),
+    kprintf(KLOG_ATTR, "[fb] full_rc='''),
             ("    } while (now - start < 2ULL * info->tb_hz);",
              '    } while (now - start < 2ULL * info->tb_hz);\n    b04_report("ready");\n    meter.alive = 1;'),
             ("    apply_machine_config();", '    b04_report("root");\n    apply_machine_config();'),
@@ -174,12 +174,12 @@ def observe(config, case):
             start = case not in ("device", "full")
             lan = start and case not in ("failed", "no_gem")
             if case == "no_gem" and "[gem] module rc=" in text:
-                if "LAN OFF" not in text and "B04 meter ready" not in text:
+                if "[lan] off" not in text and "B04 meter ready" not in text:
                     if gem_failed_at is None:
                         gem_failed_at = time.monotonic()
                     check(time.monotonic() - gem_failed_at < 5, "GEM load failure ignored")
-                    return "LAN OFF"
-                check(re.search(r"\[gem\] module rc=[1-9]\d* .*?LAN OFF code=-2", text, re.S),
+                    return "[lan] off"
+                check(re.search(r"\[gem\] module rc=[1-9]\d* .*?\[lan\] off code=-2", text, re.S),
                       "GEM load failure ignored")
             if registration := row("registration", 2):
                 check(registration == ([-13, 4] if full else [0, 4 if case == "last" else 2]),

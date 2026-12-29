@@ -49,7 +49,7 @@ PowerPC の common-compile は IMAGE=powermac で C_COMMON_PC98_PENDING の C �
 ## PowerMac の起動到達点
 
 各構成の同じ boot.iso を QEMU mac99・128 MiB の 7450 と 7455 で並列に起動し、各 CPU で 40 秒以内に到達点を確認する。
-link-sh・powermac は `Loading shell...` に続くシェルのコマンド待ち通知（シリアル EOT）と `LINK HEAP used=`
+link-sh・powermac は `Loading shell...` に続くシェルのコマンド待ち通知（シリアル EOT）と `[link] heap used=`
 までを確認する。
 PC-98 は配布媒体を pc98emu が手で受け入れる。
 

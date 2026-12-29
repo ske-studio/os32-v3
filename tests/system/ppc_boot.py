@@ -21,7 +21,7 @@ PVR = {"7400": 0x000c, "7410": 0x800c}
 DOZE, NAP, SLEEP, DPM = 0x00800000, 0x00400000, 0x00200000, 0x00100000
 
 
-HEAP = "LINK HEAP used="
+HEAP = "[link] heap used="
 
 
 def boot(cpu, config, iso, metadata):
