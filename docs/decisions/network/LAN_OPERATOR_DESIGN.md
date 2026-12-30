@@ -50,7 +50,7 @@
 - 操作番号を **65534=rshell、65533=GSERIAL、65532=PPC診断** と固定予約（名前なし）。Registryの上限を65531へ変更しLISTに載せない。通知wireは既存のまま、Notifyに番号指定の内部入口を足す。
 - mailboxのservice=65535検索では上記3番号を飛ばす。明示番号の取得だけが消費できる。購読・複製は作らず、rshell/gshell/診断の前景所有者を各1つに固定する。
 - host_generationは現在のALIVE/HELLOと同じ。ゲストは操作受付準備時に `RSH READY <boot-token> <mode> 1 <last-id|none> <idle|running|done>` をhost_openで送り、mode=cui/gui/diagをagentが覚える。READYの200本文はhost_generationと対応操作番号を返し、ゲストはそれをhost_notice_readの世代指定に使う（世代不一致なら再READY）。boot-tokenは起動識別用128bit表記で認証ではない。last-id/状態は直近実行のhost_generationに紐づけ、世代変更時はnone/idle。AGAIN/STALEなら前景から2秒ごとに再READY（待ちでlinkを止めない）、世代更新後も同じ規則とし後起動agentへ復帰する。両機種とも、長い計算で失効した場合は前景復帰後に再 READY し、新しい read を受ける。結果不明の write は再実行しない。
-- agentはHELLO確立と対応READYを見てからCLIへ送信可を返す。HELLO切断・世代変更・ゲスト再起動でREADYと保留操作を無効化し、旧結果を新操作に流用しない。
+- agentはHELLO確立と対応READYを見てからCLIへ送信可を返す。HELLO切断・世代変更・ゲスト再起動でREADYを無効化し、旧結果を新操作に流用しない。保留操作は、同じsessのepoch更新なら、実行中のCUI (exitと引渡し受理済みを除く) で届いた可能性か再送歴がある物を保ち、最初のCONFIRMで未ACKの分を同じIDで積み直す (ACK済みは結果を待つ)。ほかはUNKNOWN (一度も送らず落ちた分はnot_sent)。
 - kind=1は実行、kind=2は無実行の準備照会。rshell dataは `id8 SP command LF`、commandは最大126B・ASCII可視文字、1行のみ。空行はCLIで無送信、ESC/NUL/複数改行/過長は実行前拒否。
 - GSERIAL dataは既存 `SOH id8 SP body LF`（既存bodyを含む行上限128Bを維持）。各通知は236B以内。kindの追加はNOTIFYの用途値であり新wire型ではない。
 - id8はagent世代内で単調増加32bit、周回前に受付停止。ゲストは最後に受理したIDと実行中/完了を保持し、同一ID再実行・古いIDを拒否。link再接続後も同一host_generation中は保持する。
@@ -65,7 +65,8 @@
 class Operator:
     def submit(self, mode, line, client): ...  # 全mode合計1件、busyは無送信
     def accept_output(self, generation, session, boot, ident, dropped, body): ...
-    def session_reset(self): ...              # 送信済みで結果不明ならUNKNOWN、未送信の破棄はnot_sent
+    def session_reset(self, keep_pending=False): ...  # 上の規則で保つ。ほかはUNKNOWN、一度も送らず落ちた分はnot_sent
+    def session_resend(self): ...             # 保った未ACKのEXECUTEを同じIDで積み直す
 # tools/rshell.py / gserial.py は以下の共通transportへ渡すだけ。
 class CommandTransport:
     def request(self, mode, line, timeout): ...
@@ -108,6 +109,7 @@ int rsh_lan_flush(unsigned int id, unsigned int dropped); /* host_*、非IRQ */
 
 ## 4. gshell への引渡し
 - `gui`/既存GSERIAL起動形を完全な行として判定し、通常のexecute_commandに入る前にcaptureを終える。`RSH ACCEPT <boot> <id> <len>` + echo/受理文/EOTを送り、host_status=200を確認してからENDしGUIへ入る。
+- CUI の `os32gui` (引数なし・`-t`) でシェルを替える時も、残った RSHELL の通知を読み捨てる ([shell](../../design/userland/shell/README.md) の cmd_sys)。
 - ACCEPTは「実行完了」ではない。CLIはGUIの `gs:! ready v1` とGS READYまで待つ。起動失敗はCUI READYと失敗通知、ready不着はUNKNOWNでありguiを再送しない。echo $?はGUI復帰後の通常CUIで扱う。
 ```rust
 // 新 gserial_link.rs は通知取得・送信状態を所有、gserial.rs は既存parser/execute。

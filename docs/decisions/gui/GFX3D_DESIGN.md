@@ -88,7 +88,7 @@
 
 ### 4.1 束 (V/ext_list.c、新。C3a = 1〜4、C3b = 5〜8)
 
-束の関数は `gfx2_ext_list_prepare` (手順 1〜4) と `gfx2_ext_list` (手順 5〜8)。束の中の 6 (MPEG のマクロブロック) は `gfx2_ext_list_mpeg` が見る (意味は 3d §6)、12 (MPEG の絵か場) は `gfx2_ext_list_picture` が見る ([DVD_SHADER_DESIGN](DVD_SHADER_DESIGN.md) §5)。単独の 2・7・11 と OVERLAY_SET は `gfx2_ext_single` が後端へ渡す。
+束の関数は `gfx2_ext_list_prepare` (手順 1〜4) と `gfx2_ext_list` (手順 5〜8)。束の中の 6 (MPEG の項目の面を指す 136 B の 1 件) は `gfx2_ext_list_run` が見る (意味は 3d §6)、12 (MPEG の絵か場) は `gfx2_ext_list_picture` が見る ([DVD_SHADER_DESIGN](DVD_SHADER_DESIGN.md) §5)。単独の 2・7・11 と OVERLAY_SET は `gfx2_ext_single` が後端へ渡す。
 `int gfx2_ext_list(const struct gfx2_ext_caller *, struct gfx2_adapter *, const GFX2_ExtHeader *cmd);` を `gfx2_extended_for` から呼ぶ。`command_bytes` の一致の検査は 43 だけ外し、頭の長さ (12 〜 65536、4 の倍数) を見る。
 
 #### 束の検査と実行の手順 (1〜8)
@@ -105,7 +105,7 @@
 #### 検査の細かい決まり
 
 - 1 の前に頭の 12 byte を写し、`check` > 1 は INVAL。`check` = 1 でも INVAL・STALE・BUSY・NOSPC はその番号で返す。HOW に直すのは NOSYS (→ HOW_NOSUPPORT、中核の NOSYS も) と 0 (→ HOW_HW) だけ。
-- 単独の 6・12 は INVAL (`gfx2_extended_for`)。束の中の 6 の可変長・`dst` = W・`GFX2_VideoFrame` の sid の付け替えは ext_list.c の `gfx2_ext_list_mpeg` がする。
+- 単独の 6・12 は INVAL (`gfx2_extended_for`)。束の中の 6 の長さ (136 B)・`dst` = W の検査は ext_list.c の `gfx2_ext_list_run`、`GFX2_VideoFrame` の sid の付け替えは `bind_mpeg_frames` がする。
 - なめるのは 2 回。1 回目 = 記録ごとの検査・面を引く・sid の付け替え・access。2 回目 (4 の待ちの後) = 影を `gfx2_3d_apply` で進めながら、32・39 の所で記録どうしの関係を確かめる。最初に当たった記録の番号を返す。記録が 0 個・状態だけの束も同じ道を通る。
 - 面の検査の順: `gfx2_surf_get` の番号のまま → 別の adapter・別名 (`GFX2_SF_ALIAS`) は INVAL → `display_busy`・`layer_raw_busy`・LOCKED は BUSY → IDLE でなければ STALE。同じ面が R と W の両方なら access は R | W で、fence は両方に付ける。
 - REF_CPU を付けるのは、index の面と「元が GART で先が RAW の COPY」の元。待ちは `gfx2_cpu_begin(s, GFX2_CPU_R, 1000000)` で、失敗はその番号のまま。SYSMEM は `kva`、GART は `gfx2_gart_pfns`。
@@ -420,7 +420,7 @@ static struct gart_table gart[GFX2_MAX_ADAPTERS];
 3. **`g3ddemo`**: texture を貼った立方体が照明つきで回り、ESC で終わる。GUI の端末から打てば 256 × 192 の窓、文字の画面のシェルから打てば全画面。窓を動かしても崩れない。`-t` は 100 枚描いて `g3ddemo: 100 枚 <ms> ms route=<道>` の 1 行。道の期待: NP21/W・Trident・PEGC・of_fb = cpu、GeForce = fixed (`-p` で program)、Rage 128 = fixed。`-p` が使えない装置では `この装置では使えません`、CPU が足りなければ `この CPU では 3D は使えません` と出て 1 (文は全機種で同じ)。
 4. **3D の後端が無くても通る確かめ**: 43 (束) の照会の返し方は §4.1。検査 gfx2_reserved_status は、3D を受ける仮の後端で「頂点の範囲が面を越える束は INVAL で、`emit` が 1 回も呼ばれない」を見る。
 5. **`gfxdiag dev`** (GeForce): 温度・ファン・クロック・電圧・段を 1 行ずつ。無い物は `-`。
-6. **重ね合わせ・MPEG**: `gfxdiag mpeg` と `gfxdiag overlay` ([GFX_OVERLAY_DIAG](GFX_OVERLAY_DIAG.md))。重ね合わせは形式ごとに照会した道を、MPEG は実行した道を `route=<layer|blit|cpu>`・`mpeg=<hw|shader|sw>` で出す。`route` は SET の `check` = 1 の答えと `gfx2_ext_caps(GFX2_VIDEO_CAP(4, 形式, NEAREST))` から決める: 答えが HOW_SW → `cpu`、HOW_HW で `caps.hw` = 1 (装置に専用の層がある) → `layer`、HOW_HW で `caps.hw` = 0 → `blit`。`mpeg` は `gfx2_mpeg_macroblocks` の戻り値 (HOW_HW → shader 指定時は `shader`、ほかは `hw`、HOW_SW → `sw`)。
+6. **重ね合わせ・MPEG**: `gfxdiag mpeg` と `gfxdiag overlay` ([GFX_OVERLAY_DIAG](GFX_OVERLAY_DIAG.md))。重ね合わせは形式ごとに照会した道を、MPEG は実行した道を `route=<layer|blit|cpu>`・`mpeg=<hw|shader|sw>` で出す。`route` は SET の `check` = 1 の答えと `gfx2_ext_caps(GFX2_VIDEO_CAP(4, 形式, NEAREST))` から決める: 答えが HOW_SW → `cpu`、HOW_HW で `caps.hw` = 1 (装置に専用の層がある) → `layer`、HOW_HW で `caps.hw` = 0 → `blit`。`mpeg` は `gfx2_mpeg_items` の戻り値 (HOW_HW → shader 指定時は `shader`、ほかは `hw`、HOW_SW → `sw`)。
 
 ## 9. 残す違いと、できない物
 
@@ -444,6 +444,6 @@ static struct gart_table gart[GFX2_MAX_ADAPTERS];
 - 文書 (GFX_LIB2_* の「予約は NOSYS」の文など) には直していない所がある。
 
 ## 11. 決めた点
-1. `gfx2_mpeg_block` を `gfx2_mpeg_macroblocks` に替える (C5b)。
+1. MPEG の復元は `gfx2_mpeg_items` を使う。
 2. 電圧・クロックの書きは、VBIOS の表にある値だけに限る (GFX3D_RECORDS §2.5)。
 3. PLL の関門を外す。全画面は画面の裏があっても flip を通す。面の中身は LE。Rage の 3D は 4 段。

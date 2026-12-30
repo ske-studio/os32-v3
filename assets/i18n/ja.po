@@ -2540,10 +2540,6 @@ msgid "inst_depth"
 msgstr "パッケージのパスが VFS の上限 (/hd0 を含め32階層) を超えています"
 
 msgctxt "app:inst"
-msgid "inst_file_size"
-msgstr "ext2 のファイルサイズ上限 (67,383,296 バイト) を超えています"
-
-msgctxt "app:inst"
 msgid "inst_geometry"
 msgstr "カーネルが HDD のジオメトリを返しませんでした (hdd_geom_info)"
 

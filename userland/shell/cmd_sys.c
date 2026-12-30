@@ -545,6 +545,7 @@ static int cmd_os32gui(int argc, char **argv)
             return SH_STATUS_ERROR;
         }
         sh_msg(ATTR_CYAN, M_GUI_SWITCH);
+        rsh_lan_reset(); /* The next shell must not run a re-sent copy of this command. */
         g_api->sys_exit(0);
     }
     return 0;

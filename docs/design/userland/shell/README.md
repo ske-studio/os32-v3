@@ -40,7 +40,7 @@ shellはstatus/now（op 3/4）のみ
 
 ### cmd_sys
 
-- CUI の `os32gui` (引数なし) = `sys_switch_shell("/bin/gshell.bin")` + exit。
+- CUI の `os32gui` (引数なし・`-t`) = `sys_switch_shell("/bin/gshell.bin")` が通ったら `rsh_lan_reset()` (現世代の RSHELL の残りを読み捨て、保留出力と READY を解く。次のシェルが再送分を実行しないため) + exit。
   `os32gui on|off` = `system.cfg` の書き換えだけ (次回起動から)。
 
 ## 索引

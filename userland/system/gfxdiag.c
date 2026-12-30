@@ -2,6 +2,7 @@
 #include "os32api.h"
 #include "../lib/rt/diag_wait.h"
 #include "../lib/gfx/libos32gfx2.h"
+#include "../lib/gfx/v2/mpeg_int.h"
 #include "os32_g3d.h"
 #include "os32_gfx2_ext2d.h"
 #include <stddef.h>
@@ -22,15 +23,21 @@ static void print(const char *s)
 
 enum { MPEG_W = 720, MPEG_H = 480, MPEG_MB = MPEG_W/16 * (MPEG_H/16) };
 
-static void time_blocks(GFX2_MpegMacroblock *blocks, GFX2_VideoAllocation *frames, int coded)
+struct time_input {
+    GFX2_MpegHead head;
+    GFX2_MpegItem item[MPEG_MB];
+    u32 level[MPEG_MB*6*8];
+};
+
+static void time_blocks(struct time_input *blocks, GFX2_VideoAllocation *frames, int coded)
 {
-    memset(blocks, 0, MPEG_MB * sizeof(*blocks));
+    blocks->head = (GFX2_MpegHead){.dst = frames[0].frame,
+                                  .src = {frames[1].frame, frames[2].frame}};
+    memset(blocks->head.matrix, 16, sizeof(blocks->head.matrix));
+    memset(blocks->item, 0, sizeof(blocks->item));
+    u32 *v = blocks->level;
     for (int j = 0; j < MPEG_MB; ++j) {
-        GFX2_MpegMacroblock *c = &blocks[j];
-        c->h = (GFX2_ExtHeader){GFX2_EXT_MPEG_BLOCK, coded ? sizeof(*c) : 340};
-        c->dst = frames[0].frame;
-        c->src[0] = frames[1].frame;
-        c->src[1] = frames[2].frame;
+        GFX2_MpegItem *c = &blocks->item[j];
         c->mbx = j % (MPEG_W/16);
         c->mby = j / (MPEG_W/16);
         c->pred = GFX2_MPEG_PRED_FRAME;
@@ -38,27 +45,51 @@ static void time_blocks(GFX2_MpegMacroblock *blocks, GFX2_VideoAllocation *frame
         int sx = c->mbx < MPEG_W/32 ? 1 : -1, sy = c->mby < MPEG_H/32 ? 1 : -1;
         c->tap[0][0] = (GFX2_MpegTap){1, 0, 3*sx, 7*sy};
         c->tap[0][1] = (GFX2_MpegTap){2, 0, 7*sx, 3*sy};
-        c->stage = coded ? GFX2_MPEG_STAGE_LEVEL : GFX2_MPEG_STAGE_ZERO;
         if (!coded) continue;
         c->cbp = 63;
         c->scale = 2;
-        memset(c->matrix, 16, sizeof(c->matrix));
         for (int b = 0; b < 6; ++b) {
-            short *v = c->coeff[b];
-            v[0] = 4;
-            v[1] = v[9] = v[16] = -2;
-            v[2] = v[8] = v[17] = v[24] = 1;
+            c->n[b] = 8;
+            *v++ = GFX2_MPEG_WORD(0, 4);
+            *v++ = GFX2_MPEG_WORD(1, -2);
+            *v++ = GFX2_MPEG_WORD(8, 1);
+            *v++ = GFX2_MPEG_WORD(16, -2);
+            *v++ = GFX2_MPEG_WORD(9, -2);
+            *v++ = GFX2_MPEG_WORD(2, 1);
+            *v++ = GFX2_MPEG_WORD(17, 1);
+            *v++ = GFX2_MPEG_WORD(24, 1);
         }
     }
 }
 
-static int time_picture(GX *g, const GFX2_MpegMacroblock **mb)
+enum { MPEG_RUNS = 20 };
+
+static u32 time_median(u32 *us, int n)
 {
-    int how = gfx2_mpeg_macroblocks(g, mb, MPEG_MB);
+    for (int j = 1; j < n; ++j) {
+        u32 t = us[j];
+        int i = j;
+        while (i && us[i-1] > t) {
+            us[i] = us[i-1];
+            --i;
+        }
+        us[i] = t;
+    }
+    return us[n/2]/10;
+}
+
+static int time_picture(GX *g, const struct time_input *mb, u32 *mid)
+{
+    int how = gfx2_mpeg_items(g, &mb->head, mb->item, MPEG_MB, mb->level);
     if (how < 0) return how;
+    if (mid) {
+        u32 hi;
+        int rc = api->sys_time_now(mid, &hi);
+        if (rc) return rc;
+    }
     for (int p = 0; p < 2; ++p) {
         void *va;
-        u32 pitch, sid = mb[0]->dst.p[p].sid;
+        u32 pitch, sid = mb->head.dst.p[p].sid;
         int rc = api->gfx2_lock(sid, GFX2_LOCK_READONLY, &va, &pitch);
         if (!rc) rc = api->gfx2_unlock(sid);
         if (rc) return rc;
@@ -66,40 +97,117 @@ static int time_picture(GX *g, const GFX2_MpegMacroblock **mb)
     return how;
 }
 
-static int time_route(GX *g, const GFX2_MpegMacroblock **mb, int route, char *out, int size)
+static int time_route(GX *g, const struct time_input *mb, int route,
+                      char *out, int size, char *part, int room)
 {
     gfx2_mpeg_route(route);
-    int rc = time_picture(g, mb);
+    int rc = time_picture(g, mb, NULL);
     if (rc < 0) goto fail;
     if (route && rc == GFX2_HOW_SW) {
+        if (part) snprintf(part, room, "SKIP\n");
         snprintf(out, size, "SKIP\n");
         return 0;
     }
-    u32 us[20], total = 0;
+    u32 us[MPEG_RUNS], call[MPEG_RUNS], wait[MPEG_RUNS], total = 0;
     int n = 0;
-    while (n < 20 && total < 10000000) {
-        u32 start, end, hi;
+    while (n < MPEG_RUNS && total < 10000000) {
+        u32 start, mid, end, hi;
         rc = api->sys_time_now(&start, &hi);
         if (rc) goto fail;
-        rc = time_picture(g, mb);
+        rc = time_picture(g, mb, part ? &mid : NULL);
         if (rc < 0) goto fail;
         rc = api->sys_time_now(&end, &hi);
         if (rc) goto fail;
-        u32 t = end - start;
-        total += t;
-        int i = n++;
-        while (i && us[i-1] > t) {
-            us[i] = us[i-1];
-            --i;
+        if (part) {
+            call[n] = mid - start;
+            wait[n] = end - mid;
         }
-        us[i] = t;
+        us[n] = end - start;
+        total += us[n++];
     }
-    u32 min = us[0]/10, med = us[n/2]/10;
+    if (part) {
+        u32 c = time_median(call, n), w = time_median(wait, n);
+        snprintf(part, room, "call=%lu.%02lums wait=%lu.%02lums\n",
+                 c/100, c%100, w/100, w%100);
+    }
+    u32 med = time_median(us, n);
+    u32 min = us[0]/10;
     snprintf(out, size, "n=%d min=%lu.%02lums med=%lu.%02lums\n",
              n, min/100, min%100, med/100, med%100);
     return 0;
 fail:
+    if (part) snprintf(part, room, "FAIL\n");
     snprintf(out, size, "FAIL rc=%d\n", rc);
+    return 1;
+}
+
+static void time_compute(const struct time_input *blocks, int idct)
+{
+    const u32 *level = blocks->level;
+    volatile u32 sum = 0;
+    for (int j = 0; j < MPEG_MB; ++j) {
+        const GFX2_MpegItem *c = &blocks->item[j];
+        for (unsigned b = 0; b < 6; ++b) {
+            if (idct) {
+                short out[64];
+                mpeg_residual(&blocks->head, c, b, level, out);
+                sum += out[0];
+            } else {
+                u32 words[65];
+                mpeg_iq_words(blocks->head.matrix[1], c->scale, 0, level, c->n[b], words);
+                sum += words[0];
+            }
+            level += c->n[b];
+        }
+    }
+}
+
+static void time_copy(void *va, u32 pitch, const u32 *src)
+{
+    for (int pass = 0; pass < 3; ++pass) {
+        for (int y = 0; y < MPEG_H; ++y) {
+            volatile u32 *dst = (volatile u32 *)((u8 *)va + y*pitch);
+            const u32 *row = src + y*(MPEG_W/4);
+            for (int x = 0; x < MPEG_W/4; ++x) dst[x] = row[x];
+        }
+    }
+}
+
+enum { PART_IQ, PART_IDCT, PART_WRITE };
+
+static int time_part(const struct time_input *blocks, const u32 *src, int part, char line[80])
+{
+    static const char *const names[] = {"iq", "iq+idct", "write"};
+    int len = snprintf(line, 80, "mpeg part %s: ", names[part]);
+    u32 us[MPEG_RUNS], sid = blocks->head.dst.p[0].sid;
+    int rc;
+    for (int i = -1; i < MPEG_RUNS; ++i) {
+        void *va;
+        u32 pitch, start, end, hi;
+        if (part == PART_WRITE) {
+            rc = api->gfx2_lock(sid, GFX2_LOCK_DISCARD, &va, &pitch);
+            if (rc) goto fail;
+        }
+        rc = api->sys_time_now(&start, &hi);
+        if (!rc) {
+            if (part == PART_WRITE) time_copy(va, pitch, src);
+            else time_compute(blocks, part == PART_IDCT);
+            rc = api->sys_time_now(&end, &hi);
+        }
+        if (part == PART_WRITE) {
+            int unlock = api->gfx2_unlock(sid);
+            if (!rc) rc = unlock;
+        }
+        if (rc) goto fail;
+        if (i >= 0) us[i] = end - start;
+    }
+    u32 med = time_median(us, MPEG_RUNS);
+    if (part == PART_WRITE)
+        len += snprintf(line + len, 80 - len, "%d bytes ", 3*MPEG_W*MPEG_H);
+    snprintf(line + len, 80 - len, "med=%lu.%02lums\n", med/100, med%100);
+    return 0;
+fail:
+    snprintf(line + len, 80 - len, "FAIL rc=%d\n", rc);
     return 1;
 }
 
@@ -110,10 +218,10 @@ static int mpeg_time(void)
     GX *g;
     GFX2_VideoAllocation frames[3];
     GFX2_ExtCaps caps;
-    GFX2_MpegMacroblock *blocks = NULL;
-    const GFX2_MpegMacroblock *mb[MPEG_MB];
-    char lines[6][80], status[64];
-    int n = 0, rows = 0, failed = 0;
+    struct time_input *blocks = NULL;
+    u32 *src = NULL;
+    char lines[13][80], status[64];
+    int n = 0, rows = 0, parts = 6, failed = 0;
     u32 ag = 0;
     if (mpeg_enter(&g)) return 1;
     int a, count = api->gfx2_adapter_count();
@@ -138,22 +246,36 @@ static int mpeg_time(void)
         rc = nv_fill(&frames[f].frame, f);
         if (rc) goto done;
     }
-    blocks = malloc(MPEG_MB * sizeof(*blocks));
-    if (!blocks) {
+    blocks = malloc(sizeof(*blocks));
+    src = malloc(MPEG_W*MPEG_H);
+    if (!blocks || !src) {
         rc = OS32_ERR_NOSPC;
         goto done;
     }
-    for (int j = 0; j < MPEG_MB; ++j) mb[j] = &blocks[j];
+    memset(src, 0x55, MPEG_W*MPEG_H);
     for (int coded = 1; coded >= 0; --coded) {
         time_blocks(blocks, frames, coded);
         for (int i = 0; i < 3; ++i) {
             char *line = lines[rows++];
             int len = snprintf(line, 80, "mpeg time %s %s: ", names[i], coded ? "coded" : "pred");
-            failed |= time_route(g, mb, routes[i], line + len, 80 - len);
+            char *part = NULL;
+            int room = 0;
+            if (routes[i]) {
+                part = lines[parts++];
+                int prefix = snprintf(part, 80, "mpeg part %s %s: ", names[i], coded ? "coded" : "pred");
+                part += prefix;
+                room = 80 - prefix;
+            }
+            failed |= time_route(g, blocks, routes[i], line + len, 80 - len, part, room);
         }
     }
+    time_blocks(blocks, frames, 1);
+    rows = parts;
+    for (int i = PART_IQ; i <= PART_WRITE; ++i)
+        failed |= time_part(blocks, src, i, lines[rows++]);
 done:
     gfx2_mpeg_route(3);
+    free(src);
     free(blocks);
     while (n) gfx2_video_free(a, ag, &frames[--n]);
     gfx2_draw_close(g);

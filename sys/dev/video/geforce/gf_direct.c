@@ -1,6 +1,6 @@
 /* INDEX8 DIRECT CPU transfers. The backend retains scanout ownership; read
  * its existing value-only framebuffer loan on each call. BAR1 bounds match
- * geforce_platform.c's permanent boot display map, not the larger WC range.
+ * geforce_platform.c's permanent boot display map, even when WC covers all of BAR1.
  * Dword stores and BAR0 drain follow gf_present.c (GF6200_4C_DESIGN §4). */
 #include "endian_dma.h"
 #include "gfx_hal.h"

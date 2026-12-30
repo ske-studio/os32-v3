@@ -200,7 +200,6 @@ int gfx_transfer_bench(void)
     for (u32 i = 0; i < sizeof(shapes)/sizeof(shapes[0]); i++) {
         u32 w = shapes[i].w, h = shapes[i].h, bytes = h * t.face.pitch + 8;
         if (w + 4 > t.face.width || h > t.face.height || bytes > t.face.bytes ||
-            bytes > GEFORCE_WC_BYTES || t.face.off > GEFORCE_WC_BYTES - bytes ||
             (w + 7) * h + 8 > RAM_PAGES * PAGE_SIZE) return GF3_ERANGE;
         if (bytes > span) span = bytes;
     }

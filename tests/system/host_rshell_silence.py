@@ -3,11 +3,13 @@ import io
 import json
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / 'tools'), str(ROOT)]
 from tests.support.media import Failure, main
+from host_agent import HostAgent
 from host_notify import Notify
 from host_services import Registry
 from host_rshell import Operator
@@ -65,6 +67,36 @@ class Link(CommandTransport):
         return json.loads(client['out'][4:])
 
 
+def resync_executes(acked):
+    """Same session, next epoch: count the EXECUTE frames sent again."""
+    mac, frames = b'\x02' * 6, []
+    with TemporaryDirectory() as state:
+        agent = HostAgent(b'\x02\0\0\0\0\1', state_dir=state, quiet=True, allow_net=False, file_root=state)
+        agent._send = lambda out, frame: None
+
+        def connect(epoch, sess):
+            agent._on_syn(mac, epoch, epoch, sess, None)
+            c = agent.cand
+            agent._on_confirm(mac, epoch, epoch, c['agent_nonce'], c['sess'], None)
+            agent.notifier.ack(agent.sess, agent.epoch, 0, 4, 0)
+            agent.operator.accept_ready(agent.host_generation, agent.operator.session, 'a'*32, 'cui', 'none', 'idle')
+
+        connect(1, 0)
+        ident = agent.operator.submit('cui', 'ver', None)
+        agent.notifier.tick(0)
+        if acked:
+            agent.notifier.ack(agent.sess, agent.epoch, agent.notifier.next_seq - 1, 4, 0)
+        connect(2, agent.sess)
+        frames = agent.notifier.tick(0)
+        # The first copy may have run, so losing a queued copy is not proof of "not sent".
+        connect(3, agent.sess)
+        agent.notifier.reset()
+        agent.operator.expire(0)
+        if not agent.operator.pending or agent.operator.pending['id'] != ident:
+            return -1
+        return sum(ident.encode() in bytes(frame[-1]) for frame in frames)
+
+
 def verify(config):
     failures = []
     for case in ('silent', 'queued', 'sent', 'recover', 'race'):
@@ -107,6 +139,9 @@ def verify(config):
         link.notify.reset()
         if link.result(ident, 0, 1).get('state') != expected:
             failures.append('reset lost delivery evidence')
+    for acked, expected in ((False, 1), (True, 0)):
+        if resync_executes(acked) != expected:
+            failures.append('resync execute')
     for cli, mode, args in ((rshell, 'cui', ['cmd', 'ver']), (gserial, 'gui', ['ping']),
                             (gserial, 'cui', ['enter'])):
         link = Link('silent', mode)

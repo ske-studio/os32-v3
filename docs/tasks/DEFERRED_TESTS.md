@@ -1,6 +1,6 @@
 # 持越し台帳 — 延ばした試験・SKIP・ホストだけの合格・未結線
 
-> 状態: **現行 (2026-12-30)** — 開いている行は 93。実機に入っている版は Ra266 が d5161a4 (int-1230a)、G4 が 3b679c3 (2026-12-29)。行を立てた・閉じた日と理由は各行と閉鎖台帳に書き、ここには足さない。
+> 状態: **現行 (2026-12-30)** — 開いている行は 88。実機に入っている版は Ra266 が 952b27a (int-1230b)、G4 が 3b679c3 (2026-12-29)。行を立てた・閉じた日と理由は各行と閉鎖台帳に書き、ここには足さない。
 > 規則: **確かめ待ちの試験だけを持つ**。実装・設計・決定待ちの残りは計画の票 ([V3_PLAN §9](v3/V3_PLAN.md#9-台帳から移した残り-試験でない物) か担当の票) に置く (DECISIONS U98)。終わった行は、証拠の所在を票に書いてから 閉鎖台帳 (アーカイブ: `docs/archive/v3/DEFERRED_CLOSED.md`) へ移す (**元の票がアーカイブ済みなら、証拠の所在は閉鎖台帳の行と、その作業をした今の票に書く** — アーカイブは書き換えない、ユーザー決定 2026-10-22)。実行ログを貼らない。同じ延期を票・引き継ぎ・memory に写さない。
 > ここに行が無い SKIP・未実行は合格に数えない ([ROLES §4](agents/ROLES.md))。FAIL・crash・timeout を延期に書き換えない。関門に着いたら、その関門の行を全部消すまで次へ進まない。
 
@@ -10,9 +10,9 @@
 
 | 組 | 行 |
 |---|---|
-| (i') 実機 Ra266 — 診断像への入れ替えか実装が先 | 5: KSTK-DF・USB-STAT-1・SND-IRQ10-RA266・SND-IRQ0-RA266・SND-HAL-RA266-IF0 |
+| (i') 実機 Ra266 — 診断像への入れ替えか実装が先 | 1: KSTK-DF |
 | (ii-a) 実機 Ra266 立会い — 鍵盤 | 4: FEP-A-REALHW・TRI-TEXT-STOP-RA266・INPUT-REPEAT・INPUT-S4-CANCEL |
-| (ii-b) 実機 Ra266 立会い — USB の抜き挿し | 4: USB-CLOCK-RA266・USB-TICK-BUDGET-1・USB-LANG・XUSB-RA266 |
+| (ii-b) 実機 Ra266 立会い — USB の抜き挿し | 5: USB-STAT-1・USB-CLOCK-RA266・USB-TICK-BUDGET-1・USB-LANG・XUSB-RA266 |
 | (ii-c) 実機 Ra266 立会い — 見る・聴く | 8: WIN-VRAM-RH・TRI-HPOS-RA266・T4T7-RH・T7B-REALHW・T3D2-D15・DEVRES-P1・GUI-TERM-LIVE-FONT・GF-DATA-RA266 |
 | (ii-d) 実機 Ra266 立会い — FD と CD | 2: LAN-BULK-RESCUE-FD・RA266-CD-UNIFY-INSTALL |
 | (iii) 実機 PowerMac G4 (7400) | 8: R128-3D-RAW・PPC-OPNA-S6・N11-RH・PPC-G4-EXT2-LOADER・PPC-LINK-G4・PPC-USB-RH・PPC-SPLASH-G4・PPC-IME-RH |
@@ -26,15 +26,11 @@
 
 ## (i') 実機 Ra266 — 診断像への入れ替えか実装が先
 
-KSTK-DF は診断像 2 つ。USB-STAT-1 と SND-* は同じ診断像 1 回で採れる。
+KSTK-DF は診断像 2 つ。
 
 | ID | 何を残したか | 理由・今までの記録 | 次にする事・閉じる条件 |
 |---|---|---|---|
 | KSTK-DF | カーネル・SQLite engine のスタックがガード頁に当たると、#PF の例外フレームも NP 頁に書くので #DF → トリプルフォルト (リセット) になり、診断の 1 行が出ない。#DF を専用 TSS の task gate で受ければ止まる前に診断を出せる (T4c-1 の直しの astra レビュー P1) | T4c-1 以前の固定ガード・カーネルのスタックと同じ振る舞い (`sys/arch/x86/kernel/isr_stub.asm`)。黙った破壊ではなく停止なので T4c-1 の範囲外 | NP21/W で受入 (2026-10-18、dcfe5b1: kernel/engine とも診断の 1 行を出して停止)。残りは実機の回 (T4T7-RH の T5-0b の項目) だけ。L18 の固定障害口移設後も、DF_GUARD_TEST=1/2 の各像で診断文字・属性面・停止後にリセットしないことを確認する (未実施)。NP21/Wの根拠は `~/os32-tmp/evidence/2026-10-18/t5-0b_np21w/RESULT.md` |
-| USB-STAT-1 | 実機 Ra266 のシェルで `usbstat` の数が合う事 ([USB_DESIGN](../decisions/usb/USB_DESIGN.md) の 1E (h)、U36) | `usbstat` の数えは両機種とも診断像だけが持つ (製品は「この版には USB 統計の診断機能がありません」)。PowerMac 7450 (QEMU) は 2026-11-29 に確認済み | `make kernel-usb-stat-diag` の像 (tick-probe と併せるなら `make kernel-tick-probe USB_STAT_DIAG_BUILD=1`) と対の部品を入れ、KDEBUG=1 で見る。数が起動の記録と挿してある装置に合い、抜き挿しで変われば閉じる |
-| SND-IRQ10-RA266 | Ra266 の PCM (INT5 = IRQ12) で、診断の `tickprobe wss-irq` の後に配線が元に戻る事 | 線と配送は合格: 2026-12-30 (01b42c6) に線 12、再生で IRQ12 の tick_stamp が 0 → 57299、irq_unexpected=0 (証拠はノートの evidence/2026-12-30/)。前の記録: `~/os32-tmp/run/snd-irq10-cause2/ev/` | tick-probe の診断像で `tickprobe wss-irq` を 1 回。`WSS IRQ12 PI acknowledged, route restored` が出れば閉じる |
-| SND-IRQ0-RA266 | 実機 Ra266 で音を流している間の IRQ0 の最悪 211 µs が TICK 段 B のゲート (≤200 µs) を越えた (main 574a09a の診断像、~/os32-tmp/run/snd-accept3/RA266.md) | PI が来ないので 1 kHz の補充が全部 IRQ0 で走る疑い — SND-IRQ10-RA266 で下がるか | IRQ12 の配送は 01b42c6 で合格。診断像で同じ測りをして ≤200 µs |
-| SND-HAL-RA266-IF0 | Ra266 で再生中の、PCM の割り込みと snd-advance の割り込み停止の時間 | 旧 IRQ10 像で pause・resync・teardown を含む 8 経路と CTRL+STOP を観測済み (最大 211/215 µs。`~/os32-tmp/run/snd-irq10-diag2/ev/if0.serial`、同所 `verify_if0.txt`)。旧 IRQ10 は当時の記録。今は `tickprobe start` の時の PCM の線を数える (段 OBS-1、表示は `pcm-irq line=N count` と `pcm-irq-last-arrival`。線 0 なら数えない。到着の遅れと欠落は別の計測)。実機では未測定 | tick-probe の診断像で `tickprobe start` → `mucom play` を終わりまで → `tickprobe stop`。欠測 0・PCM の割り込みと snd-advance の count>0・最大 ≤1,450 µs・verify_if0 rc=0 で閉じる (CTRL+STOP は条件に入れない) |
 
 ## (ii-a) 実機 Ra266 立会い — 鍵盤
 
@@ -54,6 +50,7 @@ KSTK-DF は診断像 2 つ。USB-STAT-1 と SND-* は同じ診断像 1 回で採
 | ID | 何を残したか | 理由・今までの記録 | 次にする事・閉じる条件 |
 |---|---|---|---|
 | XUSB-RA266 | F310 の X 側 (Xbox 360 形) を挿し、in2_test のボタン・軸・抜き挿しを見る。[手順と期待](realhw/TASK_USB.md#xusb-の実機の確かめ) | 受けは ae6604231 で main。ホストの台 `xgip_host` だけで、実機の記録が無い | ユーザーが Ra266 の前に来た時 |
+| USB-STAT-1 | 実機 Ra266 で、USB の装置を抜き挿しした時に `usbstat` の数が変わる事 ([USB_DESIGN](../decisions/usb/USB_DESIGN.md) の 1E (h)、U36) | 数が起動の記録と装置に合う事は合格: 2026-12-30 (952b27a の診断像) に hosts=2 ports=5 connected=3 devices=3 hid=2 failed=0。証拠はノートの evidence/2026-12-30/ra266-952b27a/ | 診断像 (`make kernel-usb-stat-diag`、対の部品も) と KDEBUG=1 で、1 台を抜き挿しして connected・devices が変われば閉じる |
 | USB-CLOCK-RA266 | フレーム番号の停止で USB を切り離す判断を削った後の実機 Ra266 の確かめ。(1) mucom を鳴らしながら USB マウスが動き、シリアルに `usb: HC dead` が出ない (2) OHCI 2 台それぞれのポートでマウスを抜き挿しし、数秒で再び動く。[USB_DESIGN](../decisions/usb/USB_DESIGN.md) | QEMU 7450 の負荷の下では 4/4 → 0/4 に直った (os32powerpc、2026-12-22)。Ra266 fbffc68 で sampl1 を 45 秒流す間と前後に `usb: HC dead` 0 行・HID rc=0 (2026-12-22)。276af37 でマウス・キーボード・パッドを 1 回ずつ抜いて挿し、どれも動いた (2026-12-24、操作はユーザー)。残り: 音を鳴らしながらのマウスの動き、OHCI 2 台それぞれのポート | マウスの物理の操作なのでユーザーが実機の前に来た時 |
 | USB-TICK-BUDGET-1 | Ra266 で OHCI 完了・HID 入力・挿抜と共有 IRQ 負荷時の USB slot と IRQ0 の最大時間を測る。idle 繰り越し導入（2026-11-23）後は、完了の集中・挿抜・共有 IRQ 負荷で前景の usb_service の連続 IF=0 の最大時間と HID 入力の遅れも測る | 予約 90 µs は 3 HC × 30 µs の仮定 | 実測最大に余裕を加えて予約を再設定し、1 kHz で IRQ0 最大 200 µs 以内と入力継続を確認して閉じる |
 | USB-LANG | USB 鍵盤で LANG1・LANG2 の実際の HID report を採取して確認 | 実機での採取は USB の段 1E に依る | TASK_USB の 1E の後 |
@@ -72,6 +69,7 @@ T4T7-RH が大きい束。まとめて 1 回。GF-DATA-RA266 は TV の線が要
 | DEVRES-P1 | 任意デバイス予約 (DEVICE_RESERVATION) 候補 ② の実機 ID10: Ra266＋液晶で PEGC・Cirrus・GF の各 cold CUI と GUI 往復を回し、カメラで同期・桁ずれ、シリアルで順序を見る (出所: 確定設計 docs/decisions/settings/DEVICE_RESERVATION_DESIGN.md の §8 の P1 の行、2026-12-19 に未実施で登録) | 試験の未実施 (実機) | 候補 ② を main に入れた後、実機の更新 (os32-realhw-update) と確かめ (os32-realhw-check) |
 | GUI-TERM-LIVE-FONT | GUI の端末 2 枚の字の形と、出力の読み手の引き継ぎ (前は端末 2 で「LIVE busy rc=-5」、端末 1 で「font: open rc= -4」が出た、req222・223) | NP21/W は合格 (req438、main 276af3789): 2 枚の字は画素単位で同じ、2 枚目は「Another terminal is reading output」、1 枚目を閉じると 2 枚目が使える。フォントはアプリの合計 12 本に拡張済み | 2026-12-30 の Ra266 で端末 2 枚の開閉は確かめたが、細い字はカメラで読めず、3 つは未確認。Ra266 の GUI で同じ 3 つを人が見て閉じる。PowerMac は GUI が入ってから PPC-GUI-TERM-SH-1 と一緒に |
 | GF-DATA-RA266 | GeForce の TV の経路だけ: TV の線をつなぎ、単独の mode の設定で READY rc=0 と、TV の mode の行が出る事 ([gf_display_data](../design/drivers/video/geforce/gf_display_data.md) §6.3 の R3。前の版とは比べない、U156) | TV 以外は Ra266 8d4031c で合格 (2026-12-29、ノートの evidence/2026-12-29/remote-accept/): `module rc=0 registered=1`、EDID、mode 72 行が装置の往復の後も同じ、hello_gfx 3 回。一覧に TV の行が出ない | ユーザーが TV の線をつないだ時 |
+| MPEG-S5-RA266 | 記録 6 の画素と速さ。実機での速さは未測定 (設計の見込み) | 512 KiB の面と 160 ページの置き場での受入が残る。面をまたぐ絵は通常の診断に無い | NP21/W で gfxdiag mpeg、Ra266 で hw・auto の 24 場面を CPU と比較し SKIP を区別する。time の call + wait と iq、SimpleMPEG の同じ 899 枚の再生時間と枚数/秒を記録する。[測り方](../decisions/gui/DVD_SHADER_DESIGN.md) §7〜§8 |
 
 ## (ii-d) 実機 Ra266 立会い — FD と CD
 
@@ -183,7 +181,7 @@ GUI の端末 (`/bin/t5a_display`、PowerMac は `/usr/bin/t5a_display.bin`)・m
 | PPC-BOOT-RETRY | ppc_boot で link-sh が到達点を欠き、sh が dec_rate で停止した（各 1 回）。いずれも同じ像の再実行で通った。run 46041986041 (本線 1128e の途中、2026-11-27) の ppc_boot core 7455 は OpenBIOS が CD の PPCKERN.ELF を読めず「No valid state has been set by load or init-program」で停止 (OS32 のコードの実行前、同じ像の 7450 は通過)。QEMU のファームウェアの読み込みの揺れと見る (1 回のみ)。2026-12-26 の ext2_format_shell_more (powermac) は OpenBIOS の `milliseconds isn't unique.` の後、OS32 読み込み前に 240 秒進まず時間切れ。単独で再実行し合格。 | A7 の合否外で観測 | os32powerpc が再現条件を調べる |
 | FLAKY-PPC-SNDL-EXEC-1 | 揺れる検査: ppc_sndl_exec (powermac) が「QEMU observation deadline expired」で ERROR (140.7 s) / CI run 50439832232 (2026-12-19、候補 505d59bdc) | 製品が同じ次の候補 434ecf7ef の run 50441897708 では通過。原因は未確認 | 本線 PM: 2 回目が出たら原因を調べて直すまで閉じない |
 | FLAKY-B04-LIFETIME-PPC-MUT-1 | 揺れる検査: b04_boot_lifetime (powermac) の変異 direct_lan_before_usb が UNDETECTED (RED になるはずの変異が検出されなかった) / pc98emu の週次専用行の変異の回 (2026-12-21、候補 int-1221g df4c5ee)。link-sh の行と並べ、QEMU 2 本で回した時。記録は pc98emu の ~/art/u62-1221g2/summary-r2.txt | 同じ変異を単独で回し直すと 6/6 RED (pc98emu の ~/art/u62-1221g2/alone/summary-r2b.txt)。月曜の週次の main でも RED。原因は未確認 | 本線 PM: 2 回目が出たら原因を調べて直すまで閉じない |
-| FLAKY-PPC-LINK-SESSION-PAR | 週次専用 `ppc_link_session` link-sh が、QEMU 2 本を並べた回で「7455/early: missing OUT 0000000b」(291.9 秒) で落ち、単独の回し直しで PASS (257 秒)。シリアルに `HC dead` は無い / pc98emu 依頼 406 (2026-12-22、2341089)。1 回目 | 単独の回し直しで PASS。原因は未確認 | 本線 PM: 2 回目が出たら原因を調べて直すまで閉じない |
+| FLAKY-PPC-LINK-SESSION-PAR | 週次専用 `ppc_link_session` link-sh が、並べた回だけ `missing OUT <番号>` で落ちる。1 回目 = pc98emu 依頼 406 (2026-12-22、2341089、7455)、2 回目 = 513 (2026-12-30、952b27a、7450 と 7455) | どちらも単独の回し直しで PASS。513 の記録では、ゲストは READY を約 2 秒おきに出し続け、次の EXECUTE だけが届いていない。host_agent が、同じ sess の epoch だけの再同期で送信済み・未 ACK の EXECUTE を捨てていたのを直した (host_rshell_silence)。これが原因だったかは未確認 (手元では再現しない) | 本線 PM: 落ちた時に届き具合と sess・epoch を出す。次の週次の並べた回で落ちなければ閉じる |
 | CI-EARLY-PPC-WEEKLY | CI の束の順の変更 (x86 の先発 7 束・後発 1 束、2026-12-13) の後で、ppc_boot と ppc_product_rshell が配布物を使って PASS する事 ([ci_v2](../design/tools/ci/ci_v2.md) の束の節) | ゲストの検査なので手元では回せない (Opus の実装レビューの P3、2026-12-13) | PM: 取り込み後の最初の週次の候補の run で確かめる。**2026-12-18 (pc98emu req348 の照合)**: 2026-12-13 以降に workflow_dispatch の weekly の run が無く、ppc_boot が CI で走った run も無い — 次の週次の run を待つ |
 | CI-WAIT-PPC20 | GitHub Actions の push から最後のジョブまで約 28〜32 分。PowerPC の check の 20 組が同時の runner の上限を越え開始が最大 12 分待つ | 組の数は 2026-11-24 のユーザー決定「20組に」 — 変えるならユーザーに諮る | 2026-11-25: 文書・作り直しの道具だけの変更は独立した `ppc-scope` で判定し、統合枝と main でもジョブの `if` で ppc-qemu の 20 組と ppc-compile を飛ばす。PPC が必要な変更の待ち時間は引き続き実測する |
 | VERIFIED-SYMBOLS-DISK | VerifiedSymbols が `ambiguous ELF symbol: disk_ioctl` で kernel.map を拒否 | pc98emu の週次で発覚。2026-12-18 の照合 (pc98emu req347): d952d33 の kernel.elf にも disk_ioctl が t と T の 2 つあり、条件は残る | シンボルの扱いと map を調べる |

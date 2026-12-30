@@ -238,7 +238,7 @@ int gf4_cursor_image(struct gf4_ctx *c,u8 head,const struct gf4_cursor *im,u32 d
 }
 
 /* B6-c: V0 vram_view.h:100-119, nouveau_bo.c:669-689 (map lifetime).
- * UC posted-write drain follows the existing F2 push.c:79-81 sequence.
+ * The locked operation drains WC writes before unmap reloads CR3.
  * No VA is held separately from the caller-owned view. */
 i32 gf4_cursor_close(void *owner,struct gf_vram_view *view)
 {

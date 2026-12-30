@@ -3,7 +3,7 @@
 > 出所: ~/os32-tmp/run/gf-accel/DESIGN.final.md (astra 起草 r1〜r3、Opus レビュー 2 回)。
 > 状態: **現行 (2026-11-01)** — 段の状態は票 TASK_GF_ACCEL が持つ。
 
-起草: Codex（実行モデル ID は確認できず）。2026-11-01。設計案、実装・実機受入は未実施。
+起草: Codex（実行モデル ID は確認できず）。2026-11-01。段 0 は実装済み。present の測定は 票 TASK_GF_ACCEL §2 (全面 640×480 の p50/p95)、全域 WC の書きの測定は [DVD_SHADER_DESIGN](../gui/DVD_SHADER_DESIGN.md) §8 (1,036,800 B)。典型操作の受入は別。
 対象: Ra266 / PCI バス 0 の列挙で見つけた位置 / 10de:0221、640×480×8、pitch=640、表示先頭=0。整数のみ、単一 CPU・協調切替。
 ## r2→r3 の変更
 - P2-1: PTE・台帳型・native 検査を不変とし、MTRR の取得/復元と注記に縮小。§7 の6段を削除し、§8 の試験・変異も追従。
@@ -60,23 +60,22 @@ while (n) { *d++ = *s++; --n; }
 - `__builtin_memcpy` は定数 4 B の load 用。生成コードで libc 呼出し無し・整列した 32bit store・SSE/MMX 無しを確認し、通常経路に診断分岐を置かない。
 - point 失敗は以後 BAR0/BAR1 に触らず、書けた行だけ present_bytes に足して失敗を返す。WC 使用時の失敗後の排出は §4 の CPU 側停止列が担当する。
 
-## 3. 段 0b: 表示域 512 KiB の MTRR WC
+## 3. BAR1 全域の MTRR WC
 メーカー根拠は [Intel SDM Vol.3A](https://www.intel.com/content/dam/www/public/us/en/documents/manuals/64-ia-32-architectures-software-developer-vol-3a-part-1-manual.pdf) §11.3、§11.5.2、§11.11.1–4/7–8、§11.12（この版の節番号）。CPU 命令のみの MTRR 実装は [HW3](../../CONSTRAINTS.md) の既存実装参照任意に従い、SDM から起こす。
 ### 3.1 適用条件と資源
 - CPUID の存在を EFLAGS.ID の反転・復元で確認、leaf 0/1 を確認して GenuineIntel、EDX.MSR(bit5)・MTRR(bit12) を検査。非対応なら MSR に触らず dword UC。
 - IA32_MTRRCAP(0xfe) の WC(bit10) と VCNT[7:0]、IA32_MTRR_DEF_TYPE(0x2ff) の E(bit11) を確認。E=0、WC 無し、空き無しは BIOS 方針を変えず UC に残す。
 - MAXPHYADDR は CPUID.80000000:EAX ≥ 80000008h を確認した場合だけ CPUID.80000008:EAX[7:0] を読む。当該 P6 で対応 leaf が無ければ 36。MTRR の上位物理 bit も計算し、予約 bit は 0。
-- 対象は `[BAR1.base, BAR1.base+0x80000)`。32bit memory BAR、raw bit3=prefetchable、512 KiB 整列、decode 長≧512 KiB、表示 bytes=0x4b000 を検査。BAR1 は config 0x14（BAR0 は 0x10）。
-- 実測資料 E15=~/os32-tmp/evidence/2026-10-15/ra266_snapshot/ra266_snapshot_2026-10-15.txt:228–232 は BAR1 raw=30000008h、Command=0106h、cache-line byte=00h、latency=60h。運転中は既存 devinit により Command=0102h。段 0 は Bus Master を有効にしない。
-- MTRR は `[30000000h,30080000h)`。BAR0=24000000h、BAR2=25000000h、98 の低位 VRAM、Trident の 20000000h/20400000h/20800000h と離れる（RA266.md:51）。
+- 対象は [BAR1.base, BAR1.base + BAR1.length)。32 bit の prefetchable な BAR1 の長さは 2 の冪で、先頭はその長さに整列する。表示面は先頭の 300 KiB。
+- Ra266 では [30000000h,40000000h) の 256 MiB。実装 VRAM は 128 MiB で、未使用域は写像しない。BAR0 のレジスタと BAR2 経由の notify・query は UC のまま。
 - 数字の一致だけに頼らず、既存資源台帳の BAR1 所有区間内であることと、RAM・他装置・内蔵表示の予約との非交差を使う。サイズ probe はしない。
 - 全可変 MTRR の V=1 を読み、対象と重なる非 WC があれば適用しない。既存 WC が全域を覆う場合は借用（可変組は無変更）。部分 WC のみなら今回は UC 経路に残す。
 - 重なりが無い場合は最小番号の V=0 の組を 1 個借りる。元 PHYSBASE/PHYSMASK を無効 bit 以外も丸ごと保存、他の組・固定 MTRR・DEF_TYPE の元値を保持する。
-- `addr_mask=((1ULL<<MAXPHYADDR)-1)&~0xfffULL`、BASE=`(base&addr_mask)|1`、MASK=`(~(0x80000ULL-1)&addr_mask)|0x800`。P6/36bit の例: BASE=00000000:30000001、MASK=0000000f:fff80800。
-### 3.2 PTE は不変、表示域の実効 WC を注記
+- `addr_mask=((1ULL<<MAXPHYADDR)-1)&~0xfffULL`、BASE=`(base&addr_mask)|1`、MASK=`(~(length-1ULL)&addr_mask)|0x800`。P6/36bit の例は BASE=00000000:30000001、MASK=0000000f:f0000800。
+### 3.2 BAR1 の写像と実効型
 - PM 確認済み（REVIEW.r2 P2-1、SDM 表11-6）: Ra266 の P6 は PCD=1/PWT=0 と MTRR=WC の組合せで実効 WC。現行の表示75頁・supervisor/PRESENT/RW・PCD=1/PWT=0/PAT=0 を保持する。PWT=1（PCD|PWT は UC を強制）の PTE は作らない。
-- PAT 対応 CPU は既存 PTE が選ぶ PAT2=UC- を読み取り確認し、不一致なら WC 不適用。BAR0 の実効 UC、BAR1 の対象512 KiBの所有・非交差・他 CPU alias 不在も開始前に確認する。PAT/PTE は書き換えず、表示外の未写像域を128頁へ広げない。
-- 台帳には「BAR1 の表示域は MTRR で WC」と注記するだけ。cache 値・区間・owner/res_mask/永久予約・DISPLAY surface は不変。WC 型、部分域分割 API、surface 同期、保存 PTE、native の状態別検査は作らない。既存の platform/native の写像検査を保つ。
+- PAT 対応 CPU では PAT2=UC- を確認する。BAR0 の実効 UC と表示・BAR0 の恒等写像を検査する。命令の輪と一時窓は PCD、利用者の窓も gf_backend_v2 の vram_map_attr で PCD に固定する。別名の走査は不要。
+- 永久 UC 予約と DISPLAY surface は維持する。WC は輪も含む。VRAM 容量に合わせると装置の読取りが要り、下半分だけでは面の配置を制約する。輪を UC に分けると整列と 2 本目の組が要る。P6 には PAT がない。全域を取れない時は小さい区間で再試行しない。
 - BIOS WC 借用時は PTE 不変のため byte/dword の実効 UC 比較を作れない。その比較を理由付き SKIP とし、WC の値を UC として記録しない。終了時も BIOS の WC を保持する。
 ### 3.3 設定・復元の順（単一 CPU、SDM §11.11.7–8）
 | 順 | 操作と前提 |
@@ -91,6 +90,17 @@ while (n) { *d++ = *s++; --n; }
 - CPUID/MTRR 判定失敗は通常の能力無し。MTRR 非対応 CPU で CR4/MSR/WBINVD の設定列に入らない。SMP・汎用 PAT allocator は今回作らない。
 
 ## 4. 排出、部品境界、寿命
+
+| CPU の入口 | 装置へ渡すまでの排出契機 |
+|---|---|
+| gfx2_lock の解除・HAL 内の CPU 描画 | gfx2_cpu_end の CPUID。読む前は gfx2_cpu_begin で装置の完了を待つ |
+| present・gf_direct_put・gf_draw_home | BAR0 の UC 読み |
+| 輪を通る転送・3D・MPEG・折返し | push_put の LOCK 付き命令から BAR0 の PUT 書込みへ。先頭の NOP も最初の kick で届く |
+| カーソル・3D の CPU コピー | LOCK 付き命令、窓を外す時の CR3 再設定 |
+| 保存と復元 | 一時窓は CR3 再設定。常設の表示面は走査用で、次の命令は kick を通る。読み戻し自体は排出の根拠にしない |
+| hw_fonts | 各面の切替と復元で BAR0 の VGA レジスタに書く |
+| 転送診断 | CPU 書込み後は BAR0 読み。CPU 読みは書込みを伴わず、終了時に窓を外す |
+
 - 正常 present の最後は compiler memory barrier→既存の volatile BAR0+10020ch read→完了計数。SDM §11.3（上記リンク）の UC read/write は部分 WC buffer の排出契機であり、同一装置への read は既存の PCI posted-write 排出経路でもある。
 - SSE の SFENCE を要求しない。BAR1 の読み戻しも各行の drain も足さない。末尾 byte の残った WC buffer も最後の BAR0 read までを present 時間に含める。
 - point/identity 失敗後は BAR0 を追加で読まず、CPU 側の §3.3 の WBINVD を含む停止・復元を通す。送信済み書込みの取り消しは主張しない。
@@ -104,13 +114,9 @@ int x86_wc_release(struct x86_wc_lease *);
 int (*wc_start)(void); int (*wc_stop)(void);
 /* backend ops: .present_rect=geforce_present, .fill_rect=NULL, .blit=NULL */
 ```
-- lease・実効 WC の状態は kernel の sys/arch/x86/kernel/video_wc.c に 1 個、gf_wc.c は装置の適用条件を確認し、部品は callback だけを持つ。KAPI/SDK は不変、内部 OPS_VERSION を更新し核と geforce.mod を対でビルドする。
-- 起動時の module 初期化: BAR・台帳資源/領域・DISPLAY surface・PTE 写像の予約後、登録と復帰 callback の設定が成功した後に platform の wc_start を 1 回呼ぶ。1=WC、0=UC 継続、負値は active lease に保持して後の描画開始を失敗させる。
-- 起動中、割り込み有効化とスプラッシュの後に GFX が GeForce の場合だけ、GUI=0 の起動でも取得を 1 回試み、その 1 回は割り込みを約 2ms 停止する。
-  登録が失敗した時は lease を取得せず、取得後の loader 失敗では解放を試み、復元失敗時は lease を保持する。
-- 開始: 既存 video_start 成功→wc_start→最初の present。取得済みなら前回結果を返し、wc_begin/wc_end を通らない。0 の再試行は能力不足等なら書込み前に止まるが、MTRR 書戻し不一致から復元成功で 0 を返す経路では再び設定列を通り得る。active の同一モード init は何もしない。start の UC fallback は表示可能として扱う。
-- 終了/CUI/再設定/abort/部品回収: 新規描画停止→最後の正常 drain（有効時のみ）→identity 喪失時は wc_stop→gf_production_quiesce→98 route。再起動は identity にかかわらず wc_stop→stop→leave_log→98 route。
-- lease は最初の取得から起動中保持する。GeForce module/本番 context は起動中 pin され、通常停止・CUI・abort/回収では解放しない。再 GUI は active lease の前回結果 (復元未確認の負値を含む) を返し、再取得しない。identity 喪失時と再起動時に CPU 側で排出・復元する (BIOS WC は MSR を書かず借用解除)。受入版の明示的な wc_stop/wc_start は比較のため独立して行う。
+- lease は kernel の video_wc.c が 1 個持ち、gf_wc.c が装置の条件を確認する。核と geforce.mod は対で生成する。
+- 描画開始時に video_start と GeForce V2 の開始処理を経て、初回転送の前に wc_start を呼ぶ。1 は WC、0 は UC で続行し、負値なら開始に失敗する。active なら前回結果を返す。
+- GUI の停止・装置の切替では共通 stop が wc_stop で lease を返す。同じ出力を使う全画面の子では保持する。共通 stop は gf_production_quiesce の後に wc_stop を呼ぶ。受入版では比較のため明示的にも解放・取得する。
 
 ## 5. 計測の口と進む条件
 - 受入用 gf_accept.c が実際の gf_present_rect を呼び、その直前/正常 drain 後を既存 sys_time_now(u32 lo,hi) で測る（sys/dev/video/geforce/native.c、部品 import 済み）。失敗 sample を成功群へ混ぜない。
@@ -188,27 +194,8 @@ WC不成立は理由付きSKIPで、比較の合格と数えない。レコー�
 - GF は MINIMAL/起動FDに含む。kernel圧縮差・cluster丸めがあるため上の増分を空きから単純減算して合格にしない。実装後 make all の2像で空き≧64 KiBを再確認。
 - 常用 MTRR は kernel の専用 OBJS、gf_accept は受入構成だけ。hwdev/gf wildcard へ加速源を追加しない。kdebug の native は変更せず、image/mem/span（256/256/512 KiB）を実測する。
 
-## 7. 段 0 のファイル割当て（+は新規、1行=1ファイル=1段=1実装者）
-| 段 / ファイル | 機能・概算行数、依存 |
-|---|---|
-| S0 +arch/x86/kernel/mtrr_wc.h | lease/戻り値契約、30–45、先行 |
-| S1 +arch/x86/kernel/mtrr_wc.c | CPUID・選択・設定/復元・借用時排出、160–230、S0後 |
-| S2 gf_present.c | dword/端処理、+20–35、S1と並列可 |
-| S7 geforce_module.h | platform callback・内部版・512KiB定数、+10–20、S0後 |
-| S8 geforce_platform.c | callbackの登録とBAR1表示域のMTRR WC注記、+5–15、S7後 |
-| S10 +drivers/video/geforce/gf_wc.c | kernel所有の起動中lease/適用条件/寿命、module初期化で取得、受入report、100–160、S1/S8後 |
-| S11 backend_geforce.c | video_start後のwc_start接続、+5–15、S10後 |
-| S12 geforce_body.c | prepare/identify結線、共通stopのidentity喪失時だけwc_stop接続、+5–15、S10後 |
-| S13 build/kernel.mk | S1/S10のkernel OBJS登録、+2–5、各leaf後 |
-| S14 +drivers/video/geforce/gf_accept.c | 3方式・矩形・readback・計時、100–160、S2/S10後 |
-| S15 build/geforce-module.mk | 受入構成/転送方式選択、+10–20、S14後 |
-| S16 userland/gshell/src/wm.rs | 受入時だけイベント/合成/presentの計時、+20–40、S14後 |
-| T0 +test_mtrr_wc.py (旧版 aff66a818303) | fake CPUID/MSR/CR・PTE不変とCHECK/変異、160–230、S0後に並列 |
-| T1 test_geforce.py (旧版 4b690286e6b4) | 転送store trace・端・WC寿命と既存写像維持、+60–100、S2/S7/S10後 |
-| T3 +tools/ops/gf_accel.py | シリアル記録の統計/版照合、80–130、S14後 |
-- r2 の S3–S6（mm の型/分割/同期）、S9（native 状態別検査）、T2（台帳変更試験）の6段を削除。21段→15段、追跡のため残る段の ID は維持する。
-- Cファイル名のみの行は drivers/video/geforce/（hwdev/arch/mm/build は表記どおり）。各段は半日以内〜1日、共有ヘッダを先に確定。既存fixtureが別ファイルならその1本を追加子段として指名する。
-- Tx は各段 make kernel＋触った像/直接試験、最後に make all・全差分候補 MUTATE=0・触った変異・lint、静的5本と取り込みは ROLES §0。本依頼では実装・ビルド・機器操作をしない。
+## 7. 段 0 のファイル割当て
+段はすべて入った。段 0 の履歴は票 TASK_GF_ACCEL §2、現行の条件は §3。ファイルごとの役目は [geforce_module](../../design/drivers/video/geforce/geforce_module.md)・[gf_wc](../../design/drivers/video/geforce/gf_wc.md)・[mtrr_wc](../../design/arch/x86/kernel/mtrr_wc.md) を見る。
 
 ## 8. 受入 → 試験と変異
 | 受入 | 観測・試験 → 1行変異 |
@@ -227,7 +214,7 @@ WC不成立は理由付きSKIPで、比較の合格と数えない。レコー�
 | WC の寿命と復元 | T1: 通常停止では保持し、identity 喪失時と再起動時は復元、再起動の順序も検査 → wc-stop、wc-stop-normal、return-wc-stop |
 - NP21/W の MTRR 実装は追加・改造しない。fake MSR は host だけ。ゲストは GF 不在の拒否、既存 PC98/PEGC/Cirrus GUI・CUI 復帰・媒体/部品のpairingを確認し、WC成立には数えない。
 - Ra266 は3方式の画面/byte照合（計時外readback）、p50/p95、MTRR/PTE実値、通常のGUI終了後のWC保持、identity喪失時と再起動時の原状態復元、再GUI、他表示への復帰を確認。WC能力が足りなければ段0bは未受入と明記する。
-- hostは実CPUのWC/PCI排出を証明しない。§1の目標判定は実機の正常sampleと同じ版のカメラ確認に限る。現在は全て未実行。
+- hostは実CPUのWC/PCI排出を証明しない。§1の目標判定は実機の正常sampleと同じ版のカメラ確認に限る。実行の状況は票 TASK_GF_ACCEL §2。
 
 ## 9. 段 0 未達時だけの後続 M2MF（r1 §3–4 を縮約・修正）
 - 1チャネルDMA push、静的PRAMIN/RAMHT/PGRAPH/PFIFOの列は r1 §3.2–3.4 / H:983–1053,1166–1419 / X:203–281 を出発点とし、再開時に実装票へ展開して再レビューする。未実証の列を通過済みとしない。

@@ -7,7 +7,6 @@
 #include "arch_cpu.h"
 #include "paging.h"
 #include "kmalloc.h"
-#include "kstring.h"
 #include "os32_gfx2_mpeg.h"
 #include "lib/gfx2_video.h"
 
@@ -18,8 +17,6 @@ struct list_scan {
     struct gfx2_ext_ref *refs;
     u32 taken, open, queries;
     bool results, commands;
-    const GFX2_MpegMacroblock *mpeg;
-    GFX2_VideoFrame mpeg_raw[3];
 };
 
 static int bind_surface(struct list_scan *l, unsigned long *sid, u32 access)
@@ -265,33 +262,68 @@ static int gfx2_ext_list_picture(struct list_scan *l, GFX2_ExtHeader *rec)
     return 0;
 }
 
-static int gfx2_ext_list_mpeg(struct list_scan *l, GFX2_ExtHeader *rec)
+static int bind_block_frames(struct list_scan *l, GFX2_VideoFrame *d, GFX2_VideoFrame src[2])
 {
-    GFX2_MpegMacroblock *m = (void *)rec;
-    if (rec->bytes < 340 || m->cbp > 63) return OS32_ERR_INVAL;
-    u32 bytes = 340;
-    for (u32 bits = m->cbp; bits; bits &= bits - 1) bytes += 128;
-    if (rec->bytes != bytes || (!m->pred && m->cbp != 63)) return OS32_ERR_INVAL;
-
-    if (l->mpeg) {
-        if (memcmp(&m->dst, l->mpeg_raw, sizeof(l->mpeg_raw))) return OS32_ERR_INVAL;
-        kmemcpy(&m->dst, &l->mpeg->dst, sizeof(l->mpeg_raw));
-    } else {
-        kmemcpy(l->mpeg_raw, &m->dst, sizeof(l->mpeg_raw));
-        GFX2_VideoFrame *d = &m->dst;
-        if (d->fmt < 3 || d->fmt > 5 || !d->w || !d->h || d->w > 65535 ||
-            d->h > 65535 || ((d->w | d->h) & 15)) return OS32_ERR_INVAL;
-        for (int i = 0; i < 2; ++i) {
-            const GFX2_VideoFrame *f = &m->src[i];
-            if (f->fmt && (f->fmt != d->fmt || f->w != d->w || f->h != d->h))
-                return OS32_ERR_INVAL;
-        }
-        int rc = bind_mpeg_frames(l, d, m->src);
-        if (rc) return rc;
-        l->mpeg = m;
+    if (d->fmt < 3 || d->fmt > 5 || !d->w || !d->h || d->w > 65535 ||
+        d->h > 65535 || ((d->w | d->h) & 15)) return OS32_ERR_INVAL;
+    for (int i = 0; i < 2; ++i) {
+        const GFX2_VideoFrame *f = &src[i];
+        if (f->fmt && (f->fmt != d->fmt || f->w != d->w || f->h != d->h))
+            return OS32_ERR_INVAL;
     }
-    if (m->mbx >= m->dst.w / 16 || m->mby >= m->dst.h / 16) return OS32_ERR_INVAL;
-    return 0;
+    return bind_mpeg_frames(l, d, src);
+}
+
+static int gfx2_ext_list_run(struct list_scan *l, GFX2_ExtHeader *rec)
+{
+    GFX2_MpegRun *m = (void *)rec;
+    if (rec->bytes != sizeof(*m) || l->x.bytes != sizeof(GFX2_ExtList) + sizeof(*m) ||
+        m->picture > GFX2_MPEG_PICTURE_BOTTOM) return OS32_ERR_INVAL;
+    int rc = bind_block_frames(l, &m->dst, m->src);
+    if (rc) return rc;
+    if (!m->count) {
+        const GFX2_ExtList *list = (const void *)l->x.rec;
+        if (list->check != 1 || m->data.sid || m->data.gen || m->bytes) return OS32_ERR_INVAL;
+        return 0;
+    }
+    rc = bind_surface(l, &m->data.sid, GFX2_CPU_R | GFX2_REF_CPU);
+    if (rc) return rc;
+    const struct gfx2_surf *s = gfx2_ext_surf(&l->x, m->data.sid);
+    if (s->usage != GFX2_USE_BUFFER || s->pool != GFX2_POOL_SYSMEM ||
+        m->bytes > s->bytes || (m->bytes & 3)) return OS32_ERR_INVAL;
+    return s->gen == m->data.gen ? 0 : OS32_ERR_STALE;
+}
+
+static int run_valid(const struct gfx2_ext *x, const GFX2_MpegRun *m)
+{
+    if (!m->count) return 0;
+    const u8 *p = x->ref[m->data.sid - 1].kva;
+    u32 left = m->bytes;
+    for (u32 i = 0; i < m->count; ++i) {
+        const GFX2_MpegItem *it = (const void *)p;
+        if (left < sizeof(*it)) return OS32_ERR_INVAL;
+        if (it->cbp > 63 || it->n[6] || it->n[7]) return OS32_ERR_INVAL;
+        u32 words = 0;
+        for (unsigned b = 0; b < 6; ++b) {
+            if (!!(it->cbp & (32 >> b)) != !!it->n[b] || it->n[b] > 64)
+                return OS32_ERR_INVAL;
+            words += it->n[b];
+        }
+        if (words > (left - sizeof(*it)) / 4) return OS32_ERR_INVAL;
+        if (it->mbx >= m->dst.w / 16 || it->mby >= m->dst.h / 16 ||
+            it->dct > GFX2_MPEG_DCT_FIELD || it->pred > GFX2_MPEG_PRED_DUAL_PRIME ||
+            (!it->pred && it->cbp != 63)) return OS32_ERR_INVAL;
+        for (unsigned k = 0; k < 2; ++k) {
+            for (unsigned j = 0; j < 2; ++j) {
+                const GFX2_MpegTap *t = &it->tap[k][j];
+                if (t->ref > 2 || t->parity > 1 || (t->ref && !m->src[t->ref - 1].fmt))
+                    return OS32_ERR_INVAL;
+            }
+        }
+        p += sizeof(*it) + words * 4;
+        left -= sizeof(*it) + words * 4;
+    }
+    return left ? OS32_ERR_INVAL : 0;
 }
 
 static int record(struct list_scan *l, GFX2_ExtHeader *p, u32 left)
@@ -309,7 +341,7 @@ static int record(struct list_scan *l, GFX2_ExtHeader *p, u32 left)
     case GFX2_EXT_MPEG_PICTURE:
         return gfx2_ext_list_picture(l, p);
     case GFX2_EXT_MPEG_BLOCK:
-        return gfx2_ext_list_mpeg(l, p);
+        return gfx2_ext_list_run(l, p);
     case GFX2_EXT_3D_DRAW: {
         GFX2_3dDraw *d = rec;
         if (p->bytes != sizeof(*d) || !d->prim || d->prim > 10 || !d->count ||
@@ -491,6 +523,8 @@ static int scan_list(struct list_scan *l)
         gfx2_3d_apply(&st, p);
         if (p->code == GFX2_EXT_3D_DRAW) rc = draw_valid(x, &st, (const void *)p);
         else if (p->code == GFX2_EXT_3D_CLEAR) rc = clear_valid(x, st.target, (const void *)p);
+        else if (p->code == GFX2_EXT_MPEG_BLOCK)
+            rc = run_valid(x, (const void *)p);
         else continue;
         if (rc) return rc;
     }

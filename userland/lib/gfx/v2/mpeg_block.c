@@ -1,7 +1,4 @@
 #include "mpeg_int.h"
-#include "os32_gfx2_3d.h"
-#include <stdlib.h>
-#include <string.h>
 #include "lib/gfx2_video.h"
 
 static int describe(GX *g, const GFX2_VideoFrame *frames[3])
@@ -36,29 +33,30 @@ static int describe(GX *g, const GFX2_VideoFrame *frames[3])
     return 0;
 }
 
-void mpeg_residual(const GFX2_MpegMacroblock *c, u32 b, const short *coeff, short residual[64])
+void mpeg_residual(const GFX2_MpegHead *head, const GFX2_MpegItem *c, u32 b, const u32 *level, short residual[64])
 {
-    short iq[64];
-    if (c->stage == GFX2_MPEG_STAGE_LEVEL) {
-        if (!mpeg_iq_fast(c, b, coeff, iq)) mpeg_iq(c, b, coeff, iq);
-        coeff = iq;
-    }
+    u32 words[65];
+    int intra = c->pred ? 0 : 8 >> head->dc_precision;
+    u32 n = mpeg_iq_words(head->matrix[!intra], c->scale, intra, level, c->n[b], words);
+    short coeff[64] = {0};
+    for (u32 i = 0; i < n; ++i)
+        coeff[(words[i] >> 1) & 63] = (int)words[i] >> 16;
     if (mpeg_idct_dc(coeff, residual)) return;
     if (!mpeg_idct_fast(coeff, residual)) mpeg_idct(coeff, residual);
 }
 
-static void restore(const struct mpeg_plan *plan, u32 b, const short *coeff)
+static void restore(const struct mpeg_plan *plan, u32 b, const u32 *level)
 {
-    const GFX2_MpegMacroblock *c = plan->cmd;
+    const GFX2_MpegItem *c = plan->item;
     const struct mpeg_view *dst = &plan->dst;
     short residual[64] = {0};
-    if (coeff) mpeg_residual(c, b, coeff, residual);
+    if (c->n[b]) mpeg_residual(plan->head, c, b, level, residual);
 
     u32 x0 = b < 4 ? 16 * c->mbx + (b & 1) * 8 : 8 * c->mbx;
     u32 y0 = plan->rows * c->mby;
     for (u32 j = 0; j < 8; ++j) {
         u32 y = y0 + (b < 4 ? (b / 2) * 8 : 0) + j;
-        if (c->picture) y = 2 * y + c->picture - 1;
+        if (plan->head->picture) y = 2 * y + plan->head->picture - 1;
         else if (b < 4 && c->dct) y = y0 + 2 * j + b / 2;
         u8 *row = dst->base + y * dst->pitch;
         for (u32 i = 0; i < 8; ++i) {
@@ -70,16 +68,15 @@ static void restore(const struct mpeg_plan *plan, u32 b, const short *coeff)
     }
 }
 
-static void decode(const GFX2_MpegMacroblock *c, struct mpeg_view views[3][3])
+static const u32 *decode(const GFX2_MpegHead *head, const GFX2_MpegItem *c, const u32 *level, struct mpeg_view views[3][3])
 {
-    unsigned next = 0;
     for (u32 comp = 0; comp < 3; ++comp) {
         u32 plane = comp;
-        if (comp && c->dst.fmt == GFX2_VIDEO_FMT_NV12) plane = 1;
-        if (comp && c->dst.fmt == GFX2_VIDEO_FMT_YV12) plane = 3 - comp;
-        struct mpeg_plan plan = {.cmd=c, .dst=views[0][plane], .rows=comp ? 8 : 16};
+        if (comp && head->dst.fmt == GFX2_VIDEO_FMT_NV12) plane = 1;
+        if (comp && head->dst.fmt == GFX2_VIDEO_FMT_YV12) plane = 3 - comp;
+        struct mpeg_plan plan = {.head=head, .item=c, .dst=views[0][plane], .rows=comp ? 8 : 16};
         if (plan.dst.step == 2) plan.dst.byte = comp - 1;
-        for (u32 k = 0; k < mpeg_parts(c); ++k) {
+        for (u32 k = 0; k < mpeg_parts(head, c); ++k) {
             struct mpeg_part *part = &plan.part[k];
             for (int i = 0; i < 2; ++i) {
                 const GFX2_MpegTap *t = &c->tap[k][i];
@@ -91,16 +88,19 @@ static void decode(const GFX2_MpegMacroblock *c, struct mpeg_view views[3][3])
                 };
             }
         }
-        for (u32 b = comp ? comp + 3 : 0; b < 4 + comp; ++b)
-            restore(&plan, b, c->cbp & (32u >> b) ? c->coeff[next++] : NULL);
+        for (u32 b = comp ? comp + 3 : 0; b < 4 + comp; ++b) {
+            restore(&plan, b, level);
+            if (c->n[b]) level += c->n[b];
+        }
     }
+    return level;
 }
 
-static int execute(GX *g, const GFX2_MpegMacroblock *const *mb, u32 n)
+static int execute(GX *g, const GFX2_MpegHead *head, const GFX2_MpegItem *mb, u32 n, const u32 *level)
 {
-    const GFX2_VideoFrame *frames[3] = {&mb[0]->dst};
+    const GFX2_VideoFrame *frames[3] = {&head->dst};
     for (int i = 0; i < 2; ++i)
-        if (mb[0]->src[i].fmt) frames[i+1] = &mb[0]->src[i];
+        if (head->src[i].fmt) frames[i+1] = &head->src[i];
     int rc = describe(g, frames);
     if (rc) return rc;
     struct mpeg_view views[3][3], locked[9];
@@ -123,7 +123,7 @@ static int execute(GX *g, const GFX2_MpegMacroblock *const *mb, u32 n)
             views[f][p] = locked[j];
         }
     }
-    for (u32 i = 0; i < n; ++i) decode(mb[i], views);
+    for (u32 i = 0; i < n; ++i) level = decode(head, &mb[i], level, views);
     rc = GFX2_HOW_SW;
 done:
     while (count) {
@@ -140,72 +140,47 @@ void gfx2_mpeg_route(unsigned long allow)
     routes = allow & 3;
 }
 
-static int mpeg_full(const GFX2_MpegMacroblock *const *mb, u32 n)
+static int mpeg_full(const GFX2_MpegHead *head, const GFX2_MpegItem *mb, u32 n)
 {
-    const GFX2_MpegMacroblock *first = mb[0];
-    u32 cols = first->dst.w / 16;
-    u32 rows = first->dst.h / (first->picture ? 32 : 16);
-    if (first->dst.fmt != GFX2_VIDEO_FMT_NV12 || n != cols * rows) return 0;
+    u32 cols = head->dst.w / 16;
+    u32 rows = head->dst.h / (head->picture ? 32 : 16);
+    if (head->dst.fmt != GFX2_VIDEO_FMT_NV12 || n != cols * rows) return 0;
     for (u32 i = 0; i < n; ++i)
-        if (mb[i]->mbx != i % cols || mb[i]->mby != i / cols) return 0;
+        if (mb[i].mbx != i % cols || mb[i].mby != i / cols) return 0;
     return 1;
 }
 
-int gfx2_mpeg_macroblocks(GX *g, const GFX2_MpegMacroblock *const *mb, unsigned long n)
+int gfx2_mpeg_items(GX *g, const GFX2_MpegHead *head, const GFX2_MpegItem *mb,
+                    unsigned long n, const unsigned long *level)
 {
-    static GFX2_ExtList *list;
     int rc = gx_live(g);
     if (rc) return rc;
-    if (!mb) return OS32_ERR_INVAL;
     u32 now;
     rc = GX_CALL(g, adapter_gen, g->a, &now);
     if (rc < 0) return rc;
     if (now != g->ag) return OS32_ERR_STALE;
     if (!n) return GFX2_HOW_SW;
-    if (!mb[0]) return OS32_ERR_INVAL;
-    rc = mpeg_picture(mb[0]);
+    if (!head || !mb) return OS32_ERR_INVAL;
+    rc = mpeg_picture(head);
     if (rc) return rc;
     for (u32 i = 0; i < n; ++i) {
-        rc = mpeg_shape(mb[i], mb[0]);
+        if (!level && mb[i].cbp) return OS32_ERR_INVAL;
+        rc = mpeg_shape(head, &mb[i]);
         if (rc) return rc;
     }
     rc = gx_sync(g);
     if (rc) return rc;
-    if (!(routes & 1)) goto picture;
-    if (!list) list = malloc(65536);
-    if (!list) return OS32_ERR_NOSPC;
-    for (u32 i = 0; i < n;) {
-        u32 start = i;
-        *list = (GFX2_ExtList){{GFX2_EXT_LIST, sizeof(*list)}, 0};
-        while (i < n && list->h.bytes + mb[i]->h.bytes <= 65536) {
-            const GFX2_MpegMacroblock *c = mb[i++];
-            GFX2_MpegMacroblock *out = (void *)((u8 *)list + list->h.bytes);
-            memcpy(out, c, c->stage == GFX2_MPEG_STAGE_LEVEL ? __builtin_offsetof(GFX2_MpegMacroblock, coeff) : c->h.bytes);
-            list->h.bytes += c->h.bytes;
-            if (c->stage != GFX2_MPEG_STAGE_LEVEL) continue;
-            unsigned j = 0;
-            for (unsigned b = 0; b < 6; ++b) {
-                if (!(c->cbp & (32u >> b))) continue;
-                if (!mpeg_iq_fast(c, b, c->coeff[j], out->coeff[j]))
-                    mpeg_iq(c, b, c->coeff[j], out->coeff[j]);
-                ++j;
-            }
-            out->stage = GFX2_MPEG_STAGE_DEQUANT;
-        }
-        rc = GX_CALL(g, extended, g->a, g->ag, &list->h);
-        if (rc == OS32_ERR_NOSYS) {
-            if (!start) goto picture;
-            return execute(g, mb + start, n - start);
-        }
-        if (rc) return rc;
+    if (routes & 1) {
+        u32 done, used;
+        rc = mpeg_run(g, head, mb, n, level, &done, &used);
+        if (!rc) return GFX2_HOW_HW;
+        if (rc != OS32_ERR_NOSYS) return rc;
+        if (done) return execute(g, head, mb + done, n - done, used ? level + used : level);
     }
-    return GFX2_HOW_HW;
-
-picture:
-    if ((routes & 2) && mpeg_full(mb, n)) {
-        rc = mpeg_planes(g, mb, n);
+    if ((routes & 2) && mpeg_full(head, mb, n)) {
+        rc = mpeg_planes(g, head, mb, n, level);
         if (!rc) return GFX2_HOW_HW;
         if (rc != OS32_ERR_NOSYS) return rc;
     }
-    return execute(g, mb, n);
+    return execute(g, head, mb, n, level);
 }

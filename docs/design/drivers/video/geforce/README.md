@@ -8,8 +8,8 @@ GUI/グラフィックコンソール→RAM CLIENT→`gfx_present/dirty`→`back
 ## PowerMac
 
 [gf-words](../../../../decisions/ppc/GEFORCE_PPC_DESIGN.md) で LE の語の読み書きとマップの呼び出しを共通化した。PowerMac での動作は未確認。
-PC-98 と同じソースから `geforce.mod` を作る。PowerMac の配布物と画面の一覧には加えない。
-表示経路・資源の識別・マップ・起動時の予約はスタブのまま。接続は gf-attach で扱う。
+両機種で組み、画面の表にも登録済み (経路・資源の識別・写像・読み込みは `sys/platform/powermac/geforce_port.c`)。
+試せる機械が見つかるまで `geforce.mod` の配布は PC-98 だけ。PowerMac の実機動作は未確認。
 
 ## 索引
 

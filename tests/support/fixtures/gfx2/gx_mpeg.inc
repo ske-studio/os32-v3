@@ -170,12 +170,9 @@ static int raw_wait(void *ctx,u32 f,u32 dl)
     return 0;
 }
 
-static int sdk_raw(struct gfx2_adapter *a,GX *g,GFX2_MpegMacroblock cmd,const u32 src[3])
+static int sdk_raw(struct gfx2_adapter *a,GX *g,GFX2_MpegHead cmd,const u32 src[3])
 {
-    cmd.stage=GFX2_MPEG_STAGE_ZERO;
-    cmd.cbp=0; cmd.h.bytes=340;
-    cmd.pred=GFX2_MPEG_PRED_FRAME;
-    cmd.tap[0][0].ref=1;
+    GFX2_MpegItem item={.pred=GFX2_MPEG_PRED_FRAME, .tap={{{.ref=1}}}};
     cmd.src[0]=cmd.dst;
     GFX2_SurfaceDesc d;
     for (int i=0; i<3; ++i) {
@@ -197,7 +194,7 @@ static int sdk_raw(struct gfx2_adapter *a,GX *g,GFX2_MpegMacroblock cmd,const u3
                             GFX2_USE_RENDER2D,&wrong) || gfx2_surface_desc(wrong,&d)) return 56;
     GFX2_VideoRef last=cmd.src[0].p[2];
     cmd.src[0].p[2]=(GFX2_VideoRef){wrong,d.gen};
-    if (gfx2_mpeg_macroblocks(g,(const GFX2_MpegMacroblock *[]){&cmd},1)!=OS32_ERR_INVAL || gfx2_surface_free(wrong)) return 56;
+    if (gfx2_mpeg_items(g,&cmd,&item,1,NULL)!=OS32_ERR_INVAL || gfx2_surface_free(wrong)) return 56;
     for (int p=0; p<3; ++p)
         for (u32 i=0; i<out[p]->bytes; ++i)
             if (out[p]->kva[i]!=0xa5) return 56;
@@ -213,7 +210,7 @@ static int sdk_raw(struct gfx2_adapter *a,GX *g,GFX2_MpegMacroblock cmd,const u3
     u32 done,f,nw=sdk_wait_calls;
     int failed=gfx2_submit(a->index,&op,1,a->gen,&done,&f) || done!=1 ||
         !f || in->last_write!=f || reference!=in->kva || in->kva[0]!=17 || raw_waited ||
-        gfx2_mpeg_macroblocks(g,(const GFX2_MpegMacroblock *[]){&cmd},1)!=1 || sdk_wait_calls!=nw || raw_waited!=1 ||
+        gfx2_mpeg_items(g,&cmd,&item,1,NULL)!=1 || sdk_wait_calls!=nw || raw_waited!=1 ||
         raw_completed!=f || out[0]->kva[0]!=93;
     a->be=saved;
     return failed ? 57 : 0;
@@ -239,10 +236,10 @@ static int sdk_prefix(struct gfx2_adapter *a,const u32 src[3],const u32 dst[3])
         if (gfx2_draw_fill(screen,(GXRect){0,0,1,1},(GXColor){GX_COLOR_INDEX,13})) return 22;
     if (emitted != FULL_BATCH || kicks != 1 || waits) return 23;
     if (gfx2_draw_flush(owner) || emitted != FULL_BATCH+1 || kicks != 2) return 24;
-    GFX2_MpegMacroblock cmd = {
-        .h={GFX2_EXT_MPEG_BLOCK, sizeof(cmd)},
-        .dst={.fmt=3,.w=16,.h=16}, .cbp=63, .stage=GFX2_MPEG_STAGE_DEQUANT, .coeff={{81}}
-    };
+    GFX2_MpegHead cmd = {.dst={.fmt=3,.w=16,.h=16}, .dc_precision=3,
+                         .matrix={{[0 ... 63]=16}}};
+    GFX2_MpegItem item = {.scale=1,.cbp=63,.n={1,1,1,1,1,1}};
+    u32 level[6]={GFX2_MPEG_WORD(0,81)};
     for (int i=0; i<3; ++i) {
         GFX2_SurfaceDesc d;
         if (gfx2_surface_desc(dst[i],&d)) return 55;
@@ -257,7 +254,7 @@ static int sdk_prefix(struct gfx2_adapter *a,const u32 src[3],const u32 dst[3])
     plane->kva[0]=77;
     wait_plane=plane;
     pixel_at_wait=-1;
-    int rc=gfx2_mpeg_macroblocks(borrow,(const GFX2_MpegMacroblock *[]){&cmd},1);
+    int rc=gfx2_mpeg_items(borrow,&cmd,&item,1,level);
     wait_plane=NULL;
     if (rc!=1 || pixel_at_wait!=77 || plane->kva[0]!=10 ||
         sdk_submits!=submits || sdk_wait_calls!=nw+1) return 55;

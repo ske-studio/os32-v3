@@ -14,7 +14,7 @@ int pgalloc_alloc_n_owner(u32 owner, int n, u32 first, u32 end, u32 flags, u32 *
 int pgalloc_free_n_owner(u32 owner, u32 pfn, int n) { __builtin_trap(); }
 
 
-static struct mpeg_block_input request;
+static GFX2_ExtHeader request;
 static u32 copy_origin, header_reads, other_reads;
 static u8 fields[2], chroma[2];
 struct gfx2_adapter *gfx2_active(void) { __builtin_trap(); }
@@ -29,12 +29,12 @@ int caller_access_get_user(struct caller_access *out)
 int copy_caller_bytes(const struct caller_access *c, const void *src, void *dst, u32 size)
 {
     if (c->origin != copy_origin || (copy_origin == CALLER_TRUSTED ? !wm_identity(c) :
-        c->owner != 11) || src != &request.header || size != sizeof(request.header)) {
+        c->owner != 11) || src != &request || size != sizeof(request)) {
         other_reads++;
         return 0;
     }
     header_reads++;
-    *(GFX2_ExtHeader *)dst = request.header;
+    *(GFX2_ExtHeader *)dst = request;
     return 1;
 }
 
@@ -69,17 +69,12 @@ static int mpeg_wait(void)
     const u32 origins[] = {CALLER_USER, CALLER_TRUSTED};
     for (u32 i = 0; i < 2; i++) {
         struct gfx2_surf *s = shared_plane();
-        const u32 frame[] = {s->sid, gfx2_surfs[1].sid, gfx2_surfs[2].sid};
         for (u32 p = 0; p < 3; p++)
             gfx2_surfs[p].owner = origins[i] == CALLER_USER ? 11 : LEDGER_OWNER_GSHELL;
-        request = mpeg_zero(frame, frame, 16, 32);
-        request.picture = 1; /* Top destination field, bottom reference field. */
-        request.dct = 1;
-        request.pred = 2;
-        request.tap[0][0].parity = 1;
+        request = (GFX2_ExtHeader){GFX2_EXT_MPEG_BLOCK, sizeof(GFX2_MpegRun)};
         copy_origin = origins[i];
         header_reads = other_reads = 0;
-        if (extension_call(copy_origin, adapter.index, adapter.gen, &request.header) != OS32_ERR_INVAL ||
+        if (extension_call(copy_origin, adapter.index, adapter.gen, &request) != OS32_ERR_INVAL ||
             header_reads != 1 || other_reads || wait_count || state_calls || stops ||
             s->last_write != 3 || s->last_read != 5 || adapter.gen != 7 ||
             fields[0] != 17 || fields[1] != 93 || chroma[0] != 61 || chroma[1] != 71) return 3;

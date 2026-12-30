@@ -7,28 +7,37 @@
 #define FIELD(T, f, off) _Static_assert(__builtin_offsetof(T, f) == off, #T "." #f)
 _Static_assert(__builtin_types_compatible_p(__typeof__(&gfx2_draw_screen_info),
                int (*)(GX *, int *, int *, unsigned long *)), "screen info signature");
-_Static_assert(__builtin_types_compatible_p(__typeof__(&gfx2_mpeg_macroblocks),
-               int (*)(GX *, const GFX2_MpegMacroblock *const *, unsigned long)), "gfx2_mpeg_macroblocks");
+_Static_assert(__builtin_types_compatible_p(__typeof__(&gfx2_mpeg_items),
+               int (*)(GX *, const GFX2_MpegHead *, const GFX2_MpegItem *,
+                       unsigned long, const unsigned long *)), "gfx2_mpeg_items");
 _Static_assert(sizeof(GFX2_MpegTap) == 16, "GFX2_MpegTap");
 FIELD(GFX2_MpegTap, ref, 0);
 FIELD(GFX2_MpegTap, parity, 4);
 FIELD(GFX2_MpegTap, dx, 8);
 FIELD(GFX2_MpegTap, dy, 12);
-_Static_assert(sizeof(GFX2_MpegMacroblock) == 1108, "GFX2_MpegMacroblock");
-FIELD(GFX2_MpegMacroblock, h, 0);
-FIELD(GFX2_MpegMacroblock, dst, 8);
-FIELD(GFX2_MpegMacroblock, src, 44);
-FIELD(GFX2_MpegMacroblock, mbx, 116);
-FIELD(GFX2_MpegMacroblock, mby, 120);
-FIELD(GFX2_MpegMacroblock, picture, 124);
-FIELD(GFX2_MpegMacroblock, dct, 128);
-FIELD(GFX2_MpegMacroblock, pred, 132);
-FIELD(GFX2_MpegMacroblock, stage, 136);
-FIELD(GFX2_MpegMacroblock, scale, 140);
-FIELD(GFX2_MpegMacroblock, cbp, 144);
-FIELD(GFX2_MpegMacroblock, tap, 148);
-FIELD(GFX2_MpegMacroblock, matrix, 212);
-FIELD(GFX2_MpegMacroblock, coeff, 340);
+_Static_assert(sizeof(GFX2_MpegHead) == 244, "GFX2_MpegHead");
+FIELD(GFX2_MpegHead, dst, 0);
+FIELD(GFX2_MpegHead, src, 36);
+FIELD(GFX2_MpegHead, picture, 108);
+FIELD(GFX2_MpegHead, matrix, 112);
+FIELD(GFX2_MpegHead, dc_precision, 240);
+_Static_assert(sizeof(GFX2_MpegItem) == 96, "GFX2_MpegItem");
+FIELD(GFX2_MpegItem, mbx, 0);
+FIELD(GFX2_MpegItem, mby, 4);
+FIELD(GFX2_MpegItem, dct, 8);
+FIELD(GFX2_MpegItem, pred, 12);
+FIELD(GFX2_MpegItem, scale, 16);
+FIELD(GFX2_MpegItem, cbp, 20);
+FIELD(GFX2_MpegItem, n, 24);
+FIELD(GFX2_MpegItem, tap, 32);
+_Static_assert(sizeof(GFX2_MpegRun) == 136, "GFX2_MpegRun");
+FIELD(GFX2_MpegRun, h, 0);
+FIELD(GFX2_MpegRun, dst, 8);
+FIELD(GFX2_MpegRun, src, 44);
+FIELD(GFX2_MpegRun, picture, 116);
+FIELD(GFX2_MpegRun, count, 120);
+FIELD(GFX2_MpegRun, data, 124);
+FIELD(GFX2_MpegRun, bytes, 132);
 _Static_assert(GFX2_MPEG_PICTURE_FRAME == 0, "GFX2_MPEG_PICTURE_FRAME");
 _Static_assert(GFX2_MPEG_PICTURE_TOP == 1, "GFX2_MPEG_PICTURE_TOP");
 _Static_assert(GFX2_MPEG_PICTURE_BOTTOM == 2, "GFX2_MPEG_PICTURE_BOTTOM");
@@ -39,9 +48,6 @@ _Static_assert(GFX2_MPEG_PRED_FRAME == 1, "GFX2_MPEG_PRED_FRAME");
 _Static_assert(GFX2_MPEG_PRED_FIELD == 2, "GFX2_MPEG_PRED_FIELD");
 _Static_assert(GFX2_MPEG_PRED_SPLIT16X8 == 3, "GFX2_MPEG_PRED_SPLIT16X8");
 _Static_assert(GFX2_MPEG_PRED_DUAL_PRIME == 4, "GFX2_MPEG_PRED_DUAL_PRIME");
-_Static_assert(GFX2_MPEG_STAGE_LEVEL == 0, "GFX2_MPEG_STAGE_LEVEL");
-_Static_assert(GFX2_MPEG_STAGE_DEQUANT == 1, "GFX2_MPEG_STAGE_DEQUANT");
-_Static_assert(GFX2_MPEG_STAGE_ZERO == 2, "GFX2_MPEG_STAGE_ZERO");
 
 _Static_assert(sizeof(GFX2_VideoRef) == 8, "GFX2_VideoRef");
 FIELD(GFX2_VideoRef, sid, 0);
@@ -289,14 +295,17 @@ static int mpeg_core(void)
     for (int i = 0; i < 64; ++i)
         if (out[i] != expected[i % 8]) return 11;
 
-    static const GFX2_MpegMacroblock level = {.scale=16, .coeff={{1,-4}}, .matrix={{[0 ... 63]=16}}};
-    mpeg_iq(&level, 0, level.coeff[0], out);
-    if (out[0] != 1 || out[1] != -64) return 12;
+    static const u8 matrix[64] = {[0 ... 63]=16};
+    static const u32 level[] = {GFX2_MPEG_WORD(0,1), GFX2_MPEG_WORD(1,-4)};
+    u32 words[3];
+    if (mpeg_iq_words(matrix, 16, 1, level, 2, words) != 2 ||
+        words[0] != level[0] || words[1] != GFX2_MPEG_WORD(1,-64)) return 12;
 
-    static const GFX2_MpegMacroblock frame = {.pred=GFX2_MPEG_PRED_FRAME};
+    static const GFX2_MpegHead head = {0};
+    static const GFX2_MpegItem frame = {.pred=GFX2_MPEG_PRED_FRAME};
     static u8 uv[] = {21, 197, 44, 138};
     static struct mpeg_plan plan = {
-        .cmd=&frame, .rows=8,
+        .head=&head, .item=&frame, .rows=8,
         .part={{.count=1, .tap={{.src={uv,4,2,1,2,0}}}}}
     };
     if (mpeg_predict(&plan, 1, 0) != 44) return 13;

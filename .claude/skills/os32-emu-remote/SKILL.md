@@ -27,9 +27,10 @@ description: NP21/W の受入 (エミュレータの試験) を、別の機械�
 開始: ROLES §0「取り込みの順」の流れ (U150 で起動が要る時は配布物が取れ次第に毎回の項目、CI 完了後に VERIFIED と land_gate。main に入れた後に手の項目と週次専用の行)。
 版: <枝> <SHA> (restructure-build の run id <id>、最新 attempt <番号>、配布物 os32-<枝>-<SHA7>-a<attempt>)。使い捨ての枠を使う。
 起動 FD だけの場合 (BUILD_INFO が (boot FD)): 候補の FD で起動し、ver だけを実行する。
-配備 (HDD 向け): 配布物の hostdrv.tar.gz を枠の HostDrv に置く → ゲストで hsync --fep-off → "copied=0 errors=0" まで hsync → 要れば hsync sys → reset → ver。
+配備 (HDD 向け): 配布物の hostdrv.tar.gz を枠の HostDrv に置く → ゲストで hsync --fep-off → (hsync・ファイルシステムを触った候補だけ、もう 1 回で "copied=0 errors=0"、U186) → 要れば hsync sys → reset → ver。
       ブート領域 (deploy-kernel 相当) が要る時だけ: 枠の NP21/W を止める → 枠の NHD に配備 → 起動 ([D1] の順)。
 依頼は 2 つに分けて書く: **A 取り込みの条件** (毎回の項目 + land_gate。通り次第 ACCEPTED を返してもらう) と **B 入れた後** (手の項目。出た物はすぐ知らせてもらう)。並べる順は、どの候補の物でも **A が必ず先**。**C 週次専用の行**は、機能の最後の候補で、触った行を 1 回頼む (U184)。main の先端で和集合をまとめて回す 1 日 2 回の物は、ユーザーが止めている間は頼まない。落ちた行だけ、間の版を二分して原因の候補を探す (U100・U101・U130)。
+毎回の項目の要/不要: GUI <要/不要>・hsync 2 回目 <要/不要>・7455 <要/不要> (U186)。
 受入の項目: 1 行に 1 つ。何を打ち・何が出れば合格か (画面の文字・ログの行・数) と期待の出所 (設計の節・U 番号・ユーザーの言葉の日付)。変異や比べる基点があれば書く。
 繰り返す項目 (試験・測定): 内容 / 1 回の単位 / 回数と止める条件 (回数の根拠も) / 時間 (測っていなければ「未確認」) / 何を決めるか (DECISIONS U92)。
 ini の変更が要る項目: os32-emu-config の派生の操作の名前 (例 `ram-8mb`) で書き、原本の sha256 の一致を記録させる。
@@ -45,7 +46,7 @@ ini の変更が要る項目: os32-emu-config の派生の操作の名前 (例 `
 - **main に入れた後の順は、手の項目 → まとめた週次専用の行** (U101・U130): 手の項目は新しい機能の不具合を早く見つけるため先に。QEMU の同時 2 本の枠は、手の項目が空いた所から行に渡す。
 - land_gate を pc98emu で回す時は、依頼の run 番号と成果物名を指定して gh run download で取得し、同じ run の verified-<SHA>-a<n> の札の有無と、配布物の artifact_id・媒体名・sha256・到達点とログを報告する。
 - 文書だけで媒体の無い main の受入では、依頼元で `tools/ci_fetch.sh --sha <SHA> --media-ancestor --dry-run` を使い、表示された媒体 SHA・run・attempt を渡す。PowerMac 像を使う場合は指定 run に対象の像があることも確かめる。
-- **起動が要る時は PowerMac の起動の記録も pc98emu に頼む** (ユーザー 2026-12-03「PPCもpc98emuで回せるはずでが。」)。同じ依頼に、選択計画にある `ppc-<image>-<SHA>-a<attempt>` の像 (core は KBOOT READY、powermac は `[link] heap`) を QEMU の 7450 と 7455 で起動する項目を入れ、媒体の sha256・artifact_id・到達点・ログの所在を返させる。PM の手元の QEMU は、pc98emu が使えない時の予備。
+- **起動が要る時は PowerMac の起動の記録も pc98emu に頼む** (ユーザー 2026-12-03「PPCもpc98emuで回せるはずでが。」)。同じ依頼に、選択計画にある `ppc-<image>-<SHA>-a<attempt>` の像 (core は KBOOT READY、powermac は `[link] heap`) を QEMU の 7450 で起動する項目を入れ (7455 は CPU の判定・起動の土台を触った時だけ、U186)、媒体の sha256・artifact_id・到達点・ログの所在を返させる。PM の手元の QEMU は、pc98emu が使えない時の予備。
 - **pc98emu は複数の候補を並列で回せる** (ユーザー 2026-12-03「複数の候補をpc98emuは並列で回せます。」)。候補の受入は push 時に、前の依頼の返事を待たずに出す (依頼番号は別々に)。main への取り込みは順に行う。
 - **依頼には並列に回せる範囲を明記する** (ユーザー 2026-12-16「受け入れは並列で回せることを pc98emu に伝えて」)。受入 (req) は並べて回し、NP21/W を使う項目どうしだけ順に回す。QEMU (下の同時 2 本までの枠の中で)・週次・成果物の照合・land_gate は、それぞれの開始条件が揃い次第、他の項目と重ねてよい。並列の負荷で期限切れになった項目は単独で回し直し、並列時と単独時の両方の結果を報告する。
 - **QEMU は同時に 2 本まで** (ユーザー 2026-12-03「qemuの枠を減らしましょうか。2にします」)。定型の受入の台本 (`acc.sh`)・枠 2〜5・負荷の目安・日曜の自動の週次は [reference.md](reference.md) §2。
@@ -53,7 +54,7 @@ ini の変更が要る項目: os32-emu-config の派生の操作の名前 (例 `
 
 両機種の Full でカーネルの試験は、文字のシェルで `source /test/kernel.sh`（GUI の端末では子を起こす試験が断られて FAIL になる。遠隔は `python3 tools/rshell.py --timeout 120 --status cmd 'source /test/kernel.sh'`）。終了値 0 と末尾の `kernel: PASS 本数` を照合する。
 
-PM が `land_gate.py --needs-boot origin/main` で不要と確認した時は両機種の毎回の項目を省く (U150)。必要な時は FD・HDD の ver、hsync、selftest、boot.log と PowerMac の起動を記録する。B1・B2・C2・C4〜C11・S1・G1・M1 の最小一式は週次で回す (U65)。以下は変更箇所に応じた追加受入の目印。
+PM が `land_gate.py --needs-boot origin/main` で不要と確認した時は両機種の毎回の項目を省く (U150)。必要な時は FD・HDD の ver、hsync、selftest と PowerMac の起動 (7450) を記録する。GUI の出入りは GUI・シェル・描画、2 回目の hsync は hsync・ファイルシステム、7455 は CPU の判定・起動の土台を触った候補だけ。起動の記録の比べと温度の記録はしない (U186)。B1・B2・C2・C4〜C11・S1・G1・M1 の最小一式は週次で回す (U65)。以下は変更箇所に応じた追加受入の目印。
 
 | 変更箇所 | pc98emu に頼む項目と合格の目印 |
 |---|---|

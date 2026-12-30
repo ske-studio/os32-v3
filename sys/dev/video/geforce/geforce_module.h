@@ -8,7 +8,6 @@
 #include "stop_state.h"
 #include "../../../kern/module/module_runtime.h"
 #define GEFORCE_MODULE_OPS_VERSION 10u
-#define GEFORCE_WC_BYTES 0x80000U
 struct gf_production_resources;
 struct gf3_test_ops;
 struct gf1_test_ops;

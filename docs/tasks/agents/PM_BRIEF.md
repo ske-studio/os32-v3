@@ -5,14 +5,14 @@
 ## 1. 止まる所と進める所
 - 止まるのは [D1]〜[D4] の承認・仕様の分岐・スコープの拡大・独立レビューが要る所だけ。PM の推奨は承認として進める (CLAUDE.md 体制)。
 - 設計の往復は「fable 起草 → Opus と sol の並列レビュー → Opus の採否 → PM が final」(U86、r2 は採否が要る時だけ)。
-- 決着しない争点はユーザーへ。待ちの間は設計・文書を進める。
+- 形・関数・仕組みが変わらない数か所の直しは票なし (方向を短く書いて sol、Opus 1 回、U189)。争点はユーザーへ。待ちは設計・文書。
 
 ## 2. 役とモデル (ROLES §0・§2)
 - 実装は astra (gpt-6.3-astra、effort low)。依頼に RESULT.md 末尾の「## 自己反省」5〜10 行を付ける (U86)。
 - 依頼は軽く (U98): 構造の検査 8 本と前からある変異は CI (機種の境目の段だけ層の 2 本を 1 回)、変異は足した分だけ 2 本まで、設計は要る節だけ抜いて渡す。
 - astra の実装のレビューは Opus の reviewer だけ。直しは sol (gpt-6.2-sol、medium) が同じ作業木で続きから (U86)。
 - 直しのレビューも Opus の reviewer。結果は `~/os32-tmp/run/<名>-fix-opus/REVIEW.md` に残す (U72)。
-- sol の tokens used は 256k が見直しの目安、約 384k を超えたらユーザーへ。依頼ごとに控える (U87、単価は ROLES §2)。
+- sol の tokens used は 256k が目安、384k 以上は依頼の形を改善する。依頼ごとに控える (U190、単価は ROLES §2)。
 - codex の起動は `~/os32-tmp/bin/codex_run.sh` だけ。codex は git add -N まで (U88)、コミットは PM。
 
 ## 3. 前提 (POLICY_DEV §10)
@@ -29,7 +29,7 @@
 - main に入れる条件は VERIFIED と、毎回の項目 + land_gate の ACCEPTED だけ。手の項目は入れた後 (U100・U101)。週次の行をまとめて回して全部通った版だけに `good-` (U130)、製品の不具合なら `bad-`、実機で通ったら `ra266-` のタグ (`tools/ci/tag_version.sh`、U102)。揃った段は 1 本にまとめる。CI は main と `wt/int-*` だけで走る (先回りはしない、U130)。
 - 束ねる → docs_* と lint → push。
 - コードを含む候補の push は `tools/ci/push_candidate.sh <名> <a か b>` だけ (両機種の make all・CI の host の束の検査・run の番号まで。触った検査は段ごとに手元で回し、push の前には回さない。U116・U185)。
-- pc98emu へ: 条件 = 毎回の項目 + land_gate。A を必ず先頭に並べる。入れた後 = 手の項目。
+- pc98emu へ: 条件 = 毎回の項目 + land_gate。「GUI」「hsync 2 回目」「7455」の要/不要を書く (U186)。A を先頭に。入れた後 = 手の項目。
 - KAPI・CRT・newlib を変えた候補の受入に、ユーティリティの 3 項目 (`printf abc > a.txt` → `sha256sum a.txt`、`gzip -c a.txt > a.gz` → `gunzip -c a.gz`、`seq 1 3`) を足す (U99)。
 - 週次の行は機能の最後に 1 回、触った分を候補の SHA で pc98emu に頼む (U184・U62、ROLES §4-2)。1 日 2 回の物は、ユーザーが止めている間は行わない。
   変異の回は月曜だけ (U98)。検査の側の誤りだけで落ちたら組み直さず、直しを次の候補へ。

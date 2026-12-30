@@ -8,7 +8,7 @@ struct gfx2_surf *gfx2_find_alias(u32 a, u32 head, u32 role) { __builtin_trap();
 
 static GfxBackend backend;
 static struct gfx2_adapter adapters[2];
-static GFX2_ExtHeader command = {.code = GFX2_EXT_MPEG_BLOCK, .bytes = 340};
+static GFX2_ExtHeader command = {.code = GFX2_EXT_MPEG_BLOCK, .bytes = 136};
 static struct {
     u32 first;
     GFX2_ExtCaps caps;
@@ -169,7 +169,7 @@ static int side_effects(void)
                 reads != (code == GFX2_EXT_LIST ? 2 : 1)) return 1;
         }
     }
-    const u32 lengths[] = {8, 340};
+    const u32 lengths[] = {8, 136};
     for (u32 i = 0; i < 2; i++) {
         command = (GFX2_ExtHeader){GFX2_EXT_MPEG_BLOCK, lengths[i]};
         GFX2_ExtHeader saved = command;

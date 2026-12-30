@@ -129,7 +129,7 @@ struct gf2_chan {
     struct gf_foundation *f;
     enum gf2_state state;
     unsigned heads;
-    /* B is an absolute VRAM byte offset; va is the UC push mapping.
+    /* B is an absolute VRAM byte offset; va is the PCD push mapping (effective WC during the lease).
      * Inst offsets, VRAM offsets and staging physical addresses differ. */
     u32 B, cur, put, free, max, seq, epoch;
     volatile u32 *va;
@@ -225,7 +225,7 @@ int gf2_fault_check(struct gf2_chan *); /* OK or EFAULT */
 
 /* B8 / command_platform.c. off/len are 4-byte multiples; checked against
  * BAR1 length and addition overflow. Map only the partial push extent via
- * map_ops, UC; the u8* to u32* conversion belongs to this one boundary.
+ * map_ops, PCD; the u8* to u32* conversion belongs to this one boundary.
  * Failed map/unmap retains owned state. dma_get requests contiguous pages,
  * saves raw dma_rc; allocation failure ENOSPC leaves VRAM operation possible.
  * dma_put is allowed only after quiescence; free failure invokes leak. */

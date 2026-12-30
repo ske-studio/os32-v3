@@ -15,7 +15,7 @@
 5. **ドライバ**: 1 つの事だけをする部品 (§3) と、順に呼ぶ口 1 本 `gf_vdec_picture` (§4)。専用回路の gf_mpeg.c は変えない。HAL から見た口は、どちらも今の束の `check` → `emit`。
 6. **画素**: シェーダーの式は CPU の道と同じ値になる (§3-3)。専用回路の IDCT は装置の物なので ±1 の差がありうる。1 本の動画で道が混ざると差は次の I の絵まで残るが、許す (手当てしない)。
 7. **KAPI**: 関数は足さない。公開の型を 1 つ足すので版を v127 にする。今ある型の並びは変えないので ABI の世代は 10 のまま。
-8. Ra266 の実測は、予測だけの絵が 1 枚 23.7 ms、全 block に係数がある絵が 171 ms (§8)。
+8. 前の形の Ra266 での実測は、シェーダーの道で、予測だけの絵が 1 枚 23.0 ms、全 block に係数がある絵が 151.7 ms (§8)。今の形は未測定。
 
 ## 1. IDCT を最初の版では CPU でする理由
 
@@ -153,19 +153,19 @@ int gf_vdec_picture_check(struct gf_v2 *, const struct gfx2_ext *, const GFX2_Mp
 int gf_vdec_picture(struct gf_v2 *, const struct gfx2_ext *, const GFX2_MpegPicture *, u32 dl);
 ```
 
-`gf3d_walk` (GF/gf3d_list.c) の `switch` に `case GFX2_EXT_MPEG_PICTURE: RUN(gf_vdec_picture, rec); continue;` を足すだけでつながる。専用回路の `gf_mpeg_check`・`gf_mpeg_emit` は今の場所で今のまま。
+`gf3d_walk` は記録 12 で `gf_vdec_picture` を呼び、記録 6 で `gf_mpeg_run_check` または `gf_mpeg_run_emit` を呼ぶ。
 
 - **check**: `refs` = 0〜2 を受ける。記録の面の全部 (dst・`src`・RESY・RESC・MAP) が `vd_plane` を満たさなければ NOSYS。大きさ・形式・`refs` は中核が見ている。専用回路の条件 (PMPEG の準備・2032 以下・全部同じ pitch) は要らない。`need->words` に 1,200 を足す (予約の見積り。足りなくても正しく積める、DG/GFX3D_GEFORCE.md §4)。
 - **emit の順**: 成分 c = Y・C について
   1. `gf_vdec_program(c, refs)` (初めての時の置き込みは、状態を積む前に済む)。
   2. i < `refs` の `vd_tex(i, vd_whole(src[i] の平面 c))`。
   3. 描く場 p (こまの絵は 0・1、場の絵は `picture` − 1 だけ) ごとに: `vd_tex(2, vd_field(残差の面, p))` → i < `refs` の `vd_tex(3 + 2i, …)`・`vd_tex(4 + 2i, …)` (MAP の帯) → `gf3d_target_view(vd_field(dst の平面 c、幅 w/4、p))` → 0x0110 = 0 と texture の cache を掃く語 (`flush_texture`。static を外す) → `vd_quad`。
-- **待ち**: 専用回路の終わりは、`gf3d_walk` が 6 以外の記録の前に呼ぶ `gf_v2_mpeg_wait` が待つ (`emit` は LIST の時に待たないので、この 1 か所)。シェーダーの後の専用回路は、`gf_mpeg_emit` の頭の `barrier_wait` が待つ。新しい待ち・タイマー・割り込みは足さない (U172)。
+- **待ち**: 専用回路の終わりは、`gf3d_walk` が 6 以外の記録の前に呼ぶ `gf_v2_mpeg_wait` が待つ (`emit` は LIST の時に待たないので、この 1 か所)。シェーダーの後の専用回路は、`gf_mpeg_run_emit` の頭の `barrier_wait` が待つ。新しい待ち・タイマー・割り込みは足さない (U172)。
 - **失敗**: check の NOSYS は何も描いていない。emit は 0 か IO。
 
 ## 5. HAL の口
 
-記録 6 (`GFX2_MpegMacroblock`) は変えない。足す記録は sdk/include/os32/os32_gfx2_mpeg.h (番号は os32_gfx2.h):
+記録 6 は専用回路用の `GFX2_MpegRun`。シェーダー用の記録 12 は sdk/include/os32/os32_gfx2_mpeg.h で定める。
 
 ```c
 #define GFX2_EXT_MPEG_PICTURE 12u
@@ -178,10 +178,10 @@ typedef struct {
 ```
 
 - **束の決まり**: 束の中だけで使え、束にはこの記録 1 件だけ。`bytes` ≠ 148、または束の長さ ≠ `sizeof(GFX2_ExtList)` + 148 なら INVAL (ほかの記録との混載もこの 1 つの式で落ちる)。束の外は `gfx2_extended_for` の番号の範囲で今も INVAL。
-- **中核の検査** (`static int gfx2_ext_list_picture(struct list_scan *l, GFX2_ExtHeader *rec)`、V/ext_list.c の `gfx2_ext_list_mpeg` の隣):
+- **中核の検査** (`static int gfx2_ext_list_picture(struct list_scan *l, GFX2_ExtHeader *rec)`、V/ext_list.c の `gfx2_ext_list_run` の隣):
   1. `picture` > 2・`refs` > 2・dst が NV12 でない・w と h が 0 か 16 の倍数でない・場の絵で h が 32 の倍数でない → INVAL。
   2. i < `refs` の `src[i]` の `fmt`・w・h が dst と違う、i ≥ `refs` の `src[i].fmt` ≠ 0 → INVAL。
-  3. 面を結ぶ (dst は書き、ほかは読み)。形式と大きさが §2 と違えば INVAL、`gen` が違えば STALE。こまの平面を結ぶ部分は `gfx2_ext_list_mpeg` から切り出して両方で使う。
+  3. 面を結ぶ (dst は書き、ほかは読み)。形式と大きさが §2 と違えば INVAL、`gen` が違えば STALE。こまの平面を結ぶ部分 (`bind_mpeg_frames`) は `gfx2_ext_list_run` と両方で使う。
   4. `src[i]` が dst と面を共有してよいのは、場の絵で 2 平面とも同じ時だけ (1 枚目の場を読む 2 枚目の場)。ほかは INVAL。RESY・RESC・MAP が dst と同じ sid → INVAL。
   - 地図と残差の中身は見ない (外れても絵が崩れるだけ)。
 - **能力**: 記録 12 の能力は作らない。`gfx2_mpeg_caps` (V/extended.c) の記録 6 の `hw` = `now_hw` を「仮の記録 6 か、仮の記録 12 (64×64、`refs` = 0) のどちらかが後端の check を通る」に広げる。アプリはこれでこまの置き場 (VRAM か主記憶) を選ぶ。
@@ -198,20 +198,19 @@ typedef struct {
 
 ## 6. ライブラリ
 
-### 6-1. 道の選び方 (U/mpeg_block.c の `gfx2_mpeg_macroblocks`。形と戻り値は変えない)
+### 6-1. 道の選び方 (U/mpeg_block.c の `gfx2_mpeg_items`)
 
-`void gfx2_mpeg_route(unsigned long allow)` を足す: bit 0 = 専用回路、bit 1 = シェーダー、既定 3。CPU はいつも可。プロセスで 1 つ。
+`void gfx2_mpeg_route(unsigned long allow)` は bit 0 = 専用回路、bit 1 = シェーダー、既定 3。CPU はいつも可。プロセスで 1 つ。
 
-1. bit 0 が立っていれば、今の束 (記録 6)。最初の束が NOSYS なら 2 へ。**2 つ目より後の束が NOSYS なら、今のまま残りを CPU** (シェーダーは絵の全体を描くので、途中からは使わない)。
+1. bit 0 が立っていれば `mpeg_run` が記録 6 (136 B、count = 0) でこまを照会する。受ける時だけ主記憶の面に項目と逆量子化済みの語を詰め、512 KiB に収まる分ずつ出す。NOSYS なら未提出の時は 2 へ進み、一部を提出済みなら残りだけ CPU で復元する。
 2. bit 1 が立ち、`mpeg_full` が真なら `mpeg_planes`。0 なら `GFX2_HOW_HW`、NOSYS なら 3 へ、ほかの番号は返す。
-3. 今の `execute`。
+3. `execute` が CPU で復元する。
 
-- `int mpeg_full(const GFX2_MpegMacroblock *const *mb, u32 n)`: dst が NV12 で、n = マクロブロックの総数、i 番目の (`mbx`, `mby`) がラスタの順 (i % 横の数, i / 横の数) なら 1。**1 つでも欠ける・重なる・順が違う呼び出しは記録 12 を使わない。**
-- 場の絵では毎回、最初の束 (64 KiB まで) を作って断られてからシェーダーへ移る。重ければ、測ってから直す。
+- `mpeg_full` は dst が NV12 で、こままたは場の全項目がラスタ順に並ぶ時だけ真になる。
 
-### 6-2. 地図と残差 (U/mpeg_planes.c、新しいファイル)
+### 6-2. 地図と残差 (U/mpeg_planes.c)
 
-`int mpeg_planes(GX *g, const GFX2_MpegMacroblock *const *mb, u32 n)`。0・NOSYS (何も描いていない)・ほかの負の番号。
+`mpeg_planes(g, head, item, n, level)` は絵の頭、項目の配列とその個数、レベルの語を使う。成功は 0、描く前の断りは NOSYS、ほかは失敗の番号。
 
 1. `gfx2_caps` の `ps_version` が 0 なら NOSYS (シェーダーの無い装置で面を作らない)。
 2. 口を決め (§2)、全部の tap が絵の中かを見る。外れたら NOSYS。式は gf_mpeg.c の `inside` と同じで、**区画ごと**に当てる: 横 (16 × `mbx`, 16, w)、縦はこまの予測 (16 × `mby`, 16, h)、こまの絵の場の予測 (8 × `mby`, 8, h/2)、場の絵 (16 × `mby`, 16, h/2)、16x8 (16 × `mby` + 8k, 8, h/2)。輝度が収まれば色差も収まる (大きさも起点も半分、動きは 0 の向きに半分) ので、色差は見ない。
@@ -220,16 +219,16 @@ typedef struct {
    - 断られた組は持ち続けない。作って返すのは `refs` の種類ごとに 1 回まで (I・P・B が混ざっても 3 回) で、その後は面に触らない。通る `refs` が別にあれば、次のその絵で 1 回作り直し、その後は持つ。
    - 試し直すのは `a`・`ag`・w・h が変わった時だけ。`gfx2_mpeg_route` では消さない (mpeg_block.c に手を入れない)。こまの置き場は使い手が始めに能力で 1 回決める (§5) ので、同じ大きさで置き場だけが変わる場合は見ない。印が古くても CPU が解くので絵は同じ。
    - 通った組は `a`・`ag`・w・h が変わるまで持つ。終了の時に残っている組は、カーネルが返す (V/owner_release.c の `gfx2_owner_release`)。
-5. MAP → RESY → RESC の順に lock (`GFX2_LOCK_DISCARD`。前の絵の描画が読み終わるまで待つ)。ラスタの順にマスと残差を書く。LEVEL は `mpeg_iq_fast` か `mpeg_iq` → IDCT、DEQUANT は IDCT。面へは 32 bit ずつ LE で書く (RESY は横 2 画素、RESC は Cb・Cr の 1 組。U173)。lock の途中の失敗は、取った分を返してその番号。
+5. MAP → RESY → RESC の順に lock (`GFX2_LOCK_DISCARD`。前の絵の描画が読み終わるまで待つ)。ラスタの順にマスと残差を書く。符号化した block は mpeg_iq_words で逆量子化し IDCT を行う。面へは 32 bit ずつ LE で書く (RESY は横 2 画素、RESC は Cb・Cr の 1 組。U173)。lock の途中の失敗は、取った分を返してその番号。
 6. unlock し、`check` = 0 で出す。
 
 ### 6-3. IDCT
 
-`void mpeg_residual(const GFX2_MpegMacroblock *c, u32 b, const short *coeff, short residual[64])` (U/mpeg_block.c) は LEVEL なら先に逆量子化する。DC だけならここで残差を 64 個埋めて返す。それ以外は `mpeg_idct_fast` を呼び、0 が返れば `mpeg_idct`。`restore` と `mpeg_planes` の両方が使うので、CPU の道も速くなる。
+`mpeg_residual` は頭の行列と直流の精度、項目の scale と n[b] を使って逆量子化し、係数を位置ごとに展開して整数 IDCT に渡す。
 
 - **32 bit だけの式** (今と同じ答え): 1 回目 (横) は今の和のまま。2 回目 (縦) は、1 回目の値 q を `H = (q + 16384) >> 15`、`L = q − (H << 15)` に分け、`SH = Σ H × T`、`SL = Σ L × T` として `(SH + (SL >> 15) + 16384) >> 15` を −256〜255 に切る。T の 1 行の絶対値の和は 86,567 なので、係数が −2048〜2047 なら SL は 1.42×10⁹、SH は 4.7×10⁸ 以下で 32 bit に収まる。極端な値と乱数で今の 64 bit の式と一致する事を机の上で確かめた。
 - **C** (U/mpeg_idct.c、両機種): 上の式にし、左右・上下の対称で積を半分にする。0 だけの行を飛ばす。
-- **MMX** (U/x86/mpeg_idct_fast.c): `int mpeg_idct_fast(const short in[64], short out[64])`。H と L は 16 bit に収まるので `pmaddwd` で積和できる。置き場・CPUID の見方・MMX が無ければ 0 を返す形は U/x86/mpeg_iq_fast.c と同じ (`cpu_mmx` は共用のヘッダ U/x86/mpeg_mmx.h へ移す)。終わりに `emms`。
+- **MMX** (U/x86/mpeg_idct_fast.c): `int mpeg_idct_fast(const short in[64], short out[64])`。H と L は 16 bit に収まるので `pmaddwd` で積和できる。CPUID で MMX が無ければ 0 を返し C の式を使う。終わりに `emms`。
   横の段で行の前後 8 byte が両方とも 0 なら、H と L の対応する列に 0 を書いて積和を飛ばす。
 - **PowerMac** (U/ppc/mpeg_idct_fast.c): 0 を返すだけ。速くした C を使う。
 
@@ -239,34 +238,58 @@ typedef struct {
 - **全画面の場面** (NV12・絵の全部のマクロブロックを埋める・32×64 以上): intra (こま・場)、こまの半画素 2 方向、後方だけの混ざる B、こまの絵の場の予測 + 場の DCT、場の絵の場の予測、16x8、dual prime (こまの絵、場の絵の 1 枚目と 2 枚目)、2 枚目の場が 1 枚目を読む予測。奇数と負の動き、一部だけ立つ `cbp` を含める。
 - `second` と `dual-bottom` は、各回の道で同じ描き先に上の場を intra で描き、間に lock や待ちを挟まず下の場から読む。どちらかの場が CPU に落ちれば、その場面を SKIP とする。専用回路は場の絵を受けないので、この順は shader と auto で見る (`hw` では必ず SKIP)。
 - **期待の作り方**: 参照は決まった式の模様。同じ入力を CPU だけの道と指定した道で別のこまに復元し、全部の byte を比べる。行の例は `mpeg nv12-intra: PASS mpeg=shader diff=0`。`shader` は差 0 だけが PASS、`hw` と `auto` は差の最大が 1 まで PASS。auto・hw・shader で CPU が解いた NV12 全画面の場面は `SKIP mpeg=sw` と出る (合格に数えない)。`hw`・`shader` は SKIP があれば終了コード 1。
-- **時間**: `gfxdiag mpeg time` は 720×480 NV12 のこまの縦横半画素・2 方向。全 block に DC と AC 計 8 個を入れる coded (LEVEL) と予測だけの pred (ZERO) を各 hw・shader・cpu の順に測る。参照は先に書く。各行の初回は dst の両平面を読みの lock で待って除き、装置指定で CPU が解けば SKIP。
+- **時間**: `gfxdiag mpeg time` は 720×480 NV12 のこまの縦横半画素・2 方向。全 block に DC と AC 計 8 個を入れる coded と予測だけの pred (cbp = 0) を各 hw・shader・cpu の順に測る。参照は先に書く。各行の初回は dst の両平面を読みの lock で待って除き、装置指定で CPU が解けば SKIP。
   - 続く最大 20 枚 (合計 10 秒以上で打ち切り) は復元から両平面の lock・unlock までを `sys_time_now` の下位 32 bit の差 (µs) で測る。画素は読まない。昇順の先頭と添字 n / 2 を 0.01 ms 単位で切り捨てる。測る処理は gfxdiag だけ (U103)。
-  - キーを待たず画面を閉じて 6 行と集計を出す。表示例は `mpeg time shader coded: n=20 min=12.34ms med=12.56ms`。使えない道は数値の代わりに `SKIP` (終了コードに影響しない)、失敗した行は `FAIL rc=<番号>`。最後は `mpegdiag: time OK` (終了コード 0) か `mpegdiag: time FAIL` (1)。
-  - 準備で失敗すると 6 行は出ず、`mpegdiag: time FAIL rc=<番号>` だけ。画面を開けない時は `mpegdiag: FAIL gfx2_draw_enter rc=<番号>` だけ。どちらも終了コード 1。
+  - キーを待たず画面を閉じて合計時間 6 行・内訳 7 行と集計を出す。表示例は `mpeg time shader coded: n=20 min=12.34ms med=12.56ms`。使えない道は数値の代わりに `SKIP` (終了コードに影響しない)、失敗した行は `FAIL rc=<番号>`。最後は `mpegdiag: time OK` (終了コード 0) か `mpegdiag: time FAIL` (1)。
+  - 内訳の初めの 4 行は hw coded・shader coded・hw pred・shader pred の順。例は `mpeg part hw coded: call=12.34ms wait=12.34ms`。同じ回の `gfx2_mpeg_items` の呼び出しから戻るまでが call、その後の Y・UV の lock・unlock が wait。別々に中央を取るので和が合計の中央と一致するとは限らない。使えない道は SKIP、失敗は FAIL (番号は合計時間の行)。
+    - 専用回路の call には CPU の逆量子化 (coded)、面への書き込みと中核での項目の検査、主記憶への命令と係数の書き込み、前の束の完了待ちと実行指示が入る。wait に残るのは最後の束の分だけで、それより前の束の待ちは、あれば call に入る。どれだけ待ったかはこの行からは分からないので、wait が小さくても装置が速いとは言えず、call が大きくても装置が遅いとは言えない。
+    - シェーダーの call には CPU の逆量子化と IDCT (coded)、VRAM への地図と残差 (残差は coded のみ) の書き込み、描画命令の発行が入る。作業面の lock や未完了の専用回路の処理で待てばその時間も含む。
+  - 残りは初回を除く各 20 回の中央。`mpeg part iq: med=12.34ms` は coded の 8,100 block の逆量子化、`mpeg part iq+idct: med=12.34ms` は IDCT まで。`mpeg part write: 1036800 bytes med=12.34ms` は主記憶から dst の Y 面 (VRAM または主記憶) に 32 bit ずつ 3 回写す時間で、lock・unlock を除く。
+  - 準備で失敗すると 13 行は出ず、`mpegdiag: time FAIL rc=<番号>` だけ。画面を開けない時は `mpegdiag: FAIL gfx2_draw_enter rc=<番号>` だけ。どちらも終了コード 1。
 
-## 8. 見積もりと実測 (720×480 の 1 枚)
+## 8. 見積もりと、前の形の実測 (720×480 の 1 枚)
+
+実機での速さは未測定 (設計の見込み)。1,350 項目で予測だけなら 129,600 B。各 block に 8 語、端数合わせでさらに 1 語としても 421,200 B で、主記憶の面 512 KiB に入る。GeForce の連続 160 ページ (命令 128 KiB と係数 512 KiB) にも収まり、専用回路の実行は 1 回の見込み。
+
+Ra266 で §7 の coded と pred の call + wait が各 33 ms を下回るかを見る。超えた時は iq、書き込み、待ちの内訳を比べる。SimpleMPEG は同じ動画 (640×480、899 枚) の再生時間と枚数/秒を比べる。面をまたぐ絵の分割はこの 2 場面では確認できない。
+
+### 前の形 (マクロブロック 1 個ずつの記録) の実測
+
+今の形と比べる元の値。今の形の値ではない。
 
 実測 (`gfxdiag mpeg time`、2026-12-30、Ra266 + GeForce 6200、中央の値。2 方向の P・B に当たる絵で、完了を 1 枚ずつ待つ):
 
 | 道 | 全 block に係数 8 個 | 予測だけ |
 |---|---|---|
-| 専用回路 | 101.54 ms | 27.98 ms |
-| シェーダー | 171.08 ms | 23.69 ms |
-| CPU (面は VRAM) | 5,148.61 ms | 5,041.20 ms |
+| 専用回路 | 101.31 ms | 27.73 ms |
+| シェーダー | 151.66 ms | 23.02 ms |
+| CPU (面は VRAM) | 4,838.62 ms | 4,727.03 ms |
 
-30 枚/秒の 1 枚は 33.3 ms。予測だけなら両方の道が収まり、全 block に係数がある絵はどちらも収まらない。係数の分 (専用回路 73.6 ms・シェーダー 147.4 ms) の内訳は測っていない。実際の DVD の絵はこの 2 つの間に入る。
+30 枚/秒の 1 枚は 33.3 ms。予測だけなら両方の道が収まり、全 block に係数がある絵はどちらも収まらない。実際の DVD の絵はこの 2 つの間に入る。
 
-SimpleMPEG の実際の再生 (Ra266、640×480): 899 枚が 99.2 秒 (約 9.1 枚/秒)。動画は最後まで再生できた。
+係数がある絵の内訳 (同じ機械・同じ回。語の意味は §7):
 
-| 物 | シェーダーの道 | 専用回路の道 (今) |
+| 物 | 時間 |
+|---|---|
+| 専用回路 | call 100.84 ms・wait 0.47 ms (予測だけは 27.42・0.30) |
+| シェーダー | call 136.99 ms・wait 14.68 ms (予測だけは 8.30・14.71) |
+| 逆量子化 | 28.83 ms |
+| 逆量子化 + IDCT | 108.30 ms (差の IDCT は約 79 ms) |
+| VRAM へ 1,036,800 B を書く | 11.60 ms (約 89 MB/秒) |
+
+シェーダーの call 136.99 ms は、逆量子化 + IDCT の 108 ms、残差の書き込みの約 12 ms、残りの約 17 ms に分かれる。VRAM の書き込みは、まとめ書き (MTRR の WC) を BAR1 の全域に広げて 40.05 ms から 11.60 ms になった ([GF_ACCEL_DESIGN](../realhw/GF_ACCEL_DESIGN.md) §3)。専用回路の call の残りの約 72 ms は、写し・検査・前の束の待ちに分けられていない。
+
+SimpleMPEG の実際の再生 (Ra266、画面 640×480、動画 720×480、899 枚): 98.7 秒 (約 9.1 枚/秒)。時間を足した版での 1 枚の平均は、圧縮データの読み解き 34.8 ms、復元の呼び出し 53.6 ms、画面への表示 2.3 ms、切り替え 2.4 ms。1 枚に、符号化された block は 2,804 個 (全体の 35 %)、0 でない係数は 27,554 個。
+
+| 物 | シェーダーの道 | 専用回路の道 (前の形) |
 |---|---|---|
 | VRAM へ書く量 | 地図 86,400 B + 残差 768 B × `cbp` ≠ 0 のマクロブロック。全部なら 1,123,200 B (30 枚/秒で 33.7 MB/秒)。場の絵 1 枚はその半分 | 命令 最大 80 B × 1,350 + 係数 4 B × 0 でない個数 (主記憶から装置が読む) |
-| 面の置き場 | 1,152,000 B (64 B そろえの pitch 1,472・1,472・192) | 今の 112 KiB |
+| 面の置き場 | 1,152,000 B (64 B そろえの pitch 1,472・1,472・192) | 112 KiB |
 | 描画 | 四角 4 枚・頂点 640 B、プログラムの切り替え 2 回 | 実行 1 回 (束ごと) |
 | 装置の仕事 (2 方向) | Y 86,400 fragment × 121 命令 + C 43,200 × 77 ≒ 1,380 万命令、うち TEX 86,400 × 40 + 43,200 × 22 = 4,406,400 回 | 専用回路 |
 | CPU の仕事 | 逆量子化 + IDCT + 残差と地図の書き (§1) | 逆量子化 |
 
-決めた事: 道の既定の順 (専用回路 → シェーダー → CPU) は変えない。係数の多い絵は専用回路が速く、予測だけの差は 4 ms。残りの測って決める事: (1) 係数の分の内訳、(2) 面を 2 組にするか、(3) 残差を 8 bit とはみ出しに分けて送る量を減らすか。どれも今は作らない。
+決めた事: 道の既定の順 (専用回路 → シェーダー → CPU) は変えない。係数の多い絵は専用回路が速く、予測だけの差は 5 ms。残りの測って決める事: (1) 面を 2 組にするか、(2) 残差を 8 bit とはみ出しに分けて送る量を減らすか。どれも今は作らない。
 
 ## 9. 入れた段と受入
 
@@ -281,18 +304,18 @@ SimpleMPEG の実際の再生 (Ra266、640×480): 899 枚が 99.2 秒 (約 9.1 �
 | D5・D6 | 参照 1 口・2 口 | §3-2 |
 | D7 | `gfxdiag mpeg time`、shader 指定の表示 | §7・§8 |
 
-受入の条件は、`gfxdiag mpeg shader` が 24/24 で NV12 の 11 場面が差 0、`auto` が 24/24。Ra266 + GeForce 6200 で合格 (2026-12-30。装置で上の場を描いた直後に下の場が読む順も、shader と auto で差 0)。
+受入の条件は、`gfxdiag mpeg shader` が 24/24 で NV12 の 11 場面が差 0、`auto` が 24/24。Ra266 + GeForce 6200 で合格 (2026-12-30。装置で上の場を描いた直後に下の場が読む順も、shader と auto で差 0)。この合格は NV12 の場面の非零係数が 2 個の版 (d5161a41d・4bd62e358)。6 個の版 (e2fc7f854) は、952b27a と専用回路の係数の順を変えた版とで全行が同じ (専用回路の順の確かめ)。シェーダーの 24 場面は段 S4 の後に確かめる。
 
 **先に確かめる物**は Ra266 + 6200 で合格。ARGB8888 の byte 順、描き先と texture の pitch 2 倍、同じ面の反対の場の読みを D4・D5 の場面で確認した。
 
-**実機でまだ確かめていない物**: `hw` の差の最大、専用回路の絵とシェーダーの絵を続けた時に参照が崩れない事、書き換えた残差と地図が次の束で見える事、係数の分の内訳 (§8)。
+**実機でまだ確かめていない物**: `hw` の差の最大、専用回路の絵とシェーダーの絵を続けた時に参照が崩れない事、書き換えた残差と地図が次の束で見える事、係数の分の内訳の残り (§10)。
 
 ## 10. 確かめていない事
 
 - §7 の全場面でも、`refs` = 2 の絵の中の intra と前方だけのマクロブロックは通らない。
-- §9 の道の切り替えと面の書き換え、§8 の係数の分の内訳、§1 の clk。§3-2 の命令・語の数は生成語で確認済み。
+- §9 の道の切り替えと面の書き換え、係数の分の内訳の残り (逆量子化・IDCT 込み・Y 面 3 回の写しは個別に測った。専用回路の call の残り約 72 ms の写し・検査・前の束の待ちは未分解、§8)、§1 の clk。§3-2 の命令・語の数は生成語で確認済み。
 - 専用回路の画素が CPU と同じか、色差の動きの丸め (DG/GFX3D_GEFORCE.md)。
-- PowerMac の GeForce はビルドだけ (U180)。残差と地図の LE の書きも、実機で未確認。
+- PowerMac の GeForce は両機種のビルド (U180) と接続まで実装。配布はせず (U187)、実機は未確認。残差と地図の LE の書きも同じ。
 - アプリの側で DVD に要る物 (B の絵の並べ替え・場の絵の読み取りなど) は、別のリポジトリの仕事。記録 6 の欄は足りている。
 
 ## 11. 手本と許諾 (コードは写していない)

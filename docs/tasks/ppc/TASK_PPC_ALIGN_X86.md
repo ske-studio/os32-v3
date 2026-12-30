@@ -174,8 +174,8 @@ PCI などの拡張の装置は両機種で用意する (Trident と 82557 は�
 |---|---|---|---|
 | gf-build | GeForce の部品と常駐の側が PowerMac で組める。配らず、読み込まない | PowerPC | 実装済み。**ビルドだけ、動作は未確認** |
 | gf-words | 語の並びと番地の扱いを両機種で同じ書き方にする (印 17) | 本線 | 実装済み。PC-98 は Ra266 の実機で起動・8/16/32 bit の画素・GUI の 4 解像度を確かめた (2026-12-30、777e79d)。DOS の往復と長い再生は未確認。PowerMac は未確認 |
-| gf-attach | PowerMac の繋ぎの STUB 10 を埋め、画面の表に行を足す。部品は配らない | PowerPC | 実装済み。**動作は未確認** |
-| gf-g4 | G4 の実機で受入 | PowerPC | 止めた。手元の G4 の PCI の窓に、このカードの BAR が入らない (設計 §9) |
+| gf-attach | PowerMac の繋ぎの STUB 10 を埋め、画面の表に行を足す。部品は配らない | PowerPC | 実装済み。接続後の PC-98 は 952b27a3b で起動・画素・GUI 2 往復・SimpleMPEG を Ra266 で確認。DOS の往復・長い再生・GUI の端末の字は未確認。**PowerMac のカードは未確認** |
+| gf-g4 | G4 の実機で受入 | PowerPC | 止めた。手元の G4 の PCI の窓に、このカードの BAR が入らない (設計 §9)。適合する機械が見つかれば受入を再開し、PowerMac のシェルに戻った時にも熱で止めた知らせ (`geforce_heat_notice`) を出すように繋ぐ |
 
 逆向きの Rage 128。設計は [RAGE128_PC98_DESIGN](../../decisions/ppc/RAGE128_PC98_DESIGN.md)。
 

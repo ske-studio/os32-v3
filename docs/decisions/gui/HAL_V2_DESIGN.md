@@ -283,7 +283,7 @@ typedef struct { u32 sid, gen; u16 w, h; u8 fmt, pool, usage, tiling; u32 pitch,
 ### 7-4. ユーザーへの写像
 - 帯: lease の帯の上の方 `MEM_GFX2_MAP_BASE`〜`MEM_GFX2_MAP_END` (F8000000〜FE000000、96MB、値は sys/include/memmap.h だけ)。lease の確保の上限は `MEM_LEASE_ALLOC_END` = 帯の始まり。
 - PT は AS の `lease_pt_phys[]` を共用し、無ければ as の owner で取る。AS の破棄が今どおり返す。
-- 張るのは `gfx2_map` → `paging_gfx2_map` (sys/kern/mm/paging_gfx2.inc) を連続の区間ごとに。区間の途中で失敗したら張った分を外して全部か無し (外せなければ KEEP で IO)。属性は VRAM が supervisor の写像と同じ (MTRR の WC を含む)、SYSMEM・GART は WB。TLB は `invlpg` を使わず CR3 の読み直し (i386 互換)。
+- 張るのは `gfx2_map` → `paging_gfx2_map` (sys/kern/mm/paging_gfx2.inc) を連続の区間ごとに。区間の途中で失敗したら張った分を外して全部か無し (外せなければ KEEP で IO)。VRAM の属性は GeForce と Rage 128 が vram_map_attr で PTE_PCD を指定し、指定のない場合は supervisor の写像から取る、SYSMEM・GART は WB。TLB は `invlpg` を使わず CR3 の読み直し (i386 互換)。
 - `paging_gfx2_map` の契約:
 
 | 項目 | 決め |

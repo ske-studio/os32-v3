@@ -13,21 +13,21 @@ enum mpeg_case {
 
 static const struct {
     const char *name;
-    int fmt, w, h, refs, pred, stage;
+    int fmt, w, h, refs, pred;
 } mpeg_cases[] = {
-    {"level-dc",      3,16,16,0,0,0},
-    {"dequant-inter", 5,16,16,1,1,1},
-    {"dequant-even",  3,16,16,1,1,1},
-    {"signed-ac",     5,16,16,1,1,1},
-    {"half-pel",      3,16,16,2,1,2},
-    {"field-split",   3,16,32,1,3,2},
-    {"dual-prime",    3,16,32,1,4,2},
-    {"cb-i420",       3,32,32,0,0,0},
-    {"cb-yv12",       4,32,32,0,0,0},
-    {"cb-nv12",       5,32,32,0,0,0},
-    {"yuv422",        1,16,16,0,0,0},
-    {"empty",         3, 1, 1,0,1,2},
-    {"wide32",        3,32,16,1,1,2},
+    {"level-dc",      3,16,16,0,0},
+    {"dequant-inter", 5,16,16,1,1},
+    {"dequant-even",  3,16,16,1,1},
+    {"signed-ac",     5,16,16,1,1},
+    {"half-pel",      3,16,16,2,1},
+    {"field-split",   3,16,32,1,3},
+    {"dual-prime",    3,16,32,1,4},
+    {"cb-i420",       3,32,32,0,0},
+    {"cb-yv12",       4,32,32,0,0},
+    {"cb-nv12",       5,32,32,0,0},
+    {"yuv422",        1,16,16,0,0},
+    {"empty",         3, 1, 1,0,1},
+    {"wide32",        3,32,16,1,1},
 };
 
 static u8 mpeg_byte(int i, int f, int p, int r, int x, int verify)
@@ -85,8 +85,9 @@ static int mpeg_diag_planes(int i, int f, GFX2_VideoFrame *frame, int verify, in
 static void mpeg_test(GX *g, GXSurface *screen, int i, u32 a, u32 ag, struct mpeg_result *res)
 {
     GFX2_VideoAllocation frames[3];
-    GFX2_MpegMacroblock c = {.h = {GFX2_EXT_MPEG_BLOCK, sizeof(c)},
-                        .pred = mpeg_cases[i].pred, .stage = mpeg_cases[i].stage};
+    GFX2_MpegHead head = {0};
+    GFX2_MpegItem c = {.pred = mpeg_cases[i].pred, .scale = 1};
+    u32 level[6];
     GFX2_ExtCaps caps;
     res->rc = kapi->gfx2_ext_caps(a, ag, GFX2_EXT_MPEG_BLOCK, &caps);
     if (res->rc) return;
@@ -100,42 +101,45 @@ static void mpeg_test(GX *g, GXSurface *screen, int i, u32 a, u32 ag, struct mpe
     for (int f = 0; f < n; ++f) {
         res->rc = mpeg_diag_planes(i, f, &frames[f].frame, 0, &res->at);
         if (res->rc) goto done;
-        if (f) c.src[f-1] = frames[f].frame;
+        if (f) head.src[f-1] = frames[f].frame;
     }
-    c.dst = frames[0].frame;
+    head.dst = frames[0].frame;
     if (n > 1) c.tap[0][0].ref = 1;
-    if (!c.stage) {
-        c.scale = 2;
-        memset(c.matrix, 16, sizeof(c.matrix));
+    memset(head.matrix, 16, sizeof(head.matrix));
+    if (!c.pred) {
         c.cbp = 63;
-        for (int b = 0; b < 6; ++b) c.coeff[b][0] = 1024;
-    } else {
-        c.cbp = i == INTER ? 48 : c.stage == 1 ? 32 : 0;
-        c.h.bytes = 340 + (i == INTER ? 256 : c.cbp ? 128 : 0);
+        for (int b = 0; b < 6; ++b) {
+            c.n[b] = 1;
+            level[b] = GFX2_MPEG_WORD(0, 128);
+        }
+    } else if (i == INTER || i == EVEN_DC || i == SIGNED_AC) {
+        c.cbp = i == INTER ? 48 : 32;
+        c.n[0] = 1;
+        level[0] = i == SIGNED_AC ? GFX2_MPEG_WORD(1, -65) : GFX2_MPEG_WORD(0, i == INTER ? 9 : 8);
+        if (i == INTER) {
+            c.n[1] = 1;
+            level[1] = GFX2_MPEG_WORD(0, -9);
+        }
     }
-    if (i == INTER || i == EVEN_DC) c.coeff[0][0] = i == INTER ? 9 : 8;
-    if (i == SIGNED_AC) c.coeff[0][1] = -65;
-    if (i == INTER) c.coeff[1][0] = -9;
     if (i == HALF_PEL) c.tap[0][0].dx = c.tap[0][0].dy = 1;
     if (i == HALF_PEL || i == DUAL_PRIME) c.tap[0][1].ref = 2;
     if (i == FIELD_SPLIT || i == DUAL_PRIME) {
-        c.picture = i == FIELD_SPLIT ? 1 : 2;
+        head.picture = i == FIELD_SPLIT ? 1 : 2;
         c.dct = c.tap[0][0].parity = 1;
         if (i == FIELD_SPLIT) {
             c.tap[1][0] = (GFX2_MpegTap){1,0,4,0};
-        } else c.src[1] = c.dst;
+        } else head.src[1] = head.dst;
     }
     if (i >= CB_I420 && i <= CB_NV12) c.mbx = c.mby = 1;
     if (i == WIDE32) { c.mbx = 1; c.tap[0][0].dx = 2; }
 
-    const GFX2_MpegMacroblock *mb = &c;
-    res->rc = gfx2_mpeg_macroblocks(g, &mb, 1);
+    res->rc = gfx2_mpeg_items(g, &head, &c, 1, level);
     if (i == EMPTY ? res->rc != OS32_ERR_INVAL :
         i == YUV422 ? res->rc != OS32_ERR_NOSYS :
         res->rc != GFX2_HOW_SW && res->rc != GFX2_HOW_HW) goto done;
-    if (mpeg_diag_planes(i, 0, &c.dst, 1, &res->at)) goto done;
+    if (mpeg_diag_planes(i, 0, &head.dst, 1, &res->at)) goto done;
     if (i == WIDE32) {
-        GFX2_VideoBlitArgs b = {.f = c.dst, .src = {0,0,17,16},
+        GFX2_VideoBlitArgs b = {.f = head.dst, .src = {0,0,17,16},
             .target = {8,8,17,16}, .op = GFX2_VIDEO_OP_CONVERT};
         if (gfx2_video_blit(g, screen, &b) < 0) { res->at = -1; goto done; }
         if (gfx2_draw_present(g, &b.target) < 0) { res->at = -2; goto done; }
@@ -199,8 +203,8 @@ static int nv_diff(GFX2_VideoFrame *cpu, GFX2_VideoFrame *dst, int *diff)
 
 static void nv_test(GX *g, u32 a, u32 ag, int i, int route, struct mpeg_result *res)
 {
-    static GFX2_MpegMacroblock blocks[8];
-    const GFX2_MpegMacroblock *mb[8];
+    GFX2_MpegItem blocks[8] = {0}, top[4] = {0};
+    u32 level[8*6*6], dc[4*6], used = 0;
     GFX2_VideoAllocation frames[4];
     GFX2_ExtCaps caps;
     int picture = nv_cases[i].picture, pred = nv_cases[i].pred;
@@ -218,32 +222,30 @@ static void nv_test(GX *g, u32 a, u32 ag, int i, int route, struct mpeg_result *
         rc = nv_fill(&frames[f].frame, f < 2 ? 0 : f);
         if (rc) goto done;
     }
-    memset(blocks, 0, sizeof(blocks));
+    GFX2_MpegHead head = {.picture = picture, .dc_precision = 3};
+    memset(head.matrix, 16, sizeof(head.matrix));
+    for (int f = 0; f < refs; ++f) head.src[f] = frames[2+f].frame;
     for (int j = 0; j < count; ++j) {
-        GFX2_MpegMacroblock *c = &blocks[j];
-        mb[j] = c;
-        c->h = (GFX2_ExtHeader){GFX2_EXT_MPEG_BLOCK, pred ? 340 + 3*128 : sizeof(*c)};
+        GFX2_MpegItem *c = &blocks[j];
         c->mbx = j % 2;
         c->mby = j / 2;
-        c->picture = picture;
         c->dct = picture || i == NV_FIELD_DCT;
         c->pred = pred;
-        c->stage = GFX2_MPEG_STAGE_DEQUANT;
+        c->scale = j == 3 ? 2 : 1;
         c->cbp = pred ? (j & 1 ? 0x16 : 0x29) : 63;
-        for (int b = 0; b < (pred ? 3 : 6); ++b) {
-            c->coeff[b][0] = (pred ? -48 : 700) + 17*b + 9*j;
-            c->coeff[b][1] = -31;
+        if (pred && j == 2) c->cbp = 0;
+        int packed = 0;
+        for (int b = 0; b < 6; ++b) {
+            if (!(c->cbp & (32u >> b))) continue;
+            c->n[b] = 6;
+            level[used++] = GFX2_MPEG_WORD(0, (pred ? -48 : 700) + 17*packed + 9*j);
+            level[used++] = GFX2_MPEG_WORD(1, -31);
+            level[used++] = GFX2_MPEG_WORD(8, -70);
+            level[used++] = GFX2_MPEG_WORD(16, 38);
+            level[used++] = GFX2_MPEG_WORD(9, -25);
+            level[used++] = GFX2_MPEG_WORD(2, 45);
+            ++packed;
         }
-        if (j == 3) {
-            c->stage = GFX2_MPEG_STAGE_LEVEL;
-            c->scale = 2;
-            memset(c->matrix, 16, sizeof(c->matrix));
-        } else if (pred && j == 2) {
-            c->stage = GFX2_MPEG_STAGE_ZERO;
-            c->cbp = 0;
-            c->h.bytes = 340;
-        }
-        for (int f = 0; f < refs; ++f) c->src[f] = frames[2+f].frame;
         if (!pred) continue;
         /* 絵の外を読むと装置は断る。動きは内へ向ける。 */
         int sx = c->mbx ? -1 : 1, sy = c->mby < count/4 ? 1 : -1;
@@ -262,28 +264,30 @@ static void nv_test(GX *g, u32 a, u32 ag, int i, int route, struct mpeg_result *
         }
     }
     int pair = i == NV_DUAL_BOTTOM || i == NV_SECOND;
+    GFX2_MpegHead upper = {.picture = GFX2_MPEG_PICTURE_TOP};
+    if (pair) {
+        memset(upper.matrix, 16, sizeof(upper.matrix));
+        for (int j = 0; j < count; ++j) {
+            top[j] = (GFX2_MpegItem){.mbx = blocks[j].mbx, .mby = blocks[j].mby,
+                                    .dct = 1, .scale = 1, .cbp = 63};
+            for (int b = 0; b < 6; ++b) {
+                top[j].n[b] = 1;
+                dc[6*j+b] = GFX2_MPEG_WORD(0, 64 + 24*j + 4*b);
+            }
+        }
+    }
     int first = GFX2_HOW_HW;
     for (int f = 0; f < 2; ++f) {
-        for (int j = 0; j < count; ++j) {
-            blocks[j].dst = frames[f].frame;
-            if (!pair) continue;
-            blocks[j].src[i == NV_DUAL_BOTTOM] = frames[f].frame;
-            GFX2_MpegMacroblock *c = &blocks[count+j];
-            mb[count+j] = c;
-            *c = (GFX2_MpegMacroblock){
-                .h = {GFX2_EXT_MPEG_BLOCK, sizeof(*c)}, .dst = frames[f].frame,
-                .mbx = blocks[j].mbx, .mby = blocks[j].mby,
-                .picture = GFX2_MPEG_PICTURE_TOP, .dct = 1,
-                .stage = GFX2_MPEG_STAGE_DEQUANT, .cbp = 63};
-            for (int b = 0; b < 6; ++b) c->coeff[b][0] = 512 + 192*j + 32*b;
-        }
+        head.dst = frames[f].frame;
         gfx2_mpeg_route(f ? route : 0);
         if (pair) {
-            rc = gfx2_mpeg_macroblocks(g, mb + count, count);
+            upper.dst = head.dst;
+            head.src[i == NV_DUAL_BOTTOM] = head.dst;
+            rc = gfx2_mpeg_items(g, &upper, top, count, dc);
             if (rc < 0) goto done;
             if (f) first = rc;
         }
-        rc = gfx2_mpeg_macroblocks(g, mb, count);
+        rc = gfx2_mpeg_items(g, &head, blocks, count, level);
         if (rc != GFX2_HOW_SW && rc != GFX2_HOW_HW) goto done;
     }
     res->rc = first == GFX2_HOW_SW ? first : rc;

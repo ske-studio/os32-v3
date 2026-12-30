@@ -93,42 +93,15 @@ static int mapped_uc(u32 base, u32 bytes)
     return 1;
 }
 
-static int no_alias(u32 base, u32 mapped, u32 extent)
-{
-    /* Private app/lease mappings only admit RAM; device PTs are shared and
-     * immutable through those APIs. Audit master and the current root. */
-    u32 roots[] = {paging_kernel_pd_phys(), paging_current_cr3()};
-    for (u32 r = 0; r < sizeof(roots) / sizeof(roots[0]); ++r) {
-        if (!roots[r]) return 0;
-        if (r && roots[r] == roots[0]) continue;
-        const u32 *pd = P2V(roots[r]);
-        for (u32 di = 0; di < PDE_COUNT; ++di) {
-            u32 d = pd[di];
-            if (!(d & PTE_PRESENT)) continue;
-            if (d & PTE_PS) return 0; /* OS32 uses 4 KiB device pages only. */
-            const u32 *pt = P2V(d & PTE_FRAME_MASK);
-            for (u32 ti = 0; ti < PTE_COUNT; ++ti) {
-                u32 e = pt[ti], phys = e & PTE_FRAME_MASK;
-                if (!(e & PTE_PRESENT) || phys < base || phys - base >= extent) continue;
-                u32 va = (di << PDE_SHIFT) | (ti << PAGE_SHIFT);
-                if (va != phys || phys - base >= mapped ||
-                    (e & (PAGE_RW | PTE_USER | PTE_PCD | PTE_PWT | GF_WC_PTE_PAT)) != (PAGE_RW | PTE_PCD) ||
-                    (d & (PAGE_RW | PTE_PWT | PTE_PCD)) != PAGE_RW) return 0;
-            }
-        }
-    }
-    return 1;
-}
-
 int arch_video_wc_active(void)
 {
     return lease.active;
 }
 
-int arch_video_wc_eligible(u32 fb, u32 mapped, u32 extent, u32 regs, u32 reg_bytes)
+int arch_video_wc_eligible(u32 fb, u32 mapped, u32 regs, u32 reg_bytes)
 {
     return mapped_uc(fb, mapped) && mapped_uc(regs, reg_bytes) &&
-           no_alias(fb, mapped, extent) && bar0_uc(regs, reg_bytes);
+           bar0_uc(regs, reg_bytes);
 }
 
 int arch_video_wc_start(u32 base, u32 bytes)

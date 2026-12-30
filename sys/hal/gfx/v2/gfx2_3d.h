@@ -1,6 +1,7 @@
 #ifndef GFX_V2_GFX2_3D_H
 #define GFX_V2_GFX2_3D_H
 #include "gfx2_sw.h"
+#include "os32_gfx2_mpeg.h"
 #include "memmap.h"
 
 /* V/gfx2_3d.h: 全部 static inline (部品の import を増やさない) */
@@ -8,6 +9,12 @@ struct gfx2_3d_state {                    /* NULL は既定 (全部 0 の記録�
     const GFX2_3dTarget *target; const GFX2_3dRaster *raster; const GFX2_3dVertex *vertex;
     const GFX2_3dTexture *tex[16]; const GFX2_3dProgram *program[2];
     const GFX2_3dDepthStencil *depth; const GFX2_3dBlend *blend; };
+
+static inline const GFX2_MpegItem *gfx2_mpeg_item_next(const GFX2_MpegItem *it)
+{
+    const u8 *n = it->n;
+    return (const void *)((const u32 *)(it + 1) + n[0] + n[1] + n[2] + n[3] + n[4] + n[5]);
+}
 
 static inline const GFX2_ExtHeader *gfx2_ext_next(const struct gfx2_ext *x,
                                                  const GFX2_ExtHeader *p)

@@ -195,7 +195,7 @@ extern const u32 display_table_count;
 - 両機種で同じ手順: 起動 → `ver` の GFX の行 → `gfxmode list` → 一覧に在るモードを `gfxmode test` → GUI を開いて Settings の表示の頁 → 閉じて文字の画面へ戻る → もう一度 `ver`。
 - PC-98 (NP21/W、pc98emu): 上に加え、`gfxmode` で `GFX=` を書いて再起動。自動・`pegc`・`pc98`・`cirrus` の 4 通り。`[cirrus] module rc=...` の行が今と同じ所に出る。選べない装置を明示した時は `[gfx] <名前> stage=select rc=... -> pc98` が出て 98 で動く。
 - PC-98 実機 (Ra266、節目): `GFX=geforce` と `GFX=trident`。カーネルと部品を一緒に入れ替える。
-- PowerMac (QEMU の HDD 起動、ppc_gui_accept の手順): 同じ手順。`ver` は `of_fb <幅>x<高さ>x8 bpp`。`GFX=` の選択肢は空なので、保存と再起動の手順は無い。G4 は台帳の行のまま。
+- PowerMac (QEMU の HDD 起動、ppc_gui_accept の手順): 同じ手順。`ver` は `of_fb <幅>x<高さ>x8 bpp`。`GFX=` の選択肢は `auto`・`of_fb`・`rage128`・`geforce`。QEMU の保存と再起動はカード無しの条件 ([GEFORCE_PPC_DESIGN](../ppc/GEFORCE_PPC_DESIGN.md) §5)。G4 は台帳の行のまま。
 
 ## 10. 組んで確かめる事
 1. 固定が上の一覧だけでリンクできるか。層の検査が `display_table` の宣言と weak の 3 行で通るか。

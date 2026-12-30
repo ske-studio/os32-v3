@@ -36,6 +36,7 @@ int sh_status_from_kind(int kind, int code) { return code; }
 int exec_cmd_interrupted(void) { return 0; }
 int shell_print_kdebug(int verbose) { return 0; }
 void shell_print_help(const char *name) {}
+void rsh_lan_reset(void) {}
 void sh_refuse(const char *name, int limit)
 {
     if (limit != SYS_CFG_BYTES - 1) __builtin_trap();

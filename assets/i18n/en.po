@@ -2622,10 +2622,6 @@ msgid "inst_depth"
 msgstr "a package path is deeper than the VFS allows (32 parts with /hd0)"
 
 msgctxt "app:inst"
-msgid "inst_file_size"
-msgstr "a file is larger than ext2 can hold here (67,383,296 bytes)"
-
-msgctxt "app:inst"
 msgid "inst_geometry"
 msgstr "The kernel did not return the geometry of the HDD (hdd_geom_info)"
 

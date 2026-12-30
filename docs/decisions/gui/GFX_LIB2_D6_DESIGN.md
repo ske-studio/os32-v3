@@ -42,17 +42,13 @@
 
 ## 2　公開入力・実行境界
 
-公開の型・入口・決まりは [GFX3D_RECORDS §6](GFX3D_RECORDS.md#6-mpeg-6--1-記録--マクロブロック-1-つ-420)。
+公開の型・入口・決まりは [GFX3D_RECORDS §6](GFX3D_RECORDS.md#6-mpeg-6)。
 
-C マクロ・Rust u32 定数は同名同値。共通接頭辞 GFX2_MPEG_ の後は PICTURE_{FRAME,TOP,BOTTOM}=0..2、DCT_{FRAME,FIELD}=0..1、PRED_{INTRA,FRAME,FIELD,SPLIT16X8,DUAL_PRIME}=0..4、STAGE_{LEVEL,DEQUANT,ZERO}=0..2（いずれも記載順）。ref は未使用=0、src 添字+1。
+C マクロ・Rust u32 定数は同名同値。共通接頭辞 GFX2_MPEG_ の後は PICTURE_{FRAME,TOP,BOTTOM}=0..2、DCT_{FRAME,FIELD}=0..1、PRED_{INTRA,FRAME,FIELD,SPLIT16X8,DUAL_PRIME}=0..4（いずれも記載順）。ref は未使用=0、src 添字+1。
 
 ### 係数と復元値
 
-|stage|入力・順序|
-|---|---|
-|0 LEVEL|逆走査済み signed level（−2047..2047）。intra DC のみ予測復元と精度乗算済みの係数（0..2047）。matrix は全項 1..255、scale は H.262 表7-6で code 1..31 に対応する線形/非線形の展開済み値。DC を除き q が intra なら 2q、inter なら 2q+sign(q)（sign(0)=0）を matrix×scale 倍し、32でゼロ方向に除算。DC を含め各項を −2048..2047 に飽和。総和が偶数なら最後の項の最下位 bit を反転。次に IDCT。|
-|1 DEQUANT|逆量子化・飽和・mismatch 済みの signed 係数 −2048..2047。係数和が奇数である事は呼び手が守る。IQ と mismatch を再適用せず IDCT へ渡す。|
-|2 ZERO|符号化されない inter ブロック。係数は無く、残差は全0。予測だけ行う。intra 指定は INVAL。|
+`gfx2_mpeg_items` は頭 244 B と項目 96 B の配列、逆走査後の量子化値の語を受ける。INTRA の直流は予測を戻した値に 8 >> dc_precision を掛ける。ほかは q を INTRA で 2q、inter で 2q + sign(q) にし、行列の値 (1〜255) と展開済み scale を掛け、32 で 0 に向けて割る。−2048〜2047 に飽和後、直流を含む和が偶数なら位置 63 の最下位 bit を反転する。符号化しない block は語が無く残差 0。
 
 復元式の出所は H.262 の逆量子化・IDCT・予測。整数 IDCT の公開丸めは以下で固定する。[ITU-T H.262 §7.4–7.6、Annex A](https://www.itu.int/rec/T-REC-H.262)
 
@@ -86,7 +82,7 @@ picture=0 frame、1 top、2 bottom。dct=0 frame 配置、1 field 配置。field
 
 ### 形の検査と使う plane
 
-[GFX3D_RECORDS §6](GFX3D_RECORDS.md#6-mpeg-6--1-記録--マクロブロック-1-つ-420) の形の検査に従う。
+[GFX3D_RECORDS §6](GFX3D_RECORDS.md#6-mpeg-6) の形の検査に従う。
 
 - src[0] と src[1] は、同一でも sid を共有してもよい（読むだけ）。
 - 「同一 Frame」は、Frame の 36 B（fmt・w・h と 3 つの Ref の sid・gen）が全部同じ事。
@@ -99,11 +95,11 @@ picture=0 frame、1 top、2 bottom。dct=0 frame 配置、1 field 配置。field
 
 ### 能力、実行順、失敗
 
-[GFX3D_RECORDS §6](GFX3D_RECORDS.md#6-mpeg-6--1-記録--マクロブロック-1-つ-420) の入口に従う。
+[GFX3D_RECORDS §6](GFX3D_RECORDS.md#6-mpeg-6) の入口に従う。
 
 ## 3　部品の大きさと予算
 
-復元核と作業域はユーザーランドに置く。束の置き場 64 KiB は初回に malloc し、残差と plane の表はスタックに置く。kernel の面構造体・kva・caller_access は核に渡さない。
+復元核と作業域はユーザーランドに置く。専用回路には主記憶の BUFFER 面 512 KiB を用意し、項目と係数の語を詰める。面を指す記録 6 は 136 B。実機での速さは未測定 (設計の見込み)。
 
 ## 4　変更ファイルと段
 
@@ -118,7 +114,7 @@ U=userland/lib/gfx/v2。6a-1・6a-2・6b・6c・6d は基点に取り込み済�
 |---|---|---|
 |6a-1　公開の型と raw の正長（基点）|新設 sdk/include/os32/os32_gfx2_mpeg.h 約 60 行、新設 sdk/rust/os32api/src/gfx2_mpeg.rs 約 75 行、sdk/rust/os32api/src/lib.rs 1 行。sys/hal/gfx/v2/extended.c 2 行。tests/support/fixtures/gfx2/mpeg_block_input.h に公開ヘッダとの照合 約 12 行。|§2 の型と 単独 6 の拒否を反映する。|
 |6a-2　SDK の入口と形の検査（6a-1）|新設 U/mpeg_int.h 約 50 行、新設 U/mpeg_shape.c 約 150 行、新設 U/mpeg_block.c 約 25 行。ownership.mk 2 行。新設検査 gfx2_mpeg_shape（fixture 約 220 行と runner）。gx_mpeg.inc に 6a の stub の 1 つの場合 約 15 行。|mpeg_shape は §2「形の検査と使う plane」に従う。入口の戻りは §2。|
-|6b　逆量子化（6a-2。6c・6d と並行可）|新設 U/mpeg_iq.c 約 45 行、ownership.mk 1 行。新設検査 gfx2_mpeg_iq。|mpeg_iq の引数は GFX3D_RECORDS §6。LEVEL の DC・飽和・mismatch（§2「係数と復元値」）。LEVEL の時だけ呼ばれる。|
+|6b　逆量子化|U/mpeg_words.c、検査 gfx2_mpeg_iq。|mpeg_iq_words の直流・飽和・端数合わせ (§2)。|
 |6c　整数 IDCT（6a-2。6b・6d と並行可）|新設 U/mpeg_idct.c 約 55 行、ownership.mk 1 行。新設検査 gfx2_mpeg_idct。|void mpeg_idct(const short in[64], short out[64])。固定表と 2 パスの純整数関数。in と out は v×8+u、j×8+i の自然順。out は −256..255。|
 |6d　予測（6a-2。6b・6c と並行可）|新設 U/mpeg_predict.c 約 120 行、ownership.mk 1 行。新設検査 gfx2_mpeg_predict。|mpeg_predict(plan,x,y) は解決済みの view と §2 の tap から 1 標本を返す。単位と分担は下の「U/mpeg_int.h の内部宣言」。|
 |6e-1　復元の結線（6a-2・6b・6c・6d）|U/mpeg_block.c に約 150 行。新設検査 gfx2_mpeg_sdk（service 表の模型 約 150 行、場合 約 200 行、runner）。gfx2_draw_abi の探針に核の走行 約 40 行。§6 の prefix・shape 両 runner と登録 sources を更新。gx_mpeg.inc の借用 GX の場合の期待の入替え 約 10 行。|§2 の手順 0 の adapter_gen と手順 2〜5。この枝番から F=3..5 の通常 S の組が HOW_SW／成功 0 になる。kernel は変えない。|
@@ -141,7 +137,7 @@ U=userland/lib/gfx/v2。6a-1・6a-2・6b・6c・6d は基点に取り込み済�
   - wide32 の比較が通った時だけ、全 unlock 後に dst を gfx2_video_blit（CONVERT、filter と correct は 0、src は (0,0) の 17×16、target は screen の (8,8) の 17×16）で写し、成功後に gfx2_draw_present する。BLIT または present が負なら FAIL。
   - 各場合の Frame を確保の逆順に gfx2_video_free する。13 件の成否・rc・at を表順に保持し、最後に集計する。close まで結果も集計も表示しない。
 - 出力の文言は両機種・全部の子で同じ。場合ごとに `mpeg <名前>: PASS` か `mpeg <名前>: FAIL rc=<戻り> at=<最初に違った byte の番号>`、最後に `mpegdiag: pixels PASS <n>/<m> skip=<k>` か `mpegdiag: pixels FAIL <n>/<m> skip=<k>`。終了コードは 0 か 1（userland/lib/rt/testresult.h の規約）。 復元成功時だけ PASS の末尾に ` mpeg=hw`（shader 指定時は ` mpeg=shader`）または ` mpeg=sw` を付ける。
-- 13 場面の順・入力・期待画素は [GFX3D_RECORDS §6](GFX3D_RECORDS.md#6-mpeg-6--1-記録--マクロブロック-1-つ-420) の gfxdiag 表に従う。1 場面につき 1 回実行し、全平面を余白まで比較する。
+- 13 場面の順・入力・期待画素は [GFX3D_RECORDS §6](GFX3D_RECORDS.md#6-mpeg-6) の gfxdiag 表に従う。1 場面につき 1 回実行し、全平面を余白まで比較する。
 - ほかに NV12 の全画面の 11 場面があり、道は `gfxdiag mpeg [auto|hw|shader|cpu]` で選ぶ。`gfxdiag mpeg time` はキー待ちなしで道別の時間を出す。CPU の結果と比べ、許す差の最大は `auto`・`hw` が 1、`shader`・`cpu` が 0。NV12 の場面は、比較が通っても `auto`・`hw`・`shader` の指定で CPU が解けば SKIP ([DVD_SHADER_DESIGN](DVD_SHADER_DESIGN.md) §7)。
   - 初期値。dst の Frame の全 plane は、lock が返した pitch×plane の行数の全 byte（pitch の余りを含む）を 0xA5 で埋める。参照の Frame（表で「別の Frame」と書いた物。gfx2_video_create で dst と同じ F・w・h に取る）は、成分の plane の有効な標本を表の式で、余りとほかの plane を 0xA5 で埋める。
 
@@ -150,7 +146,7 @@ U=userland/lib/gfx/v2。6a-1・6a-2・6b・6c・6d は基点に取り込み済�
 |子|機種|ソースとリンク|
 |---|---|---|
 |mpegcs（C・static）|PC-98・PowerMac|userland/diag/mpegc.c。PC-98 は DEFINE_TEST と同じ形の規則を書く（.o の元が mpegc.c で名前が違うので型紙は使わない）。CRT・mpegcs.o・GFX2_OBJ。PowerMac は build/ppc-user.mk に userland/diag/snd2_test.c と同じ形の compile の規則、PPC_USER_APPS、.elf のリンクに PPC_GFX2、.bin の包装に --gfx を付ける専用の規則（詳細8 の M2c-1 の gfxdiag と同じ形）。|
-|mpegrs（Rust・static）|PC-98・PowerMac|userland/rust/mpegrs（staticlib。os32api に依存）。PC-98 は DEFINE_RUST_PROGRAM の第 3 引数に GFX2_OBJ。PowerMac は詳細8 の M2b-6 が build/ppc-user.mk に置く libos32gui の cargo の規則と同じ形（-p mpegrs、powerpc-os32-none、別の target-dir）で archive を作り、PPC_USER_CRT・archive・PPC_GFX2 を PPC_USER_LINK で結び、.bin は --gfx。復元は os32api::gfx2_mpeg::gfx2_mpeg_macroblocks。|
+|mpegrs（Rust・static）|PC-98・PowerMac|userland/rust/mpegrs（staticlib。os32api に依存）。PC-98 は DEFINE_RUST_PROGRAM の第 3 引数に GFX2_OBJ。PowerMac は詳細8 の M2b-6 が build/ppc-user.mk に置く libos32gui の cargo の規則と同じ形（-p mpegrs、powerpc-os32-none、別の target-dir）で archive を作り、PPC_USER_CRT・archive・PPC_GFX2 を PPC_USER_LINK で結び、.bin は --gfx。復元は os32api::gfx2_mpeg::gfx2_mpeg_items。|
 
 - gfxdiag mpeg、mpegcs、mpegrs はいずれも gfx2_draw_enter で所有 GX を取り、同じ GX で先行描画と復元を行う。GX または queue の確保に失敗して enter が NOSPC を返したら、3 入口とも `mpegdiag: FAIL gfx2_draw_enter rc=<実 rc の数値>` の 1 行だけを出し、待機も close もせず終了コード 1 で戻る。PASS と SKIP の合計が 24 なら画面を保って kbd_getkey で待つ (`hw`・`shader` の指定は、集計が PASS でも SKIP があれば終了コード 1)。PM はこの間に撮影し、キーを送る。FAIL なら待たない。いずれも取得した GX を gfx2_draw_close してから結果 (画素の 13 件は 2 件ずつ 7 行、NV12 は 11 行) と集計を出し、終了する。gfxdiag の mpeg 分岐はここで戻り、共通の OK／FAIL 行を追加しない。
 - PC-98 は build/programs.mk に上の子の規則と .elf のリンクの `-Map=$(@:.elf=.map)` を置き、mpegc.c を C_TESTS から除く。build/app.conf に gfx2draw と同じ版・gfx、userland/deploy.yaml に /usr/bin/ の試験用として登録する。 PowerMac は build/ppc-user.mk で両子の .elf に guiprob と同じ `private PPC_USER_LINK += -Map=$(@:.elf=.map)` を指定する。
@@ -166,10 +162,10 @@ U=userland/lib/gfx/v2。6a-1・6a-2・6b・6c・6d は基点に取り込み済�
 
 |段・検査|判定|変異の対象|
 |---|---|---|
-|6a-1　gfx2_draw_abi・gfx2_reserved_status・gfx2_mpeg_prefix・gfx2_mpeg_wait|C/Rust の型・位置・定数、単独 6 の拒否、基本 6 の能力、番兵と面の不変を照合。|係数と行列の順|
-|6a-2　gfx2_mpeg_shape|絵と記録の検査、区画数、参照元、重なりを照合。|tap の転置、同じ場への参照|
-|LEVEL→飽和→mismatch→IDCT|intra DC=1024、他0 で係数末尾が1、64画素すべて128。inter q=±3,W=16,scale=4 は ±14。intra DC=1、末尾 q=2047,W=16,scale=4、他0 は末尾8188→2047→2046（飽和前の和8189は奇数で反転が起きず、誤順では2047）。極値で −2048/2047、正負の末尾反転も係数段で検査。|飽和前に mismatch、inter の sign を省く。|
-|純粋 IDCT と公開 DEQUANT を別々に投入|純粋核の全ゼロ、DC=±8 は全点0,±1。AC[u=1,v=0]=64 の各行は 11,9,6,2,−2,−6,−9,−11。転置入力はその列。公開 inter は DC=±9 のみ（奇数和）、参照100で64 byte が101/99。DC=8 は INVAL、dst 不変。ZERO は参照だけ届く。|行列転置、ZERO の残差を1に固定。|
+|6a-1　gfx2_draw_abi・gfx2_reserved_status・gfx2_mpeg_prefix・gfx2_mpeg_wait|C/Rust の型・位置・定数、単独 6 の拒否、基本 6 の能力、番兵と面の不変を照合。|scale と cbp の順|
+|6a-2　gfx2_mpeg_shape|絵と項目の検査、区画数、参照元、重なりを照合。|tap の転置、同じ場への参照|
+|量子化値→飽和→mismatch→IDCT|intra DC=128、倍率8、他0 で係数末尾が1、64画素すべて128。inter q=±3,W=16,scale=4 は ±14。intra DC=1、倍率1、末尾 q=2047,W=16,scale=4、他0 は末尾8188→2047→2046（飽和前の和8189は奇数で反転が起きず、誤順では2047）。極値で −2048/2047、正負の末尾反転も係数段で検査。|飽和前に mismatch、inter の sign を省く。|
+|整数 IDCT と予測|純粋核の全ゼロ、DC=±8 は全点0,±1。AC[u=1,v=0]=64 の各行は 11,9,6,2,−2,−6,−9,−11。転置入力はその列。cbp=0 は参照だけ届く。|行列転置、予測だけの残差を1に固定。|
 |負ベクトル・半画素・二方向→残差|参照の四隅 0,0,0,1 で斜め半画素0、もう一方が2なら平均1（二段丸めなら1と2）。別例 p=1,q=2 の平均は2。端の −1/2 は端値。DC 残差を加え上下限で飽和。|2段の半画素丸め、負位置をゼロ方向除算、平均後の +1 を削除。|
 |frame picture の frame/field DCT × FRAME/FIELD 予測|交互行の予測面・上/下で異なる DC を使い、Y の16行を物理座標で照合。色差の8行は連続。dct だけ、pred だけを変えた各列も検査。|予測の parity を DCT から導出。|
 |field picture top/bottom → SPLIT16x8|上半/下半で反対 parity と異なる dx/dy、前後両方向の4 tap を変える。Y の8+8、色差の4+4が独立、反対 field と padding は旧値。|区画1で区画0のベクトルを再利用。|
@@ -183,7 +179,7 @@ gfx2_mpeg_sdk は実際の U/mpeg_block.c と U/queue.c を USER の KernelAPI �
 
 |段・入力|判定|落とす変異|
 |---|---|---|
-|6e-1　LEVEL・DEQUANT・ZERO|§4 の level-dc、dequant-inter、dequant-even と ZERO の参照値。DC=±81 の残差 ±10 を参照 250・5 に加え 255・0 に飽和する。|intra に 128 を加える、ZERO の残差を 1 にする|
+|6e-1　量子化値と予測|§4 の level-dc、dequant-inter、dequant-even と cbp=0 の参照値。DC=±81 の残差 ±10 を参照 250・5 に加え 255・0 に飽和する。|intra に 128 を加える、cbp=0 の残差を 1 にする|
 |6e-1　配置と予測|上表の frame/field と SPLIT16x8 を物理行で照合する。|予測を dct に従わせる|
 |6e-1　I420・YV12・NV12|32×32 の右下の MB で Cb の残差、ほかの成分の予測、余白と隣の MB を照合。|Cb/Cr を逆にする|
 |6e-1　対象外の面|SCANOUT は格納しない。|走査面の制限を外す|
@@ -192,13 +188,13 @@ gfx2_mpeg_sdk は実際の U/mpeg_block.c と U/queue.c を USER の KernelAPI �
 |6e-1　gfx2_mpeg_sdk の公開入口|422 は desc・同期・lock なしで NOSYS。|422 を HOW_SW にする|
 |6e-1　gfx2_mpeg_prefix の借用 GX|所有側の満杯 flush 後、空 queue から保存 f の完了を待って復元する。|空 queue で保存 f を捨てる|
 |6e-1　gfx2_draw_abi の両 CPU の探針|核を GNU11 で結び、IDCT の coeff[1]=−65、IQ の intra [0]=1・[1]=−4（W=16、scale=16）で [1]=−64、NV12 の Cb・Cr を生バイトで確認する。|係数を一律 little endian で読む|
-|6e-2　未送信の先行描画|submit 後の待ち完了で参照を 17 から 93 に変える。ZERO の出力は 93。|gx_sync を省く|
+|6e-2　未送信の先行描画|submit 後の待ち完了で参照を 17 から 93 に変える。cbp=0 の出力は 93。|gx_sync を省く|
 |6e-2　USER の先行バッチの成功部分に続く副作用前 NOSYS|SDK 入口から保存 f の待ち → gfx2_check_actual → 単発 submit または gx_op_fallback の成功 → 残りの送信と同期 → 復元の順を確認する。fallback が NOSYS なら残りを捨てて NOSYS、lock・格納なし。|途中の NOSYS で一律に打ち切る、未解決でも復元する|
 |6e-2　先行描画の途中の INVAL|有効な先頭部分の後に誤った描画を置く。当回は格納せず INVAL。次の同期は保存 f を待ってから復元する。|同期の失敗後も復元する|
 |6e-2　反対 field と共有 plane|DUAL_PRIME の第 1 field を保ち、共有する dst は読書き、別の参照は READONLY。取得と逆順に返す。|共有面を READONLY にする|
 |6e-2　参照面を先に lock して実行|BUSY で dst と padding は不変。取得済みの dst を再び lock できる。|取得済みの lock を返さない|
 |6e-2　最後の参照の形式違い|通常の作成口で取った形式違いの面を渡す。INVAL で dst と padding は不変。|全 plane の照合前に格納する|
-|6e-2　gfx2_mpeg_prefix の実 HAL|GX 外の raw submit で参照面に未完の書込みを作る。保存 f がない場合も lock が先行書込みを待ち、完了時の値 93 が ZERO で届く。|lock 前に標本化する|
+|6e-2　gfx2_mpeg_prefix の実 HAL|GX 外の raw submit で参照面に未完の書込みを作る。保存 f がない場合も lock が先行書込みを待ち、完了時の値 93 が cbp=0 で届く。|lock 前に標本化する|
 
 6e-1 で gfx2_mpeg_predict を触る時は、FRAME の奇数の物理行で dct だけを変え、予測が変わらないことを見る。wide32 の幅の変異は左右の tap とも幅を制限し、x=16・dx=1 の期待値 51 を dx=2 より先に照合する。
 

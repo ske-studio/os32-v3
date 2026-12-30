@@ -4,8 +4,9 @@
 static int halves(void)
 {
     u8 a[] = {0,0,99, 0,1,99}, q[] = {2,2,2,2};
-    GFX2_MpegMacroblock cmd = {.pred=GFX2_MPEG_PRED_FRAME};
-    struct mpeg_plan p = {.cmd=&cmd, .part={{1, {
+    GFX2_MpegHead head = {0};
+    GFX2_MpegItem cmd = {.pred=GFX2_MPEG_PRED_FRAME};
+    struct mpeg_plan p = {.head=&head, .item=&cmd, .part={{1, {
         {{a,3,2,2,1,0},0,1,1}, {{q,2,2,2,1,0},0,0,0}
     }}}};
     if (mpeg_predict(&p,0,0) != 0) FAIL("half sample");
@@ -35,15 +36,16 @@ static int fields(void)
 {
     u8 a[] = {10,20,31,42,53};
     struct mpeg_view v = {a,1,1,5,1,0};
-    GFX2_MpegMacroblock cmd = {.pred=GFX2_MPEG_PRED_FIELD};
-    struct mpeg_plan p = {.cmd=&cmd, .rows=16, .part={
+    GFX2_MpegHead head = {0};
+    GFX2_MpegItem cmd = {.pred=GFX2_MPEG_PRED_FIELD};
+    struct mpeg_plan p = {.head=&head, .item=&cmd, .rows=16, .part={
         {1,{{v,1,0,1}}}, {1,{{v,0,0,2}}}
     }};
     for (cmd.dct = 0; cmd.dct <= 1; ++cmd.dct)
         if (mpeg_predict(&p,0,0) != 31 || mpeg_predict(&p,0,1) != 31 ||
             mpeg_predict(&p,0,2) != 42 || mpeg_predict(&p,0,3) != 53 ||
             mpeg_predict(&p,0,4) != 42) FAIL("field");
-    cmd.picture = GFX2_MPEG_PICTURE_BOTTOM;
+    head.picture = GFX2_MPEG_PICTURE_BOTTOM;
     cmd.dct = GFX2_MPEG_DCT_FIELD;
     if (mpeg_predict(&p,0,3) != 42) FAIL("field (odd)");
     return 0;
@@ -58,14 +60,15 @@ static int split(void)
             q[r][x] = 40 + 3*r + x;
         }
     struct mpeg_view v = {&a[0][0],18,16,64,1,0}, w = {&q[0][0],18,16,64,1,0};
-    GFX2_MpegMacroblock cmd = {.pred=GFX2_MPEG_PRED_SPLIT16X8, .dct=GFX2_MPEG_DCT_FIELD, .mby=1};
-    struct mpeg_plan p = {.cmd=&cmd, .part={
+    GFX2_MpegHead head = {0};
+    GFX2_MpegItem cmd = {.pred=GFX2_MPEG_PRED_SPLIT16X8, .dct=GFX2_MPEG_DCT_FIELD, .mby=1};
+    struct mpeg_plan p = {.head=&head, .item=&cmd, .part={
         {2,{{v,1,0,0},{w,0,2,2}}}, {2,{{v,0,4,-2},{w,1,6,0}}}
     }};
-    for (cmd.picture = 1; cmd.picture <= 2; ++cmd.picture) {
+    for (head.picture = 1; head.picture <= 2; ++head.picture) {
         for (p.rows = 8; p.rows <= 16; p.rows *= 2) {
             u32 b = p.rows + p.rows/2;
-            u32 y = 2*b + cmd.picture-1;
+            u32 y = 2*b + head.picture-1;
             /* At x=2 the two pairs contribute (5,49) and (-2,48) plus 6b. */
             if (mpeg_predict(&p,2,y-2) != 6*(b-1)+27 ||
                 mpeg_predict(&p,2,y) != 6*b+23) FAIL("split");
@@ -78,16 +81,17 @@ static int dual(void)
 {
     u8 a[] = {10,12,20,22}, q[] = {30,34,50,54};
     struct mpeg_view v = {a,2,2,2,1,0}, w = {q,2,2,2,1,0};
-    GFX2_MpegMacroblock cmd = {.pred=GFX2_MPEG_PRED_DUAL_PRIME};
-    struct mpeg_plan p = {.cmd=&cmd, .rows=16, .part={
+    GFX2_MpegHead head = {0};
+    GFX2_MpegItem cmd = {.pred=GFX2_MPEG_PRED_DUAL_PRIME};
+    struct mpeg_plan p = {.head=&head, .item=&cmd, .rows=16, .part={
         {2,{{v,0,0,0},{w,1,2,0}}}, {2,{{v,1,2,0},{w,0,0,0}}}
     }};
     if (mpeg_predict(&p,0,0) != 32 || mpeg_predict(&p,0,1) != 26) FAIL("dual prime");
     cmd.dct = GFX2_MPEG_DCT_FIELD;
-    cmd.picture = GFX2_MPEG_PICTURE_TOP;
+    head.picture = GFX2_MPEG_PICTURE_TOP;
     a[0] = 14;
     if (mpeg_predict(&p,0,0) != 34) FAIL("dual prime (first)");
-    cmd.picture = GFX2_MPEG_PICTURE_BOTTOM;
+    head.picture = GFX2_MPEG_PICTURE_BOTTOM;
     p.part[0] = p.part[1];
     q[0] = 40;
     if (mpeg_predict(&p,0,1) != 31) FAIL("dual prime (second)");
@@ -98,8 +102,9 @@ static int views(void)
 {
     u8 uv[] = {1,2,3,4,99, 5,6,7,8,99};
     u8 wide[32] = {[16]=19, [17]=83};
-    GFX2_MpegMacroblock cmd = {.pred=GFX2_MPEG_PRED_FRAME};
-    struct mpeg_plan p = {.cmd=&cmd, .part={{1, {{{uv,5,2,2,2,0},0,0,0}}}}};
+    GFX2_MpegHead head = {0};
+    GFX2_MpegItem cmd = {.pred=GFX2_MPEG_PRED_FRAME};
+    struct mpeg_plan p = {.head=&head, .item=&cmd, .part={{1, {{{uv,5,2,2,2,0},0,0,0}}}}};
     struct mpeg_tap *t = &p.part[0].tap[0];
     if (mpeg_predict(&p,1,1) != 7) FAIL("NV12");
     t->src.byte = 1;

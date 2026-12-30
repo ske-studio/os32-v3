@@ -8,7 +8,7 @@
 64bit の保存欄は、この木の共通型に u64 が無いため `unsigned long long` とする。
 単一 CPU・単一利用者・協調切替が前提。呼出し中は描画を止める。
 `base/bytes` は 1 MiB 以上、4 KiB 以上の整列した 2 の冪の区間で、32bit 物理番地内とする。
-呼出側は BAR の所有・非交差・alias 不在・既存 PTE と BAR0 の実効 UC を確認する。
+GeForce は BAR1 全域の所有と非交差、表示と BAR0 の PTE、BAR0 の実効 UC を確認する。BAR1 の各写像は PCD=1・PWT=0・PAT=0 で作る。
 この部品は割当、ログ、装置アクセス、PTE/PAT/台帳/surface の変更を行わない。
 
 `acquire` は WC 成立で 1、能力無しまたは復元確認済みの適用失敗で 0 を返す。
@@ -16,9 +16,7 @@
 -1 のあとに UC fallback として継続してはいけない。呼出側が起動を失敗させる。
 `release` は復元成功・借用解除・inactive の場合 0、復元未確認の場合 -1。
 未確認時は active を保持する。二重 release は命令を実行しない。
-GeForce の呼出側は最初に取得した lease を起動中保持する。通常の表示停止では release せず、
-identity 喪失時の共通 stop と受入版の明示的な停止だけで release を呼ぶ。
-再開始は active lease の前回結果 (復元未確認の負値も含む) を返し、命令列を繰り返さない。
+GUI の停止・装置の切替では共通 stop が wc_stop で lease を返す。同じ出力を使う全画面の子では保持する。解放後の再開始で acquire を呼ぶ。
 
 ## 能力と組の選択
 

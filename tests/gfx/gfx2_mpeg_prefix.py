@@ -13,8 +13,8 @@ if __name__ == "__main__":
         [*BACKING_SOURCES, *[f"sys/hal/gfx/v2/{unit}.c" for unit in (
             "session", "enum", "modeset", "draw_bind", "draw_dirty", "window_copy",
             "palette_state", "caps", "cursor_layer")], "sys/hal/gfx/palette.c", "sys/hal/gfx/v2/extended.c", "sys/hal/gfx/v2/video_caps.c",
-         "sys/kern/exec/shell_service.c", "userland/lib/math/trig.c", "tests/support/fixtures/gfx2/gx_heap.c", "userland/lib/gfx/v2/x86/mpeg_iq_fast.c", "userland/lib/gfx/v2/x86/mpeg_idct_fast.c",
-         *[f"userland/lib/gfx/v2/{name}.c" for name in ("context", "draw_display", "exclusive","layers","surface","color","transfer","queue","band", "fallback","affine","raster","canvas200","mpeg_block", "mpeg_planes","mpeg_shape","mpeg_iq","mpeg_idct","mpeg_predict")]],
+         "sys/kern/exec/shell_service.c", "userland/lib/math/trig.c", "tests/support/fixtures/gfx2/gx_heap.c", "userland/lib/gfx/v2/x86/mpeg_idct_fast.c",
+         *[f"userland/lib/gfx/v2/{name}.c" for name in ("context", "draw_display", "exclusive","layers","surface","color","transfer","queue","band", "fallback","affine","raster","canvas200","mpeg_block", "mpeg_planes","mpeg_shape","mpeg_words", "mpeg_run","mpeg_idct","mpeg_predict")]],
         {
             1: "INVAL prefix fence or kick",
             2: "MPEG reserved length",

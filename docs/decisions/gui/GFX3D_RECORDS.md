@@ -151,7 +151,7 @@ typedef struct { GFX2_ExtHeader h; unsigned long head, item, set, value, out; } 
 |---|---|
 | os32_gfx2.h `GFX2_Caps` | `reserved[4]` を `max_tex_d, max_aniso, max_vp_const, max_samples` に。末尾に `max_inline_words, y_bias_256` を足す (256 → 264 B)。`GFX2_EXT_LIST`・`PROP` と照合の typedef も |
 | os32_gfx2_video.h `GFX2_VideoOverlaySet` | 末尾に `unsigned long key_mode /* 0 無し 1 先の鍵 */, key;` (88 → 96 B) |
-| os32_gfx2_mpeg.h `GFX2_MpegBlock` (この行だけ段 C5b) | `GFX2_MpegMacroblock` に替える (§6)。`gfx2_mpeg_block` は `gfx2_mpeg_macroblocks` に |
+| os32_gfx2_mpeg.h | `gfx2_mpeg_items` と記録 6 (§6) |
 
 ## 2. 記録の意味と検査
 
@@ -414,60 +414,30 @@ KEY なら、段 0 の texel の RGB (8 bit に広げた値) が `key` と等し
 - 霧: 係数は頂点の語 (byte 20) の上位 8 bit (255 = 霧なし)。鏡面は同じ語の下位 24 bit。
 - 模様 (STIPPLE): type 0 (1480, 32) に `stipple[y]` をそのまま (bit 31 が左。M は GL の上下を逆にして同じ並びにしている)。GMC_C の bit 4-7 は R8a が替える。
 
-## 6. MPEG (6) — 1 記録 = マクロブロック 1 つ (4:2:0)
+## 6. MPEG (6)
 
-絵か場 1 枚を NV12 で渡す記録 12 (`GFX2_MpegPicture`、参照 0〜2 口) は [DVD_SHADER_DESIGN](DVD_SHADER_DESIGN.md) §5。束に 12 を 1 件だけ置き、単独の指定は INVAL、非対応の装置への `check` = 1 は `GFX2_HOW_NOSUPPORT`。
+### 公開入力 (4:2:0)
 
-```c
-typedef struct {
-    GFX2_ExtHeader h;                      /* bytes = 340 + 128 × (cbp の立っている bit の数) */
-    GFX2_VideoFrame dst, src[2];           /* 符号化の大きさ。使わない src は fmt = 0 */
-    unsigned long mbx, mby, picture, dct, pred, stage, scale;   /* 値は今の GFX2_MPEG_* */
-    unsigned long cbp;                     /* bit 5〜2 = Y0〜Y3、1 = Cb、0 = Cr */
-    GFX2_MpegTap tap[2][2];                /* [区切り k][1 本目・2 本目 i]。輝度の半画素 */
-    unsigned char matrix[2][64];           /* [0] 輝度 [1] 色差。LEVEL だけが使う */
-    signed short coeff[6][64];             /* 立っている block だけを前から詰める。行の順 (zigzag を戻した後) */
-} GFX2_MpegMacroblock;
-```
-欄の位置: h 0、dst 8、src 44、mbx 116、mby 120、picture 124、dct 128、pred 132、stage 136、scale 140、cbp 144、tap 148、matrix 212、coeff 340。全体 1108 byte。
+KAPI v128、ABI 世代 11。C と Rust で同じ配置を使う。`gfx2_mpeg_items(g, head, item, count, level)` は GX とアダプタの世代を確認し、count が 0 なら HOW_SW を返す。
 
-- `check` の欄は無い (束の `check` を使う)。単独で渡すと INVAL (`gfx2_extended_for` は 6 を `command_bytes` の検査より前に INVAL にする。`command_bytes` の 6 の行、`GFX2_MpegBlock`、`GFX2_MPEG_COMPONENT_*`、`GFX2_MPEG_CAPS_FORMAT`・`GFX2_MPEG_CAPS_STAGE` は消す)。番号の名は `GFX2_EXT_MPEG_BLOCK` (6) のまま。
-- **こまの大きさ**: `dst.w`・`dst.h` は**符号化の大きさ**で、16 の倍数。場の絵 (`picture` ≠ FRAME) は `h` が 32 の倍数 (MPEG-2 の順次走査でない列は、マクロブロックの行が偶数)。1920 × 1080 の動画は 1920 × 1088 で作る。見せる範囲は、呼び手が VIDEO_BLIT・重ね合わせの `src` で切る。端の足りないマクロブロックは無い。
-- **1 回の呼び出し = 1 枚の絵**: 全部の記録で `dst`・`src[2]`・`picture` が同じ。`src[i]` は `fmt` ≠ 0 なら使う (絵の中の一部の記録だけが指してもよい)。`fmt` = 0 なら使わず、ほかの欄は見ない。
-- **記録の決まり**: `cbp` は下 6 bit だけ。`pred` = INTRA は `cbp` = 0x3f だけ。`stage` = ZERO ⇔ `cbp` = 0。`cbp` の立たない block は予測だけを書く。`coeff` は bit 5 (Y0) から bit 0 (Cr) の順に、立っている block だけを 64 個ずつ詰める。`scale` と `matrix` は LEVEL だけが使い、ほかの `stage` では見ない。
-- **係数の中身は見ない**: 範囲 (LEVEL は −2047〜2047、DEQUANT は −2048〜2047)、DEQUANT の和が奇数である事 (mismatch 済み)、`matrix` が 1 以上である事は呼び手が守る。外れても絵が崩れるだけ。
-- **区切りの数** (`mpeg_parts`): INTRA は 0、SPLIT16X8 は 2、FRAME は 1、FIELD・DUAL_PRIME はこまの絵で 2・場の絵で 1。輝度も色差も同じ。k がこの数以上の `tap` と、INTRA の `tap` は見ない。
-- **動きの単位**: 公開の `tap` は輝度の半画素。色差は `dx / 2`・`dy / 2` (C の割り算 = 0 の向き) で、`ref`・`parity` は同じ。割るのは、ライブラリが色差の `struct mpeg_tap` を作る時の 1 回だけ (`struct mpeg_tap` は成分の単位)。
-- **装置で通る条件**は 3g §4.11 (NV12・VRAM・こまの絵)。ほかは NOSYS → ライブラリが SW で解く。
-- **束の中の 6 (V/ext_list.c)**: `static int gfx2_ext_list_mpeg(struct list_scan *l, GFX2_ExtHeader *rec)`。`record` より前に置き、`record` の 6 の枝は `return gfx2_ext_list_mpeg(l, p);` にする。437 行のスタブと extended.h の宣言は消す。`struct list_scan` に `const GFX2_MpegMacroblock *mpeg; GFX2_VideoFrame mpeg_raw[3];` を足す (最初の記録と、そのこまの写す前の値)。長さの共通の検査は `record` が済ませている。見る順 (最初に当たった番号を返す):
-  1. `h.bytes` < 340、`cbp` > 0x3f、`h.bytes` ≠ 340 + 128 × (立っている数) → INVAL。
-  2. `pred` = INTRA で `cbp` ≠ 0x3f → INVAL。
-  3. こま。`l->mpeg` があれば、`dst`・`src[2]` の 108 byte を `l->mpeg_raw` と `memcmp` し、違えば INVAL、同じなら `l->mpeg` のこま (sid を付け替えた後) を写す。無ければ:
-     - `l->mpeg_raw` に 108 byte を控える。`dst.fmt` が 3〜5 でない、`dst.w`・`dst.h` が 0・65535 超・16 の倍数でない → INVAL。`fmt` ≠ 0 の `src[i]` の `fmt`・`w`・`h` が dst と違う → INVAL。
-     - dst → src[0] → src[1] の順に、こまの中は平面 0 から、`gfx2_video_planes` の数だけ `bind_surface(l, &sid, access)` で結ぶ (dst は `GFX2_CPU_W`、src は `GFX2_CPU_R`)。失敗はその番号。続けて面の形式・幅・高さが `gfx2_video_planes` の答えと違えば INVAL、`gen` が違えば STALE。
-     - `l->mpeg = rec`。
-  4. `mbx >= dst.w / 16`、`mby >= dst.h / 16` → INVAL。
-  ほかの欄 (`picture`・`dct`・`pred`・`stage`・`tap`・`scale`・`matrix`・係数) は中核では見ない。`tap` の `ref` は、添字に使う後端が使う分だけ見る。
-- **入口 (U/mpeg_block.c)**: `int gfx2_mpeg_macroblocks(GX *g, const GFX2_MpegMacroblock *const *mb, unsigned long n)`。戻り値は、負 = 失敗、`GFX2_HOW_HW` (2) = 全部を装置で解いた、`GFX2_HOW_SW` (1) = 1 つでも SW で解いた。
-  1. `gx_live`、`mb` が NULL → INVAL、adapter の gen が違えば STALE、n = 0 → `GFX2_HOW_SW`。
-  2. 何も描かない内に全部を見る。`mb[0]` が NULL → INVAL、`mpeg_picture(mb[0])`、続けて全部の i で `mpeg_shape(mb[i], mb[0])`。0 でなければそこで返す。
-  3. `gx_sync(g)` を 1 回。失敗はその番号。
-  4. 既定は専用回路 (6) → シェーダー (12) → CPU。`gfx2_mpeg_route` の bit 0・1 で順に専用回路・シェーダーを許す (既定 3、CPU は常に可。[DVD_SHADER_DESIGN](DVD_SHADER_DESIGN.md) §6)。専用回路の束の置き場 64 KiB を、最初の呼び出しで 1 回 `malloc` してプロセスの終わりまで持つ (取れなければ NOSPC)。頭は `GFX2_ExtList` (12 byte、`check` = 0)。
-  5. 記録を順に束へ写す。LEVEL は、立っている block ごとに `mpeg_iq` で直した係数を同じ詰め順で入れ、`stage` を DEQUANT にする。次の 1 つが入らないか、n 個を写し終えたら `GX_CALL(g, extended, g->a, g->ag, &list->h)`。0 なら続ける。最初の束が NOSYS か専用回路を使わない時は、NV12 の絵全体がラスタ順ならシェーダーを試せる。途中の束が NOSYS なら、**その束の最初の記録から n 個目までを全部 SW で解く** (残りは装置に聞かない)。ほかの番号はそこで返す (前の束までは描いてある)。全部 0 なら `GFX2_HOW_HW`。
-  6. SW は、束の写しでなく呼び手の記録から解く。(a) `describe` を 1 回 (dst と、`fmt` ≠ 0 の src の全平面)。面を引けなければその番号、`gen` 違いは STALE、形が `gfx2_video_planes` の答えと違えば INVAL、走査の面 (`GFX2_USE_SCANOUT`) は NOSYS。(b) 全平面を dst → src[0] → src[1] の順に 1 回 lock する (dst は flags 0、src は `GFX2_LOCK_READONLY`、同じ sid は先に取った物を使う)。失敗は、取った分を逆順に返してその番号。(c) 記録ごとに Y・Cb・Cr の `struct mpeg_plan` を作り、block を `restore` で書く。(d) 逆順に unlock して `GFX2_HOW_SW`。
-  7. SYSMEM でなければ使えない、という今の条件は外す (VRAM のこまも lock で解く)。
-- **内部の型と関数 (U/mpeg_int.h、公開しない)**: `Block` の typedef と `struct mpeg_shape` は消す。
-  - `static inline u32 mpeg_parts(const GFX2_MpegMacroblock *mb)`: 上の「区切りの数」。
-  - `int mpeg_picture(const GFX2_MpegMacroblock *mb)` (mpeg_shape.c、絵に 1 回)。順: `valid_frame(dst)` → INVAL。`dst.fmt` ≤ 2 → NOSYS。`w`・`h` が 16 の倍数でない、`picture` > 2、`picture` ≠ FRAME で `h` が 32 の倍数でない → INVAL。`fmt` ≠ 0 の `src[i]` ごとに、`fmt`・`w`・`h` が dst と違う、`valid_frame` でない、dst と面を共有する (今の `valid_overlap` の `shared`) のに 36 byte が全部同じでないか `picture` = FRAME → INVAL。
-  - `int mpeg_shape(const GFX2_MpegMacroblock *mb, const GFX2_MpegMacroblock *first)` (mpeg_shape.c、記録ごと。0 か INVAL)。順: `mb` が NULL。`h.code` ≠ 6。`h.bytes` < 340 (ここまで `cbp` を読まない)。`cbp` > 0x3f。長さの式。`dst`・`src`・`picture` が `first` と違う。`mbx >= w / 16`、`mby >= h / 16` (場の絵は `h / 32`)。`dct` > 1、`picture` ≠ FRAME で `dct` = 0、`pred` > 4、`stage` > 2、FRAME 予測で場の絵、SPLIT16X8 でこまの絵、INTRA で `cbp` ≠ 0x3f、`stage` = ZERO と `cbp` = 0 の片方だけ。LEVEL の `scale` が今の表の値でない。`tap` は k < `mpeg_parts(mb)` だけを見る: `ref` = 0 は i = 0 か DUAL_PRIME なら INVAL、ほかは飛ばす。`ref` > 2、`parity` > 1、`src[ref − 1].fmt` = 0、FRAME 予測で `parity` ≠ 0。own = 場の絵なら `picture − 1`、こまの絵なら k として、DUAL_PRIME で `parity` ≠ own ^ i、指すこまが dst と同じ (平面 0 の sid が同じ) で `parity` = own → INVAL。
-  - `void mpeg_iq(const GFX2_MpegMacroblock *mb, unsigned b, const short *level, short out[64])`: `b` は元の block の番号 0〜5、`level` は詰めた係数のその block の 64 個、`matrix` = `mb->matrix[b >= 4]`。式は今のまま。立っている block だけで呼ぶ。
-  - `struct mpeg_plan` は成分 1 つの分。`cmd` の型を `const GFX2_MpegMacroblock *` に替え、名と、ほかの欄 (`dst`・`part[2]`・`rows`) と `struct mpeg_view`・`mpeg_tap`・`mpeg_part` は今のまま。`rows` は輝度 16・色差 8。`part[k]` は k < `mpeg_parts` だけを埋める。`mpeg_predict`・`mpeg_idct` の中身は変えない。
-  - `static void restore(const struct mpeg_plan *plan, u32 b, const short *coeff)` (mpeg_block.c)。`coeff` は立っていない block なら NULL (残差 0)。LEVEL は `mpeg_iq` → `mpeg_idct`、DEQUANT は `mpeg_idct`。x0 = b < 4 なら `mbx × 16 + (b & 1) × 8`、ほかは `mbx × 8`。y0 = `rows × mby`、行 j (0〜7) の y = y0 + (b < 4 ? (b / 2) × 8 : 0) + j。場の絵は `2 × y + picture − 1`、こまの絵の輝度で `dct` = FIELD は `y0 + 2 × j + b / 2`。端の検査は要らない。
-  - 平面の選び: I420 は Cb = p[1]・Cr = p[2]、YV12 はその逆、NV12 は両方 p[1] で `step` = 2、`byte` は Cb 0・Cr 1。
-- **こまの面**: `int gfx2_video_create(unsigned long a, unsigned long ag, unsigned long fmt, unsigned long w, unsigned long h, unsigned long pool, GFX2_VideoAllocation *out)`。`pool` は `GFX2_POOL_SYSMEM` (用途 `GFX2_USE_STAGING`、今のまま) か `GFX2_POOL_VRAM` (用途 `GFX2_USE_TEXTURE`)。ほかは INVAL (今の引数の検査と同じ所で見る)。大きさは丸めない。MPEG に使うこまは、呼び手が符号化の大きさで作る。`video_plan_input` の大きさの検査は今のまま (等しい)。pool を選ぶのは呼び手で、`gfx2_ext_caps(a, ag, GFX2_EXT_MPEG_BLOCK, &c)` の `c.now_hw` が 1 なら VRAM、0 なら SYSMEM。場の絵が多い流れは SYSMEM を選んでよい (VRAM のこまを SW で解くと読みが遅い)。
-- **能力**: `gfx2_ext_caps(GFX2_EXT_MPEG_BLOCK)` は `now_sw = exact = 1`。`hw = now_hw` は、仮の束 (64×64 の NV12・VRAM の仮の面 2 枚 (`gfx2_probe_surf`、1 冊目 §4.1) を dst、`pred` = INTRA、`stage` = DEQUANT、`cbp` = 0x3f、係数は 0 番だけ 1) か、仮の記録 12 (64×64、`refs` = 0) のどちらかを `a->be->check` が受け、かつ `arch_cpu_3d_ok()` と `caps.tier3d_now` ≠ 0 の時だけ 1。記録 12 だけの能力値は無い。
-- **ABI と写し**: 公開の型の大きさと `gfx2_video_create` の引数が変わるので ABI の世代を 1 つ上げる。Rust の写し (sdk/rust/os32api/src/gfx2_mpeg.rs と gfx2_video.rs) を同じ形に直す。`gfx2_chk_*` の typedef を `GFX2_MpegMacroblock` に 1 行 (1108 byte)。
-- **`gfxdiag mpeg`** (gfxdiag_mpeg.h。下の表の 13 場面。ほかに NV12 の全画面の 11 場面。`gfxdiag mpeg time` は道別の復元時間、DVD_SHADER_DESIGN §7): 表の 1 場面 = 1 マクロブロック = `gfx2_mpeg_macroblocks` を 1 回 (n = 1)。`check` = 1 の問い合わせは消す。こまは `gfx2_ext_caps(6)` の答えで pool を選ぶ。PASS の行の終わりに、戻り値が `GFX2_HOW_HW` なら ` mpeg=hw` (shader 指定時は ` mpeg=shader`)、`GFX2_HOW_SW` なら ` mpeg=sw` を付ける (戻り値が負で正しい 2 場面と、FAIL の行には付けない)。変える場面の大きさ: dual-prime 16×32、cb-* の 3 つは 32×32。ほかは今のまま。INTRA の場面 (level-dc・cb-*・yuv422) は `cbp` = 0x3f、6 block とも DC = 1024、`scale` = 2、`matrix` は 2 つとも全部 16。表に無い画素は元の値のまま (初期値と参照の値は今の `mpeg_byte` のまま。参照の色差は 0xa5 なので、inter の場面の色差は 0xa5)。
+- `GFX2_MpegHead` (244 B) は dst・src[2]、picture (こま・上の場・下の場)、INTRA 用とそれ以外の行列 W[v][u]、dc_precision (0〜3)。I420・YV12・NV12 は幅と高さが 16 の倍数、場の絵は高さが 32 の倍数。参照元の形式と寸法は描き先とそろえる。4:2:2 は NOSYS。
+- `GFX2_MpegItem` (96 B) を count 個並べる。mbx・mby は絵の中の位置、dct は dct_type、pred は動きの型、scale は展開済み quantiser_scale。tap[2][2] の ref は 0 が未使用、1・2 が src の順。parity は参照する場、dx・dy は輝度の半画素単位。予測と平面の決まりは [詳細6](GFX_LIB2_D6_DESIGN.md) §2。
+- level は項目順、cbp の bit 5 から順に、各 block の符号を読んだ順に並ぶ。立つ bit に対応する n[b] は 1〜64、ほかと n[6]・n[7] は 0。語があれば level が要る。`GFX2_MPEG_WORD(i, v)` の bit 1〜6 は逆走査後の位置 i = 行 × 8 + 列 (重複なし)、上位 16 bit は符号付きの量子化値 QF (−2047〜2047)、ほかは 0。
+- INTRA は cbp = 63。各 block の先頭は予測を足し戻した直流 QF[0][0] (0〜(256 << dc_precision) − 1、0 も置く)。倍率 8 >> dc_precision はライブラリの `mpeg_iq_words` が掛ける。
+
+### 束と面
+
+全項目の形を調べて gx_sync の後、専用回路を使う時は `mpeg_run` が絵を受けられるか先に問う。単独の記録 6 は INVAL。束は頭 12 B と `GFX2_MpegRun` 136 B の 1 件だけ。記録は h、dst、src[2]、picture、count、data (sid・gen)、bytes の順。
+
+1. count = 0 は check = 1 で data の両欄と bytes が 0 の時だけ受ける。こまを確認し、データ面は引かない。能力照会もこの形で、記録 12 の対応も基本 6 に含める。
+2. 実行用にはライブラリが主記憶の BUFFER 面 (512 KiB) に項目と直後の逆量子化済み係数語を交互に書く。語は CPU のバイト順で、位置の表し方は入力と同じ。scale は 0、n[b] は端数合わせ後の語数。入らない項目から次の束に分ける。
+3. 中核は data を CPU 読み取りで結ぶ。世代違いは STALE。面の種類・置き場、bytes が面以内で 4 の倍数かを調べる。読み取り可能になってから項目ごとに残りが 96 + 4 × Σn 以上か、cbp と n、位置、dct、pred、INTRA の cbp、全 tap の ref と parity、参照先の有無を確認する。count 個で使い切らない場合も INVAL。係数語は調べず、面は写さない。
+4. hal-emu は項目ごとに 180 B の頭と立った block ごとの 64 個の係数を控えに展開して HE_MPEG_BLOCK を送る。Rage は NOSYS。GeForce は [装置の実行](GFX3D_GEFORCE.md) §4.11。
+5. 問いの NOSUPPORT、面の準備不可、最初の提出の NOSYS なら全画面のシェーダー、次に CPU を試す。提出済みなら残りだけ CPU で復元する。装置で完了すれば HOW_HW、CPU なら HOW_SW。ほかの失敗は負の番号を返す。
+
+### 診断
+
+`gfxdiag mpeg` は下の 13 場面で各 1 項目を出す。INTRA の直流は 128、精度 0、scale は 1、行列は全要素 16。表の入力は逆量子化前の値。NV12 全画面の 11 場面と時間の測定は [DVD_SHADER_DESIGN](DVD_SHADER_DESIGN.md) §7。
 
 | 場面 | cbp と入力 | 戻り | 期待 |
 |---|---|---|---|
@@ -484,9 +454,6 @@ typedef struct {
 | empty | 0、1×1、参照なし | INVAL | 変化なし (16 の倍数でない大きさを断る) |
 | wide32 | 0、`mbx` = 1、`dx` = 2 | HOW | Y の全 16 行で x = 16 が 83、x 17〜31 が 7 |
 
-- **確かめていない** (C5b): VRAM のこま (`GFX2_USE_TEXTURE` だけの面) が、ライブラリの lock と READBACK の両方で通るか。通らなければ用途に `GFX2_USE_RENDER2D` を足す。
-
-**GF の実行** (G10a・G10b) は 3g §4.11。
 
 ## 7. ライブラリ libos32g3d
 

@@ -1,52 +1,89 @@
 #include "../fail.h"
 #include "userland/lib/gfx/v2/mpeg_int.h"
 
-static int mismatch(const GFX2_MpegMacroblock *cmd, const short expected[64])
+struct vector {
+    u8 matrix[64];
+    u32 scale;
+    int intra;
+    short q[64];
+};
+
+static int mismatch(const struct vector *cmd, const short expected[64])
 {
-    short out[64];
-    for (int i = 0; i < 64; ++i) out[i] = 4096;
-    mpeg_iq(cmd, 0, cmd->coeff[0], out);
+    // 直流の後は逆順にして、63 番を消す時の末尾の移動も見る。
+    int intra = cmd->intra;
+    u32 level[64], words[65], n = 0;
+    for (int j = 0; j < 64; ++j) {
+        int i = j ? 64-j : 0;
+        if (cmd->q[i] || (intra && !i))
+            level[n++] = GFX2_MPEG_WORD(i, cmd->q[i]);
+    }
+    u32 count = mpeg_iq_words(cmd->matrix, cmd->scale, intra, level, n, words);
+    if (!count || count > 64 || count > n + 1) return 1;
+    if (intra && words[0] != GFX2_MPEG_WORD(0, expected[0])) return 1;
+    short expanded[64] = {0};
+    for (u32 j = 0; j < count; ++j) {
+        u32 i = (words[j] & 0xffff) >> 1;
+        short v = words[j] >> 16;
+        if (i >= 64 || (words[j] & 1) || expanded[i] || (!v && !(intra && !j))) return 1;
+        expanded[i] = v;
+    }
     for (int i = 0; i < 64; ++i)
-        if (out[i] != expected[i]) return 1;
-    if (mpeg_iq_fast(cmd, 0, cmd->coeff[0], out))
-        for (int i = 0; i < 64; ++i)
-            if (out[i] != expected[i]) return 1;
+        if (expanded[i] != expected[i]) return 1;
     return 0;
 }
 
 static int vectors(void)
 {
-    GFX2_MpegMacroblock c = {.stage = GFX2_MPEG_STAGE_LEVEL, .scale = 4,
-               .pred = GFX2_MPEG_PRED_INTRA, .coeff = {{1024}}};
-    for (int i = 0; i < 64; ++i) c.matrix[0][i] = 16;
+    struct vector c = {.scale = 4, .intra = 8, .q = {128}};
+    for (int i = 0; i < 64; ++i) c.matrix[i] = 16;
     if (mismatch(&c, (short[64]){1024, [63] = 1})) FAIL("intra DC");
 
-    c.pred = GFX2_MPEG_PRED_FRAME;
-    c.coeff[0][0] = 3;
-    c.coeff[0][1] = -3;
+    c.intra = 0;
+    c.q[0] = 3;
+    c.q[1] = -3;
     if (mismatch(&c, (short[64]){14, -14, [63] = 1})) FAIL("inter sign");
 
-    c.pred = GFX2_MPEG_PRED_INTRA;
-    c.coeff[0][0] = 1;
-    c.coeff[0][1] = 0;
-    c.coeff[0][63] = 2047;
+    c.intra = 1;
+    c.q[0] = 1;
+    c.q[1] = 0;
+    c.q[63] = 2047;
     if (mismatch(&c, (short[64]){1, [63] = 2046})) FAIL("saturation order");
 
-    c.pred = GFX2_MPEG_PRED_FRAME;
+    c.intra = 0;
     c.scale = 112;
-    c.matrix[0][0] = c.matrix[0][63] = 255;
-    c.coeff[0][0] = -2047;
+    c.matrix[0] = c.matrix[63] = 255;
+    c.q[0] = -2047;
     if (mismatch(&c, (short[64]){-2048, [63] = 2047})) FAIL("extremes");
 
-    c.coeff[0][0] = 0;
-    c.coeff[0][63] = -2047;
+    c.q[0] = 0;
+    c.q[63] = -2047;
     if (mismatch(&c, (short[64]){[63] = -2047})) FAIL("negative even tail");
 
     c.scale = 3;
-    c.matrix[0][63] = 17;
-    c.coeff[0][63] = -3; /* -357 / 32 truncates to -11 */
-    c.coeff[0][5] = 2;
+    c.matrix[63] = 17;
+    c.q[63] = -3; /* -357 / 32 truncates to -11 */
+    c.q[5] = 2;
     if (mismatch(&c, (short[64]){[5] = 7, [63] = -12})) FAIL("negative odd tail");
+
+    c.scale = 1;
+    c.matrix[63] = 16;
+    c.q[63] = 1;
+    c.q[5] = -1;
+    if (mismatch(&c, (short[64]){[5] = -1})) FAIL("remove tail");
+
+    c.intra = 1;
+    c.matrix[5] = 8;
+    c.q[63] = 0;
+    if (mismatch(&c, (short[64]){[63] = 1})) FAIL("zero DC and dropped AC");
+
+    short full[64];
+    for (int i = 0; i < 64; ++i) {
+        c.matrix[i] = 16;
+        c.q[i] = full[i] = 2;
+    }
+    full[63] = 3;
+    if (mismatch(&c, full)) FAIL("64 words");
     return 0;
 }
 

@@ -72,7 +72,7 @@ static u32 native_cache_bits(u32 a)
 ### `paging_master_audit(tramp)` — 実物のページ表と地図の照合
 
 - PDE と恒等写像の番地、RW、USER、キャッシュ属性を照合する。低位の期待値は `memmap_want_at` で求め、踏み台には RO+USER を要求する。低位写像が使用中なら −1、照合できない場合は 1、通常は不一致数を返す。監査の呼び手が最初の不一致を 1 行出す。
-- PowerMac では低位 1 MiB は未写像、DMA 池と初期化済み LAN 池の先頭 64 KiB は PCD を期待する。0xFE000000 以上は PTE を照合しない。画面の貸出しでは OF の別名を引く。Rage 128 の表示面は別名を引けず照合できない。
+- PowerMac では低位 1 MiB は未写像、DMA 池と初期化済み LAN 池の先頭 64 KiB は PCD を期待する。0xFE000000 以上と GeForce の窓 [0x6E800000, 0x80000000) は PTE を照合しない。画面の貸出しでは OF の別名を引く。Rage 128 の表示面は別名を引けず照合できない。
 - **浮動番地の規則はカーネル帯 (`KERNEL_LOAD_ADDR`〜`MEM_KERNEL_BAND_END`) の中にだけ適用する。** 帯の境界は固定番地。境界を越えて育った SHM を期待に含めると、期待値が壊れた定数から作られて予算超過の配置が「一致」に見え、自己診断が穴を隠す。
 - `paging_set_not_present(start, end)` は `start > end` を -1 で断り、`paging_range_reject_count` を数える (呼び手が戻り値を見なくても空振りが残る)。
 

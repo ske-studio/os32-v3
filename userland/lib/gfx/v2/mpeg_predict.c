@@ -38,13 +38,13 @@ static u32 interpolate(const struct mpeg_tap *tap, u32 x, u32 b, u32 stride)
 
 u8 mpeg_predict(const struct mpeg_plan *plan, u32 x, u32 y)
 {
-    const GFX2_MpegMacroblock *cmd = plan->cmd;
+    const GFX2_MpegItem *cmd = plan->item;
     u32 stride = cmd->pred == GFX2_MPEG_PRED_FRAME ? 1 : 2;
     u32 b = y / stride;
     u32 k = 0;
     if (cmd->pred == GFX2_MPEG_PRED_SPLIT16X8)
         k = b - plan->rows * cmd->mby >= plan->rows / 2;
-    else if (stride == 2 && cmd->picture == GFX2_MPEG_PICTURE_FRAME)
+    else if (stride == 2 && plan->head->picture == GFX2_MPEG_PICTURE_FRAME)
         k = y % 2;
 
     const struct mpeg_part *part = &plan->part[k];

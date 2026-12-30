@@ -36,10 +36,10 @@ static int valid_overlap(const GFX2_VideoFrame *dst, const GFX2_VideoFrame *src,
     return !shared || (opposite && same_frame(dst, src));
 }
 
-int mpeg_picture(const GFX2_MpegMacroblock *c)
+int mpeg_picture(const GFX2_MpegHead *c)
 {
     const GFX2_VideoFrame *d = &c->dst;
-    if (!valid_frame(d)) return OS32_ERR_INVAL;
+    if (c->dc_precision > 3 || !valid_frame(d)) return OS32_ERR_INVAL;
     if (d->fmt <= 2) return OS32_ERR_NOSYS;
     if ((d->w | d->h) & 15 || c->picture > 2 || (c->picture && (d->h & 31)))
         return OS32_ERR_INVAL;
@@ -52,39 +52,36 @@ int mpeg_picture(const GFX2_MpegMacroblock *c)
     return 0;
 }
 
-int mpeg_shape(const GFX2_MpegMacroblock *c, const GFX2_MpegMacroblock *first)
+int mpeg_shape(const GFX2_MpegHead *head, const GFX2_MpegItem *c)
 {
-    if (!c || c->h.code != GFX2_EXT_MPEG_BLOCK || c->h.bytes < 340 || c->cbp > 63)
+    if (c->cbp > 63 || c->n[6] || c->n[7]) return OS32_ERR_INVAL;
+    for (u32 b = 0; b < 6; ++b)
+        if (c->n[b] > 64 || !!c->n[b] != !!(c->cbp & (32u >> b)))
+            return OS32_ERR_INVAL;
+    if (c->mbx >= head->dst.w / 16 || c->mby >= head->dst.h / (head->picture ? 32 : 16) ||
+        c->dct > 1 || (head->picture && !c->dct) || c->pred > 4 ||
+        (c->pred == GFX2_MPEG_PRED_FRAME && head->picture) ||
+        (c->pred == GFX2_MPEG_PRED_SPLIT16X8 && !head->picture) ||
+        (!c->pred && c->cbp != 63))
         return OS32_ERR_INVAL;
-    u32 bytes = 340;
-    for (u32 bits = c->cbp; bits; bits &= bits - 1) bytes += 128;
-    if (c->h.bytes != bytes || !same_frame(&c->dst, &first->dst) ||
-        !same_frame(&c->src[0], &first->src[0]) ||
-        !same_frame(&c->src[1], &first->src[1]) || c->picture != first->picture ||
-        c->mbx >= c->dst.w / 16 || c->mby >= c->dst.h / (c->picture ? 32 : 16) ||
-        c->dct > 1 || (c->picture && !c->dct) || c->pred > 4 || c->stage > 2 ||
-        (c->pred == GFX2_MPEG_PRED_FRAME && c->picture) ||
-        (c->pred == GFX2_MPEG_PRED_SPLIT16X8 && !c->picture) ||
-        (!c->pred && c->cbp != 63) || (c->stage == GFX2_MPEG_STAGE_ZERO) != !c->cbp)
-        return OS32_ERR_INVAL;
-    if (c->stage == GFX2_MPEG_STAGE_LEVEL) {
+    if (c->cbp) {
         u32 s = c->scale;
         if (!((s && s <= 7) || (s && s <= 62 && !(s & 1)) ||
               (s >= 64 && s <= 112 && !(s & 7)))) return OS32_ERR_INVAL;
     }
     int dual = c->pred == GFX2_MPEG_PRED_DUAL_PRIME;
-    for (u32 k = 0; k < mpeg_parts(c); ++k) {
-        u32 own = c->picture ? c->picture - 1 : k;
+    for (u32 k = 0; k < mpeg_parts(head, c); ++k) {
+        u32 own = head->picture ? head->picture - 1 : k;
         for (u32 i = 0; i < 2; ++i) {
             const GFX2_MpegTap *t = &c->tap[k][i];
             if (!t->ref) {
                 if (!i || dual) return OS32_ERR_INVAL;
                 continue;
             }
-            if (t->ref > 2 || t->parity > 1 || !c->src[t->ref - 1].fmt ||
+            if (t->ref > 2 || t->parity > 1 || !head->src[t->ref - 1].fmt ||
                 (c->pred == GFX2_MPEG_PRED_FRAME && t->parity) ||
                 (dual && t->parity != (own ^ i)) ||
-                (c->src[t->ref - 1].p[0].sid == c->dst.p[0].sid && t->parity == own))
+                (head->src[t->ref - 1].p[0].sid == head->dst.p[0].sid && t->parity == own))
                 return OS32_ERR_INVAL;
         }
     }

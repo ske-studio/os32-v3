@@ -1,4 +1,4 @@
-# KernelAPI v127 仕様書
+# KernelAPI v128 仕様書
 
 外部プログラム (OS32X) がカーネル機能を利用するためのAPIテーブル仕様。
 
@@ -16,7 +16,7 @@
 | 最大プログラムサイズ | 仮想配置で決まる: image・BSS・libc の初期域は 0x80100000 から、exec_heap の予約起点 0x88000000 の手前まで (配置と検査は [09_exec.md](09_exec.md)「Ring3 の USER 写像」) |
 | プログラム専用ヒープ | exec_heap 0x88000000〜 (既定 64KB だけ map、`mem_map` で伸長) と libc の sbrk |
 | プログラム専用スタック | 宣言した共有ライブラリの最小 base (宣言なしなら 0x90000000) の直下に可変量 (既定 256KiB、OS32X ヘッダの `stack_size`)、その下に guard 1 ページ |
-| 現在のバージョン | **127** |
+| 現在のバージョン | **128** |
 | 合計エントリ数 | **388** (ヘッダ 2 + データ欄 2 + 関数表 384、うち定義済み 303・空き 81)。データ欄は **0x08 に固定** (§4-0) |
 
 ---
@@ -89,7 +89,8 @@ make programs
 
 ### §3-2 版番号と前方互換
 
-現行は v127、KAPI ABI 世代 10。番号と署名は §3-5 の生成表を参照する。
+現行は v128、KAPI ABI 世代 11。番号と署名は §3-5 の生成表を参照する。
+v128 で MPEG-2 の公開入力を `gfx2_mpeg_items` (頭 `GFX2_MpegHead` 244 B、項目 `GFX2_MpegItem` 96 B とレベルの語) に変更。`gfx2_extended` は記録 6 を主記憶の面を指す `GFX2_MpegRun` (136 B) 1 件だけの束で受ける。関数表は変更なし。
 v127 は NV12 の絵または場を表す `GFX2_EXT_MPEG_PICTURE` (12、`GFX2_MpegPicture` 148 B) を追加。束にはこの記録 1 件だけを置く。能力は記録 6 と共用する。GeForce は参照 0〜2 口を描き、ほかの装置は NOSYS。実機での確認状況は [DVD_SHADER_DESIGN](decisions/gui/DVD_SHADER_DESIGN.md) を参照。
 v126 の `gfx2_extended` は `GFX2_EXT_PAL_BLIT` (11、`GFX2_PalBlit` 1112 B) で INDEX8 を表の 256 色から RGB565・XRGB8888 に展開する。STRETCH、SRCCOPY、旗は CLIP のみ。装置が受けなければ NOSYS。
 

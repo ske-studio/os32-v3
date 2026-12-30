@@ -14,7 +14,7 @@ Start → Settings... の 4 行目「Boot : GFX...」から、次回起動時の
 | 確認 | Tab・←→ で焦点移動、Return・Space・クリックで実行、Esc で選択へ | 旧値と新値、次回反映、注意、復旧方法。既定は Back。Save で予約して選択へ |
 
 PC-98 は auto / pc98 / pegc / cirrus / geforce / trident。
-文書を使えない場合は理由を表示し Back だけを置く。PowerMac は候補がなく、GFX を使わない旨と Back だけを表示する。
+文書を使えない場合は理由を表示し Back だけを置く。PowerMac も機種の表の `auto`・`of_fb`・`rage128`・`geforce` を表示する。
 
 ## 2. 保存
 
