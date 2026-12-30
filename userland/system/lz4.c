@@ -12,6 +12,7 @@
 #include "os32api.h"
 #include "../../sdk/include/stat32.h"
 #include "lz4.h"
+#include <string.h>
 
 /* エンコーダ用定数 */
 #define LZ4_MINMATCH     4
@@ -29,6 +30,14 @@ static u8 dst_buf[140 * 1024];   /* 圧縮/展開用出力バッファ */
 /*  ハッシュテーブル (64KB) は呼び出し側で動的確保して渡す。                  */
 /*  公式 LZ4 とワイヤ互換のブロックデータを生成する。                         */
 /* ======================================================================== */
+
+/* 一致判定だけに使うので、非整列の 4 バイトをそのまま比較できる。 */
+static u32 match_word(const u8 *p)
+{
+    u32 word;
+    __builtin_memcpy(&word, p, sizeof(word));
+    return word;
+}
 
 /* 4バイトからハッシュ値を計算 */
 static u32 lz4_hash4(const u8 *p)
@@ -62,7 +71,6 @@ static int lz4_encode(const u8 *src, int src_size,
     const u8 *anchor;    /* 直近のリテラル開始位置 */
     u8 *op;
     u8 *op_end;
-    int i;
 
     if (src_size < 1) {
         /* 空入力 → 空出力 */
@@ -70,9 +78,7 @@ static int lz4_encode(const u8 *src, int src_size,
     }
 
     /* ハッシュテーブル初期化 */
-    for (i = 0; i < LZ4_HASHTABLESIZE; i++) {
-        hash_table[i] = 0;
-    }
+    memset(hash_table, 0, LZ4_HASHTABLESIZE * sizeof(*hash_table));
 
     ip       = src;
     ip_end   = src + src_size;
@@ -106,9 +112,7 @@ static int lz4_encode(const u8 *src, int src_size,
 
         /* マッチ判定: 4バイト一致 + 範囲内 */
         if (offset < 1 || offset > LZ4_MAX_OFFSET ||
-            ref < src ||
-            ip[0] != ref[0] || ip[1] != ref[1] ||
-            ip[2] != ref[2] || ip[3] != ref[3]) {
+            ref < src || match_word(ip) != match_word(ref)) {
             ip++;
             continue;
         }
@@ -117,6 +121,11 @@ static int lz4_encode(const u8 *src, int src_size,
         match_len = LZ4_MINMATCH;
         mp = ip + LZ4_MINMATCH;
         mr = ref + LZ4_MINMATCH;
+        while (ip_end - mp >= 4 && match_word(mp) == match_word(mr)) {
+            mp += 4;
+            mr += 4;
+            match_len += 4;
+        }
         while (mp < ip_end && *mp == *mr) {
             mp++;
             mr++;
@@ -141,9 +150,8 @@ static int lz4_encode(const u8 *src, int src_size,
 
         /* リテラルバイト列 */
         if (op + lit_len > op_end) return 0;
-        for (i = 0; i < lit_len; i++) {
-            *op++ = anchor[i];
-        }
+        memcpy(op, anchor, lit_len);
+        op += lit_len;
 
         /* Offset (2バイト LE) */
         if (op + 2 > op_end) return 0;
@@ -182,9 +190,8 @@ static int lz4_encode(const u8 *src, int src_size,
         }
 
         if (op + last_lit > op_end) return 0;
-        for (i = 0; i < last_lit; i++) {
-            *op++ = anchor[i];
-        }
+        memcpy(op, anchor, last_lit);
+        op += last_lit;
     }
 
     return (int)(op - dst);
@@ -221,8 +228,8 @@ static int decode_frame(u32 size)
         if (len > size - pos) return -1;
         if (block & 0x80000000u) {
             if (len > total - written) return -1;
-            for (u32 i = 0; i < len; i++)
-                dst_buf[written++] = src_buf[pos + i];
+            memcpy(dst_buf + written, src_buf + pos, len);
+            written += len;
         } else {
             int n = lz4_decode(src_buf + pos, len, dst_buf + written, total - written);
             if (n < 0) return n;

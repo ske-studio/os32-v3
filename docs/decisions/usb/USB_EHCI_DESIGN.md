@@ -262,7 +262,7 @@ struct ehci_xp  { struct ehci_set sets[USB_DMA_SETS]; u8 used; };   /* used = �
 | USB の中の `cp` (同上) | 未計測 | 14.12〜14.96 → 4.89〜4.97 秒 |
 | 同じファイルの `cp` USB → HDD | 35.00 秒 | 12.15 秒 |
 
-中身は全部一致した。PCI のキャッシュ行の長さ (0Ch、BIOS の値は 00h) を 32 バイトにしても読みは同じ約 22.7 MB/s だったので、設定しない。待ち時間 (0Dh) は BIOS の 60h のまま。QEMU mac99 は `speed=high` で mount・読み書きの照合が合格。実機の PowerMac は未確認。
+中身は全部一致した。PCI のキャッシュ行の長さ (0Ch、BIOS の値は 00h) を 32 バイトにしても読みは同じ約 22.7 MB/s だったので、今は設定しない。この値が USB メモリの上限の可能性があり、もっと速い装置 (USB 3.0 の SATA SSD) で測り直して決める。待ち時間 (0Dh) は BIOS の 60h のまま。QEMU mac99 は `speed=high` で mount・読み書きの照合が合格。実機の PowerMac は未確認。
 
 ## 9. 検査
 新しい登録検査は **ehci_host の 1 本・5 個・変異 2 本だけ** (E1)。偽 EHCI は、レジスタの箱と、ASYNCLISTADDR から QH・qTD を辿って台本の機器に流す解釈器 (IAAD は次の一巡で落とす)。

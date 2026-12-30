@@ -1,4 +1,5 @@
 #include <string.h>
+#include "endian_be.h"
 #include "tilemap_internal.h"
 
 #define MAP_W (TILEMAP_COLS * TILE_W)
@@ -26,31 +27,47 @@ static int wrap(int pos, int size)
 static void draw_block(GXRect r, int front_first)
 {
     u8 mask[16][TILE_H][4] = {0};
-    u8 covered[TILE_H][4] = {0};
+    u32 covered[TILE_H] = {0};
     unsigned used = 0;
 
     for (int layer = 0; layer < BG_COUNT; layer++) {
         BGPlane *bg = &_tilemap.bg_planes[front_first ? BG_COUNT - 1 - layer : layer];
         if (!bg->visible) continue;
+        int left = wrap(r.x - _tilemap.origin_x + bg->scroll_x, MAP_W);
+        int my = wrap(r.y - _tilemap.origin_y + bg->scroll_y, MAP_H);
         for (int y = 0; y < r.h; y++) {
-            int my = wrap(r.y + y - _tilemap.origin_y + bg->scroll_y, MAP_H);
-            for (int x = 0; x < r.w; x++) {
-                u8 bit = 0x80 >> (x & 7);
-                if (front_first && (covered[y][x / 8] & bit)) continue;
-                int mx = wrap(r.x + x - _tilemap.origin_x + bg->scroll_x, MAP_W);
+            int mx = left;
+            for (int x = 0; x < r.w;) {
+                int tx = mx % TILE_W;
+                int n = TILE_W - tx;
+                if (n > r.w - x) n = r.w - x;
+                /* 左端が最上位ビット。前の層で埋まった分を区間から除く。 */
+                u32 span = (0xffffffffu << (32 - n)) >> x;
+                if (front_first) span &= ~covered[y];
                 u16 attr = bg->map[my / TILE_H][mx / TILE_W];
                 TileDef *tile = &_tilemap.tiles[TILEMAP_ID(attr)];
-                if (tile->opacity == TILE_TRANSPARENT) continue;
-                int tx = mx % TILE_W, ty = my % TILE_H;
-                if (TILEMAP_HFLIP(attr)) tx = TILE_W - 1 - tx;
-                if (TILEMAP_VFLIP(attr)) ty = TILE_H - 1 - ty;
-                u8 pair = tile->packed[(ty * TILE_W + tx) / 2];
-                int color = tx & 1 ? pair & 15 : pair >> 4;
-                if (!color) continue;
-                mask[color][y][x / 8] |= bit;
-                covered[y][x / 8] |= bit;
-                used |= 1u << color;
+                if (span && tile->opacity != TILE_TRANSPARENT) {
+                    int ty = my % TILE_H;
+                    if (TILEMAP_VFLIP(attr)) ty = TILE_H - 1 - ty;
+                    const u8 *row = tile->packed + ty * (TILE_W / 2);
+                    u32 words[2] = {be32(row), be32(row + 4)};
+                    int step = TILEMAP_HFLIP(attr) ? -1 : 1;
+                    if (step < 0) tx = TILE_W - 1 - tx;
+                    for (u32 bits = span; bits; bits &= bits - 1) {
+                        int i = 31 - __builtin_ctz(bits);
+                        int col = tx + (i - x) * step;
+                        int color = (words[col / 8] >> (4 * (7 - (col & 7)))) & 15;
+                        mask[color][y][i / 8] |= 0x80 >> (i & 7);
+                        used |= 1u << color;
+                    }
+                    /* 色 0 のマスクは描かず、下の層が見える位置として使う。 */
+                    if (front_first) covered[y] |= span & ~be32(mask[0][y]);
+                }
+                x += n;
+                mx += n;
+                if (mx == MAP_W) mx = 0;
             }
+            if (++my == MAP_H) my = 0;
         }
         for (int i = 1; i < 16; i++) {
             if (!(used & (1u << i))) continue;

@@ -6,16 +6,21 @@
 /*                                                                          */
 /*  C89 (GNU89), -ffreestanding 対応。ヒープ/BSS不使用。                     */
 /*                                                                          */
-/*  リンク先: program と PPC kernel の専用 object。                        */
-/*  両者の最適化設定は各 build 規則を参照。boot は boot/lz4_mini.c。       */
+/*  リンク先: lz4 コマンドと両機種の kernel。                                */
+/*  最適化設定は各 build 規則を参照。boot は boot/lz4_mini.c。            */
 /*  展開ループは HDD ローダと共有する。                               */
-/*                                                                          */
-/*  注意: -O0 でコンパイルすること。                                       */
-/*  GCC -O2 のループ最適化がマッチコピーのバックリファレンス処理を           */
-/*  不正に変換し、NULLガードページへのアクセスを引き起こす問題がある。       */
 /* ======================================================================== */
 
 #include "lz4.h"
+#ifdef __KERNEL_BUILD__
+#include "kstring.h"
+#define LZ4_COPY kmemcpy
+#define LZ4_FILL kmemset
+#else
+#include <string.h>
+#define LZ4_COPY memcpy
+#define LZ4_FILL memset
+#endif
 
 /* LZ4定数 */
 #define LZ4_TOKEN_BITS 4
@@ -24,6 +29,34 @@
 #define LZ4_OFFSET_BYTES 2
 
 #define LZ4_MINMATCH  4   /* マッチの最小長 */
+
+static void copy_match(u8 *out, const u8 *prev, int offset, int len)
+{
+    if (offset >= len) {
+        LZ4_COPY(out, prev, len);
+    } else if (offset == 1) {
+        LZ4_FILL(out, *prev, len);
+    } else {
+        /* 先頭の一周期を写し、既に展開した分までを次のコピー元にする。 */
+        int done = offset;
+        LZ4_COPY(out, prev, done);
+        while (done < len) {
+            int n = done < len - done ? done : len - done;
+            LZ4_COPY(out + done, out, n);
+            done += n;
+        }
+    }
+}
+
+#define LZ4_COPY_LITERALS() do { \
+    LZ4_COPY(op, ip, lit_len); \
+    op += lit_len; \
+    ip += lit_len; \
+} while (0)
+#define LZ4_COPY_MATCH() do { \
+    copy_match(op, match_src, offset, match_len); \
+    op += match_len; \
+} while (0)
 
 /*
  * lz4_decode: LZ4ブロックの Safe 展開

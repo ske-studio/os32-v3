@@ -1,6 +1,6 @@
 # 持越し台帳 — 延ばした試験・SKIP・ホストだけの合格・未結線
 
-> 状態: **現行 (2026-12-30)** — 開いている行は 86。実機に入っている版は Ra266 が 51f64a2 (int-1230f)、G4 が 51f64a2 (2026-12-30)。行を立てた・閉じた日と理由は各行と閉鎖台帳に書き、ここには足さない。
+> 状態: **現行 (2026-12-30)** — 開いている行は 88。実機に入っている版は Ra266 が int-1230j と同じ製品コードの試しの版 (7ac6f1c)、G4 が 51f64a2 (2026-12-30)。行を立てた・閉じた日と理由は各行と閉鎖台帳に書き、ここには足さない。
 > 規則: **確かめ待ちの試験だけを持つ**。実装・設計・決定待ちの残りは計画の票 ([V3_PLAN §9](v3/V3_PLAN.md#9-台帳から移した残り-試験でない物) か担当の票) に置く (DECISIONS U98)。終わった行は、証拠の所在を票に書いてから 閉鎖台帳 (アーカイブ: `docs/archive/v3/DEFERRED_CLOSED.md`) へ移す (**元の票がアーカイブ済みなら、証拠の所在は閉鎖台帳の行と、その作業をした今の票に書く** — アーカイブは書き換えない、ユーザー決定 2026-10-22)。実行ログを貼らない。同じ延期を票・引き継ぎ・memory に写さない。
 > ここに行が無い SKIP・未実行は合格に数えない ([ROLES §4](agents/ROLES.md))。FAIL・crash・timeout を延期に書き換えない。関門に着いたら、その関門の行を全部消すまで次へ進まない。
 
@@ -12,10 +12,10 @@
 |---|---|
 | (i') 実機 Ra266 — 診断像への入れ替えか実装が先 | 1: KSTK-DF |
 | (ii-a) 実機 Ra266 立会い — 鍵盤 | 4: FEP-A-REALHW・TRI-TEXT-STOP-RA266・INPUT-REPEAT・INPUT-S4-CANCEL |
-| (ii-b) 実機 Ra266 立会い — USB の抜き挿し | 5: USB-STAT-1・USB-CLOCK-RA266・USB-TICK-BUDGET-1・USB-LANG・XUSB-RA266 |
+| (ii-b) 実機 Ra266 立会い — USB の抜き挿し | 6: USB-STAT-1・USB-CLOCK-RA266・USB-TICK-BUDGET-1・USB-LANG・XUSB-RA266・EHCI-PLUG-RA266 |
 | (ii-c) 実機 Ra266 立会い — 見る・聴く | 8: WIN-VRAM-RH・TRI-HPOS-RA266・T4T7-RH・T7B-REALHW・T3D2-D15・DEVRES-P1・GUI-TERM-LIVE-FONT・GF-DATA-RA266 |
 | (ii-d) 実機 Ra266 立会い — FD と CD | 2: LAN-BULK-RESCUE-FD・RA266-CD-UNIFY-INSTALL |
-| (iii) 実機 PowerMac G4 (7400) | 7: R128-3D-RAW・PPC-OPNA-S6・N11-RH・PPC-LINK-G4・PPC-USB-RH・PPC-SPLASH-G4・PPC-IME-RH |
+| (iii) 実機 PowerMac G4 (7400) | 8: R128-3D-RAW・PPC-OPNA-S6・N11-RH・PPC-LINK-G4・PPC-USB-RH・PPC-SPLASH-G4・PPC-IME-RH・PPC-EHCI-G4 |
 | (iv-a) pc98emu — 塞いでいた物が無くなった (先に回す) | 3: E9-1・T3C2-GUI・PPC-NEWLIB-HEAP-RECLAIM |
 | (iv-b) pc98emu — NP21/W | 19: HDPREP-2ND-DRIVE・NOFPU-1・NETCD-LGY98-NP21W・HOSTSVC-3・HOSTSVC-4・T4C1-GUEST・T4B-EXT2・H-7・SYNTH-IL・SAFE-REPLACE-REST・FEP-MISSING-STATUS・GFX2-W0-DIRECT-GUEST・SLIM-S4AB-GUEST・REDUNDANCY-E-GUEST・T3AB-R1・INPUT-V86・INPUT-CUI-BYTES・IO-TIER-LOAD・H-2 |
 | (iv-c) pc98emu — QEMU の PowerMac | 2: HSYNC-SAMESIZE・PPC-USB-LAN-RELEASE-DUP |
@@ -54,6 +54,7 @@ KSTK-DF は診断像 2 つ。
 | USB-CLOCK-RA266 | フレーム番号の停止で USB を切り離す判断を削った後の実機 Ra266 の確かめ。(1) mucom を鳴らしながら USB マウスが動き、シリアルに `usb: HC dead` が出ない (2) OHCI 2 台それぞれのポートでマウスを抜き挿しし、数秒で再び動く。[USB_DESIGN](../decisions/usb/USB_DESIGN.md) | QEMU 7450 の負荷の下では 4/4 → 0/4 に直った (os32powerpc、2026-12-22)。Ra266 fbffc68 で sampl1 を 45 秒流す間と前後に `usb: HC dead` 0 行・HID rc=0 (2026-12-22)。276af37 でマウス・キーボード・パッドを 1 回ずつ抜いて挿し、どれも動いた (2026-12-24、操作はユーザー)。残り: 音を鳴らしながらのマウスの動き、OHCI 2 台それぞれのポート | マウスの物理の操作なのでユーザーが実機の前に来た時 |
 | USB-TICK-BUDGET-1 | Ra266 で OHCI 完了・HID 入力・挿抜と共有 IRQ 負荷時の USB slot と IRQ0 の最大時間を測る。idle 繰り越し導入（2026-11-23）後は、完了の集中・挿抜・共有 IRQ 負荷で前景の usb_service の連続 IF=0 の最大時間と HID 入力の遅れも測る | 予約 90 µs は 3 HC × 30 µs の仮定 | 実測最大に余裕を加えて予約を再設定し、1 kHz で IRQ0 最大 200 µs 以内と入力継続を確認して閉じる |
 | USB-LANG | USB 鍵盤で LANG1・LANG2 の実際の HID report を採取して確認 | 実機での採取は USB の段 1E に依る | TASK_USB の 1E の後 |
+| EHCI-PLUG-RA266 | 実機 Ra266 で、USB 2.0 の口の抜き挿しを確かめる。(1) USB メモリを抜き、挿し直して mount できる (2) 鍵盤・マウスを同じ口に挿し替えて、USB 1.1 の側で動く (3) USB 2.0 のハブ越しに USB メモリを読める (4) 大きい `cp` の途中で CTRL+C を押すと止まり、次の読み書きが動く。[USB_EHCI_DESIGN](../decisions/usb/USB_EHCI_DESIGN.md) §10 | 読み書き・中身・速さは 2026-12-30 に合格。抜き挿しと打鍵は人の手が要り、ハブは実物で試していない | ユーザーが Ra266 の前に来た時 |
 
 ## (ii-c) 実機 Ra266 立会い — 見る・聴く
 
@@ -91,6 +92,7 @@ HDD への導入は済み (51f64a2、HFS のローダも同じ版)。
 | N11-RH | PowerMac3,3 の USB の線 0x1b・0x1c が配られること ([割り込み設計](../decisions/ppc/PPC_IRQ_DESIGN.md) §8) | mac99 と実機で配線が違う。2026-12-29 の G4 (3b679c3) は KDEBUG=0 で、線と回数が出ず未確認 | **ユーザーが G4 の前にいる時**に KDEBUG=1 で起動し (止まると戻しは人の手)、`peek` で `irq_lines` の 2 つの線の tick_stamp と `irq_unexpected` を時間を空けて 2 回読む。tick_stamp が進み、`irq_unexpected` が増え続けず、boot.log に `IRQ unavailable, polling`・`[isr] unclaimed`・`[irq] storm` が無ければ閉じる。黙っている線は鍵を押すか挿して見る。終わったら KDEBUG=0 に戻す |
 | PPC-USB-RH | PowerMac 実機の USB キーボードから製品 sh への入力・修飾・行編集・抜去 | 実装段は QEMU mac99 と host のみ | P2 と H7 の 5 部品と xgip と N11-3 を載せた実機で検証する。導入後の HDD で一般の HID パッドと Xbox のパッド (GIP 045e:02d1 か XUSB) を挿し、in2_test の能力・ボタン・軸・抜去の表示を PC-98 と照合する。usb.mod を外した像で、OF が渡した後の OHCI_CONTROL を 1 回読む (部品が無いと OS32 は OHCI を止めない。動いたままなら、失敗の道で bus master を落とす)。QEMU の合格を実機の合格に数えない |
 | PPC-IME-RH | [N6 §4・確定](../decisions/ppc/PPC_USB_IME_DESIGN.md) の CUI・GUI の変換・確定・取消とかな・英数の入切 | 実鍵盤での FEP 操作が未確認。usage 採取は USB-LANG | G4 の HDD 起動で Apple JIS と変換・無変換付き JIS を使って確認。かなの後のマウスキーは、本線の見直しの後に見る |
+| PPC-EHCI-G4 | PowerMac G4 の実機で、USB 2.0 の口に挿した USB メモリの mount・読み書きの照合と、USB 1.1 の鍵盤・マウスが今までどおり動く事。口が無い機体なら、USB 1.1 の道で同じ読み書きを見る。[USB_EHCI_DESIGN](../decisions/usb/USB_EHCI_DESIGN.md) §8・§10 | QEMU mac99 だけで合格 (2026-12-30) | G4 を main の版に更新し、ユーザーが USB メモリを挿した時 |
 | PPC-SPLASH-G4 | [起動ロゴ段 1](../decisions/ppc/PPC_SPLASH_DESIGN.md#8-受入と試験) A6 | G4 の画面幅と行の長さは異なる。実機での位置と復帰は未確認 | PM が HDD 導入後の起動で絵が中央に出てシェルの文字へ戻ることを確認する。1920×1200 なら左上は (640,400) |
 
 ## (iv-a) pc98emu — 塞いでいた物が無くなった (先に回す)

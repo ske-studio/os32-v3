@@ -332,7 +332,6 @@ ifeq ($(IMAGE),powermac)
 $(KB_OUT)/sys/platform/powermac/ide_tree.o: private TU_CFLAGS += -DPM_INSTALL_MEDIA=1
 endif
 
-$(KB_OUT)/lib/lz4.o: private TU_CFLAGS += -O0
 $(KB_OUT)/%.o: %.c $(KB_OUT)/memmap_layout.h $(KB_GEN)/stamp $(kb_files)
 	@mkdir -p $(dir $@)
 	$(call kernel_cc,$<,$(PM_PAIRED),$(call kb_src,$<)) -o $@

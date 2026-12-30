@@ -5,7 +5,6 @@
         int match_len;
         int offset;
         const u8 *match_src;
-        int i;
 
         /* トークン読み込み */
         if (ip >= ip_end)
@@ -30,9 +29,7 @@
          * ip + lit_len 形式はポインタラップですり抜けるので差分比較 */
         if (lit_len > (int)(ip_end - ip)) return -1;
         if (lit_len > (int)(op_end - op)) return LZ4_ERR_OUTPUT;
-        for (i = 0; i < lit_len; i++) {
-            *op++ = *ip++;
-        }
+        LZ4_COPY_LITERALS();
 
         /* 最終シーケンス判定: 入力を全て消費したらここで終了 */
         if (ip >= ip_end)
@@ -59,12 +56,9 @@
             } while (s == 255);
         }
 
-        /* マッチコピー (オーバーラップ対応: 1バイトずつコピー) */
         if (match_len > (int)(op_end - op)) return LZ4_ERR_OUTPUT;
         match_src = op - offset;
-        for (i = 0; i < match_len; i++) {
-            *op++ = match_src[i];
-        }
+        LZ4_COPY_MATCH();
     }
 
     return (int)(op - dst);

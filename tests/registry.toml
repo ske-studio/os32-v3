@@ -10456,7 +10456,7 @@ sources = [
   "userland/lib/tilemap/tilemap_compose.c", "userland/lib/tilemap/tilemap_internal.h",
   "userland/lib/tilemap/libos32tilemap.h", "userland/lib/asset/libos32asset.h",
   "userland/lib/gfx/libos32gfx2.h", "userland/lib/gfx/v2/sprite.c",
-  "userland/lib/gfx/v2/text.c", "lib/utf8.c", "lib/utf8.h", "sys/include/endian_le.h",
+  "userland/lib/gfx/v2/text.c", "lib/utf8.c", "lib/utf8.h", "sys/include/endian_be.h", "sys/include/endian_le.h",
   "sys/hal/gfx/v2/cursor_layer.c", "sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h",
   "tests/support/fixtures/gfx2/gfx2_no_layers.c",
   "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/layer_present.c", "sys/hal/gfx/v2/cursor_blend.c", "sys/hal/gfx/v2/layer_private.h",

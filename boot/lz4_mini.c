@@ -11,6 +11,12 @@
 #define LZ4_ERR_OUTPUT BOOT_LZ4_ERR_OUTPUT
 #define LZ4_MINMATCH  4
 
+/* ローダーでは従来の前向きコピーを使う。 */
+#define LZ4_COPY_LITERALS() \
+    for (int i = 0; i < lit_len; i++) *op++ = *ip++
+#define LZ4_COPY_MATCH() \
+    for (int i = 0; i < match_len; i++) *op++ = match_src[i]
+
 int boot_lz4_decode(const u8 *src, int compressed_size,
                     u8 *dst, int dst_capacity)
 {

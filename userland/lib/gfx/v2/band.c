@@ -267,18 +267,32 @@ static int render(GX *g, const struct gx_band *b, struct grid *p, GXRect r, GXRe
         int rc=edge(g,b->op->dst,r,p->dc,p->dst,false,NULL);
         if (rc) return rc;
     }
-    for (int y=r.y; y<r.y+r.h; ++y) {
-        int start=r.x;
-        for (int x=r.x; x<r.x+r.w; ++x) {
-            bool write=pixel(b,p,s,x-b->dr.x,y-b->dr.y,at(p->dst,r,x,y,p->dc));
-            if (p->dense || (write && x+1<r.x+r.w)) continue;
-            int width=x+write-start;
-            if (width) {
-                int rc=edge(g,b->op->dst,(GXRect){start,y,width,1},p->dc,
-                            at(p->dst,r,start,y,p->dc),true,NULL);
-                if (rc) return rc;
+    const GFX2_Op *o=b->op;
+    u32 size=r.w*p->dc*r.h;
+    bool simple=p->dense && !p->old && !b->ext && !(o->flags & ~GFX2_F_CLIP);
+    if (simple && o->op==GFX2_OP_FILL && o->rop==GFX2_ROP_PATCOPY) {
+        gfx2_px_write(p->dst,b->desc[2].fmt,o->fg.v);
+        for (u32 n=p->dc; n<size; n*=2)
+            memcpy(p->dst+n,p->dst,smaller(n,size-n));
+    } else if (simple && (o->op==GFX2_OP_COPY || o->op==GFX2_OP_STRETCH) &&
+               o->rop==GFX2_ROP_SRCCOPY && !p->convert &&
+               b->sr.w==b->dr.w && b->sr.h==b->dr.h) {
+        /* walk が退避と読み出しを済ませたタイル。両方とも行間に隙間がない。 */
+        memcpy(p->dst,p->src,size);
+    } else {
+        for (int y=r.y; y<r.y+r.h; ++y) {
+            int start=r.x;
+            for (int x=r.x; x<r.x+r.w; ++x) {
+                bool write=pixel(b,p,s,x-b->dr.x,y-b->dr.y,at(p->dst,r,x,y,p->dc));
+                if (p->dense || (write && x+1<r.x+r.w)) continue;
+                int width=x+write-start;
+                if (width) {
+                    int rc=edge(g,b->op->dst,(GXRect){start,y,width,1},p->dc,
+                                at(p->dst,r,start,y,p->dc),true,NULL);
+                    if (rc) return rc;
+                }
+                start=x+1;
             }
-            start=x+1;
         }
     }
     return p->dense ? edge(g,b->op->dst,r,p->dc,p->dst,true,NULL) : 0;
