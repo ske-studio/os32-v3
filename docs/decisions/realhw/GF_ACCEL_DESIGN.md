@@ -1,49 +1,20 @@
 # GeForce 6200 (NV44A) の転送高速化 — 確定設計 (段 0: dword present + MTRR WC、未達時だけ M2MF)
 
-> 出所: ~/os32-tmp/run/gf-accel/DESIGN.final.md (astra 起草 r1〜r3、Opus レビュー 2 回)。
-> 状態: **現行 (2026-11-01)** — 段の状態は票 TASK_GF_ACCEL が持つ。
+> 状態: **現行 (2026-11-01)** — 段 0 は実装済み。段の状態とユーザーの決定は票 TASK_GF_ACCEL が持つ。
 
-起草: Codex（実行モデル ID は確認できず）。2026-11-01。段 0 は実装済み。present の測定は 票 TASK_GF_ACCEL §2 (全面 640×480 の p50/p95)、全域 WC の書きの測定は [DVD_SHADER_DESIGN](../gui/DVD_SHADER_DESIGN.md) §8 (1,036,800 B)。典型操作の受入は別。
-対象: Ra266 / PCI バス 0 の列挙で見つけた位置 / 10de:0221、640×480×8、pitch=640、表示先頭=0。整数のみ、単一 CPU・協調切替。
-## r2→r3 の変更
-- P2-1: PTE・台帳型・native 検査を不変とし、MTRR の取得/復元と注記に縮小。§7 の6段を削除し、§8 の試験・変異も追従。
-- P3-2: CPUID.80000000 の最大拡張 leaf を確認してから 80000008 を読み、非対応時は36 bit。
-- P3-3: dword 転送の整列判定を OS32 の uptr に修正。
-- P3-4: push DMA は H:1051–1053 の flags0=3002h・flags2=base|2 を維持し、RO 化を撤回。
+測定の結果: present の全面 640×480 は票 TASK_GF_ACCEL §2、BAR1 全域の WC の書き込み (1,036,800 B) は [DVD_SHADER_DESIGN](../gui/DVD_SHADER_DESIGN.md) §8。典型操作の受入はまだ。
 
-## r1→r2 の変更（履歴、r3 の修正を優先）
-- U1: ユーザー決定「段0を先に、足りれば終了」を採用。CPU の dword/WC で目標を満たせば GPU 加速は作らない。
-- P1-転送: byte UC → dword UC → dword WC を比較する段 0 を本票の中心とし、行端・写像属性・WC 排出を具体化。
-- P1-閾値: CPU の最良実測を基準に変更。レビューの帯域・所要時間は予測であり受入値にしない。
-- P2-Command: 後続の状態比較に bus/devinit だけでなく sys/dev/video/geforce/diag/gf_stage_state.c と recover_profile.c を含める。
-- P2-BM: firmware の Command=0106h・latency=60h・PCI cache line size=0 を生データで確認し、計測欄に追加。
-- P2-RO: 後続の PCI 入力 DMA と push DMA を GPU 視点 RO に変更、flags0 の RO と flags2 の非 RW を対で設定。
-- P2-ring: 後続の ring/notify/試験面を BAR1+80000h 以降へ移し、表示用 512 KiB の WC 域と分離。
-- P3-引用: NV44A→nv44_gr_new と nv04_mmu を引用し直す。GART 不要の根拠は非 clone の物理 PCI 経路とする。
-- P3-規模: fill/copy は後続の gf_accept.c に集約。現行 FD の FAT12 空き実数と段 0 の増分見積りを記載。
-
-## 1. 現行経路・性能目標（r1 の観測は維持）
-参照略号: `O/`=/home/hight/os32-v3/、`R/`=/home/hight/os32-tmp/refs/geforce6200/、`N/`=R/nouveau/drivers/gpu/drm/nouveau/。
-`H`=R/xf86-video-nv/src/nv_hw.c、`X`=同 nv_xaa.c、`E`=R/xf86-video-nouveau/src/nv04_exa.c、`F`=R/nouveau-v6.1/drivers/gpu/drm/nouveau/nv04_fbcon.c。
-資料の版・許諾は R/INDEX.md・LICENSES.md。以下の nouveau .c は MIT、頭書きなしのヘッダは写さない。
-| 経路・契約 | 実物と意味 |
-|---|---|
-| アプリ/gshell → RAM CLIENT | O/userland/rust/libos32gui/src/draw.rs、gshell/src/chrome.rs:64–69、O/gfx/gfx_core_framebuffer.inc |
-| dirty → present → VRAM | O/userland/gshell/src/wm.rs → O/gfx/gfx_vram.c:43–62,255 → backend_geforce.c → gf_present.c |
-| 現行の転送 | 1 byte ごとの volatile store、行ごとの point、最後に BAR0 read。既存 gf_present.o は text=277 B、内側は `mov %bl,(%ecx)` |
-| fill/blit | gfx_core_api.inc は backend 委譲。調べた GUI 呼出側には HW 口の利用なし。RAM 描画・合成は段 0 後も CPU |
-| 他表示との共存 | O/docs/decisions/realhw/RA266.md §1-1。98/Trident/Cirrus を保持、GF の BAR の再配置や legacy decode の変更を足さない |
-- 既存票の「加速なし」と実コードの食い違いは r1 同様 0 件。RAM CLIENT と VRAM CLIENT の契約差を隠して HW fill/blit を公開しない。
-- 全面は 307,200 B。段 0 は CPU→VRAM を改善するが、RAM 描画・窓合成・dirty 管理の時間は消えない。
-- 受入目標: 固定台本の窓移動/スクロール/カーソルの更新処理 p95≤33 ms、全面 present p95≤16.7 ms、表示一致・既存回帰なし。
-- `Tbest` は byte UC/dword UC/dword WC のうち、その実機で成立した最速の CPU 経路の全面 present p95。小矩形の退行も別に判定する。
-- 目標を満たせば段 0 で終了。未達なら内訳を調べ、転送が主因の場合だけ M2MF の試作へ進む。RAM 描画が主因なら GPU 転送を作る根拠にしない。
-- 後続の本番採用は M2MF 全面 p95≤0.8×Tbest、典型操作の改善、小矩形は CPU 選択で退行なしが条件。交点が無ければ M2MF を製品に載せない。
-- P100 の参考値は `Tcpu266×266/100 + Tpci + Tgpu`。P100 には MTRR が無いので Ra266 の WC 値を P100 の保証にしない。実機未測定の帯域を合否に使わない。
+## 1. 現行経路・性能目標
+- 対象は Ra266 の GeForce 6200 (10de:0221)、既定の画面 640×480×8、pitch 640。整数だけ、単一 CPU・協調切替。
+- 既定の画面では、RAM の CLIENT に CPU が描き、変わった矩形を present が VRAM へ写す。全面は 307,200 B。段 0 が速くするのは CPU→VRAM だけで、RAM への描画・窓の合成・矩形の管理の時間は消えない。
+- PM の案の目標: 窓移動・スクロール・カーソルの更新処理 p95≤33 ms、全面 present p95≤16.7 ms。**ユーザーの決定ではない。**「足りる」かは実測をユーザーに示して決める。表示の一致と既存の回帰なしも条件。
+- `Tbest` は byte UC・dword UC・dword WC のうち、その実機で成立した最速の CPU 経路の全面 present p95。小さい矩形の退行も別に見る。
+- present を M2MF に替えるのは、転送が主因で、M2MF の全面 p95≤0.8×Tbest、典型操作が改善し、小さい矩形に退行が無い時だけ。
+- MTRR の無い機械 (P100) に Ra266 の WC の値を当てはめない。実機で測っていない帯域を合否に使わない。
 
 ## 2. 段 0a: dword present
-- 変更点は O/drivers/video/geforce/gf_present.c。クリップ、各行の point、pitch、計数、正常終了の BAR0 read の契約は維持。
-- 手本: R/xf86-video-nouveau/src/nouveau_exa.c:29–39 の NVAccelMemcpyRect、:375–386 の CPU fallback（MIT）。src/dst pitch を独立に進める線形コピーを採る。
+- 実装は sys/dev/video/geforce/gf_present.c。クリップ、各行の point、pitch、計数、正常終了の BAR0 read の契約は維持。
+- 手本: xf86-video-nouveau の src/nouveau_exa.c:29–39 の NVAccelMemcpyRect、:375–386 の CPU fallback（MIT）。src/dst pitch を独立に進める線形コピーを採る。
 - 同手本は memcpy に委譲し、dword/byte の具体列は規定しない。以下の幅固定 store と端処理は OS32 独自。全行連結の最適化は行ごとの point を失うので採らない。
 - 8bpp は palette index の byte 列、変換しない。各行 `s=client+y*client_pitch+x`、`d=display+y*display_pitch+x`、`n=w` とする。
 ```c
@@ -73,7 +44,7 @@ while (n) { *d++ = *s++; --n; }
 - 重なりが無い場合は最小番号の V=0 の組を 1 個借りる。元 PHYSBASE/PHYSMASK を無効 bit 以外も丸ごと保存、他の組・固定 MTRR・DEF_TYPE の元値を保持する。
 - `addr_mask=((1ULL<<MAXPHYADDR)-1)&~0xfffULL`、BASE=`(base&addr_mask)|1`、MASK=`(~(length-1ULL)&addr_mask)|0x800`。P6/36bit の例は BASE=00000000:30000001、MASK=0000000f:f0000800。
 ### 3.2 BAR1 の写像と実効型
-- PM 確認済み（REVIEW.r2 P2-1、SDM 表11-6）: Ra266 の P6 は PCD=1/PWT=0 と MTRR=WC の組合せで実効 WC。現行の表示75頁・supervisor/PRESENT/RW・PCD=1/PWT=0/PAT=0 を保持する。PWT=1（PCD|PWT は UC を強制）の PTE は作らない。
+- SDM 表11-6 と [LKML 2001-03](https://cs.helsinki.fi/linux/linux-kernel/2001-03/0488.html) で確認: Ra266 の P6 は PCD=1/PWT=0 と MTRR=WC の組合せで実効 WC。現行の表示75頁・supervisor/PRESENT/RW・PCD=1/PWT=0/PAT=0 を保持する。PWT=1（PCD|PWT は UC を強制）の PTE は作らない。
 - PAT 対応 CPU では PAT2=UC- を確認する。BAR0 の実効 UC と表示・BAR0 の恒等写像を検査する。命令の輪と一時窓は PCD、利用者の窓も gf_backend_v2 の vram_map_attr で PCD に固定する。別名の走査は不要。
 - 永久 UC 予約と DISPLAY surface は維持する。WC は輪も含む。VRAM 容量に合わせると装置の読取りが要り、下半分だけでは面の配置を制約する。輪を UC に分けると整列と 2 本目の組が要る。P6 には PAT がない。全域を取れない時は小さい区間で再試行しない。
 - BIOS WC 借用時は PTE 不変のため byte/dword の実効 UC 比較を作れない。その比較を理由付き SKIP とし、WC の値を UC として記録しない。終了時も BIOS の WC を保持する。
@@ -126,7 +97,7 @@ int (*wc_start)(void); int (*wc_stop)(void);
 - gshell の既存 dirty/present 境界とイベント処理入口/更新完了に受入時だけ計時を入れ、RAM 描画/合成と present を分離する。同じ窓・移動幅・スクロール量・入力間隔で3方式を比べる。
 - PCI config 0x0c の cache-line size は dword 単位、0 は未設定として記録（CPU cache line と混同しない）。Command/latency/BAR raw、CPUID family/model/stepping、MTRRCAP/全組/DEF_TYPE、PAT有無、元/現 PTE も採る。
 - CPU cache line は対応 leaf4、なければ P6 の leaf2 descriptor を [SDM Vol.2 CPUID 表](https://cdrdv2-public.intel.com/868137/325462-089-sdm-vol-1-2abcd-3abcd-4.pdf)で解読（raw も保存）。CLFLUSH 非対応の P6 で leaf1 EBX の値を line size として使わない。不明なら不明と記す。
-- 受入用 platform.report callback を kernel 側 gf_wc.c に持たせ、計測完了後の record を serial_puts（O/drivers/char/serial.h）へ出す。計時中のシリアル出力を止め、常用版に sample 配列を含めない。
+- 受入用 platform.report callback を kernel 側 gf_wc.c に持たせ、計測完了後の record を serial_putsへ出す。計時中のシリアル出力を止め、常用版に sample 配列を含めない。
 - tools/ops/gf_accel.py は保存済みシリアルログから版/設定/個別時間を照合し集計。実機操作は PM→ノート側セッション、表示の判定は RA266.md §3-1 のカメラ、数字はシリアル。
 
 ### 5.1 受入版の作成と入替 (S14〜S16/T3)
@@ -183,16 +154,9 @@ WC不成立は理由付きSKIPで、比較の合格と数えない。レコー�
 [gf_accel](../../design/tools/accept/gf_accel.md)。実機はGUI終了後の元MSR/PTE復元、
 再GUIと他表示への復帰、既存ゲスト回帰も別に確認する。host結果だけで受入としない。
 
-## 6. 規模と現在の成果物（読み取り実測、再ビルドなし）
-| 項目 | 2026-11-01 の値・段 0 の見積り |
-|---|---|
-| geforce.mod / kdebug.bin | 39,596 B / 127,748 B。gf_present.o text=277 B。段 0 の部品増分は 0.5–1.5 KiB、kernel の MTRR/寿命接続は 2–4 KiB の設計見積り（未ビルド） |
-| RAM | 保存 PTE・台帳差分は不要、lease/状態等で1 KiB未満の見積り、DMA bounce 不要。受入版のみ300 sample×u32程度を追加 |
-| 2HD images/os32_boot.img | 1,261,568 B、1024 B/cluster、全1221・空85 cluster = **87,040 B (85 KiB)**。64 KiB下限まで21 KiB |
-| 1.44 MB images/os32_boot144.img | 1,474,560 B、512 B/cluster、全2849・空592 cluster = **303,104 B (296 KiB)** |
-- FAT12 の BPB から data cluster 数を求め、cluster 2..末尾の FAT entry=0 を数えた。像の SHA256: 2HD=`332da004480afb4ca4b5a77cc714f6abe7e0ee4883611120719cb98b541daeb9`、144=`760a5e48259fde940488eb46ce78330e4f391ddf4c1fe1ac636b1ffcfbe14c89`。
-- GF は MINIMAL/起動FDに含む。kernel圧縮差・cluster丸めがあるため上の増分を空きから単純減算して合格にしない。実装後 make all の2像で空き≧64 KiBを再確認。
-- 常用 MTRR は kernel の専用 OBJS、gf_accept は受入構成だけ。hwdev/gf wildcard へ加速源を追加しない。kdebug の native は変更せず、image/mem/span（256/256/512 KiB）を実測する。
+## 6. 規模と現在の成果物
+- 受入用の配列と計時は受入の部品だけに入れる。常用の geforce.mod・kdebug.bin・起動 FD の像には入れない。
+- GeForce の部品は起動 FD に入る。大きさを変えたら、`make all` の後に 2HD と 1.44 MB の像の空きを見る。部品や圧縮前のカーネルの増分から引き算で決めない (圧縮と cluster の丸めがある)。
 
 ## 7. 段 0 のファイル割当て
 段はすべて入った。段 0 の履歴は票 TASK_GF_ACCEL §2、現行の条件は §3。ファイルごとの役目は [geforce_module](../../design/drivers/video/geforce/geforce_module.md)・[gf_wc](../../design/drivers/video/geforce/gf_wc.md)・[mtrr_wc](../../design/arch/x86/kernel/mtrr_wc.md) を見る。
@@ -216,21 +180,10 @@ WC不成立は理由付きSKIPで、比較の合格と数えない。レコー�
 - Ra266 は3方式の画面/byte照合（計時外readback）、p50/p95、MTRR/PTE実値、通常のGUI終了後のWC保持、identity喪失時と再起動時の原状態復元、再GUI、他表示への復帰を確認。WC能力が足りなければ段0bは未受入と明記する。
 - hostは実CPUのWC/PCI排出を証明しない。§1の目標判定は実機の正常sampleと同じ版のカメラ確認に限る。実行の状況は票 TASK_GF_ACCEL §2。
 
-## 9. 段 0 未達時だけの後続 M2MF（r1 §3–4 を縮約・修正）
-- 1チャネルDMA push、静的PRAMIN/RAMHT/PGRAPH/PFIFOの列は r1 §3.2–3.4 / H:983–1053,1166–1419 / X:203–281 を出発点とし、再開時に実装票へ展開して再レビューする。未実証の列を通過済みとしない。
-- NV44A は N/nvkm/engine/device/base.c:677–696 → gr/nv44.c:78–107（initはnv40、M2MF=0039）。mmuはbase.c:688のnv04。PCI物理入力は dma/usernv04.c:46–68,97–127 の非VM・非clone経路なのでGART不要。
-- WC=[0,80000h)、ring=[80000h,88000h)、notify=[88000h,88020h)、試験面=[90000h,db000h)。BAR1先頭1MiB写像、ring等の実効型はUC、PRAMIN別予約。BIOSの広いWCがある場合もringの実効UCを確認する。
-- 32KiB連続・整列bounce、GPU視点ROのPCI snoop入力={2703dh,7fffh,phys,phys}。入力のROはflags0|4000h、flags2のRW bit2hを付けない（usernv04.c:119–127）。push DMA は H:1051–1053 の3語を維持し、flags0=3002h、limit=7fffh、flags2=80000h|2h とする。RO 7002h は今回は採らず、手本から外すなら理由を示して後続票でレビューする。宛先/notifierは書込み可能。
-- M2MFはE:399–427の0184/0188結線→030cから8word→notify/kick、GET==PUTかつPGRAPH idleまで待つ。bounce再利用・CPU fallbackの前にGPU停止を確認し、停止不能なら資源保持して既存失敗経路へ。
-- BM遷移0102→0106→0102はbus.c:29,109/devinitの期待値に加え sys/dev/video/geforce/diag/gf_stage_state.c・recover_profile.c を扱う。recoverへ渡す前にGPU停止と0102 readbackを完了させる境界を固定し、0106のまま旧profileを走らせない。
-- fill/copyはgf_accept.c内の非表示面検査だけ（F:32–73）、HALの能力は公開しない。IFC/SIFM/カーソル/3D/Xv/複数モードは範囲外。GPU停止→WC復元の順に寿命を拡張する。
-- 未決のユーザー判断は0件。性能・WC可否・容量は観測事項。段0合格なら本節のファイル・DMA buffer・objectは作らない。
+## 9. 段 0 未達時だけの後続 M2MF
+**旧い配置の案は使わない。** WC を BAR1 の先頭 512 KiB に限り、命令の輪・通知・試験面をその後ろの UC に置く形だった。再開する時は、今の BAR1 全域の WC (§3) と、輪の書込みを排出してから PUT を出す順 (§4) を前提に作り直し、レビューをやり直す。
 
-## 反論
-- 今回（r2→r3）は0件。以下は r2 の履歴で、REVIEW.r2 で妥当と確認済み。
-- P3-引用（前回1件）: usernv04.c:52–60 の clone はページ表を参照し、:97–102 はVMをPCI/RWへ変換する経路であるため、それ自体をGART不要の根拠にはしない。物理PCI/非cloneの:46–68,104–127へ引用を訂正した。
-
-## 確定 (2026-11-01)
-- r3 を確定版とする。Opus の第 2 回 (条件付き Approve) の条件 P2-1・P3-2・P3-3・P3-4 は r3 で反映済み (PM が r2→r3 の変更行で確認)。P2-1 の根拠は PM が確認: LKML 2001-03 (https://cs.helsinki.fi/linux/linux-kernel/2001-03/0488.html) — SDM 表の「PCD=1・PWT=0・MTRR WC → WC」。
-- ユーザー決定 (2026-11-01、原文の選択肢): 「段0を先に、足りれば終了 (Recommended)」。
-- 目標の値 (§1 の 16.7ms / 33ms) は PM の案で、ユーザーの決定ではない。「足りる」かは段 0 の実測をユーザーに示して決める (2026-11-02 改め、ユーザー指摘)。
+M2MF の転送そのものは `accel_m2mf.c` にある。present を M2MF にする口は試験用 (`gf_present_m2mf.c`) だけ。作り直す時も効く条件:
+- 採る条件は §1。
+- 転送に使う RAM の再利用、CPU の道への切替、部品の停止は、GPU が止まった事を確かめてから行う。止められなければ RAM を返さず、既存の失敗の経路へ進む。
+- 寿命は GPU の停止 → WC の復元の順。

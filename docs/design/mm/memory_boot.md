@@ -41,6 +41,6 @@ u32 memory_boot_detect(u32 mem_kb)
 - 高位 RAM があっても低位の連続アリーナ (`physmem_legacy_end`、exec のレイアウト) は変わらない。`sys_usable_mem_end()` は workspace の下端のまま。workspace と metadata は `[MEM_PHYS_WORKSPACE_FLOOR, MEM_SYSTEM_SPACE_BASE)` の内側。ブート窓より上の恒等 PT は全部 workspace から取る。
 - 検出量の最終ページまで確保・解放できる (`pgalloc_limit_pfn()` は検出量ちょうど、2GB を超える申告では丸めた量)。
 - `memory_boot_ram_kb()` は登録した span の合計 (低位 + 高位 + 追加成功時の 1024 KB)。上端 `sys_mem_kb` とは別で、追加しない高位 RAM のある構成では差が 15〜16MB の穴の 1MB (PowerMac は高位の穴の分も) になる。8MB 構成では一致する。
-- デバイス窓を張れるかは「RAM の上端」でなく「窓に RAM が登録されているか」(`pgalloc_range_has_ram`、`docs/design/mm/pgalloc.md`) で決める。15MB・32MB 構成では上端が窓より上でも、システム空間は穴なので窓を張れる。
+- デバイス窓を張れるかは「RAM の上端」でなく「窓に RAM が登録されているか」(`pgalloc_range_has_ram`、`docs/design/mm/pgalloc.md`) で決める。15MB・32MB 構成では上端が窓より上でも、システム空間を追加していなければ穴なので窓を張れる。SYS16M で追加した後は、この範囲の装置窓を認めない。
 
 検査: `test_memory_boot.py (旧版 61b2b8039959)` (`memory_boot_host.c`)・`test_physmem.py (旧版 e8cb10046c4d)` (`test_high_ram_has_no_artificial_ceiling`)・`test_pgalloc_range.py (旧版 7c17bcf37682)`。`memory_boot_detect` の実ハードの動き (0594h の読み・書き込みの確認) はホストで確かめられない。

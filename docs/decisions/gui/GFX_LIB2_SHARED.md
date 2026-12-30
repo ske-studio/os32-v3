@@ -84,7 +84,7 @@
 |行|持ち主|使う詳細|中身|根拠・採らなかった記述|
 |---|---|---|---|---|
 |S-P-1|8|2・6・7|順に GUI wire／製品 export 版・最小件数／OS32X ABI・shlib protocol。K0a＝2／2・124／3・2（独立探針は欄0で本人 API を渡す）。M2・6a＝3／3・125／4・3、欄124は借用 init。R1＝3／3・125／5・3。版4・126欄（欄125は gfx2_mpeg_block）は独立探針だけに使う。静的子は protocol=0。PowerMac は各段の静的 SDK の署名を照合する。実行時の照合は既存の各 1 回（exec の読み込み、shlib の登録、client の bind、INIT）で、同じ版・件数を別の層で照合し直さない。|[詳細6](GFX_LIB2_D6_DESIGN.md) §4、[詳細8](GFX_LIB2_D8_DESIGN.md) §2.1・§4。tools/mkshlib.py（main・fix）、sys/kern/exec/exec_image_map.inc（exec_image_reject_reason）。|
-|S-P-2|8|2・6|PC-98 の製品表は M2 から 6a まで維持し、R1 で同じ表を再包装する。件数・順序・symbol は包装時に mkshlib で確かめる。実行時は bind が export の版を 1 回見て、欄0 init(api) の成功で表を公開する。6f の子は両機種とも静的にリンクし、map と GFX の印、protocol 0 を確認する。|[詳細6](GFX_LIB2_D6_DESIGN.md) §4・§5、[詳細8](GFX_LIB2_D8_DESIGN.md) §2.1・§4。tools/mkshlib.py（parse_asm_table・check_table・main）、build/programs.mk（userland/libos32gui.shlib）。|
+|S-P-2|8|2・6|PC-98 の製品表は M2 から 6a まで維持し、R1 で同じ表を再包装する。件数・順序・symbol は包装時に mkshlib で確かめる。実行時は bind が export の版を 1 回見て、欄0 init(api) の成功で表を公開する。|[詳細8](GFX_LIB2_D8_DESIGN.md) §2.1・§4。tools/mkshlib.py（parse_asm_table・check_table・main）、build/programs.mk（userland/libos32gui.shlib）。|
 |S-P-3|8（WM 内部表）|1・2・7|段0 B の32欄に末尾追加した欄は 2 つ（K0b、実装済み）。32 `I (*handoff_arm)(W a,W enable)`、33 `I (*head_info)(W a,W head,GFX2_HeadInfo *out)`。M2 は欄を足さない。欄の有無は取得口 gfx_table_get(version, required) の 1 回の照合で決まる。required は使う末尾の欄までのバイト数で、L0 と M2 resident は 144。利用者が欄ごとに size を見直す事はしない。|段0 B、[詳細8](GFX_LIB2_D8_DESIGN.md) §2.2・§2.3・§2.4・§4。sys/kern/exec/shell_service.h（WmGfx・ShellService）。|
 
 ## 呼び手の区分と走査形式

@@ -393,7 +393,7 @@ static struct gart_table gart[GFX2_MAX_ADAPTERS];
 | L5 | 見本 `g3ddemo`、`gfxdiag 3d`・`dev` | userland/cmds/g3ddemo.c (新)、gfxdiag.c、build/apps.mk・app.conf、assets/i18n/ja.po・en.po、userland/deploy.yaml | §8、3l §7.1・§7.4 | — |
 | L6 | gx: 2 つ目の画面・flip・帰線・gamma・DPMS、端子の欄 (GAP 24・26)、gfxmode の新しい語 (端子は保存しない) | U/draw_display.c・context.c・surface.c・modekey.c、os32_gfx2_draw.h、gfxmodes.c、userland/shell/cmd_sys.c、docs/07_shell.md、docs/design/userland/system/gfxmodes.md | §4.5、3l §7.5 | gfx2_gx_extended |
 
-実機で見て決める段 (ソースは定数か 1 関数)。実機で動いた記録は状態の行と 3g §4.5 の分だけで、下の表は照合待ち:
+実機で見て決める段 (ソースは定数か 1 関数)。実機で動いた記録は状態の行と 3g §4.5、MPEG の [DVD_SHADER_DESIGN](DVD_SHADER_DESIGN.md) §8・§9 の分だけで、下の表は照合待ち:
 
 | 段 | 見る物 | 後 |
 |---|---|---|
@@ -401,7 +401,7 @@ static struct gart_table gart[GFX2_MAX_ADAPTERS];
 | X1b | mip・cube・volume (swizzle と線形) の並び、模様の向き、2D や同じ束で描いた直後の texture | G7b |
 | X1c | FP16・FP32 の描き先、装置が index を VRAM から読む道 (通れば G3 の index の 1 関数を替える) | G7b |
 | X1d | 裏から読む鍵、NV12・bicubic の四角、重ね合わせ。彩度・輪郭が画面の切り替えの後に残るか (残らなければ切り替えの後に書き直す) | G9b・C4b・G11 |
-| X1e | PMPEG の命令、待ちと照会で読む PMPEG の印、色差の丸めが SW と合うか | G10b |
+| X1e | PMPEG の色差の丸めが SW と合うか | G10b |
 | X2 | DVI・TV・2 画面・gamma・半透明カーソル・上の解像度。**モニタの直結が要る。その段でユーザーに声を掛ける** | Gc・Gd・Gp・L6 |
 
 今のコードの約束:
@@ -410,7 +410,7 @@ static struct gart_table gart[GFX2_MAX_ADAPTERS];
 
 ## 8. 受入 (利用者の入口から、両機種で同じ手順)
 
-実機で動いた記録があるのは状態の行の `g3ddemo` と `gfxdiag 3d` (GeForce) だけで、ほかの項は照合待ち。
+実機で動いた記録があるのは、GeForce の `g3ddemo`・`gfxdiag 3d` (状態の行) と `gfxdiag mpeg` ([DVD_SHADER_DESIGN](DVD_SHADER_DESIGN.md) §8・§9) だけで、ほかの項は照合待ち。
 
 1. **KAPI と公開の型を足した時**: 両機種の `make clean` → `make all`、`kapi_sync`・`kapi_abi`、GUI が今までどおり起動する。
 2. **`gfxdiag 3d`** (L5)。出る行は両機種で同じ形:
@@ -424,14 +424,14 @@ static struct gart_table gart[GFX2_MAX_ADAPTERS];
 
 ## 9. 残す違いと、できない物
 
-**機種の間で残す違い**: プログラム・texture 3 枚目以降・cube/volume・異方性・複数の描き先・MSAA・query・tile・浮動小数点の形式・MPEG・装置の値は GeForce だけ (Rage は NOSYS と caps で答える、一覧は 3d §5)。プログラムの語は NV40 の言葉のまま。Rage の深度の面は RAW。GART の頁は Rage だけ 16 MiB より下。
+**機種の間で残す違い**: プログラム・texture 3 枚目以降・cube/volume・異方性・複数の描き先・MSAA・query・tile・浮動小数点の形式・装置の値は GeForce だけ (Rage は NOSYS と caps で答える、一覧は 3d §5)。MPEG は、記録 6 が GeForce と hal-emu、記録 12 が GeForce だけで、Rage はどちらも NOSYS を返して CPU が復元する。プログラムの語は NV40 の言葉のまま。Rage の深度の面は RAW。GART の頁は Rage だけ 16 MiB より下。
 
 **道の間で残す違い**: 動画の bicubic は、CPU の道が Catmull-Rom、GeForce の描いて写す道・動画の写しが手本の表 (Mitchell–Netravali、B = 3/4) で、輪郭の強さが少し違う。GeForce の bicubic は縦横とも 2 倍以上に広げる時だけ装置で行い、それより小さい倍率は CPU の道になる。
 
 **装置に無い・公開の手順が無い**: GeForce = 専用の重ね合わせ (§4.4 の「描いて写す」で同じ見え方にする)、頂点からの texture、zcull の設定、PVP1、MPEG の IQ、FP16 の混ぜと双線形、色と Z の圧縮、geometry 以降、texture の配列、色表つきの texture、10 bit の走査、描き先ごとの混ぜの式、GART への描画。Rage 128 = MPEG の補助、色表つきの texture、2 つ目の CRTC、頂点の変換。semaphore は輪が 1 本なので要らない。
 
 ## 10. 確かめていない事
-- GeForce の 3D で実機で動いた記録は、Ra266 の 6200 の `g3ddemo` と `gfxdiag 3d` だけ。PMPEG の命令を出した記録は無い。NP21/W に GeForce の 3D が無い、も前提のまま。
+- 実機 (Ra266 の 6200) で動いた記録は §8 の頭の分だけ。NP21/W に GeForce の 3D が無い、も前提のまま。
 - 固定の頂点・fragment の語は 3g §4.5・§4.7 に全部書いた。装置で動くかは X1a・X1b で見る。装置ごと・ライブラリの残りは 3g §4.13 と 3l §7.6。
 - 描いて写す道は、裏を front に写してから動画を重ねるので、箱の中が一瞬だけ裏の色になる。目に見えるかは X1d。
 - 装置の値の書き戻しは、控えた値を同じ口で書き直すだけで、起動の時の PLL の語そのものには戻らない。

@@ -1,6 +1,6 @@
 # 持越し台帳 — 延ばした試験・SKIP・ホストだけの合格・未結線
 
-> 状態: **現行 (2026-12-30)** — 開いている行は 88。実機に入っている版は Ra266 が 952b27a (int-1230b)、G4 が 3b679c3 (2026-12-29)。行を立てた・閉じた日と理由は各行と閉鎖台帳に書き、ここには足さない。
+> 状態: **現行 (2026-12-30)** — 開いている行は 87。実機に入っている版は Ra266 が 51f64a2 (int-1230f)、G4 が 3b679c3 (2026-12-30)。行を立てた・閉じた日と理由は各行と閉鎖台帳に書き、ここには足さない。
 > 規則: **確かめ待ちの試験だけを持つ**。実装・設計・決定待ちの残りは計画の票 ([V3_PLAN §9](v3/V3_PLAN.md#9-台帳から移した残り-試験でない物) か担当の票) に置く (DECISIONS U98)。終わった行は、証拠の所在を票に書いてから 閉鎖台帳 (アーカイブ: `docs/archive/v3/DEFERRED_CLOSED.md`) へ移す (**元の票がアーカイブ済みなら、証拠の所在は閉鎖台帳の行と、その作業をした今の票に書く** — アーカイブは書き換えない、ユーザー決定 2026-10-22)。実行ログを貼らない。同じ延期を票・引き継ぎ・memory に写さない。
 > ここに行が無い SKIP・未実行は合格に数えない ([ROLES §4](agents/ROLES.md))。FAIL・crash・timeout を延期に書き換えない。関門に着いたら、その関門の行を全部消すまで次へ進まない。
 
@@ -69,7 +69,6 @@ T4T7-RH が大きい束。まとめて 1 回。GF-DATA-RA266 は TV の線が要
 | DEVRES-P1 | 任意デバイス予約 (DEVICE_RESERVATION) 候補 ② の実機 ID10: Ra266＋液晶で PEGC・Cirrus・GF の各 cold CUI と GUI 往復を回し、カメラで同期・桁ずれ、シリアルで順序を見る (出所: 確定設計 docs/decisions/settings/DEVICE_RESERVATION_DESIGN.md の §8 の P1 の行、2026-12-19 に未実施で登録) | 試験の未実施 (実機) | 候補 ② を main に入れた後、実機の更新 (os32-realhw-update) と確かめ (os32-realhw-check) |
 | GUI-TERM-LIVE-FONT | GUI の端末 2 枚の字の形と、出力の読み手の引き継ぎ (前は端末 2 で「LIVE busy rc=-5」、端末 1 で「font: open rc= -4」が出た、req222・223) | NP21/W は合格 (req438、main 276af3789): 2 枚の字は画素単位で同じ、2 枚目は「Another terminal is reading output」、1 枚目を閉じると 2 枚目が使える。フォントはアプリの合計 12 本に拡張済み | 2026-12-30 の Ra266 で端末 2 枚の開閉は確かめたが、細い字はカメラで読めず、3 つは未確認。Ra266 の GUI で同じ 3 つを人が見て閉じる。PowerMac は GUI が入ってから PPC-GUI-TERM-SH-1 と一緒に |
 | GF-DATA-RA266 | GeForce の TV の経路だけ: TV の線をつなぎ、単独の mode の設定で READY rc=0 と、TV の mode の行が出る事 ([gf_display_data](../design/drivers/video/geforce/gf_display_data.md) §6.3 の R3。前の版とは比べない、U156) | TV 以外は Ra266 8d4031c で合格 (2026-12-29、ノートの evidence/2026-12-29/remote-accept/): `module rc=0 registered=1`、EDID、mode 72 行が装置の往復の後も同じ、hello_gfx 3 回。一覧に TV の行が出ない | ユーザーが TV の線をつないだ時 |
-| MPEG-S5-RA266 | 記録 6 の画素と速さ。実機での速さは未測定 (設計の見込み) | 1 MiB の面を装置が直に読む形での受入が残る。今の実測は 47.8 ms/枚 (int-1230d) | NP21/W で gfxdiag mpeg、Ra266 で hw・auto の 24 場面を CPU と比較し SKIP を区別する。time の call + wait と iq、SimpleMPEG の dvd30 の 899 枚の再生時間と枚数/秒を記録する。800×600 の svga30 が最後まで乱れず再生できる (512 KiB を超える絵を 1 枚含む)。[測り方](../decisions/gui/DVD_SHADER_DESIGN.md) §7〜§8 |
 
 ## (ii-d) 実機 Ra266 立会い — FD と CD
 

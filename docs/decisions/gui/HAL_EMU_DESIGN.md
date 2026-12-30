@@ -36,7 +36,7 @@
 | hook | する事 |
 |---|---|
 | caps | `gfx2_caps_from_v1` の後に: `max_w`・`max_h` 4096、`max_pitch` 16384、`pitch_align` 64、`vram_bytes`・`vram_cpu_bytes` = heap の大きさ、`fmt_scanout` = 上の 3 形式、`fmt_surface` = `layout` が受ける形式、`flip_vblank` 1、`gart_bytes` 0、`caps2d_hw` = FILL・COPY・HOSTDATA・READBACK、3D の値 (§5)。adapter の引き方は Rage 128 と同じ |
-| check / emit | `ex->ext` が無ければ §4、束 (43) なら §5・§6、ほかは NOSYS。check は形式・旗・pool・大きさだけで答える (問い合わせでは番地の無い面・NULL の cpu が来る)。番地と座標は emit で出す |
+| check / emit | `ex->ext` が無ければ §4、束 (43) なら MPEG (§6)・3D (§5) の順、ほかは NOSYS。check は形式・旗・pool・大きさだけで答える (問い合わせでは番地の無い面・NULL の cpu が来る)。番地と座標は emit で出す |
 | heap_range | §2 |
 | alloc | 深度の面なら 1〜32 を順に `HE_DEPTH_CREATE` し、OK の番号を面の priv に控える。全部だめなら NOSPC。ほかは 0 |
 | release | 深度の面なら `HE_DEPTH_FREE`。結果を見ずにいつも 0 |
@@ -118,20 +118,7 @@ check と emit は同じ `walk` を通る (Rage 128 の 3D と同じ形)。emit 
 
 ## 6. MPEG
 
-- 束の全部の記録が 6 の時だけこの道。6 とほかの混在は NOSYS。束の全部を check で確かめ、emit はマクロブロック 1 つに `HE_MPEG_BLOCK` を 1 回 (1 束は最大 192 回)。
-- 束は中核が写した連続の頁なので、その中で組み替える。180 byte の `he_mpeg_block` の頭を**手元で作り切ってから**、記録の +160 へ写す (`tap` の後半と `matrix` を覆う)。係数 (+340〜) は動かさない。次の記録へは元の `bytes` で進む。頭の `bytes` = 180 + 係数。
-- 面は `gfx2_ext_surf` で引く (sid は束の中の番号に替わっている)。使う面だけ番地・pitch・`bytes` = (行数 − 1) × pitch + 幅 を埋め、使わない参照は 0。UV の行数は Y の半分。
-- 逆量子化はライブラリが済ませている。SimpleMPEG のソースは変えない。残る CPU の仕事は、可変長符号・逆量子化・256 色への変換。
-
-| 欄 | 受ける値 (1 つでも外れたら束ごと NOSYS) |
-|---|---|
-| 面 | NV12、幅・高さ ≤ 2032、参照は dst と別の面 |
-| picture / dct | 0 / 0・1 |
-| pred | 0・1・2・4 |
-| stage | 1・2。ZERO と `cbp` 0 が一致、INTRA は `cbp` 63 |
-| tap.ref | 1・2。0 は 2 本目かつ DUAL 以外の時だけ |
-| tap.parity | field の数より小さい。DUAL は `k ^ i` と一致 |
-| 動きの先 | Y が面の内 (装置の `mpeg.cpp` の範囲の式と同じ。UV はちょうど半分なので見ない) |
+今の動き (受ける条件と、項目から装置の命令への組み立て) は [hal_emu](../../design/drivers/video/pc98/hal_emu.md) の「MPEG」、記録と主記憶の面の並びは [GFX3D_RECORDS](GFX3D_RECORDS.md) §6。装置が受ける幅・高さは 2032 まで。SimpleMPEG のソースは変えない。
 
 ## 7. 段
 
@@ -141,7 +128,7 @@ check と emit は同じ `walk` を通る (Rage 128 の 3D と同じ形)。emit 
 | S1b | 裏の面、2D の 4 つ、present、flip、v1 への復帰。像と起動 FD の増分を測る | 32 bit 色と 1024×768 が使える。`gfxdiag mode`・`surface`・`display`、GUI、終了の後の文字の画面 |
 | S4a | TARGET・深度・CLEAR・COPY | (S4b と一緒に見る) |
 | S4b | 状態・texture・DRAW、`tier3d_now`。増分を測る | `g3ddemo -t` の経路が fixed。窓と全画面、256 色と 32 bit、終了の後の画面 |
-| S2 | MPEG | `gfxdiag mpeg` は NV12 の項目が HW・ほかは SW で合格、SimpleMPEG が速くなる |
+| S2 | MPEG | `gfxdiag mpeg` は NV12 のこまの絵が HW・ほかは SW で合格、SimpleMPEG が速くなる |
 
 つなぐ前の値 (2026-12-28、手元の NP21/W、約 245 MHz、CPU の道): `g3ddemo -t` 100 枚 171.3 秒、SimpleMPEG 60 枚 約 45 秒。
 
