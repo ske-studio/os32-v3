@@ -9,12 +9,12 @@ FAT・exFAT の側は [FAT_MODULE_DESIGN](../fs/FAT_MODULE_DESIGN.md) (以下 fa
 ## 0. 実物の確認と、計画・票との食い違い
 | 物 | 場所 | 事 |
 |---|---|---|
-| bulk・緩衝・toggle | sys/dev/usb/ohci_sched.c、ohci_done.c、ohci_dmamem.c の `ohci_buf_alloc`、usb_core.h の `struct usb_pipe`・`struct usb_xfer`、usb_req.c の `ctrl_done`・`usb_req_kick` | ED と TD は組める。TD は頁ごと (4 KB)、IN の最後の TD だけ R=1、途中の short は Halted で集計。`buf_alloc` は 16・64・512 B だけで、TD の数は setup の時の `x->buf.size`。toggle は xfer の中の `pipe` → **1 端点に xfer は 1 本**。ep0 は start の前に `x->buf` を入れ、済んだら 0 に戻す (差し替えの前例) |
+| bulk・緩衝・toggle | sys/dev/usb/ohci_sched.c、ohci_done.c、ohci_dmamem.c の `ohci_buf_alloc`、usb_core.h の `struct usb_pipe`・`struct usb_xfer`、usb_req.c の `ctrl_done`・`usb_req_kick` | ED と TD は組める。TD の切り方は [USB_EHCI_DESIGN](USB_EHCI_DESIGN.md) §5、IN の最後の TD だけ R=1、途中の short は Halted で集計。`buf_alloc` は 16・64・512 B だけで、TD の数は setup の時の `x->buf.size`。toggle は xfer の中の `pipe` → **1 端点に xfer は 1 本**。ep0 は start の前に `x->buf` を入れ、済んだら 0 に戻す (差し替えの前例) |
 | 取り消しと回収 | usb_xfer.c の `usb_xfer_start`・`usb_xfer_notify`・`usb_xfer_unsetup_begin`・`usb_xfer_unsetup_step`・`usb_xfer_service`、usb_req.c の `usb_ctrl_cancel_owner`、usb_hc_dead.c の `usb_hc_dead`、usb_core.h の `USB_DMA_DELAY_FRAMES` と `gone` の註 | start は `len > buf.size` を断る。取り消し・期限切れの done は `USB_DMA_DELAY_FRAMES` (2) の回収の後に来る (ep0 の要求も done が来る)。unsetup は xfer が空いてからさらに 2 フレーム後に HC の物を返す。HC の故障は done を呼ばず `gone` の口だけ、DMA は再起動まで触らない |
 | service・attach・記述子 | usb_service.c の `usb_service`、pc98/usb_resident.c の `run_service`・`run_scan`・`usb_idle`・`usb_tick`、powermac/usb_boot.c の `service_tick`・`pm_usb_poll`、usb_core.h の `struct usb_class`、usb_enum.c の `usb_enum_step`、usb_detach.c の `usb_free_device_step`、usb_cfgparse.c の `usb_cfg_parse` | 100 Hz の tick (PC-98 は予算と `kmalloc_busy` で見送る) と idle。前景から回す口は無く、`usb_busy` が再入を断る。attach は -USB_E_BUSY で呼び直される (その間その HC の探索は進まない)。attach の失敗は detach を呼ばず、unsetup の完了の後に release だけ。抜去は detach → 取り消し → unsetup_done → release。大容量 (08h) は bulk の端点だけ通す (FS は mps 8〜64、HS は 512) |
 | Device・mount・FD | sys/hal/block/dev.h、dev.c、ide_contract.h、userland/shell/cmd_mnt.c の `mnt_cmds`、sys/fs/vfs.c の `vfs_register_mount`・`vfs_umount`・`vfs_umount_checked_internal`・`vfs_sync`、vfs_fd.c の `VfsFile`・`fd_release`・`vfs_close` | `blk_read_u32`・`blk_write_u32`・`media_check`・`ioctl`。表は 16、ioctl の番号は 12 まで使用中。`mount PREFIX DEV FS`。umount の道は 2 つ (`vfs_umount` と checked)、sync が落ちると loop の時だけ捨てて通す。FD を閉じる道は `fd_release` に集まり、close に戻り値は無い |
 | ISO9660・ext2 | sys/fs/isofs/iso9660.c の `iso_read_device`・`iso_dev_read`、iso9660_media.c の `iso9660_resource_check`・`iso9660_resource_refresh`、sys/dev/ata/atapi_body.c の `cd_media_check`・`cd_iso_read_error`・`cd_device`、sys/dev/block/netcd.c の `cd_device`、sys/fs/ext2/ext2.h、ext2_vfs.c の `ext2_vfs_mount`、ext2_fmt.c の `media`・`ext2_medium_register`・`ext2_loop_medium`・`format_medium`・`platform_install_format_hd`・`mounted_loop`、sys/dev/block/ext2_medium_loop.c の `ext2_medium_loop_ops` | ISO は名前で毎回 dev_find、**読みのたびに media_check を 2 回**。`cache_generation_only` (ATAPI だけ 1) は控えだけ捨てて root を残し、0 (netcd) は FD を失効させて PVD を読み直す。ext2 は 512 B・1 KB ブロックだけ、媒体の表は HD と LOOP、mount 中の format を断るのは LOOP だけ |
-| 同期・部品・池 | sys/kern/sys.c の `sys_reboot`、sys/fs/fat/fatfs_vfs.c の `ff_write_file`・`fatfs_vfs_sync`、sys/dev/block/fat_diskio.c の `disk_ioctl`、sys/kern/module/module_schema.h の MODULE_ID_*、sys/dev/ata/atapi_module.c の `atapi_module_load`、sys/kern/mm/dma_pool.h の `DMA_POOL_MAX_BYTES`、powermac/usb_boot.h の `PM_USB_DMA_BYTES` | reboot は hook を回すだけ (戻りは捨てる)。FS の sync は装置へ flush を送らない。FAT の書きは呼び出しごとに開いて閉じて CTRL_SYNC。26 は usbstor の予約。Device を部品に置く前例が atapi。池は PC-98 128 KB (1 件 32 KB まで、64 KB をまたがない)、PowerMac の USB は 64 KB |
+| 同期・部品・池 | sys/kern/sys.c の `sys_reboot`、sys/fs/fat/fatfs_vfs.c の `ff_write_file`・`fatfs_vfs_sync`、sys/dev/block/fat_diskio.c の `disk_ioctl`、sys/kern/module/module_schema.h の MODULE_ID_*、sys/dev/ata/atapi_module.c の `atapi_module_load`、sys/kern/mm/dma_pool.h の `DMA_POOL_MAX_BYTES`、powermac/usb_boot.h の `PM_USB_DMA_BYTES` | reboot は hook を回すだけ (戻りは捨てる)。FS の sync は装置へ flush を送らない。FAT の書きは呼び出しごとに開いて閉じて CTRL_SYNC。26 は usbstor の予約。Device を部品に置く前例が atapi。池は両機種 128 KB (1 件 32 KB まで、64 KB をまたがない) |
 
 **食い違い (9)**
 | # | 計画・票 | 実物 | 扱い |
@@ -35,17 +35,16 @@ FAT・exFAT の側は [FAT_MODULE_DESIGN](../fs/FAT_MODULE_DESIGN.md) (以下 fa
 tick・前景の service: xfer の完了 → bbb の done (段を 1 つ進めて次の xfer を start。写しはしない)
 探索: attach = 端点 2 つの xfer と INQUIRY 1 回だけ → Device を登録。媒体の確かめ (TUR・容量) は前景の最初の使い手が行う
 ```
-- 緩衝は 3 つ: (a) 機器ごとの 64 B ×2 (HC の池、`usb_dmamem_alloc`): [A] CBW 31 B と CSW 13 B、[B] 小さい data (INQUIRY 36・sense 18・容量 8・MODE SENSE 8)。(b) 部品に 1 つの **16 KB** (`usbp_dma_alloc(16384, 4096)`、READ・WRITE の data だけ)。
-- 16 KB を 1 つで足りる理由: READ・WRITE は前景だけが出し、前景は 1 本。attach の INQUIRY は service の中から出るので [B] を使い、16 KB に触らない。最初の attach で取り、**最後の機器の release で返す** (その時、どの xfer も unsetup が済んでいる)。取れなければその attach は失敗 (`[usb] storage: DMA unavailable`)。
-- **抜去と 16 KB**: 抜去は前景の待ちを直には抜けさせない。取り消された xfer・ep0 の要求の done が HC の回収 (2 フレーム) の後に来て、そこで phase が IDLE になる (§3)。だから前景が戻った時、HC はもう 16 KB に触らず、次の命令・別の機器がすぐ使える。待ちが done を経ずに抜けるのは HC の故障だけで、その時 16 KB が飛んでいる途中だったら 16 KB は再起動まで使わない (usb_core.h の `gone` の註の決まり。以後の READ・WRITE は OS32_ERR_IO)。
-- 16 KB にした理由: TD 4 個 (頁ごと) で済み、池の 1/8。命令 1 回は CBW 1 + data 約 14 + CSW 1 フレームで、32 KB にしても 6% しか縮まない。CPU の番地を装置に渡さない (USB_DESIGN §5-1)。写しは前景で 1 回 (16 KB) で、done の中では写さない (tick の予算)。
+- 緩衝は 2 種: (a) 機器ごとの 64 B ×2 (HC の池、`usb_dmamem_alloc`): [A] CBW 31 B と CSW 13 B、[B] 小さい data (INQUIRY 36・sense 18・容量 8・MODE SENSE 8)。(b) 機器ごとの 64 KB の窓 (普通のメモリ)。READ・WRITE の data は行き先へ直に DMA し、直にできない時と 64 KB 未満の読みは窓を使う。形は [USB_EHCI_DESIGN](USB_EHCI_DESIGN.md) §3・§4。
+- READ・WRITE は前景だけが出し、前景は 1 本。attach の INQUIRY は service の中から出るので [B] を使う。
+- **抜去と転送中の緩衝**: 抜去は前景の待ちを直には抜けさせない。取り消された xfer・ep0 の要求の done が HC の回収 (2 フレーム) の後に来て、そこで phase が IDLE になる (§3)。だから前景が戻った時、HC はもう緩衝に触らない。待ちが done を経ずに抜けるのは HC の故障だけで、HC は BM を落とされる (USB_EHCI_DESIGN §3-2)。
 
-## 2. B1 — 土台 (16 KB の bulk、前景の待ち、CLEAR_HALT)
+## 2. B1 — 土台 (64 KB の bulk、前景の待ち、CLEAR_HALT)
 ```c
 /* sys/dev/usb/usb_core.h (新設) */
-#define USB_BULK_MAX 16384u
+#define USB_BULK_MAX 65536u
 /* struct usb_xfer の末尾に 2 欄 */   u32 max_len; u8 ext_buf;
-/* 緩衝を呼ぶ側が持つ xfer。max_len (≤ USB_BULK_MAX) は TD の数だけを決める。x->buf と x->len は start のたびに呼ぶ側が入れる (頁整列か 1 頁に収まる事)。
+/* 緩衝を呼ぶ側が持つ xfer。max_len (≤ USB_BULK_MAX) は TD の数だけを決める。x->buf と x->len は start のたびに呼ぶ側が入れる (連続の緩衝か、物理頁の列。USB_EHCI_DESIGN §3-1)。
  * unsetup は x->buf を返さない。usb_xfer_start は ext の時 len > max_len を -USB_E_INVAL で断る。戻り: 0 / -USB_E_NOMEM / -USB_E_HC / -USB_E_INVAL */
 int usb_xfer_setup_ext(struct usb_dev *, struct usb_iface *owner, const u8 *epd, u32 max_len, struct usb_xfer *x);
 /* x は XS_IDLE の事。CLEAR_FEATURE(ENDPOINT_HALT) を ep0 に積み、x->pipe.toggle = 0 にする (FB:usb_transfer.c:3322・:3363) */
@@ -65,7 +64,7 @@ void usbp_service_now(void);  /* PC-98: irq_save → run_service(tick_target) �
 | usb_driver_contract.h、usb_core_body.c、usb_parts.c | 渡し役 `xfer_setup_ext` を末尾に 1 本。`usb_wait` は常駐の関数 (渡し役でない) |
 - `usb_wait` に期限は無い。終わりを作るのは xfer の期限 (`deadline_ms`)・抜去の取り消しの done・HC の故障 (gone)・**投入の失敗** (§3) の 4 つで、どれも done の条件を真にする。時間を待つ時は時刻の条件 (`usb_due`、usb_internal.h) を渡す。
 - 待つ間は止まらずに回す (HLT しない)。理由: IRQ の無い構成 (`has_irq = 0`) と PowerMac は tick の 10 ms まで進まず、命令 1 回が 30 ms になる。IDE の PIO と同じ形。前提: Device の読み書きは割り込み許可の前景から来る (FDC・IDE と同じ)。`usbp_ms` が進まないと期限が効かない。
-- 並列の設計との境目: 入れる順は fat-mod の X1a と B1 → S1・S2 → S3。usb-ehci の E0 は B1 の後、usb-audio の A1 と E0 は直列 (境目 10)。足すのは末尾の欄と新しい関数だけ。usb-ehci は `xfer_alloc` で `buf.size` でなく `max_len` を使い、bulk は qTD 1 個 (境目 6)。usb-midi が先に CLEAR_HALT を要るなら、同じ inline を先に置く。
+- 並列の設計との境目: 入れる順は fat-mod の X1a と B1 → S1・S2 → S3。usb-ehci の E0 は B1 の後、usb-audio の A1 と E0 は直列 (境目 10)。足すのは末尾の欄と新しい関数だけ。usb-ehci の `xfer_alloc` も `max_len` を使う (bulk の qTD は USB_EHCI_DESIGN §6-3)。usb-midi が先に CLEAR_HALT を要るなら、同じ inline を先に置く。
 
 ## 3. S1 — BOT と SCSI
 ```c
@@ -97,14 +96,14 @@ int scsi_run(struct bbb *, const u8 *cdb, u8 n, u8 dir, struct usb_dma *buf, u32
 - CSW の検査: 実長 13、署名 53425355h、tag が同じ、status ≤ 2。外れと status 2 は RESET1。status 1 は BBB_FAILED (回復しない)。residue は見ない: `actual` は data の段の実長で、READ・WRITE は「頼んだ長さより短ければ失敗」(§4)。
 - 期限: CBW 5 秒 (FB:umass.c:228)、data と CSW は `timeout_ms` (READ・WRITE 30 秒、SYNCHRONIZE CACHE 60 秒、ほか 5 秒。MO の実機で見直す)。subclass 02h・05h の時だけ `cdb_len = 12` (0 で埋める、FB:umass.c:2853-2857)、06h は命令の長さのまま。
 - 完了が分からない WRITE は送り直さない (USB_DESIGN §4-10)。sense key 6 の出し直しは別: 命令は実行の前に断られている (SCSI の規格、手元で未照合)。HC の故障は `gone = 1` を立てるだけ: done は来ないので `bbb_idle` が gone で抜け、メモリは返さない (同 §4-2-2)。
-- 命令 (CDB の長さ / data / 使う所 / 手本 FB:usb_msctest.c の行): INQUIRY 12h (6 / IN 36 / attach / :90-95)、TEST UNIT READY 00h (6 / 無し / 確かめ / :94)、REQUEST SENSE 03h (6 / IN 18 / scsi_run の中 / :118)、READ CAPACITY(10) 25h (10 / IN 8 / 確かめ / :120・:1117)、READ(10) 28h (10 / IN ≤16 KB / 読み / :1055)、WRITE(10) 2Ah (10 / OUT ≤16 KB / 書き S3 / :1086)、SYNCHRONIZE CACHE(10) 35h (10 / 無し / flush S3 / :116)、MODE SENSE(10) 5Ah (10 / IN 8 = 頭だけ、3 バイト目の bit 7 が書き込み禁止 / 確かめ S3 / 6 バイト版を使わないのは FB:umass.c:2390)。
+- 命令 (CDB の長さ / data / 使う所 / 手本 FB:usb_msctest.c の行): INQUIRY 12h (6 / IN 36 / attach / :90-95)、TEST UNIT READY 00h (6 / 無し / 確かめ / :94)、REQUEST SENSE 03h (6 / IN 18 / scsi_run の中 / :118)、READ CAPACITY(10) 25h (10 / IN 8 / 確かめ / :120・:1117)、READ(10) 28h (10 / IN ≤64 KB / 読み / :1055)、WRITE(10) 2Ah (10 / OUT ≤64 KB / 書き S3 / :1086)、SYNCHRONIZE CACHE(10) 35h (10 / 無し / flush S3 / :116)、MODE SENSE(10) 5Ah (10 / IN 8 = 頭だけ、3 バイト目の bit 7 が書き込み禁止 / 確かめ S3 / 6 バイト版を使わないのは FB:umass.c:2390)。
 
 ## 4. S2 — usbstor.mod と `udN`
 ```c
 /* sys/dev/usb/usb_blkdev.c (新設、部品) */
 #define USBSTOR_UNITS 4u            /* 機器の数。ud は 2 つまで (fat-mod の FF_VOLUMES と同じ)、ほかは cd */
 struct stor_unit { struct bbb bbb; Device dev; u8 attached, registered, gone, kind /* UD・CD */, ro, stale, need_probe, dirty, no_sync;
-                   u8 mounts; u32 gen; char name[4]; char id[25]; };  /* 空き = !attached && !registered (mount 中に抜いた unit を挿し直しが上書きしない) */
+                   u8 mounts; u32 gen, win_lba, win_n; char name[4]; char id[25]; };  /* 空き = !attached && !registered (mount 中に抜いた unit を挿し直しが上書きしない) */
 extern const struct usb_class usb_stor_class;   /* .log = "[usb] storage %u:%u.%u addr=%u iface=%u rc=%d" */
 int usbstor_module_init(const struct usb_class **out);   /* sys/dev/usb/usbstor_body.c。形は usbkbd_body.c と同じ */
 /* sys/hal/block/dev.h (新設): DevBusType に DEV_BUS_USB。ioctl に DEV_BLOCK_MOUNTED = 13・DEV_BLOCK_UNMOUNTED = 14 (11・12 は ide_contract.h) */
@@ -113,11 +112,11 @@ int usbstor_module_init(const struct usb_class **out);   /* sys/dev/usb/usbstor_
 | 口 | 中身 | 戻り |
 |---|---|---|
 | match | class 08h・protocol 50h・subclass 06h / 02h / 05h | — |
-| attach | 1 回目: 空いた unit (無ければ `f->sc` は 0 のまま負)、`f->sc = unit`、`bbb_open`、16 KB (無ければ取る)、INQUIRY を start → -USB_E_BUSY。済んだら種類 00h・07h → `ud` の最初の空きで `dev_register`、05h → S4。行 `[usb] ud0: <vendor> <product> type=07 speed=full` (速さは `d->speed`) | 0 / 負。**`f->sc` を入れた後の失敗 (bbb_open・DMA・INQUIRY・登録) は全部 `bbb_close` → 負**。芯は unsetup の完了を待って release を呼ぶ (usb_enum.c の `usb_enum_step`) |
+| attach | 1 回目: 空いた unit (無ければ `f->sc` は 0 のまま負)、`f->sc = unit`、`bbb_open`、INQUIRY を start → -USB_E_BUSY。済んだら種類 00h・07h → `ud` の最初の空きで `dev_register`、05h → S4。行 `[usb] ud0: <vendor> <product> type=07 speed=full` (速さは `d->speed`) | 0 / 負。**`f->sc` を入れた後の失敗 (bbb_open・INQUIRY・登録) は全部 `bbb_close` → 負**。芯は unsetup の完了を待って release を呼ぶ (usb_enum.c の `usb_enum_step`) |
 | detach | `gone = 1`、`bbb_close`。`mounts == 0` なら `dev_unregister`。行 `[usb] ud0 removed` (mount 中は `... while mounted`) | — |
-| release | `f->sc` が 0 なら何もしない。`bbb_release`、`attached = 0`、機器が 0 なら 16 KB を返す | — |
-| `media_check(dev, &gen)` | gone → OS32_ERR_IO。stale → OS32_ERR_STALE。`need_probe` の時だけ媒体の確かめ。ほかは装置に触らず `gen` を返す。`gen` は機器ごとに増えるだけで、抜き挿しと媒体の入れ替えで必ず変わる | 0 / 負 |
-| `blk_read_u32` | gone → stale → need_probe なら確かめ → 範囲 → 16 KB ごと (512 B は 32 セクタ、2048 B は 8) に READ(10) して写す。16 KB ごとに、写す前に `u->gone` を見る。data が短ければ失敗 | 0 / OS32_ERR_IO / OS32_ERR_STALE |
+| release | `f->sc` が 0 なら何もしない。`bbb_release`、`attached = 0`。窓は返さず同じ番号の枠で使い回す | — |
+| `media_check(dev, &gen)` | gone → OS32_ERR_IO。stale → OS32_ERR_STALE。`need_probe` の時だけ媒体の確かめ (窓がまだ無ければ取る。取れなければ `[usb] storage: no memory` と I/O エラー)。ほかは装置に触らず `gen` を返す。`gen` は機器ごとに増えるだけで、抜き挿しと媒体の入れ替えで必ず変わる | 0 / 負 |
+| `blk_read_u32` | gone → stale → need_probe なら確かめ → 範囲 → 64 KB まで (512 B は 128 セクタ、2048 B は 32) ずつ、行き先へ直に READ(10) するか窓から写す (USB_EHCI_DESIGN §4)。毎周の頭で `u->gone` を見る。data が短ければ失敗 | 0 / OS32_ERR_IO / OS32_ERR_STALE |
 | ioctl | MOUNTED: `mounts++`。UNMOUNTED: `mounts--`、0 になったら `stale = 0`・`dirty = 0`・**`need_probe = 1`**、gone なら `dev_unregister`。BACKING_STALE: gone か stale なら 2。FLUSH: §5 | — |
 - **媒体の確かめ** (前景、`need_probe` は attach・`mounts` が 0 になった時・§5 の「媒体を失った」で立つ): TUR → SCSI_E_CHANGED は 3 回まで出し直す / 3Ah は `ud0: no medium` で失敗 (待たない) / 04h/01h は 100 ms おきに 10 秒まで待つ (`usb_wait` に時刻の条件。越えたら `ud0: not ready`) → READ CAPACITY(10) → `sect_size`・`total_sects`・`gen++`・`dirty = 0` → `need_probe = 0`。
   - 確かめの失敗の行 (`no medium`・`not ready`・`unsupported sector size N`・`medium changed, umount first`) は前景から console_printf で直に出す。service の遅延の記録を通らないので、USBDIAG に依らず `mount` の失敗の上に出る。両機種で同じ文。 10 秒待つ理由: MO・CD は入れてから回り切るまで数秒かかり、待たないと入れた直後の mount が必ず落ちる (上限は ATAPI の sys/dev/ata/atapi.h と同じ)。最終 LBA = FFFFFFFFh (2 TB 超) と、S2 では 512 B 以外を 1 行出して断る。
@@ -143,7 +142,7 @@ int usbstor_module_init(const struct usb_class **out);   /* sys/dev/usb/usbstor_
 ## 5. S3 — 書き、同期、取り外せる媒体、書き込み禁止
 | 事 | 形 |
 |---|---|
-| 書き | `blk_write_u32`: gone → stale → 確かめ → `ro` なら DEV_BLOCK_WRITE_PROTECTED (dev.h) → 範囲 → 16 KB ごとに (`u->gone` を見てから) 写して WRITE(10)。`dirty = 1`。失敗は OS32_ERR_IO で、送り直さない。部品は読みも書きも控えない (読みは FS の窓と控え、書きはすぐ WRITE(10))。残るのは機器の中の書きの控えだけ |
+| 書き | `blk_write_u32`: gone → stale → 確かめ → `ro` なら DEV_BLOCK_WRITE_PROTECTED (dev.h) → 範囲 → 64 KB まで (`u->gone` を見てから) ずつ WRITE(10) (USB_EHCI_DESIGN §4)。`dirty = 1`。失敗は OS32_ERR_IO で、送り直さない。書きは遅らせずすぐ WRITE(10) し、残るのは機器の中の書きの控えだけ |
 | flush | `DEV_BLOCK_FLUSH`: `dirty` で無ければ 0。gone・stale なら装置に触らず負 (OS32_ERR_IO・OS32_ERR_STALE)。SYNCHRONIZE CACHE(10) が通れば `dirty = 0`。SCSI_E_ILLEGAL なら `no_sync = 1`・`dirty = 0` で以後は送らず 0 (FB:umass.c:2358-2362 と同じ扱い)。SCSI_E_CHANGED・SCSI_E_NOMEDIA は下の「媒体を失った」。ほかの失敗は `dirty` を残して負 |
 | flush の口 | `int vfs_ctx_flush(void *fs_ctx)` (新設、vfs.c): その mount が VFS_DEV_USB でなければ 0、USB なら名前の Device へ `DEV_BLOCK_FLUSH` を送ってその値。閉じる時と FD を使わない変更は戻りを捨て、`vfs_sync` と umount は見る。FS に依らない (FAT の CTRL_SYNC は何もしない、境目 4)。fat-mod・ext2 の側の直しは無い |
 | flush を呼ぶ所 | (1) **書いた FD を閉じる時に 1 回**: `VfsFile` に `wrote` を足す (vfs_fd.c)。`vfs_open` は `wrote = created \|\| ((mode & O_TRUNC) && (mode & (O_WRONLY \| O_RDWR)))` で始め、`vfs_write_fd` と `vfs_resize_fd` は FS を呼ぶ前に立て、`fd_release` が `wrote && !stale` の時に、`fs_ctx` を消す前に呼ぶ — close・lease の close・終了の時の一括の close が全部ここを通る。(2) FD を使わない変更の口で、FS を呼んだ後 (成否を問わない): `vfs_write`・`vfs_rm`・`vfs_rename`・`vfs_mkdir`・`vfs_rmdir`・`vfs_set_mtime` (vfs.c)。(3) `vfs_sync` と umount で FS の sync の後 (sync の口が無い FS でも)。(4) `sys_reboot` (sys/kern/sys.c) の頭で `vfs_sync` を 1 回 (sys/kern から呼べる事は確認済み)、負なら `reboot: sync failed` を出して続け、その後に今の hook (HDD も同じ道、境目 5)。部品の hook は置かない: mount の無い機器に dirty は残らない。(5) `format ud0` の終わり (§7) |
@@ -152,7 +151,7 @@ int usbstor_module_init(const struct usb_class **out);   /* sys/dev/usb/usbstor_
 | 入れ替え (`ud`) =「媒体を失った」 | 読み・書き・flush が SCSI_E_CHANGED・SCSI_E_NOMEDIA: `gen++`、`need_probe = 1`、**`mounts > 0` なら `stale = 1`** (0 なら `dirty = 0`)、OS32_ERR_STALE を返す。stale の間は装置に触らずに全部 OS32_ERR_STALE。umount (`mounts` が 0) で stale と dirty が消え、次の mount が新しい媒体を 1 回目で確かめる。6/29h (リセット) は §3 の出し直しで済み、stale にしない。stale を置く理由: 古い媒体の FAT・superblock・書き残しを新しい媒体へ書かせない (FS の作りに頼らず装置の口で止める) |
 
 ## 6. S4 — 2048 B の媒体と CD/DVD
-- `ud` (MO 640 MB・1.3 GB): 確かめが 512 と 2048 を受ける。読み書きは 8 セクタごと。FAT の側は fat-mod (`FF_MAX_SS = 2048`)。ほかの長さは断る。
+- `ud` (MO 640 MB・1.3 GB): 確かめが 512 と 2048 を受ける。読み書きは 32 セクタ (64 KB) まで。FAT の側は fat-mod (`FF_MAX_SS = 2048`)。ほかの長さは断る。
 - CD/DVD (INQUIRY の種類 05h): 同じ unit の `kind = CD`。`dev_register_cd(&u->dev, -1)` (sys/hal/block/dev.c) で空いている `cdN` — ATAPI が `cd0` なら `cd1`。名前の行は `cd0`〜`cd3` なので (sys/platform/pc98/boot_names.c の `pc98_device_names`、powermac/root_boot.c の `pm_root_boot`)、`dev_register_cd` が付けた名前が `cd4` 以上なら `dev_unregister` して attach を断る (`[usb] storage: no free cd`)。欄は `.blk_read_u32`・`.media_check`・`.ioctl` (`ud` と同じ関数) で、書きの口なし。**`.cache_generation_only`・`.capacity_unverified` は 0** (netcd と同じ形、sys/dev/block/netcd.c の `cd_device`): `gen` は媒体が替わった時だけ進み (ATAPI の世代は準備の失敗でも進むので 1)、容量は確かめが読んでいる。確かめは 2048 だけを受ける。
 - CD の入れ替え: 読みが SCSI_E_CHANGED・SCSI_E_NOMEDIA → `gen++`、`need_probe = 1`、OS32_ERR_STALE。stale は置かない (読むだけ)。ISO9660 は世代の違いで開いている FD を失効させ、root と大きさを捨て、次の操作で PVD を読み直す (sys/fs/isofs/iso9660_media.c の `iso9660_resource_refresh`)。umount せずに新しい媒体が読める。 利用者の入口は今の CD と同じ: `mount /cd1 cd1 iso9660`。ISO9660 は常駐で、直しは無い。DVD も READ(10) で同じ (映像の速さは EHCI の後、TASK §8)。
 - シェルの `ls` は項目を受け取る前の STALE に限り、同じコマンドの中で次の列挙を 1 回行う。空トレイなどで列挙できなければ理由を出して終了値 1。書ける媒体の stale は解除しない。
@@ -193,18 +192,18 @@ extern const struct ext2_medium_ops ext2_medium_usb_ops;
 | S2 | usb_blkdev.c 約 230、usbstor_body.c 13、tools/prototypes/usbstor_imports.def | dev.h・dev.c (+18)、vfs.c (+20)、vfs.h と名前の表 2 つ (fat-mod と共有)、tools/module_schema.py の行 26 (`dependencies=(14,)`、上限は行 14 と同じ)、sys/conf/modules.mk、build/core.yaml (tags [programs])、sys/include/config.h (`SYS_USBSTOR_MOD "/boot/usbstor.mod"`)、両機種の usb_load.c の表、build/sources/ownership.mk、PowerMac の起動像、fatx_vfs.c、vfs_fd.c、loop_dev.c |
 | S3・S4 | — | S3: usb_blkdev.c (+100)、scsi_cmd.c (+30)、vfs.c (+20)、vfs_fd.c (+6)、sys/kern/sys.c (+3)。S4: usb_blkdev.c (+50) |
 | S5 | ext2_medium_usb.c 約 60 | ext2_medium_contract.h、ext2_fmt.c、ext2_vfs.c、vfs.c、両機種の boot (各 1 行)、cmd_sys.c (+10) と文の表、os32_kapi_shared.h (1 行) |
-- 部品 usbstor.mod (仮の番号 26 = 予約どおり。使っている行は 23、上限 32 で足りる): text 約 6 KB・ファイル 約 10 KB・RAM 3 ページ (unit 4 つの bss 約 1.6 KB を含む)。DMA は 16 KB (機器が在る間) + HC の池の 64 B ×2 (機器ごと)。 常駐の増え: B1 約 0.1 KB、S2・S3 約 0.6 KB、S5 約 0.4 KB。usb.mod +約 0.2 KB、ohci.mod +約 0.1 KB。起動 FD: 部品は載せない (USB の部品と同じ)。kernel の増えは上の合計。
+- 部品 usbstor.mod (仮の番号 26 = 予約どおり。使っている行は 23、上限 32 で足りる): text 約 6 KB・ファイル 約 10 KB・RAM 3 ページ (unit 4 つの bss 約 1.6 KB を含む)。DMA の池は HC の 64 B ×2 (機器ごと) だけ。64 KB の窓は普通のメモリ (機器ごと)。 常駐の増え: B1 約 0.1 KB、S2・S3 約 0.6 KB、S5 約 0.4 KB。usb.mod +約 0.2 KB、ohci.mod +約 0.1 KB。起動 FD: 部品は載せない (USB の部品と同じ)。kernel の増えは上の合計。
 - KAPI は足さない。クラスの表は上限 8 (usb_internal.h の `USB_CLASS_MAX`)。hub と、部品の読み込みに成功した XGIP・鍵盤・大容量・マウス・HID パッドで最大 6、残り 2 枠は MIDI と音 (境目 7)。機器ごとの 64 B ×2 は今の `buf_alloc` の 64 B の塊 (ohci_dmamem.c の `ohci_buf_alloc`) から取り、頁 B の空き 2,048 B (usb-audio、境目 9) には触らない。
 - **BSD-2 の表示**: umass_bbb.c と scsi_cmd.c は FreeBSD の umass.c・usb_msctest.c の手順を写すので、頭に元の著作権表示と BSD-2 の文を置き、THIRD_PARTY.md に行、両機種の LICENSES に原文を足す (検査 third_party_licenses)。今の ohci_*.c・usb_*.c は頭に出所だけで THIRD_PARTY.md に行が無い — 同じ形に揃えるかは PM。
 
 ## 10. 検査
 | 段 | 新しい検査 (失敗は名前で出す) | 変異 (2 本まで) |
 |---|---|---|
-| B1 | host `usb_bulk_host` (ohci_sched・ohci_done・usb_xfer を偽のフレームの実行役で): `bulk_in_16k`・`bulk_out_16k`・`bulk_short_mid_td`・`stall_clear_halt_toggle`・`ext_buf_kept`・`ext_len_over_max` (start が断る)・`wait_ends_on_gone` | ext でも unsetup が緩衝を返す → `ext_buf_kept` / clear_halt が toggle を 0 にしない → `stall_clear_halt_toggle` |
+| B1 | host `usb_bulk_host` (ohci_sched・ohci_done・usb_xfer を偽のフレームの実行役で): `bulk_in_64k`・`bulk_out_64k`・`bulk_short_mid_td`・`stall_clear_halt_toggle`・`ext_buf_kept`・`ext_len_over_max` (start が断る)・`wait_ends_on_gone` | ext でも unsetup が緩衝を返す → `ext_buf_kept` / clear_halt が toggle を 0 にしない → `stall_clear_halt_toggle` |
 | S1 | host `usbstor_bbb_host` (xfer の口の偽の機器): `cbw_layout`・`tag_increments`・`data_in_short_actual`・`data_stall_then_csw`・`csw_stall_retry_once`・`csw_bad_signature_reset`・`csw_tag_mismatch_reset`・`phase_error_reset`・`timeout_reset`・`cancel_no_reset`・`start_fail_ends` (各段で投入を失敗させ、どれも IDLE で終わる)・`start_after_close_refused`・`sense_changed`・`sense_reset_retried_once`・`sense_protect`・`atapi_cdb_12`・`cbi_iface_logged` | CSW の tag を比べない → `csw_tag_mismatch_reset` / data の STALL の後に clear_halt を送らない → `data_stall_then_csw` |
-| S2 | host `usbstor_blk_host`: `attach_registers_ud0`・`probe_ua_retry`・`probe_no_medium`・`read_chunks_16k`・`read_out_of_range`・`detach_unmounted_unregisters`・`detach_mounted_keeps`・`detach_during_mount_keeps`・`umount_unregisters_gone`・`second_gets_ud1`・`replug_does_not_reuse_registered`・`attach_fail_closes_and_releases`・`detach_wait_ends_at_cancel_done`・`inner_first_stale`。guest `ppc_usb_stor` (QEMU mac99 + usb-storage、FAT32 の像を `ls`・`cat` で照合) | mount 中でも抜去で dev_unregister → `detach_mounted_keeps` / 16 KB で切らない → `read_chunks_16k` / 像の FD の印だけを見る → `inner_first_stale` |
+| S2 | host `usbstor_blk_host`: `attach_registers_ud0`・`probe_ua_retry`・`probe_no_medium`・`read_chunks_64k`・`read_out_of_range`・`detach_unmounted_unregisters`・`detach_mounted_keeps`・`detach_during_mount_keeps`・`umount_unregisters_gone`・`second_gets_ud1`・`replug_does_not_reuse_registered`・`attach_fail_closes_and_releases`・`detach_wait_ends_at_cancel_done`・`inner_first_stale`。guest `ppc_usb_stor` (QEMU mac99 + usb-storage、FAT32 の像を `ls`・`cat` で照合) | mount 中でも抜去で dev_unregister → `detach_mounted_keeps` / 64 KB で切らない → `read_chunks_64k` / 像の FD の印だけを見る → `inner_first_stale` |
 | S3 | 同じ host に `write_chunks`・`write_no_resend`・`ro_from_mode_sense`・`ro_from_sense`・`flush_skips_clean`・`flush_illegal_no_sync`・`swap_latches_stale`・`umount_clears_stale`・`umount_swap_mount_first_try`・`swap_drops_dirty`・`flush_fails_when_gone_dirty`・`close_flushes_once`・`write_does_not_flush`・`reboot_syncs_first`。guest は書いた像をホストで照合 | stale を立てない → `swap_latches_stale` / dirty を見ずに毎回送る → `flush_skips_clean` |
-| S4 | 同じ host に `sector_2048_chunks`・`cd_registers_cdN`・`cd_no_free_name`・`cd_swap_rereads_pvd`。guest `ppc_usb_cd` (ISO の像) | 2048 B でも 32 セクタで切る → `sector_2048_chunks` / CD を `ud` に登録 → `cd_registers_cdN` |
+| S4 | 同じ host に `sector_2048_chunks`・`cd_registers_cdN`・`cd_no_free_name`・`cd_swap_rereads_pvd`。guest `ppc_usb_cd` (ISO の像) | 2048 B でも 128 セクタで切る → `sector_2048_chunks` / CD を `ud` に登録 → `cd_registers_cdN` |
 | S5 | `ext2_medium_select_host` に `usb_claims`・`usb_rejects_2048`・`format_mounted_ud_busy`。guest `ppc_usb_ext2` | USB の claims を見ない → `usb_claims` / mount 中の判定を LOOP だけに戻す → `format_mounted_ud_busy` |
 - 触る既存: third_party_licenses (S1)、input_work_hid・xgip_host・hid_pad_host・usb_stat (`struct usb_xfer` の形)、block_module_pairs・gfx2_sync_package・deploy_generation (部品の数)、pc98_loop_mount (+regress)・atapi_mount (+regress) (vfs.c の umount と dev.c)、ext2_format_shell (S5)、ppc_dma_pool・b04_boot_lifetime。新しいソースの段は src_owner・build_sources・include_layers・link_layers・collection_contract・c_dialect・x86_pcat_common_compile。
 
@@ -229,5 +228,5 @@ extern const struct ext2_medium_ops ext2_medium_usb_ops;
 - 決まった物 (PM): flush は書いた FD を閉じる時に 1 回 (§5)。ext2 は区画なしの全体と `format ud0`、mount 中の format は断る (§7)。
 
 ## 13. 作らない物・未確認
-- 作らない: 自動 mount、CBI と UFI (USB の FD)、複数 LUN (カードリーダは最初の口だけ)、UAS、READ CAPACITY(16) と 2 TB 超、機器ごとの癖の表 (FB の quirk)、排出と鍵の命令、部品の中の読みの控え・先読み、98 形式の区画、2048 B の ext2、USB の CD からの起動と cdinst (`cd0` に結ばれた道はそのまま)、HC の故障の後の戻し、起動の後の部品の読み込み、fat の自動の復帰 (境目 3)、CSW の residue の検査、MBR の区画の ext2、exFAT の受入 (fat-mod の host の試験)。
-- 未確認: 池の残り (PC-98 で 16 KB が取れるか。実機の起動の後の空き頁を S2 の受入の前に見る)。層の検査が dev.c の割り込み禁止と、常駐 usb_parts.c の `usb_wait` を通すか。部品の実寸。QEMU の usb-storage で取り外せる媒体・2048 B・CD が出せるか (出せなければその項目は host と実機)。GET_MAX_LUN を送らないと動かない機器が在るか。FreeBSD の CAM (scsi_da) の側は手元の写しに無い (種類 07h の扱いと 60 秒の既定は未照合)。SCSI・BOT の規格の原文は手元に無い。SCSI の sense key 6 の命令を出し直してよい事 (規格の原文)。OHCI の bulk が実機で通るか (usb-midi の M1 が先に見る)。PowerMac で USB の CD と netcd が `cd0` を取り合う順。
+- 作らない: 自動 mount、CBI と UFI (USB の FD)、複数 LUN (カードリーダは最初の口だけ)、UAS、READ CAPACITY(16) と 2 TB 超、機器ごとの癖の表 (FB の quirk)、排出と鍵の命令、64 KB の窓 (USB_EHCI_DESIGN §4) のほかの読みの控え・先読み、98 形式の区画、2048 B の ext2、USB の CD からの起動と cdinst (`cd0` に結ばれた道はそのまま)、HC の故障の後の戻し、起動の後の部品の読み込み、fat の自動の復帰 (境目 3)、CSW の residue の検査、MBR の区画の ext2、exFAT の受入 (fat-mod の host の試験)。
+- 未確認: 層の検査が dev.c の割り込み禁止と、常駐 usb_parts.c の `usb_wait` を通すか。部品の実寸。QEMU の usb-storage で取り外せる媒体・2048 B・CD が出せるか (出せなければその項目は host と実機)。GET_MAX_LUN を送らないと動かない機器が在るか。FreeBSD の CAM (scsi_da) の側は手元の写しに無い (種類 07h の扱いと 60 秒の既定は未照合)。SCSI・BOT の規格の原文は手元に無い。SCSI の sense key 6 の命令を出し直してよい事 (規格の原文)。OHCI の bulk が実機で通るか (usb-midi の M1 が先に見る)。PowerMac で USB の CD と netcd が `cd0` を取り合う順。

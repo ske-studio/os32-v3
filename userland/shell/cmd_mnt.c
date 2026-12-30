@@ -356,9 +356,54 @@ static int dd_sector_size(const char *name, u32 *bps)
 }
 
 /* 媒体が替わった・無くなった後は、長さが違い得るので noerr でも続けない。 */
-static int dd_can_skip(int noerr, int rc)
+static int dd_media_changed(int rc)
 {
-    return noerr && rc != OS32_ERR_STALE && rc != OS32_ERR_NOTFOUND;
+    return rc == OS32_ERR_STALE || rc == OS32_ERR_NOTFOUND;
+}
+
+#define DD_BUFFER_SIZE (64 * 1024)
+
+/* 正常に読めた先頭のセクタ数を返す。媒体交換後は長さが違い得るので再読しない。 */
+static int dd_read_chunk(const char *name, u32 lba, int n, u32 bps, u8 *buf,
+                   int noerr, int *err_count)
+{
+    int rc = g_api->dev_blk_read(name, lba, n, buf);
+    if (!rc) return n;
+    if (dd_media_changed(rc)) return 0;
+
+    for (int j = 0; j < n; j++) {
+        u8 *sector = buf + j * bps;
+        if (n > 1) rc = g_api->dev_blk_read(name, lba + j, 1, sector);
+        if (!rc) continue;
+        if (!noerr || dd_media_changed(rc)) return j;
+        memset(sector, 0, bps);
+        (*err_count)++;
+    }
+    return n;
+}
+
+static int dd_dump(const u8 *buf, u32 len, u32 base)
+{
+    static const char hex[] = "0123456789ABCDEF";
+    for (u32 off = 0; off < len; off += 16) {
+        if (exec_cmd_interrupted()) return -1;
+        char field[16 * 3 + 1], text[16 + 1];
+        u32 n = len - off;
+        if (n > 16) n = 16;
+        memset(field, ' ', sizeof(field) - 1);
+        for (u32 k = 0; k < n; k++) {
+            u8 c = buf[off + k];
+            field[3 * k] = hex[c >> 4];
+            field[3 * k + 1] = hex[c & 15];
+            text[k] = (c >= 0x20 && c < 0x7F) ? (char)c : '.';
+        }
+        field[sizeof(field) - 1] = '\0';
+        text[n] = '\0';
+        g_api->kprintf(ATTR_WHITE, "%05X: %s", base + off, field);
+        g_api->kprintf(ATTR_CYAN, " %s", text);
+        g_api->kprintf(ATTR_WHITE, "\n");
+    }
+    return 0;
 }
 
 static int cmd_dd(int argc, char **argv)
@@ -446,96 +491,71 @@ static int cmd_dd(int argc, char **argv)
         return SH_STATUS_USAGE;
     }
 
-    /* 読む間に媒体が替わっても越えないよう、一番長いセクタで確保する。 */
-    buf = g_api->mem_alloc(bps > SYS_CDROM_SECTOR_SIZE ? bps : SYS_CDROM_SECTOR_SIZE);
+    int chunk = DD_BUFFER_SIZE / bps;
+    if (!chunk) chunk = 1;
+    if (chunk > count) chunk = count;
+    u32 capacity = chunk * bps;
+    /* 媒体の交換を検出するまで、最大のセクタ 1 個分は確保する。 */
+    buf = g_api->mem_alloc(capacity > SYS_CDROM_SECTOR_SIZE ? capacity : SYS_CDROM_SECTOR_SIZE);
     if (!buf) {
         sh_msg(ATTR_RED, M_DD_ALLOC);
         return SH_STATUS_ERROR;
     }
 
+    unsigned long long total_bytes = 0;
+    char digits[21];
+    int fd = -1;
+    int status = 0;
     if (out_path) {
-        unsigned long long total_bytes = 0;
-        char digits[21];
-        int fd = g_api->sys_open(out_path, KAPI_O_WRONLY | KAPI_O_CREAT | KAPI_O_TRUNC | KAPI_O_LARGEFILE);
+        fd = g_api->sys_open(out_path, KAPI_O_WRONLY | KAPI_O_CREAT | KAPI_O_TRUNC | KAPI_O_LARGEFILE);
         if (fd < 0) {
             sh_msg(ATTR_RED, M_DD_CREATE, out_path, fd);
             g_api->mem_free(buf);
             return SH_STATUS_ERROR;
         }
-        for (i = 0; i < count; i++) {
-            if (exec_cmd_interrupted()) {
-                g_api->sys_close(fd);
-                g_api->mem_free(buf);
-                return SH_STATUS_ABORTED;
-            }
-            int rc = g_api->dev_blk_read(dev_name, (u32)(lba + i), 1, buf);
-            if (rc) {
-                if (!dd_can_skip(noerr, rc)) {
-                    sh_msg(ATTR_RED, M_DD_READ, lba + i);
-                    g_api->sys_close(fd);
-                    g_api->mem_free(buf);
-                    return SH_STATUS_ERROR;
-                }
-                { u8 *z = (u8 *)buf; u32 k; for (k = 0; k < bps; k++) z[k] = 0; }
-                err_count++;
-            }
-            /* I-6: 短い書き込み / 失敗を見逃さない。以前は要求長を無条件に
-             * 足していたので、書けていなくても `wrote N bytes` と出た。 */
-            {
-                int w = g_api->sys_write(fd, buf, bps);
-                if (w < 0 || (u32)w != bps) {
-                    sh_msg(ATTR_RED, M_DD_WRITE, lba + i, os32_decimal64(digits, total_bytes));
-                    g_api->sys_close(fd);
-                    g_api->mem_free(buf);
-                    return SH_STATUS_ERROR;
-                }
-                total_bytes += (u32)w;
-            }
+    }
+
+    for (i = 0; i < count;) {
+        if (exec_cmd_interrupted()) {
+            status = SH_STATUS_ABORTED;
+            break;
         }
-        g_api->sys_close(fd);
+        int want = count - i;
+        if (want > chunk) want = chunk;
+        int n = dd_read_chunk(dev_name, (u32)(lba + i), want, bps, buf, noerr, &err_count);
+        u32 bytes = n * bps;
+        if (n && out_path) {
+            int w = g_api->sys_write(fd, buf, bytes);
+            if (w < 0 || (u32)w != bytes) {
+                int whole = w > 0 ? (u32)w / bps : 0;
+                sh_msg(ATTR_RED, M_DD_WRITE, lba + i + whole,
+                       os32_decimal64(digits, total_bytes + whole * bps));
+                status = SH_STATUS_ERROR;
+                break;
+            }
+        } else if (n && dd_dump(buf, bytes, (u32)total_bytes)) {
+            status = SH_STATUS_ABORTED;
+            break;
+        }
+        total_bytes += bytes;
+        i += n;
+        if (n != want) {
+            sh_msg(ATTR_RED, M_DD_READ, lba + i);
+            status = SH_STATUS_ERROR;
+            break;
+        }
+    }
+    if (out_path) g_api->sys_close(fd);
+    g_api->mem_free(buf);
+    if (status) return status;
+
+    if (out_path) {
         if (err_count > 0)
             sh_msg(ATTR_YELLOW, M_DD_SKIPPED, os32_decimal64(digits, total_bytes), out_path, err_count);
         else
             sh_msg(ATTR_GREEN, M_DD_WROTE, os32_decimal64(digits, total_bytes), out_path);
     } else {
-        u32 global_off = 0;
-        for (i = 0; i < count; i++) {
-            u8 *p;
-            u32 off;
-            int rc = g_api->dev_blk_read(dev_name, (u32)(lba + i), 1, buf);
-            if (rc) {
-                if (!dd_can_skip(noerr, rc)) {
-                    sh_msg(ATTR_RED, M_DD_READ, lba + i);
-                    g_api->mem_free(buf);
-                    return SH_STATUS_ERROR;
-                }
-                { u8 *z = (u8 *)buf; u32 k; for (k = 0; k < bps; k++) z[k] = 0; }
-                err_count++;
-            }
-            p = (u8 *)buf;
-            for (off = 0; off < bps; off += 16) {
-                if (exec_cmd_interrupted()) {
-                    g_api->mem_free(buf);
-                    return SH_STATUS_ABORTED;
-                }
-                u32 end = off + 16;
-                u32 k;
-                if (end > bps) end = bps;
-                g_api->kprintf(ATTR_WHITE, "%05X: ", global_off + off);
-                for (k = off; k < end; k++)
-                    g_api->kprintf(ATTR_WHITE, "%02X ", (unsigned)p[k]);
-                for (k = end; k < off + 16; k++)
-                    g_api->kprintf(ATTR_WHITE, "   ");
-                g_api->kprintf(ATTR_CYAN, " ");
-                for (k = off; k < end; k++) {
-                    u8 c = p[k];
-                    g_api->kprintf(ATTR_CYAN, "%c",
-                                   (c >= 0x20 && c < 0x7F) ? (char)c : '.');
-                }
-                g_api->kprintf(ATTR_WHITE, "\n");
-            }
-            global_off += bps;
-        }
+        u32 global_off = (u32)total_bytes;
         if (err_count > 0)
             sh_msg(ATTR_YELLOW, M_DD_ERRORS,
                    (unsigned)global_off, dev_name, lba, count, err_count);
@@ -543,7 +563,6 @@ static int cmd_dd(int argc, char **argv)
             sh_msg(ATTR_GREEN, M_DD_BYTES, (unsigned)global_off, dev_name, lba, count);
     }
 
-    g_api->mem_free(buf);
     return 0;
 }
 

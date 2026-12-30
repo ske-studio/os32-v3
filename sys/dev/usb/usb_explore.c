@@ -77,7 +77,7 @@ static int reset_port(struct usb_walk *w)
     if (w->reset_phase == 2) {
         if (!usb_port_op(w, USB_RH_RESET)) return 0;
         if (w->error) return -1;
-        w->reset_deadline = usbp_ms() + 50; w->poll_deadline = usbp_ms() + 10; w->reset_phase = 3; return 0;
+        w->reset_deadline = usbp_ms() + USB_RESET_DEADLINE_MS; w->poll_deadline = usbp_ms() + 10; w->reset_phase = 3; return 0;
     }
     if (w->reset_phase == 3) {
         if (!usb_due(usbp_ms(), w->poll_deadline)) return 0;
@@ -211,6 +211,9 @@ void usb_explore_step(struct usb_hc *hc)
     case EX_R2:
     case EX_RE1:
         rc = reset_port(w);
+        if (!e->hub && (w->status & (1u << USB_PORT_DISOWNED))) {
+            e->step = EX_ERR; return;
+        }
         if (!rc) return;
         if (rc < 0) {
             if (!w->reset_logged)
@@ -240,7 +243,9 @@ void usb_explore_step(struct usb_hc *hc)
             usbp_log("[usb] %u:%u.%u port=%u child alloc failed", hc->pci.bus, hc->pci.dev, hc->pci.fn, e->port);
         e->step = e->child ? EX_A1 : EX_ERR; return;
     case EX_RE2:
-        e->child->addr = 0; e->child->ep0_mps = 8; w->phase = 0; e->step = EX_RE3; return;
+        e->child->addr = 0;
+        e->child->ep0_mps = e->child->speed == USB_SPEED_HIGH ? 64 : 8;
+        w->phase = 0; e->step = EX_RE3; return;
     case EX_RE_WAIT:
         if (usb_due(usbp_ms(), e->deadline_ms)) { w->reset_phase = 0; e->step = EX_RE1; }
         return;

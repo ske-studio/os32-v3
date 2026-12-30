@@ -227,6 +227,13 @@ int memcmp(const void *a, const void *b, u32 n)
     const u8 *pa = (const u8 *)a;
     const u8 *pb = (const u8 *)b;
 
+    /* 同じ間は 4 バイトずつ進む。違う語と端数は下で見る。 */
+    for (; n >= KSTR_WORD; n -= KSTR_WORD, pa += KSTR_WORD, pb += KSTR_WORD) {
+        u32 wa, wb;
+        __builtin_memcpy(&wa, pa, sizeof(wa));
+        __builtin_memcpy(&wb, pb, sizeof(wb));
+        if (wa != wb) break;
+    }
     while (n-- != 0) {
         if (*pa != *pb) return (int)*pa - (int)*pb;
         pa++;

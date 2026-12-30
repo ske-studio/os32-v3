@@ -83,7 +83,7 @@ ROOT_DEPS += build/out/messages.db assets/mozc/LICENSE assets/mozc/README.OS32 l
 KB_ROOT_DIAG := $(if $(filter 1,$(FEATURE_KDEBUG)),$(KB_OUT)/kdebug.bin)
 # C-GUI の root では FAT と USB 大容量記憶装置を省く。
 KB_ROOT_FATX := $(if $(filter 1,$(PPC_C_GUI)),,$(KB_OUT)/fatx.mod)
-KB_ROOT_USB := $(if $(filter 1,$(FEATURE_USB)),$(addprefix $(KB_OUT)/,usb.mod ohci.mod usbkbd.mod $(if $(KB_ROOT_FATX),usbstor.mod) usbmouse.mod))
+KB_ROOT_USB := $(if $(filter 1,$(FEATURE_USB)),$(addprefix $(KB_OUT)/,usb.mod ohci.mod ehci.mod usbkbd.mod $(if $(KB_ROOT_FATX),usbstor.mod) usbmouse.mod))
 ifneq ($(PPC_C_GUI),1)
 KB_ROOT_USB += $(if $(filter 1,$(FEATURE_USB)),$(KB_OUT)/hidpad.mod)
 endif

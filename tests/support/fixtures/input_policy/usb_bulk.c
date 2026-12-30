@@ -4,7 +4,8 @@
 #include "../fail.h"
 
 static u32 heap[8192], regs[64], used;
-static u8 data[16385], pages[2][4096];
+static u8 data[65537], pages[USB_HC_DMA_MAX][4096];
+static u32 sg[USB_SG_PAGES];
 static u16 frame;
 static struct usb_xfer x;
 static int cleared;
@@ -20,8 +21,8 @@ void usbp_mem_free(void *p) {}
 int usbp_dma_alloc(u32 size, u32 align, struct usb_dma *out)
 {
     static unsigned i;
-    FAIL_IF(i >= 2, "fixture_pages");
-    *out = (struct usb_dma){ 0x10000 + i * 4096, pages[i], size };
+    FAIL_IF(i >= USB_HC_DMA_MAX, "fixture_pages");
+    *out = (struct usb_dma){ 0x10000 + i * 4096, pages[i], size, 0 };
     ++i;
     return 0;
 }
@@ -50,22 +51,23 @@ static void transfer(struct usb_hc *hc, u32 error)
     struct ohci_xp *p = x.hcpriv;
     struct ohci_td *td = p->cur;
     int in = x.pipe.ep & USB_DIR_IN;
-    for (unsigned i = 0; i < 4; ++i) {
+    for (unsigned i = 0; i < 16; ++i) {
         FAIL_IF(!td, "bulk_chain");
         u32 flags = dma_le32_get(&td->hw->flags);
-        u32 bus = 0x20000 + 4096 * i;
+        u32 bus = in ? sg[i] + 4080 : 0x20000 + 4096 * i;
+        u32 end = in ? sg[i + 1] + 4079 : bus + 4095;
         FAIL_IF(dma_le32_get(&td->hw->cbp) != bus ||
-                dma_le32_get(&td->hw->be) != bus + 4095 ||
-                dma_le32_get(&td->hw->nexttd) != (i == 3 ? 0 : td[1].bus), "bulk_chain");
+                dma_le32_get(&td->hw->be) != end ||
+                dma_le32_get(&td->hw->nexttd) != (i == 15 ? 0 : td[1].bus), "bulk_chain");
         u32 mask = OHCI_TD_IN | OHCI_TD_OUT | OHCI_TD_ROUND;
         if (in) {
-            FAIL_IF((flags & mask) != (OHCI_TD_IN | (i == 3 ? OHCI_TD_ROUND : 0)), "bulk_in_16k");
+            FAIL_IF((flags & mask) != (OHCI_TD_IN | (i == 15 ? OHCI_TD_ROUND : 0)), "bulk_in_64k");
         } else {
-            FAIL_IF((flags & mask) != OHCI_TD_OUT, "bulk_out_16k");
+            FAIL_IF((flags & mask) != OHCI_TD_OUT, "bulk_out_64k");
         }
         u32 cc = i == 1 ? error : 0;
         dma_le32_put(&td->hw->flags, cc << OHCI_TD_CC_SHIFT);
-        dma_le32_put(&td->hw->cbp, cc ? bus + 17 : 0);
+        dma_le32_put(&td->hw->cbp, cc ? sg[i + 1] + 1 : 0);
         if (cc) break;
         td = td->sw_next;
     }
@@ -75,7 +77,7 @@ static void transfer(struct usb_hc *hc, u32 error)
     usb_xfer_callbacks(hc);
     FAIL_IF(x.state != XS_IDLE, "bulk_completion");
     if (!error) {
-        FAIL_IF(x.error || x.actual != 16384, "bulk_length");
+        FAIL_IF(x.error || x.actual != 65536, "bulk_length");
     } else if (error == OHCI_CC_DATA_UNDERRUN) {
         FAIL_IF(x.actual != 4113 || x.error != USB_X_SHORT, "bulk_short_mid_td");
     } else {
@@ -95,18 +97,16 @@ int probe(void)
     struct usb_dev dev = { .hc = &hc, .state = DEV_CONFIGURED };
     u8 ep[] = { 7, 5, 0x81, 2, 64, 0, 0 };
     FAIL_IF(usb_dmamem_init(&hc), "dma_setup");
+    for (unsigned i = 0; i < USB_SG_PAGES; ++i) sg[i] = 0x40000 + 8192 * i;
     for (int in = 1; in >= 0; --in) {
         ep[2] = in ? 0x81 : 1;
-        FAIL_IF(usb_xfer_setup_ext(&dev, 0, ep, 16385, &x) != -USB_E_INVAL, "bulk_limit");
-        FAIL_IF(usb_xfer_setup_ext(&dev, 0, ep, 16384, &x) || x.buf.va, "ext_setup");
-        x.buf = (struct usb_dma){ 0x20000, data, 16385 };
-        x.len = 16385;
+        FAIL_IF(usb_xfer_setup_ext(&dev, 0, ep, 65537, &x) != -USB_E_INVAL, "bulk_limit");
+        FAIL_IF(usb_xfer_setup_ext(&dev, 0, ep, 65536, &x) || x.buf.va, "ext_setup");
+        x.buf = (struct usb_dma){ 0x20000, data, 65537, 0 };
+        x.len = 65537;
         FAIL_IF(usb_xfer_start(&x) != -USB_E_INVAL || x.curr_set, "ext_len_over_max");
-        x.buf.bus += 1;
-        x.len = 16384;
-        FAIL_IF(usb_xfer_start(&x) != -USB_E_INVAL || hc.active, "bulk_td_limit");
-        x.buf.bus -= 1;
-        x.len = 16384;
+        if (in) x.buf = (struct usb_dma){ 4080, 0, 65536, sg };
+        x.len = 65536;
         x.short_ok = 1;
         transfer(&hc, 0);
         if (in) {

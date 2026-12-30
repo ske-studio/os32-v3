@@ -8,6 +8,8 @@
  * UniNorth's identity 16MB DMA window is the same as gmac_tree.c/pm_dma_bus. */
 #include "arch_io.h"
 #include "usb_boot.h"
+#include "pci_decode_contract.h"
+#include "sys/dev/usb/ohci_priv.h"
 #include "pci_capture.h"
 #include "sys/dev/usb/usb_core.h"
 #include "mpic.h"
@@ -23,6 +25,9 @@
 #include "sys/kern/irq/tick.h"
 #include "sys/hal/time/tick_clock.h"
 
+#define USB_MAP_SLOTS (USB_HC_SLOTS + 1)
+#define EHCI_BAR_BYTES 256u
+
 _Static_assert(PM_USB_PAGE == PAGE_SIZE, "USB page size");
 
 static u32 tb_frequency;
@@ -30,7 +35,7 @@ static struct {
     const struct pm_usb_root *root;
     u32 bdf, va, pa;
     int used;
-} maps[USB_HC_SLOTS];
+} maps[USB_MAP_SLOTS];
 
 static u8 usb_mouse_snapshot(i16 *dx, i16 *dy, u8 *buttons, i16 *x, i16 *y)
 {
@@ -66,7 +71,7 @@ void usbp_dma_sync(struct usb_dma *d, u32 off, u32 len, int dir)
     __asm__ volatile("sync; eieio" ::: "memory");
 }
 /* Open Firmware PCI Binding 2.1. Cursor is the next root:BDF. */
-int usbp_hc_next(u32 *cur, struct usb_hc *hc)
+static int hc_next(u32 *cur, struct usb_hc *hc, u32 class_code)
 {
     for (u32 root = *cur >> 16; root < pm_usb_root_count; root++) {
         struct pm_usb_root *pm_usb_root = &pm_usb_roots[root];
@@ -84,15 +89,34 @@ int usbp_hc_next(u32 *cur, struct usb_hc *hc)
                     if (fn && !(usbp_cfg_read32(&first, 0x0c) & 0x00800000u)) break;
                     u32 id = usbp_cfg_read32(&hc->pci, 0);
                     if ((id & 0xffff) == 0xffff) { if (!fn) break; continue; }
-                    if ((usbp_cfg_read32(&hc->pci, 8) >> 8) != 0x0c0310) continue;
+                    if ((usbp_cfg_read32(&hc->pci, 8) >> 8) != class_code) continue;
                     hc->pci.vendor = id; hc->pci.device = id >> 16;
                     u32 bar = usbp_cfg_read32(&hc->pci, 0x10);
                     if ((bar & 15) || !(bar & ~15u)) continue;
-                    hc->pci.bar_base[0] = bar; hc->pci.bar_size[0] = PM_USB_PAGE;
+                    hc->pci.bar_base[0] = bar;
+                    hc->pci.bar_size[0] = class_code == 0x0c0320 ? EHCI_BAR_BYTES : PM_USB_PAGE;
                     hc->pci.irq = pm_irq_pci(pm_usb_root->host_id, bus, dev, fn);
                     *cur = key + 1;
                     return 0;
                 }
+    }
+    return -1;
+}
+
+int usbp_hc_next(u32 *cur, struct usb_hc *hc)
+{
+    return hc_next(cur, hc, 0x0c0310);
+}
+
+int usbp_ehci_next(u32 *cur, struct usb_hc *hc)
+{
+    while (!hc_next(cur, hc, 0x0c0320)) {
+        u32 blocked;
+        if (usbp_mmio_map(&hc->pci, 0, &hc->regs)) continue;
+        int rc = usbp_cfg_cmd(&hc->pci, PCI_CMD_MEM_ENABLE, 0);
+        if (!rc) rc = ehci_early_quiesce(hc, &blocked);
+        usbp_mmio_unmap(&hc->pci, 0);
+        if (!rc) return 0;
     }
     return -1;
 }
@@ -106,6 +130,12 @@ u32 usbp_cfg_read32(const struct usb_pci_fn *f, u32 reg)
         return U32_MAX;
     return value;
 }
+int usbp_cfg_write8(const struct usb_pci_fn *f, u32 reg, u8 v)
+{
+    u32 value = v;
+    return pm_pci_access(&f->root->pci, bdf(f), reg, 1, 1, &value);
+}
+
 int usbp_cfg_cmd(const struct usb_pci_fn *f, u16 set, u16 clear)
 {
     u32 command, actual;
@@ -122,23 +152,25 @@ int usbp_mmio_map(const struct usb_pci_fn *f, u32 bar, volatile void **va)
     for (u32 i = 0; i < f->root->nwin; i++) {
         const struct pm_pci_window *w = &f->root->win[i];
         if (w->ss != 2 || bus < w->pci_base || bus - w->pci_base >= w->bytes ||
-            PM_USB_PAGE > w->bytes - (bus - w->pci_base)) continue;
+            f->bar_size[0] > w->bytes - (bus - w->pci_base)) continue;
         u32 pa = w->cpu_base + bus - w->pci_base;
-        if (pa & (PM_USB_PAGE - 1)) return -1;
+        u32 offset = pa & (PM_USB_PAGE - 1);
+        if (offset + f->bar_size[0] > PM_USB_PAGE) return -1;
+        pa -= offset;
         if (pm_via_phys_overlap(pa, PM_USB_PAGE)) {
             usbp_log("USB SKIP bdf=%02x:%02x.%u pa=%08x reason=via-overlap",
                      f->bus, f->dev, f->fn, pa);
             return -1;
         }
         u32 slot;
-        for (slot = 0; slot < USB_HC_SLOTS; slot++)
+        for (slot = 0; slot < USB_MAP_SLOTS; slot++)
             if (maps[slot].used && maps[slot].bdf == bdf(f) &&
                 maps[slot].root == f->root && maps[slot].pa == pa) {
-                *va = (volatile void *)maps[slot].va;
+                *va = (volatile void *)(maps[slot].va + offset);
                 return 0;
             }
-        for (slot = 0; slot < USB_HC_SLOTS && maps[slot].used; slot++) {}
-        if (slot == USB_HC_SLOTS) return -1;
+        for (slot = 0; slot < USB_MAP_SLOTS && maps[slot].used; slot++) {}
+        if (slot == USB_MAP_SLOTS) return -1;
         u32 address = PPC_BOOT_USB_VA + (2 + slot) * PM_USB_PAGE;
         if (paging_map_phys(address, pa, 1, PAGE_RW | PTE_PCD)) return -1;
         maps[slot].root = f->root;
@@ -146,9 +178,10 @@ int usbp_mmio_map(const struct usb_pci_fn *f, u32 bar, volatile void **va)
         maps[slot].bdf = bdf(f);
         maps[slot].va = address;
         maps[slot].used = 1;
-        *va = (volatile void *)address;
-        usbp_log("[usb] ohci bar0 bdf=%02x:%02x.%u pa=%08x",
-                 f->bus, f->dev, f->fn, pa);
+        *va = (volatile void *)(address + offset);
+        usbp_log("[usb] %s bar0 bdf=%02x:%02x.%u pa=%08x",
+                 f->bar_size[0] == EHCI_BAR_BYTES ? "ehci" : "ohci",
+                 f->bus, f->dev, f->fn, pa + offset);
         return 0;
     }
     return -1;
@@ -156,7 +189,7 @@ int usbp_mmio_map(const struct usb_pci_fn *f, u32 bar, volatile void **va)
 void usbp_mmio_unmap(const struct usb_pci_fn *f, u32 bar)
 {
     if (bar) return;
-    for (u32 i = 0; i < USB_HC_SLOTS; i++)
+    for (u32 i = 0; i < USB_MAP_SLOTS; i++)
         if (maps[i].used && maps[i].root == f->root && maps[i].bdf == bdf(f)) {
             (void)paging_set_not_present(maps[i].va, maps[i].va + PM_USB_PAGE - 1);
             maps[i].used = 0;

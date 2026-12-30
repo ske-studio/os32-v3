@@ -30,7 +30,7 @@
 #include "kstring.h"
 
 /* INQUIRY also runs asynchronously at attach. The caller supplies the
- * 64 KiB-contained DMA span and the byte count for READ/WRITE. */
+ * DMA buffer or page list and the byte count for READ/WRITE. */
 int scsi_command(struct bbb_cmd *c, u8 op, struct usb_dma *buf, u32 lba, u16 blocks, u32 bytes)
 {
     kmemset(c, 0, sizeof(*c));
@@ -58,7 +58,7 @@ int scsi_command(struct bbb_cmd *c, u8 op, struct usb_dma *buf, u32 lba, u16 blo
         break;
     default: return -USB_E_INVAL;
     }
-    if (!buf || c->len > buf->size) return -USB_E_INVAL;
+    if (!buf || (!buf->va && !buf->pages) || c->len > buf->size) return -USB_E_INVAL;
     c->data = *buf;
     c->dir = op == 0x2a ? 1 : USB_DIR_IN;
     return 0;

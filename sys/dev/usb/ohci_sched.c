@@ -25,6 +25,11 @@ void ohci_xfer_free(struct usb_hc *hc, struct usb_xfer *x)
     x->hcpriv = NULL;
 }
 
+static u32 td_chunk(u16 mps)
+{
+    return USB_DMA_PAGE_SIZE - USB_DMA_PAGE_SIZE % mps;
+}
+
 int ohci_xfer_alloc(struct usb_hc *hc, struct usb_xfer *x)
 {
     struct ohci_xp *p;
@@ -34,9 +39,8 @@ int ohci_xfer_alloc(struct usb_hc *hc, struct usb_xfer *x)
     if (x->pipe.type != USB_EP_CONTROL && x->pipe.type != USB_EP_INTERRUPT &&
         x->pipe.type != USB_EP_BULK) return -USB_E_INVAL;
     if (control && x->max_len > USB_CFG_MAX) return -USB_E_INVAL;
-    n = control ? 3u :
-        (x->max_len ? ((x->buf.bus & (USB_DMA_PAGE_SIZE - 1u)) +
-                       x->max_len + USB_DMA_PAGE_SIZE - 1u) / USB_DMA_PAGE_SIZE : 1u);
+    if (!x->pipe.mps) return -USB_E_INVAL;
+    n = control ? 3u : (x->max_len ? 1u + (x->max_len - 1u) / td_chunk(x->pipe.mps) : 1u);
     if (n > USB_DMA_BLOCK_MAX / USB_DMA_SETS) return -USB_E_NOMEM;
     p = usbp_mem_alloc(sizeof(*p));
     if (!p) return -USB_E_NOMEM;
@@ -75,13 +79,21 @@ fail:
     return -USB_E_NOMEM;
 }
 
-static void td_init(struct ohci_td *td, u32 flags, u32 bus, u32 len, u8 stage)
+static u32 td_bus(const struct usb_dma *buf, u32 off)
 {
-    td->len = len; td->start_bus = bus; td->stage = stage;
+    u32 pos = buf->bus + off;
+    if (!buf->pages) return pos;
+    return buf->pages[pos / USB_DMA_PAGE_SIZE] | (pos % USB_DMA_PAGE_SIZE);
+}
+
+static void td_init(struct ohci_td *td, u32 flags, const struct usb_dma *buf,
+                    u32 off, u32 len, u8 stage)
+{
+    td->len = len; td->stage = stage;
     td->alt_next = NULL; td->hw_next_is_end = 0;
     dma_le32_put(&td->hw->flags, flags | (OHCI_CC_NOT_ACCESSED << OHCI_TD_CC_SHIFT));
-    dma_le32_put(&td->hw->cbp, len ? bus : 0);
-    dma_le32_put(&td->hw->be, len ? bus + len - 1u : 0);
+    dma_le32_put(&td->hw->cbp, len ? td_bus(buf, off) : 0);
+    dma_le32_put(&td->hw->be, len ? td_bus(buf, off + len - 1u) : 0);
     dma_le32_put(&td->hw->nexttd, 0);
 }
 
@@ -101,11 +113,11 @@ int ohci_xfer_enter(struct usb_hc *hc, struct usb_xfer *x)
     struct ohci_dma_set *set;
     struct ohci_ed *ed, *prev;
     struct ohci_td *td, *first, *last;
-    u32 flags, i, remaining, bus, n = 0;
+    u32 flags, i, remaining, n = 0;
     int ctrl = x->pipe.type == USB_EP_CONTROL;
     int in = ctrl ? !!(x->setup.type & USB_DIR_IN) : !!(x->pipe.ep & USB_DIR_IN);
     if (hc->state != HC_RUNNING) return -USB_E_HC;
-    if (!p || x->len > x->buf.size || !x->pipe.mps) return -USB_E_INVAL;
+    if (!p || x->len > x->buf.size) return -USB_E_INVAL;
     if (ctrl && le16_rd(x->setup.length) != x->len) return -USB_E_INVAL;
     set = &p->sets[x->curr_set]; /* core flips curr_set on each start (§4-6-2) */
     ed = set->ed; first = set->first;
@@ -115,27 +127,29 @@ int ohci_xfer_enter(struct usb_hc *hc, struct usb_xfer *x)
         for (i = 0; i < sizeof(x->setup); ++i) dst[i] = src[i];
         ohci_sync(hc, set->setup.dma.bus, sizeof(x->setup), USBP_TO_DEV);
         td_init(first, OHCI_TD_SETUP | OHCI_TD_DATA0,
-                set->setup.dma.bus, sizeof(x->setup), TD_SETUP);
+                &set->setup.dma, 0, sizeof(x->setup), TD_SETUP);
         if (x->len) {
             td_init(first + 1, (in ? OHCI_TD_IN | OHCI_TD_ROUND : OHCI_TD_OUT) |
-                    OHCI_TD_DATA1, x->buf.bus, x->len, TD_DATA);
+                    OHCI_TD_DATA1, &x->buf, 0, x->len, TD_DATA);
             n = 1;
         }
         last = set->status_td;
         td_init(last, (in && x->len ? OHCI_TD_OUT : OHCI_TD_IN) |
-                OHCI_TD_DATA1, 0, 0, TD_STATUS);
+                OHCI_TD_DATA1, NULL, 0, 0, TD_STATUS);
         first->sw_next = n ? first + 1 : last;
         if (n) (first + 1)->sw_next = last;
         last->sw_next = NULL;
     } else {
-        remaining = x->len; bus = x->buf.bus;
+        u32 chunk = td_chunk(x->pipe.mps);
+        remaining = x->len;
         do {
-            u32 len = USB_DMA_PAGE_SIZE - (bus & (USB_DMA_PAGE_SIZE - 1u));
+            u32 len = chunk;
             if (len > remaining) len = remaining;
             if (first + n > set->last) return -USB_E_INVAL;
             td = first + n++;
-            td_init(td, in ? OHCI_TD_IN : OHCI_TD_OUT, bus, len, TD_DATA);
-            bus += len; remaining -= len;
+            td_init(td, in ? OHCI_TD_IN : OHCI_TD_OUT,
+                    &x->buf, x->len - remaining, len, TD_DATA);
+            remaining -= len;
             td->sw_next = remaining ? td + 1 : NULL;
         } while (remaining);
         last = first + n - 1u;
@@ -154,7 +168,6 @@ int ohci_xfer_enter(struct usb_hc *hc, struct usb_xfer *x)
         dma_le32_put(&td->hw->nexttd, next);
         ohci_sync(hc, td->bus, sizeof(*td->hw), USBP_TO_DEV);
     }
-    if (x->len) usbp_dma_sync(&x->buf, 0, x->len, USBP_TO_DEV);
     p->ed = ed->hw; p->cur = first; p->last = last;
     p->status_td = ctrl ? last : NULL;
     p->short_seen = 0; p->resumed = 0; p->ng = 0;

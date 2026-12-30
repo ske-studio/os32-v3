@@ -136,7 +136,8 @@ static void replace_discard(const char *cmd, const char *tmp)
         sh_msg(ATTR_RED, M_CANNOT_REMOVE, cmd, tmp, fs_strerror(rc));
 }
 
-/* os32-userland/userland/rust/filer/src/model.rs と共通の借用条件。 */
+/* 大きさと空きの条件は os32-userland/userland/rust/filer/src/model.rs と共通。
+ * USB (ud) 宛ても借りる: 1 回の write ごとに出る管理情報の書き直しを減らす。 */
 #define COPY_LOAN (1024u * 1024u)
 #define COPY_FREE_PAGES (5u * COPY_LOAN / 4096u)
 
@@ -145,7 +146,7 @@ static u8 *copy_loan(const char *dst, unsigned long long size, u32 capacity)
     OS32_FsInfo fs;
     MemStat mem;
     if (size <= capacity || g_api->sys_fs_info(dst, 0, &fs, sizeof(fs)) ||
-        fs.dev[0] != 'h' || fs.dev[1] != 'd' ||
+        (fs.dev[0] != 'h' && fs.dev[0] != 'u') || fs.dev[1] != 'd' ||
         g_api->mem_stat(0, &mem, sizeof(mem)) < 0 ||
         mem.phys_free_pages < COPY_FREE_PAGES) return NULL;
     return g_api->mem_alloc(COPY_LOAN);

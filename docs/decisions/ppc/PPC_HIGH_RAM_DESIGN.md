@@ -146,10 +146,10 @@ sys_mem_kb = (last->start + last->size) / KIB;
 | 装置 | バッファの出所 | 高い番地が渡るか |
 |---|---|---|
 | 音 (AWACS) | 固定の池 0x7E0000 から 5 頁 (platform_ppc_memmap.h、snd_boot.c) | 渡らない |
-| USB (OHCI) | `usbp_dma_alloc` = 固定の池 [0x7F0000, 0x800000) (usb_platform.c、ohci_dmamem.c) | 渡らない (転送は池へ写す) |
+| USB (OHCI・EHCI) | 記述子は固定の池。データは行き先の物理頁へ直、または普通のメモリの窓 ([USB_EHCI_DESIGN](../usb/USB_EHCI_DESIGN.md) §3) | 渡りうる |
 | LAN (GEM) | 固定の池 [0x800000, 0x860000) (gmac_dma.c、pci_boot_memory.inc) | 渡らない |
 | ATA・ATAPI | PIO (sys/dev/ata/ide_pio.inc・atapi_pio.inc) | DMA 無し |
-- 決まり (文書に 1 行): PowerMac で装置に渡す番地は上の固定の池だけ。`pgalloc_alloc_phys` の頁 (これからは高位に成りうる) を装置に渡さない。今渡している所は無い (soft_opna・fm_adpcm・pcm86 は CPU だけが触る)。
+- 装置に渡す番地は、上の表の USB のデータを除いて固定の池だけ。ほかの `pgalloc_alloc_phys` の頁 (高位に成りうる) は装置に渡さない (soft_opna・fm_adpcm・pcm86 は CPU だけが触る)。
 - キャッシュ: `ppc_dma_sync` (sys/arch/ppc/dma_cache.c) は池の VA の行を dcbst/dcbf/dcbi するだけで、RAM の量に依らない。**今のまま**。
 - UniNorth の DMA の窓 16 MiB (`PM_USB_DMA_WINDOW`、gmac_tree.c) の中に池が在る事の static assert は残す。
 

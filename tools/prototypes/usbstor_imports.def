@@ -84,16 +84,16 @@
       "irq": true
     },
     {
-      "symbol": "usbp_dma_alloc",
+      "symbol": "usbp_dma_pages",
       "source": "sys/include/usb_platform.h",
       "context": "normal",
-      "irq": true
+      "irq": false
     },
     {
-      "symbol": "usbp_dma_free",
+      "symbol": "usbp_win_alloc",
       "source": "sys/include/usb_platform.h",
       "context": "normal",
-      "irq": true
+      "irq": false
     },
     {
       "symbol": "usbp_irq_restore",

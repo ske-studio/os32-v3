@@ -8,7 +8,8 @@
 | 使い手 | ページ | 取る時機と返す時機 | 根拠 | 物理上限 |
 |---|---|---|---|---|
 | 82557 | 8 + 2 = 10 | 起動時に確保し常駐 | `sys/include/e82557_dma_layout.h` の E82557_DMA0_PAGES・E82557_DMA1_PAGES、`sys/dev/net/e82557/e82557.c` の e82557_probe | 0xFFFFFFFF |
-| OHCI | 1 枚ずつ 2 回、最大 3 台で 6 | 起動時に ohci.mod が確保し常駐 | `sys/dev/usb/usb_core.h` の USB_HC_DMA_MAX、`sys/platform/pc98/usb_resident.h` の PC98_USB_HCS | 16 MiB |
+| OHCI | 1 枚ずつ 3 回、最大 3 台で 9 | 起動時に ohci.mod が確保し常駐 | `sys/dev/usb/usb_core.h` の USB_HC_DMA_MAX、`sys/include/usb_platform.h` の USB_HC_SLOTS | 16 MiB |
+| EHCI | 1 枚ずつ 3 回 | 起動時に ehci.mod が確保し常駐 (予約の式の外) | `sys/dev/usb/ehci_dmamem.c` | 16 MiB |
 | CS4231 | 連続 4 (16 KiB) | 再生開始時に確保し close で返す | `sys/dev/sound/cs4231/pcm_cs4231.h` の PCM_RING_BYTES、同じディレクトリの `pcm_cs4231.c` の pcm_codec_open・pcm_release | 16 MiB (8237) |
 
 86 PCM・Trident・FDC・GeForce はこの池を使わない。GeForce は転送の中継領域 (GF2_STAGING_BYTES、64 KiB) を普通の主記憶から連続で取り、取れない時は中継領域なしで続ける。
@@ -26,7 +27,7 @@ pcm_codec_open が無言で PCM_ERR_NOMEM (-4) を返すと、
 ## 2. 実機構成
 
 Ra266 の 2026-12-22 の起動ログで OHCI 2 台・GeForce・82557・CS4231 を確認した。
-必要量は 10 + 4 + 4 = 18 ページ。LAN を有効にしたまま受け入れる。
+必要量は LAN 10 + OHCI 6 + EHCI 3 + PCM 4 = 23 ページ。LAN を有効にしたまま受け入れる。
 
 ## 3. 配置と予算
 
@@ -40,16 +41,16 @@ Ra266 の 2026-12-22 の起動ログで OHCI 2 台・GeForce・82557・CS4231 �
 ISA の上限 16 MiB 未満に収まる。`sys/kern/mm/dma_pool_math.c` は候補ごとに dma_range_ok を調べ、
 0x7F0000 をまたぐ候補を飛ばす ([HW2])。1 回の上限 DMA_POOL_MAX_BYTES は 32 KiB を維持する。
 
-常駐は最大 16 ページ。残り 16 に PCM 用の 4 連続が残る。
+式の最大は 23 ページ。EHCI の 3 頁を足して 26 で、32 ページに収まる。
 Ra266 では LAN と USB の後、PCM が次のバンクの 16〜19 を取り、14 ページが空く。
 `sys/platform/pc98/kernel.c` の platform_boot_reserve で次の 1 本を STATIC_ASSERT する。
 
 ```c
-E82557_DMA0_PAGES + E82557_DMA1_PAGES + PC98_USB_HCS * USB_HC_DMA_MAX +
+E82557_DMA0_PAGES + E82557_DMA1_PAGES + USB_HC_SLOTS * USB_HC_DMA_MAX +
 PCM_RING_BYTES / MEM_PAGE_SIZE <= DMA_POOL_PAGES
 ```
 
-最大 20 ページなので旧容量ならコンパイルで止まる。LAN 受信枠 23、PCM リング、USB の使い方を保つ。
+池が式より小さければコンパイルで止まる。LAN 受信枠 23、PCM リング、USB の使い方を保つ。
 LAN を一般池へ移す案は連続確保・全 PD 共有・隔離の仕組みが別に必要になる。
 PCM の先取りも総量不足を解消しない。
 
@@ -58,7 +59,7 @@ PCM の先取りも総量不足を解消しない。
 1 段で予約・静的照合・診断・試験・文書を更新する。カーネル・kdebug・部品・シェルを一緒に更新する。
 
 - `sys/kern/mm/dma_pool.h` の DMA_POOL_SPANS を DMA_POOL_PAGES に合わせる。h4 が 1 枚ずつ全数を取れるようにする。used は同じページ数に追従し、添字は u8 に収まる。
-- `sys/platform/powermac/platform_ppc_memmap.h` の PM_USB_POOL_BASE は MEM_DMA_POOL_END + 1 − PM_USB_DMA_BYTES。予約上半分の 0x7F0000 に置き、`sys/platform/powermac/usb_platform.c` では予約以内を表明する。GEM は 0x800000〜0x85FFFF のまま。
+- PowerMac も同じ池を使う (`sys/platform/powermac/pci_boot_memory.inc`)。GEM は 0x800000〜0x85FFFF。
 - pcm_codec_open の s_ring が空なら `[pcm] DMA pool full` を 1 行出して従来のエラーを返す。mucom の文言と保留 SND86-FAIL-REASON は変えない。
 - USER の VA、モジュール import、HWDEV の gf2_dma_buf は不変。memory_layout 4、KAPI 106 を維持する。
 

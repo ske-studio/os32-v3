@@ -68,6 +68,7 @@
 #include "os32api.h"
 #include "../../sdk/include/stat32.h"
 #include "os32_generations.h"
+#include "sys/kern/exec/os32x_hdr.c"
 
 /* コピー先が /etc/settings.db* かを字句で見る純関数 (票 S0-D / D0)。
  * HostDrv に古い settings.db が残っていても NHD の本体を切り詰めない。
@@ -75,11 +76,53 @@
  * test_hsync_protect.py (旧版 120342cd6a70)。 */
 #include "hsync_protect.inc"
 
-/* CRC-32 のストリーム核 (カーネルと共用、票 H1 / 設計書 §4.1)。
- * KAPI は増やさない — カーネル内の crc32_calc を番地で呼ぶのでもなく、
- * 同じ .inc をこちら側でもコンパイルして同じ値を得る。 */
-#include "lib/crc32_core.inc"
-#include "sys/kern/exec/os32x_hdr.c"
+/* CRC-32 を入力順に 4 バイトずつ更新する。表は BSS に置き、初回だけ作る。 */
+#define CRC32_INIT 0xFFFFFFFFu
+static u32 crc_table[4][256];
+
+static void crc32_make_tables(void)
+{
+    for (u32 i = 0; i < 256; i++) {
+        u32 crc = i;
+        for (int bit = 0; bit < 8; bit++)
+            crc = (crc >> 1) ^ ((crc & 1) ? 0xEDB88320u : 0);
+        crc_table[0][i] = crc;
+    }
+    for (int row = 1; row < 4; row++) {
+        for (int i = 0; i < 256; i++) {
+            u32 crc = crc_table[row - 1][i];
+            crc_table[row][i] = (crc >> 8) ^ crc_table[0][crc & 255];
+        }
+    }
+}
+
+static u32 crc32_core_update(u32 crc, const void *data, u32 size)
+{
+    const u8 *p = data;
+    if (!p) return crc;
+    if (!crc_table[0][1]) crc32_make_tables();
+    while (size >= 4) {
+        u32 word;
+        __builtin_memcpy(&word, p, sizeof(word));
+#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+        word = __builtin_bswap32(word);
+#endif
+        crc ^= word;
+        crc = crc_table[3][crc & 255] ^ crc_table[2][(crc >> 8) & 255] ^
+              crc_table[1][(crc >> 16) & 255] ^ crc_table[0][crc >> 24];
+        p += 4;
+        size -= 4;
+    }
+    while (size--)
+        crc = (crc >> 8) ^ crc_table[0][(crc ^ *p++) & 255];
+    return crc;
+}
+
+static u32 crc32_core_final(u32 crc)
+{
+    return crc ^ CRC32_INIT;
+}
+
 
 /* コピーは 64KB 単位。比較はその 64KB を 32KB x 2 に割って使う
  * (設計書 §4.3: ファイル全体を確保しない)。 */
@@ -1140,13 +1183,6 @@ static int write_all(int fd, const u8 *buf, int len)
     return done;
 }
 
-static int buf_equal(const u8 *a, const u8 *b, int n)
-{
-    int i;
-    for (i = 0; i < n; i++) if (a[i] != b[i]) return 0;
-    return 1;
-}
-
 /* ======== 同一判定: サイズ + 内容のバイト比較 ======== */
 
 /* 戻り値 0 = 全内容一致 / 1 = 不一致 / -1 = I/O 失敗・予定サイズに届かない EOF
@@ -1181,7 +1217,7 @@ static int compare_files(const char *pa, const char *pb, u32 size)
         gb = read_fill(fb, cmp_b, want);
         if (gb < 0) { result = -1; break; }
         if (ga != want || gb != want) { result = -1; break; }  /* 早期 EOF */
-        if (!buf_equal(cmp_a, cmp_b, want)) { result = 1; break; }
+        if (__builtin_memcmp(cmp_a, cmp_b, want)) { result = 1; break; }
         remaining -= (u32)want;
     }
 

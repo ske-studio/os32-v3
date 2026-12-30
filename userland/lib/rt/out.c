@@ -1,4 +1,5 @@
 #include "os32api.h"
+#include <string.h>
 #include "out.h"
 #include <stdarg.h>
 #include <stdlib.h>
@@ -35,23 +36,27 @@ void os32_out(const char *fmt, ...)
         if (output == REDIRECTED) atexit(flush_at_exit);
     }
 
-    const char *s = "";
     va_list args;
     va_start(args, fmt);
-    while (*s || *fmt) {
-        char c;
-        if (*s) {
-            c = *s++;
-        } else {
+    while (*fmt) {
+        char c = *fmt++;
+        if (c == '%') {
             c = *fmt++;
-            if (c == '%') {
-                c = *fmt++;
-                if (c == 's') {
-                    s = va_arg(args, const char *);
-                    continue;
+            if (c == 's') {
+                const char *s = va_arg(args, const char *);
+                size_t left = strlen(s);
+                while (left) {
+                    size_t n = sizeof(buf) - used;
+                    if (n > left) n = left;
+                    memcpy(buf + used, s, n);
+                    used += n;
+                    s += n;
+                    left -= n;
+                    if (used == sizeof(buf) && !flush()) goto done;
                 }
-                if (c == 'c') c = va_arg(args, int);
+                continue;
             }
+            if (c == 'c') c = va_arg(args, int);
         }
         buf[used++] = c;
         if (used == sizeof(buf) && !flush()) goto done;

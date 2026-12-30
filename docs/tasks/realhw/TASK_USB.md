@@ -48,7 +48,7 @@ Xbox 360 形 (interface の FF/5D/01) の受けは xgip.mod に在る。ホス�
 |---|---|
 | 段 1: 1A (型と契約)・1B (OHCI)・1C (中核)・1D の HID の class・1P (PowerMac の殻と QEMU の受入) | os32powerpc、1A から着手 (2026-11-13)。共通の場所に入れる前に本線へ知らせる。memmap.h・sys/kern/irq/tick.h は触らない |
 | 段 1: 1D の drivers/input/ の PC-98 の側・1E (常駐の部品・platform/pc98 の殻・pci_mmio・memmap.h・tick の枠・診断像の `usbstat` (USB-STAT-1)・Ra266 の実機) | 本線、PowerPC の 1A〜1D の後 |
-| 段 2・3 | EHCI と大容量について、HAL 中心期による保留は 2026-12-17 に解除。着手の順は PM が決める。再開時は EHCI 対応を両機種で揃える ([決定一覧](../restructure/DECISIONS.md) U36)。 |
+| 段 2・3 | EHCI (両機種) と大容量は実装済み。段と受入の状態は [TASK_USB_CLASSES](TASK_USB_CLASSES.md)。 |
 
 ## 3. 実機の列挙 (Ra266、2026-11-09〜10、事実だけ)
 - カードは 3 機能: fn0・fn1 = 1033:0035 (OHCI)、fn2 = 1033:00e0 (EHCI)。BAR0 だけを使い、OHCI は 4KB・EHCI は 256B (どちらも mem32・非 prefetch)、BAR1〜5 は 0 (11-09 に HW-BASIC で全部 1 を書いて測った)。

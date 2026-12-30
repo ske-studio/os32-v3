@@ -13,8 +13,10 @@
 /*  消してよいのは今回自分が作ったファイルと、承認済み 1 世代の旧 .bak* /      */
 /*  .failed* だけ。                                                          */
 /*                                                                          */
-/*  [C1] C89 (GNU89)。libc は使わない。                                      */
+/*  [C1] C89 (GNU89)。照合には memcmp を使う。                              */
 /* ======================================================================== */
+
+#include <string.h>
 
 /* ---- KAPI 境界 (ホスト TDD はここを贋物に差し替える) -------------------- */
 typedef struct {
@@ -231,7 +233,7 @@ static int rc_copy_file(const RecoverOps *ops, const char *src, const char *dst)
 /* バイト比較。0 = 一致、負 = 不一致 / 読めない。 */
 static int rc_cmp_file(const RecoverOps *ops, const char *a, const char *b)
 {
-    int fa, fb, na, nb, i;
+    int fa, fb, na, nb;
 
     fa = ops->open(a, KAPI_O_RDONLY);
     if (fa < 0) return -1;
@@ -244,12 +246,10 @@ static int rc_cmp_file(const RecoverOps *ops, const char *a, const char *b)
         if (na < 0 || nb < 0) { ops->close(fa); ops->close(fb); return -1; }
         if (na != nb) { ops->close(fa); ops->close(fb); return -1; }
         if (na == 0) break;
-        for (i = 0; i < na; i++) {
-            if (rc_buf_a[i] != rc_buf_b[i]) {
-                ops->close(fa);
-                ops->close(fb);
-                return -1;
-            }
+        if (memcmp(rc_buf_a, rc_buf_b, na)) {
+            ops->close(fa);
+            ops->close(fb);
+            return -1;
         }
     }
     ops->close(fa);

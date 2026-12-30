@@ -14,12 +14,13 @@ struct stor_unit {
     u8 attached, registered, mounts, stale, need_probe;
     u8 ro, dirty, no_sync, cd;
     volatile u8 gone;
-    u32 gen;
+    u32 gen, win_lba, win_n;
     char id[26];
 };
 
 static struct stor_unit units[USBSTOR_UNITS];
-static struct usb_dma data;
+static u8 *win[USBSTOR_UNITS];
+static u32 pages[USB_SG_PAGES]; /* One foreground command at a time. */
 static u32 generation;
 
 static int command(struct stor_unit *u, u8 op, struct usb_dma *buf, u32 lba, u16 count)
@@ -43,6 +44,15 @@ static int media(Device *d, u32 *gen)
     if (u->gone) return OS32_ERR_IO;
     if (u->stale) return OS32_ERR_STALE;
     if (u->need_probe) {
+        u->win_n = 0;
+        u8 **slot = &win[u - units];
+        if (!*slot) {
+            *slot = usbp_win_alloc(USB_BULK_MAX);
+            if (!*slot) {
+                usbp_log("[usb] storage: no memory");
+                return OS32_ERR_IO;
+            }
+        }
         u32 start = usbp_ms();
         int changes = 0;
         struct usb_dma *small = &u->b.small[0];
@@ -113,6 +123,16 @@ static int flush(struct stor_unit *u)
     return rc;
 }
 
+enum { NO_PAGES = 1 };
+
+static int carry(struct stor_unit *u, int write, u32 lba, u32 n, const void *mem)
+{
+    u32 len = n * u->dev.sect_size;
+    if (usbp_dma_pages(mem, len, !write, pages) < 0) return NO_PAGES;
+    struct usb_dma buf = {.bus = (uptr)mem & 4095u, .size = len, .pages = pages};
+    return command(u, write ? 0x2a : 0x28, &buf, lba, n);
+}
+
 static int blocks(Device *d, u32 lba, int count, u8 *dst, const u8 *src, int write)
 {
     struct stor_unit *u = d->priv;
@@ -125,22 +145,54 @@ static int blocks(Device *d, u32 lba, int count, u8 *dst, const u8 *src, int wri
     if (count < 0 || (count && !dst && !src) || lba > d->total_sects ||
         (u32)count > d->total_sects - lba) return OS32_ERR_IO;
     u32 limit = USB_BULK_MAX / size;
+    u8 *window = win[u - units];
     while (count) {
-        u32 n = (u32)count > limit ? limit : (u32)count;
         if (u->gone) return OS32_ERR_IO;
-        if (write) kmemcpy(data.va, src, n * size);
-        rc = command(u, write ? 0x2a : 0x28, &data, lba, n);
-        if (write && !u->gone && rc == SCSI_E_PROTECT) {
-            u->ro = 1;
-            return DEV_BLOCK_WRITE_PROTECTED;
-        }
-        rc = transfer_result(u, rc);
-        if (rc) return rc;
+        u32 n = (u32)count > limit ? limit : (u32)count;
         if (write) {
+            rc = carry(u, 1, lba, n, src);
+            if (rc == NO_PAGES) {
+                u->win_n = 0;
+                kmemcpy(window, src, n * size);
+                rc = carry(u, 1, lba, n, window);
+            } else {
+                u32 from = lba > u->win_lba ? lba : u->win_lba;
+                u32 end = u->win_lba + u->win_n;
+                if (end > lba + n) end = lba + n;
+                if (from < end)
+                    kmemcpy(window + (from - u->win_lba) * size,
+                            src + (from - lba) * size, (end - from) * size);
+            }
+            if (rc) u->win_n = 0;
+            if (!u->gone && rc == SCSI_E_PROTECT) {
+                u->ro = 1;
+                return DEV_BLOCK_WRITE_PROTECTED;
+            }
+            rc = transfer_result(u, rc);
+            if (rc) return rc;
             u->dirty = 1;
             src += n * size;
         } else {
-            kmemcpy(dst, data.va, n * size);
+            u32 offset = lba - u->win_lba;
+            if (offset < u->win_n) {
+                if (n > u->win_n - offset) n = u->win_n - offset;
+                kmemcpy(dst, window + offset * size, n * size);
+            } else {
+                rc = n >= limit ? carry(u, 0, lba, n, dst) : NO_PAGES;
+                if (rc == NO_PAGES) {
+                    u32 base = lba - lba % limit;
+                    n = d->total_sects - base;
+                    if (n > limit) n = limit;
+                    u->win_n = 0;
+                    rc = transfer_result(u, carry(u, 0, base, n, window));
+                    if (rc) return rc;
+                    u->win_lba = base;
+                    u->win_n = n;
+                    continue;
+                }
+                rc = transfer_result(u, rc);
+                if (rc) return rc;
+            }
             dst += n * size;
         }
         lba += n;
@@ -216,10 +268,6 @@ static int attach(struct usb_dev *d, struct usb_iface *f)
         f->sc = u;
         u->attached = u->need_probe = 1;
         if (bbb_open(&u->b, d, f)) goto fail;
-        if (!data.va && usbp_dma_alloc(USB_BULK_MAX, 4096, &data)) {
-            usbp_log("[usb] storage: DMA unavailable");
-            goto fail;
-        }
         struct bbb_cmd c;
         if (scsi_command(&c, 0x12, &u->b.small[0], 0, 0, 0) || bbb_start(&u->b, &c))
             goto fail;
@@ -296,12 +344,6 @@ static void release(struct usb_dev *d, struct usb_iface *f)
     if (!u) return;
     bbb_release(&u->b);
     u->attached = 0;
-    for (int i = 0; i < USBSTOR_UNITS; i++)
-        if (units[i].attached) return;
-    if (data.va) {
-        usbp_dma_free(&data);
-        data.va = 0;
-    }
 }
 
 const struct usb_class usb_stor_class = {

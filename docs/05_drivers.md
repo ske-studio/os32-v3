@@ -431,27 +431,29 @@ libos32math  (依存なし — 最も基底のライブラリ)
 
 ### §5-13 USB (usb_parts.c / usb_load.c)
 
-PCI の OHCI につないだ鍵盤・マウス・Xbox の GIP のパッド・一般の HID のパッド・USB 大容量記憶装置を使う。PC-98 では装置と機器の種類ごとに部品を分ける。
-[部品表](../sys/conf/modules.mk) の usb・ohci・usbkbd・usbstor・usbmouse・xgip・hidpad はすべて [共通規則](../build/module.mk) で組む。
-usb.mod は芯の各 .o を直接リンクする。7 部品の生成物は装置 usb に属し、常駐側の sys/dev/usb/usb_load.c が各 import ヘッダを使う。
-設計は [USB_PARTS_DESIGN](decisions/usb/USB_PARTS_DESIGN.md) (部品の分け方)・[USB_DESIGN](decisions/usb/USB_DESIGN.md) (列挙・転送・故障の扱い)・[USB_HID2_DESIGN](decisions/usb/USB_HID2_DESIGN.md) (boot を名乗らない HID の選び方・ホイール・一般のパッド)。
+PCI の USB (OHCI と EHCI) につないだ鍵盤・マウス・Xbox の GIP のパッド・一般の HID のパッド・USB 大容量記憶装置を使う。PC-98 では装置と機器の種類ごとに部品を分ける。
+[部品表](../sys/conf/modules.mk) の usb・ohci・ehci・usbkbd・usbstor・usbmouse・xgip・hidpad はすべて [共通規則](../build/module.mk) で組む。
+usb.mod は芯の各 .o を直接リンクする。8 部品の生成物は装置 usb に属し、常駐側の sys/dev/usb/usb_load.c が各 import ヘッダを使う。
+設計は [USB_PARTS_DESIGN](decisions/usb/USB_PARTS_DESIGN.md) (部品の分け方)・[USB_DESIGN](decisions/usb/USB_DESIGN.md) (列挙・転送・故障の扱い)・[USB_HID2_DESIGN](decisions/usb/USB_HID2_DESIGN.md) (boot を名乗らない HID の選び方・ホイール・一般のパッド)・[USB_EHCI_DESIGN](decisions/usb/USB_EHCI_DESIGN.md) (USB 2.0)。
 
 | 部品 (番号) | 中身 |
 |---|---|
 | `/boot/usb.mod` (14) | 芯: 列挙・転送・ハブ・HID の解析 |
 | `/boot/ohci.mod` (21) | ホスト側の装置 OHCI |
+| `/boot/ehci.mod` (22) | ホスト側の装置 EHCI (USB 2.0) |
 | `/boot/usbkbd.mod` (23) | 鍵盤 |
 | `/boot/usbmouse.mod` (24) | マウス |
 | `/boot/xgip.mod` (25) | Xbox の GIP のパッド |
-| `/boot/usbstor.mod` (26) | [大容量記憶装置](decisions/usb/USB_STORAGE_DESIGN.md) (512 B セクタの読み取り) |
+| `/boot/usbstor.mod` (26) | [大容量記憶装置](decisions/usb/USB_STORAGE_DESIGN.md) (USB メモリ・MO・CD/DVD の読み書き) |
 | `/boot/hidpad.mod` (28) | 一般の HID のパッド (対応表に無ければ既定の割り当て) |
 
 - **読む条件**: `pc98_usb_boot` ([usb_load.c](../sys/platform/pc98/usb_load.c)) が OHCI を探し、在る時だけ読む。無ければ `[usb] no OHCI candidate` の 1 行で、USB の部品は載らない。
 - **読む順**: `usb_parts_load` ([usb_parts.c](../sys/dev/usb/usb_parts.c)) が usb・ohci・xgip・usbkbd・usbstor・usbmouse・hidpad の順に読み、1 本ごとに `[<部品>] module rc=… pair=…` を出す。
   usb か ohci が読めなければ USB なしで起動を続け、機器の種類の部品が読めなければその機器だけ動かない。読んだ部品は降ろさない。
+- **USB 2.0**: EHCI がある機械は ehci.mod を読み、OHCI が 1 台でも動いた後に始める。高速で bulk の端点だけの機器が EHCI に残り、低速・全速・ハブ・割込みの端点がある機器は USB 1.1 (OHCI) に渡す。
 - **割り込み**: `ohci_isr` ([ohci_body.c](../sys/dev/usb/ohci_body.c)) は要因を `isr_pending` に置くだけ。完了・列挙・入力は 100 Hz の `usb_service` が進める。IRQ が取れない HC は見回りだけで動く。
 - **常駐側**の [usb_shell.c](../sys/dev/usb/usb_shell.c) が HC の開始・tick・ログを、[usb_load.c](../sys/dev/usb/usb_load.c) が DMA と IRQ を、[usb_input.c](../sys/hal/input/usb_input.c) が入力を受け持つ。機種の口は [usb_platform.h](../sys/include/usb_platform.h)、部品との契約は [usb_driver_contract.h](../sys/include/usb_driver_contract.h)。
-- **媒体**: PC-98 の 7 本は NORMAL と HDD の `/boot` に入る。起動 FD と MINIMAL には入れない。
+- **媒体**: PC-98 の 8 本は NORMAL と HDD の `/boot` に入る。起動 FD と MINIMAL には入れない。
 - **PowerMac**: 対応表の登録後、USB の根がある時に usb・ohci・xgip・usbkbd・usbstor・usbmouse・hidpad の順に読み込みを試みる。救済 FD と CD の root には usb・ohci・usbkbd の 3 本だけを収める。試験像の usbstor は fatx.mod を収める root に入れ、C-GUI 試験像は usbstor と hidpad を省く。xgip は HDD だけに入れ、試験像と導入用の root には載せない。全 OHCI を静めてから 1 台ずつ IRQ を登録して開始する。
 
 ---

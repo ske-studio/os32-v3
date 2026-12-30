@@ -1,6 +1,6 @@
 # レスキューブート (起動の途中で止まった時・カーネルが壊れた時に、RAM の根で起動する)
 
-> 状態: **確定・段 1〜3 と `reboot rescue` を実装済み** (2026-12-30、main d5161a4)。実機は Ra266 で `reboot rescue` の往復だけ合格 (§9)。残りは §12。設計は fable の起草 → Opus と sol のレビュー → 別の Opus の採否 (U86)。ユーザーの決定は DECISIONS U174。
+> 状態: **確定・段 1〜3 と `reboot rescue` を実装済み** (2026-12-30、main d5161a4)。実機は Ra266 と PowerMac G4 で `reboot rescue` の往復だけ合格 (§9)。残りは §12。設計は fable の起草 → Opus と sol のレビュー → 別の Opus の採否 (U86)。ユーザーの決定は DECISIONS U174。
 
 ## 1. 何を作るか
 - 両機種とも `/boot/rescue.img` を 1 本置く。中身は「カーネル + 圧縮した根」。起動ローダーが丸ごとメモリへ読み、カーネルは根を RAM (`rd0`、読み取り専用の ISO9660) に置いて起動する。PowerMac の CD・LAN 起動と同じ形。
@@ -140,7 +140,7 @@ PowerMac で `vmkernel.elf` が無いだけなら救済へ行かない。入れ�
 
 ## 9. 既にある機械
 - PC-98: ローダーは `install --stage2 hd0 write` で 1 回入れ替える (HDD 起動・遠隔でできる。実機は個別承認)。段 1 の版が印も読むので、段 2 では入れ替えない。**順は、ローダー → `hsync rescue` → 段 2 のカーネル**。 Ra266 はこの順で済み、2026-12-30 (d5161a4) に `reboot rescue` → 救済 → `reboot` → 普段の起動を確かめた。起動の途中で切った回から救済に入る流れは、実機では未確認。
-- PowerMac G4: ローダーは HFS にあり、`install --stage2` の update で HDD 起動のまま入れ替えられる (実機は個別承認)。ext2 からの読込みが OF で止まった件 (docs/tasks/ppc/G4_PROCEDURE.md) を直したローダーが G4 で確かめられるまで、G4 の救済は確かめられない。
+- PowerMac G4: ローダーは HFS にあり、`install --stage2 hdN write FILE` で HDD 起動のまま入れ替える (実機は個別承認。`update` は救済の媒体から使う)。2026-12-30 (51f64a2) に `reboot rescue` → 救済 (根は `rd0`、LAN の rshell) → `reboot` → 普段の起動を確かめた (docs/tasks/ppc/G4_PROCEDURE.md)。起動の途中で切った回から救済に入る流れは、実機では未確認。
 
 ## 10. 今ある検査で合わせる物
 足す検査は無し。段 1: `hdd_staging`・`stage2` (第二段の大きさと分岐)、`ppc_of_loader` (変異の置換元も)、`ppc_install_media` の `CD_FILES` (hsync が増える)、memory_boot を代役で組む検査、媒体・配備の目録、`hsync_space`。段 2: `ShellService` の代役 (tests/support/fixtures/gfx2・input_policy・ppc_link)、`fsck_root_gate`。回す検査はスキル os32-touched-checks で引く。起動の途中でゲストを止める検査が同じディスクを使い回していれば、次が救済になるので像を戻す。
@@ -159,4 +159,3 @@ PowerMac で `vmkernel.elf` が無いだけなら救済へ行かない。入れ�
 - PC-98 の `cdinst` が根 `rd0` から最後まで通るか。
 - e2fsprogs の修復と外部の Linux のマウントが 136 バイト目を変えるか (変わっても普通の起動になるだけ)。
 - 実機の HDD が FLUSH CACHE を受けるか。
-- G4 の OF での ext2 の読込みと、HDD から媒体用の像を起動する事。

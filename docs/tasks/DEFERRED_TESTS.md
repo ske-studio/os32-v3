@@ -1,6 +1,6 @@
 # 持越し台帳 — 延ばした試験・SKIP・ホストだけの合格・未結線
 
-> 状態: **現行 (2026-12-30)** — 開いている行は 87。実機に入っている版は Ra266 が 51f64a2 (int-1230f)、G4 が 3b679c3 (2026-12-30)。行を立てた・閉じた日と理由は各行と閉鎖台帳に書き、ここには足さない。
+> 状態: **現行 (2026-12-30)** — 開いている行は 86。実機に入っている版は Ra266 が 51f64a2 (int-1230f)、G4 が 51f64a2 (2026-12-30)。行を立てた・閉じた日と理由は各行と閉鎖台帳に書き、ここには足さない。
 > 規則: **確かめ待ちの試験だけを持つ**。実装・設計・決定待ちの残りは計画の票 ([V3_PLAN §9](v3/V3_PLAN.md#9-台帳から移した残り-試験でない物) か担当の票) に置く (DECISIONS U98)。終わった行は、証拠の所在を票に書いてから 閉鎖台帳 (アーカイブ: `docs/archive/v3/DEFERRED_CLOSED.md`) へ移す (**元の票がアーカイブ済みなら、証拠の所在は閉鎖台帳の行と、その作業をした今の票に書く** — アーカイブは書き換えない、ユーザー決定 2026-10-22)。実行ログを貼らない。同じ延期を票・引き継ぎ・memory に写さない。
 > ここに行が無い SKIP・未実行は合格に数えない ([ROLES §4](agents/ROLES.md))。FAIL・crash・timeout を延期に書き換えない。関門に着いたら、その関門の行を全部消すまで次へ進まない。
 
@@ -15,7 +15,7 @@
 | (ii-b) 実機 Ra266 立会い — USB の抜き挿し | 5: USB-STAT-1・USB-CLOCK-RA266・USB-TICK-BUDGET-1・USB-LANG・XUSB-RA266 |
 | (ii-c) 実機 Ra266 立会い — 見る・聴く | 8: WIN-VRAM-RH・TRI-HPOS-RA266・T4T7-RH・T7B-REALHW・T3D2-D15・DEVRES-P1・GUI-TERM-LIVE-FONT・GF-DATA-RA266 |
 | (ii-d) 実機 Ra266 立会い — FD と CD | 2: LAN-BULK-RESCUE-FD・RA266-CD-UNIFY-INSTALL |
-| (iii) 実機 PowerMac G4 (7400) | 8: R128-3D-RAW・PPC-OPNA-S6・N11-RH・PPC-G4-EXT2-LOADER・PPC-LINK-G4・PPC-USB-RH・PPC-SPLASH-G4・PPC-IME-RH |
+| (iii) 実機 PowerMac G4 (7400) | 7: R128-3D-RAW・PPC-OPNA-S6・N11-RH・PPC-LINK-G4・PPC-USB-RH・PPC-SPLASH-G4・PPC-IME-RH |
 | (iv-a) pc98emu — 塞いでいた物が無くなった (先に回す) | 3: E9-1・T3C2-GUI・PPC-NEWLIB-HEAP-RECLAIM |
 | (iv-b) pc98emu — NP21/W | 19: HDPREP-2ND-DRIVE・NOFPU-1・NETCD-LGY98-NP21W・HOSTSVC-3・HOSTSVC-4・T4C1-GUEST・T4B-EXT2・H-7・SYNTH-IL・SAFE-REPLACE-REST・FEP-MISSING-STATUS・GFX2-W0-DIRECT-GUEST・SLIM-S4AB-GUEST・REDUNDANCY-E-GUEST・T3AB-R1・INPUT-V86・INPUT-CUI-BYTES・IO-TIER-LOAD・H-2 |
 | (iv-c) pc98emu — QEMU の PowerMac | 2: HSYNC-SAMESIZE・PPC-USB-LAN-RELEASE-DUP |
@@ -81,13 +81,12 @@ FD の差し替えと CD-R 1 枚。
 
 ## (iii) 実機 PowerMac G4 (7400)
 
-HDD への導入は済み (3b679c3)。
+HDD への導入は済み (51f64a2、HFS のローダも同じ版)。
 
 | ID | 何を残したか | 理由・今までの記録 | 次にする事・閉じる条件 |
 |---|---|---|---|
 | R128-3D-RAW | Rage 128 で深度つきの 3D が装置の道で描けるか | `r128_3d_layout` は深度の面だけ RAW にし、中核の `target_record` は色と深度の RAW が違うと INVAL を返す。コードを読んだだけの判定 (2026-12-28、hal-emu の設計のレビューで見つけた)。実機は未確認 | G4 の Rage 128 の回で `g3ddemo -t` の経路が fixed で描けるかを見る。落ちたら深度の layout を直して閉じる |
 | PPC-OPNA-S6 | PowerMac3,3 の Screamer で mucom の sampl1 を再生 (OPNA_MODULE_DESIGN §7、PPC_SOUND_DESIGN §9) | mac99 には PCM 出力が無く、実時間の余裕と初回読み込みの待ちは未測定 | G4 実機受入で 60 秒間途切れず underruns = 0 を確認し、最初の open の待ちを 1 回記録する |
-| PPC-G4-EXT2-LOADER | 直したローダ (PR #90) で、PowerMac3,3 の HDD の `/boot/vmkernel.elf` からカーネルを読んで起動する (期待の出所: [PPC_HSYNC_DESIGN](../decisions/ppc/PPC_HSYNC_DESIGN.md) §4-1「ローダとカーネル」) | 2026-12-28 に、前のローダで OF の `DEFAULT CATCH!` で止まった。例外の値は取れず、原因は未確定。QEMU では前のローダでも通るので、実機でしか分からない | ユーザーの返事の後。何も置かない HDD 起動が通る事と `printenv load-base` が既定である事を先に見る。同じ版の vmkernel.elf を 1 本置き、進んだ所を番号で出す試験用ローダを網から上げる。そこまでは予備の確かめ。**合格は、直したローダを HDD に入れた後、同じ版の vmkernel.elf を 1 本置いて再起動し、HDD から上がって `ver` に `Image CRC` が出た時** (ローダは HFS にあり、hsync では替わらない)。それまで G4 への hsync はしない |
 | PPC-LINK-G4 | PowerMac G4 実機で、製品像は /boot/gem.mod を読む前提で、製品の像の既定を link (KBOOT_LINK=1) にした後の受入: TFTP で読む像の SHA、HELLO/ALIVE・LOG・RSH・SFS の一巡、TX0 の 0x88B6 が 0 本、USB の押下・解放・繰返し・抜去、NAP 復帰 (SRR1[POW] が残らない。7450 は nap7450=1 の像だけ、MACHCFG P-R8) | P5 の各段 (K・C・O・U・R・D) は QEMU mac99 と host の fixture だけで確かめた。QEMU で POW が消える観測を G4 へ外挿しない | ユーザーが時期を決めた G4 の実機受入 (ノートのセッションで TFTP 媒体の SHA と左欄の観測を記録) が通ったら行を削除する |
 | N11-RH | PowerMac3,3 の USB の線 0x1b・0x1c が配られること ([割り込み設計](../decisions/ppc/PPC_IRQ_DESIGN.md) §8) | mac99 と実機で配線が違う。2026-12-29 の G4 (3b679c3) は KDEBUG=0 で、線と回数が出ず未確認 | **ユーザーが G4 の前にいる時**に KDEBUG=1 で起動し (止まると戻しは人の手)、`peek` で `irq_lines` の 2 つの線の tick_stamp と `irq_unexpected` を時間を空けて 2 回読む。tick_stamp が進み、`irq_unexpected` が増え続けず、boot.log に `IRQ unavailable, polling`・`[isr] unclaimed`・`[irq] storm` が無ければ閉じる。黙っている線は鍵を押すか挿して見る。終わったら KDEBUG=0 に戻す |
 | PPC-USB-RH | PowerMac 実機の USB キーボードから製品 sh への入力・修飾・行編集・抜去 | 実装段は QEMU mac99 と host のみ | P2 と H7 の 5 部品と xgip と N11-3 を載せた実機で検証する。導入後の HDD で一般の HID パッドと Xbox のパッド (GIP 045e:02d1 か XUSB) を挿し、in2_test の能力・ボタン・軸・抜去の表示を PC-98 と照合する。usb.mod を外した像で、OF が渡した後の OHCI_CONTROL を 1 回読む (部品が無いと OS32 は OHCI を止めない。動いたままなら、失敗の道で bus master を落とす)。QEMU の合格を実機の合格に数えない |
@@ -134,7 +133,7 @@ GUI の端末 (`/bin/t5a_display`、PowerMac は `/usr/bin/t5a_display.bin`)・m
 
 | ID | 何を残したか | 理由・今までの記録 | 次にする事・閉じる条件 |
 |---|---|---|---|
-| HSYNC-SAMESIZE | PowerMac で同サイズ・同 mtime の差し替えを確認する。[設計・受入 §6](../decisions/fs/HSYNC_SAMESIZE_DESIGN.md) | Ra266 は 2026-11-30、NP21/W は req199c で受入済み。PowerMac は hsync の提供待ち | 提供段で宛先 CRC・再起動後の版・再実行時の SAME を照合する |
+| HSYNC-SAMESIZE | PowerMac で同サイズ・同 mtime の差し替えを確認する。[設計・受入 §6](../decisions/fs/HSYNC_SAMESIZE_DESIGN.md) | Ra266 は 2026-11-30、NP21/W は req199c で受入済み。PowerMac は hsync を配布済み、この確認は未実施 | QEMU で同サイズ・同 mtime を差し替え、宛先 CRC・再起動後の版・再実行時の SAME を照合する |
 | PPC-USB-LAN-RELEASE-DUP | ppc_usb_lan/link-sh の正常像で、link の無通信の失効が先に RELEASE を予約した後に上位の close が来る場合 (最初の終了理由が IDLE、run 46030555317 の 7455 rid 17)、ホストに同じ rid の RELEASE が 2 回出ていないか。 | 成功した run は証跡を残さず、失敗の証跡にも gate の RELEASE の記録が無かった。今の製品の挙動の確認で、仕組みは足さない (ユーザー指示 2026-11-28「シングルタスクには不要な機能は実装しないように」)。 | 次に ppc_usb_lan の証跡を取る時 (失敗時か、PM が 1 回だけ証跡を残して回す時) に、IDLE が先着した rid の operator・gate の記録で RELEASE の回数を数える。1 回なら行を消す。2 回なら別の票にする。 |
 
 ## v3 の最終段 — 搭載メモリ量と構成ごと

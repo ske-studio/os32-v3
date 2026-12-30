@@ -24,7 +24,9 @@
 - K6-RAM (2026-09-11) で旧 16 MiB 制限を撤廃した。PC-98 の起動時の静的な恒等写像は 32 MiB までで、それより上は検出量に応じて動的に張る。現在の RAM 登録上端は 2 GiB (`MEM_PHYS_RAM_CEILING`、[memmap.h](../sys/include/memmap.h))。v4 でこの上端を見直す (ROADMAP「他アーキテクチャへの移植」)。
 - PowerMac は起動時の恒等写像を 16 MiB に保つ。高位は OF の reg と available の共通部分を頁単位で内側へ丸め、HPT を除いて恒等写像する。末尾は両機種とも 2 GiB と低位の管理表に収まる量で制限する。mem の Physical は登録した末尾 (高位なしなら 16 MiB)、RAM は登録した領域の合計 (PowerMac は穴と 15–16 MiB を除く。PC-98 で SYS16M の追加に成功すれば 1,024 KiB 増える)。
 - 共通の描画面 (下地・カーソル、SYSMEM、lock の作業域、親画面と動画の控え) は 5 MiB から上へ連続頁を探す。上端は両機種とも登録 RAM の末尾 (`pgalloc_limit_pfn()`)。[画面の確保](decisions/ppc/GFX_HIGH_SURFACE_DESIGN.md) §1–2。
-- PowerMac で装置に渡す番地は AWACS・OHCI・GEM の低位固定プールだけ。高位に置ける端末ヒープや画面の影・退避・描画の面は CPU だけで読み書きする。詳細は [高位 RAM 設計](decisions/ppc/PPC_HIGH_RAM_DESIGN.md) §3–5。
+- PowerMac で装置に渡す番地は、USB のデータを除いて低位の固定プールだけ (AWACS、OHCI・EHCI の記述子、GEM)。高位に置ける端末ヒープや画面の影・退避・描画の面は CPU だけで読み書きする。
+- USB の記憶装置のデータは、両機種とも、行き先・元のメモリの物理頁へ装置が直に読み書きする (`usbp_dma_pages`)。その頁は高位でもよく、アプリのメモリでもよい。64 KiB に満たない読みと、物理頁を引けない時は、機器ごとの 64 KiB の窓 (普通のカーネルのメモリ) を通して写す。[EHCI の設計](decisions/usb/USB_EHCI_DESIGN.md) §3–4。
+- 装置に渡す番地と高位 RAM の詳細は [高位 RAM 設計](decisions/ppc/PPC_HIGH_RAM_DESIGN.md) §3–5。
   大容量対応には RAM 検出、ページ割当、ページ表、exec 配置、デバイス窓、媒体・転送用予約、
   境界演算を一貫して拡張し、検証する。定数だけの拡大で対応済みとは扱わない。
 - 4GiB の exclusive end は u32 に格納できない。上端・長さの計算は広い整数または
@@ -139,7 +141,7 @@ stack_top - 0x90000000             宣言した shlib の text RO 共有 / data 
 resident shell/gshell は既定で sbrk 上限0x4B5000、exec_heap 256KiB (小さい明示値のみ縮小) を維持する。
 常駐の mem_alloc は 256 KiB 未満をこの枠から、256 KiB 以上をカーネル所有の連続ページから出す。
 後者は同時に 1 件だけで、2 件目や確保失敗は NULL。mem_free で全ページを返す。
-HDD 宛てのコピーは元が読み単位を超え、空きが 5 MiB 以上なら 1 MiB を借りる。
+HDD 宛てのコピー (`cp` は USB の記憶装置宛ても) は元が読み単位を超え、空きが 5 MiB 以上なら 1 MiB を借りる。
 確保できない場合は元のバッファを使う。
 両機種とも像は 0x400000 から置く。text + bss が 660 KiB を越えたら、像の末尾に
 sbrk 用の 64 KiB を足してページ境界へ切り上げ、そこを sbrk 上限とする。

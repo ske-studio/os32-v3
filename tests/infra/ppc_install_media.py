@@ -175,7 +175,7 @@ def verify(config):
         if actual != expected:
             raise Failure(f"{name}.PKG inventory mismatch")
     required = {"minimal": ["/sys/shell.bin", "/sys/unicode.bin", "/sbin/cdinst.bin", "/bin/less.bin",
-                            "/boot/usb.mod", "/boot/ohci.mod", "/boot/usbkbd.mod", "/boot/usbstor.mod", "/boot/usbmouse.mod",
+                            "/boot/usb.mod", "/boot/ohci.mod", "/boot/ehci.mod", "/boot/usbkbd.mod", "/boot/usbstor.mod", "/boot/usbmouse.mod",
                             "/boot/gem.mod", "/boot/atapi.mod"],
                 "gui": ["/bin/gshell.bin", "/sys/lib/libos32gui.shlib", "/sys/lib/libos32gui2.shlib", "/usr/bin/filer.bin",
                         "/usr/bin/edit_gui.bin", "/usr/bin/about.bin", "/usr/bin/t5a_display.bin"],

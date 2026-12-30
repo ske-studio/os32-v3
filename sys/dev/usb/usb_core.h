@@ -10,11 +10,11 @@
 #define USB_RH_PORTS_MAX 15u
 #define USB_HUB_DEPTH_MAX 5u
 #define USB_IFACE_EP_MAX 4u
-#define USB_HC_DMA_MAX 2u
+#define USB_HC_DMA_MAX 3u
 #define USB_DMA_PAGE_SIZE 4096u
 #define USB_DMA_SETS 2u
 #define USB_DMA_BLOCK_SIZE 16u
-#define USB_DMA_BLOCK_MAX 174u
+#define USB_DMA_BLOCK_MAX 430u
 #define USB_CTRL_BUF_SIZE 64u
 #define USB_CTRL_BUF_MAX 8u
 #define USB_CFG_MAX 512u
@@ -42,9 +42,13 @@ enum usb_dev_state { DEV_ENUM, DEV_CONFIGURED, DEV_DETACHED };
 enum usb_xfer_state { XS_IDLE, XS_ACTIVE, XS_DMA_DELAY, XS_CB_PENDING };
 enum usb_unsetup_state { UNSETUP_NONE, UNSETUP_WAIT, UNSETUP_DELAY, UNSETUP_DONE };
 enum usb_dead_why { USB_WHY_UE = 1, USB_WHY_START = 5, USB_WHY_ABORT = 6 };
+enum { USB_HCI_ERR = 1u, USB_HCI_ROOT = 2u, USB_HCI_DONE = 4u };
 enum usb_rh_op { USB_RH_STATUS, USB_RH_SET_ENABLE, USB_RH_CLEAR_ENABLE,
     USB_RH_SET_POWER, USB_RH_RESET, USB_RH_CLEAR_CONNECT,
-    USB_RH_CLEAR_ENABLE_CHANGE, USB_RH_CLEAR_RESET, USB_RH_CLEAR_OVER_CURRENT };
+    USB_RH_CLEAR_ENABLE_CHANGE, USB_RH_CLEAR_RESET, USB_RH_CLEAR_OVER_CURRENT,
+    USB_RH_DISOWN }; /* 0 on handoff to companion */
+#define USB_PORT_DISOWNED 31u /* port status bit owned by companion */
+#define USB_RESET_DEADLINE_MS 500u
 /* One cooperative exploration per HC; waits resume at a deadline. */
 enum usb_explore_state { EX_X0, EX_P0, EX_R0, EX_R0B, EX_R1, EX_R2, EX_R2B, EX_R3,
     EX_A0, EX_A1, EX_A2, EX_A4, EX_A5, EX_A6, EX_RE1, EX_RE2, EX_RE3, EX_RE4, EX_RE_WAIT, EX_ERR, EX_X9 };
@@ -98,14 +102,15 @@ struct usb_hc_ops {
     void (*buf_free)(struct usb_hc *, struct usb_dma *);
     int (*start)(struct usb_hc *);
     void (*kill)(struct usb_hc *);
-    u32 (*intr_collect)(struct usb_hc *);
+    u32 (*intr_collect)(struct usb_hc *); /* W1C, return USB_HCI_* */
     void (*scan)(struct usb_hc *, u32 budget);
     int (*xfer_alloc)(struct usb_hc *, struct usb_xfer *);
     void (*xfer_free)(struct usb_hc *, struct usb_xfer *);
     int (*xfer_enter)(struct usb_hc *, struct usb_xfer *);
     void (*xfer_close)(struct usb_hc *, struct usb_xfer *);
-    u16 (*frame)(struct usb_hc *);
+    u16 (*frame)(struct usb_hc *); /* monotonic, reclaim two counts after unlink */
     int (*rh_port)(struct usb_hc *, u8 port, u8 op, u32 *st);
+    void (*rh_idle)(struct usb_hc *); /* optional at EX_X9 */
 };
 /* Firmware values captured by early OHCI handoff, before the first bus reset. */
 struct ohci_firmware {
@@ -181,9 +186,9 @@ struct usb_class {
  * additionally includes the DMA delay and HCD xfer_free. */
 int usb_xfer_setup(struct usb_dev *, struct usb_iface *owner, const u8 *epd,
                    u32 bufsize, struct usb_xfer *x);
-#define USB_BULK_MAX 16384u
+#define USB_BULK_MAX 65536u
 /* Caller supplies buf and len before each start and retains ownership.
- * Use page-aligned DMA or stay within one page, never cross 64 KB. */
+ * A page list can span 64 KiB starting at any offset. */
 int usb_xfer_setup_ext(struct usb_dev *, struct usb_iface *, const u8 *ep,
                        u32 max_len, struct usb_xfer *);
 int usb_xfer_start(struct usb_xfer *x);

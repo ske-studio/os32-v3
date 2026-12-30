@@ -78,7 +78,7 @@ void platform_buzzer_off(void);  /* BSR_BUZ_OFF の1書込み */
 
 ### usb_platform
 
-HC と IRQ は両機種とも USB_HC_SLOTS 枠。機種の usbp_hc_next は候補をゼロ初期化して PCI 資源と早期引き取り済みなら保存値を渡す。usbp_tick_attach は機種の枠に共通の tick を登録する。保留した行は共通の usb_shell.c が出す。PCI の設定と BAR の写像は機種が受け持ち、usbp_cfg_write8 は PC-98 の EHCI 引き取りだけで使う。入力元の確保・マウス・ホイール・解放は sys/hal/input/usb_input.c にまとめる。
+HC と IRQ は両機種とも USB_HC_SLOTS 枠。機種の usbp_hc_next は候補をゼロ初期化して PCI 資源と早期引き取り済みなら保存値を渡す。usbp_tick_attach は機種の枠に共通の tick を登録する。保留した行は共通の usb_shell.c が出す。PCI の設定と BAR の写像は機種が受け持ち、usbp_cfg_write8 は両機種にあり、EHCI の引き取りと設定 (PCI のキャッシュ行の長さ) で使う。入力元の確保・マウス・ホイール・解放は sys/hal/input/usb_input.c にまとめる。
 
 ### platform_irq
 

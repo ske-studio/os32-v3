@@ -18,7 +18,7 @@ static struct usb_hc hc;
 static struct ohci_td_hw hw;
 static struct ohci_ed_hw head;
 static struct ohci_ed ed;
-static struct ohci_td td = {.hw = &hw, .stage = TD_DATA, .start_bus = 100, .len = 32};
+static struct ohci_td td = {.hw = &hw, .stage = TD_DATA, .len = 32};
 static struct ohci_xp xp;
 static u16 frame_no;
 unsigned input_test_irq;
@@ -115,6 +115,7 @@ static int report(int n, int buttons, int packet)
 {
     IN2_PadState s;
     int before = starts;
+    dma_le32_put(&hw.be, 100 + td.len - 1);
     dma_le32_put(&hw.cbp, 100 + n);
     ohci_scan(&hc, 1);
     usb_xfer_callbacks(&hc);

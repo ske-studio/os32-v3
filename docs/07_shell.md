@@ -147,7 +147,7 @@ LAN で出力が 8 KiB を越えると古い行が落ちる。その時は標準
 | コマンド | 書式 | 説明 |
 |---------|------|------|
 | `losetup` | `losetup <path> <slot> \| -d <slot> \| -l [slot]` | スロット 0〜3 に既存の像を装着する。使用例は `help losetup`。 |
-| `dd` | `dd <dev> lba=N count=M [file=PATH]` | ブロックデバイスのセクタ読み出し |
+| `dd` | `dd <dev> lba=N count=M [file=PATH] [noerr]` | ブロックデバイスのセクタ読み出し。書き込みが途中で終わると、書き終えたセクタの次の LBA と書けたバイト数を出す |
 | `export` | `export VAR=VALUE` | 環境変数の設定 |
 
 **エイリアス**: `cls`→`clear`、`uname`→`ver`、`.`→`source`、`cat2`→`cat`、

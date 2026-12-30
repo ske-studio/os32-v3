@@ -149,6 +149,28 @@ static void log_device(const struct usb_dev *d)
              own ? d->ddesc[6] : f->protocol);
 }
 
+/* Include alternate settings and interfaces outside the parsed table. */
+static int has_non_bulk(const u8 *p, u32 len)
+{
+    while (len >= 2 && p[0] >= 2 && p[0] <= len) {
+        if (p[1] == USB_DESC_ENDPOINT && p[0] >= USB_ENDPOINT_DESC_LEN &&
+            (p[3] & USB_EP_TYPE_MASK) != USB_EP_BULK) return 1;
+        len -= p[0];
+        p += p[0];
+    }
+    return 0;
+}
+
+static void disown_port(struct usb_walk *w)
+{
+    struct usb_hc *hc = w->hc;
+    usb_port_op(w, USB_RH_DISOWN);
+    if (!w->error)
+        usbp_log("[usb] %u:%u.%u port=%u: not bulk-only, moved to USB 1.1 (full speed)",
+                 hc->pci.bus, hc->pci.dev, hc->pci.fn, hc->explore.port);
+    hc->explore.step = EX_ERR;
+}
+
 int usb_enum_step(struct usb_walk *w)
 {
     struct usb_hc *hc = w->hc;
@@ -208,12 +230,18 @@ int usb_enum_step(struct usb_walk *w)
             if (w->error || w->actual != 9 || ((u8 *)e->cfgbuf->va)[1] != USB_DESC_CONFIG) { cfg_failed(w, CFG_DESCRIPTOR); return 0; }
             w->cfg_length = le16_rd((u8 *)e->cfgbuf->va + 2);
             if (w->cfg_length < 9) { cfg_failed(w, CFG_DESCRIPTOR); return 0; }
-            if (w->cfg_length > USB_CFG_MAX) w->cfg_length = USB_CFG_MAX;
+            if (w->cfg_length > USB_CFG_MAX) {
+                if (!e->hub && d->speed == USB_SPEED_HIGH) { disown_port(w); return 0; }
+                w->cfg_length = USB_CFG_MAX;
+            }
             w->phase = 1; return 0;
         }
         if (!usb_walk_request(w, d, USB_DIR_IN, USB_REQ_GET_DESCRIPTOR,
                               USB_DESC_CONFIG << 8, 0, w->cfg_length, e->cfgbuf)) return 0;
         if (w->error || w->actual != w->cfg_length) { cfg_failed(w, CFG_DESCRIPTOR); return 0; }
+        if (!e->hub && d->speed == USB_SPEED_HIGH && has_non_bulk(e->cfgbuf->va, w->cfg_length)) {
+            disown_port(w); return 0;
+        }
         le16_wr((u8 *)e->cfgbuf->va + 2, w->cfg_length);
         d->cfg = usbp_mem_alloc(w->cfg_length);
         if (!d->cfg) { cfg_log_failure(w, CFG_BUFFER); cfg_drop(w); e->step = EX_ERR; return 0; }

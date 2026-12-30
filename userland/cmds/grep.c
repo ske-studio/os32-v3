@@ -87,12 +87,20 @@ static void grep_file(const char *path, const char *pattern, int show_filename)
     }
     while ((sz = api->sys_read(fd, buf, sizeof(buf))) > 0) {
         bytes += sz;
-        for (int i = 0; i < sz; i++) {
-            if (buf[i] == '\n' || used == LINE_LIMIT) {
+        for (int i = 0; i < sz;) {
+            int n = sz - i;
+            if (n > LINE_LIMIT - used) n = LINE_LIMIT - used;
+            const char *nl = memchr(buf + i, '\n', n);
+            if (nl) n = nl - (buf + i);
+            memcpy(line + used, buf + i, n);
+            used += n;
+            i += n;
+            /* 上限ぴったりの行は次の入力を見てから区切る。 */
+            if (i < sz) {
                 count += grep_line(line, used, pattern, filename, ++number);
                 used = 0;
+                if (buf[i] == '\n') i++;
             }
-            if (buf[i] != '\n') line[used++] = buf[i];
         }
     }
     if (path) api->sys_close(fd);

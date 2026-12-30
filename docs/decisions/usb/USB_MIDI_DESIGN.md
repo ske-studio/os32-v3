@@ -13,8 +13,8 @@
 | 2 | 「ケーブル 0/1/4 の表」 | 表の行は「interface 2、OUT は端点の記述子の **0 番目** (番地でなく順番、umidi_quirks.h:77-80)、ジャック 5 本。注に cables 0, 1, 4 only」(umidi_quirks.c:234-248) | 行は `{0582, 0007, iface 2, 記述子 0 番目, ケーブル 0・1}`。4 は登録しない |
 | 3 | 橋は「ヘッダ 3 つ」 | newlib (~/opt/cross・cross-ppc) に無いのは err.h・sys/ioctl.h・sys/ioccom.h・machine/endian_machdep.h の 4 つと `getprogname` | 橋のヘッダ 4 つ + midiio.h の写し 1 つ |
 | 4 | `MIDIUNIT` (MP:737) | アプリの環境は空 (sdk/crt/syscalls.c の `__env`) で `getenv` は常に NULL | 橋が `getenv` を受けて既定の装置を答える (§5) |
-| 5 | PowerMac も usbmidi.mod | PowerMac の USB はまだ部品でない (sys/conf/modules.mk `MOD_usb_ON := pc98`) | P2 までは静的に登録 (sys/platform/powermac/input_keymap_backend.c の `pm_usb_boot` と同じ形) |
-| 6 | 行は「今 22 + 予約 4」 | 行は 23、予約は 22・26・27 | usbmidi は **29** (境目 8 で確定)。足して 27/32 |
+| 5 | PowerMac も usbmidi.mod | USB は両機種とも部品。読むのは共通の sys/dev/usb/usb_load.c の `usb_load` (PowerMac は `pm_usb_boot`、PC-98 は `pc98_usb_boot` が呼ぶ) | 計画のとおり。`usb_load` の一覧に 1 行足せば両機種で読む |
+| 6 | 行は「今 22 + 予約 4」 | 登録は 28/32 (tools/module_schema.py の `COMPONENTS`)。22 は ehci.mod、26 は usbstor.mod。27 は usbaudio の予約で、登録はまだ無い | usbmidi は **29** (境目 8 で確定)。足して 29/32 |
 
 確かめた事 (食い違いでない):
 - **midiplay.c は無修正で通る**: §5 の形の仮のヘッダで i386-elf-gcc・powerpc-elf-gcc の `-std=gnu11 -Wall -Wextra -fsyntax-only` が両方通った。警告は MP:243 の `%u` と `uint32_t` の 2 件だけ。リンクと実行はしていない。
@@ -69,7 +69,7 @@ attach:  sc を確保し port を全部 −1 に → 端点の検査 → xfer_se
 gone:    port が 0 以上の物だけ midi_out_detach して −1 に。detach: gone → out_setup の時だけ usb_xfer_unsetup_begin。release (クラス): sc を返す
 ```
 - 速さ: 完了を拾うのは 100 Hz の service (usb_service.c の `usb_service`) なので、64 B の端点で 16 パケット / 10 ms = 1,600 イベント/秒 (DIN の線の約 1,000/秒を上回る)。**最初のパケットは write の中ですぐ出す**。前景から `usb_xfer_start` を呼ぶ時の守りは IF=0 だけ (USB_DESIGN の冒頭: 守るのは割込みと前景の間だけ)。`tick` は NULL。
-- 部品: usbmidi.mod、番号 29、`dependencies=(14,)`、tags [programs] (ohci.mod と同じ)。`usbmidi_body.c` は xgip_body.c と同じ 13 行。import は kmemcpy・usb_xfer_setup/start/unsetup_begin・usbp_mem_alloc/free・midi_out_attach/detach。
+- 部品: usbmidi.mod、番号 29、`dependencies=(14,)`、tags [programs] (両機種とも。xgip.mod と同じ)。`usbmidi_body.c` は xgip_body.c と同じ 13 行。import は kmemcpy・usb_xfer_setup/start/unsetup_begin・usbp_mem_alloc/free・midi_out_attach/detach。
 - usb_cfgparse.c・ohci_*.c・usb_xfer.c・usb_internal.h には触らないので、usb-audio・usb-stor・usb-ehci と並べて入れられる (境目 10)。usb-audio は class 01 の subclass 03 を取らない事。
 
 ## 2. カーネルの生の MIDI の出口 (M1 で登録の口、M2 で KAPI)
@@ -172,14 +172,14 @@ WAIT_REL: div += n。溜めを 1 回の sndl_midi_long で送ってから、今 
 ## 6. 触るファイルと行数・大きさ (見積もり)
 | 段 | 新設 | 直す |
 |---|---|---|
-| M1 | sys/dev/usb/usbmidi.c 約 200・usbmidi_body.c 13、sys/hal/sound/midi_out.c 約 90 (KAPI の 2 本は M2 まで呼び手なし)、sys/include/midi_out.h 約 20、tools/prototypes/usbmidi_imports.def | usb_core.h (extern 1 行)、sys/include/usb_driver_contract.h (+1)、sys/platform/pc98/usb_load.c (行 +10)、sys/conf/modules.mk (+6)、tools/module_schema.py (行 +9)、build/core.yaml、sys/include/config.h、build/sources/ownership.mk、tools/ci/replay、PowerMac は input_keymap_backend.c の `pm_usb_boot` の次に 1 行と常駐の一覧、LICENSES 2 本 |
+| M1 | sys/dev/usb/usbmidi.c 約 200・usbmidi_body.c 13、sys/hal/sound/midi_out.c 約 90 (KAPI の 2 本は M2 まで呼び手なし)、sys/include/midi_out.h 約 20、tools/prototypes/usbmidi_imports.def | usb_core.h (extern 1 行)、sys/include/usb_driver_contract.h (+1)、sys/dev/usb/usb_load.c (一覧と import、行 +10)、sys/conf/modules.mk (+6)、tools/module_schema.py (行 +9)、build/core.yaml、sys/include/config.h、build/sources/ownership.mk、tools/ci/replay、LICENSES 2 本 |
 | M2 | userland/lib/snd/midi_kapi.c 約 85 | sdk/kapi.json (+2) と生成物、os32_kapi_shared.h (+9)、exec_finish.inc (+1)、midi.c (±35)・midi_int.h、build/os32snd.mk、sndl.h の注、sndl_midi.inc (±10)、midi.md |
 | M3 | lib/midiplay/ 2 本 (写し)、橋 6 本 (bridge.c 約 220、ほか計 約 35)、docs/manpages/midiplay.1 約 40 | build/utils-list.mk・utils.mk、userland/deploy.yaml (+3)、PowerMac の荷物の一覧、po 2 本、LICENSES/utils.txt |
 
 | 物 | 大きさ |
 |---|---|
 | usbmidi.mod | text 約 2 KB、ファイル 約 6.5 KB (xgip.mod 6.6 KB・usbkbd.mod 6.2 KB が実測)、RAM 1 ページ + 機器ごとに 1.2 KB |
-| 常駐 (PC-98) | 約 +1.2 KB (midi_out.c 0.6、KAPI の包み 0.2、usb_load.c の行と import 0.4)。PowerMac は静的の間 約 +3 KB |
+| 常駐 (両機種) | 約 +1.2 KB (midi_out.c 0.6、KAPI の包み 0.2、usb_load.c の行と import 0.4)。PC-98 の見積もりで、PowerMac の大きさは未計算 |
 | libos32snd.shlib | 20.1 KB → 約 +0.9 KB |
 | midiplay.bin | 約 40〜50 KB (cmp.bin 32.8 KB・seq.bin 52.8 KB の間) |
 | 起動 FD | 部品もコマンドも載らない ([programs])。kernel の +1.2 KB の圧縮後だけ (空き 140 KB) |
@@ -202,7 +202,7 @@ WAIT_REL: div += n。溜めを 1 回の sndl_midi_long で送ってから、今 
 
 | 受入 (利用者の入口、両機種で同じ手順) | PC-98 | PowerMac |
 |---|---|---|
-| M1: SC-8820 を挿して `[usb] midi … iface=2 rc=0` (クラスの行、両機種の実機)。PC-98 は起動の `[usbmidi] module rc=0` (部品の読みの行、usb_load.c) も | 実機 Ra266。NP21/W は `[usb] no OHCI candidate` だけ | 実機。静的な登録なので `usbmidi rc=0` の行は**出ない**。QEMU mac99 は「起動して、今の USB の鍵盤・マウスが動く」だけ |
+| M1: SC-8820 を挿して `[usb] midi … iface=2 rc=0` (クラスの行) と、起動の `[usbmidi] module rc=0` (部品の読みの行)。両機種の実機 | 実機 Ra266。NP21/W は `[usb] no OHCI candidate` だけ | 実機。QEMU mac99 は「起動して `[usbmidi] module rc=0` が出て、今の USB の鍵盤・マウスが動く」だけ |
 | M2: `sndl_test midi 1` で鳴る、`exit`・`stop`・`fault` で音が止まり `$?` が 0・130・139、鳴っている間に抜くと `MIDI 1 FAIL` の行で戻る。`sndl_test midi 0` は今のまま | 実機 (耳はユーザー)。装置 0 は pc98emu | 実機。装置 0 は QEMU (ppc_sndl_host) |
 | M3: `midiplay -l`、`midiplay -x`、`midiplay 曲.mid` (USB が在れば USB、無ければ Host)、`-d 0`、2 曲を並べる、途中で Ctrl+STOP → 音が止まり 130、鳴っている間に抜くと文が出て 1、`man midiplay` | 装置 0 は pc98emu で FluidSynth の応答 (noteon 13 回) と Pulse のストリーム。装置 1 は実機 | 同じ (装置 0 は QEMU mac99、装置 1 は実機) |
 

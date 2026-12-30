@@ -146,7 +146,7 @@ int pad2_map_apply(const Pad2Map *map, const Pad2Raw *raw, u8 axis_seen, IN2_Gam
 
 ### パッドの段
 
-> 今の姿 (2026-12-24): USB は 6 本の部品に分かれ、P2 の xgip_pad.c は xgip.mod に、pad2_map.c・pad2_table.S は一般の HID のパッドの hidpad.mod に入る ([USB_HID2_DESIGN](../usb/USB_HID2_DESIGN.md) §4)。クラスは部品ごとの `*_body.c` が渡し、`sys/dev/usb/usb_parts.c` の `usb_parts_load` が登録する。この節と追記 §4 の「usb.mod に収録」「usb_classes.c に接続」は分ける前の計画で、P3 以降の置き場はその段の設計で決める。
+> 今の姿 (2026-12-30): USB は 8 本の部品に分かれ (ehci.mod はコントローラを見つけた時に読む)、P2 の xgip_pad.c は xgip.mod に、pad2_map.c・pad2_table.S は一般の HID のパッドの hidpad.mod に入る ([USB_HID2_DESIGN](../usb/USB_HID2_DESIGN.md) §4)。クラスは部品ごとの `*_body.c` が渡し、`sys/dev/usb/usb_parts.c` の `usb_parts_load` が登録する。この節と追記 §4 の「usb.mod に収録」「usb_classes.c に接続」は分ける前の計画で、P3 以降の置き場はその段の設計で決める。
 
 P1 以降と IP は PC-98 のみ。USB 段 1 の後に進める。P2〜P5 は担当範囲を示す。各段の詳細設計は未確定。
 

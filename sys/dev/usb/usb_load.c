@@ -3,6 +3,7 @@
 #include "usb_parts.h"
 #include "usb_imports.h"
 #include "ohci_imports.h"
+#include "ehci_imports.h"
 #include "xgip_imports.h"
 #include "usbkbd_imports.h"
 #include "usbstor_imports.h"
@@ -11,6 +12,45 @@
 
 #include "sys/kern/irq/irq.h"
 #include "sys/kern/mm/dma_pool.h"
+
+#include "sys/kern/mm/pgalloc.h"
+#include "redir_access.h"
+
+int usbp_dma_pages(const void *va, u32 len, int to_mem, u32 *pages)
+{
+    struct caller_access caller;
+    u32 addr = (uptr)va;
+    u32 page = addr & ~(PAGE_SIZE - 1);
+    u32 flags = usbp_irq_save();
+    int rc = -1;
+    if (addr >= MEM_APP_BAND_MAX_TOP || len > MEM_APP_BAND_MAX_TOP - addr)
+        goto out;
+    if (addr + len > MEM_APP_BAND_BASE && !caller_access_get_user(&caller))
+        goto out;
+    for (; page < addr + len; page += PAGE_SIZE) {
+        u32 pa;
+        if (page < MEM_APP_BAND_BASE) {
+            pa = V2P((const void *)(uptr)page);
+            u32 pfn = pa / PAGE_SIZE;
+            if (!pgalloc_range_has_ram(pfn, pfn + 1)) goto out;
+        } else if (!caller_access_page(&caller, page, to_mem, &pa)) goto out;
+        if (pa >= MEM_SYSTEM_SPACE_BASE && pa < MEM_SYSTEM_SPACE_END) goto out;
+        *pages++ = pa;
+    }
+    rc = 0;
+out:
+    usbp_irq_restore(flags);
+    return rc;
+}
+
+void *usbp_win_alloc(u32 bytes)
+{
+    u32 pfn;
+    if (!pgalloc_alloc_n_owner(LEDGER_OWNER_KERNEL, bytes / PAGE_SIZE,
+                               MEM_PHYS_EXEC_FLOOR / PAGE_SIZE, pgalloc_limit_pfn(),
+                               LEDGER_TOP_DOWN, &pfn)) return 0;
+    return P2V(pfn * PAGE_SIZE);
+}
 
 int usbp_dma_alloc(u32 size, u32 align, struct usb_dma *out)
 {
@@ -31,6 +71,11 @@ int usbp_dma_quarantine(struct usb_dma *d)
 {
     struct dma_buf buf = {.pa = d->bus, .va = d->va, .size = d->size};
     return dma_mark_leaked(&buf);
+}
+
+void usb_load_ehci(void)
+{
+    usb_parts_load_hcd(&ehci_request, &usb_ehcd);
 }
 
 int usb_load(void)

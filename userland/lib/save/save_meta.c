@@ -8,6 +8,7 @@
 #include <unistd.h>
 #include <sys/types.h>
 #include <string.h>
+#include "../../../lib/crc32_core.inc"
 
 #undef st_atime
 #undef st_mtime
@@ -31,22 +32,7 @@ save_migrate_fn g_migrate_cb = (save_migrate_fn)0;
 /* ====================================================================== */
 u32 crc32_update(u32 crc, const void *data, u32 size)
 {
-    const u8 *bytes = (const u8 *)data;
-    u32 i;
-
-    for (i = 0; i < size; i++) {
-        u8 b = bytes[i];
-        int j;
-        crc ^= b;
-        for (j = 0; j < 8; j++) {
-            if (crc & 1) {
-                crc = (crc >> 1) ^ 0xEDB88320UL;
-            } else {
-                crc >>= 1;
-            }
-        }
-    }
-    return crc;
+    return crc32_core_update(crc, data, size);
 }
 
 /* ====================================================================== */
@@ -54,8 +40,7 @@ u32 crc32_update(u32 crc, const void *data, u32 size)
 /* ====================================================================== */
 u32 save_crc32(const void *data, u32 size)
 {
-    u32 crc = crc32_update(0xFFFFFFFFUL, data, size);
-    return crc ^ 0xFFFFFFFFUL;
+    return crc32_core_final(crc32_update(CRC32_INIT, data, size));
 }
 
 /* ====================================================================== */

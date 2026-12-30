@@ -74,8 +74,8 @@ inventory のない木や単一ファイルは :1116 のバイト比較を使う
 
 | 項目 | PC-9821 | PowerMac G4 |
 |---|---|---|
-| コマンド・表示 | hsync bin、--verify、--root、SAME／MTIME／FAIL と上記詳細 | 提供時は同じ引数・既定・理由・詳細を使う |
-| 現在の受入経路 | NP21/W HostDrv、Ra266 SerialFS/LAN。シリアルと LAN は同じ HostFS の木で受ける | ownership.mk の hsync は pc98 登録。PPC_LAN_DESIGN.md は hsync を別票にしている。現段ではホスト側契約を共用し、PPC ビルド成果物の配備入口とゲスト受入は PPC 提供段で定義する |
+| コマンド・表示 | hsync bin、--verify、--root、SAME／MTIME／FAIL と上記詳細 | 同じ引数・既定・理由・詳細を使う |
+| 現在の受入経路 | NP21/W HostDrv、Ra266 SerialFS/LAN。シリアルと LAN は同じ HostFS の木で受ける | hsync は配布済み (userland/deploy.yaml)。ホスト側契約は共用。同サイズ・同 mtime のゲスト受入は未実施 (台帳 HSYNC-SAMESIZE) |
 | 提供者の差 | HostDrv は legacy 比較、SerialFS/LAN は inventory 対応なら CRC、非対応なら legacy | link 側にも同じ木・相対パス・CRC の意味を適用。機種別の比較関数・表示は増やさない |
 
 ## 6　段と受入

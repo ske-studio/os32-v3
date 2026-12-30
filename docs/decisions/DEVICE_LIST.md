@@ -35,11 +35,12 @@
 | 装置 | 部品 | PC-98 | PowerMac | 実機 |
 |---|---|---|---|---|
 | OHCI のホスト | ohci・usb | ○ (NEC 1033:0035 だけ) | ○ | 両方 ○ |
+| EHCI のホスト (USB 2.0) | ehci | ○ (NEC uPD720101) | ○ (QEMU mac99 で合格) | Ra266 ○、G4 は未確認 |
 | キーボード・マウス | usbkbd・usbmouse | ○ | ○ | 両方 ○ |
 | パッド | hidpad・xgip | ○ | ○ | Ra266: F310 の D ○、X まだ |
 | 記憶装置 | usbstor | ○ | ○ | 書いていない |
 
-EHCI・UHCI・USB の音と MIDI は無い。
+UHCI・USB の音と MIDI は無い。
 
 ## 音 (世代は無い。アプリは `snd2_dev_info` の `kind` を見る)
 

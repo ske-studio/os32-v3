@@ -21,7 +21,7 @@ enum ohci_td_stage { TD_SETUP, TD_DATA, TD_STATUS };
 struct ohci_block { struct usb_dma dma; u16 index; u8 used; };
 struct ohci_td {
     struct ohci_td_hw *hw;
-    u32 bus, len, start_bus;
+    u32 bus, len;
     struct ohci_td *sw_next, *alt_next;
     u8 stage, hw_next_is_end;
 };
@@ -53,7 +53,7 @@ struct ohci_dmamem {
     struct ohci_block config[USB_CFG_BUF_MAX];
 };
 STATIC_ASSERT(OHCI_FIXED_BYTES + USB_DMA_BLOCK_MAX * USB_DMA_BLOCK_SIZE ==
-              USB_DMA_PAGE_SIZE, ohci_page_a_budget);
+              2u * USB_DMA_PAGE_SIZE, ohci_descriptor_budget);
 STATIC_ASSERT(USB_CFG_MAX * USB_CFG_BUF_MAX +
               USB_CTRL_BUF_SIZE * USB_CTRL_BUF_MAX +
               USB_CLASS_BUF_SIZE * USB_CLASS_BUF_MAX <= USB_DMA_PAGE_SIZE,
