@@ -12,7 +12,7 @@ HostDrv同期コマンド
 同期中はほかのプログラムを起動しない。再起動の案内が出たら、完了後に再起動する。
 
 分割時は同期先の /etc/system.cfg を保持し、空きは区画ごとに確認する。
-後ろの区画が付いていないと、全体同期と /usr /db /home /data /test 以下の同期は
+後ろの区画が付いていないと、全体同期と /usr /db /home /data /test /tmp 以下の同期は
 usr_not_mounted で書き込み前に止まる。hsync boot は実行できる。
 `mount --usr on` で付ける。--root /hd0 なら `mount /hd0/usr DEV ext2` を使う。
 

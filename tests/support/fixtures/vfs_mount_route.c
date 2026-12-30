@@ -172,7 +172,7 @@ static int listing(const char *path, int skip, const char *name)
 static void count_entry(const VfsDirEntry *entry, void *arg)
 {
     const char *const *names = arg;
-    FAIL_IF(rows >= 5 || kstrcmp(entry->name, names[rows]), "usr listing");
+    FAIL_IF(rows >= 6 || kstrcmp(entry->name, names[rows]), "usr listing");
     rows++;
 }
 
@@ -206,23 +206,23 @@ static void split_test(KernelAPI *calls, VfsOps *fs)
     FAIL_IF(vfs_rm("/hd0/db") != VFS_ERR_ISDIR || vfs_rmdir("/hd0/data") != VFS_ERR_INVAL ||
             vfs_rename("/hd0/usr", "/hd0/db/x") != VFS_ERR_INVAL ||
             vfs_rename("/hd0/usr/a", "/hd0/data/a"), "usr entry protection");
-    const char *names[] = {"usr", "db", "home", "data", "test"};
+    const char *names[] = {"usr", "db", "home", "data", "test", "tmp"};
     rows = 0;
-    FAIL_IF(vfs_ls("/hd0", count_entry, names, 0) || rows != 5, "usr listing");
+    FAIL_IF(vfs_ls("/hd0", count_entry, names, 0) || rows != 6, "usr listing");
     real = 2;
     rows = 0;
     names[0] = "db";
     names[1] = "usr";
-    FAIL_IF(vfs_ls("/hd0", count_entry, names, 0) || rows != 5, "usr duplicate");
+    FAIL_IF(vfs_ls("/hd0", count_entry, names, 0) || rows != 6, "usr duplicate");
     real = 0;
     FAIL_IF(usr_guard(0) || dest_kind("/hd0/usr") != REAR ||
             dest_kind("/hd0/home/a") != REAR || dest_kind("/u") != OTHER,
             "usr destination");
-    const char *covered[] = {"usr", "db", "home", "test", "data"};
+    const char *covered[] = {"usr", "db", "home", "test", "tmp", "data"};
     rows = 0;
     FAIL_IF(vfs_mount("/hd0/data", "fd1", "fat") || usr_guard(0) || usr_guard("/db") ||
             dest_kind("/hd0/data") != OTHER || vfs_ls("/hd0", count_entry, covered, 0) ||
-            rows != 5, "usr covered entry");
+            rows != 6, "usr covered entry");
     vfs_umount("/hd0/data");
 }
 
@@ -230,9 +230,15 @@ static void boot_split(VfsOps *fs)
 {
     fs->part_range = part_range;
     FAIL_IF(vfs_mount("/hd1", "hd1", "ext2"), "automatic hd1");
+    char rel[VFS_MAX_PATH];
+    VfsOps *front = vfs_route("/tmp/x", rel, sizeof(rel), 0);
+    FAIL_IF(!front || front == fs || kstrcmp(rel, "/tmp/x"), "tmp before split");
     boot_usr_mount();
     FAIL_IF(*vfs_devname("/hd1") || kstrcmp(vfs_devname("/usr"), "hd1p1"),
             "usr boot alias");
+    FAIL_IF(vfs_route("/tmp/x", rel, sizeof(rel), 0) != fs || kstrcmp(rel, "/tmp/x") ||
+            vfs_route("/var/x", rel, sizeof(rel), 0) != front || kstrcmp(rel, "/var/x"),
+            "usr tmp and var");
     FAIL_IF(vfs_mount("/data", "fd1", "fat") || vfs_mkdir("/data/written"),
             "usr fat write");
     vfs_umount("/data");
@@ -240,12 +246,18 @@ static void boot_split(VfsOps *fs)
 
     configured = "hd1p2";
     FAIL_IF(vfs_mount("/hd1", "hd1", "ext2"), "automatic hd1 again");
+    FAIL_IF(vfs_mount("/tmp", "fd1", "fat"), "independent tmp mount");
     boot_usr_mount();
+    FAIL_IF(vfs_route("/tmp/x", rel, sizeof(rel), 0) != front || kstrcmp(rel, "/x"),
+            "independent tmp route");
+    vfs_umount("/tmp");
     FAIL_IF(kstrcmp(vfs_devname("/hd1"), "hd1") || kstrcmp(vfs_devname("/usr"), "hd1p2"),
             "usr separate partition");
     vfs_umount("/usr");
     FAIL_IF(vfs_mount("/other", "hd1p2", "ext2"), "occupied partition");
     boot_usr_mount();
+    FAIL_IF(vfs_route("/tmp/x", rel, sizeof(rel), 0) != front || kstrcmp(rel, "/tmp/x"),
+            "tmp after failed mount");
     FAIL_IF(kstrcmp(vfs_devname("/hd1"), "hd1") || *vfs_devname("/usr"), "usr restore child");
 }
 

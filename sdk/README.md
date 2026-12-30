@@ -53,6 +53,7 @@ assets/i18n/en.po があれば SDK の common と合わせてヘッダを生成�
 | `bin/target_profile.py`・`bin/target_profile_cli.py` | target と、その CRT・リンカスクリプト・Rust ターゲット・ELF emulation・呼出し規約の組 |
 | `rust/` | Rust ターゲット定義と `os32api` クレート |
 | `example/console/` と `command.mk` | 両機種の手本と共通規則 |
+| `APP_POLICY.md` | アプリ開発ポリシー (AI の実装者が最初に読む判断の基準) |
 | `KAPI_VERSION` | この SDK が対応する KernelAPI バージョン |
 | `SDK_MANIFEST` | 配布 tarball の収録ファイル一覧と SHA-256 |
 
@@ -76,6 +77,8 @@ make OS32_TARGET="$target" OS32_SDK=../..
 - Python 3 (`mkos32x.py` 用)
 
 ## アプリを書くときの約束
+
+先に [アプリ開発ポリシー](APP_POLICY.md) (迷った時の判断の基準) を読みます。AI の実装者には、依頼のたびに読ませます。
 
 CRT の `_start` → `_start_c` が `main` を名前で呼び、戻り値を終了コードにします
 (`sdk/crt/crt0.asm`、`sdk/crt/crt0_c.c`)。ソース内の関数の順序に制約はありません。

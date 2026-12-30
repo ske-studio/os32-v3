@@ -410,8 +410,11 @@ NP21/WエミュレータのHostDrv機能を利用し、ホストPC (Windows) の
 ## 起動区画を分けた場合
 
 /etc/system.cfg の USRDEV が空か未設定なら従来の経路を使う。
-指定した ext2 を /usr に付けると /usr、/db、/home、/data、/test の各入口が
+指定した ext2 を /usr に付けると /usr、/db、/home、/data、/test、/tmp の各入口が
 同じ区画の同名ディレクトリを指す。df では 1 行で、umount /usr で一緒に外れる。
+/var は起動区画に残る。後ろの区画を付けると、パイプがメモリに収まらないときの
+一時ファイルも後ろの /tmp に書く。起動区画の /tmp の中身は隠れ、外すと再び見える。
+救済・FD 起動で /tmp に付けた ramfs は優先される。
 付かないときは CUI で起動する。[経路と復旧](decisions/fs/ROOT_SPLIT_DESIGN.md)を参照。
 
 ## ext2 の検査

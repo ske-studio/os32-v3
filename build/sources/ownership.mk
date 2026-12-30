@@ -33,6 +33,7 @@ OWN_DIRECTORY += sample|資産|-
 OWN_FILE += sample/README.OS32|文書|-
 OWN_DIRECTORY += sdk|公開インターフェース|-
 OWN_FILE += sdk/README.md|文書|-
+OWN_FILE += sdk/APP_POLICY.md|文書|-
 OWN_DIRECTORY += sys|共通実装|-
 OWN_FILE += sys/kern/init/boot_mark.c|共通実装|-
 OWN_DIRECTORY += tests|開発・検査用実装|-

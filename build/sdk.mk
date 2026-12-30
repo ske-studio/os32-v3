@@ -77,7 +77,7 @@ sdk: $(SDK_ARCHIVES) $(SDK_NANO_JSON) $(call sdk_crt_source,$(SDK_CRT)) $(SDK_FI
 	cp -p sdk/allocator/check_link.py $(SDK_OUT)/bin/allocator/
 	@mkdir -p $(SDK_OUT)/example/console
 	cp -p sdk/example/console/Makefile userland/diag/hello.c $(SDK_OUT)/example/console/
-	cp -p sdk/command.mk sdk/README.md                     $(SDK_OUT)/
+	cp -p sdk/command.mk sdk/README.md sdk/APP_POLICY.md   $(SDK_OUT)/
 	@echo $(KAPI_VERSION) > $(SDK_OUT)/KAPI_VERSION
 	@echo "=== OS32 SDK $(SDK_OUT) (KAPI v$(KAPI_VERSION)) ==="
 	@echo "  include       $$(ls $(SDK_OUT)/include/*.h | wc -l) lib headers"

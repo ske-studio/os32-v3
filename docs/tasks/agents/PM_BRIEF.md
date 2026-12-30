@@ -10,6 +10,7 @@
 ## 2. 役とモデル (ROLES §0・§2)
 - 実装は astra (gpt-6.3-astra、effort low)。依頼に RESULT.md 末尾の「## 自己反省」5〜10 行を付ける (U86)。
 - 依頼は軽く (U98): 構造の検査 8 本と前からある変異は CI (機種の境目の段だけ層の 2 本を 1 回)、変異は足した分だけ 2 本まで、設計は要る節だけ抜いて渡す。
+- データは大きい単位でまとめて処理する形を、設計の最優先にし、実装の依頼に「データを通す所と使う単位」を書く (U194、os32-delegate §2・os32-design-rally §2)。
 - astra の実装のレビューは Opus の reviewer だけ。直しは sol (gpt-6.2-sol、medium) が同じ作業木で続きから (U86)。
 - 直しのレビューも Opus の reviewer。結果は `~/os32-tmp/run/<名>-fix-opus/REVIEW.md` に残す (U72)。
 - sol の tokens used は 256k が目安、384k 以上は依頼の形を改善する。依頼ごとに控える (U190、単価は ROLES §2)。

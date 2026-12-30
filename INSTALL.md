@@ -123,7 +123,7 @@ NHDに比べて搭載できるプログラムが限られます。
 
 ### 起動区画とデータ区画に分けて入れる (PC-98)
 
-起動区画は `/`、後ろの OS32 区画は `/usr`・`/db`・`/home`・`/data`・`/test` になる
+起動区画は `/`、後ろの OS32 区画は `/usr`・`/db`・`/home`・`/data`・`/test`・`/tmp` になる
 ([設計](docs/decisions/fs/ROOT_SPLIT_DESIGN.md))。
 
 1. 起動 FD から起動し、`umount /hd0`。

@@ -122,6 +122,7 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | 実機 Ra266 の機体構成・基準構成 (2026-10-15 のスナップショット) と実機の方針 (82557・PCI・Trident・1.44MB・しないこと) | [decisions/realhw/RA266.md](decisions/realhw/RA266.md) (2026-10-22 に realhw/PLAN の本文を節の番号のまま移した) | 実機の票の一覧は [tasks/realhw/PLAN.md](tasks/realhw/PLAN.md) (索引) |
 | 実機 Ra266 の画面ドライバ (内蔵 Trident 1023:9660) の設計・資料・段取り | [tasks/realhw/TASK_TRIDENT_DRIVER.md](tasks/realhw/TASK_TRIDENT_DRIVER.md) | [decisions/realhw/RA266.md](decisions/realhw/RA266.md) §7、[ROADMAP.md](ROADMAP.md) (1 行) |
 | PCI の IRQ を機器の種類で振り直す (共通の層と PC-98・PowerMac G4 の backend) | [tasks/realhw/TASK_PCI_IRQ_ROUTE.md](tasks/realhw/TASK_PCI_IRQ_ROUTE.md) | [decisions/realhw/RA266.md](decisions/realhw/RA266.md) §1-1 |
+| アプリを書く時の判断の基準 (AI の実装者が依頼のたびに読む) | [sdk/APP_POLICY.md](../sdk/APP_POLICY.md) | [sdk/README](../sdk/README.md) |
 | アプリの終わりの約束 (main から戻った時・--help の早期終了で newlib の後始末をしてから終わる、x86 と PowerPC で同じ) | [sdk/README.md「アプリを書くときの約束」](../sdk/README.md#アプリを書くときの約束) | `sdk/crt/crt0_c.c`・`sdk/crt/ppc/start.c`・`sdk/crt/syscalls.c` |
 | KAPI の一度限りの整理 (消す 52 本・番号の詰め直し・前方互換の決まり) | [decisions/sdk/KAPI_TRIM_DESIGN.md](decisions/sdk/KAPI_TRIM_DESIGN.md) | [KAPI_SPEC.md](KAPI_SPEC.md) |
 | os32-userland のコマンドの C ライブラリの共有 | [decisions/sdk/LIBC_SHARED_DESIGN.md](decisions/sdk/LIBC_SHARED_DESIGN.md) | [sdk/README](../sdk/README.md) |
