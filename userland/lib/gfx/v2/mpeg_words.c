@@ -8,7 +8,7 @@ u32 mpeg_iq_words(const u8 matrix[64], u32 scale, int intra, const u32 *level, u
     int sign_mask = intra ? 0 : -1;
     if (intra) {
         sum = ((int)*level++ >> 16) * intra;
-        out[count++] = GFX2_MPEG_WORD(0, sum);
+        if (sum != 1024) out[count++] = GFX2_MPEG_WORD(0, sum - 1024);
         --n;
     }
     while (n--) {
@@ -31,5 +31,27 @@ u32 mpeg_iq_words(const u8 matrix[64], u32 scale, int intra, const u32 *level, u
         else if (*tail == GFX2_MPEG_WORD(63, 1)) *tail = out[--count];
         else *tail ^= 1u << 16;
     }
+    out[count - 1] |= 1;
     return count;
+}
+
+u32 mpeg_iq_picture(const GFX2_MpegHead *head, const GFX2_MpegItem *item, u32 count,
+                    const u32 *level, u32 *out, u32 room)
+{
+    u32 words = 0;
+    for (u32 i = 0; i < count; ++i, ++item) {
+        if (!item->cbp) continue;
+        if (room - words < 6 * 65) return ~0UL;
+        int intra = item->pred ? 0 : 8 >> head->dc_precision;
+        for (int b = 0; b < 6; ++b) {
+            if (!item->n[b]) continue;
+            words += mpeg_iq_words(head->matrix[!intra], item->scale, intra,
+                                   level, item->n[b], out + words);
+            level += item->n[b];
+        }
+    }
+#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+    for (u32 i = 0; i < words; ++i) out[i] = __builtin_bswap32(out[i]);
+#endif
+    return words;
 }

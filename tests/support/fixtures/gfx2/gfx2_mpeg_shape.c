@@ -36,15 +36,15 @@ static int fields(void)
 {
     struct input c = intra(3,16,16);
     if (validate(&c)) return 1;
-    BAD(item.n[0],0); BAD(item.n[5],65); BAD(item.n[6],1); BAD(item.n[7],1);
+    BAD(item.n[0],0); BAD(item.n[5],65);
     BAD(head.dst.fmt,0); BAD(head.dst.fmt,6); BAD(head.dst.w,0); BAD(head.dst.h,0);
     BAD(head.dst.w,65536); BAD(head.dst.h,65536);
     BAD(head.dst.p[2].sid,0); BAD(head.dst.p[1].sid,1);
     BAD(head.picture,3); BAD(head.picture,1);
     BAD(item.dct,2); BAD(item.pred,5); BAD(head.dc_precision,4);
-    BAD(item.mbx,1); BAD(item.mby,1); BAD(item.mbx,~0u);
+    BAD(item.mbx,1); BAD(item.mby,1); BAD(item.mbx,255);
     c = intra(5,65520,65520);
-    c.item.mbx = c.item.mby = 4094;
+    c.item.mbx = c.item.mby = 255;
     if (validate(&c)) return 1;
     BAD(head.dst.p[2].gen,1); BAD(head.dst.p[2].sid,3);
     c = intra(3,16,32);
@@ -98,7 +98,7 @@ static int taps(void)
     c.item.tap[0][0].dy = 32767;
     c.item.tap[0][1].ref = 2;
     c.head.src[1] = c.head.src[0];
-    if (validate(&c)) return 1;
+    if (validate(&c) != 1) return 1;
     BAD(item.tap[0][1].ref,3); BAD(item.tap[0][0].parity,1);
     c.item.tap[0][0] = c.item.tap[0][1];
     c.head.src[0] = (GFX2_VideoFrame){0};

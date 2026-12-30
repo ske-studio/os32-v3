@@ -146,7 +146,7 @@ enum { GF3D_OBJ_SWZSURF, GF3D_OBJ_CURIE, GF3D_OBJ_FENCE, GF3D_OBJ_QUERY, GF3D_OB
 | 37 | `gf3d_constant_check` / `gf3d_constant` |
 | 38 の op 1 | `gf3d_copy_check` / `gf3d_copy`。`emit` = 1 は後で期限を取り直す (下)。続けて全部の bit (TARGET・RASTER・STATE・VERTEX・VPROG・FRAG・TEX 16 個) と `flush` を立てる (四角の道が状態を壊すので、次の 32・39 の前に今の影から積み直す) |
 | 42 | `gf3d_query_check` / `gf3d_query` |
-| 6 | 束の唯一の記録で `gf_mpeg_run_check` または `gf_mpeg_run_emit` を呼ぶ (§4.11)。 |
+| 6 | 束の唯一の記録。`gf3d_check`・`gf3d_emit` の頭で分けて `gf_mpeg_run_check`・`gf_mpeg_run_emit` を呼び、`gf3d_walk` は通らない (§4.11)。 |
 | 39 | 下の 1・2 → `gf3d_clear_check` / `gf3d_clear`。後で RASTER を立て、stencil を消したなら STATE も |
 | 32 | 下の 1〜8 |
 | ほか | `emit = 0` は NOSYS、`emit = 1` は IO |
@@ -851,22 +851,21 @@ swizzle の VOLUME を持たない道の答え: CPU の道は `g3d_texture` が 
 
 #### 装置で通る条件
 
-`gf_mpeg_run_check` は提出の全項目を描画前に調べる。条件を外れれば NOSYS。
+`gf_mpeg_run_check` はこまと項目数を描画前に調べる。条件を外れれば NOSYS。
 - `gf_mpeg` の使える印が立っていて、epoch が同じ。
 - こま: dst が NV12。dst と `fmt` ≠ 0 の src の 2 平面とも VRAM、`raw` = 0、1 標本、`tiling` = 0、`gpu_off` と pitch が 64 の倍数、pitch が全部 dst の Y と同じ。`w`・`h` が 2032 以下 (大きさのレジスタ 0x27c が 11 bit。envytools pmpeg.xml)。
-- picture は FRAME。count = 0 の問いはこまの確認まで。各項目の pred は INTRA・FRAME・FIELD・DUAL_PRIME。
-- 使う tap (FRAME は k = 0、FIELD・DUAL_PRIME は k = 0・1。INTRA は見ない) の `ref` が 0 か、2 以下で `src[ref − 1].fmt` ≠ 0。
-- `ref` ≠ 0 の使う tap が指す 16 × 16 (FIELD・DUAL_PRIME は場の 16 × 8) が、半画素の 1 画素ぶんを含めて、こま (W = `dst.w`・H = `dst.h`) の中に収まる (絵の外を指す動きは装置へ出さない)。輝度の `dx`・`dy` で見る: 横は 0 ≤ x + ⌊dx / 2⌋ かつ x + ⌊dx / 2⌋ + 16 + (dx & 1) ≤ W。縦は、FRAME が 0 ≤ yl + ⌊dy / 2⌋ かつ yl + ⌊dy / 2⌋ + 16 + (dy & 1) ≤ H、FIELD・DUAL_PRIME が場の行で 0 ≤ `mby` × 8 + ⌊dy / 2⌋ かつ `mby` × 8 + ⌊dy / 2⌋ + 8 + (dy & 1) ≤ H / 2 (x・yl は 2 の「項目 1 つ」と同じ)。色差は、輝度が収まれば収まる。
+- picture は FRAME。count = 0 の問いはこまの確認まで。上限は 8,191 項目。
+- 参照先は中核で確認する。動きが半画素の補間を含めて絵の中に収まるかはライブラリの mpeg_shape が調べる。
 
 #### 初期化と装置の印 (G10a)
 
 1. **G10a (gf_mpeg.c・irq.c・fifo.c)**。状態は gf_mpeg.c の中の static の 1 つ (`struct gf_mpeg`: `ch`、`epoch`、object、文脈の `struct gf_inst`、命令と係数の DMA の object、頁の先頭、使える印)。`gf_mpeg_init(c, ch, dl)` の順:
    1. `epoch` が `ch->epoch` と違えば object・文脈・DMA の object の控えを 0 にする (前の実体は層 2 の停止が片付けている。gf_v2_gart.c と同じ扱い)。使える印を 0 にする。
-   2. 続きの 160 ページ (640 KiB) を初回に確保する。先頭の 128 KiB は命令、残り 512 KiB は係数。取れなければ専用回路を使わない。確保した領域は次の初期化でも使う。
+   2. 続きの 160 ページ (640 KiB) を初回に確保する。全て命令に使う。取れなければ専用回路を使わない。確保した領域は次の初期化でも使う。
    3. エンジンの初期の語: 0x00b0e0 = 0x20、0x00b0e8 = 0x20、0x00b32c = 0、0x00b314 = 0x100、0x00b220 = 0x31、0x00b300 = 0x02001ec1、0x00b32c の bit 0 を 1、0x00b100 = 0xffffffff、0x00b140 = 0xffffffff。0x00b200 の bit 0 が 0 になるのを最大 2000 ms 待つ (過ぎたら BUSY で戻り、0x00b140 = 0 に戻す)。
    4. 文脈: `gf_inst_alloc(f, 264 × 4, 16, true, &ctx)`、0x78 の語 = 0x02001ec1、`gf_inst_read32` で 0 番地を読み戻す。`gf2_fifo_bind_mpeg(ch, ctx.off)` (fifo.c。`gf2_fifo_bind_gr` と同じ作りで、レジスタ 0x00330c と RAMFC の 0x54 に `ctx_off >> 4`)。
    5. object: `gf_mpeg_object_new(ch, handle, &obj)` = `gf_inst_alloc(f, 16, 16, false)` → 0 番地 = 0x3174、4・8・12 = 0 → 読み戻し → `gf2_ramht_add(ch, handle, GF2_RAMHT_ENGINE_MPEG, inst.off, &cookie)`。`GF2_RAMHT_ENGINE_MPEG` = 2 は command.h。失敗は `gf2_gr_object_new` と同じ番号で返す。
-   6. 命令と係数の DMA: `gf2_dma_new(ch, handle2, GF2_DMA_IN_MEMORY, GF2_DMA_TARGET_PCI, GF2_DMA_ACCESS_RW, first × 4096, first × 4096 + 640 KiB − 1, &dma)` (線形の PCI の DMA。**GART の DMA は頁の表の形 (線形でない) なので、PMPEG には渡せない**)。
+   6. 命令と係数の DMA: `gf2_dma_new(ch, handle2, GF2_DMA_IN_MEMORY, GF2_DMA_TARGET_PCI, GF2_DMA_ACCESS_RW, 0, pgalloc_limit_pfn() × 4096 − 1, &dma)` (線形の PCI の DMA。**GART の DMA は頁の表の形 (線形でない) なので、PMPEG には渡せない**)。
    7. 輪に積む: subc 0 に PMPEG の object をこの輪の初期化で 1 回だけ結ぶ (0x0000 = handle)。同じ subc の PFIFO REFERENCE (0x0050) は結び付けを変えない。続けて 0x0190 = handle2、0x01a0 = handle2、0x01b0 = `GF2_HANDLE_VRAM_DMA`。fence を出して待つ (3 つの method はソフトの処理が要り、fence の待ちが呼ぶ `gf_irq_poll` の中の `gf_mpeg_irq` がする)。成功したら使える印 = 1、`epoch` = `ch->epoch`。
    - handle = `GF3D_HANDLE(4)`、handle2 = `GF3D_HANDLE(5)`。
    - 途中で失敗したら、その回に作った物を `gf2_object_del`・`gf_inst_free` で返し、0x00b140 = 0 にして、失敗の番号を返す (`gf3d_init` は MPEG 無しで進む)。使える印が 0 の間、`gf_mpeg_run_check` は NOSYS。
@@ -876,7 +875,7 @@ swizzle の VOLUME を持たない道の答え: CPU の道は `g3d_texture` が 
 
 #### 束の実行と待ち (G10b)
 
-2. **G10b (gf_mpeg.c)**。`gf_mpeg_run_emit` は面の項目を順に積む。命令に 20 語、係数に Σn 語の空きがある間だけ続け、残れば次の実行に分ける。命令は先頭 2 語を除いても 1,638 項目分あり、係数の容量は提出面と同じ。
+2. **G10b (gf_mpeg.c)**。`gf_mpeg_run_emit` は面の項目を順に積む。先頭 2 語と項目あたり最大 20 語を確保し、1 枚を 1 回で出す。
    - **各実行の頭**: fence を出して待つ (前の 3D・2D と前の束の復元が終わってから始める)。初期化で結んだ subc 0 のまま、輪へ、0x0200 + 8 × 番号 から 2 語 = Y の `gpu_off`・CbCr の `gpu_off` を、使うこまの分だけ積む。**こまの番号 = 0 が dst、1 が src[0]、2 が src[1]** (tap の `ref` と同じ値)。
    - **命令の面の頭** (位置 0): 2 語 = 0x720000c0、0。
    - **項目 1 つ** (x = `mbx` × 16、yl = `mby` × 16、yc = `mby` × 8、cur = 0):
@@ -884,12 +883,12 @@ swizzle の VOLUME を持たない道の答え: CPU の道は `g3d_texture` が 
      - dct の頭 (2 語): `cur << 20 | 0x00010000 | (mbx が偶数なら 0x00008000) | 0x00080000`、輝度だけ `dct` = FIELD なら `| 0x00800000`。輝度は `| 0x90000000 | (c >> 2) << 24`、色差は `| 0x80000000 | (c & 3) << 26` (c = `cbp`。INTRA は記録の決まりで必ず 0x3f、予測だけなら 0)。続けて `0xa0000000 | x | y << 12` (y = 輝度 yl、色差 yc)。
      - 動き (tap 1 つにつき 2 語)。FRAME は `tap[0][i]` を i = 0、1 の順、FIELD・DUAL_PRIME は i = 0、1 の外側の輪と k = 0、1 の内側の輪で `tap[k][i]`。`ref` = 0 は飛ばす。h = `dx`、v = `dy` (FRAME はこまの半画素、ほかは場の半画素)。色差は h = h / 2、v = v / 2 (C の割り算。0 の向き)。
        頭 = `ref << 20 | (輝度 0xd0000000、色差 0xc0000000) | (h & 1 なら 0x04000000) | (v & 1 なら 0x02000000) | (i = 1 なら 0x08000000)`。FRAME は `| 0x01000000 | 0x00080000`。FIELD・DUAL_PRIME は `| 0x00010000 | (k = 1 なら 0x00800000) | (parity = 1 なら 0x00020000)`。
-       座標 = `0xe0000000 | X | Y << 12`。X = x + (輝度は h を 2 で割って切り下げ、色差は h & ~1)。Y = y + (FRAME は v を 2 で割って切り下げ、ほかは v & ~1)。y は輝度 yl、色差 yc。切り下げは `(v & ~1) / 2` (負でも下へ)。
-     - 係数は block ごとに n[b] 語を写し、bit 0 は最後の語だけ 1 にする。INTRA の先頭が位置 0 なら直流から 1024 を引く。結果が 0 で後続があれば省き、単独なら値 0 の終端語を出す。
-   - **語は LE で書く** (`le32_wr`。G4 でも装置は LE で読む)。
-   - **各実行の終わり**: 命令と係数の書いた範囲を `arch_dma_flush(va, bytes, 1)` で掃き、輪の subc 0 へ: 0x0160 から 2 語 = `pitch | 0x00010000`・`dst.h << 16 | dst.w`、0x0310 から 2 語 = 0・1、0x0380 から 2 語 = 命令の面の位置・語 × 4、0x038c から 2 語 = 係数の面の位置・語 × 4、0x0394 = 1。この一連の語を積む直前に、次の fence の番号を `mpeg_seq` に記録する。残りがあれば barrier_wait で完了を待って再開し、最後は中核が fence を出して kick する。命令・係数の面は 1 組で足りる (次の実行の頭で復元の終わりを待ってから書く)。
+       座標 = `0xe0000000 | (X & 0xfff) | ((Y & 0xfff) << 12)`。X = x + (輝度は h を 2 で割って切り下げ、色差は h & ~1)。Y = y + (FRAME は v を 2 で割って切り下げ、ほかは v & ~1)。y は輝度 yl、色差 yc。切り下げは `(v & ~1) / 2` (負でも下へ)。
+   - 係数は装置が主記憶の面の先頭から直接読む。全域を指す DMA object の動作は実機で確認する。
+   - **命令の語は LE で書く** (`le32_wr`。G4 でも装置は LE で読む)。
+   - **各実行の終わり**: 命令と係数の書いた範囲を `arch_dma_flush(va, bytes, 1)` で掃き、輪の subc 0 へ: 0x0160 から 2 語 = `pitch | 0x00010000`・`dst.h << 16 | dst.w`、0x0310 から 2 語 = 0・1、0x0380 から 2 語 = 命令の物理番地・語 × 4、0x038c から 2 語 = 主記憶の面の物理番地・words × 4、0x0394 = 1。この一連の語を積む直前に、次の fence の番号を `mpeg_seq` に記録する。中核が fence を出して kick する。次の絵の DISCARD lock も面の last_read を待つ。
 3. 待ちは各実行の頭と、MPEG 以外を積む 2 つの入口、フェンスの済みの判定で足りる。PMPEG の終わりの割り込みは使わない。
-   - `emit` は LIST 以外の処理の前に、`gf3d_walk` は記録 6 以外の記録を積む前に、復元が残っていれば fence を出して待つ。
+   - `emit` は LIST 以外の処理の前に、`gf3d_walk` は記録を積む前に、復元が残っていれば fence を出して待つ。
    - wait と poll は REFERENCE が対象の番号に届いてから、`mpeg_seq` が 0 でなく対象がその番号以降なら 0x00b200 を読む。
    - bit 0 が 0 なら `mpeg_seq` を消して済みとする。1 なら poll は未完で戻り、wait は同じ期限で待ち続ける。
 

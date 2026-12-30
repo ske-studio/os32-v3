@@ -79,12 +79,6 @@ static int gf3d_walk(struct gf_v2 *g, const struct gfx2_ext *x, int emit, u32 dl
     gf3d.vp_loaded = NULL;
     while ((p = gfx2_ext_next(x, p))) {
         const void *rec = p;
-        if (p->code == GFX2_EXT_MPEG_BLOCK) {
-            int rc = emit ? gf_mpeg_run_emit(g, x, p, dl) : gf_mpeg_run_check(g, x, p);
-            if (rc) return rc;
-            flush = true;
-            continue;
-        }
         if (emit && gf_v2_mpeg_wait(g)) return OS32_ERR_IO;
         gfx2_3d_apply(&st, p);
         switch (p->code) {
@@ -184,16 +178,22 @@ static int gf3d_walk(struct gf_v2 *g, const struct gfx2_ext *x, int emit, u32 dl
 
 int gf3d_check(struct gf_v2 *g, const struct gfx2_ext *x)
 {
+    if (!ready(g)) return OS32_ERR_NOSYS;
+    const GFX2_ExtHeader *p = gfx2_ext_next(x, NULL);
+    if (p && p->code == GFX2_EXT_MPEG_BLOCK) return gf_mpeg_run_check(g, x, p);
     struct gf3d_need need = {0};
-    return ready(g) ? gf3d_walk(g, x, 0, 0, &need) : OS32_ERR_NOSYS;
+    return gf3d_walk(g, x, 0, 0, &need);
 }
 
 int gf3d_emit(struct gf_v2 *g, const struct gfx2_ext *x)
 {
-    struct gf3d_need need = {0};
     u32 dl;
-    if (!ready(g) || gf_v2_deadline(g->ch, GF3_TIMEOUT_US, &dl) ||
-        gf3d_walk(g, x, 0, 0, &need)) return OS32_ERR_IO;
+    if (!ready(g) || gf_v2_deadline(g->ch, GF3_TIMEOUT_US, &dl)) return OS32_ERR_IO;
+    // HAL は記録 6 だけの束を検査済み。3D の状態は使わない。
+    const GFX2_ExtHeader *p = gfx2_ext_next(x, NULL);
+    if (p && p->code == GFX2_EXT_MPEG_BLOCK) return gf_mpeg_run_emit(g, x, p, dl);
+    struct gf3d_need need = {0};
+    if (gf3d_walk(g, x, 0, 0, &need)) return OS32_ERR_IO;
     if (need.frags && gf3d_fragment_upload(g, x, dl)) return OS32_ERR_IO;
     u32 words = need.words + GF3D_GROUP_WORDS;
     if (gf2_reserve(g->ch, words > GF2_RESERVE_MAX ? GF2_RESERVE_MAX : words, dl) ||

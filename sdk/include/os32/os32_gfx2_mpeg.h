@@ -6,8 +6,8 @@
 #include "os32_gfx2_video.h"
 
 typedef struct {
-    unsigned long ref, parity;  /* ref: 0 unused, 1/2 select src[0/1] */
-    int dx, dy;
+    unsigned char ref, parity;  /* ref: 0 unused, 1/2 select src[0/1] */
+    short dx, dy;
 } GFX2_MpegTap;
 
 /* H.262 §7.4 の入口。逆走査後の QF[v][u] を位置 v*8+u で符号の順に積む。
@@ -21,17 +21,17 @@ typedef struct {                        /* 絵の頭。244 B */
     unsigned char matrix[2][64];        /* [0] = INTRA、[1] = ほか。W[v][u] の行の順。4:2:0 だけ (色差用は無い) */
     unsigned long dc_precision;         /* intra_dc_precision (0..3) */
 } GFX2_MpegHead;
-typedef struct {                        /* 項目 = マクロブロック 1 個。96 B */
-    unsigned long mbx, mby, dct, pred, scale, cbp;
-    unsigned char n[8];                 /* n[b] = block b (cbp の bit 5 が b = 0) の語の数。n[6]・n[7] は 0 */
-    GFX2_MpegTap tap[2][2];             /* 16 B × 4 */
+typedef struct {                        /* 項目 = マクロブロック 1 個。36 B */
+    unsigned char mbx, mby, dct, pred, scale, cbp;
+    unsigned char n[6];                 /* n[b] = block b (cbp の bit 5 が b = 0) のレベルの語の数 */
+    GFX2_MpegTap tap[2][2];             /* 6 B × 4 */
 } GFX2_MpegItem;
 typedef struct {                        /* 束の中の記録 6。136 B。束にはこの 1 件だけ */
     GFX2_ExtHeader h;                   /* GFX2_EXT_MPEG_BLOCK, 136 */
     GFX2_VideoFrame dst, src[2];
     unsigned long picture, count;       /* count = 項目の数。0 は「この絵を受けるか」の問い */
-    GFX2_VideoRef data;                 /* BUFFER の面 (主記憶)。項目と、その語が、頭から交互に並ぶ */
-    unsigned long bytes;                /* 面の中で使った byte */
+    GFX2_VideoRef data;                 /* BUFFER の面 (主記憶)。頭から係数の語、終わりに項目 count 個 */
+    unsigned long words;                /* 係数の語数。LE、bit 0 は block 末尾、INTRA 直流は −1024 */
 } GFX2_MpegRun;
 
 /* One frame or field, alone in an extension list. */
@@ -56,7 +56,7 @@ typedef struct {
 typedef char gfx2_chk_MpegPicture[sizeof(unsigned long) != 4 || sizeof(GFX2_MpegPicture) == 148 ? 1 : -1];
 
 typedef char gfx2_chk_MpegHead[sizeof(unsigned long) != 4 || sizeof(GFX2_MpegHead) == 244 ? 1 : -1];
-typedef char gfx2_chk_MpegItem[sizeof(unsigned long) != 4 || sizeof(GFX2_MpegItem) == 96 ? 1 : -1];
+typedef char gfx2_chk_MpegItem[sizeof(unsigned long) != 4 || sizeof(GFX2_MpegItem) == 36 ? 1 : -1];
 typedef char gfx2_chk_MpegRun[sizeof(unsigned long) != 4 || sizeof(GFX2_MpegRun) == 136 ? 1 : -1];
 
 /* item は count 個の配列。level は項目順、各項目内は block 順に n[b] 語ずつ並べる。 */

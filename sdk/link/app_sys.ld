@@ -1,6 +1,6 @@
 #include "memmap_layout.h"
 /* GENERATED GENERATION REF BEGIN */
-__os32_abi_11_mem_4_fmt_5 = 0;
+__os32_abi_12_mem_4_fmt_5 = 0;
 /* GENERATED GENERATION REF END */
 __os32_shell_load_addr = LAYOUT_MEM_SHELL_LOAD_ADDR;
 ENTRY(_start)

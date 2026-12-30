@@ -3,10 +3,10 @@ use crate::gfx2_video::{GFX2_VideoFrame, GFX2_VideoRef};
 
 #[repr(C)]
 pub struct GFX2_MpegTap {
-    pub r#ref: u32,
-    pub parity: u32,
-    pub dx: i32,
-    pub dy: i32,
+    pub r#ref: u8,
+    pub parity: u8,
+    pub dx: i16,
+    pub dy: i16,
 }
 
 #[repr(C)]
@@ -37,13 +37,13 @@ pub struct GFX2_MpegHead {
 
 #[repr(C)]
 pub struct GFX2_MpegItem {
-    pub mbx: u32,
-    pub mby: u32,
-    pub dct: u32,
-    pub pred: u32,
-    pub scale: u32,
-    pub cbp: u32,
-    pub n: [u8; 8],
+    pub mbx: u8,
+    pub mby: u8,
+    pub dct: u8,
+    pub pred: u8,
+    pub scale: u8,
+    pub cbp: u8,
+    pub n: [u8; 6],
     pub tap: [[GFX2_MpegTap; 2]; 2],
 }
 
@@ -55,11 +55,11 @@ pub struct GFX2_MpegRun {
     pub picture: u32,
     pub count: u32,
     pub data: GFX2_VideoRef,
-    pub bytes: u32,
+    pub words: u32,
 }
 
 const _: () = assert!(core::mem::size_of::<GFX2_MpegHead>() == 244);
-const _: () = assert!(core::mem::size_of::<GFX2_MpegItem>() == 96);
+const _: () = assert!(core::mem::size_of::<GFX2_MpegItem>() == 36);
 const _: () = assert!(core::mem::size_of::<GFX2_MpegRun>() == 136);
 
 pub const GFX2_MPEG_PICTURE_FRAME: u32 = 0;

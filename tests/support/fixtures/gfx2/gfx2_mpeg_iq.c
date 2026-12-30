@@ -20,14 +20,14 @@ static int mismatch(const struct vector *cmd, const short expected[64])
     }
     u32 count = mpeg_iq_words(cmd->matrix, cmd->scale, intra, level, n, words);
     if (!count || count > 64 || count > n + 1) return 1;
-    if (intra && words[0] != GFX2_MPEG_WORD(0, expected[0])) return 1;
     short expanded[64] = {0};
     for (u32 j = 0; j < count; ++j) {
         u32 i = (words[j] & 0xffff) >> 1;
         short v = words[j] >> 16;
-        if (i >= 64 || (words[j] & 1) || expanded[i] || (!v && !(intra && !j))) return 1;
+        if (i >= 64 || (words[j] & 1) != (j + 1 == count) || expanded[i] || !v) return 1;
         expanded[i] = v;
     }
+    if (intra) expanded[0] += 1024;
     for (int i = 0; i < 64; ++i)
         if (expanded[i] != expected[i]) return 1;
     return 0;

@@ -24,7 +24,7 @@
 | FAT・HostDrv・シリアルの /host | 4 GiB−1 |
 | hsync | 2,047 MiB |
 | 旗なしで開いた FD | 2 GiB−1 |
-| シェルのパイプ | 64 KiB を超える分はメモリと /tmp に保存 (07_shell.md §7-3、受入待ち) |
+| シェルのパイプ | 64 KiB を超える分はメモリと /tmp に保存 (07_shell.md §7-3) |
 
 ## 3 KAPI
 

@@ -1,9 +1,10 @@
 #include "mpeg_int.h"
 #include "os32_gfx2_3d.h"
+#include <string.h>
 
 extern KernelAPI *kapi;
 
-enum { RUN_BYTES = 512 * 1024 };
+enum { RUN_BYTES = 1024 * 1024 };
 static struct {
     u32 a, ag;
     GFX2_VideoRef ref;
@@ -34,36 +35,8 @@ static int prepare(GX *g)
     return 0;
 }
 
-static u32 mpeg_run_fill(GFX2_MpegRun *run, u8 *data, const GFX2_MpegHead *head,
-                         const GFX2_MpegItem *item, u32 count, const u32 *level)
-{
-    u32 used = 0;
-    run->bytes = run->count = 0;
-    for (; run->count < count; ++run->count, ++item) {
-        // 端数合わせで各 block に最大 1 語増える。
-        u32 need = sizeof(*item);
-        for (int b = 0; b < 6; ++b)
-            if (item->n[b]) need += (item->n[b] + 1) * sizeof(u32);
-        if (need > RUN_BYTES - run->bytes) break;
-
-        GFX2_MpegItem *dst = (GFX2_MpegItem *)(data + run->bytes);
-        *dst = *item;
-        dst->scale = 0;
-        run->bytes += sizeof(*dst);
-        int intra = item->pred ? 0 : 8 >> head->dc_precision;
-        for (int b = 0; b < 6; ++b) {
-            if (!item->n[b]) continue;
-            dst->n[b] = mpeg_iq_words(head->matrix[!intra], item->scale, intra,
-                                      level + used, item->n[b], (u32 *)(data + run->bytes));
-            used += item->n[b];
-            run->bytes += dst->n[b] * sizeof(u32);
-        }
-    }
-    return used;
-}
-
 int mpeg_run(GX *g, const GFX2_MpegHead *head, const GFX2_MpegItem *item,
-             u32 count, const u32 *level, u32 *done, u32 *used)
+             u32 count, const u32 *level)
 {
     struct {
         GFX2_ExtList list;
@@ -73,27 +46,23 @@ int mpeg_run(GX *g, const GFX2_MpegHead *head, const GFX2_MpegItem *item,
         .run = {.h={GFX2_EXT_MPEG_BLOCK, sizeof(GFX2_MpegRun)}, .dst=head->dst,
                 .src={head->src[0], head->src[1]}, .picture=head->picture}
     };
-    *done = *used = 0;
     int rc = GX_CALL(g, extended, g->a, g->ag, &cmd.list.h);
     if (rc == GFX2_HOW_NOSUPPORT) return OS32_ERR_NOSYS;
     if (rc < 0) return rc;
     rc = prepare(g);
     if (rc < 0) return rc;
-    cmd.list.check = 0;
+    void *va;
+    u32 pitch, offset = RUN_BYTES - count * sizeof(*item);
+    rc = GX_CALL(g, lock, cache.ref.sid, GFX2_LOCK_DISCARD, &va, &pitch);
+    if (rc < 0) return rc;
+    memcpy((u8 *)va + offset, item, count * sizeof(*item));
+    u32 words = mpeg_iq_picture(head, item, count, level, va, offset / 4);
+    rc = GX_CALL(g, unlock, cache.ref.sid);
+    if (rc < 0) return rc;
+    if (words == ~0UL) return OS32_ERR_NOSYS;
     cmd.run.data = cache.ref;
-    while (*done < count) {
-        void *va;
-        u32 pitch;
-        rc = GX_CALL(g, lock, cache.ref.sid, GFX2_LOCK_DISCARD, &va, &pitch);
-        if (rc < 0) return rc;
-        u32 words = mpeg_run_fill(&cmd.run, va, head, item + *done, count - *done, level);
-        rc = GX_CALL(g, unlock, cache.ref.sid);
-        if (rc < 0) return rc;
-        rc = GX_CALL(g, extended, g->a, g->ag, &cmd.list.h);
-        if (rc < 0) return rc;
-        *done += cmd.run.count;
-        *used += words;
-        if (words) level += words;
-    }
-    return 0;
+    cmd.run.count = count;
+    cmd.run.words = words;
+    cmd.list.check = 0;
+    return GX_CALL(g, extended, g->a, g->ag, &cmd.list.h);
 }

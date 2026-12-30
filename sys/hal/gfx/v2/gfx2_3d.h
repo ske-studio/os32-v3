@@ -10,10 +10,10 @@ struct gfx2_3d_state {                    /* NULL は既定 (全部 0 の記録�
     const GFX2_3dTexture *tex[16]; const GFX2_3dProgram *program[2];
     const GFX2_3dDepthStencil *depth; const GFX2_3dBlend *blend; };
 
-static inline const GFX2_MpegItem *gfx2_mpeg_item_next(const GFX2_MpegItem *it)
+static inline const GFX2_MpegItem *gfx2_mpeg_run_items(const struct gfx2_ext *x, const GFX2_MpegRun *m)
 {
-    const u8 *n = it->n;
-    return (const void *)((const u32 *)(it + 1) + n[0] + n[1] + n[2] + n[3] + n[4] + n[5]);
+    const struct gfx2_ext_ref *r = &x->ref[m->data.sid - 1];
+    return (const GFX2_MpegItem *)(r->kva + r->s->bytes) - m->count;
 }
 
 static inline const GFX2_ExtHeader *gfx2_ext_next(const struct gfx2_ext *x,

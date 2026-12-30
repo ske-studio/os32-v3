@@ -2,6 +2,10 @@
 > 状態: **現行 (2026-10-31)** — 出所: MEMMAP_V3・VER_INFO_DESIGN (D1 で移した)
 ソース: `sdk/include/os32/`
 
+### os32_cpu
+
+[os32_cpu.h](../../../../../sdk/include/os32/os32_cpu.h) の `os32_cpu_family()` は x86 の世代、`os32_cpu_caps()` は OS がアプリに許す CPU の能力を返す。
+
 ### os32_generations
 
 **世代の識別を 4 つ別に持つ** — OS32X ヘッダの形式版・**KAPI ABI 世代**・**メモリ配置世代**・**shlib プロトコル**。互換性を切る世代は一致を要求し、その世代の内側でだけ最低機能版 (min KAPI) を使う

@@ -10,26 +10,26 @@ _Static_assert(__builtin_types_compatible_p(__typeof__(&gfx2_draw_screen_info),
 _Static_assert(__builtin_types_compatible_p(__typeof__(&gfx2_mpeg_items),
                int (*)(GX *, const GFX2_MpegHead *, const GFX2_MpegItem *,
                        unsigned long, const unsigned long *)), "gfx2_mpeg_items");
-_Static_assert(sizeof(GFX2_MpegTap) == 16, "GFX2_MpegTap");
+_Static_assert(sizeof(GFX2_MpegTap) == 6, "GFX2_MpegTap");
 FIELD(GFX2_MpegTap, ref, 0);
-FIELD(GFX2_MpegTap, parity, 4);
-FIELD(GFX2_MpegTap, dx, 8);
-FIELD(GFX2_MpegTap, dy, 12);
+FIELD(GFX2_MpegTap, parity, 1);
+FIELD(GFX2_MpegTap, dx, 2);
+FIELD(GFX2_MpegTap, dy, 4);
 _Static_assert(sizeof(GFX2_MpegHead) == 244, "GFX2_MpegHead");
 FIELD(GFX2_MpegHead, dst, 0);
 FIELD(GFX2_MpegHead, src, 36);
 FIELD(GFX2_MpegHead, picture, 108);
 FIELD(GFX2_MpegHead, matrix, 112);
 FIELD(GFX2_MpegHead, dc_precision, 240);
-_Static_assert(sizeof(GFX2_MpegItem) == 96, "GFX2_MpegItem");
+_Static_assert(sizeof(GFX2_MpegItem) == 36, "GFX2_MpegItem");
 FIELD(GFX2_MpegItem, mbx, 0);
-FIELD(GFX2_MpegItem, mby, 4);
-FIELD(GFX2_MpegItem, dct, 8);
-FIELD(GFX2_MpegItem, pred, 12);
-FIELD(GFX2_MpegItem, scale, 16);
-FIELD(GFX2_MpegItem, cbp, 20);
-FIELD(GFX2_MpegItem, n, 24);
-FIELD(GFX2_MpegItem, tap, 32);
+FIELD(GFX2_MpegItem, mby, 1);
+FIELD(GFX2_MpegItem, dct, 2);
+FIELD(GFX2_MpegItem, pred, 3);
+FIELD(GFX2_MpegItem, scale, 4);
+FIELD(GFX2_MpegItem, cbp, 5);
+FIELD(GFX2_MpegItem, n, 6);
+FIELD(GFX2_MpegItem, tap, 12);
 _Static_assert(sizeof(GFX2_MpegRun) == 136, "GFX2_MpegRun");
 FIELD(GFX2_MpegRun, h, 0);
 FIELD(GFX2_MpegRun, dst, 8);
@@ -37,7 +37,7 @@ FIELD(GFX2_MpegRun, src, 44);
 FIELD(GFX2_MpegRun, picture, 116);
 FIELD(GFX2_MpegRun, count, 120);
 FIELD(GFX2_MpegRun, data, 124);
-FIELD(GFX2_MpegRun, bytes, 132);
+FIELD(GFX2_MpegRun, words, 132);
 _Static_assert(GFX2_MPEG_PICTURE_FRAME == 0, "GFX2_MPEG_PICTURE_FRAME");
 _Static_assert(GFX2_MPEG_PICTURE_TOP == 1, "GFX2_MPEG_PICTURE_TOP");
 _Static_assert(GFX2_MPEG_PICTURE_BOTTOM == 2, "GFX2_MPEG_PICTURE_BOTTOM");
@@ -299,7 +299,7 @@ static int mpeg_core(void)
     static const u32 level[] = {GFX2_MPEG_WORD(0,1), GFX2_MPEG_WORD(1,-4)};
     u32 words[3];
     if (mpeg_iq_words(matrix, 16, 1, level, 2, words) != 2 ||
-        words[0] != level[0] || words[1] != GFX2_MPEG_WORD(1,-64)) return 12;
+        words[0] != GFX2_MPEG_WORD(0,-1023) || words[1] != (GFX2_MPEG_WORD(1,-64) | 1)) return 12;
 
     static const GFX2_MpegHead head = {0};
     static const GFX2_MpegItem frame = {.pred=GFX2_MPEG_PRED_FRAME};

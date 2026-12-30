@@ -7894,9 +7894,9 @@ mutations = [
   { id = "gfx2_mpeg_coeff_le", config = "powermac", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_idct.c", old = "row[u+1] *", new = "(short)__builtin_bswap16(row[u+1]) *", fail = "FAIL drawing value ABI (powerpc, rc=11)" },
   { id = "gfx2_video_free_target", config = "pc98", when = "after_build", replace = "sys/kapi/kapi_generated.c", old = "return gfx2_surface_free_ref(a, alloc_ag, sid, sg, gone);", new = "return gfx2_surface_free(sid);", fail = "gfx2_surface_free_ref release" },
   { id = "gfx2_mpeg_c_order_pc98", config = "pc98", when = "after_build", replace = "sdk/include/os32/os32_gfx2_mpeg.h", old = "mbx, mby, dct, pred, scale, cbp;", new = "mbx, mby, dct, pred, cbp, scale;", fail = "GFX2_MpegItem.scale" },
-  { id = "gfx2_mpeg_rust_order_pc98", config = "pc98", when = "after_build", replace = "sdk/rust/os32api/src/gfx2_mpeg.rs", old = "pub scale: u32,\n    pub cbp: u32,\n    pub n:", new = "pub cbp: u32,\n    pub scale: u32,\n    pub n:", fail = "GFX2_MpegItem, scale) == 16" },
+  { id = "gfx2_mpeg_rust_order_pc98", config = "pc98", when = "after_build", replace = "sdk/rust/os32api/src/gfx2_mpeg.rs", old = "pub scale: u8,\n    pub cbp: u8,\n    pub n:", new = "pub cbp: u8,\n    pub scale: u8,\n    pub n:", fail = "GFX2_MpegItem, scale) == 4" },
   { id = "gfx2_mpeg_c_order_powermac", config = "powermac", when = "after_build", replace = "sdk/include/os32/os32_gfx2_mpeg.h", old = "mbx, mby, dct, pred, scale, cbp;", new = "mbx, mby, dct, pred, cbp, scale;", fail = "GFX2_MpegItem.scale" },
-  { id = "gfx2_mpeg_rust_order_powermac", config = "powermac", when = "after_build", replace = "sdk/rust/os32api/src/gfx2_mpeg.rs", old = "pub scale: u32,\n    pub cbp: u32,\n    pub n:", new = "pub cbp: u32,\n    pub scale: u32,\n    pub n:", fail = "GFX2_MpegItem, scale) == 16" },
+  { id = "gfx2_mpeg_rust_order_powermac", config = "powermac", when = "after_build", replace = "sdk/rust/os32api/src/gfx2_mpeg.rs", old = "pub scale: u8,\n    pub cbp: u8,\n    pub n:", new = "pub cbp: u8,\n    pub scale: u8,\n    pub n:", fail = "GFX2_MpegItem, scale) == 4" },
   { id = "gfx2_video_plane_offset", config = "pc98", when = "after_build", replace = "sdk/include/os32/os32_gfx2_video.h", old = "unsigned long base, offset, pitch, bytes;", new = "unsigned long base, pitch, offset, bytes;", fail = "GFX2_VideoInput.offset" },
   { id = "gfx2_video_blit_short", config = "powermac", when = "after_build", replace = "sys/hal/gfx/v2/extended.c", old = "return sizeof(GFX2_VideoBlit);", new = "return sizeof(GFX2_ExtHeader);", fail = "extended command length or code" },
   { id = "gfx2_ext2d_arg_order", config = "powermac", when = "after_build", replace = "sdk/rust/os32api/src/gfx2_ext2d.rs", old = "src: *mut GXSurface,\n        aux: *mut GXSurface", new = "aux: *mut GXSurface,\n        src: *mut GXSurface", fail = "Rust extended surface role order" },
@@ -8961,7 +8961,6 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D6_DESIGN.md", section = "5　受�
 subsystem = "gfx"
 level = "L2"
 sources = [
-  "userland/lib/gfx/v2/x86/mpeg_mmx.h",
   "build/config.mk",
   "sdk/include/os32/os32_generations.h",
   "sdk/include/os32/os32_gfx2.h",
@@ -9011,7 +9010,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D6_DESIGN.md", section = "5　受�
 subsystem = "gfx"
 level = "L2"
 sources = [
-  "userland/lib/gfx/v2/x86/mpeg_mmx.h", "userland/lib/gfx/v2/x86/mpeg_idct_fast.c",
+  "sdk/include/os32/os32_cpu.h", "userland/lib/gfx/v2/x86/mpeg_idct_fast.c",
   "build/config.mk",
   "sdk/include/os32/os32_generations.h",
   "sdk/include/os32/os32_gfx2.h",
@@ -9062,7 +9061,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D6_DESIGN.md", section = "5　受�
 subsystem = "gfx"
 level = "L2"
 sources = [
-  "userland/lib/gfx/v2/x86/mpeg_mmx.h", "userland/lib/gfx/v2/x86/mpeg_idct_fast.c",
+  "sdk/include/os32/os32_cpu.h", "userland/lib/gfx/v2/x86/mpeg_idct_fast.c",
   "userland/lib/rt/diag_wait.h",
   "userland/system/gfxdiag_mpeg.h", "sys/hal/gfx/v2/format.c",
   "userland/lib/gfx/v2/video_frame.c", "userland/lib/gfx/v2/video_draw.c",
@@ -9187,7 +9186,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D6_DESIGN.md", section = "取り込
 subsystem = "gfx"
 level = "L2"
 sources = [
-  "userland/lib/gfx/v2/x86/mpeg_mmx.h", "userland/lib/gfx/v2/x86/mpeg_idct_fast.c",
+  "sdk/include/os32/os32_cpu.h", "userland/lib/gfx/v2/x86/mpeg_idct_fast.c",
   "sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video_snapshot.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_sample.c",
   "sys/hal/gfx/v2/cursor_layer.c",
   "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/layer_present.c", "sys/hal/gfx/v2/cursor_blend.c", "sys/hal/gfx/v2/a0_weak.c", "sys/hal/gfx/v2/layer_private.h", "sys/hal/gfx/v2/gfx2_exec.h",

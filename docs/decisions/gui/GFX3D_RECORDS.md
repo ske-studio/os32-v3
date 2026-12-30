@@ -418,22 +418,22 @@ KEY なら、段 0 の texel の RGB (8 bit に広げた値) が `key` と等し
 
 ### 公開入力 (4:2:0)
 
-KAPI v128、ABI 世代 11。C と Rust で同じ配置を使う。`gfx2_mpeg_items(g, head, item, count, level)` は GX とアダプタの世代を確認し、count が 0 なら HOW_SW を返す。
+KAPI v129、ABI 世代 12。C と Rust で同じ配置を使う。`gfx2_mpeg_items(g, head, item, count, level)` は GX とアダプタの世代を確認し、count が 0 なら HOW_SW を返す。
 
 - `GFX2_MpegHead` (244 B) は dst・src[2]、picture (こま・上の場・下の場)、INTRA 用とそれ以外の行列 W[v][u]、dc_precision (0〜3)。I420・YV12・NV12 は幅と高さが 16 の倍数、場の絵は高さが 32 の倍数。参照元の形式と寸法は描き先とそろえる。4:2:2 は NOSYS。
-- `GFX2_MpegItem` (96 B) を count 個並べる。mbx・mby は絵の中の位置、dct は dct_type、pred は動きの型、scale は展開済み quantiser_scale。tap[2][2] の ref は 0 が未使用、1・2 が src の順。parity は参照する場、dx・dy は輝度の半画素単位。予測と平面の決まりは [詳細6](GFX_LIB2_D6_DESIGN.md) §2。
-- level は項目順、cbp の bit 5 から順に、各 block の符号を読んだ順に並ぶ。立つ bit に対応する n[b] は 1〜64、ほかと n[6]・n[7] は 0。語があれば level が要る。`GFX2_MPEG_WORD(i, v)` の bit 1〜6 は逆走査後の位置 i = 行 × 8 + 列 (重複なし)、上位 16 bit は符号付きの量子化値 QF (−2047〜2047)、ほかは 0。
+- `GFX2_MpegItem` (36 B) を count 個並べる。mbx・mby は絵の中の位置、dct は dct_type、pred は動きの型、scale は展開済み quantiser_scale。tap[2][2] (各 6 B) の ref は 0 が未使用、1・2 が src の順。parity は参照する場、dx・dy は輝度の半画素単位。予測と平面の決まりは [詳細6](GFX_LIB2_D6_DESIGN.md) §2。
+- level は項目順、cbp の bit 5 から順に、各 block の符号を読んだ順に並ぶ。立つ bit に対応する n[b] は 1〜64、ほかは 0。語があれば level が要る。`GFX2_MPEG_WORD(i, v)` の bit 1〜6 は逆走査後の位置 i = 行 × 8 + 列 (重複なし)、上位 16 bit は符号付きの量子化値 QF (−2047〜2047)、ほかは 0。
 - INTRA は cbp = 63。各 block の先頭は予測を足し戻した直流 QF[0][0] (0〜(256 << dc_precision) − 1、0 も置く)。倍率 8 >> dc_precision はライブラリの `mpeg_iq_words` が掛ける。
 
 ### 束と面
 
-全項目の形を調べて gx_sync の後、専用回路を使う時は `mpeg_run` が絵を受けられるか先に問う。単独の記録 6 は INVAL。束は頭 12 B と `GFX2_MpegRun` 136 B の 1 件だけ。記録は h、dst、src[2]、picture、count、data (sid・gen)、bytes の順。
+全項目の形を調べて gx_sync の後、専用回路を使う時は `mpeg_run` が絵を受けられるか先に問う。単独の記録 6 は INVAL。束は頭 12 B と `GFX2_MpegRun` 136 B の 1 件だけ。記録は h、dst、src[2]、picture、count、data (sid・gen)、words の順。
 
-1. count = 0 は check = 1 で data の両欄と bytes が 0 の時だけ受ける。こまを確認し、データ面は引かない。能力照会もこの形で、記録 12 の対応も基本 6 に含める。
-2. 実行用にはライブラリが主記憶の BUFFER 面 (512 KiB) に項目と直後の逆量子化済み係数語を交互に書く。語は CPU のバイト順で、位置の表し方は入力と同じ。scale は 0、n[b] は端数合わせ後の語数。入らない項目から次の束に分ける。
-3. 中核は data を CPU 読み取りで結ぶ。世代違いは STALE。面の種類・置き場、bytes が面以内で 4 の倍数かを調べる。読み取り可能になってから項目ごとに残りが 96 + 4 × Σn 以上か、cbp と n、位置、dct、pred、INTRA の cbp、全 tap の ref と parity、参照先の有無を確認する。count 個で使い切らない場合も INVAL。係数語は調べず、面は写さない。
-4. hal-emu は項目ごとに 180 B の頭と立った block ごとの 64 個の係数を控えに展開して HE_MPEG_BLOCK を送る。Rage は NOSYS。GeForce は [装置の実行](GFX3D_GEFORCE.md) §4.11。
-5. 問いの NOSUPPORT、面の準備不可、最初の提出の NOSYS なら全画面のシェーダー、次に CPU を試す。提出済みなら残りだけ CPU で復元する。装置で完了すれば HOW_HW、CPU なら HOW_SW。ほかの失敗は負の番号を返す。
+1. count = 0 は check = 1 で data の両欄と words が 0 の時だけ受ける。こまを確認し、データ面は引かない。能力照会もこの形で、記録 12 の対応も基本 6 に含める。
+2. 主記憶の BUFFER 面 (1 MiB) の末尾に項目をそのまま一括で写す。先頭から words 個の逆量子化済み係数語を LE で書く。位置と値の欄は入力と同じで、INTRA の直流は 1024 を引き、0 なら省く。block の最終語だけ bit 0 を立てる。cbp が立つ項目の前で残りが 390 語未満なら提出しない。
+3. 中核は data を CPU 読み取りで結ぶ。世代違いは STALE。面の種類と置き場、36 × count + 4 × words が面に収まるかを調べる。読み取り可能になってから各項目の位置、cbp が 63 以下、全 tap の ref が 0〜2、使用する参照先の有無を確認する。係数語は調べず、面は写さない。
+4. hal-emu は項目ごとに 180 B の頭と立った block ごとの 64 個の係数を終端 bit まで読んで展開し、INTRA の直流に 1024 を戻して HE_MPEG_BLOCK を送る。Rage は NOSYS。GeForce は [装置の実行](GFX3D_GEFORCE.md) §4.11。
+5. 問いの NOSUPPORT、面の準備不可、容量不足、提出の NOSYS なら全画面のシェーダー、次に CPU を試す。絵の外を指す動きがあれば初めから絵全体を CPU で復元する。装置で完了すれば HOW_HW、CPU なら HOW_SW。ほかの失敗は負の番号を返す。
 
 ### 診断
 

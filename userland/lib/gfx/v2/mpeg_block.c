@@ -41,6 +41,7 @@ void mpeg_residual(const GFX2_MpegHead *head, const GFX2_MpegItem *c, u32 b, con
     short coeff[64] = {0};
     for (u32 i = 0; i < n; ++i)
         coeff[(words[i] >> 1) & 63] = (int)words[i] >> 16;
+    if (intra) coeff[0] += 1024;
     if (mpeg_idct_dc(coeff, residual)) return;
     if (!mpeg_idct_fast(coeff, residual)) mpeg_idct(coeff, residual);
 }
@@ -140,16 +141,6 @@ void gfx2_mpeg_route(unsigned long allow)
     routes = allow & 3;
 }
 
-static int mpeg_full(const GFX2_MpegHead *head, const GFX2_MpegItem *mb, u32 n)
-{
-    u32 cols = head->dst.w / 16;
-    u32 rows = head->dst.h / (head->picture ? 32 : 16);
-    if (head->dst.fmt != GFX2_VIDEO_FMT_NV12 || n != cols * rows) return 0;
-    for (u32 i = 0; i < n; ++i)
-        if (mb[i].mbx != i % cols || mb[i].mby != i / cols) return 0;
-    return 1;
-}
-
 int gfx2_mpeg_items(GX *g, const GFX2_MpegHead *head, const GFX2_MpegItem *mb,
                     unsigned long n, const unsigned long *level)
 {
@@ -163,21 +154,23 @@ int gfx2_mpeg_items(GX *g, const GFX2_MpegHead *head, const GFX2_MpegItem *mb,
     if (!head || !mb) return OS32_ERR_INVAL;
     rc = mpeg_picture(head);
     if (rc) return rc;
+    u32 cols = head->dst.w / 16, rows = head->dst.h / (head->picture ? 32 : 16);
+    int full = head->dst.fmt == GFX2_VIDEO_FMT_NV12 && n == cols * rows, out = 0;
     for (u32 i = 0; i < n; ++i) {
         if (!level && mb[i].cbp) return OS32_ERR_INVAL;
         rc = mpeg_shape(head, &mb[i]);
-        if (rc) return rc;
+        if (rc < 0) return rc;
+        out |= rc;
+        full &= mb[i].mby * cols + mb[i].mbx == i;
     }
     rc = gx_sync(g);
     if (rc) return rc;
-    if (routes & 1) {
-        u32 done, used;
-        rc = mpeg_run(g, head, mb, n, level, &done, &used);
+    if (!out && (routes & 1)) {
+        rc = mpeg_run(g, head, mb, n, level);
         if (!rc) return GFX2_HOW_HW;
         if (rc != OS32_ERR_NOSYS) return rc;
-        if (done) return execute(g, head, mb + done, n - done, used ? level + used : level);
     }
-    if ((routes & 2) && mpeg_full(head, mb, n)) {
+    if (!out && (routes & 2) && full) {
         rc = mpeg_planes(g, head, mb, n, level);
         if (!rc) return GFX2_HOW_HW;
         if (rc != OS32_ERR_NOSYS) return rc;

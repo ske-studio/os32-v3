@@ -52,9 +52,15 @@ int mpeg_picture(const GFX2_MpegHead *c)
     return 0;
 }
 
+static int inside(int origin, int delta, int size, int limit)
+{
+    int start = origin + (delta & ~1) / 2;
+    return start >= 0 && start + size + (delta & 1) <= limit;
+}
+
 int mpeg_shape(const GFX2_MpegHead *head, const GFX2_MpegItem *c)
 {
-    if (c->cbp > 63 || c->n[6] || c->n[7]) return OS32_ERR_INVAL;
+    if (c->cbp > 63) return OS32_ERR_INVAL;
     for (u32 b = 0; b < 6; ++b)
         if (c->n[b] > 64 || !!c->n[b] != !!(c->cbp & (32u >> b)))
             return OS32_ERR_INVAL;
@@ -70,6 +76,10 @@ int mpeg_shape(const GFX2_MpegHead *head, const GFX2_MpegItem *c)
               (s >= 64 && s <= 112 && !(s & 7)))) return OS32_ERR_INVAL;
     }
     int dual = c->pred == GFX2_MPEG_PRED_DUAL_PRIME;
+    int out = 0;
+    int split = c->pred == GFX2_MPEG_PRED_SPLIT16X8;
+    int field = c->pred != GFX2_MPEG_PRED_FRAME;
+    int rows = field && !head->picture ? 8 : 16;
     for (u32 k = 0; k < mpeg_parts(head, c); ++k) {
         u32 own = head->picture ? head->picture - 1 : k;
         for (u32 i = 0; i < 2; ++i) {
@@ -83,7 +93,10 @@ int mpeg_shape(const GFX2_MpegHead *head, const GFX2_MpegItem *c)
                 (dual && t->parity != (own ^ i)) ||
                 (head->src[t->ref - 1].p[0].sid == head->dst.p[0].sid && t->parity == own))
                 return OS32_ERR_INVAL;
+            out |= !inside(16*c->mbx, t->dx, 16, head->dst.w) ||
+                   !inside(rows*c->mby + (split ? 8*k : 0), t->dy,
+                           split ? 8 : rows, head->dst.h >> field);
         }
     }
-    return 0;
+    return out;
 }

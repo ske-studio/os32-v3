@@ -283,47 +283,35 @@ static int gfx2_ext_list_run(struct list_scan *l, GFX2_ExtHeader *rec)
     if (rc) return rc;
     if (!m->count) {
         const GFX2_ExtList *list = (const void *)l->x.rec;
-        if (list->check != 1 || m->data.sid || m->data.gen || m->bytes) return OS32_ERR_INVAL;
+        if (list->check != 1 || m->data.sid || m->data.gen || m->words) return OS32_ERR_INVAL;
         return 0;
     }
     rc = bind_surface(l, &m->data.sid, GFX2_CPU_R | GFX2_REF_CPU);
     if (rc) return rc;
     const struct gfx2_surf *s = gfx2_ext_surf(&l->x, m->data.sid);
     if (s->usage != GFX2_USE_BUFFER || s->pool != GFX2_POOL_SYSMEM ||
-        m->bytes > s->bytes || (m->bytes & 3)) return OS32_ERR_INVAL;
+        m->count > s->bytes / sizeof(GFX2_MpegItem) ||
+        m->words > (s->bytes - m->count * sizeof(GFX2_MpegItem)) / 4) return OS32_ERR_INVAL;
     return s->gen == m->data.gen ? 0 : OS32_ERR_STALE;
 }
 
 static int run_valid(const struct gfx2_ext *x, const GFX2_MpegRun *m)
 {
     if (!m->count) return 0;
-    const u8 *p = x->ref[m->data.sid - 1].kva;
-    u32 left = m->bytes;
-    for (u32 i = 0; i < m->count; ++i) {
-        const GFX2_MpegItem *it = (const void *)p;
-        if (left < sizeof(*it)) return OS32_ERR_INVAL;
-        if (it->cbp > 63 || it->n[6] || it->n[7]) return OS32_ERR_INVAL;
-        u32 words = 0;
-        for (unsigned b = 0; b < 6; ++b) {
-            if (!!(it->cbp & (32 >> b)) != !!it->n[b] || it->n[b] > 64)
-                return OS32_ERR_INVAL;
-            words += it->n[b];
-        }
-        if (words > (left - sizeof(*it)) / 4) return OS32_ERR_INVAL;
-        if (it->mbx >= m->dst.w / 16 || it->mby >= m->dst.h / 16 ||
-            it->dct > GFX2_MPEG_DCT_FIELD || it->pred > GFX2_MPEG_PRED_DUAL_PRIME ||
-            (!it->pred && it->cbp != 63)) return OS32_ERR_INVAL;
+    // 係数の語は、装置が書く先を変えない。
+    const GFX2_MpegItem *it = gfx2_mpeg_run_items(x, m);
+    for (u32 i = 0; i < m->count; ++i, ++it) {
+        if (it->mbx >= m->dst.w / 16 || it->mby >= m->dst.h / 16 || it->cbp > 63)
+            return OS32_ERR_INVAL;
         for (unsigned k = 0; k < 2; ++k) {
             for (unsigned j = 0; j < 2; ++j) {
                 const GFX2_MpegTap *t = &it->tap[k][j];
-                if (t->ref > 2 || t->parity > 1 || (t->ref && !m->src[t->ref - 1].fmt))
+                if (t->ref > 2 || (t->ref && !m->src[t->ref - 1].fmt))
                     return OS32_ERR_INVAL;
             }
         }
-        p += sizeof(*it) + words * 4;
-        left -= sizeof(*it) + words * 4;
     }
-    return left ? OS32_ERR_INVAL : 0;
+    return 0;
 }
 
 static int record(struct list_scan *l, GFX2_ExtHeader *p, u32 left)

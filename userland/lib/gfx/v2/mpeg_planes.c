@@ -52,30 +52,16 @@ failed:
     return OS32_ERR_NOSYS;
 }
 
-static int inside(int origin, int delta, int size, int limit)
-{
-    int start = origin + (delta & ~1) / 2;
-    return start >= 0 && start + size + (delta & 1) <= limit;
-}
-
 /* 同じ参照を両口で読む絵では tap の順を保つ。 */
 static int sources(GFX2_MpegPicture *pic, const GFX2_MpegHead *head, const GFX2_MpegItem *mb, u32 n, int *both)
 {
     unsigned used = 0, duplicate = 0;
     for (u32 j = 0; j < n; ++j) {
         const GFX2_MpegItem *c = &mb[j];
-        int split = c->pred == GFX2_MPEG_PRED_SPLIT16X8;
-        int field = c->pred != GFX2_MPEG_PRED_FRAME;
-        int rows = field && !head->picture ? 8 : 16;
         for (u32 k = 0; k < mpeg_parts(head, c); ++k) {
             const GFX2_MpegTap *t = c->tap[k];
             if (t[0].ref == t[1].ref) duplicate = 1;
-            for (int i = 0; i < 2 && t[i].ref; ++i) {
-                used |= t[i].ref;
-                if (!inside(16*c->mbx, t[i].dx, 16, head->dst.w) ||
-                    !inside(rows*c->mby + (split ? 8*k : 0), t[i].dy,
-                            split ? 8 : rows, head->dst.h >> field)) return OS32_ERR_NOSYS;
-            }
+            used |= t[0].ref | t[1].ref;
         }
     }
     *both = used == 3;

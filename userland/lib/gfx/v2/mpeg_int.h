@@ -46,8 +46,10 @@ extern const short mpeg_basis[8][8];
 int mpeg_idct_dc(const short in[64], short out[64]);
 void mpeg_idct(const short in[64], short out[64]);
 u32 mpeg_iq_words(const u8 matrix[64], u32 scale, int intra, const u32 *level, u32 n, u32 *out);
+u32 mpeg_iq_picture(const GFX2_MpegHead *head, const GFX2_MpegItem *item, u32 count,
+                    const u32 *level, u32 *out, u32 room);
 int mpeg_run(GX *g, const GFX2_MpegHead *head, const GFX2_MpegItem *item,
-             u32 count, const u32 *level, u32 *done, u32 *used);
+             u32 count, const u32 *level);
 /* CPU ごとの速い版 (x86/・ppc/)。使えない CPU では 0 を返す。 */
 int mpeg_idct_fast(const short in[64], short out[64]);
 #endif

@@ -15,7 +15,7 @@ OS32 のアプリを書く AI の実装者が、依頼のたびに最初に読�
 
 1. **装置に任せる。** 塗り・写し・拡縮・色変換・動画の復元は gfx2 に頼む (`gfx2_draw_fill`・`gfx2_draw_copy`・`gfx2_draw_stretch`・`gfx2_video_blit`・`gfx2_mpeg_items`)。できるかは `gfx2_ext_caps`・`gfx2_check_op` で聞き、カードの名前で分けない。
 2. **今ある一括の関数。** `memcpy`・`memset`・`memcmp`、矩形を 1 回で置く `gfx2_draw_put`、1 bit の絵を置く `gfx2_draw_mono`。
-3. **MMX で 8 バイトずつ** (x86 だけ)。CPUID で確かめてから入り、`emms` で終える。MMX の無い CPU と PowerPC は、同じ答えを出す 4. の C で動かす。
+3. **MMX で 8 バイトずつ** (x86 だけ)。CPU の能力は `<os32/os32_cpu.h>` の `os32_cpu_caps()` で起動時に一度調べ、`OS32_CPU_MMX` があれば入り、`emms` で終える。MMX の無い CPU と PowerPC は、同じ答えを出す 4. の C で動かす。
 4. **32 ビットずつの C。**
 
 - **ファイルと KAPI の呼び出しもまとめる。** `sys_read`・`sys_write` は 32〜128 KiB の緩衝域で 1 回、画面は 1 枚ぶんを組んでから `gfx2_draw_present` 1 回、音は `snd2_stream_write` にまとまった量で渡す。
@@ -52,15 +52,7 @@ void half_c(unsigned char *d, const unsigned char *s, unsigned long n)
 SDK は `-march=i386` で組むので、コンパイラは MMX を出さない。x86 だけのファイルにインラインのアセンブラで書き、PowerPC には同じ名前で 0 を返すだけの関数を置く。MMX は x87 と同じレジスタを使うので、`emms` までの間に浮動小数点を使わない。
 
 ```c
-static int cpu_mmx(void)                  /* EFLAGS の ID → CPUID(1) の EDX bit 23 */
-{
-    unsigned a, d, f, g;
-    __asm__("pushfl; popl %0; movl %0,%1; xorl $0x200000,%1; pushl %1; popfl;"
-            "pushfl; popl %1; pushl %0; popfl" : "=&r"(f), "=&r"(g) : : "cc");
-    if (!((f ^ g) & 0x200000)) return 0;
-    __asm__("cpuid" : "=a"(a), "=d"(d) : "a"(1) : "ebx", "ecx");
-    return d >> 23 & 1;
-}
+#include <os32/os32_cpu.h>
 
 /* 戻り値は済ませたバイト数。MMX が無ければ何も書かずに 0 */
 unsigned long half_fast(unsigned char *d, const unsigned char *s, unsigned long n)
@@ -68,7 +60,7 @@ unsigned long half_fast(unsigned char *d, const unsigned char *s, unsigned long 
     static const unsigned long long m = 0x7F7F7F7F7F7F7F7FULL;
     static int mmx = -1;
     unsigned long done = n & ~7UL, i;
-    if (mmx < 0) mmx = cpu_mmx();
+    if (mmx < 0) mmx = (os32_cpu_caps() & OS32_CPU_MMX) != 0;
     if (!mmx) return 0;
     for (i = 0; i < done; i += 8)
         __asm__ volatile("movq (%0),%%mm0\n psrlq $1,%%mm0\n pand %2,%%mm0\n movq %%mm0,(%1)"

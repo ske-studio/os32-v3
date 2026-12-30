@@ -153,19 +153,19 @@ int gf_vdec_picture_check(struct gf_v2 *, const struct gfx2_ext *, const GFX2_Mp
 int gf_vdec_picture(struct gf_v2 *, const struct gfx2_ext *, const GFX2_MpegPicture *, u32 dl);
 ```
 
-`gf3d_walk` は記録 12 で `gf_vdec_picture` を呼び、記録 6 で `gf_mpeg_run_check` または `gf_mpeg_run_emit` を呼ぶ。
+`gf3d_walk` は記録 12 で `gf_vdec_picture` を呼ぶ。記録 6 は `gf3d_check`・`gf3d_emit` の頭で分け、`gf_mpeg_run_check`・`gf_mpeg_run_emit` を直に呼ぶ。
 
 - **check**: `refs` = 0〜2 を受ける。記録の面の全部 (dst・`src`・RESY・RESC・MAP) が `vd_plane` を満たさなければ NOSYS。大きさ・形式・`refs` は中核が見ている。専用回路の条件 (PMPEG の準備・2032 以下・全部同じ pitch) は要らない。`need->words` に 1,200 を足す (予約の見積り。足りなくても正しく積める、DG/GFX3D_GEFORCE.md §4)。
 - **emit の順**: 成分 c = Y・C について
   1. `gf_vdec_program(c, refs)` (初めての時の置き込みは、状態を積む前に済む)。
   2. i < `refs` の `vd_tex(i, vd_whole(src[i] の平面 c))`。
   3. 描く場 p (こまの絵は 0・1、場の絵は `picture` − 1 だけ) ごとに: `vd_tex(2, vd_field(残差の面, p))` → i < `refs` の `vd_tex(3 + 2i, …)`・`vd_tex(4 + 2i, …)` (MAP の帯) → `gf3d_target_view(vd_field(dst の平面 c、幅 w/4、p))` → 0x0110 = 0 と texture の cache を掃く語 (`flush_texture`。static を外す) → `vd_quad`。
-- **待ち**: 専用回路の終わりは、`gf3d_walk` が 6 以外の記録の前に呼ぶ `gf_v2_mpeg_wait` が待つ (`emit` は LIST の時に待たないので、この 1 か所)。シェーダーの後の専用回路は、`gf_mpeg_run_emit` の頭の `barrier_wait` が待つ。新しい待ち・タイマー・割り込みは足さない (U172)。
+- **待ち**: 専用回路の終わりは、`gf3d_walk` が記録の前に呼ぶ `gf_v2_mpeg_wait` が待つ (`emit` は LIST の時に待たないので、この 1 か所)。シェーダーの後の専用回路は、`gf_mpeg_run_emit` の頭の `barrier_wait` が待つ。新しい待ち・タイマー・割り込みは足さない (U172)。
 - **失敗**: check の NOSYS は何も描いていない。emit は 0 か IO。
 
 ## 5. HAL の口
 
-記録 6 は専用回路用の `GFX2_MpegRun`。シェーダー用の記録 12 は sdk/include/os32/os32_gfx2_mpeg.h で定める。
+記録 6 は専用回路用の `GFX2_MpegRun`。係数語と項目は主記憶の面の先頭と末尾に置く。シェーダー用の記録 12 は sdk/include/os32/os32_gfx2_mpeg.h で定める。
 
 ```c
 #define GFX2_EXT_MPEG_PICTURE 12u
@@ -202,18 +202,18 @@ typedef struct {
 
 `void gfx2_mpeg_route(unsigned long allow)` は bit 0 = 専用回路、bit 1 = シェーダー、既定 3。CPU はいつも可。プロセスで 1 つ。
 
-1. bit 0 が立っていれば `mpeg_run` が記録 6 (136 B、count = 0) でこまを照会する。受ける時だけ主記憶の面に項目と逆量子化済みの語を詰め、512 KiB に収まる分ずつ出す。NOSYS なら未提出の時は 2 へ進み、一部を提出済みなら残りだけ CPU で復元する。
-2. bit 1 が立ち、`mpeg_full` が真なら `mpeg_planes`。0 なら `GFX2_HOW_HW`、NOSYS なら 3 へ、ほかの番号は返す。
+1. bit 0 が立っていれば `mpeg_run` が記録 6 (136 B、count = 0) でこまを照会する。受ける時だけ 1 MiB の面に絵全体を詰めて 1 回提出する。容量不足や NOSYS なら 2 へ進む。絵の外を指す動きがあれば 1 と 2 を飛ばす。
+2. bit 1 が立ち、`full` が真なら `mpeg_planes`。0 なら `GFX2_HOW_HW`、NOSYS なら 3 へ、ほかの番号は返す。
 3. `execute` が CPU で復元する。
 
-- `mpeg_full` は dst が NV12 で、こままたは場の全項目がラスタ順に並ぶ時だけ真になる。
+- `full` は dst が NV12 で、こままたは場の全項目がラスタ順に並ぶ時だけ真になる。
 
 ### 6-2. 地図と残差 (U/mpeg_planes.c)
 
 `mpeg_planes(g, head, item, n, level)` は絵の頭、項目の配列とその個数、レベルの語を使う。成功は 0、描く前の断りは NOSYS、ほかは失敗の番号。
 
 1. `gfx2_caps` の `ps_version` が 0 なら NOSYS (シェーダーの無い装置で面を作らない)。
-2. 口を決め (§2)、全部の tap が絵の中かを見る。外れたら NOSYS。式は gf_mpeg.c の `inside` と同じで、**区画ごと**に当てる: 横 (16 × `mbx`, 16, w)、縦はこまの予測 (16 × `mby`, 16, h)、こまの絵の場の予測 (8 × `mby`, 8, h/2)、場の絵 (16 × `mby`, 16, h/2)、16x8 (16 × `mby` + 8k, 8, h/2)。輝度が収まれば色差も収まる (大きさも起点も半分、動きは 0 の向きに半分) ので、色差は見ない。
+2. 口を決める (§2)。動きの範囲は `mpeg_shape` の `inside` で事前に区画ごとに確かめる。横 (16 × `mbx`, 16, w)、縦はこまの予測 (16 × `mby`, 16, h)、こまの絵の場の予測 (8 × `mby`, 8, h/2)、場の絵 (16 × `mby`, 16, h/2)、16x8 (16 × `mby` + 8k, 8, h/2)。輝度が収まれば色差も収まる (大きさも起点も半分、動きは 0 の向きに半分) ので、色差は見ない。
 3. 面の組を用意する。`static struct { u32 a, ag, w, h; GFX2_VideoRef ref[3]; u8 no; }`。`no` は断られた `refs` の印 (bit = 1 << `refs`)。`a`・`ag`・w・h のどれかが違えば、古い組を `gfx2_surface_free_ref` で返し、`no` を 0 にして新しい値を覚える。`no` に今の `refs` の bit が立っていれば、面を作らずに NOSYS。組が無ければ作る。途中で作れなければ、作った分を返し、`no` = 7 にして NOSYS。
 4. 記録 12 の束を `check` = 1 で出す。`GFX2_HOW_NOSUPPORT` なら、組を返し、`no` に今の `refs` の bit を立てて NOSYS (こまが主記憶にある時など。残差を作る前に分かる)。
    - 断られた組は持ち続けない。作って返すのは `refs` の種類ごとに 1 回まで (I・P・B が混ざっても 3 回) で、その後は面に触らない。通る `refs` が別にあれば、次のその絵で 1 回作り直し、その後は持つ。
@@ -249,9 +249,9 @@ typedef struct {
 
 ## 8. 見積もりと、前の形の実測 (720×480 の 1 枚)
 
-実機での速さは未測定 (設計の見込み)。1,350 項目で予測だけなら 129,600 B。各 block に 8 語、端数合わせでさらに 1 語としても 421,200 B で、主記憶の面 512 KiB に入る。GeForce の連続 160 ページ (命令 128 KiB と係数 512 KiB) にも収まり、専用回路の実行は 1 回の見込み。
+実機での速さは未測定。1,350 項目で予測だけなら 48,600 B。各 block に 8 語、端数合わせでさらに 1 語としても 340,200 B で主記憶の面 1 MiB に入る。GeForce の命令は最大 108,008 B で 160 ページに収まる。
 
-Ra266 で §7 の coded と pred の call + wait が各 33 ms を下回るかを見る。超えた時は iq、書き込み、待ちの内訳を比べる。SimpleMPEG は同じ動画 (640×480、899 枚) の再生時間と枚数/秒を比べる。面をまたぐ絵の分割はこの 2 場面では確認できない。
+Ra266 で §7 の coded と pred の call + wait が各 33 ms を下回るかを見る。超えた時は iq、書き込み、待ちの内訳を比べる。SimpleMPEG は同じ動画 (640×480、899 枚) の再生時間と枚数/秒を比べる。
 
 ### 前の形 (マクロブロック 1 個ずつの記録) の実測
 

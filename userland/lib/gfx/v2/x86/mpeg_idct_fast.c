@@ -1,5 +1,5 @@
 #include "../mpeg_int.h"
-#include "mpeg_mmx.h"
+#include <os32/os32_cpu.h>
 
 static inline __attribute__((always_inline)) int dot(const short *a, const short *b)
 {
@@ -25,7 +25,7 @@ int mpeg_idct_fast(const short in[64], short out[64])
     static int mmx = -1;
     short high[8][8] __attribute__((aligned(8)));
     short low[8][8] __attribute__((aligned(8)));
-    if (mmx < 0) mmx = cpu_mmx();
+    if (mmx < 0) mmx = (os32_cpu_caps() & OS32_CPU_MMX) != 0;
     if (!mmx) return 0;
     /* Transpose while splitting so each vertical dot reads eight adjacent words. */
     for (int v = 0; v < 8; ++v) {

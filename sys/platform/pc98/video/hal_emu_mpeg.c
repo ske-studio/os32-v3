@@ -11,27 +11,6 @@ static u32 fields(u32 pred)
     return pred == GFX2_MPEG_PRED_FRAME ? 1 : 2;
 }
 
-/* 半画素のまま動きの上下限と比べる。UV は Y の半分で内側に丸まる。 */
-static bool taps_ok(const GFX2_VideoFrame *dst, const GFX2_VideoFrame src[2],
-                    u32 mbx, u32 mby, u32 pred, const GFX2_MpegTap tap[2][2])
-{
-    u32 n = fields(pred);
-    bool dual = pred == GFX2_MPEG_PRED_DUAL_PRIME;
-    for (u32 k = 0; k < n; ++k) {
-        int x = 32 * mbx, y = 32 * mby / n;
-        for (u32 i = 0; i < 2; ++i) {
-            const GFX2_MpegTap *t = &tap[k][i];
-            if (!t->ref && i && !dual) continue;
-            if (!t->ref || t->ref > 2 || !src[t->ref - 1].fmt ||
-                t->parity >= n || (dual && t->parity != (k ^ i)) ||
-                t->dx < -x || t->dx > (int)(2 * (dst->w - 16)) - x ||
-                t->dy < -y || t->dy > (int)(2 * (dst->h - 16) / n) - y)
-                return false;
-        }
-    }
-    return true;
-}
-
 int he_mpeg_check(const struct gfx2_exec *ex)
 {
     const struct gfx2_ext *x = ex->ext;
@@ -48,12 +27,6 @@ int he_mpeg_check(const struct gfx2_exec *ex)
             return OS32_ERR_NOSYS;
     }
     if (run->picture != GFX2_MPEG_PICTURE_FRAME) return OS32_ERR_NOSYS;
-    if (!run->count) return 0;
-    const GFX2_MpegItem *it = (const void *)x->ref[run->data.sid - 1].kva;
-    for (u32 i = 0; i < run->count; ++i, it = gfx2_mpeg_item_next(it)) {
-        if (it->pred == GFX2_MPEG_PRED_SPLIT16X8 ||
-            !taps_ok(d, src, it->mbx, it->mby, it->pred, it->tap)) return OS32_ERR_NOSYS;
-    }
     return 0;
 }
 
@@ -86,8 +59,9 @@ static int emit_run(const struct gfx2_ext *x, const GFX2_MpegRun *m)
         struct he_mpeg_block head;
         short coeff[6][64];
     } block;
-    const GFX2_MpegItem *it = (const void *)x->ref[m->data.sid - 1].kva;
-    for (u32 i = 0; i < m->count; ++i, it = gfx2_mpeg_item_next(it)) {
+    const GFX2_MpegItem *it = gfx2_mpeg_run_items(x, m);
+    const u32 *in = (const void *)x->ref[m->data.sid - 1].kva, *end = in + m->words;
+    for (u32 i = 0; i < m->count; ++i, ++it) {
         block.head = (struct he_mpeg_block){
             .version = HE_VIDEO_VERSION, .bytes = sizeof(block.head),
             .width = m->dst.w, .height = m->dst.h, .dst = frame(x, &m->dst),
@@ -96,16 +70,17 @@ static int emit_run(const struct gfx2_ext *x, const GFX2_MpegRun *m)
             .stage = it->cbp ? HE_STAGE_DEQUANT : HE_STAGE_ZERO
         };
         set_taps(&block.head, x, m->src, it->tap);
-        const u32 *in = (const void *)(it + 1);
         unsigned packed = 0;
         for (unsigned b = 0; b < 6; ++b) {
-            if (!it->n[b]) continue;
+            if (!(it->cbp & (32 >> b))) continue;
             short *coeff = block.coeff[packed++];
             kmemset(coeff, 0, sizeof(block.coeff[0]));
-            for (unsigned j = 0; j < it->n[b]; ++j) {
+            while (in < end) {
                 u32 word = *in++;
                 coeff[(word >> 1) & 63] = (short)(word >> 16);
+                if (word & 1) break;
             }
+            if (!it->pred) coeff[0] += 1024;
             block.head.bytes += sizeof(block.coeff[0]);
         }
         int rc = he_send((struct he_cmd){.op = HE_MPEG_BLOCK, .src = V2P(&block)});
