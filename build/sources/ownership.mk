@@ -309,6 +309,7 @@ OWN_CONTRACT += sys/hal/block/dev.h|common
 OWN_CONTRACT += sys/hal/gfx/gfx_present_contract.h|common
 OWN_CONTRACT += sys/fs/fat/fatfs/diskio.h|common
 OWN_CONTRACT += sys/fs/fat/fatfs/diskio_os32.h|common
+OWN_CONTRACT += sys/fs/fat/fat_write_run.h|common
 OWN_CONTRACT += sys/kern/console/display_restore.h|common
 OWN_CONTRACT += sys/kern/console/console_dual.h|common
 OWN_IMPORT_PROVIDER += sys/dev/hwdev/generated/hwdev_import_stubs.S|sys/dev/hwdev/generated/hwdev_imports.json

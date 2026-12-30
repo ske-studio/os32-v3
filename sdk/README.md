@@ -48,7 +48,7 @@ assets/i18n/en.po があれば SDK の common と合わせてヘッダを生成�
 | `include/os32/` | KernelAPI の契約 (`os32api.h`, `os32_kapi_shared.h`) |
 | `include/rt/` | ランタイム小物 (`dbgserial.h`, `pkg.h`) |
 | `lib/` | 静的アーカイブ (`libos32gfx2.a` など) |
-| `crt/` | スタートアップ (`crt0.o`, `crt0_c.o`, `syscalls.o`, `help.o`) |
+| `crt/` | スタートアップ (`crt0.o`, `crt0_c.o`, `syscalls.o`, `makebuf.o`, `help.o`) |
 | `link/` | リンカスクリプト (`app.ld`) |
 | `bin/mkos32x.py` | OS32X 実行ファイルヘッダ (v5、64B) の付加。`bin/os32x_hdr.py` を同じ場所に置いて使う |
 | `bin/target_profile.py`・`bin/target_profile_cli.py` | target と、その CRT・リンカスクリプト・Rust ターゲット・ELF emulation・呼出し規約の組 |
@@ -85,6 +85,9 @@ CRT の `_start` → `_start_c` が `main` を名前で呼び、戻り値を終�
 (`sdk/crt/crt0.asm`、`sdk/crt/crt0_c.c`)。ソース内の関数の順序に制約はありません。
 newlib をリンクする x86・PowerPC アプリは、`main` の復帰とヘルプ表示成功時に
 newlib の `exit` を通り、登録した `atexit` の処理と stdio の書き出しを済ませます。
+
+通常ファイルを書き専用で開くと、標準ストリームを除き、stdio が 64 KiB ずつ書き出します。読み・読み書き・端末・パイプの既定は 1 KiB です。64 KiB を確保できない時は 1 KiB、それも取れない時は緩衝なしになります。
+
 `_start_c` の第 4 引数 (`__os32_aux` に控える) は常駐 shell 向けの内部入口で、app には 0 が渡ります。app は使いません。
 
 ```c

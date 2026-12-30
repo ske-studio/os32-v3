@@ -18,6 +18,7 @@
 #include "platform_device.h"
 #include "config.h"
 #include "../../fs/fat/fatfs/diskio_os32.h"
+#include "../../fs/fat/fat_write_run.inc"
 /* 物理ドライブ番号 */
 #define DRV_FDD   0
 #define DRV_HDD   1
@@ -116,6 +117,8 @@ DSTATUS disk_initialize(BYTE pdrv)
 DRESULT disk_read(BYTE pdrv, BYTE *buff, LBA_t sector, UINT count)
 {
     int rc;
+    DRESULT result = flush_write_run();
+    if (result != RES_OK) return result;
 
     switch (pdrv) {
     case DRV_FDD:
@@ -166,7 +169,7 @@ DRESULT disk_read(BYTE pdrv, BYTE *buff, LBA_t sector, UINT count)
 
 #if FF_FS_READONLY == 0
 
-DRESULT disk_write(BYTE pdrv, const BYTE *buff, LBA_t sector, UINT count)
+static DRESULT write_sectors(BYTE pdrv, const BYTE *buff, LBA_t sector, UINT count)
 {
     int rc;
 
@@ -220,13 +223,17 @@ DRESULT disk_write(BYTE pdrv, const BYTE *buff, LBA_t sector, UINT count)
 DRESULT disk_ioctl(BYTE pdrv, BYTE cmd, void *buff)
 {
     struct platform_disk_geometry ide_info;
+    if (cmd == CTRL_SYNC) {
+        DRESULT rc = flush_write_run();
+        if (rc != RES_OK) return rc;
+    }
 
     switch (pdrv) {
     case DRV_FDD:
         if (fdd_status & STA_NOINIT) return RES_NOTRDY;
         switch (cmd) {
         case CTRL_SYNC:
-            /* PIO転送: バッファなし → 即完了 */
+            /* 保留分は入口で転送済み。 */
             return RES_OK;
         case GET_SECTOR_COUNT:
             *(LBA_t *)buff = fdd_dev->total_sects;

@@ -107,7 +107,7 @@ void _init(void)                      /* 強い定義。_start_c が main と --
 
 ## 6. ビルドと SDK
 
-**ライブラリ** (`build/shlib.mk`): `SHLIBS` に `cmd` を足す。材料は `cmdlib.c`、静的の物と同じ `syscalls.o`・`help.o`、`$(NANO_LIB)`。残す名前 (`ROOTS`) は `os32_cmd_init`・一覧・`_printf_float`。2 つの基底のリンクは今の規則がそのまま行う。`-lgcc` は Rust の部品がある時だけ付く今の条件を外し、いつも付ける。
+**ライブラリ** (`build/shlib.mk`): `SHLIBS` に `cmd` を足す。材料は `cmdlib.c`、静的の物と同じ `syscalls.o`・`makebuf.o`・`help.o`、`$(NANO_LIB)`。残す名前 (`ROOTS`) は `os32_cmd_init`・一覧・`_printf_float`。2 つの基底のリンクは今の規則がそのまま行う。`-lgcc` は Rust の部品がある時だけ付く今の条件を外し、いつも付ける。
 
 **道具** (`tools/mkshlib.py`): `--names <一覧>` と `--imports <出力ヘッダ>` を足す。順:
 1. 今ある ELF との照合を、書き換える前の像で行う。

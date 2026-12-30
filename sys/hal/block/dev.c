@@ -75,9 +75,6 @@ int dev_blk_read_lba(Device *dev, u32 lba, int count, void *buf)
 
 int dev_blk_write_lba(Device *dev, u32 lba, int count, const void *buf)
 {
-    int i;
-    const u8 *p;
-
     if (!dev) return -1;
     if (!dev_span_ok(lba, count)) return -1;
 
@@ -89,22 +86,7 @@ int dev_blk_write_lba(Device *dev, u32 lba, int count, const void *buf)
         return dev->blk_write(dev, (int)lba, count, buf);
     }
 
-    /* CHS デバイス: LBA → CHS 変換 */
-    if (!dev->blk_write_chs || dev->spt == 0 || dev->heads == 0)
-        return -1;
-
-    p = (const u8 *)buf;
-    for (i = 0; i < count; i++) {
-        u32 cur  = lba + (u32)i;
-        u8  sect = (u8)((cur % dev->spt) + 1);
-        u32 tmp  = cur / dev->spt;
-        u8  head = (u8)(tmp % dev->heads);
-        u16 cyl  = (u16)(tmp / dev->heads);
-        int ret  = dev->blk_write_chs(dev, cyl, head, sect, p);
-        if (ret != 0) return ret;
-        p += dev->sect_size;
-    }
-    return 0;
+    return -1;
 }
 
 /* ======================================================================== */

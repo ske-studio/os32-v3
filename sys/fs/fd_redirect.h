@@ -89,6 +89,9 @@ void fd_redirect_reset(int fd);
 /* 指定所有者が設定したリダイレクトだけを解除する (exec_exit の安全網用) */
 void fd_redirect_reset_owned(int owner);
 
+/* ファイル宛てにためた分を全部書き出す (再起動の前と、持ち主の回収)。 */
+void fd_redirect_flush_all(void);
+
 /* ======== fd 0/1/2 の種別 ([C4] ここが唯一の管理元) ======== */
 /*
  * 「その fd はいま**何に**繋がっているか」を答えるのはこの関数だけ。

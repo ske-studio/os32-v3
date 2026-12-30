@@ -198,7 +198,6 @@ void loop_dev_init(void)
         s->dev.ioctl       = loop_ioctl;
         s->dev.priv        = (void *)s;
         s->dev.blk_read_chs  = 0;
-        s->dev.blk_write_chs = 0;
         s->dev.cyls  = 0;
         s->dev.heads = 0;
         s->dev.spt   = 0;
@@ -283,7 +282,6 @@ int loop_dev_attach_fd(int fd, int slot, int fmt)
     s->dev.total_sects = s->total_lba;
     /* CHS フィールド */
     s->dev.blk_read_chs  = loop_blk_read_chs;
-    s->dev.blk_write_chs = 0;
     s->dev.cyls  = (u16)s->cyls;
     s->dev.heads = (u16)s->heads;
     s->dev.spt   = (u16)s->spt;
@@ -368,7 +366,6 @@ void loop_dev_detach(int slot)
     s->dev.sect_size   = 0;
     s->dev.total_sects = 0;
     s->dev.blk_read_chs  = 0;
-    s->dev.blk_write_chs = 0;
     s->dev.cyls  = 0;
     s->dev.heads = 0;
     s->dev.spt   = 0;

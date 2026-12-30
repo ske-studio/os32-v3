@@ -30,8 +30,13 @@ def verify(config):
     sources[sources.index("sys/hal/block/dev.c")] = dev
     wraps = ["-Wl,--wrap=fdc_" + name for name in (
         "media_gen", "track_slot", "sector_slot", "read_sector",
-        "read_sector_geom", "read_sectors", "write_sector")]
-    subprocess.run([*common, *probe_includes, *sources, driver, *wraps,
+        "read_sector_geom", "read_sectors", "write_sectors")]
+    wraps.append("-Wl,--wrap=dev_blk_write_lba")
+    subprocess.run([sys.executable, "tools/mkfat12.py", "-g", "2hd", "-o", exe.parent / "fat.img"], check=True)
+    subprocess.run([*common, *probe_includes, "-DFAT12_PROBE", "-iquote", "tests/support/fixtures/cs4231_tick_ack",
+                    "-Ilib", "-Isys/hal/time", "-Isys/kern/time", "-Isys/kern/mm",
+                    "-Isys/kern/init", "-Isys/kern/exec", f"-Wa,-I{exe.parent}",
+                    *sources, "sys/fs/fat/fatfs/ff.c", "sys/dev/block/fdc_decide.c", driver, *wraps,
                     "-Wl,--gc-sections", "-lgcc", "-o", exe], check=True)
     rc = subprocess.run(["qemu-i386", exe]).returncode
     if rc:
@@ -52,7 +57,7 @@ def verify(config):
                                              "--eval", rule, "fdc-probe-includes"], text=True).split()
     model = exe.with_suffix(".o")
     subprocess.run([*common, *boot_includes, "-Dprobe=media_probe", "-c", FIXTURE, "-o", model], check=True)
-    subprocess.run([*common, *boot_includes, FIXTURE.with_name("boot.c"), model, *sources[1:], driver, *wraps,
+    subprocess.run([*common, *boot_includes, FIXTURE.with_name("boot.c"), model, *sources[1:], "sys/dev/block/fdc_decide.c", driver, *wraps,
                     "-Wl,--wrap=dev_register,--gc-sections", "-lgcc", "-o", exe], check=True)
     if subprocess.run(["qemu-i386", exe]).returncode:
         raise Failure("registration failure boot status")

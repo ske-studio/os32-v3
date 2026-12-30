@@ -37,7 +37,7 @@
 /*                                                                          */
 /*  **中身の世代**: スロットは埋めたときの fdc_media_gen() を覚え、違えば   */
 /*  当てない。書き込みは FatFs 以外 (dev.c の fd0/fd1、KAPI の              */
-/*  dev_blk_write) からも fdc_write_sector_geom に来るので、diskio.c の     */
+/*  dev_blk_write) からも fdc_write_sectors に来るので、diskio.c の     */
 /*  破棄だけでは古い中身が残る (レビューの指摘)。                          */
 /*                                                                          */
 /*  試験: test_fdc_track.py (旧版 1f253a73fa6c) + fdc_track_host.c (旧版 457166824f47)      */

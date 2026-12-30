@@ -90,6 +90,7 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | 起動区画とデータ区画 | [分割時の経路と復旧](decisions/fs/ROOT_SPLIT_DESIGN.md) | 入れる順は [INSTALL](../INSTALL.md) |
 | HDD の区画の表示・編集と区画の名前 (hdUpN) | [FDISK_DESIGN](decisions/fs/FDISK_DESIGN.md) | [fdisk.1](manpages/fdisk.1) |
 | 大きいファイルと ext2 の 4 KiB ブロック | [BIG_FILE_DESIGN](decisions/fs/BIG_FILE_DESIGN.md) | [06_filesystem](06_filesystem.md) |
+| hsync の差分の判定 (同じ大きさ・同じ時刻の差し替え) | [HSYNC_SAMESIZE_DESIGN](decisions/fs/HSYNC_SAMESIZE_DESIGN.md) | [hsync.1](manpages/hsync.1) |
 | ext2 の検査と修復 | [fsck の設計](design/fs/ext2/fsck.md) | [fsck.1](manpages/fsck.1) |
 | PC-98 の HDD の容量制限 | [起動時の揮発解除](decisions/fs/IDE_HPA_DESIGN.md) |
 | PC-98 の後ろの OS32 区画 | [LBA28 と他 OS から見える範囲](decisions/fs/PC98_LARGE_PART_DESIGN.md) |

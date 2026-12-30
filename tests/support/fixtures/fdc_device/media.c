@@ -5,6 +5,30 @@
 #include "fat/fatfs/ff.h"
 #include "fat/fatfs/diskio.h"
 #include "fat/fatfs/diskio_os32.h"
+#include "tests/support/fixtures/fail.h"
+#ifdef FAT12_PROBE
+#include "sys/fs/fat/fatfs_vfs.c"
+
+__asm__(".data\n.globl image\nimage:\n.incbin \"fat.img\"\n.text");
+void wall_time_date(ClockDate *date) { *date = (ClockDate){.year = 2026, .month = 1, .day = 1}; }
+void kprintf(u8 attr, const char *fmt, ...) { __builtin_trap(); }
+
+#endif
+extern u8 image[];
+
+static int requests;
+int __real_dev_blk_write_lba(Device *, u32, int, const void *);
+int __wrap_dev_blk_write_lba(Device *dev, u32 lba, int count, const void *buf)
+{
+    requests++;
+    return __real_dev_blk_write_lba(dev, lba, count, buf);
+}
+
+static int mounted;
+static u8 *address(int cyl, int head, int sect)
+{
+    return image + ((cyl * 2 + head) * 8 + sect - 1) * 1024;
+}
 
 static u8 tracks[FDC_TRACK_SLOTS][FDC_TRACK_MAX_BYTES];
 static u8 sectors[FDC_SECTOR_SLOTS][FDC_SECTOR_SLOT_BYTES];
@@ -51,6 +75,7 @@ static void record(int drv, int cyl, int head, int sect)
 int __wrap_fdc_read_sector(int drv, int cyl, int head, int sect, void *dst)
 {
     record(drv, cyl, head, sect);
+    if (mounted) { kmemcpy(dst, address(cyl, head, sect), 1024); return 0; }
     singles++;
     kmemset(dst, drv * 64 + sect + __wrap_fdc_media_gen(drv), fdc_get_geom(drv)->bps);
     return 0;
@@ -64,18 +89,82 @@ int __wrap_fdc_read_sector_geom(int drv, int cyl, int head, int sect, const stru
 int __wrap_fdc_read_sectors(int drv, int cyl, int head, int sect, int n, const struct fdc_geom *g, void *dst)
 {
     record(drv, cyl, head, sect);
+    if (mounted) { kmemcpy(dst, address(cyl, head, sect), n * g->bps); return 0; }
     fills++;
     for (int i = 0; i < n; i++)
         kmemset((u8 *)dst + i * g->bps, drv * 64 + sect + i + __wrap_fdc_media_gen(drv), g->bps);
     return 0;
 }
 
-int __wrap_fdc_write_sector(int drv, int cyl, int head, int sect, const void *src)
+/* Exercise the real command and DMA length with a simulated controller. */
+static u8 command[9], dma_buffer[FDC_DMA_BUF_SIZE];
+static int byte_index, dma_bytes, fdc_irq_fired, fdc_dma_owned = 1;
+static u8 s_last_seek_st0;
+static int eot[3];
+static u32 fdc_dma_phys(void) { return 0; }
+static void fdc_bump_gen(int drv) { write_generation[drv]++; }
+static int fdc_seek(int drv, int cyl, int head) { return 0; }
+static int fdc_recover(int drv) { FAIL("unexpected recovery"); }
+static void fdc_abort_transfer(void) { FAIL("unexpected abort"); }
+static void dma_chan_mask(int channel, int *owner) {}
+static void fdc_forget_cyl(int drv) {}
+static void fdc_report_fail(const char *op, int drv, int cyl, int head, int sect,
+                            const char *phase, int have, const u8 *res, u8 st0) {}
+static int dma_setup(u32 phys, u16 bytes, int write)
 {
-    record(drv, cyl, head, sect);
-    write_generation[drv]++;
+    dma_bytes = bytes;
+    byte_index = 0;
+    return 0;
+}
+
+static int fdc_send_byte(u8 value)
+{
+    FAIL_IF(byte_index >= sizeof(command), "command length");
+    command[byte_index++] = value;
+    return 0;
+}
+
+static int fdc_wait_irq(u32 ticks)
+{
+    int drv = command[1] & 3;
+    int first = command[4], last = command[6];
+    const struct fdc_geom *g = fdc_get_geom(drv);
+    FAIL_IF(byte_index != sizeof(command) || command[0] != (FDC_OPT_MF | FDC_CMD_WRITE_DATA) ||
+            first < 1 || last > g->spt || dma_bytes != (last - first + 1) * g->bps, "write EOT or DMA");
+    record(drv, command[2], command[3], first);
+    if (writes < 3) eot[writes] = last;
     writes++;
-    return protected ? FDC_RC_WRITE_PROTECTED : 0;
+    if (mounted) kmemcpy(address(last_cyl, last_head, first), dma_buffer, dma_bytes);
+    return 0;
+}
+
+static int fdc_read_results(u8 *results, int n)
+{
+    kmemset(results, 0, n);
+    if (protected) {
+        results[0] = FDC_ST0_IC_MASK;
+        results[1] = FDC_ST1_NW;
+    }
+    return n;
+}
+
+#include "fdc_command.inc"
+#include "fdc_sector_transfer.inc"
+
+int __wrap_fdc_write_sectors(int drv, int cyl, int head, int sect, int count,
+                             const struct fdc_geom *g, const void *src)
+{
+    return fdc_transfer_sector_geom(drv, cyl, head, sect, count, g, 0, src, 1);
+}
+
+static void cross_tracks(Device *fd)
+{
+    static u8 buf[3 * FDC_DMA_BUF_SIZE];
+    int spt = fd->spt;
+    writes = 0;
+    FAIL_IF(dev_blk_write_lba(fd, spt - 2, spt + 5, buf) || writes != 3 ||
+            eot[0] != spt || eot[1] != spt || eot[2] != 3 ||
+            last_cyl != 1 || last_head != 0 || last_sect != 1, "track write commands");
 }
 
 int probe(void)
@@ -130,5 +219,21 @@ int probe(void)
         disk_ioctl(0, GET_SECTOR_SIZE, &bps) || bps != 512) return 7;
     if (disk_write(0, data, 2879, 1) || writes != 5 ||
         last_drv != 0 || last_cyl != 79 || last_head != 1 || last_sect != 18) return 9;
+
+    cross_tracks(fd);
+#ifdef FAT12_PROBE
+    static FatFsCtx fat = {.vol = "0:"};
+    static u32 src[128 * 1024 / sizeof(u32)], dst[sizeof(src) / sizeof(u32)];
+    for (u32 i = 0; i < sizeof(src) / sizeof(u32); i++) src[i] = i;
+    mounted = 1;
+    FAIL_IF(fdc_set_media(0, FDC_MEDIA_2HD_1232) || f_mount(&fat.fatfs, fat.vol, 1), "mount FAT12");
+    cross_tracks(fd);
+    requests = writes = 0;
+    FAIL_IF(fatfs_vfs_write(&fat, "/DATA.BIN", src, sizeof(src)) != sizeof(src), "write FAT12");
+    FAIL_IF(fatfs_vfs_read(&fat, "/DATA.BIN", dst, sizeof(dst)) != sizeof(dst) ||
+            __builtin_memcmp(src, dst, sizeof(src)), "read back FAT12");
+    /* LBAs 11..138 span 17 tracks. The FAT copies and root updates add 4 writes. */
+    FAIL_IF(requests != 5 || writes != 21, "FAT12 write count");
+#endif
     return 0;
 }

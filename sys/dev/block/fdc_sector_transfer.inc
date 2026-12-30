@@ -1,25 +1,40 @@
-/* 単発 read/write の転送骨格。バッファは方向ごとに型を保って渡す。 */
-static int fdc_transfer_sector_geom(int drv, int cyl, int head, int sect,
+/* MT は使わない。1 本の DMA 窓に収まる同一トラック内の転送だけを通す。 */
+static u32 fdc_transfer_bytes(const struct fdc_geom *g, int sect, int count, u32 *timeout)
+{
+    if (!g || sect < 1 || count < 1 || count > g->spt - sect + 1)
+        return 0;
+    u32 bytes = (u32)count * g->bps;
+    if (bytes > FDC_DMA_BUF_SIZE) return 0;
+    *timeout = fdc_rw_timeout_ticks(g->spt, count, FDC_ROT_TICKS_WORST,
+                                   FDC_FIND_ROTATIONS, FDC_HEAD_LOAD_TICKS,
+                                   FDC_TIMEOUT_MARGIN, FDC_RW_TIMEOUT_TICKS);
+    return bytes;
+}
+
+/* 単発 read とトラック内 write の転送骨格。バッファは方向ごとに型を保って渡す。 */
+static int fdc_transfer_sector_geom(int drv, int cyl, int head, int sect, int count,
                                      const struct fdc_geom *g, void *read_buf,
                                      const void *write_buf, int write)
 {
     u8 results[FDC_RESULT_BYTES];
     int n, retry;
     u32 phys = fdc_dma_phys();
-    u16 bps = g->bps;
+    u32 bytes, timeout;
     const char *phase = "seek";
     int have_results = 0;   /* results[] が埋まったか (診断の出し分け) */
     int write_protected = 0;
     int dma_armed = 0;      /* DMA ch2 をアンマスクしたまま抜けていないか */
 
     if (!fdc_dma_owned) return -1;
+    bytes = fdc_transfer_bytes(g, sect, count, &timeout);
+    if (!bytes) return FDC_MULTI_ERR_RANGE;
     kmemset(results, 0, sizeof(results));
     if (write) {
         /* **書く前に世代を進める** — 先読みが古いセクタを当てないようにする。
          * dev.c / KAPI もここを通る。失敗しても途中まで書いたかもしれないので
          * 世代は進めたままにし、入力のコピーも再試行の前に 1 回だけ行う。 */
         fdc_bump_gen(drv);
-        kmemcpy(dma_buffer, (const u8 *)write_buf, (u32)bps);
+        kmemcpy(dma_buffer, (const u8 *)write_buf, bytes);
     }
 
     for (retry = 0; retry < FDC_RW_RETRIES; retry++) {
@@ -46,17 +61,17 @@ static int fdc_transfer_sector_geom(int drv, int cyl, int head, int sect,
         /* 2. DMA セットアップ。read は FDC→メモリ、write はメモリ→FDC。
          * 負なら ch2 は閉じたままなのでコマンドを出さない。
          * 成功なら ch2 が開くので、途中で抜けても必ず閉じてから戻る。 */
-        if (dma_setup(phys, bps, write) != 0) { phase = "dma"; break; }
+        if (dma_setup(phys, (u16)bytes, write) != 0) { phase = "dma"; break; }
         dma_armed = 1;
         phase = "cmd";
 
         /* 3. Read/Write Data コマンド送信 */
         if (fdc_send_sector_command(write ? FDC_CMD_WRITE_DATA : FDC_CMD_READ_DATA,
-                                     drv, cyl, head, sect, g) != 0) continue;
+                                     drv, cyl, head, sect, count, g) != 0) continue;
 
         /* 4. IRQ 待ち (データ転送完了) */
         phase = "irq";
-        if (fdc_wait_irq(FDC_RW_TIMEOUT_TICKS) != 0) continue;
+        if (fdc_wait_irq(timeout) != 0) continue;
 
         /* 5. リザルト読み出し (7 バイト) */
         phase = "result";
@@ -66,7 +81,7 @@ static int fdc_transfer_sector_geom(int drv, int cyl, int head, int sect,
 
         /* 6. ST0 の bit6-7 が 00 なら成功。read は成功時だけコピーする。 */
         if ((results[0] & FDC_ST0_IC_MASK) == FDC_ST0_IC_NORMAL) {
-            if (!write) kmemcpy((u8 *)read_buf, dma_buffer, (u32)bps);
+            if (!write) kmemcpy((u8 *)read_buf, dma_buffer, bytes);
             return 0;
         }
 

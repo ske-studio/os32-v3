@@ -97,6 +97,25 @@ static void spill_release(Spill *s, int close_file)
     *s = (Spill){0};
 }
 
+static u32 stage_copy(Spill *s, const void *src, u32 size)
+{
+    u32 count = SPILL_BYTES - s->stage_len;
+    if (count > size) count = size;
+    kmemcpy(P2V(s->stage + s->stage_len), src, count);
+    s->stage_len += count;
+    return count;
+}
+
+static int stage_flush(Spill *s, int fd)
+{
+    u32 size = s->stage_len;
+    if (!size) return 0;
+    int rc = vfs_write_fd(fd, P2V(s->stage), size);
+    s->stage_len = 0;
+    if (rc < 0) return rc;
+    return (u32)rc < size ? OS32_ERR_NOSPC : 0;
+}
+
 static int spill_flush(Spill *s, int owner)
 {
     if (!s->fd) {
@@ -109,11 +128,7 @@ static int spill_flush(Spill *s, int owner)
         if (fd < 0) return fd;
         s->fd = fd;
     }
-    int rc = vfs_write_fd(s->fd, P2V(s->stage), SPILL_BYTES);
-    if (rc < 0) return rc;
-    if (rc < SPILL_BYTES) return OS32_ERR_NOSPC;
-    s->stage_len = 0;
-    return 0;
+    return stage_flush(s, s->fd);
 }
 
 static int spill_write(Spill *s, int owner, const u8 *src, u32 size)
@@ -139,11 +154,15 @@ static int spill_write(Spill *s, int owner, const u8 *src, u32 size)
             int rc = spill_flush(s, owner);
             if (rc < 0) return rc;
         }
-        u32 *used = s->stage ? &s->stage_len : &s->used;
-        u32 count = (s->stage ? SPILL_BYTES : SPILL_DATA) - *used;
-        if (count > size) count = size;
-        kmemcpy(P2V((s->stage ? s->stage : s->last) + *used), src, count);
-        *used += count;
+        u32 count;
+        if (s->stage) {
+            count = stage_copy(s, src, size);
+        } else {
+            count = SPILL_DATA - s->used;
+            if (count > size) count = size;
+            kmemcpy(P2V(s->last + s->used), src, count);
+            s->used += count;
+        }
         src += count;
         size -= count;
     }
@@ -176,12 +195,28 @@ static int spill_read(Spill *s, void *buf, u32 size)
     return size;
 }
 
+/* ファイルとパイプは同じ宛先の枠を使う。複製した FD もこの枠を共有する。 */
+static Spill *file_stage(FdRedirect *r)
+{
+    return &spill[r - redir_target];
+}
+
+static int file_flush(FdRedirect *r)
+{
+    int rc = stage_flush(file_stage(r), r->file_fd);
+    if (rc < 0 && !r->write_error) r->write_error = rc;
+    return rc;
+}
+
 static void redir_release(u8 id, int close_file)
 {
     if (!id || --redir_refs[id - 1]) return;
     FdRedirect *r = &redir_target[id - 1];
-    if (close_file && r->target_type == FD_TARGET_FILE) vfs_close(r->file_fd);
-    if (r->target_type == FD_TARGET_BUFFER) spill_release(&spill[id - 1], close_file);
+    if (close_file && r->target_type == FD_TARGET_FILE) {
+        file_flush(r);
+        vfs_close(r->file_fd);
+    }
+    spill_release(&spill[id - 1], close_file);
 }
 
 static void redir_drop(int fd)
@@ -253,6 +288,8 @@ int fd_redirect_to_file(int fd, const char *path, int mode)
     redir_target[slot] = (FdRedirect){
         .target_type = FD_TARGET_FILE, .owner = cur_res_owner, .file_fd = file_fd
     };
+    if (mode != FD_REDIR_READ)
+        spill[slot].stage = pgalloc_alloc_phys(LEDGER_OWNER_KERNEL, SPILL_PAGES);
     redir_refs[slot] = 1;
     redir_now.cur[fd] = slot + 1;
     return 0;
@@ -304,6 +341,14 @@ void fd_redirect_reset(int fd)
     else redir_drop(fd);
 }
 
+void fd_redirect_flush_all(void)
+{
+    for (int i = 0; i < FD_REDIRECT_NEST; i++) {
+        FdRedirect *r = &redir_target[i];
+        if (redir_refs[i] && r->target_type == FD_TARGET_FILE) file_flush(r);
+    }
+}
+
 void fd_redirect_reset_owned(int owner)
 {
     for (int fd = 0; fd < FD_REDIRECT_SLOTS; fd++) {
@@ -311,6 +356,8 @@ void fd_redirect_reset_owned(int owner)
         FdRedirect *r = redir_current(fd);
         if (r && r->owner == owner) redir_drop(fd);
     }
+    /* park 中の表はここでは外れず、vfs_close_owned の後に破棄される。 */
+    fd_redirect_flush_all();
 }
 
 /* ======================================================================== */
@@ -329,7 +376,10 @@ u16 fd_redirect_ifmt(int fd, int *out_file_fd)
     if (!r) return OS_S_IFCHR;
     switch (r->target_type) {
     case FD_TARGET_FILE:
-        if (out_file_fd) *out_file_fd = r->file_fd;
+        if (out_file_fd) {
+            file_flush(r);
+            *out_file_fd = r->file_fd;
+        }
         return OS_S_IFREG;
     case FD_TARGET_BUFFER:
         /* パイプは名前を持たない FIFO。**キャラクタデバイスではない** —
@@ -359,7 +409,7 @@ int fd_redirect_read(int fd, void *buf, u32 size)
     if (!r) return -1;
 
     if (r->target_type == FD_TARGET_FILE) {
-        /* ファイルからの読み込み */
+        file_flush(r);
         return vfs_read_fd(r->file_fd, buf, size);
     }
 
@@ -395,8 +445,21 @@ int fd_redirect_write(int fd, const void *buf, u32 size)
     if (!r) return -1;
 
     if (r->target_type == FD_TARGET_FILE) {
-        /* ファイルへの書き込み */
-        if (!size) return r->write_error;
+        Spill *s = file_stage(r);
+        if (!size || size >= SPILL_BYTES) {
+            int error = file_flush(r);
+            if (!size) return r->write_error;
+            if (error < 0) return error;
+        } else if (s->stage) {
+            u32 count = stage_copy(s, buf, size);
+            if (s->stage_len == SPILL_BYTES) {
+                int error = file_flush(r);
+                if (error < 0) return error;
+            }
+            if (count < size) stage_copy(s, (const u8 *)buf + count, size - count);
+            return size;
+        }
+
         int rc = vfs_write_fd(r->file_fd, buf, size);
         if (!r->write_error && (rc < 0 || (u32)rc < size))
             r->write_error = rc < 0 ? rc : OS32_ERR_NOSPC;

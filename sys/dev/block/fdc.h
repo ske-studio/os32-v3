@@ -15,6 +15,7 @@
 #include "types.h"       /* u8, u16, u32 型定義 */
 #include "fdc_decide.h"  /* ST0 のビット定義と純粋な判定 (ホストで試験する) */
 
+#define FDC_DTL_UNUSED  0xFF    /* DTL未使用時の値 */
 #define FDC_HEAD_SHIFT 2
 #define FDC_RESULT_ST2 2
 #define FDC_RESULT_BYTES 7
@@ -396,20 +397,22 @@ int fdc_get_last_init_status(u8 *st0, u8 *p0439_before, u8 *p0439_after);
  */
 int fdc_read_sector(int drv, int cyl, int head, int sect, void *buf);
 
-/* セクタ書き込み (2HD固定ラッパ) */
-int fdc_write_sector(int drv, int cyl, int head, int sect, const void *buf);
-
 /* セクタ読み込み (ジオメトリ指定版) */
 int fdc_read_sector_geom(int drv, int cyl, int head, int sect,
                          const struct fdc_geom *g, void *buf);
+
+/* fdc_seek / fdc_recalibrate_st0 の内部戻り値。
+ * NR (媒体もドライブも無い) だけは **リトライも回復もしない** ので
+ * 他の失敗と分ける。 */
+#define FDC_RC_NOT_READY  (-5)
 
 /* NW (ST1 bit1) を受けた書込み。通常の I/O エラー (-1) と区別する。 */
 #define FDC_RC_WRITE_PROTECTED (-4)
 #define FDC_ST1_NW 0x02
 
-/* セクタ書き込み (ジオメトリ指定版)。NW は FDC_RC_WRITE_PROTECTED。 */
-int fdc_write_sector_geom(int drv, int cyl, int head, int sect,
-                          const struct fdc_geom *g, const void *buf);
+/* 同一トラック内の書き込み。NW は FDC_RC_WRITE_PROTECTED。 */
+int fdc_write_sectors(int drv, int cyl, int head, int sect, int count,
+                      const struct fdc_geom *g, const void *buf);
 
 /* 同じトラック (cyl/head) の sect から count セクタを **1 回の READ DATA**
  * で読む (EOT = sect + count - 1、MT = 0)。buf は count × bps バイト。

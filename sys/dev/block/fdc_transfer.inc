@@ -1,4 +1,4 @@
-/* FDC の単発読み書き・トラック内まとめ読みと失敗診断。fdc.c から元の順序で取り込む。 */
+/* FDC のトラック内の読み書きと失敗診断。fdc.c から元の順序で取り込む。 */
 
 #include "fdc_command.inc"
 
@@ -42,16 +42,16 @@ static void fdc_report_fail(const char *op, int drv, int cyl, int head,
 int fdc_read_sector_geom(int drv, int cyl, int head, int sect,
                          const struct fdc_geom *g, void *buf)
 {
-    return fdc_transfer_sector_geom(drv, cyl, head, sect, g, buf, 0, 0);
+    return fdc_transfer_sector_geom(drv, cyl, head, sect, 1, g, buf, 0, 0);
 }
 
 /* ======================================================================== */
-/*  セクタ書き込み (ジオメトリ指定版)                                        */
+/*  同一トラック内の書き込み                                                 */
 /* ======================================================================== */
-int fdc_write_sector_geom(int drv, int cyl, int head, int sect,
-                          const struct fdc_geom *g, const void *buf)
+int fdc_write_sectors(int drv, int cyl, int head, int sect, int count,
+                      const struct fdc_geom *g, const void *buf)
 {
-    return fdc_transfer_sector_geom(drv, cyl, head, sect, g, 0, buf, 1);
+    return fdc_transfer_sector_geom(drv, cyl, head, sect, count, g, 0, buf, 1);
 }
 
 /* ======================================================================== */
@@ -85,7 +85,7 @@ int fdc_read_sectors(int drv, int cyl, int head, int sect, int count,
                      const struct fdc_geom *g, void *buf)
 {
     u8 results[FDC_RESULT_BYTES];
-    int n, eot;
+    int n;
     u32 bytes, timeout;
     u32 phys = fdc_dma_phys();
     const char *phase = "seek";
@@ -95,16 +95,9 @@ int fdc_read_sectors(int drv, int cyl, int head, int sect, int count,
     u8 failed_seek_st0;
 
     if (!fdc_dma_owned) return -1;
-    if (g == 0 || count < 1 || sect < 1) return FDC_MULTI_ERR_RANGE;
-    eot = sect + count - 1;
-    if (eot > (int)g->spt) return FDC_MULTI_ERR_RANGE;          /* トラックをまたぐ (MT 無し) */
-    bytes = (u32)count * (u32)g->bps;
-    if (bytes > FDC_DMA_BUF_SIZE) return FDC_MULTI_ERR_RANGE;    /* 受け皿に入らない */
-
+    bytes = fdc_transfer_bytes(g, sect, count, &timeout);
+    if (!bytes) return FDC_MULTI_ERR_RANGE;
     kmemset(results, 0, sizeof(results));
-    timeout = fdc_rw_timeout_ticks((int)g->spt, count, FDC_ROT_TICKS_WORST,
-                                   FDC_FIND_ROTATIONS, FDC_HEAD_LOAD_TICKS,
-                                   FDC_TIMEOUT_MARGIN, FDC_RW_TIMEOUT_TICKS);
 
     /* 1. シーク (同じシリンダなら省かれる)。NR (媒体無し) は失敗に
      *    数えない — 1 セクタずつの読みも NR で即座に終わる。 */
@@ -124,16 +117,8 @@ int fdc_read_sectors(int drv, int cyl, int head, int sect, int count,
     phase = "cmd";
 
     /* 3. READ DATA (MT = 0) */
-    fdc_irq_fired = 0;
-    if (fdc_send_byte(FDC_OPT_MF | FDC_CMD_READ_DATA) != 0) goto fail;
-    if (fdc_send_byte((u8)((head << FDC_HEAD_SHIFT) | drv)) != 0) goto fail;
-    if (fdc_send_byte((u8)cyl) != 0) goto fail;      /* C */
-    if (fdc_send_byte((u8)head) != 0) goto fail;     /* H */
-    if (fdc_send_byte((u8)sect) != 0) goto fail;     /* R (1始まり) */
-    if (fdc_send_byte(g->sec_n) != 0) goto fail;     /* N */
-    if (fdc_send_byte((u8)eot) != 0) goto fail;      /* EOT */
-    if (fdc_send_byte(g->gap3) != 0) goto fail;      /* GPL */
-    if (fdc_send_byte(FDC_DTL_UNUSED) != 0) goto fail;  /* DTL */
+    if (fdc_send_sector_command(FDC_CMD_READ_DATA, drv, cyl, head, sect, count, g) != 0)
+        goto fail;
 
     /* 4. 完了の IRQ。上限は機構の最悪値 (fdc.h の FDC_ROT_TICKS_WORST)。 */
     phase = "irq";

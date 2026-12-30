@@ -99,15 +99,19 @@ static int translate(BYTE pdrv, LBA_t *sector, UINT count)
     return 1;
 }
 
+#include "fat_write_run.inc"
+
 DRESULT disk_read(BYTE pdrv, BYTE *buf, LBA_t sector, UINT count)
 {
+    DRESULT result = flush_write_run();
+    if (result != RES_OK) return result;
     Device *d = volume_device(pdrv);
     if (!d) return RES_NOTRDY;
     if (!translate(pdrv, &sector, count)) return RES_PARERR;
     return dev_blk_read_lba(d, sector, count, buf) ? RES_ERROR : RES_OK;
 }
 
-DRESULT disk_write(BYTE pdrv, const BYTE *buf, LBA_t sector, UINT count)
+static DRESULT write_sectors(BYTE pdrv, const BYTE *buf, LBA_t sector, UINT count)
 {
     Device *d = volume_device(pdrv);
     if (!d) return RES_NOTRDY;
@@ -126,7 +130,7 @@ DRESULT disk_write(BYTE pdrv, const BYTE *buf, LBA_t sector, UINT count)
 
 DRESULT disk_ioctl(BYTE pdrv, BYTE cmd, void *buf)
 {
-    if (cmd == CTRL_SYNC) return RES_OK;
+    if (cmd == CTRL_SYNC) return flush_write_run();
     Device *d = volume_device(pdrv);
     if (!d) return RES_NOTRDY;
     switch (cmd) {

@@ -14,14 +14,20 @@ static int allocated;
 u32 pgalloc_free_pages(void) { return 2048; }
 u32 pgalloc_alloc_phys(u32 owner, int n)
 {
-    FAIL_IF(owner != LEDGER_OWNER_KERNEL || n != 16 || allocated == 2, "pipe allocation");
-    return V2P(blocks[allocated++]);
+    FAIL_IF(owner != LEDGER_OWNER_KERNEL || n != 16, "block allocation");
+    for (int i = 0; i < 2; i++) {
+        if (allocated & (1 << i)) continue;
+        allocated |= 1 << i;
+        return V2P(blocks[i]);
+    }
+    return 0;
 }
 int pgalloc_free_n_owner(u32 owner, u32 pfn, int n)
 {
-    FAIL_IF(owner != LEDGER_OWNER_KERNEL || n != 16 || !allocated ||
-            pfn != V2P(blocks[2 - allocated]) / PAGE_SIZE, "pipe release");
-    allocated--;
+    int i = pfn == V2P(blocks[0]) / PAGE_SIZE ? 0 : 1;
+    FAIL_IF(owner != LEDGER_OWNER_KERNEL || n != 16 || !(allocated & (1 << i)) ||
+            pfn != V2P(blocks[i]) / PAGE_SIZE, "block release");
+    allocated &= ~(1 << i);
     return 1;
 }
 
@@ -74,8 +80,11 @@ static void limit(void *ctx, u64 *max)
     *max = fail_append && !--fail_append ? 0 : maximum;
 }
 static int write_result;
+static const char *expected;
 static int write_ino(void *ctx, u32 ino, const void *src, u32 n, u64 off)
 {
+    if (expected)
+        FAIL_IF(n != 2 || memcmp(src, expected, n), "shared output order");
     writes++;
     last_write = off;
     if (write_result) return write_result;
@@ -104,24 +113,38 @@ static void nested_redirects(void)
     u8 buf[8] = {0};
     length = write_result = 0;
     res_owner_set(1);
+    int before_lines = writes;
+    FAIL_IF(fd_redirect_to_file(1, "/x", FD_REDIR_APPEND), "open lines");
+    for (int i = 0; i < 1000; i++)
+        FAIL_IF(vfs_write_fd(1, "line\n", 5) != 5, "line write");
+    fd_redirect_reset(1);
+    FAIL_IF(writes != before_lines + 1 || allocated, "line batching");
+
+    expected = "ab";
     FAIL_IF(fd_redirect_to_file(1, "/x", FD_REDIR_APPEND) || fd_redirect_push(2, 1) ||
-            fd_redirect_write(1, "a", 1) != 1 || last_write ||
-            fd_redirect_write(2, "b", 1) != 1 || last_write != 1, "shared position");
+            fd_redirect_write(1, "a", 1) != 1 ||
+            fd_redirect_write(2, "b", 1) != 1 || fd_redirect_write(1, "", 0) ||
+            last_write || writes != before_lines + 2, "shared position");
+    expected = 0;
     fd_redirect_reset(2);
-    FAIL_IF(!vfs_fd_mount_busy(&length, 0) || fd_redirect_write(1, "c", 1) != 1 ||
+    FAIL_IF(!vfs_fd_mount_busy(&length, 0) ||
+            fd_redirect_write(1, "c", 1) != 1 || fd_redirect_write(1, "", 0) ||
             last_write != 2, "shared target closed early");
     FAIL_IF(fd_redirect_push(1, 1) || fd_redirect_to_file(1, "/y", FD_REDIR_APPEND) ||
-            fd_redirect_write(1, "d", 1) != 1 || last_write, "nested open");
+            fd_redirect_write(1, "d", 1) != 1 ||
+            fd_redirect_write(1, "", 0) || last_write, "nested open");
     fd_redirect_reset(1);
-    FAIL_IF(fd_redirect_write(1, "e", 1) != 1 || last_write != 3, "nested restore");
+    FAIL_IF(fd_redirect_write(1, "e", 1) != 1 ||
+            fd_redirect_write(1, "", 0) || last_write != 3, "nested restore");
     FAIL_IF(fd_redirect_push(2, 1), "share again");
     write_result = OS32_ERR_IO;
-    FAIL_IF(fd_redirect_write(2, "f", 1) != OS32_ERR_IO ||
+    FAIL_IF(fd_redirect_write(2, "f", 1) != 1 ||
             fd_redirect_write(1, "", 0) != OS32_ERR_IO ||
             fd_redirect_write(2, "", 0) != OS32_ERR_IO, "shared error");
     write_result = 0;
     FAIL_IF(fd_redirect_to_buffer(1, buf, sizeof(buf), 0) ||
-            fd_redirect_write(2, "g", 1) != 1 || last_write != 4, "shared replacement");
+            fd_redirect_write(2, "g", 1) != 1 ||
+            fd_redirect_write(2, "", 0) != OS32_ERR_IO || last_write != 4, "shared replacement");
     fd_redirect_reset(2);
     FAIL_IF(vfs_fd_mount_busy(&length, 0), "last reference retained");
     FAIL_IF(fd_redirect_push(2, 1) || fd_redirect_write(1, "a", 1) != 1 ||
@@ -188,10 +211,14 @@ static void nested_redirects(void)
         int before = truncations;
         FAIL_IF(fd_redirect_to_file(2, "/x", FD_REDIR_WRITE) != OS32_ERR_FULL ||
                 truncations != before, "full targets opened file");
+        int before_park = writes;
+        FAIL_IF(vfs_write_fd(1, "end", 3) != 3, "park write");
         fd_redirect_save(&parked);
-        fd_redirect_clear_state(&parked);
+        fd_redirect_reset_owned(1);
         FAIL_IF(!vfs_fd_mount_busy(&length, 0), "park closed file");
         vfs_close_owned(1);
+        fd_redirect_clear_state(&parked);
+        FAIL_IF(writes != before_park + 1 || allocated, "park flush");
         FAIL_IF(vfs_fd_mount_busy(&length, 0), "owner cleanup");
     }
 }
@@ -256,17 +283,18 @@ int probe(void)
     FAIL_IF(fd_redirect_to_file(1, "/x", FD_REDIR_APPEND) ||
             vfs_fstat64(1, &st, sizeof(st)) || st.st_size_hi != 1 ||
             vfs_fstat(1, &old) != OS32_ERR_OVERFLOW ||
-            vfs_write_fd(1, "x", 1) != 1 || last_write != BIG, "append position");
+            vfs_write_fd(1, "x", 1) != 1 || vfs_fstat64(1, &st, sizeof(st)) || last_write != BIG, "append position");
     fd_redirect_reset(1);
     fail_append = 2;
     FAIL_IF(fd_redirect_to_file(1, "/x", FD_REDIR_APPEND) != OS32_ERR_OVERFLOW ||
             fd_is_redirected(1) || writes != 2 || vfs_fd_mount_busy(&length, 0),
             "failed append retained descriptor");
     FAIL_IF(fd_redirect_to_file(1, "/x", FD_REDIR_APPEND), "redirect reopen");
+    static u8 direct[65536];
     write_result = OS32_ERR_ROFS;
-    FAIL_IF(vfs_write_fd(1, "x", 1) != OS32_ERR_ROFS, "redirect return");
+    FAIL_IF(vfs_write_fd(1, direct, sizeof(direct)) != OS32_ERR_ROFS, "redirect return");
     write_result = OS32_ERR_IO;
-    FAIL_IF(vfs_write_fd(1, "x", 1) != OS32_ERR_IO, "redirect second return");
+    FAIL_IF(vfs_write_fd(1, direct, sizeof(direct)) != OS32_ERR_IO, "redirect second return");
     write_result = 0;
     FAIL_IF(vfs_write_fd(1, "x", 1) != 1 ||
             vfs_write_fd(1, "", 0) != OS32_ERR_ROFS, "redirect first error");
@@ -274,7 +302,7 @@ int probe(void)
     FAIL_IF(fd_redirect_to_file(1, "/x", FD_REDIR_APPEND) ||
             vfs_write_fd(1, "", 0), "redirect reset");
     write_result = 1;
-    FAIL_IF(vfs_write_fd(1, "xx", 2) != 1 ||
+    FAIL_IF(vfs_write_fd(1, "xx", 2) != 2 ||
             vfs_write_fd(1, "", 0) != OS32_ERR_NOSPC, "redirect short write");
     fd_redirect_reset(1);
     nested_redirects();

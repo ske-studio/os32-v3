@@ -143,7 +143,7 @@ void _start(void)
           opens == 1 && opened_mode == KAPI_O_LARGEFILE, "readonly path attach");
     Device *d = &loop_slots[0].dev;
     check(d->total_sects == 8 && d->sect_size == 256 && d->blk_read &&
-          !d->blk_write && !d->blk_write_chs, "device geometry");
+          !d->blk_write, "device geometry");
     check(!loop_dev_read_chs(0,0,0,1,dst) && !memcmp(dst,image+DATA+256,256),
           "IPL bytes");
     check(!d->blk_read(d,2,1,dst) && dst[127]==33 && !dst[128] && !dst[255],

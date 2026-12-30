@@ -249,7 +249,7 @@ struct ehci_xp  { struct ehci_set sets[USB_DMA_SETS]; u8 used; };   /* used = �
 | E0b・E0c | OHCI の口で 1〜4 が通る |
 | E3 | 起動の行に `[ehci] module rc=0` と `[usb] ehci B:D.F ports=N`。カードの口で 1〜4 が通り、登録の行が `speed=high`、**2 の速さが 2.9 MB/s を超える**。抜く → `umount` で `ud0` が消える (IAAD が実機で落ちる事の確かめを兼ねる)。同じ USB メモリをハブ越しに → 1〜2 が通り (遅い)、§1 の行が出る。ハブを抜いて同じ口に USB メモリ → 高速に戻る。鍵盤を抜いて挿し直す → 打てる |
 
-- PC-98 は実機 Ra266 (NP21/W は `[usb] no OHCI candidate` のまま)。PowerMac は QEMU mac99 (`-device usb-ehci,id=e` に usb-storage、`-device pci-ohci,masterbus=e.0,firstport=0,num-ports=3`) と実機 QuickSilver。
+- PC-98 は実機 Ra266 (NP21/W は `[usb] no OHCI candidate` のまま)。PowerMac は QEMU mac99 (`-device usb-ehci,id=e -device usb-storage,bus=e.0`。鍵盤とマウスは内蔵の OHCI に付ける) と実機 QuickSilver。
 
 **実測** (Ra266、2026-12-30、618f241、uPD720101、KIOXIA 31 GB。上の段は udread で装置を直に読んだ値):
 
@@ -286,4 +286,4 @@ struct ehci_xp  { struct ehci_set sets[USB_DMA_SETS]; u8 used; };   /* used = �
   - `SYS16M` で足した 1 MB が PCI の装置から RAM に見えるか (今は引かず、窓を通す)。
   - 実機で: PortOwner が抜去で戻る事、番兵だけの列で IAAD が落ちるか、park の効き。
   - tick の中の EHCI の scan が予約 90 μs に収まるか。部品の実寸、池とヒープの増えの実数。
-  - QEMU の「usb-ehci + pci-ohci の masterbus」が mac99 で組めるか (QEMU の usb-hub は全速だけなので、ハブの受け渡しは実機だけ)。QuickSilver の内蔵 OHCI の数と MMIO の窓の空き。
+  - PowerMac で、低速・全速の機器を EHCI の口から付き添いの OHCI へ渡す道。QEMU 10.2.1 は `pci-ohci,masterbus=e.0` を断る (`doesn't support companion controllers`) ので、実機で見る。QuickSilver の内蔵 OHCI の数と MMIO の窓の空き。

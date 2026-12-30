@@ -10,7 +10,7 @@ sh_snd := $(SHLIB_OBJDIR)/snd
 sh_entries := userland/lib/snd/entries.inc
 SHLIBS := snd gui gui2 g3d cmd
 SHLIB_cmd_SRCS := userland/lib/cmd/cmdlib.c
-SHLIB_cmd_LIBS := $(APP_CRT_DIR)/syscalls.o $(APP_CRT_DIR)/help.o $(NANO_LIB)
+SHLIB_cmd_LIBS := $(APP_CRT_DIR)/syscalls.o $(APP_CRT_DIR)/makebuf.o $(APP_CRT_DIR)/help.o $(NANO_LIB)
 SHLIB_cmd_NAMES := __assert_func __errno __getline __os32_libc_exit _close _exit _fstat _lseek _open _read _sbrk _stat _write \
     abort atexit atoi bsearch calloc close exit fclose fflush fgetc fgets fileno fopen fprintf fputc fputs fread \
     free freopen fstat fwrite getc getchar isblank iscntrl isdigit isspace isxdigit lseek malloc memchr memcmp \

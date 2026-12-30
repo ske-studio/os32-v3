@@ -231,6 +231,7 @@ static int reboot_check(void *ctx)
 }
 
 u16 fd_redirect_ifmt(int fd, int *out_file_fd) { FAIL("redirect"); }
+void fd_redirect_flush_all(void) { }
 void _halt(void) { FAIL("halt"); }
 
 void platform_reset(void)

@@ -14,11 +14,11 @@
 | (ii-a) 実機 Ra266 立会い — 鍵盤 | 4: FEP-A-REALHW・TRI-TEXT-STOP-RA266・INPUT-REPEAT・INPUT-S4-CANCEL |
 | (ii-b) 実機 Ra266 立会い — USB の抜き挿し | 6: USB-STAT-1・USB-CLOCK-RA266・USB-TICK-BUDGET-1・USB-LANG・XUSB-RA266・EHCI-PLUG-RA266 |
 | (ii-c) 実機 Ra266 立会い — 見る・聴く | 8: WIN-VRAM-RH・TRI-HPOS-RA266・T4T7-RH・T7B-REALHW・T3D2-D15・DEVRES-P1・GUI-TERM-LIVE-FONT・GF-DATA-RA266 |
-| (ii-d) 実機 Ra266 立会い — FD と CD | 2: LAN-BULK-RESCUE-FD・RA266-CD-UNIFY-INSTALL |
+| (ii-d) 実機 Ra266 立会い — FD と CD | 3: LAN-BULK-RESCUE-FD・RA266-CD-UNIFY-INSTALL・FD-TRACK-WRITE |
 | (iii) 実機 PowerMac G4 (7400) | 8: R128-3D-RAW・PPC-OPNA-S6・N11-RH・PPC-LINK-G4・PPC-USB-RH・PPC-SPLASH-G4・PPC-IME-RH・PPC-EHCI-G4 |
 | (iv-a) pc98emu — 塞いでいた物が無くなった (先に回す) | 3: E9-1・T3C2-GUI・PPC-NEWLIB-HEAP-RECLAIM |
 | (iv-b) pc98emu — NP21/W | 19: HDPREP-2ND-DRIVE・NOFPU-1・NETCD-LGY98-NP21W・HOSTSVC-3・HOSTSVC-4・T4C1-GUEST・T4B-EXT2・H-7・SYNTH-IL・SAFE-REPLACE-REST・FEP-MISSING-STATUS・GFX2-W0-DIRECT-GUEST・SLIM-S4AB-GUEST・REDUNDANCY-E-GUEST・T3AB-R1・INPUT-V86・INPUT-CUI-BYTES・IO-TIER-LOAD・H-2 |
-| (iv-c) pc98emu — QEMU の PowerMac | 2: HSYNC-SAMESIZE・PPC-USB-LAN-RELEASE-DUP |
+| (iv-c) pc98emu — QEMU の PowerMac | 1: PPC-USB-LAN-RELEASE-DUP |
 | v3 の最終段 — 搭載メモリ量と構成ごと | 2: H-4・GFX-MODES-C480 |
 | 装置・像・道具が揃うのを待つ | 10: PPC-7450-IDLE-SPIN・PPC-745X-NAP-ERRATA・PPC-MMU-RH・PPC-DEC-RATE-G4・NOFPU-RH・FEPLEARN-2・MUCOM-J-WASAPI・SYNTH-L4・I18N-PPC-SCREEN・USB-HID-NONBOOT |
 | その段の前に片付ける | 2: GUI-DIRECT-APPS・DF-NOSPC-REST |
@@ -79,6 +79,7 @@ FD の差し替えと CD-R 1 枚。
 |---|---|---|---|
 | LAN-BULK-RESCUE-FD | 段 8 後の main の host_agent で成果物を公開し、Ra266 を旧救済 FD で起動。 `sfs lan on` → `sfs run hsync --root /hd0` で HDD を修復し、HDD 再起動後の ver と成果物の Commit を照合 | 旧像は生の SFS を使う。救済 FD と FD 像を 8b 以降で作り直し、HDD の /boot/rescue.img も新版になったら生の受け口と案内を消す | 本線 PM → 実機ノート ([段 8](../decisions/network/LAN_BULK_STAGE8_DESIGN.md)) |
 | RA266-CD-UNIFY-INSTALL | インストール CD の統一 (docs/decisions/INSTALL_CD_LAYOUT_DESIGN.md、DECISIONS U49 の追記 12-01) の PC-98 の受入の条件 6: 実装が main に入った後に、実機 Ra266 で統一盤の CD-R から FD 起動 → cdinst → HDD 起動を 1 回 | 2026-12-24 の入れ直しは FD と LAN で行う (CD を通らない) ため延ばす。次に HDD を入れ直す機会に、ユーザーの立会い | 本線 PM・実機ノート |
+| FD-TRACK-WRITE | フロッピーの書きを 1 トラック 1 命令にした版で、実機の FDC が同じ結果になるか | ホストの検査で、2HD の FAT12 への 128 KB の書きが 132 命令から 21 命令になり、読み返しが一致。ユーザー 2026-12-30「フロッピーの確認は後回し。とりいそぎエミュレータで確認が取れればいい」 | 2HD と 1.44 MB の FD へ 128 KB 以上のファイルを `cp` し、取り外して付け直した後の `cksum` が元と一致 (設計 [fdc_sector_transfer](../design/drivers/block/fdc_sector_transfer.md))。書込禁止の FD では今までと同じ書込禁止の表示。`cp` の秒数は観測だけ (合否なし) |
 
 ## (iii) 実機 PowerMac G4 (7400)
 
@@ -135,7 +136,6 @@ GUI の端末 (`/bin/t5a_display`、PowerMac は `/usr/bin/t5a_display.bin`)・m
 
 | ID | 何を残したか | 理由・今までの記録 | 次にする事・閉じる条件 |
 |---|---|---|---|
-| HSYNC-SAMESIZE | PowerMac で同サイズ・同 mtime の差し替えを確認する。[設計・受入 §6](../decisions/fs/HSYNC_SAMESIZE_DESIGN.md) | Ra266 は 2026-11-30、NP21/W は req199c で受入済み。PowerMac は hsync を配布済み、この確認は未実施 | QEMU で同サイズ・同 mtime を差し替え、宛先 CRC・再起動後の版・再実行時の SAME を照合する |
 | PPC-USB-LAN-RELEASE-DUP | ppc_usb_lan/link-sh の正常像で、link の無通信の失効が先に RELEASE を予約した後に上位の close が来る場合 (最初の終了理由が IDLE、run 46030555317 の 7455 rid 17)、ホストに同じ rid の RELEASE が 2 回出ていないか。 | 成功した run は証跡を残さず、失敗の証跡にも gate の RELEASE の記録が無かった。今の製品の挙動の確認で、仕組みは足さない (ユーザー指示 2026-11-28「シングルタスクには不要な機能は実装しないように」)。 | 次に ppc_usb_lan の証跡を取る時 (失敗時か、PM が 1 回だけ証跡を残して回す時) に、IDLE が先着した rid の operator・gate の記録で RELEASE の回数を数える。1 回なら行を消す。2 回なら別の票にする。 |
 
 ## v3 の最終段 — 搭載メモリ量と構成ごと

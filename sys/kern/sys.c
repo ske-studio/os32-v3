@@ -6,6 +6,7 @@
 #include "sys.h"
 #include "reboot.h"
 #include "sys/fs/vfs.h"
+#include "sys/fs/fd_redirect.h"
 #include "kprintf.h"
 #include "gfx_lifecycle.h"
 #include "sys/kern/mm/pgalloc.h"
@@ -28,6 +29,7 @@ void sys_register_reboot(struct reboot_hook *hook)
 
 void sys_reboot(void)
 {
+    fd_redirect_flush_all();
     if (vfs_sync() < 0) console_printf(7, "reboot: sync failed\n");
     for (struct reboot_hook *hook = reboot_hooks; hook; hook = hook->next)
         (void)hook->run(hook->context);

@@ -17,10 +17,6 @@
 #include "kstring.h"
 #include "kprintf.h"
 
-/* ST0 のビット定義と判定は sys/dev/block/fdc_decide.h / .c にある
- * (I/O を引かずにホストで試験するため — fdc_seek_tdd.md (旧版 59860ec05823))。 */
-#define FDC_DTL_UNUSED  0xFF    /* DTL未使用時の値 */
-
 /* 外部: tick_count (idt.c) */
 extern volatile u32 tick_count;
 
@@ -51,11 +47,6 @@ static int s_init_rc = -1;
 static u8  s_init_st0 = 0;
 static u8  s_init_0439_before = 0;
 static u8  s_init_0439_after = 0;
-
-/* fdc_seek / fdc_recalibrate_st0 の内部戻り値。
- * NR (媒体もドライブも無い) だけは **リトライも回復もしない** ので
- * 他の失敗と分ける。 */
-#define FDC_RC_NOT_READY  (-5)
 
 /* FD の受け皿 (fdc.h の FDC_BUF_BYTES の注記)。
  * 1 本の静的な領域を、DMA の窓 1 つ (1 トラック分) と先読みのスロット
@@ -224,14 +215,6 @@ static void fdc_motor_on(void)
 int fdc_read_sector(int drv, int cyl, int head, int sect, void *buf)
 {
     return fdc_read_sector_geom(drv, cyl, head, sect, fdc_get_geom(drv), buf);
-}
-
-/* ======================================================================== */
-/*  セクタ書き込み (ドライブの現在ジオメトリを使う — 既存API互換)            */
-/* ======================================================================== */
-int fdc_write_sector(int drv, int cyl, int head, int sect, const void *buf)
-{
-    return fdc_write_sector_geom(drv, cyl, head, sect, fdc_get_geom(drv), buf);
 }
 
 /* ======================================================================== */

@@ -92,9 +92,21 @@ static int fdd_read(Device *dev, u16 cyl, u8 head, u8 sect, void *buf)
 
 _Static_assert(FDC_RC_WRITE_PROTECTED == DEV_BLOCK_WRITE_PROTECTED, "write protection result");
 
-static int fdd_write(Device *dev, u16 cyl, u8 head, u8 sect, const void *buf)
+static int fdd_write_lba(Device *dev, u32 lba, int count, const void *buf)
 {
-    return fdc_write_sector(dev->bus_id, cyl, head, sect, buf);
+    const struct fdc_geom *g = fdc_get_geom(dev->bus_id);
+    const u8 *src = buf;
+    while (count > 0) {
+        struct fdc_run run;
+        int n = fdc_track_split(g, lba, count, &run);
+        if (!n) return -1;
+        int rc = fdc_write_sectors(dev->bus_id, run.cyl, run.head, run.sect, n, g, src);
+        if (rc) return rc;
+        lba += n;
+        count -= n;
+        src += n * g->bps;
+    }
+    return 0;
 }
 
 static int fdd_media_check(Device *dev, u32 *generation)
@@ -127,7 +139,7 @@ int fdc_register_devices(void)
         dev->bus_type = DEV_BUS_FDC;
         dev->ioctl = fdd_ioctl;
         dev->blk_read_chs = fdd_read;
-        dev->blk_write_chs = fdd_write;
+        dev->blk_write_u32 = fdd_write_lba;
         dev->media_check = fdd_media_check;
         if (dev_register(dev)) {
             if (i) dev_unregister(&drives[0]);

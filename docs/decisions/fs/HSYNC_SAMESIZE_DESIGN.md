@@ -1,6 +1,6 @@
 # HSYNC-SAMESIZE 設計票（r4・確定）
 
-> 状態: **現行 (2026-12-24)** — 実装済み。残りは PowerMac の受入。ユーザーの決裁 §7 の 2 件は U43 (2026-11-29) で案 A・完成木の運用に決まった。台帳 [DEFERRED_TESTS](../../tasks/DEFERRED_TESTS.md) の HSYNC-SAMESIZE。費用は Ra266 の LAN の実測 (ユーザー 2026-11-29「シリアルの記録を消してLANの実測に」)。
+> 状態: **現行 (2026-12-24)** — 実装済み。受入は NP21/W・Ra266・PowerMac (QEMU 7450、2026-12-30) で済み。ユーザーの決裁 §7 の 2 件は U43 (2026-11-29) で案 A・完成木の運用に決まった。費用は Ra266 の LAN の実測 (ユーザー 2026-11-29「シリアルの記録を消してLANの実測に」)。
 
 ## r3 → r4 の変更点
 
@@ -75,7 +75,7 @@ inventory のない木や単一ファイルは :1116 のバイト比較を使う
 | 項目 | PC-9821 | PowerMac G4 |
 |---|---|---|
 | コマンド・表示 | hsync bin、--verify、--root、SAME／MTIME／FAIL と上記詳細 | 同じ引数・既定・理由・詳細を使う |
-| 現在の受入経路 | NP21/W HostDrv、Ra266 SerialFS/LAN。シリアルと LAN は同じ HostFS の木で受ける | hsync は配布済み (userland/deploy.yaml)。ホスト側契約は共用。同サイズ・同 mtime のゲスト受入は未実施 (台帳 HSYNC-SAMESIZE) |
+| 現在の受入経路 | NP21/W HostDrv、Ra266 SerialFS/LAN。シリアルと LAN は同じ HostFS の木で受ける | hsync は配布済み (userland/deploy.yaml)。ホスト側契約は共用。同サイズ・同 mtime の差し替えは両機種で受入済み。PowerMac は 778762d で `reason=content_changed`、宛先の cksum と再起動後の版が替えた版、もう 1 回は `content_same` |
 | 提供者の差 | HostDrv は legacy 比較、SerialFS/LAN は inventory 対応なら CRC、非対応なら legacy | link 側にも同じ木・相対パス・CRC の意味を適用。機種別の比較関数・表示は増やさない |
 
 ## 6　段と受入

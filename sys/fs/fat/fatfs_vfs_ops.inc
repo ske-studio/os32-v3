@@ -1,3 +1,5 @@
+#include "fat_write_run.h"
+
 /* ======== FRESULT → VFSエラー変換 ======== */
 static int ff_to_vfs(FRESULT fr)
 {
@@ -230,6 +232,10 @@ static int ff_write_file(void *ctx, const char *path, const void *data, u32 size
         if (fr != FR_OK) { f_close(&fil); return ff_write_result(fc, fr); }
     }
 
+    struct fat_write_run run = {
+        .drive = fc->pdrv, .base = data, .size = size, .bps = fc->fatfs.ssize
+    };
+    fat_write_begin(&run);
     fr = f_write(&fil, data, size, &bw);
     /* f_close は最後のセクタとディレクトリエントリ (サイズ・クラスタ鎖) を
      * 書き戻す。ここが落ちると f_write が OK でも媒体には残らないので、
@@ -238,6 +244,7 @@ static int ff_write_file(void *ctx, const char *path, const void *data, u32 size
      * fatfs_vfs_sync は無条件に OK を返すので、閉じる時の失敗をここで
      * 拾わないと呼び手には見えない。 */
     fr_close = f_close(&fil);
+    fat_write_end();
 
     if (fr != FR_OK) return ff_write_result(fc, fr);
     if (fr_close != FR_OK) return ff_write_result(fc, fr_close);

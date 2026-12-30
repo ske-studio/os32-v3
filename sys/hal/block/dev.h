@@ -53,11 +53,9 @@ struct _Device {
 
     void       *priv;        /* ドライバ固有データへのポインタ */
 
-    /* CHS 系統 I/O (FDD, HDD, loop — sect は 1-based) */
+    /* CHS の読み (FDD, loop — sect は 1-based)。書きは LBA の口だけ。 */
     int       (*blk_read_chs)(Device *self, u16 cyl, u8 head, u8 sect,
                               void *buf);
-    int       (*blk_write_chs)(Device *self, u16 cyl, u8 head, u8 sect,
-                               const void *buf);
 
     /* CHS ジオメトリ (CHS デバイス用) */
     u16        cyls;          /* シリンダ数 */

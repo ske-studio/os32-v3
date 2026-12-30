@@ -12,7 +12,9 @@ extern u8 fat_image[];
 
 void wall_time_date(ClockDate *date) { *date = (ClockDate){.year = 2026, .month = 1, .day = 1}; }
 
-DRESULT disk_write(BYTE drive, const BYTE *buf, LBA_t sector, UINT count)
+#include "fat/fat_write_run.inc"
+
+static DRESULT write_sectors(BYTE drive, const BYTE *buf, LBA_t sector, UINT count)
 {
     if (drive || sector >= 2880 || count > 2880 - sector) return RES_PARERR;
     kmemcpy(fat_image + sector * 512, buf, count * 512);
@@ -25,6 +27,8 @@ void diskio_set_fdd_drive(int drv) { if (drv != 0) __builtin_trap(); }
 
 DRESULT disk_read(BYTE drive, BYTE *buf, LBA_t sector, UINT count)
 {
+    DRESULT rc = flush_write_run();
+    if (rc != RES_OK) return rc;
     if (drive || sector >= 2880 || count > 2880 - sector) return RES_PARERR;
     kmemcpy(buf, fat_image + sector * 512, count * 512);
     return RES_OK;
@@ -34,7 +38,8 @@ DRESULT disk_ioctl(BYTE drive, BYTE cmd, void *buf)
 {
     if (drive) return RES_PARERR;
     if (cmd == GET_SECTOR_SIZE) *(WORD *)buf = 512;
-    else if (cmd != CTRL_SYNC) return RES_PARERR;
+    else if (cmd == CTRL_SYNC) return flush_write_run();
+    else return RES_PARERR;
     return RES_OK;
 }
 

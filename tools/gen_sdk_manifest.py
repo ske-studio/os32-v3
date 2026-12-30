@@ -64,7 +64,7 @@ def main():
     out.append("  CC=i386-elf-gcc  AS=nasm  LD=i386-elf-ld")
     out.append("  -I<SDK>/include -I<SDK>/include/os32")
     out.append("  -T <SDK>/link/app.ld  -L<SDK>/lib")
-    out.append("  <SDK>/crt/crt0.o crt0_c.o syscalls.o help.o を先頭にリンク")
+    out.append("  <SDK>/crt/crt0.o crt0_c.o syscalls.o makebuf.o help.o を先頭にリンク")
     out.append("  最後に python3 <SDK>/bin/mkos32x.py で OS32X ヘッダを付ける")
     out.append("")
     out.append("提供ライブラリ ({} 本):".format(len(libs)))
