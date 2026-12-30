@@ -210,6 +210,10 @@ int usb_shell_start(void)
     int active = 0;
 
     usb_live_log = sysconfig_get_int(SYS_SYSTEM_CFG, "USBDIAG", 0) == 1;
+    struct usb_hc ehci;
+    u32 ecur = 0;
+    if (!usbp_ehci_next(&ecur, &ehci))
+        usb_load_ehci();
     /* Quiet every controller before enabling any shared interrupt line. */
     while (used < usb_hcd.hc_max) {
         struct usb_hc *hc = &usb_hcd.hc[used];
@@ -228,11 +232,17 @@ int usb_shell_start(void)
     if (!cur) usbp_log("[usb] no OHCI candidate");
     /* Failed starts may retain storage through quarantine or failed detach. */
     for (u32 i = 0; i < used; i++)
-        if (!usb_parts_hc_start(&usb_hcd.hc[i])) active++;
+        if (!usb_parts_hc_start(&usb_hcd, &usb_hcd.hc[i])) active++;
 #ifdef USB_STAT_DIAG
     stat_count = used;
 #endif
     if (!active) return 0;
+    if (usb_ehcd.ops) {
+        struct usb_hc *hc = usb_ehcd.hc;
+        hc->pci = ehci.pci;
+        if (!usbp_mmio_map(&hc->pci, 0, &hc->regs) &&
+            !usb_parts_hc_start(&usb_ehcd, hc)) active++;
+    }
     if (shell_tick_set(usb_core.service))
         usbp_log("[usb] tick register failed");
     run_service(usb_core.service);

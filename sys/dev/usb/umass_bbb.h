@@ -4,7 +4,7 @@
 enum { BBB_OK, BBB_FAILED, BBB_ERROR, BBB_GONE };
 struct bbb_cmd {
     u8 cdb[12], cdb_len, dir; /* 0: none, USB_DIR_IN: read, 1: write */
-    struct usb_dma data; /* caller-owned, must not cross a 64 KiB boundary */
+    struct usb_dma data; /* caller owns the buffer and any page list through completion */
     u32 len, timeout_ms;
 };
 struct bbb {

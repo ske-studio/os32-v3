@@ -49,7 +49,7 @@ static int dd_read(const char *name, u32 lba, int count, void *buf)
         }
         return 0;
     }
-    if (count != 1 || buf != sector) return OS32_ERR_INVAL;
+    if (count != (swapped ? 2 : 1) || buf != sector) return OS32_ERR_INVAL;
     transfers++;
     if (swapped) return OS32_ERR_STALE;
     if (lba) return OS32_ERR_INVAL;

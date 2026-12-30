@@ -15,7 +15,7 @@
 static u16 blocked_slots[PCI_MAX_DEVS];
 static unsigned blocked_count;
 
-static int ohci_resource(const struct pci_dev *dev, struct usb_pci_fn *out)
+static int usb_resource(const struct pci_dev *dev, struct usb_pci_fn *out)
 {
     struct pci_bar_resource bar;
     if (pci_bar_get(dev->bus, dev->dev, dev->fn, PCI_CFG_BAR0, &bar) ||
@@ -67,6 +67,17 @@ disable:
     return -1;
 }
 
+static u8 ehci_quiet[PCI_MAX_DEVS];
+
+int usbp_ehci_next(u32 *cur, struct usb_hc *hc)
+{
+    struct pci_dev dev;
+    while (!pci_get(*cur, &dev)) {
+        if (ehci_quiet[(*cur)++] && !usb_resource(&dev, &hc->pci)) return 0;
+    }
+    return -1;
+}
+
 static u8 ohci_quiet[PCI_MAX_DEVS];
 
 static struct ohci_firmware firmware[PCI_MAX_DEVS];
@@ -80,7 +91,7 @@ int usbp_hc_next(u32 *cur, struct usb_hc *hc)
         unsigned i = 0;
         while (i < blocked_count && blocked_slots[i] != ((dev.bus << 8) | dev.dev)) i++;
         *hc = (struct usb_hc){0};
-        if (i == blocked_count && !ohci_resource(&dev, &hc->pci)) {
+        if (i == blocked_count && !usb_resource(&dev, &hc->pci)) {
             hc->firmware = firmware[index];
             return 0;
         }
@@ -94,10 +105,12 @@ void pc98_usb_early_quiesce(void)
     struct pci_dev dev;
     blocked_count = 0;
     for (u32 i = 0; pci_get(i, &dev) == 0; ++i) {
+        ehci_quiet[i] = 0;
         if (dev.vendor != 0x1033 || dev.device != 0x00e0 ||
             dev.class != 12 || dev.subclass != 3 || dev.progif != 0x20) continue;
         u32 blocked;
         int rc = quiesce_function(&dev, &blocked);
+        ehci_quiet[i] = !rc;
         if (blocked) blocked_slots[blocked_count++] = (dev.bus << 8) | dev.dev;
         kprintf(KLOG_ATTR, "[usb] %u:%u.%u EHCI %s, OHCI %s\n", dev.bus, dev.dev, dev.fn,
                 rc ? "failed" : "quiet", blocked ? "blocked" : "ready");
@@ -107,7 +120,7 @@ void pc98_usb_early_quiesce(void)
         ohci_quiet[i] = 0;
         if (!pc98_usb_is_ohci(&dev)) continue;
         struct usb_hc hc = {.pci = {.bus=dev.bus, .dev=dev.dev, .fn=dev.fn}};
-        if (!ohci_resource(&dev, &hc.pci) && !usbp_mmio_map(&hc.pci, 0, &hc.regs)) {
+        if (!usb_resource(&dev, &hc.pci) && !usbp_mmio_map(&hc.pci, 0, &hc.regs)) {
             ohci_quiet[i] = ohci_takeover(&hc) == 0;
             firmware[i] = hc.firmware;
             usbp_mmio_unmap(&hc.pci, 0);

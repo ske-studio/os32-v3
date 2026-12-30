@@ -41,6 +41,7 @@ struct usb_hcd {
 
 int usb_module_init(struct usb_core_api *out);
 int ohci_module_init(struct usb_hcd *out);
+int ehci_module_init(struct usb_hcd *out);
 int usbkbd_module_init(const struct usb_class **out);
 int usbstor_module_init(const struct usb_class **out);
 int usbmouse_module_init(const struct usb_class **out);

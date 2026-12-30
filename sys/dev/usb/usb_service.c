@@ -1,7 +1,5 @@
 /* Cooperative replacement of FB controller/usb_controller.c:363-418. */
 #include "sys/dev/usb/usb_internal.h"
-#include "sys/dev/usb/ohci_regs.h"
-#include "endian_dma.h"
 struct hc_record {
     struct usb_hc *hc;
     u32 poll_deadline;
@@ -55,12 +53,12 @@ void usb_service(void)
         u32 p, now;
         if (hc->state != HC_RUNNING) continue;
         p = hc->isr_pending | hc->ops->intr_collect(hc); hc->isr_pending = 0;
-        if (p & OHCI_INTR_UE) { usb_hc_dead(hc, USB_WHY_UE); continue; }
+        if (p & USB_HCI_ERR) { usb_hc_dead(hc, USB_WHY_UE); continue; }
         hc->ops->scan(hc, 32);
         if (hc->state != HC_RUNNING) continue;
         usb_xfer_service(hc);
         now = usbp_ms();
-        if ((p & OHCI_INTR_RHSC) || usb_due(now, r->poll_deadline)) {
+        if ((p & USB_HCI_ROOT) || usb_due(now, r->poll_deadline)) {
             hc->needs_explore = 1; r->poll_deadline = now + 100;
         }
     }
@@ -72,9 +70,14 @@ void usb_service(void)
         if (hc->state != HC_RUNNING) continue;
         usb_explore_step(hc);
         if (hc->state != HC_RUNNING) continue;
-        if (hc->regs && hc->explore.step == EX_X9)
-            mmio_wr32_le((volatile u8 *)hc->regs + OHCI_INTERRUPT_ENABLE, OHCI_INTR_RHSC);
+        if (hc->ops->rh_idle && hc->explore.step == EX_X9)
+            hc->ops->rh_idle(hc);
     }
-    usb_class_tick(usbp_ms());
+    static u32 last_tick = ~0u;
+    u32 now = usbp_ms();
+    if (now != last_tick) {
+        last_tick = now;
+        usb_class_tick(now);
+    }
     usb_busy = 0; usbp_irq_restore(flags);
 }

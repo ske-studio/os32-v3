@@ -15,7 +15,7 @@ APP_DEP_cfg = userland/lib/cfg/libos32cfg.h $(MSG_HEADERS) userland/lib/msg/os32
 APP_CF_hsync := -Os
 APP_IN_hsync = $(HSYNC_OBJ)
 APP_DEP_hsync := userland/system/ext2_need.h userland/system/hsync_protect.inc userland/system/hsync_fep.inc \
-    lib/crc32_core.inc sys/kern/exec/os32x_hdr.c sys/kern/exec/os32x_hdr.h sys/include/endian_le.h sys/arch/$(ARCH)/arch_exec_image.h
+    sys/kern/exec/os32x_hdr.c sys/kern/exec/os32x_hdr.h sys/include/endian_le.h sys/arch/$(ARCH)/arch_exec_image.h
 APP_CF_lz4 := -Ilib -Isys/kern
 APP_IN_lz4 = $(LIB_PREFIX)lib/lz4_prog.o
 APP_DEP_v86 = userland/lib/snd/sndreset.h

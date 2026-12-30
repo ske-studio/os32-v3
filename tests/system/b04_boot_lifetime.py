@@ -143,7 +143,7 @@ def observe(config, case):
             cfg = Path("device-system.cfg")
             cfg.write_text('{"USBDIAG":1}\n')
             options.append(f"PPC_SYSTEM_CFG={cfg}")
-            options.append("KB_ROOT_USB=$(addprefix $(KB_OUT)/,usb.mod ohci.mod)")
+            options.append("KB_ROOT_USB=$(addprefix $(KB_OUT)/,usb.mod ohci.mod ehci.mod)")
             # The HDD packager requires usbkbd.mod. Boot the RAM root alone.
             make(*PPC_MAKE, f"IMAGE={image}", *options, "kernel")
             out = ppc_output(config)

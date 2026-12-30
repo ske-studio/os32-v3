@@ -218,6 +218,13 @@ MOD_ohci_OWNER := デバイス固有実装|usb
 MOD_ohci_SRCS := $(addprefix sys/dev/usb/,ohci_body.c ohci_dmamem.c ohci_done.c ohci_init.c ohci_roothub.c ohci_sched.c ohci_unlink.c)
 MOD_ohci_RESIDENT := sys/dev/usb/usb_load.c
 
+MODULES += ehci
+MOD_ehci_ON := pc98 powermac
+MOD_ehci_NEED := $(if $(filter powermac,$(PLATFORM)),USB EXEC)
+MOD_ehci_OWNER := デバイス固有実装|usb
+MOD_ehci_SRCS := $(addprefix sys/dev/usb/,ehci_body.c ehci_dmamem.c ehci_done.c ehci_init.c ehci_roothub.c ehci_sched.c ehci_unlink.c)
+MOD_ehci_RESIDENT := sys/dev/usb/usb_load.c
+
 MODULES += xgip
 MOD_xgip_ON := pc98 powermac
 MOD_xgip_NEED := $(if $(filter powermac,$(PLATFORM)),USB EXEC)

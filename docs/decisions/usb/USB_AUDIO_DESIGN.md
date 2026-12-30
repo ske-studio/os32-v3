@@ -191,16 +191,14 @@ pump(x):  枠 i の frame 数 = rate / 1000、`pkt_acc += rate % 1000` が 1000 
 | A3 | sys/dev/usb/uaudio.h・uaudio_desc.c (170)・uaudio.c (380)・usbaudio_body.c (15) — 全部新設 | +590 |
 | A4 | sys/conf/modules.mk・tools/module_schema.py (行 27、`dependencies=(14,)`)・tools/prototypes/usbaudio_imports.def・usb_driver_contract.h・sys/platform/pc98/usb_load.c・kernel_boot_memory.inc (池の式に 2 頁)・sys/platform/powermac/input_keymap_backend.c・snd2_reg.c・**snd2_stream.c**・userland/lib/snd/pump.c・build/core.yaml・config.h・ownership.mk・tools/ci/replay・第三者の許諾の一覧 | +140 |
 - PowerMac (P2 まで): `pm_usb_boot` の `pm_usb_platform_init` の後・`pm_usb_scan` の前に `if (!usbaudio_module_init(&cls)) usb_class_register(cls);`。init を通さないと面が取られない。
-- 大きさ: usbaudio.mod は text 約 6.5 KB・ファイル 約 10.5 KB・3 頁。usb.mod 約 +0.2 KB、ohci.mod 約 +0.8 KB、常駐 約 +0.3 KB。挿した後は輪 16 KB が残る。16 B の塊は 24 個 / 174。起動 FD は 0。DMA の池は音 +2 頁。USB の設計を全部入れた時の数は次の表 (4 KB の頁)。
+- 大きさ: usbaudio.mod は text 約 6.5 KB・ファイル 約 10.5 KB・3 頁。usb.mod 約 +0.2 KB、ohci.mod 約 +0.8 KB、常駐 約 +0.3 KB。挿した後は輪 16 KB が残る。16 B の塊は 24 個 / 430。起動 FD は 0。DMA の池は音 +2 頁。USB の設計を全部入れた時の数は次の表 (4 KB の頁)。
 
-| 機種 | 今 | 音 | 大容量 | EHCI | 合計 |
-|---|---|---|---|---|---|
-| PC-98 の予約の上限 (OHCI 3 台) | 21 | 2 | 4 | 2 | 29 / 32 |
-| Ra266 の実際 (OHCI 2 台) | 19 | 2 | 4 | 2 | 27 / 32 |
-| PowerMac QuickSilver (USB 専用の 16 頁) | 6 (HC の枠 3 台) | 2 | 4 | 4 (EHCI 2 + OHCI の枠が 3 → 4 の 2) | 16 / 16 |
-| PowerMac mac99 (OHCI 1 台) | 2 | 2 | 4 | 2 | 10 / 16 |
+| 機種 | 今 (LAN・OHCI・PCM) | 音 | EHCI | 合計 |
+|---|---|---|---|---|
+| PC-98 の予約の上限 (OHCI 3 台) | 23 | 2 | 3 | 28 / 32 |
+| Ra266 (OHCI 2 台) | 20 | 2 | 3 | 25 / 32 |
 
-QuickSilver が残り 0 になるのは、HC が 5 台 (OHCI 4 + EHCI 1) 立ち、USB の大容量の機器をつないでいる間だけ。大容量の 4 頁は挿した時に取り、最後の 1 台を抜くと返す。ちょうど収まるので失敗はしないが、次に頁を足す物は入らない。QuickSilver の内蔵 OHCI の数は未確認。
+内訳は LAN 10、OHCI が HC ごとに 3、EHCI 3、PCM 4。大容量の記憶装置のデータは池を使わない (機器ごとの窓は普通のメモリ)。GeForce も池を使わない。PowerMac も同じ 32 頁の池で、USB は OHCI が HC ごとに 3、EHCI 3 (内蔵の音は 5 頁)。QuickSilver の内蔵 OHCI の数は未確認。
 
 - import: `usb_xfer_setup_ext`・`usb_xfer_start`・`usb_xfer_unsetup_begin`・`usb_ctrl_async`・`usb_ctrl_cancel_owner` (渡し役)、`usbp_mem_alloc`・`usbp_dma_alloc`・`usbp_log`、`snd2_register`・`snd2_unregister`・`snd2_advance`。
 

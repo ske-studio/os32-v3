@@ -228,6 +228,15 @@ COMPONENTS = (
          init_symbol='ohci_module_init', imports_symbol='ohci_import_slots',
          ops_symbol='ohci_module_ops', ops_names=('initialize',)),
 
+    dict(name='EHCI', path='/boot/ehci.mod', dependencies=(14,), required=False,
+         module_id=22, phase=CONSTANTS['PHASE_POST_ROOT'],
+         required_flags=CONSTANTS['FLAG_PAIR'], allowed_flags=CONSTANTS['FLAG_PAIR'],
+         stop_allowed=0, positional_imports=0, ops_version=1, ops_slots=1,
+         image_max=65536, mem_max=65536, load_span_max=81920,
+         reloc_max=2048, export_max=1,
+         init_symbol='ehci_module_init', imports_symbol='ehci_import_slots',
+         ops_symbol='ehci_module_ops', ops_names=('initialize',)),
+
     dict(name='XGIP', path='/boot/xgip.mod', dependencies=(14,), required=False,
          module_id=25, phase=CONSTANTS['PHASE_POST_ROOT'],
          required_flags=CONSTANTS['FLAG_PAIR'], allowed_flags=CONSTANTS['FLAG_PAIR'],

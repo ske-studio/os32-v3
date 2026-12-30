@@ -43,14 +43,15 @@
 |---|---|---|---|---|
 | **usb.mod** (芯) | 14 | usb_cfgparse・usb_detach・usb_enum・usb_explore・usb_hc_dead・usb_hub・usb_req・usb_service・usb_xfer・usb_class.c (旧 usb_classes.c)・hid_report.c・usb_core_body.c (新) | 約 14.2 KB | 4 |
 | **ohci.mod** | 21 | ohci_done・ohci_init・ohci_roothub・ohci_sched・ohci_unlink・ohci_dmamem.c (旧 usb_dmamem.c)・ohci_body.c (新: init・`ohci_isr`・`struct usb_hc` 3 個 2,280 B) | 約 8.6 KB | 3 |
+| **ehci.mod** | 22 | ehci_body・ehci_dmamem・ehci_done・ehci_init・ehci_roothub・ehci_sched・ehci_unlink ([USB_EHCI_DESIGN](USB_EHCI_DESIGN.md) §7)。両機種に配る | — | — |
 | **usbkbd.mod** | 23 | hid_kbd.c・hid_kbd_map.c・usbkbd_body.c (新) | 2,081 B (測) | 1 |
 | **usbmouse.mod** | 24 | hid_mouse.c・usbmouse_body.c (新) | 1,606 B (測) | 1 |
 | **xgip.mod** (PowerMac は 2026-12-26 から、HDD だけ) | 25 | xgip_pad.c・xgip_body.c (新) | 2,469 B (測) | 1 |
 | **hidpad.mod** (PowerMac は H7 から) | 28 | hid_pad.c・hidpad_body.c・pad2_map.c・pad2_table.S (製品表 0 件) | PC-98 4,232 B、PowerMac 10,904 B (測) | 2 |
 | **atapi.mod** | 20 | atapi.c・atapi_body.c (旧 cd_body.c) | 約 3.8 KB | 1 |
 
-- 行は 1 つの表 (tools/module_schema.py) に両機種で 1 本ずつ。上限の値は今の行 14 と同じ、ops_version は 1 (kernel と同じ像で組むので段ごとに上げない)。行 21・23〜25・28 は `dependencies=(14,)`。行 4 (`ATAPI_ISO`、cd.mod) は C1 で消して欠番にする。
-- 予約だけ: 22 ehci.mod (`struct usb_hcd` を返す。芯に残る OHCI のレジスタの 2 か所 — `usb_service` の UE/RHSC の判定と RHSC の許可 — を先に `usb_hc_ops` の後ろへ)、26 usbstor.mod (クラス + 常駐の Device の口)、27 usbaudio.mod (クラス + snd2 の登録)。bulk・isochronous の転送はその段の設計。
+- 行は 1 つの表 (tools/module_schema.py) に両機種で 1 本ずつ。上限の値は今の行 14 と同じ、ops_version は 1 (kernel と同じ像で組むので段ごとに上げない)。行 21〜25・28 は `dependencies=(14,)`。行 4 (`ATAPI_ISO`、cd.mod) は C1 で消して欠番にする。
+- 26 usbstor.mod はクラス + 常駐の Device の口。予約だけ: 27 usbaudio.mod (クラス + snd2 の登録)。
 - 部品の組み方は、mod-build の共通の規則の表に行を足す。
 - 常駐に置く物: iso9660.c・iso9660_media.c (PC-98 に 約 +5.2 KB、PowerMac は元から)、sys/dev/usb/usb_parts.c (新、読み手と渡し役)、usbp_* の機種の口、鍵盤の表の getter。
 - 芯を常駐にしない理由: PC-98 の全部の機械に 約 16 KB が載る。部品なら OHCI の無い機械は USB の部品が 0 (今は 36 KB)。
@@ -100,6 +101,7 @@ int usb_parts_hc_start(struct usb_hc *hc);                 /* 0 = 動いた */
 - 抜き差し: 抜くと芯が `detach` → `release` を呼び、クラスが置き場を返す。部品と登録は残り、挿し直しで同じクラスに合う。
 
 ## 5. 読む順と失敗の扱い
+静止済みの EHCI があれば usb_shell_start の先頭で usb.mod に依存する ehci.mod を読む。読み込みに失敗しても OHCI を始める。OHCI が 1 台以上動いた後に、読み込めた EHCI を始める。
 ```text
 part_start(r, entry, exports):  return entry(part_out) ? MODULE_INIT_FAILED : 0        // 表を埋めるだけ
 part_load(q, out, h):  q を写し .start = part_start、part_out = out → module_load → module_start

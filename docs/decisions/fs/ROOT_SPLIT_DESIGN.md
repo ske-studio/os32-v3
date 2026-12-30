@@ -35,12 +35,12 @@
 |---|---|---|---|---|
 | 1 | boot/loader_hdd.asm → boot_main | /boot/vmkernel.lz4 | core | 前 |
 | 2 | kernel.c vfs_mount("/")・machcfg_load_root、kernel_boot_memory.inc (legacy_init・kdebug_load・atapi_module_load・kcg_module_load・unicode_file_load・kernel_boot_e82557) | /etc/machine.cfg・system.cfg・netcd.cfg、/boot/v86.mod・kdebug.bin・hwdev.mod・atapi.mod・kcg.mod・e82557.mod、/sys/unicode.bin | core | 前 |
-| 3 | kernel.c fm_module_load・pcm86_module_load・pcm_module_load・lgy98_boot・pc98_usb_boot | /boot/fm.mod・pcm86.mod・pcm.mod・lgy98.mod、usb.mod・ohci.mod・xgip.mod・usbkbd.mod・usbmouse.mod・hidpad.mod | core・programs | 前 |
+| 3 | kernel.c fm_module_load・pcm86_module_load・pcm_module_load・lgy98_boot・pc98_usb_boot | /boot/fm.mod・pcm86.mod・pcm.mod・lgy98.mod、usb.mod・ohci.mod・ehci.mod (検出時)・xgip.mod・usbkbd.mod・usbstor.mod・usbmouse.mod・hidpad.mod | core・programs | 前 |
 | 4 | sqlite_engine.c services_boot → fep_boot.c fep_boot_start | /boot/sqlite.mod・fep.mod、/etc/settings.db・fep_user.db / **/db/fep_m.db** | core / data | 前 / **後** |
 | 5 | boot_splash、trident・cirrus・geforce_module_load、shlib_init、bootlog_save | /boot/*.osri・trident.mod・cirrus.mod・geforce.mod、/sys/lib/libos32gui.shlib、/var/log/boot.log (書く。別名込みで最大 3 本 [sol]) | 混在 | 前 |
 | 6 | shell_loop.c shell_loop_run → userland/shell/ui.c shell_run | /sys/shell.bin か /bin/gshell.bin、/etc/profile、$HOME/.profile・.sh_history (HOME=/、16 件 [sol]) | core・gui | 前 |
 
-- PowerMac [確]: カーネルは OF が #2 Apple_HFS から読む。root_boot.c (`/`・kdebug_load) → machcfg_load_root → gem_boot (/boot/gem.mod) → pm_ide_boot・pm_cd_boot (atapi.mod) → console_text.c (/sys/unicode.bin・/fonts/shino16.kcg) → boot_splash_begin → usb_load.c (usb・ohci・usbkbd・usbmouse) → snd_boot.c (awacs.mod) → services_boot → shell_loop_run。
+- PowerMac [確]: カーネルは OF が #2 Apple_HFS から読む。root_boot.c (`/`・kdebug_load) → machcfg_load_root → gem_boot (/boot/gem.mod) → pm_ide_boot・pm_cd_boot (atapi.mod) → console_text.c (/sys/unicode.bin・/fonts/shino16.kcg) → boot_splash_begin → usb_load.c (usb・ohci・xgip・usbkbd・usbstor・usbmouse・hidpad、EHCI の検出時は ehci。xgip と hidpad は programs、ほかは core) → snd_boot.c (awacs.mod) → services_boot → shell_loop_run。
 - 後ろに在るのは /db の辞書だけ。先頭に /db が無ければ `vfs_stat` は NOTFOUND (ext2_dir.c ext2_lookup [sol]) で、services_boot は辞書なしの SQLITE_ONLY で進む [確]。GUI は /usr/share/fonts (後) が要るので CUI に落とす (§4)。
 
 | 置き場 | 今の大きさ | 内訳 |

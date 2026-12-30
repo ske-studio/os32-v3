@@ -89,7 +89,7 @@ G2 で GUI.PKG を両機種の Normal 以上に揃えた。G3 の [製品受入]
 
 | 順 | 段 | 揃える物 | 大きさ | 先に要る物 |
 |---|---|---|---|---|
-| 済み | U104・U106・音 | 装置の部品 (gem・atapi・awacs・opna・USB 7 本)、sqlite.mod、PCM と mucom。G4 での音は台帳 PPC-OPNA-S6 | — | — |
+| 済み | U104・U106・音 | 装置の部品 (gem・atapi・awacs・opna・USB 7 本と、コントローラを見つけた時に読む ehci.mod)、sqlite.mod、PCM と mucom。G4 での音は台帳 PPC-OPNA-S6 | — | — |
 | 1 | N1 | 済み (bdf4c0375、QEMU で合格 req423)。/bin の命令 24 本、許諾の文書、settings・filetypes の初期値 | 中 | — |
 | 1b | N1b | 済み。/bin/sh.bin の内蔵命令と環境変数の既定値を PC-98 と共通化 | 小 | N1 |
 | 2 | N3 | 済み。シェルの載せ替えの画面消去、失敗の表示、boot.log、`sfs lan off`・`peer` | — | — |

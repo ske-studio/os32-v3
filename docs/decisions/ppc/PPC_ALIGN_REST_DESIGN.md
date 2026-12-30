@@ -14,7 +14,7 @@
 | `[fb] full_rc=…`・`[fb] off …`・`[fb] close rc=…` | `ppc_kernel.c`・`console_text.c` |
 | `[lan] state=N link=N`・`[lan] off code=N`・`[lan] phy wait …`・`[link] heap used=N` | `lan_service.c` |
 | `[gem] quiesce …`・`[gem] phy …`・`[gem] clock rc=N` | `lan_service.c` |
-| `[usb] ohci bar0 …` | `usb_platform.c` |
+| `[usb] ohci bar0 …`・`[usb] ehci bar0 …` | `usb_platform.c` |
 | `[hostfs] init rc=N` | `hostfs_boot.c` |
 | `[<部品>] module rc=N pair=…` | 共通の `module_part_log`。`rc=2` は部品のファイルが無い時 |
 

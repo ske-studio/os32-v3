@@ -18,7 +18,13 @@ struct usb_pci_fn {
 struct usb_hc;
 /* Return 0 for the next candidate, clearing *hc before filling it. */
 int usbp_hc_next(u32 *cur, struct usb_hc *hc);
-struct usb_dma { u32 bus; void *va; u32 size; };
+int usbp_ehci_next(u32 *cur, struct usb_hc *hc);
+#define USB_SG_PAGES 17u
+/* With pages, bus is the offset into the first 4 KiB page and va is NULL. */
+struct usb_dma { u32 bus; void *va; u32 size; const u32 *pages; };
+/* Foreground storage transfers. A negative result invalidates the page list. */
+int usbp_dma_pages(const void *va, u32 len, int to_mem, u32 *pages);
+void *usbp_win_alloc(u32 bytes);
 /* Page allocation, alignment and no 64KB crossing [HW2]; failure < 0.
  * Quarantine retains storage for the entire boot lifetime. */
 int usbp_dma_alloc(u32 size, u32 align, struct usb_dma *out);

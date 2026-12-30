@@ -744,3 +744,4 @@ PowerMac 製品構成の include・link・弱シンボル違反は各 0 件。�
 | SND-IRQ0-RA266 | Ra266 で音を流している間の IRQ0 の最悪が 200 µs 以下か (前は 211 µs) | 2026-12-30 | 60 秒の再生 2 回で 145 µs (952b27a) と 188 µs (6325e76)、どちらも診断像。証拠はノートの evidence/2026-12-30/ra266-952b27a/ と ra266-6325e76-diag/ |
 | SND-HAL-RA266-IF0 | Ra266 で再生中の、PCM の割り込みと snd-advance の割り込み停止の時間 | 2026-12-30 | 6325e76 の診断像で verify_if0 rc=0: 最大 188 µs、pcm-irq 5,014 回・最悪 73 µs、snd-advance 30,832 回・47 µs、欠測 0。曲は繰り返すので 60 秒で止めた。証拠はノートの evidence/2026-12-30/ra266-6325e76-diag/ |
 | MPEG-S5-RA266 | 記録 6 の画素と速さ (主記憶の面を装置が直に読む形) | 2026-12-30 | タグ ra266-20261230f と docs/decisions/gui/DVD_SHADER_DESIGN.md の実測の節 — Ra266 で gfxdiag mpeg FAIL 0、time と SimpleMPEG の再生を記録 |
+| PPC-G4-EXT2-LOADER | 直したローダ (PR #90) で、PowerMac3,3 の HDD の `/boot/vmkernel.elf` からカーネルを読んで起動する | 2026-12-30 | docs/tasks/ppc/G4_PROCEDURE.md の「実機の結果（2026-12-30、51f64a2）」 — 3b679c3 の HDD のローダで、同じ版の vmkernel.elf を 1 本置いて再起動し、HDD から起動して `ver` に `Image CRC 73154bd8` が出た |

@@ -149,7 +149,7 @@ void pm_mpic_external(struct ppc_frame *frame)
 | IDE/ATAPI | **載せない** | PC-98 も割り込みを使わない (`irq_register` の使い手に `sys/dev/ata` は無い)。同じ形 = 見回り |
 | ESCC | **載せない** | PowerMac の ESCC は起動ログと前景の受信。PC-98 の IRQ4 は RS-232C の KAPI の受信で役目が違う |
 
-共有の線: 3,3 の map は 7 行とも別々の source (内蔵とスロットは分かれている)。スロットのカードの OHCI 2 つは 1 本を分け合う [推] ので、登録は PC-98 と同じ `IRQ_F_SHARED`。EHCI は手当てしない — 記録のある機体 (mac99・3,3) に無く、挿したカードの EHCI が鳴れば嵐の勘定が線を閉じて OHCI は見回りで動く。
+共有の線: 3,3 の map は 7 行とも別々の source (内蔵とスロットは分かれている)。スロットのカードの OHCI 2 つは 1 本を分け合う [推] ので、登録は PC-98 と同じ `IRQ_F_SHARED`。EHCI は割込みを使わない (USBINTR=0、[USB_EHCI_DESIGN](../usb/USB_EHCI_DESIGN.md) §6)。
 
 ## 7. 部品 (.mod) から登録・解除する口
 **PC-98 と同じ名前・同じ型・同じ import**。PowerMac だけの口は作らない。

@@ -1,7 +1,7 @@
 # USB のほかの種類の機器 (音・MIDI・大容量・MO・CD/DVD・EHCI)
 
-> 状態: **実装中 (2026-12-30)** — 設計は 5 本とも確定 (下の表)。FAT の部品 (X1a〜X1c) と大容量 (B1・S1〜S5) は実装済みで、S2〜S5 は両機種の受入待ち。MIDI・音・EHCI は未着手。残る条件は §9 の EHCI の 2 つ。段 R1 (調べ) だけは設計が無い。
-> 完了の基準: 音 (A1〜A4)・MIDI (M1〜M3)・FAT の部品 (X1)・USB メモリの読み書き (B1・S1〜S5)・EHCI (E0〜E5) が両機種の受入を通り、段 R1 の報告が出る。
+> 状態: **実装中 (2026-12-30)** — 設計は 5 本とも確定 (下の表)。FAT の部品 (X1a〜X1c)・大容量 (B1・S1〜S5)・EHCI (E0〜E3) は実装済みで、S2〜S5 は両機種の受入待ち、EHCI は実機の PowerMac (G4) が未確認。MIDI・音は未着手。段 R1 (調べ) だけは設計が無い。
+> 完了の基準: 音 (A1〜A4)・MIDI (M1〜M3)・FAT の部品 (X1)・USB メモリの読み書き (B1・S1〜S5)・EHCI (E0〜E3) が両機種の受入を通り、段 R1 の報告が出る。
 
 ユーザー (2026-12-23)「他のクラスの汎用ドライバーの実装計画を立てておいてください。」「4はMOも含めて。ドライブがあります。個人的にはUSBメモリより5のほうが早いほうが良いが。」「MIDIはSC-8820があります。」。HID は [TASK_USB](TASK_USB.md)。
 手本の略号: `FB:` = FreeBSD の sys/dev/usb (f22d6599、BSD-2)、`MP:` = NetBSD usr.bin/midiplay/midiplay.c 1.34 (BSD-2)、「網」= 行数・許諾の頭・該当の行だけを見た物 (2026-12-23)。大きさは全部見積もり。
@@ -12,7 +12,7 @@
 | [USB_AUDIO_DESIGN](../../decisions/usb/USB_AUDIO_DESIGN.md) | A1〜A4 | 確定、未着手。返事待ち無し |
 | [FAT_MODULE_DESIGN](../../decisions/fs/FAT_MODULE_DESIGN.md) | X1a〜X1c | 済み。X1a・X1b (2369e5d63) は NP21/W (req432) と Ra266、X1c (d2fcbcbd0) は QEMU の PowerMac (req434) で合格 |
 | [USB_STORAGE_DESIGN](../../decisions/usb/USB_STORAGE_DESIGN.md) | B1・S1〜S5 | B1・S1〜S5 実装済み (S2〜S5 は両機種の受入待ち)。返事待ち無し |
-| [USB_EHCI_DESIGN](../../decisions/usb/USB_EHCI_DESIGN.md) | E0〜E5 | 確定、未着手。E1 は §9 の残る 2 つの条件の待ち、E0 は待たない |
+| [USB_EHCI_DESIGN](../../decisions/usb/USB_EHCI_DESIGN.md) | E0・E0b・E0c・E1〜E3 | 実装済み。Ra266 で読み書きと速さを確認、QEMU mac99 合格、G4 は未確認 |
 
 設計どうしの境目 (番号・順・共有の口) は §11。
 
@@ -42,29 +42,29 @@
 | クラスの表 | 8 (usb_internal.h)、stor を足して今 6 | **8 のまま** (midi・audio を足してちょうど) | §11 の 7 |
 | alt・512 B 超の構成記述子・複数の interface | usb_cfgparse.c、usb_enum.c | 音だけが待つ | USB_AUDIO_DESIGN §2 (A1) |
 | isochronous | 無い | 約 140 行。音だけが待つ | USB_AUDIO_DESIGN §3 (A2) |
-| 16 KB の bulk の緩衝、前景の待ち `usb_wait`、CLEAR_HALT | 実装済み (usb_parts.c・umass_bbb.c) | 無し (外部緩衝の口は音の A3 も使う) | USB_STORAGE_DESIGN §2 (B1) |
+| bulk の緩衝、前景の待ち `usb_wait`、CLEAR_HALT | 実装済み (usb_parts.c・umass_bbb.c・usb_blkdev.c) | 無し (外部緩衝の口は音の A3 も使う) | USB_STORAGE_DESIGN §2 (B1) |
 | 抜き挿し | 自動 mount はしない。Device を登録し利用者が `mount` | S2 の中 | USB_STORAGE_DESIGN §4 |
 | FAT と VFS の側 | §4 | X1 | FAT_MODULE_DESIGN |
-| EHCI | 静止だけ。usb_service.c、usb_parts.c | 部品 約 800 行 + 芯と常駐。速さ・DVD が待つ | USB_EHCI_DESIGN |
-| 部品の行 | 上限 32 (sys/kern/module/module_schema.h)、今 25 | 4 本を足して 29 | §11 の 8 |
+| EHCI と 64 KB の転送 | 実装済み (部品 ehci.mod、記憶装置は行き先へ直に DMA) | 無し | USB_EHCI_DESIGN |
+| 部品の行 | 上限 32 (sys/kern/module/module_schema.h)、今 28 | 音・MIDI の 2 本を足して 30 | §11 の 8 |
 
 ## 3. 順
-初めの案は MIDI・音・FAT の部品 → USB メモリの読み → EHCI と「書き・MO・CD/DVD」→ R1 だった。FAT の部品と大容量は実装済みなので、**残りの実装は MIDI・音・EHCI (E0 から)、最後に R1**。大容量は受入が残る。段の中身・検査・受入は各設計が持つ。
+初めの案は MIDI・音・FAT の部品 → USB メモリの読み → EHCI と「書き・MO・CD/DVD」→ R1 だった。FAT の部品・大容量・EHCI は実装済みなので、**残りの実装は MIDI・音、最後に R1**。大容量は受入が残る。段の中身・検査・受入は各設計が持つ。
 | 段 | 中身 | 前提 | 大きさ | 確かめ |
 |---|---|---|---|---|
 | M1 | usbmidi クラスと usbmidi.mod、カーネルの生の MIDI の出口の登録の口 | 無し (独立) | 1 日 | host の検査、実機の行 |
 | M2 | KAPI 2 本、libos32snd の装置 1〜4 | M1 | 1 日 | `sndl_test midi 1`、実機で SC-8820 が鳴る |
 | M3 | midiplay の移植 (本体は無修正、橋だけ書く) | 無し (M1・M2 と並列) | 1 日 | host_agent の偽 MIDI 出力で CI (装置 0)、実機は耳 |
-| A1〜A4 | 芯の土台 → isochronous OUT → 記述子とクラス → usbaudio.mod と既定の出口 | A1 は E0 と直列、A2 は B1 と直列 (同じ ohci_sched.c、順は問わない)、A3 は B1 の外部緩衝の口 | 4 日 | QEMU の usb-audio を wav へ。実機 |
+| A1〜A4 | 芯の土台 → isochronous OUT → 記述子とクラス → usbaudio.mod と既定の出口 | A2 は B1 と直列 (同じ ohci_sched.c、順は問わない)、A3 は B1 の外部緩衝の口 | 4 日 | QEMU の usb-audio を wav へ。実機 |
 | X1a〜X1c | VFS の直しと FAT の橋の分け → fatx.mod (PC-98) → PowerMac | USB に依らない。X1a は S2 より先 | 約 2.5 日 | host の試験。loop の FAT32 の像を両機種で `mount /m lo0 fat` |
-| B1 | 実装済み。16 KB の bulk、`usb_wait`、CLEAR_HALT | 無し (X1a・M1 と並列) | 1 日 | host の偽 OHCI |
+| B1 | 実装済み。64 KB の bulk、`usb_wait`、CLEAR_HALT | 無し (X1a・M1 と並列) | 1 日 | host の偽 OHCI |
 | S1 | BOT と SCSI (実装済み) | B1 | 1 日 | host の偽装置 |
 | S2 | usbstor.mod: `udN` の登録・抜去、512 B の読み (実装済み) | S1・X1a。PowerMac は部品化 P2 の後 | 1 日 | QEMU の usb-storage に FAT32 の像。実機で USB メモリ `mount /u ud0 fat` |
 | S3 | 書き、flush、取り外せる媒体、**MO の 512 B の媒体** (実装済み) | S2。書く媒体の現物 (§9) | 1〜1.5 日 | QEMU で書いてホストで照合。実機は USB メモリ |
 | S4 | 2048 B: CD/DVD と **MO の 640 MB・1.3 GB** (実装済み) | S3 | 半日〜1 日 | QEMU で ISO。実機で MO 640 MB |
 | S5 | ext2 を USB の機器で (512 B だけ、区画なしの全体、format 対応済み) | S3 | 半日 | QEMU |
-| E0〜E5 | EHCI。E0 (芯の口) → E1 → E2・E3 ∥ E4 → E4b → E5a (PC-98)・E5b (PowerMac) | E0 は B1 の後。**E1 は残る 2 つの条件** (§9)。S3〜S5 と並列 | 6〜7 日 | 偽 EHCI、QEMU の usb-ehci、実機で速さ |
-| R1 | **調べだけ**: 外した物 (プリンタ・シリアル・UVC・PTP・CCID・録音・USB の FD・TT/split・EHCI の割込みと isochronous・ホスト側の NCM) のうち、戻す物を使い道・口・機材で精査 | E5 | 半日 | 報告 |
+| E0〜E3 | 実装済み。EHCI と 64 KB の転送 | — | — | Ra266 と QEMU mac99 で確認、G4 は未確認 (USB_EHCI_DESIGN §8) |
+| R1 | **調べだけ**: 外した物 (プリンタ・シリアル・UVC・PTP・CCID・録音・USB の FD・TT/split・EHCI の割込みと isochronous・ホスト側の NCM) のうち、戻す物を使い道・口・機材で精査 | E3 | 半日 | 報告 |
 
 合計は設計の見積もりの和で 約 21〜23 日。並列は M ∥ A ∥ X1、E ∥ S3〜S5。
 
@@ -95,7 +95,7 @@
 Brain は OS32 の移植先。要るのは Brain の上の OS32 が USB の device 側 (CDC-NCM) になる事で、Brain への移植の計画の一部。ホスト側の NCM (PC-98・PowerMac と Brain を USB で直につなぐ) は R1 で見る。
 
 ## 8. DVD — 確定
-DVD の再生の条件は「UDMA66 以上、SATA、**または USB 2.0 (EHCI) の DVD ドライブ**」。OHCI では映像に足りない (bulk の理論上限 1.19 MB/s、手元で未照合)。実効の速さは E5 で測る。v4 の票 (docs/tasks/v4/README.md) への反映は PM。
+DVD の再生の条件は「UDMA66 以上、SATA、**または USB 2.0 (EHCI) の DVD ドライブ**」。OHCI では映像に足りない (bulk の理論上限 1.19 MB/s、手元で未照合)。EHCI の実測は USB_EHCI_DESIGN §8。v4 の票 (docs/tasks/v4/README.md) への反映は PM。
 
 ## 9. 決まった事 (ユーザー 2026-12-23)
 | # | 決まり | 出所 |
@@ -114,14 +114,16 @@ DVD の再生の条件は「UDMA66 以上、SATA、**または USB 2.0 (EHCI) �
 |---|---|---|
 | 実機の受入で上書きしてよい媒体 | 空の USB メモリ 1 本と MO 640 MB 1 枚。MO 230 MB は無いので、512 B の MO は実機で見ない | USB_STORAGE_DESIGN §12 |
 | 内蔵と USB の音が両方在る時の出口 | PCM は USB、FM と ADPCM のチップは本体 | USB_AUDIO_DESIGN §6 |
-| EHCI 1.0 の仕様書 | Internet Archive から取得済み | USB_EHCI_DESIGN §10 |
+| EHCI 1.0 の仕様書 | Internet Archive から取得済み | USB_EHCI_DESIGN の冒頭 |
 
-**残る条件**: E1 は、Ra266 の HCCPARAMS の bit 0 が 0 (実機の読み) と、仕様の実装の許諾の扱い (ユーザーの判断) を待つ。
+**残る条件**: 無い。EHCI の E1 の 3 つの条件は済み: (a) HCCPARAMS の 64 bit の欄は、石 (uPD720101) の手引きで 0 と分かった (実機の読みは要らない)。(b) EHCI 1.0 の仕様書は手元に在る。(c) 許諾の扱いは、ユーザー 2026-12-30「よい」— Intel と契約を結ばず、FreeBSD の公開コード (BSD-2) を手本に作り、公開リポジトリに入れる (DECISIONS U196)。
+
+**ユーザー 2026-12-30** (EHCI の再レビューの後): 「別に64kで揃えれば良くないか?」「これも合わす」— 運ぶ単位は 64 KB の 1 つ (§11 の 6)。「現代のUSBメモリではその気遣いが逆に遅くならない？」— 先読みの窓は続きの読みかどうかを見ない。「実装と実行を先に。問題が出てから修正」— PowerMac も同じ道で作り、動かして確かめる。中身は USB_EHCI_DESIGN。
 
 ## 10. 未確認
 各設計の「未確認」の節が持つ。設計をまたぐ物だけ:
 - MO ドライブの運び・subclass・種類、媒体の形式。SC-8820 の interface の class・端点の型・ケーブルの割り当て。
-- OHCI の bulk が実機で通るか (大容量の S2 の受入か M1 の、先に来た方で見る)。Ra266 の EHCI の実効の速さ。部品の実寸、DMA の池の残り。
+- 部品の実寸、DMA の池の残り。実機の PowerMac の EHCI。
 - QEMU の usb-storage で取り外せる媒体・2048 B・CD を出せるか。CI と pc98emu の QEMU の版。
 - S5 の残り。OS32 の fsck で USB の ext2 を修復する機能は未対応。現状はホストの e2fsck を使う。
 - 古い Windows と exFAT の MO。exFAT の特許の年 (一次資料では未確認)。
@@ -133,10 +135,10 @@ DVD の再生の条件は「UDMA66 以上、SATA、**または USB 2.0 (EHCI) �
 3. 抜去・入れ替え: usb-stor の形に揃える。mount 中に抜くと `udN` は残り I/O はエラー、`umount` で消える。挿し直した機器は空いている番号へ。入れ替えは umount まで STALE。fat の自動の復帰 (resource_refresh・live) は作らない。umount の後の mount は 1 回目で通る (UNMOUNTED で確かめ直しを立てる)。
 4. flush: FAT の CTRL_SYNC は何もしない。装置の flush は、書いた FD を閉じる時に 1 回・`vfs_sync`・umount。「コマンドが戻れば抜いてよい」を守る。write ごとには出さない。閉じる時の口は vfs.c の `vfs_ctx_flush` (USB_STORAGE_DESIGN §5) で、fat の側の直しは無い。
 5. reboot: `sys_reboot` の頭で `vfs_sync` を 1 回呼び、その後に今の hook (装置の flush)。HDD も同じ道。失敗しても reboot は続ける (文を 1 行)。usb-stor の段 S3 に入れる。
-6. bulk は 1 xfer = 最大 16 KB。xfer_alloc は max_len、enter は実際の len。EHCI は bulk を qTD 1 個に固定。
+6. bulk は 1 xfer = 最大 64 KB (`USB_BULK_MAX` の 1 つ。usb_blkdev の窓・READ(10)/WRITE(10)・OHCI・EHCI・両機種が同じ値で、HC ごとの上限は無い)。xfer_alloc は max_len、enter は実際の len。EHCI は qTD 4 本まで、OHCI は TD 16 本まで。データは物理頁の列で行き先へ直に DMA する。
 7. クラスの表は 8 のまま (stor を足して今 6、残りは midi・audio)。
 8. 部品の番号: ehci 22・usbstor 26・usbaudio 27・hidpad 28 (在る)・usbmidi 29・fatx 30。
-9. ページ: OHCI の頁 B の空き 2,048 B は usb-audio の A1 (構成記述子)。usb-stor の 16 KB は DMA の池から。EHCI は自分の 2 頁 (small は 48 個)。
+9. ページ: OHCI は HC ごとに 3 頁 (頁 B の空き 2,048 B は usb-audio の A1、3 頁目は TD)。EHCI は自分の 3 頁 (64 B の緩衝は 48 個)。usb-stor のデータは DMA の池を使わず、機器ごとに 64 KB の窓を普通のメモリに持つ。
 10. 入れる順: fat の X1a と B1 (芯の口) → S1・S2 → S3 (書き)。E0 は B1 の後、usb-audio の A1 と E0 は直列。M1 は独立。
 11. exFAT は旗 1 の組みでだけ、ホストの試験で読み書きと 64 bit の大きさの頭打ちを見る (配布の組みには exFAT が無い事の検査はそのまま)。
 12. 確保の失敗: done の中の start が負でも必ず終わりの状態に移り、前景の待ちが抜ける。

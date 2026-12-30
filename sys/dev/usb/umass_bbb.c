@@ -184,7 +184,8 @@ int bbb_start(struct bbb *b, const struct bbb_cmd *cmd)
     if (b->phase != IDLE) return -USB_E_BUSY;
     if (!cmd || !cmd->cdb_len || cmd->cdb_len > sizeof(cmd->cdb) ||
         cmd->len > USB_BULK_MAX || cmd->len > cmd->data.size ||
-        (cmd->len && (!cmd->data.va || (cmd->dir != USB_DIR_IN && cmd->dir != 1))))
+        (cmd->len && ((!cmd->data.va && !cmd->data.pages) ||
+                       (cmd->dir != USB_DIR_IN && cmd->dir != 1))))
         return -USB_E_INVAL;
     kmemcpy(&b->cmd, cmd, sizeof(*cmd));
     b->actual = b->csw_retried = 0;

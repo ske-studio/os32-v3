@@ -149,6 +149,14 @@ filesystem:
       guest: /boot/ohci.mod
       machines: [powermac]
       tags: [core]
+    - host: "{bound}/ehci.mod"
+      guest: /boot/ehci.mod
+      machines: [pc98]
+      tags: [programs]
+    - host: "{bound}/ehci.mod"
+      guest: /boot/ehci.mod
+      machines: [powermac]
+      tags: [core]
     - host: "{bound}/xgip.mod"
       guest: /boot/xgip.mod
       tags: [programs]

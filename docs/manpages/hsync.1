@@ -592,5 +592,6 @@ install, ls, ver, cfg
 カーネルの順に更新する。途中で失敗すると SKIP の reason=boot_incomplete と
 remaining に残り件数を表示する。再起動せず、原因を取り除いて同じ木で hsync boot を打ち直す。
 
-PowerMac は NORMAL 以上で使う。hsync boot の後は reboot、OF で
-`boot hd:2,\LOADER.ELF`、ver で Image CRC を確認し、hsync、hsync sys の順に実行する。
+PowerMac は NORMAL 以上で使う。hsync boot の後は reboot して既定の HDD から起動し
+(手で起動する時、今の G4 は OF で `boot ultra1:2,\LOADER.ELF`)、ver で更新した版の
+Image CRC と HDD loader を確認してから、hsync、hsync sys の順に実行する。

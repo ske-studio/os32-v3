@@ -7,6 +7,7 @@
 /* ======================================================================== */
 
 #include "cfg_internal.h"
+#include <string.h>
 
 /* ======================================================================== */
 /*  KAPI 境界                                                                */
@@ -662,7 +663,7 @@ static int get_value(CfgDb *db, const char *scope, const char *key,
         get_finish(db);
         return OS32_ERR_NOSPC;              /* out は 1 バイトも書かない */
     }
-    for (i = 0; i < len; i++) dst[i] = src[i];   /* SHM から即コピー */
+    if (len) memcpy(dst, src, len);   /* SHM から即コピー */
     if (is_text) dst[len] = 0;
     get_finish(db);
     return len;

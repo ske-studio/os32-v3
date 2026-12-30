@@ -20816,6 +20816,25 @@ mutations = [
 ]
 
 [[check]]
+id = "ehci_host"
+class = "device"
+x86_seconds = { pc98 = 1 }
+spec = { path = "docs/decisions/usb/USB_EHCI_DESIGN.md", section = "9. 検査" }
+subsystem = "input"
+level = "L1"
+sources = ["sys/dev/usb", "sys/include/usb_platform.h", "sys/include/usb_driver_contract.h", "sys/include/endian_dma.h", "sys/arch/x86/arch_endian_dma.h", "sys/kern/kstring_c.c", "sys/kern/kstring.h", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/input_policy/ehci.c", "tests/support/fixtures/fail.h"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "偽 EHCI で起動順、制御 IN の short、17 頁の 64 KB bulk と途中の scan、short の停止と STALL、取消・期限切れの通知と返却が doorbell を待つ事を照合"
+limits = "x86 の台で MMIO と DMA と静止を代行。根のポート、実機の一巡時間と媒体は対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "terminate_alt", config = "pc98", when = "after_build", replace = "sys/dev/usb/ehci_sched.c", old = "u32 alt = stop;", new = "u32 alt = EHCI_T;", fail = "FAIL ehci short bulk" },
+    { id = "count_busy_doorbell", config = "pc98", when = "after_build", replace = "sys/dev/usb/ehci_unlink.c", old = "return m->frame;", new = "return (cmd & EHCI_IAAD) ? ++m->frame : m->frame;", fail = "FAIL ehci free waits for doorbell" },
+]
+
+[[check]]
 id = "usb_bulk_host"
 class = "device"
 x86_seconds = { pc98 = 1 }
@@ -20826,7 +20845,7 @@ sources = ["sys/dev/usb", "sys/include/usb_platform.h", "sys/include/usb_driver_
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "偽 OHCI で 16 KB の入出力、途中の short、STALL の解除と toggle、外部緩衝の所有と上限、gone で待ちを終える事を照合"
+expect = "偽 OHCI で 64 KB の入出力 (入力は頁の途中から物理頁の列へ)、途中の short、STALL の解除と toggle、外部緩衝の所有と上限、gone で待ちを終える事を照合"
 limits = "ILP32 の共通部分。DMA とフレームと ep0 の受付、gone の通知は代役。実機の割り込みと媒体は対象外"
 gates = ["push", "main"]
 mutations = [
@@ -20868,14 +20887,14 @@ expect = "USB CD 交換後の最初の open で新しい内容を読む。dd の
 limits = "ホストの偽 HC。実 DMA、実機の給電と割込み、起動は対象外"
 gates = ["push", "main"]
 mutations = [
-    { id = "dd_zero_sector", config = "pc98", when = "after_build", replace = "userland/shell/cmd_mnt.c", old = "if (!bps) {", new = "if (0) {", fail = "FAIL dd_sector_size" },
+    { id = "dd_zero_sector", config = "pc98", when = "after_build", replace = "userland/shell/cmd_mnt.c", old = "if (!bps) {", new = "if (!bps) bps = 512; if (0) {", fail = "FAIL dd_sector_size" },
     { id = "sync_ignores_error", config = "pc98", when = "after_build", replace = "userland/shell/cmd_mnt.c", old = "int rc = g_api->vfs_sync();", new = "g_api->vfs_sync(); int rc = 0;", fail = "FAIL sync_retry" },
     { id = "swap_latches_stale", config = "pc98", when = "after_build", replace = "sys/dev/usb/usb_blkdev.c", old = "u->stale = 1;", new = "u->stale = 0;", fail = "FAIL swap_latches_stale" },
     { id = "early_unregister", config = "pc98", when = "after_build", replace = "sys/dev/usb/usb_blkdev.c", old = "u->registered && !u->mounts && u->gone", new = "u->registered && u->gone", fail = "FAIL detach_during_mount_keeps" },
-    { id = "oversized_2048", config = "pc98", when = "after_build", replace = "sys/dev/usb/usb_blkdev.c", old = "USB_BULK_MAX / size", new = "32", fail = "FAIL sector_2048_chunks" },
+    { id = "oversized_2048", config = "pc98", when = "after_build", replace = "sys/dev/usb/usb_blkdev.c", old = "USB_BULK_MAX / size", new = "128", fail = "FAIL sector_2048_chunks" },
     { id = "cd_as_ud", config = "pc98", when = "after_build", replace = "sys/dev/usb/usb_blkdev.c", old = "if (u->cd) {", new = "if (0) {", fail = "FAIL cd_registers_cdN" },
     { id = "usb_cached_open", config = "pc98", when = "after_build", replace = "sys/fs/vfs_fd.c", old = "rc = vfs_path_prepare(ops, fs_ctx);", new = "rc = vfs_resource_prepare(ops, fs_ctx);", fail = "FAIL usb_cd_open" },
-    { id = "oversized_read", config = "pc98", when = "after_build", replace = "sys/dev/usb/usb_blkdev.c", old = "? limit :", new = "? (u32)count :", fail = "FAIL read_chunks_16k" },
+    { id = "oversized_read", config = "pc98", when = "after_build", replace = "sys/dev/usb/usb_blkdev.c", old = "? limit :", new = "? (u32)count :", fail = "FAIL read_chunks_64k" },
     { id = "cached_stale", config = "pc98", when = "after_build", replace = "sys/dev/block/loop_dev.c", old = "vfs_fd_backing_stale(slot->fd)", new = "vfs_fd_is_stale(slot->fd)", fail = "FAIL inner_first_stale" },
 ]
 

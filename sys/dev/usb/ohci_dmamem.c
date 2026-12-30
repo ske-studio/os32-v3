@@ -38,9 +38,10 @@ int usb_dmamem_init(struct usb_hc *hc)
         ed->bus = hc->dma[0].bus + off;
         off += sizeof(*ed->hw);
     }
-    for (i = 0; i < USB_DMA_BLOCK_MAX; ++i)
-        carve(&m->blocks[i], &hc->dma[0], off + i * USB_DMA_BLOCK_SIZE,
-              USB_DMA_BLOCK_SIZE, (u16)i);
+    for (i = 0; off < USB_DMA_PAGE_SIZE; ++i, off += USB_DMA_BLOCK_SIZE)
+        carve(&m->blocks[i], &hc->dma[0], off, USB_DMA_BLOCK_SIZE, (u16)i);
+    for (off = 0; i < USB_DMA_BLOCK_MAX; ++i, off += USB_DMA_BLOCK_SIZE)
+        carve(&m->blocks[i], &hc->dma[2], off, USB_DMA_BLOCK_SIZE, (u16)i);
     off = 0;
     for (i = 0; i < USB_CFG_BUF_MAX; ++i) {
         carve(&m->config[i], &hc->dma[1], off, USB_CFG_MAX, (u16)i);

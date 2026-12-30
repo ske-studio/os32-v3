@@ -1,7 +1,7 @@
 > 出所: `~/os32-tmp/run/usb/DESIGN.final.md` (Claude 起草、codex astra のレビュー 7 回 (ユーザーが毎回論点をチェック) で確定、2026-11-09)。段の状態は票 TASK_USB が持つ。
 > 状態: **現行 (2026-11-09)** — PCI の USB ホスト (NEC uPD720101: EHCI 1 + OHCI 2) の土台の確定設計。CPU に依らない共通のコード (後で PowerPC でも使う)、FreeBSD の手順を写し、シングルタスクに置き換えた。
 > 名前の注 (2026-12-23): 手本に挙げた lan_module.c は、今の e82557_module.c と sys/net/nic_module.c・nic_irq.c に分かれた ([NIC_MODULES_DESIGN](../network/NIC_MODULES_DESIGN.md) §3)。
-> 部品の注 (2026-12-23): 部品の分け方・読む順・割り込みの結び方の正は [USB_PARTS_DESIGN](USB_PARTS_DESIGN.md)。PC-98 は usb.mod・ohci.mod・usbkbd.mod・usbmouse.mod・xgip.mod・hidpad.mod の 6 本で、RUNNING の後に部品を返す道 (この設計の「部品の abort」) は無い。PowerMac も USB 部品を読み、開始とサービスは両機種の常駐側で行う。今のファイルの置き場は §10 の始めの表。
+> 部品の注 (2026-12-23): 部品の分け方・読む順・割り込みの結び方の正は [USB_PARTS_DESIGN](USB_PARTS_DESIGN.md)。PC-98 は usb.mod・ohci.mod・usbkbd.mod・usbmouse.mod・xgip.mod・hidpad.mod の 6 本で、RUNNING の後に部品を返す道 (この設計の「部品の abort」) は無い。PowerMac も USB 部品を読み、開始とサービスは両機種の常駐側で行う。今のファイルの置き場は §10 の始めの表。EHCI (ehci.mod) と記憶装置の 64 KB の転送の正は [USB_EHCI_DESIGN](USB_EHCI_DESIGN.md)。
 
 # USB の土台 — 詳細設計 final (uPD720101: OHCI ×2 + EHCI ×1)
 
@@ -593,13 +593,9 @@ int ehci_quiesce(struct usb_hc *hc, u32 *why) /* 前景。0 = 停止・リセッ
 
 - 2 か 3 が期限切れ: EHCI を FAILED、DMA は持っていないので隔離は不要。CONFIGFLAG を読み 0 なら OHCI は続ける、1 なら断る (§4-1 の 4)。
 
-#### 4-9-2. 起動 (段 2)
+#### 4-9-2. 起動と companion
 
-4-9-1 の 1〜3 → 枠表 (FLS が可変なら 256 項目) と非同期の番兵 QH を作って `usbp_dma_sync(TO_DEV)` → CTRLDSSEGMENT=0 (FB:ehci.c:242) → PERIODICLISTBASE (:246) → ASYNCLISTADDR (:249) → USBINTR (:252) → USBCMD = ITC1|FLS|ASE|PSE|RS (:255-260) → **CONFIGFLAG=1** (:263) → HCH が落ちるのを待つ (:265-267)。
-
-- companion: 接続時 LineStatus=K なら LS → PO (FB:ehci.c:3310-3320)、リセット後 PE=0 なら FS → PO (:3341-3350)。uPD720101 は OHCI#1 = ポート 1/3/5、OHCI#2 = 2/4 (S16265 p.3)。HCSPARAMS の N_PORTS・N_CC・N_PCC を読んで照合し、違えば記録する。
-- QH の外しは IAA (FB:ehci.c:2216-2229)。
-- **段 2 の受入は直結の装置だけ** (R1-25)。HS ハブ下の FS/LS は TT と split (QH の hub addr/port・S/C マスク) が要るので段 2b に分ける。`usb_dev.tt_hub_addr/tt_port` は今から持つ。
+起動・列・根のポート・OHCI への受け渡しは [USB_EHCI_DESIGN](USB_EHCI_DESIGN.md) §1・§6。
 
 ### 4-10. 大容量 (段 3、R1-26)
 
@@ -615,7 +611,7 @@ int ehci_quiesce(struct usb_hc *hc, u32 *why) /* 前景。0 = 停止・リセッ
 ### 5-1. 規則 (r1 と同じ + 追記)
 
 - 頁単位で池から取り、`dma_range_ok` で 64KB 境界を確かめる。中は `usb_dmamem.c` が 16B (ED/TD/SETUP)・256B (制御の緩衝) の塊に分ける。ソフトの欄 (リスト・長さ・xfer への戻り) は DMA に置かず `usbp_mem` の影の表に持つ (r1 の 32B 塊をやめ、頁を減らす)。
-- CPU の仮想番地を装置に渡さない。段 3 は USB の緩衝に写す。
+- CPU の仮想番地を装置に渡さない。記憶装置のデータは物理頁の列で直に DMA する (USB_EHCI_DESIGN §3)。
 
 ### 5-2. 池の見積り (R1-17)
 
@@ -623,12 +619,10 @@ int ehci_quiesce(struct usb_hc *hc, u32 *why) /* 前景。0 = 停止・リセッ
 |---|---|---|---|
 | LAN (82557) | 14,032B → 16KB | 1 | `sys/dev/net/e82557/e82557.c`、`e82557_desc.c` |
 | PCM (CS4231) | 16KB | 1 | `sys/dev/sound/cs4231/pcm_cs4231.h`、`pcm_cs4231.c` |
-| USB 段 1 | OHCI 2 頁 × 2 = 16KB | 4 | §3-1 |
-| USB 段 2 | + EHCI 3 頁 = 12KB | 3 | §4-9-2 |
-| USB 段 3 | + bulk 16KB | 1 | §4-10 |
+| OHCI | HC ごとに 3 頁 | 3 / 台 | [USB_EHCI_DESIGN](USB_EHCI_DESIGN.md) §5 |
+| EHCI | 3 頁 = 12KB | 3 | 同 §6-3 |
 
-- USB の頁数は r2 と同じ (512B の構成受信の塊 2 個は OHCI の頁 B の中、§3-1)。
-- 段 1: LAN + PCM + USB = 48KB、span 6 → 64KB に収まる (GeForce はこの池を使わない)。受入 A8 で `dma_pool_free_pages` を全構成の起動後に記録する。
+- GeForce はこの池を使わない。合計は [DMA の池の設計](../mm/DMA_POOL_DESIGN.md)。
 - 枯渇時: その HC を断り (他は続ける)、`usbstat` と起動ログに「DMA 不足」を出す。EHCI が取れなければ OHCI だけで FS として動く。
 - 池は 2026-12-22 に 128KB (0x7E0000〜0x7FFFFF) へ拡大済み ([DMA の池の設計](../mm/DMA_POOL_DESIGN.md))。段 3 でさらに要る時は、その時の合計で判断する。8MB 機での退行試験 (池の host 試験に 128KB と境界の項目、NP21/W 8MB 構成で起動) を足す。
 

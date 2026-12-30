@@ -51,7 +51,8 @@ settings.db などの保護は `hsync_protect.md` にある。HostDrv が返す 
 
 ## コピー中の CRC と読戻し検証
 
-- CRC-32 は `lib/crc32_core.inc` のストリーム核 (`crc32_core_update`・`crc32_core_final`)。既存の一括版 `crc32_calc` と同じ値
+- CRC-32 は `hsync.c` の中のストリーム版 (`crc32_core_update`・`crc32_core_final`)。初回に表を作り、4 バイトずつ更新して、
+  端数は 1 バイトずつ処理する。値は一括版 `crc32_calc` と同じ
   (反転多項式 0xEDB88320、初期値 0xFFFFFFFF、最後の XOR は 1 ストリームに 1 回)。既知の値: 空列 `00000000`、`123456789` → `CBF43926`。
   チャンクごとに完成させた CRC を XOR しても全体の CRC にはならない。
 - `copy_body` はコピー元を読みながら CRC と総バイト数を作る。書き込みの 0 進捗・負値は失敗、`NOSPC` / `FULL` は `no_space`。

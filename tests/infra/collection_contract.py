@@ -107,6 +107,7 @@ FIXED_MUTATIONS = {
     ).split(),
     ("fatx_host", "pc98"): ["fatx_hd_base", "fatx_bpb_fix", "fatx_write_protected", "fatx_media_gen"],
     ("usb_bulk_host", "pc98"): ["free_ext_buf", "keep_halt_toggle"],
+    ("ehci_host", "pc98"): ["terminate_alt", "count_busy_doorbell"],
     ("input_kbd_diag", "pc98"): (
         "native_stop_direct usb_stop_direct double_route_stop product_keyboard_ring "
         "kbd_log_before_delivery np2_nosys usb_nosys"

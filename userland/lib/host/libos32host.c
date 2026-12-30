@@ -1,6 +1,7 @@
 /* Purpose-specific clients over the host_call transport. Legacy request lines
  * and streaming callbacks remain supported. */
 #include "host_call_internal.h"
+#include <string.h>
 #include "os32api.h"
 
 typedef struct { char *p; u32 cap; u32 len; int ov; } SB;
@@ -65,7 +66,8 @@ static int service_buffer(void *ctx, const u8 *buf, u32 n)
 {
     struct ServiceBuffer *b = ctx;
     if (n > b->cap - b->used) return OS32_ERR_NOSPC;
-    for (u32 i = 0; i < n; i++) b->out[b->used++] = buf[i];
+    memcpy(b->out + b->used, buf, n);
+    b->used += n;
     return 0;
 }
 

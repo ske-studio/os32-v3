@@ -72,7 +72,7 @@ static void check_mappings(void)
 
 static void check_running(int lan)
 {
-    if (!lan || usb_pages != 2) boot_stop("probe_start");
+    if (!lan || usb_pages != 3) boot_stop("probe_start");
     usb_ready = 1;
     check_mappings();
 }

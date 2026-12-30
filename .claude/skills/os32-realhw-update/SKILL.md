@@ -108,20 +108,30 @@ OS32 実機 (Ra266) を os32-v3 main <SHA> に更新してください。ユー�
 
 ## PowerMac の HDD 更新
 
-N4 以降の NORMAL または Full が対象。PowerMac の成果物 hostdrv-powermac.tar.gz を
-展開し、その木だけを LAN の /host に見せる (CI が powermac を組んだ run にだけ在る。無い時は手元で
+NORMAL または Full で入れた盤が対象。更新に HDD の作り直しは要らない。
+PowerMac の成果物 hostdrv-powermac.tar.gz を展開し、その木だけを LAN の /host に見せる
+(CI が powermac を組んだ run にだけ在る。無い時は手元で
 `make ARCH=ppc PLATFORM=powermac IMAGE=powermac all private-iso` →
-`python3 -B tools/hostdrv_deploy.py sync --machine powermac`)。hsync -n boot → hsync boot → reboot →
-OF で `boot hd:2,\LOADER.ELF` → ver（Commit と Image CRC）→ hsync → hsync sys →
-reboot → 同じ OF 起動 → ver、SERVICES_READY、mem を確認する。
-止まる条件は hsync boot が非 0 の時。再起動せず原因を取り除き、同じ木で打ち直す。
-G4 の OF の行は `boot ultra1:2,\LOADER.ELF`。既定の起動先も HDD なので、ふつうは再起動の後に何も打たない。
-最初の hsync boot の前に、HDD のローダが ext2 のカーネルを読めるかを確かめる。今と同じ版の vmkernel.elf を 1 本だけ /boot に置いて再起動し、`ver` に `Image CRC` が出れば読めている
-(部品は同じ版なので、読めなくても、その 1 本を消せば戻る)。入れ直した直後にこの行が無いのは正常。
-ローダの画面でも見られる。`no whole-disk open, using HFS` が出る機体では
-hsync boot をしない (カーネルは HFS の古い物のまま、/boot の部品だけが新しくなり、合わずに USB と LAN を失う)。
-その機体の更新は、下の CD からの作り直しで行う。
+`python3 -B tools/hostdrv_deploy.py sync --machine powermac`)。
 
-古いローダの更新と復旧には HDD の作り直しが必要。消去の承認を得た後に CD から起動し、
-新しい ISO を /host に置く。losetup /host/install.iso 0 → umount /cd0 →
-mount /cd0 lo0 iso9660 → ls /cd0/PPC → cdinst → 再起動の順に進める。
+順: `hsync -n boot` → `hsync boot` → `reboot` → `ver` → `hsync` → `hsync sys` → `reboot` →
+`ver`・SERVICES_READY・`mem` を確認する。KAPI や ABI の世代が変わる版は §0 の表に従う。
+
+- **起動**: 既定の起動先が HDD なので、再起動の後は何も打たない。手で起動する時は OF で
+  `boot ultra1:2,\LOADER.ELF` (この G4 の HDD は OF では `ultra1`、OS32 では `hd1`)。
+- **版の確かめ方**: `ver` の `Commit` が入れた版で、`Image CRC` に値と `HDD loader` が出る事。
+  `Image CRC` が `none` なら、`/boot/vmkernel.elf` でなく起動域 (HFS) のカーネルで上がっている。入れ直した直後は `none` が正常。
+- **止まる条件**: `hsync boot` が非 0 の時。再起動せず原因を取り除き、同じ木で打ち直す。
+- **`HDD loader` をまだ見ていない盤**: 最初の `hsync boot` の前に、今と同じ組の vmkernel.elf を 1 本だけ /boot に置いて再起動し、
+  `Image CRC` に値が出るかを見る。上がらない時は、網から起動してその 1 本を消せば戻る
+  ([G4_PROCEDURE](../../../docs/tasks/ppc/G4_PROCEDURE.md) §1)。
+  ローダの画面に `no whole-disk open, using HFS` が出る盤は、カーネルが起動域の物のままなので、`hsync boot` だけで再起動しない。
+  起動域も同じビルドの物に替えてから再起動する。
+
+**ローダーの更新**: ローダーは起動域にあり、`hsync` では替わらない。HDD から起動したまま
+`install --stage2 hd1 write` で起動域だけを替える。先に `hsync boot` を済ませる。手順・途中で止まった時の
+控えからの復元 (`restore`) は [PPC_HSYNC_DESIGN §4-5](../../../docs/decisions/ppc/PPC_HSYNC_DESIGN.md#4-5-ローダの入れ替えと復旧)。
+**実機での起動域への書き込みは、1 回ごとにユーザーの個別承認を取る。**
+
+HDD の入れ直しは、ext2 のカーネルを読めない旧いローダー (int-1228l より前) の盤と、復元でも戻らない時だけ。
+消去の承認を得てから [G4_PROCEDURE](../../../docs/tasks/ppc/G4_PROCEDURE.md) §3 で行う。

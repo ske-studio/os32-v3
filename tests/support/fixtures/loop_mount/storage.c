@@ -23,7 +23,10 @@ static u32 capacity = sizeof(replacement);
 static int format_writes;
 
 static int writes, syncs, wp, detach_after, fail_flush;
-static u8 pool[4][64], dma[16384], output[9 * 2048];
+static u8 pool[4][64], output[33 * 2048];
+static u8 window[USB_BULK_MAX] __attribute__((aligned(4096)));
+static u8 *last_data;
+static int unmapped;
 static int slots, allocated, fail_alloc, cancel, sense, reads, tur;
 static struct usb_xfer *pending;
 static const struct usb_class *cls = &usb_stor_class;
@@ -44,15 +47,24 @@ u32 usbp_ms(void) { static u32 ms; return ++ms; }
 u32 usbp_irq_save(void) { return 0; }
 void usbp_irq_restore(u32 f) {}
 void usbp_log(const char *fmt, ...) {}
-int usbp_dma_alloc(u32 n, u32 align, struct usb_dma *d)
+void *usbp_win_alloc(u32 n)
 {
-    FAIL_IF(n != sizeof(dma) || align != 4096 || allocated, "shared_dma");
-    if (fail_alloc) return -1;
+    FAIL_IF(n != sizeof(window) || allocated, "window_reuse");
+    if (fail_alloc) return NULL;
     allocated++;
-    *d = (struct usb_dma){.va=dma, .size=n};
+    return window;
+}
+int usbp_dma_pages(const void *va, u32 len, int to_mem, u32 *pages)
+{
+    FAIL_IF(sector == 2048 && len > USB_BULK_MAX, "sector_2048_chunks");
+    FAIL_IF(to_mem && len > USB_BULK_MAX, "read_chunks_64k");
+    FAIL_IF(!to_mem && len > USB_BULK_MAX, "write_chunks");
+    if (unmapped && va == output) return -1;
+    u32 addr = (uptr)va;
+    for (u32 page = addr & ~4095u; page < addr + len; page += 4096)
+        *pages++ = page;
     return 0;
 }
-int usbp_dma_free(struct usb_dma *d) { allocated--; return 0; }
 static int alloc(struct usb_hc *hc, u32 n, u32 align, struct usb_dma *d)
 {
     FAIL_IF(slots >= 4 || n != 64, "small_dma");
@@ -95,9 +107,9 @@ void usb_wait(int (*done)(void *), void *ctx)
     u32 tag = le32_rd(p + 4), lba = (u32)p[17] << 24 | (u32)p[18] << 16 | (u32)p[19] << 8 | p[20];
     if (op == 0x28 || op == 0x2a) {
         u32 n = (u32)p[22] << 8 | p[23];
-        FAIL_IF(sector == 2048 && (n > 8 || le32_rd(p + 8) != n * sector), "sector_2048_chunks");
+        FAIL_IF(sector == 2048 && le32_rd(p + 8) != n * sector, "sector_2048_chunks");
         FAIL_IF(kind == 5 && op == 0x2a, "cd_write");
-        if (kind == 5 && lba == 16) pvds++;
+        if (kind == 5 && !sense && lba <= ISO_PVD_LBA && lba + n > ISO_PVD_LBA) pvds++;
     }
     if (op == 0x35 && fail_flush) sense = 0x3a;
     int failed = op != 3 && sense;
@@ -106,6 +118,11 @@ void usb_wait(int (*done)(void *), void *ctx)
     complete();
     if (op && op != 0x35) {
         p = pending->buf.va;
+        if (op == 0x28 || op == 0x2a) {
+            struct usb_dma *data = &pending->buf;
+            FAIL_IF(p || !data->pages || data->bus >= 4096, "page_list");
+            last_data = p = (u8 *)(uptr)(data->pages[0] + data->bus);
+        }
         if (cancel && (op == 0x28 || op == 0x2a)) {
             cls->detach(pending->dev, pending->owner);
             FAIL_IF(!dev_find("ud0"), "detach_during_mount_keeps");
@@ -116,7 +133,7 @@ void usb_wait(int (*done)(void *), void *ctx)
             return;
         }
         if (op == 0x2a) {
-            FAIL_IF(pending->len > sizeof(dma) || lba + pending->len / sector > capacity / sector, "write_chunks");
+            FAIL_IF(lba + pending->len / sector > capacity / sector, "write_chunks");
             writes++;
             if (detach_after && writes == detach_after) cancel = 1;
             if (!failed) {
@@ -124,7 +141,7 @@ void usb_wait(int (*done)(void *), void *ctx)
                 else image_io(lba * sector, p, pending->len, 1);
             }
         } else if (op == 0x28) {
-            FAIL_IF(pending->len > sizeof(dma) || lba + pending->len / sector > capacity / sector, "read_chunks_16k");
+            FAIL_IF(lba + pending->len / sector > capacity / sector, "read_chunks_64k");
             if (inserted) kmemcpy(p, inserted + lba * sector, pending->len);
             else image_io(lba * sector, p, pending->len, 0);
             reads++;
@@ -182,7 +199,7 @@ static int flush_disk(Device *disk)
 static void block_tests(Device *disk)
 {
     int w = writes;
-    FAIL_IF(dev_blk_write_lba(disk, 0, 33, output) || writes != w + 2, "write_chunks");
+    FAIL_IF(dev_blk_write_lba(disk, 0, 129, output) || writes != w + 2, "write_chunks");
     FAIL_IF(syncs || flush_disk(disk) || syncs != 1, "write_does_not_flush");
     FAIL_IF(flush_disk(disk) || syncs != 1, "flush_skips_clean");
     sense = 0x11;
@@ -319,9 +336,9 @@ static void large_media(void)
     int r = reads, w = writes;
     FAIL_IF(!disk || dev_blk_read_lba(disk, 0, 1, output) != OS32_ERR_STALE ||
             reads != r || disk->sect_size != 2048, "sector_change_before_read");
-    FAIL_IF(dev_blk_read_lba(disk, 0, 9, output) || reads != r + 2 ||
+    FAIL_IF(dev_blk_read_lba(disk, 0, 33, output) || reads != r + 2 ||
             memcmp(output, mo, sizeof(output)) ||
-            dev_blk_write_lba(disk, 0, 9, output) || writes != w + 2, "sector_2048_chunks");
+            dev_blk_write_lba(disk, 0, 33, output) || writes != w + 2, "sector_2048_chunks");
     FAIL_IF(vfs_mount("/u", "ud0", "fat") || vfs_write("/u/MO.TXT", "hello", 5) != 5 ||
             vfs_umount_checked("/u"), "mo_fat");
     cls->detach(&d, &a);
@@ -331,7 +348,7 @@ static void large_media(void)
     FAIL_IF(dev_register_cd(occupied, 0) || vfs_register_fs(&iso9660_ops), "cd_setup");
     kind = 5;
     inserted = replacement;
-    disc(30, 'a');
+    disc(31, 'a'); /* File data starts in the next window, so READ sees the swap. */
     plug(&a);
     Device *cd = dev_find("cd1");
     FAIL_IF(!cd || dev_find("ud0") || cd->blk_write || cd->blk_write_u32 ||
@@ -359,7 +376,7 @@ static void large_media(void)
     FAIL_IF(vfs_read_fd(fd, output, 1) != VFS_ERR_STALE, "cd_old_fd");
     vfs_close(fd);
     sense = 0x3a;
-    FAIL_IF(dev_blk_read_lba(cd, 41, 1, output) != OS32_ERR_STALE ||
+    FAIL_IF(dev_blk_read_lba(cd, 64, 1, output) != OS32_ERR_STALE ||
             vfs_read("/cd1/A", output, 1) != 1 || pvds != 3, "cd_reinsert");
     disc(44, 'c');
     sense = 0x28;
@@ -452,28 +469,41 @@ int probe_storage(void)
     fatx_module_init(&api);
     FAIL_IF(vfs_register_fs(api.ops), "register");
     fail_alloc = 1;
-    FAIL_IF(cls->attach(&d, &a) >= 0, "dma_failure");
-    struct bbb *failed = a.sc;
-    FAIL_IF(failed->in.open || failed->out.open, "attach_fail_closes");
-    cls->release(&d, &a);
-    FAIL_IF(slots, "attach_fail_releases");
-    fail_alloc = 0;
     plug(&a);
     Device *disk = dev_find("ud0");
-    FAIL_IF(!disk || disk->total_sects, "attach_registers_ud0");
+    u32 gen;
+    FAIL_IF(!disk || disk->total_sects || allocated, "attach_registers_ud0");
+    FAIL_IF(dev_media_check(disk, &gen) != OS32_ERR_IO || tur, "window_failure");
+    fail_alloc = 0;
     plug(&b);
     FAIL_IF(!dev_find("ud1"), "second_gets_ud1");
     cls->detach(&d, &b);
     cls->release(&d, &b);
-    FAIL_IF(dev_find("ud1") || !allocated, "detach_unmounted_unregisters");
-    u32 gen;
+    FAIL_IF(dev_find("ud1") || allocated, "detach_unmounted_unregisters");
     sense = 0x3a;
     FAIL_IF(!dev_media_check(disk, &gen) || tur != 1, "probe_no_medium");
     sense = 0x28;
     FAIL_IF(dev_media_check(disk, &gen) || tur != 3 || disk->total_sects != 2880, "probe_ua_retry");
-    FAIL_IF(dev_blk_read_lba(disk, 0, 33, output) || reads != 2 ||
-            memcmp(output, medium, 33 * 512), "read_chunks_16k");
-    FAIL_IF(!dev_blk_read_lba(disk, 2879, 2, output) || reads != 2, "read_out_of_range");
+    FAIL_IF(dev_blk_read_lba(disk, 0, 1, output) || reads != 1 || last_data != window ||
+            dev_blk_read_lba(disk, 7, 3, output) || reads != 1 ||
+            memcmp(output, medium + 7 * 512, 3 * 512), "window_hit");
+    FAIL_IF(dev_blk_read_lba(disk, 128, 129, output) || reads != 3 ||
+            memcmp(output, medium + 128 * 512, 129 * 512), "read_chunks_64k");
+    unmapped = 1;
+    FAIL_IF(dev_blk_read_lba(disk, 0, 128, output) || reads != 4 || last_data != window ||
+            memcmp(output, medium, USB_BULK_MAX) ||
+            dev_blk_write_lba(disk, 0, 1, output) || last_data != window, "window_fallback");
+    unmapped = 0;
+    FAIL_IF(dev_blk_read_lba(disk, 0, 129, output) || reads != 6 ||
+            memcmp(output, medium, 129 * 512), "read_chunks_64k");
+    FAIL_IF(dev_blk_read_lba(disk, 0, 128, output) || reads != 7 || last_data != output ||
+            dev_blk_write_lba(disk, 0, 1, output) || last_data != output ||
+            dev_blk_read_lba(disk, 128, 1, output + 65536) || reads != 7 ||
+            dev_blk_write_lba(disk, 127, 2, output) ||
+            dev_blk_read_lba(disk, 128, 1, output + 130 * 512) || reads != 7 ||
+            memcmp(output + 130 * 512, output + 512, 512) ||
+            dev_blk_write_lba(disk, 127, 2, output + 127 * 512), "window_overlap");
+    FAIL_IF(!dev_blk_read_lba(disk, 2879, 2, output) || reads != 7, "read_out_of_range");
     block_tests(disk);
     cls->detach(&d, &a);
     cls->release(&d, &a);
@@ -519,7 +549,7 @@ int probe_storage(void)
     FAIL_IF(sync_failures != before_umount + 1, "umount_sync_warning");
     cls->detach(&d, &b);
     cls->release(&d, &b);
-    FAIL_IF(slots || allocated, "dma_release");
+    FAIL_IF(slots || allocated != 1, "window_retained");
     FAIL_IF(writes != w || usb_discard_messages != 2, "replug_no_write");
     for (u32 i = 0; i < sizeof(replacement); i++)
         FAIL_IF(replacement[i], "replacement_changed");

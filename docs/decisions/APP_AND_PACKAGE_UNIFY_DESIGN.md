@@ -186,7 +186,7 @@ cal と sleep は機種別の出力から /bin に、説明書は /usr/man に�
 - 依存: 荷物は `APP_NAMES`・`UTIL_NAMES` の .bin と、配備の行だけに名前がある物・`$(KB_ELF)` に依る (glob の行が指す物を先に組む)。`mkpkg.py --fd-inputs` と同じ役の出力は作らない。
 - **GUI.PKG**: DY の標準フォント 5 本 (`/usr/share/fonts/`、機種に依らない) に印を付けないので、PowerMac にも GUI.PKG が出来、cdinst の Normal・Full が通る (userland/system/cdinst.c の report_missing_packages は変えない)。
 - tests/support/media.py の ppc_hdd_additions の写し (`ppc_hdd_additions`) を消し、期待は `expand_plan(machine='powermac')` から引く。
-- HDD に入る道が変わる物: `/bin/lanbench.bin` → `/usr/bin/` (DEBUG。pcm_test・pcm_play は int-1225e で廃止)、`/sys/licenses/ubase/license` → `LICENSE`、`/sys/licenses/mucom88/os32.txt` → `README.OS32`、`/bin/in2_test.bin` → `/usr/bin/` (NORMAL)、`/sys/licenses/padmap/{license,os32.txt}` → `{LICENSE,README.OS32}`、`/fonts/shino16.txt` は今のまま + `/usr/share/fonts/` の 5 本 (GUI)。Minimal で入る物は PC-98 と同じ集合 (core・base) になり、今 Minimal で入っている命令・説明書は Normal に移る。PowerMac は鍵盤が USB だけなので、例外として usb・ohci・usbkbd・usbstor・usbmouse は core に入れる (PC-98 は programs)。
+- HDD に入る道が変わる物: `/bin/lanbench.bin` → `/usr/bin/` (DEBUG。pcm_test・pcm_play は int-1225e で廃止)、`/sys/licenses/ubase/license` → `LICENSE`、`/sys/licenses/mucom88/os32.txt` → `README.OS32`、`/bin/in2_test.bin` → `/usr/bin/` (NORMAL)、`/sys/licenses/padmap/{license,os32.txt}` → `{LICENSE,README.OS32}`、`/fonts/shino16.txt` は今のまま + `/usr/share/fonts/` の 5 本 (GUI)。Minimal で入る物は PC-98 と同じ集合 (core・base) になり、今 Minimal で入っている命令・説明書は Normal に移る。PowerMac は鍵盤が USB だけなので、例外として usb・ohci・ehci・usbkbd・usbstor・usbmouse は core に入れる (PC-98 は programs)。
 
 **C1 で決めた事**
 - C-GUI の試験像も HDD の荷物は製品と同じ計画から作る。sqlite.mod と fep.mod の生成規則を起動 root の収録条件から分け、root には従来どおり入れない。

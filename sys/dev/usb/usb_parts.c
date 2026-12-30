@@ -3,40 +3,53 @@
 
 struct usb_core_api usb_core;
 struct usb_hcd usb_hcd;
+struct usb_hcd usb_ehcd;
+static struct module_handle owner;
 static void *part_out;
+static enum part_kind { PART_CORE, PART_HCD, PART_CLASS } part_kind;
 
 static int part_start(struct module_record *record, u32 entry, u32 *exports)
 {
     (void)record;
     (void)exports;
     int rc;
-    if (part_out == &usb_core)
+    if (part_kind == PART_CORE)
         rc = ((int (*)(struct usb_core_api *))(uptr)entry)(&usb_core);
-    else if (part_out == &usb_hcd)
-        rc = ((int (*)(struct usb_hcd *))(uptr)entry)(&usb_hcd);
+    else if (part_kind == PART_HCD)
+        rc = ((int (*)(struct usb_hcd *))(uptr)entry)(part_out);
     else
         rc = ((int (*)(const struct usb_class **))(uptr)entry)(part_out);
     return rc ? MODULE_INIT_FAILED : 0;
 }
 
-static int part_load(struct module_request q, void *out, struct module_handle *h)
+static int part_load(struct module_request q, enum part_kind kind, void *out,
+                     struct module_handle *h)
 {
+    part_kind = kind;
     part_out = out;
     int rc = module_part_load(&q, &(struct module_lifecycle){.start = part_start}, 0, h);
     module_part_log(q.name, rc);
     return rc;
 }
 
+int usb_parts_load_hcd(const struct module_request *q, struct usb_hcd *out)
+{
+    struct module_handle h;
+    struct module_request hcd = *q;
+    hcd.dependencies = &owner;
+    hcd.dependency_count = 1;
+    int rc = part_load(hcd, PART_HCD, out, &h);
+    if (rc) *out = (struct usb_hcd){0};
+    return rc;
+}
+
 int usb_parts_load(const struct module_request *q, u32 n)
 {
-    struct module_handle owner, h;
+    struct module_handle h;
     if (n < 2) return -USB_E_INVAL;
-    int rc = part_load(q[0], &usb_core, &owner);
+    int rc = part_load(q[0], PART_CORE, &usb_core, &owner);
     if (rc) return rc;
-    struct module_request ohci = q[1];
-    ohci.dependencies = &owner;
-    ohci.dependency_count = 1;
-    rc = part_load(ohci, &usb_hcd, &h);
+    rc = usb_parts_load_hcd(&q[1], &usb_hcd);
     if (rc) {
         module_abort(owner);
         return rc;
@@ -46,7 +59,7 @@ int usb_parts_load(const struct module_request *q, u32 n)
         const struct usb_class *cls;
         qclass.dependencies = &owner;
         qclass.dependency_count = 1;
-        if (!part_load(qclass, &cls, &h)) usb_core.class_register(cls);
+        if (!part_load(qclass, PART_CLASS, &cls, &h)) usb_core.class_register(cls);
     }
     return 0;
 }
@@ -104,12 +117,12 @@ int hid_read(const struct hid_report *r, const u8 *data, u32 len,
     return usb_core.hid_read(r, data, len, emit, ctx);
 }
 
-int usb_parts_hc_start(struct usb_hc *hc)
+int usb_parts_hc_start(const struct usb_hcd *hcd, struct usb_hc *hc)
 {
     const struct usb_pci_fn *f = &hc->pci;
-    hc->ops = usb_hcd.ops;
-    hc->has_irq = !usbp_irq_attach(f, usb_hcd.isr, hc);
-    if (!hc->has_irq)
+    hc->ops = hcd->ops;
+    hc->has_irq = hcd->isr && !usbp_irq_attach(f, hcd->isr, hc);
+    if (hcd->isr && !hc->has_irq)
         usbp_log("[usb] %u:%u.%u IRQ unavailable, polling", f->bus, f->dev, f->fn);
     if (!hc->ops->start(hc)) {
         if (!usb_core.hc_register(hc)) return 0;

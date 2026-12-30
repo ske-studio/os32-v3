@@ -1,6 +1,7 @@
 /* Host Services SDK transport. The KAPI owns peer-silence detection: only
  * it sees PROCESSING replies, so polling AGAIN must not start a second timer. */
 #include "host_call_internal.h"
+#include <string.h>
 #include "os32api.h"
 
 extern KernelAPI *kapi;
@@ -78,7 +79,8 @@ static int call_buffer(void *ctx, const u8 *buf, u32 n)
 {
     struct CallBuffer *b = ctx;
     if (n > b->cap - b->used) return OS32_ERR_NOSPC;
-    for (u32 i = 0; i < n; i++) b->out[b->used++] = buf[i];
+    memcpy(b->out + b->used, buf, n);
+    b->used += n;
     return 0;
 }
 
@@ -111,9 +113,11 @@ static int list_body(void *ctx, const u8 *buf, u32 n)
     struct ListBuffer *b = ctx;
     char *next = kapi->mem_alloc(b->used + n + 1);
     if (!next) return OS32_ERR_NOSPC;
-    for (u32 i = 0; i < b->used; i++) next[i] = b->text[i];
-    for (u32 i = 0; i < n; i++) next[b->used + i] = (char)buf[i];
-    if (b->text) kapi->mem_free(b->text);
+    if (b->text) {
+        memcpy(next, b->text, b->used);
+        kapi->mem_free(b->text);
+    }
+    memcpy(next + b->used, buf, n);
     b->text = next;
     b->used += n;
     next[b->used] = 0;

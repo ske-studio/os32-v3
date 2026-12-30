@@ -18,7 +18,9 @@ u32 ohci_intr_collect(struct usb_hc *hc)
     }
     if (st & OHCI_INTR_RHSC) ohci_wr(hc, OHCI_INTERRUPT_DISABLE, OHCI_INTR_RHSC);
     ohci_wr(hc, OHCI_INTERRUPT_STATUS, st);
-    return st;
+    return ((st & OHCI_INTR_UE) ? USB_HCI_ERR : 0) |
+           ((st & OHCI_INTR_RHSC) ? USB_HCI_ROOT : 0) |
+           ((st & (OHCI_INTR_WDH | OHCI_INTR_RD)) ? USB_HCI_DONE : 0);
 }
 
 static i8 cc_error(u32 cc)
@@ -41,7 +43,18 @@ static int check(struct usb_hc *hc, struct usb_xfer *x)
         cc = OHCI_TD_CC(dma_le32_get(&td->hw->flags));
         cbp = dma_le32_get(&td->hw->cbp);
         data = td->stage == TD_DATA;
-        if (data) x->actual += cbp ? cbp - td->start_bus : td->len;
+        if (data) {
+            u32 left = 0;
+            if (cbp) {
+                u32 be = dma_le32_get(&td->hw->be);
+                u32 mask = USB_DMA_PAGE_SIZE - 1u;
+                /* The two pages need not be physically adjacent. */
+                left = (((be ^ cbp) & ~mask) ? USB_DMA_PAGE_SIZE : 0) +
+                       (be & mask) - (cbp & mask) + 1u;
+                if (left > td->len) { p->ng = USB_X_IO; break; }
+            }
+            x->actual += td->len - left;
+        }
         if (cc && !(cc == OHCI_CC_DATA_UNDERRUN && data)) {
             p->ng = cc_error(cc); break;
         }
@@ -67,7 +80,6 @@ static int check(struct usb_hc *hc, struct usb_xfer *x)
     x->error = p->ng ? p->ng : p->short_seen ?
                (x->short_ok ? USB_X_SHORT : USB_X_SHORT_NG) : USB_X_OK;
     p->pipe->toggle = !!(head & OHCI_TOGGLECARRY);
-    if (x->len) usbp_dma_sync(&x->buf, 0, x->len, USBP_TO_CPU);
     ohci_xfer_close_done(hc, x);
     return 1;
 }

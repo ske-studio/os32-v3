@@ -38,7 +38,7 @@
 | GUI を別の解像度・色で動かす ([設計](../../decisions/gui/GUI_MODES_DESIGN.md)) | 利用者が選んだ解像度・色の深さ・周波数で GUI を動かす | 段 M1〜M4・G1〜G4 と [GFX_DIRECT_DESIGN](../../decisions/gui/GFX_DIRECT_DESIGN.md) は main (b97b327e0・3ab70fe67・e8a28030c・25b3bcc16・67bcbac67)。NP21/W の PEGC・98 標準・Cirrus は合格 (req413・419)、Ra266 は 6d4f968 で `gfxmode test` 16/32 と gxfull、e8a2803 で monitor・list が合格。残りは Ra266 で GUI を 16・32 ビット色と 640×480 より大きい解像度で動かす確かめ (合格の記録が見つからない) |
 | NIC の部品を装置の名前ごとに分ける (e82557.mod・lgy98.mod、設計 [NIC_MODULES_DESIGN](../../decisions/network/NIC_MODULES_DESIGN.md)) | U104・U105。段 S0〜S5。PowerMac の GEM の部品は S2 の後 | S0〜S5 と GEM (6e5a8c801) は main。受入済み: Ra266 の e82557 (c7809e9ee・aedd1d7cc)、NP21/W の LGY-98 (aedd1d7cc・d8448464d、LAN の /host と hsync)、QEMU の gem.mod (dd0213fb0)。残りは G4 の実機 (台帳 PPC-LINK-G4) |
 | 部品 (.mod) の組み方を両機種で 1 つの規則にする (設計 [MODULE_BUILD_DESIGN](../../decisions/build/MODULE_BUILD_DESIGN.md)) | U112。段 M1・M2a・M2b・M4。できる物はバイト不変。命令と配る物の一覧は PowerMac 側の N2 | 済み。全段 main (c7809e9ee)、req425 で受入、Ra266 も同じ版で部品の rc は全部 0 |
-| USB と CD の部品を装置と機器の種類ごとに分ける (usb・ohci・usbkbd・usbmouse・xgip・atapi、設計 [USB_PARTS_DESIGN](../../decisions/usb/USB_PARTS_DESIGN.md)) | U110・U111。段 U1〜U4・C1、PowerMac は P1・P2。部品を足す段は、部品の組み方の共通の規則 (U112) の後 | 両機種とも main (PowerMac は P1 2369e5d63・P2 dd0213fb0)。受入済み: NP21/W (req425)、Ra266 の USB の操作と抜き挿し (276af3789)、QEMU の CD 起動と HID (dd0213fb0)。残りは Ra266 の CD の媒体の読み (台帳 RA266-CD-UNIFY-INSTALL) と G4 の実機 (台帳 PPC-USB-RH) |
+| USB と CD の部品を装置と機器の種類ごとに分ける (usb・ohci・ehci・usbkbd・usbmouse・usbstor・xgip・hidpad と、CD の atapi、設計 [USB_PARTS_DESIGN](../../decisions/usb/USB_PARTS_DESIGN.md)) | U110・U111。段 U1〜U4・C1、PowerMac は P1・P2。部品を足す段は、部品の組み方の共通の規則 (U112) の後 | 両機種とも main (PowerMac は P1 2369e5d63・P2 dd0213fb0)。受入済み: NP21/W (req425)、Ra266 の USB の操作と抜き挿し (276af3789)、QEMU の CD 起動と HID (dd0213fb0)。残りは Ra266 の CD の媒体の読み (台帳 RA266-CD-UNIFY-INSTALL) と G4 の実機 (台帳 PPC-USB-RH) |
 | PowerMac の音の出口 (SND-SOFT-OPNA-PPC、設計 [PPC_SOUND_DESIGN](../../decisions/ppc/PPC_SOUND_DESIGN.md)、対象は PowerMac3,3 の Screamer だけ) と起動ロゴ | LAN の実装が終わったら音の出口、起動ロゴは音の後 (ユーザー 2026-12-23「PPCがLANの実装が終わったら音の出口に。」「起動ロゴは音の後」、DECISIONS U94) | 音は票 [TASK_AV_HAL](TASK_AV_HAL.md)、ロゴは票 [TASK_PPC_SPLASH](../ppc/TASK_PPC_SPLASH.md) |
 | [PORT_CANDIDATES.md](PORT_CANDIDATES.md) | 既存ソフトウェアの移植 (P9、難度の低いものから、ZSNES を含む) | gfx2・SND2・INPUT_HAL。外部 apps/game は H-7 |
 | [PCM の合成器](TASK_SYNTH_OPNA.md) | ソフト OPNA (fmgen の移植、ユーザー決定 2026-11-04。条件は出所と著作権の明記・改変の明示・`fmgen_readme.txt` の添付、fmgen 由来の部分は自分の条件を保つ) | 実装済み。残りは両機種の実音源での確認 (持越し台帳 SYNTH-*) |
@@ -130,10 +130,10 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 |---|---|---|---|
 | P5 | fdisk・fsck・大きいファイル・区画分け (§5) | fdisk の段 5・fsck の段 S3・大きいファイルの段 B5・区画分けの段 R2 は実装済み。残りは両機種の受入 | 受入で不具合が出た時 |
 | P5 | [USB_CLASSES](../realhw/TASK_USB_CLASSES.md) の大容量 | B1・S1〜S5 実装済み (S2〜S5 は両機種の受入待ち) (USB メモリ・MO・CD/DVD) | S2〜S5 を両機種で受け入れる (HDD まわりと Ra266 の入れ直しは済み) |
-| P5 | 同 EHCI | E0〜E5 (未着手) | E0 の前提 (B1) は済み。E1 は票 §9 の残る条件 2 つ |
+| P5 | 同 EHCI ([設計](../../decisions/usb/USB_EHCI_DESIGN.md)) | E0〜E3 実装済み (Ra266 と QEMU mac99 で確認) | 実機の PowerMac (G4) での確認 |
 | P5 | 同 MIDI | M1〜M3 (未着手) | 前提の段は無い。実装の順は票 §3。実機の受入は SC-8820 |
-| P5 | 同 音 | A1〜A4 (未着手) | 使う B1 は済み。A1 と E0 は同時に進めない (票 §3) |
-| P5 | 同 R1 | 外した種類の機器の調べ | 段 E5 の後 |
+| P5 | 同 音 | A1〜A4 (未着手) | 前提の段 (B1・E0) は済み |
+| P5 | 同 R1 | 外した種類の機器の調べ | 前提の段 E3 は済み |
 | P9 | [I18N](../gui/TASK_I18N.md) | PowerMac の GUI の画面 (台帳 I18N-PPC-SCREEN) | PowerMac の GUI (PPC_ALIGN_X86 の G2) |
 | P9 | ホイール・端末の Ctrl+C・操作音 | PowerMac の GUI での受入 | 同上。操作音は音の出口も |
 | P5 | [PPC_SPLASH](../ppc/TASK_PPC_SPLASH.md) | 演出 (段 2 以降) | 音の出口と G4 の確認 |
