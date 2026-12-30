@@ -352,7 +352,11 @@ int fdc_set_media(int drv, fdc_media_t media);
 
 /* BIOS の対応ビットを保存し、1.44MB 起動なら起動ドライブも対応とする。 */
 void fdc_boot_media(u32 daua, u8 drives_144);
+/* 直前の失敗が「形式が違う」に見える時だけ、もう 1 つの形式へ替える。 */
 int fdc_toggle_media(int drv);
+/* 直前に失敗した読み書きで、FDC が結果を返したか。空のドライブは回転の印が
+ * 来ないので READ DATA が終わらず 0。形式が違う媒体は誤りの結果を返すので 1。 */
+extern u8 fdc_media_answered;
 
 /* ======================================================================== */
 /*  FDCドライバAPI                                                          */

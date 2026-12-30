@@ -335,6 +335,7 @@ static const struct fdc_geom *s_geom[FDC_DRIVE_COUNT] = {
 /* 1.44MB に対応するドライブ (bit = ドライブ番号)。印の無いドライブでは
  * 04BEh を書かない: 00BEh に写る機種では I/F の切替に化ける。 */
 static u8 s_144_drives;
+u8 fdc_media_answered;
 
 const struct fdc_geom *fdc_get_geom(int drv)
 {
@@ -386,6 +387,7 @@ void fdc_boot_media(u32 daua, u8 drives_144)
 int fdc_toggle_media(int drv)
 {
     if (drv < 0 || drv >= FDC_DRIVE_COUNT || !(s_144_drives & (1u << drv))) return -1;
+    if (!fdc_media_answered) return -1;
     const struct fdc_geom *g = fdc_get_geom(drv);
     if (g == &fdc_geom_2hd) return fdc_set_media(drv, FDC_MEDIA_2HD_1440);
     if (g == &fdc_geom_144) return fdc_set_media(drv, FDC_MEDIA_2HD_1232);

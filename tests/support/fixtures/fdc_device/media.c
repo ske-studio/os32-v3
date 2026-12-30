@@ -38,7 +38,7 @@ int __wrap_dev_blk_write_lba(Device *dev, u32 lba, int count, const void *buf)
 
 static u8 *medium;
 static const struct fdc_geom *geometry;
-static int port_writes;
+static int port_writes, empty;
 static u8 *address(int cyl, int head, int sect)
 {
     return medium + ((cyl * geometry->heads + head) * geometry->spt + sect - 1) * geometry->bps;
@@ -91,7 +91,10 @@ int __wrap_fdc_read_sector(int drv, int cyl, int head, int sect, void *dst)
 {
     record(drv, cyl, head, sect);
     if (medium) {
-        if (fdc_get_geom(drv) != geometry) return -1;
+        if (fdc_get_geom(drv) != geometry) {
+            fdc_media_answered = !empty;
+            return -1;
+        }
         kmemcpy(dst, address(cyl, head, sect), geometry->bps);
         return 0;
     }
@@ -293,8 +296,13 @@ int probe(void)
     FAIL_IF(fatfs_vfs_mount(id) || !port_writes || mode_144[0] || fd->sect_size != 1024,
             "restore 2HD after failure");
 
+    empty = 1;
+    port_writes = 0;
+    FAIL_IF(fatfs_vfs_mount(id) || port_writes, "empty drive tried both formats");
+
     /* A successful 1.44 MB boot overrides a missing BIOS bit. */
     fdc_boot_media(BOOT_DRIVE_FDD_144, 0);
+    fdc_media_answered = 1;
     FAIL_IF(!mode_144[0] || dev_block_ioctl(fd, DEV_BLOCK_TOGGLE_FD_MEDIA, 0) ||
             mode_144[0], "boot drive capability");
 #endif

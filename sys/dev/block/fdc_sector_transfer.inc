@@ -109,6 +109,7 @@ static int fdc_transfer_sector_geom(int drv, int cyl, int head, int sect, int co
     if (dma_armed) fdc_abort_transfer();
     fdc_forget_cyl(drv);
 
+    fdc_media_answered = have_results;
     fdc_report_fail(write ? "write" : "read", drv, cyl, head, sect, phase,
                     have_results, results, s_last_seek_st0);
     return write_protected ? FDC_RC_WRITE_PROTECTED : -1;
