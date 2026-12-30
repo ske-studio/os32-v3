@@ -32,7 +32,7 @@ int gf_vram_borrow_overlaps(struct gf2_chan *, u32 off, u32 bytes,
                             enum gf_vram_borrow_kind);
 
 /* Caller-owned, initially all zero, immovable from map to successful unmap.
- * extent/map_base/map_bytes describe the page-rounded UC map; va/bytes
+ * extent/map_base/map_bytes describe the page-rounded PCD map; va/bytes
  * describe only the requested byte range. Borrow ops/owner until unmap.
  * BO-specific mapping model: nouveau (c03c1a1), drivers/gpu/drm/nouveau/
  * nouveau_bo.c:669-689; OS32 uses map_ops instead of BO/TTM. */

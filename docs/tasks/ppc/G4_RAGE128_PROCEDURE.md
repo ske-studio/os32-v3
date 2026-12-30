@@ -139,7 +139,7 @@
 ## 5. 手順に入れない物と、版の違い
 
 - Rage 128 のカードの 3D: 1a247e3 の像ではスタブで、CPU の道だけ。c13d6aff3 以降は実装済み (R/`r128_3d.c`)、実機で未確認。深度つきの 3D は断られる疑いがある (台帳 R128-3D-RAW)。
-- GeForce の 3D は PowerMac では使えない (部品は組めるが配らず、`MOD_geforce_SHIP := pc98`、`sys/conf/modules.mk`。PowerMac の表は rage128 と of_fb の 2 行、P/`display_provider.c`)。
+- GeForce の 3D は PowerMac の配布像では試せない (U187: `MOD_geforce_SHIP := pc98`、`sys/conf/modules.mk`。PowerMac の表は rage128・geforce・of_fb の 3 行、P/`display_provider.c`)。
 - 動画の重ね合わせ (1a247e3 の像ではスタブ。c13d6aff3 以降は実装済み R/`r128_overlay.c`、実機で未確認。この手順では見ない)。
 - 2 つ目の画面 (`heads` = 1)、`gfxmode diag` (PowerMac のカーネルは読まない)。値だけを出して引き取らない設定、送り方 (輪・CCE・MMIO) や割り込みを段ごとに止める設定も無い。
 

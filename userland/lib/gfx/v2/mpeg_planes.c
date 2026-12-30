@@ -59,29 +59,29 @@ static int inside(int origin, int delta, int size, int limit)
 }
 
 /* 同じ参照を両口で読む絵では tap の順を保つ。 */
-static int sources(GFX2_MpegPicture *pic, const GFX2_MpegMacroblock *const *mb, u32 n, int *both)
+static int sources(GFX2_MpegPicture *pic, const GFX2_MpegHead *head, const GFX2_MpegItem *mb, u32 n, int *both)
 {
     unsigned used = 0, duplicate = 0;
     for (u32 j = 0; j < n; ++j) {
-        const GFX2_MpegMacroblock *c = mb[j];
+        const GFX2_MpegItem *c = &mb[j];
         int split = c->pred == GFX2_MPEG_PRED_SPLIT16X8;
         int field = c->pred != GFX2_MPEG_PRED_FRAME;
-        int rows = field && !c->picture ? 8 : 16;
-        for (u32 k = 0; k < mpeg_parts(c); ++k) {
+        int rows = field && !head->picture ? 8 : 16;
+        for (u32 k = 0; k < mpeg_parts(head, c); ++k) {
             const GFX2_MpegTap *t = c->tap[k];
             if (t[0].ref == t[1].ref) duplicate = 1;
             for (int i = 0; i < 2 && t[i].ref; ++i) {
                 used |= t[i].ref;
-                if (!inside(16*c->mbx, t[i].dx, 16, c->dst.w) ||
+                if (!inside(16*c->mbx, t[i].dx, 16, head->dst.w) ||
                     !inside(rows*c->mby + (split ? 8*k : 0), t[i].dy,
-                            split ? 8 : rows, c->dst.h >> field)) return OS32_ERR_NOSYS;
+                            split ? 8 : rows, head->dst.h >> field)) return OS32_ERR_NOSYS;
             }
         }
     }
     *both = used == 3;
     if (duplicate && used == 3) return OS32_ERR_NOSYS;
     for (int i = 0; i < 2; ++i)
-        if (used & (1u << i)) pic->src[pic->refs++] = mb[0]->src[i];
+        if (used & (1u << i)) pic->src[pic->refs++] = head->src[i];
     if (duplicate) pic->src[pic->refs++] = pic->src[0];
     return 0;
 }
@@ -99,13 +99,13 @@ struct plane {
     u32 stride;
 };
 
-static void write_map(struct plane map, const GFX2_MpegMacroblock *c, int both)
+static void write_map(struct plane map, const GFX2_MpegHead *head, const GFX2_MpegItem *c, int both)
 {
-    u32 band = map.stride * (c->dst.h / 16);
+    u32 band = map.stride * (head->dst.h / 16);
     for (int half = 0; half < 2; ++half) {
-        int p = c->picture ? c->picture - 1 : half;
-        u32 row = c->picture ? 2*c->mby + half : c->mby;
-        const GFX2_MpegTap *t = c->tap[mpeg_parts(c) == 2 ? half : 0];
+        int p = head->picture ? head->picture - 1 : half;
+        u32 row = head->picture ? 2*c->mby + half : c->mby;
+        const GFX2_MpegTap *t = c->tap[mpeg_parts(head, c) == 2 ? half : 0];
         for (int chroma = 0; chroma < 2; ++chroma) {
             for (int slot = 0; slot < 2; ++slot) {
                 u32 *a = map.data + row*map.stride + c->mbx +
@@ -131,9 +131,8 @@ static void write_map(struct plane map, const GFX2_MpegMacroblock *c, int both)
     }
 }
 
-static void write_residual(struct plane planes[3], const GFX2_MpegMacroblock *c)
+static const u32 *write_residual(struct plane planes[3], const GFX2_MpegHead *head, const GFX2_MpegItem *c, const u32 *level)
 {
-    unsigned next = 0;
     for (unsigned b = 0; b <= 4; b += 2) {
         int color = b == 4;
         struct plane r = planes[color ? RESC : RESY];
@@ -142,13 +141,14 @@ static void write_residual(struct plane planes[3], const GFX2_MpegMacroblock *c)
         const short *row[2] = {zero, zero};
         for (int k = 0; k < 2; ++k)
             if (c->cbp & (32u >> (b+k))) {
-                mpeg_residual(c, b+k, c->coeff[next++], block[k]);
+                mpeg_residual(head, c, b+k, level, block[k]);
+                level += c->n[b+k];
                 row[k] = block[k];
             }
         u32 y0 = (color ? 8 : 16)*c->mby;
         for (u32 j = 0; j < 8; ++j) {
             u32 y = y0 + (color ? 0 : b/2*8) + j;
-            if (c->picture) y = 2*y + c->picture - 1;
+            if (head->picture) y = 2*y + head->picture - 1;
             else if (!color && c->dct) y = y0 + 2*j + b/2;
             u32 *out = r.data + y*r.stride + 8*c->mbx;
             const short *left = row[0] + j*8, *right = row[1] + j*8;
@@ -161,14 +161,15 @@ static void write_residual(struct plane planes[3], const GFX2_MpegMacroblock *c)
             }
         }
     }
+    return level;
 }
 
-int mpeg_planes(GX *g, const GFX2_MpegMacroblock *const *mb, u32 n)
+int mpeg_planes(GX *g, const GFX2_MpegHead *head, const GFX2_MpegItem *mb, u32 n, const u32 *level)
 {
     GFX2_Caps caps;
     int rc = GX_CALL(g, caps, g->a, &caps, sizeof(caps));
     if (rc < 0) return rc;
-    if (!caps.ps_version || mb[0]->dst.w > 4096 || mb[0]->dst.h > 4096)
+    if (!caps.ps_version || head->dst.w > 4096 || head->dst.h > 4096)
         return OS32_ERR_NOSYS;
     struct {
         GFX2_ExtList list;
@@ -176,11 +177,11 @@ int mpeg_planes(GX *g, const GFX2_MpegMacroblock *const *mb, u32 n)
     } cmd = {
         .list = {{GFX2_EXT_LIST, sizeof(cmd)}, 1},
         .pic = {.h={GFX2_EXT_MPEG_PICTURE, sizeof(GFX2_MpegPicture)},
-                .dst=mb[0]->dst, .picture=mb[0]->picture}
+                .dst=head->dst, .picture=head->picture}
     };
     GFX2_MpegPicture *pic = &cmd.pic;
     int both;
-    rc = sources(pic, mb, n, &both);
+    rc = sources(pic, head, mb, n, &both);
     if (rc) return rc;
     rc = prepare(g, pic->dst.w, pic->dst.h, pic->refs);
     if (rc) return rc;
@@ -206,8 +207,8 @@ int mpeg_planes(GX *g, const GFX2_MpegMacroblock *const *mb, u32 n)
     }
     if (count == 3) {
         for (u32 i = 0; i < n; ++i) {
-            write_map(planes[MAP], mb[i], both);
-            if (mb[i]->cbp) write_residual(planes, mb[i]);
+            write_map(planes[MAP], head, &mb[i], both);
+            if (mb[i].cbp) level = write_residual(planes, head, &mb[i], level);
         }
     }
     while (count) {

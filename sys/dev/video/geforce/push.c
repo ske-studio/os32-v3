@@ -95,6 +95,7 @@ static int push_put(struct gf2_chan *ch, u32 put)
     /* On wrap, cur still includes the tail jump. The new PUT points at SKIPS. */
     arch_dma_flush((void *)&ch->va[ch->put], (ch->cur - ch->put) * sizeof(u32), 1);
     __asm__ volatile ("" ::: "memory");
+    /* The locked operation drains WC ring writes before BAR0 PUT. */
     __sync_synchronize();
     (void)mmio_rd32_le(ch->va);
     return io->write(io->opaque, GF_MODE_REGISTER_BAR,

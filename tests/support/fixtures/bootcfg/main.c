@@ -79,6 +79,8 @@ int main(int argc, char **argv)
 {
     char out[32];
     const char *path = SYS_SYSTEM_CFG;
+    load("{\"SYS16M\":1}");
+    CHECK(sysconfig_get_int(path, "SYS16M", 0) == 1);
     load(argv[1]);
     CHECK(sysconfig_get_int(path, "KDEBUG", 9) == 0);
     CHECK(sysconfig_get_int("/etc/netcd.cfg", "GUI", 0) == 7);

@@ -1,4 +1,4 @@
-# KernelAPI v127 仕様書
+# KernelAPI v128 仕様書
 
 外部プログラム (OS32X) がカーネル機能を利用するためのAPIテーブル仕様。
 
@@ -16,7 +16,7 @@
 | 最大プログラムサイズ | 仮想配置で決まる: image・BSS・libc の初期域は 0x80100000 から、exec_heap の予約起点 0x88000000 の手前まで (配置と検査は [09_exec.md](09_exec.md)「Ring3 の USER 写像」) |
 | プログラム専用ヒープ | exec_heap 0x88000000〜 (既定 64KB だけ map、`mem_map` で伸長) と libc の sbrk |
 | プログラム専用スタック | 宣言した共有ライブラリの最小 base (宣言なしなら 0x90000000) の直下に可変量 (既定 256KiB、OS32X ヘッダの `stack_size`)、その下に guard 1 ページ |
-| 現在のバージョン | **127** |
+| 現在のバージョン | **128** |
 | 合計エントリ数 | **388** (ヘッダ 2 + データ欄 2 + 関数表 384、うち定義済み 303・空き 81)。データ欄は **0x08 に固定** (§4-0) |
 
 ---
@@ -89,7 +89,8 @@ make programs
 
 ### §3-2 版番号と前方互換
 
-現行は v127、KAPI ABI 世代 10。番号と署名は §3-5 の生成表を参照する。
+現行は v128、KAPI ABI 世代 11。番号と署名は §3-5 の生成表を参照する。
+v128 で MPEG-2 の公開入力を `gfx2_mpeg_items` (頭 `GFX2_MpegHead` 244 B、項目 `GFX2_MpegItem` 96 B とレベルの語) に変更。`gfx2_extended` は記録 6 を主記憶の面を指す `GFX2_MpegRun` (136 B) 1 件だけの束で受ける。関数表は変更なし。
 v127 は NV12 の絵または場を表す `GFX2_EXT_MPEG_PICTURE` (12、`GFX2_MpegPicture` 148 B) を追加。束にはこの記録 1 件だけを置く。能力は記録 6 と共用する。GeForce は参照 0〜2 口を描き、ほかの装置は NOSYS。実機での確認状況は [DVD_SHADER_DESIGN](decisions/gui/DVD_SHADER_DESIGN.md) を参照。
 v126 の `gfx2_extended` は `GFX2_EXT_PAL_BLIT` (11、`GFX2_PalBlit` 1112 B) で INDEX8 を表の 256 色から RGB565・XRGB8888 に展開する。STRETCH、SRCCOPY、旗は CLIP のみ。装置が受けなければ NOSYS。
 
@@ -683,7 +684,7 @@ OS32_ERR_NOSYS、書き込み失敗は OS32_ERR_IO。
 
 - `bootcfg_get` は直下の指定名の初出を引用符なしで返す。cap は正、cap−1 バイトまでと NUL。成功 1、ファイルやキーの欠落・個別不正 0、文書不正・過長・読取や確保の失敗 −1。成功以外は空文字列。
 - `bootcfg_update` は検証後に初出の値だけを交換する。未知名・後続の重複・空白は維持する。不在なら追加し、ファイルがなければ作る。only_existing が非ゼロなら不在時は何もしない。成功 0、入力文書または更新結果の過長 +1023、その他の失敗は負。文書不正なら保存しない。切詰め後の短い書込みも失敗で、原状は保証しない。
-- key と val はそれぞれ NUL 込み 256 バイトまで。GUI_MOUSE は文字列 REAL (既定、実マウス) または KEYS (マウスキー)。GUI、UISND (GUI の操作音・起動音、既定 1)、KDEBUG、BOOTSERIAL、CONSOLE_DUAL、E82557、E82557_PHYVENDOR、USBDIAG、SFS_LAN は 0 または 1。GSERIAL_TIMEOUT は 0〜21474836 秒。SHELL_IDLE_REBOOT は 0〜21474836 分 (常駐シェルが読む、[07_shell](07_shell.md) §7-7)。RAGE128_STEP は 1〜4 (PowerMac の Rage 128 だけが読む、[07_shell](07_shell.md) §7-6)。整数は数字だけで、更新時に秒の先頭ゼロを除く。
+- key と val はそれぞれ NUL 込み 256 バイトまで。GUI_MOUSE は文字列 REAL (既定、実マウス) または KEYS (マウスキー)。GUI、UISND (GUI の操作音・起動音、既定 1)、KDEBUG、BOOTSERIAL、CONSOLE_DUAL、E82557、E82557_PHYVENDOR、USBDIAG、SYS16M (PC-98 でのみ使用、既定 0)、SFS_LAN は 0 または 1。GSERIAL_TIMEOUT は 0〜21474836 秒。SHELL_IDLE_REBOOT は 0〜21474836 分 (常駐シェルが読む、[07_shell](07_shell.md) §7-7)。RAGE128_STEP は 1〜4 (PowerMac の Rage 128 だけが読む、[07_shell](07_shell.md) §7-6)。整数は数字だけで、更新時に秒の先頭ゼロを除く。
 - 文字列はエスケープなしの印字 ASCII。GFX と GFXDIAG は未知語も取得可。GFX の更新も印字可能な名前なら通し、PC-98 の候補は `gfxmode` の一覧が持つ。GFXDIAG の更新は stripes/altwin/off に限る。SFS_LAN_PEER は空かコロン区切りの 16 進 2 桁 6 組。 [LANG](design/lib/os32_msg.md) は英小文字 2〜3 字。
 
 ## §4 KernelAPI 構造体レイアウト
@@ -995,7 +996,7 @@ v46 はそれを**カーネル内の 8KB のリング (シンク)** に溜め、
   `con_sink_drop_count` にも積む (KAPI にはしない)。
 - `mem_stat` の ram_kb は実際に登録した物理 RAM span の合計 (KB)。phys_top_kb は
   RAM 上端アドレス / 1024 なので PC-98 の 15-16MB システム空間を RAM として数えるが、
-  こちらは数えない (15MB 機が 17408 KB を名乗る問題。K6-RAM 決裁 (2))。RAM が 15MB より
+  ram_kb は SYS16M=1 で追加に成功した時だけこの 1024 KB を数える (phys_total_pages も 256 増える)。既定では数えない (15MB 機が 17408 KB を名乗る問題。K6-RAM 決裁 (2))。RAM が 15MB より
   下で止まる機械では両者が一致する。実体は `sys/kern/mm/memory_boot.c` の `memory_boot_ram_kb()`。
 
 ### 起動要求表

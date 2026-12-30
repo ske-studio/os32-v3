@@ -10,14 +10,29 @@ typedef struct {
     int dx, dy;
 } GFX2_MpegTap;
 
-typedef struct {
-    GFX2_ExtHeader h;
+/* H.262 §7.4 の入口。逆走査後の QF[v][u] を位置 v*8+u で符号の順に積む。
+ * INTRA は予測を足し戻した QF[0][0] を先頭に置く (0 も含む、倍率は未適用)。
+ * scale = quantiser_scale、dct = dct_type、pred = 動きの型。
+ * tap.parity = motion_vertical_field_select、dx/dy = 輝度の vector' (半画素)。 */
+#define GFX2_MPEG_WORD(i, v) (((unsigned long)(unsigned short)(v) << 16) | ((unsigned long)(i) << 1))
+typedef struct {                        /* 絵の頭。244 B */
     GFX2_VideoFrame dst, src[2];
-    unsigned long mbx, mby, picture, dct, pred, stage, scale, cbp;
-    GFX2_MpegTap tap[2][2];
-    unsigned char matrix[2][64];
-    signed short coeff[6][64];  /* Packed in cbp order, bit 5 first. */
-} GFX2_MpegMacroblock;
+    unsigned long picture;              /* GFX2_MPEG_PICTURE_* */
+    unsigned char matrix[2][64];        /* [0] = INTRA、[1] = ほか。W[v][u] の行の順。4:2:0 だけ (色差用は無い) */
+    unsigned long dc_precision;         /* intra_dc_precision (0..3) */
+} GFX2_MpegHead;
+typedef struct {                        /* 項目 = マクロブロック 1 個。96 B */
+    unsigned long mbx, mby, dct, pred, scale, cbp;
+    unsigned char n[8];                 /* n[b] = block b (cbp の bit 5 が b = 0) の語の数。n[6]・n[7] は 0 */
+    GFX2_MpegTap tap[2][2];             /* 16 B × 4 */
+} GFX2_MpegItem;
+typedef struct {                        /* 束の中の記録 6。136 B。束にはこの 1 件だけ */
+    GFX2_ExtHeader h;                   /* GFX2_EXT_MPEG_BLOCK, 136 */
+    GFX2_VideoFrame dst, src[2];
+    unsigned long picture, count;       /* count = 項目の数。0 は「この絵を受けるか」の問い */
+    GFX2_VideoRef data;                 /* BUFFER の面 (主記憶)。項目と、その語が、頭から交互に並ぶ */
+    unsigned long bytes;                /* 面の中で使った byte */
+} GFX2_MpegRun;
 
 /* One frame or field, alone in an extension list. */
 typedef struct {
@@ -37,15 +52,16 @@ typedef struct {
 #define GFX2_MPEG_PRED_FIELD 2u
 #define GFX2_MPEG_PRED_SPLIT16X8 3u
 #define GFX2_MPEG_PRED_DUAL_PRIME 4u
-#define GFX2_MPEG_STAGE_LEVEL 0u
-#define GFX2_MPEG_STAGE_DEQUANT 1u
-#define GFX2_MPEG_STAGE_ZERO 2u
-
-typedef char gfx2_chk_MpegMacroblock[sizeof(unsigned long) != 4 || sizeof(GFX2_MpegMacroblock) == 1108 ? 1 : -1];
 
 typedef char gfx2_chk_MpegPicture[sizeof(unsigned long) != 4 || sizeof(GFX2_MpegPicture) == 148 ? 1 : -1];
 
+typedef char gfx2_chk_MpegHead[sizeof(unsigned long) != 4 || sizeof(GFX2_MpegHead) == 244 ? 1 : -1];
+typedef char gfx2_chk_MpegItem[sizeof(unsigned long) != 4 || sizeof(GFX2_MpegItem) == 96 ? 1 : -1];
+typedef char gfx2_chk_MpegRun[sizeof(unsigned long) != 4 || sizeof(GFX2_MpegRun) == 136 ? 1 : -1];
+
+/* item は count 個の配列。level は項目順、各項目内は block 順に n[b] 語ずつ並べる。 */
+int gfx2_mpeg_items(GX *g, const GFX2_MpegHead *head, const GFX2_MpegItem *item,
+                    unsigned long count, const unsigned long *level);
 void gfx2_mpeg_route(unsigned long allow);
-int gfx2_mpeg_macroblocks(GX *g, const GFX2_MpegMacroblock *const *mb, unsigned long n);
 
 #endif

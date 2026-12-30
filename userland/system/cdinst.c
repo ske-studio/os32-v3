@@ -620,7 +620,6 @@ static int measure_packages(int choice, InstNeed *need, u32 *kernel_len)
                 if (usr_dev && b && rear_path(ent->path)) {
                     rear.files++;
                     rear.blocks += ext2_file_blocks(ent->size, rear_block);
-                    if (ent->size > INST_EXT2_MAX_FILE) rear.too_big++;
                 } else inst_need_file(need, ent->size);
                 if (path_eq(ent->path, PKG_NEED_KERNEL)) g_final_kernel = ent->size;
                 if (path_eq(ent->path, PKG_NEED_SHELL)) g_final_shell = ent->size;

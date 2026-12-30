@@ -10,6 +10,9 @@
 
 #include "fd_redirect.h"
 #include "vfs.h"
+#include "pgalloc.h"
+#include "memmap.h"
+#include "kstring.h"
 #include "os32_kapi_shared.h"
 
 /* 現在と退避中の FD が共有するリダイレクト先の実体 */
@@ -44,11 +47,141 @@ static FdRedirect *redir_current(int fd)
     return id ? &redir_target[id - 1] : (FdRedirect *)0;
 }
 
+#define SPILL_BYTES (64 * 1024)
+#define SPILL_PAGES 16
+#define SPILL_DATA (SPILL_BYTES - 4)
+#define SPILL_RESERVE 1024  /* 4 MiB */
+#define SPILL_PREFIX "/tmp/os32-pipe"
+#define SPILL_PATH SPILL_PREFIX "0.tmp"
+
+typedef struct {
+    u32 first, last;       /* 物理番地。各塊の末尾に次の番地を置く */
+    u32 used, pos;         /* 最後の塊の使用量、読み中の塊の位置 */
+    u32 stage, stage_len;  /* ファイルへの書き溜め */
+    int fd;
+    u8 rewound;
+} Spill;
+
+static Spill spill[FD_REDIRECT_NEST];
+
+static void spill_path(Spill *s, char *path)
+{
+    path[sizeof(SPILL_PREFIX) - 1] = '0' + (s - spill);
+}
+
+static u32 *spill_link(u32 pa)
+{
+    return P2V(pa + SPILL_DATA);
+}
+
+static void spill_drop_first(Spill *s)
+{
+    u32 pa = s->first;
+    s->first = *spill_link(pa);
+    if (!s->first) s->last = 0;
+    s->pos = 0;
+    pgalloc_free_n_owner(LEDGER_OWNER_KERNEL, pa / PAGE_SIZE, SPILL_PAGES);
+}
+
+static void spill_release(Spill *s, int close_file)
+{
+    while (s->first) spill_drop_first(s);
+    if (s->stage)
+        pgalloc_free_n_owner(LEDGER_OWNER_KERNEL, s->stage / PAGE_SIZE, SPILL_PAGES);
+    if (s->fd) {
+        char path[] = SPILL_PATH;
+        spill_path(s, path);
+        if (close_file) vfs_close(s->fd);
+        vfs_rm(path);
+    }
+    *s = (Spill){0};
+}
+
+static int spill_flush(Spill *s, int owner)
+{
+    if (!s->fd) {
+        char path[] = SPILL_PATH;
+        spill_path(s, path);
+        int saved = res_owner_get();
+        res_owner_set(owner);
+        int fd = vfs_open(path, O_RDWR | O_CREAT | O_TRUNC | KAPI_O_LARGEFILE);
+        res_owner_set(saved);
+        if (fd < 0) return fd;
+        s->fd = fd;
+    }
+    int rc = vfs_write_fd(s->fd, P2V(s->stage), SPILL_BYTES);
+    if (rc < 0) return rc;
+    if (rc < SPILL_BYTES) return OS32_ERR_NOSPC;
+    s->stage_len = 0;
+    return 0;
+}
+
+static int spill_write(Spill *s, int owner, const u8 *src, u32 size)
+{
+    while (size) {
+        /* 書き溜めに移った後は、空きが増えても列には戻らない。 */
+        if (!s->stage && (!s->last || s->used == SPILL_DATA)) {
+            u32 pa = 0;
+            if (pgalloc_free_pages() >= SPILL_RESERVE + SPILL_PAGES)
+                pa = pgalloc_alloc_phys(LEDGER_OWNER_KERNEL, SPILL_PAGES);
+            if (pa) {
+                *spill_link(pa) = 0;
+                if (s->last) *spill_link(s->last) = pa;
+                else s->first = pa;
+                s->last = pa;
+                s->used = 0;
+            } else {
+                s->stage = pgalloc_alloc_phys(LEDGER_OWNER_KERNEL, SPILL_PAGES);
+                if (!s->stage) return OS32_ERR_NOSPC;
+            }
+        }
+        if (s->stage && s->stage_len == SPILL_BYTES) {
+            int rc = spill_flush(s, owner);
+            if (rc < 0) return rc;
+        }
+        u32 *used = s->stage ? &s->stage_len : &s->used;
+        u32 count = (s->stage ? SPILL_BYTES : SPILL_DATA) - *used;
+        if (count > size) count = size;
+        kmemcpy(P2V((s->stage ? s->stage : s->last) + *used), src, count);
+        *used += count;
+        src += count;
+        size -= count;
+    }
+    return 0;
+}
+
+static int spill_read(Spill *s, void *buf, u32 size)
+{
+    if (s->first) {
+        u32 end = s->first == s->last ? s->used : SPILL_DATA;
+        if (size > end - s->pos) size = end - s->pos;
+        kmemcpy(buf, P2V(s->first + s->pos), size);
+        s->pos += size;
+        if (s->pos == end) spill_drop_first(s);
+        return size;
+    }
+    if (s->fd) {
+        if (!s->rewound) {
+            u64 offset;
+            int rc = vfs_seek64(s->fd, 0, SEEK_SET, &offset);
+            if (rc < 0) return rc;
+            s->rewound = 1;
+        }
+        int rc = vfs_read_fd(s->fd, buf, size);
+        if (rc) return rc;
+    }
+    if (size > s->stage_len - s->pos) size = s->stage_len - s->pos;
+    if (size) kmemcpy(buf, P2V(s->stage + s->pos), size);
+    s->pos += size;
+    return size;
+}
+
 static void redir_release(u8 id, int close_file)
 {
     if (!id || --redir_refs[id - 1]) return;
     FdRedirect *r = &redir_target[id - 1];
     if (close_file && r->target_type == FD_TARGET_FILE) vfs_close(r->file_fd);
+    if (r->target_type == FD_TARGET_BUFFER) spill_release(&spill[id - 1], close_file);
 }
 
 static void redir_drop(int fd)
@@ -233,7 +366,9 @@ int fd_redirect_read(int fd, void *buf, u32 size)
     if (r->target_type == FD_TARGET_BUFFER) {
         u32 avail, count;
         if (r->buf_pos > r->buf_len || r->buf_len > r->buf_capacity) return -1;
+        if (!size) return 0;
         avail = r->buf_len - r->buf_pos;
+        if (!avail) return spill_read(&spill[redir_now.cur[fd] - 1], buf, size);
         count = (size < avail) ? size : avail;
         return redir_access_copy(&r->access, r->buffer, &r->buf_pos,
                                  buf, count, 0);
@@ -271,6 +406,7 @@ int fd_redirect_write(int fd, const void *buf, u32 size)
     if (r->target_type == FD_TARGET_BUFFER) {
         u32 space, count;
         int rc;
+        if (r->write_error || !size) return r->write_error;
         if (r->buf_pos > r->buf_len || r->buf_len > r->buf_capacity) {
             redir_refuse_count++;
             return -1;
@@ -279,8 +415,18 @@ int fd_redirect_write(int fd, const void *buf, u32 size)
         count = (size < space) ? size : space;
         rc = redir_access_copy(&r->access, r->buffer, &r->buf_len,
                                (void *)buf, count, 1);
-        if (rc < 0 || (u32)rc < count) redir_refuse_count++;
-        return rc;
+        if (rc < 0 || (u32)rc < count) {
+            redir_refuse_count++;
+            return rc;
+        }
+        if (count == size) return rc;
+        rc = spill_write(&spill[redir_now.cur[fd] - 1], r->owner,
+                         (const u8 *)buf + count, size - count);
+        if (rc < 0) {
+            r->write_error = rc;
+            return rc;
+        }
+        return size;
     }
 
     return -1;

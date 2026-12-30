@@ -8,7 +8,7 @@ enum boot_kind bootjson_kind(const char *key)
 {
     static const char *const flags[] = {
         "GUI", "UISND", "KDEBUG", "BOOTSERIAL", "CONSOLE_DUAL", "E82557",
-        "E82557_PHYVENDOR", "USBDIAG", "SFS_LAN", "USRSKIP"
+        "E82557_PHYVENDOR", "USBDIAG", "SFS_LAN", "USRSKIP", "SYS16M"
     };
     for (unsigned i = 0; i < sizeof(flags) / sizeof(flags[0]); i++)
         if (!kstrcmp(key, flags[i])) return FLAG;

@@ -88,7 +88,6 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 | Ra266 | [LAN_BULK](../network/TASK_LAN_BULK.md) | 版を戻す順 |
 | Ra266 | [LAN_82557](../realhw/TASK_LAN_82557.md) | L-E のうち `lpr` と `wget` (hsync・rshell・時刻・クリップボードは合格) |
 | Ra266 | [INPUT_HAL](TASK_INPUT_HAL.md) | S4 の取消 (台帳 INPUT-S4-CANCEL)、GUI のホイールと端末の Ctrl+C |
-| Ra266 | [AV_HAL](TASK_AV_HAL.md) | 内蔵 PCM (台帳 SND-IRQ10-RA266・SND-IRQ0-RA266・SND-HAL-RA266-IF0、診断像で 1 回) |
 | Ra266 | [USB](../realhw/TASK_USB.md) の H6 | F310 の D 形の A・B・X の割り当て。先に F310 をノートに挿して採る |
 | Ra266 | Xbox 360 形のパッド (XUSB) | 受けは main に在る。F310 の X 側で 1 回確かめる ([手順](../realhw/TASK_USB.md#xusb-の実機の確かめ)、台帳 XUSB-RA266) |
 | Ra266 | GUI の別の解像度・色 (§5) | 16・32 ビット色と大きい解像度の GUI |
@@ -158,7 +157,7 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 | PCAT-1 | x86 の PC/AT への対応 (資料集は [docs/pcat](../../pcat/README.md)。見積り 2026-11-24: CUI 5 段 1,370〜2,540 行、GUI 6 段 1,570〜2,940 行) | ユーザーの指示で着手 |
 | NP21W-KEYEDGE-MERGE | NP21/W のフォークの枝 aidebug-key-edge (b49b96a83、/api/key の scan と down) をフォークの main に取り込むか。今は非公開の pre-release の exe を pc98emu が使う | ユーザーの判断 |
 | RASTER-KAPI-APPS | `gfx_present_raster` は撤去済み。`pc98_raster` では再生の間に最低 1 画面の単色が挟まる | 本体の連続再生の段が要るかの決定 |
-| SYS16M-1 | 16MB システム空間 (`F00000h`〜`FFFFFFh`) を「切り離す」設定 (`043Bh` bit2=1、PCI 機は `pci_cbus.md` の 44h bit5 と 40h bit1 も) の時だけ、1 MB を RAM として池に足す (MEMMAP_V3 D6 の改め)。今は設定に関わらず配らず、Ra266 (`sys16m=1`) で 1 MB を捨てている。DMA には使わない (C バスの DMA がこの帯に届くかは未確認)、配置は 2 通りにしない | ユーザー承認 2026-10-16。小さな依頼 (起動時に設定を読み、RAM の時だけ台帳へ登録) → Ra266 で確かめる |
+| SYS16M-1 | 16MB システム空間 (`F00000h`〜`FFFFFFh`) を「切り離す」設定 (`043Bh` bit2=1、PCI 機は `pci_cbus.md` の 44h bit5 と 40h bit1 も) の時だけ、1 MB を RAM として池に足す (MEMMAP_V3 D6 の改め)。今は設定に関わらず配らず、Ra266 (`sys16m=1`) で 1 MB を捨てている。**実装済み、`/etc/system.cfg` の `SYS16M` が 1 の時だけ (U191)。Ra266 の受入待ち**。DMA には使わない (C バスの DMA がこの帯に届くかは未確認)、配置は 2 通りにしない | ユーザー承認 2026-10-16。小さな依頼 (起動時に設定を読み、RAM の時だけ台帳へ登録) → Ra266 で確かめる |
 | PPC-USB-KANA | PowerMac の USB のカナ・IME 入力。初版は ASCII/JIS 記号と行編集まで (PM 決定) | PowerMac のカナ・IME 対応の段。受入で文字化・UTF-8 のキュー・IME の接続・製品 sh の入力を確かめる |
 | PPC-FB-NEXT | FB 文字端末の後続: PC-98 で FB の端末を選ぶ (段 I)・複数の TEXT/console_route・PLANAR4・LZ4 の KCG1。今は PowerMac の INDEX8 を 1 面だけ ([今の作り](../../design/platform/powermac/README.md#画面入力)) | 各機能の段の取り込みの前に、その機種の画素の受入と x86 の CUI の回帰 |
 | FDISK-C2-PLACE | fdisk の裏側 3 ファイル (`sys/fs/pc98pt_edit.c`・両機種の `fdisk_backend.c`) が、`sys/` の下で `<string.h>`・`<stdio.h>` の関数を使う (形の上の [C2])。fdisk.bin に入るので動きは正しい | 急がない。次に fdisk を触る段で、置き場を直すか kstring に替える |
@@ -170,13 +169,11 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 | ONE-TASK | 前面の窓のプログラムと、そこから起動した物だけを進める。別の窓へ移ると前の物は止まり、戻ると続きから。音の装置かホストの要求を持つ物の途中は移れない (U136) | 実装済み、受入待ち (両機種 13 項目) |
 | ONE-LIST | ライブラリとプログラムの組み立ての一覧を両機種で 1 つにし、PowerPC の 2 重実装を無くす (U137)。調査で、共通に寄せられる 2 重 25 件・仮の作り 13 件 | 段 L1 (一覧、機種専用は置き場所で決める)・L2 (PowerMac への配布と、共通のライブラリの動作) は実装済み → 共有ライブラリ・導入・部品の組み方 → `sfs lan`・boot.log・USB などの C の写し |
 | SH-SOURCE-REDIR | 両機種で `source x.sh > FILE` の各行が外側の向き先に戻るよう変更。`2>&1` と `2>>` も実装 ([シェル §7-3](../../07_shell.md#7-3-パイプリダイレクト)) | 両機種のゲスト受入待ち |
-| KDBG-P3 | `probe list` が 0 件の時に名前の無い行を出す、ADD・DRAIN の後の STATUS の kdebug_call の失敗で終端の行を出さずに返る (hwb_probe.c の hwb_probe_execute) | HW-BASIC の probe を次に触る段 |
 | GFX-P3 | (a) GeForce の受入の残り P3 (カーソルの hide の PUT が key=-1 で 160 画素を戻す、ウィジェットの枠の外の 2 行、HC の熱の pause 中の lost の繰り返しなど。2026-11-09 の REVIEW.wave3・wave4) (b) 実機の道具の gserial leave が cui done の前に時間切れで rc=1 になることがある | GeForce の描画・表示を次に触る段 |
-| ARCH-INC-NAMES | ビルドの規則に残る、機種・CPU の名前付きの -I 17 行 (うち 9 行は PowerMac の規則が pc98・x86 を名指す。build/ppc-user.mk・build/targets/ppc-powermac.mk ほか) を `$(INC_MACHINE)`・`$(INC_CPU)` か専用のファイルだけの規則へ (DECISIONS U126) | クリーンインストールの後。両機種の生成物が同じバイトである事を確かめる |
+| ARCH-INC-NAMES | ビルドの規則に残る、機種・CPU の名前付きの -I 3 行 (`build/kernel-objects.mk` の pc98 用 1 行・x86 用 2 行) を `$(INC_MACHINE)`・`$(INC_CPU)` か専用のファイルだけの規則へ (DECISIONS U126) | クリーンインストールの後。両機種の生成物が同じバイトである事を確かめる |
 | F-9 | USER の割当器の既知の限界: 主 arena の EXACT 伸長が割当ごとに 1 回失敗する (O(N))、大塊一覧の O(N) 走査、虫食いの free で extent 表 (32 本) が満杯だと unmap が EFULL (exit で回収)、大塊 realloc の旧 unmap だけ失敗すると成功を返しつつ errno=ENOMEM と旧ブロックが残る。64KiB の確保が ENOSPC で丸め量へ再試行する経路と、生きたブロックを持ったままの trim はホストの試験だけ。主な性能の問題は T3c4 で解消 (副 arena の最小 64KiB、小割当 256 個が 1.57 秒 → 0.10 秒、`~/os32-tmp/evidence/2026-10-18/t3b3_t3c4_np21w/RESULT.md`) | 実アプリの実測で問題が出た時、または P6 の割当器の見直し。採取手順の記録は tools/ops/t3c3.md (旧版 8e4b3936c) |
 | KPEEK-LGY98 | `peek -l` の LAN の出口は e82557.mod (82557) だけ。LGY-98 には生フレームを送る口 (sys/net/link.h) が無く、NP21/W では常にシリアルへ戻る (設計どおり) | LGY-98 で LAN の出口が要る時に、送り口の設計から |
 | RUST-CPU386 | D36 は `cpu=i386` の明示を前提にするが、`sdk/rust/i686-os32-none.json` に `cpu` が無い。`-Ctarget-cpu=i386` を渡すのは `build/mucom.mk` だけ。最終の ELF の命令の検査は別に在る | ターゲットに書くか、書かずに命令の検査だけに頼るかを確かめて決める。次に Rust のターゲットか nightly を触る段 |
-| INSTALL-FILE-64M | インストーラの大きさの見積もり (userland/system の inst_disk.h・ext2_need.h) だけ、1 ファイル 67,383,296 バイトで断る。ext2 は約 16 GiB まで書ける。今の配布物には影響なし | 64 MB を越えるファイルを CD から入れる時。見積もりに三重間接の表を足す |
 | SNDL-PUMP-REALHW | L3 pump の補充の最大間隔 (AV HAL 設計 §13-4)。sndl_test には短い音の再生しか無く、最大間隔を出す口が無い | 再生の観測に最大間隔・cap を出す口を足す → Ra266 で period 256・lead 3 の 60 秒連続再生をし、最大間隔が cap − period 以内なら消す |
 | USB-IDLE-LATENCY-1 | CPU を使い切る処理が協調点に戻らない間、tick の予算の拒否が続くと、HID の配送と IRQ の無い HC の見回りが待たされ、遅れの上限が無い (sol のレビュー 2026-11-23)。拒否の回数 (usb_shell.c の tick_deny) は数えるが、遅れの長さは測れない | 遅れの長さを測る口を足し、Ra266 で測ってから、予算付きの実行点を設けるか、許容する遅れと条件を設計で決める |
 | USB-PPC-MASK | PowerMac の USB の処理全体で割り込みを止める時間。診断像で測った usb_service() だけの最大は、QEMU の 7450 で 2,111 µs、7455 で 1,811 µs (起動を含む、5e8af30c8)。機器の走査とログを含む全体と、実機の内訳は未測定。合格の線は設計に無い | USB-IDLE-LATENCY-1 と同じ段。測った値を出す口を足し、走査・転送の完了・探索のどこで使うかを G4 で見る |
@@ -195,7 +192,6 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 | PC98-FD-RAMROOT | PC-98 の FD 起動を、PowerMac と共通の読み取り専用の RAM root に替える段 (W6)。未着手。決まっている事 (2026-11-12) は [platform/powermac の「残り」](../../design/platform/powermac/README.md#残り) | やるかはユーザーに聞く。やらないと決まれば行を消す |
 | LAN-BULK-OLD-FD | host_agent を起こし直した時、開いたままの FD が、ALIVE の通知より先に新しいホストを 1 回だけ読み書きし得る。公開する root を替えて起こし直した瞬間に開いていた FD だけが当たる。一括転送は SFS の sid を送らないので、古い sid で断られない (段 8b のレビュー 2026-12-22) | 一括転送の開始の時に、link の確立で得たホストの世代と FD の世代を照合する設計から。/host のファイルを開いたまま root を替えて起こし直し、次の読みが STALE になる事を見る |
 | UTILS-UUDECODE | 取り込みを後回しにした sbase の uudecode。lstat・chmod・umask が無く、ソースの書き換え (10〜20 行) が要る (ユーザー決定 2026-12-23「ソース本体の書き換えが必要ならそれは後回し」) | ユーザーが書き換えを認めた時 |
-| SH-PIPE-64K | シェルのパイプは 64 KiB まで (PIPE_BUF_SIZE、fd_redirect_write)。超えた分は次のコマンドへ渡らず、`cat 大きいファイル \| wc` などが先頭 64 KiB だけの答えになる。前からの作りで、man に書いた (big-file B4 のレビュー 2026-12-24) | パイプの設計の段。足りない分を一時ファイルへ渡すか、理由を出して止める。200 KB を `cat \| wc -c` して同じ数が出る事を見る |
 | GF-PLL-TOL | GeForce の 800×600@60 (40,000 kHz)・1280×800@75・1440×900@60 の行が、PLL の許容差 ±0.5% で落ちて出ない (display/pll_program.c)。得られるのは約 39.5〜39.75 MHz (実機ログ 2026-11-13、段 M4 のレビュー 2026-12-23) | 許容差を手本 (nv・nouveau の選び方) と照らして見直す。同じ段で、93 行の枠を端末ごとに分けるか (DVI-I の行が VGA に押されて減る) も決める |
 
 ## 10. 後で見つかった不具合の 3 段目 (特定の条件でだけ起きる物)

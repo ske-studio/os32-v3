@@ -1,131 +1,136 @@
 #include "userland/lib/gfx/v2/mpeg_int.h"
 
-static GFX2_MpegMacroblock intra(u32 fmt, u32 w, u32 h)
+struct input {
+    GFX2_MpegHead head;
+    GFX2_MpegItem item;
+};
+
+static struct input intra(u32 fmt, u32 w, u32 h)
 {
-    GFX2_MpegMacroblock c = {.h={6,1108}, .dst={.fmt=fmt,.w=w,.h=h}, .stage=1, .cbp=63};
-    c.dst.p[0].sid = 1;
-    if (fmt >= 3) c.dst.p[1].sid = 2;
-    if (fmt == 3 || fmt == 4) c.dst.p[2].sid = 3;
+    struct input c = {.head.dst={.fmt=fmt,.w=w,.h=h},
+                      .item={.scale=1, .cbp=63, .n={1,1,1,1,1,1}}};
+    c.head.dst.p[0].sid = 1;
+    if (fmt >= 3) c.head.dst.p[1].sid = 2;
+    if (fmt == 3 || fmt == 4) c.head.dst.p[2].sid = 3;
     return c;
 }
 
-static void reference(GFX2_MpegMacroblock *c, u32 need)
+static void reference(struct input *c, u32 need)
 {
-    c->src[0] = c->dst;
+    c->head.src[0] = c->head.dst;
     for (int i = 0; i < 3; ++i)
-        if (c->src[0].p[i].sid) c->src[0].p[i].sid += 3;
-    for (int k = 0; k < 2; ++k) c->tap[k][0].ref = (need >> k) & 1;
+        if (c->head.src[0].p[i].sid) c->head.src[0].p[i].sid += 3;
+    for (int k = 0; k < 2; ++k) c->item.tap[k][0].ref = (need >> k) & 1;
 }
 
-static int validate(const GFX2_MpegMacroblock *c)
+static int validate(const struct input *c)
 {
-    int rc = mpeg_picture(c);
-    return rc ? rc : mpeg_shape(c, c);
+    int rc = mpeg_picture(&c->head);
+    return rc ? rc : mpeg_shape(&c->head, &c->item);
 }
 
-#define BAD(field, value) do { GFX2_MpegMacroblock b = c; b.field = (value); \
+#define BAD(field, value) do { struct input b = c; b.field = (value); \
     if (validate(&b) != OS32_ERR_INVAL) return 1; } while (0)
 
 static int fields(void)
 {
-    GFX2_MpegMacroblock c = intra(3,16,16);
+    struct input c = intra(3,16,16);
     if (validate(&c)) return 1;
-    BAD(h.code,5); BAD(h.bytes,411);
-    BAD(dst.fmt,0); BAD(dst.fmt,6); BAD(dst.w,0); BAD(dst.h,0);
-    BAD(dst.w,65536); BAD(dst.h,65536);
-    BAD(dst.p[2].sid,0); BAD(dst.p[1].sid,1);
-    BAD(picture,3); BAD(picture,1);
-    BAD(dct,2); BAD(pred,5); BAD(stage,3);
-    BAD(mbx,1); BAD(mby,1); BAD(mbx,~0u);
+    BAD(item.n[0],0); BAD(item.n[5],65); BAD(item.n[6],1); BAD(item.n[7],1);
+    BAD(head.dst.fmt,0); BAD(head.dst.fmt,6); BAD(head.dst.w,0); BAD(head.dst.h,0);
+    BAD(head.dst.w,65536); BAD(head.dst.h,65536);
+    BAD(head.dst.p[2].sid,0); BAD(head.dst.p[1].sid,1);
+    BAD(head.picture,3); BAD(head.picture,1);
+    BAD(item.dct,2); BAD(item.pred,5); BAD(head.dc_precision,4);
+    BAD(item.mbx,1); BAD(item.mby,1); BAD(item.mbx,~0u);
     c = intra(5,65520,65520);
-    c.mbx = c.mby = 4094;
+    c.item.mbx = c.item.mby = 4094;
     if (validate(&c)) return 1;
-    BAD(dst.p[2].gen,1); BAD(dst.p[2].sid,3);
+    BAD(head.dst.p[2].gen,1); BAD(head.dst.p[2].sid,3);
     c = intra(3,16,32);
-    c.picture = c.dct = 1;
-    c.pred = 2;
+    c.head.picture = c.item.dct = 1;
+    c.item.pred = 2;
     reference(&c,1);
     if (validate(&c)) return 1;
-    BAD(pred,1);
+    BAD(item.pred,1);
     c = intra(3,16,16);
-    c.pred = GFX2_MPEG_PRED_FRAME;
+    c.item.pred = GFX2_MPEG_PRED_FRAME;
     reference(&c,1);
     if (validate(&c)) return 1;
-    BAD(pred,GFX2_MPEG_PRED_SPLIT16X8);
+    BAD(item.pred,GFX2_MPEG_PRED_SPLIT16X8);
     return 0;
 }
 
 static int coefficients(void)
 {
-    GFX2_MpegMacroblock c = intra(3,16,16);
-    c.stage = 0;
+    struct input c = intra(3,16,16);
     static const u32 scales[] = {1,3,5,7,10,62,64,72,80,88,96,104,112};
     for (unsigned i = 0; i < sizeof(scales)/sizeof(*scales); ++i) {
-        c.scale = scales[i];
+        c.item.scale = scales[i];
         if (validate(&c)) return 1;
     }
-    BAD(scale,0); BAD(scale,9); BAD(scale,66); BAD(scale,120);
+    BAD(item.scale,0); BAD(item.scale,9); BAD(item.scale,66); BAD(item.scale,120);
     return 0;
 }
 
 static int partitions(void)
 {
-    GFX2_MpegMacroblock c = intra(3,16,32);
+    struct input c = intra(3,16,32);
     static const u32 parts[][5] = {{0,1,2,2,2}, {0,1,1,2,1}};
-    for (c.picture = 0; c.picture < 2; ++c.picture)
-        for (c.pred = 0; c.pred < 5; ++c.pred)
-            if (mpeg_parts(&c) != parts[c.picture][c.pred]) return 1;
+    for (c.head.picture = 0; c.head.picture < 2; ++c.head.picture)
+        for (c.item.pred = 0; c.item.pred < 5; ++c.item.pred)
+            if (mpeg_parts(&c.head, &c.item) != parts[c.head.picture][c.item.pred]) return 1;
     return 0;
 }
 
 static int taps(void)
 {
-    GFX2_MpegMacroblock c = intra(3,16,16);
-    c.pred = 2;
+    struct input c = intra(3,16,16);
+    c.item.pred = 2;
     reference(&c,3);
     if (validate(&c)) return 1;
-    BAD(src[0].fmt,4); BAD(src[0].w,1); BAD(src[0].h,1);
-    BAD(src[0].p[1].sid,4); BAD(src[0].p[2].sid,0);
+    BAD(head.src[0].fmt,4); BAD(head.src[0].w,1); BAD(head.src[0].h,1);
+    BAD(head.src[0].p[1].sid,4); BAD(head.src[0].p[2].sid,0);
     c = intra(4,16,16);
-    c.pred = 1;
+    c.item.pred = 1;
     reference(&c,1);
-    c.tap[0][0].dx = -32768;
-    c.tap[0][0].dy = 32767;
-    c.tap[0][1].ref = 2;
-    c.src[1] = c.src[0];
+    c.item.tap[0][0].dx = -32768;
+    c.item.tap[0][0].dy = 32767;
+    c.item.tap[0][1].ref = 2;
+    c.head.src[1] = c.head.src[0];
     if (validate(&c)) return 1;
-    BAD(tap[0][1].ref,3); BAD(tap[0][0].parity,1);
-    c.tap[0][0] = c.tap[0][1];
-    c.src[0] = (GFX2_VideoFrame){0};
+    BAD(item.tap[0][1].ref,3); BAD(item.tap[0][0].parity,1);
+    c.item.tap[0][0] = c.item.tap[0][1];
+    c.head.src[0] = (GFX2_VideoFrame){0};
     if (validate(&c)) return 1;
-    BAD(tap[0][0].ref,0);
-    c.pred = 4;
-    c.tap[0][1].parity = 1;
-    c.tap[1][0] = c.tap[0][1];
-    c.tap[1][1] = c.tap[0][0];
+    BAD(item.tap[0][0].ref,0);
+    c.item.pred = 4;
+    c.item.tap[0][1].parity = 1;
+    c.item.tap[1][0] = c.item.tap[0][1];
+    c.item.tap[1][1] = c.item.tap[0][0];
     if (validate(&c)) return 1;
-    BAD(tap[1][1].ref,0); BAD(tap[1][0].parity,0); BAD(tap[0][1].parity,0);
+    BAD(item.tap[1][1].ref,0); BAD(item.tap[1][0].parity,0); BAD(item.tap[0][1].parity,0);
     return 0;
 }
 
 static int overlap(void)
 {
-    GFX2_MpegMacroblock c = intra(3,16,32);
-    c.dct = c.picture = 1;
-    c.pred = 2;
-    c.src[0] = c.dst;
-    c.tap[0][0] = (GFX2_MpegTap){.ref=1,.parity=1};
+    struct input c = intra(3,16,32);
+    c.item.dct = c.head.picture = 1;
+    c.item.pred = 2;
+    c.head.src[0] = c.head.dst;
+    c.item.tap[0][0] = (GFX2_MpegTap){.ref=1,.parity=1};
     if (validate(&c)) return 1;
-    BAD(tap[0][0].parity,0); BAD(tap[0][0].parity,2);
-    BAD(picture,0); BAD(src[0].p[2].gen,1); BAD(src[0].p[2].sid,9);
-    BAD(tap[0][1].ref,1);
-    c.pred = 4;
-    c.tap[0][1] = c.tap[0][0];
-    c.tap[0][0] = (GFX2_MpegTap){.ref=2};
-    c.src[1] = c.dst;
-    for (int i = 0; i < 3; ++i) c.src[1].p[i].sid += 3;
+    BAD(item.tap[0][0].parity,0); BAD(item.tap[0][0].parity,2);
+    BAD(head.picture,0); BAD(head.src[0].p[2].gen,1); BAD(head.src[0].p[2].sid,9);
+    BAD(item.tap[0][1].ref,1);
+    c.item.pred = 4;
+    c.item.tap[0][1] = c.item.tap[0][0];
+    c.item.tap[0][0] = (GFX2_MpegTap){.ref=2};
+    c.head.src[1] = c.head.dst;
+    for (int i = 0; i < 3; ++i) c.head.src[1].p[i].sid += 3;
     if (validate(&c)) return 1;
-    BAD(src[1],c.dst); BAD(src[1].p[2].sid,1);
+    BAD(head.src[1],c.head.dst); BAD(head.src[1].p[2].sid,1);
     return 0;
 }
 

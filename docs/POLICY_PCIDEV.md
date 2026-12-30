@@ -47,7 +47,7 @@
 |---|---|
 | レジスタのアクセス幅を手本に合わせる。fake も幅別の回数と番地を記録する。 | GeForce foundation で幅が捨てられた。CR/SR の index/data・AR・パレットなどの 1 バイトの口を u32 にしない。 |
 | LFB を CPU が書く前に手本の Sync 相当を完了する。HAL の出口から直接書き込みに戻る時点も守る。 | [Trident 全経路設計 §2](decisions/realhw/TRIDENT_FULL_DESIGN.md#2-接続契約面共通手順) は GE 操作後、CPU に戻る前の同期を定める。 |
-| 手本の WC と OS32 の PCD 写像を同じ属性と思わない。PTE と MTRR/PAT の実効属性・排出・alias を確かめる。 | [GeForce 転送設計 §3](decisions/realhw/GF_ACCEL_DESIGN.md#3-段-0b-表示域-512-kib-の-mtrr-wc) は byte UC・dword UC・dword WC を区別する。PCD だけで WC 可否を決めない。 |
+| 手本の WC と OS32 の PCD 写像を同じ属性と思わない。PTE と MTRR/PAT の実効属性・排出・alias を確かめる。 | [GeForce 転送設計 §3](decisions/realhw/GF_ACCEL_DESIGN.md#3-bar1-全域の-mtrr-wc) は byte UC・dword UC・dword WC を区別する。PCD だけで WC 可否を決めない。 |
 | DMA バッファは 64KB 境界をまたがせない。描画は HAL を通す。制約の本文は [CONSTRAINTS の HW1・HW2](CONSTRAINTS.md#ハードウェア)。 | FDC の DMA は境界を越えると回り込む。Trident・GeForce の加速も HAL バックエンドで接続する。 |
 | HAL が今渡す値の幅を既存バックエンドで確かめ、幅を定数で受けて換算する。今の下限を将来の固定値にしない。 | Trident のパレットを 8 ビット入力と宣言すると、現行の 4 ビット入力では白がほぼ黒になる。 |
 

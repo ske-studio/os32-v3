@@ -111,6 +111,7 @@ static void __attribute__((cold)) boot_diag_exec(const char *path, int rc, int g
 /* ============================================================
  * カーネルメイン — エントリポイント
  * ============================================================ */
+static u32 loader_ram_kb;
 extern u32 sys_mem_kb;
 
 
@@ -147,6 +148,7 @@ void __cdecl kernel_main(u32 mem_kb, u32 boot_drive)
      * ワークエリア 0594h を正典に、1MB ごとの再確認を通して足す (K6-RAM)。
      * **paging_init より前** に済ませる: ページングを張る範囲も pgalloc の
      * 表の大きさも、ここで決まった量から導かれる。 */
+    loader_ram_kb = mem_kb;
     mem_kb = memory_boot_detect(mem_kb);
     sys_mem_kb = mem_kb;
 
@@ -254,7 +256,10 @@ int platform_boot_devices(void)
             return -1;
         return rc;
     }
-    return vfs_mount("/", boot.root_dev, boot.root_fs);
+    int rc = vfs_mount("/", boot.root_dev, boot.root_fs);
+    if (!rc && sysconfig_get_int(SYS_SYSTEM_CFG, "SYS16M", 0) == 1)
+        pc98_admit_system_memory(loader_ram_kb);
+    return rc;
 }
 
 static void kernel_boot_hostsvc(void)

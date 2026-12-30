@@ -1,7 +1,30 @@
 #include "platform_memory.h"
 #include "paging.h"
 #include "pc98.h"
+#include "boot.h"
 #include "bios_snapshot.h"
+#include "memory_boot.h"
+#include "memmap.h"
+#include "io.h"
+#include "kprintf.h"
+
+void pc98_admit_system_memory(u32 loader_kb)
+{
+    u32 bios = 0, port = 0;
+    if (loader_kb >= MEM_SYSTEM_SPACE_END / KIB) {
+        bios = v86_bios_real_lowmem()[BIOS_WORK_MEM_128KB];
+        /* 古い機種の SIMM 状態ポートには触れない。 */
+        if (bios == BIOS_MEM_DETACHED) port = inp(SYS16M_PORT);
+    }
+    u32 end = memory_boot_high_end();
+    u32 high = end ? (end - MEM_HIGH_RAM_BASE / PAGE_SIZE) * (PAGE_SIZE / KIB) : 0;
+    if ((port & SYS16M_NORMAL_RAM) && high && memory_boot_admit_system())
+        kprintf(KLOG_ATTR, "[mem] SYS16M: 1024 KB added\n");
+    else
+        kprintf(KLOG_ATTR, "[mem] SYS16M: not available (bios=%x port=%x loader=%u high=%u)\n",
+                bios, port, loader_kb, high);
+}
+
 
 /* Probe pattern is derived from the address, so any aliasing (24-bit wrap or
  * a short RAM array repeating) shows up as a mismatch on the second pass. */
@@ -24,7 +47,7 @@
 /*  結局ハードウェアの知識が要る。そして PC-98 にはその知識を持った正典が    */
 /*  最初から BIOS ワークエリアとして置いてある:                              */
 /*                                                                          */
-/*    0401h (BYTE) = 100000h〜FFFFFFh の容量、128KB 単位 (最大 70h = 14MB)   */
+/*    0401h (BYTE) = 100000h〜FFFFFFh の容量、128KB 単位 (通常 70h、切り離し時 78h)   */
 /*    0594h (WORD) = 1000000h 以降の容量、MB 単位                            */
 /*                                                                          */
 /*  よって **0594h を採る**。ローダ (boot/loader_*.asm) には一切触らない。    */

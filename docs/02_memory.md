@@ -182,8 +182,11 @@ instmem の予約量 R に対し開始 offset は `align_down(V - R - 0x10000, 0
 写像と予約を解放する。停止に失敗した場合は残資源を保持し、unmap に失敗した場合も
 写像・予約状態を保持する。再構築時は改めて予約・写像し、初回 reference の完了後に RUN へ移る。
 
-15〜16MB (F00000h-FFFFFFh) は PC-98 のシステム空間で RAM にはしない (MEM_SYSTEM_SPACE_*)。ただしセットアップで「16MB システム空間: 切り離す」(I/O 043Bh bit2=1) の機械では、そこは通常 RAM で PEGC の VRAM は F00000h に出ない (FFF00000h の別名でだけ見える — undocumented io_mem.md)。実機 Ra266 はこの構成 (R7-1、2026-10-14)。v3 ではこの構成でも RAM にしない (損失 1MB、v4 の物理地図で見直す)。
-PEGC 候補は F00000h と FFF00000h の両窓 (各512KB) を supervisor + PCD で恒等に張り、043Bh bit2=1 または `GFXDIAG=altwin` なら別名から双方向の別名試験を行う。最初に成立した窓を DISPLAY に使い、両方不成立または DISPLAY 付け替え失敗なら pc98 へ落ちる。Ra266 の別名は実機未確認。
+15〜16MB (F00000h-FFFFFFh) は PC-98 のシステム空間で既定では RAM にはしない (MEM_SYSTEM_SPACE_*)。ただしセットアップで「16MB システム空間: 切り離す」(I/O 043Bh bit2=1) の機械では、そこは通常 RAM で PEGC の VRAM は F00000h に出ない (FFF00000h の別名でだけ見える — undocumented io_mem.md)。実機 Ra266 はこの構成 (R7-1、2026-10-14)。
+
+`/etc/system.cfg` の SYS16M が整数 1 の時だけ、root のマウント直後にローダーの検出量が 16384 KB 以上、BIOS 0401h が 78h、043Bh bit2 が 1、16MB より上に登録済み RAM があることを順に確認する。全条件を満たすとこの 1MB を恒等 RW で写し、通常のページ確保に加える。範囲指定の確保には出さず、PEGC と Cirrus は候補から外れる。
+
+追加しない場合、PEGC 候補は F00000h と FFF00000h の両窓 (各512KB) を supervisor + PCD で恒等に張り、043Bh bit2=1 または `GFXDIAG=altwin` なら別名から双方向の別名試験を行う。最初に成立した窓を DISPLAY に使い、両方不成立または DISPLAY 付け替え失敗なら pc98 へ落ちる。Ra266 の別名は実機未確認。
 16MB 超で RAM が載っていない範囲は既定 Not-Present で、必要な範囲だけ paging_map_phys() で張る。
 **OS が番地を決めるデバイス窓は v3 のデバイス窓の帯 `[0xFE000000, 0xFF000000)`** (`MEM_DEVICE_APERTURE_*`、
 2026-09-29) に置く。RAM の量に関係なく RAM と重ならないよう物理地図で MMIO にし (RAM として登録できる上端 =
@@ -205,7 +208,7 @@ PFN ごとの owner と pin 数 (各 1B/PFN、pin 上限 255) は、2 面の bit
 0x00F60000 - 0x00F67FFF          WAB (Cirrus Xe10) のバンク窓 (ITF の既定。backend は使わない)
 0xFE000000 - 0xFE1FFFFF          WAB (Cirrus Xe10) の 2MB リニア窓 (NP21/W は 4MB を窓として出す) supervisor + PCD
   +000000h 表示面 / +04B000h クライアント面 (300KB) / +096000h 塗りパターン
-0xFFF00000 - 0xFFF7FFFF          PEGC 別名窓 (043Bh bit2=1 では15〜16MBは通常 RAM、OS32 はこの窓を使用) supervisor + PCD
+0xFFF00000 - 0xFFF7FFFF          PEGC 別名窓 (043Bh bit2=1 では15〜16MBは通常 RAM、追加しない時はこの窓を使用) supervisor + PCD
 0xFF000000 - 0xFFFFFFFF          ROM ミラー / PCI 機の MMIO (MEM_PHYS_MMIO_TOP、RAM にしない)
 ```
 

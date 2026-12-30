@@ -29,9 +29,8 @@ GeForce の資源の収集 (`sys/dev/video/geforce/gfinit_resources/scan.inc`) �
 
 - PCI config の backend (PC-98 は mech#1 のポート I/O、`sys/dev/pci/pci.c`) は機種・ホストブリッジの側、
   割り込みの禁止などの CPU の原始操作は arch の側。この口は backend の上に乗るだけで、backend の分離はしない。
-- PowerPC (G4) でも backend が bus → host bridge を引ければそのまま使える。ただし G4 の GeForce は AGP の host bridge の下で
-  bus 番号は bus-range から決まる (0 とは限らない、未確認)。G4 で探すときは呼び手が bus を OF の bus-range から渡すか、
-  全バスを順に呼ぶ。PC-98 の呼び手の `RECOVER_GF_BUS 0U` は PC-98 の値。
+- PowerMac の GeForce はこの口を使わず、`sys/platform/powermac/geforce_port.c` の `gf_production_identify` が OF の写しから
+  探して host の bus を登録する。バス 0 を渡すのは PC-98 の呼び手。
 - この口は単一バスの探索で、PowerPC 全体の列挙や割り込み・割り当ての共通層ではない。
 
 ## 確かめ

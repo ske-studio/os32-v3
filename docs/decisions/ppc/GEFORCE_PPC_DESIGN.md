@@ -14,7 +14,7 @@
 ## 1. 今も守る条件
 
 1. 両機種の `make all` が通り、PowerPC の `geforce.mod` ができる。
-2. PowerMac で geforce.mod は配らない (`MOD_geforce_SHIP := pc98`)。配る時はこの 1 行を変える。HDD とインストール CD が約 430 KB 増える。
+2. PowerMac で geforce.mod は配らない。試せる機械が見つかるまで (DECISIONS U187。`MOD_geforce_SHIP := pc98`)。配る時はこの 1 行を変える。HDD とインストール CD が約 430 KB 増える。
 3. カードが無い・選ばれていない PowerMac では、config 空間も番地も台帳も触らない。
 4. geforce.mod (PowerPC) が 524,288 バイト (tools/module_schema.py) を越えたら、上限も旗も触らずに止めて報告する。
 
@@ -41,7 +41,7 @@
 | BAR0 (レジスタ) | 0x6F000000 | 16 MiB |
 | BAR1 (VRAM) | 0x70000000 | 256 MiB |
 
-- PT は 70 枚。起動の時に `geforce_map` が全域を 1 回写して作る。予算の余りは 0 で、Rage 128 とは同時に読まない前提。
+- PT は 70 枚。起動の時に `geforce_map` が BAR0 と表示面を写し、BAR2 の窓と BAR1 の残りも順に写してから閉じて作る。予算の余りは 0 で、Rage 128 とは同時に読まない前提。
 - RAM の上端が 0x6E800000 を越える機体と、高位 RAM の無い機体では断る。
 - `platform_vram_va` は、BAR1 の物理番地をこの窓の番地に直す。メモリの監査は `platform_memory_attributes` の `unaudited` でこの窓を飛ばす (PC-98 は空)。
 
@@ -54,7 +54,7 @@
 | `gfp_map`・`gfp_unmap` | 上の窓の中だけ |
 | `pm_geforce_load` | カードを探す → RAM の配置 → 識別と台帳 → 設定を of_fb に戻す (1 回だけの起動、`pm_gfx_oneshot`、Rage 128 と共通) → 写す → 部品を読む。失敗したら希望を of_fb に戻し、理由を 1 行出す |
 
-- **表示は 2 画面**: 文字端末は本体のカード (of_fb か Rage 128) に残り、GUI の間だけ GeForce に絵が出る。GUI の口の関門は fallback でなく今の `g_backend` を見る。
+- **表示は 2 画面**: GeForce を指定した時の文字端末は of_fb (本体のカード) に残り、GUI の間だけ GeForce に絵が出る。Rage 128 の引き取りは別の指定。2 枚の表示は未確認。GUI の口の関門は fallback でなく今の `g_backend` を見る。
 - **BAR の割り当てが無ければ断る。** OS32 は BAR も command も書かない。
 - **PCI の host**: 共通の `pci_cfg_*` は root の host だけに届く。カードの host を `pm_pci_alt` で登録し、bus 0x80 + 実の bus で読み書きする。ドライバは bus を identity から取る (PC-98 は 0)。
 - **カードの初期化**はドライバが自分でする。ROM は BAR0 から読み、IO ポートは使わない。作り足した物は無い。
@@ -66,7 +66,7 @@
 - 装置の番地は `gfp_map` が返した仮想番地を控えて使う。物理番地をそのまま指さない。描くたびに写し直さない。
 - push は PUT の前に未送出の分を、中継領域 (accel_transfer.c) は DMA の向きに合わせて掃く (`arch_dma_flush`)。
 - PC-98 の sys/platform/pc98/geforce/map.c は、起動時にページ表を作り、予約の後は台帳で確かめた範囲だけ開閉する。
-- PC-98 でも生成物が変わった。gf-words までは、PC-98 は Ra266 の実機で起動・8/16/32 bit の画素・GUI の 4 解像度を確かめた (2026-12-30、777e79d)。DOS の往復と長い再生は未確認。gf-attach の後と PowerMac は未確認。
+- PC-98 でも生成物が変わった。gf-words までは、PC-98 は Ra266 の実機で起動・8/16/32 bit の画素・GUI の 4 解像度を確かめた (2026-12-30、777e79d)。DOS の往復と長い再生は未確認。接続後の PC-98 は 952b27a3b で起動・画素・GUI 2 往復・SimpleMPEG を Ra266 で確認。DOS の往復・長い再生・GUI の端末の字は未確認。PowerMac のカードは未確認。
 
 ## 4. 組み方で残る決まり
 
@@ -88,9 +88,7 @@ gf-words の時点の geforce.mod: PowerPC 441,364 バイト、PC-98 285,632 バ
 
 ## 8. 残りの段
 
-| 段 | 何をするか | PC-98 の生成物 | 行 / ファイル |
-|---|---|---|---|
-| gf-g4 | G4 の実機で受入。今の G4 では成り立たない (§9)。始める時に、熱で止めた時の知らせ (`geforce_heat_notice`) を PowerMac のシェルに戻った時にも出す | — | — |
+gf-g4 だけ。今の G4 では成り立たない (§9)。再開の条件とする事は票 TASK_PPC_ALIGN_X86 §9。
 
 ## 9. 手元の G4 (PowerMac3,3) に入らない
 

@@ -11,7 +11,7 @@
 #include "sys/kern/mm/pgalloc.h"
 #include "os32_kapi_shared.h"
 
-enum { MPEG_PAGES = 28, MPEG_COEFF = 16384, MPEG_CLASS = 0x3174, MPEG_CONTROL = 0x02001ec1 };
+enum { MPEG_PAGES = 160, MPEG_COEFF = 128 * 1024, MPEG_CLASS = 0x3174, MPEG_CONTROL = 0x02001ec1 };
 
 /* subc 0 の PFIFO REFERENCE (0x0050) は object を結び替えない。 */
 #define MPEG_SUBC GF2_REFERENCE_SUBCHANNEL
@@ -186,20 +186,15 @@ static bool inside(int origin, int delta, int size, int limit)
     return start >= 0 && start + size + (delta & 1) <= limit;
 }
 
-static const GFX2_VideoFrame *frame(const GFX2_MpegMacroblock *m, unsigned i)
+static int check_frames(struct gf_v2 *g, const struct gfx2_ext *x,
+                        const GFX2_VideoFrame *dst, const GFX2_VideoFrame src[2])
 {
-    return i ? &m->src[i - 1] : &m->dst;
-}
-
-int gf_mpeg_check(struct gf_v2 *g, const struct gfx2_ext *x, const GFX2_ExtHeader *first)
-{
-    const GFX2_MpegMacroblock *m = (const void *)first;
     if (!mpeg.ready || g->ch != mpeg.ch || mpeg.epoch != g->ch->epoch ||
-        m->dst.fmt != GFX2_VIDEO_FMT_NV12 || m->dst.w > 2032 || m->dst.h > 2032)
+        dst->fmt != GFX2_VIDEO_FMT_NV12 || dst->w > 2032 || dst->h > 2032)
         return OS32_ERR_NOSYS;
-    u32 pitch = gfx2_ext_surf(x, m->dst.p[0].sid)->pitch;
+    u32 pitch = gfx2_ext_surf(x, dst->p[0].sid)->pitch;
     for (unsigned i = 0; i < 3; ++i) {
-        const GFX2_VideoFrame *f = frame(m, i);
+        const GFX2_VideoFrame *f = i ? &src[i - 1] : dst;
         if (!f->fmt) continue;
         for (unsigned j = 0; j < 2; ++j) {
             const struct gfx2_surf *s = gfx2_ext_surf(x, f->p[j].sid);
@@ -207,35 +202,52 @@ int gf_mpeg_check(struct gf_v2 *g, const struct gfx2_ext *x, const GFX2_ExtHeade
                 ((s->gpu_off | s->pitch) & 63) || s->pitch != pitch) return OS32_ERR_NOSYS;
         }
     }
-    for (const GFX2_ExtHeader *p = first; p && p->code == GFX2_EXT_MPEG_BLOCK;
-         p = gfx2_ext_next(x, p)) {
-        m = (const void *)p;
-        if ((m->stage != GFX2_MPEG_STAGE_DEQUANT && m->stage != GFX2_MPEG_STAGE_ZERO) ||
-            m->picture != GFX2_MPEG_PICTURE_FRAME || m->pred == GFX2_MPEG_PRED_SPLIT16X8 ||
-            m->pred > GFX2_MPEG_PRED_DUAL_PRIME) return OS32_ERR_NOSYS;
-        if (!m->pred) continue;
-        int fields = m->pred == GFX2_MPEG_PRED_FRAME ? 1 : 2;
-        for (int k = 0; k < fields; ++k) {
-            for (int i = 0; i < 2; ++i) {
-                const GFX2_MpegTap *t = &m->tap[k][i];
-                if (!t->ref) continue;
-                if (t->ref > 2 || !m->src[t->ref - 1].fmt ||
-                    !inside(m->mbx * 16, t->dx, 16, m->dst.w) ||
-                    !inside(m->mby * 16 / fields, t->dy, 16 / fields, m->dst.h / fields))
-                    return OS32_ERR_NOSYS;
-            }
+    return 0;
+}
+
+static int check_motion(const GFX2_VideoFrame *dst, const GFX2_VideoFrame src[2],
+                        u32 mbx, u32 mby, u32 pred, const GFX2_MpegTap tap[2][2])
+{
+    if (pred == GFX2_MPEG_PRED_SPLIT16X8 || pred > GFX2_MPEG_PRED_DUAL_PRIME)
+        return OS32_ERR_NOSYS;
+    if (!pred) return 0;
+    int fields = pred == GFX2_MPEG_PRED_FRAME ? 1 : 2;
+    for (int k = 0; k < fields; ++k) {
+        for (int i = 0; i < 2; ++i) {
+            const GFX2_MpegTap *t = &tap[k][i];
+            if (!t->ref) continue;
+            if (t->ref > 2 || !src[t->ref - 1].fmt ||
+                !inside(mbx * 16, t->dx, 16, dst->w) ||
+                !inside(mby * 16 / fields, t->dy, 16 / fields, dst->h / fields))
+                return OS32_ERR_NOSYS;
         }
     }
     return 0;
 }
 
-static u32 *component(u32 *out, const GFX2_MpegMacroblock *m, bool uv)
+int gf_mpeg_run_check(struct gf_v2 *g, const struct gfx2_ext *x, const GFX2_ExtHeader *rec)
 {
-    u32 x = m->mbx * 16, y = m->mby * (uv ? 8 : 16);
-    bool full = m->pred == GFX2_MPEG_PRED_FRAME;
-    for (int i = 0; m->pred && i < 2; ++i) {
+    const GFX2_MpegRun *m = (const void *)rec;
+    int rc = check_frames(g, x, &m->dst, m->src);
+    if (rc) return rc;
+    if (m->picture != GFX2_MPEG_PICTURE_FRAME) return OS32_ERR_NOSYS;
+    if (!m->count) return 0;
+    const GFX2_MpegItem *it = (const void *)x->ref[m->data.sid - 1].kva;
+    for (u32 i = 0; i < m->count; ++i, it = gfx2_mpeg_item_next(it)) {
+        rc = check_motion(&m->dst, m->src, it->mbx, it->mby, it->pred, it->tap);
+        if (rc) return rc;
+    }
+    return 0;
+}
+
+static u32 *component(u32 *out, bool uv, u32 mbx, u32 mby, u32 dct_type, u32 pred,
+                      u32 cbp, const GFX2_MpegTap tap[2][2])
+{
+    u32 x = mbx * 16, y = mby * (uv ? 8 : 16);
+    bool full = pred == GFX2_MPEG_PRED_FRAME;
+    for (int i = 0; pred && i < 2; ++i) {
         for (int k = 0; k < (full ? 1 : 2); ++k) {
-            const GFX2_MpegTap *t = &m->tap[k][i];
+            const GFX2_MpegTap *t = &tap[k][i];
             if (!t->ref) continue;
             int h = uv ? t->dx / 2 : t->dx;
             int v = uv ? t->dy / 2 : t->dy;
@@ -256,31 +268,11 @@ static u32 *component(u32 *out, const GFX2_MpegMacroblock *m, bool uv)
         }
     }
     u32 dct = 0x00090000;
-    if (!(m->mbx & 1)) dct |= 0x00008000;
-    if (!uv && m->dct == GFX2_MPEG_DCT_FIELD) dct |= 0x00800000;
-    dct |= uv ? 0x80000000 | ((m->cbp & 3) << 26) : 0x90000000 | ((m->cbp >> 2) << 24);
+    if (!(mbx & 1)) dct |= 0x00008000;
+    if (!uv && dct_type == GFX2_MPEG_DCT_FIELD) dct |= 0x00800000;
+    dct |= uv ? 0x80000000 | ((cbp & 3) << 26) : 0x90000000 | ((cbp >> 2) << 24);
     le32_wr(out++, dct);
     le32_wr(out++, 0xa0000000 | x | (y << 12));
-    return out;
-}
-
-static u32 *coefficients(u32 *out, const GFX2_MpegMacroblock *m)
-{
-    unsigned packed = 0;
-    for (u32 bit = 32; bit; bit >>= 1) {
-        if (!(m->cbp & bit)) continue;
-        const short *block = m->coeff[packed++];
-        u32 last = 0;
-        for (unsigned i = 0; i < 64; ++i) {
-            int value = block[i];
-            /* 装置が INTRA の画素に 128 を足すので、直流からその分を引く。 */
-            if (!i && m->pred == GFX2_MPEG_PRED_INTRA) value -= 128 * 8;
-            if (!value) continue;
-            if (last) le32_wr(out++, last);
-            last = ((u32)(u16)value << 16) | (i * 2);
-        }
-        le32_wr(out++, last | 1);
-    }
     return out;
 }
 
@@ -290,35 +282,31 @@ static int barrier_wait(struct gf2_chan *ch, u32 dl)
     return gf2_fence_emit(ch, &fence, dl) || gf2_fence_wait(ch, fence, dl);
 }
 
-int gf_mpeg_emit(struct gf_v2 *g, const struct gfx2_ext *x, const GFX2_ExtHeader *first, u32 dl)
+static int begin_batch(struct gf2_chan *ch, const struct gfx2_ext *x,
+                       const GFX2_VideoFrame *dst, const GFX2_VideoFrame src[2], u32 *cmd, u32 dl)
 {
-    struct gf2_chan *ch = g->ch;
-    const GFX2_MpegMacroblock *m = (const void *)first;
     if (barrier_wait(ch, dl)) return OS32_ERR_IO;
     for (unsigned i = 0; i < 3; ++i) {
-        const GFX2_VideoFrame *f = frame(m, i);
+        const GFX2_VideoFrame *f = i ? &src[i - 1] : dst;
         if (!f->fmt) continue;
         u32 off[] = {gfx2_ext_surf(x, f->p[0].sid)->gpu_off,
                      gfx2_ext_surf(x, f->p[1].sid)->gpu_off};
         if (gf2_emit(ch, MPEG_SUBC, 0x200 + i * 8, false, off, 2, dl)) return OS32_ERR_IO;
     }
-    u32 *cmd = (u32 *)P2V(mpeg.first * PAGE_SIZE), *op = cmd;
-    u32 *data = cmd + MPEG_COEFF / sizeof(u32), *q = data;
-    le32_wr(op++, 0x720000c0);
-    le32_wr(op++, 0);
-    for (const GFX2_ExtHeader *p = first; p && p->code == GFX2_EXT_MPEG_BLOCK;
-         p = gfx2_ext_next(x, p)) {
-        const GFX2_MpegMacroblock *mb = (const void *)p;
-        op = component(op, mb, false);
-        op = component(op, mb, true);
-        q = coefficients(q, mb);
-    }
+    le32_wr(cmd, 0x720000c0);
+    le32_wr(cmd + 1, 0);
+    return 0;
+}
+
+static int submit_batch(struct gf2_chan *ch, const struct gfx2_ext *x, const GFX2_VideoFrame *dst,
+                        u32 *cmd, u32 *op, u32 *data, u32 *q, u32 dl)
+{
     u32 cmd_bytes = (op - cmd) * 4, data_bytes = (q - data) * 4;
     arch_dma_flush(cmd, cmd_bytes, 1);
     arch_dma_flush(data, data_bytes, 1);
-    u32 pitch = gfx2_ext_surf(x, m->dst.p[0].sid)->pitch;
+    u32 pitch = gfx2_ext_surf(x, dst->p[0].sid)->pitch;
     const struct { u16 method, n; u32 words[2]; } run[] = {
-        {0x160, 2, {pitch | 0x10000, (m->dst.h << 16) | m->dst.w}},
+        {0x160, 2, {pitch | 0x10000, (dst->h << 16) | dst->w}},
         {0x310, 2, {0, 1}},
         {0x380, 2, {0, cmd_bytes}},
         {0x38c, 2, {MPEG_COEFF, data_bytes}},
@@ -328,5 +316,49 @@ int gf_mpeg_emit(struct gf_v2 *g, const struct gfx2_ext *x, const GFX2_ExtHeader
     for (unsigned i = 0; i < sizeof(run)/sizeof(run[0]); ++i)
         if (gf2_emit(ch, MPEG_SUBC, run[i].method, false, run[i].words, run[i].n, dl))
             return OS32_ERR_IO;
+    return 0;
+}
+
+static u32 *run_coefficients(u32 *out, const GFX2_MpegItem *it)
+{
+    const u32 *in = (const void *)(it + 1);
+    for (unsigned b = 0; b < 6; ++b) {
+        for (unsigned i = 0; i < it->n[b]; ++i) {
+            u32 word = *in++ & ~1u;
+            bool last = i + 1 == it->n[b];
+            if (!i && !it->pred && !(word & 0x7e)) {
+                word -= 1024u << 16;
+                if (!word && !last) continue;
+            }
+            le32_wr(out++, word | last);
+        }
+    }
+    return out;
+}
+
+int gf_mpeg_run_emit(struct gf_v2 *g, const struct gfx2_ext *x, const GFX2_ExtHeader *rec, u32 dl)
+{
+    const GFX2_MpegRun *m = (const void *)rec;
+    const GFX2_MpegItem *it = (const void *)x->ref[m->data.sid - 1].kva;
+    u32 *cmd = P2V(mpeg.first * PAGE_SIZE);
+    u32 *data = cmd + MPEG_COEFF / sizeof(u32);
+    u32 *end = cmd + MPEG_PAGES * PAGE_SIZE / sizeof(u32);
+    u32 left = m->count;
+    while (left) {
+        int rc = begin_batch(g->ch, x, &m->dst, m->src, cmd, dl);
+        if (rc) return rc;
+        u32 *op = cmd + 2, *q = data;
+        while (left && data - op >= 20) {
+            const GFX2_MpegItem *next = gfx2_mpeg_item_next(it);
+            if ((const u32 *)next - (const u32 *)(it + 1) > end - q) break;
+            op = component(op, false, it->mbx, it->mby, it->dct, it->pred, it->cbp, it->tap);
+            op = component(op, true, it->mbx, it->mby, it->dct, it->pred, it->cbp, it->tap);
+            q = run_coefficients(q, it);
+            it = next;
+            --left;
+        }
+        rc = submit_batch(g->ch, x, &m->dst, cmd, op, data, q, dl);
+        if (rc) return rc;
+    }
     return 0;
 }

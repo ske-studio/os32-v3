@@ -14,4 +14,5 @@ void pc98_boot_disk(void);
 void pc98_boot_auto_mount(void);
 void pc98_boot_resources(void);
 void pc98_boot_nic_legacy(void);
+void pc98_admit_system_memory(u32 loader_kb);
 #endif

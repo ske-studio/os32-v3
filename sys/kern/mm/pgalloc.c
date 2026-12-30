@@ -15,6 +15,10 @@
 #define WORKSPACE_WORDS (BITMAP_WORDS(PHYSMEM_LEGACY_MAX_PFN))
 static u32 *eligible, *bitmap;
 static u32 limit_pfn, total_pages, used_pages;
+/* 起動時の控えは RESERVED のまま。後から追加できるのは 1 区間だけ。 */
+static u32 late_first, late_end;
+#define LATE_WORDS ((MEM_SYSTEM_SPACE_END - MEM_SYSTEM_SPACE_BASE) / PAGE_SIZE / BITS_PER_U32)
+STATIC_ASSERT(LATE_WORDS == 8, late_bitmap_words);
 static int initialized;
 static int online, model_mode;
 static u32 workspace_first, workspace_end;
@@ -62,6 +66,7 @@ static int bit(const u32 *map, u32 pfn)
 int pgalloc_audit_ram(u32 pfn)
 {
     if (!initialized) return 0;
+    if (late_first <= pfn && pfn < late_end) return 1;
     for (u32 i = 0; i < device_boot_map.count; i++) {
         const struct physmem_range *r = &device_boot_map.ranges[i];
         if (r->first <= pfn && pfn < r->end) return r->kind == PHYSMEM_RAM;
@@ -84,6 +89,7 @@ static void init_core(const struct physmem *m, u32 *storage, u32 limit)
     owner_map = (u8 *)(storage + words * PGALLOC_L1_BITMAPS);
     pin_map = owner_map + PGALLOC_OWNER_BYTES(limit);
     limit_pfn = limit;
+    late_first = late_end = 0;
     total_pages = used_pages = 0;
     for (i = 0; i < words * PGALLOC_L1_BITMAPS; i++) storage[i] = 0;
     for (p = 0; p < limit; p++) {
@@ -345,6 +351,29 @@ done:
     return ok;
 }
 
+int pgalloc_admit_late(u32 first, u32 end)
+{
+    unsigned int flags = irq_save();
+    int ok = 0;
+    if (!online || late_end || !paging_boot_context() || end > limit_pfn ||
+        first % BITS_PER_U32 || first >= end || end - first != LATE_WORDS * BITS_PER_U32)
+        goto done;
+    for (u32 p = first; p < end; p++)
+        if (bit(eligible, p) || bit(bitmap, p) || owner_map[p]) goto done;
+    u32 addr = first * PAGE_SIZE;
+    if (paging_map_phys(addr, addr, end - first, PAGE_RW) ||
+        !paging_verify_identity(first, end - first, P2V(addr))) goto done;
+    for (u32 i = first / BITS_PER_U32; i < end / BITS_PER_U32; i++)
+        eligible[i] = ~0U;
+    total_pages += end - first;
+    late_first = first;
+    late_end = end;
+    ok = 1;
+done:
+    irq_restore(flags);
+    return ok;
+}
+
 #include "pgalloc_owner.inc"
 
 #include "pgalloc_resource.inc"
@@ -381,7 +410,7 @@ int pgalloc_range_has_ram(u32 first, u32 end)
     int has;
     flags = irq_save();
     has = 1;
-    if (initialized &&
+    if (initialized && !(first < late_end && late_first < end) &&
         physmem_count(&device_boot_map, first, end, PHYSMEM_RAM, &pages))
         has = pages != 0;
     irq_restore(flags);

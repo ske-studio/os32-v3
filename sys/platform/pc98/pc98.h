@@ -394,6 +394,10 @@
  *                PC-H98 / PC-9821Af 以降 / PC-9801BA2・BS2・BX2・BA3・BX3・BX4。
  *                16MB 超対応の HIMEM.SYS を組むと 0 に潰されるが、OS32 は
  *                DOS を通さずに起動するので影響を受けない。 */
+/* 16MB 空間切り離し時の BIOS ワークとメモリ制御 (memsys / io_mem)。 */
+#define BIOS_MEM_DETACHED    0x78
+#define SYS16M_PORT          0x043B
+#define SYS16M_NORMAL_RAM    0x04  /* bit2: 1=通常のメモリ空間 / 0=システムが使用 */
 #define BIOS_WORK_MEM_128KB  0x00000401UL  /* BYTE: 15MB までの容量 */
 #define BIOS_WORK_MEM_HIGH_MB 0x00000594UL /* WORD: 16MB 超の容量 (MB) */
 

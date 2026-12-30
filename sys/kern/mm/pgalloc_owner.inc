@@ -216,7 +216,18 @@ int pgalloc_alloc_n_owner(u32 owner, int n, u32 first, u32 end, u32 dir,
     int ok;
     flags = irq_save();
     ledger_note(LEDGER_OP_ALLOC, owner, LEDGER_CALLER());
+    /* 装置にも渡す範囲指定の確保では、追加帯を使用中として探す。 */
+    u32 saved[LATE_WORDS];
+    u32 start = late_first / BITS_PER_U32;
+    if (late_end) {
+        for (u32 i = 0; i < LATE_WORDS; i++) {
+            saved[i] = bitmap[start + i];
+            bitmap[start + i] = ~0U;
+        }
+    }
     ok = n > 0 && alloc_owner(owner, (u32)n, first, end, dir, pfn);
+    if (late_end)
+        for (u32 i = 0; i < LATE_WORDS; i++) bitmap[start + i] = saved[i];
     irq_restore(flags);
     return ok;
 }

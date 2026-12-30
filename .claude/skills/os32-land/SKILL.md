@@ -12,7 +12,7 @@ description: レビューを通った段 (作業木のブランチ) を push し
 
 > **取り込み**は `wt/int-*` の候補 SHA を push し、`restructure-build` の同じ run の最新 attempt の plan で選んだジョブと検査の集計（変異込み）の成功で VERIFIED を確認する。起動受入を照合した媒体の状態は ACCEPTED。`python3 -B tools/ci/land_gate.py <SHA> --evidence <JSON>` に候補の sha・run_id・attempt・boots を渡す。boots は計画で選んだ機種の今回の媒体・sha256・artifact_id・到達点・ログ。文書だけなら文書検査の VERIFIED を確認し、`"boots": []` を渡す。ふだんは像のバイト比較も `Sep-Changes:` の宣言も求めない。問題が起きた時に `tools/build_compare.sh` などで調べる。[CI 設計 §4・§8](../../../docs/design/tools/ci/ci_v2.md)
 
-push 前に候補の作業木で `python3 -B tools/ci/land_gate.py --needs-boot origin/main` を実行する。U150 で不要なら両機種とも `"boots": []` でよい。一部だけ出しても照合する。起動が要る時 (U65) は FD・HDD の ver、hsync、selftest、boot.log と PowerMac の起動を確認する。PC-98 の最小一式 B1・B2・C2・C4〜C11・S1・G1・M1 は pc98emu の週次で回す。
+push 前に候補の作業木で `python3 -B tools/ci/land_gate.py --needs-boot origin/main` を実行する。U150 で不要なら両機種とも `"boots": []` でよい。一部だけ出しても照合する。起動が要る時 (U65) は FD・HDD の ver、hsync、selftest と PowerMac の起動 (7450) を確認する (起動の記録は取るが、比べはしない)。GUI の出入り・2 回目の hsync・7455 は [os32-emu-remote §2](../os32-emu-remote/SKILL.md) の条件の時だけ (U186)。PC-98 の最小一式 B1・B2・C2・C4〜C11・S1・G1・M1 は pc98emu の週次で回す。
 
 週次専用 (`--gate weekly`) の行は、機能の最後に 1 回、触った分を候補の SHA で pc98emu に頼む (U184・U62、ROLES §4-2「週次専用の登録検査」)。main の先端でまとめて回す 1 日 2 回の物は、ユーザーが止めている間は行わない。変異の回は月曜の週次 (U98)。**週次専用の行も新しい機能の手の項目も取り込みの条件にしない** — VERIFIED と land_gate の ACCEPTED が揃ったらすぐ main に入れ、手の項目は入れた後に回す (U100・U101)。週次の行が落ちたら、検査・登録の側の誤りは次の候補に、製品の誤りは U151 の 3 段で直す時期を決める (U98・U101)。
 

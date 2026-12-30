@@ -22,7 +22,7 @@ STATIC_ASSERT(GF_PRODUCTION_PT_PAGES ==
               GF_PRODUCTION_BAR0_BYTES / MEM_DEVICE_APERTURE_PDE_SIZE +
               GF_BOOT_INSTMEM_PT_PAGES + GF_BOOT_VRAM_PT_PAGES,
               geforce_boot_pt_budget);
-/* BAR1 DISPLAY may be effective WC through MTRR. Ledger cache/intervals,
+/* All of BAR1 may be effective WC through MTRR. Ledger cache/intervals,
  * permanent reservations and the existing 75 display PTEs remain unchanged. */
 static struct gf_production_resources boot_resources;
 static u32 boot_owner, boot_resource_ids[RECOVER_BAR_COUNT];

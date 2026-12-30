@@ -11,14 +11,12 @@ void inst_need_init(InstNeed *n)
     n->files = 0;
     n->dirs = 0;
     n->blocks = 0;
-    n->too_big = 0;
 }
 
 void inst_need_file(InstNeed *n, unsigned long size)
 {
     if (!n) return;
     n->files++;
-    if (size > INST_EXT2_MAX_FILE) n->too_big++;
     n->blocks += inst_file_blocks(size);
 }
 
@@ -41,7 +39,6 @@ int inst_check_space(unsigned long part_sectors, const InstNeed *n, InstRoom *ou
         out->need_inodes = 0;
     }
     if (!n) return INST_E_ARG;
-    if (n->too_big) return INST_E_FILE_SIZE;
     if (ext2_layout_plan((u32)part_sectors, (u32)INST_EXT2_MAX_GROUPS, &l) != EXT2L_OK)
         return INST_E_LAYOUT;
 
@@ -59,7 +56,6 @@ int inst_check_free(const InstNeed *n, unsigned long free_blocks, unsigned long 
                     InstRoom *out)
 {
     unsigned long entries, need_blocks, need_inodes;
-    if (n->too_big) return INST_E_FILE_SIZE;
     /* ディレクトリ項目 (8 B + 名前、4 B 揃え) は 1 ブロックに 16 件と多めに数え、
      * 各ディレクトリの 1 ブロックに加える */
     entries = n->files + n->dirs;
@@ -116,7 +112,6 @@ const char *inst_reason(int code)
     case INST_E_ARG:         return os32_msg(M_INST_ARGUMENT);
     case INST_E_PATH:        return os32_msg(M_INST_PATH);
     case INST_E_DEPTH:       return os32_msg(M_INST_DEPTH);
-    case INST_E_FILE_SIZE:   return os32_msg(M_INST_FILE_SIZE);
     case INST_E_GEOM:        return os32_msg(M_INST_GEOMETRY);
 
     case HDPREP_E_NO_ATA:        return os32_msg(M_INST_ATA);

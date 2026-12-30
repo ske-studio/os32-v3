@@ -41,7 +41,7 @@ enum { FULL_BATCH = 64 };
 static u32 emitted, marked, waits, kicks, copies, bad_copy;
 static int second_rc;
 static u8 *reference;
-static struct mpeg_block_input command;
+static GFX2_ExtHeader command;
 static u32 expected_origin;
 
 static int emit(void *ctx, const struct gfx2_exec *ex, u32 f)
@@ -65,7 +65,7 @@ int __wrap_caller_access_get_user(struct caller_access *out)
 
 int copy_caller_bytes(const struct caller_access *caller, const void *src, void *dst, u32 len)
 {
-    if (src != &command.header || len != sizeof(command.header) ||
+    if (src != &command || len != sizeof(command) ||
         caller->origin != expected_origin ||
         (expected_origin == CALLER_USER ? caller->as != &app || caller->owner != app.owner :
          !wm_identity(caller))) {
@@ -73,7 +73,7 @@ int copy_caller_bytes(const struct caller_access *caller, const void *src, void 
         return 0;
     }
     copies++;
-    *(GFX2_ExtHeader *)dst = command.header;
+    *(GFX2_ExtHeader *)dst = command;
     return 1;
 }
 
@@ -82,7 +82,7 @@ int copy_to_caller(const struct caller_access *c, void *dst, const void *src, u3
     return wm_table_copy(c, dst, src, n);
 }
 
-static int sequence(struct gfx2_adapter *a, const u32 dst[3], const u32 src[3], bool partial)
+static int sequence(struct gfx2_adapter *a, const u32 src[3], bool partial)
 {
     GFX2_Op ops[FULL_BATCH];
     for (u32 i = 0; i < FULL_BATCH; i++)
@@ -106,13 +106,13 @@ static int sequence(struct gfx2_adapter *a, const u32 dst[3], const u32 src[3], 
     const u32 origins[] = {CALLER_USER, CALLER_TRUSTED};
     for (unsigned i = 0; i < 2; i++) {
         expected_origin = origins[i];
-        command = mpeg_zero(dst, src, 16, 16);
-        const u32 lengths[] = {8, 339, 340, 341};
+        command.code = GFX2_EXT_MPEG_BLOCK;
+        const u32 lengths[] = {8, 135, 136, 137};
         for (u32 j = 0; j < 4; j++) {
-            command.header.bytes = lengths[j];
+            command.bytes = lengths[j];
             int want = OS32_ERR_INVAL;
             copies = 0;
-            if (extension_call(expected_origin, a->index, a->gen, &command.header) != want ||
+            if (extension_call(expected_origin, a->index, a->gen, &command) != want ||
                 copies != 1 || bad_copy || emitted != count || waits || kicks != 1 ||
                 a->fence.issued != f || plane->last_write != f || plane->kva[0] != 17) return 2;
         }
@@ -167,8 +167,8 @@ static int mpeg_prefix(void)
     struct gfx2_adapter *a;
     u32 dst[3], src[3];
     if (open_wm() || setup_device(&a, dst, src)) return 3;
-    int rc = sequence(a, dst, src, false);
-    if (!rc) rc = sequence(a, dst, src, true);
+    int rc = sequence(a, src, false);
+    if (!rc) rc = sequence(a, src, true);
     if (!rc) rc = sdk_prefix(a,src,dst);
     /* The raster and rotation probes use a 2x2 DRAW. */
     if (!rc) rc = gfx2_surface_free(dst[0]);

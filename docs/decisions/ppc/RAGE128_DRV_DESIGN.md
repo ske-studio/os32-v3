@@ -105,7 +105,7 @@ OF の画面では面に貸すメモリは無い。窓は主記憶に置く（[S
 - **書けない場合**: CD・網の root は読むだけなので、必ず 4 になる。Rage 128 は HDD から起動した時だけ試せる。書きの途中で電源が切れて設定が壊れた時も、`GFX` が無い = 自動 = of_fb なので安全の側に倒れる。
 - **電源の入れ直しで戻る事**: OF がカードを毎回組み直すので、こちらが書いた値は残らない。次の起動は of_fb。ただし**電源だけで HDD から上がるには、NVRAM の自動起動 ([G4_PROCEDURE.md](../../tasks/ppc/G4_PROCEDURE.md) 7 章、ユーザーが打つ) が要る**。それまでは OF で 1 行打つ。止まった後の起動では fsck が走り得る。
 - `GFXMODE` の誤りも、of_fb の側は自分の一覧に無い値を無視するので無害。
-- 使い方: rshell か端末で `gfxmode rage128` → `reboot`。もう 1 度試す時も同じ 2 行。選択肢は `platform_bootgfx.h` の `auto`・`of_fb`・`rage128`。
+- 使い方: rshell か端末で `gfxmode rage128` → `reboot`。もう 1 度試す時も同じ 2 行。選択肢は `platform_bootgfx.h` の `auto`・`of_fb`・`rage128`・`geforce` (geforce は [07_shell](../../07_shell.md))。
 - **外す時**: §11 の 2。`auto_probe = true` にし、1〜4 を消す。
 
 起動の途中の独立のリセットや、期限で安全な行へ戻す仕組みは作らない (上の 1 つで足りる)。`gfxmode test` の 10 秒は今のまま。
@@ -272,7 +272,7 @@ XCLK 103・118・140 MHz × メモリの表 4 種 × 全部の行と深さ (288 
 - **アプリの写像** (R4a-2、GeForce と同じ): VRAM の heap の面は、窓の外の物もアプリが錠を取って読み書きできる。写像は物理の番地 (`bar0 + gpu_off`) で作る。効くのは 2 つ。
   - V/`lock.c` の `gfx2_surf_page` の VRAM の枝: 先に `cache = a->be->vram_map_attr` を見て、0 の時だけ `platform_vram_va(phys)` を引く (NULL なら NOSYS、あれば PTE の属性から `cache` を出す)。`platform_vram_va` を先に引くと、窓の外が NOSYS で断られる。
   - 後端の表 `r128_v2` に `.vram_map_attr = PTE_PCD`。
-  - `platform_vram_va` は OF の画面の写像だけを知る今の形のまま。PC-98 は `vram_map_attr` が 0 なので動きは変わらない。`caps.vram_cpu_bytes` は GeForce と同じに 0。
+  - `platform_vram_va` は OF の画面の写像だけを知る今の形のまま。GeForce も `vram_map_attr = PTE_PCD` を指定する。`caps.vram_cpu_bytes` は GeForce と同じに 0。
 
 ### 7.3 どの口が、いつ写すか
 | 面 | 口 | 動き |

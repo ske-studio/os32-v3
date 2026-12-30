@@ -740,3 +740,6 @@ PowerMac 製品構成の include・link・弱シンボル違反は各 0 件。�
 | PCI-MECH1-REALHW | 実機 Ra266 の `lspci` で、PCI の装置とドライバの結び付きを見る | 2026-12-30 | Ra266 (c73ad2c、int-1229p) の `lspci` (引数なし) で、82557 が `bound (ok) irq=3`。起動の記録の 1 bound と一致。01b42c6 の回に 0:0.0 の status が 1 回だけ a280 だった原因は不明のまま |
 | V86-D88-OVER-SFS | LAN 版 SerialFS の /host 越しの D88 から V86 で起動する | 2026-12-30 | Ra266 (d5161a4、int-1230a) で合格 — `v86 -d` は OK、`v86 -b` はタイトルが出て 5 分の期限で戻る (`session timeout`)。runaway guest は出ない。93ada88 で落ちた原因は調べていない。証拠はノートの evidence/2026-12-30/ra266-d5161a4/ |
 | HOSTSVC-ACK-PC98 | host_agent の ACK の直しの後の、実機の LAN での送り直しの枚数 | 2026-12-30 | Ra266 (c73ad2c、int-1229p) で `wget` 25 件が一致、送り直し 0 枚 |
+| SND-IRQ10-RA266 | Ra266 の PCM (IRQ12) で、`tickprobe wss-irq` の後に配線が元に戻る事 | 2026-12-30 | 952b27a の診断像で `WSS IRQ12 PI acknowledged, route restored`、続く再生も irq_unexpected=0。証拠はノートの evidence/2026-12-30/ra266-952b27a/ |
+| SND-IRQ0-RA266 | Ra266 で音を流している間の IRQ0 の最悪が 200 µs 以下か (前は 211 µs) | 2026-12-30 | 60 秒の再生 2 回で 145 µs (952b27a) と 188 µs (6325e76)、どちらも診断像。証拠はノートの evidence/2026-12-30/ra266-952b27a/ と ra266-6325e76-diag/ |
+| SND-HAL-RA266-IF0 | Ra266 で再生中の、PCM の割り込みと snd-advance の割り込み停止の時間 | 2026-12-30 | 6325e76 の診断像で verify_if0 rc=0: 最大 188 µs、pcm-irq 5,014 回・最悪 73 µs、snd-advance 30,832 回・47 µs、欠測 0。曲は繰り返すので 60 秒で止めた。証拠はノートの evidence/2026-12-30/ra266-6325e76-diag/ |

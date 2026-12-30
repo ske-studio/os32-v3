@@ -233,7 +233,7 @@ static i32 copy_view_close(void *owner, struct gf_vram_view *view)
     (void)owner;
     if (!view->mapped) return 0;
     __sync_synchronize();
-    (void)view->va[0];                     /* UC の書き込みを流し切る */
+    (void)view->va[0];                     /* WC は直前の LOCK 付き命令で吐き出す */
     return gf_vram_view_unmap(view);
 }
 

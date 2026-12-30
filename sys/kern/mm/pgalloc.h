@@ -60,6 +60,8 @@ int pgalloc_init_layout(struct physmem *model, const struct pgalloc_layout *layo
 /* 0 denotes the uninitialized allocator. No public setter or raw high-PFN
  * allocation escape hatch. Stage maps the frozen eligibility snapshot. */
 int pgalloc_model_state(void);
+/* 起動中に 1 回だけ、語境界に揃った 1 MiB を通常確保に加える。 */
+int pgalloc_admit_late(u32 first, u32 end);
 int pgalloc_stage_online(void);
 /* Paging-internal workspace only; no fallback, never general allocations. */
 u32 pgalloc_alloc_pt(void);
@@ -350,7 +352,8 @@ int ledger_selfcheck(const char *tag);
 
 /* デバイス窓 [first, end) (PFN 半開) に「RAM として登録された物理ページ」が
  * 1 枚でもあるか。1 = ある (= そこへデバイス窓を張ってはいけない)。
- * ブート時に凍結した物理地図を physmem_count で見るだけで、状態は変えない。
+ * 後から足した 1 区間 (pgalloc_admit_late) と、ブート時に凍結した物理地図を
+ * 見るだけで、状態は変えない。
  * 未初期化・範囲異常は保守的に 1 (RAM あり扱い) を返す。
  * **RAM の上端で窓の可否を決めてはならない** (K6-RAM 以後、上端と「RAM に
  * ならない番地」は一致しない。15MB 機の上端は 17MB で、穴は 15-16MB)。

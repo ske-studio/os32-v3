@@ -21,8 +21,6 @@ def display_check(config, fixture, sdk, *, extra=(), cflags=()):
     units.extend(extra)
     flags.extend(cflags)
     units.extend(f"userland/lib/gfx/v2/{name}.c" for name in sdk)
-    if "mpeg_iq" in sdk:
-        units.append("userland/lib/gfx/v2/x86/mpeg_iq_fast.c")
     for name in ("copy_caller_bytes", "copy_to_caller", "check_caller_read_range",
                  "check_caller_write_range"):
         flags.append("-Wl,--wrap=" + name)

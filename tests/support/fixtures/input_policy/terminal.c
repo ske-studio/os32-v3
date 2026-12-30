@@ -119,6 +119,7 @@ static int nested(int argc, char **argv)
 }
 static int probe_write(int fd, const void *buf, u32 size)
 {
+    if (dest[fd] == -1) { lengths++; return 0; }
     FAIL_IF((fd != 1 && fd != 2) || size || dest[fd] <= 0, "redirect query");
     probes++;
     return dest[fd] == failed_path[0] ? write_error : 0;
@@ -138,14 +139,8 @@ static int redirect(int fd, const char *path, int mode) {
 }
 static int redirect_buf(int fd, u8 *buf, u32 size, u32 len)
 {
-    if (++buf_calls == fail_buf) return fail_buf == 3 ? OS32_ERR_FULL : OS32_ERR_IO;
+    if (++buf_calls == fail_buf) return fail_buf == 2 ? OS32_ERR_FULL : OS32_ERR_IO;
     dest[fd] = -1;
-    return 0;
-}
-static u32 length(int fd)
-{
-    FAIL_IF(dest[fd] != -1 || depth[fd] != 1, "pipe length before restore");
-    lengths++;
     return 0;
 }
 static u32 tick(void) { return ticks; }
@@ -193,7 +188,7 @@ int probe(void)
         .launch_cancel = cancel, .sys_yield = yield_cpu, .get_tick = tick,
         .kbd_getchar = key, .kbd_peekkey = peek, .kprintf = print, .shell_putchar = put,
         .sys_redirect_push = push, .sys_write = probe_write, .sys_redirect_fd = redirect, .sys_redirect_fd_buf = redirect_buf,
-        .sys_redirect_get_buf_len = length, .sys_reset_redirect = reset,
+        .sys_reset_redirect = reset,
         .mem_alloc = alloc, .mem_free = release,
     };
     static const ShellCmd cmds[] = {
@@ -226,7 +221,7 @@ int probe(void)
     FAIL_IF(execute_command("observe > a | first") || lengths != 1, "pipeline restore");
     FAIL_IF(execute_command("cut | mark") != SH_STATUS_ABORTED || marks,
             "pipe continued after interrupted command");
-    for (fail_buf = 1; fail_buf <= 3; fail_buf++) {
+    for (fail_buf = 1; fail_buf <= 2; fail_buf++) {
         buf_calls = lengths = body_calls = refusals = 0;
         FAIL_IF(execute_command("observe | observe | observe") != 2 ||
                 lengths != (fail_buf > 1) || body_calls != lengths, "pipe failure");
@@ -314,9 +309,8 @@ void sh_msg(u8 attr, unsigned long id, const char *en, ...)
     if (fail_push || fail_file || fail_buf) {
         FAIL_IF(depth[0] || depth[1] != pipe_depth || depth[2], "redirect depth at refusal");
         FAIL_IF(attr != ATTR_RED, "redirect failure color");
-        if (fail_buf == 1 || fail_buf == 2) {
-            FAIL_IF(strcmp(en, fail_buf == 1 ? "pipe: stdout buffer lost\n" :
-                                               "pipe: stdin buffer lost\n"), "pipe message");
+        if (fail_buf == 1) {
+            FAIL_IF(strcmp(en, "pipe: stdout buffer lost\n"), "pipe message");
         } else {
             __builtin_va_list args;
             __builtin_va_start(args, en);

@@ -112,7 +112,7 @@ held は `devres_current()` が非零で g_backend の `display_provider_key` �
 ### 5.1 GF の予約の根拠と初回操作
 
 - ① GF の geforce_platform.c の起動情報に owner を 1 語足す。`geforce_resource_lookup` は完全包含の一意な BAR の実 owner と rid を返し、終端の加算は 64 bit。`geforce_range_reserved` と組込版 GF の native.c はこの lookup から owner と bit を得て、DEVICE UC 区間を端まで辿る (native.c の独自走査は削る)。
-- ① GF の gf_wc.c の `eligible` は BAR1 先頭の GEFORCE_WC_BYTES だけ。lookup の rid で BDF・raw・decode・map・prefetch・整列・面・arch を照合し、他の空でない decode が WC 内に重なる時だけ除外する。永久 UC 区間の owner 一致と `(mask & (1U << rid))` を要求し、隣接の別 bit は許す。
+- ① GF の gf_wc.c の `eligible` は BAR1 の decode 全域を対象とする。lookup の rid で BDF・raw・decode・map・prefetch・整列・面・arch を照合し、他の空でない decode が WC 内に重なる時だけ除外する。永久 UC 区間の owner 一致と `(mask & (1U << rid))` を要求し、隣接の別 bit は許す。
 - ② ロード (`geforce_module_load` → `geforce_start`) は読込・登録まで。`geforce_module_init` と GF の devinit.c は起動情報のコピー・関数の結線だけ。prepared を 0/1/2 の u8 にし、`identify` は 1 の時に `gf_first_access` (Command 読出し → BM が立つ時だけ解除 → PMC 保存) を通して 2 にする。`gf_production_mapped` は全 decode の検査を初回に残し、静的 PTE の検査は外す。
 - ② 取得 → `geforce_probe` の failed/device/温度判定 → identify_resources → mode 適合 → init。prepare は空、再 probe は削る。`start_wc` は video_start の後・初転送の前の唯一の開始点。開始後の失敗・終了は quiesce 後 wc_stop → 返却。
 - ② GF の bus.c の `gf_production_identity` と production.revoked、devinit.c の `same_resources` と全呼出、停止・raw・共有 I/O・温度復帰の再識別を削る。foundation.revoked、Command 制御、温度復帰の map 判定は保つ。

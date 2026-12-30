@@ -5,6 +5,30 @@
 #include "sys/dev/hostdrv/hostdrv_stat_rules.inc"
 #include "sys/kern/exec/ring3_ls.c"
 
+#include "sys/kern/mm/pgalloc.h"
+#include "memmap.h"
+
+static u8 blocks[2][65536] __attribute__((aligned(65536)));
+static int allocated;
+
+u32 pgalloc_free_pages(void) { return 2048; }
+u32 pgalloc_alloc_phys(u32 owner, int n)
+{
+    FAIL_IF(owner != LEDGER_OWNER_KERNEL || n != 16 || allocated == 2, "pipe allocation");
+    return V2P(blocks[allocated++]);
+}
+int pgalloc_free_n_owner(u32 owner, u32 pfn, int n)
+{
+    FAIL_IF(owner != LEDGER_OWNER_KERNEL || n != 16 || !allocated ||
+            pfn != V2P(blocks[2 - allocated]) / PAGE_SIZE, "pipe release");
+    allocated--;
+    return 1;
+}
+
+/* 端末の読みは通らない。 */
+int input_getchar_kapi(void) { __builtin_trap(); }
+struct VfsStdinRead *exec_stdin_state(void) { __builtin_trap(); }
+
 #define BIG ((5ULL << 30) + 17)
 static u64 length, last_write, maximum;
 static int truncations, writes, fail_append;
@@ -140,6 +164,23 @@ static void nested_redirects(void)
         FAIL_IF(fd_redirect_get_buf_len(1) != 3, "restore after failure");
     }
     fd_redirect_reset(1);
+
+    static u8 data[65552], out[sizeof(data)];
+    for (u32 i = 0; i < sizeof(data); i++) data[i] = i ^ (i >> 8);
+    FAIL_IF(fd_redirect_to_buffer(1, buf, sizeof(buf), 0) ||
+            fd_redirect_write(1, data, sizeof(data)) != sizeof(data) ||
+            fd_redirect_push(0, 1), "pipe overflow");
+    fd_redirect_reset(1);
+    for (u32 pos = 0; pos < sizeof(out); ) {
+        int n = fd_redirect_read(0, out + pos, sizeof(out) - pos);
+        FAIL_IF(n <= 0, "short pipe");
+        for (int i = 0; i < n; i++)
+            FAIL_IF(out[pos + i] != data[pos + i], "pipe order");
+        pos += n;
+    }
+    FAIL_IF(fd_redirect_read(0, out, 1) || allocated, "pipe end");
+    fd_redirect_reset(0);
+
     for (int pass = 0; pass < 2; pass++) {
         for (int i = 0; i < FD_REDIRECT_NEST; i++)
             FAIL_IF(fd_redirect_push(1, 1) || fd_redirect_to_file(1, "/x", FD_REDIR_APPEND),

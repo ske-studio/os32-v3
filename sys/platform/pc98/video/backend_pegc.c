@@ -264,7 +264,7 @@ static int pegc_probe(void)
     if (!pegc_reserve_backbuffer()) return 0;
 
     /* --- 3. 16MB 空間の設定 (診断用。判定は 5 の実測で行う) --- */
-    s_sys16m_ram = (_in(PEGC_SYS16M_PORT) & PEGC_SYS16M_NORMAL_RAM) ? 1 : 0;
+    s_sys16m_ram = (_in(SYS16M_PORT) & SYS16M_NORMAL_RAM) ? 1 : 0;
     KDEBUG_ACCOUNT(gfx_counters.io_accesses++);
 
     /* --- 4. 09A0h が 6Ah に追随するか (open bus 除け) --- */

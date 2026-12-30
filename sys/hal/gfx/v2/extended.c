@@ -96,14 +96,13 @@ static void gfx2_mpeg_caps(struct gfx2_adapter *a, GFX2_ExtCaps *caps)
     struct gfx2_ext_ref refs[] = {{.s=&y, .access=GFX2_CPU_W}, {.s=&uv, .access=GFX2_CPU_W}};
     struct {
         GFX2_ExtList list;
-        GFX2_MpegMacroblock mb;
+        GFX2_MpegRun mb;
     } probe = {
-        .list.h = {GFX2_EXT_LIST, sizeof(probe)},
+        .list = {.h={GFX2_EXT_LIST, sizeof(probe)}, .check=1},
         .mb = {.h={GFX2_EXT_MPEG_BLOCK, sizeof(probe.mb)},
                .dst={.fmt=GFX2_VIDEO_FMT_NV12, .w=64, .h=64, .p={{1,0},{2,0}}},
-               .stage=GFX2_MPEG_STAGE_DEQUANT, .cbp=63}
+               .count=0}
     };
-    for (int i = 0; i < 6; ++i) probe.mb.coeff[i][0] = 1;
     struct gfx2_ext x = {&probe.list.h, sizeof(probe), refs, 2};
     struct gfx2_exec ex = {.ext = &x};
     caps->hw = caps->now_hw = !a->be->check(a->ctx, &ex) || picture_supported(a, &y, &uv);

@@ -2,6 +2,7 @@
  * ROP state/draw separation follows MIT xf86-video-nouveau nv04_exa.c:31-85,
  * 141-160. Hardware methods remain in hwdev/gf; no MMIO here. */
 #include "sys/kern/mm/pgalloc.h"
+#include "sys/kern/mm/paging.h"
 #include "gf_draw_transfer.h"
 #include "display/api.h"
 #include "geforce_module.h"
@@ -395,6 +396,7 @@ static int fence_wait(void *c, u32 f, u32 us)
 static int fence_state(void *c, u32 *done, u32 *failed)
 { return gf_v2_rc(gf_v2_fence_state(c, done, failed)); }
 const GfxBackendV2 gf_backend_v2 = {
+    .vram_map_attr = PTE_PCD,
     .layout = gf3d_layout,
     .abi = GFX_HAL2_ABI, .ctx = &gf_v2_inst,
     .caps = caps, .check = check, .heap_range = heap_range,

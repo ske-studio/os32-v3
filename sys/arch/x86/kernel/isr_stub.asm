@@ -766,6 +766,7 @@ irq_stub_2:
 extern irq_dyn_index
 global irq_stub_12
 irq_stub_12:
+        TP_ENTER 12
         IRQ_ENTER
         pushad
         RESTORE_KSEG
@@ -787,6 +788,7 @@ irq_stub_12:
 
         V86_REFLECT 12          ;; IRQ12 (サウンド)。既定では INT 14h に落ちる
 .done_sound:
+        TP_LEAVE 12
 
         IRQ_LEAVE
         popad

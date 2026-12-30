@@ -666,6 +666,7 @@ class HostAgent:
                             + self.notifier.hello_extension()))
         if not c.get("confirmed"):
             self.notifier.session(self.sess, self.epoch, self.now())
+            self.operator.session_resend()
             c["confirmed"] = True
         self.log("CONFIRM ok -> ESTABLISHED sess %d epoch %d" % (self.sess, self.epoch))
 

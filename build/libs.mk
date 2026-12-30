@@ -100,7 +100,7 @@ LIBMATH_OBJ = $(LIBDIR)/libos32math.a
 
 UTF8_SRC := lib/utf8.c
 UTF8_OBJ = $(LIB_PREFIX)$(UTF8_SRC:.c=_prog.o)
-GFX2_SRC = $(wildcard userland/lib/gfx/v2/*.c) userland/lib/gfx/v2/$(ARCH)/mpeg_iq_fast.c \
+GFX2_SRC = $(wildcard userland/lib/gfx/v2/*.c) \
     userland/lib/gfx/v2/$(ARCH)/mpeg_idct_fast.c sys/hal/gfx/v2/format.c userland/lib/math/trig.c
 GFX2_OBJ = $(LIBDIR)/libos32gfx2.a
 $(GFX2_OBJ): $(addprefix $(LIB_PREFIX),$(GFX2_SRC:.c=.o)) $(UTF8_OBJ)

@@ -165,8 +165,7 @@
 /*  という別のレジスタ ([UM] 同ファイル次節)。読み値だけで判断せず、          */
 /*  最終判定はバンク窓との双方向別名試験 (probe)。043Bh へは書かない。 */
 /* ------------------------------------------------------------------------ */
-#define PEGC_SYS16M_PORT       0x043B
-#define PEGC_SYS16M_NORMAL_RAM 0x04  /* bit2: 1=通常のメモリ空間 / 0=システムが使用 */
+/* 番地と bit2 の名前は pc98.h の SYS16M_PORT・SYS16M_NORMAL_RAM。 */
 
 #define PEGC_LINEAR_BASE       0x00F00000UL  /* リニア窓 (16MB システム空間の先頭) */
 #define PEGC_LINEAR_SIZE       0x00080000UL  /* 拡張グラフィックス VRAM 512KB */

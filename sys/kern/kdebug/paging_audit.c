@@ -113,9 +113,9 @@ int paging_master_audit(u32 tramp)
                 if (kind == MM_RW || kind == MM_RWU) want |= PTE_RW;
                 if (kind == MM_RWU || kind == MM_ROU) want |= PTE_USER;
                 want |= native_cache_bits(a);
-            } else if ((p < v->identity_end || pgalloc_audit_ram(p)) &&
-                       !(a >= platform_memory_geometry.system_first &&
-                         a < platform_memory_geometry.system_end)) {
+            } else if ((p < v->identity_end &&
+                        (a < platform_memory_geometry.system_first ||
+                         a >= platform_memory_geometry.system_end)) || pgalloc_audit_ram(p)) {
                 want = PAGE_RW;
                 for (u32 i = 0; i < uc_count; i++)
                     if (platform_span_has(&uc[i], a)) want |= PTE_PCD;

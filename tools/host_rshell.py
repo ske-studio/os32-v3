@@ -37,9 +37,20 @@ class Operator:
             pending = self.pending
             if (keep_pending and pending['state'] == 'running' and pending['mode'] == 'cui'
                     and pending['line'] != 'exit' and not pending.get('accepted')
-                    and pending['execute'].may_have_arrived()):
+                    and (pending.get('resent') or pending['execute'].may_have_arrived())):
                 return
             self.pending['state'] = 'UNKNOWN'
+
+    def session_resend(self):
+        """Send an unacknowledged EXECUTE again after an epoch-only resync.
+
+        The new epoch discards the old window. The guest runs each ID once, so a
+        second copy is harmless; the first may have run, so the ID stays pending.
+        """
+        p = self.pending
+        if p is not None and p['state'] == 'running' and p['execute'].delivery != 'acked':
+            p['resent'] = True
+            p['execute'] = self.notify.notify_number(RSHELL, EXECUTE, p['data'])
 
     def accept_ready(self, generation, session, boot, mode, last_id, state):
         if (generation != self.generation or session != self.session or
@@ -133,7 +144,7 @@ class Operator:
         self.next_id += 1
         self.pending = dict(id=ident, boot=self.ready['boot'], mode=mode,
                             line=line, client=client, generation=self.generation,
-                            state='running', result=None, deadline=deadline)
+                            state='running', result=None, deadline=deadline, data=data)
         try:
             service = {'cui': RSHELL, 'gui': GSERIAL}[mode]
             self.pending['execute'] = self.notify.notify_number(service, EXECUTE, data)
@@ -145,7 +156,7 @@ class Operator:
     def _check_delivery(self):
         # Notify.reset can drop a queued execute after session_reset marked it UNKNOWN.
         if (self.pending and self.pending['state'] in ('running', 'UNKNOWN') and
-                self.pending.get('execute') is not None and
+                self.pending.get('execute') is not None and not self.pending.get('resent') and
                 self.pending['execute'].delivery == 'dropped'):
             self._retire('not_sent')
 

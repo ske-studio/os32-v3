@@ -214,7 +214,7 @@ static struct gf_vram_view links_view;
 static i32 links_view_close(void *owner,struct gf_vram_view *view)
 {
     (void)owner;
-    /* UC write drain, as in the existing CPU VRAM paths. */
+    /* Unmapping reloads CR3 and drains WC writes. */
     if (view->mapped && view->bytes) {
         volatile u8 value=view->va[view->bytes-1U];
         (void)value;

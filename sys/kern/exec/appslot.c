@@ -441,7 +441,8 @@ u32 appslot_reclaim(int id)
      * ものなので、park したまま畳まれても exec_reclaim_owned の
      * vfs_close_owned(id) が閉じる (往復 9 の non-blocker: ここで閉じると
      * その後 vfs_close_owned が同じ FD をもう一度閉じていた)。
-     * バッファ型の枠に FD は無く、バッファ自体は pipe_free_owned が返す。 */
+     * パイプの溢れの一時ファイルも同じで、ここでは塊を返して名前を消す。
+     * 控え自体は pipe_free_owned が返す。 */
     fd_redirect_clear_state(&g_redir[id]);
     handler_generation[id] = 0;
     slot_zero(a);

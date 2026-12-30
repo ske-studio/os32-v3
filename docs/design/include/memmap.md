@@ -87,7 +87,7 @@ SHM の容量と GUI 予約範囲の正典は [`sys/include/memmap.h`](../../../
 - **16MB システム空間**: 16MB 以上積める機種では F00000h〜FFFFFFh をシステム用 (PEGC VRAM /
   アクセラレータ窓) か通常 RAM かを 043Bh bit2 で選ぶ (`0` = システム使用)。RAM にすると
   PEGC VRAM は F00000h では見えなくなるが FFF00000h〜FFF7FFFFh で使える (UNDOCUMENTED
-  `io_mem.md`)。**OS32 の物理メモリ上限計算は F00000h〜FFFFFFh を RAM に含めない**。
+  `io_mem.md`)。起動時の模型ではこの帯を予約する。PC-98 の SYS16M=1 で [追加条件](../../02_memory.md) を満たすと、上端を変えずにこの帯を RAM に加え、PEGC の別名窓も使わない。
 
 OS32 の物理メモリ上限計算は
 0xF00000〜0xFFFFFF を RAM として扱ってはならない (16MB 以上積んだ 9821 の

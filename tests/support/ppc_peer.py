@@ -234,8 +234,13 @@ class Peer:
 
         if line == b"p3-output":
             self.agent._service_rshell = observe
+        start = self.operator.session
         try:
             self.wait(lambda: self.outputs(rid, generation), deadline, f"missing OUT {rid}")
+        except Failure as exc:
+            p = self.operator.pending or self.operator.results.get(rid)
+            raise Failure(f"{exc}: delivery={p and p['execute'].delivery} state={p and p['state']} "
+                          f"session={start}->{self.operator.session}") from exc
         finally:
             if line == b"p3-output":
                 self.agent._service_rshell = service

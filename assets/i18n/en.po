@@ -841,8 +841,8 @@ msgid "pipe_alloc"
 msgstr "pipe: buffer alloc failed\n"
 
 msgctxt "app:sh"
-msgid "pipe_stdin"
-msgstr "pipe: stdin buffer lost\n"
+msgid "pipe_stopped"
+msgstr "pipe: stopped: no memory left and cannot write '/tmp': %s\n"
 
 msgctxt "app:sh"
 msgid "pipe_stdout"
@@ -2620,10 +2620,6 @@ msgstr "a package path is not absolute or has an empty, '.' or '..' part"
 msgctxt "app:inst"
 msgid "inst_depth"
 msgstr "a package path is deeper than the VFS allows (32 parts with /hd0)"
-
-msgctxt "app:inst"
-msgid "inst_file_size"
-msgstr "a file is larger than ext2 can hold here (67,383,296 bytes)"
 
 msgctxt "app:inst"
 msgid "inst_geometry"

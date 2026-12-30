@@ -150,6 +150,16 @@ static u32 memory_boot_sum_kb(u32 admitted_kb, u32 high_end)
     return admitted_kb + (high_end - base - boot_hole_pages) * (PAGE_SIZE / KIB);
 }
 
+STATIC_ASSERT(MEM_DMA_POOL_END < MEM_SYSTEM_SPACE_BASE, dma_below_system_space);
+
+int memory_boot_admit_system(void)
+{
+    if (!pgalloc_admit_late(MEM_SYSTEM_SPACE_BASE / PAGE_SIZE,
+                            MEM_SYSTEM_SPACE_END / PAGE_SIZE)) return 0;
+    boot_ram_kb += (MEM_SYSTEM_SPACE_END - MEM_SYSTEM_SPACE_BASE) / KIB;
+    return 1;
+}
+
 u32 memory_boot_ram_kb(void)
 {
     return boot_ram_kb;

@@ -62,7 +62,7 @@ EtherType 0x88B5 のリンクを介してクリップボードや印刷などを
 - **CONFIRM** (`_on_confirm`): MAC・OS32 の nonce・Agent の nonce・sess・epoch が候補と全部一致した時だけ候補へ切り替えて ESTABLISHED を返す。
   一致しない CONFIRM は無視、重複には ESTABLISHED を返し直す。`agent` は起動ごとの乱数の世代 (u16)。
 - **切り替え** (`_switch_to`): 実行中の子プロセスは捨てる。sess が変われば台帳を空にする。同じ sess の epoch 更新なら
-  ACTIVE を捨て、HOLE を RELEASED にし、RELEASED は保つ。
+  ACTIVE を捨て、HOLE を RELEASED にし、RELEASED は保つ。操作口の保留は sess が同じなら保ち得て、最初の CONFIRM で `session_resend` する ([操作口](../../decisions/network/LAN_OPERATOR_DESIGN.md) §2)。
 - **rid 台帳**: rid ごとに ACTIVE (受付済み〜結果保持) / RELEASED (墓標) / HOLE (見たがその rid の REQUEST・RELEASE をまだ受けていない)。
   `high_water` は通常の台帳で扱うフレームの rid で上げ、間の rid を HOLE にする (一度に作るのは `HOLE_FILL_MAX` = 64 まで)。
   1. `rid > high_water` の REQUEST = 新規。ACTIVE が `ACTIVE_MAX` (2) 件あれば制御 NO_SLOT を返し、その rid は HOLE で残す。

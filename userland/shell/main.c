@@ -678,7 +678,6 @@ static int execute_command_line(const char *cmd)
         char *seg_buf;
         int stage_count;
         int i;
-        int cur_buf, prev_buf;
 
         /* セグメントバッファを動的確保 */
         seg_buf = (char *)g_api->mem_alloc(MAX_PIPE_STAGES * CMD_BUF_SIZE);
@@ -712,10 +711,8 @@ static int execute_command_line(const char *cmd)
         }
 #endif
 
-        /* バッファID: 交互使用 (0, 1, 0, 1, ...) */
-        prev_buf = -1;
         {
-            u32 saved_len = 0;
+            u8 held = 0;  /* bit 0: 前段の入力、bit 1: 今の出力 */
             /* パイプバッファを事前確保 (最大2つ: 交互使用) */
             int alloc_buf[2];
             int num_alloc = (stage_count > 2) ? 2 : 1;
@@ -738,39 +735,15 @@ static int execute_command_line(const char *cmd)
 
             sh_pipeline_enter();
             for (i = 0; i < stage_count; i++) {
-                int is_first = (i == 0);
                 int is_last = (i == stage_count - 1);
-
-                u8 stage = 0;
-                int rc = 0;
-                int input_failed = 0;
-                if (!is_first) {
-                    u8 *buf = sh_pipe_get_buf(prev_buf);
-                    rc = buf ? redirect_push(&stage, 0, 0) : -1;
-                    if (!rc) rc = g_api->sys_redirect_fd_buf(0, buf, PIPE_BUF_SIZE, saved_len);
-                    input_failed = rc < 0;
-                }
-                if (!rc && !is_last) {
-                    cur_buf = alloc_buf[i % num_alloc];
-                    u8 *buf = sh_pipe_get_buf(cur_buf);
-                    rc = buf ? redirect_push(&stage, 1, 1) : -1;
+                int rc;
+                if (!is_last) {
+                    u8 *buf = sh_pipe_get_buf(alloc_buf[i % num_alloc]);
+                    rc = buf ? redirect_push(&held, 1, 1) : -1;
                     if (!rc) rc = g_api->sys_redirect_fd_buf(1, buf, PIPE_BUF_SIZE, 0);
+                    if (rc < 0) { status = SH_STATUS_USAGE; goto refused; }
                 }
-                if (rc < 0) status = SH_STATUS_USAGE;
-                else {
-                    status = execute_single(seg_buf + i * CMD_BUF_SIZE);
-                    if (!is_last) {
-                        saved_len = g_api->sys_redirect_get_buf_len(1);
-                        prev_buf = cur_buf;
-                    }
-                }
-                redirect_pop(stage);
-                if (rc < 0) {
-                    if (rc == OS32_ERR_FULL) redirect_full();
-                    else if (input_failed) sh_msg(ATTR_RED, M_PIPE_STDIN);
-                    else sh_msg(ATTR_RED, M_PIPE_STDOUT);
-                    break;
-                }
+                status = execute_single(seg_buf + i * CMD_BUF_SIZE);
 
                 /* 票 §2「切り詰めたら行全体を実行しない」— 段で断りの印が
                  * 立ったら、**後続の段を実行せずに行を終える**。
@@ -800,8 +773,31 @@ static int execute_command_line(const char *cmd)
                     break;
                 }
                 if (sh_refused_peek()) { status = SH_STATUS_USAGE; break; }
-            }
+                if (is_last) break;
 
+                int err = g_api->sys_write(1, "", 0);
+                if (err < 0) {
+                    redirect_pop(held);
+                    held = 0;
+                    sh_msg(ATTR_RED, M_PIPE_STOPPED, fs_strerror(err));
+                    if (!status) status = SH_STATUS_ERROR;
+                    break;
+                }
+                /* 出力先を共有してから fd1 を戻し、控えの先も引き継ぐ。 */
+                rc = redirect_push(&held, 0, 1);
+                g_api->sys_reset_redirect(1);
+                held &= ~2;
+                if (rc < 0) { status = SH_STATUS_USAGE; goto refused; }
+                continue;
+
+            refused:
+                redirect_pop(held);
+                held = 0;
+                if (rc == OS32_ERR_FULL) redirect_full();
+                else sh_msg(ATTR_RED, M_PIPE_STDOUT);
+                break;
+            }
+            redirect_pop(held);
             sh_pipeline_leave();
 
             /* パイプバッファを解放 */

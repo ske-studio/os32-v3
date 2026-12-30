@@ -15,7 +15,7 @@
  *
  *  代わりに sh 自身の .bss から配る。アプリ帯のポインタは `ring3_ptr_ok` を
  *  通り、内蔵コマンドは sh の文脈で走るのでカーネルの書き込み先も正しい。
- *  `sys_redirect_get_buf_len` / `reset_all_redirects` は従来どおり。
+ *  `reset_all_redirects` は従来どおり。
  *
  *  外部コマンドが混じるパイプは、要求表経由で WM が起こす**別アプリ**に
  *  なるので sh の FD に掛けたリダイレクトが届かない。main.c の

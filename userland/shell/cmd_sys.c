@@ -35,6 +35,8 @@ static int cmd_mem(int argc, char **argv)
     g_api->kprintf(ATTR_CYAN, "%s", "Memory Info:\n");
     g_api->kprintf(ATTR_WHITE, "  Physical : %u KB (%u MB)\n", pmem_kb, pmem_kb / 1024);
     g_api->kprintf(ATTR_WHITE,
+                   legacy && pmem_kb > MEM_SYSTEM_SPACE_END / 1024 && ram_kb == pmem_kb ?
+                   "  RAM      : %u KB (%u MB)  usable\n" :
                    legacy ? "  RAM      : %u KB (%u MB)  usable (15-16MB system space excluded)\n" :
                    "  RAM      : %u KB (%u MB)  usable (firmware and page-table areas excluded)\n",
                    ram_kb, ram_kb / 1024);
@@ -545,6 +547,7 @@ static int cmd_os32gui(int argc, char **argv)
             return SH_STATUS_ERROR;
         }
         sh_msg(ATTR_CYAN, M_GUI_SWITCH);
+        rsh_lan_reset(); /* The next shell must not run a re-sent copy of this command. */
         g_api->sys_exit(0);
     }
     return 0;

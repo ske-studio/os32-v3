@@ -17,6 +17,16 @@ void __ubsan_handle_shift_out_of_bounds(void *data, void *value, void *count)
 }
 
 int paging_boot_context(void) { return 1; }
+int paging_map_phys(u32 virt, u32 phys, u32 pages, u32 flags)
+{
+    return enabled || virt != phys || phys != MEM_SYSTEM_SPACE_BASE ||
+           pages != 256 || flags != PAGE_RW;
+}
+int paging_verify_identity(u32 first, u32 pages, void *address)
+{
+    return !enabled && pages == 256 && address == P2V(first * PAGE_SIZE);
+}
+
 void kprintf(unsigned char a, const char *f, ...) { (void)a; (void)f; }
 
 static void snapshot(int compare)
@@ -102,6 +112,28 @@ static void fresh_boot(void)
     for (u32 i = 0; i < LEDGER_MAX_RESOURCES; i++)
         ledger_resources[i] = (struct ledger_resource){0};
     host_pool_boot(16384);
+}
+
+static void late_memory(void)
+{
+    enum { first = MEM_SYSTEM_SPACE_BASE / PAGE_SIZE, end = MEM_SYSTEM_SPACE_END / PAGE_SIZE };
+    static u32 storage[(PGALLOC_META_BYTES(end + 1) + 3) / 4];
+    struct physmem m;
+    u32 pfn;
+    physmem_init(&m);
+    check(physmem_exclude(&m, first, end, PHYSMEM_RESERVED) &&
+          physmem_add_trusted(&m, end, end + 1, PHYSMEM_SOURCE_MACHINE), "late model");
+    init_core(&m, storage, end + 1);
+    online = 1;
+    check(!pgalloc_range_has_ram(first, end) && pgalloc_admit_late(first, end) &&
+          enabled && pgalloc_total_pages() == 257 && pgalloc_free_pages() == 257 &&
+          !pgalloc_admit_late(first, end), "late admission");
+    check(pgalloc_range_has_ram(first, end) && pgalloc_audit_ram(end - 1), "late RAM");
+    check(!pgalloc_alloc_n_owner(LEDGER_OWNER_KERNEL, 1, first, end, LEDGER_TOP_DOWN, &pfn) &&
+          pgalloc_alloc_phys(LEDGER_OWNER_KERNEL, 1) == MEM_SYSTEM_SPACE_BASE, "late only");
+    check(pgalloc_alloc_n_owner(LEDGER_OWNER_KERNEL, 1, first, end + 1, LEDGER_BOTTOM_UP, &pfn) &&
+          pfn == end && pgalloc_alloc_phys(LEDGER_OWNER_KERNEL, 255) ==
+          MEM_SYSTEM_SPACE_BASE + PAGE_SIZE && !pgalloc_free_pages(), "late restore");
 }
 
 int main(void)
@@ -214,5 +246,6 @@ int main(void)
     snapshot(1);
     ledger_resources[30].bus = 0;
     reject(DEVRES_GROUP_PCI(0x333), &other, 1, DEVRES_E_CAPACITY, "owners");
+    late_memory();
     return 0;
 }

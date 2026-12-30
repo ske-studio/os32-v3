@@ -94,7 +94,8 @@ enum hwb_rc hwb_probe_execute(struct hwb_state *s, const struct hwb_instruction 
         if (w.action == PROBE_CMD_LIST) w.id = cursor++;
         enum hwb_rc rc = pp_call(s,&w);
         if (rc) { r.rc=rc; hwb_log_end(s->backend,&r); return rc; }
-        hwb_log_probe(s->backend,&r,&w);
+        if (w.action != PROBE_CMD_LIST || w.name[0] || w.status)
+            hwb_log_probe(s->backend,&r,&w);
         if (!result && w.status) result = pp_rc(w.status);
         /* Consume every returned item, including failures and SKIP. */
         if ((w.action != PROBE_CMD_LIST && w.action != PROBE_CMD_DRAIN) || !w.more) break;
@@ -103,8 +104,9 @@ enum hwb_rc hwb_probe_execute(struct hwb_state *s, const struct hwb_instruction 
     if (i->probe.action == PROBE_CMD_ADD || i->probe.action == PROBE_CMD_DRAIN) {
         struct probe_wire status = {.version=PROBE_VERSION,.size=PROBE_WIRE_BYTES,.action=PROBE_CMD_STATUS};
         enum hwb_rc rc = pp_call(s,&status);
-        if (rc) return rc;
-        r.seq = ++s->seq; hwb_log_probe(s->backend,&r,&status);
+        r.seq = ++s->seq;
+        if (rc) { r.rc=rc; hwb_log_end(s->backend,&r); return rc; }
+        hwb_log_probe(s->backend,&r,&status);
         if (i->probe.action == PROBE_CMD_DRAIN && !result)
             result = status.dropped || status.overflow ? HWB_IO : pp_rc(status.status);
     }

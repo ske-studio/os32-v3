@@ -75,21 +75,17 @@ static int gf3d_walk(struct gf_v2 *g, const struct gfx2_ext *x, int emit, u32 dl
     struct gfx2_3d_state st = {0};
     const GFX2_ExtHeader *p = NULL;
     u32 dirty = VPROG | FRAG;
-    bool flush = false, ext_on = false, mpeg = false;
+    bool flush = false, ext_on = false;
     gf3d.vp_loaded = NULL;
     while ((p = gfx2_ext_next(x, p))) {
         const void *rec = p;
         if (p->code == GFX2_EXT_MPEG_BLOCK) {
-            if (!mpeg) {
-                int rc = emit ? gf_mpeg_emit(g, x, p, dl) : gf_mpeg_check(g, x, p);
-                if (rc) return rc;
-                flush = true;
-            }
-            mpeg = true;
+            int rc = emit ? gf_mpeg_run_emit(g, x, p, dl) : gf_mpeg_run_check(g, x, p);
+            if (rc) return rc;
+            flush = true;
             continue;
         }
         if (emit && gf_v2_mpeg_wait(g)) return OS32_ERR_IO;
-        mpeg = false;
         gfx2_3d_apply(&st, p);
         switch (p->code) {
         case GFX2_EXT_MPEG_PICTURE: RUN(gf_vdec_picture, rec); continue;

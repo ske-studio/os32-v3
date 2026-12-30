@@ -10,24 +10,6 @@ pub struct GFX2_MpegTap {
 }
 
 #[repr(C)]
-pub struct GFX2_MpegMacroblock {
-    pub h: GFX2_ExtHeader,
-    pub dst: GFX2_VideoFrame,
-    pub src: [GFX2_VideoFrame; 2],
-    pub mbx: u32,
-    pub mby: u32,
-    pub picture: u32,
-    pub dct: u32,
-    pub pred: u32,
-    pub stage: u32,
-    pub scale: u32,
-    pub cbp: u32,
-    pub tap: [[GFX2_MpegTap; 2]; 2],
-    pub matrix: [[u8; 64]; 2],
-    pub coeff: [[i16; 64]; 6],
-}
-
-#[repr(C)]
 pub struct GFX2_MpegPicture {
     pub h: GFX2_ExtHeader,
     pub dst: GFX2_VideoFrame,
@@ -39,6 +21,47 @@ pub struct GFX2_MpegPicture {
     pub map: GFX2_VideoRef,
 }
 
+#[allow(non_snake_case)]
+pub const fn GFX2_MPEG_WORD(i: u32, v: i16) -> u32 {
+    ((v as u16 as u32) << 16) | (i << 1)
+}
+
+#[repr(C)]
+pub struct GFX2_MpegHead {
+    pub dst: GFX2_VideoFrame,
+    pub src: [GFX2_VideoFrame; 2],
+    pub picture: u32,
+    pub matrix: [[u8; 64]; 2],
+    pub dc_precision: u32,
+}
+
+#[repr(C)]
+pub struct GFX2_MpegItem {
+    pub mbx: u32,
+    pub mby: u32,
+    pub dct: u32,
+    pub pred: u32,
+    pub scale: u32,
+    pub cbp: u32,
+    pub n: [u8; 8],
+    pub tap: [[GFX2_MpegTap; 2]; 2],
+}
+
+#[repr(C)]
+pub struct GFX2_MpegRun {
+    pub h: GFX2_ExtHeader,
+    pub dst: GFX2_VideoFrame,
+    pub src: [GFX2_VideoFrame; 2],
+    pub picture: u32,
+    pub count: u32,
+    pub data: GFX2_VideoRef,
+    pub bytes: u32,
+}
+
+const _: () = assert!(core::mem::size_of::<GFX2_MpegHead>() == 244);
+const _: () = assert!(core::mem::size_of::<GFX2_MpegItem>() == 96);
+const _: () = assert!(core::mem::size_of::<GFX2_MpegRun>() == 136);
+
 pub const GFX2_MPEG_PICTURE_FRAME: u32 = 0;
 pub const GFX2_MPEG_PICTURE_TOP: u32 = 1;
 pub const GFX2_MPEG_PICTURE_BOTTOM: u32 = 2;
@@ -49,11 +72,14 @@ pub const GFX2_MPEG_PRED_FRAME: u32 = 1;
 pub const GFX2_MPEG_PRED_FIELD: u32 = 2;
 pub const GFX2_MPEG_PRED_SPLIT16X8: u32 = 3;
 pub const GFX2_MPEG_PRED_DUAL_PRIME: u32 = 4;
-pub const GFX2_MPEG_STAGE_LEVEL: u32 = 0;
-pub const GFX2_MPEG_STAGE_DEQUANT: u32 = 1;
-pub const GFX2_MPEG_STAGE_ZERO: u32 = 2;
 
 extern "C" {
+    pub fn gfx2_mpeg_items(
+        g: *mut GX,
+        head: *const GFX2_MpegHead,
+        item: *const GFX2_MpegItem,
+        count: u32,
+        level: *const u32,
+    ) -> i32;
     pub fn gfx2_mpeg_route(allow: u32);
-    pub fn gfx2_mpeg_macroblocks(g: *mut GX, mb: *const *const GFX2_MpegMacroblock, n: u32) -> i32;
 }

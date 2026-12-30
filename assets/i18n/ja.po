@@ -841,8 +841,8 @@ msgid "pipe_alloc"
 msgstr "pipe: バッファを確保できません\n"
 
 msgctxt "app:sh"
-msgid "pipe_stdin"
-msgstr "pipe: 標準入力のバッファが失われました\n"
+msgid "pipe_stopped"
+msgstr "pipe: メモリが足りず '/tmp' に書き込めないため停止しました: %s\n"
 
 msgctxt "app:sh"
 msgid "pipe_stdout"
@@ -2538,10 +2538,6 @@ msgstr "パッケージのパスが絶対パスでないか、空の要素、'.'
 msgctxt "app:inst"
 msgid "inst_depth"
 msgstr "パッケージのパスが VFS の上限 (/hd0 を含め32階層) を超えています"
-
-msgctxt "app:inst"
-msgid "inst_file_size"
-msgstr "ext2 のファイルサイズ上限 (67,383,296 バイト) を超えています"
 
 msgctxt "app:inst"
 msgid "inst_geometry"

@@ -52,7 +52,7 @@ static void write_port(u32 port, u32 value)
 static u32 read_port(u32 port)
 {
     if (port == PEGC_HSYNC_PORT) return hsync;
-    if (port == PEGC_SYS16M_PORT) return 0;
+    if (port == SYS16M_PORT) return 0;
     if (port == PEGC_STAT_PORT && selector == PEGC_STAT_SEL_UNLOCK) return unlocked;
     if (port == PEGC_STAT_PORT) return PEGC_STAT_BIT | PEGC_STAT_RD_GDCCLK2;
     ++status_reads;
