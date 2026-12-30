@@ -4,7 +4,7 @@
 
 inode の範囲を読み、ファイルの書込みや切詰めを行う。
 通常の読込みとストリーム読込みは [共通の範囲処理](ext2_file_read_run.md) を使う。
-端数は [専用の保持枠](ext2_file_read_cache.md)、連続全ブロックは最大 32 ブロックの範囲 I/O へ渡す。
+端数は [専用の保持枠](ext2_file_read_cache.md)、連続する完全なブロックは最大 64 KiB ずつ範囲 I/O へ渡す。
 
 書込みのstream/create/全置換は [64ブロック窓](ext2_file_write_batch.md) に接続する。
 

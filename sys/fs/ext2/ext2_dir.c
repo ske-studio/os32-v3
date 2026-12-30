@@ -46,15 +46,12 @@ int ext2_list_dir(Ext2Ctx *ctx, u32 dir_ino, ext2_dir_callback cb, void *user_ct
 
             if (de_inode != 0 && de_namelen > 0) {
                 Ext2DirEntry entry;
-                int j;
                 entry.inode = de_inode;
                 entry.rec_len = de_reclen;
                 entry.name_len = de_namelen;
                 entry.file_type = de_type;
-                for (j = 0; j < (int)de_namelen && j < EXT2_NAME_LEN; j++) {
-                    entry.name[j] = (char)blk[pos + EXT2_DIRENT_NAME_OFF + j];
-                }
-                entry.name[j] = '\0';
+                ext2_mem_copy(entry.name, blk + pos + EXT2_DIRENT_NAME_OFF, de_namelen);
+                entry.name[de_namelen] = '\0';
                 if (stop && stop()) goto error;
                 cb(&entry, user_ctx);
             }

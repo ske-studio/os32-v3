@@ -31,7 +31,7 @@ static int ext2_read_inode_range(Ext2Ctx *ctx, const Ext2Inode *inode,
         } else if (byte_in_blk == 0 && to_copy == ctx->sb_info.block_size) {
             /* EOF, holes and partial blocks never enter a run. */
             while (blocks < (remaining >> ctx->block_shift) &&
-                   blocks < (EXT2_READ_SECTORS >> ctx->sector_shift)) {
+                   blocks < (EXT2_IO_SECTORS >> ctx->sector_shift)) {
                 u32 next;
                 ret = ext2_bmap(ctx, inode, bi + blocks, &next);
                 if (ret != 0) return EXT2_ERR_IO;

@@ -104,7 +104,6 @@ static int iso_read_extent(Iso9660Ctx *ctx, u32 file_lba, u32 file_secs,
         u32 sect_off = cur_off % ISO_SECTOR_SIZE;
         u32 left     = len - done;
         u32 lba      = file_lba + sect_idx;
-        u32 j;
 
         int rc = iso9660_resource_check(ctx, 0);
         if (rc) return rc;
@@ -114,7 +113,7 @@ static int iso_read_extent(Iso9660Ctx *ctx, u32 file_lba, u32 file_secs,
             u32 pos   = (lba - ctx->ra_lba) * ISO_SECTOR_SIZE + sect_off;
             u32 chunk = ctx->ra_count * ISO_SECTOR_SIZE - pos;
             if (chunk > left) chunk = left;
-            for (j = 0; j < chunk; j++) dst[done + j] = ctx->ra_buf[pos + j];
+            kmemcpy(dst + done, ctx->ra_buf + pos, chunk);
             done += chunk;
             continue;
         }
@@ -156,7 +155,7 @@ static int iso_read_extent(Iso9660Ctx *ctx, u32 file_lba, u32 file_secs,
             u32 chunk = ISO_SECTOR_SIZE - sect_off;
             if (!sec) return rc;
             if (chunk > left) chunk = left;
-            for (j = 0; j < chunk; j++) dst[done + j] = sec[sect_off + j];
+            kmemcpy(dst + done, sec + sect_off, chunk);
             done += chunk;
         }
     }
@@ -215,7 +214,7 @@ static void iso_clean_name(const u8 *raw, int raw_len, char *out, int out_max)
     if (len > 0 && raw[len - 1] == '.') len--;
 
     if (len >= out_max) len = out_max - 1;
-    for (i = 0; i < len; i++) out[i] = (char)raw[i];
+    kmemcpy(out, raw, (u32)len);
     out[len] = '\0';
 }
 

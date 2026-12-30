@@ -71,12 +71,12 @@ static void ext2_to_vfs_cb(const Ext2DirEntry *e, void *ctx)
 {
     Ext2ListCtx *lc = (Ext2ListCtx *)ctx;
     VfsDirEntry ve;
-    int i;
+    u32 len = e->name_len;
 
     if (!e->inode) return;
 
-    for (i = 0; i < e->name_len && i < VFS_MAX_PATH - 1; i++) ve.name[i] = e->name[i];
-    ve.name[i] = '\0';
+    ext2_mem_copy(ve.name, e->name, len);
+    ve.name[len] = '\0';
 
     /* ext2ディレクトリエントリにはサイズ情報がないためinodeから取得 */
     u64 size = 0;

@@ -34,7 +34,7 @@ static int ext2_write_run_window(Ext2Ctx *ctx, const u8 *src, u32 size,
             ext2_mem_copy(ext2_data_buf(ctx) + edge, data, bytes);
             io = ext2_write_data_block(ctx, r->physical, ext2_data_buf(ctx));
         } else {
-            while (blocks < (EXT2_WRITE_SECTORS >> ctx->sector_shift) &&
+            while (blocks < (EXT2_IO_SECTORS >> ctx->sector_shift) &&
                    blocks < ((planned - *completed) >> ctx->block_shift) &&
                    w->record[w->data_done + blocks].physical == r->physical + blocks)
                 blocks++;

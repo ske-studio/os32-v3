@@ -6,9 +6,9 @@
 Device だけを RAM 媒体へ差し替える。未使用の mount 依存はセクション GC で除く。
 `host32` の指定 runner で実行する。
 
-blocks=1,2,32 の各範囲読書きが要求 1 回、count=2,4,64 となること、
+1 KiB の blocks=1,2,32,64 の各範囲読書きが要求 1 回、count=2,4,64,128 となること、
 LBA・全バイト・前後 canary・範囲外媒体が一致することを確認する。
-blocks=0,33、区画外、開始／末尾 overflow は要求 0。
+blocks=0,65、区画外、開始／末尾 overflow は要求 0。
 末尾 LBA がちょうど U32_MAX の有効範囲も確認する。
 
 途中 READ と部分 WRITE 失敗は Device の負のエラーをそのまま返す。

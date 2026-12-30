@@ -2,7 +2,7 @@
 
 > 上位: [TASK_PPC_REALHW](TASK_PPC_REALHW.md)
 
-> 状態: **現行 (2026-12-29)** — 3b679c3 が HDD から起動し、LAN・鍵盤・マウス・GUI・音が動く (下の「実機の結果」)。残りは 5 章のほかの項目と、下の「更新の止め」。
+> 状態: **現行 (2026-12-29)** — 3b679c3 が HDD から起動し、LAN・鍵盤・マウス・GUI・音が動く (下の「実機の結果」)。残りは 5 章のほかの項目。
 
 > 完了の基準: 写真 ①〜⑧ がそろい、HDD からの起動で `ver` が導入した版の `Commit:` を出す
 
@@ -36,12 +36,6 @@
 | PCI と USB の口 | `[pci] empty slots by machine check: 0`、OHCI 2 台（01:08.0・01:09.0）。USB と GMAC は別の root |
 | 時計（`date -s` で 2031 年 → 再起動 → 戻す → 再起動） | 年を含めて続いた |
 | 未確認 | 割り込みの線と回数（`KDEBUG=0` では出ない）、日本語入力、記号の刻印、字の大きさ、GUI から文字の画面への戻り、`fsck`、`/boot/vmkernel.elf` からの起動 |
-
-**更新の止め: この G4 では、`hsync boot` も全体の `hsync` もしない。** どちらも `/boot/vmkernel.elf` を置くので、次の起動で止まる恐れがある。
-解く順:
-1. 直したローダ（PR #90、int-1228l 以後）を HDD に入れる。**済み（2026-12-29 の入れ直し）。** この G4 の更新は、ローダが新しい機体の普通の順でよい。
-2. 網か CD から起動できる事（戻し方）を先に確かめ、ユーザーが鍵盤の前にいる時に、同じ版の `vmkernel.elf` を 1 本だけ `/boot` に置いて再起動する。
-3. HDD から上がり、`ver` に `Image CRC` が出たら、止めを解く。止まったら、その 1 本を消して戻す。
 
 ローダは HFS の起動域にあり、`hsync` では替わらない。HDD のローダは [起動域の更新手順](../../decisions/ppc/PPC_HSYNC_DESIGN.md#4-5-ローダの入れ替えと復旧) の `install --stage2 hd1 write` で替えられる（実機では未確認）。
 止まった時は、網から起動 → `rm /hd1/boot/vmkernel.elf` → `sync` → `reboot`（QEMU と実機で通った）。
@@ -157,8 +151,6 @@ boot cd:,\PPC\LOADER.ELF late
 | 5 | **戻す**: `Ctrl + Esc` → 矢印と Enter で `CUI mode` → Yes → `os32gui mouse real` → `os32gui mouse` | `real` | 画面 |
 
 ## 6. 新しい版にする時
-**今はしない。上の「更新の止め」を見る。** 解いた後の流れ:
-
 LAN が動けば CD は要らない。PC-98 の実機と同じ流れ:
 `hsync boot` → `reboot` → `ver` → `hsync` → `hsync sys` → `reboot` → `ver`
 （7 章の設定をしていなければ、`reboot` の後は毎回、4-1〜4-3 と同じに手で起動する）

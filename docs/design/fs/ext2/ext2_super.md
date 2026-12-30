@@ -11,7 +11,7 @@ ext2 の媒体アクセスとマウント状態を管理する。
 
 ブロック／セクタの生 I/O は [ext2_super_block_io](ext2_super_block_io.md)
 を include し、範囲検査と Device 発行を集約する。
-`ext2_priv.h` が範囲読み書きの内部宣言と読み 64・書き 128 セクタの上限を持つ。
+`ext2_priv.h` が範囲読み書きの内部宣言と読み書き共通の上限 (128 セクタ) を持つ。
 このファイルの追加常駐領域・ヒープは 0B、既存共有 3×1KiB バッファは増やさない。
 [共通失効](ext2_priv.md) を fs_error 入口、mount の早期失敗より前、
 unmount の sync 後かつ ctx 解放前に呼ぶ。sync の失敗でも失効する。

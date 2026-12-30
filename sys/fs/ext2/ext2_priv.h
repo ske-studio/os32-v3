@@ -18,9 +18,8 @@
 #define ext2_str_len(s)       ((int)kstrlen(s))
 #define ext2_str_ncmp(a,b,n)  kstrncmp((a),(b),(u32)(n))
 
-/* Preserve the separate read and write request sizes. */
-#define EXT2_READ_SECTORS 64u
-#define EXT2_WRITE_SECTORS 128u
+/* Maximum sectors per contiguous transfer into or from the caller's buffer. */
+#define EXT2_IO_SECTORS 128u
 
 static inline u32 ext2_sectors(const Ext2Ctx *ctx)
 {
