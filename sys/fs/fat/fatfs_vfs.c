@@ -166,14 +166,14 @@ static void *fatfs_vfs_mount(int dev_id)
 
     if (dev_type == VFS_DEV_HD && VFS_HD_PART(drv_num)) return 0;
     /* pdrv 占有チェック: diskio のドライブ選択を書き換える前に判定する */
-    if (pdrv_busy[dev_type == 1 ? 0 : 1]) return (void *)0;
+    if (pdrv_busy[dev_type == VFS_DEV_FD ? 0 : 1]) return (void *)0;
 
     fc = (FatFsCtx *)kzalloc(sizeof(FatFsCtx));
     if (!fc) return (void *)0;
 
     fc->dev_id = dev_id;
 
-    if (dev_type == 1) {
+    if (dev_type == VFS_DEV_FD) {
         /* FDD */
         fc->pdrv = 0;
         diskio_set_fdd_drive(drv_num);
@@ -189,6 +189,20 @@ static void *fatfs_vfs_mount(int dev_id)
 
     /* FatFsにマウント要求 */
     fr = f_mount(&fc->fatfs, fc->vol, 1); /* 1 = 即座にマウント */
+
+    /* 読めた非 FAT 媒体はそのまま断る。読み直しは別形式で 1 回だけ。 */
+    if (fr == FR_DISK_ERR && dev_type == VFS_DEV_FD) {
+        Device *fd = fatfs_fdd(drv_num);
+        if (dev_block_ioctl(fd, DEV_BLOCK_TOGGLE_FD_MEDIA, 0) == 0) {
+            fr = f_mount(&fc->fatfs, fc->vol, 1);
+            if (fr == FR_OK) {
+                kprintf(KLOG_ATTR, "[fatfs] %s mounted: %s\n", fd->name,
+                        fd->sect_size == FAT_BPS_LARGE ? "2HD" : "1.44MB");
+            } else {
+                dev_block_ioctl(fd, DEV_BLOCK_TOGGLE_FD_MEDIA, 0);
+            }
+        }
+    }
 
     /* マウント失敗かつHDDの場合、パーティションテーブルを解析してリトライ */
     if (fr == FR_NO_FILESYSTEM && dev_type == 0) {

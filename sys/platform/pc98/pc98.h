@@ -379,7 +379,7 @@
 #define BIOS_WORK_DISK_EQUIP       0x0000055CUL
 #define BIOS_WORK_SCSI_EQUIP       0x00000482UL
 #define BIOS_WORK_SYS_TYPE         0x00000480UL
-#define BIOS_WORK_F144             0x000005AEUL
+#define BIOS_WORK_F144             0x000005AEUL  /* bit 0〜3: 各 FD の 1.44MB 対応 */
 /* Extended memory work uses existing BIOS_WORK_MEM_128KB/MEM_HIGH_MB. */
 
 

@@ -4,7 +4,7 @@
 
 root は FD「種別」判定でなく **BOOT_DRIVE_FDD/FDD_144 との完全一致**。
 - 救済の起動 (ブート情報の `rescue_root` がある) はこの指定を使わず、`kernel.c` の `platform_boot_devices` が根を展開して `/` に rd0、`/tmp` に rd1 を付ける。
-- FDC 媒体指定は全起動で `fdc_set_media_by_daua(0, boot_drive)`。144 表示だけ TYPE_MASK と ALT を使う。root 判定と統一しない。
+- FDC 媒体指定は全起動で `fdc_boot_media(boot_drive, BIOS の作業域 05AEh の控え)`。1.44MB 起動なら DA/UA のユニットを 1.44MB にし、印は付ける時の形式の切り替えに使う。144 表示だけ TYPE_MASK と ALT を使う。root 判定と統一しない。
 
 |境目（表のスロット）|wrapper が持つ処理／前後関係|
 |---|---|
@@ -30,8 +30,8 @@ ctx->drive = drive;
 int fd = drive == BOOT_DRIVE_FDD || drive == BOOT_DRIVE_FDD_144;
 ctx->root_dev = fd ? "fd0" : "hd0";
 ctx->root_fs  = fd ? "fat" : "ext2";
-/* FLOPPY wrapper: unit 0 を変えない。失敗しても継続 */
-fdc_set_media_by_daua(0, ctx->drive);
+/* FLOPPY wrapper: 1.44MB 起動のドライブだけ替える。失敗しても継続 */
+fdc_boot_media(ctx->drive, v86_bios_real_lowmem()[BIOS_WORK_F144]);
 /* 既存の TYPE_MASK/ALT 判定、inp(FDC_IO_3MODE)、144/M/? 表示もこの側 */
 ```
 

@@ -82,7 +82,7 @@
 | IRQ | `FDC_IRQ` | 11 | 6 |
 | DMA の番号 | `FDC_DMA_CHANNEL` | 2 | 2 |
 | 回転の切り替え | `FDC_IO_3MODE`・`fdc_set_3mode` | 0x4BE | 代わりに CCR へ速さを書く |
-| 媒体の見分け | `fdc_set_media_by_daua`、`struct fdc_geom` の `daua_high` | BIOS の DA/UA | CMOS で分かるのは**台の種類**、BIOS の番号で分かるのは**どの台か**だけ。媒体 (1.44 MB の台に入った 720 KB など) は、利用者の指定か、速さを替えて READ ID を試す読み取りで決める [1] |
+| 媒体の見分け | `fdc_boot_media`・`fdc_toggle_media`、`struct fdc_geom` の `daua_high` | BIOS の DA/UA と 05AEh の印。読めなければもう 1 つの形式を試す | CMOS で分かるのは**台の種類**、BIOS の番号で分かるのは**どの台か**だけ。媒体 (1.44 MB の台に入った 720 KB など) は、利用者の指定か、速さを替えて READ ID を試す読み取りで決める [1] |
 | 既定の幾何 | `s_geom` の初めの値、`fdc_geom_2hd`、`FDC_GAP3` ほか | 1232 KB | `fdc_geom_144` |
 | 1 MB 超の DMA | `dma_above_1mb_raw` の確かめ | 0439h | 常に許す |
 | 短い待ち | `io_wait` | 5Fh | 機種の待ちの口 (時計の章) |

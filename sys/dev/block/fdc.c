@@ -332,6 +332,8 @@ static const struct fdc_geom *s_geom[FDC_DRIVE_COUNT] = {
     &fdc_geom_2hd, &fdc_geom_2hd
 };
 
+static u8 s_144_drives;
+
 /* このドライバが 04BEh で 1.44MB モードへ切り替えたか (ドライブごと)。
  * **触っていないポートを戻そうとしない**ため。2HD だけの機種で 04BEh を
  * 書くと、00BEh のデコードイメージが出る機種では 1MB/640KB I/F の切替に
@@ -414,17 +416,23 @@ int fdc_set_media(int drv, fdc_media_t media)
     return 0;
 }
 
-int fdc_set_media_by_daua(int drv, u32 daua)
+void fdc_boot_media(u32 daua, u8 drives_144)
 {
-    /* DA/UA の上位ニブルが装置種別。0x30 / 0xB0 系が 1.44MB
-     * (undocumented/memsys.md の 0000:0584h DISK_BOOT)。
-     * 知らない値では 2HD のままにする — 起動経路を勝手に変えない。 */
-    switch (daua & BIOS_DA_TYPE_MASK) {
-    case BOOT_DRIVE_FDD_144:
-    case BIOS_DA_FD_144_ALT:
-        return fdc_set_media(drv, FDC_MEDIA_2HD_1440);
-    default:
-        return 0;
+    u32 type = daua & BIOS_DA_TYPE_MASK;
+    s_144_drives = drives_144;
+    if (type == BOOT_DRIVE_FDD_144 || type == BIOS_DA_FD_144_ALT) {
+        int drv = daua & BIOS_DA_UNIT_MASK;
+        s_144_drives |= 1u << drv;
+        fdc_set_media(drv, FDC_MEDIA_2HD_1440);
     }
 }
 
+int fdc_toggle_media(int drv)
+{
+    /* 非対応機では 04BEh が 00BEh に写るので、試し書きもしない。 */
+    if (drv < 0 || drv >= FDC_DRIVE_COUNT || !(s_144_drives & (1u << drv))) return -1;
+    const struct fdc_geom *g = fdc_get_geom(drv);
+    if (g == &fdc_geom_2hd) return fdc_set_media(drv, FDC_MEDIA_2HD_1440);
+    if (g == &fdc_geom_144) return fdc_set_media(drv, FDC_MEDIA_2HD_1232);
+    return -1;
+}

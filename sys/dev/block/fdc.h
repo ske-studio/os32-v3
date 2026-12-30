@@ -351,8 +351,8 @@ extern const struct fdc_geom fdc_geom_144;
  * 0 = 読み戻しで要求どおりになった / -1 = ならなかった。
  *
  * **搭載判定には使えない** (上の注意)。呼ぶのは「1.44MB の I/F が居ると
- * 分かっているとき」だけにする — 起動した DA/UA が 0x30 系なら BIOS が
- * その I/F を使った証拠になる。 */
+ * 分かっているとき」だけにする — 起動した DA/UA が 0x30 系か、
+ * BIOS の作業域 05AEh の印 (fdc_boot_media が受け取る) があるドライブ。 */
 int fdc_set_3mode(int drv, int on);
 
 /* drv のいま選ばれているジオメトリ。既定は 2HD 1232KB。 */
@@ -364,9 +364,9 @@ int fdc_register_devices(void);
 void fdc_update_device_geometry(int drv);
 int fdc_set_media(int drv, fdc_media_t media);
 
-/* ブートローダから渡された DA/UA でメディアを選ぶ (0x30 系 = 1.44MB)。
- * 対応する種別が無ければ 2HD のまま 0 を返す (既存構成を壊さない)。 */
-int fdc_set_media_by_daua(int drv, u32 daua);
+/* BIOS の対応ビットを保存し、1.44MB 起動なら起動ドライブも対応とする。 */
+void fdc_boot_media(u32 daua, u8 drives_144);
+int fdc_toggle_media(int drv);
 
 /* ======================================================================== */
 /*  FDCドライバAPI                                                          */

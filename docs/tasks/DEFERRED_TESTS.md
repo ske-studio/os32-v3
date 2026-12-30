@@ -79,7 +79,7 @@ FD の差し替えと CD-R 1 枚。
 |---|---|---|---|
 | LAN-BULK-RESCUE-FD | 段 8 後の main の host_agent で成果物を公開し、Ra266 を旧救済 FD で起動。 `sfs lan on` → `sfs run hsync --root /hd0` で HDD を修復し、HDD 再起動後の ver と成果物の Commit を照合 | 旧像は生の SFS を使う。救済 FD と FD 像を 8b 以降で作り直し、HDD の /boot/rescue.img も新版になったら生の受け口と案内を消す | 本線 PM → 実機ノート ([段 8](../decisions/network/LAN_BULK_STAGE8_DESIGN.md)) |
 | RA266-CD-UNIFY-INSTALL | インストール CD の統一 (docs/decisions/INSTALL_CD_LAYOUT_DESIGN.md、DECISIONS U49 の追記 12-01) の PC-98 の受入の条件 6: 実装が main に入った後に、実機 Ra266 で統一盤の CD-R から FD 起動 → cdinst → HDD 起動を 1 回 | 2026-12-24 の入れ直しは FD と LAN で行う (CD を通らない) ため延ばす。次に HDD を入れ直す機会に、ユーザーの立会い | 本線 PM・実機ノート |
-| FD-TRACK-WRITE | フロッピーの書きを 1 トラック 1 命令にした版で、実機の FDC が同じ結果になるか | ホストの検査で、2HD の FAT12 への 128 KB の書きが 132 命令から 21 命令になり、読み返しが一致。ユーザー 2026-12-30「フロッピーの確認は後回し。とりいそぎエミュレータで確認が取れればいい」 | 2HD と 1.44 MB の FD へ 128 KB 以上のファイルを `cp` し、取り外して付け直した後の `cksum` が元と一致 (設計 [fdc_sector_transfer](../design/drivers/block/fdc_sector_transfer.md))。書込禁止の FD では今までと同じ書込禁止の表示。`cp` の秒数は観測だけ (合否なし) |
+| FD-TRACK-WRITE | フロッピーの書きを 1 トラック 1 命令にした版で、実機の FDC が同じ結果になるか | ホストの検査で、2HD の FAT12 への 128 KB の書きが 132 命令から 21 命令になり、読み返しが一致。ユーザー 2026-12-30「フロッピーの確認は後回し。とりいそぎエミュレータで確認が取れればいい」 | 2HD と 1.44 MB の FD へ 128 KB 以上のファイルを `cp` し、取り外して付け直した後の `cksum` が元と一致 (設計 [fdc_sector_transfer](../design/drivers/block/fdc_sector_transfer.md))。HDD 起動後、実機の対応ドライブで 1.44 MB の FD を付け、次に 2HD に交換して両形式を自動選択できることを確かめる。書込禁止の FD では今までと同じ書込禁止の表示。`cp` の秒数は観測だけ (合否なし) |
 
 ## (iii) 実機 PowerMac G4 (7400)
 

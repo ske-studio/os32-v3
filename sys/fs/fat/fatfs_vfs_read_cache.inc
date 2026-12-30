@@ -67,6 +67,13 @@ static void rc_touch(FatReadCache *rc, FatReadSlot *slot)
     slot->rank = 0;
 }
 
+static Device *fatfs_fdd(int drv)
+{
+    char name[] = "fd0";
+    name[2] += drv;
+    return dev_find(name);
+}
+
 static FRESULT rc_read(FatReadCache *rc, int dev_id, const char *fpath,
                        void *buf, UINT size, FSIZE_t offset, UINT *br)
 {
@@ -75,10 +82,8 @@ static FRESULT rc_read(FatReadCache *rc, int dev_id, const char *fpath,
 
     *br = 0;
     if (VFS_MOUNT_DEV_TYPE(dev_id) == VFS_DEV_FD) {
-        char name[] = "fd0";
         u32 gen;
-        name[2] += VFS_MOUNT_DEV_ID(dev_id);
-        if (dev_media_check(dev_find(name), &gen)) {
+        if (dev_media_check(fatfs_fdd(VFS_MOUNT_DEV_ID(dev_id)), &gen)) {
             rc_invalidate_all(rc);
             return FR_DISK_ERR;
         }

@@ -6411,14 +6411,15 @@ x86_seconds = { pc98 = 4 }
 spec = { path = "docs/design/drivers/block/fdc_track.md", section = "Device の登録と FatFs の転送" }
 subsystem = "fs"
 level = "L2"
-sources = ["tests/support/fixtures/cs4231_tick_ack/io.h", "sys/hal/block/dev.c", "sys/hal/block/dev.h", "sys/dev/block/fdc.c", "sys/dev/block/fdc.h", "sys/dev/block/fdc_command.inc", "sys/dev/block/fdc_sector_transfer.inc", "sys/dev/block/fdc_transfer.inc", "sys/dev/block/fdc_decide.c", "sys/dev/block/fdc_device.c", "sys/dev/block/fdc_track.c", "sys/dev/block/fat_diskio.c", "sys/platform/pc98/boot.c", "sys/fs/fat/fatx_module.h", "sys/fs/fat/fatfs/ff.c", "sys/fs/fat/fatfs_vfs.c", "sys/fs/fat/fatfs_vfs_ops.inc", "sys/fs/fat/fat_write_run.h", "sys/fs/fat/fat_write_run.inc", "tools/mkfat12.py", "tests/support/fixtures/fail.h", "sys/fs/fat/fatfs_vfs_read_cache.inc", "tests/support/fixtures/fdc_device/file_cache.c", "tests/support/fixtures/fdc_device/boot.c", "tests/support/fixtures/fdc_device/media.c", "tests/support/fixtures/fdc_device/platform_io.h", "tests/support/fixtures/input_policy/entry.S"]
+sources = ["tests/support/fixtures/cs4231_tick_ack/io.h", "sys/hal/block/dev.c", "sys/hal/block/dev.h", "sys/dev/block/fdc.c", "sys/dev/block/fdc.h", "sys/dev/block/fdc_command.inc", "sys/dev/block/fdc_sector_transfer.inc", "sys/dev/block/fdc_transfer.inc", "sys/dev/block/fdc_decide.c", "sys/dev/block/fdc_device.c", "sys/dev/block/fdc_track.c", "sys/dev/block/fat_diskio.c", "sys/platform/pc98/boot.c", "sys/fs/fat/fatx_module.h", "sys/fs/pc98pt.c", "sys/fs/fat/fatfs/ff.c", "sys/fs/fat/fatfs_vfs.c", "sys/fs/fat/fatfs_vfs_ops.inc", "sys/fs/fat/fat_write_run.h", "sys/fs/fat/fat_write_run.inc", "tools/mkfat12.py", "tests/support/fixtures/fail.h", "sys/fs/fat/fatfs_vfs_read_cache.inc", "tests/support/fixtures/fdc_device/file_cache.c", "tests/support/fixtures/fdc_device/boot.c", "tests/support/fixtures/fdc_device/media.c", "tests/support/fixtures/fdc_device/platform_io.h", "tests/support/fixtures/input_policy/entry.S"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "二台目の登録失敗を戻し、通常読取りと先読みの転送回数・内容、登録済みの同一 FD で媒体設定を変えた後の先読み・容量・セクタ長・末尾 CHS 書込み、世代差と保護状態、18・8 セクタのトラックをまたぐ命令数と EOT、FAT12 の 128 KiB 書込み回数と読戻しを照合する"
+expect = "二台目の登録失敗を戻し、通常読取りと先読みの転送回数・内容、登録済みの同一 FD で媒体設定を変えた後の先読み・容量・セクタ長・末尾 CHS 書込み、世代差と保護状態、18・8 セクタのトラックをまたぐ命令数と EOT、FAT12 の 128 KiB 書込み回数と読戻し、2HD と 1.44 MB の自動選択・非対応時のポート書込み禁止・失敗時の復元を照合する"
 limits = "FDC の物理転送・DMA バッファ・3 モードのポート I/O は代役。起動表示は出力先の代役で照合する"
 gates = ["push", "main"]
 mutations = [
+    { id = "ignore_fd_capability", config = "pc98", when = "after_build", replace = "sys/dev/block/fdc.c", old = "!(s_144_drives & (1u << drv))", new = "0", fail = "FAIL unsupported drive touched 04BEh" },
     { id = "split_floppy_writes", config = "pc98", when = "after_build", replace = "sys/dev/block/fdc_device.c", old = "fdc_track_split(g, lba, count, &run)", new = "fdc_track_split(g, lba, 1, &run)", fail = "FAIL track write commands" },
     { id = "omit_media_geometry_update", config = "pc98", when = "after_build", replace = "sys/dev/block/fdc.c", old = "    fdc_update_device_geometry(drv);", new = "    /* Omit the registered device geometry update. */", fail = "media change capacity or sector size" },
     { id = "fixed_floppy_geometry", config = "pc98", when = "after_build", replace = "sys/dev/block/fdc_device.c", old = "const struct fdc_geom *g = fdc_get_geom(drv);", new = "const struct fdc_geom *g = fdc_get_geom(0);", fail = "geometry or selection" },

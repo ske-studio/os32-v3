@@ -72,6 +72,7 @@ static const struct fdc_track_ops fdd_track_ops = {
 
 static int fdd_ioctl(Device *dev, int cmd, void *arg)
 {
+    if (cmd == DEV_BLOCK_TOGGLE_FD_MEDIA) return fdc_toggle_media(dev->bus_id);
     if (cmd == DEV_BLOCK_RESET_READ_CACHE) {
         fdd_track_setup();
         fdc_track_invalidate(&fdd_track);

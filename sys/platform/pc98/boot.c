@@ -24,6 +24,7 @@
 #include "serialfs.h"
 #include "io.h"
 #include "pc98.h"
+#include "bios_snapshot.h"
 #include "text_screen.h"
 #include "kprintf.h"
 
@@ -85,7 +86,7 @@ void pc98_boot_floppy(u32 drive)
      * 入れている場合があり (エミュレータはそう)、しかも 04BEh の読みは
      * 00BEh のデコードイメージで嘘をつく機種がある (io_fdd.md)。
      */
-    fdc_set_media_by_daua(0, drive);
+    fdc_boot_media(drive, v86_bios_real_lowmem()[BIOS_WORK_F144]);
 }
 
 void pc98_boot_dev_fs(void)

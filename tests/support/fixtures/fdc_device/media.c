@@ -1,5 +1,6 @@
 #include "dev.h"
 #include "fdc.h"
+#include "pc98.h"
 #include "platform_device.h"
 #include "kstring.h"
 #include "fat/fatfs/ff.h"
@@ -11,7 +12,18 @@
 
 __asm__(".data\n.globl image\nimage:\n.incbin \"fat.img\"\n.text");
 void wall_time_date(ClockDate *date) { *date = (ClockDate){.year = 2026, .month = 1, .day = 1}; }
-void kprintf(u8 attr, const char *fmt, ...) { __builtin_trap(); }
+__asm__(".data\n.globl image144\nimage144:\n.incbin \"fat144.img\"\n.text");
+extern u8 image144[];
+void kprintf(u8 attr, const char *fmt, ...) {}
+void *kzalloc(u32 size)
+{
+    static FatFsCtx ctx;
+    FAIL_IF(size != sizeof(ctx), "mount context");
+    kmemset(&ctx, 0, size);
+    return &ctx;
+}
+void kfree(void *ptr) {}
+int bootinfo_part_geom(int drive, u16 *heads, u16 *spt) { __builtin_trap(); }
 
 #endif
 extern u8 image[];
@@ -24,10 +36,12 @@ int __wrap_dev_blk_write_lba(Device *dev, u32 lba, int count, const void *buf)
     return __real_dev_blk_write_lba(dev, lba, count, buf);
 }
 
-static int mounted;
+static u8 *medium;
+static const struct fdc_geom *geometry;
+static int port_writes;
 static u8 *address(int cyl, int head, int sect)
 {
-    return image + ((cyl * 2 + head) * 8 + sect - 1) * 1024;
+    return medium + ((cyl * geometry->heads + head) * geometry->spt + sect - 1) * geometry->bps;
 }
 
 static u8 tracks[FDC_TRACK_SLOTS][FDC_TRACK_MAX_BYTES];
@@ -54,6 +68,7 @@ unsigned int fdc_probe_in(unsigned int port)
 void fdc_probe_out(unsigned int port, unsigned int value)
 {
     if (port != FDC_IO_3MODE) __builtin_trap();
+    port_writes++;
     selected_drive = value >> FDC_3M_DRV_SHIFT;
     if (selected_drive >= FDC_DRIVE_COUNT) __builtin_trap();
     if (value & FDC_3M_APPLY)
@@ -75,7 +90,11 @@ static void record(int drv, int cyl, int head, int sect)
 int __wrap_fdc_read_sector(int drv, int cyl, int head, int sect, void *dst)
 {
     record(drv, cyl, head, sect);
-    if (mounted) { kmemcpy(dst, address(cyl, head, sect), 1024); return 0; }
+    if (medium) {
+        if (fdc_get_geom(drv) != geometry) return -1;
+        kmemcpy(dst, address(cyl, head, sect), geometry->bps);
+        return 0;
+    }
     singles++;
     kmemset(dst, drv * 64 + sect + __wrap_fdc_media_gen(drv), fdc_get_geom(drv)->bps);
     return 0;
@@ -89,7 +108,11 @@ int __wrap_fdc_read_sector_geom(int drv, int cyl, int head, int sect, const stru
 int __wrap_fdc_read_sectors(int drv, int cyl, int head, int sect, int n, const struct fdc_geom *g, void *dst)
 {
     record(drv, cyl, head, sect);
-    if (mounted) { kmemcpy(dst, address(cyl, head, sect), n * g->bps); return 0; }
+    if (medium) {
+        if (g != geometry) return -1;
+        kmemcpy(dst, address(cyl, head, sect), n * g->bps);
+        return 0;
+    }
     fills++;
     for (int i = 0; i < n; i++)
         kmemset((u8 *)dst + i * g->bps, drv * 64 + sect + i + __wrap_fdc_media_gen(drv), g->bps);
@@ -134,7 +157,7 @@ static int fdc_wait_irq(u32 ticks)
     record(drv, command[2], command[3], first);
     if (writes < 3) eot[writes] = last;
     writes++;
-    if (mounted) kmemcpy(address(last_cyl, last_head, first), dma_buffer, dma_bytes);
+    if (medium) kmemcpy(address(last_cyl, last_head, first), dma_buffer, dma_bytes);
     return 0;
 }
 
@@ -225,7 +248,8 @@ int probe(void)
     static FatFsCtx fat = {.vol = "0:"};
     static u32 src[128 * 1024 / sizeof(u32)], dst[sizeof(src) / sizeof(u32)];
     for (u32 i = 0; i < sizeof(src) / sizeof(u32); i++) src[i] = i;
-    mounted = 1;
+    medium = image;
+    geometry = &fdc_geom_2hd;
     FAIL_IF(fdc_set_media(0, FDC_MEDIA_2HD_1232) || f_mount(&fat.fatfs, fat.vol, 1), "mount FAT12");
     cross_tracks(fd);
     requests = writes = 0;
@@ -234,6 +258,45 @@ int probe(void)
             __builtin_memcmp(src, dst, sizeof(src)), "read back FAT12");
     /* LBAs 11..138 span 17 tracks. The FAT copies and root updates add 4 writes. */
     FAIL_IF(requests != 5 || writes != 21, "FAT12 write count");
+    f_mount(0, fat.vol, 0);
+
+    /* HDD boot. Only fd0 supports 1.44 MB. */
+    fdc_boot_media(BOOT_DRIVE_HDD, 1);
+    FAIL_IF(fdc_set_media(1, FDC_MEDIA_2HD_1232), "fd1 setup");
+    medium = image144;
+    geometry = &fdc_geom_144;
+    port_writes = 0;
+    FAIL_IF(fatfs_vfs_mount(VFS_MOUNT_DEV_ENCODE(VFS_DEV_FD, 1)) || port_writes,
+            "unsupported drive touched 04BEh");
+    int id = VFS_MOUNT_DEV_ENCODE(VFS_DEV_FD, 0);
+    FatFsCtx *ctx = fatfs_vfs_mount(id);
+    FAIL_IF(!ctx || ctx->fatfs.ssize != 512 || !mode_144[0], "mount 1.44MB");
+    kmemset(dst, 0, sizeof(dst));
+    FAIL_IF(fatfs_vfs_write(ctx, "/DATA.BIN", src, sizeof(src)) != sizeof(src),
+            "write 1.44MB");
+    fatfs_vfs_umount(ctx);
+    ctx = fatfs_vfs_mount(id);
+    FAIL_IF(!ctx || fatfs_vfs_read(ctx, "/DATA.BIN", dst, sizeof(dst)) != sizeof(dst) ||
+            __builtin_memcmp(src, dst, sizeof(src)), "read back 1.44MB");
+    fatfs_vfs_umount(ctx);
+
+    medium = image;
+    geometry = &fdc_geom_2hd;
+    ctx = fatfs_vfs_mount(id);
+    FAIL_IF(!ctx || ctx->fatfs.ssize != 1024 || mode_144[0], "remount 2HD");
+    fatfs_vfs_umount(ctx);
+    port_writes = 0;
+    kmemset(image, 0, geometry->bps);
+    FAIL_IF(fatfs_vfs_mount(id) || port_writes, "non-FAT media changed format");
+    geometry = 0; /* Both formats fail. */
+    port_writes = 0;
+    FAIL_IF(fatfs_vfs_mount(id) || !port_writes || mode_144[0] || fd->sect_size != 1024,
+            "restore 2HD after failure");
+
+    /* A successful 1.44 MB boot overrides a missing BIOS bit. */
+    fdc_boot_media(BOOT_DRIVE_FDD_144, 0);
+    FAIL_IF(!mode_144[0] || dev_block_ioctl(fd, DEV_BLOCK_TOGGLE_FD_MEDIA, 0) ||
+            mode_144[0], "boot drive capability");
 #endif
     return 0;
 }
