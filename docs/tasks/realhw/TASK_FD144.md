@@ -94,9 +94,9 @@ IPL はルートディレクトリを `0x6000` へ**一括で**読む。標準�
 | `boot/loader_fat_new.asm` | 同じ形。`DA_UA` がカーネルへ渡る `boot_drive` になる |
 | `build/boot.mk` | `boot_fat144.bin` / `loader_fat144.bin` を `-DFD144` で組む |
 | `build/image.mk` | ファイル一覧を `define FDD_IMAGE_ARGS` で 1 か所に。`images/os32_boot144.img` と `make fd144`。**1,474,560 でなければエラーで止める** |
-| `sys/dev/block/fdc.h` / `fdc.c` | `fdc_geom_144`、ドライブごとの現在ジオメトリ (`fdc_get_geom` / `fdc_set_media` / `fdc_boot_media`)、`fdc_set_3mode` (04BEh) |
+| `sys/dev/block/fdc.h` / `fdc.c` | `fdc_geom_144`、ドライブごとの現在ジオメトリ (`fdc_get_geom` / `fdc_set_media` / `fdc_boot_media`)、04BEh のアクセスモード |
 | `sys/dev/block/fat_diskio.c` | LBA→CHS と `GET_SECTOR_COUNT/SIZE` を**ジオメトリ駆動**に (マクロ直読みをやめた) |
-| `sys/dev/base/dev.c` | `dev_init()` が記述子を現在のジオメトリで書き直す |
+| `sys/dev/block/fdc_device.c` | `fdc_register_devices` が fd0・fd1 を各形式で登録し、`fdc_update_device_geometry` が記述子を今の形式に書き直す |
 | `sys/platform/pc98/boot.c` | FD の登録前に起動 DA/UA と BIOS の対応ビットを渡す |
 
 ### 4-4. `read_sector` を `div` に統一した理由
@@ -109,8 +109,7 @@ spt=18 は 2 の冪ではないので、従来のシフト演算 (`and al,07h` /
 
 ### 4-5. `04BEh` に触る範囲を絞った
 
-`fdc_set_media()` が触るのは **1.44MB を選ぶときと、自分で入れたものを戻すときだけ**
-(`s_3mode_on[]` で記録)。2HD しか無い機種で `04BEh` を書くと、00BEh のデコード
+`fdc_set_media()` は 04BEh に書くので、呼ぶのは**対応ビットがあるドライブだけ**。2HD しか無い機種で `04BEh` を書くと、00BEh のデコード
 イメージが出る機種では **1MB/640KB I/F の切替に化ける恐れ**があるため。
 
 BIOS 作業域 `0000:05AEh` の bit 0〜3 は順にドライブ 0〜3 の 1.44MB 対応を示す
@@ -122,8 +121,8 @@ HDD 起動時は fd0・fd1 とも 2HD で始める。対応ドライブの FAT �
 `FR_DISK_ERR` なら 2HD と 1.44MB を切り替えて一度だけ付け直す。
 成功時はその形式を保ち、失敗時は元へ戻す。`FR_NO_FILESYSTEM` は切り替えない。
 
-**04BEh の読み戻しに失敗しても起動は止めない。** BIOS が起動時に既に正しいモードへ入れている
-場合があり、しかも 04BEh の読みは嘘をつく機種がある。画面に印を残して進む ([V4])。
+**04BEh は読み戻さない** (読みは嘘をつく機種がある)。起動時の形式の指定の結果は画面に出さず、
+そのまま起動を続ける。
 
 ## 5. 受入 (エミュレータ実測、2026-09-18)
 

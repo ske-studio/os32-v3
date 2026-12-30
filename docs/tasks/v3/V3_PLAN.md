@@ -128,7 +128,7 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 
 | 柱 | 票 | 残り | 待つ物 |
 |---|---|---|---|
-| P5 | fdisk・区画分け (§5) | fdisk の段 5 の DOS での確認と、区画分けの段 R2 の断りの確かめ | DOS は MS-DOS を使う試験の再開 (ユーザーの指示) |
+| P5 | fdisk・区画分け (§5) | fdisk の段 5 の DOS での確認。区画分けの段 R2 は、PowerMac の別の装置だけを理由とする断りが未確認 (HDD が 2 台あると一律に断るため) | DOS は MS-DOS を使う試験の再開 (ユーザーの指示)。PowerMac の断りを変えるかは保留 |
 | P5 | [USB_CLASSES](../realhw/TASK_USB_CLASSES.md) の大容量 | B1・S1〜S5 実装済み (S2〜S5 は両機種の受入待ち) (USB メモリ・MO・CD/DVD) | S2〜S5 を両機種で受け入れる (HDD まわりと Ra266 の入れ直しは済み) |
 | P5 | 同 EHCI ([設計](../../decisions/usb/USB_EHCI_DESIGN.md)) | E0〜E3 実装済み (Ra266 と QEMU mac99 で確認) | 実機の PowerMac (G4) での確認 |
 | P5 | 同 MIDI | M1〜M3 (未着手) | 前提の段は無い。実装の順は票 §3。実機の受入は SC-8820 |

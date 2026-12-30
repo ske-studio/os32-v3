@@ -395,7 +395,7 @@ NP21/W エミュレータの np2sysp 拡張ポートと通信し、エミュレ�
 ### §5-11 デバイス抽象化層 (dev.c)
 
 - PC-98 の IDE は起動時に [HDD の容量制限](decisions/fs/IDE_HPA_DESIGN.md) を電源断まで外す。区画を分ける新規導入の順は [INSTALL](../INSTALL.md#起動区画とデータ区画に分けて入れる-pc-98)。
-- `dev.c` — ブロック/キャラクタデバイスの登録・列挙 (`dev_count`, `dev_get_info`)。初期登録: `fdd0` (2HD), `con` (コンソール)。IDE 検出時に `hd0`〜 が追加される
+- `sys/hal/block/dev.c` — ブロック/キャラクタデバイスの登録・列挙 (`dev_count`, `dev_get_info`)。PC-98 は `dev_init` の後に `fd0`・`fd1` を各形式で登録し (`fdc_register_devices`)、形式を替える時は `fdc_set_media` が記述子を更新する。IDE 検出時に `hd0`〜 が追加される
 
 ### §5-12 整数数学ライブラリ (libos32math)
 

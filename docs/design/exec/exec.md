@@ -96,7 +96,7 @@ ring3_wm_leave内に残す。
 - 増減は `ring3_wm_enter` / `ring3_wm_leave` の対だけ (呼び手は `sys/kern/gui.c` の `gui_call`・`gui_owner_exit` と syscall 境界のポンプ)。入れ子は 2、3 と数え、戻るたびに 1 ずつ減る。
 - 対になっていない `leave` は深さを 0 で止め (負にしない)、`ring3_wm_depth_underflow` を数える。
 - **不変条件: CPL=3 の syscall は必ず深さ 0 から始まる。** ディスパッチャの入口 (`sys/kern/exec/exec_syscall.inc`) が `ring3_wm_depth = 0` を書く。WM を longjmp で抜けて `leave` を通らなかった (park・kill・exit) 深さが残っても、次の syscall で 0 に戻る。残ると 3 つの門がアプリのポインタを素通しする穴になる。
-- longjmp をまたぐ起動・復帰は、`ring3_context_save` が深さを控え、子の文脈は `ring3_context_clear` で 0 から始め、親へ戻るときに `ring3_context_restore` で控えた深さを戻す。
+- longjmp をまたぐ起動・復帰は、`ring3_context_save` が深さを控え、子の文脈は `ring3_context_clear` で 0 から始め、親へ戻るときに `ring3_context_restore` で控えた深さを戻す。入力ポンプの再入を防ぐ `g_gui_pump_busy` も同じ 3 関数が起動ごとに控え、子の開始・終了時に消し、親の復帰時に戻す。子が異常終了しても次の入力は止まらない。
 - WM の中の #PF/#GP や門の拒否はアプリの kill として畳まれる (例外画面は出ず `fault_kill_count` だけ増える)。`ring3_kill_kind` は種別が FAULT で深さが 1 以上なら `ring3_wm_fault_count` を +1 する。**深さを 0 に戻す前に数える** (後に置くと常に 0)。CTRL+STOP (ABORTED) は数えない。
 - ISR の 2 つの kill の行 (例外と #PF) は深さが 1 以上なら ` (in WM)` を足す。kill するかどうかの判定は変えない。
 

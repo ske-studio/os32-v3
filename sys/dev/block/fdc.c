@@ -116,7 +116,7 @@ u8 *fdc_sector_slot(int j)
 /*                                                                          */
 /*  **捨てる時**: エラー (読み書きの最終失敗 / シーク失敗 / まとめ読みの    */
 /*  失敗)、FDC リセット (fdc_reset / fdc_abort_transfer — 回復も含む)、      */
-/*  RECALIBRATE の失敗、メディアの変更 (fdc_set_media / fdc_set_3mode)、    */
+/*  RECALIBRATE の失敗、メディアの変更 (fdc_set_media)、                    */
 /*  ドライブの切り替え (前回と違うドライブへ SEEK / RECALIBRATE するとき     */
 /*  全部)。RECALIBRATE が通れば 0、SEEK が通ればそのシリンダ。              */
 /*                                                                          */
@@ -332,50 +332,9 @@ static const struct fdc_geom *s_geom[FDC_DRIVE_COUNT] = {
     &fdc_geom_2hd, &fdc_geom_2hd
 };
 
+/* 1.44MB に対応するドライブ (bit = ドライブ番号)。印の無いドライブでは
+ * 04BEh を書かない: 00BEh に写る機種では I/F の切替に化ける。 */
 static u8 s_144_drives;
-
-/* このドライバが 04BEh で 1.44MB モードへ切り替えたか (ドライブごと)。
- * **触っていないポートを戻そうとしない**ため。2HD だけの機種で 04BEh を
- * 書くと、00BEh のデコードイメージが出る機種では 1MB/640KB I/F の切替に
- * 化ける恐れがある (io_fdd.md の注意)。 */
-static int s_3mode_on[FDC_DRIVE_COUNT] = { 0, 0 };
-
-/* ======================================================================== */
-/*  3モードFD I/F (I/O 04BEh) — 1.44MB アクセスモードの切り替え             */
-/* ======================================================================== */
-int fdc_set_3mode(int drv, int on)
-{
-    u8 sel, v;
-
-    if (drv < 0 || drv > 1) {
-        return -1;
-    }
-    sel = (u8)((u8)drv << FDC_3M_DRV_SHIFT);
-
-    /* アクセスモードが変わる = 別のメディアとして扱う。 */
-    fdc_forget_cyl(drv);
-
-    /* ドライブ指定 + モード指定を 1 回で書く (bit4=1 で bit0 が有効)。 */
-    outp(FDC_IO_3MODE,
-         (u8)(sel | FDC_3M_APPLY | (on ? FDC_3M_MODE_144 : 0)));
-
-    /* 読む前にドライブを指定し直す (bit4=0 = 無動作)。資料の指示どおり。 */
-    outp(FDC_IO_3MODE, sel);
-    v = (u8)inp(FDC_IO_3MODE);
-
-    /* **FFh 判定で搭載を見ない。** 要求した値になったかだけを見る。 */
-    if (on) {
-        if (!(v & FDC_3M_CUR_144)) {
-            return -1;
-        }
-    } else {
-        if (v & FDC_3M_CUR_144) {
-            return -1;
-        }
-    }
-    s_3mode_on[drv] = on ? 1 : 0;
-    return 0;
-}
 
 const struct fdc_geom *fdc_get_geom(int drv)
 {
@@ -406,13 +365,10 @@ int fdc_set_media(int drv, fdc_media_t media)
     fdc_forget_cyl(drv);
     fdc_bump_gen(drv);
 
-    /* アクセスモードをメディアに合わせる。**1.44MB に入るときと、自分で
-     * 入れたものを戻すときだけ** 04BEh に触る (上の s_3mode_on の注記)。 */
-    if (media == FDC_MEDIA_2HD_1440) {
-        fdc_set_3mode(drv, 1);
-    } else if (s_3mode_on[drv]) {
-        fdc_set_3mode(drv, 0);
-    }
+    /* アクセスモードをメディアに合わせる。読み戻しは当てにならない機種が
+     * あるので見ない (fdc.h の 04BEh の注記)。呼ぶのは対応ドライブだけ。 */
+    outp(FDC_IO_3MODE, (drv << FDC_3M_DRV_SHIFT) | FDC_3M_APPLY |
+                       (media == FDC_MEDIA_2HD_1440 ? FDC_3M_MODE_144 : 0));
     return 0;
 }
 
@@ -429,7 +385,6 @@ void fdc_boot_media(u32 daua, u8 drives_144)
 
 int fdc_toggle_media(int drv)
 {
-    /* 非対応機では 04BEh が 00BEh に写るので、試し書きもしない。 */
     if (drv < 0 || drv >= FDC_DRIVE_COUNT || !(s_144_drives & (1u << drv))) return -1;
     const struct fdc_geom *g = fdc_get_geom(drv);
     if (g == &fdc_geom_2hd) return fdc_set_media(drv, FDC_MEDIA_2HD_1440);

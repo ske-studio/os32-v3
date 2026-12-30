@@ -47,7 +47,7 @@ static u8 *address(int cyl, int head, int sect)
 static u8 tracks[FDC_TRACK_SLOTS][FDC_TRACK_MAX_BYTES];
 static u8 sectors[FDC_SECTOR_SLOTS][FDC_SECTOR_SLOT_BYTES];
 static u32 write_generation[FDC_DRIVE_COUNT];
-static unsigned int mode_144[FDC_DRIVE_COUNT], selected_drive;
+static unsigned int mode_144[FDC_DRIVE_COUNT];
 static int slots, singles, fills, writes, protected;
 static int last_drv, last_cyl, last_head, last_sect;
 volatile u32 tick_count;
@@ -61,18 +61,18 @@ u32 __wrap_fdc_media_gen(int drv)
 
 unsigned int fdc_probe_in(unsigned int port)
 {
-    if (port != FDC_IO_3MODE) __builtin_trap();
-    return mode_144[selected_drive];
+    (void)port;
+    __builtin_trap();
 }
 
 void fdc_probe_out(unsigned int port, unsigned int value)
 {
     if (port != FDC_IO_3MODE) __builtin_trap();
     port_writes++;
-    selected_drive = value >> FDC_3M_DRV_SHIFT;
+    unsigned int selected_drive = value >> FDC_3M_DRV_SHIFT;
     if (selected_drive >= FDC_DRIVE_COUNT) __builtin_trap();
     if (value & FDC_3M_APPLY)
-        mode_144[selected_drive] = (value & FDC_3M_MODE_144) ? FDC_3M_CUR_144 : 0;
+        mode_144[selected_drive] = (value & FDC_3M_MODE_144) ? 1 : 0;
 }
 
 u8 *__wrap_fdc_track_slot(int i) { slots++; return tracks[i]; }

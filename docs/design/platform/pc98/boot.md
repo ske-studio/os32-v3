@@ -4,14 +4,14 @@
 
 root は FD「種別」判定でなく **BOOT_DRIVE_FDD/FDD_144 との完全一致**。
 - 救済の起動 (ブート情報の `rescue_root` がある) はこの指定を使わず、`kernel.c` の `platform_boot_devices` が根を展開して `/` に rd0、`/tmp` に rd1 を付ける。
-- FDC 媒体指定は全起動で `fdc_boot_media(boot_drive, BIOS の作業域 05AEh の控え)`。1.44MB 起動なら DA/UA のユニットを 1.44MB にし、印は付ける時の形式の切り替えに使う。144 表示だけ TYPE_MASK と ALT を使う。root 判定と統一しない。
+- FDC 媒体指定は全起動で `fdc_boot_media(boot_drive, BIOS の作業域 05AEh の控え)`。1.44MB 起動なら DA/UA のユニットを 1.44MB にし、印は付ける時の形式の切り替えに使う。媒体の判定は TYPE_MASK と ALT を使い、root 判定と統一しない。
 
 |境目（表のスロット）|wrapper が持つ処理／前後関係|
 |---|---|
 |DMA|sysclk_detect → dma8237_init → PIT。DMA ログ位置を固定|
 |INPUT|CPU 校正/表示 → KBD.../kbd_init/OK → mouse_init → FDC|
-|FLOPPY|FDC 表示、enable、fdc_init、成功/失敗表示、診断行、媒体指定、144 表示。dev_init より前|
-|DEV_FS|DEV... → dev_init → loop_dev_init → path_init → ext2/fatfs/hostdrvfs/serialfs の全 init → validator → OK/NG。最初の失敗でも後続 FS 登録を実行|
+|FLOPPY|fdc_init → 診断行 → 媒体指定。dev_init より前|
+|DEV_FS|dev_init → fdc_register_devices → loop_dev_init → ext2 の媒体の登録 → ext2/fatfs/fatx/hostdrvfs/serialfs/起動の root の全 init。失敗した時だけ表示し、最初の失敗でも後続の登録を実行|
 |PCI_ENUM|palette_init → pci_init → IDE（PCI ログを IDE より前に維持）|
 |DISK|IDE 表示/init → 0..IDE_MAX_DRIVES-1 の present だけ HDD 登録 → OK/no drive|
 |AUTO_MOUNT|heap 初期化 → kernel の root mount/表示 → HostDrv detect と /host mount/表示 → RTC|
@@ -32,7 +32,6 @@ ctx->root_dev = fd ? "fd0" : "hd0";
 ctx->root_fs  = fd ? "fat" : "ext2";
 /* FLOPPY wrapper: 1.44MB 起動のドライブだけ替える。失敗しても継続 */
 fdc_boot_media(ctx->drive, v86_bios_real_lowmem()[BIOS_WORK_F144]);
-/* 既存の TYPE_MASK/ALT 判定、inp(FDC_IO_3MODE)、144/M/? 表示もこの側 */
 ```
 
 `pc98_boot_bind` の中から D2 の `pc98_d2_bind` を呼び、kernel.c での呼出しを 1 つにする

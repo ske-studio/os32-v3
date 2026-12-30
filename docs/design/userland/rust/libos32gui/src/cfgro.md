@@ -31,6 +31,8 @@
 
 `write_txn`: begin の失敗はそのまま返し rollback しない (BEGIN していない)。set の失敗は `cfg_rollback` してから返す。commit の失敗も rollback して commit のコードを返す。close は呼び手の側で必ず行う。
 
+字の設定の読み (`font_settings`、`cfg_read_int`) は、`font_set` と `font/gen` の各キーが `ERR_NOTFOUND` の時だけ既定値を使う (文字列・BLOB・NULL もこの扱い)。開閉とその他の読取りの失敗は組全体を `None` にする。呼び手 (`font.rs`) は、`check_gen` では読めた世代が違う時だけ読み直し、世代を読めなければ今の字を保つ。開く時に読めなければ標準の字と既定の世代で始める。
+
 ## 検査
 
 `userland/rust/libos32gui/host_tests` (`make check-gui-host`): `src/lib.rs` が `cfgro.rs` を `#[path]` で取り込み、`src/fake.rs` の `cfg_*` の贋物が呼び順と引数を記録する (実 DB は出てこない)。W01〜W35 で上の分岐を固定し、`shlib_init` 前の門 (W29) は `kapi` がプロセスに 1 語なので別プロセスの `tests/init_gate.rs` に置く。

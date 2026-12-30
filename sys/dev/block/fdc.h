@@ -331,10 +331,8 @@ extern const struct fdc_geom fdc_geom_144;
 /*  1.44MB アクセスは **1MB I/F モードのときだけ**可能で、640KB I/F モード   */
 /*  ではどのドライブも不可を示す。                                          */
 /*                                                                          */
-/*  資料の注意 2 つ:                                                        */
-/*   - **リードの前に必ずライトしてドライブを指定する。**                    */
-/*   - **読んだ値が FFh かどうかで搭載を判断してはいけない** —               */
-/*     I/O 00BEh のデコードイメージが 04BEh に出る機種がある。              */
+/*  書くのは対応するドライブ (fdc_boot_media が受け取る印) だけ。読んだ値は */
+/*  使わない — I/O 00BEh のデコードイメージが 04BEh に出る機種がある。      */
 /* ======================================================================== */
 #define FDC_IO_3MODE        0x04BE
 
@@ -342,18 +340,6 @@ extern const struct fdc_geom fdc_geom_144;
 #define FDC_3M_DRV_SHIFT    5       /* bit6,5: ドライブ指定 (00b=1台目) */
 #define FDC_3M_APPLY        0x10    /* bit4=1: bit0 のモード指定を有効にする */
 #define FDC_3M_MODE_144     0x01    /* bit0=1: 1.44MB アクセスモード */
-
-/* READ */
-#define FDC_3M_CAP_144      0x10    /* bit4: 1 = 1.44MB アクセス可能 */
-#define FDC_3M_CUR_144      0x01    /* bit0: 1 = いま 1.44MB アクセスモード */
-
-/* drv のアクセスモードを切り替える。on!=0 で 1.44MB、0 で 1MB/640KB。
- * 0 = 読み戻しで要求どおりになった / -1 = ならなかった。
- *
- * **搭載判定には使えない** (上の注意)。呼ぶのは「1.44MB の I/F が居ると
- * 分かっているとき」だけにする — 起動した DA/UA が 0x30 系か、
- * BIOS の作業域 05AEh の印 (fdc_boot_media が受け取る) があるドライブ。 */
-int fdc_set_3mode(int drv, int on);
 
 /* drv のいま選ばれているジオメトリ。既定は 2HD 1232KB。 */
 const struct fdc_geom *fdc_get_geom(int drv);

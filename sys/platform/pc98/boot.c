@@ -80,11 +80,6 @@ void pc98_boot_floppy(u32 drive)
      * 1.44MB (DA/UA 0x30 系) は 512B×18セクタで、2HD のまま読むと
      * ゴミを掴んで root マウントが落ちる (2026-09-18 に実測)。
      * 起動媒体を選んでから fd0・fd1 を登録する。
-     *
-     * 1.44MB を選ぶと fdc_set_media が 04BEh でアクセスモードも切り替える。
-     * **失敗しても起動は止めない** — BIOS が起動時に既に正しいモードへ
-     * 入れている場合があり (エミュレータはそう)、しかも 04BEh の読みは
-     * 00BEh のデコードイメージで嘘をつく機種がある (io_fdd.md)。
      */
     fdc_boot_media(drive, v86_bios_real_lowmem()[BIOS_WORK_F144]);
 }
