@@ -267,8 +267,8 @@ static int cmd_time(int argc, char **argv)
     end = g_api->get_tick();
 
     elapsed_ms = (end - start) * 10; /* 1ティック = 10ms */
-    g_api->kprintf(ATTR_CYAN, "\nreal  %u.%03us\n",
-                   elapsed_ms / 1000, elapsed_ms % 1000);
+    sh_msg(ATTR_RED, 0, "\nreal  %lu.%03lus\n",
+           elapsed_ms / 1000, elapsed_ms % 1000);
     return inner;
 }
 

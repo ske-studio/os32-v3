@@ -219,6 +219,11 @@ volatile int ring3_in_syscall = 0;
  * 非 static (sys/kern/gui.c が extern で参照、kselftest が読む)。 */
 volatile int ring3_wm_depth = 0;
 
+/* ポンプ実行中フラグ (票 K2-3 の再入防止)。ポンプ自身は CPL=0 の WM コード
+ * なので int 0x80 は経由しないが、将来ポンプの中から何かが syscall 境界を
+ * 通っても二重取り込みにならないようにカーネル側でも止める。 */
+static volatile int g_gui_pump_busy = 0;
+
 void ring3_wm_enter(void)
 {
     ring3_wm_depth++;
@@ -260,7 +265,7 @@ typedef struct {
     CallerAccessFrame caller;
     struct arch_syscall *frame;
     struct arch_priv_context priv;
-    int in_syscall, wm_depth;
+    int in_syscall, wm_depth, gui_pump_busy;
     u32 wm_shell_gen;   /* T7b-b2: WM 区間の世代付きの印 (ring3_wm_shell_gen) */
 } Ring3CallContext;
 
@@ -275,6 +280,7 @@ static void ring3_context_save(volatile Ring3CallContext *out)
     arch_priv_save(&out->priv);
     out->in_syscall = ring3_in_syscall;
     out->wm_depth = ring3_wm_depth;
+    out->gui_pump_busy = g_gui_pump_busy;
     out->wm_shell_gen = ring3_wm_shell_gen;
 }
 
@@ -285,6 +291,7 @@ static void ring3_context_clear(void)
     g_cur_frame = 0;
     ring3_in_syscall = 0;
     ring3_wm_depth = 0;
+    g_gui_pump_busy = 0;
     ring3_wm_shell_gen = 0;
 }
 
@@ -298,6 +305,7 @@ static void ring3_context_restore(const volatile Ring3CallContext *saved)
     arch_priv_restore(&saved->priv);
     ring3_in_syscall = saved->in_syscall;
     ring3_wm_depth = saved->wm_depth;
+    g_gui_pump_busy = saved->gui_pump_busy;
     ring3_wm_shell_gen = saved->wm_shell_gen;
     irq_restore(flags);
 }

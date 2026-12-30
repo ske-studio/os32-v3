@@ -1,6 +1,6 @@
 # fdisk — 区画の表示・編集と、区画の名前
 
-> 状態: **現行 (2026-12-25)** — 段 1〜4 は main、段 5 (FAT の初期化と番号付き mount) は実装、両機種の受入と DOS の確認待ち。使い方は [fdisk.1](../../manpages/fdisk.1)、入れる順は [INSTALL](../../../INSTALL.md#起動区画とデータ区画に分けて入れる-pc-98)。
+> 状態: **現行 (2026-12-25)** — 段 1〜5 は main、両機種で受入済み (段 5 は req450・453・476)。残りは DOS での確認。使い方は [fdisk.1](../../manpages/fdisk.1)、入れる順は [INSTALL](../../../INSTALL.md#起動区画とデータ区画に分けて入れる-pc-98)。
 > 出所: fable が起草し、Opus と sol がレビューした確定稿の要約 (2026-12-25)。
 
 ## 1 段
@@ -10,7 +10,7 @@
 | 1 | 名前 hdUpN、番号付きの mount・format・df、重なりの判定 | main (276af3789) |
 | 2・3 | fdisk (PC-98、PowerMac) | main (138c58c9f) |
 | 4 | install・cdinst が区画を残して入れ直す | main (d8448464d) |
-| 5 | FAT の区画の初期化と `mount hdUpN fat` | 実装、受入待ち |
+| 5 | FAT の区画の初期化と `mount hdUpN fat` | 両機種で受入済み、DOS の確認待ち |
 
 ## 2 区画の名前
 

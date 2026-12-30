@@ -292,7 +292,8 @@ static int script_exec(int *out_status)
         }
 
         /* コマンド実行 */
-        status = execute_command(line);
+        int rc = execute_command(line);
+        if (rc != SH_EMPTY) status = rc;
 
         /* §2-1: 切り詰めで行を断ったら、そこでスクリプトを打ち切る。
          * 断った行を捨てて次へ進むと、本来 goto で飛び越されるはずだった
@@ -312,13 +313,13 @@ static int script_exec(int *out_status)
         if (sh_exit_flag) { status = sh_exit_code; break; }
 
         /* 外の命令が CTRL+C・CTRL+STOP で終わった時は印がここに残らない。値で止める。 */
-        if (status == SH_STATUS_ABORTED) break;
+        if (rc == SH_STATUS_ABORTED) break;
 
         /* 票 §2-5: `set -e` — 失敗した行で打ち切る。行番号 N は
          * **「保持された行の位置」** (1 起点)。コメントと空行は script_load が
          * 詰め、ラベル行 (`:label`) は残るので、ファイルの行番号とも実行した
          * コマンドの本数とも一致しない (往復 2 所見 7)。 */
-        if (script_errexit && status != SH_STATUS_OK) {
+        if (script_errexit && rc != SH_EMPTY && rc != SH_STATUS_OK) {
             sh_msg(ATTR_RED, M_SCRIPT_STATUS,
                            script_current_line + 1, status);
             script_abort_flag = 1;

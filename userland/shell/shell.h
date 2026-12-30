@@ -113,7 +113,8 @@ extern KernelAPI *g_api;
 void shell_register_cmds(const ShellCmd *cmds);
 
 /* コマンド実行エンジン (main.c)。戻り値は `$?` に入る値。
- * 呼ぶたびに sh_status_set() も済ませてあるので、呼び手は戻り値を捨ててよい。 */
+ * 何も実行しなかった行は SH_EMPTY を返し、`$?` は変えない。 */
+enum { SH_EMPTY = -1 };
 int execute_command(const char *cmd);
 
 /* ------------------------------------------------------------------------ */

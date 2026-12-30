@@ -542,7 +542,7 @@ pub const FONT_CFG_KEY_SET: &[u8] = b"font_set\0";
 /// font 設定の世代 (int、gshell が保存ごとに +1)。
 pub const FONT_CFG_KEY_GEN: &[u8] = b"font/gen\0";
 
-/// `(font_set, font/gen)`。未設定のキーは `def_*`。open / close の失敗は `None`
+/// `(font_set, font/gen)`。未設定のキーは `def_*`。open / read / close の失敗は `None`
 /// (読めなかったことを呼び手が区別する — 世代の照合を空振りで reload させない)。
 pub fn font_settings(def_set: i32, def_gen: i32) -> Option<(i32, i32)> {
     if !kapi_ready() {
@@ -553,11 +553,19 @@ pub fn font_settings(def_set: i32, def_gen: i32) -> Option<(i32, i32)> {
     if orc < 0 {
         return None;
     }
-    let set = unsafe { cfg_get_int(db, FONT_CFG_SCOPE.as_ptr(), FONT_CFG_KEY_SET.as_ptr(), def_set) };
-    let gen = unsafe { cfg_get_int(db, FONT_CFG_SCOPE.as_ptr(), FONT_CFG_KEY_GEN.as_ptr(), def_gen) };
-    let crc = unsafe { cfg_close(db) };
-    if crc < 0 {
+    let read = |key: &[u8], mut value: i32| {
+        let rc = unsafe {
+            crate::cfgabi::cfg_read_int(db, FONT_CFG_SCOPE.as_ptr(), key.as_ptr(), &mut value)
+        };
+        match rc {
+            0 | ERR_NOTFOUND => Some(value),
+            _ => None,
+        }
+    };
+    let set = read(FONT_CFG_KEY_SET, def_set);
+    let gen = read(FONT_CFG_KEY_GEN, def_gen);
+    if unsafe { cfg_close(db) } < 0 {
         return None;
     }
-    Some((set, gen))
+    set.zip(gen)
 }

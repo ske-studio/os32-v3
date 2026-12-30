@@ -691,6 +691,7 @@ static int sfs_run_child(const char *child)
      * パイプやリダイレクトはセッションの中で普通に動く */
     sh_in_sfs = 1;
     status = execute_command(child);
+    if (status == SH_EMPTY) status = SH_STATUS_OK;
     sh_in_sfs = 0;
 
     /* 子がどう終わってもここへ来る。**ここより後は何も出さない** —

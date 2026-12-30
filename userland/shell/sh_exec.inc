@@ -32,7 +32,14 @@ static int has_ext(const char *s, const char *ext)
     int slen = strlen(s);
     int elen = strlen(ext);
     if (slen < elen) return 0;
-    return strcmp(s + slen - elen, ext) == 0;
+    /* ext は小文字。比較する末尾の 3〜4 バイトだけを ASCII で揃える。 */
+    s += slen - elen;
+    while (*ext) {
+        char c = *s++;
+        if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+        if (c != *ext++) return 0;
+    }
+    return 1;
 }
 
 /* パスにスラッシュが含まれるかチェック */

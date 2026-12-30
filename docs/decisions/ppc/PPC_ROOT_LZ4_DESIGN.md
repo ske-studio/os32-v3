@@ -49,7 +49,7 @@
 
 ## 第2段　x86 の同一性付きの共通化
 
-lib/crc32_core.inc と同じ配置で lib に共通 include を置く。boot/lz4_mini.c の boot_lz4_decode と lib/lz4.c の lz4_decode は従来の宣言・引数型・翻訳単位のまま、関数の中に同一ループ本体を include する。初期化順の差が命令列に出る箇所は各入口に従来どおり残す。定数は共通の数値定義に対応づける。本体の機種・装置ヘッダ依存はゼロ。HDD -Os、PPC -O0、x86 kernel/userland の現行個別フラグを保持。LE offset、重複 match の順コピー、負長・切断・不正 offset、出力超過 −2 のベクトルを HDD C、lib C、FD の pm_lz4_decode の対応入口へ通す。
+展開ループの本体は、lib/crc32_core.inc と同じ配置の lib/lz4_decode_core.inc に置く。boot/lz4_mini.c の boot_lz4_decode と lib/lz4.c の lz4_decode は宣言・引数型・翻訳単位が別で、関数の中にこの本体を include し、リテラルと match の写し方は各入口のマクロで与える。lib/lz4.c はカーネルでは普段の最適化で組み、match の写しは重なりに応じてまとめる (`copy_match`)。起動ローダーの boot/lz4_mini.c は前から順に写す。初期化順の差が命令列に出る箇所は各入口に従来どおり残す。定数は共通の数値定義に対応づける。本体の機種・装置ヘッダ依存はゼロ。HDD は -Os。LE offset、重複 match (前から順に写した結果と同じ)、負長・切断・不正 offset、出力超過 −2 のベクトルを HDD C、lib C、FD の pm_lz4_decode の対応入口へ通す。
 
 同じ基点・ツール・入力で tools/build_compare.py --all を実施。BOOT HDD/FD/FD144、kernel、VK32、MINIMAL、kdebug、userland、媒体まで対象一覧とバイト一致を記録する。ツール対象外の媒体は個別に cmp。差異があれば翻訳単位の初期化・命令列を調べこの段で直す。check-layers、common-compile、VK32 正負例も通す。x86 QEMU で対応する起動経路を走らせ、PC-98 専用媒体は NP21/W の成否を別記録する。未実行は runner・媒体名を残す。
 

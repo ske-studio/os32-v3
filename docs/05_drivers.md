@@ -56,7 +56,7 @@ BIOS (INT 1Bh) を使用せず、I/Oポート直接制御および DMA (μPD8237
 | 割り込み | IRQ11 (`fdc_irq_fired`) を待つ。上限は**機構の最悪値**から導く: SEEK/RECALIBRATE 1.5s (SRT 8ms × 80 トラック)、READ/WRITE 1s (最大 2 回転 + ヘッドロード)、リセット 0.5s (`sys/dev/block/fdc.h`)。以前の 200ms 一本値は NP21/W 基準で実機のシークに足りなかった ([POLICY_DEBUG §4-51](POLICY_DEBUG.md#4-51-fdc-の時間と-dma)) |
 | 割り込みの回収 | SEEK/RECALIBRATE の前に SENSE INTERRUPT STATUS で未回収分を排水 (上限 4、ST0=80h で尽きる)。pending 無しの SIS は **ST0 1 バイトだけ**返るので PCN を読まない。タイムアウト後も SIS を 1 回出し、SE が立っていれば取りこぼしとして完了扱い。RECALIBRATE の EC は再試行の合図 (2 回まで)。判定は `sys/dev/block/fdc_decide.c` (純粋関数) |
 | リトライ | READ/WRITE は 3 回。失敗した試行の後に `fdc_recover()` (リセット → Specify → 排水 → recalibrate)。最終失敗だけ `[fdc] read fail ... st0/st1/st2` を 1 行出す ([V4]) |
-| DMAバッファ | 1 セクタ分 (1024B) を **1024B 境界に揃えた**静的バッファ — 64KB 境界をまたげない ([HW2])。`fdc_init()` が起動時に検査する |
+| DMAバッファ | 静的な領域から、最大 1 トラック分 (18 × 512 B、`FDC_DMA_BUF_SIZE`) の窓を 64 KiB の境をまたがない位置に取る ([HW2])。`fdc_init()` が起動時に検査する |
 
 **API**:
 
@@ -64,9 +64,7 @@ BIOS (INT 1Bh) を使用せず、I/Oポート直接制御および DMA (μPD8237
 |------|------|
 | `fdc_init()` | FDCコントローラの初期化 |
 | `fdc_read_sector(drv, cyl, head, sect, buf)` | CHS指定で1セクタ読込 |
-| `fdc_write_sector(drv, cyl, head, sect, buf)` | CHS指定で1セクタ書込 |
-| `disk_read_lba(lba,count,buf)` | LBA指定でセクタ読込 (ユーティリティ) |
-| `disk_write_lba(lba,count,buf)` | LBA指定でセクタ書込 (ユーティリティ) |
+| `fdc_write_sectors(drv, cyl, head, sect, count, g, buf)` | 同じトラックの続き `count` セクタを 1 回の WRITE DATA で書込。`fdd_write_lba` (`sys/dev/block/fdc_device.c`) が依頼をトラックで切って呼ぶ |
 
 ### §5-3 FM音源 (fm.c / fm.h)
 
@@ -394,11 +392,10 @@ NP21/W エミュレータの np2sysp 拡張ポートと通信し、エミュレ�
 | I/Oポート | 0x7EF (文字列コマンド/レスポンス), 0x7ED (32bit値シフトレジスタ) |
 | API | `np2_detect()`, `np2_get_version()` (カーネルの中だけ。アプリは `kdebug_call` の HOST_EMU で尋ねる) |
 
-### §5-11 デバイス抽象化層 (dev.c / disk.c)
+### §5-11 デバイス抽象化層 (dev.c)
 
 - PC-98 の IDE は起動時に [HDD の容量制限](decisions/fs/IDE_HPA_DESIGN.md) を電源断まで外す。区画を分ける新規導入の順は [INSTALL](../INSTALL.md#起動区画とデータ区画に分けて入れる-pc-98)。
 - `dev.c` — ブロック/キャラクタデバイスの登録・列挙 (`dev_count`, `dev_get_info`)。初期登録: `fdd0` (2HD), `con` (コンソール)。IDE 検出時に `hd0`〜 が追加される
-- `disk.c` — FDD セクタI/Oユーティリティ (`disk_read_lba` / `disk_write_lba`)。FDC ドライバ経由で BIOS 不使用 (PM PIO)
 
 ### §5-12 整数数学ライブラリ (libos32math)
 

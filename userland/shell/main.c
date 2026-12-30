@@ -442,9 +442,7 @@ static int execute_single(const char *cmd)
     int argc = 0;
     char *p;
     const char *src;
-    /* 票 §2-3「空行・コメントだけの行は `$?` を **変えない**」。何も実行
-     * しなかった段はここで前の値を返すので、呼び手が上書きしても同じ値になる。*/
-    int status = sh_status_get();
+    int status = SH_EMPTY;
 
     /* T13: 空行と長大行を同じ扱いにしない。空行は今までどおり黙って戻り、
      * 収まらない行は **断る** (黙って消すと入力が無かったことになる)。 */
@@ -628,8 +626,7 @@ static int execute_command_line(const char *cmd)
     static char expanded_buf[CMD_BUF_SIZE];
     const char *src;
     int has_pipe = 0;
-    /* 空行・コメントだけの行は `$?` を変えない (票 §2-3 の表)。 */
-    int status = sh_status_get();
+    int status = SH_EMPTY;
 
     /* T13: 空行と長大行を同じ扱いにしない (execute_single と同じ規則)。 */
     if (strlen(cmd) == 0) return status;
@@ -834,6 +831,6 @@ int execute_command(const char *cmd)
     if (g_exec_depth == 0) sh_exit_flag = 0;
 #endif
 
-    sh_status_set(status);
+    if (status != SH_EMPTY) sh_status_set(status);
     return status;
 }

@@ -62,11 +62,6 @@ u32 exec_hwb_abort_take(void)
  * これを **読むだけ** で行う (票 K2 の鉄則: get_tick を叩く回数を増やさない)。 */
 extern volatile u32 tick_count;
 
-/* ポンプ実行中フラグ (票 K2-3 の再入防止)。ポンプ自身は CPL=0 の WM コード
- * なので int 0x80 は経由しないが、将来ポンプの中から何かが syscall 境界を
- * 通っても二重取り込みにならないようにカーネル側でも止める。 */
-static volatile int g_gui_pump_busy = 0;
-
 int ring3_gui_pump_busy(void)
 {
     return g_gui_pump_busy;

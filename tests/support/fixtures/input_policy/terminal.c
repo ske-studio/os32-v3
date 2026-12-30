@@ -23,6 +23,7 @@ static int action(KbdPolicyAction *out, u32 max)
 }
 static i32 request(const char *cmd)
 {
+    if (!strcmp(cmd, "DEMO.BIN")) result = (EXEC_KIND_EXITED << 16) | 8;
     if (!strcmp(cmd, "/sbin/t_exit.bin -q 1")) result = (EXEC_KIND_EXITED << 16) | 1;
     running = 1;
     return 7;
@@ -112,7 +113,9 @@ static int nested(int argc, char **argv)
     static char external[][SCRIPT_MAX_LINE] = {"sleep", "sleep"};
     static char broken[][SCRIPT_MAX_LINE] = {"cut", "mark"};
     int status;
-    script_lines = argc == 1 ? lines : argc == 2 ? external : broken;
+    static char empty[][SCRIPT_MAX_LINE] = {"$UNSET", "if $? == 130 mark"};
+    static char tail[][SCRIPT_MAX_LINE] = {"DEMO.BIN", "$UNSET"};
+    script_lines = argc == 1 ? lines : argc == 2 ? external : argc == 3 ? broken : argc == 4 ? empty : tail;
     script_line_count = 2;
     script_exec(&status);
     return status;
@@ -251,9 +254,15 @@ int probe(void)
     FAIL_IF(execute_command("stop | mark > file") != 130 || opened || marks, "pipeline continued");
     FAIL_IF(execute_command("mark") || marks != 1, "stale interrupt cancelled next line");
     FAIL_IF(execute_command("if x == x time stop") != 130, "nested interrupt");
+    script_errexit_set(1);
+    FAIL_IF(execute_command("nested x y z") || marks != 2, "empty expansion reused interrupt or lost $?");
+    script_errexit_set(0);
+    marks = 1;
     FAIL_IF(execute_command("sleep") || polls != 1 || cancels, "stale external interrupt");
     result = (EXEC_KIND_EXITED << 16) | 9;
     FAIL_IF(execute_command("sleep") != 9 || sh_status_get() != 9, "short exit status");
+    FAIL_IF(execute_command("DEMO.BIN") != 8, "binary suffix or spelling changed");
+    FAIL_IF(execute_command("nested w x y z") != 8 || sh_status_get() != 8, "empty last line hid failure");
     suite(0);
     suite(2);
     parked = 1;
