@@ -131,22 +131,103 @@ def frame_picture(k, top):
     return data
 
 
-def stream(missing=False, large=False, frames=False):
+def stream(missing=False, large=False, frames=False, groups=None, flash=False):
     w, h = (720, 480) if large else (64, 48)
     seq = f"{w:012b}{h:012b}00100101{262143:018b}1{112:010b}000"
     data = bytearray(packet(0xb3, seq) + packet(0xb5, "0001010010000010000" + "0"*12 + "1" + "0"*16))
-    for group in range(150 if large else 2):
+    if groups is None:
+        groups = 150 if large else 2
+    for group in range(groups):
         data += packet(0xb8, "0"*12 + "1" + "0"*12 + "10")
         if frames:
             data += frame_picture(0, 1-group) + frame_picture(1, 1-group)
             continue
+        offset = 28 if flash and group == groups-1 else 6*(group % 2)
         for k in (0, 1, 2, 4, 3, 5):
             for parity in range(2):
                 if missing and not group and k == 1 and not parity:
                     continue
-                data += picture(k, parity, w//16, (h+31)//32, 6*(group % 2))
+                data += picture(k, parity, w//16, (h+31)//32, offset)
     return bytes(data) + b"\0\0\1\xb7"
 
 
+def pes(code, data, pts=None, scrambled=False):
+    if pts is not None:
+        stamp = ((2 << 36) | (pts >> 30) << 33 | (pts >> 15 & 32767) << 17 |
+                 (pts & 32767) << 1 | 0x100010001)
+        data = bytes((0x90 if scrambled else 0x80, 0x80, 5)) + stamp.to_bytes(5, "big") + data
+    return b"\0\0\1" + bytes([code]) + len(data).to_bytes(2, "big") + data
+
+
+def square(bits, rate, ch):
+    # One millisecond. Nonzero low bits must disappear in the 16-bit output.
+    low = bytes([0x55]) * ((bits - 16)*ch//4)
+    return b"".join((level.to_bytes(2, "big")*(2*ch) + low)*(rate//4000)
+                    for level in (0xc000, 0x4000))
+
+
+def vob(video, frames=12, bits=0, rate=48000, ch=2, second=False, mark=None, start=0, flash=False):
+    pack = bytes.fromhex("000001ba 440004000401 0189c3f8")
+    data = bytearray(pack + pes(0xbf, bytes(16)) + pes(0xbd, bytes.fromhex("80000020") + bytes(8)))
+    fixture = Path(__file__).parent / "fixtures/media"
+    tracks = []
+    if bits:
+        fmt = ((bits-16) << 4) | (16 if rate == 96000 else 0) | (ch-1)
+        head = bytes((0xa0, 1, 0, 4, 0, fmt, 128))
+        period = square(bits, rate, ch)
+        ms = 5 if len(period) <= 400 else 2
+        tracks.append((head, period*ms, len(period)*ms, 90*ms))
+    else:
+        for sub, name, size in ([(0x81, "s51", 896)] if second else []) + [(0x80, "st", 384)]:
+            sound = (fixture / (name + ".ac3")).read_bytes()
+            tracks.append((bytes((sub, 1, 0, 1)), sound, size, 2880))
+    # A pair of field pictures per presentation time, in coding order.
+    cuts = [0]
+    pos = 0
+    for i in range(frames):
+        pos = video.index(b"\0\0\1\0", pos) + 4
+        pos = video.index(b"\0\0\1\0", pos) + 4
+        if i+1 < frames:
+            cuts.append(video.index(b"\0\0\1\xb8" if i%6 == 5 else b"\0\0\1\0", pos))
+    cuts.append(len(video))
+    tick = 0
+    for i in range(frames):
+        data += pack
+        pts = start + (i//6*6 + (0, 1, 2, 4, 3, 5)[i%6])*3000
+        payload = video[cuts[i]:cuts[i+1]]
+        # Repeat the sequence header at the split so either half opens alone.
+        if i == frames//2 and frames == 900:
+            payload = video[:video.index(b"\0\0\1\xb8")] + payload
+        data += pes(0xe0, payload, pts, mark == i)
+        while tick < (i+1)*3000:
+            for head, sound, size, step in tracks:
+                at = tick//step*size % len(sound)
+                block = sound[at:at+size]
+                if flash and (frames-12)*3000 <= tick < (frames-6)*3000:
+                    block = bytes(size)
+                data += pes(0xbd, head + block, start + tick)
+            tick += step
+    return bytes(data)
+
+
+def write_samples(out):
+    out.mkdir(parents=True, exist_ok=True)
+    movie = vob(stream(large=True), 900)
+    (out / "fields.vob").write_bytes(movie)
+    (out / "locked.vob").write_bytes(vob(stream(), mark=0))
+    # Each two-second cell starts with its own sequence header.
+    with (out / "join.vob").open("wb") as f:
+        for cell in range(11):
+            flash = cell == 10
+            video = stream(groups=10, flash=flash)
+            f.write(vob(video, 60, bits=24, start=(cell%2)*5400000, flash=flash))
+    split = movie.rindex(b"\0\0\1\xba", 0, movie.rindex(b"\0\0\1\xb3"))
+    (out / "part1.vob").write_bytes(movie[:split])
+    (out / "part2.vob").write_bytes(movie[split:])
+
+
 if __name__ == "__main__":
-    Path(sys.argv[1]).write_bytes(stream(large=True))
+    if len(sys.argv) == 3 and sys.argv[1] == "--out":
+        write_samples(Path(sys.argv[2]))
+    else:
+        Path(sys.argv[1]).write_bytes(stream(large=True))

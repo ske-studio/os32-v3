@@ -8,7 +8,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.media import Failure, main, run
-from tests.support.mpeg2gen import stream
+from tests.support.mpeg2gen import stream, vob
 from tests.support.messages import message_include
 
 
@@ -71,6 +71,23 @@ def ac3_scenes(player, fixture):
                         raise Failure(f"AC-3 mix amplitude side {side} {hz} Hz {value}")
     for name, data in [("prefix", bytes(3) + st), ("E-AC-3", (fixture / "e.eac3").read_bytes())]:
         subprocess.run([player, name], input=data, check=True, timeout=10)
+
+
+def vob_scenes(player, fields):
+    def play(scene, **kwargs):
+        return subprocess.check_output([player, "video", str(scene)],
+                                       input=vob(fields, **kwargs), timeout=10)
+
+    left = memoryview(play(29, second=True)).cast("h")[::2]
+    if len(left) != 13*1536 or amplitude(left, 48000, 1000) < 1000:
+        raise Failure("FAIL VOB pitch")
+    for bits, rate in ((16, 48000), (20, 48000), (24, 48000), (24, 96000)):
+        pcm = play(30, bits=bits, rate=rate)
+        if len(pcm) != 19200*4 or pcm.count(b"\x00\xc0\x00\x40") != 400:
+            raise Failure(f"VOB LPCM {bits} bit {rate} Hz")
+    play(31, bits=16, ch=6)
+    play(32, mark=0)
+    play(33, mark=9)
 
 
 def gray_mpeg1():
@@ -150,6 +167,7 @@ def verify(config):
         for scene, data in (("25", fields), ("26", fields), ("27", stream(missing=True)),
                             ("28", stream(frames=True))):
             subprocess.run([player, "video", scene], input=data, check=True, timeout=10)
+        vob_scenes(player, fields)
         ac3_scenes(player, fixture)
         for name, ch, frames in [("cbr", 2, 46080), ("vbr", 1, 46080), ("plain", 1, 23616)]:
             data = (fixture / (name + ".mp3")).read_bytes()

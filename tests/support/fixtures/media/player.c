@@ -215,7 +215,7 @@ static u8 planes[4][48][80];
 static GX gx = {.api=&api, .a=1, .ag=2};
 static u8 decoded[9][64][80], locked[9];
 enum { AV2 = 12, BLIT, FALLBACK, FILM, FILM_LATE, FIELD, CHROMA, SLOW2, GRAY1,
-       JOIN, PAUSE_AV, ILACE, FILM32, PAIR, PAIR_HW, MISSING, PRIME };
+       JOIN, PAUSE_AV, ILACE, FILM32, PAIR, PAIR_HW, MISSING, PRIME, VOB, LPCM, SIX, LOCKED, LATE_LOCK };
 static int created, released, nv12, checks, mode;
 
 static int blit(void)
@@ -620,6 +620,39 @@ static int ps_test(int scene)
     return media_close(m);
 }
 
+/* MEDIA_STAGE8_DESIGN §8, scenes 5–7. */
+static int vob_test(int scene)
+{
+    Media *m;
+    MediaInfo info = {.size = sizeof(info)};
+    ps_scene = scene;
+    out_start = expected_rate;
+    int rc = media_open("movie.vob", 0, &m);
+    FAIL_IF(media_info(m, &info), "VOB info");
+    if (scene == LOCKED) {
+        FAIL_IF(rc != OS32_ERR_NOSYS || strcmp(info.v_name, "MPEG-PS") ||
+                info.v_codec != MC_OTHER || info.a_codec != MC_OTHER, "VOB scrambled open");
+        return media_close(m);
+    }
+    FAIL_IF(rc || info.v_codec != MC_MPEG2, "VOB open");
+    if (scene == SIX) FAIL_IF(info.a_codec || channels, "VOB six channels");
+    else FAIL_IF(strcmp(info.a_name, scene == LPCM ? "LPCM" : "AC-3"), "VOB audio");
+    FAIL_IF(media_video(m, &gx) || media_play(m), "VOB play");
+    for (int i = 0; i < 2000; i++) {
+        u32 before = images;
+        rc = media_step(m, NULL);
+        if (rc == 1 || rc < 0) break;
+        if (scene == VOB && images > before) {
+            int us = (played_frames + frame) * 1000000ULL / expected_rate;
+            FAIL_IF(abs(us - 33333*(int)before) > 40000, "VOB sync");
+        }
+        clock_us += 1000;
+    }
+    if (scene == LATE_LOCK) FAIL_IF(rc != OS32_ERR_NOSYS, "VOB scrambled step");
+    else FAIL_IF(rc != 1 || images != 12, "VOB end");
+    return media_close(m);
+}
+
 static int video_test(int scene)
 {
     Media *m;
@@ -639,6 +672,7 @@ static int video_test(int scene)
     device = gx;
     device.api = &device_api;
     api.gfx2_lock = player_lock;
+    if (scene >= VOB) return vob_test(scene);
     if ((scene >= 5 && scene <= AV2) || scene == JOIN || scene == PAUSE_AV) return ps_test(scene);
     if (scene == CHROMA) {
         FAIL_IF(media_open("bars", 0, &m) != OS32_ERR_NOSYS || media_info(m, &info) ||
