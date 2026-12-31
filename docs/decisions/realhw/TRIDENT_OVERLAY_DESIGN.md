@@ -136,7 +136,7 @@ int tri_video_layer_frame(struct trident_device *d, const u8 *yuy2, u32 src_pitc
 - **変異の目印を壊さない**: T/video.c の `if (!d->mode.valid) key = 0xFF;` と `if (d->video.color_key != key) TRY(tri_video_set_key(d, key)` (`gfx2_layer_dac`・`trident_sync`)、T/layer_cursor.c の `device, false) ?` と `if (pair.pixel[i] !=` (`gfx2_trident_layer`)。同じ文字列を新しい行に書かない (鍵の比較は左右を逆に書く)。`tri_video_put` と `trident_video_reset` の本体は触らない。
 - 直す固定: tests/support/fixtures/media/player.c の偽物 (`gfx2_video_create`・`gfx2_video_free`・`lock_plane`・`gfx2_draw_extended` の SET の filter と check) に YUY2・主記憶の道を通す。caps の `now_hw` を固定した登録検査は無い。
 - 新しい物は **変異 2 本だけ** (登録検査は足さない):
-  1. `gfx2_trident_layer` に動画の場面を足す (幅は 8 の倍数でない偶数): 主記憶の YUY2 を SET → HW、VRAM の裏の面の中身 = 絵、レジスタの列 (§1、CR90/91 = 刻み)、2 枚目は裏の面へ書いて CR92〜94 だけ、OFF で 8E=84・91=00 と塊の返却、2 面入らない時は SW。変異 `tri_video_face`: 次の面の選びを壊す (出している面へ書く) → 「FAIL back face」。
+  1. `gfx2_trident_layer` に動画の場面を足す (幅は 8 の倍数でない偶数): 主記憶の YUY2 を SET → HW、VRAM の裏の面の中身 = 絵、レジスタの列 (§1、CR90/91 = 刻み)、2 枚目は裏の面へ書いて CR92〜94 だけ、OFF で 8E=84・91=00 と塊の返却、1 面も入らない時は SW。変異 `tri_video_face`: 次の面の選びを壊す (出している面へ書く) → 「FAIL back face」。
   2. `media_core` の「装置を試す順」に、偽の装置が YUY2・主記憶・NEAREST だけ HW と答える場面: 4 回目で決まり、開いた時の黒の SET が 1 回、1 枚の面のバイトが Y0・Cb・Y1・Cr。変異 `yuy2_order`: Cb と Cr を入れ替える → 「FAIL yuy2 order」。
 - 受入 (Ra266 の実機。利用者の入口だけ):
   1. **9t-1 の後、最初に**: `gfxdiag overlay` を実機ノートのカメラで見る。YUY2 の場面が映る・箱の位置・色・鍵の場面。映らなければ 9t-2 へ進まず PM へ。

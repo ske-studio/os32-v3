@@ -79,7 +79,7 @@ static int check_native(void *ctx, const struct gfx2_exec *ex, u32 *how)
         need = TRI_GE_COPY;                                                                         /* S2 */
     else if (op->op == GFX2_OP_COPY && ex->src == ex->dst && f == GFX2_F_SRCKEY &&
              op->skey.v == op->skey.x && op->skey.v < ones) need = TRI_GE_SRCKEY;                   /* S7: 範囲鍵・全 1・幅を越える鍵・DSTKEY・両鍵・F_PAT は SW */
-    else if (op->op == GFX2_OP_LINE && line_inside(op, &ex->clip))  /* 始点 (dx,dy) と終点 (sx,sy) が clip の中。はみ出す線は SW */
+    else if (op->op == GFX2_OP_LINE)  /* 切り抜きで切れる線は見える所だけを描く (TRIDENT_2D_DESIGN §2-5) */
         need = (op->sx == op->dx || op->sy == op->dy) ? TRI_GE_LINE_HV : TRI_GE_LINE_BRES;          /* S3・S4 */
     else return 0;
     if ((t->device->settings.ge & need) && v_get(t)) *how = GFX2_HOW_HW;
@@ -137,7 +137,7 @@ TH-1 以降の線と柄の条件、動画の層に V を返す手順は [2D 設�
 |---|---|---|---|
 | S1 土台 + 2 MiB + V + 塗り | 1・2 | 取り込みは 1 段、コミットは 2 つ。**土台**: T/trident.h (+14)、T/backend_trident.c (+7: prepare の 2 行と仮の pitch)、T/mode_640.c tri_mode_prepare (+2)、sys/include/tri_command_contract.h (+1: TRI_TEST_GE_MASK = 11、版は上げない)、T/diag/trident_command_test.c (+10)、userland/shell/cmd_tri.c (+8)。**V と塗り**: T/trident_draw.h (+8)、T/trident_draw.c (+120)、T/accel.c (+9: tri_rop_index)、T/present.c (+14: tri_v_sync_bind)、T/backend_trident.c (+1)・T/lifecycle.c (+1) の drop、userland/diag/pc98/gfx2_ge.c (新設 約 180) と登録 6 か所 (§6)、試験 (約 520)。製品は約 195 行 | mask 1 の GUI の起動・窓・端末・子の往復・CUI への戻りが今と同じ。mask 3 で `gfx2_ge fill` が PASS、gshell の塗り・枠 (userland/gshell/src/gx.rs hline・vline・rect) が今と同じ |
 | S2 写し + 確定 | 4 | T/trident_draw.c (+30)、gfx2_ge (+40)、試験 (+90) | 窓を掴んで動かして離した後 (userland/gshell/src/movecopy.rs copy_valid)・mdview のスクロールが今と同じ、`gfx2_ge copy` が PASS |
-| S3 軸平行の線 | 8 | T/trident_draw.c (+28: LINE の枝・line_inside・v_line)、gfx2_ge (+25)、試験 (+60) | hello_gfx・bench の縦横の線が今と同じ、`gfx2_ge hv` が PASS |
+| S3 軸平行の線 | 8 | T/trident_draw.c (+28: LINE の枝・v_line)、gfx2_ge (+25)、試験 (+60) | hello_gfx・bench の縦横の線が今と同じ、`gfx2_ge hv` が PASS |
 | S4 斜めの線 | 16 | T/trident_draw.c (+2: bit の分け。式は S3 の v_line)、gfx2_ge 8 象限 (+30)、fake と試験 (+70) | gshell の閉じるボタンの × (userland/gshell/src/chrome.rs line_in) が今と同じ形、`gfx2_ge line` が PASS。合わなければ bit を立てない |
 | S5 565 | 32 | T/trident.h (+1: tri_vram_state に ledger_bytes)、T/vram.c (+6: ledger_bytes = tri_vram_display_max_bytes を 1 回だけ = 1,228,800、first_off = その mode の表示面の終わり pitch×vd)、configure の 2 か所 T/lifecycle.c client_init・T/backend_trident.c tri_hal_mode を ledger_bytes に (各 1 行)、mode の式 2 か所 (+2)、gfx2_ge の 565 (+15)、試験 (+70) | `gfx2_ge all 565` が PASS、その間の画面の目視 (gfx2draw に 565 の引数は無い) |
 | S6 単色 8×8 柄 | 64 | T/trident_draw.c (+18)、gfx2_ge (+40)、fake と試験 (+80) | 今の使い手は居ない (基準により作る)。`gfx2_ge pat` の絵と合否 (§10 の 1)、GUI の絵が今と同じ |
@@ -152,8 +152,8 @@ TH-1 以降の線と柄の条件、動画の層に V を返す手順は [2D 設�
 |---|---|---|
 | S1 | (条件) ge=0 は全 mode が今の pitch・GE 初期化なし・NOSUPPORT。BASE だけは 8 bpp が pitch 1024・GE 初期化・V は取らない。565・XRGB は今の道。どの塊も 2 MiB の下。mask の未知の bit は INVAL (tri_cui)。(画素) FILL の ROP 16 種と clip つきが SW と一致、LFB の読みは stale の [左,右) だけ、rows(書き) は RAM と V の両方、GE → 部分の rows 書き → 読み、確定の後の表示面 = DRAW、INDEX8 の PATCOPY で fg≥256 は INVAL のまま。(寿命) mode 切替が BUSY にならず RAM が新しい、解放で塊が残らない、重ねの解除後に下絵 = DRAW | ROP の番号違い (tri_rop_index の表を取り違える)、clip 無視 (ex->clip でなく op の矩形)、v_mark を省く |
 | S2 | 重なる写し 4 向き × ROP 2 種 (SRCCOPY と D に依る 0x66) が SW と一致、clip で欠けた時の元の座標、copy_rop に無い ROP (0xCA) は NOSUPPORT、確定は GE の写し 1 回で LFB の CPU 書き 0、層の行は CPU のまま | 向きを固定、確定の向きの設定を省く、元の clip のずらしを省く |
-| S3 | mask 0・1・3・7 は線が SW、15 は両端が clip 内なら軸平行線を GE へ。4 向き × 長さ 1・2・29、16 ROP が SW と一致 (終点を除く)、長さ 0 は何もしない。実機の hv は端から端も比較 | 長さを 1 多く、逆向きの起点の補正 (accel.c tri_line) を省く |
-| S4 | 8 象限 × 傾き 4 種 (長辺 29 の誤差 0 を含む) が SW と一致、clip をはみ出す線は NOSUPPORT。GE の増分の 2 倍と同点の進み方は実機の記録で決めた (§3 の v_line) | 誤差項を ±1 ずらす、YMAJ を落とす、line_inside を常に真 |
+| S3 | mask 0・1・3・7 は線が SW、15 は軸平行線を GE へ。4 向き × 長さ 1・2・29、16 ROP が SW と一致 (終点を除く)、長さ 0 は何もしない。実機の hv は端から端も比較 | 長さを 1 多く、逆向きの起点の補正 (accel.c tri_line) を省く |
+| S4 | 8 象限 × 傾き 4 種 (長辺 29 の誤差 0 を含む) が SW と一致。切り抜きで切れる線は [TRIDENT_2D_DESIGN](TRIDENT_2D_DESIGN.md) §2-5。GE の増分の 2 倍と同点の進み方は実機の記録で決めた (§3 の v_line) | 誤差項を ±1 ずらす、YMAJ を落とす |
 | S5 | 565 で V が取れ表示面と重ならず終わりが 1,998,848 B、mode を替えても configure へ渡る長さは 1,228,800 B (切替が落ちない)、INDEX8 の V も 2 MiB の下 | first_off を固定のまま、configure に first_off を渡す |
 | S6 | 位相 8×8 (起点を 8 通りずらす)、透明、1 回の submit に柄 2 つ、色柄は NOSUPPORT | 整列 pitch×8 を外す、upload を省く |
 | S7 | 鍵と一致・不一致の画素、鍵の次の無鍵 COPY、範囲鍵・全 1 の鍵・DSTKEY は NOSUPPORT | 鍵の後の tri_sync を省く、範囲鍵を通す |

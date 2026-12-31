@@ -471,7 +471,7 @@ static int tri_hal_vsync(u8 head, u32 after, u32 deadline, u32 *seen)
     static u32 count;
     (void)deadline;
     if (head) return OS32_ERR_INVAL;
-    if (!device.screen_ready) return OS32_ERR_NOSYS;
+    if (!drawable()) return OS32_ERR_NOSYS;
     if (count == after) {
         if (device.dpms != TRI_DPMS_ON) return OS32_ERR_TIMEOUT;
         if (trident_wait_vblank(&device)) return OS32_ERR_IO;

@@ -1,6 +1,6 @@
 # Trident 9682 の使っていない 2D の機能を GFX2 につなぐ — 詳細設計 (動画の回路を除く)
 
-> 状態: **現行 (2026-12-31)** — 設計は確定 (Opus のレビューを反映)、実装はこれから。段の状態は票 TASK_TRIDENT_DRIVER が持つ。動画の回路は [TRIDENT_OVERLAY_DESIGN](TRIDENT_OVERLAY_DESIGN.md)。
+> 状態: **現行 (2026-12-31)** — 設計は確定 (Opus のレビューを反映)、TH-1〜TH-3 は実装済み、実機の確かめ待ち。段の状態は票 TASK_TRIDENT_DRIVER が持つ。動画の回路は [TRIDENT_OVERLAY_DESIGN](TRIDENT_OVERLAY_DESIGN.md)。
 > 発端: ユーザー 2026-12-31「トライデントの未使用機能をHALに接続」。
 
 略号: T = sys/dev/video/trident、H = sys/hal/gfx/v2、手本 = xf86-video-trident 1.3.8 (MIT/X) の src/trident_accel.c。【確】= コードか手本で確かめた、【見】= 見積もり、【未】= 未確認。
