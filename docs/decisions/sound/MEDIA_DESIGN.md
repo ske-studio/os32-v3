@@ -27,14 +27,14 @@
 | 置き場 → デコーダー | 音: 続いている分を全部、絵: 1 枚 | その場で読む。pl_mpeg だけは自分の控えへ写す (既製品の作り) | 0 (MPEG-1 は 1) | — |
 | 音のデコーダー → PCM → 声 | 8,192 フレーム (約 186 ms、48 kHz で 171 ms) 以上たまるまで同じ枚に続けて解く → 枚 1 つ | デコーダーが枚へ直に書く。`sndl_voice_submit` 1 回 (番地を渡す、sdk/include/os32/sndl.h) | 0 (声は両機種とも 16 bit LE を受ける。並びが違う枚だけ `aout_push` が 1 回で入れ替える = PowerMac でデコーダーが出した枚。WAV の 16 bit は元から LE なので、どちらの機種でも触らない。§3-2 の `le`) | 枚 16,384 フレーム (64 KiB) × 3 |
 | 絵 (MPEG-2) → 項目と係数 → 面 | 絵 1 枚 (720×480 で項目 1,350 個) | 可変長符号は 1 符号ずつ (前の符号が決まらないと次へ進めない)。`gfx2_mpeg_items` 1 回 (場の絵は場ごと) | 0 | 項目 (w/16)×(h/16) 個、係数 512 KiB (足りない絵が来たら最悪の大きさに 1 回取り直す)。面 NV12・VRAM × 4 |
-| 同、CPU の道 / MPEG-1 / H.264 → 面 | 絵 1 枚 | 主記憶の面に解き、表示用の VRAM の面へ `gfx2_video_upload` 1 回 | 1 | I420・主記憶 × 4 (MPEG-2)、デコーダーの中 (ほか)。VRAM × 2 を交互 |
-| 面 → 画面 | 絵 1 枚 | 重ね合わせの差し替え 1 回。無ければ `gfx2_video_blit` + `gfx2_draw_present` | 0 / 1 | — |
+| 同、CPU の道 / MPEG-1 / H.264 → 面 | 絵 1 枚 | 主記憶の面に解き、表示用の VRAM の面を `kapi->gfx2_lock` して行ごとに直に書く (NV12 の色は MMX で 8 + 8 → 16 バイト) | 1 | I420・主記憶 × 4 (MPEG-2)、デコーダーの中 (ほか)。VRAM × 2 を交互 |
+| 面 → 画面 | 絵 1 枚 | 重ね合わせの差し替え 1 回。無ければ、元の幅の行を画面の形式まで変換 → 横の対応表で拾って出力の枚へ → `kapi->gfx2_submit` の HOSTDATA 1 件 + `gfx2_draw_present` | 0 / 2 | 出力の枚 = 的の幅 × 高さ × 1・2・4 バイト |
 ## 2. 既製品 (U198) と、開ける組
 | 部品 | 使う物 (版は固定) | 許諾 | 入れ方 | 大きさ (x86、見積もり) |
 |---|---|---|---|---|
 | MP1・MP2・MP3 | minimp3 928adbc (`MINIMP3_NO_SIMD`) | CC0 | そのまま (頭 1 つ、1,957 行) | 28 KB |
-| MPEG-1 の絵 | pl_mpeg c871f2b の動画の口 (`PLM_NO_STDIO`、音と分離は使わない) | MIT | そのまま + 包み 90 行 | 20 KB |
-| MPEG-2 の絵の読み解き | 自作 ML/md_mpv.c (1,360 行)。読み解きの形は SimpleMPEG 3b2d492 (同じ作者) から取る: 32 bit をまとめて読んで BSWAP し位置だけを進める `peek`、係数は 9 bit の表 1 回、動き・cbp・飛びは 8 bit の表 1 回、開始符号は 4 バイトずつ飛ばす `prefix_length`。1 バイトずつの形に戻さない。足りない符号の表 (B の絵の種類など) は pl_mpeg から写し、場の絵・dual prime・交互走査・表 B-15・非線形の倍率は ittiam libmpeg2 (Apache-2.0) を手本に書く | MIT (表) | 自作 | 22 KB |
+| MPEG-1 の絵 | pl_mpeg c871f2b の動画の口 (`PLM_NO_STDIO`、音と分離は使わない) | MIT | そのまま + 包み 80 行。確保の失敗を見ていないので、足りなければアプリが落ちる (手当てはしない)。`<stddef.h>` を先に include する | 20 KB |
+| MPEG-2 の絵の読み解き | ML/md_mpv.c。**SimpleMPEG の読み解きは移さない・手本にしない** (U203)。出所 (pl_mpeg の MPEG-1 と共通の所、使ってよい許諾の既製品、規格の値) は段 7 の細部で決める。要件: 32 bit をまとめて読んで位置だけを進める、係数・動き・cbp・飛びは表を 1 回引く、開始符号は 4 バイトずつ飛ばす。1 バイトずつの形にしない | 段 7 の細部で決める | 自作か取り込み | 22 KB |
 | H.264 Baseline (旗) | h264bsd 42bcb5d。PowerPC の直しは h264-classic の MIT の分が手本 (`avcdeclib/` は LGPL なので開かない) | Apache-2.0、包みは MIT | 直して入れる | 75 KB |
 | AC-3 | oxideav-ac3 c0e5a95 (v0.0.15、Rust) | MIT | 復号の道だけを **C に書き直す** (約 1,230 行)。上流は追わない。範囲は [段 4 の細部](MEDIA_STAGE4_DESIGN.md) | 約 22 KB |
 | AAC-LC (旗) | PacketVideo aacdec (AOSP 4.1.2_r1)。SBR・PS は除く | Apache-2.0 | **C に直す**。版は固定 | 110 KB |
@@ -103,18 +103,18 @@ int media_close(Media *m);
 ### 3-2 中の型と宣言 (ML/media_int.h、新設)
 `prepare` は元の ch 数を `MediaInfo.a_ch` に残し、3 ch 以上を受けるデコーダーは 2 ch に混ぜるので `aout_open` に 2 を渡す。
 ```c
-typedef struct { int fd; u64 size, base; u32 len; u8 buf[32768]; } Mio;                 /* 塊 1 つ */
+typedef struct { int fd; u64 size, base; u32 len; u8 buf[32768]; u8 pump; } Mio;                 /* 塊 1 つ */
 const u8 *mio_at(Mio *f, u64 off, u32 n);              /* 頭を読む用。n ≤ 32 KiB が続いて見える。端にかかれば off から 32 KiB 読み直す。0 = ファイルの外・読めない */
-int       mio_copy(Mio *f, u64 off, void *dst, u32 n); /* 中身を運ぶ用。塊にある分は写し、残りは 32 KiB ずつ dst へ直に読む (間に sndl_pump)。0 / OS32_ERR_IO。数を読むのは mio_be32 など、バイトから組む関数 (整列を仮定しない) */
+int       mio_copy(Mio *f, u64 off, void *dst, u32 n); /* 中身を運ぶ用。塊にある分は写し、残りは 32 KiB ずつ dst へ直に読む (pump が 1 の時だけ間に sndl_pump。prepare が ai ≥ 0 の時に 1 にする)。0 / OS32_ERR_IO。数を読むのは mio_be32 など、バイトから組む関数 (整列を仮定しない) */
 typedef struct { u32 off, len; s64 pts; u8 key, ref, more, rsv; } MMark;                /* pts は µs、無ければ MP_NOPTS。more = 次の印へ続く (PS・TS の集め) */
 typedef struct { u8 *base; u32 cap, r, w; MMark *mk; u32 mcap, mr, mw; u8 eof; } MQueue;  /* 続いたバイト列 + 印。尻に入らない時は残りを頭へ詰める */
 u8  *mq_room(MQueue *q, u32 n);                        /* 続いた n バイトの書き先。0 = 満杯 (バイトか印のどちらかが尽きた) */
 int  mq_grow(MQueue *q);                               /* 尽きた方 (バイトか印) を 2 倍に取り直す。0 / OS32_ERR_NOSPC */
 #define MEDIA_QMAX (4u << 20)                          /* 片方の流れが来ない時に、もう片方の置き場を伸ばす上限 (目安の定数、§3-4 F) */
-void mq_put(MQueue *q, u32 n, s64 pts, u32 flags);  void mq_eat(MQueue *q, u32 bytes);   /* 直前の mq_room の分を確定 / 頭から返す (印も進む) */
+void mq_put(MQueue *q, u32 n, s64 pts, u32 flags);  void mq_eat(MQueue *q, u32 bytes);   /* 直前の mq_room の分を確定 / 頭から返す (印も進む。途中まで食べた印の pts は残す) */
 typedef struct { u32 codec, why, hz, ch, bits, w, h, par_n, par_d, fps1000, extra_len, nal_len;
                  const u8 *extra;                       /* avcC・esds など。読み手が malloc し、Media が閉じるまで持つ */
-                 s64 start, period; u64 pos;            /* start = 最初の時刻 (読み手が 0 に直す元)、pos = この流れの読む位置 */
+                 s64 start, period, gop_base; u64 pos; u32 gop_n;            /* start = 最初の時刻 (読み手が 0 に直す元)、pos = この流れの読む位置 */
                  MQueue q; u8 used, pull, cut; } MStream;   /* cut = 絵の境目の探し方: 0 印のまま、1 MPEG の開始符号、2 H.264 の NAL */
 typedef struct { const u8 *p; u32 n, eat; s64 pts; u8 key, ref; } MUnit;                /* 復号単位。絵は 1 枚 (場 2 つ・スライス全部)、音は続いたバイト。eat = 置き場の頭からこの単位の終わりまで (mq_eat に渡す数) */
 int media_unit(MStream *s, MUnit *u);                  /* 1 = ある、0 = もっと要る、2 = 終わり。置き場からは取り除かない (使った後に枠が mq_eat) */
@@ -126,7 +126,7 @@ typedef struct MReader { const char *name;              /* コンテナの読み
     void (*close)(Media *m);
 } MReader;
 typedef struct { s16 *pcm; u32 cap, frames, hz, ch, skip; u8 le; } MPcmOut;   /* 1 か 2 ch・16 bit。frames = 枚にもう入っている数 (続きはその後ろへ書く)。le: 1 = 中身は LE のバイト列 (WAV の 16 bit を写しただけの時)、0 = ネイティブの並び (デコーダーが計算した値) */
-typedef struct MFrame { GFX2_VideoAllocation a; u8 *pl[3]; u32 pitch[3]; s64 pts; u8 hold; } MFrame;  /* hold: 1 = デコーダーが参照に持つ、2 = 出し待ちか表示中。0 で空き */
+typedef struct MFrame { const u8 *pl[3]; u32 pitch[3]; s64 pts; } MFrame;  /* Y・Cb・Cr。主記憶。次の get まで有効。段 7 で a と hold を足す (md_mpv が参照を持つため) */
 typedef struct MDecoder { u32 codec; u8 video;          /* デコーダー (表の 1 行) */
     int  (*open)(Media *m, MStream *s, void **d);       /* 0 / NOSYS (s->why を書く) / NOSPC */
     int  (*audio)(void *d, const u8 *p, u32 n, int eof, MPcmOut *o);  /* o->frames の後ろへ足す。枚が 8,192 フレームに届いたら戻る。使ったバイト数。0 = もっと要る、負 = 誤り。pull の流れは p = 0 で、mpull_read で読み、1 = 進んだ、0 = 終わり */
@@ -143,39 +143,37 @@ int  aout_clock(MAout *a, s64 *us);                    /* sndl_voice_pos の枚�
 void aout_pause(MAout *a, int on);                     /* on: sndl_voice_stop。off: 鳴らし始めの条件 (2 枚か eof) を満たしていれば sndl_voice_play */
 void aout_reset(MAout *a, s64 got);                    /* sndl_voice_reset → 枚を全部回収 (作りかけも捨てる)、last = got、started = done = 0。paused はそのまま */
 void aout_close(MAout *a);
-typedef struct MVout { GX *g; GXSurface *screen; u32 ag, fmt, hw, w, h; GXRect target;   /* 絵の出口 (ML/vout.c)。hw = 装置の MPEG の道か */
-                       MFrame fr[4]; GFX2_VideoAllocation up[2]; u8 up_i, overlay, depth8; } MVout;
-int     vout_open(MVout *v, GX *g, const MStream *s);  /* 道を決めてから面を取る (§4)。0 / NOSPC / 装置の誤り */
-MFrame *vout_get(MVout *v);                            /* 空きの面。0 = 無い (デコーダーは put で 1 を返す) */
-int     vout_fill(MVout *v, MFrame *f, const u8 *y, const u8 *cb, const u8 *cr, u32 ys, u32 cs);  /* 主記憶の 3 面を f へ行ごとに写す (pl_mpeg・h264bsd) */
-int     vout_show(MVout *v, MFrame *f);                /* 主記憶の面は up[] の片方へ gfx2_video_upload → 重ね合わせの差し替えか blit + present。STALE は中で面を取り直す */
-void    vout_drop(MVout *v, MFrame *f, u8 bit);        /* hold の bit を下ろす */
-void    vout_close(MVout *v);                          /* 重ね合わせを外し、面を返す */
+typedef struct MVout { GX *g; u32 a, ag, sid, sgen, sw, sh, fmt, cpp, w, h;        /* 画面の番号・大きさ・形式 (GFX2_FMT_*)、絵の大きさ (偶数に切り捨て) */
+                       GXRect target; GFX2_VideoAllocation up[2]; u8 up_i, hw;   /* hw = 1: 重ね合わせ。形式 (NV12 か I420) は up[].frame.fmt */
+                       u8 *line; u16 *xmap; u8 *out; } MVout;                      /* CPU の道: 画面の形式の 1 行 (w × cpp)、横の対応表、出力の枚 */
+int  vout_open(MVout *v, GX *g, const MStream *s);   /* 0 / NOSYS (16 色の画面) / NOSPC / 装置の誤り */
+int  vout_show(MVout *v, const MFrame *f);           /* 絵 1 枚を出す (細部 §3-4) */
+void vout_close(MVout *v);                           /* OVERLAY_OFF → gfx2_video_free × 2 → free。GX は閉じない */
+/* pl_mpeg・h264bsd の面は指すだけ。fr[4]・vout_get・vout_drop は段 7 で足す */
 struct Media { Mio f; const MReader *rd; void *rs; MStream st[8]; u32 nst; int ai, vi, full;   /* ai・vi = 選んだ流れ (無ければ -1)。full = fill が 0 を返した時に入らなかった流れ */
     const MDecoder *adec, *vdec; void *ad, *vd; MAout ao; MVout vo; u8 has_ao, has_vo;
     MFrame *wait; s64 next_pts, base_pts, base_time, now; u8 clock;   /* wait = 出し待ちの 1 枚、next_pts = その次の絵の時刻。clock: 0 止めてある、1 音、2 sys_time_now */
-    u32 fed;                                            /* 渡し済みの絵のバイト数 (0 = 無い)。get が 0 を返した後に mq_eat する。同じ絵を 2 度 put しない */
     u8 state, paused, a_end, v_end, skip_key;           /* state: 0 開けなかった (情報だけ)、1 開いた、2 再生中、3 終わった。v_end: 1 = put(0) を渡した、2 = 残りも出し終えた */
     u32 flags, shown, dropped; MediaInfo info; };
 /* ML/formats.c: 形式を足す時に触る 1 か所。MEDIA_PATENT_ROWS は旗つきの時だけ `&md_h264, &md_aac,` (§6) */
 const MReader  *const media_readers[]  = { &mr_mp4, &mr_mkv, &mr_avi, &mr_ps, &mr_ts, &mr_wav, &mr_pull, &mr_raw, 0 };  const MDecoder *const media_decoders[] = { &md_mpv, &md_plm, &md_mpa, &md_ac3, &md_vorbis, &md_flac, &md_adpcm, &md_pcm, MEDIA_PATENT_ROWS 0 };
 ```
 - 宣言はここに全部あるが、コードは使う段で足す (NOSYS のスタブは置かない)。**読む位置** (MP4・MKV・AVI): `fill` は `want` の流れの次の標本から始め、その流れの標本のうち塊の中にある物を全部積む。始めるのは、その置き場に 32 KiB 以上の空きがある時だけ。音と絵が離れて置かれたファイルでも、読んだ塊は使い切ってから替わる。PS・TS の位置は 1 つで、入らない時はその pack の手前で止まり 0 を返す。eof の付いた流れの中身は、積まずに飛ばす。
-- **絵の境目** は `media_unit` だけが決める。MP4 などは印 = 1 枚。PS・TS・生の流れは開始符号を 32 bit ずつ探し、時刻は「印の位置から後で最初に始まる絵」に付く。時刻の無い絵は、時刻のある絵からの表示番号 (temporal_reference) の差 × 周期で補う。鍵か・参照されるかも、絵の頭を見て `media_unit` が書く。最後の 1 枚は終わりの印で確定する。
+- **絵の境目** は `media_unit` だけが決める。MP4 などは印 = 1 枚。PS・TS・生の流れは開始符号を 32 bit ずつ探し、時刻は「印の位置から後で最初に始まる絵」に付く。絵の `media_unit` が、使った印の pts を消す (2 度使わない)。GOP の頭で表示番号の基準を進める (`MStream` の `gop_base`・`gop_n`)。時刻の無い絵は、時刻のある絵からの表示番号 (temporal_reference) の差 × 周期で補う。鍵か・参照されるかも、絵の頭を見て `media_unit` が書く。最後の 1 枚は終わりの印で確定する。
 - **PCM の並び**: 声が受けるのは両機種とも 16 bit LE (userland/lib/snd/mix.c の `sample` がバイトから組む)。x86 は `le` が 0 でも 1 でも中身が LE なので入れ替えは起きない。G4 は `le` = 1 (WAV) をそのまま渡し、`le` = 0 (ネイティブ = BE) だけ `aout_push` が入れ替える。どちらの機種でも声に渡る時は LE。
 ### 3-3 持ち主と解放の順
 | 物 | 取る所 | 持ち主 | `media_close` での順 |
 |---|---|---|---|
 | 声と PCM の枚 | `aout_open` (`media_open` の中) | MAout。声に積んだ枚は返るまで触らない | ① `sndl_voice_reset` → `sndl_voice_done` で全部回収 → `sndl_voice_delete` → 枚を free |
-| デコーダーの状態 | `open` | デコーダー。面は hold で借りるだけ | ② `close` (hold を下ろす) |
-| 面 (4 枚 + 表示用 2 枚)・重ね合わせ | `vout_open` (`media_video` の中) | MVout | ③ `vout_close` |
+| デコーダーの状態 | `open` | デコーダー。面は hold で借りるだけ (段 7 から) | ② `close` (hold を下ろす) |
+| 表示用の面 2 枚か出力の枚・重ね合わせ (段 7 から参照の 4 枚も) | `vout_open` (`media_video` の中) | MVout | ③ `vout_close` |
 | 読み手の状態 (索引の表)・`extra`・置き場 | 読み手の `open`。置き場は枠 | 読み手 / Media | ④ `rd->close` → 置き場と extra を free |
 | ファイル | `media_open` | Mio | ⑤ `sys_close` → Media を free |
-| `MUnit` の中身 | `media_unit` | 置き場。絵は `put` の後、次に `get` が 0 を返すまで有効で、そこで枠が `mq_eat` (`Media.fed`)。音は `audio` が戻ったらすぐ `mq_eat` | — |
-| sndl の流れ、GX と画面 | 呼び手 | 呼び手 | `media_close` の後に `sndl_close`・`gfx2_draw_close` |
+| `MUnit` の中身 | `media_unit` | 置き場。絵は `put` が戻るまで有効で、枠はすぐ `mq_eat` する (デコーダーは要る分を `put` の中で写すか読み解く)。音は `audio` が戻ったらすぐ `mq_eat` | — |
+| sndl の流れ、GX と画面 | 呼び手 | 呼び手 | `sndl_close` は `media_close` の後。`gfx2_draw_close` は mplay の終わりに 1 回 (FILE ごとには閉じない) |
 ### 3-4 `media_step` の 1 回 (上から順。進んだ所で 0 を返す)
 ```
-  sndl_pump()                                   数えない。スレッドの後もそのまま (する事が無ければすぐ戻る)
+  ai ≥ 0 なら sndl_pump()                       数えない。スレッドの後もそのまま (する事が無ければすぐ戻る) (装置を開いていないと INVAL が返るので、音が無い時は呼ばない)
 A 音: aout_room が枚を貸す (作りかけがあればその続き) → media_unit(音) が 1 → adec->audio が n > 0 → mq_eat(n) → aout_push → 0
       media_unit か audio が 0 (もっと要る。半端なバイトが残っていても同じ) → F へ (want = ai。絵より先に読む)
       media_unit が 2 → aout_push(eof) で作りかけの枚を出し、a_end = 1
@@ -183,8 +181,7 @@ A 音: aout_room が枚を貸す (作りかけがあればその続き) → medi
 B 出す: wait があり now ≥ その pts → vout_show → 0
 C 絵: wait が無い時だけ。
       ① vdec->get が 1 → wait にして 0
-      ② get が 0 → fed があれば mq_eat(fed)、fed = 0 (渡し済みの絵を置き場から除く)
-      ③ media_unit(絵) が 1 → 遅れの決め (§3-5)。捨てる絵は mq_eat(u.eat) して 0。vdec->put が 0 → fed = u.eat にして 0 (put が 1 なら fed は付けず 0。次の回に ① から)
+      ② media_unit(絵) が 1 → 遅れの決め (§3-5)。捨てる絵は mq_eat(u.eat) して 0。vdec->put が 0 → mq_eat(u.eat) して 0 (put が 1 なら食べずに 0。次の回に ① から)
          media_unit が 0 → F へ (want = vi)。2 → v_end が 0 なら put(0) して v_end = 1 で 0、1 なら (① で残りが出尽くしたので) v_end = 2
 F 読む (want = 「もっと要る」と返った流れ): rd->fill(m, want)。1 → 0。2 → 終わった流れ (PS・TS は全部、ほかは want) に eof を付けて 0
       0 (m->full の置き場に入らない) → full が want 自身か、full の置き場が MEDIA_QMAX 未満 → mq_grow(full) して 0 (取れなければ負)
@@ -201,22 +198,22 @@ G 全体の終わり (§3-5) なら 1。そうでなければ 2 (wait_ms = 次�
 | 鳴らし始め | 2 枚たまるか、流れの終わり。端数は端数のまま 1 枚で出す (短い音も鳴る)。一時停止の間は鳴らし始めない |
 | 読みの詰まり | 何もしない。声は再生中のままなので (userland/lib/snd/mix.c の `sndl_voice_play`。止めるのは `sndl_voice_stop` と `sndl_voice_reset` だけ)、次の枚で自然に続く。その間、時計も絵も止まる |
 | 音が先に終わる | 復号の終わり + 枚が全部返った時に、最後の枚の終わりの時刻から `sys_time_now` の時計へ移る |
-| 音が無い・音の装置が無い・`-v` | 初めから `sys_time_now` の時計。最初の絵で基準を取る |
-| 絵を出す | 時計 ≥ pts。**解いた絵は遅れていても必ず出す**。垂直同期は待たない |
-| 遅れ (解く前に見る) | ① 参照されない絵で、次の絵の時刻も過ぎている → 解かずに捨てる。② 1 秒を超えて遅れた → **絵だけ**次の鍵の絵まで捨てる。音の流れと読む位置には触らない |
-| 鍵の絵から始める時 (②・送る・面の取り直し) | 鍵の後、次の参照される絵までに来る参照されない絵も捨てる (前の区間を参照するため) |
-| 一時停止 | `aout_pause` (`sndl_voice_stop`)。混ぜ終えた分は鳴り、絵もそこまで進んで止まる。止めている間は枚を積むだけで `sndl_voice_play` を呼ばず (`MAout.paused`)、再開で呼ぶ。音なしの時計は基準を取り直す |
-| 送る | 前へは目標より後の最初の鍵、後ろへは目標より前の最後の鍵 (鍵の間隔が 10 秒より長くても必ず進む)。置き場を空にし (eof も消す)、`flush`、`aout_reset(a, got)` (時計は次の枚が鳴るまで got を返す)。wait の面を返して 0、fed = 0、a_end = v_end = 0 に戻し、終わっていたら再生中に戻す。音はその鍵の時刻より手前を捨てる。隠して解く処理は作らない |
+| 音が無い・音の装置が無い・`-v` | 最初の絵が出し待ちになるまで時計は止めたまま (`clock` = 0)。出し待ちにした時に、その pts と今の時刻を基準にして `sys_time_now` の時計へ。頭へ送った後も同じ。音に触る関数の枝は [段 5・6 の細部](MEDIA_STAGE5_DESIGN.md) §4-5 |
+| 絵を出す | 時計 ≥ pts。**出し待ちの絵は遅れていても必ず出す**。垂直同期は待たない |
+| 遅れ (解く前に見る) | ① 参照されない絵で、次の絵の時刻も過ぎている → 解かずに捨てる。② 1 秒を超えて遅れた → **絵だけ**控えを空にし、次の鍵の絵まで捨てる。控えから消えた絵も `dropped` に数える。1 枚出すまで控えを空にし直さない。音の流れと読む位置には触らない |
+| 鍵の絵から始める時 (②・送る・段 6 からは再生の始め) | 鍵の後、次の参照される絵までに来る参照されない絵も捨てる (前の区間を参照するため) |
+| 一時停止 | `aout_pause` (`sndl_voice_stop`)。混ぜ終えた分は鳴り、絵もそこまで進んで止まる。止めている間は枚を積むだけで `sndl_voice_play` を呼ばず (`MAout.paused`)、再開で呼ぶ。音なしの時計は、止める時に `clock` = 0、再開で基準を取り直す |
+| 送る | 前へは目標より後の最初の鍵、後ろへは目標より前の最後の鍵 (鍵の間隔が 10 秒より長くても必ず進む)。置き場を空にし (eof も消す)、`flush`、`aout_reset(a, got)` (時計は次の枚が鳴るまで got を返す)。wait を 0、a_end = v_end = 0 に戻し、終わっていたら再生中に戻す。音はその鍵の時刻より手前を捨てる。隠して解く処理は作らない |
 | 片方の流れが来ない | 待たれている流れが来ないまま、もう片方の置き場が `MEDIA_QMAX` (4 MiB) に届いたら、待たれている流れを終わりとして扱う (音なら「音が先に終わる」の行、絵なら音だけ続く)。届くまでの読みの間、絵は進まない (4 MiB で 1〜2 秒、見積もり)。送ると元に戻る。待たれている流れ自身の置き場に上限は無い |
 | 全体の終わり | 選んだ流れが全部: 入力の終わり → `put(0)` で残りを出す → 枚が全部返る → 最後の絵を 1 周期ぶん見せた。その後 1 を返す。繰り返しは呼び手が `media_seek(m, 0, 0)` で頭へ送る (ライブラリに繰り返しの旗は無い) |
 ## 4. 絵の道
 - **口の事実**: `gfx2_mpeg_items` (sdk/include/os32/os32_gfx2_mpeg.h) が受けるのは逆量子化の**前**の係数で、逆量子化はライブラリがする (GV/mpeg_words.c の `mpeg_iq_words`)。`md_mpv` は逆量子化をしない。
 - **道を決める** (`vout_open`、面を取る前に 1 回。途中で替えない): MPEG-2 の時、16×16 の NV12・VRAM の面 1 枚と intra の項目 1 個で `gfx2_mpeg_items` を呼ぶ。`GFX2_HOW_HW` なら装置の道 (面は NV12・VRAM × 4)、そうでなければ CPU の道 (I420・主記憶 × 4)。MPEG-1・H.264 はいつも主記憶。
 - **MPEG-2** (`md_mpv`): `put` で絵 1 枚を `GFX2_MpegHead` + 項目 + 係数にする。項目は全部のマクロブロックを並びの順に (飛ばされた物も項目にする。シェーダーの道が絵の全部を求めるため、GV/mpeg_block.c の `gfx2_mpeg_items` の `full`)。`get` で `gfx2_mpeg_items` を 1 回 (場の絵は場ごと) 呼び、表示順に 1 枚返す。参照の 2 枚は hold で持つ。専用回路が断る場の絵は同じ面のままシェーダーが受ける (どちらも `head->dst`・`src` をそのまま使う、GV/mpeg_run.c の `mpeg_run`、GV/mpeg_planes.c の `mpeg_planes`)。シェーダーが断るのは「1 つの項目の 2 口が同じ参照」かつ「絵の中で参照を 2 枚とも使う」時だけ (GV/mpeg_planes.c の `sources`) で、規格の内の絵では当たらない: 2 枚目の場の dual prime は前のこまと今のこまの 1 枚目の場 (別の参照) を指し、同じ参照を指すのは P のこまの絵と 1 枚目の場で、その絵が使う参照は 1 枚。
-- **MPEG-1** (`md_plm`): `put` = `plm_buffer_write`、`get` = `plm_video_decode` → `vout_get` → `vout_fill`。pl_mpeg は表示順で返し、次の絵の開始符号が来るまで出さず、終わりで最後の参照を出す (pl_mpeg.h:2855-2919、確かめた)。中の時刻は枚数の数えなので使わず、包みが渡した絵の pts を小さい順に付ける。捨てる絵は渡さないだけ。Ra266 で等速に届かなければ MPEG-1 も `md_mpv` に載せる (その時は GV/mpeg_words.c の `mpeg_iq_words` の末尾、空のブロックの扱いの直しが要る)。
-- **H.264** (`md_h264`、旗): 長さ欄の幅を avcC から取り (`nal_len`)、NAL の本体だけを `h264bsdDecode` に順に渡す (書き換えない)。出た面を `vout_fill`。avcC の profile が 66 でなければ `open` が NOSYS・`MW_PROFILE`。
+- **MPEG-1** (`md_plm`): `put` = `plm_buffer_write`、`get` = `plm_video_decode` の面を `MFrame` で指すだけ (写し 0。Cr が先なので cb・cr の順に入れる)。pl_mpeg は表示順で返し、次の絵の開始符号が来るまで出さない (3 枚目を渡した時に 1 枚目)。終わりは包みが補う: `put(0)` で終わりの符号 8 バイトを足し、流れが B で終わる時は最後の参照を包みが返す (細部 §2-3。補わないと最後の絵の下が崩れ、1 枚足りない)。中の時刻は枚数の数えなので使わず、包みが渡した絵の pts を小さい順に付ける。捨てる絵は渡さないだけ。Ra266 で等速に届かなければ MPEG-1 も `md_mpv` に載せる (その時は GV/mpeg_words.c の `mpeg_iq_words` の末尾、空のブロックの扱いの直しが要る)。
+- **H.264** (`md_h264`、旗): 長さ欄の幅を avcC から取り (`nal_len`)、NAL の本体だけを `h264bsdDecode` に順に渡す (書き換えない)。出た面を `MFrame` で指す。avcC の profile が 66 でなければ `open` が NOSYS・`MW_PROFILE`。
 - **CPU の道** (GV/mpeg_cpu.c、新設 約 320 行。口は変えない): 今は 1 画素ごとに関数を呼ぶ (GV/mpeg_block.c の `restore`)。行ごとに「予測 → 残差の足し → 飽和 → 格納」をまとめる。x86 は MMX で 8 バイトずつ、PowerMac は 32 bit の C (IDCT も、GV/ppc/mpeg_idct_fast.c は今は 0 を返すだけ)。ほかのアプリのための MMX 無しの退避は触らない。
-- **出し方**: 重ね合わせ (`GFX2_EXT_OVERLAY_SET`、手本 userland/system/gfxdiag_overlay.h の `overlay_set`) を `check = 1` で NV12 → I420 の順に問う。GeForce は NV12、Rage 128 は VRAM の I420 (主記憶の面は読めない。番地は 16、pitch は 32 と 16 の倍数、sys/dev/video/rage128/r128_overlay.c の `r128_overlay_check`)。無ければ `gfx2_video_blit` (os32_gfx2_video.h) → `gfx2_draw_present`。主記憶の面は表示用の VRAM 2 枚へ交互に送る (NV12 へは Cb・Cr を 32 bit ずつ組んでから)。8 bit の画面は固定 216 色 + 並びの dither (自作)。拡大は画面に収まる最大で、縦横比は `par_n/par_d`。交互走査はこまのまま出す。画面の切替の後 (面が STALE) は、`vout_open` と同じ関数で取り直し、次の鍵の絵から続ける。
+- **出し方**: 重ね合わせ (`GFX2_EXT_OVERLAY_SET`、手本 userland/system/gfxdiag_overlay.h の `overlay_set`) を `check = 1` で NV12 → I420 の順に問う。GeForce は NV12、Rage 128 は VRAM の I420 (主記憶の面は読めない。番地は 16、pitch は 32 と 16 の倍数、sys/dev/video/rage128/r128_overlay.c の `r128_overlay_check`)。352×240 は Y 352・色 192 で満たす。面を替える時に装置が帰線を待つ (平均 約 8 ms)。無ければ自作の行変換 (x86 は MMX で 8 画素ずつ) で出力の枚を作り、画面へ HOSTDATA 1 件 → `gfx2_draw_present` (カーネルのソフトの blit は 1 画素ごとの関数呼び出しなので使わない。細部 §3-4)。主記憶の面は表示用の VRAM 2 枚へ交互に、lock して直に書く (出している面の lock は BUSY になるので必ず 2 枚)。8 bit の画面は固定 216 色 (番号 16〜231) + 4×4 の並びの dither (自作、位相は元の画素の位置)。拡大は画面に収まる最大で、縦横比は `par_n/par_d`。交互走査はこまのまま出す。面が STALE になったら誤りで終わる (全画面の前景 1 本で装置の世代が変わるのは装置の停止だけ)。
 - **圧縮のまま渡す道** (段 16、今は NP21/W だけ): `put` = BUFFER の面へ写して `GFX2_VIDEO_INPUT`、`get` = `OUTPUT` を「入力が要る」まで、`put(0)` = `DRAIN`、`flush` = `RESET` (sys/hal/gfx/v2/video_ext.c の `gfx2_ext_video_decode`)。
 ## 5. スレッドとの関係
 - libos32media はスレッドの口を 1 つも知らない。スレッド機能が入ったら、mplay が `sndl_open` の後に `sndl_auto(1)` (TD §9) を呼ぶ 1 行だけ。どちらが先に入っても作り直しは無い。`sys_time_now` は TD でも門の外で、待たずに呼べる。音の余裕は、mplay の開き方 (§2: 周期 512、先行は 48・44.1 kHz で 7、22.05 kHz で 3) で順に約 85・93・93 ms (sys/hal/sound/snd2_caps.c の `snd2_validate_open`)。補充の刻みを引いて約 70 ms (見積もり)。
@@ -240,6 +237,9 @@ G 全体の終わり (§3-5) なら 1。そうでなければ 2 (wait_ms = 次�
 | Main・High | `H.264 は Baseline だけ再生できます` | 同上 |
 | MMX か FPU が無い | `この CPU では再生できません (MMX と FPU が必要です)` | 1 |
 | 音だけのファイル・CD の像で装置が無い / CD の像に音の曲が無い | `音の装置がありません` / `音の曲がありません。.cue などの記述ファイルがあれば、そちらを指定してください` | 1 |
+| 画面が開けない・`media_video` が失敗 | `この画面では動画を表示できません` | 1。音があれば音だけ流す |
+| `-v` で音だけの FILE | `絵の流れがありません: %s` | 1 |
+| `-a` で絵だけの FILE | `音の流れがありません: %s` | 1 |
 | 終わった時 (飛ばした絵がある) | `絵を %u 枚飛ばしました (全 %u 枚)` | 0 |
 ## 7. 速さ
 実測 (Ra266 = Pentium II 266 + GeForce 6200。出所 DS §8):
@@ -251,10 +251,10 @@ G 全体の終わり (§3-5) なら 1。そうでなければ 2 (wait_ms = 次�
 | G4 の絵・NP21/W・音の復号だけの時間・MPEG-1・H.264 | **実測は 1 つも無い**。音の再生全体の時間 (int-1231i、Ra266 / G4) は WAV 10.5 / 10.5 秒、MP3 180.4 / 180.2 秒、CD 10.4 / 10.4 秒 |
 - 見積もり (測っていない。各段の受入で実測に書き換える):
 
-| 形式 | Ra266 | G4 400 + Rage 128 (絵は全部 CPU) | 根拠 |
+| 形式 | Ra266 | G4 400 + Rage 128 (復元は全部 CPU。表示は I420 の重ね合わせ) | 根拠 |
 |---|---|---|---|
 | 音の全形式 | 届く (CPU の 5〜20 %。AC-3 5.1 は約 2 割) | 届く | ほかの CPU の公開値からの推算 |
-| MPEG-1 + MP2、MPEG-2、352×240 | 届く (MPEG-1 は 15〜25 ms/枚) | 届く | 画素の数の比 |
+| MPEG-1 + MP2、MPEG-2、352×240 | MPEG-1 は境目 (解く 17〜25 + 出す 3〜8 + 音 2〜3 = 23〜36 ms/枚。CPU の道は 33〜49 で届かない見込み)。MPEG-2 は届く | MPEG-1 は境目 (23〜30。帰線待ち 平均 8 を含む)。MPEG-2 は届く | 画素の数の比 |
 | MPEG-2 720×480 + AC-3 (DVD 級) | **USB 2.0 は約 27〜28 枚/秒** (実測の 28.5 + AC-3 約 6.7 + 混ぜ 1〜2 = 約 36〜37 ms。まとめて読めば 35 ms)。**内蔵 HDD は約 23 枚/秒** (実測の経過の平均 36.5 + 同じ = 約 44 ms)。23.98 枚/秒の映画は USB 2.0 なら届く。B の絵は未計測。表示の 5.4 は重ね合わせにすると減る見込み | **届かない、10〜14 枚/秒** (読み解き 約 15 + 復元 60〜80 ms) | 実測への足し算 / 推算 |
 | H.264 320×240 (旗) | 境目 (15〜25 枚/秒) | 境目 | 公開値: G3 500 MHz でほぼ等速 (別の実装、h264-classic) |
 | H.264 640×480 (旗) | 届かない (4〜8 枚/秒) | 届かない | 同上 (G3 500 MHz で 9〜12 枚/秒) |
@@ -264,9 +264,9 @@ G 全体の終わり (§3-5) なら 1。そうでなければ 2 (wait_ms = 次�
 mplay [-i] [-r] [-t 分:秒] [-n 曲[-曲]] FILE...     (userland/cmds/mplay/、新設。build/app.conf は `userland/cmds/mplay 130 524288 gfx`)
   -i 情報だけ出して終わる   -r 繰り返す (並びの最後の次は最初の FILE を開き直す。FILE が CD の像 1 つだけの時は CDP_REPEAT で継ぎ目なし)   -t 始める位置   -n CD の像で鳴らす曲の範囲 (無ければ音の曲を全部。CD の像でない FILE が 1 つでもあれば、鳴らす前に使い方の誤り)。FILE を並べると順に流す
 鍵:   空白 = 一時停止・再開   ← → = 10 秒戻る・送る   ↑ ↓ = 音量 ±2 dB   n・p = 次・前 (CD の像では範囲の中の曲。端を越える n は次のファイルか終わり、最初の曲の p はその曲の頭。ほかのファイルでは次・前のファイル、最初のファイルの p は頭から)   q・ESC = 終わる
-表示: 音だけ = 1 行を 1 秒ごとに書き換え「名前  01:23 / 04:56  MP3 44.1kHz 2ch 192kbps」。CD の像は名前の後に「曲 05/29」。止めている間は行の頭に「[停止]」。名前はパスの最後の部分だけで、行が 79 桁に収まるように切る (全角は 2 桁)。動画 = 全画面で絵だけ
+表示: 音だけ = 1 行を 1 秒ごとに書き換え「名前  01:23 / 04:56  MP3 44.1kHz 2ch 192kbps」。CD の像は名前の後に「曲 05/29」。止めている間は行の頭に「[停止]」。名前はパスの最後の部分だけで、行が 79 桁に収まるように切る (全角は 2 桁)。動画 = 全画面で絵だけ。mplay が最初の動画で画面を開き、同じ大きさの 16 → 32 bit のモードへ替え (取れなければ今のまま)、mplay の終わりまで閉じない。動画の後の音だけの曲の間は画面は黒く、行は出さない。16 色の画面は絵を断り、音があれば音だけ流す (細部 §3-2・§6)
       -i = FILE ごとに 1 行。音だけ「名前  長さ 03:25  MP3 44.1kHz 2ch 192kbps」、CD の像「名前  長さ 52:10  CD 音の曲 28 / 29」(長さは音の曲の和)。名前は 79 桁に収まるように切る。装置は開かない: mplay.h の `int src_media_info(const char *path);` (`media_open` → `media_info` → `media_close`) と `int src_cd_info(const char *path);` (`cd_open` → `cd_toc` → `cd_close`) を使い、失敗の文は開く側と同じ関数で出す。音の曲が無い CD の像は §6 の文で 1。解けない・開けない物は §6 の文を出して次へ進み、1 つでもあれば終了値 1。`-r`・`-n`・`-t` と一緒なら使い方の誤り (終了値 2)。絵の欄 (形式・大きさ・枚数・道) は段 5 で足す
-      映像用の -a (音だけ)・-v (絵だけ) は段 5 で足す
+      -a (音だけ、画面は替えない)・-v (絵だけ、音の装置は開かない) は段 5b で足す。-a と -v の両方、-i との組、-v と CD の像は使い方の誤り (細部 §6)
 終了値: 0 = 最後まで流れた・q で止めた   1 = §6 の表   2 = 使い方の誤り
 輪:   step → 鍵を見る (0 でも 2 でも毎回) → 0 なら続けて呼ぶ → 2 なら表示を直し、sys_yield → sys_halt (CDD §5)
 ```
@@ -295,7 +295,7 @@ int src_cd_open(const char *path, unsigned first, unsigned last, int repeat, Sou
 | MP3 / AC-3 / MPEG-2 (絵・PS・TS) | 入る | MP3: 許諾の事業は 2017-04-23 に終了 (Fraunhofer)。AC-3: 2017-03-20 に最後が切れたとの報道。MPEG-2: 米国は 2018-02 に切れ、マレーシアに Systems の 2 件が残る (2026-01 の一覧) |
 | H.264 | 入らない (旗) | 日本と欧州は 2025 年に切れ、米国は 2031-05・ブラジルは 2030-11 まで残る見込み (2026-12-19 の一覧)。Baseline だけの状況は未確認。Cisco の肩代わりは Cisco のバイナリだけ |
 | AAC-LC | 入らない (旗) | 公式の確認は見つからない。未確認 |
-- ソース: TP/<名>/ に置き、README.OS32 に版・SHA-256・切った旗・直した所。build/sources/ownership.mk に「第三者の物」。許諾文は由来ごとに LICENSES/media/<名>.txt (Apache-2.0 の 2 本は NOTICE も。h264bsd の包みは MIT。pl_mpeg は LICENSE が無いので頭の SPDX の行と作者名を写す)、userland/deploy.yaml で /sys/licenses/media/ へ。THIRD_PARTY.md の行と合わせて、その部品を入れる段で足す。
+- ソース: TP/<名>/ に置き、README.OS32 に版・SHA-256・切った旗・直した所。build/sources/ownership.mk に「第三者の物」。許諾文は由来ごとに LICENSES/<名>.txt (Apache-2.0 の 2 本は NOTICE も。h264bsd の包みは MIT。pl_mpeg は LICENSE が無いので頭の SPDX の行と作者名を写す)、userland/deploy.yaml で /sys/licenses/ へ。THIRD_PARTY.md の行と合わせて、その部品を入れる段で足す。
 ## 10. 大きさと RAM (全部見積もり。PowerMac は x86 の約 1.27 倍)
 | 物 | x86 | PowerMac | 注 |
 |---|---|---|---|
@@ -306,7 +306,7 @@ int src_cd_open(const char *path, unsigned first, unsigned last, int repeat, Sou
 | RAM: H.264 320×240 (旗) | 約 3.3 MB | 約 3.5 MB | h264bsd の中の面 約 2 MB |
 - ヒープは実行中に `mem_map` で伸びるので (docs/09_exec.md 冒頭の表の「ヒープ」の行)、app.conf の値は初めの分だけでよい。大きい確保は 1 つが領域 1 本で、上限は AS ごとに 32 本 (sys/include/appmem_types.h の `APPMEM_EXTENT_MAX`)。この設計の大きい確保は 15 本前後 (見積もり)。2 時間の MP4 は索引の表が約 6.3 MiB 増える (minimp4 は標本ごとに 12 B 以上)。片方の流れが来ないファイルでは、置き場が 1 つ 4 MiB まで伸びる。必要な分だけ展開する仕組みは作らない (対象は 32 MB 以上の機体)。
 ## 11. ファイル (自作 計 約 6,400 行、見積もり)
-- 新設: sdk/include/os32/os32_media.h、ML/ (media_int.h・media.c・mio.c・mq.c・unit.c・aout.c・vout.c・formats.c・mpcm.c、読み手 `mr_*.c` 8 本、デコーダーと包み `md_*.c` 11 本・mpv_tab.c)、TP/ (minimp3・pl_mpeg・tremor・ogg・ac3・minimp4・nestegg・h264bsd・aacdec。dr_flac は CD が入れる lib/dr_flac/、無ければ段 3 で置く)、GV/mpeg_cpu.c、userland/cmds/mplay/ (mplay.c = 引数・鍵・表示・輪、src_media.c、src_cd.c、mplay.h)、userland/lib/cd/cd_media.c、build/media.mk、LICENSES/media/、tests/media/media_core.py と tests/support/fixtures/media/、docs/manpages/mplay.1、docs/design/userland/lib/media.md (この設計を畳む先)。
+- 新設: sdk/include/os32/os32_media.h、ML/ (media_int.h・media.c・mio.c・mq.c・unit.c・aout.c・vout.c・formats.c・mpcm.c、読み手 `mr_*.c` 8 本、デコーダーと包み `md_*.c` 11 本・mpv_tab.c)、TP/ (minimp3・pl_mpeg・tremor・ogg・ac3・minimp4・nestegg・h264bsd・aacdec。dr_flac は CD が入れる lib/dr_flac/、無ければ段 3 で置く)、GV/mpeg_cpu.c、userland/cmds/mplay/ (mplay.c = 引数・鍵・表示・輪、src_media.c、src_cd.c、mplay.h)、userland/lib/cd/cd_media.c、build/media.mk、LICENSES/<名>.txt、tests/media/media_core.py と tests/support/fixtures/media/、docs/manpages/mplay.1、docs/design/userland/lib/media.md (この設計を畳む先)。段 5・6 で足すのは md_plm.c・vout.c・mr_ps.c (行は細部 §8-1)。
 - 既存に足す: GV/mpeg_block.c の `execute`・GV/ppc/mpeg_idct_fast.c (段 9)、build/libs.mk・apps.mk・app.conf、userland/deploy.yaml、build/sources/ownership.mk、assets/filetypes、THIRD_PARTY.md、tests/registry.toml、sdk/README.md。どのファイルをどの段で書くかは §12 の「中身」。
 - 検査 `ring3_instructions` の `MMX` の表: MMX を使う関数と、cpuid を展開する `media_open` を名前で足す。MMX の変換は noinline の固有の名前の関数に置く (例 `md_pcm_convert`)。後の段でも MMX の関数を足したら同じ。
 - 段 2 で変える所: 新設 lib/media/minimp3/ (minimp3.h・README.OS32)、LICENSES/minimp3.txt、ML/mr_raw.c・md_mpa.c。直す THIRD_PARTY.md、build/sources/ownership.mk、userland/deploy.yaml (/sys/licenses/minimp3.txt)、build/libs.mk の `INC_libos32media`、os32_media.h (`media_volume`)、formats.c、mplay の 3 本と mplay.h、assets/i18n の 2 本、assets/filetypes、docs/manpages/mplay.1、tests/registry.toml の `media_core` の sources。
@@ -320,8 +320,8 @@ int src_cd_open(const char *path, unsigned first, unsigned last, int repeat, Sou
 | 3a | 音の送り・ADPCM の WAV | `media_seek`・← →・`-t`・IMA/MS、CD は `cdp_seek_to(lba)` (350)。細部は [段 3 の細部](MEDIA_STAGE3_DESIGN.md) | → で 10 秒進み、位置の表示と音が合う | `media_core` | 段 3 の細部 §3〜§6 |
 | 3b | .flac・.ogg | dr_flac・Tremor・pull の道 (300) | .flac・.ogg が鳴り、← → で送れる | `third_party_licenses` | 段 3 の細部 §0〜§2・§4〜§6 |
 | 4 | .ac3 | oxideav-ac3 の復号の道を C に、2 ch へ混ぜる (1,230 + 170)。細部は [段 4 の細部](MEDIA_STAGE4_DESIGN.md) | 5.1 ch の素材が 2 ch で鳴る | `third_party_licenses`、`c_dialect` | 2 |
-| 5 | .m1v の動画 (音なし) | 絵の出口 (VRAM の I420 への送りを含む = Rage 128 の重ね合わせ)、pl_mpeg、絵の `media_unit` (620) | 両機種で全画面に出て、終わると元の画面。1 枚の時間を外から測る | `third_party_licenses` | 3-2・4 |
-| 6 | .mpg (MPEG-1 + MP2) | PS、音と絵の合わせ、遅れ、終わり (440) | 1 秒ごとに光って鳴る素材でずれない。音が短い素材・絵が短い素材が終わる | — | 3-4・3-5 |
+| 5 | .m1v の動画 (音なし) | 5a: pl_mpeg、絵の `media_unit`、絵の出口の CPU の道 (600 + 検査 150)。5b: 画面のモード、重ね合わせ (NV12・I420)、-a・-v (230 + 検査 40)。細部は [段 5・6 の細部](MEDIA_STAGE5_DESIGN.md) | 両機種で全画面に出て、終わると元の画面。1 枚の時間を外から測る | `third_party_licenses` | 細部 §8-5 |
+| 6 | .mpg (MPEG-1 + MP2) | PS、音と絵の合わせ、遅れ、終わり (330 + 検査 110)。細部は同じ文書 | 1 秒ごとに光って鳴る素材でずれない。音が短い素材・絵が短い素材が終わる | — | 3-4・3-5、細部 §8-5 |
 | 7 | .m2v と、こまの絵の .mpg | `md_mpv` (I・P・B、こまの絵) → 専用回路 (900) | Ra266 で 720×480 が出る。飛ばした枚数の表示 | `gfx2_mpeg_sdk` | 1b・4 |
 | 8 | .vob | 場の絵・16x8・dual prime・交互走査、0xBD の AC-3・LPCM (460) | VOB のファイルが音つきで流れ、つなぎ目で止まらない | `gfx2_mpeg_sdk` | 3-5・4 |
 | 9 | G4 の MPEG-2 | CPU の道 (GV/mpeg_cpu.c)、主記憶の I420 の面 (340) | G4 で 352×240 が等速。720×480 は枚数を記録 | `gfx2_mpeg_sdk`、`ring3_instructions` (MMX を使う関数の名前、tests/infra/ring3_instructions.py の `MMX`) | 4・7 |
@@ -346,8 +346,8 @@ int src_cd_open(const char *path, unsigned first, unsigned last, int repeat, Sou
 |---|---|
 | mplay のヒープが 8 MiB を超えて伸びるか | 伸びる (`mem_map`、docs/09_exec.md 冒頭の表の「ヒープ」の行)。領域の表 32 本の内に収まるかは見積もり (§10) |
 | 場の絵が専用回路からシェーダーへ移る時に同じ面で続くか | 続く (§4) |
-| pl_mpeg に 1 枚ずつ渡した時の表示順と時刻 | §4 のとおり。出るのは 1〜2 枚遅れ |
-- 残った未確認: G4・NP21/W・音・MPEG-1・H.264 の速さ (実測なし)。`gfx2_video_create` の VRAM の I420 が Rage 128 の整列を満たすか。h264bsd の PowerPC での動き。aacdec を C に直す手間。nestegg に足す識別の値。AAC-LC と H.264 Baseline の特許の状況。Rage 128 以外の G4 のカード。シェーダーが断る絵は規格の内の流れでは来ない、という §4 の判断はコードの読みと絵の種類の場合分けによる物で、**規格の原文とは照合していない**。
+| pl_mpeg に 1 枚ずつ渡した時の表示順と時刻 | §4 のとおり。出るのは 2 枚遅れ。終わりの 2 つは包みで補う (PC で 30 枚の素材が 30 枚出た) |
+- 残った未確認: G4・NP21/W・音・MPEG-1・H.264 の速さ (実測なし)。h264bsd の PowerPC での動き。aacdec を C に直す手間。nestegg に足す識別の値。AAC-LC と H.264 Baseline の特許の状況。Rage 128 以外の G4 のカード。シェーダーが断る絵は規格の内の流れでは来ない、という §4 の判断はコードの読みと絵の種類の場合分けによる物で、**規格の原文とは照合していない**。
 ## 16. 確定 (2026-12-31)
 確かめで出た直し 11 件を入れて確定した:
 1. §3-4 F: 置き場を伸ばす条件を「空の流れがある」から「`media_unit` か `audio` が『もっと要る』と返した流れ (want) がある」に替えた。
@@ -357,7 +357,7 @@ int src_cd_open(const char *path, unsigned first, unsigned last, int repeat, Sou
 5. §3-4 F・§3-5: もう片方の置き場が `MEDIA_QMAX` (4 MiB) に届いたら、待たれている流れを終わりとして扱う。絵 1 枚が 4 MiB を超えても止まらない事を §3-4 に書いた。
 6. §3-2・§3-5: `aout_reset(a, got)` が last = got にし、送る時に wait・eof・a_end・v_end・fed を戻す。
 7. §3-2・§3-5: `MAout.paused` を足し、止めている間は `sndl_voice_play` を呼ばない。
-8. §12: 置き場と音の `media_unit` を段 1 へ (1,150 行・段 2 は 340 行)、VRAM の I420 への送りを段 5 へ (620 行・段 9 は 340 行)。合計は約 6,400 行のまま。
+8. §12: 置き場と音の `media_unit` を段 1 へ (1,150 行・段 2 は 340 行)、VRAM の I420 への送りを段 5 へ (620 行・段 9 は 340 行)。合計は約 6,400 行のまま。段 5 は 5a・5b に割った (細部 §0-12)。
 9. cdplay (今は cdimg と mplay、U202) の表を `md_mpa` と `md_vorbis` だけにする (§8) と、鍵の後の参照されない絵を捨てる (§3-5) を入れた。シェーダーが断る絵は規格の内では来ないと判断し (§4 に理由)、段 8 は普通の受入にした (未確認に 1 行)。
 10. 削った物: `MDecoder.patent`、`mq_grow` の `need` (いつも 2 倍)、`MEDIA_LOOP` (mplay が終わりで `media_seek(m, 0, 0)`)。
 11. 冒頭 (§0) に、ユーザーに必ず伝える 3 つを置いた。

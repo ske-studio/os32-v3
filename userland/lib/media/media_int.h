@@ -14,7 +14,7 @@ typedef short s16;
 #define MP_NOPTS (-9223372036854775807LL - 1)
 #define SHEET_FRAMES 8192u
 #define SHEET_CAP 16384u
-typedef struct { int fd; u64 size, base; u32 len; u8 buf[32768]; } Mio;                 /* 塊 1 つ */
+typedef struct { int fd; u64 size, base; u32 len; u8 pump; u8 buf[32768]; } Mio;                 /* 塊 1 つ */
 typedef struct { Mio *f; u64 pos; } MPull;
 u32 mpull_read(MPull *p, void *dst, u32 n);
 int mpull_seek(MPull *p, s64 off, int whence);
@@ -29,8 +29,9 @@ void mq_put(MQueue *q, u32 n, s64 pts, u32 flags);  void mq_eat(MQueue *q, u32 b
 typedef struct { u32 codec, why, hz, ch, bits, w, h, par_n, par_d, fps1000, extra_len, nal_len;
                  const u8 *extra;                       /* avcC・esds など。読み手が malloc し、Media が閉じるまで持つ */
                  s64 start, period; u64 pos;            /* start = 最初の時刻 (読み手が 0 に直す元)、pos = この流れの読む位置 */
-                 MQueue q; u8 used, pull, cut; } MStream;   /* cut = 絵の境目の探し方: 0 印のまま、1 MPEG の開始符号、2 H.264 の NAL */
+                 s64 gop_base; u32 gop_n; MQueue q; u8 used, pull, cut; } MStream;   /* cut = 絵の境目の探し方: 0 印のまま、1 MPEG の開始符号、2 H.264 の NAL */
 typedef struct { const u8 *p; u32 n, eat; s64 pts; u8 key, ref; } MUnit;                /* 復号単位。絵は 1 枚 (場 2 つ・スライス全部)、音は続いたバイト。eat = 置き場の頭からこの単位の終わりまで (mq_eat に渡す数) */
+u32 start_code(const u8 *p, u32 n, u32 i);
 int media_unit(MStream *s, MUnit *u);                  /* 1 = ある、0 = もっと要る、2 = 終わり。置き場からは取り除かない (使った後に枠が mq_eat) */
 typedef struct MReader { const char *name;              /* コンテナの読み手 */
     int  (*probe)(const u8 *head, u32 n, const char *ext);   /* 先頭 4 KiB と拡張子。0〜100 点。一番高い読み手が開く */
@@ -40,14 +41,14 @@ typedef struct MReader { const char *name;              /* コンテナの読み
     void (*close)(Media *m);
 } MReader;
 typedef struct { s16 *pcm; u32 cap, frames, hz, ch, skip; u8 le; } MPcmOut;   /* 1 か 2 ch・16 bit。skip = 平均する元のフレーム数。frames = 枚にもう入っている数 (続きはその後ろへ書く)。le: 1 = 中身は LE のバイト列 (WAV の 16 bit を写しただけの時)、0 = ネイティブの並び (デコーダーが計算した値) */
-typedef struct MFrame { GFX2_VideoAllocation a; u8 *pl[3]; u32 pitch[3]; s64 pts; u8 hold; } MFrame;  /* hold: 1 = デコーダーが参照に持つ、2 = 出し待ちか表示中。0 で空き */
+typedef struct MFrame { const u8 *pl[3]; u32 pitch[3]; s64 pts; } MFrame;
 typedef struct MDecoder { u32 codec; u8 video;          /* デコーダー (表の 1 行) */
     int  (*open)(Media *m, MStream *s, void **d);       /* 0 / NOSYS (s->why を書く) / NOSPC */
     int  (*audio)(void *d, const u8 *p, u32 n, int eof, MPcmOut *o);  /* o->frames の後ろへ足す。枚が 8,192 フレームに届いたら戻る。使ったバイト数。0 = もっと要る、負 = 誤り。pull の流れは p = 0 で、mpull_read で読み、1 = 進んだ、0 = 終わり */
     int  (*put)(void *d, const MUnit *u);               /* 絵 1 枚を渡す (読み解きまで)。u = 0 は終わり。0 = 受けた、1 = 先に get を、負 = 誤り */
     int  (*get)(void *d, MFrame **o);                   /* 復元して、表示順の 1 枚。1 = ある、0 = 無い、負 = 誤り */
     int  (*seek)(void *d, s64 us, s64 *got);            /* pull の流れ (FLAC・Ogg のファイル) だけ */
-    void (*flush)(void *d);  void (*close)(void *d);    /* close は持っている面の hold を下ろす */
+    void (*flush)(void *d);  void (*close)(void *d);
 } MDecoder;
 typedef struct { s16 *pcm; unsigned long id; u32 frames, hz; s64 pts; u8 lent, le; } MSheet;  typedef struct { unsigned long voice; SND2_Fmt fmt; MSheet sh[3]; u32 skip; s64 last; u8 started, done, paused; } MAout;  /* 音の出口 (ML/aout.c)。lent = 声に貸している */
 int  aout_open(MAout *a, u32 hz, u32 ch);              /* sndl_voice_new(&fmt, &voice) と枚 3 つ。NOSPC。sndl が開いているかは見ない (呼び手が NOAUDIO を渡す) */
@@ -57,9 +58,9 @@ static inline void aout_swap16(s16 *pcm, u32 samples)
     u32 i = 0;
     for (; i + 1 < samples; i += 2) {
         uint32_t v;
-        memcpy(&v, pcm + i, 4);
+        __builtin_memcpy(&v, pcm + i, 4);
         v = ((v & 0x00ff00ffu) << 8) | ((v >> 8) & 0x00ff00ffu);
-        memcpy(pcm + i, &v, 4);
+        __builtin_memcpy(pcm + i, &v, 4);
     }
     if (i < samples) pcm[i] = __builtin_bswap16(pcm[i]);
 }
@@ -71,22 +72,26 @@ int  aout_clock(MAout *a, s64 *us);                    /* sndl_voice_pos の枚�
 void aout_pause(MAout *a, int on);                     /* on: sndl_voice_stop。off: 鳴らし始めの条件 (2 枚か eof) を満たしていれば sndl_voice_play */
 void aout_reset(MAout *a, s64 got);                    /* sndl_voice_reset → 枚を全部回収 (作りかけも捨てる)、last = got、started = done = 0。paused はそのまま */
 void aout_close(MAout *a);
-typedef struct MVout { GX *g; GXSurface *screen; u32 ag, fmt, hw, w, h; GXRect target;   /* 絵の出口 (ML/vout.c)。hw = 装置の MPEG の道か */
-                       MFrame fr[4]; GFX2_VideoAllocation up[2]; u8 up_i, overlay, depth8; } MVout;
-int     vout_open(MVout *v, GX *g, const MStream *s);  /* 道を決めてから面を取る (§4)。0 / NOSPC / 装置の誤り */
-MFrame *vout_get(MVout *v);                            /* 空きの面。0 = 無い (デコーダーは put で 1 を返す) */
-int     vout_fill(MVout *v, MFrame *f, const u8 *y, const u8 *cb, const u8 *cr, u32 ys, u32 cs);  /* 主記憶の 3 面を f へ行ごとに写す (pl_mpeg・h264bsd) */
-int     vout_show(MVout *v, MFrame *f);                /* 主記憶の面は up[] の片方へ gfx2_video_upload → 重ね合わせの差し替えか blit + present。STALE は中で面を取り直す */
-void    vout_drop(MVout *v, MFrame *f, u8 bit);        /* hold の bit を下ろす */
-void    vout_close(MVout *v);                          /* 重ね合わせを外し、面を返す */
+typedef struct MVout {
+    GX *g;
+    u32 a, ag, sid, sgen, sw, sh, fmt, cpp, w, h;
+    GXRect target;
+    GFX2_VideoAllocation up[2];
+    u8 up_i, hw;
+    u8 *line, *out;
+    u16 *xmap;
+} MVout;
+int vout_open(MVout *v, GX *g, const MStream *s);
+int vout_show(MVout *v, const MFrame *f);
+void vout_close(MVout *v);
 struct Media { Mio f; const MReader *rd; void *rs; MStream st[8]; u32 nst; int ai, vi, full;   /* ai・vi = 選んだ流れ (無ければ -1)。full = fill が 0 を返した時に入らなかった流れ */
     const MDecoder *adec, *vdec; void *ad, *vd; MAout ao; MVout vo; u8 has_ao, has_vo;
-    MFrame *wait; u64 samples; s64 next_pts, base_pts, base_time, now; u8 clock;   /* wait = 出し待ちの 1 枚、next_pts = その次の絵の時刻。clock: 0 止めてある、1 音、2 sys_time_now */
-    u32 fed;                                            /* 渡し済みの絵のバイト数 (0 = 無い)。get が 0 を返した後に mq_eat する。同じ絵を 2 度 put しない */
-    u8 state, paused, a_end, v_end, skip_key;           /* state: 0 開けなかった (情報だけ)、1 開いた、2 再生中、3 終わった。v_end: 1 = put(0) を渡した、2 = 残りも出し終えた */
+    MFrame *wait; u64 samples; s64 next_pts, video_end, base_pts, base_time, now; u8 clock;   /* wait = 出し待ちの 1 枚、next_pts = 次の音の時刻、video_end = 最後の絵の表示期限。clock: 0 止めてある、1 音、2 sys_time_now */
+    u8 state, paused, a_end, v_end, skip_key, catching_up, pending;           /* state: 0 開けなかった (情報だけ)、1 開いた、2 再生中、3 終わった。v_end: 1 = put(0) を渡した、2 = 残りも出し終えた */
     u32 flags, shown, dropped; MediaInfo info; };
 
 typedef struct { u64 start, end; u32 stride, spb; } Wav;
+int mpv_header(Media *m, MStream *s, const u8 *p, u32 n);
 extern const MReader mr_wav, *const media_readers[];
 extern const MDecoder md_pcm, *const media_decoders[];
 

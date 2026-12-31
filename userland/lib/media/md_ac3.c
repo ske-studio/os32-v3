@@ -11,7 +11,7 @@ static int audio(void *d, const u8 *p, u32 n, int eof, MPcmOut *o)
 {
     u32 used = 0;
     o->le = 0;
-    while (o->frames < SHEET_FRAMES && used < n) {
+    while (used < n) {
         const u8 *q = p + used;
         u32 left = n - used;
         Ac3Hdr h;
@@ -30,6 +30,7 @@ static int audio(void *d, const u8 *p, u32 n, int eof, MPcmOut *o)
                 ac3_reset(d);
             }
             o->frames += 1536;
+            return used + h.size;   /* 1 枠ずつ戻り、間に sndl_pump を通す */
         }
         used += h.size;
     }

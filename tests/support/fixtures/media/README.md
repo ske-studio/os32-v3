@@ -18,3 +18,26 @@
 | mono.ac3 | 同上、`sample_rate=32000`・`-ac 1 -b:a 64k` | AC-3 1/0、21 枠 = 32,256 フレーム |
 | s51.ac3 | 300・500・700・60・1,100・1,300 Hz の `sine=f=…:r=48000:d=0.5` 6 本を `join=inputs=6:channel_layout=5.1:map=0.0-FL\|1.0-FR\|2.0-FC\|3.0-LFE\|4.0-BL\|5.0-BR`、`-c:a ac3 -b:a 224k` | AC-3 3/2 + LFE、16 枠 × 896 B = 24,576 フレーム |
 | e.eac3 | st.ac3 と同じで `duration=0.25`・`-c:a eac3` | E-AC-3 (断る物) |
+| bars.m1v | `ffmpeg V -i raw30.yuv C -f mpeg1video` | MPEG-1、64×48、30 枚/秒、30 枚 (I 3・P 9・B 18)、B で終わる |
+| av.mpg | `ffmpeg V -i raw30.yuv S(1) C A` | MPEG-1 の PS。絵 30 枚 + MP2 39 枠 (44,928 フレーム) |
+| ashort.mpg | `ffmpeg V -i raw30.yuv S(0.5) C A` | 同、絵 30 枚 + 20 枠 (23,040 フレーム)。音が先に終わる |
+| vshort.mpg | `ffmpeg V -i raw15.yuv S(1) C A` | 同、絵 15 枚 + 39 枠。絵が先に終わる |
+
+絵の素材の `V` は `-f rawvideo -pix_fmt yuv420p -s 64x48 -r 30`、`C` は `-c:v mpeg1video -b:v 120k -g 12 -bf 2 -aspect 4:3`、`A` は `-c:a mp2 -ac 1 -b:a 64k -f mpeg`、`S(秒)` は `-f lavfi -i "sine=frequency=1000:sample_rate=44100:duration=秒"`。raw30.yuv・raw15.yuv は次の台本に枚数 (30・15) と名前を渡して作る。
+
+```python
+import sys
+# 64x48 yuv420p、n 枚。上 32 行 = 赤・緑・青の縦縞 (BT.601)、下 16 行 = 明るさ 40 + 6k の灰 (k = こまの番号)
+n = int(sys.argv[1]); out = open(sys.argv[2], "wb")
+col = [(81, 90, 240), (145, 54, 34), (41, 240, 110)]
+for k in range(n):
+    y = bytearray(); u = bytearray(); v = bytearray()
+    for r in range(48):
+        for x in range(64):
+            y.append(col[min(x * 3 // 64, 2)][0] if r < 32 else 40 + 6 * k)
+    for r in range(24):
+        for x in range(32):
+            c = col[min(x * 3 // 32, 2)] if r < 16 else (0, 128, 128)
+            u.append(c[1]); v.append(c[2])
+    out.write(y + u + v)
+```

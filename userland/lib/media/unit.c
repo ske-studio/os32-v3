@@ -1,9 +1,66 @@
 #include "media_int.h"
 
+/* A start code can straddle two words. Test the four possible starts
+   only in words containing a zero byte. */
+u32 start_code(const u8 *p, u32 n, u32 i)
+{
+    while (i + 4 <= n) {
+        uint32_t v;
+        __builtin_memcpy(&v, p + i, 4);
+        if ((v - 0x01010101u) & ~v & 0x80808080u) {
+            for (u32 j = i; j < i + 4 && j + 4 <= n; j++)
+                if (!p[j] && !p[j+1] && p[j+2] == 1) return j;
+        }
+        i += 4;
+    }
+    return n;
+}
+
+static int picture(MStream *s, MUnit *u)
+{
+    MQueue *q = &s->q;
+    const u8 *p = u->p;
+    u32 n = u->n, pos = 0, end;
+    int gop = 0;
+    for (;;) {
+        pos = start_code(p, n, pos);
+        if (pos == n) return q->eof ? 2 : 0;
+        if (!p[pos+3]) break;
+        if (p[pos+3] == 0xb8) gop = 1;
+        pos += 4;
+    }
+    if (pos + 6 > n) return q->eof ? 2 : 0;
+    end = pos + 6;
+    while ((end = start_code(p, n, end)) < n) {
+        u8 code = p[end+3];
+        if (!code || code == 0xb3 || code == 0xb8) break;
+        end += 4;
+    }
+    if (end == n && !q->eof) return 0;
+    u32 type = (p[pos+5] >> 3) & 7;
+    u->key = type == 1;
+    u->ref = type != 3;
+    u->n = u->eat = end;
+    if (gop) {
+        s->gop_base += s->gop_n * s->period;
+        s->gop_n = 0;
+    }
+    s64 delta = (p[pos+4] * 4 + (p[pos+5] >> 6)) * s->period;
+    MMark *mark = q->mk + q->mr;
+    while (mark->off + mark->len <= q->r + pos) mark++;
+    if (mark->pts != MP_NOPTS) {
+        s->gop_base = mark->pts - delta;
+        mark->pts = MP_NOPTS;
+    }
+    u->pts = s->gop_base + delta;
+    s->gop_n++;
+    return 1;
+}
+
 int media_unit(MStream *s, MUnit *u)
 {
     MQueue *q = &s->q;
     if (q->r == q->w) return q->eof ? 2 : 0;
     *u = (MUnit){.p = q->base + q->r, .n = q->w - q->r, .pts = q->mk[q->mr].pts};
-    return 1;
+    return s->cut == 1 ? picture(s, u) : 1;
 }

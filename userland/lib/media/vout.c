@@ -1,0 +1,295 @@
+#include "media_int.h"
+#include "os32_gfx2_ext2d.h"
+
+static int lum[256], red[256], gu[256], gv[256], blue[256];
+static u8 ri[307], gi[307], bi[307];
+static const u8 dither[4][4] = {
+    {1,27,7,33}, {39,14,46,20}, {11,36,4,30}, {49,24,43,17}
+};
+
+static void tables(void)
+{
+    for (int i = 0; i < 256; i++) {
+        lum[i] = 74 * (i - 16) + 32;
+        red[i] = 102 * (i - 128);
+        gu[i] = -25 * (i - 128);
+        gv[i] = -52 * (i - 128);
+        blue[i] = 129 * (i - 128);
+    }
+    for (int i = 0; i < 306; i++) {
+        ri[i] = 16 + i / 51 * 36;
+        gi[i] = i / 51 * 6;
+        bi[i] = i / 51;
+    }
+}
+
+#define CLIP(c) ((c) < 0 ? 0 : (c) > 16383 ? 255 : (c) >> 6)
+#if defined(__i386__) || defined(__x86_64__)
+#include <mmintrin.h>
+__attribute__((target("mmx")))
+#endif
+static __attribute__((noinline)) void vout_yuv_row(u8 *dst, const u8 *y,
+    const u8 *cb, const u8 *cr, u32 w, u32 fmt, u32 sy)
+{
+    const u8 *phase = dither[sy & 3];
+    u32 x = 0;
+#if defined(__i386__) || defined(__x86_64__)
+    /* media_open checked MMX. Duplicate each chroma sample horizontally. */
+    const __m64 zero = _mm_setzero_si64();
+    const __m64 d = _mm_set_pi16(phase[3], phase[2], phase[1], phase[0]);
+    for (; x + 8 <= w; x += 8) {
+        __m64 yy = *(const __m64 *)(y + x), u, v, red8[2], green8[2], blue8[2];
+        int a, b;
+        __builtin_memcpy(&a, cb + x/2, 4);
+        __builtin_memcpy(&b, cr + x/2, 4);
+        u = _mm_sub_pi16(_mm_unpacklo_pi8(_mm_cvtsi32_si64(a), zero), _mm_set1_pi16(128));
+        v = _mm_sub_pi16(_mm_unpacklo_pi8(_mm_cvtsi32_si64(b), zero), _mm_set1_pi16(128));
+        for (int j = 0; j < 2; j++) {
+            __m64 l = j ? _mm_unpackhi_pi8(yy, zero) : _mm_unpacklo_pi8(yy, zero);
+            __m64 p = j ? _mm_unpackhi_pi16(u,u) : _mm_unpacklo_pi16(u,u);
+            __m64 q = j ? _mm_unpackhi_pi16(v,v) : _mm_unpacklo_pi16(v,v);
+#define MUL(t,k) _mm_mullo_pi16(t, _mm_set1_pi16(k))
+#define CHANNEL(t) _mm_srai_pi16(_mm_adds_pi16(l, t), 6)
+            l = _mm_add_pi16(MUL(l,74), _mm_set1_pi16(32 - 16*74));
+            red8[j] = CHANNEL(MUL(q,102));
+            green8[j] = CHANNEL(_mm_add_pi16(MUL(p,-25), MUL(q,-52)));
+            blue8[j] = CHANNEL(MUL(p,129));
+#undef CHANNEL
+#undef MUL
+        }
+        __m64 r = _mm_packs_pu16(red8[0], red8[1]);
+        __m64 g = _mm_packs_pu16(green8[0], green8[1]);
+        __m64 b8 = _mm_packs_pu16(blue8[0], blue8[1]);
+        if (fmt == GFX2_FMT_XRGB8888) {
+            __m64 bg = _mm_unpacklo_pi8(b8,g), rz = _mm_unpacklo_pi8(r,zero);
+            __m64 hi = _mm_unpackhi_pi8(b8,g), rh = _mm_unpackhi_pi8(r,zero);
+            __m64 *out = (__m64 *)(dst + 4*x);
+            out[0] = _mm_unpacklo_pi16(bg,rz);
+            out[1] = _mm_unpackhi_pi16(bg,rz);
+            out[2] = _mm_unpacklo_pi16(hi,rh);
+            out[3] = _mm_unpackhi_pi16(hi,rh);
+        } else if (fmt == GFX2_FMT_RGB565) {
+            r = _mm_and_si64(r, _mm_set1_pi8(-8));
+            g = _mm_and_si64(g, _mm_set1_pi8(-4));
+            b8 = _mm_srli_pi16(_mm_and_si64(b8, _mm_set1_pi8(-8)), 3);
+            __m64 *out = (__m64 *)(dst + 2*x);
+            out[0] = _mm_or_si64(_mm_unpacklo_pi8(b8,r), _mm_slli_pi16(_mm_unpacklo_pi8(g,zero),3));
+            out[1] = _mm_or_si64(_mm_unpackhi_pi8(b8,r), _mm_slli_pi16(_mm_unpackhi_pi8(g,zero),3));
+        } else {
+            __m64 n[2];
+            for (int j = 0; j < 2; j++) {
+                /* 0〜304 では、1286 を掛けた上の 16 bit が 51 で割った商と同じ */
+#define LEVEL(c) _mm_mulhi_pi16(_mm_add_pi16(j ? _mm_unpackhi_pi8(c,zero) : _mm_unpacklo_pi8(c,zero), d), _mm_set1_pi16(1286))
+                n[j] = _mm_add_pi16(
+                    _mm_add_pi16(_mm_mullo_pi16(LEVEL(r), _mm_set1_pi16(36)), _mm_set1_pi16(16)),
+                    _mm_add_pi16(_mm_mullo_pi16(LEVEL(g), _mm_set1_pi16(6)), LEVEL(b8)));
+#undef LEVEL
+            }
+            *(__m64 *)(dst + x) = _mm_packs_pu16(n[0], n[1]);
+        }
+    }
+    _mm_empty();
+#endif
+    for (; x < w; x++) {
+        int l = lum[y[x]], u = cb[x/2], v = cr[x/2];
+        int r = CLIP(l + red[v]), g = CLIP(l + gu[u] + gv[v]), b = CLIP(l + blue[u]);
+        if (fmt == GFX2_FMT_INDEX8) {
+            int d = phase[x & 3];
+            dst[x] = ri[r+d] + gi[g+d] + bi[b+d];
+        } else if (fmt == GFX2_FMT_RGB565) {
+            u16 c = ((r & 248) << 8) | ((g & 252) << 3) | (b >> 3);
+#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+            c = __builtin_bswap16(c);
+#endif
+            __builtin_memcpy(dst + 2*x, &c, 2);
+        } else {
+            uint32_t c = (r << 16) | (g << 8) | b;
+#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+            c = __builtin_bswap32(c);
+#endif
+            __builtin_memcpy(dst + 4*x, &c, 4);
+        }
+    }
+}
+
+#if defined(__i386__) || defined(__x86_64__)
+__attribute__((target("mmx")))
+#endif
+static __attribute__((noinline)) void vout_uv_row(u8 *dst, const u8 *cb, const u8 *cr, u32 n)
+{
+    u32 x = 0;
+#if defined(__i386__) || defined(__x86_64__)
+    for (; x + 8 <= n; x += 8) {
+        __m64 u = *(const __m64 *)(cb + x), v = *(const __m64 *)(cr + x);
+        __m64 *out = (__m64 *)(dst + 2*x);
+        out[0] = _mm_unpacklo_pi8(u, v);
+        out[1] = _mm_unpackhi_pi8(u, v);
+    }
+    _mm_empty();
+#endif
+    for (; x + 2 <= n; x += 2) {
+        u16 u, v;
+        __builtin_memcpy(&u, cb + x, 2);
+        __builtin_memcpy(&v, cr + x, 2);
+#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+        uint32_t pair = ((uint32_t)(u & 0xff00) << 16) | ((v & 0xff00) << 8) |
+                        ((u & 255) << 8) | (v & 255);
+#else
+        uint32_t pair = (u & 255) | ((v & 255) << 8) |
+                        ((u & 0xff00) << 8) | ((uint32_t)(v & 0xff00) << 16);
+#endif
+        __builtin_memcpy(dst + 2*x, &pair, 4);
+    }
+    if (x < n) {
+        dst[2*x] = cb[x];
+        dst[2*x+1] = cr[x];
+    }
+}
+
+static int overlay_set(MVout *v, int i, u32 check)
+{
+    GFX2_VideoOverlaySet set = {
+        .h = {.code = GFX2_EXT_OVERLAY_SET, .bytes = sizeof(set)}, .check = check,
+        .f = v->up[i].frame, .src = {0,0,v->w,v->h}, .target = v->target,
+        .filter = GFX2_VIDEO_FILTER_BILINEAR
+    };
+    return gfx2_draw_extended(v->g, NULL, NULL, NULL, &set.h);
+}
+
+static int overlay_open(MVout *v, u32 fmt)
+{
+    int n = 0;
+    while (n < 2 && !gfx2_video_create(v->a, v->ag, fmt, v->w, v->h,
+                                       GFX2_POOL_VRAM, &v->up[n])) n++;
+    if (n == 2 && overlay_set(v, 0, 1) == GFX2_HOW_HW) return 1;
+    while (n) gfx2_video_free(v->a, v->ag, &v->up[--n]);
+    return 0;
+}
+
+static int overlay_show(MVout *v, const MFrame *f)
+{
+    int i = v->up_i ^ 1;
+    const GFX2_VideoFrame *frame = &v->up[i].frame;
+    int nv12 = frame->fmt == GFX2_VIDEO_FMT_NV12;
+    for (int p = 0; p < (nv12 ? 2 : 3); p++) {
+        void *va;
+        u32 pitch, sid = frame->p[p].sid;
+        int rc = kapi->gfx2_lock(sid, 0, &va, &pitch);
+        if (rc) return rc;
+        for (u32 y = 0; y < (p ? v->h/2 : v->h); y++) {
+            u8 *row = (u8 *)va + y * pitch;
+            const u8 *src = f->pl[p] + y * f->pitch[p];
+            if (p && nv12)
+                vout_uv_row(row, src, f->pl[2] + y * f->pitch[2], v->w/2);
+            else memcpy(row, src, p ? v->w/2 : v->w);
+        }
+        rc = kapi->gfx2_unlock(sid);
+        if (rc) return rc;
+    }
+    int rc = overlay_set(v, i, 0);
+    if (!rc) v->up_i = i;
+    return rc;
+}
+
+void vout_close(MVout *v)
+{
+    if (v->hw) {
+        GFX2_VideoOverlayOff off = {.h = {.code = GFX2_EXT_OVERLAY_OFF, .bytes = sizeof(off)}};
+        gfx2_draw_extended(v->g, NULL, NULL, NULL, &off.h);
+        for (int i = 0; i < 2; i++) gfx2_video_free(v->a, v->ag, &v->up[i]);
+        return;                         /* 裏の面は vout_open の黒のまま */
+    }
+    /* mplay keeps GX open across files, including subsequent audio. */
+    GXSurface *screen;
+    GXColor black = v->cpp == 1 ? (GXColor){GX_COLOR_INDEX,0} : (GXColor){GX_COLOR_ARGB,0xff000000};
+    if (!gfx2_draw_screen(v->g, &screen) &&
+        !gfx2_draw_fill(screen, (GXRect){0,0,v->sw,v->sh}, black))
+        gfx2_draw_present(v->g, NULL);
+    free(v->line);
+    free(v->out);
+    free(v->xmap);
+}
+
+int vout_open(MVout *v, GX *g, const MStream *s)
+{
+    GXSurface *screen;
+    GFX2_SessionInfo si;
+    int sw, sh, rc;
+    u32 colors;
+    *v = (MVout){.g = g, .w = s->w & ~1u, .h = s->h & ~1u};
+    if ((rc = gfx2_draw_screen(g, &screen)) ||
+        (rc = gfx2_draw_ident(g, screen, &v->a, &v->ag, &v->sid, &v->sgen)) ||
+        (rc = kapi->gfx2_session_info(v->a, &si)) ||
+        (rc = gfx2_draw_screen_info(g, &sw, &sh, &colors))) return rc;
+    if (si.colors == 16) return OS32_ERR_NOSYS;
+    v->sw = sw;
+    v->sh = sh;
+    v->fmt = si.transfer_fmt;
+    v->cpp = v->fmt == GFX2_FMT_INDEX8 ? 1 : v->fmt == GFX2_FMT_RGB565 ? 2 : 4;
+    int dw = v->w * s->par_n / s->par_d, dh = v->h;
+    int w = sw, h = sh;
+    if (dw * sh <= sw * dh) w = dw * sh / dh;
+    else h = dh * sw / dw;
+    w &= ~1;
+    h &= ~1;
+    if (!w || !h) return OS32_ERR_INVAL;
+    v->target = (GXRect){(sw-w)/2, (sh-h)/2, w, h};
+    GXColor black = v->cpp == 1 ? (GXColor){GX_COLOR_INDEX,0} : (GXColor){GX_COLOR_ARGB,0xff000000};
+    if ((rc = gfx2_draw_fill(screen, (GXRect){0,0,sw,sh}, black)) ||
+        (rc = gfx2_draw_present(g, NULL))) return rc;
+    v->hw = overlay_open(v, GFX2_VIDEO_FMT_NV12) || overlay_open(v, GFX2_VIDEO_FMT_I420);
+    if (v->hw) return 0;
+    v->line = malloc(v->w * v->cpp);
+    v->xmap = malloc(w * sizeof(u16));
+    v->out = malloc(w * h * v->cpp);
+    if (!v->line || !v->xmap || !v->out) rc = OS32_ERR_NOSPC;
+    if (!rc && v->cpp == 1) {
+        u32 rgb[216];
+        for (int i = 0; i < 216; i++)
+            rgb[i] = (i/36 * 65536 + i/6%6 * 256 + i%6) * 51;
+        rc = gfx2_draw_palette(g, 16, 216, rgb);
+    }
+    if (rc) {
+        vout_close(v);
+        return rc;
+    }
+    tables();
+    for (int x = 0; x < w; x++) v->xmap[x] = x * v->w / w;
+    return 0;
+}
+
+int vout_show(MVout *v, const MFrame *f)
+{
+    if (v->hw) return overlay_show(v, f);
+    GXRect t = v->target;
+    const u16 *map = v->xmap;
+    u32 pitch = t.w * v->cpp;
+    for (int ty = 0, prev = -1; ty < t.h; ty++) {
+        int sy = ty * v->h / t.h;
+        u8 *row = v->out + ty * pitch;
+        if (sy == prev) {
+            memcpy(row, row - pitch, pitch);
+            continue;
+        }
+        prev = sy;
+        vout_yuv_row(v->line, f->pl[0] + sy * f->pitch[0],
+                     f->pl[1] + sy/2 * f->pitch[1], f->pl[2] + sy/2 * f->pitch[2],
+                     v->w, v->fmt, sy);
+#define SCALE(type) do { \
+        const type *src = (const type *)v->line; \
+        type *out = (type *)row; \
+        for (int x = 0; x < t.w; x++) out[x] = src[map[x]]; \
+    } while (0)
+        switch (v->cpp) {
+        case 1: SCALE(u8); break;
+        case 2: SCALE(u16); break;
+        case 4: SCALE(uint32_t); break;
+        }
+#undef SCALE
+    }
+    GFX2_Op op = {.op = GFX2_OP_HOSTDATA, .dst = v->sid, .dx = t.x, .dy = t.y,
+                  .dw = t.w, .dh = t.h, .pitch = pitch, .data = (u32)v->out};
+    u32 done, fence;
+    int rc = kapi->gfx2_submit(v->a, &op, 1, v->ag, &done, &fence);
+    return rc ? rc : gfx2_draw_present(v->g, &t);
+}

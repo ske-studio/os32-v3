@@ -77,12 +77,28 @@ def verify(config):
     with tempfile.TemporaryDirectory() as tmp:
         player = Path(tmp) / "player"
         run("cc", "-O2", "-Wno-attributes", "-I" + str(fixture), "-Isdk/include",
-            "-Isdk/include/os32", "-Iuserland/lib", "-Ilib", "-Ilib/media/minimp3", message_include(tmp),
+            "-Isdk/include/os32", "-Iuserland/lib", "-Ilib", "-Ilib/media/minimp3", "-Ilib/media/pl_mpeg", message_include(tmp),
             "-ffunction-sections", "-Wl,--gc-sections", fixture / "player.c", *sorted(Path("userland/lib/media").glob("*.c")),
             "-Ilib/media/ac3", *sorted(Path("lib/media/ac3").glob("*.c")),
             "-Ilib/dr_flac", "-Ilib/media/ogg", "-Ilib/media/tremor", "-DHAVE_ALLOCA_H",
             "lib/dr_flac/dr_flac_os32.c", *sorted(Path("lib/media/ogg").glob("*.c")),
             *sorted(Path("lib/media/tremor").glob("*.c")), "-o", player)
+        for scene in ("1", "2", "3", "4hw", "4sw"):
+            subprocess.run([player, "video", scene], input=(fixture / "bars.m1v").read_bytes(),
+                           check=True, timeout=10)
+        movies = ("av", "ashort", "vshort", "av", "av", "av")
+        for scene, name in enumerate(movies, start=5):
+            pcm = subprocess.check_output([player, "video", str(scene)],
+                                          input=(fixture / (name + ".mpg")).read_bytes(), timeout=10)
+            if scene == 5:
+                samples = memoryview(pcm).cast("h")
+                crossings = sum(a <= 500 < b for a, b in zip(samples, samples[1:]))
+                if abs(crossings - 1000) > 3:
+                    raise Failure(f"PS crossings {crossings}")
+        av = (fixture / "av.mpg").read_bytes()
+        # The last 1991 bytes are padding. Also cut the MP2 payload and PES header.
+        for cut in (1, 1000, 2000, 2030):
+            subprocess.run([player, "video", "11"], input=av[:-cut], check=True, timeout=10)
         ac3_scenes(player, fixture)
         for name, ch, frames in [("cbr", 2, 46080), ("vbr", 1, 46080), ("plain", 1, 23616)]:
             data = (fixture / (name + ".mp3")).read_bytes()

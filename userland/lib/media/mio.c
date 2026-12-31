@@ -39,7 +39,7 @@ int mio_copy(Mio *f, u64 off, void *dst, u32 n)
         p += take;
         off += take;
         n -= take;
-        if (n && sndl_pump()) return OS32_ERR_IO;
+        if (n && f->pump && sndl_pump()) return OS32_ERR_IO;
     }
     return 0;
 }

@@ -20,11 +20,11 @@ static u32 unpack(u32 fmt, const unsigned char *row, u32 x)
     if (fmt == GFX2_FMT_L8) return 0xff000000u | row[x] * 0x010101u;
     if (fmt == GFX2_FMT_XRGB8888 || fmt == GFX2_FMT_ARGB8888) {
         u32 v;
-        memcpy(&v, row + 4*x, 4);
+        __builtin_memcpy(&v, row + 4*x, 4);
         return fmt == GFX2_FMT_XRGB8888 ? v | 0xff000000u : v;
     }
     unsigned short v;
-    memcpy(&v, row + 2*x, 2);
+    __builtin_memcpy(&v, row + 2*x, 2);
     if (fmt == GFX2_FMT_ARGB4444) {
         u32 n = ((u32)(v & 0xf000) << 12) | ((v & 0xf00) << 8) |
                 ((v & 0xf0) << 4) | (v & 15);
@@ -84,7 +84,7 @@ int g3d_sw_lod(G3D *d, u32 unit, const G3D_TLV *a, const G3D_TLV *b, const G3D_T
     float r = __builtin_fabsf(uv) * s->w * s->h / __builtin_fabsf(area);
     if (r <= 0) return 0;
     u32 bits;
-    memcpy(&bits, &r, 4);
+    __builtin_memcpy(&bits, &r, 4);
     int e = (int)(bits >> 23) - 127, m = (bits >> 15) & 255;
     long long lod = ((e*256 + m) >> 1) + (long long)t->lod_bias;
     if (lod < t->lod_min) lod = t->lod_min;

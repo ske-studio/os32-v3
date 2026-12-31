@@ -20,6 +20,7 @@ static int first_frame(const u8 *p, u32 n, mp3dec_frame_info_t *f)
 
 static int probe(const u8 *p, u32 n, const char *ext)
 {
+    if (n >= 4 && be32(p) == 0x1b3) return 85;
     Ac3Hdr h;
     if (ac3_header(p, n, &h) && (h.size + 2 > n ||
         (p[h.size] == 0x0b && p[h.size + 1] == 0x77))) return 80;
@@ -88,12 +89,52 @@ static int tagged(const u8 *p, u32 n, int ch, u32 *frames, Raw *r)
     return 1;
 }
 
+int mpv_header(Media *m, MStream *s, const u8 *p, u32 n)
+{
+    static const u16 aspect[] = {10000,6735,7031,7615,8055,8437,8935,
+                                 9157,9815,10255,10695,10950,11575,12015};
+    static const u16 fps[] = {23976,24000,25000,29970,30000,50000,59940,60000};
+    if (!p || n < 12 || be32(p) != 0x1b3) return OS32_ERR_IO;
+    s->w = p[4] * 16 + (p[5] >> 4);
+    s->h = (p[5] & 15) * 256 + p[6];
+    u32 par = p[7] >> 4, rate = p[7] & 15;
+    if (!par || par > 14 || !rate || rate > 8 || s->w < 2 || s->h < 2) return OS32_ERR_IO;
+    s->par_n = 10000;
+    s->par_d = aspect[par-1];
+    s->fps1000 = fps[rate-1];
+    s->period = 1000000000 / s->fps1000;
+    /* Each optional quantization matrix adds 64 bytes. */
+    u32 end = 12 + ((p[11] & 2) ? 64 : 0);
+    if (end <= n && (p[end-1] & 1)) end += 64;
+    int ext = end + 4 <= n && be32(p + end) == 0x1b5;
+    s->codec = ext ? MC_MPEG2 : MC_MPEG1;
+    strcpy(m->info.v_name, ext ? "MPEG-2" : "MPEG-1");
+    s->cut = 1;
+    return 0;
+}
+
+static int raw_video(Media *m, MStream *s)
+{
+    u32 n = m->f.size < 144 ? m->f.size : 144;
+    const u8 *p = mio_at(&m->f, 0, n);
+    if (mpv_header(m, s, p, n)) return OS32_ERR_IO;
+    m->nst = 1;
+    u32 bits = be32(p + 8) >> 14;
+    if (bits && bits != 0x3ffff) {
+        m->info.bitrate = bits * 400;
+        m->info.dur_ms = m->f.size * 8000 / m->info.bitrate;
+        m->info.frames = (u64)m->info.dur_ms * s->fps1000 / 1000000;
+    }
+    return 0;
+}
+
 static int raw_open(Media *m)
 {
     MStream *s = m->st;
     u64 end = m->f.size;
     Ac3Hdr h;
     const u8 *head = mio_at(&m->f, 0, 8);
+    if (head && be32(head) == 0x1b3) return raw_video(m, s);
     if (head && ac3_header(head, 8, &h)) {
         static const u8 channels[] = {2,1,2,3,3,4,4,5};
         m->nst = 1;
@@ -176,6 +217,11 @@ static int fill(Media *m, int want)
 
 static int raw_seek(Media *m, s64 us, int back, s64 *got)
 {
+    if (m->st->cut) {
+        if (us) return OS32_ERR_NOSYS;
+        m->st->pos = *got = 0;
+        return 0;
+    }
     Raw *r = m->rs;
     u64 end = m->f.size, dur = m->info.dur_ms, pos;
     if (r->ac3) {

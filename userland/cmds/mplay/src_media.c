@@ -3,6 +3,12 @@
 
 static Media *media;
 static MediaInfo info;
+static unsigned shown, dropped;
+
+void src_media_summary(void)
+{
+    if (dropped) os32_msg_printf(M_DROPPED, dropped, shown + dropped);
+}
 
 static int step(unsigned long *wait)
 {
@@ -33,10 +39,10 @@ static int seek_media(int relative, long ms)
 
 static int volume_media(long cb)
 {
-    return media_volume(media, cb);
+    return info.a_codec ? media_volume(media, cb) : 0;
 }
 
-static void describe(char *buf, unsigned cap)
+static void describe_audio(char *buf, unsigned cap)
 {
     if (!info.dur_ms) {
         snprintf(buf, cap, "%s %lu.%lukHz %luch", info.a_name,
@@ -53,7 +59,7 @@ static int line(char *buf, unsigned cap)
     if (media_pos(media, &ms)) return OS32_ERR_IO;
     unsigned long t = ms / 1000, end = info.dur_ms / 1000;
     char detail[80];
-    describe(detail, sizeof(detail));
+    describe_audio(detail, sizeof(detail));
     if (!info.dur_ms) snprintf(buf, cap, "%02lu:%02lu / --:--  %s", t / 60, t % 60, detail);
     else snprintf(buf, cap, "%02lu:%02lu / %02lu:%02lu  %s", t / 60, t % 60, end / 60, end % 60, detail);
     return 0;
@@ -61,6 +67,10 @@ static int line(char *buf, unsigned cap)
 
 static void close_media(void)
 {
+    if (media && !media_info(media, &info)) {
+        shown += info.shown;
+        dropped += info.dropped;
+    }
     media_close(media);
     media = 0;
 }
@@ -73,7 +83,9 @@ static int read_info(const char *path, unsigned long flags)
     if (!rc) return 0;
     if (rc == OS32_ERR_NOSYS) {
         if (!info.cpu_ok) os32_out("%s", os32_msg(M_CPU));
-        else os32_msg_printf(M_UNSUPPORTED, path, info.a_name);
+        else if ((flags & MEDIA_NOAUDIO) && !info.v_codec) os32_out(os32_msg(M_NO_VIDEO), path);
+        else if ((flags & MEDIA_NOVIDEO) && !info.a_codec) os32_out(os32_msg(M_NO_SOUND), path);
+        else os32_msg_printf(M_UNSUPPORTED, path, info.v_codec ? info.v_name : info.a_name);
     } else os32_out(os32_msg(M_OPEN_ERROR), path);
     close_media();
     return 1;
@@ -83,7 +95,14 @@ int src_media_info(const char *path)
 {
     if (read_info(path, 0)) return 1;
     char detail[80];
-    describe(detail, sizeof(detail));
+    if (info.v_codec) {
+        unsigned long fps = (info.v_fps1000 + 5) / 10;
+        char audio[80] = "";
+        if (info.a_codec) describe_audio(audio, sizeof(audio));
+        snprintf(detail, sizeof(detail), "%s %lux%lu %lu.%02lufps%s%s",
+                 info.v_name, info.v_w, info.v_h, fps / 100, fps % 100,
+                 info.a_codec ? " + " : "", audio);
+    } else describe_audio(detail, sizeof(detail));
     print_info(path, info.dur_ms, detail);
     close_media();
     return 0;
@@ -92,14 +111,32 @@ int src_media_info(const char *path)
 int src_media_open(const char *path, unsigned long flags, Source *s)
 {
     if (read_info(path, flags)) return 1;
-    if (out_open(info.a_hz / ((info.a_hz + 47999) / 48000))) {
-        os32_out("%s", os32_msg(M_NO_DEVICE));
-    } else if (media_play(media)) {
-        os32_out(os32_msg(M_OPEN_ERROR), path);
-    } else {
-        *s = (Source){step, pause_media, skip, seek_media, line, volume_media, close_media};
-        return 0;
+    int audio = info.a_codec && !info.a_why && !(flags & MEDIA_NOAUDIO);
+    int video = info.v_codec && !info.v_why && !(flags & MEDIA_NOVIDEO);
+    if (!audio) info.a_codec = 0;
+    if (video) {
+        GX *g = screen_open();
+        if (!g || media_video(media, g)) {
+            os32_out("%s", os32_msg(M_NO_SCREEN));
+            if (!audio) goto fail;
+            video = 0;
+        }
     }
+    if (audio && out_open(info.a_hz / ((info.a_hz + 47999) / 48000))) {
+        if (video) {
+            close_media();
+            return src_media_open(path, MEDIA_NOAUDIO, s);
+        }
+        os32_out("%s", os32_msg(M_NO_DEVICE));
+        goto fail;
+    }
+    if (media_play(media)) {
+        os32_out(os32_msg(M_OPEN_ERROR), path);
+        goto fail;
+    }
+    *s = (Source){step, pause_media, skip, seek_media, line, volume_media, close_media};
+    return 0;
+fail:
     close_media();
     return 1;
 }

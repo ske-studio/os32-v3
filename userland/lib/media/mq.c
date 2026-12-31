@@ -48,7 +48,6 @@ void mq_eat(MQueue *q, u32 bytes)
         if (m->off + m->len > q->r) {
             m->len -= q->r - m->off;
             m->off = q->r;
-            m->pts = MP_NOPTS;
             break;
         }
         q->mr++;

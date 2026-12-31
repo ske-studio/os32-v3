@@ -952,14 +952,14 @@ static void transfer(unsigned char *dst, const unsigned char *src, u32 bytes, u3
     for (u32 i = 0; i < bytes; i += unit) {
         if (unit == 2) {
             unsigned short v;
-            memcpy(&v, src+i, 2);
+            __builtin_memcpy(&v, src+i, 2);
             v = g3d_le16(v);
-            memcpy(dst+i, &v, 2);
+            __builtin_memcpy(dst+i, &v, 2);
         } else {
             u32 v;
-            memcpy(&v, src+i, 4);
+            __builtin_memcpy(&v, src+i, 4);
             v = g3d_le32(v);
-            memcpy(dst+i, &v, 4);
+            __builtin_memcpy(dst+i, &v, 4);
         }
     }
 }

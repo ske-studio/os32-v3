@@ -20,7 +20,7 @@
 # ----------------------------------------------------------------------------
 
 # 依存なし (KAPI の共有ヘッダだけで完結する)
-INC_libos32media    = -Ilib/media/minimp3 -Ilib/dr_flac $(TREMOR_INC) -Ilib/media/ac3
+INC_libos32media    = -Ilib/media/pl_mpeg -Ilib/media/minimp3 -Ilib/dr_flac $(TREMOR_INC) -Ilib/media/ac3
 INC_libos32cd       = -Ilib/dr_flac -Ilib
 INC_libmmtime       = -Iuserland/lib/mmtime
 INC_libos32math     = -Iuserland/lib/math

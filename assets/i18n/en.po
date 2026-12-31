@@ -3275,7 +3275,7 @@ msgstr "g3ddemo: 100 frames %lu ms route=%s\n"
 
 msgctxt "app:mplay"
 msgid "usage"
-msgstr "Usage: mplay [-i] [-r] [-t min:sec] [-n track[-track]] FILE...\n"
+msgstr "Usage: mplay [-i] [-a|-v] [-r] [-t min:sec] [-n track[-track]] FILE...\n"
 
 msgctxt "app:mplay"
 msgid "duration"
@@ -3296,6 +3296,22 @@ msgstr "[Paused] "
 msgctxt "app:mplay"
 msgid "track"
 msgstr "Track"
+
+msgctxt "app:mplay"
+msgid "no_screen"
+msgstr "Cannot show video on this screen\n"
+
+msgctxt "app:mplay"
+msgid "no_video"
+msgstr "No video stream: %s\n"
+
+msgctxt "app:mplay"
+msgid "no_sound"
+msgstr "No audio stream: %s\n"
+
+msgctxt "app:mplay"
+msgid "dropped"
+msgstr "Skipped %u of %u pictures\n"
 
 msgctxt "app:mplay"
 msgid "no_device"

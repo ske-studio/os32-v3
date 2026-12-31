@@ -188,9 +188,9 @@ void cd_swap_pcm(u8 *p, u32 bytes)
 {
     while (bytes) {
         unsigned int v;
-        memcpy(&v, p, 4);
+        __builtin_memcpy(&v, p, 4);
         v = ((v & 0xff00ff) << 8) | ((v >> 8) & 0xff00ff);
-        memcpy(p, &v, 4);
+        __builtin_memcpy(p, &v, 4);
         p += 4;
         bytes -= 4;
     }

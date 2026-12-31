@@ -2,6 +2,8 @@
 #define MPLAY_H
 
 #include "sndl.h"
+#include "os32_gfx2_draw.h"
+GX *screen_open(void);
 #include "msg/os32_msg.h"
 #include "msg_mplay.h"
 #include "rt/out.h"
@@ -19,6 +21,7 @@ typedef struct {
     void (*close)(void);
 } Source;
 void print_info(const char *path, unsigned long ms, const char *detail);
+void src_media_summary(void);
 int src_media_info(const char *path);
 int src_cd_info(const char *path);
 int src_media_open(const char *path, unsigned long flags, Source *s);

@@ -1,0 +1,216 @@
+#include "media_int.h"
+#include "minimp3.h"
+#include "../../../sys/include/endian_be.h"
+
+static u32 be16(const u8 *p) { return p[0] * 256u + p[1]; }
+
+typedef struct {
+    u64 pos;
+    s64 base;
+    u8 id[2];
+} Ps;
+
+typedef struct {
+    u32 head, size;
+    s64 pts;
+    u8 id;
+} Packet;
+
+static int probe(const u8 *p, u32 n, const char *ext)
+{
+    (void)ext;
+    return n >= 4 && be32(p) == 0x1ba ? 85 : 0;
+}
+
+/* size includes the header. Leave id zero for packets we skip. */
+static int packet(Mio *f, u64 pos, Packet *pkt)
+{
+    /* Prefix, up to 16 stuffing bytes, STD and both timestamps. */
+    u64 left = f->size - pos;
+    u32 n = left < 34 ? left : 34;
+    const u8 *p = mio_at(f, pos, n);
+    if (!p) return OS32_ERR_IO;
+    *pkt = (Packet){.size = n, .pts = MP_NOPTS};
+    if (n < 6) return 0;
+    if (be32(p) >> 8 != 1 || p[3] < 0xba) {
+        /* Keep three bytes if the next prefix straddles the read boundary. */
+        n = f->base + f->len - pos;
+        u32 next = start_code(p, n, 1);
+        pkt->size = next == n && n < left ? n - 3 : next;
+        return 0;
+    }
+    u8 id = p[3];
+    if (id == 0xba) {
+        if (n < 14 && (p[4] & 0x40)) return 0;
+        pkt->size = p[4] & 0x40 ? 14 + (p[13] & 7) : 12;
+        return 0;
+    }
+    pkt->size = 6 + be16(p + 4);
+    if (pkt->size > left) pkt->size = left;
+    if (id < 0xc0 || id > 0xef) return 0;
+    if (n > pkt->size) n = pkt->size;
+    if (n < 7) return 0;
+    u32 i = 6, len;
+    if ((p[i] & 0xc0) == 0x80) {
+        if (n < 9) return 0;
+        len = p[7] & 0x80 ? 5 : 0;
+        pkt->head = 9 + p[8];
+        i = 9;
+    } else {
+        while (i < n && p[i] == 0xff) i++;
+        if (i < n && (p[i] & 0xc0) == 0x40) i += 2;
+        if (i >= n) return 0;
+        len = p[i] >> 4 == 3 ? 10 : p[i] >> 4 == 2 ? 5 : 0;
+        pkt->head = i + (len ? len : 1);
+    }
+    if (pkt->head >= pkt->size || i + len > n) return 0;
+    if (len)
+        pkt->pts = ((s64)(p[i] & 14) << 29) |
+                   ((be16(p + i + 1) >> 1) << 15) | (be16(p + i + 3) >> 1);
+    pkt->id = id;
+    return 0;
+}
+
+static int stream_index(Ps *ps, u8 id)
+{
+    if (id && id == ps->id[0]) return 0;
+    if (id && id == ps->id[1]) return 1;
+    return -1;
+}
+
+static int identify(Media *m, u64 pos, Packet *pkt)
+{
+    Ps *ps = m->rs;
+    int video = pkt->id >= 0xe0;
+    for (u32 i = 0; i < m->nst; i++)
+        if ((ps->id[i] >= 0xe0) == video) return 0;
+    u32 n = pkt->size - pkt->head;
+    pos += pkt->head;
+    MStream *s = &m->st[m->nst];
+    if (video) {
+        while (n >= 12) {
+            u32 take = n > 4096 ? 4096 : n;
+            const u8 *p = mio_at(&m->f, pos, take);
+            if (!p) return OS32_ERR_IO;
+            u32 i = start_code(p, take, 0);
+            while (i < take && p[i+3] != 0xb3)
+                i = start_code(p, take, i + 4);
+            if (i < take) {
+                pos += i;
+                n -= i;
+                break;
+            }
+            pos += take - 3;
+            n -= take - 3;
+        }
+        if (n < 12) return 0;
+        if (n > 144) n = 144;
+        const u8 *p = mio_at(&m->f, pos, n);
+        if (!p) return OS32_ERR_IO;
+        if (mpv_header(m, s, p, n)) return 0;
+    } else {
+        if (n > 4096) n = 4096;
+        const u8 *p = mio_at(&m->f, pos, n);
+        if (!p) return OS32_ERR_IO;
+        mp3dec_t dec;
+        mp3dec_frame_info_t f;
+        mp3dec_init(&dec);
+        if (!mp3dec_decode_frame(&dec, p, n, NULL, &f)) return 0;
+        pos += f.frame_offset;
+        s->codec = MC_MPA;
+        s->hz = f.hz;
+        s->ch = f.channels;
+        strcpy(m->info.a_name, "MP1");
+        m->info.a_name[2] = '0' + f.layer;
+    }
+    ps->id[m->nst++] = pkt->id;
+    s->pos = pos;
+    s->start = MP_NOPTS;
+    return 0;
+}
+
+static s64 usec(Ps *ps, s64 pts)
+{
+    return pts == MP_NOPTS ? MP_NOPTS : (pts - ps->base) * 100 / 9;
+}
+
+static int ps_open(Media *m)
+{
+    Ps *ps = calloc(1, sizeof(*ps));
+    if (!ps) return OS32_ERR_NOSPC;
+    m->rs = ps;
+    Packet pkt;
+    u64 size = m->f.size;
+    ps->base = MP_NOPTS;
+    u64 limit = 1u << 20;
+    if (limit > size) limit = size;
+    for (u64 pos = 0; pos < limit && m->nst < 2; pos += pkt.size) {
+        if (packet(&m->f, pos, &pkt)) return OS32_ERR_IO;
+        if (!pkt.id || pkt.pts == MP_NOPTS) continue;
+        if (identify(m, pos, &pkt)) return OS32_ERR_IO;
+        int i = stream_index(ps, pkt.id);
+        if (i >= 0 && m->st[i].start == MP_NOPTS) {
+            m->st[i].start = pkt.pts;
+            if (ps->base == MP_NOPTS || pkt.pts < ps->base) ps->base = pkt.pts;
+        }
+    }
+    if (!m->nst) return OS32_ERR_IO;
+    for (u32 i = 0; i < m->nst; i++) m->st[i].start = usec(ps, m->st[i].start);
+    s64 last = ps->base;
+    for (u64 pos = size > 65536 ? size - 65536 : 0; pos < size; pos += pkt.size) {
+        if (packet(&m->f, pos, &pkt)) return OS32_ERR_IO;
+        if (stream_index(ps, pkt.id) >= 0 && pkt.pts > last) last = pkt.pts;
+    }
+    m->info.dur_ms = usec(ps, last) / 1000;
+    if (m->info.dur_ms) m->info.bitrate = size * 8000 / m->info.dur_ms;
+    return 0;
+}
+
+static int fill(Media *m, int want)
+{
+    (void)want;
+    Ps *ps = m->rs;
+    Mio *f = &m->f;
+    if (ps->pos >= f->size) return 2;
+    Packet pkt;
+    u64 end = 0;
+    int added = 0;
+    do {
+        if (packet(f, ps->pos, &pkt)) return OS32_ERR_IO;
+        if (!end) end = f->base + f->len;
+        int i = stream_index(ps, pkt.id);
+        MStream *s = i >= 0 ? &m->st[i] : NULL;
+        if (s && s->used && !s->q.eof && ps->pos + pkt.size > s->pos) {
+            /* media_unit can return a picture before the first sequence header. */
+            if (ps->pos + pkt.head < s->pos) pkt.head = s->pos - ps->pos;
+            u32 n = pkt.size - pkt.head;
+            MQueue *q = &s->q;
+            u8 *dst = mq_room(q, n);
+            if (!dst) {
+                m->full = i;
+                return added;
+            }
+            if (mio_copy(f, ps->pos + pkt.head, dst, n)) return OS32_ERR_IO;
+            mq_put(q, n, usec(ps, pkt.pts), 0);
+            added = 1;
+        }
+        ps->pos += pkt.size;
+    } while (ps->pos < end);
+    return ps->pos >= f->size ? 2 : 1;
+}
+
+static int seek(Media *m, s64 us, int back, s64 *got)
+{
+    (void)back;
+    if (us) return OS32_ERR_NOSYS;
+    Ps *ps = m->rs;
+    ps->pos = *got = 0;
+    return 0;
+}
+
+static void close_ps(Media *m)
+{
+    free(m->rs);
+}
+
+const MReader mr_ps = {"MPEG-PS", probe, ps_open, fill, seek, close_ps};

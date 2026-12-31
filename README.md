@@ -95,7 +95,7 @@ submodule の `apps/` と `game/` は**非公開**で、無くても OS は全�
 - **PC-98**: FM 音源 (OPN / OPNA)、86 音源の PCM、CS4231 (WSS 系) の PCM。**PowerMac**: 内蔵の音声出力 (Screamer)
 - FM 音源の無い機械でも、ソフトウェアの OPNA で FM の曲を鳴らせます
 - `mucom` は MUCOM88 の曲をコンパイルして再生します
-- `mplay` は MP3・WAV・FLAC・Ogg Vorbis・AC-3 と CD のイメージ (CUE・CCD・MDS・NRG など) の音楽を再生します。`cdimg` で曲の一覧と .iso への書き出しができ、`losetup` で中のデータも読めます。エミュレータと両方の実機で、WAV・MP3・MP2 と CD のイメージの再生が最後まで進む事を確かめました (実機の音を耳で聴いた確認、途切れの数、再生中のキー、MDS・NRG などを普通のソフトで作ったイメージの確認はこれから)
+- `mplay` は MP3・WAV・FLAC・Ogg Vorbis・AC-3 と CD のイメージ (CUE・CCD・MDS・NRG など) の音楽、MPEG-1 の動画 (.mpg・.m1v) を再生します。`cdimg` で曲の一覧と .iso への書き出しができ、`losetup` で中のデータも読めます。エミュレータと両方の実機で、WAV・MP3・MP2 と CD のイメージの再生が最後まで進む事を確かめました (実機の音を耳で聴いた確認、途切れの数、再生中のキー、MDS・NRG などを普通のソフトで作ったイメージの確認はこれから)
 
 ### ネットワークとホストの連携
 

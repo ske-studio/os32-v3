@@ -9,6 +9,26 @@ extern KernelAPI *kapi;
 int os32_crt_open_flags = KAPI_O_LARGEFILE;
 static unsigned long out_start;
 
+static GX *screen;
+
+GX *screen_open(void)
+{
+    if (screen) return screen;
+    if (gfx2_draw_enter(0, &screen)) return NULL;
+    int w, h;
+    u32 colors;
+    if (gfx2_draw_screen_info(screen, &w, &h, &colors)) return NULL;
+    if (colors) {
+        for (int bpp = 16; bpp <= 32; bpp *= 2) {
+            GFX2_ModeWant want = {.w = w, .h = h, .bpp = bpp};
+            GFX2_ModeInfo mode;
+            if (!gfx2_draw_mode_pick(screen, &want, &mode) &&
+                !gfx2_draw_mode(screen, mode.id)) break;
+        }
+    }
+    return screen;
+}
+
 int out_open(unsigned long hz)
 {
     static const struct { u32 rate, lead; } modes[] = {
@@ -136,6 +156,11 @@ static int play(Source *s, const char *path, long start_ms)
             }
         }
         if (!rc) continue;
+        if (screen) {
+            kapi->sys_yield();
+            kapi->sys_halt();
+            continue;
+        }
         current[0] = paused ? '1' : '0';
         if (s->line(current + 1, sizeof(current) - 1)) goto error;
         if (volume) {
@@ -181,6 +206,7 @@ static long parse_time(const char *s)
 
 int main(int argc, char **argv, KernelAPI *api)
 {
+    unsigned long flags = 0;
     long start_ms = -1;
     unsigned first = 0, last = 0;
     int repeat = 0, info = 0, start = 1;
@@ -188,6 +214,8 @@ int main(int argc, char **argv, KernelAPI *api)
     while (start < argc && argv[start][0] == '-') {
         const char *arg = argv[start++];
         if (!strcmp(arg, "-i")) info = 1;
+        else if (!strcmp(arg, "-a")) flags |= MEDIA_NOVIDEO;
+        else if (!strcmp(arg, "-v")) flags |= MEDIA_NOAUDIO;
         else if (!strcmp(arg, "-r")) repeat = 1;
         else if (!strcmp(arg, "-t") && start < argc) {
             start_ms = parse_time(argv[start++]);
@@ -200,9 +228,11 @@ int main(int argc, char **argv, KernelAPI *api)
             if (last < first || *end) goto usage;
         } else goto usage;
     }
-    if (start == argc || (info && (repeat || first || start_ms >= 0))) goto usage;
+    if (flags == (MEDIA_NOVIDEO | MEDIA_NOAUDIO)) goto usage;
+    if (start == argc || (info && (flags || repeat || first || start_ms >= 0))) goto usage;
     for (int i = start; i < argc; i++)
-        if (!*argv[i] || argv[i][0] == '-' || (first && !is_cd(argv[i]))) goto usage;
+        if (!*argv[i] || argv[i][0] == '-' ||
+            (first && !is_cd(argv[i])) || (flags == MEDIA_NOAUDIO && is_cd(argv[i]))) goto usage;
 
     sndl_init(api);
     int status = 0, failed = 0, count = argc - start, action = NEXT;
@@ -215,7 +245,7 @@ int main(int argc, char **argv, KernelAPI *api)
         Source s;
         const char *path = argv[i];
         int rc = is_cd(path) ? src_cd_open(path, first, last, repeat && count == 1, &s)
-                             : src_media_open(path, 0, &s);
+                             : src_media_open(path, flags, &s);
         if (rc) {
             status = 1;
             if (++failed == count) break;
@@ -231,6 +261,8 @@ int main(int argc, char **argv, KernelAPI *api)
             if (i > start) i--;
         } else if (++i == argc && repeat) i = start;
     }
+    if (screen && gfx2_draw_close(screen)) status = 1;
+    src_media_summary();
     if (out_start && sndl_close(action == QUIT || action == ERROR ? SND2_CLOSE_ABORT : SND2_CLOSE_DRAIN))
         status = 1;
     return status;
