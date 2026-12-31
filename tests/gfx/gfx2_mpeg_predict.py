@@ -8,6 +8,6 @@ from tests.support.gfx2_host import host_check
 
 if __name__ == "__main__":
     host_check(
-        "gfx2_mpeg_predict", ["userland/lib/gfx/v2/mpeg_predict.c"],
+        "gfx2_mpeg_predict", ["userland/lib/gfx/v2/mpeg_cpu.c", "userland/lib/gfx/v2/ppc/mpeg_mc_fast.c"],
         {},
     )

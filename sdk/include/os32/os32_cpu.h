@@ -2,14 +2,15 @@
 #define OS32_CPU_H
 
 /* 起動時に一度調べて変数に保存し、ループの中では呼ばない。
- * OS32 がアプリに許す能力だけを返す。SSE・SSE2 と AltiVec は
- * OS が CR4.OSFXSR・MSR.VEC を有効にせず、レジスタも退避しない。 */
+ * OS32 がアプリに許す能力だけを返す。SSE・SSE2 は OS が CR4.OSFXSR を立てない。
+ * PowerPC の常駐シェルでも ALTIVEC を返すが、常駐とその呼出先では使わない。 */
 #define OS32_CPU_FPU     (1UL << 0)  /* 浮動小数点の回路 (x86 で無い時は OS が代行) */
 #define OS32_CPU_TSC     (1UL << 1)
 #define OS32_CPU_CMOV    (1UL << 2)
 #define OS32_CPU_MMX     (1UL << 3)
 #define OS32_CPU_MMXEXT  (1UL << 4)  /* AMD の拡張の旗。Intel の CPU では立たない */
 #define OS32_CPU_3DNOW   (1UL << 5)
+#define OS32_CPU_ALTIVEC (1UL << 6)  /* PowerPC USER の MSR.VEC と退避 */
 
 #ifdef __i386__
 static __inline__ int os32_cpu_flag_writable(unsigned long mask)
@@ -65,8 +66,12 @@ static __inline__ unsigned long os32_cpu_caps(void)
         if (features & (1UL << 31)) caps |= OS32_CPU_3DNOW;
     }
     return caps;
-#elif defined(__PPC__) && !defined(_SOFT_FLOAT)
-    return OS32_CPU_FPU;
+#elif defined(__PPC__)
+#ifndef _SOFT_FLOAT
+    return OS32_CPU_ALTIVEC | OS32_CPU_FPU;
+#else
+    return OS32_CPU_ALTIVEC;
+#endif
 #else
     return 0;
 #endif

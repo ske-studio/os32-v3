@@ -1,6 +1,6 @@
 # 持越し台帳 — 延ばした試験・SKIP・ホストだけの合格・未結線
 
-> 状態: **現行 (2026-12-31)** — 開いている行は 86。実機に入っている版は Ra266 が ac9e69c (int-1231c)、G4 が d35452a (int-1231d) (2026-12-31)。行を立てた・閉じた日と理由は各行と閉鎖台帳に書き、ここには足さない。
+> 状態: **現行 (2026-12-31)** — 開いている行は 87。実機に入っている版は Ra266 が ac9e69c (int-1231c)、G4 が d35452a (int-1231d) (2026-12-31)。行を立てた・閉じた日と理由は各行と閉鎖台帳に書き、ここには足さない。
 > 規則: **確かめ待ちの試験だけを持つ**。実装・設計・決定待ちの残りは計画の票 ([V3_PLAN §9](v3/V3_PLAN.md#9-台帳から移した残り-試験でない物) か担当の票) に置く (DECISIONS U98)。終わった行は、証拠の所在を票に書いてから 閉鎖台帳 (アーカイブ: `docs/archive/v3/DEFERRED_CLOSED.md`) へ移す (**元の票がアーカイブ済みなら、証拠の所在は閉鎖台帳の行と、その作業をした今の票に書く** — アーカイブは書き換えない、ユーザー決定 2026-10-22)。実行ログを貼らない。同じ延期を票・引き継ぎ・memory に写さない。
 > ここに行が無い SKIP・未実行は合格に数えない ([ROLES §4](agents/ROLES.md))。FAIL・crash・timeout を延期に書き換えない。関門に着いたら、その関門の行を全部消すまで次へ進まない。
 
@@ -15,7 +15,7 @@
 | (ii-b) 実機 Ra266 立会い — USB の抜き挿し | 6: USB-STAT-1・USB-CLOCK-RA266・USB-TICK-BUDGET-1・USB-LANG・XUSB-RA266・EHCI-PLUG-RA266 |
 | (ii-c) 実機 Ra266 立会い — 見る・聴く | 9: WIN-VRAM-RH・TRI-HPOS-RA266・T4T7-RH・T7B-REALHW・T3D2-D15・DEVRES-P1・GUI-TERM-LIVE-FONT・GF-DATA-RA266・CD-AUDIO-RA266 |
 | (ii-d) 実機 Ra266 立会い — FD と CD | 3: LAN-BULK-RESCUE-FD・RA266-CD-UNIFY-INSTALL・FD-TRACK-WRITE |
-| (iii) 実機 PowerMac G4 (7400) | 10: R128-VIEW-G4・R128-3D-RAW・PPC-OPNA-S6・N11-RH・PPC-LINK-G4・PPC-USB-RH・PPC-SPLASH-G4・PPC-IME-RH・PPC-EHCI-G4・CD-AUDIO-G4 |
+| (iii) 実機 PowerMac G4 (7400) | 11: R128-VIEW-G4・R128-3D-RAW・PPC-OPNA-S6・N11-RH・PPC-LINK-G4・PPC-USB-RH・PPC-SPLASH-G4・PPC-IME-RH・PPC-EHCI-G4・CD-AUDIO-G4・PPC-ALTIVEC-G4 |
 | (iv-b) pc98emu — NP21/W | 14: NOFPU-1・HOSTSVC-4・T4C1-GUEST・T4B-EXT2・H-7・SYNTH-IL・GFX2-W0-DIRECT-GUEST・SLIM-S4AB-GUEST・REDUNDANCY-E-GUEST・T3AB-R1・INPUT-V86・INPUT-CUI-BYTES・IO-TIER-LOAD・H-2 |
 | (iv-c) pc98emu — QEMU の PowerMac | 1: PPC-USB-LAN-RELEASE-DUP |
 | v3 の最終段 — 搭載メモリ量と構成ごと | 2: H-4・GFX-MODES-C480 |
@@ -97,6 +97,7 @@ HDD への導入は済み (51f64a2、HFS のローダも同じ版)。
 | PPC-EHCI-G4 | PowerMac G4 の実機で、USB 2.0 の口に挿した USB メモリの mount・読み書きの照合と、USB 1.1 の鍵盤・マウスが今までどおり動く事。口が無い機体なら、USB 1.1 の道で同じ読み書きを見る。[USB_EHCI_DESIGN](../decisions/usb/USB_EHCI_DESIGN.md) §8・§10 | QEMU mac99 だけで合格 (2026-12-30) | G4 を main の版に更新し、ユーザーが USB メモリを挿した時 |
 | PPC-SPLASH-G4 | [起動ロゴ段 1](../decisions/ppc/PPC_SPLASH_DESIGN.md#8-受入と試験) A6 | G4 の画面幅と行の長さは異なる。実機での位置と復帰は未確認 | PM が HDD 導入後の起動で絵が中央に出てシェルの文字へ戻ることを確認する。1920×1200 なら左上は (640,400) |
 | CD-AUDIO-G4 | 実機 G4 で、`mplay` の CD の音楽が途切れずに鳴るか。見る物と期待の出所は CD-AUDIO-RA266 と同じ ([CD_IMAGE_DESIGN](../decisions/fs/CD_IMAGE_DESIGN.md) §1b・§11 の手順 4) | PowerMac は FLAC の後にバイト順の入れ替えが 1 回入る。QEMU の mac99 には PCM 出力が無く、「音の装置がありません」の表示まで合格。2026-12-31 に G4 (main c0e44e941) で、自作の像の一覧と BINARY・WAVE・FLAC の再生が最後まで進み (終了値 0)、`losetup` と `mount` で中身が読めた。10 秒ぶんの 2 曲の全体の時間は BINARY 10.32 秒、FLAC 10.50 秒。int-1231i でも CD の像の再生は 10.4 秒、終了値 0。耳での確かめと音の途切れの数は未確認 | ユーザーが G4 の前に居る時: CD-AUDIO-RA266 と同じ像と手順で聴く |
+| PPC-ALTIVEC-G4 | 実機 G4 (7400) で、アプリの AltiVec のレジスタが守られるか。配布物に無いので `make ARCH=ppc PLATFORM=powermac build/out/ppc-powermac/user/fp_probe.bin` で作り、`fpvec.bin` の名前で `/usr/bin` に置き (子を自分の名前で起こす)、`fpvec 2` と `fpvec 5` を実行する | QEMU は 7450 と 7400 で見た。QEMU は非正規化数の例外 (0x1600) を出さないので、NJ=1 で始める事が効くかは実機だけで分かる。期待の出所は [arch/ppc](../design/arch/ppc/README.md) の「浮動小数点と AltiVec」 | どちらも `FP-exit=0`。`FP-DIFF` か `vec=0x1600` が出たら不合格。終わった後も LAN の rshell が応答する |
 
 ## (iv-b) pc98emu — NP21/W
 

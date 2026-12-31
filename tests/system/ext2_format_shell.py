@@ -49,10 +49,10 @@ def create_disk(path, case, seed, *, length=None):
                 shutil.copyfileobj(source, disk)
 
 
-def create_seed(folder, program=None):
+def create_seed(folder, *programs):
     files = folder / "files"
     files.mkdir()
-    if program is not None:
+    for program in programs:
         (files / program.name).write_bytes(program.read_bytes())
     (files / "old.txt").write_text(shared.OLD + "\n")
     seed = folder / "seed.ext2"

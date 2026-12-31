@@ -5498,12 +5498,12 @@ class = "gui"
 spec = { path = "docs/decisions/ppc/PPC_GUI_SHLIB_DESIGN.md", section = "8. 段の分け方" }
 subsystem = "system"
 level = "L4"
-sources = ["userland/diag/gxfull.c", "make:iso", "userland/gshell", "userland/rust/libos32gui", "sys/platform/powermac/ppc_kernel.c", "sys/platform/powermac/shell_loop_ops.c", "sys/kern/mm/shlib.c", "userland/deploy.yaml", "build/ppc-user.mk", "build/apps.mk", "tests/support/ppc_hdd_install.py", "tests/support/ppc_vm.py", "tests/support/media.py", "tests/system/ext2_format_shell.py", "sys/hal/input/kbd_merge.c", "sys/kern/input_bridge.c"]
+sources = ["userland/ppc/fp_probe.S", "userland/ppc/fp_probe_main.c", "sys/arch/ppc/fp_context.S", "sys/arch/ppc/arch_exec_storage.h", "sys/arch/ppc/exec_enter.S", "sys/arch/ppc/kernel_vectors.S", "sys/arch/ppc/exec_resume.S", "sdk/include/os32/os32_cpu.h", "userland/diag/gxfull.c", "make:iso", "userland/gshell", "userland/rust/libos32gui", "sys/platform/powermac/ppc_kernel.c", "sys/platform/powermac/shell_loop_ops.c", "sys/kern/mm/shlib.c", "userland/deploy.yaml", "build/ppc-user.mk", "build/apps.mk", "tests/support/ppc_hdd_install.py", "tests/support/ppc_vm.py", "tests/support/media.py", "tests/system/ext2_format_shell.py", "sys/hal/input/kbd_merge.c", "sys/kern/input_bridge.c"]
 environment = "qemu-ppc"
 arch = { ppc = ["powermac"] }
 weekly_only = ["powermac"]
 needs = []
-expect = "製品 CD から Normal 導入、7450 と 7400 の HDD 起動、os32gui、端末の sh と CUI への復帰。CUI の日本語確定と echo、7450 の後変換と取消。7400 の 1920x1200 で gxfull の右下、親の復元と空き頁の一致"
+expect = "7400 の GUI 端末で yield 後の FP・AltiVec 復元。製品 CD から Normal 導入、7450 と 7400 の HDD 起動、os32gui、端末の sh と CUI への復帰。CUI の日本語確定と echo、7450 の後変換と取消。7400 の 1920x1200 で gxfull の右下、親の復元と空き頁の一致"
 limits = "mac99 の USB 入力。窓の表示・GUI の日本語は PNG、ホイールは PPM で確認。届かない LANG1/2 は host と G4 で補う"
 gates = ["push", "main"]
 mutations = [
@@ -7783,7 +7783,7 @@ sources = ["tests/support/fixtures/fail.h", "sdk/include/os32/os32_kapi_slots.h"
   "sdk/rust/os32api/src/gfx2_ext2d.rs",
   "sdk/rust/os32api/src/gfx2_video.rs",
   "sdk/rust/os32api/src/gfx2_mpeg.rs",
-  "userland/lib/gfx/v2/mpeg_words.c", "userland/lib/gfx/v2/mpeg_idct.c", "userland/lib/gfx/v2/mpeg_predict.c",
+  "userland/lib/gfx/v2/mpeg_words.c", "userland/lib/gfx/v2/mpeg_idct.c",
   "userland/lib/gfx/v2/mpeg_int.h", "userland/lib/gfx/v2/gx_internal.h", "userland/lib/gfx/v2/os32gfx2u.h",
   "lib/gfx2_video.h",
   "sys/hal/gfx/v2/v1_shim.c",
@@ -8936,23 +8936,23 @@ sources = [
   "tools/ops/kernel_includes.py",
   "userland/lib/gfx/v2/gx_internal.h",
   "userland/lib/gfx/v2/mpeg_int.h",
-  "userland/lib/gfx/v2/mpeg_predict.c",
+  "userland/lib/gfx/v2/mpeg_cpu.c", "userland/lib/gfx/v2/ppc/mpeg_mc_fast.c",
   "userland/lib/gfx/v2/os32gfx2u.h",
 ]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
 expect = "解決済みの view で半標本・平均の丸め、端複製、FIELD・SPLIT16x8・DUAL_PRIME の区画と寄与、NV12 の両 byte、符号化幅 32 の列 17 を照合する。"
-limits = "i386 host で mpeg_predict の戻りだけを観測する。形の検査・lock・残差加算・格納は対象外。"
+limits = "i386 host で mpeg_cpu による復元後の標本を観測する。形の検査・lock・残差加算は対象外。"
 gates = ["push", "main"]
 mutations = [
-  { id = "gfx2_mpeg_predict_round", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_predict.c", old = "(a + row[right] + c + next[right] + 2) / 4", new = "((a + row[right] + 1) / 2 + (c + next[right] + 1) / 2 + 1) / 2", fail = "FAIL half sample" },
-  { id = "gfx2_mpeg_predict_truncate", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_predict.c", old = "(pos - (pos < 0)) / 2", new = "pos / 2", fail = "FAIL edge" },
-  { id = "gfx2_mpeg_predict_average", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_predict.c", old = "(p + q + 1) / 2", new = "(p + q) / 2", fail = "FAIL average" },
-  { id = "gfx2_mpeg_predict_vector", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_predict.c", old = "u32 p = interpolate(&part->tap[0],", new = "struct mpeg_tap t = part->tap[0]; t.dx = plan->part[0].tap[0].dx; t.dy = plan->part[0].tap[0].dy; u32 p = interpolate(&t,", fail = "FAIL field" },
-  { id = "gfx2_mpeg_predict_parity", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_predict.c", old = "u32 q = interpolate(&part->tap[1],", new = "struct mpeg_tap t = part->tap[1]; if (cmd->pred == GFX2_MPEG_PRED_DUAL_PRIME) t.parity = part->tap[0].parity; u32 q = interpolate(&t,", fail = "FAIL dual prime" },
-  { id = "gfx2_mpeg_predict_dct", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_predict.c", old = "k = y % 2;", new = "k = cmd->dct;", fail = "FAIL field" },
-  { id = "gfx2_mpeg_predict_width", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_predict.c", old = "edge(i, v->w)", new = "edge(i, v->w > 16 ? 16 : v->w)", fail = "FAIL coded width" },
+  { id = "gfx2_mpeg_predict_round", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_cpu.c", old = "+ 0x02020202u", new = "+ 0x03030303u", fail = "FAIL half sample" },
+  { id = "gfx2_mpeg_predict_truncate", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_cpu.c", old = "dx >> 1", new = "dx / 2", fail = "FAIL edge" },
+  { id = "gfx2_mpeg_predict_average", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_cpu.c", old = "(((a) | (b)) -", new = "(((a) | (b)) - (((a) ^ (b)) & 0x01010101u) -", fail = "FAIL average" },
+  { id = "gfx2_mpeg_predict_vector", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_cpu.c", old = "&c->tap[k][j]", new = "&c->tap[0][j]", fail = "FAIL field" },
+  { id = "gfx2_mpeg_predict_parity", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_cpu.c", old = "tap_run(td, ts, &views[t->ref][plane], t,", new = "GFX2_MpegTap q = *t; if (c->pred == GFX2_MPEG_PRED_DUAL_PRIME) q.parity = c->tap[k][0].parity; tap_run(td, ts, &views[t->ref][plane], &q,", fail = "FAIL dual prime" },
+  { id = "gfx2_mpeg_predict_dct", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_cpu.c", old = "weave ? k :", new = "weave ? (k ^ !c->dct) :", fail = "FAIL field" },
+  { id = "gfx2_mpeg_predict_width", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_cpu.c", old = "int sx = x0 +", new = "if (v->w > 16) x0 = 0; int sx = x0 +", fail = "FAIL coded width" },
 ]
 
 [[check]]
@@ -9012,7 +9012,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D6_DESIGN.md", section = "5　受�
 subsystem = "gfx"
 level = "L2"
 sources = [
-  "sdk/include/os32/os32_cpu.h", "userland/lib/gfx/v2/x86/mpeg_idct_fast.c",
+  "sdk/include/os32/os32_cpu.h", "userland/lib/gfx/v2/x86/mpeg_idct_fast.c", "userland/lib/gfx/v2/x86/mpeg_mc_fast.c",
   "build/config.mk",
   "sdk/include/os32/os32_generations.h",
   "sdk/include/os32/os32_gfx2.h",
@@ -9063,12 +9063,12 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D6_DESIGN.md", section = "5　受�
 subsystem = "gfx"
 level = "L2"
 sources = [
-  "sdk/include/os32/os32_cpu.h", "userland/lib/gfx/v2/x86/mpeg_idct_fast.c",
+  "sdk/include/os32/os32_cpu.h", "userland/lib/gfx/v2/x86/mpeg_idct_fast.c", "userland/lib/gfx/v2/x86/mpeg_mc_fast.c",
   "userland/lib/rt/diag_wait.h",
   "userland/system/gfxdiag_mpeg.h", "sys/hal/gfx/v2/format.c",
   "userland/lib/gfx/v2/video_frame.c", "userland/lib/gfx/v2/video_draw.c",
   "userland/lib/gfx/v2/surface.c", "userland/lib/gfx/v2/transfer.c", "userland/lib/gfx/v2/color.c",
-  "userland/lib/gfx/v2/mpeg_words.c", "userland/lib/gfx/v2/mpeg_run.c", "userland/lib/gfx/v2/mpeg_idct.c", "userland/lib/gfx/v2/mpeg_predict.c",
+  "userland/lib/gfx/v2/mpeg_words.c", "userland/lib/gfx/v2/mpeg_run.c", "userland/lib/gfx/v2/mpeg_idct.c", "userland/lib/gfx/v2/mpeg_cpu.c",
   "build/config.mk", "lib/gfx2_pixel.h", "lib/gfx2_video.h", "tests/support/fixtures/gfx2/gx_heap.c",
   "userland/lib/gfx/v2/queue.c",
   "sdk/include/os32/os32_generations.h",
@@ -9118,13 +9118,13 @@ mutations = [
   { id = "gfx2_mpeg_invalid", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_block.c", old = "gx_sync(g);\n    if (rc) return rc;", new = "gx_sync(g);\n    if (rc && rc != OS32_ERR_INVAL) return rc;", fail = "FAIL invalid" },
   { id = "gfx2_mpeg_shared_ro", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_block.c", old = "sid, f ? GFX2_LOCK_READONLY", new = "sid, (f || mb[0].pred == GFX2_MPEG_PRED_DUAL_PRIME) ? GFX2_LOCK_READONLY", fail = "FAIL shared" },
   { id = "gfx2_mpeg_busy_leak", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_block.c", old = "if (rc < 0) goto done;", new = "if (rc == OS32_ERR_BUSY) return rc;\n        if (rc < 0) goto done;", fail = "FAIL busy" },
-  { id = "gfx2_mpeg_intra_bias", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_block.c", old = "int v = residual", new = "int v = (c->pred ? 0 : 128) + residual", fail = "FAIL level" },
+  { id = "gfx2_mpeg_intra_bias", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/x86/mpeg_mc_fast.c", old = "pred ? LD(d) : _mm_setzero_si64()", new = "pred ? LD(d) : _mm_set1_pi8((char)128)", fail = "FAIL level" },
   { id = "gfx2_mpeg_skip_iq", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_block.c", old = "for (u32 i = 0; i < n; ++i)\n        coeff", new = "n = c->n[b]; for (u32 j = 0; j < n; ++j) words[j] = level[j];\n    for (u32 i = 0; i < n; ++i)\n        coeff", fail = "FAIL level" },
-  { id = "gfx2_mpeg_transpose", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_block.c", old = "residual[j * 8 + i]", new = "residual[i * 8 + j]", fail = "FAIL level" },
-  { id = "gfx2_mpeg_zero_bias", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_block.c", old = "short residual[64] = {0}", new = "short residual[64] = {!c->cbp}", fail = "FAIL zero" },
-  { id = "gfx2_mpeg_dct_pred", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_block.c", old = "mpeg_predict(plan, x, y)", new = "mpeg_predict(plan, x, c->dct ? y / 2 : y)", fail = "FAIL placement" },
-  { id = "gfx2_mpeg_field_parity", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_block.c", old = "mpeg_predict(plan, x, y)", new = "mpeg_predict(plan, x, c->pred == GFX2_MPEG_PRED_FIELD && !c->dct ? y & ~1u : y)", fail = "FAIL placement" },
-  { id = "gfx2_mpeg_cb_swap", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_block.c", old = "plane = 3 - comp", new = "plane = comp", fail = "FAIL chroma" },
+  { id = "gfx2_mpeg_transpose", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/x86/mpeg_mc_fast.c", old = "LD(r),", new = "_mm_set_pi16(res[24+j],res[16+j],res[8+j],res[j]),", fail = "FAIL level" },
+  { id = "gfx2_mpeg_dct_pred", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_cpu.c", old = "!pic && c->dct", new = "!pic && 0", fail = "FAIL placement" },
+  { id = "gfx2_mpeg_field_parity", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_cpu.c", old = "field ? t->parity : 0", new = "field ? (t->parity ^ 1) : 0", fail = "FAIL placement" },
+  { id = "gfx2_mpeg_cb_swap", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_cpu.c", old = "plane = 3 - g", new = "plane = g", fail = "FAIL chroma" },
+  { id = "gfx2_mpeg_diagonal", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/x86/mpeg_mc_fast.c", old = "_mm_set1_pi16(2)", new = "_mm_set1_pi16(1)", fail = "FAIL inter" },
   { id = "gfx2_mpeg_422_sw", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_shape.c", old = "if (d->fmt <= 2) return OS32_ERR_NOSYS;", new = "if (d->fmt <= 2) return GFX2_HOW_SW;", fail = "FAIL entry" },
   { id = "gfx2_mpeg_old_adapter", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_block.c", old = "now != g->ag", new = "0", fail = "FAIL generation" },
   { id = "gfx2_mpeg_old_cr", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_block.c", old = "d->gen != ref.gen", new = "!i && d->gen != ref.gen", fail = "FAIL generation" },
@@ -9188,13 +9188,13 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D6_DESIGN.md", section = "取り込
 subsystem = "gfx"
 level = "L2"
 sources = [
-  "sdk/include/os32/os32_cpu.h", "userland/lib/gfx/v2/x86/mpeg_idct_fast.c",
+  "sdk/include/os32/os32_cpu.h", "userland/lib/gfx/v2/x86/mpeg_idct_fast.c", "userland/lib/gfx/v2/x86/mpeg_mc_fast.c",
   "sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video_snapshot.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_sample.c",
   "sys/hal/gfx/v2/cursor_layer.c",
   "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/layer_present.c", "sys/hal/gfx/v2/cursor_blend.c", "sys/hal/gfx/v2/a0_weak.c", "sys/hal/gfx/v2/layer_private.h", "sys/hal/gfx/v2/gfx2_exec.h",
   "userland/lib/gfx/v2/layers.c",
   "sys/hal/gfx/v2/video.h", "sys/hal/gfx/v2/video_caps.c",
-  "userland/lib/gfx/v2/mpeg_words.c", "userland/lib/gfx/v2/mpeg_run.c", "userland/lib/gfx/v2/mpeg_idct.c", "userland/lib/gfx/v2/mpeg_predict.c",
+  "userland/lib/gfx/v2/mpeg_words.c", "userland/lib/gfx/v2/mpeg_run.c", "userland/lib/gfx/v2/mpeg_idct.c", "userland/lib/gfx/v2/mpeg_cpu.c",
   "lib/gfx2_video.h",
   "userland/lib/gfx/v2/mpeg_block.c", "userland/lib/gfx/v2/mpeg_planes.c", "userland/lib/gfx/v2/mpeg_shape.c", "userland/lib/gfx/v2/mpeg_int.h",
   "userland/lib/gfx/v2/band.c",
@@ -17901,7 +17901,7 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/sound/MEDIA_DESIGN.md", section = "13. 検査と受入" }
 subsystem = "sound"
 level = "L1"
-sources = ["userland/lib/gfx/v2/mpeg_block.c", "userland/lib/gfx/v2/mpeg_shape.c", "userland/lib/gfx/v2/mpeg_predict.c", "userland/lib/gfx/v2/mpeg_idct.c", "userland/lib/gfx/v2/mpeg_words.c", "userland/lib/gfx/v2/ppc/mpeg_idct_fast.c", "userland/lib/gfx/v2/mpeg_int.h", "sdk/include/os32/os32_gfx2_mpeg.h", "lib/gfx2_video.h", "lib/media/pl_mpeg", "sdk/include/os32/os32_gfx2.h", "sdk/include/os32/os32_gfx2_draw.h", "sdk/include/os32/os32_gfx2_video.h", "lib/media/ac3", "lib/dr_flac", "lib/media/tremor", "lib/media/ogg", "userland/lib/media", "lib/media/minimp3/minimp3.h", "sys/include/endian_be.h", "userland/cmds/mplay/mplay.c", "userland/cmds/mplay/mplay.h", "sdk/include/os32/os32_media.h", "sdk/include/os32/sndl.h", "sdk/include/os32/os32_cpu.h", "sys/include/endian_le.h", "tests/support/fixtures/media", "tests/support/fixtures/fail.h"]
+sources = ["userland/lib/gfx/v2/mpeg_block.c", "userland/lib/gfx/v2/mpeg_shape.c", "userland/lib/gfx/v2/mpeg_cpu.c", "userland/lib/gfx/v2/ppc/mpeg_mc_fast.c", "userland/lib/gfx/v2/mpeg_idct.c", "userland/lib/gfx/v2/mpeg_words.c", "userland/lib/gfx/v2/ppc/mpeg_idct_fast.c", "userland/lib/gfx/v2/mpeg_int.h", "sdk/include/os32/os32_gfx2_mpeg.h", "lib/gfx2_video.h", "lib/media/pl_mpeg", "sdk/include/os32/os32_gfx2.h", "sdk/include/os32/os32_gfx2_draw.h", "sdk/include/os32/os32_gfx2_video.h", "lib/media/ac3", "lib/dr_flac", "lib/media/tremor", "lib/media/ogg", "userland/lib/media", "lib/media/minimp3/minimp3.h", "sys/include/endian_be.h", "userland/cmds/mplay/mplay.c", "userland/cmds/mplay/mplay.h", "sdk/include/os32/os32_media.h", "sdk/include/os32/sndl.h", "sdk/include/os32/os32_cpu.h", "sys/include/endian_le.h", "tests/support/fixtures/media", "tests/support/fixtures/fail.h"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -17909,6 +17909,7 @@ expect = "飛び越しのこまの縞・帯と 4:3 の表示、16:9 と 75 場�
 limits = "ホストの声とファイルの代役。MP3 の送り後に溜め不足で鳴らない枠は 6 まで許す。実音と CD の操作はゲスト受入"
 gates = ["push", "main"]
 mutations = [
+    { id = "short_run", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_cpu.c", old = "W * run", new = "W", fail = "FAIL stripe" },
     { id = "no_rff", config = "pc98", when = "after_build", replace = "userland/lib/media/unit.c", old = "&& (flags & 2)", new = "&& 0", fail = "FAIL film time" },
     { id = "late_key", config = "pc98", when = "after_build", replace = "userland/lib/media/media.c", old = "(!u.key || late > 1000000)", new = "!u.key", fail = "FAIL slow duration" },
     { id = "ignore_pts", config = "pc98", when = "after_build", replace = "userland/lib/media/unit.c", old = "s64 pts = mark->pts;", new = "s64 pts = MP_NOPTS;", fail = "FAIL PS sync" },
@@ -19843,18 +19844,20 @@ mutations = [
 [[check]]
 id = "ppc_sndl_exec"
 class = "kernel"
-ppc_seconds = { powermac = 240 }
+ppc_seconds = { powermac = 270 }
 spec = { path = "docs/design/userland/lib/snd/midi.md", section = "ppc_sndl_exec" }
 subsystem = "system"
 level = "L4"
-sources = ["sys/kern/mm/pgalloc.c", "sys/kern/mm/pgalloc_owner.inc", "tests/support/ppc_sndl_probe.py", "sys/kern/exec/exec_finish.inc", "sys/kern/mm/pgalloc.h", "sys/fs/vfs_fd.c", "sys/fs/vfs.h", "sdk/mkos32x.py", "sys/kern/exec/os32x_hdr.c", "sys/kern/mm/shlib.c", "sys/kern/exec/exec_launch.inc", "sys/kern/exec/exec_image_map.inc", "build/sources/common.mk", "build/sources/hooks.mk", "build/ppc-user.mk", "tests/support/fixtures/ppc_sndl", "tests/support/ppc_sndl_root.py", "tests/support/ppc_hdd_install.py", "tests/support/ppc_vm.py", "tests/system/ppc_sndl_image.py", "tools/ppc/product_media.py", "sdk/os32x_hdr.py", "sdk/sndl/stub.c", "userland/lib/snd", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "sys/arch/ppc/arch_exec_image.h", "sys/arch/ppc/kernel_mmu.S", "tests/support/media.py"]
+sources = ["userland/ppc/fp_probe.S", "userland/ppc/fp_probe_main.c", "sys/arch/ppc/fp_context.S", "sys/arch/ppc/arch_exec_storage.h", "sys/arch/ppc/exec_enter.S", "sys/arch/ppc/kernel_vectors.S", "sys/arch/ppc/exec_resume.S", "sdk/include/os32/os32_cpu.h", "sys/kern/mm/pgalloc.c", "sys/kern/mm/pgalloc_owner.inc", "tests/support/ppc_sndl_probe.py", "sys/kern/exec/exec_finish.inc", "sys/kern/mm/pgalloc.h", "sys/fs/vfs_fd.c", "sys/fs/vfs.h", "sdk/mkos32x.py", "sys/kern/exec/os32x_hdr.c", "sys/kern/mm/shlib.c", "sys/kern/exec/exec_launch.inc", "sys/kern/exec/exec_image_map.inc", "build/sources/common.mk", "build/sources/hooks.mk", "build/ppc-user.mk", "tests/support/fixtures/ppc_sndl", "tests/support/ppc_sndl_root.py", "tests/support/ppc_hdd_install.py", "tests/support/ppc_vm.py", "tests/system/ppc_sndl_image.py", "tools/ppc/product_media.py", "sdk/os32x_hdr.py", "sdk/sndl/stub.c", "userland/lib/snd", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "sys/arch/ppc/arch_exec_image.h", "sys/arch/ppc/kernel_mmu.S", "tests/support/media.py"]
 environment = "qemu-ppc"
 arch = { ppc = ["powermac"] }
 needs = []
-expect = "音依存の包装と読込み判定、7450 HDD での直接実行拒否、原本の終了時返却と私有頁初期化、宣言なしなら 0x90000000 直下に USER RW のスタック、確保失敗後の回収と再起動"
+expect = "7450 で子の初期像と親の FP・AltiVec 復元、KAPI と割り込み後の保持。音依存の包装と読込み判定、7450 HDD での直接実行拒否、原本の終了時返却と私有頁初期化、宣言なしなら 0x90000000 直下に USER RW のスタック、確保失敗後の回収と再起動"
 limits = "実音、全媒体からの導入は対象外"
 gates = ["push", "main"]
 mutations = [
+ { id = "altivec_v31_save", config = "powermac", when = "after_build", replace = "sys/arch/ppc/fp_context.S", old = "    stvx \\n,3,4", new = "    .if \\n != 31\n    stvx \\n,3,4\n    .endif", fail = "v31 mismatch" },
+ { id = "altivec_vscr_restore", config = "powermac", when = "after_build", replace = "sys/arch/ppc/fp_context.S", old = "    mtvscr 0", new = "    nop", fail = "VSCR mismatch" },
  { id = "snd_ppc_mismatch", config = "powermac", when = "after_build", replace = "sys/kern/exec/os32x_hdr.c", old = "(hdr->shlib_protocol && hdr->shlib_protocol != OS32_SHLIB_PROTOCOL) ||", new = "0 ||", fail = "sound layout case 5" },
  { id = "snd_private_leak", config = "powermac", when = "after_build", replace = "sys/kern/mm/shlib.c", old = "        paging_addrspace_free_user_range(as, lib->base", new = "        if (lib->resident) paging_addrspace_free_user_range(as, lib->base", fail = "sound private page leak" },
 ]

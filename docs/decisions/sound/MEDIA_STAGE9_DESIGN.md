@@ -243,7 +243,7 @@ void mpeg_idct_flat(int dc, int tail, short out[64]);
    - アプリの MSR: sys/arch/ppc/exec_enter.S 28 行が FP までで VEC が無い。常駐の入口 (43〜47 行) も FP だけ。
    - 保存: `struct arch_fp_context` (sys/include/exec_arch.h、ppc は 264 バイト・8 バイト整列、sys/arch/ppc/arch_exec_storage.h) を sys/kern/exec/exec.c の `fp_parent[]` と appslot.h の `fp_state` が持つ。型の注釈は「(and vector) state」。v0〜v31 + VSCR は 528 バイト・16 バイト整列。割り込みの道が SRR1 を作り直していないかは【未】。
    - 7400 の errata: PPC_7400_DESIGN は「MSR[VEC]=0 でも DST は実行可能」とし、7400・7410 では該当の tlbsync と POW の前に毎回 dssall を置く決め (同 248 行の項 4)。アプリが dst 系を使わなければ足す物は無い見込み。
-   - 有無の口: `os32_cpu_caps()` の `OS32_CPU_ALTIVEC` (`1UL << 6`、os32powerpc の決め)。今の sdk/include/os32/os32_cpu.h は PowerPC で FPU だけを返す。
+   - 有無の口: `os32_cpu_caps()` の `OS32_CPU_ALTIVEC` (`1UL << 6`、os32powerpc の決め)。sdk/include/os32/os32_cpu.h が PowerPC で FPU と一緒に返す。
    - 組み方: アプリは `-mcpu=750 -mhard-float -mcall-sysv -mno-eabi` + カーネルと共通の `-mno-altivec` (build/arch/ppc.mk)。EABI でないのでスタックは ABI で 16 バイト整列のはず【未、crt の入口】。`media_core` と `gfx2_mpeg_predict` は ppc のファイルを PC で組むので、AltiVec の本文は `__ALTIVEC__` で囲むか別ファイルに。
    - IDCT は近似なしで書ける見込み: 行パスの積は 2^25 未満・和は 2^28 未満 (32 bit の 4 並び)、列パスの H は 14 bit・L は 15 bit で 16 bit の並びに入る。QEMU で分かる事: VEC を立てた起動、保存と回収、全画素一致。実機だけ: 速さ、7400 の errata。
 3. **Trident**: MPEG-1 は約 7 枚/秒【実】。内訳を実機で測定中 (decode / convert / hostdata / present)。結果で 9t (T/video.c に移植済みの 9682 の重ね合わせを GFX2 の動画の層につなぐ。今は T/layer_cursor.c の check がカーソルだけを受けて SW になる。T = sys/dev/video/trident) と 9e の順を決める。9t の中身はまだ設計しない。

@@ -6,7 +6,7 @@ KernelAPIポインタを引数として実行する。
 ### PC-98 の実行コードの命令制約
 
 CPL=3 のアプリと共有ライブラリは IOPL=0 で実行する。特権操作と I/O は KAPI を経由する。診断用 faulttest は #GP 確認のため fault 分岐に hlt を 1 命令まで置ける。意図した #UD 試験は ud2 を使える。
-常駐 shell・gshell を含む配布ユーザーランドの共通経路は最終リンク後に 386/387 命令で動くこと。データをまとめて処理する関数は、これに加えて MMX の道を持ってよい (U194)。CPU の能力は `<os32/os32_cpu.h>` の `os32_cpu_caps()` で調べ、`OS32_CPU_MMX` があれば MMX を使い、無ければ何も書かずに 0 を返して共通の C の経路に任せ、終わりに `emms` を置く。MMX を使う関数は、検査 `ring3_instructions` の名前の表 (`MMX`) に足す。今あるのは動画の整数 IDCT の `mpeg_idct_fast`。整数専用の音源には x87 を含めない。カーネルと機種部品の CPUID・RDTSC・MTRR 等は、使用前の能力確認と隔離経路を明記してから検査を広げる。
+常駐 shell・gshell を含む配布ユーザーランドの共通経路は最終リンク後に 386/387 命令で動くこと。データをまとめて処理する関数は、これに加えて MMX の道を持ってよい (U194)。CPU の能力は `<os32/os32_cpu.h>` の `os32_cpu_caps()` で調べ、`OS32_CPU_MMX` があれば MMX を使い、無ければ何も書かずに 0 を返して共通の C の経路に任せ、終わりに `emms` を置く。MMX を使う関数は、検査 `ring3_instructions` の名前の表 (`MMX`) に足す。動画の復元では `mpeg_fast_have` で能力を確認し、`mpeg_idct_fast`・`mpeg_mc_fast`・`mpeg_add_fast` を使う。整数専用の音源には x87 を含めない。カーネルと機種部品の CPUID・RDTSC・MTRR 等は、使用前の能力確認と隔離経路を明記してから検査を広げる。
 
 詳細は **[KAPI_SPEC.md](KAPI_SPEC.md)** を参照。
 
@@ -190,6 +190,7 @@ WM 側も STOP を消費する OP_WAIT / top-level に届かない。この場�
 - x86 は起動時に FPU を判定する。有る機体は hardware x87、無い機体は CR0.EM/MP/TS と #NM で x87 をエミュレートする。
   CPL3・非 VM・現在の owner の命令だけが対象で、成功時は次の EIP へ IRET する。未対応命令・不正メモリ・pending の非 mask 例外は既存のアプリ fault 処理へ渡す。CPL0 は限定した probe 復帰以外エミュレートしない。
 - アプリ切替・親子起動・park/resume では両系とも既存の `arch_fp_*` と 108 byte の保存域を使う。software state の物理 R0〜R7 は codec で FNSAVE の論理 ST0〜ST7 順に変換する。保存は環境を初期化して値を保持し、新規 owner だけ全域を初期化する。
+- PowerPC のアプリは FPU と AltiVec を使える。守る範囲と約束は [arch/ppc](design/arch/ppc/README.md) の「浮動小数点と AltiVec」。
 - 通常 KAPI の出入りには x87 保存を追加しない。カーネルの SQLite は FPU 有無によらず SoftFloat で動き、アプリの stack/CW を触らない。SoftFloat の mode は各演算の scope で保存復元し、IRQ・再入・協調切替をまたがない。
 - `fp_stop check` の期待は両系とも `PASS 3/3`。`fp_stop loop` → CTRL+STOP → `fp_stop check` で次の owner の CW・空 stack・ENV 往復と Newton 演算を確認する。
 - NP21/W の受入用 `make kernel-testnofpu` は `build/out/testnofpu/` に像と CRC 対の部品を作る。FPU の有る構成で EM=MP=TS=1 にし全 x87/WAIT を捕まえる試験専用の版で、製品は検出結果だけで経路を選ぶ。

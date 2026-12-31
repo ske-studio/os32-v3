@@ -235,7 +235,7 @@ mplay [-i] [-a|-v] [-r] [-t 分:秒] [-n 曲[-曲]] FILE...     (userland/cmds/m
 | 5a・5b | .m1v の動画、画面のモード、重ね合わせ、-a・-v | 済み ([段 5・6 の細部](MEDIA_STAGE5_DESIGN.md)) | 両機種で全画面に出て、終わると元の画面 | — | — |
 | 6 | .mpg (MPEG-1 + MP2) | 済み (同じ文書) | 1 秒ごとに光って鳴る素材でずれない。音か絵が短い素材が終わる | — | 3-4・3-5 |
 | 7a〜7c | MPEG-2 のこまの絵 (.m2v・.mpg)、専用回路、3:2、飛び越しの素材 | 済み ([段 7 の細部](MEDIA_STAGE7_DESIGN.md)) | 同文書 §9-4 | — | — |
-| 8 | .vob | 場の絵・16x8・dual prime、0xBD の AC-3・LPCM (460) | VOB のファイルが音つきで流れ、つなぎ目で止まらない | `gfx2_mpeg_sdk` | 3-5・4 |
+| 8a〜8d | .vob | 場の絵・16×8・dual prime (ML/md_mpv.c・unit.c、約 155)、0xBD の AC-3・LPCM と暗号の印の断り (ML/mr_ps.c・md_pcm.c、約 125)、試験の符号器 (Python、約 380)。GV は変えない ([段 8 の細部](MEDIA_STAGE8_DESIGN.md)) | VOB のファイルが音つきで流れ、つなぎ目で止まらない。場の絵の流れが崩れずに出る。暗号の印のある物は断る (同文書 §8) | — | 3-5・4 |
 | 9 | CPU の道を速く (G4・NP21/W など) | CPU の道 (GV/mpeg_cpu.c) を行ごとに (340。主記憶の I420 の面は 7a で入る) | G4 で 352×240 が等速。720×480 は枚数を記録 | `gfx2_mpeg_sdk`、`ring3_instructions` (MMX を使う関数の名前、tests/infra/ring3_instructions.py の `MMX`) | 4・7 |
 | 10 | 動画の送り・ファイラから開く | PS と生の流れの送り、filetypes、man、§7 の表を実測に (230) | → で必ず先へ進む。GUI の端末から開いて戻る | `package_machines`、`docs_links`・`docs_source_refs` | 3-5・8 |
 | 11 | .mp4・.mov | minimp4、流れごとの位置 (190) | 音と絵が交互の物・離れた物の両方 (MPEG-2 + MP3 で) | `third_party_licenses` | 3-2 |

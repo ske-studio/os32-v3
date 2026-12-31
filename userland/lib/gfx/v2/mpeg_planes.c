@@ -123,7 +123,7 @@ static const u32 *write_residual(struct plane planes[3], const GFX2_MpegHead *he
         int color = b == 4;
         struct plane r = planes[color ? RESC : RESY];
         static const short zero[64];
-        short block[2][64];
+        short block[2][64] __attribute__((aligned(16)));
         const short *row[2] = {zero, zero};
         for (int k = 0; k < 2; ++k)
             if (c->cbp & (32u >> (b+k))) {

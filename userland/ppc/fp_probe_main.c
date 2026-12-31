@@ -1,16 +1,13 @@
-/* Expectation origin: PPC_FP_NEWLIB_DESIGN §8 F1, F2, F4, F5.
- * Compile this integer driver with soft-float so startup checks precede FP use. */
+/* PowerPC USER register contract in docs/design/arch/ppc/README.md.
+ * Keep this driver soft-float so the first snapshot sees the entry state. */
+#include <stdio.h>
 #include "os32api.h"
+#include "os32/os32_cpu.h"
 
-struct image { unsigned words[66]; } __attribute__((aligned(8)));
+struct image { unsigned words[200]; } __attribute__((aligned(16)));
 extern void ppc_fp_load(const struct image *);
 extern void ppc_fp_store(struct image *);
-extern void ppc_fp_first(struct image *);
-
-static void text(KernelAPI *api, const char *s)
-{
-    while (*s) api->shell_putchar(*s++, ATTR_WHITE);
-}
+extern void ppc_fp_denormal(void);
 
 static void pattern(struct image *p, unsigned seed)
 {
@@ -18,66 +15,71 @@ static void pattern(struct image *p, unsigned seed)
         p->words[2*i] = 0x3ff00000 + seed + i;
         p->words[2*i+1] = seed + i + 1;
     }
-    p->words[64] = 0;
     p->words[65] = seed;
+    p->words[66] = 0x12340000 + seed;
+    for (unsigned i = 68; i < 196; ++i)
+        p->words[i] = (seed << 24) + i;
+    p->words[199] |= seed & 1;
+}
+
+static int compare(KernelAPI *api, const struct image *expected)
+{
+    struct image actual;
+    ppc_fp_store(&actual);
+    for (unsigned i = 0; i < 200; ++i) {
+        if (i == 64 || i == 67) continue; /* undefined mffs high word, padding */
+        if (actual.words[i] != expected->words[i]) {
+            char line[32];
+            snprintf(line, sizeof(line), "FP-DIFF word=%u\n", i);
+            api->shell_print_utf8(line, ATTR_WHITE);
+            return 1;
+        }
+    }
+    return 0;
 }
 
 static int probe(int argc, char **argv, KernelAPI *api)
 {
-    struct image before, after;
+    struct image expected = { .words = { [199] = 0x00010000 } };
     char mode = argc > 1 ? argv[1][0] : '?';
-    if (mode == '1') {
-        ppc_fp_first(&after);
-        if (after.words[0] != 0x40000000 || after.words[1]) return 41;
-        text(api, "F1=2\n");
-        return 0;
-    }
-    if (mode == '4') {
-        text(api, "F4-before\n");
-        ppc_fp_first(&after);
-        text(api, "F4-after\n");
-        return 0;
-    }
+    if (!(os32_cpu_caps() & OS32_CPU_ALTIVEC)) return 2;
     if (mode == '5' || mode == 'z') {
-        ppc_fp_store(&after);
-        for (unsigned i = 0; i < 64; ++i)
-            if (after.words[i]) return 5;
-        if (after.words[65]) return 5;
-        if (mode == '5') {
-            pattern(&before, 2);
-            ppc_fp_load(&before);
-            api->exec_run("/bin/fp_probe.bin zero");
-            int kind = 0, code = -1;
-            api->exec_last_result(&kind, &code);
-            return kind == EXEC_KIND_EXITED ? code : 43;
-        }
-        return 0;
+        if (compare(api, &expected)) return 1;
+        if (mode == 'z') return 0;
+    } else if (mode != '2' && mode != 'c' && mode != 'k') return 3;
+
+    char command[256];
+    if (mode == '2' || mode == '5')
+        snprintf(command, sizeof(command), "%s %s", argv[0], mode == '2' ? "child" : "zero");
+    pattern(&expected, mode == '2' ? 1 : 2);
+    ppc_fp_load(&expected);
+    if (mode == 'c') return 0;
+    if (mode == 'k') {
+        api->sys_yield();
+        return compare(api, &expected);
     }
-    if (mode == 'c') {
-        pattern(&before, 2);
-        ppc_fp_load(&before);
-        return 0;
+    if (mode == '2') {
+        api->shell_putchar('.', ATTR_WHITE);
+        unsigned start = api->get_tick();
+        while (api->get_tick() - start < 2) {}
+        if (compare(api, &expected)) return 1;
     }
-    if (mode != '2') return 42;
-    pattern(&before, 1);
-    ppc_fp_load(&before);
-    api->exec_run("/bin/fp_probe.bin child");
-    ppc_fp_store(&after);
-    for (unsigned i = 0; i < 32; ++i)
-        if (before.words[2*i] != after.words[2*i] ||
-            before.words[2*i+1] != after.words[2*i+1]) return i ? (int)i : 32;
-    if ((after.words[65] & 3) != 1) return 33;
+    api->exec_run(command);
+    if (mode == '2') {
+        if (compare(api, &expected)) return 1;
+        ppc_fp_denormal();
+    }
     int kind = 0, code = -1;
     api->exec_last_result(&kind, &code);
-    return kind == EXEC_KIND_EXITED && code == 0 ? 0 : 43;
+    return kind == EXEC_KIND_EXITED && code == 0 ? 0 : 4;
 }
 
 int main(int argc, char **argv, KernelAPI *api)
 {
     int rc = probe(argc, argv, api);
-    text(api, "FP-exit=");
-    if (rc >= 10) api->shell_putchar('0' + rc / 10, ATTR_WHITE);
-    api->shell_putchar('0' + rc % 10, ATTR_WHITE);
-    text(api, "\n");
+    if (argc > 1 && (argv[1][0] == 'c' || argv[1][0] == 'z')) return rc;
+    char line[24];
+    snprintf(line, sizeof(line), "FP-exit=%d\n", rc);
+    api->shell_print_utf8(line, ATTR_WHITE);
     return rc;
 }

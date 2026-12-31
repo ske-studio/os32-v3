@@ -1,6 +1,6 @@
 # マルチメディアの再生 (コンテナ + デコーダー + 時計、mplay・libos32media)
 
-> 状態: **実装中 (2026-12-31)** — 段 1〜7c は main (段 7 は int-1231m)。次は段 9。着手はユーザー 2026-12-31「設計の直しから実装へ」。
+> 状態: **実装中 (2026-12-31)** — 段 1〜7c と 9a・9b は main (9a・9b は int-1231n)。9c・9d は int-1231o。次は段 8 と、MPEG-1 の絵を MPEG-2 と同じ解き手に載せ替える段 9e。着手はユーザー 2026-12-31「設計の直しから実装へ」。
 > 完了の基準: 設計 §12 の段 1〜17 が main に入り、段ごとの受入が PC-98 と PowerMac で合格し、設計 §7 の速さの表が実測に置き換わる。
 
 ## §0 ユーザー決定 (2026-12-31、U201)
@@ -12,7 +12,7 @@
 - SimpleMPEG の MPEG-2 の読み解きは移さない (U203)。段 7 は pl_mpeg (MIT、もう入っている) の表を引き、MPEG-2 だけの所は規格から書く ([段 7 の細部](../../decisions/sound/MEDIA_STAGE7_DESIGN.md) §2)。
 
 ## §1 詳細設計 (確定)
-全文は [MEDIA_DESIGN](../../decisions/sound/MEDIA_DESIGN.md)。段の中身・受入・触る検査は設計 §12、段 7 は [段 7 の細部](../../decisions/sound/MEDIA_STAGE7_DESIGN.md) §9-4。スレッド (U200) が先でも後でも作り直さない形にした。
+全文は [MEDIA_DESIGN](../../decisions/sound/MEDIA_DESIGN.md)。段の中身・受入・触る検査は設計 §12、段 7 は [段 7 の細部](../../decisions/sound/MEDIA_STAGE7_DESIGN.md) §9-4、段 8 は [段 8 の細部](../../decisions/sound/MEDIA_STAGE8_DESIGN.md) §8、段 9 は [段 9 の細部](../../decisions/sound/MEDIA_STAGE9_DESIGN.md)。スレッド (U200) が先でも後でも作り直さない形にした。
 
 | 段 | 状態 |
 |---|---|

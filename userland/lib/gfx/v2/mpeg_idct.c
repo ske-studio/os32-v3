@@ -19,16 +19,23 @@ static short residual(int high, int low)
     return value < -256 ? -256 : value > 255 ? 255 : value;
 }
 
-int mpeg_idct_dc(const short in[64], short out[64])
+void mpeg_idct_flat(int dc, int tail, short out[64])
 {
-    for (int i = 1; i < 64; ++i)
-        if (in[i]) return 0;
-
-    int q = in[0] * mpeg_basis[0][0];
+    int q = dc * mpeg_basis[0][0];
     int h = (q + 16384) >> 15;
-    short dc = residual(h * mpeg_basis[0][0], (q - h * 32768) * mpeg_basis[0][0]);
-    for (int i = 0; i < 64; ++i) out[i] = dc;
-    return 1;
+    int high = h * mpeg_basis[0][0];
+    int low = (q - h * 32768) * mpeg_basis[0][0];
+    /* T[7-x][7] = -T[x][7]。片方の軸を反転するたびに積の符号が変わる。 */
+    for (int y = 0; y < 4; ++y) {
+        int t = tail * mpeg_basis[y][7];
+        for (int x = 0; x < 4; ++x) {
+            int p = t * mpeg_basis[x][7];
+            short plus = residual(high, low + p);
+            short minus = residual(high, low - p);
+            out[y*8+x] = out[(7-y)*8+7-x] = plus;
+            out[y*8+7-x] = out[(7-y)*8+x] = minus;
+        }
+    }
 }
 
 void mpeg_idct(const short in[64], short out[64])
