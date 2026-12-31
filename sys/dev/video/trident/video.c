@@ -131,9 +131,13 @@ int trident_video_reset(struct trident_device *d)
 
 static int video_disable(struct trident_device *d)
 {
+    u8 done;
     TRY(video_vblank(d));
     TRY(trident_indexed_write(d, d->cur_vga_base, 0x8E, VIDEO_STOP_CONTROL));
-    return trident_indexed_write(d, d->cur_vga_base, 0x91, 0);
+    /* Read back each write: without it Ra266 hung between the stop and the next repaint. */
+    TRY(trident_indexed_read(d, d->cur_vga_base, 0x8E, &done));
+    TRY(trident_indexed_write(d, d->cur_vga_base, 0x91, 0));
+    return trident_indexed_read(d, d->cur_vga_base, 0x91, &done);
 }
 
 static int video_clock(struct trident_device *d, u32 *now_ms);
@@ -600,7 +604,8 @@ static int video_fix_frame(struct trident_device *d)
     hs = (cr[1] + ((cr[2] >> 5) & 3)) << 3;
     vt = cr[3] | ((cr[4] & 1) << 8) | ((cr[4] & 0x20) << 4);
     vs = cr[5] | ((cr[4] & 4) << 6) | ((cr[4] & 0x80) << 2);
-    d->video.hsync = ht - hs + 23 + 7 + d->settings.hsync_skew;
+    /* The reference adds 7 more on the 9682; Ra266 then shows the picture 7 pixels to the right. */
+    d->video.hsync = ht - hs + 23 + d->settings.hsync_skew;
     d->video.vsync = vt - vs - 2 + d->settings.vsync_skew;
     d->video.fix_frame = 0;
     return 0;
