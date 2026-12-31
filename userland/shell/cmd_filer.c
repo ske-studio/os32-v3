@@ -361,7 +361,11 @@ static void fl_action_parent(void)
 static void fl_exec_program(const char *cmdline)
 {
     g_api->tvram_clear();
-    sh_launch(cmdline);
+    /* Keep the program's error text on screen until a key is pressed. */
+    if (sh_launch(cmdline)) {
+        g_api->kprintf(ATTR_WHITE, "Press any key to return.\n");
+        g_api->kbd_getchar();
+    }
     fl_scan_dir();
 }
 

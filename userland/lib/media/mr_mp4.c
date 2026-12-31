@@ -3,7 +3,7 @@
 
 #define TAG(s) ((u32)(s)[0]<<24 | (u32)(s)[1]<<16 | (u32)(s)[2]<<8 | (s)[3])
 typedef struct { u64 at, end; u32 type, header; } Box;
-typedef struct { Box sz, offsets, map, time, keys, extra, edit; u32 type, codec, scale, ch, bits, hz; } Track;
+typedef struct { Box sz, offsets, map, time, keys, partial, extra, edit; u32 type, codec, scale, ch, bits, hz; } Track;
 typedef struct { u64 off, ticks; u32 time_run, remaining, chunk, left, sample, run; } Mp4Cur;
 typedef struct {
     unsigned int *size, *map, *offset, *time, *key;
@@ -155,7 +155,8 @@ static int mp4_track(Mio *f, Box trak, Track *selected)
         else if (b.type == TAG("stco") || b.type == TAG("co64")) t.offsets = b;
         else if (b.type == TAG("stsc")) t.map = b;
         else if (b.type == TAG("stts")) t.time = b;
-        else if (b.type == TAG("stss")) t.keys = b;
+        else if (b.type == TAG("stss") && b.end - b.at > 8) t.keys = b;
+        else if (b.type == TAG("stps") && b.end - b.at > 8) t.partial = b;
     }
     /* An empty track can also have an empty sample description. */
     if (t.sz.end - t.sz.at == 12) {
@@ -232,9 +233,45 @@ static void rewind_table(Table *t)
         mp4_step(t, &t->cur, 0);
 }
 
+/* Open GOPs in MOV can put their I pictures in the partial sync table. */
+static int read_keys(Mio *f, Track *track, Table *t)
+{
+    Box full = track->keys, partial = track->partial;
+    int rc = words(f, full.type ? full : partial, &t->key, 1, &t->keys);
+    if (rc) return rc;
+    if (!t->key[0] || t->key[t->keys - 1] > t->count) return OS32_ERR_IO;
+    if (!full.type || !partial.type) return 0;
+
+    unsigned int *part = NULL;
+    u32 n;
+    rc = words(f, partial, &part, 1, &n);
+    if (!rc && (!part[0] || part[n - 1] > t->count)) rc = OS32_ERR_IO;
+    if (rc) {
+        free(part);
+        return rc;
+    }
+
+    /* Merge from the end so unread full sync samples stay in place. */
+    unsigned int *key = realloc(t->key, (t->keys + n) * sizeof(*key));
+    if (!key) {
+        free(part);
+        return OS32_ERR_NOSPC;
+    }
+    u32 i = t->keys, j = n;
+    while (j) {
+        u32 end = i + j;
+        if (i && key[i - 1] > part[j - 1]) key[end - 1] = key[--i];
+        else key[end - 1] = part[--j];
+    }
+    free(part);
+    t->key = key;
+    t->keys += n;
+    return 0;
+}
+
 static int mp4_table(Mio *f, Track *track, Table *t, int video)
 {
-    Box sz = track->sz, offsets = track->offsets, keys = track->keys;
+    Box sz = track->sz, offsets = track->offsets;
     const u8 *p = head(f, sz, 12);
     if (!p) return OS32_ERR_IO;
     t->fixed = be32(p + 4);
@@ -276,11 +313,7 @@ static int mp4_table(Mio *f, Track *track, Table *t, int video)
     }
     if (total != t->count) return OS32_ERR_IO;
     rewind_table(t);
-    if (video && keys.type) {
-        rc = words(f, keys, &t->key, 1, &t->keys);
-        if (rc) return rc;
-        if (!t->key[0] || t->key[t->keys - 1] > t->count) return OS32_ERR_IO;
-    }
+    if (video && (track->keys.type || track->partial.type)) return read_keys(f, track, t);
     return 0;
 }
 

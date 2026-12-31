@@ -317,7 +317,7 @@ int pes_seek(Media *m, s64 us, int back, s64 *got, PesScan *scan)
     s64 a = from, at = now;
     int jump = 0;
     Hit h;
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i <= 3; i++) {
         int rc = scan(m, g, clamp_pos(g + 262144, size), k, 0, &h);
         if (rc < 0) return rc;
         if (rc != 1) break;
@@ -327,6 +327,13 @@ int pes_seek(Media *m, s64 us, int back, s64 *got, PesScan *scan)
             break;
         }
         if (target - t >= -500000 && target - t <= 500000) break;
+        /* Check the last estimate. A far seek may miss by more on a variable bitrate. */
+        if (i == 3) {
+            s64 off = target > t ? target - t : t - target;
+            s64 far = us > m->now ? us - m->now : m->now - us;
+            if (off > 5000000 && off > far / 2) jump = 1;
+            break;
+        }
         s64 dt = (t - at) / 1000;
         if (!dt || g == a) break;
         if ((g < a) != (dt < 0)) {
@@ -348,6 +355,7 @@ int pes_seek(Media *m, s64 us, int back, s64 *got, PesScan *scan)
         }
     }
 
+    if (jump) g = initial;
     s64 lim = back ? from : size;
     if (!back && g < from) g = from;
     for (int i = 0; i < 2; i++) {
