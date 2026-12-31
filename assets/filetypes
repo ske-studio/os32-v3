@@ -23,6 +23,7 @@
 # 音楽
 .wav=/bin/mplay.bin
 .aac=/bin/mplay.bin
+.m4a=/bin/mplay.bin
 .mp3=/bin/mplay.bin
 .mp2=/bin/mplay.bin
 .ac3=/bin/mplay.bin
