@@ -2,7 +2,9 @@
 #include "r128_disp.h"
 #include "sys/hal/gfx/v2/layer_private.h"
 
-static bool showing, locked;
+static bool showing, locked, marked;
+static u32 mark;
+
 /* 部品に 64 bit 除算の import は無い。商は最大 2048 << 16。 */
 static u32 clipped_offset(u32 delta, u32 size, u32 span)
 {
@@ -46,6 +48,11 @@ int r128_overlay_check(const struct layer_candidate *c, u32 *how)
 static int overlay_lock(void)
 {
     if (locked) return 0;
+    if (marked) {
+        u32 seen;
+        r128_vblank_wait(NULL, 0, mark, 20000, &seen);
+        marked = false;
+    }
     reg_write(0x0410, 1);
     u32 start = r128->now_us();
     while (!(mmio_rd32_le(r128->mmio + 0x0410) & 8)) {
@@ -156,13 +163,15 @@ int r128_overlay_display(const struct layer_candidate *c, struct layer_res *r, u
         if (shown[i] != c->frame[i]->gpu_off) moved = true;
         shown[i] = c->frame[i]->gpu_off;
     }
-    bool wait = showing && moved;   /* 前の面を返せるのは帰線の後 */
     if (changed) setup(c, l, t);
     else if (moved) buffers(c, l, t);
     r128_overlay_release(r);
+    if (moved) {
+        mark = r128_vblank_count();
+        marked = true;
+    }
     showing = true;
     r->issued = 1;
-    if (wait) r128_overlay_wait();
     return 0;
 }
 

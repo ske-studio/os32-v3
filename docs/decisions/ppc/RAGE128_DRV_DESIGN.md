@@ -552,7 +552,7 @@ D. `gfx_console_init` → `begin_display(0, display_provider_fallback(), true)` 
 - **ecp**: 今の行の画素の周波数 = `r128_mode_timing(r128_mode_now())->khz`。書くのは今ある `r128_ecp(khz)` (PLL の 08 番の bit 8-9。MMIO の 0008 ではない)。OF の行はモードの設定を通らないので、`display` でも呼ぶ。`double_scan` の行は `v_inc = (H << 19) ÷ DH`。
 - **面と平面** (`gfx2_video_planes` の形): YUY2・UYVY は `frame[0]` の 1 枚 (XRGB8888 の面で幅は (w+1)/2)。0460 = `frame[0]->pitch`、位置 = `frame[0]->gpu_off + (T >> 16) × pitch + ((L >> 16) & ~7) × 2`、0440 = 位置 & ~15。I420・YV12 は Y = `frame[0]`、U = `frame[fmt == YV12 ? 2 : 1]`、V = 残り。0460 = Y の pitch、0464 = U の pitch、0440 = `Y の gpu_off + (T >> 16) × pitch + ((L >> 16) & ~15)`、0444 = `(U の gpu_off + (T >> 17) × U の pitch + ((L >> 17) & ~15)) | 1`、0448 = V で同じ式。画像の幅 (0494〜049c の式の「幅」) は `c->w`。NV12 は SW。**big endian でも byte は入れ替えない** (面は LE のバイト列)。
 - `check`: `params.fmt` が YUY2・UYVY・I420・YV12、W・H と画像の幅 (`c->w`) ≤ 2048、`DW × 16 ≥ W`、`DH × 16 ≥ H`。`frame[0]` がある時はさらに、使う平面の全部が VRAM、`gpu_off` が 16 の倍数、pitch が 16 (4:2:0 の Y は 32) の倍数、U と V の pitch が同じ。合えば `*how = GFX2_HOW_HW`、合わなければ `GFX2_HOW_SW`。どちらも 0 を返す。`params.filter` は見ない (補間は装置の既定。CPU の道の最近傍と見え方が少し違う)。
-- **印**は R/r128_overlay.c の static 2 つ: 「出ている」と「錠を持った」。`r->device_res` では見分けられない (`layer_prepare` が先に 2 を入れ、中核は動画の `device_res` を候補ごとに 0 から始める)。ここでは `device_res` に触らない。
+- **印**は R/r128_overlay.c の static で持つ。「出ている」「錠を持った」「帰線の番号を記録した」の 3 つ。`r->device_res` では見分けられない (`layer_prepare` が先に 2 を入れ、中核は動画の `device_res` を候補ごとに 0 から始める)。ここでは `device_res` に触らない。
 - **`prepare`**: 「出ている」が 0 の時だけ HW2 §3.2 の表を書く (0420 = 0x80000000 → 0408 = 0 → 0470 = 0 → 04a0 = 0xf → 04e0 = 0x00101000 → 04f8 = 0)。「錠を持った」が立っていれば、そのまま 0 (断られた候補の後に `release` が来ない事がある)。続けて 0410 = 1 を書き、bit 3 を 20 ms まで待つ。立てば「錠を持った」を立てて 0。切れたら 0410 = 0 を書いて NOSYS → SW。
 - **`display`** (失敗は LOST になるので、書いて外すだけ): 錠を持っていなければ自分で 0410 = 1 と 20 ms の待ち (番地だけの更新は `prepare` を通らない。切れたら 0410 = 0 を書き、何も替えずに 0 を返す = 1 枚飛ぶ)。持っている時、前の `display` の控えと `params`・`box`・形式・pitch・大きさが同じなら、面の番地が替わった時に 0440・0444・0448 だけを書く。違えば ecp → HW2 §3.4 の 2〜13 → 鍵 → 14 (0420)。最後に 0410 = 0、「錠を持った」を消し、「出ている」と `r->issued = 1` を立てる (`issued` が無いと中核は番地だけの更新をしない)。
 - **鍵**: `key_mode` = 1 は 04ec = `key`、04f0 = 深さの bit (8 bit = 0xff、16 bit = 0xffff、32 bit = 0x00ffffff)、04f4 = 0x50。`key_mode` = 0 は 04ec = 0・04f0 = 0・04f4 = 0x50 (比べる bit が無いので、画面のどの色でも映像が出る。04f4 = 0 では G4 で黒い四角になった、2026-12-31)。
@@ -560,7 +560,7 @@ D. `gfx_console_init` → `begin_display(0, display_provider_fallback(), true)` 
 - カーネルが止まった時の表示は、文の前に 0420 = 0 を書く (`scan_view.overlay_reg`。鍵の無い動画は画面より上に出る)。
 - モード替え: 切る → 計算し直す → 出す (ecp と `v_inc` が行で変わる)。
 - 実機: YUY2 の等倍 → 拡大 → 4:2:0。窓を動かす・隠す・閉じる。1920x1200 で元が大きい時に乱れたら、その大きさを `check` で断る。
-- `display` は、出ている動画の面の番地を替えた時だけ、錠を外した後、次の垂直の戻りまで待ってから返す。番地が同じなら書かず、待たない (カーソルを動かすたびにここへ来る) (R5 の数、無ければ 0210 を読む。上限 20 ms)。返った時、前の面はもう使っていない (GFX3D_DESIGN §4.4)。動画の `check` は `frame[]` でなく `params.fmt` で判定する (能力の問いは面なしで来る)。
+- `display` は面の番地が替わった時だけ、錠を外した後に `r128_vblank_count()` で帰線の番号を記録して返す。次の `overlay_lock()` で 0410 に 1 を書く前に、記録があれば `r128_vblank_wait` でその後の帰線を待ち (上限 20 ms)、記録を消す。カーソル移動など番地が同じ時は記録しない。アプリは 3 枚で回す (GFX3D_DESIGN §4.4)。動画の `check` は `frame[]` でなく `params.fmt` で判定する (能力の問いは面なしで来る)。
 
 ### 8.9 R7 拡大・α・鍵・合成 (K `R128DisplayVideo`)
 **受ける物 (`r128_scale_check`。ほかは NOSYS で CPU へ)**
