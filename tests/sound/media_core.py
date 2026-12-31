@@ -227,8 +227,15 @@ def verify(config):
         mkv = (fixture / "av.mkv").read_bytes()
         cues = mkv.rindex(b"\x1c\x53\xbb\x6b")
         unknown = mkv.replace(b"V_MPEG2", b"V_OTHER").replace(b"A_AC3", b"A_DTS")
+        # Keep the first video BlockGroup, then a Void through the 17 MiB virtual EOF.
+        group = mkv.index(bytes.fromhex("a04194a1418e81"))
+        video = mkv[:group + 3 + 0x194]
+        silent = video + b"\xec" + (0x10000000 + (17 << 20) - len(video) - 5).to_bytes(4, "big")
+        # Replace CodecID and the adjacent type + default duration with AVC + type.
+        avc = mkv.replace(b"\x87V_MPEG2\x83\x81\x01\x23\xe3\x83\x84\x02\x62\x5a\x00",
+                          b"\x8fV_MPEG4/ISO/AVC\x83\x81\x01")
         for scene, data in enumerate((mkv, (fixture / "late.mkv").read_bytes(), mkv,
-                                      mkv[:cues], mkv[:cues - 100], unknown), 120):
+                                      mkv[:cues], mkv[:cues - 100], unknown, mkv, silent, avc), 120):
             subprocess.run([player, "video", str(scene)], input=data, stdout=subprocess.DEVNULL,
                            check=True, timeout=10)
         for scene, data in mp4gen.scenes(fixture):

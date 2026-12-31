@@ -387,6 +387,9 @@ int nestegg_track_content_enc_key_id(nestegg * context, unsigned int track,
 int nestegg_track_default_duration(nestegg * context, unsigned int track,
                                    uint64_t * duration);
 
+/** OS32: Restore the position after nestegg_init, keeping loaded Cues. */
+int nestegg_rewind(nestegg * context);
+
 /** Reset parser state to the last valid state before nestegg_read_packet failed.
     @param context Stream context initialized by #nestegg_init.
     @retval  0 Success.

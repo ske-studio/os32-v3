@@ -6,7 +6,8 @@ typedef struct {
     MPull io;
     nestegg *ctx;
     nestegg_packet *pkt;
-    unsigned track[2], current;
+    unsigned track[2], current, cue;
+    u64 limit;
     s64 pts, sync;
     int prefix;
 } Mkv;
@@ -18,9 +19,11 @@ static int probe(const u8 *p, u32 n, const char *ext)
 
 static int64_t mkv_read(void *dst, size_t n, void *arg)
 {
-    MPull *io = arg;
+    Mkv *k = arg;
+    MPull *io = &k->io;
     Mio *f = io->f;
-    if (io->pos == f->size || !n) return 0;
+    if (io->pos >= k->limit || !n) return 0;
+    if (n > k->limit - io->pos) n = k->limit - io->pos;
     const u8 *p = mio_at(f, io->pos, 1);
     if (!p) return -1;
     u32 left = f->base + f->len - io->pos;
@@ -32,12 +35,13 @@ static int64_t mkv_read(void *dst, size_t n, void *arg)
 
 static int mkv_seek_io(int64_t off, int whence, void *arg)
 {
-    return mpull_seek(arg, off, whence);
+    Mkv *k = arg;
+    return mpull_seek(&k->io, off, whence);
 }
 
 static int64_t mkv_tell(void *arg)
 {
-    return ((MPull *)arg)->pos;
+    return ((Mkv *)arg)->io.pos;
 }
 
 static void discard(Mkv *k)
@@ -57,17 +61,8 @@ static void mkv_close(Media *m)
 
 static int restart(Mkv *k)
 {
-    nestegg_io io = {mkv_read, mkv_seek_io, mkv_tell, &k->io};
-    u64 old = k->io.pos;
-    nestegg *ctx;
-    k->io.pos = 0;
-    if (nestegg_init(&ctx, io, NULL, -1)) {
-        k->io.pos = old;
-        return OS32_ERR_IO;
-    }
+    if (nestegg_rewind(k->ctx)) return OS32_ERR_IO;
     discard(k);
-    if (k->ctx) nestegg_destroy(k->ctx);
-    k->ctx = ctx;
     k->sync = 0;
     k->prefix = 1;
     return 0;
@@ -126,9 +121,13 @@ static int mkv_open(Media *m)
     Mkv *k = m->rs = calloc(1, sizeof(*k));
     if (!k) return OS32_ERR_NOSPC;
     k->io.f = &m->f;
-    if (restart(k)) return OS32_ERR_IO;
+    k->limit = m->f.size;
+    nestegg_io io = {mkv_read, mkv_seek_io, mkv_tell, k};
+    if (nestegg_init(&k->ctx, io, NULL, -1)) return OS32_ERR_IO;
+    k->prefix = 1;
     uint64_t ns;
     if (!nestegg_duration(k->ctx, &ns)) m->info.dur_ms = ns / 1000000;
+    if (m->info.dur_ms) m->info.bitrate = m->f.size * 8000 / m->info.dur_ms;
     unsigned count;
     if (nestegg_track_count(k->ctx, &count)) return OS32_ERR_IO;
     Track pick[2] = {0};
@@ -139,6 +138,8 @@ static int mkv_open(Media *m)
         if (!pick[j].id || (j && !mx_known(pick[j].s.codec) && mx_known(t.s.codec)))
             pick[j] = t;
     }
+
+    k->cue = pick[0].id ? pick[0].index : pick[1].index;
 
     /* Inspect the first block of each stream that needs it, then replay from the head. */
     unsigned pending = 0;
@@ -161,6 +162,8 @@ static int mkv_open(Media *m)
         else if (j || mpv_header(m, s, s->extra, s->extra_len)) pending |= 1u << j;
     }
     int scanned = pending != 0;
+    /* Bound even a single long packet or a gap without blocks. */
+    if (k->limit - k->io.pos > (16u << 20)) k->limit = k->io.pos + (16u << 20);
     while (pending && mkv_next(k) == 1) {
         for (int j = 0; j < 2; j++) {
             Track *t = &pick[j];
@@ -174,6 +177,7 @@ static int mkv_open(Media *m)
         }
         discard(k);
     }
+    k->limit = m->f.size;
     for (int j = 0; j < 2; j++) {
         Track *t = &pick[j];
         if (!t->id) continue;
@@ -206,46 +210,44 @@ static int key(Mkv *k)
 static int mkv_fill(Media *m, int want)
 {
     Mkv *k = m->rs;
-    for (;;) {
-        int rc = mkv_next(k);
-        if (rc != 1) return rc == 0 ? 2 : OS32_ERR_IO;
-        int i = 0;
-        while (i < (int)m->nst && k->track[i] != k->current) i++;
-        if (i == (int)m->nst || !m->st[i].used || (i == m->ai && k->pts < k->sync)) {
-            discard(k);
-            continue;
-        }
-        MStream *s = &m->st[i];
-        u32 prefix = i == m->vi && k->prefix ? s->extra_len : 0;
-        unsigned count;
-        nestegg_packet_count(k->pkt, &count);
-        size_t n, total = prefix;
-        unsigned char *p;
-        for (unsigned j = 0; j < count; j++) {
-            nestegg_packet_data(k->pkt, j, &p, &n);
-            total += n;
-        }
-        u8 *dst = mq_room(&s->q, total);
-        if (!dst) {
-            m->full = i;
-            return 0;
-        }
-        if (prefix) memcpy(dst, s->extra, prefix);
-        dst += prefix;
-        for (unsigned j = 0; j < count; j++) {
-            nestegg_packet_data(k->pkt, j, &p, &n);
-            memcpy(dst, p, n);
-            dst += n;
-        }
-        if (i == m->vi) k->prefix = 0;
-        if (i == m->ai && k->sync != MP_NOPTS) {
-            mx_audio_at(m, k->pts);
-            k->sync = MP_NOPTS;
-        }
-        mq_put(&s->q, total, k->pts, key(k));
+    int rc = mkv_next(k);
+    if (rc != 1) return rc == 0 ? 2 : OS32_ERR_IO;
+    int i = 0;
+    while (i < (int)m->nst && k->track[i] != k->current) i++;
+    if (i == (int)m->nst || !m->st[i].used || (i == m->ai && k->pts < k->sync)) {
         discard(k);
         return 1;
     }
+    MStream *s = &m->st[i];
+    u32 prefix = i == m->vi && k->prefix ? s->extra_len : 0;
+    unsigned count;
+    nestegg_packet_count(k->pkt, &count);
+    size_t n, total = prefix;
+    unsigned char *p;
+    for (unsigned j = 0; j < count; j++) {
+        nestegg_packet_data(k->pkt, j, &p, &n);
+        total += n;
+    }
+    u8 *dst = mq_room(&s->q, total);
+    if (!dst) {
+        m->full = i;
+        return 0;
+    }
+    if (prefix) memcpy(dst, s->extra, prefix);
+    dst += prefix;
+    for (unsigned j = 0; j < count; j++) {
+        nestegg_packet_data(k->pkt, j, &p, &n);
+        memcpy(dst, p, n);
+        dst += n;
+    }
+    if (i == m->vi) k->prefix = 0;
+    if (i == m->ai && k->sync != MP_NOPTS) {
+        mx_audio_at(m, k->pts);
+        k->sync = MP_NOPTS;
+    }
+    mq_put(&s->q, total, k->pts, key(k));
+    discard(k);
+    return 1;
 }
 
 static int mkv_seek(Media *m, s64 us, int back, s64 *got)
@@ -255,7 +257,7 @@ static int mkv_seek(Media *m, s64 us, int back, s64 *got)
     if (!us) return restart(k);
     unsigned track = k->track[m->vi >= 0 ? m->vi : m->ai];
     for (int retry = 0; retry < 2; retry++) {
-        if (nestegg_track_seek(k->ctx, track, us * 1000)) return OS32_ERR_NOSYS;
+        if (nestegg_track_seek(k->ctx, k->cue, us * 1000)) return OS32_ERR_NOSYS;
         discard(k);
         while (mkv_next(k) == 1) {
             if (k->current == track && key(k) && (back || retry || k->pts >= us)) {

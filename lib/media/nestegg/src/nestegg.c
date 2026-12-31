@@ -493,7 +493,7 @@ struct nestegg {
   /* Last read cluster. */
   uint64_t cluster_timecode;
   int read_cluster_timecode;
-  struct saved_state saved;
+  struct saved_state saved, start;
 };
 
 struct nestegg_packet {
@@ -2202,7 +2202,7 @@ ne_read_block(nestegg * ctx, uint64_t block_id, uint64_t block_size, nestegg_pac
     }
     data_size = frame_sizes[i] - encryption_size;
     /* Encryption parsed */
-    f->data = ne_alloc(data_size);
+    f->data = malloc(data_size);
     if (!f->data) {
       ne_free_frame(f);
       nestegg_free_packet(pkt);
@@ -2746,6 +2746,7 @@ nestegg_init(nestegg ** context, nestegg_io io, nestegg_log callback, int64_t ma
     return -1;
   }
 
+  ctx->start = ctx->saved;
   *context = ctx;
 
   return 0;
@@ -3468,6 +3469,13 @@ nestegg_track_default_duration(nestegg * ctx, unsigned int track,
   *duration = value;
 
   return 0;
+}
+
+int
+nestegg_rewind(nestegg * ctx)
+{
+  ctx->read_cluster_timecode = 0;
+  return ne_ctx_restore(ctx, &ctx->start);
 }
 
 int

@@ -109,12 +109,13 @@ $(LIBDIR)/libtremor.a: $(TREMOR_OBJ)
 	@rm -f $@
 	$(AR) rcsD $@ $^
 
+# nestegg: 枠本体は malloc 後に全量を読む。assert は NDEBUG で外し、-ffunction-sections は LIB_FLAGS から受け取る。
 NESTEGG_INC = -Ilib/media/nestegg/include
 NESTEGG_SRC = lib/media/nestegg/src/nestegg.c
 NESTEGG_OBJ = $(addprefix $(LIB_PREFIX),$(NESTEGG_SRC:.c=_prog.o))
 $(NESTEGG_OBJ): $(NESTEGG_SRC) | $(ABI_CONTRACT_ORDER)
 	@mkdir -p $(@D)
-	$(CC) $(LIB_FLAGS) $(NESTEGG_INC) -ffunction-sections -c $< -o $@
+	$(CC) $(LIB_FLAGS) $(NESTEGG_INC) -DNDEBUG -c $< -o $@
 
 $(LIBDIR)/libnestegg.a: $(NESTEGG_OBJ)
 	@rm -f $@

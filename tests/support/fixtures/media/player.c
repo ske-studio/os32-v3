@@ -10,7 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-static unsigned char file[3000000];
+static unsigned char file[17u << 20];
 static u32 reads, size, offset, caps = OS32_CPU_FPU | OS32_CPU_MMX;
 
 unsigned long os32_cpu_caps(void) { return caps; }
@@ -829,8 +829,22 @@ static int mkv_test(int scene)
     mode = 5;
     ps_scene = scene;
     out_start = expected_rate;
-    int rc = media_open("movie", 0, &m);
+    if (scene == 127) size = sizeof(file); /* Zero-filled tail of a Void element. */
+    int rc = media_open("movie", scene == 126 ? MEDIA_NOVIDEO : 0, &m);
     FAIL_IF(!m || media_info(m, &info) || strcmp(info.container, "MKV"), "MKV info");
+    if (scene == 127) {
+        FAIL_IF(rc || info.v_codec != MC_MPEG2 || info.a_codec != MC_OTHER ||
+                reads > 514, "MKV scan limit");
+        return media_close(m);
+    }
+    if (scene == 126 || scene == 128) {
+        FAIL_IF(rc || m->vi >= 0 || info.a_codec != MC_AC3 || media_play(m), "MKV audio only");
+        FAIL_IF(media_seek(m, 500, &got) || got != 512 || advance(m, 700000, 0),
+                "MKV audio forward");
+        FAIL_IF(media_seek(m, 600, &got) || got != 320 || !advance(m, 0, 0) || images,
+                "MKV audio back");
+        return media_close(m);
+    }
     if (scene == 125) {
         FAIL_IF(rc != OS32_ERR_NOSYS || strcmp(info.v_name, "OTHER") ||
                 strcmp(info.a_name, "DTS"), "MKV unknown");
@@ -839,6 +853,7 @@ static int mkv_test(int scene)
     FAIL_IF(rc || info.v_codec != MC_MPEG2 || info.a_codec != MC_AC3 ||
             media_video(m, &gx) || media_play(m), "MKV open");
     if (scene == 122) {
+        FAIL_IF(!info.dur_ms || info.bitrate != size * 8000 / info.dur_ms, "MKV bitrate");
         FAIL_IF(media_seek(m, 300, &got) || got != 433 || advance(m, 0, 1) ||
                 shown_pts != 433000, "MKV seek");
         FAIL_IF(first_sound(m) != 448000, "MKV seek sound");
@@ -850,6 +865,9 @@ static int mkv_test(int scene)
                 shown_pts != 833000, "MKV last key");
         FAIL_IF(media_seek(m, 1100, &got) || got != 1100 || media_step(m, NULL) != 1,
                 "MKV end");
+        images = presented = 0;
+        FAIL_IF(media_seek(m, 0, NULL) || !advance(m, 0, 0) || images != 30,
+                "MKV rewind frames");
     } else if (scene == 124) {
         FAIL_IF(!advance(m, 0, 0) || !images, "MKV cut");
     } else {
@@ -858,6 +876,7 @@ static int mkv_test(int scene)
         if (scene == 123)
             FAIL_IF(media_seek(m, 600, &got) != OS32_ERR_NOSYS, "MKV missing cues");
         FAIL_IF(!advance(m, 0, 0) || played_frames != 32 * 1536, "MKV sound");
+        /* 121 starts the audio clock 500 ms ahead, so late pictures may be dropped. */
         if (scene != 121)
             FAIL_IF(images != 30 || shown_pts != 1000000, "MKV frames");
     }
