@@ -15,7 +15,7 @@ OS32 のアプリを書く AI の実装者が、依頼のたびに最初に読�
 
 1. **装置に任せる。** 塗り・写し・拡縮・色変換・動画の復元は gfx2 に頼む (`gfx2_draw_fill`・`gfx2_draw_copy`・`gfx2_draw_stretch`・`gfx2_video_blit`・`gfx2_mpeg_items`)。できるかは `gfx2_ext_caps`・`gfx2_check_op` で聞き、カードの名前で分けない。
 2. **今ある一括の関数。** `memcpy`・`memset`・`memcmp`、矩形を 1 回で置く `gfx2_draw_put`、1 bit の絵を置く `gfx2_draw_mono`。
-3. **MMX で 8 バイトずつ** (x86 だけ)。CPU の能力は `<os32/os32_cpu.h>` の `os32_cpu_caps()` で起動時に一度調べ、`OS32_CPU_MMX` があれば入り、`emms` で終える。MMX の無い CPU と PowerPC は、同じ答えを出す 4. の C で動かす。
+3. **MMX で 8 バイトずつ** (x86 だけ)。CPU の能力は `<os32/os32_cpu.h>` の `os32_cpu_caps()` で起動時に一度調べ、`OS32_CPU_MMX` があれば入り、`emms` で終える。MMX の無い CPU は、同じ答えを出す 4. の C で動かす。PowerPC で AltiVec (16 バイトずつ) を使う道は準備中で、今の版で AltiVec の命令を使うとアプリが例外で終わる。それまで PowerPC は 4. の C で動かす。
 4. **32 ビットずつの C。**
 
 - **ファイルと KAPI の呼び出しもまとめる。** 通常ファイルを `fopen` で書き専用に開くと、stdio が 64 KiB ずつまとめる。 `sys_read`・`sys_write` は 32〜128 KiB の緩衝域で 1 回、画面は 1 枚ぶんを組んでから `gfx2_draw_present` 1 回、音は `snd2_stream_write` にまとまった量で渡す。
