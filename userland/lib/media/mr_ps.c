@@ -327,9 +327,11 @@ int pes_seek(Media *m, s64 us, int back, s64 *got, PesScan *scan)
             break;
         }
         if (target - t >= -500000 && target - t <= 500000) break;
-        /* Check the last estimate without taking another secant step. */
+        /* Check the last estimate. A far seek may miss by more on a variable bitrate. */
         if (i == 3) {
-            if (target - t < -5000000 || target - t > 5000000) jump = 1;
+            s64 off = target > t ? target - t : t - target;
+            s64 far = us > m->now ? us - m->now : m->now - us;
+            if (off > 5000000 && off > far / 2) jump = 1;
             break;
         }
         s64 dt = (t - at) / 1000;

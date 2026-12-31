@@ -155,8 +155,8 @@ static int mp4_track(Mio *f, Box trak, Track *selected)
         else if (b.type == TAG("stco") || b.type == TAG("co64")) t.offsets = b;
         else if (b.type == TAG("stsc")) t.map = b;
         else if (b.type == TAG("stts")) t.time = b;
-        else if (b.type == TAG("stss")) t.keys = b;
-        else if (b.type == TAG("stps")) t.partial = b;
+        else if (b.type == TAG("stss") && b.end - b.at > 8) t.keys = b;
+        else if (b.type == TAG("stps") && b.end - b.at > 8) t.partial = b;
     }
     /* An empty track can also have an empty sample description. */
     if (t.sz.end - t.sz.at == 12) {
