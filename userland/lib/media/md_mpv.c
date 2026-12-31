@@ -364,7 +364,7 @@ static int mpv_put(void *ctx, const MUnit *u)
         if (b->bad || b->pos > b->end) goto broken;
         pos += (b->pos + 7) / 8;
     }
-    if (d->count != d->cols * d->rows || d->parts != 1 + !!d->head.picture) goto broken;
+    if (d->count != d->cols * d->rows) goto broken;
     if (d->full[0] || d->full[1]) {
         for (u32 i = 0; i < d->count; i++) {
             for (int j = 0; j < 2; j++) {
