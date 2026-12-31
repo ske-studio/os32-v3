@@ -10,13 +10,15 @@ def box(name, body):
     return words(8 + len(body)) + name + body
 
 
-def track(video, entry, sizes, offsets, fixed=0, edit=b"", delta=1152, rate=44100, timing=None):
+def track(video, entry, sizes, offsets, fixed=0, edit=b"", delta=1152, rate=44100, timing=None, keys=()):
     count = len(sizes)
     scale, delta = (90000, 3000) if video else (rate, 1 if fixed else delta)
     mdhd = box(b"mdhd", words(0, 0, 0, scale, count * delta, 0))
     handler = box(b"hdlr", bytes(8) + (b"vide" if video else b"soun") + bytes(13))
     table = box(b"stsd", words(0, 1) + entry)
     table += box(b"stts", timing or (words(0, 1, count, delta) if count else words(0, 0)))
+    if keys:
+        table += box(b"stss", words(0, len(keys), *keys))
     table += box(b"stsc", words(0, 1, 1, count // len(offsets), 1) if count else words(0, 0))
     table += box(b"stsz", words(0, fixed, count) + (b"" if fixed else words(*sizes)))
     table += box(b"co64", words(0, len(offsets)) + pack(f">{len(offsets)}Q", *offsets))
@@ -135,7 +137,7 @@ def m4a(frames, config, rate=44100, channels=1, video=None, prefix=b""):
     return prefix + header(len(prefix) + len(header(0)) + 8) + box(b"mdat", b"".join(frames))
 
 
-def avc(stream, audio, mov=False):
+def avc(stream, audio, mov=False, case=None):
     """One AUD per picture, one SPS/PPS pair in avcC. Alternate stts runs."""
     import re
     samples = []
@@ -148,7 +150,15 @@ def avc(stream, audio, mov=False):
         elif kind == 9:
             samples.append(b"")
         else:
+            if case == "zeros":
+                nal += bytes(3)
+            if case == "empty" and kind in (1, 5):
+                samples[-1] += words(0)
             samples[-1] += words(len(nal)) + nal
+    if case == "damage":
+        samples[14] = samples[14][:16] + bytes(40) + samples[14][56:]
+    if case == "cut":
+        samples[-1] = samples[-1][:-12]
     config = b"\1" + sps[1:4] + b"\xff\xe1" + pack(">H", len(sps)) + sps
     config += b"\1" + pack(">H", len(pps)) + pps
     entry = box(b"avc1", bytes(78) + box(b"avcC", config))
@@ -156,6 +166,7 @@ def avc(stream, audio, mov=False):
 
     def video(offset):
         return track(True, entry, list(map(len, samples)), [offset],
+                     keys=(1, 11, 21) if case == "seek" else (),
                      timing=words(0, 2, 15, 2700, 15, 3300))
 
     prefix = box(b"ftyp", b"qt  " + words(0) + b"qt  ") if mov else b""

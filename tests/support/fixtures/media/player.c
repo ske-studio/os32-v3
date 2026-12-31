@@ -53,14 +53,19 @@ static int running, paused;
 #undef main
 
 /* 引数の誤りは音の初期化より前に返る。 */
-void os32_msg_bind(const char *scope, void *(*alloc)(unsigned long), unsigned long cap) {}
-const char *os32_msg(unsigned long id, const char *en) { return en; }
-void os32_out(const char *fmt, ...) {}
+int sndl_voice_set(unsigned long voice, unsigned long hz, long volume, long pan) { FAIL("unexpected volume"); }
+static const char *notice;
+void os32_out(const char *fmt, ...)
+{
+    if (!notice) return;
+    va_list ap;
+    va_start(ap, fmt);
+    FAIL_IF(strcmp(fmt, "%s") || strcmp(va_arg(ap, const char *), notice), "H264 notice");
+    va_end(ap);
+    notice = NULL;
+}
 int sndl_init(KernelAPI *api) { FAIL("unexpected init"); }
-void src_media_summary(void) {}
-int src_media_info(const char *path) { FAIL("unexpected info"); }
 int src_cd_info(const char *path) { FAIL("unexpected CD"); }
-int src_media_open(const char *path, unsigned long flags, Source *s) { FAIL("unexpected open"); }
 int src_cd_open(const char *path, unsigned first, unsigned last, int repeat, Source *s)
 {
     FAIL("unexpected CD open");
@@ -240,14 +245,37 @@ int __wrap_gfx2_mpeg_items(GX *g, const GFX2_MpegHead *h, const GFX2_MpegItem *i
     return __real_gfx2_mpeg_items(g, h, it, n, l);
 }
 
+/* MEDIA_STAGE12_DESIGN §8. Same order as aac_scenes. */
+enum { AVC_SEEK = 155, AVC_LATE, AVC_ZEROS, AVC_EMPTY, AVC_DAMAGE, AVC_CUT,
+       AVC_MKV, AVC_HIGH, AVC_HD };
+static int avc_index;
+struct storage;
+u8 *__real_h264bsdNextOutputPicture(struct storage *, unsigned *, unsigned *, unsigned *);
+u8 *__wrap_h264bsdNextOutputPicture(struct storage *st, unsigned *id, unsigned *idr, unsigned *errors)
+{
+    u8 *p = __real_h264bsdNextOutputPicture(st, id, idr, errors);
+    if (p && (ps_scene == AVC_SEEK || ps_scene == AVC_LATE || ps_scene == AVC_MKV))
+        FAIL_IF(*errors || (*idr != (avc_index % 10 == 0)), "H264 seek");
+    return p;
+}
+
 static s64 shown_pts;
 int __real_vout_show(MVout *, const MFrame *);
 int __wrap_vout_show(MVout *v, const MFrame *f)
 {
     if (ps_scene >= 150) {
-        if (ps_scene == 152) { images++; return 0; }
+        if (ps_scene == 152 || ps_scene == AVC_DAMAGE) { images++; return 0; }
         int crop = ps_scene == 151;
         s64 pts = images < 15 ? images*30000 : 450000 + (images-15)*110000/3;
+        if (ps_scene >= AVC_SEEK) {
+            int k = avc_index++;
+            pts = ps_scene == AVC_MKV ? k*40000 :
+                  k < 15 ? k*30000 : 450000 + (k-15)*110000/3;
+            if (ps_scene == AVC_ZEROS) FAIL_IF(f->pts != pts, "H264 zeros");
+            FAIL_IF(f->pts != pts || f->pl[0][0] != 64 + 4*k, "H264 seek");
+            images++;
+            return 0;
+        }
         FAIL_IF(f->pts != pts, "H264 stts");
         int y = 40 + 4*images;
         /* Four samples in each stripe, on either side of the crop boundaries. */
@@ -256,7 +284,11 @@ int __wrap_vout_show(MVout *v, const MFrame *f)
         __builtin_memcpy(&b, f->pl[0] + (crop ? 24 : 32), 4);
         __builtin_memcpy(&cb, f->pl[1] + (crop ? 12 : 16), 4);
         __builtin_memcpy(&cr, f->pl[2], 4);
-        if (!crop) y += 24;
+        if (crop) {
+            FAIL_IF(f->pl[0][28*f->pitch[0]] != y+16 ||
+                    f->pl[1][14*f->pitch[1]] != 112 ||
+                    f->pl[2][14*f->pitch[2]] != 144, "H264 crop");
+        } else y += 24;
         FAIL_IF(a != y*0x01010101u || b != (y+64)*0x01010101u ||
                 cb != 176*0x01010101u || cr != 176*0x01010101u, "H264 crop");
         images++;
@@ -1025,18 +1057,48 @@ static int video_test(int scene)
     device.api = &device_api;
     api.gfx2_lock = player_lock;
     if (scene >= 150) {
-        int flags = scene == 153 ? MEDIA_NOAUDIO : scene == 154 ? MEDIA_NOVIDEO : 0;
+        int flags = scene == 154 ? MEDIA_NOVIDEO : 0;
+        if (scene == 153 || (scene >= AVC_SEEK && scene <= AVC_MKV)) flags = MEDIA_NOAUDIO;
         ps_scene = scene;
         mode = 5;
         expected_rate = 44100;
-        if (scene != 153) out_start = expected_rate;
+        if (!(flags & MEDIA_NOAUDIO)) out_start = expected_rate;
+        if (scene >= AVC_HIGH) {
+            Source source;
+            notice = scene == AVC_HIGH ? "H.264: only the Baseline profile can be played\n" :
+                                    "H.264: only pictures up to 720x576 can be played\n";
+            FAIL_IF(src_media_open("movie", 0, &source) || notice, "H264 refusal");
+            int rc;
+            do {
+                clock_us += 1000;
+                rc = source.step(NULL);
+            } while (rc >= 0 && rc != 1);
+            source.close();
+            FAIL_IF(rc != 1 || images, "H264 audio only");
+            return 0;
+        }
         FAIL_IF(media_open("movie", flags, &m) || media_info(m, &info), "H264 open");
         if (scene != 154) {
             FAIL_IF(info.v_codec != MC_H264 || info.v_why ||
                     info.v_w != (scene == 151 ? 50 : 64) || info.v_h != (scene == 151 ? 38 : 48) ||
-                    info.v_fps1000 != 30000 || media_video(m, &gx), "H264 info");
+                    info.v_fps1000 != (scene == AVC_MKV ? 25000 : 30000) || media_video(m, &gx), "H264 info");
         }
-        FAIL_IF(media_play(m) || !advance(m, 0, 0), "H264 play");
+        FAIL_IF(media_play(m), "H264 play");
+        if (scene == AVC_SEEK || scene == AVC_LATE || scene == AVC_MKV) {
+            unsigned long got;
+            FAIL_IF(advance(m, 100000, 0) || advance(m, 0, 1), "H264 lead");
+            if (scene == AVC_LATE) clock_us += 1050000;
+            else FAIL_IF(media_seek(m, 220, &got) || got != (scene == AVC_MKV ? 400 : 300), "H264 seek");
+            avc_index = 10;
+            FAIL_IF(!advance(m, 0, 0) || avc_index != 30, "H264 seek");
+            return media_close(m);
+        }
+        FAIL_IF(!advance(m, 0, 0), "H264 play");
+        if (scene == AVC_ZEROS) FAIL_IF(images != 30, "H264 zeros");
+        if (scene == AVC_DAMAGE || scene == AVC_CUT) {
+            FAIL_IF(scene == AVC_CUT ? images != 29 : (images < 14 || images > 30), "H264 damage");
+            return media_close(m);
+        }
         if (scene == 152) FAIL_IF(images != 30, "MKV H264 frames");
         FAIL_IF(images != (scene == 154 ? 0 : 30), "H264 frames");
         return media_close(m);

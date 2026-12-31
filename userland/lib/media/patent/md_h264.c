@@ -15,7 +15,6 @@ typedef struct {
     s64 pts[2];
     MFrame frame[2];
     int error;
-    u8 scratch[];
 } Avc;
 
 static Avc *current;
@@ -83,14 +82,7 @@ static int decode(Avc *d, u8 *p, u32 n)
 {
     unsigned used, type = *p & 31;
     if (type != 1 && type != 5 && type != 7 && type != 8) return 0;
-    while (n >= 4) {
-        unsigned word;
-        __builtin_memcpy(&word, p + n - 4, 4);
-        if (word) break;
-        n -= 4;
-    }
-    while (n && !p[n-1]) n--;
-    if (!n) return 0;
+    while (!p[n-1]) n--;
     do {
         current = d;
         unsigned rc = h264bsdDecode(d->st, p, n, d->id, &used);
@@ -108,7 +100,7 @@ static int headers(Avc *d)
 {
     MStream *s = d->s;
     const u8 *p = s->extra, *nal;
-    u32 at = 0, n, count = 0;
+    u32 at = 0, count = 0;
     if (s->nal_len) {
         if (s->extra_len < 7) return OS32_ERR_NOSYS;
         count = p[5] & 31;
@@ -120,11 +112,12 @@ static int headers(Avc *d)
             count = p[at++];
         }
         while (!s->nal_len || count) {
-            n = h264_nal(p, s->extra_len, s->nal_len ? 2 : 0, &at, &nal);
-            if (!n) return s->nal_len ? OS32_ERR_NOSYS : 0;
+            int n = h264_nal(p, s->extra_len, s->nal_len ? 2 : 0, &at, &nal);
+            if (n < 0) return s->nal_len ? OS32_ERR_NOSYS : 0;
             if (s->nal_len) count--;
-            memcpy(d->scratch, nal, n);
-            int rc = decode(d, d->scratch, n);
+            if (!n) continue;
+            /* The reader owns a private copy. Only open consumes it. */
+            int rc = decode(d, (u8 *)nal, n);
             if (rc) return rc;
         }
     }
@@ -147,7 +140,7 @@ static int decoder_open(Media *m, MStream *s, void **out)
     u32 profile = s->nal_len ? 1 : start_code(s->extra, s->extra_len, 0) + 4;
     s->why = MW_PROFILE;
     if (profile >= s->extra_len || s->extra[profile] != 66) return OS32_ERR_NOSYS;
-    Avc *d = calloc(1, sizeof(*d) + s->extra_len);
+    Avc *d = calloc(1, sizeof(*d));
     if (!d) return OS32_ERR_NOSPC;
     d->s = s;
     d->vo = &m->vo;
@@ -182,8 +175,10 @@ static int put(void *ptr, const MUnit *u)
     if (d->error) return d->error;
     d->pts[++d->id & 1] = u->pts;
     const u8 *p;
-    u32 at = 0, n;
-    while ((n = h264_nal(u->p, u->n, d->s->nal_len, &at, &p))) {
+    u32 at = 0;
+    int n;
+    while ((n = h264_nal(u->p, u->n, d->s->nal_len, &at, &p)) >= 0) {
+        if (!n) continue;
         int rc = decode(d, (u8 *)p, n);
         if (rc) return rc;
     }
@@ -205,8 +200,6 @@ static void flush(void *ptr)
     Avc *d = ptr;
     d->head = d->count = d->id = 0;
     d->error = 0;
-    h264bsdShutdown(d->st);
-    d->error = h264bsdInit(d->st, 1) ? OS32_ERR_NOSPC : headers(d);
 }
 
 const MDecoder md_h264 = {

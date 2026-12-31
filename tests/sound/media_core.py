@@ -85,6 +85,16 @@ def aac_scenes(player, patent, fixture):
                 out = subprocess.check_output([patent, "video", str(scene)], input=stream, timeout=10)
                 if len(out) != (0 if scene == 153 else len(pcm)):
                     raise Failure("H264 audio frames")
+            seek = (fixture / "seek.264").read_bytes()
+            cases = [mp4gen.avc(seek, raw, case=c) for c in
+                     ("seek", "late", "zeros", "empty", "damage", "cut")]
+            cases.append((fixture / "seek.mkv").read_bytes())
+            for scene, stream in enumerate(cases, 155):
+                subprocess.run([patent, "video", str(scene)], input=stream, check=True, timeout=10)
+            for scene, filename in enumerate(("high.264", "hd.264"), 162):
+                stream = mp4gen.avc((fixture / filename).read_bytes(), raw)
+                if subprocess.check_output([patent, "video", str(scene)], input=stream, timeout=10) != pcm:
+                    raise Failure("H264 audio only")
             latm = ts.replace(b"\x0f\xe1\x01\xf0\0", b"\x11\xe1\x01\xf0\0")
             for why, stream in (("AAC LATM", latm), ("AAC", mp4gen.m4a(raw, b"")),
                                 ("AAC", aac_avi(raw, 255, b"")), ("AAC", aac_avi(frames, 255)),
@@ -344,7 +354,9 @@ def verify(config):
                  message_include(tmp), *("-I" + str(Path(p).resolve()) for p in includes)]
         gfx = Path("userland/lib/gfx/v2")
         common = [
-            fixture / "player.c", *sorted(Path("userland/lib/media").glob("*.c")),
+            fixture / "player.c", Path("userland/cmds/mplay/src_media.c"),
+            Path("userland/lib/msg/os32_msg.c"),
+            *sorted(Path("userland/lib/media").glob("*.c")),
             *(gfx / f"mpeg_{name}.c" for name in ("block", "shape", "cpu", "idct", "words")),
             gfx / "ppc/mpeg_idct_fast.c", gfx / "ppc/mpeg_mc_fast.c",
             *sorted(Path("lib/media/ac3").glob("*.c")),
@@ -369,7 +381,7 @@ def verify(config):
                          *sorted(Path("userland/lib/media/patent").glob("*.c"))],
                         "-I" + str(Path("lib/media/h264bsd").resolve()),
                         "-I" + str(Path("lib/media/aacdec").resolve()))
-        run("cc", link, *(p for p in base if p.name != "formats.o"),
+        run("cc", link, "-Wl,--wrap=h264bsdNextOutputPicture", *(p for p in base if p.name != "formats.o"),
             Path(tmp) / "formats_pat.o", *extra, "-o", patent)
         aac_scenes(player, patent, fixture)
         subprocess.run([player, "video", "0"], input=(fixture / "bars.m2v").read_bytes(),

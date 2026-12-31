@@ -107,7 +107,14 @@ static Track mkv_track(nestegg *ctx, unsigned i, int video)
     }
     for (unsigned j = 0; j < sizeof(types)/sizeof(types[0]); j++)
         if (!strcmp(id, types[j].id)) t.s.codec = types[j].codec;
-    if (t.s.codec == MC_H264) t.s.cut = 3;
+    if (t.s.codec == MC_H264) {
+        uint64_t ns;
+        t.s.cut = 3;
+        if (!nestegg_track_default_duration(ctx, i, &ns) && ns) {
+            t.s.period = ns / 1000;
+            t.s.fps1000 = 1000000000000ULL / ns;
+        }
+    }
     if (t.s.codec == MC_PCM) {
         nestegg_audio_params a;
         nestegg_track_audio_params(ctx, i, &a);

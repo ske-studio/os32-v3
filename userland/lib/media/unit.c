@@ -119,18 +119,18 @@ static int picture(MStream *s, MUnit *u)
     return 1;
 }
 
-/* Length-prefixed samples, or start codes for Annex B. */
-u32 h264_nal(const u8 *p, u32 n, u32 width, u32 *at, const u8 **nal)
+/* Length-prefixed samples, or start codes for Annex B. -1 ends the sample, 0 is an empty NAL. */
+int h264_nal(const u8 *p, u32 n, u32 width, u32 *at, const u8 **nal)
 {
     u32 i = *at, size = 0;
     if (width) {
-        if (n - i < width) return 0;
+        if (n - i < width) return -1;
         for (u32 j = 0; j < width; j++) size = size * 256 + p[i++];
-        if (size > n - i) return 0;
+        if (size > n - i) return -1;
         *at = i + size;
     } else {
         i = start_code(p, n, i);
-        if (i == n) return 0;
+        if (i == n) return -1;
         i += 3;
         *at = start_code(p, n, i);
         size = *at - i;
@@ -144,7 +144,9 @@ static void h264_flags(MStream *s, MUnit *u)
     const u8 *p;
     int first = 1;
     u32 at = 0;
-    while (h264_nal(u->p, u->n, s->nal_len, &at, &p)) {
+    int n;
+    while ((n = h264_nal(u->p, u->n, s->nal_len, &at, &p)) >= 0) {
+        if (!n) continue;
         u32 type = *p & 31;
         if (type == 5) u->key = 1;
         if (first && (type == 1 || type == 5)) {
