@@ -280,6 +280,20 @@ static int pixels(GX *g)
     background(&c,100);
     if (pixels_match(g,&c)) return 7;
 
+    // The four samples at the origin sum to 402. Only this window includes (0,0).
+    c.item.tap[0][0].dx=c.item.tap[0][0].dy=1;
+    surfaces[4].data[0][0]=102;
+    expected[1][0][0]=101;
+    if (pixels_match(g,&c)) return 6;
+
+    // Field DCT places block 0 on the even rows of the frame.
+    c=block(3,16,16,1);
+    c.item.dct=1;
+    background(&c,100);
+    for (int y=0; y<16; y+=2)
+        for (int x=0; x<8; ++x) expected[1][y][x]=101;
+    if (pixels_match(g,&c)) return 8;
+
     for (int field=0; field<2; ++field) {
         for (int dct=0; dct<2; ++dct) {
             c=block(3,16,16,1);

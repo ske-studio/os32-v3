@@ -38,63 +38,26 @@ void mpeg_residual(const GFX2_MpegHead *head, const GFX2_MpegItem *c, u32 b, con
     u32 words[65];
     int intra = c->pred ? 0 : 8 >> head->dc_precision;
     u32 n = mpeg_iq_words(head->matrix[!intra], c->scale, intra, level, c->n[b], words);
-    short coeff[64] = {0};
+    /* 端数合わせで直流だけの block にも位置 63 の語が残る。 */
+    int dc = 0, tail = 0;
+    u32 i = 0;
+    for (; i < n; ++i) {
+        u32 pos = (words[i] >> 1) & 63;
+        int value = (int)words[i] >> 16;
+        if (!pos) dc = value;
+        else if (pos == 63) tail = value;
+        else break;
+    }
+    if (i == n && tail >= -2 && tail <= 2) {
+        mpeg_idct_flat(dc + (intra ? 1024 : 0), tail, residual);
+        return;
+    }
+
+    short coeff[64] __attribute__((aligned(16))) = {0};
     for (u32 i = 0; i < n; ++i)
         coeff[(words[i] >> 1) & 63] = (int)words[i] >> 16;
     if (intra) coeff[0] += 1024;
-    if (mpeg_idct_dc(coeff, residual)) return;
     if (!mpeg_idct_fast(coeff, residual)) mpeg_idct(coeff, residual);
-}
-
-static void restore(const struct mpeg_plan *plan, u32 b, const u32 *level)
-{
-    const GFX2_MpegItem *c = plan->item;
-    const struct mpeg_view *dst = &plan->dst;
-    short residual[64] = {0};
-    if (c->n[b]) mpeg_residual(plan->head, c, b, level, residual);
-
-    u32 x0 = b < 4 ? 16 * c->mbx + (b & 1) * 8 : 8 * c->mbx;
-    u32 y0 = plan->rows * c->mby;
-    for (u32 j = 0; j < 8; ++j) {
-        u32 y = y0 + (b < 4 ? (b / 2) * 8 : 0) + j;
-        if (plan->head->picture) y = 2 * y + plan->head->picture - 1;
-        else if (b < 4 && c->dct) y = y0 + 2 * j + b / 2;
-        u8 *row = dst->base + y * dst->pitch;
-        for (u32 i = 0; i < 8; ++i) {
-            u32 x = x0 + i;
-            int v = residual[j * 8 + i];
-            if (c->pred) v += mpeg_predict(plan, x, y);
-            row[x * dst->step + dst->byte] = v < 0 ? 0 : v > 255 ? 255 : v;
-        }
-    }
-}
-
-static const u32 *decode(const GFX2_MpegHead *head, const GFX2_MpegItem *c, const u32 *level, struct mpeg_view views[3][3])
-{
-    for (u32 comp = 0; comp < 3; ++comp) {
-        u32 plane = comp;
-        if (comp && head->dst.fmt == GFX2_VIDEO_FMT_NV12) plane = 1;
-        if (comp && head->dst.fmt == GFX2_VIDEO_FMT_YV12) plane = 3 - comp;
-        struct mpeg_plan plan = {.head=head, .item=c, .dst=views[0][plane], .rows=comp ? 8 : 16};
-        if (plan.dst.step == 2) plan.dst.byte = comp - 1;
-        for (u32 k = 0; k < mpeg_parts(head, c); ++k) {
-            struct mpeg_part *part = &plan.part[k];
-            for (int i = 0; i < 2; ++i) {
-                const GFX2_MpegTap *t = &c->tap[k][i];
-                if (!t->ref) continue;
-                struct mpeg_view src = views[t->ref][plane];
-                src.byte = plan.dst.byte;
-                part->tap[part->count++] = (struct mpeg_tap){
-                    src, t->parity, comp ? t->dx / 2 : t->dx, comp ? t->dy / 2 : t->dy
-                };
-            }
-        }
-        for (u32 b = comp ? comp + 3 : 0; b < 4 + comp; ++b) {
-            restore(&plan, b, level);
-            if (c->n[b]) level += c->n[b];
-        }
-    }
-    return level;
 }
 
 static int execute(GX *g, const GFX2_MpegHead *head, const GFX2_MpegItem *mb, u32 n, const u32 *level)
@@ -119,12 +82,12 @@ static int execute(GX *g, const GFX2_MpegHead *head, const GFX2_MpegItem *mb, u3
                 if (rc < 0) goto done;
                 ids[count++] = sid;
                 locked[j] = (struct mpeg_view){va, pitch, v->w >> !!p, v->h >> !!p,
-                                               p && v->fmt == GFX2_VIDEO_FMT_NV12 ? 2 : 1, 0};
+                                               p && v->fmt == GFX2_VIDEO_FMT_NV12 ? 2 : 1};
             }
             views[f][p] = locked[j];
         }
     }
-    for (u32 i = 0; i < n; ++i) level = decode(head, &mb[i], level, views);
+    mpeg_cpu(head, mb, n, level, views);
     rc = GFX2_HOW_SW;
 done:
     while (count) {
