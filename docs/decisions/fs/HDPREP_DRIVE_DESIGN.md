@@ -67,4 +67,4 @@ STEP は format / partition / verify。
 
 `hdprep_default` と `hdprep_pc98` で省略・明示指定、拒否・取消、選んだ番号と書込み先、整形から通常 mount までの順と失敗表示を確認する。
 
-2 台目を指定した成功は両機種とも未確認 ([台帳](../../tasks/DEFERRED_TESTS.md) の HDPREP-2ND-DRIVE)。
+2 台目を指定した成功は両機種で確かめた (2026-12-31、依頼 529、ac9e69c)。PowerMac は 1 台目が 1 バイトも変わらない。PC-98 は 1 台目から起動したので、起動ログの 18 セクタだけが変わった。

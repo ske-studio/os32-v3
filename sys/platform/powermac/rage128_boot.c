@@ -9,11 +9,10 @@
 #include "sys/arch/ppc/kernel_boot.h"
 #include "sys/dev/video/rage128/rage128_module.h"
 #include "sys/dev/video/rage128/r128_reg.h"
-#include "sys/kern/idle_work.h"
+#include "display_provider.h"
 #include "sys/kern/mm/paging.h"
 #include "sys/kern/init/sysconfig.h"
 #include "config.h"
-#include "pm_console.h"
 #include "clock_source.h"
 #include "kstring.h"
 #include "kprintf.h"
@@ -59,39 +58,39 @@ static int bus_master(int on)
 
 int pm_rage128_load(void)
 {
+    int pref = display_provider_preference();
+    if (pref != GFX_PREF_AUTO && pref != LEDGER_SF_RAGE128) return -1;
+
     const struct pm_pci_capture *c = &ppc_boot_info()->pci;
     int i;
     for (i = 0; (unsigned)i < c->functions; i++)
         if (c->function[i].vendor == PM_RAGE_VENDOR &&
             c->function[i].device == PM_RAGE_DEVICE) break;
     if ((unsigned)i == c->functions) {
-        kprintf(KLOG_ATTR, "[rage128] no card\n");
+        if (pref == LEDGER_SF_RAGE128) kprintf(KLOG_ATTR, "[rage128] no card\n");
         return -1;
     }
     const struct pm_of_function *f = &c->function[i];
-    kprintf(KLOG_ATTR, "[rage128] output_match=%d\n", f->id == pm_rh_output_node());
     static struct rage128_context ctx = {.now_us = now_us, .udelay = udelay};
-    u32 bytes = 0, fb_bytes = 0;
-    const struct pm_of_assignment *a = pm_pci_window(c, i, RAGE_REG_BAR, &ctx.bar2, &bytes);
+    u32 bytes = 0, fb_bytes = 0, bar2 = 0;
+    const struct pm_of_assignment *a = pm_pci_window(c, i, RAGE_REG_BAR, &bar2, &bytes);
     if (!a || bytes < PM_RAGE_REG_PAGES * PAGE_SIZE ||
         !pm_pci_window(c, i, RAGE_FB_BAR, &ctx.bar0, &fb_bytes) || fb_bytes != RAGE_FB_BYTES) {
         kprintf(KLOG_ATTR, "[rage128] invalid BAR incomplete=%u bridge=%d\n", c->incomplete, f->bridge);
-        kprintf(KLOG_ATTR, "[rage128] bar2=%08x+%x bar0=%08x+%x\n", ctx.bar2, bytes, ctx.bar0, fb_bytes);
+        kprintf(KLOG_ATTR, "[rage128] bar2=%08x+%x bar0=%08x+%x\n", bar2, bytes, ctx.bar0, fb_bytes);
         return -1;
     }
 
-    if (pm_gfx_oneshot("rage128")) return -1;
-
-    u32 bdf = a->hi & 0x00ffff00, id = 0;
+    u32 bdf = a->hi & 0x00ffff00, id = 0, command = 0;
     const struct pm_of_bridge *host = &c->bridge[c->bridge[f->bridge].host];
     pci = (struct pm_pci){host->first, host->last, bdf, pm_bridge_lookup(host->id)};
     if (pm_pci_access(&pci, bdf, 0, 4, 0, &id) || id != 0x50461002 ||
-        pm_pci_access(&pci, bdf, 4, 2, 0, &ctx.pci_command) || !(ctx.pci_command & 2)) {
+        pm_pci_access(&pci, bdf, 4, 2, 0, &command) || !(command & 2)) {
         kprintf(KLOG_ATTR, "[rage128] PCI unavailable host=%d id=%08x command=%04x\n",
-                pci.bridge != 0, id, ctx.pci_command);
+                pci.bridge != 0, id, command);
         return -1;
     }
-    if (paging_map_phys(PM_RAGE_REG_VA, ctx.bar2, PM_RAGE_REG_PAGES, PAGE_RW | PTE_PCD)) {
+    if (paging_map_phys(PM_RAGE_REG_VA, bar2, PM_RAGE_REG_PAGES, PAGE_RW | PTE_PCD)) {
         kprintf(KLOG_ATTR, "[rage128] map failed\n");
         return -1;
     }
@@ -120,7 +119,6 @@ int pm_rage128_load(void)
         ctx.output_match = f->id == pm_rh_output_node() && fb->depth == 8;
         ctx.of_width = fb->width;
         ctx.of_height = fb->height;
-        ctx.of_stride = fb->stride;
         ctx.clut = pm_rh_full_colors()->clut;
     }
     ctx.dma_sync = arch_dma_flush;
@@ -142,11 +140,6 @@ int pm_rage128_load(void)
     ctx.step = step < 1 || step > 4 ? 4 : step;
     kprintf(KLOG_ATTR, "[rage128] step=%u\n", ctx.step);
     int rc = rage128_module_load(&ctx);
-    kprintf(KLOG_ATTR, "[rage128] diag end rc=%d\n", rc);
-    if (!rc) {
-        window = ctx.bar0;
-        /* Send the values to the host before the takeover can stop the CPU. */
-        for (u32 start = now_us(); now_us() - start < 300000; ) idle_work_run();
-    }
+    if (!rc) window = ctx.bar0;
     return rc;
 }

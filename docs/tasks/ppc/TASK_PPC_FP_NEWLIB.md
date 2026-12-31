@@ -36,7 +36,7 @@ QEMU 7450・7455 で見る。済みの記録は 2026-11 の旧い検査の物で
 | F2 | 32 本の FPR と FPSCR が、入れ子・切替の後も混ざらない | 子の exec の後は済み (QEMU、変異 2 本 RED)。park・resume は記録なし |
 | F3 | カーネルの FP 区間が USER の値を壊さない | host の試験だけ。ゲストは残り |
 | F4 | USER の FP が落ちていたら専用の fault で止まり、再試行で回らない | 済み (QEMU、変異 RED) |
-| F5 | 起動直後の FPR が 0、終了・fault の後の回収 | FPR と FD は済み。heap の物理ページは台帳 PPC-NEWLIB-HEAP-RECLAIM |
+| F5 | 起動直後の FPR が 0、終了・fault の後の回収 | FPR と FD は済み。heap の物理ページは正常終了の分が済み (2026-12-31)、fault の分は台帳 PPC-NEWLIB-HEAP-RECLAIM |
 | N1 | nano の帳簿が target の違いを断り、x86 の生成物が変わらない | main (028023fae)。T としての通しの記録は無い |
 | N2 | `_init`・help・bss と小さいデータの配置 | 済み (QEMU。sbss は host) |
 | N3 | `%f`・可変引数・malloc・ファイル・終了値・シェルの基本操作 | 済み (QEMU、変異 3 本 RED) |

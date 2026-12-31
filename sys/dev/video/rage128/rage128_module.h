@@ -2,7 +2,7 @@
 #define RAGE128_MODULE_H
 #include "gfx_hal.h"
 
-#define RAGE128_MODULE_OPS_VERSION 5u
+#define RAGE128_MODULE_OPS_VERSION 6u
 #define R128_WINDOW_BYTES (8u << 20)
 struct r128_scan_view {
     volatile u8 *va, *offset_reg, *overlay_reg, *builtin;
@@ -19,10 +19,10 @@ struct rage128_context {
     GfxBackend *backend;
     int *height;
     volatile u8 *mmio;
-    u32 pci_command, bar0, bar2, ref_khz;
+    u32 bar0, ref_khz;
     u8 edid[128];
     unsigned edid_bytes;
-    u32 of_width, of_height, of_stride;
+    u32 of_width, of_height;
     const u8 (*clut)[3];
     u32 (*now_us)(void);
     void (*udelay)(u32 us);

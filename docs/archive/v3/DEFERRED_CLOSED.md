@@ -746,3 +746,10 @@ PowerMac 製品構成の include・link・弱シンボル違反は各 0 件。�
 | MPEG-S5-RA266 | 記録 6 の画素と速さ (主記憶の面を装置が直に読む形) | 2026-12-30 | タグ ra266-20261230f と docs/decisions/gui/DVD_SHADER_DESIGN.md の実測の節 — Ra266 で gfxdiag mpeg FAIL 0、time と SimpleMPEG の再生を記録 |
 | PPC-G4-EXT2-LOADER | 直したローダ (PR #90) で、PowerMac3,3 の HDD の `/boot/vmkernel.elf` からカーネルを読んで起動する | 2026-12-30 | docs/tasks/ppc/G4_PROCEDURE.md の「実機の結果（2026-12-30、51f64a2）」 — 3b679c3 の HDD のローダで、同じ版の vmkernel.elf を 1 本置いて再起動し、HDD から起動して `ver` に `Image CRC 73154bd8` が出た |
 | HSYNC-SAMESIZE | PowerMac で同サイズ・同 mtime の差し替えを確認する | 2026-12-30 | docs/decisions/fs/HSYNC_SAMESIZE_DESIGN.md — pc98emu の依頼 521 (778762d、QEMU 7450): `content_changed` で写し、宛先の cksum・再起動後の版が替えた版、もう 1 回は `content_same` |
+| E9-1 | CPL3 の sh 経由の tvdump (CUI 対照つき) | 2026-12-31 | 依頼 529 (ac9e69c、NP21/W): CUI は `TVRAM dump sent`・終了値 0、GUI の端末の sh は `command not found`・127。sh はシリアル系のコマンドを持たない作り (D2(a)) なので、期待どおり。CPL3 の TVRAM は 2026-10-16 の `audit_test tvram` で合格 |
+| T3C2-GUI | T3c2 の 6 命令を GUI の端末から回す | 2026-12-31 | 役目を終えた: 試験は自分で exec_run を呼び、GUI のアプリからの exec_run はカーネルが断る作り (docs/09_exec.md)。依頼 529 で 6 命令とも FAIL 3/4 を確認。CUI の分 (2026-10-17) と H-5 の比較 (2026-11-01) は済み |
+| NETCD-LGY98-NP21W | PC-98 のネット CD を LGY-98 で読む | 2026-12-31 | 依頼 529 (ac9e69c、NP21/W、LGY-98 だけ): `mount /cd0 cd0 iso9660` の後、先頭 4 MiB の crc32 3e65e82a が ISO と一致 |
+| HOSTSVC-3 | LAN 版 SerialFS の表示の NIC 名 | 2026-12-31 | 依頼 428・529 (ac9e69c): `sfs run` の時に `sfs: transport=lan nic=lgy98`。起動時にはこの行を出さない作りで、期待のほうが古かった。82557 との併設はホスト試験 sfs_stale_peer だけ |
+| FEP-MISSING-STATUS | fep.mod か sqlite.mod が欠けた時の表示 | 2026-12-31 | 依頼 529 (ac9e69c、NP21/W): どちらを外しても `ime: could not enable Hiragana mode` と `services: MINIMAL public=0`。前の「FEP enabled.」は出ない。どちらが欠けたかを示す行は無い |
+| HDPREP-2ND-DRIVE | 2 台目の HDD の hdprep が成功し、1 台目が変わらない | 2026-12-31 | 依頼 529 (ac9e69c): 両機種で `verified ext2 on hd1`・終了値 0。PowerMac は 1 台目の sha256 が同じ。PC-98 は 1 台目から起動したので 18 セクタが変わり、中身は boot.log の世代交代だけ (LBA 0・1 は同じ) |
+| SAFE-REPLACE-REST | PowerMac の、使用中の宛先への cp とファイラの上書きの確認 | 2026-12-31 | 依頼 529 (ac9e69c、QEMU): cp は `Device or resource busy`・終了値 1 で元の中身のまま。ファイラは `Overwrite dst.bin ?` の Yes / No を出す (選んだ後は見ていない) |

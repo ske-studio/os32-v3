@@ -120,8 +120,6 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 | P5 | [GF_FEATURES](../realhw/TASK_GF_FEATURES.md) | 層 1〜3 の実機受入の記録の照合 |
 | P9 | [CONSOLE_DUAL](../gui/TASK_CONSOLE_DUAL.md) | 設計の受入の記録の照合 (コードは main) |
 | P9 | [T2H_EXTERNAL_GATE](T2H_EXTERNAL_GATE.md) | 外部 apps 10 本・game 16 本の配備と通し受入 (台帳 H-7) |
-| P9 | GUI の端末に掛かる古い行 | 台帳 (iv-a) の E9-1・T3C2-GUI |
-| P9 | ファイルの置き換え | 残りの 3 項目 (台帳 SAFE-REPLACE-REST) |
 | 横断 | [PPC_FP_NEWLIB](../ppc/TASK_PPC_FP_NEWLIB.md) | T (今の main の像で F・N・S・B をまとめて回し直す) |
 
 ### 8-4. 前提待ち・保留

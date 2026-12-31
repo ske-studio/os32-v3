@@ -26,8 +26,7 @@
  * ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
  * OTHER DEALINGS IN THE SOFTWARE.
  */
-/* X.Org xf86-video-r128 524f48c4f7c8, src/r128_reg.h.
- * Read list per RAGE128_DRV_DESIGN §5.4. */
+/* X.Org xf86-video-r128 524f48c4f7c8, src/r128_reg.h. */
 #ifndef R128_REG_H
 #define R128_REG_H
 #define GEN_RESET_CNTL 0x00f0
@@ -82,17 +81,4 @@
 #define V_SYNC           0x020c
 #define DDA_CONFIG       0x02e0
 #define DDA_ON_OFF       0x02e4
-
-static const u16 registers[] = {
-    0x0050, 0x0054, DAC_CNTL, 0x005c, 0x0068, 0x00e0, 0x00f8, 0x0100,
-    0x0104, 0x0108, MEM_CNTL, H_TOTAL_DISP, H_SYNC, V_TOTAL_DISP, V_SYNC,
-    CRTC_VLINE, 0x0224, 0x0228, 0x022c, 0x0230, 0x0284, DDA_CONFIG, DDA_ON_OFF, 0x0420,
-    0x0030, 0x0170, 0x0174, 0x017c, 0x0184, 0x0704, 0x0710, 0x0714, 0x07b8,
-    0x07fc, 0x0a18, 0x16c4, 0x1740, 0x1a00, 0x0040, 0x0044,
-    0x0300, 0x0304, 0x0308, 0x030c, 0x0324, 0x0328, 0x032c, 0x03e0,
-    0x03e4, 0x03f8, 0x03fc
-};
-static const u8 pll_indices[] = {
-    2, 3, 4, 5, 6, 7, 8, 9, 0x0a, 0x0d, 0x0f, 0x2a, 0x2b, 0x2c, 0x2d
-};
 #endif

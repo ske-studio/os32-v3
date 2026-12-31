@@ -1,6 +1,6 @@
 # 持越し台帳 — 延ばした試験・SKIP・ホストだけの合格・未結線
 
-> 状態: **現行 (2026-12-30)** — 開いている行は 88。実機に入っている版は Ra266 が 514645d (int-1230l)、G4 が 51f64a2 (2026-12-30)。行を立てた・閉じた日と理由は各行と閉鎖台帳に書き、ここには足さない。
+> 状態: **現行 (2026-12-31)** — 開いている行は 83。実機に入っている版は Ra266 が ac9e69c (int-1231c)、G4 も ac9e69c (2026-12-31)。行を立てた・閉じた日と理由は各行と閉鎖台帳に書き、ここには足さない。
 > 規則: **確かめ待ちの試験だけを持つ**。実装・設計・決定待ちの残りは計画の票 ([V3_PLAN §9](v3/V3_PLAN.md#9-台帳から移した残り-試験でない物) か担当の票) に置く (DECISIONS U98)。終わった行は、証拠の所在を票に書いてから 閉鎖台帳 (アーカイブ: `docs/archive/v3/DEFERRED_CLOSED.md`) へ移す (**元の票がアーカイブ済みなら、証拠の所在は閉鎖台帳の行と、その作業をした今の票に書く** — アーカイブは書き換えない、ユーザー決定 2026-10-22)。実行ログを貼らない。同じ延期を票・引き継ぎ・memory に写さない。
 > ここに行が無い SKIP・未実行は合格に数えない ([ROLES §4](agents/ROLES.md))。FAIL・crash・timeout を延期に書き換えない。関門に着いたら、その関門の行を全部消すまで次へ進まない。
 
@@ -15,12 +15,11 @@
 | (ii-b) 実機 Ra266 立会い — USB の抜き挿し | 6: USB-STAT-1・USB-CLOCK-RA266・USB-TICK-BUDGET-1・USB-LANG・XUSB-RA266・EHCI-PLUG-RA266 |
 | (ii-c) 実機 Ra266 立会い — 見る・聴く | 8: WIN-VRAM-RH・TRI-HPOS-RA266・T4T7-RH・T7B-REALHW・T3D2-D15・DEVRES-P1・GUI-TERM-LIVE-FONT・GF-DATA-RA266 |
 | (ii-d) 実機 Ra266 立会い — FD と CD | 3: LAN-BULK-RESCUE-FD・RA266-CD-UNIFY-INSTALL・FD-TRACK-WRITE |
-| (iii) 実機 PowerMac G4 (7400) | 8: R128-3D-RAW・PPC-OPNA-S6・N11-RH・PPC-LINK-G4・PPC-USB-RH・PPC-SPLASH-G4・PPC-IME-RH・PPC-EHCI-G4 |
-| (iv-a) pc98emu — 塞いでいた物が無くなった (先に回す) | 3: E9-1・T3C2-GUI・PPC-NEWLIB-HEAP-RECLAIM |
-| (iv-b) pc98emu — NP21/W | 19: HDPREP-2ND-DRIVE・NOFPU-1・NETCD-LGY98-NP21W・HOSTSVC-3・HOSTSVC-4・T4C1-GUEST・T4B-EXT2・H-7・SYNTH-IL・SAFE-REPLACE-REST・FEP-MISSING-STATUS・GFX2-W0-DIRECT-GUEST・SLIM-S4AB-GUEST・REDUNDANCY-E-GUEST・T3AB-R1・INPUT-V86・INPUT-CUI-BYTES・IO-TIER-LOAD・H-2 |
+| (iii) 実機 PowerMac G4 (7400) | 9: R128-VIEW-G4・R128-3D-RAW・PPC-OPNA-S6・N11-RH・PPC-LINK-G4・PPC-USB-RH・PPC-SPLASH-G4・PPC-IME-RH・PPC-EHCI-G4 |
+| (iv-b) pc98emu — NP21/W | 14: NOFPU-1・HOSTSVC-4・T4C1-GUEST・T4B-EXT2・H-7・SYNTH-IL・GFX2-W0-DIRECT-GUEST・SLIM-S4AB-GUEST・REDUNDANCY-E-GUEST・T3AB-R1・INPUT-V86・INPUT-CUI-BYTES・IO-TIER-LOAD・H-2 |
 | (iv-c) pc98emu — QEMU の PowerMac | 1: PPC-USB-LAN-RELEASE-DUP |
 | v3 の最終段 — 搭載メモリ量と構成ごと | 2: H-4・GFX-MODES-C480 |
-| 装置・像・道具が揃うのを待つ | 10: PPC-7450-IDLE-SPIN・PPC-745X-NAP-ERRATA・PPC-MMU-RH・PPC-DEC-RATE-G4・NOFPU-RH・FEPLEARN-2・MUCOM-J-WASAPI・SYNTH-L4・I18N-PPC-SCREEN・USB-HID-NONBOOT |
+| 装置・像・道具が揃うのを待つ | 11: PPC-NEWLIB-HEAP-RECLAIM・PPC-7450-IDLE-SPIN・PPC-745X-NAP-ERRATA・PPC-MMU-RH・PPC-DEC-RATE-G4・NOFPU-RH・FEPLEARN-2・MUCOM-J-WASAPI・SYNTH-L4・I18N-PPC-SCREEN・USB-HID-NONBOOT |
 | その段の前に片付ける | 2: GUI-DIRECT-APPS・DF-NOSPC-REST |
 | 揺れ・検査と道具の側 | 22: PPC-USB-LANQ-DEADLINE・PPC-HWB-CMD-DEADLINE・PPC-ATA-GUEST-DEADLINE・PPC-BOOT-RETRY・FLAKY-PPC-SNDL-EXEC-1・FLAKY-B04-LIFETIME-PPC-MUT-1・FLAKY-PPC-LINK-SESSION-PAR・CI-EARLY-PPC-WEEKLY・CI-WAIT-PPC20・VERIFIED-SYMBOLS-DISK・HEADER-CHECK-NAMES・GFX2-D12-FIXTURE-MODEL・GFX2-K1C-P3・GF2-B4-ORACLE・PPC-BUILD-ROOT-ISO・REPRO-1・X-20・SPLASH-PROBE-1・CI-DROP-TRIBURST-1・CI-DROP-CDREAD-1・CI-DROP-GFINIT-1・CI-DROP-GF5-1 |
 
@@ -87,6 +86,7 @@ HDD への導入は済み (51f64a2、HFS のローダも同じ版)。
 
 | ID | 何を残したか | 理由・今までの記録 | 次にする事・閉じる条件 |
 |---|---|---|---|
+| R128-VIEW-G4 | Rage 128 の、カメラでは見えない所: 細かいちらつきと縦の筋、マウスの動き、窓を重ねて動かした時の欠け・跡、大きさを変えた後に前の絵の切れ端が残らないか ([RAGE128_DRV_DESIGN](../decisions/ppc/RAGE128_DRV_DESIGN.md) §11-1) | 2026-12-31 に、カメラと LAN で見える範囲は合格 (ac9e69c) | ユーザーが G4 の前に居る時: 窓を 2 つ重ねて動かす、Settings → Screen で 640x400 を試して戻す、960x600 の 32 ビットで GUI を触る |
 | R128-3D-RAW | Rage 128 で深度つきの 3D が装置の道で描けるか | `r128_3d_layout` は深度の面だけ RAW にし、中核の `target_record` は色と深度の RAW が違うと INVAL を返す。コードを読んだだけの判定 (2026-12-28、hal-emu の設計のレビューで見つけた)。実機は未確認 | G4 の Rage 128 の回で `g3ddemo -t` の経路が fixed で描けるかを見る。落ちたら深度の layout を直して閉じる |
 | PPC-OPNA-S6 | PowerMac3,3 の Screamer で mucom の sampl1 を再生 (OPNA_MODULE_DESIGN §7、PPC_SOUND_DESIGN §9) | mac99 には PCM 出力が無く、実時間の余裕と初回読み込みの待ちは未測定 | G4 実機受入で 60 秒間途切れず underruns = 0 を確認し、最初の open の待ちを 1 回記録する |
 | PPC-LINK-G4 | PowerMac G4 実機で、製品像は /boot/gem.mod を読む前提で、製品の像の既定を link (KBOOT_LINK=1) にした後の受入: TFTP で読む像の SHA、HELLO/ALIVE・LOG・RSH・SFS の一巡、TX0 の 0x88B6 が 0 本、USB の押下・解放・繰返し・抜去、NAP 復帰 (SRR1[POW] が残らない。7450 は nap7450=1 の像だけ、MACHCFG P-R8) | P5 の各段 (K・C・O・U・R・D) は QEMU mac99 と host の fixture だけで確かめた。QEMU で POW が消える観測を G4 へ外挿しない | ユーザーが時期を決めた G4 の実機受入 (ノートのセッションで TFTP 媒体の SHA と左欄の観測を記録) が通ったら行を削除する |
@@ -96,16 +96,6 @@ HDD への導入は済み (51f64a2、HFS のローダも同じ版)。
 | PPC-EHCI-G4 | PowerMac G4 の実機で、USB 2.0 の口に挿した USB メモリの mount・読み書きの照合と、USB 1.1 の鍵盤・マウスが今までどおり動く事。口が無い機体なら、USB 1.1 の道で同じ読み書きを見る。[USB_EHCI_DESIGN](../decisions/usb/USB_EHCI_DESIGN.md) §8・§10 | QEMU mac99 だけで合格 (2026-12-30) | G4 を main の版に更新し、ユーザーが USB メモリを挿した時 |
 | PPC-SPLASH-G4 | [起動ロゴ段 1](../decisions/ppc/PPC_SPLASH_DESIGN.md#8-受入と試験) A6 | G4 の画面幅と行の長さは異なる。実機での位置と復帰は未確認 | PM が HDD 導入後の起動で絵が中央に出てシェルの文字へ戻ることを確認する。1920×1200 なら左上は (640,400) |
 
-## (iv-a) pc98emu — 塞いでいた物が無くなった (先に回す)
-
-GUI の端末 (`/bin/t5a_display`、PowerMac は `/usr/bin/t5a_display.bin`)・mem_stat・`vfs_same_file` は今の木に在る。端末は GUI.PKG (Normal 以上) に入っている (main 9df8a52db)。下の行を端末で回した合格の記録は、まだ見つからない。スキル [os32-emu-remote](../../.claude/skills/os32-emu-remote/SKILL.md)。
-
-| ID | 何を残したか | 理由・今までの記録 | 次にする事・閉じる条件 |
-|---|---|---|---|
-| E9-1 | CPL3 sh 経由の tvdump (CUI 対照つき) | v3 の sh.bin はシリアル系コマンドを持たず (D2(a))、sh の中の tvdump は「external programs need the GUI terminal」で $?=126 — 台本の前提が v3 で成り立たない。代わりに CPL3 の CUI 前景で `audit_test tvram` が PASS (2026-10-16、`~/os32-tmp/evidence/2026-10-16/guest8/E9-1/`) | GUI の端末から sh を起こして回す |
-| T3C2-GUI | T3c2 の 6 命令を GUI の端末から回す (sentinel・20 回・ネスト) と、H-5 の Ra266 64MB での同条件比較 | GUI の端末の分は未実施、H-5 は実機の条件。CUI の 6 命令・CUI/GUI の往復・PT の監査は NP21/W で合格 (2026-10-17、`~/os32-tmp/evidence/2026-10-17/t3c2_t3d1_np21w/RESULT.md`) | 6 命令を GUI の端末から回す。H-5 はハードウェアの実機の回 (T4T7-RH と同じ回) **H-5 (2026-11-01、ee4f3f4、KDEBUG=1)**: `os32gui -t 30` の往復の後 kstack=4584・shell_stack=20436・resident_peak=131656・leftover=0。基準 3544 は KDEBUG=0 の値 (2026-10-16 h5_mem)、KDEBUG=1 の比較値は 4348 (2026-10-17 t3bR) — 同じ条件では +236 B、shell_stack・resident_peak は同じ |
-| PPC-NEWLIB-HEAP-RECLAIM | 子が fault・正常終了で持った heap の物理ページが回収されたか、親から mem_stat の phys_free_pages の前後を比較する | PowerPC の mem_stat は KAPI の提供者がない (PPC_KAPI_FILL_DESIGN の 2c) | 2c で mem_stat が PowerPC に入った後、受入に足して通ったら削る |
-
 ## (iv-b) pc98emu — NP21/W
 
 同じスキル。ini の変更が要る行は承認の範囲で。
@@ -113,16 +103,11 @@ GUI の端末 (`/bin/t5a_display`、PowerMac は `/usr/bin/t5a_display.bin`)・m
 | ID | 何を残したか | 理由・今までの記録 | 次にする事・閉じる条件 |
 |---|---|---|---|
 | NOFPU-1 | 386 単体・486SX での起動と浮動小数点の利用 ([NOFPU_DESIGN](../decisions/NOFPU_DESIGN.md) §2〜4・§8) | 通常像に FPU 判定・#NM エミュレータ・SQLite の SoftFloat を搭載。2026-11-17 の NP21/W 試験版で fp_stop 3/3・klibc_test 52/52・単体 SQLite 19/19 合格。ホスト試験は戻した (main 3ab70fe67、1,440 件一致・変異 4/4)。今の main での NP21/W の取り直しの記録は見つからない | 閉じる方針はユーザーが承認 (2026-12-23)。現 main の試験像 (kernel-testnofpu) で受入を取り直し、#NM の実経路 (owner・ページ変換・STOP/復元) と、未確認の SQL の REAL・日時、IME の辞書検索・学習、非マスク例外でアプリだけ終了することを確認。要る診断 2 件は V3_PLAN §9 の NOFPU-EMU-REST。FPU 有りの NE=1 での #MF は NP21/W と次の Ra266 実機の回で確認 |
-| NETCD-LGY98-NP21W | PC-98 のネット CD を LGY-98 (NP21/W) で動かした記録が無い | HostDrv を切る ini の写しは pc98emu で使えた (req441、main d8448464d、LGY-98 の LAN で /host と hsync が合格)。ネット CD の分は未実施。82557 は Ra266 main 6d4f968 で合格 (2026-12-23)。期待の出所: [netcd の設計](../design/drivers/block/netcd.md) の「起動の手順と設定」 | HostDrv を切った構成 (req441 と同じ、ini の変更は承認の範囲で) で、ISO の 4 MiB を読み crc32 を照合する |
-| HOSTSVC-3 | 常駐の LAN 版 SerialFS の開始の表示 `sfs: transport=lan nic=` の NIC 名。PC-98 の boot_sfs_describe が固定の "82557" を返し LGY-98 だけでも 82557 と出ていた不具合は 7c142eb42 (int-1218c) で直した (結合中の登録名 net_nic_name、host 試験 sfs_stale_peer で 82557 だけ・LGY-98 だけ・併設・未結合を照合) | LGY-98 だけの構成で `sfs: transport=lan nic=lgy98` を確認 (req428、main aedd1d7cc、HostDrv の /host を umount した後の `sfs run`)。常駐の開始の表示と、併設の構成は未確認。経緯: pc98emu req350 (2026-12-18) で、枠 2 は LGY-98 だけの構成だが HostDrv が /host を持つと常駐 SerialFS が始まらず (hostsvc start rc=-17)、HostDrv を切る・82557 を足す ini の操作が derive に無い | 本線 PM: HostDrv を切った構成 (req441 と同じ) で、LGY-98 だけの起動時の表示を見る。併設で nic=82557 は、82557 を足す ini の操作ができてから |
 | HOSTSVC-4 | ホスト側の同時受付は 2 本 (`tools/host_agent.py` の `ACTIVE_MAX`)、ゲストのハンドルは 8 本 (`sys/net/link.h` の `LINK_HANDLES`)。3 本目からの要求は NO_SLOT を受けて送り直す作りだが、3 本以上を同時に開いた時の動き (送り直しの頻度、呼び出し全体の 30 秒の期限で止まる事) を試験でも NP21/W でも確かめていない | 2026-11-18 の設計書の要約で見つかった (上限を 8 に揃えるかは設計の判断) | Host Services を触る次の段。NP21/W で 3 本以上を同時に開き、`link_no_slots` の増え方と、枠が空いた後に 3 本目が通る事を確かめる |
 | T4C1-GUEST | T4c-1のゲスト項目のうち未照合: 欠落/混在拒否・対更新・KDEBUG ON/OFF・監査、注入/QUARANTINED・SQL の実行中の STOP の保留 | 通常DB 9/9・42/42とservices順/diff0、部品なしMINIMALはT4c-2受入記録あり (`~/os32-tmp/evidence/2026-10-18/t4c2_np21w/RESULT.md`)。項目別に突合し、T4全体の状態行だけで一括閉鎖しない | T7着手時点の残件: 注入/QUARANTINED・欠落/混在拒否・同/異世代更新/別root復旧・KDEBUG ON/OFFの項目別照合は証拠未確認。通常起動・MINIMAL・監査diff0は `~/os32-tmp/evidence/2026-10-19/t5_milestone_np21w/RESULT.md` で確認済み |
-| HDPREP-2ND-DRIVE | HDD 2 台の構成で `hdprep 1 32` が成功し、1 台目の像が 1 バイトも変わらない (使い捨ての像 2 枚、PC-98 と PowerMac の QEMU で 1 回ずつ) | [HDPREP_DRIVE_DESIGN](../decisions/fs/HDPREP_DRIVE_DESIGN.md) の「実装段と受入」。1 台の成功と範囲外の拒否は確かめ済み (req187・req437)、2 台目の成功の記録が無い | pc98emu が空いた時 |
 | T4B-EXT2 | 実ゲストの同一DB排他 (親子/park/RESIDENT/別名) の証拠照合 | T4b-4/4cのhost成功やCD接続取消でゲスト完了にはしない | T7着手時点も親子/park/RESIDENT/別名の同一DB排他は未受入。`~/os32-tmp/evidence/2026-10-18/t4b_np21w/RESULT.md` §5はfixture無しで未実施、T5節目にも該当証拠なし |
-| H-7 | ユーザー決定 (2026-12-17) により R1 (main `003a0dcbb`) 後に apps / game を再開。S4 までの apps 10 本・game 16 本 (音なし) と DB 13 本を S5 で配備集合に追加。実媒体への配備と通し受入が残る | [再開時ゲート](v3/T2H_EXTERNAL_GATE.md) | 実媒体への配備と通し受入。GUI の端末の分は (iv-a) の E9-1・T3C2-GUI が持つ。E11-5 (端末の子・隠れた sh) も GUI の端末で回す |
+| H-7 | ユーザー決定 (2026-12-17) により R1 (main `003a0dcbb`) 後に apps / game を再開。S4 までの apps 10 本・game 16 本 (音なし) と DB 13 本を S5 で配備集合に追加。実媒体への配備と通し受入が残る | [再開時ゲート](v3/T2H_EXTERNAL_GATE.md) | 実媒体への配備と通し受入。E11-5 (端末の子・隠れた sh) も GUI の端末で回す |
 | SYNTH-IL | V 段を通して DOS の FM ゲーム 1 本を NP21/W で鳴らす | 手元では通常アプリの SOFT OPNA の発音まで確認済み | TASK_SYNTH_OPNA の統合の枝で CI・NP21/W 受入 |
-| SAFE-REPLACE-REST | ファイルの安全な置き換え ([SAFE_REPLACE_DESIGN](../decisions/fs/SAFE_REPLACE_DESIGN.md) §6) の受入の残り: (b) PowerMac で、使用中の宛先 (loop の像) への `cp` が BUSY で断られ元が残る (c) PowerMac の GUI のファイラの上書きの確認 | PC-98 の (a) `rshell.py --transport serial --status` の終了値と (b) は 01b42c6b2 の NP21/W で合格 (2026-12-30、req508) | (b) は QEMU の PowerMac を回す時、(c) は PowerMac の GUI の段 G2 の受入 |
-| FEP-MISSING-STATUS | fep.mod または sqlite.mod が欠けても ime on が「FEP enabled.」を返す。fep.mod だけが欠けても services が MINIMAL まで戻る | A7 の合否外で観測 | 各構成の表示と services の遷移が仕様どおりか確かめる |
 | GFX2-W0-DIRECT-GUEST | DIRECT 構成で CUI 同期子から再結線し、親の写像と staging を解放する | CR3 切替と写像解除はホストの `gfx2_rebind` の模型で確認済み | DIRECT 構成の次の PC-98 ゲスト受入で同じ再結線を行い、旧写像の解除と staging の解放を確認する |
 | SLIM-S4AB-GUEST | S4a・S4b (kernel_main のシェルループ・サブマウントの抽出) の GUI 失敗→CUI・shell の読み込み失敗の経路と、媒体を入れたサブマウントの読み出し・FD 起動 | 2026-10-25 に PM が S4a・S4b の成果物で起動・root・/host・サブマウントの試行 (ブートログが元の kernel_main と一致)・db_test・CUI→GUI→CUI・mem の監査を確かめた (証拠 `~/os32-tmp/evidence/2026-10-25/slim-s4a/RESULT.md`)。残りは故障の注入か媒体の差し替え (ini) が要る。機械語は S4a が CFG 等価、S4b が cmp の左右の入れ替え 1 命令 | 次に FD 起動か媒体を入れたゲスト試験を回すときに PM が同じ経路を通す |
 | REDUNDANCY-E-GUEST | E 群 a 段のゲスト受入の残り: E01a の GUI park/resume の `verify` (例外ベクタの外部証拠 — 今のカーネルに数える口が無い) と pf 以外の 5 モード。**済み**: MINIMAL (2026-10-31)・82557 (Ra266)・**E03a の ext2 format (2026-11-01、隔離 NHD に FD の `install` → ext2_format_range、書いて読む・cmp・e2fsck -fn clean、`~/os32-tmp/run/gui-accept/format/`)**・**E01a の park/resume の pf モード (2026-11-01、resume_pending=1・consumed=1・reclaim rc=0、`~/os32-tmp/run/gui-accept/h3/`)** | 2026-10-31 に NP21/W で main 06c1e230 の最小回帰 (ver・自己試験 1748/0・mem 残留 0・guest_tests 21/21)・raw_wait fm/db/log/fault と CUI の CTRL+STOP (kind=3)・v86 -t・recover status は PASS (`~/os32-tmp/run/e-group/guest-06c1e230/`)。ホストは test_hdd_stage1 (format の e2fsck)・sqlite_module_host (MINIMAL の巻き戻し)・h3_park_resume.py が観測を照合する | format: 次のインストール媒体の受入 (隔離 NHD)、park/resume: 次の GUI の受入 |
@@ -151,6 +136,7 @@ GUI の端末 (`/bin/t5a_display`、PowerMac は `/usr/bin/t5a_display.bin`)・m
 
 | ID | 何を残したか | 理由・今までの記録 | 次にする事・閉じる条件 |
 |---|---|---|---|
+| PPC-NEWLIB-HEAP-RECLAIM | PowerMac で、heap を使った子が fault で終わった後、物理ページが戻るか (`mem` の phys free の前後) | 正常終了の分は合格 (2026-12-31、req529、ac9e69c の QEMU: `layout_cycle_test --leaf` の前後とも free=125101)。fault の分は、heap を使ってから fault する子が PowerMac の配布物に無い | そういう子ができた時、または実際のアプリが PowerMac で異常終了した時に前後を比べる |
 | PPC-7450-IDLE-SPIN | PowerMac の 7450 は CUI の空のプロンプトで CPU が空回りする (QEMU で約 101%、7455 は nap で約 19%)。7450 は NAP=0 を正式とする (sys/arch/ppc/kernel_cpu.c の ppc_cpu_power_init、機種設定 nap7450 の既定 0) | QuickSilver (7450) で観測した固まり。MPC7450CE の Erratum 39 (rev ≤2.1、L3E=1) か 49 (rev 2.3) と見られる。機体の rev は未採取。今の G4 は 7400 で確かめられず、QEMU はエラッタを模さない。sys_halt は共通の idle_wait_step を通る (wt/int-ppc-idle 927c748) | PowerPC の PM: 745x の実機が手に入った時に PVR の rev と L3CR を採り、エラッタの回避を足して nap を許せるかを決める |
 | PPC-745X-NAP-ERRATA | 7455 の nap の前の手当て: MPC7455CE の 9 番 (L3 が動いている時、nap に入った直後の snoop を落とす) と 18 番 (L2 の先読みが止まる前に QREQ)。nap の前に MSSCR0 の L2PFE を落とし、dssall・sync・isync を置いて、戻りで戻す | 手本は FreeBSD powerpc/cpu.c と MPC7450UM 10.2.4・表 2-33、番号は MPC7455CE Rev 23。7450 は nap を使わない (同じ事は MPC7451CE の 39・49・57)。動く実機は 7400 だけ (7450 の PowerMac3,5 は故障中) で、QEMU でも効き目を確かめられない | PowerPC の PM: 7455 の実機が手に入った時に設計する |
 | PPC-MMU-RH | 製品の MMU の実機確認の残り: 7455 (G4 の受入は 1 台だけ)、OF の後の ESCC の配線、ch-a の open と非ページ境界の `map` (窓 0x20) | G4 で切り離しの後の独自の変換・DSI/ISI・DEC・HPT・DMA の cache の同期は動いた ([TASK_PPC_REALHW](ppc/TASK_PPC_REALHW.md) §2)。HIGH_BAT・HID0 の CPU 別の違いは 1 種しか見ていない | 7455 の機械が手に入った時、ESCC を観測できる機械か配線ができた時 |

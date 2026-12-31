@@ -307,7 +307,15 @@ UTF-8マルチバイト文字の入力・表示 (`shell_print_utf8`) に対応�
 起動後は `cat /etc/system.cfg`、`ver`、`kdebug` で確認する。
 
 `os32gui -t 秒` は 0〜21474836 秒を保存して切り替える。引数なしなら既存の秒を 0 にする。
-`sfs lan peer auto` は空文字列を保存する。PowerMac の GFX は `auto`・`of_fb` (どちらも OF の画面)・`rage128`・`geforce`。`rage128` は 1 回の起動だけ効き、次は `of_fb` に戻る。`geforce` も保存でき、カードが無ければ `[geforce] no card` と出て `of_fb` で起動し、設定は残る。カードの識別と資源の登録に成功すると、写像と部品読み込みの前に設定を `of_fb` に戻す (配布物に `geforce.mod` は無い)。
+`sfs lan peer auto` は空文字列を保存する。
+
+PowerMac の `GFX` は次の 4 つから選ぶ。
+
+- `auto` (既定) は Rage 128 を先に試す。カードが無い時や部品を読めない時は Open Firmware の画面 (`of_fb`) で起動する。
+- `rage128` は次の起動以降も設定が残る。カードが無ければ `[rage128] no card` と出て `of_fb` で起動する。
+- `of_fb` は Rage 128 を使わずに起動する。画面が出ない時は `/etc/system.cfg` の `GFX` を `of_fb` に替える。
+- `geforce` はカードが無ければ `[geforce] no card` と出て `of_fb` で起動し、設定は残る。カードの識別と資源の登録に成功すると、写像と部品読み込みの前に設定を `of_fb` に戻す (配布物に `geforce.mod` は無い)。
+
 `RAGE128_STEP` は PowerMac の Rage 128 で、どこまで動かすかを決める実機の切り分け用の値。
 1 = MMIO だけ、2 = CCE の PIO まで、3 = 輪まで、4 = 帰線の割り込みまで。無い時とほかの値は 4。`gfxmode rage128 <1〜4>` で、次の起動の画面と一緒に書く。段を省くと、保存済みの値をそのまま使う。
 `os32gui mouse` は保存値を `real` / `keys` で表示し、`os32gui mouse real` / `os32gui mouse keys` は

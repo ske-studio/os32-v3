@@ -18,7 +18,7 @@
 | FDC | µPD765 系 | 無し (USB の FD も作っていない) | 765 系 (82077AA の仲間が板のチップの中に在る) |
 | 状態・データの口 | 0x90・0x92 (`FDC_MSR`・`FDC_FIFO`) | — | 3F4h・3F5h [1] |
 | モーター・リセット | 0x94 (`FDC_CTRL`)。モーターは全台で 1 つ、準備の線を無視する印 (`CTRL_FRY`) が在る | — | 3F2h (DOR)。モーターは台ごと [1] |
-| 転送の速さ | 選ばない。1.44MB だけ 0x4BE (`FDC_IO_3MODE`) で回転を切り替える | — | 3F7h (CCR) で選ぶ [1] |
+| 転送の速さ | 選ばない。1.44MB に対応するドライブだけ、形式を選ぶ時に 0x4BE (`FDC_IO_3MODE`) へ 1 回書いて回転を切り替える | — | 3F7h (CCR) で選ぶ [1] |
 | 媒体の交換の印 | 無し (口を使っていない) | — | 3F7h の読みの bit 7 [1] |
 | IRQ | 11 | — | 6 [2] |
 | DMA | 8237 の 2 番 | — | 8237 の 2 番 [2]。口の番地とページの口は別 |
@@ -82,7 +82,7 @@
 | IRQ | `FDC_IRQ` | 11 | 6 |
 | DMA の番号 | `FDC_DMA_CHANNEL` | 2 | 2 |
 | 回転の切り替え | `FDC_IO_3MODE`・`fdc_set_media` | 0x4BE | 代わりに CCR へ速さを書く |
-| 媒体の見分け | `fdc_boot_media`・`fdc_toggle_media`、`struct fdc_geom` の `daua_high` | BIOS の DA/UA と 05AEh の印。読めなければもう 1 つの形式を試す | CMOS で分かるのは**台の種類**、BIOS の番号で分かるのは**どの台か**だけ。媒体 (1.44 MB の台に入った 720 KB など) は、利用者の指定か、速さを替えて READ ID を試す読み取りで決める [1] |
+| 媒体の見分け | `fdc_boot_media`・`fdc_toggle_media`、`struct fdc_geom` の `daua_high` | BIOS の DA/UA と 05AEh の印。FAT で付ける時に、FDC が誤りの結果を返して読めなければ、もう 1 つの形式を試す | CMOS で分かるのは**台の種類**、BIOS の番号で分かるのは**どの台か**だけ。媒体 (1.44 MB の台に入った 720 KB など) は、利用者の指定か、速さを替えて READ ID を試す読み取りで決める [1] |
 | 既定の幾何 | `s_geom` の初めの値、`fdc_geom_2hd`、`FDC_GAP3` ほか | 1232 KB | `fdc_geom_144` |
 | 1 MB 超の DMA | `dma_above_1mb_raw` の確かめ | 0439h | 常に許す |
 | 短い待ち | `io_wait` | 5Fh | 機種の待ちの口 (時計の章) |

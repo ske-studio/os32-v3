@@ -101,7 +101,7 @@
 
 - 【確】今のドライバは「ファームウェアが出した 8 bit の画面を引き継ぐ」作り。自分で書かず、読むだけの物: PLL の基準分周 rd (PLL 3)・XCLK (PLL 10・13)・メモリの種類 (MEM_CNTL の下位 2 bit) (r128_snapshot.c)、VRAM の量 CONFIG_MEMSIZE (rage128_boot.c、r128_2d.c)、画面の大きさと色の表 (rage128_body.c)。モードの切替えが書くのは CRTC・DDA・画素の PLL だけ (r128_mode.c、r128_clock.c)。メモリの制御器・XCLK の PLL・リセットの後の立ち上げを書く所は無い。
 - 【確】木にある手本の写し (docs/decisions/ppc/rage128/) も同じ: X.Org の r128_driver.c は PLL の値を ROM の表から読み (:468-475、:630-634)、ROM が無ければ既定値 2950・65・10300 を使い (:611-622)、MEM_CNTL は読むだけ (:906)。カードの立ち上げは int10 (ROM の x86 のコードを動かす) に任せる (:1057-1064)。NetBSD の r128fb.c に冷えた初期化は無い。**冷えたカードを立ち上げる手順は、今ある BSD/MIT の手本に無い。**
-- 【確】PC-98 には OF の画面と色の表 (`clut`) が無いので、`rage128_module_init` は始めの判定で 1 を返して断る。それを満たしても、rd が 0 のまま (PLL が未設定) なら `check` は `compare skipped` で `r128_rd` = 0、`r128_clock` は 0 を返し (r128_clock.c)、行が 1 つもできず やはり 1 を返す。つまり今のままなら壊さずに断る。
+- 【確】PC-98 には OF の画面と色の表 (`clut`) が無いので、`rage128_module_init` は始めの判定で 1 を返して断る。それを満たしても、rd が 0 のまま (PLL が未設定) なら `r128_snapshot` は `clock not usable` で `r128_rd` = 0、`r128_clock` は 0 を返し (r128_clock.c)、行が 1 つもできず やはり 1 を返す。つまり今のままなら壊さずに断る。
 - 【推】PC-98 の本体 BIOS は PC/AT の VGA BIOS を動かさないので、電源を入れた後のカードはリセットの値のまま。その状態で MMIO が読めるか・VRAM が使えるかは資料で確かめていない → rage-obs で観測する。
 - 【推】ROM の表を読むだけなら、ROM の BAR (config 0x30) を写して読めば ROM のコードを動かさずに済む (X.Org の :428 と同じ)。rd・XCLK はこれで足りる。メモリの制御器は足りない。
 - 結論: **PC-98 では成り立たない。** 立ち上げの方法 (§5-1) が決まるまで、rage-cold の後半と rage-attach の受入は見積もれない。

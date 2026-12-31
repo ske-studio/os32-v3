@@ -102,7 +102,7 @@ G2 で GUI.PKG を両機種の Normal 以上に揃えた。G3 の [製品受入]
 | 9 | N8 | 診断の部品は済み。残りは §7 の 6b だけ | 中〜大 | — |
 | 10 | B06・B12・B13・B02 | 照合した (§2)。残りは §7 の 5・8 | 小〜中 | — |
 | 11 | N9 | 16 MB を超えるメモリと、1920x1200 の GUI の面 | 大 | 済み ([RAM](../../decisions/ppc/PPC_HIGH_RAM_DESIGN.md)、[面](../../decisions/ppc/GFX_HIGH_SURFACE_DESIGN.md))。G4 の確かめ待ち |
-| 12 | N12 | G4 の実パレットと画面モード | 中〜大 | G4 の HDD 起動 |
+| 12 | N12 | G4 の実パレットと画面モード。実装済み (Rage 128 のドライバ)、G4 で確かめた (§7 の 8) | — | 済み。見え方の残りは台帳の R128-VIEW-G4 |
 | 13 | N10 | 済み。[loop 用 FAT](../../decisions/fs/FAT_MODULE_DESIGN.md) は fatx.mod、USB メモリは usbstor.mod | — | — |
 | 13 | N11 | [装置の割り込みの配送](../../decisions/ppc/PPC_IRQ_DESIGN.md) は段 1〜3 済み。残りは GEM (保留) と音の DBDMA (§7 の 10・11) | 中 | どちらも G4 の後 |
 | 最後 | 片付け | 旧い kboot-* の像、起動の骨格の共通化 (2026-11-24「実装はしないでね」なので始める前にユーザーに確かめる) | 中〜大 | 全部 |
@@ -122,7 +122,7 @@ G2 で GUI.PKG を両機種の Normal 以上に揃えた。G3 の [製品受入]
 | 6b | `peek -m` の範囲 | PC-98 は任意の物理番地、PowerMac は `hw` が許すレジスタの 1 語だけ。起動の写像の再設計の後に見直す | 小 | 起動の写像 |
 | 6c | 自己試験の `time_now` | 起動の流れの段 2 で済み。待ちの口 `cpu_delay_us` を PowerMac の clock.c に置き (タイムベース)、PowerMac の kdebug の import に `sys_time_now`・`cpu_delay_us` を足して、`time_now` の項目を両機種で回す。`cpu_calibrate`・lease・ring3 の項目は PC-98 だけのまま | 小 | 18 の段 2 |
 | 7 | ブザー | 済み。PCM の出口で矩形波を鳴らす。G4 で耳で確かめるのは未 | — | — |
-| 8 | G4 のパレットと画面モード (N12) | `of_fb_v2.c` は OF の画面 1 つ・256 色に固定 | 中〜大 | G4 の HDD 起動 |
+| 8 | G4 のパレットと画面モード (N12) | 実装済み。G4 で解像度 8 種と 8・16・32 ビット色・パレットを確かめた (2026-12-31、[Rage 128 のドライバ](../../decisions/ppc/RAGE128_DRV_DESIGN.md) §11-1)。起動時に Rage 128 を自動で選ぶ。残りは台帳の R128-VIEW-G4 | 小 | ユーザーが G4 の前に居る時 |
 | 9 | 字形の部品 (N7) | 片方のままでよい。kcg.mod は CG ROM を読む装置のドライバで、PowerMac にその ROM は無い (U146 の例外) | — | — |
 | 10 | GEM の割り込み (N11-4) | 保留 (2026-12-27)。PC-98 の LAN は `nic_host_irq_register`、GEM は見回りだけ。今も受信の後 5 ms は眠らず、待つ時も 1 ms 以内に拾うので、体感の速さは変わらない見込み (測っていない)。**再開の条件**: G4 で LAN が動いた事。**その時に実機で見る事**: STATUS の読みで要因が消えて線が下がるか、線の番号。**設計**: 起草だけでレビュー前 (PowerPC の機械の ~/os32-tmp/run/ppc-gem-irq/DESIGN.r1.md) — 確定した設計として扱わない | 中 | G4 の LAN |
 | 11 | 音の DBDMA の割り込み | AWACS は tick の見回り | 中 | G4 の音 |

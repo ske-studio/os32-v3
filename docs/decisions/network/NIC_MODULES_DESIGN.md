@@ -58,7 +58,7 @@
 | 設定・機械 | 今 | 後 |
 |---|---|---|
 | NETCD + SFS_LAN=1、82557、池あり | 動く | 同じ |
-| NETCD + SFS_LAN=1、LGY | コード上は動く (記録なし、台帳 NETCD-LGY98-NP21W) | 同じ。LGY は子の mount の前に始まる (`kernel_boot_hostsvc`) |
+| NETCD + SFS_LAN=1、LGY | 動く (2026-12-31、依頼 529、ac9e69c の NP21/W) | 同じ。LGY は子の mount の前に始まる (`kernel_boot_hostsvc`) |
 | NETCD だけ (SFS_LAN・PEER なし) | 登録は rc=0、読むと HOSTDOWN | 同じ (今も動かない) |
 | NETCD + PEER だけ | 動かない | 同じ |
 | SFS_LAN=1 だけ | /host が動く | 同じ |
