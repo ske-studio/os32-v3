@@ -87,7 +87,8 @@ def seek_scenes(player):
     for i, block in enumerate(blocks):
         # Leave room for the 64 KiB tail and put a stale audio frame after each key.
         audio = block.index(b"\0\0\1\xbd")
-        head = pack + block[:10] + pes(0xbe, bytes(1000))
+        # Keep the played rate above the 64 bytes/ms PS fallback.
+        head = pack + block[:10] + pes(0xbe, bytes(2000))
         video = block[10:audio]
         extra = previous
         tail = block[audio:]
@@ -102,7 +103,26 @@ def seek_scenes(player):
         padded = pack + block[:10] + pes(0xbe, bytes(1000))
         joined += padded + block[10:]
         second += padded + shifted[i][10:]
-    for scene, data in enumerate((movie, stream(groups=200), movie * 2, unstamped, joined + second), 34):
+
+    cells = stream(groups=10)
+
+    def cell(start):
+        data = vob(cells, 60, start=start)
+        return b"".join(pack + block[:10] + pes(0xbe, bytes(3000)) + block[10:]
+                        for block in data.split(pack)[1:])
+
+    reset = cell(0)
+    jump = cell(60 * 90000)
+
+    # Pad the GOPs so a 32 KiB read-ahead spans less than a second.
+    gop = b"\0\0\1\xb8"
+    raw = bytearray(stream(groups=150).replace(gop, b"\0\0\1\xb2" + bytes(8000) + gop))
+    # The sequence header gives the peak in units of 400 bits/s.
+    peak = round(len(raw) * 8 * 1.5 / 30 / 400)
+    raw[8:12] = (peak << 14 | (int.from_bytes(raw[8:12], "big") & 0x3fff)).to_bytes(4, "big")
+    header = cells[:cells.index(gop)]
+    for scene, data in enumerate((movie, stream(groups=200), movie * 2, unstamped, joined + second,
+                                  (reset + jump) * 5 + reset, raw, header), 34):
         subprocess.run([player, "video", str(scene)], input=data, stdout=subprocess.DEVNULL,
                        check=True, timeout=10)
 

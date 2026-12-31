@@ -125,6 +125,31 @@ int mpv_header(Media *m, MStream *s, const u8 *p, u32 n)
     return 0;
 }
 
+/* Keep seven bytes for a picture coding extension across a window edge. */
+static int video_rate(Mio *f, u32 fps1000, unsigned long *rate)
+{
+    u32 limit = f->size < 512 * 1024 ? f->size : 512 * 1024;
+    u32 fields = 0;
+    for (u32 off = 0; off < limit;) {
+        u32 n = limit - off;
+        if (n > sizeof(f->buf)) n = sizeof(f->buf);
+        const u8 *p = mio_at(f, off, n);
+        if (!p) return OS32_ERR_IO;
+        u32 end = off + n == limit ? n : n - 7;
+        u32 i = 0;
+        while ((i = start_code(p, n, i)) < end) {
+            if (!p[i+3]) fields += 2;  /* MPEG-1 has no picture coding extension. */
+            if (p[i+3] == 0xb5 && i + 7 <= n && p[i+4] >> 4 == 8 &&
+                (p[i+6] & 3) != 3 && fields) fields--;
+            i += 4;
+        }
+        off += end;
+    }
+    /* Two fields per frame, eight bits per byte, fps1000 in millihertz. */
+    if (fields >= 2) *rate = (u64)limit * 16 * fps1000 / (fields * 1000);
+    return 0;
+}
+
 static int raw_video(Media *m, MStream *s)
 {
     u32 n = m->f.size < 160 ? m->f.size : 160;
@@ -132,8 +157,9 @@ static int raw_video(Media *m, MStream *s)
     if (mpv_header(m, s, p, n)) return OS32_ERR_IO;
     m->nst = 1;
     u32 bits = be32(p + 8) >> 14;
-    if (bits && bits != 0x3ffff) {
-        m->info.bitrate = bits * 400;
+    if (bits && bits != 0x3ffff) m->info.bitrate = bits * 400;
+    if (video_rate(&m->f, s->fps1000, &m->info.bitrate)) return OS32_ERR_IO;
+    if (m->info.bitrate) {
         m->info.dur_ms = m->f.size * 8000 / m->info.bitrate;
         m->info.frames = (u64)m->info.dur_ms * s->fps1000 / 1000000;
     }
@@ -248,8 +274,9 @@ static int raw_seek(Media *m, s64 us, int back, s64 *got)
 {
     if (m->st->cut) {
         if (us) {
-            s64 from = m->st->pos, rate = m->info.bitrate / 8000;
-            if (!rate && m->now >= 1000000) rate = from / (m->now / 1000);
+            s64 from = m->st->pos;
+            s64 rate = mx_rate(m, from);
+            if (!rate) rate = m->info.bitrate / 8000;
             if (!rate) return OS32_ERR_NOSYS;
             s64 delta = (us - m->now) / 1000 * rate;
             s64 g = from + delta, lim = back ? from : (s64)m->f.size;

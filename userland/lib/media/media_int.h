@@ -104,6 +104,7 @@ int mx_audio_head(Media *m, MStream *s, const u8 *p, u32 n, u32 codec);
 int mx_known(u32 codec);
 void mx_other(Media *m, int video, u32 codec, u32 why, const char *name);
 void mx_audio_at(Media *m, s64 t);
+s64 mx_rate(Media *m, s64 pos);
 static inline s64 mx_us(u64 v, u32 scale) { return v * 1000000 / scale; }
 
 u32 mpv_key(const u8 *p, u32 n);

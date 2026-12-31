@@ -217,7 +217,7 @@ static GX gx = {.api=&api, .a=1, .ag=2};
 static u8 decoded[9][64][80], locked[9];
 enum { AV2 = 12, BLIT, FALLBACK, FILM, FILM_LATE, FIELD, CHROMA, SLOW2, GRAY1,
        JOIN, PAUSE_AV, ILACE, FILM32, PAIR, PAIR_HW, MISSING, PRIME, VOB, LPCM, SIX, LOCKED, LATE_LOCK,
-       PS_SEEK, RAW_SEEK, JOIN_SEEK, NO_STAMP, JUMP_SEEK };
+       PS_SEEK, RAW_SEEK, JOIN_SEEK, NO_STAMP, JUMP_SEEK, RESET_SEEK, PEAK_SEEK, NO_RATE };
 static int created, released, nv12, checks, mode;
 
 static int blit(void)
@@ -687,11 +687,26 @@ static int video_seek(int scene)
     unsigned long got, back;
     ps_scene = scene;
     out_start = expected_rate;
-    FAIL_IF(media_open(scene == RAW_SEEK ? "a.m2v" : "a.vob", 0, &m) ||
+    int raw = scene == RAW_SEEK || scene == PEAK_SEEK || scene == NO_RATE;
+    FAIL_IF(media_open(raw ? "a.m2v" : "a.vob", 0, &m) ||
             media_video(m, &gx) || media_play(m), "seek open");
-    if (scene == RAW_SEEK) {
-        FAIL_IF(media_seek(m, 2000, NULL) != OS32_ERR_NOSYS || advance(m, 1000000, 0),
-                "raw estimate");
+    if (scene == NO_RATE) {
+        FAIL_IF(m->info.dur_ms || media_seek(m, 2000, NULL) != OS32_ERR_NOSYS, "raw estimate");
+    } else if (scene == RESET_SEEK) {
+        FAIL_IF(advance(m, 15000000, 0), "reset lead");
+        unsigned long now = m->now / 1000;
+        FAIL_IF(media_seek(m, now - 10000, &got) || got < now - 13000 || got > now - 5000 ||
+                advance(m, 0, 1), "reset back");
+    } else if (scene == PEAK_SEEK) {
+        FAIL_IF(m->info.dur_ms < 27000 || m->info.dur_ms > 33000 ||
+                m->info.frames < 810 || m->info.frames > 990, "raw length");
+        FAIL_IF(advance(m, 10000000, 0), "peak lead");
+        FAIL_IF(media_seek(m, 20000, NULL) || !advance(m, 0, 0), "peak forward");
+        /* got uses the same rate as the seek. Measure the actual skip from the tail. */
+        int skipped = 900 - (int)images;
+        FAIL_IF(skipped < 210 || skipped > 390, "peak distance");
+    } else if (scene == RAW_SEEK) {
+        FAIL_IF(advance(m, 1000000, 0), "raw estimate");
         u32 start = images;
         FAIL_IF(media_seek(m, 2000, &got) || !advance(m, 0, 0), "raw forward");
         u32 left = images - start;
@@ -886,7 +901,7 @@ static int video_test(int scene)
     }
     FAIL_IF(media_open("bars", 0, &m) || media_info(m, &info) ||
             strcmp(info.v_name, mpeg2 ? "MPEG-2" : "MPEG-1") || info.v_w != 64 || info.v_h != 48 ||
-            info.v_fps1000 != 30000 || info.dur_ms, "video info");
+            info.v_fps1000 != 30000 || !info.dur_ms, "video info");
     FAIL_IF(media_video(m, &gx) || media_play(m), "video open");
     int stopped = 0;
     for (int i = 0; i < 3000; i++) {

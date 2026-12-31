@@ -299,8 +299,11 @@ static int ps_seek(Media *m, s64 us, int back, s64 *got)
     if (!us) goto head;
     s64 size = m->f.size, from = ps->pos, top = size > 65536 ? size - 65536 : 0;
     s64 target = us - s->shift, now = m->now - s->shift;
-    s64 rate = m->info.dur_ms ? size / m->info.dur_ms : PS_RATE;
-    if (rate < 64) rate = PS_RATE;  /* below 0.5 Mbps: a timestamp jump inflated the length */
+    s64 rate = mx_rate(m, from);
+    if (!rate) {
+        rate = m->info.dur_ms ? size / m->info.dur_ms : PS_RATE;
+        if (rate < 64) rate = PS_RATE;  /* below 0.5 Mbps: a timestamp jump inflated the length */
+    }
     s64 delta = (us - m->now) / 1000 * rate;
     s64 initial = clamp_pos(from + delta, top), g = initial;
     s64 a = from, at = now;
