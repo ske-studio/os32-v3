@@ -159,7 +159,8 @@ void mpeg_cpu(const GFX2_MpegHead *head, const GFX2_MpegItem *mb, u32 n, const u
                         tap_run(dbase + m * wb, dstride, &views[t->ref][plane], t, field, x0 + m * W, y0, W, H, g != 0, 0);
                 continue;
             }
-            u8 temp[16 * 16] __attribute__((aligned(16)));
+            /* PowerPC の GCC は引数の多い関数を呼ぶ関数のスタック変数を 8 B までしか揃えない。 */
+            static u8 temp[16 * 16] __attribute__((aligned(16)));
             for (u32 k = 0; k < parts; k++) {
                 int split = c->pred == GFX2_MPEG_PRED_SPLIT16X8, weave = field && !pic;
                 u32 h = split || weave ? H / 2 : H;

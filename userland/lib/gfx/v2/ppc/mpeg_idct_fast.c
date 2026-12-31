@@ -23,7 +23,10 @@ static __attribute__((noinline)) int idct_altivec(const short in[64], short out[
 {
     const s32x4 zero = vec_splats(0), round = vec_splats(16384);
     const vector unsigned int shift = vec_splats(15u);
-    const mask order = {0,1,4,5,8,9,12,13,2,3,6,7,10,11,14,15};
+    const mask pair02 = {0,1,4,5,0,1,4,5,0,1,4,5,0,1,4,5};
+    const mask pair46 = {8,9,12,13,8,9,12,13,8,9,12,13,8,9,12,13};
+    const mask pair13 = {2,3,6,7,2,3,6,7,2,3,6,7,2,3,6,7};
+    const mask pair57 = {10,11,14,15,10,11,14,15,10,11,14,15,10,11,14,15};
     const mask reverse = {12,13,14,15,8,9,10,11,4,5,6,7,0,1,2,3};
     s16x8 high[8], low[8];
     /* 行末の枠を次の行頭に使う。最後は 128 B の末尾を含む枠まで。 */
@@ -33,9 +36,8 @@ static __attribute__((noinline)) int idct_altivec(const short in[64], short out[
         s16x8 last = vec_ld(v * 16 + 15, in);
         s16x8 r = ((u32)in & 8) ? vec_perm(first, last, align) : last;
         first = last;
-        r = vec_perm(r, r, order);
-        s32x4 e = DOT(PAIR(r, 0), basis[0], PAIR(r, 1), basis[1]);
-        s32x4 o = DOT(PAIR(r, 2), basis[2], PAIR(r, 3), basis[3]);
+        s32x4 e = DOT(vec_perm(r, r, pair02), basis[0], vec_perm(r, r, pair46), basis[1]);
+        s32x4 o = DOT(vec_perm(r, r, pair13), basis[2], vec_perm(r, r, pair57), basis[3]);
         s32x4 a = e + o, b = vec_perm(e - o, e - o, reverse);
         s32x4 h = vec_sra(a + round, shift), k = vec_sra(b + round, shift);
         high[v] = vec_packs(h, k);
