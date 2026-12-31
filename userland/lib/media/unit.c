@@ -30,19 +30,35 @@ static int picture(MStream *s, MUnit *u)
         pos += 4;
     }
     if (pos + 6 > n) return q->eof ? 2 : 0;
-    u32 fields = 2;
+    u32 fields = 2, second = 0, parity = 0;
     end = pos + 6;
     while ((end = start_code(p, n, end)) < n) {
         u8 code = p[end+3];
-        if (!code || code == 0xb3 || code == 0xb8) break;
+        if (code == 0xb3 || code == 0xb8) break;
+        if (!code) {
+            if (!parity || second) break;
+            if (end + 6 > n) {
+                if (!q->eof) return 0;
+                break;
+            }
+            if (p[end+4] != p[pos+4] || (p[end+5] ^ p[pos+5]) & 0xc0) break;
+            second = end;
+        }
         if (code == 0xb5 && end + 8 <= n && p[end+4] >> 4 == 8) {
             u8 flags = p[end+7];
-            if ((p[end+6] & 3) == 3 && (flags & 2))
+            u32 structure = p[end+6] & 3;
+            if (second) {
+                if (structure + parity != 3) break;
+                parity = 0;
+            } else if (structure == 1 || structure == 2) {
+                parity = structure;
+            } else if (structure == 3 && (flags & 2))
                 fields = s->ilace ? 3 : (flags & 128) ? 6 : 4;
         }
         end += 4;
     }
     if (end == n && !q->eof) return 0;
+    if (second && parity) end = second;
     u32 type = (p[pos+5] >> 3) & 7;
     u->key = type == 1;
     u->ref = type != 3;
@@ -52,6 +68,10 @@ static int picture(MStream *s, MUnit *u)
     while (mark->off + mark->len <= q->r + pos) mark++;
     s64 pts = mark->pts;
     mark->pts = MP_NOPTS;
+    if (second && second < end) {
+        while (mark->off + mark->len <= q->r + second) mark++;
+        mark->pts = MP_NOPTS;
+    }
     if (pts != MP_NOPTS) pts += s->shift;
     int first = !s->held;
     u->prev = MP_NOPTS;

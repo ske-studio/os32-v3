@@ -8,6 +8,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.media import Failure, main, run
+from tests.support.mpeg2gen import stream
 from tests.support.messages import message_include
 
 
@@ -87,7 +88,8 @@ def verify(config):
         player = Path(tmp) / "player"
         run("cc", "-O2", "-Wno-attributes", "-I" + str(fixture), "-Isdk/include",
             "-Isdk/include/os32", "-Iuserland/lib", "-Ilib", "-Ilib/media/minimp3", "-Ilib/media/pl_mpeg", message_include(tmp),
-            "-ffunction-sections", "-Wl,--gc-sections", fixture / "player.c", *sorted(Path("userland/lib/media").glob("*.c")),
+            "-ffunction-sections", "-Wl,--gc-sections,--wrap=gfx2_mpeg_items,--wrap=vout_show",
+            fixture / "player.c", *sorted(Path("userland/lib/media").glob("*.c")),
             "-I.", "-Iuserland/lib/gfx/v2", "-Isys/include",
             *(f"userland/lib/gfx/v2/mpeg_{name}.c" for name in
               ("block", "shape", "cpu", "idct", "words")),
@@ -144,6 +146,10 @@ def verify(config):
             subprocess.run([player, "video", str(scene)], input=(fixture / name).read_bytes(),
                            check=True, timeout=10)
         subprocess.run([player, "video", "10"], input=av, check=True, timeout=10)
+        fields = stream()
+        for scene, data in (("25", fields), ("26", fields), ("27", stream(missing=True)),
+                            ("28", stream(frames=True))):
+            subprocess.run([player, "video", scene], input=data, check=True, timeout=10)
         ac3_scenes(player, fixture)
         for name, ch, frames in [("cbr", 2, 46080), ("vbr", 1, 46080), ("plain", 1, 23616)]:
             data = (fixture / (name + ".mp3")).read_bytes()

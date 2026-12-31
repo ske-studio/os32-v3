@@ -3,13 +3,22 @@
 #include "os32_gfx2_mpeg.h"
 
 typedef struct {
+    GFX2_MpegHead head;
+    u32 start, count;
+    const u32 *level;
+    int type;
+} Part;
+
+typedef struct {
+    Part part[2];
+    int parts;
     MVout *vo;
     MStream *s;
     MpvTable vlc[MPV_TREES];
     MpvNode intra[256]; /* B-15, two branches per internal node */
     const u8 *scan, *order;
     u8 mpeg1, full[2];
-    u8 frame_only, conceal, nonlinear, intra_vlc;
+    u8 top_first, frame_only, conceal, nonlinear, intra_vlc;
     GFX2_MpegHead head;
     GFX2_MpegItem *item;
     u32 *level, *next;
@@ -123,24 +132,61 @@ static int scale(Mpv *d, MpvBits *b)
 
 typedef struct { int x, y; } Vector;
 
-/* Predictors are always stored in frame units (H.262 §7.6.3). */
-static void vectors(Mpv *d, MpvBits *b, Vector mv[2], int dir,
-                    int field, GFX2_MpegItem *it, int tap)
+static int reference(Mpv *d, int dir, int parity)
 {
-    for (int k = 0; k <= field; k++) {
-        int parity = field ? mpv_read(b, 1) : 0;
-        int x = mpv_motion(b, &d->vlc[MPV_MOVE], d->fcode[dir][0], mv[k].x);
-        int y = mpv_motion(b, &d->vlc[MPV_MOVE], d->fcode[dir][1], mv[k].y >> field);
-        mv[k] = (Vector){x, field ? 2*y : y};
-        if (it) it->tap[k][tap] = (GFX2_MpegTap){dir+1, parity, x, y};
+    int own = (int)d->head.picture - 1;
+    if (d->type == MPV_P && d->parts == 2 && parity != own) return 2;
+    return dir + 1;
+}
+
+static int dmvector(MpvBits *b)
+{
+    if (!mpv_read(b, 1)) return 0;
+    return mpv_read(b, 1) ? -1 : 1;
+}
+
+static int half(int a)
+{
+    return (a + (a > 0)) >> 1;
+}
+
+/* H.262 §7.6. Each parity also samples the opposite field. */
+static void dual_prime(Mpv *d, GFX2_MpegItem *it, int x, int y, int dx, int dy)
+{
+    int field = d->head.picture != 0;
+    for (int k = 0; k < (field ? 1 : 2); k++) {
+        int own = field ? (int)d->head.picture - 1 : k;
+        int m = field || k != d->top_first ? 1 : 3;
+        it->tap[k][0] = (GFX2_MpegTap){1, own, x, y};
+        it->tap[k][1] = (GFX2_MpegTap){reference(d, 0, own ^ 1), own ^ 1,
+                                      half(m*x) + dx, half(m*y) + dy + (own ? 1 : -1)};
     }
-    if (!field) mv[1] = mv[0];
+}
+
+/* PMV is in picture units. Only frame pictures scale field vectors. */
+static void vectors(Mpv *d, MpvBits *b, Vector mv[2], int dir,
+                    int pred, GFX2_MpegItem *it, int tap)
+{
+    int dual = pred == GFX2_MPEG_PRED_DUAL_PRIME;
+    int scale_y = !d->head.picture && pred != GFX2_MPEG_PRED_FRAME;
+    int pair = pred == GFX2_MPEG_PRED_SPLIT16X8 || (scale_y && !dual);
+    for (int k = 0; k <= pair; k++) {
+        int parity = !dual && pred != GFX2_MPEG_PRED_FRAME ? mpv_read(b, 1) : 0;
+        int x = mpv_motion(b, &d->vlc[MPV_MOVE], d->fcode[dir][0], mv[k].x);
+        int dx = dual ? dmvector(b) : 0;
+        int y = mpv_motion(b, &d->vlc[MPV_MOVE], d->fcode[dir][1], mv[k].y >> scale_y);
+        mv[k] = (Vector){x, scale_y ? 2*y : y};
+        if (dual) dual_prime(d, it, x, y, dx, dmvector(b));
+        else if (it) it->tap[k][tap] = (GFX2_MpegTap){reference(d, dir, parity), parity, x, y};
+    }
+    if (!pair) mv[1] = mv[0];
 }
 
 static int slice(Mpv *d, MpvBits *b, u32 row)
 {
-    if (row >= d->rows) return 0;
-    u32 start = 0;
+    int field = d->head.picture != 0;
+    if (row >= (d->rows >> field)) return 0;
+    u32 start = d->part[d->parts-1].start;
     u32 base = start + row * d->cols;
     u32 limit = d->mpeg1 ? start + d->cols * d->rows : base + d->cols;
     int first = 1, direction = 0;
@@ -164,18 +210,21 @@ static int slice(Mpv *d, MpvBits *b, u32 row)
             (skip && (d->type == MPV_I || (d->type == MPV_B && !direction)))) return 0;
         for (; skip >= 0; skip--) {
             GFX2_MpegItem *it = d->item + d->count;
-            int flags = 0, field = 0;
+            int flags = 0;
+            int pred = field ? GFX2_MPEG_PRED_FIELD : GFX2_MPEG_PRED_FRAME;
+            it->dct = field;
             if (!skip) {
                 flags = mpv_symbol(b, &d->vlc[d->type]);
                 direction = flags & 12;
-                if (!d->frame_only) {
+                if (field || !d->frame_only) {
                     if (direction) {
                         int motion = mpv_read(b, 2);
-                        if (!motion) return 0;
-                        if (motion == 3) return OS32_ERR_NOSYS;
-                        field = motion == 1;
+                        if (!motion || (motion == 3 && d->type != MPV_P)) return 0;
+                        if (motion == 3) pred = GFX2_MPEG_PRED_DUAL_PRIME;
+                        else if (motion == 1) pred = GFX2_MPEG_PRED_FIELD;
+                        else if (field) pred = GFX2_MPEG_PRED_SPLIT16X8;
                     }
-                    if (flags & 3) it->dct = mpv_read(b, 1);
+                    if (!field && (flags & 3)) it->dct = mpv_read(b, 1);
                 }
                 if (flags & 16) d->scale = scale(d, b);
                 if (!flags || !d->scale) return 0;
@@ -186,7 +235,7 @@ static int slice(Mpv *d, MpvBits *b, u32 row)
             it->scale = d->scale;
             if (flags & 1) {
                 if (d->conceal) {
-                    vectors(d, b, mv[0], 0, 0, NULL, 0);
+                    vectors(d, b, mv[0], 0, pred, NULL, 0);
                     if (!mpv_read(b, 1)) return 0;
                 } else {
                     mv[0][0] = mv[0][1] = mv[1][0] = mv[1][1] = (Vector){0};
@@ -194,7 +243,7 @@ static int slice(Mpv *d, MpvBits *b, u32 row)
                 it->cbp = 63;
             } else {
                 reset_dc(d);
-                it->pred = field ? GFX2_MPEG_PRED_FIELD : GFX2_MPEG_PRED_FRAME;
+                it->pred = pred;
                 if (d->type == MPV_P && !(flags & 8)) {
                     direction = 8;
                     mv[0][0] = mv[0][1] = (Vector){0};
@@ -203,9 +252,9 @@ static int slice(Mpv *d, MpvBits *b, u32 row)
                 for (int i = 0; i < 2; i++) {
                     if (!(direction & (8 >> i))) continue;
                     if (flags & (8 >> i))
-                        vectors(d, b, mv[i], i, field, it, tap);
-                    else /* B skips use the first predictor as a frame vector. */
-                        it->tap[0][tap] = (GFX2_MpegTap){i+1, 0, mv[i][0].x, mv[i][0].y};
+                        vectors(d, b, mv[i], i, pred, it, tap);
+                    else
+                        it->tap[0][tap] = (GFX2_MpegTap){i+1, field ? d->head.picture-1 : 0, mv[i][0].x, mv[i][0].y};
                     tap++;
                 }
                 if (flags & 2) it->cbp = mpv_symbol(b, &d->vlc[MPV_PATTERN]);
@@ -238,6 +287,8 @@ static int mpv_put(void *ctx, const MUnit *u)
     d->next = d->level;
     d->count = 0;
     d->type = 0;
+    d->parts = 0;
+    Part *part = NULL;
     int ready = 0;
     u32 pos = 0;
     while ((pos = start_code(u->p, u->n, pos)) < u->n) {
@@ -255,14 +306,25 @@ static int mpv_put(void *ctx, const MUnit *u)
             b->pos = 10;
             d->type = mpv_read(b, 3);
             if (d->type < MPV_I || d->type > MPV_B) goto broken;
-            if (d->type == MPV_I) d->broken = 0;
-            if (d->broken || (d->type == MPV_P && !d->nref) ||
+            if (part) {
+                if (d->parts == 2 || part->count != d->cols * d->rows / 2 ||
+                    !part->head.picture ||
+                    (part->type != d->type && !(part->type == MPV_I && d->type == MPV_P)))
+                    goto broken;
+            } else if (d->type == MPV_I) d->broken = 0;
+            if (d->broken || (!part && d->type == MPV_P && !d->nref) ||
                 (d->type == MPV_B && d->nref < 2)) return 0;
+            if (!part) memset(d->item, 0, d->cols * d->rows * sizeof(*d->item));
+            part = &d->part[d->parts++];
+            part->start = d->count;
+            part->count = 0;
+            part->type = d->type;
+            part->level = d->next;
+            ready = 0;
             if (d->mpeg1) {
                 head1(d, b);
                 ready = 1;
             }
-            memset(d->item, 0, d->cols * d->rows * sizeof(*d->item));
         } else if (code == 0xb5) {
             int id = mpv_read(b, 4);
             if (id == 1) {
@@ -276,8 +338,13 @@ static int mpv_put(void *ctx, const MUnit *u)
                 for (int i = 0; i < 2; i++)
                     for (int j = 0; j < 2; j++) d->fcode[i][j] = mpv_read(b, 4);
                 d->head.dc_precision = mpv_read(b, 2);
-                if (mpv_read(b, 2) != 3) return OS32_ERR_NOSYS;
-                mpv_read(b, 1);  /* top_field_first */
+                int picture = mpv_read(b, 2);
+                if (picture != 3 && !d->s->ilace) return OS32_ERR_NOSYS;
+                if (!picture || (part && part->count)) goto broken;
+                d->head.picture = picture == 3 ? 0 : picture;
+                if (d->parts == 2 && d->head.picture + d->part[0].head.picture != 3)
+                    goto broken;
+                d->top_first = mpv_read(b, 1);
                 d->frame_only = mpv_read(b, 1);
                 d->conceal = mpv_read(b, 1);
                 d->nonlinear = mpv_read(b, 1);
@@ -287,15 +354,17 @@ static int mpv_put(void *ctx, const MUnit *u)
             } else if (id == 5 || id == 9 || id == 10) return OS32_ERR_NOSYS;
         } else if (code <= 0xaf) {
             if (!ready || !d->type) goto broken;
+            if (!part->count) part->head = d->head;
             int rc = slice(d, b, code - 1);
             if (rc < 0) return rc;
             if (!rc) goto broken;
+            part->count = d->count - part->start;
             if (d->vo->dec == 2 && d->vo->pump && sndl_pump()) return OS32_ERR_IO;
         }
         if (b->bad || b->pos > b->end) goto broken;
         pos += (b->pos + 7) / 8;
     }
-    if (d->count != d->cols * d->rows) goto broken;
+    if (d->count != d->cols * d->rows || d->parts != 1 + !!d->head.picture) goto broken;
     if (d->full[0] || d->full[1]) {
         for (u32 i = 0; i < d->count; i++) {
             for (int j = 0; j < 2; j++) {
@@ -335,20 +404,26 @@ static int mpv_get(void *ctx, MFrame **out)
     int old = d->bwd, is_b = d->type == MPV_B;
     int dst = is_b ? 2 : d->nref ? old ^ 1 : 0;
     GFX2_VideoAllocation *fa = d->vo->fa;
-    d->head.dst = fa[dst].frame;
-    d->head.src[0] = is_b ? fa[old ^ 1].frame :
-                     d->type == MPV_P ? fa[old].frame : (GFX2_VideoFrame){0};
-    d->head.src[1] = is_b ? fa[old].frame : (GFX2_VideoFrame){0};
-    u32 step = d->vo->dec == 2 ? 4 * d->cols : d->count;
-    const u32 *level = d->level;
-    for (u32 i = 0; i < d->count; i += step) {
-        if (step > d->count - i) step = d->count - i;
-        int rc = gfx2_mpeg_items(d->vo->g, &d->head, d->item + i, step, level);
-        if (rc < 0) return rc;
-        if (i + step == d->count) break;
-        if (d->vo->pump && sndl_pump()) return OS32_ERR_IO;
-        for (u32 j = i; j < i + step; j++)
-            for (int b = 0; b < 6; b++) level += d->item[j].n[b];
+    for (int k = 0; k < d->parts; k++) {
+        Part *p = &d->part[k];
+        GFX2_MpegHead *h = &p->head;
+        h->dst = fa[dst].frame;
+        h->src[0] = is_b ? fa[old ^ 1].frame :
+                    p->type == MPV_P ? fa[dst ^ 1].frame : (GFX2_VideoFrame){0};
+        h->src[1] = is_b ? fa[old].frame :
+                    k && p->type == MPV_P ? fa[dst].frame : (GFX2_VideoFrame){0};
+        u32 step = d->vo->dec == 2 ? 4 * d->cols : p->count;
+        const u32 *level = p->level;
+        for (u32 i = p->start; i < p->start + p->count; i += step) {
+            if (i && d->vo->pump && sndl_pump()) return OS32_ERR_IO;
+            u32 left = p->start + p->count - i;
+            if (step > left) step = left;
+            int rc = gfx2_mpeg_items(d->vo->g, h, d->item + i, step, level);
+            if (rc < 0) return rc;
+            if (step == left) break;
+            for (u32 j = i; j < i + step; j++)
+                for (int b = 0; b < 6; b++) level += d->item[j].n[b];
+        }
     }
     d->have = 0;
     if (is_b) return frame(d, out, dst, d->pts);
