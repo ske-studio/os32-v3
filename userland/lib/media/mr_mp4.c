@@ -298,7 +298,7 @@ static int add_track(Media *m, Track *track, int video)
     if (s.codec == MC_NONE || mx_known(s.codec)) {
         int rc = mp4_table(&m->f, track, t, video);
         if (rc) return rc;
-        if (t->cur.sample == t->count) {
+        if (t->cur.sample == t->count || t->cur.off >= m->f.size) {
             release(t);
             return 0;
         }
@@ -386,32 +386,31 @@ static int mp4_fill(Media *m, int want)
     Mio *f = &m->f;
     u64 start = mp->table[want].cur.off;
     int pushed = 0, skip = -1;
-    int opening = start < f->size;
-    if (!opening) mq_finish(&m->st[want].q);
-    u64 base = f->base;
-    if (opening) base = start > 512 * 1024 ? start - 512 * 1024 : 0;
+    if (start >= f->size) mq_finish(&m->st[want].q);
+    else {
+        /* Start at a peer slightly behind, so interleaved chunks are read once. */
+        u64 at = start;
+        for (int j = 0; j < (int)m->nst; j++) {
+            MStream *s = &m->st[j];
+            u64 pos = mp->table[j].cur.off;
+            if (s->used && !s->q.eof && s->q.cap < MEDIA_QMAX && pos < at &&
+                start - pos <= 512 * 1024) at = pos;
+        }
+        if (!mio_at(f, at, 1)) return OS32_ERR_IO;
+    }
     u64 end = f->base + f->len;
     for (;;) {
         int i = -1, active = 0;
-        u64 off = opening ? start : end;
+        u64 off = end;
         for (int j = 0; j < (int)m->nst; j++) {
             MStream *s = &m->st[j];
             if (!s->used || s->q.eof) continue;
             active = 1;
             u64 pos = mp->table[j].cur.off;
-            if (opening && s->q.cap >= MEDIA_QMAX) continue;
-            if (j != skip && pos >= base && pos < off) {
+            if (j != skip && pos >= f->base && pos < off) {
                 i = j;
                 off = pos;
             }
-        }
-        if (opening) {
-            /* Include an earlier peer even if want needs another window. */
-            if (!mio_at(f, off, 1)) return OS32_ERR_IO;
-            base = f->base;
-            end = base + f->len;
-            opening = 0;
-            continue;
         }
         if (i < 0) return active ? 1 : 2;
         Table *t = &mp->table[i];

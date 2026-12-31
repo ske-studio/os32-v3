@@ -17910,7 +17910,7 @@ expect = "段11a §6 の MP4・MOV の交互・離れた配置、読みの回数
 limits = "ホストの声とファイルの代役。MP3 の送り後に溜め不足で鳴らない枠は 6 まで許す。実音と CD の操作はゲスト受入"
 gates = ["push", "main"]
 mutations = [
-    { id = "mp4_one", config = "pc98", when = "after_build", replace = "userland/lib/media/mr_mp4.c", old = "j != skip && pos", new = "j == want && j != skip && pos", fail = "FAIL MP4 reads" },
+    { id = "mp4_one", config = "pc98", when = "after_build", replace = "userland/lib/media/mr_mp4.c", old = "j != skip && pos", new = "j == want && j != skip && pos", fail = "FAIL MP4 end" },
     { id = "audio_gate", config = "pc98", when = "after_build", replace = "userland/lib/media/media.c", old = "if (rc == OS32_ERR_NOSYS) continue;", new = "if (rc == OS32_ERR_NOSYS) return rc;", fail = "FAIL MP4 video only" },
     { id = "short_run", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_cpu.c", old = "W * run", new = "W", fail = "FAIL stripe" },
     { id = "no_rff", config = "pc98", when = "after_build", replace = "userland/lib/media/unit.c", old = "&& (flags & 2)", new = "&& 0", fail = "FAIL film time" },

@@ -237,8 +237,8 @@ static int play(Source *s, const char *path, long start_ms)
 error:
     result = ERROR;
 done:
-    s->close();
     if (*previous) os32_out("\n");
+    s->close();
     if (result == ERROR) play_error(M_READ_ERROR, path);
     return result;
 }

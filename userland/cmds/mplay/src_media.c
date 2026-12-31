@@ -6,6 +6,7 @@ static MediaInfo info;
 static unsigned shown, dropped;
 static const char *playing;
 static int watching;
+static int refused;
 static int settling;
 static long owed;
 
@@ -55,7 +56,7 @@ static int seek_media(int relative, long ms)
 static int step(unsigned long *wait)
 {
     int rc = media_step(media, wait);
-    if (rc == OS32_ERR_NOSYS) unsupported(playing, watching ? info.v_name : info.container);
+    if (rc == OS32_ERR_NOSYS) refused = 1;
     if (!settling) return rc;
     if (!rc && shown_frames() == info.shown) return 0;
 
@@ -123,9 +124,11 @@ static void close_media(void)
         shown += info.shown;
         dropped += info.dropped;
         if (watching && info.v_why) reasons(playing, MEDIA_NOAUDIO);
+        if (refused) unsupported(playing, watching ? info.v_name : info.container);
     }
     playing = NULL;
     watching = 0;
+    refused = 0;
     settling = 0;
     owed = 0;
     media_close(media);
