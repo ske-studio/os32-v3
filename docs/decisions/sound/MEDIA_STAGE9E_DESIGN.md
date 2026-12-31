@@ -88,7 +88,7 @@
   - tests/support/fixtures/gfx2_draw_abi/probe.rs: 大きさの `assert` と、`flags` の位置 244 の `assert` を足す。
   - tests/support/fixtures/gfx2_draw_abi/receiver.c: 大きさの `_Static_assert`、`FIELD(GFX2_MpegHead, flags, 244)`、`mpeg_iq_words` を呼ぶ所の引数。
   - tests/support/fixtures/gfx2/mpeg_block_input.h: 大きさの `_Static_assert`。
-  - 文書: docs/KAPI_SPEC.md の v128 の行、docs/decisions/gui/GFX3D_RECORDS.md の `GFX2_MpegHead` の行 (欄に flags)、S8 §1 の表の「244 B」。
+  - 文書: docs/KAPI_SPEC.md (v128 の行の終わりに 1 文)、docs/decisions/gui/GFX3D_RECORDS.md の `GFX2_MpegHead` の行 (欄に flags)、S8 §1 の表の「244 B」。
 - **`gfx2_mpeg_iq`** (tests/support/fixtures/gfx2/gfx2_mpeg_iq.c): 呼び出しに `odd`。`mismatch` は「1 語だけで値 0」を許す。MPEG-1 の値を 4 つ足す: 正の偶数になる係数、負の偶数になる係数、0 になる係数、INTRA で直流 128 だけ (期待は [0] = 1024、語は 1 つ)。
 - **`media_core`**: MPEG-1 の場面は `md_mpv` を通る。場面 SLOW1 は消す。場面を 1 つ足す (tests/sound/media_core.py の I の絵の作り手の隣、Python 約 15 行): 全部が灰色の I の絵 1 枚で、**1 スライスが全部の行を持ち、途中に番地の詰め物 (`0000 0001 111`) が 1 つ**。マクロブロック 1 個 = 増分 `1` + 種類 `1` + 輝度 4 つ (`100` `10`) + 色差 2 つ (`00` `10`)。期待は 1 枚出て全画素 128。行をまたぐスライス・詰め物・語が 0 個の block の 3 つを通る。
 - **変異**: 新しく 2 本 = ① GV/mpeg_words.c の `& odd` を外す (`gfx2_mpeg_iq`)、② ML/md_mpv.c の上限の `mpeg1 ?` を外していつも `base + cols` に (`media_core` の灰色の場面)。付け替え 1 本 = `last_reference` を ML/md_mpv.c の old `!d->end || !d->nref || d->ret`・new `1`・fail `FAIL MPEG-2 frames` に。
