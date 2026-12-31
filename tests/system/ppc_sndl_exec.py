@@ -25,7 +25,7 @@ def build(config):
          str(product / "hdd/LOADER.ELF"), str(product / "hdd/PRODUCT.ELF"),
          str(product / "root-manifest.json"), str(LIB.with_suffix(".shlib")),
          *(str(PROBE / (name + ext)) for name in ("sound", "plain", "gui") for ext in (".elf", ".raw")),
-         str(PROBE / "window.elf"))
+         str(PROBE / "window.elf"), str(OUT / "fp_probe.bin"))
 
 
 def admission():
@@ -140,8 +140,8 @@ def inspect_pages(stream, kernel, app, library, plain):
     require(packet(stream, f"M{addr:x},4:00000001") == "OK", "resume probe")
 
 
-def exercise(product, directory, image, failure=None):
-    disk = sound_disk(product, directory, image, PROBE / "sound.bin", PROBE / "plain.bin")
+def exercise(product, directory, image, failure=None, extras=()):
+    disk = sound_disk(product, directory, image, PROBE / "sound.bin", PROBE / "plain.bin", extras)
     library = image.read_bytes()
     kernel = H.Elf32(directory / "PRODUCT.ELF").symbols
     deadline = time.monotonic() + 100
@@ -156,6 +156,15 @@ def exercise(product, directory, image, failure=None):
         while not vm.word("terminal", 20, deadline):
             time.sleep(.1)
         observe(vm, "prompt", lambda s: s.endswith(PROMPT))
+        if extras:
+            for mode in ("2", "5"):
+                line = "fpvec " + mode
+                vm.keys(line + "\n", deadline)
+                display = observe(vm, "fpvec" + mode, lambda s: line in s and s.endswith(PROMPT))
+                result = display.rsplit(line, 1)[1]
+                require("FP-DIFF word=192" not in result, "v31 mismatch")
+                require("FP-DIFF word=199" not in result, "VSCR mismatch")
+                require("FP-exit=0" in result, result)
         ledger = Ledger(vm, deadline, library)
         lines = ("sndl_test", "sndl_test") if failure else (
             "exec /sys/lib/libos32snd.shlib", "sndl_test", "sndl_test", "plain")
@@ -201,6 +210,8 @@ def exercise(product, directory, image, failure=None):
 
 
 def verify(config):
+    # after_build mutations must reach the kernel installed on the HDD.
+    make(*PPC_MAKE, "IMAGE=" + config, str(ppc_output(config) / "hdd/PRODUCT.ELF"))
     admission()
     with tempfile.TemporaryDirectory(dir=".") as tmp:
         directory = Path(tmp)
@@ -214,7 +225,8 @@ def verify(config):
         for stage in ("private", "original"):
             product = injected(ppc_output(config), directory / (stage + "-kernel"), stage)
             exercise(product, directory / stage, fixture, stage)
-        exercise(ppc_output(config), directory / "real", real)
+        exercise(ppc_output(config), directory / "real", real,
+                 extras={"/usr/bin/fpvec.bin": OUT / "fp_probe.bin"})
         exercise(ppc_output(config), directory / "extra", fixture)
 
 

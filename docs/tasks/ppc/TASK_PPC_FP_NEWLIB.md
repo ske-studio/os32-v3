@@ -28,12 +28,12 @@
 
 ## 4. T (全体の受入) の表
 
-QEMU 7450・7455 で見る。済みの記録は 2026-11 の旧い検査の物で、作り直しの後の登録には無い。**残りは、今の main の像で F1〜F5・N1〜N3・S1・B1 をまとめて回し直す事** (F 系は `fp_probe`、newlib は `klibc_test`・`heap_test`・`malloc_arena_test`・`crtexit` を使う)。
+QEMU 7450・7455 で見る。済みの記録は 2026-11 の旧い検査の物で、作り直しの後の登録には無い。**残りは、今の main の像で F3・N1〜N3・S1・B1 をまとめて回し直す事** (F2 と F5 の起動直後のレジスタは、`fp_probe` を使う `ppc_sndl_exec` と週次の `ppc_gui_product` が見る。F1・F4 の専用の探針は消した。newlib は `klibc_test`・`heap_test`・`malloc_arena_test`・`crtexit` を使う)。
 
 | ID | 見る事 | 記録 |
 |---|---|---|
 | F1 | USER の最初の浮動小数点の命令が通る | 済み (QEMU、変異 RED) |
-| F2 | 32 本の FPR と FPSCR が、入れ子・切替の後も混ざらない | 子の exec の後は済み (QEMU、変異 2 本 RED)。park・resume は記録なし |
+| F2 | 32 本の FPR と FPSCR が、入れ子・切替の後も混ざらない | AltiVec のレジスタも含め、子の exec の後 (7450) と park・resume の後 (7400) が済み (QEMU、2026-12-31) |
 | F3 | カーネルの FP 区間が USER の値を壊さない | host の試験だけ。ゲストは残り |
 | F4 | USER の FP が落ちていたら専用の fault で止まり、再試行で回らない | 済み (QEMU、変異 RED) |
 | F5 | 起動直後の FPR が 0、終了・fault の後の回収 | FPR と FD は済み。heap の物理ページは正常終了の分が済み (2026-12-31)、fault の分は台帳 PPC-NEWLIB-HEAP-RECLAIM |

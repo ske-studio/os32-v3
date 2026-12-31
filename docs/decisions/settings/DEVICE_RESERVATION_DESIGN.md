@@ -148,7 +148,7 @@ held は `devres_current()` が非零で g_backend の `display_provider_key` �
 
 既存番号を詰めない (-2・-4 は欠番、-7 は利用権に使わない)。公開 rc は変えない。
 
-- owner 64、resource 32、region 64、spans 16、surfaces 16、動的 map 64。集合は PCI type 0 に合わせ最大 6 資源。resource は 32 B、region は 20 B、台帳 4 表は 4608 B。AppSlot 等を含む 16 KiB 表明を維持する。PowerMac の ledger_resources は COMMON の後、__ledger_fixed_start までの BSS (12-13 案 B)。
+- owner 64、resource 32、region 64、spans 16、surfaces 16、動的 map 64。集合は PCI type 0 に合わせ最大 6 資源。resource は 32 B、region は 20 B、台帳 4 表は 4608 B。AppSlot 等を含む 16 KiB 表明を維持する (CPU の退避域 `struct arch_fp_context` は管理の表でないので数えない)。PowerMac の ledger_resources は COMMON の後、__ledger_fixed_start までの BSS (12-13 案 B)。
 - 像の計画目安 (text/rodata、KiB、①/②): PC +2.8/+1.4、PPC 0/+1.2。PPC は BSS 込みのページ丸め後 +1 頁以内。各候補で同構成の基準と差・残量を採り、超えたら共通処理を削る。MAX_IMAGE_SIZE、FD・RAM の容量、guard は変えない。
 - PC の選択別 PT の上限 (固定窓の共通分を除く): AUTO・標準・固定指定 0、TR は 2 枚 8 KiB、GF は 70 枚 280 KiB (従来の選択時と同じで、予約の追加による PT の純増 0)。OF は既設のみ。
 

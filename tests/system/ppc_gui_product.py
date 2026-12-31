@@ -10,8 +10,11 @@ from tests.support.ppc_hdd_install import PROMPT, confirm_install, disk_drive, g
 from tests.system.ext2_format_shell import command, compare, create_disk, create_seed, shared, snapshot
 
 
+FP = Path("build/out/ppc-powermac/user/fp_probe.bin")
+
+
 def build(config):
-    make(*PPC_MAKE, "IMAGE=" + config, "iso")
+    make(*PPC_MAKE, "IMAGE=" + config, "iso", str(FP))
 
 
 def capture(vm, name):
@@ -232,6 +235,7 @@ def high_session(vm):
     vm.keys("\n", vm.deadline)
     time.sleep(2)
     terminal(vm, "shell", "sh", b"External Shell Started")
+    terminal(vm, "fpvec", "/hd1/fpvec.bin k", b"FP-exit=0")
     terminal_corner(vm)
     terminal(vm, "return", "exit", b"<exit>")
     time.sleep(1)
@@ -394,7 +398,9 @@ def exercise(product, cpu, machine, disk, evidence):
     if cpu == "7400":
         folder = disk.parent / "high"
         folder.mkdir()
-        seed = create_seed(folder, Path("build/out/ppc-powermac/user/diag/gxfull.bin"))
+        vector = folder / "fpvec.bin"  # the guest keymap helper has no underscore
+        vector.write_bytes(FP.read_bytes())
+        seed = create_seed(folder, FP.parent / "diag/gxfull.bin", vector)
         high = folder / "test.img"
         create_disk(high, "gui", seed)
         devices[-1] = f"file={high},format=raw,if=ide,index=1"

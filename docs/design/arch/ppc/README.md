@@ -28,9 +28,14 @@ PowerPC の CPU に依る部分。USER の ABI の表は [09_exec](../../../09_e
 - **入れ子の実行では USER の例外に使うカーネルの SP (`ppc_exec_kernel_sp`) も親の文脈と一緒に退避・復元する** (`arch_priv_save`・`arch_priv_restore`)。
 - 文脈の大きさと位置は `arch_exec_storage.h`・`arch_jmp_storage.h` の 1 か所で決め、アセンブラと C が同じ定数を読む。
 
-## 浮動小数点 (`fp_context.S`・`kernel_fp.c`)
+## 浮動小数点と AltiVec (`fp_context.S`・`kernel_fp.c`)
 
-- 対象は G3 以上で FPU がある前提。判定しない。保存域は FPR 32 本 + FPSCR の 264 バイト (8 バイト整列)。例外は使わない (`MSR[FE]`=00)。AltiVec の状態は保存しない。
+- 起動を許す CPU は 7400・7410・7450・7455 だけで、どれも FPU と AltiVec を持つ。判定しない。アプリには `os32_cpu_caps()` が両方を返す。FP の例外は使わない (`MSR[FE]`=00)。
+- 保存域は 800 バイト・16 バイト整列: FPR 32 本、FPSCR、VRSAVE (264)、v0〜v31 (272)、VSCR (784)。大きさと位置は `arch_exec_storage.h`。`stvx`・`lvx` は番地の下 4 ビットを黙って捨てるので、整列を崩さない。
+- アプリ (USER) の MSR には FP と VEC を立てる (`exec_enter.S`・`exec_resume.S`・`kernel_vectors.S` の `.Lrestore_user`)。**常駐シェルと gshell (PR=0) には VEC を立てない。** カーネルは保存と復元の葉の中だけで VEC を立て、AltiVec の演算は使わない (リンク時に `tools/ppc/kboot_audit.py` が見る)。
+- 新しいアプリは、レジスタが全部 0、VSCR は NJ=1 で始まる。NJ=0 だと非正規化数で assist の例外 (0x1600) が来るが、OS は模擬を持たず、アプリを終わらせる。BSD は NJ=0 で始めて例外の側で受ける。
+- 保存するのは、子の起動・GUI の切り替え・カーネルの SQLite の時だけ。割り込みと普通の KAPI の呼び出しはベクタのレジスタに触らない。
+- 確かめる道具は `userland/ppc/fp_probe*` (検査 `ppc_sndl_exec` と週次の `ppc_gui_product` が使う)。
 - カーネルは整数だけ。FP を使う区間は `arch_kernel_fp_begin`〜`end` で囲む。割り込み・例外の中と入れ子は拒否 (-1)。区間の中で exec・park・longjmp・USER の callback をしない。
 - カーネルに libgcc を入れない。USER は x86 と同じ版・無改変の newlib nano (AC-LIBC-1)、FP は 750 の hard-float (`build/arch/ppc.mk` の `PPC_USER_ABI`)。
 - SQLite は `services_boot` が `/boot/sqlite.mod` を読み、専用スタックで動く (無ければ MINIMAL)。割り込み・例外の深さが 0 でない時は断る。契約は [sqlite_engine](../../kernel/sqlite_engine.md)。

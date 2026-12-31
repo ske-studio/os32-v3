@@ -13,9 +13,9 @@ from product_media import build_volume
 from root_pair import bind_module
 
 
-def sound_disk(product, directory, library, app, plain):
+def sound_disk(product, directory, library, app, plain, extras=()):
     return product_disk(product, directory, {"/sys/lib/libos32snd.shlib": library,
-                        "/usr/bin/sndl_test.bin": app, "/usr/bin/plain.bin": plain})
+                        "/usr/bin/sndl_test.bin": app, "/usr/bin/plain.bin": plain, **dict(extras)})
 
 
 def product_disk(product, directory, extras):

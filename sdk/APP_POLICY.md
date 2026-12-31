@@ -15,7 +15,13 @@ OS32 のアプリを書く AI の実装者が、依頼のたびに最初に読�
 
 1. **装置に任せる。** 塗り・写し・拡縮・色変換・動画の復元は gfx2 に頼む (`gfx2_draw_fill`・`gfx2_draw_copy`・`gfx2_draw_stretch`・`gfx2_video_blit`・`gfx2_mpeg_items`)。できるかは `gfx2_ext_caps`・`gfx2_check_op` で聞き、カードの名前で分けない。
 2. **今ある一括の関数。** `memcpy`・`memset`・`memcmp`、矩形を 1 回で置く `gfx2_draw_put`、1 bit の絵を置く `gfx2_draw_mono`。
-3. **MMX で 8 バイトずつ** (x86 だけ)。CPU の能力は `<os32/os32_cpu.h>` の `os32_cpu_caps()` で起動時に一度調べ、`OS32_CPU_MMX` があれば入り、`emms` で終える。MMX の無い CPU と PowerPC は、同じ答えを出す 4. の C で動かす。
+3. **MMX で 8 バイトずつ** (x86 だけ)。CPU の能力は `<os32/os32_cpu.h>` の `os32_cpu_caps()` で起動時に一度調べ、`OS32_CPU_MMX` があれば入り、`emms` で終える。MMX の無い CPU は、同じ答えを出す 4. の C で動かす。
+   **PowerPC は AltiVec で 16 バイトずつ。** `OS32_CPU_ALTIVEC` があれば入り、同じ答えを出す 4. の C も必ず持つ。約束は次のとおり。
+   - AltiVec を使うファイルだけ、組む旗の最後に `-maltivec` を足す。ベクタの型を、旗の無いファイルとの間の引数・戻り値にしない。
+   - `vec_ld`・`vec_st` は番地の下 4 ビットを黙って捨てる。整列しない所は `vec_lvsl` と `vec_perm` で読む。
+   - `-maltivec` のファイルで `<setjmp.h>` を使わず、その関数をまたぐ `longjmp` をしない (SDK の `setjmp` は v20〜v31 を戻さない)。
+   - データの先読みの命令 (`dst` 系) を使わず、VSCR の NJ を倒さない。
+   - **シェルと GUI の本体 (gshell) と、そこから呼ばれる関数では使わない。** そこで使うと OS 全体が止まる。`os32_cpu_caps()` はシェルと gshell の中でも `OS32_CPU_ALTIVEC` を返すので、旗では見分けられない。
 4. **32 ビットずつの C。**
 
 - **ファイルと KAPI の呼び出しもまとめる。** 通常ファイルを `fopen` で書き専用に開くと、stdio が 64 KiB ずつまとめる。 `sys_read`・`sys_write` は 32〜128 KiB の緩衝域で 1 回、画面は 1 枚ぶんを組んでから `gfx2_draw_present` 1 回、音は `snd2_stream_write` にまとまった量で渡す。
@@ -51,7 +57,7 @@ void half_c(unsigned char *d, const unsigned char *s, unsigned long n)
 
 ### 例 2: MMX の道の形
 
-SDK は `-march=i386` で組むので、コンパイラは MMX を出さない。x86 だけのファイルにインラインのアセンブラで書き、PowerPC には同じ名前で 0 を返すだけの関数を置く。MMX は x87 と同じレジスタを使うので、`emms` までの間に浮動小数点を使わない。
+SDK は `-march=i386` で組むので、コンパイラは MMX を出さない。x86 だけのファイルにインラインのアセンブラで書き、PowerPC には同じ名前の関数を置く (AltiVec で書くか、0 を返すだけ)。MMX は x87 と同じレジスタを使うので、`emms` までの間に浮動小数点を使わない。
 
 ```c
 #include <os32/os32_cpu.h>
@@ -70,7 +76,7 @@ unsigned long half_fast(unsigned char *d, const unsigned char *s, unsigned long 
     __asm__ volatile("emms" : : : "memory", "st", "st(1)", "st(2)", "st(3)", "st(4)", "st(5)", "st(6)", "st(7)");
     return done;
 }
-/* 呼び手: 残りと、MMX の無い CPU・PowerPC の全部は、例 1 の C が受ける */
+/* 呼び手: 残りと、速い道の無い CPU の全部は、例 1 の C が受ける */
 done = half_fast(d, s, n);
 half_c(d + done, s + done, n - done);
 ```

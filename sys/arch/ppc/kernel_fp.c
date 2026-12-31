@@ -5,6 +5,9 @@
 #include "sys/kern/irq/irq.h"
 #include "sys/kern/mm/pgalloc.h"
 
+STATIC_ASSERT(sizeof(struct arch_fp_context) == 800 &&
+              __alignof__(struct arch_fp_context) == 16, fp_and_altivec_storage);
+
 static const struct ppc_kernel_fp_guard *active;
 int arch_kernel_fp_begin(struct arch_kernel_fp_guard *g)
 {

@@ -39,7 +39,7 @@
 - スレッドの表に触るのは「syscall の文脈」と「アプリに割り込んだ時計の出口」だけ。入れ子にならないので、表のための irq_save は要らない (時計が書く旗と期限の 1 組だけ守る)。装置の割り込みから直に起こす口は無い。
 - PPC はカーネルに割り込むと専用の trap stack と busy の印を使う (sys/arch/ppc/kernel_vectors.S の `ppc_kernel_vector_entry`・`ppc_kernel_vector_return`) ので、そこでは切り替えない。ウは syscall の文脈 (`ppc_exec_kernel_sp` の側) なので起きない。
 - カーネルスタックは今の 1 本 (x86 16 KiB = sys/include/memmap.h の `MEM_KSTACK_SIZE`、シェルから起動したアプリはシェルの 40 KB = `MEM_SHELL_STACK_SIZE`、PPC 32 KiB)。止めた持ち主の続きの下を、次のスレッドの ESP0 / `ppc_exec_kernel_sp` にする (`arch_user_resume` が今している事、sys/arch/x86/kernel/ring3_entry.asm の `ring3_resume`、sys/arch/ppc/exec_resume.S の `arch_user_resume`)。重なるのは IRQ と門の外の KAPI だけ (約 1 KiB)。予備のスタックは作らない。受入で `kstack_high_water` (sys/kern/kstack_hw.c) を見て、GUI の側の残りが 2 KiB を切ったら設計に戻す。
-- 眠っているスレッドはカーネルスタックを持たない (枠 52 / 176 バイトと FPU 108 / 264 バイトを表に控える)。待つ口は C の途中で止まらず、普通に戻ってから出口で入れ替える (途中から抜けると ESP0 が下がり続ける)。
+- 眠っているスレッドはカーネルスタックを持たない (枠 52 / 176 バイトと FPU 108 / 800 バイト (PowerPC は AltiVec を含む)を表に控える)。待つ口は C の途中で止まらず、普通に戻ってから出口で入れ替える (途中から抜けると ESP0 が下がり続ける)。
 ## 4. 地点と条件待ち
 | # | 装置 | 置く所 (1 行ずつ) | 形 | 止まる時に持っている状態 | 続け方 | 時間の計測 |
 |---|---|---|---|---|---|---|
