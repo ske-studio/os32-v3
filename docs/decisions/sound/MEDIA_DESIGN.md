@@ -39,7 +39,7 @@
 | AAC-LC (旗) | PacketVideo aacdec (AOSP 4.1.2_r1)。SBR・PS は除く | Apache-2.0 | **C に直す**。版は固定 | 110 KB |
 | Vorbis + Ogg | Tremor 820fb32 + libogg 06a5e02 | BSD-3 | そのまま | 60 KB |
 | FLAC | dr_flac 113db5a (lib/dr_flac/) | PD / MIT-0 | そのまま | 20 KB |
-| MP4・MOV | minimp4 8396b5b の読む側。`minimp4_read` を 1 回の読みに直す (minimp4.h:2696-2724 は 1 バイトずつ callback を呼ぶ) | CC0 | 数行直す | 8 KB |
+| MP4・MOV | 自作 (`mr_mp4`)。既製品 3 つ (minimp4・ireader の libmov・Parrot の libmp4) を読んで合わず ([段 11 の細部](MEDIA_STAGE11_DESIGN.md) §1) | — | — | 12 KB (実測、共通の mx.c と断りの直しを含む) |
 | MKV | nestegg 767aab2。識別に `V_MPEG1`・`V_MPEG2`・`A_AC3`・`A_MPEG/L2` を足す (nestegg.c:207-220 に無い) | ISC | 数行直す | 22 KB |
 | PCM・ADPCM (IMA・MS)・LPCM、WAV・PS・TS・AVI・生の流れ (ID3・Xing・ADTS)、枠 | 自作 | — | 自作 | 43 KB |
 - **受ける範囲の決め** (全部の段): 表に無い形式・ビット数・ch 数は、混ぜたり近い物に直したりせず断る。デコーダーの `open` が NOSYS・`why` = `MW_UNKNOWN` を返し、`MediaInfo` には読めた値 (元の ch 数・Hz) を残す。文は §6 の「この形式は再生できません」。2 ch へ混ぜるのは段 4 の AC-3 だけ。
@@ -220,10 +220,10 @@ mplay [-i] [-a|-v] [-r] [-t 分:秒] [-n 曲[-曲]] FILE...     (userland/cmds/m
 | RAM: MPEG-2 720×480、装置の道 | 約 2.8 MB + VRAM 2.1 MB | — | 置き場 576 KiB + 項目と係数 0.6 MiB + gfx2 の中の控え 1 MiB (GV/mpeg_run.c の `RUN_BYTES`) |
 | RAM: 同、CPU の道 | 約 3.9 MB + VRAM 1.0 MB | 約 4.1 MB + VRAM 1.0 MB | 主記憶の面 2.1 MB |
 | RAM: H.264 320×240 (旗) | 約 3.3 MB | 約 3.5 MB | h264bsd の中の面 約 2 MB |
-- ヒープは実行中に `mem_map` で伸びるので (docs/09_exec.md 冒頭の表の「ヒープ」の行)、app.conf の値は初めの分だけでよい。大きい確保は 1 つが領域 1 本で、上限は AS ごとに 32 本 (sys/include/appmem_types.h の `APPMEM_EXTENT_MAX`)。この設計の大きい確保は 15 本前後 (見積もり)。2 時間の MP4 は索引の表が約 6.3 MiB 増える (minimp4 は標本ごとに 12 B 以上)。片方の流れが来ないファイルでは、置き場が 1 つ 4 MiB まで伸びる。必要な分だけ展開する仕組みは作らない (対象は 32 MB 以上の機体)。
+- ヒープは実行中に `mem_map` で伸びるので (docs/09_exec.md 冒頭の表の「ヒープ」の行)、app.conf の値は初めの分だけでよい。大きい確保は 1 つが領域 1 本で、上限は AS ごとに 32 本 (sys/include/appmem_types.h の `APPMEM_EXTENT_MAX`)。この設計の大きい確保は 15 本前後 (見積もり)。2 時間の MP4 は索引の表が数 MiB 増える (解ける流れの分だけ読む)。片方の流れが来ないファイルでは、置き場が 1 つ 4 MiB まで伸びる。必要な分だけ展開する仕組みは作らない (対象は 32 MB 以上の機体)。
 ## 11. ファイル (自作 計 約 6,600 行、見積もり)
 - 音と動画の本体は ML/ (読み手 `mr_*.c`、デコーダーと包み `md_*.c`、表 formats.c)、第三者の物は TP/<名>/ と lib/dr_flac/、命令は userland/cmds/mplay/、検査は tests/sound/media_core.py と tests/support/fixtures/media/。
-- これから足す: 読み手 mr_mp4・mr_mkv・mr_avi・mr_ts、ML/mpcm.c、md_h264・md_aac・md_hw、TP/ の minimp4・nestegg・h264bsd・aacdec、GV/mpeg_cpu.c、userland/lib/cd/cd_media.c、LICENSES/<名>.txt、docs/design/userland/lib/media.md (この設計を畳む先)。
+- これから足す: 読み手 mr_mkv・mr_avi・mr_ts、ML/mpcm.c、md_h264・md_aac・md_hw、TP/ の nestegg・h264bsd・aacdec、GV/mpeg_cpu.c、userland/lib/cd/cd_media.c、LICENSES/<名>.txt、docs/design/userland/lib/media.md (この設計を畳む先)。
 - 段 8 からも既存に足す: GV/mpeg_block.c の `execute`・GV/ppc/mpeg_idct_fast.c (段 9)、build/libs.mk・apps.mk・app.conf、userland/deploy.yaml、build/sources/ownership.mk、assets/filetypes、THIRD_PARTY.md、tests/registry.toml、sdk/README.md。どのファイルをどの段で書くかは §12 の「中身」。
 - 検査 `ring3_instructions` の `MMX` の表: MMX を使う関数と、cpuid を展開する `media_open` を名前で足す。MMX の変換は noinline の固有の名前の関数に置く (例 `md_pcm_convert`)。後の段でも MMX の関数を足したら同じ。
 ## 12. 段 (1 段は半日〜1 日。どの段も両機種の `make all` と、両機種で同じ手順の受入。`media_core` は毎段、場面を足して回す)
@@ -239,7 +239,7 @@ mplay [-i] [-a|-v] [-r] [-t 分:秒] [-n 曲[-曲]] FILE...     (userland/cmds/m
 | 8a〜8d | .vob | 場の絵・16×8・dual prime (ML/md_mpv.c・unit.c、約 155)、0xBD の AC-3・LPCM と暗号の印の断り (ML/mr_ps.c・md_pcm.c、約 125)、試験の符号器 (Python、約 380)。GV は変えない ([段 8 の細部](MEDIA_STAGE8_DESIGN.md)) | VOB のファイルが音つきで流れ、つなぎ目で止まらない。場の絵の流れが崩れずに出る。暗号の印のある物は断る (同文書 §8) | — | 3-5・4 |
 | 9 | CPU の道を速く (G4・NP21/W など) | CPU の道 (GV/mpeg_cpu.c) をまとめて処理し、復元は MB の最大 4 行ごとに補充する (340。主記憶の I420 の面は 7a で入る)。9e = MPEG-1 を `md_mpv` へ ([段 9e の細部](MEDIA_STAGE9E_DESIGN.md)、段 8 の前) | G4 で 352×240 が等速。720×480 は枚数を記録 | `gfx2_mpeg_sdk`、`ring3_instructions` (MMX を使う関数の名前、tests/infra/ring3_instructions.py の `MMX`)。9e は `media_core`・`gfx2_mpeg_iq`・`gfx2_draw_abi`・`gfx2_mpeg_sdk` | 4・7 |
 | 10 | 動画の送り・ファイラから開く | PS と生の流れの送り、filetypes、man、§7 の表を実測に (230) | → で必ず先へ進む。GUI の端末から開いて戻る | `package_machines`、`docs_links`・`docs_source_refs` | 3-5・8 |
-| 11 | .mp4・.mov | minimp4、流れごとの位置 (190) | 音と絵が交互の物・離れた物の両方 (MPEG-2 + MP3 で) | `third_party_licenses` | 3-2 |
+| 11 | .mp4・.mov | 自作の読み手、流れごとの位置 (段 11 の細部) | 音と絵が交互の物・離れた物の両方 (MPEG-2 + MP3 で) | `third_party_licenses` | 3-2 |
 | 12 旗 | .aac・.m4a | aacdec を C に、ADTS (110 + 直し) | 旗つきで鳴る。旗なしは断る文言 | `third_party_licenses`、`package_machines` | 2・6 |
 | 13 旗 | H.264 の .mp4 | h264bsd、`md_h264` (170) | 320×240 の Baseline。Main・High は断る文言 | 同上 | 4・6 |
 | 14 | .mkv | nestegg + 識別の数行 (170) | MPEG-2 + AC-3、旗つきで H.264 + AAC | `third_party_licenses` | 2・3-2 |
