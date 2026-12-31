@@ -227,10 +227,55 @@ static int fill(Media *m, int want)
     return 1;
 }
 
+/* Also used within a single video PES payload. */
+int raw_key(Media *m, u64 g, u64 lim, u64 *key_pos)
+{
+    while (g + 4 <= lim) {
+        u32 n = lim - g < 4096 ? lim - g : 4096;
+        const u8 *p = mio_at(&m->f, g, n);
+        if (!p) return OS32_ERR_IO;
+        u32 i = mpv_key(p, n);
+        if (i < n) {
+            *key_pos = g + i;
+            return 1;
+        }
+        g += n - 3;
+    }
+    return lim == m->f.size ? 2 : 0;
+}
+
 static int raw_seek(Media *m, s64 us, int back, s64 *got)
 {
     if (m->st->cut) {
-        if (us) return OS32_ERR_NOSYS;
+        if (us) {
+            s64 from = m->st->pos, rate = m->info.bitrate / 8000;
+            if (!rate && m->now >= 1000000) rate = from / (m->now / 1000);
+            if (!rate) return OS32_ERR_NOSYS;
+            s64 delta = (us - m->now) / 1000 * rate;
+            s64 g = from + delta, lim = back ? from : (s64)m->f.size;
+            for (int i = 0; i < 2; i++) {
+                if (g < 0) g = 0;
+                if (g > lim) g = lim;
+                u64 pos;
+                int rc = raw_key(m, g, lim - g < MEDIA_KEYSPAN ? lim : g + MEDIA_KEYSPAN, &pos);
+                if (rc < 0) return rc;
+                if (rc == 1 && (!back || (s64)pos <= from + delta / 2)) {
+                    m->st->pos = pos;
+                    *got = m->now + ((s64)pos - from) * 1000 / rate;
+                    if (*got < 0) *got = 0;
+                    return 0;
+                }
+                if (!back) {
+                    if (rc != 2) return OS32_ERR_NOSYS;
+                    m->st->pos = lim;
+                    *got = us;
+                    return 1;
+                }
+                if (!g) break;
+                lim = g;
+                g -= MEDIA_KEYSPAN;
+            }
+        }
         m->st->pos = *got = 0;
         return 0;
     }

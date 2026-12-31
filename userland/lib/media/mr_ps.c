@@ -6,8 +6,8 @@
 static u32 be16(const u8 *p) { return p[0] * 256u + p[1]; }
 
 typedef struct {
-    u64 pos;
-    s64 base;
+    u64 pos, first[2];
+    s64 base, drop;
     u8 id[2];
 } Ps;
 
@@ -15,7 +15,7 @@ typedef struct {
     u32 head, size;
     s64 pts;
     u32 first;
-    u8 id, format, scrambled, mpeg1;
+    u8 id, format, scrambled, mpeg1, pack;
 } Packet;
 
 static int probe(const u8 *p, u32 n, const char *ext)
@@ -44,6 +44,7 @@ static int packet(Mio *f, u64 pos, Packet *pkt)
     u8 id = p[3];
     if (id == 0xba) {
         if (n < 14 && (p[4] & 0x40)) return 0;
+        pkt->pack = 1;
         pkt->mpeg1 = !(p[4] & 0x40);
         pkt->size = p[4] & 0x40 ? 14 + (p[13] & 7) : 12;
         return 0;
@@ -173,7 +174,7 @@ static int ps_open(Media *m)
     m->rs = ps;
     Packet pkt;
     u64 size = m->f.size;
-    ps->base = MP_NOPTS;
+    ps->drop = ps->base = MP_NOPTS;
     u64 limit = 1u << 20;
     if (limit > size) limit = size;
     MStream best[2] = {0};
@@ -204,6 +205,7 @@ static int ps_open(Media *m)
         if (!id[i]) continue;
         if (ps->base == MP_NOPTS || best[i].start < ps->base) ps->base = best[i].start;
         ps->id[m->nst] = id[i];
+        ps->first[m->nst] = best[i].pos;
         m->st[m->nst++] = best[i];
     }
     if (!m->nst) return OS32_ERR_IO;
@@ -237,6 +239,16 @@ static int fill(Media *m, int want)
         int i = stream_index(ps, pkt.id);
         if (i >= 0 && pkt.scrambled) return OS32_ERR_NOSYS;
         MStream *s = i >= 0 ? &m->st[i] : NULL;
+        if (i >= 0 && i == m->ai && ps->drop != MP_NOPTS && pkt.pts != MP_NOPTS &&
+            (pkt.pts >= ps->drop || pkt.pts < ps->drop - 90000)) {
+            int k = m->vi >= 0 ? m->vi : m->ai;
+            s64 t = pkt.pts < ps->drop - 90000 || pkt.pts > ps->drop + 900000
+                    ? m->now : usec(ps, pkt.pts) + m->st[k].shift;
+            s->pos = ps->pos + pkt.first;
+            m->next_pts = t;
+            m->samples = (t - s->start) * m->ao.fmt.rate / 1000000;
+            ps->drop = MP_NOPTS;
+        }
         if (s && s->used && !s->q.eof && ps->pos + pkt.size > s->pos) {
             /* media_unit can return a picture before the first sequence header. */
             if (ps->pos + pkt.head < s->pos) pkt.head = s->pos - ps->pos;
@@ -256,11 +268,119 @@ static int fill(Media *m, int want)
     return ps->pos >= f->size ? 2 : 1;
 }
 
-static int seek(Media *m, s64 us, int back, s64 *got)
+#define PS_RATE 750  /* bytes/ms at 6 Mbps */
+
+typedef struct {
+    u64 packet, pos;
+    s64 pts;
+} Hit;
+
+static int ps_scan(Media *m, u64 g, u64 lim, int k, int key, Hit *h)
 {
-    (void)back;
-    if (us) return OS32_ERR_NOSYS;
     Ps *ps = m->rs;
+    Packet pkt;
+    int aligned = 0;
+    h->pts = MP_NOPTS;
+    while (g < lim) {
+        if (packet(&m->f, g, &pkt)) return OS32_ERR_IO;
+        if (pkt.pack) aligned = 1;
+        if (aligned && pkt.id == ps->id[k]) {
+            if (pkt.pts != MP_NOPTS) h->pts = pkt.pts;
+            h->packet = g;
+            h->pos = g + pkt.first;
+            if (!key || k == m->ai) {
+                if (pkt.pts != MP_NOPTS && h->pos < lim) return 1;
+            } else {
+                u64 end = g + pkt.size;
+                int rc = raw_key(m, g + pkt.head, end < lim ? end : lim, &h->pos);
+                if (rc < 0 || rc == 1) return rc;
+            }
+        }
+        g += pkt.size;
+    }
+    return lim == m->f.size ? 2 : 0;
+}
+
+static s64 clamp_pos(s64 pos, s64 top)
+{
+    return pos < 0 ? 0 : pos > top ? top : pos;
+}
+
+static int ps_seek(Media *m, s64 us, int back, s64 *got)
+{
+    Ps *ps = m->rs;
+    int k = m->vi >= 0 ? m->vi : m->ai;
+    if (k < 0) return OS32_ERR_NOSYS;
+    MStream *s = &m->st[k];
+    if (!us) goto head;
+    s64 size = m->f.size, from = ps->pos, top = size > 65536 ? size - 65536 : 0;
+    s64 target = us - s->shift, now = m->now - s->shift;
+    s64 rate = m->info.dur_ms ? size / m->info.dur_ms : PS_RATE;
+    if (rate < 64) rate = PS_RATE;  /* below 0.5 Mbps: a timestamp jump inflated the length */
+    s64 delta = (us - m->now) / 1000 * rate;
+    s64 initial = clamp_pos(from + delta, top), g = initial;
+    s64 a = from, at = now;
+    Hit h;
+    for (int i = 0; i < 3; i++) {
+        int rc = ps_scan(m, g, clamp_pos(g + 262144, size), k, 0, &h);
+        if (rc < 0) return rc;
+        if (rc != 1) break;
+        s64 t = usec(ps, h.pts);
+        if (g == top && t < target) {
+            g = size;
+            break;
+        }
+        if (target - t >= -500000 && target - t <= 500000) break;
+        s64 dt = (t - at) / 1000;
+        if (!dt || g == a || (g < a) != (dt < 0)) break;
+        s64 next = (g - a) / dt;
+        if (next * 32 < rate) break;  /* across a forward timestamp jump */
+        rate = next;
+        a = g;
+        at = t;
+        g = clamp_pos(g + (target - t) / 1000 * rate, top);
+        if (back && g >= from) {
+            g = initial;
+            break;
+        }
+    }
+
+    s64 lim = back ? from : size;
+    if (!back && g < from) g = from;
+    for (int i = 0; i < 2; i++) {
+        int rc = ps_scan(m, g, clamp_pos(g + MEDIA_KEYSPAN, lim), k, 1, &h);
+        if (rc < 0) return rc;
+        if (rc == 1) {
+            s64 tk = h.pts == MP_NOPTS ? target : usec(ps, h.pts);
+            if (!back || tk < now - 1000000 || (s64)h.pos <= from + delta / 2) {
+                *got = tk + s->shift;
+                /* A key this far past the target is across a timestamp jump. */
+                if (back ? *got < 0 || *got >= m->now : *got <= m->now || *got > us + 60000000) *got = us;
+                s->shift = *got - tk;
+                ps->pos = h.packet;
+                s->pos = h.pos;
+                if (m->ai >= 0) {
+                    ps->drop = h.pts;
+                    m->st[m->ai].pos = h.pts == MP_NOPTS ? h.packet : m->f.size;
+                }
+                return 0;
+            }
+        }
+        if (!back) {
+            if (rc != 2) return OS32_ERR_NOSYS;
+            ps->pos = size;
+            ps->drop = MP_NOPTS;
+            *got = us;
+            return 1;
+        }
+        if (!g) break;
+        lim = g;
+        g = clamp_pos(g - MEDIA_KEYSPAN, top);
+    }
+head:
+    for (u32 i = 0; i < m->nst; i++) m->st[i].pos = ps->first[i];
+    s->shift = 0;
+    ps->drop = MP_NOPTS;
     ps->pos = *got = 0;
     return 0;
 }
@@ -270,4 +390,4 @@ static void close_ps(Media *m)
     free(m->rs);
 }
 
-const MReader mr_ps = {"MPEG-PS", probe, ps_open, fill, seek, close_ps};
+const MReader mr_ps = {"MPEG-PS", probe, ps_open, fill, ps_seek, close_ps};

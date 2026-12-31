@@ -16,6 +16,14 @@ u32 start_code(const u8 *p, u32 n, u32 i)
     return n;
 }
 
+u32 mpv_key(const u8 *p, u32 n)
+{
+    u32 i = start_code(p, n, 0);
+    while (i < n && p[i+3] != 0xb3 && p[i+3] != 0xb8)
+        i = start_code(p, n, i + 4);
+    return i;
+}
+
 static int picture(MStream *s, MUnit *u)
 {
     MQueue *q = &s->q;

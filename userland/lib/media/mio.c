@@ -13,6 +13,7 @@ const u8 *mio_at(Mio *f, u64 off, u32 n)
     if (off > f->size || n > f->size - off || n > sizeof(f->buf)) return 0;
     if (off < f->base || off + n > f->base + f->len) {
         u32 len = f->size - off < sizeof(f->buf) ? f->size - off : sizeof(f->buf);
+        if (f->pump && sndl_pump()) return NULL;
         f->len = 0;
         if (read_at(f, off, f->buf, len)) return 0;
         f->base = off;

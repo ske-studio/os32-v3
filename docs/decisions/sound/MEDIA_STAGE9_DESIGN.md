@@ -123,7 +123,7 @@ void mpeg_idct_flat(int dc, int tail, short out[64]);
 
 ### 3-3 `mpeg_cpu` の 1 項目 (幅 W・高さ H は輝度 16、色差 8。x0 = W × mbx、y0 = H × mby)
 1. **飛ばしの続き**: 部が 1 つ・口が 1 つ・`cbp` = 0 の項目は、次の項目が「同じ行・`mbx` + 1・`cbp` = 0・同じ `pred`・2 口目なし・`tap[0][0]` の 6 バイトが同じ」の間まとめ、面ごとに予測を 1 回 (幅 W × 続きの数)、面へ直に書く。続きの四角が絵の外にかかる時は 1 項目ずつ。
-2. **ほか**: 面の組ごと (Y・Cb・Cr。YV12 は Cb と Cr の面が入れ替わる = 面の番号 3 − 成分、今と同じ。NV12 は Y と CbCr = 幅 16 バイト・step 2) に、静的な控え `temp[16×16]` (16 バイト整列、行は 16 B、場を交互に埋める時は 32 B ごと。平面の色差は左の 8 バイト) へ予測 → 係数つきの block に `mpeg_residual` の残差を足す → 控えを面へ 8 B ずつ。イントラは残差だけ (`pred` = 0)。
+2. **ほか**: 面の組ごと (Y・Cb・Cr。YV12 は Cb と Cr の面が入れ替わる = 面の番号 3 − 成分、今と同じ。NV12 は Y と CbCr = 幅 16 バイト・step 2) に、静的な控え `temp[16×16]` (16 バイト整列、行は 16 B、場を交互に埋める時は 32 B ごと。平面の色差は左の 8 バイト) へ予測 → 係数つきの block に `mpeg_residual` の残差を足す (NV12 の色差は共通の C の `add_c`、ほかは `mpeg_add_fast` を先に試す) → 控えを面へ `mc` で写す (面の幅の分。速い版を先に試す)。イントラは残差だけ (`pred` = 0)。
 3. **口 1 つ**: 四角 `[x0 + (dx >> 1), + W + (dx & 1)] × [yorg + (dy >> 1), + h + (dy & 1)]` が参照の格子 (こま、または場 = 高さの半分) の内なら面を直に読む。外なら、端を重ねた控え (17 行 × 44 バイト) を §2 の形で作って読む (D6 §2 の「端複製」と同じ値)。
 
 | 絵 | 予測の型 | 部 k の行 (控え) | 参照の行 (物理) | 部の高さ |
@@ -148,7 +148,7 @@ void mpeg_idct_flat(int dc, int tail, short out[64]);
 ### 3-6 速い版を差し込む境目 (C・MMX・AltiVec が同じ宣言。os32powerpc はこの節で書ける)
 | 関数 | 1 回に渡す量 | 緩衝域の約束 | 値の約束 |
 |---|---|---|---|
-| `mpeg_mc_fast` | 1 口・1 面: 幅 16 (輝度・NV12 の色差)・8 (色差)・8N (飛ばしの続き)、高さ 4・8・16 | dst が控えの時は 16 バイト整列・刻み 16 または 32。面へ直の時 (幅 8N) と src は整列の約束なし。ppc は dst と刻みが 8 の倍数なら受け、幅の外に書かない。src を多く読めるのは mode の半画素の向きだけ (§3-1) | §3-2 の式とバイトごとに同じ |
+| `mpeg_mc_fast` | 1 口・1 面: 幅 16 (輝度・NV12 の色差)・8 (色差)・8N (飛ばしの続き)、高さ 4・8・16 | dst が控えの時は 16 バイト整列・刻み 16 または 32。面へ直の時 (幅 8N) と src は整列の約束なし。ppc は dst と刻みが 8 の倍数なら受け、幅の外に書かない。予測の式が使う画素は半画素の向きだけ右・下に 1 つ多い (§3-1)。PowerPC の版は、その画素を含む 16 バイトの整列した枠を読んで選ぶ | §3-2 の式とバイトごとに同じ |
 | `mpeg_add_fast` | 8×8 の 1 block (残差の 1 行 = 16 bit × 8 = 16 バイト) | `res` は 16 バイト整列 (PowerPC は 8 バイト整列で受ける)。dst は控えの中で、dst を含む 16 バイト整列の枠を読み書きしてよい (幅 8 の外は同じ値を書き戻す) | `切る(残差 + 画素)` |
 | `mpeg_idct_fast` | 1 block (16 bit × 64) | `in`・`out` とも 16 バイト整列 (呼ぶ所は `mpeg_residual` の 1 か所。呼び手 3 つ = `mpeg_cpu`・GV/mpeg_planes.c・gfxdiag の宣言に `aligned(16)`。PowerPC はどちらも 8 バイト整列で受ける) | `mpeg_idct` と 64 個とも同じ (D6 §2) |
 | `vout_yuv_row`・`vout_uv_row` (ML/vout.c、static) | 元の 1 行 (幅 w)。帯の輪から行の数だけ | 今は整列の約束なし。`line`・`out` の 16 バイト整列は 9v で入れる | C の式と同じ (表引きと振り分けの位相を含む) |
@@ -175,12 +175,12 @@ void mpeg_idct_flat(int dc, int tail, short out[64]);
 
 ### 4-2 直し (9a、今ある口だけ・KAPI は足さない)
 - **present を帯に** (`show_planes`): 帯の行数 = `32768 / (的の幅 × cpp)` (8 行以上)。帯ごとに「変換と拡大 → `gfx2_submit` (HOSTDATA、`dy`・`dh` が帯) → `gfx2_draw_present(g, &帯)` → `sndl_pump`」。`gfx2_commit_bound` は渡した四角の中の汚れ (1 画素 1 bit) だけを出して消す【確】ので、帯ごとに出せる。PEGC は 1 帯 51 行で約 16 ms + 変換 約 13 ms。帯は 640×480 で 10 本 (8 bit)・20 本 (16 bit)。`out` は帯 1 本ぶん。帯の頭が「前と同じ元の行」の時は、`line` に残っている変換済みの行から拡大だけやり直す。今の 64 行ごと・submit の前後の補充は、帯の補充 1 つにまとめる。
-- **復元を帯に** (`mpv_get`、`vo->dec` = 2 の時だけ): 項目を MB の 1 行 (`cols` 個) ずつ `gfx2_mpeg_items` に渡し、間に `MVout` の `pump` が立っていれば `sndl_pump()`。語の位置は `n[b]` の和で進める。9c の後は 4 行ずつ。1 帯は G4 で約 5 ms、PEGC で約 27 ms【見】。装置の道 (`dec` = 1) は今のまま 1 回。帯ごとに面の lock・unlock が要る (720×480 の 1 枚で約 1.1 万ページの張りと外し)。9a の受入で帯なしの版と時間を比べ、重ければ 2 行ずつにする。
-- **読み解きの途中** (`mpv_put`): スライス 1 本ごとに同じ補充 (720×480 で 30 回)。
+- **復元を帯に** (`mpv_get`、`vo->dec` = 2 の時だけ): CPU の道は項目を MB の最大 4 行 (`4 × cols` 個) ずつ `gfx2_mpeg_items` に渡し、装置の道は部 (こま、または場) ごとに 1 回。どちらも次の帯・部の直前に、`MVout` の `pump` が立っていれば `sndl_pump()`。語の位置は `n[b]` の和で進める。1 帯は G4 で約 5 ms、PEGC で約 27 ms【見】。帯ごとに面の lock・unlock が要る。
+- **読み解きの途中** (`mpv_put`、CPU の道): スライス 1 本ごとに同じ補充 (720×480 で 30 回)。
 - 重ね合わせの道と装置の道の出し方は変えない。
 
 ### 4-3 行の書き込みを速くする所 (9b、カーネル)
-- S/sync_write.c `gfxsync_row_write`: `method` = PLAIN かつ `unit` = 4 の時、頭の半端 (そろうまで 1 バイト) → **4 B の輪** (読みは `__builtin_memcpy` で 4 B、big-endian は入れ替え = `gfxsync_row_read` と同じ形。書きは `arch_vram_write32_le`) → 尻の半端、で戻る。約 14 行。4 バイトずつの揮発の書き込みと順は今と同じ (Trident の BWCE の決めに触れない)。ほかの方式と unit 1・2 は今の輪のまま。
+- S/sync_write.c `gfxsync_row_write`: `method` = PLAIN かつ `unit` = 4 の時、頭の半端 (書き先が 4 B にそろうまで 1 バイト) → **4 B の輪** (読みは `__builtin_memcpy` で 4 B、big-endian は入れ替えてから `arch_vram_write32_le` で書く) → 尻の半端、で戻る。約 14 行。4 バイトずつの揮発の書き込みと順は今と同じ (Trident の BWCE の決めに触れない)。ほかの方式と unit 1・2 は今の輪のまま。
 - 効き目【見】: NP21/W は 4 バイトあたりの命令が約 12 → 4。実機の Trident は 25.8 MB/秒が線の速さで変わらない。
 
 ### 4-4 遅れている時に、絵を減らして音を守れるか
@@ -208,7 +208,7 @@ void mpeg_idct_flat(int dc, int tail, short out[64]);
 | 9b 半日 | 行の書き込みの輪 (§4-3)。段 9 に入れる (PM 決定)。カーネルなので候補は分け、独立レビュー | S/sync_write.c + 14 | `gfxsync` を見る今ある検査 (os32-touched-checks で引く) |
 | 9c 1.5 日 | 予測・足し・格納 (§3-1〜3-3・3-6)。1 画素の道を消す | 新設 GV/mpeg_cpu.c 約 200・GV/x86/mpeg_mc_fast.c 約 95・GV/ppc/mpeg_mc_fast.c 約 15。GV/mpeg_block.c − 45、GV/mpeg_predict.c を消す (− 55)、GV/x86/mpeg_idct_fast.c ±3、GV/mpeg_int.h ±12、build/libs.mk + 1、ML/md_mpv.c の帯を 4 行に。文書は下 | `gfx2_mpeg_sdk`、`gfx2_mpeg_predict`、`gfx2_mpeg_idct`、`gfx2_draw_abi`、`gfx2_mpeg_prefix`、`ring3_instructions`、`media_core` |
 | 9d 半日 | 直流の近道 (§3-4)。`mpeg_idct_dc` を消す | GV/mpeg_block.c + 9、GV/mpeg_idct.c + 20 − 10、GV/mpeg_int.h − 1 | `gfx2_mpeg_sdk`、`gfx2_mpeg_idct`、`media_core` |
-| 9v (os32powerpc) | AltiVec の復元 3 関数を実装。残りは色変換、ML の旗、`line`・`out` の 16 バイト整列。9c・9d の後 | §8-2 | 復元は共通 C と全バイト一致 |
+| 9v (os32powerpc) | AltiVec の復元 3 関数は実装済み。残りは色変換、ML の旗、`line`・`out` の 16 バイト整列 | §8-2 | 受入の条件: 復元が共通 C と全バイト一致 |
 | 9t (未設計) | Trident の重ね合わせを GFX2 の動画の層につなぐ (§8-3) | — | — |
 | 9e 1 日 | MPEG-1 を md_mpv へ (段 9e の細部) | 段 9e の細部 §7 | `media_core`、`gfx2_mpeg_iq`、`gfx2_draw_abi`、`gfx2_mpeg_sdk` |
 - 順: 9a → 9b → 9c → 9d。9b は 9a と独立。9e は 9d の後・段 8 の前。9t は Trident の内訳の後。どの段も両機種の `make all`。新しい登録検査は無し。

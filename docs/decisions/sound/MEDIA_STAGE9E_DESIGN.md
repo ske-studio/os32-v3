@@ -27,7 +27,7 @@
 
 ## 3. 手順
 1. sdk/include/os32/os32_gfx2_mpeg.h: `GFX2_MpegHead` の末尾 (位置 244) に `unsigned long flags;`、`#define GFX2_MPEG_HEAD_MPEG1 1u`。大きさは 248 B。波及先は §7。カーネルへ渡す `GFX2_MpegRun` は変えない (逆量子化は GV の中で済む) ので、KAPI の版は上げない。
-2. GV/mpeg_words.c `mpeg_iq_words` に引数 `int odd` (§4-2)。呼び手 3 つが `head->flags & GFX2_MPEG_HEAD_MPEG1` (0・1) を渡す: GV/mpeg_block.c `mpeg_residual`、GV/mpeg_words.c `mpeg_iq_picture`、userland/system/gfxdiag.c (0)。
+2. GV/mpeg_words.c `mpeg_iq_words` に引数 `int odd` (§4-2)。第 4 引数の `odd` は、復元の 2 か所 (GV/mpeg_block.c `mpeg_residual`、GV/mpeg_words.c `mpeg_iq_picture`) が `head->flags & GFX2_MPEG_HEAD_MPEG1` (0・1)、userland/system/gfxdiag.c が 0 を渡す。
 3. ML/mpv_vlc.c `mpv_block` に引数 `int mpeg1` (逃げ符号、§4-1)。呼ぶ所は ML/md_mpv.c `blocks` の 1 か所。
 4. ML/md_mpv.c:
    - `Mpv` に `u8 mpeg1, full[2];`。`mpv_open` で `mpeg1 = s->codec == MC_MPEG1`。MPEG-1 なら 1 回だけ `frame_only = 1`、`order = scan`、`head.flags = GFX2_MPEG_HEAD_MPEG1` (ほかの絵の値は `calloc` の 0 のまま: `conceal`・`nonlinear`・`intra_vlc`・`dc_precision`・`picture`)。
@@ -74,7 +74,7 @@
 | 物 | 扱い |
 |---|---|
 | pl_mpeg の関数 (`plm_video_*`・`plm_buffer_*` ほか) | 呼ぶ所が無くなる。libos32media の `-ffunction-sections` とリンクの `--gc-sections` で落ちる【確】。mplay は約 15 KB 減る【見】 |
-| PL 本体 (無改変・SHA-256 つき) | 残す (表 10 個を `mpv_plm_tree` が引く)。lib/media/pl_mpeg/README.OS32 の「使う関数」の文を「表だけを使う」に直す |
+| PL 本体 (無改変・SHA-256 つき) | 残す (表 9 個 = 符号の表 7 と走査・行列 各 1 を `mpv_plm_tree` が引く。追加の符号表は自作)。lib/media/pl_mpeg/README.OS32 の「使う関数」の文を「表だけを使う」に直す |
 | LICENSES/pl_mpeg.txt と userland/deploy.yaml の配る行 | 残す (表と流れが同作から来ている) |
 | ML/md_plm.c | 表の受け渡しの約 20 行。ファイルの名前は替えない |
 

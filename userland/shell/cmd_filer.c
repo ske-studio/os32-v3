@@ -16,6 +16,7 @@
 /* ======================================================================== */
 
 #include "shell.h"
+#include <strings.h>
 #include "../lib/msg/fs_error.h"
 #include "../../sdk/include/stat32.h"
 #include "filer_draw.h"
@@ -164,7 +165,7 @@ static void ft_free(void)
 
 static const char *ft_find(const char *filename)
 {
-    int i, len, elen;
+    int i;
     const char *dot = NULL;
     const char *p;
 
@@ -172,11 +173,8 @@ static const char *ft_find(const char *filename)
     while (*p) { if (*p == '.') dot = p; p++; }
     if (!dot) return NULL;
 
-    len = (int)(p - dot);
-
     for (i = 0; i < ft_count; i++) {
-        elen = strlen(ft_table[i].ext);
-        if (elen == len && strncmp(dot, ft_table[i].ext, len) == 0) {
+        if (strcasecmp(dot, ft_table[i].ext) == 0) {
             return ft_table[i].cmd;
         }
     }
