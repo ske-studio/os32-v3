@@ -4,6 +4,8 @@
 #include "../../../sys/include/endian_be.h"
 #include <strings.h>
 
+typedef struct { u64 first, start; u32 total; u8 toc[100], has_toc; } Raw;
+
 static int first_frame(const u8 *p, u32 n, mp3dec_frame_info_t *f)
 {
     mp3dec_t dec;
@@ -49,13 +51,27 @@ static int bounds(Mio *f, u64 *start, u64 *end)
     return *start < *end ? 0 : OS32_ERR_IO;
 }
 
-static int tagged(const u8 *p, u32 n, int ch, u32 *frames)
+static int tagged(const u8 *p, u32 n, int ch, u32 *frames, Raw *r)
 {
     unsigned off = 4 + ((p[1] & 8) ? (ch == 2 ? 32 : 17) : (ch == 2 ? 17 : 9));
     unsigned last = off + ((p[1] & 1) ? 0 : 2);
     for (; off <= last && off + 12 <= n; off += 2) {
         if (!memcmp(p + off, "Xing", 4) || !memcmp(p + off, "Info", 4)) {
-            if (be32(p + off + 4) & 1) *frames = be32(p + off + 8);
+            u32 flags = be32(p + off + 4), next = off + 8;
+            if (flags & 1) {
+                *frames = be32(p + next);
+                next += 4;
+            }
+            if ((flags & 4) && !memcmp(p + off, "Xing", 4)) {
+                if ((flags & 2) && next + 4 <= n) {
+                    r->total = be32(p + next);
+                    next += 4;
+                }
+                if (next + sizeof(r->toc) <= n) {
+                    memcpy(r->toc, p + next, sizeof(r->toc));
+                    r->has_toc = 1;
+                }
+            }
             return 1;
         }
     }
@@ -83,9 +99,15 @@ static int raw_open(Media *m)
     m->nst = 1;
     strcpy(m->info.a_name, "MP1");
     m->info.a_name[2] = '0' + f.layer;
+    Raw *r = calloc(1, sizeof(*r));
+    if (!r) return OS32_ERR_NOSPC;
+    m->rs = r;
+    r->first = s->pos;
+    r->total = end - r->first;
     u32 frames = 0, bytes = f.frame_bytes - f.frame_offset;
-    if (f.layer == 3 && tagged(p + f.frame_offset, bytes, f.channels, &frames))
+    if (f.layer == 3 && tagged(p + f.frame_offset, bytes, f.channels, &frames, r))
         s->pos += bytes;
+    r->start = s->pos;
     u64 bits_ms = (end - s->pos) * 8000;
     if (frames) {
         u64 ms = (u64)frames * samples * 1000 / s->hz;
@@ -118,7 +140,29 @@ static int fill(Media *m, int want)
     return 1;
 }
 
-static void raw_close(Media *m) {}
+static int raw_seek(Media *m, s64 us, int back, s64 *got)
+{
+    Raw *r = m->rs;
+    u64 end = m->f.size, dur = m->info.dur_ms, pos;
+    if (!us) pos = r->start;
+    else if (!dur) return OS32_ERR_NOSYS;
+    else if (us / 1000 >= dur) pos = end;
+    else if (r->has_toc) {
+        u32 x = us * 25600 / (dur * 1000), i = x / 256;
+        int a = r->toc[i], b = i == 99 ? 256 : r->toc[i + 1];
+        pos = r->first + (u64)r->total * (a * 256 + (b - a) * (int)(x % 256)) / 65536;
+        if (pos < r->start) pos = r->start;
+        if (pos > end) pos = end;
+    } else pos = r->start + (end - r->start) * (us / 1000) / dur;
+    m->st->pos = pos;
+    *got = us;
+    return 0;
+}
+
+static void raw_close(Media *m)
+{
+    free(m->rs);
+}
 
 const MReader mr_raw = {.name = "MPEG", .probe = probe, .open = raw_open,
-                        .fill = fill, .close = raw_close};
+                        .fill = fill, .seek = raw_seek, .close = raw_close};

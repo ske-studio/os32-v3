@@ -1,7 +1,7 @@
 #include "media_int.h"
 
-extern const MReader mr_raw;
-extern const MDecoder md_mpa;
+extern const MReader mr_pull, mr_raw;
+extern const MDecoder md_mpa, md_adpcm, md_flac, md_vorbis;
 
-const MReader *const media_readers[] = { &mr_wav, &mr_raw, 0 };
-const MDecoder *const media_decoders[] = { &md_pcm, &md_mpa, 0 };
+const MReader *const media_readers[] = { &mr_wav, &mr_pull, &mr_raw, 0 };
+const MDecoder *const media_decoders[] = { &md_pcm, &md_mpa, &md_adpcm, &md_flac, &md_vorbis, 0 };

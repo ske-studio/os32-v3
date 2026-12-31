@@ -20,6 +20,7 @@ int cdp_start(CD *cd, unsigned first, unsigned last, unsigned long flags);
 int cdp_pump(void);
 int cdp_pause(int on);
 int cdp_seek(unsigned track);
+int cdp_seek_to(unsigned long lba);
 int cdp_pos(unsigned *track, unsigned long *lba);
 int cdp_volume(long vol_cb);
 int cdp_stop(void);

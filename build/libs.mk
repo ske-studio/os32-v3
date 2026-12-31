@@ -20,7 +20,7 @@
 # ----------------------------------------------------------------------------
 
 # 依存なし (KAPI の共有ヘッダだけで完結する)
-INC_libos32media    = -Ilib/media/minimp3
+INC_libos32media    = -Ilib/media/minimp3 -Ilib/dr_flac $(TREMOR_INC)
 INC_libos32cd       = -Ilib/dr_flac -Ilib
 INC_libmmtime       = -Iuserland/lib/mmtime
 INC_libos32math     = -Iuserland/lib/math
@@ -88,6 +88,30 @@ endef
 # === 全ライブラリOBJ集約変数 (初期化) ===
 ALL_LIB_OBJ :=
 ALL_LIB_ARCHIVES :=
+# FLAC は CD の像と単独のファイルで共有する。
+DRFLAC_OBJ = $(LIB_PREFIX)lib/dr_flac/dr_flac_os32_prog.o
+$(LIB_PREFIX)lib/dr_flac/%_prog.o: lib/dr_flac/%.c | $(ABI_CONTRACT_ORDER)
+	@mkdir -p $(@D)
+	$(CC) $(LIB_FLAGS) -c $< -o $@
+
+$(LIBDIR)/libdrflac.a: $(DRFLAC_OBJ)
+	@rm -f $@
+	$(AR) rcsD $@ $^
+
+TREMOR_INC = -Ilib/media/ogg -Ilib/media/tremor
+TREMOR_SRC = $(wildcard lib/media/tremor/*.c lib/media/ogg/*.c)
+TREMOR_OBJ = $(addprefix $(LIB_PREFIX),$(TREMOR_SRC:.c=_prog.o))
+$(LIB_PREFIX)lib/media/%_prog.o: lib/media/%.c | $(ABI_CONTRACT_ORDER)
+	@mkdir -p $(@D)
+	$(CC) $(LIB_FLAGS) -DHAVE_ALLOCA_H $(TREMOR_INC) -c $< -o $@
+
+$(LIBDIR)/libtremor.a: $(TREMOR_OBJ)
+	@rm -f $@
+	$(AR) rcsD $@ $^
+
+ALL_LIB_OBJ += $(DRFLAC_OBJ) $(TREMOR_OBJ)
+ALL_LIB_ARCHIVES += $(LIBDIR)/libdrflac.a $(LIBDIR)/libtremor.a
+
 
 # === 各ライブラリの登録 ===
 $(eval $(call DEFINE_LIB,libmmtime,userland/lib/mmtime,,))
@@ -247,6 +271,7 @@ clean-libs:
 	rm -f userland/lib/filer/*.o
 	rm -f userland/lib/save/*.o
 	rm -f userland/lib/mgx/*.o lib/zlib/*.o
+	rm -f lib/dr_flac/*_prog.o lib/media/tremor/*_prog.o lib/media/ogg/*_prog.o
 	rm -f userland/lib/cfg/*.o
 	rm -f userland/lib/host/*.o
 	rm -f userland/lib/mmtime/*.o

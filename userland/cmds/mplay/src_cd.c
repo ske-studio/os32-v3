@@ -33,6 +33,20 @@ static int skip(int dir)
     return cdp_seek(toc.t[audio[i]].number) ? OS32_ERR_IO : 1;
 }
 
+static int seek_cd(int relative, long ms)
+{
+    unsigned long base = toc.t[audio[0]].start;
+    if (relative && position(&base) < 0) return OS32_ERR_IO;
+    long long target = base + ms * 75LL / 1000;
+    for (unsigned i = 0; i < count; i++) {
+        CD_Track *t = &toc.t[audio[i]];
+        if (target < t->start) target = t->start;
+        if (target < t->start + t->length)
+            return cdp_seek_to(target) ? OS32_ERR_IO : 1;
+    }
+    return 0;
+}
+
 static int line(char *buf, unsigned cap)
 {
     unsigned long lba;
@@ -80,7 +94,7 @@ int src_cd_info(const char *path)
     for (unsigned i = 0; i < count; i++) frames += toc.t[audio[i]].length;
     char detail[80];
     snprintf(detail, sizeof(detail), "CD %s %u / %lu", os32_msg(M_AUDIO_TRACKS), count, toc.tracks);
-    print_info(path, frames / 75, detail);
+    print_info(path, frames * 1000ULL / 75, detail);
     cd_close(cd);
     return 0;
 }
@@ -92,7 +106,7 @@ int src_cd_open(const char *path, unsigned first, unsigned last, int repeat, Sou
     else if (cdp_start(cd, toc.t[audio[0]].number, toc.t[audio[count - 1]].number,
                        repeat ? CDP_REPEAT : 0)) os32_out(os32_msg(M_READ_ERROR), path);
     else {
-        *s = (Source){step, cdp_pause, skip, line, cdp_volume, close_cd};
+        *s = (Source){step, cdp_pause, skip, seek_cd, line, cdp_volume, close_cd};
         return 0;
     }
     cd_close(cd);

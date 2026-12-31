@@ -15,6 +15,9 @@ typedef short s16;
 #define SHEET_FRAMES 8192u
 #define SHEET_CAP 16384u
 typedef struct { int fd; u64 size, base; u32 len; u8 buf[32768]; } Mio;                 /* 塊 1 つ */
+typedef struct { Mio *f; u64 pos; } MPull;
+u32 mpull_read(MPull *p, void *dst, u32 n);
+int mpull_seek(MPull *p, s64 off, int whence);
 const u8 *mio_at(Mio *f, u64 off, u32 n);              /* 頭を読む用。n ≤ 4096 が続いて見える。端にかかれば off から 32 KiB 読み直す。0 = ファイルの外・読めない */
 int       mio_copy(Mio *f, u64 off, void *dst, u32 n); /* 中身を運ぶ用。塊にある分は写し、残りは 32 KiB ずつ dst へ直に読む (間に sndl_pump)。0 / OS32_ERR_IO。数を読むのは mio_be32 など、バイトから組む関数 (整列を仮定しない) */
 typedef struct { u32 off, len; s64 pts; u8 key, ref, more, rsv; } MMark;                /* pts は µs、無ければ MP_NOPTS。more = 次の印へ続く (PS・TS の集め) */
@@ -40,7 +43,7 @@ typedef struct { s16 *pcm; u32 cap, frames, hz, ch, skip; u8 le; } MPcmOut;   /*
 typedef struct MFrame { GFX2_VideoAllocation a; u8 *pl[3]; u32 pitch[3]; s64 pts; u8 hold; } MFrame;  /* hold: 1 = デコーダーが参照に持つ、2 = 出し待ちか表示中。0 で空き */
 typedef struct MDecoder { u32 codec; u8 video;          /* デコーダー (表の 1 行) */
     int  (*open)(Media *m, MStream *s, void **d);       /* 0 / NOSYS (s->why を書く) / NOSPC */
-    int  (*audio)(void *d, const u8 *p, u32 n, int eof, MPcmOut *o);  /* o->frames の後ろへ足す。枚が 8,192 フレームに届いたら戻る。使ったバイト数。0 = もっと要る、負 = 誤り。pull の流れは p = 0 で、自分で mio_copy する */
+    int  (*audio)(void *d, const u8 *p, u32 n, int eof, MPcmOut *o);  /* o->frames の後ろへ足す。枚が 8,192 フレームに届いたら戻る。使ったバイト数。0 = もっと要る、負 = 誤り。pull の流れは p = 0 で、mpull_read で読み、1 = 進んだ、0 = 終わり */
     int  (*put)(void *d, const MUnit *u);               /* 絵 1 枚を渡す (読み解きまで)。u = 0 は終わり。0 = 受けた、1 = 先に get を、負 = 誤り */
     int  (*get)(void *d, MFrame **o);                   /* 復元して、表示順の 1 枚。1 = ある、0 = 無い、負 = 誤り */
     int  (*seek)(void *d, s64 us, s64 *got);            /* pull の流れ (FLAC・Ogg のファイル) だけ */
@@ -83,6 +86,7 @@ struct Media { Mio f; const MReader *rd; void *rs; MStream st[8]; u32 nst; int a
     u8 state, paused, a_end, v_end, skip_key;           /* state: 0 開けなかった (情報だけ)、1 開いた、2 再生中、3 終わった。v_end: 1 = put(0) を渡した、2 = 残りも出し終えた */
     u32 flags, shown, dropped; MediaInfo info; };
 
+typedef struct { u64 start, end; u32 stride, spb; } Wav;
 extern const MReader mr_wav, *const media_readers[];
 extern const MDecoder md_pcm, *const media_decoders[];
 

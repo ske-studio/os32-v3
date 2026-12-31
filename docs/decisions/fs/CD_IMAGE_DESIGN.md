@@ -107,7 +107,7 @@ switch (ret) { /* 今の行はそのまま */ case -5: sh_msg(ATTR_RED, M_LOOP_E
 
 ## 5 SDK の口と再生
 ```c
-/* sdk/include/os32/os32_cd.h (新設、C89)。libos32cd.a と libos32sndl.a と UTF-8 の関数をリンクする (アプリは sdk/README.md の CD の節のとおり libos32gfx2.a を加える)。戻り値は 0 か OS32_ERR_* */
+/* sdk/include/os32/os32_cd.h (新設、C89)。libos32cd.a と libdrflac.a と libos32sndl.a と UTF-8 の関数をリンクする (アプリは sdk/README.md の CD の節のとおり libos32gfx2.a を加える)。戻り値は 0 か OS32_ERR_* */
 enum { CD_AUDIO, CD_MODE1, CD_MODE2 };
 typedef struct { unsigned char number, session, kind, rsv; unsigned long start, length, pregap; } CD_Track;  /* start = INDEX 01 の LBA */
 typedef struct { unsigned long data_end, tracks, sessions, leadout; CD_Track t[99]; } CD_Toc;  /* data_end = 最後のデータの区画の次 */
@@ -134,17 +134,18 @@ int   cd_open_bare(CD *, const char *);          /* 同じ形で cue・toc・ccd
 ```
 - **読み** (cd_core.c の関数 1 つ): 区間の中で続く区画を read() 1 回で読む。区画ごとに呼ぶ口は作らない。取り出しは §3 と同じ式で、式の 2048 を取り出す長さ (データは 2048、音と生は 2352) に替える。間隔 2448 の音 (CDG、副チャネル付き) も置き場を越えない。
 - **Shift_JIS** (`cd_text_load`): `unicode_to_jis` を U+0080〜U+FFFF に 1 回ずつ呼んで (U+3400〜4DFF と U+A000〜FEFF は飛ばす) JIS → Unicode の表 (約 18 KB、malloc) を作り、記述全体を直してから解析する。呼び出しは約 3.5 万回 (時間は未計測。S2 の報告に書く)。表の 0x2141 は U+FF5E、0x215D は U+FF0D で上書きする (Windows で付けた名前の「～」「－」)。半角カナの A1〜DF は U+FF61 + (b − A1)。UTF-8 かどうかは lib/utf8.c の `utf8_decode` で見る。先頭の BOM (EF BB BF) は飛ばす。表は直し終えたら返す。
-- **FLAC** (cd_flac.c、包みだけ): `DR_FLAC_NO_STDIO`・`DR_FLAC_NO_OGG`・`DR_FLAC_NO_CRC`・`DR_FLAC_NO_SIMD`、`DRFLAC_ASSERT(x)` は空。`drflac_open` に 32 KB の窓の `onRead`・`onSeek`・`onTell` (窓の論理位置を返す) を渡し、44.1 kHz・16 ビット・2 ch を確かめる。位置決めは dr_flac に任せる。SEEKTABLE が無いと、後ろの曲へ移る時に時間がかかる場合がある。出力は機種の並びなので、PowerMac では入れ替えの関数を 1 回通す (`__BYTE_ORDER__` の 1 か所)。壊れた FLAC は雑音になり得る (CRC を見ない)。メモリが取れなければ「開けない」。
+- **FLAC** (cd_flac.c、包みだけ): `dr_flac_os32.h` に `DR_FLAC_NO_STDIO`・`DR_FLAC_NO_OGG`・`DR_FLAC_NO_SIMD`、`DRFLAC_ASSERT(x)` は空。`drflac_open` に 32 KB の窓の `onRead`・`onSeek`・`onTell` (窓の論理位置を返す) を渡し、44.1 kHz・16 ビット・2 ch を確かめる。位置決めは dr_flac に任せる。CRC を有効にし、SEEKTABLE が無い時も浮動小数点を使う二分探索で送れるようにする。出力は機種の並びなので、PowerMac では入れ替えの関数を 1 回通す (`__BYTE_ORDER__` の 1 か所)。メモリが取れなければ「開けない」。
 - **再生** (cd_play.c。同時に 1 件。`sndl_init`・`sndl_open`・`sndl_pump`・`sndl_close` は呼び手の仕事で、`cdp_*` は自分の声だけを触る):
 ```
 cdp_start: 置き場 4 枚 (各 30,576 B) を malloc → 声を作る (44.1 kHz・16 ビット・ステレオ) → 1 枚を読んで submit → sndl_voice_play (残りは cdp_pump が 1 周に 1 枚)。失敗したら取った分を返す
 cdp_pump:  sndl_voice_done で返った枚を空きにする; 空きがあり範囲が残れば 1 枚だけ読んで submit; 範囲が尽き、全部返ったら 1。繰り返しなら次の読みを範囲の始まりにする (間は空かない)。同じセッションの隣の曲へは、曲の間 (INDEX 00〜01) も続けて鳴らす
+cdp_seek_to(unsigned long lba): 範囲内の音の曲にある LBA へ cdp_seek と同じ手順で移る。範囲外や音の曲以外は INVAL。
 cdp_seek:  sndl_voice_reset → sndl_voice_done を空になるまで回収 → 位置を変える → 1 枚入れる → 一時停止中でなければ sndl_voice_play
 cdp_stop:  sndl_voice_reset → done を全部回収 → sndl_voice_delete → 置き場を free (回収しないと mix.c の枠が残る)
 cdp_pos:   まだ返っていない一番古い枚の始まり (枚ごとに曲と LBA を持つ)。刻みは約 0.17 秒
 mplay:     sndl_init → sndl_open(&fmt, 512, 7) → cdp_start → { cdp_pump → sndl_pump → 鍵 → 表示 → sys_yield → sys_halt }。最後まで = cdp_stop → sndl_close(DRAIN)、q・ESC = cdp_stop → sndl_close(ABORT) → cd_close。開けなければ「音の装置がありません」で 1
 ```
-- 止めた後も、混ぜ終わった分 (最大約 93 ms) は鳴る。ほかの音と混ぜるアプリは、自分の流れの上で `cdp_pump` → `sndl_pump` の順に呼ぶ。整数だけ (浮動小数点は使わない)。
+- 止めた後も、混ぜ終わった分 (最大約 93 ms) は鳴る。ほかの音と混ぜるアプリは、自分の流れの上で `cdp_pump` → `sndl_pump` の順に呼ぶ。混合は整数だけで行う。
 - 本物の CD は後で、`cd_open` が装置の名前を見て別の読みに回す (公開の口は変えない)。今はそのための欄を足さない。
 
 ## 6 大きさの見積もり、7 ビルド
@@ -153,7 +154,7 @@ mplay:     sndl_init → sndl_open(&fmt, 512, 7) → cdp_start → { cdp_pump �
 | カーネル、shell.bin (FD・MINIMAL) | 約 +1 KB (bss は増えない)、約 +0.3 KB | FD と常駐の増減を両機種で S1 の報告に書く (今の FD の残りは未確認) |
 | cdimg.bin (NORMAL、`tags: [programs]`) | 約 45 KB (記述の読み手 14、dr_flac 15〜25、ほか) | S3 で測る |
 | cdimg のヒープ | FLAC (窓 32 KB + 本体 約 37 KB) + 記述 64 KB + 表 18 KB。`-x` は 64 KB | build/app.conf `userland/cmds/cdimg 130 524288` |
-- build/libs.mk: `$(eval $(call DEFINE_LIB,libos32cd,userland/lib/cd,-ffunction-sections,))`、`INC_libos32cd = -Ilib/dr_flac -Ilib`。build/apps.mk: `APP_GRP_cdimg = $(LIBDIR)/libos32cd.a $(UTF8_OBJ)`、`APP_MSG_NAMES` に cdimg。PowerMac は同じ mk を共有する。userland/deploy.yaml: `/bin/cdimg.bin` を「一般プログラム → /bin/」の並び (`tags: [programs]`) に置く。出力の置き場は今のコマンドと同じ。
+- build/libs.mk: `$(eval $(call DEFINE_LIB,libos32cd,userland/lib/cd,-ffunction-sections,))`、`INC_libos32cd = -Ilib/dr_flac -Ilib`。build/apps.mk: `APP_GRP_cdimg = $(LIBDIR)/libos32cd.a $(UTF8_OBJ) $(LIBDIR)/libdrflac.a`、`APP_MSG_NAMES` に cdimg。PowerMac は同じ mk を共有する。userland/deploy.yaml: `/bin/cdimg.bin` を「一般プログラム → /bin/」の並び (`tags: [programs]`) に置く。出力の置き場は今のコマンドと同じ。
 - lib/dr_flac/dr_flac.h と README.OS32 (コミットとマクロ)。build/sources/ownership.mk に「第三者の物」、LICENSES/ に表示。警告で落ちる時は cd_flac.o の規則だけ警告を外し、dr_flac.h は直さない。64 ビットの補助関数がリンクで足りない時は lib/divdi3.c と同じ置き方で足す。
 
 ## 8 ファイルごとの変更と新しい関数
@@ -186,7 +187,7 @@ mplay:     sndl_init → sndl_open(&fmt, 512, 7) → cdp_start → { cdp_pump �
 | S0 スタブ | §8 の新しいファイルと関数を全部 NOSYS で置く (`STUB(Sn)`)。`cd_sniff` のスタブは「CD でない」を返し、今の動きを変えない。§10 の sources 4 本に `loop_dev_cd.inc` を足す。KAPI v130 (生成は KAPI_SPEC §3-1)、lib/dr_flac、ビルドの規則 | 3・5・7・8 | 両機種で `make clean` が終わってから `make all`。kapi_sync・kapi_abi・build_sources・package_machines・c_dialect・pc98_loop_mount | 先頭 |
 | S1 カーネルとシェル | loop の 3 関数と包み直し、V86、`try_exec`、losetup、台の 2 場面 | 1・1b・3・4・11 | pc98_loop_mount・pc98_loop_mount_regress・ext2_bigfile・usbstor_blk_host・nfd_bios_read・ext2_medium_select_host・input_shell_policy・input_exec_command。FD と常駐の増減を報告 | S2 と並列可 |
 | S2 ライブラリの核 | cd_core・cd_text・cd_cue・cd_wave、`cdimg -l`・`-a`・`-x`、台本 (cue の分) | 1b・2・4・5 | 両機種の `make all`。ゲストの受入 (S1 の取り込みの後) は §11 の 1〜3 を cue と単独で。手順 2 はデータが 2 本のファイルの .cue で行う | S1 と並列可 |
-| S3 再生と FLAC | cd_play・cd_flac、`do_play` | 1b・4・5・6 | 両機種の `make all`。**`nm` で cdimg に浮動小数点の関数 (`*_f32`・二分探索の位置決め) が残っていない事** (cdimg だけの条件。mplay は MP3 などで浮動小数点を使う)。ゲストで §11 の 4 | S2 の後。S4 と並列可 |
+| S3 再生と FLAC | cd_play・cd_flac、`do_play` | 1b・4・5・6 | 両機種の `make all`。cdimg と mplay は libdrflac.a を共有し、どちらも浮動小数点を使える。ゲストで §11 の 4 | S2 の後。S4 と並列可 |
 | S4 記述の形式 | toc・ccd・mds・nrg・cdi・gdi、台本の残り | 2・3 の場面の表・5 の cd_int.h | 両機種の `make all`。ゲストで §11 の 1〜3 を各形式 | S2 の後。形式ごとに並列可 |
 | S5 文書 | §8 の文書 | 4・5 | os32-land-docs の形 | 最後 |
 

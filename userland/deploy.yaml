@@ -578,6 +578,12 @@ filesystem:
     - host: LICENSES/minimp3.txt
       guest: /sys/licenses/minimp3.txt
       tags: [programs]
+    - host: LICENSES/tremor.txt
+      guest: /sys/licenses/tremor.txt
+      tags: [programs]
+    - host: LICENSES/libogg.txt
+      guest: /sys/licenses/libogg.txt
+      tags: [programs]
     - host: LICENSES/dr_flac.txt
       guest: /sys/licenses/dr_flac.txt
       tags: [programs]

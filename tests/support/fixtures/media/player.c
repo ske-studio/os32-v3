@@ -39,11 +39,27 @@ static KernelAPI api = {.sys_open = open_file, .sys_close = close_file, .sys_sta
 KernelAPI *kapi = &api;
 
 static struct { const void *pcm; u32 bytes; } queue[3];
+static u32 played_frames;
 static u32 submitted, played, returned, channels, frame;
 static int running, paused;
 #define main mplay_main
 #include "../../../../userland/cmds/mplay/mplay.c"
 #undef main
+
+/* 引数の誤りは音の初期化より前に返る。 */
+void os32_msg_bind(const char *scope, void *(*alloc)(unsigned long), unsigned long cap) {}
+const char *os32_msg(unsigned long id, const char *en) { return en; }
+void os32_out(const char *fmt, ...) {}
+int sndl_init(KernelAPI *api) { FAIL("unexpected init"); }
+int src_media_info(const char *path) { FAIL("unexpected info"); }
+int src_cd_info(const char *path) { FAIL("unexpected CD"); }
+int src_media_open(const char *path, unsigned long flags, Source *s) { FAIL("unexpected open"); }
+int src_cd_open(const char *path, unsigned first, unsigned last, int repeat, Source *s)
+{
+    FAIL("unexpected CD open");
+}
+utf8_decode_t utf8_decode(const u8 *src) { FAIL("unexpected title"); }
+u8 unicode_to_ank(u32 codepoint) { FAIL("unexpected title"); }
 
 static unsigned attempts, drains, expected_rate = 48000;
 
@@ -89,7 +105,7 @@ int sndl_voice_play(unsigned long voice)
 }
 
 int sndl_voice_stop(unsigned long voice) { running = 0; return 0; }
-int sndl_voice_reset(unsigned long voice) { running = 0; played = submitted; return 0; }
+int sndl_voice_reset(unsigned long voice) { running = 0; played = submitted; frame = 0; return 0; }
 int sndl_voice_delete(unsigned long voice)
 {
     FAIL_IF(returned != submitted, "release");
@@ -119,6 +135,7 @@ int sndl_pump(void)
         u32 i = played % 3;
         frame += 512;
         if (frame * channels * 2 >= queue[i].bytes) {
+            played_frames += queue[i].bytes / (2 * channels);
             fwrite(queue[i].pcm, 1, queue[i].bytes, stdout);
             frame = 0;
             played++;
@@ -127,13 +144,63 @@ int sndl_pump(void)
     return 0;
 }
 
+static void seek_test(Media *m, MediaInfo *info, int edges)
+{
+    unsigned long got, pos, half = info->dur_ms / 2;
+    for (int i = 0; i < 40 && !frame; i++)
+        FAIL_IF(media_step(m, NULL) < 0, "before seek");
+    FAIL_IF(!frame, "not playing");
+    if (edges) {
+        FAIL_IF(media_pause(m, 1), "pause seek");
+        paused = 1;
+    }
+    FAIL_IF(media_seek(m, half, &got) || got != (info->a_codec == MC_ADPCM ? 461 : info->a_codec == MC_FLAC ? 124 : half) ||
+            media_pos(m, &pos) || pos != got, "seek");
+    if (edges) {
+        for (int i = 0; i < 20; i++)
+            FAIL_IF(media_step(m, NULL) < 0 || running || media_pos(m, &pos) || pos != got, "paused seek");
+        paused = 0;
+        FAIL_IF(media_pause(m, 0), "resume seek");
+    }
+    u32 start = played;
+    for (int i = 0; i < 5000; i++) {
+        int rc = media_step(m, NULL);
+        FAIL_IF(rc < 0, "seek step");
+        if (played == start + 1)
+            FAIL_IF(media_pos(m, &pos) || pos <= got, "seek clock");
+        if (rc != 1) continue;
+        FAIL_IF(played == start, "seek empty");
+        if (!edges) return;
+        FAIL_IF(media_seek(m, 0, &got) || got, "rewind");
+        for (int j = 0; j < 5000; j++) {
+            rc = media_step(m, NULL);
+            FAIL_IF(rc < 0, "replay");
+            if (rc == 1) break;
+        }
+        u32 before = submitted;
+        FAIL_IF(rc != 1 || media_seek(m, info->dur_ms + 1, &got) || got != info->dur_ms, "seek end");
+        for (int j = 0; j < 5; j++)
+            if (media_step(m, NULL) == 1 && submitted == before) return;
+        FAIL("past end");
+    }
+    FAIL("seek timeout");
+}
+
 int main(int argc, char **argv)
 {
+    if (argc > 1 && argv[1][0] == '-') return mplay_main(argc, argv, &api);
     Media *m;
     MediaInfo info = {.size = sizeof(info)};
     FAIL_IF(out_open(48000) || out_open(48000) || attempts != 3 || drains, "48 kHz");
     FAIL_IF(out_open(44100) || attempts != 5 || drains != 1, "44.1 kHz");
-    int mp3 = argc == 3;
+    int seek = argc == 4;
+    int adpcm = argc >= 3 && strstr(argv[1], "ADPCM");
+    int flac = argc >= 2 && !strcmp(argv[1], "FLAC");
+    int chain = argc >= 3 && !strcmp(argv[1], "chain");
+    int vorbis = chain || (argc >= 3 && !strcmp(argv[1], "Vorbis"));
+    if (vorbis || (flac && argc >= 3 && !strcmp(argv[2], "2"))) expected_rate = 44100;
+    int mp3 = argc >= 3 && !flac && !vorbis && !adpcm && strcmp(argv[1], "PCM");
+    if (adpcm) expected_rate = 11025;
     if (mp3) expected_rate = !strcmp(argv[1], "plain") ? 22050 : 44100;
     size = fread(file, 1, sizeof(file), stdin);
     for (int i = 0; i < 2; i++) {
@@ -145,6 +212,13 @@ int main(int argc, char **argv)
     caps = OS32_CPU_FPU | OS32_CPU_MMX;
     int rc = media_open("tone", 0, &m);
     if (argc == 2) {
+        if (flac || !strcmp(argv[1], "Opus")) {
+            FAIL_IF(rc != OS32_ERR_NOSYS || media_info(m, &info) || info.a_why != MW_UNKNOWN ||
+                    strcmp(info.container, flac ? "FLAC" : "Ogg") || strcmp(info.a_name, argv[1]) ||
+                    (flac && info.a_ch != 6), "unsupported pull");
+            media_close(m);
+            return 0;
+        }
         int high = !strcmp(argv[1], "192001");
         FAIL_IF(rc != OS32_ERR_NOSYS || media_info(m, &info) || info.a_why != MW_UNKNOWN ||
                 strcmp(info.container, "WAV") || strcmp(info.a_name, high ? "PCM" : argv[1]) ||
@@ -153,11 +227,29 @@ int main(int argc, char **argv)
         return 0;
     }
     FAIL_IF(rc || media_info(m, &info) || media_play(m), "open");
+    if (flac || vorbis) {
+        FAIL_IF(strcmp(info.container, flac ? "FLAC" : "Ogg") ||
+                strcmp(info.a_name, flac ? "FLAC" : "Vorbis") ||
+                info.a_codec != (flac ? MC_FLAC : MC_VORBIS) ||
+                info.a_ch != channels || channels != (unsigned)(argv[2][0] - '0') ||
+                info.a_hz != (channels == 1 ? 96000 : 44100) ||
+                info.dur_ms != (chain ? 3000 : vorbis ? 2000 : channels == 1 ? 125 : 250),
+                "pull format");
+    }
     if (mp3) {
         FAIL_IF(strcmp(info.container, "MPEG") || strcmp(info.a_name, "MP3") ||
                 info.a_codec != MC_MPA || info.a_hz != expected_rate ||
                 info.a_ch != channels || channels != (unsigned)(argv[2][0] - '0'), "MP3 format");
         FAIL_IF(info.dur_ms != (expected_rate == 44100 ? 1044 : 1071), "MP3 duration");
+    }
+    if (adpcm) {
+        FAIL_IF(info.a_codec != MC_ADPCM || strcmp(info.a_name, argv[1]) ||
+                channels != argv[2][0] - '0' || info.dur_ms != (channels == 2 ? 1014 : 2031), "ADPCM format");
+    }
+    if (seek) {
+        seek_test(m, &info, !strcmp(argv[3], "edges"));
+        media_close(m);
+        return 0;
     }
     paused = 1;
     FAIL_IF(media_pause(m, 1), "initial pause");
@@ -177,7 +269,8 @@ int main(int argc, char **argv)
         FAIL_IF(media_pos(m, &now) || now < ms || (paused && now != ms), "clock");
         ms = now;
         if (rc == 1) {
-            FAIL_IF(played != submitted || ms != info.dur_ms, "end");
+            FAIL_IF(chain && played_frames != 88200, "Vorbis chain frames");
+            FAIL_IF(played != submitted || ms != (chain ? 2000 : info.dur_ms), "end");
             media_close(m);
             return 0;
         }

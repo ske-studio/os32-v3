@@ -25,4 +25,9 @@ static int audio(void *d, const u8 *p, u32 n, int eof, MPcmOut *o)
     return used;
 }
 
-const MDecoder md_mpa = {.codec = MC_MPA, .open = mpa_open, .audio = audio, .close = free};
+static void flush(void *d)
+{
+    mp3dec_init(d);
+}
+
+const MDecoder md_mpa = {.codec = MC_MPA, .open = mpa_open, .audio = audio, .flush = flush, .close = free};

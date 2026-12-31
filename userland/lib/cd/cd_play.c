@@ -53,9 +53,10 @@ static int submit(void)
     return 0;
 }
 
-static int prime(unsigned index)
+static int prime(unsigned index, unsigned long lba)
 {
-    select_track(index);
+    player.next = index;
+    player.lba = lba;
     int rc = submit();  /* 残りの枚は cdp_pump が足す */
     return rc || player.paused ? rc : sndl_voice_play(player.voice);
 }
@@ -98,7 +99,7 @@ int cdp_start(CD *cd, unsigned first, unsigned last, unsigned long flags)
     player.repeat = flags & CDP_REPEAT;
     player.paused = 0;
     player.head = player.queued = 0;
-    rc = prime(begin);
+    rc = prime(begin, cd->toc.t[begin].start);
     if (rc) cdp_stop();
     return rc;
 }
@@ -119,16 +120,32 @@ int cdp_pause(int on)
     return rc;
 }
 
+static int seek_track(unsigned i, unsigned long lba)
+{
+    int rc = sndl_voice_reset(player.voice);
+    if (rc) return rc;
+    collect();
+    return prime(i, lba);
+}
+
+int cdp_seek_to(unsigned long lba)
+{
+    if (!player.cd) return OS32_ERR_INVAL;
+    for (unsigned i = player.first; i <= player.last; i++) {
+        CD_Track *t = &player.cd->toc.t[i];
+        if (t->kind == CD_AUDIO && lba >= t->start && lba < t->start + t->length)
+            return seek_track(i, lba);
+    }
+    return OS32_ERR_INVAL;
+}
+
 int cdp_seek(unsigned track)
 {
     if (!player.cd) return OS32_ERR_INVAL;
     for (unsigned i = player.first; i <= player.last; i++) {
         CD_Track *t = &player.cd->toc.t[i];
         if (t->number != track || t->kind != CD_AUDIO) continue;
-        int rc = sndl_voice_reset(player.voice);
-        if (rc) return rc;
-        collect();
-        return prime(i);
+        return seek_track(i, t->start);
     }
     return OS32_ERR_INVAL;
 }

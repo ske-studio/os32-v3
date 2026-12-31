@@ -194,7 +194,7 @@ int draw_box(void)
 
 ### CD のイメージの音楽を鳴らす (libos32cd)
 
-`os32/os32_cd.h` を読み込み、`libos32cd.a`・`libos32sndl.a`・`libos32gfx2.a` (UTF-8 の関数) をリンクする。
+`os32/os32_cd.h` を読み込み、`libos32cd.a`・`libdrflac.a`・`libos32sndl.a`・`libos32gfx2.a` (UTF-8 の関数) をリンクする。
 対応する形式は [cdimg.1](../docs/manpages/cdimg.1) と同じ。流れは次の順で、`fmt` は 44.1 kHz・16 ビット・ステレオ。
 
 1. `sndl_init` → `sndl_open(&fmt, 512, 7)` → `cd_open` → `cdp_start`

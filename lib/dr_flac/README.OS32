@@ -2,6 +2,7 @@ dr_flac.h (unmodified)
 https://github.com/mackron/dr_libs/blob/113db5ac2a9c63eaef3da104b42356fba636ff66/dr_flac.h
 License: Public domain or MIT-0 (see LICENSES/dr_flac.txt).
 
-userland/lib/cd/cd_flac.c defines DR_FLAC_IMPLEMENTATION, DR_FLAC_NO_STDIO,
-DR_FLAC_NO_OGG, DR_FLAC_NO_CRC and DR_FLAC_NO_SIMD, with DRFLAC_ASSERT(x)
+dr_flac_os32.c defines DR_FLAC_IMPLEMENTATION for libdrflac.a.
+dr_flac_os32.h defines DR_FLAC_NO_STDIO,
+DR_FLAC_NO_OGG and DR_FLAC_NO_SIMD, with DRFLAC_ASSERT(x)
 defined as a no-op.

@@ -78,28 +78,38 @@ static int title_for(char *title, const char *path, int width)
     return width;
 }
 
-void print_info(const char *path, unsigned long sec, const char *detail)
+void print_info(const char *path, unsigned long ms, const char *detail)
 {
     char title[79 * UTF8_MAX_BYTES + 1], line[160];
-    snprintf(line, sizeof(line), "%s %02lu:%02lu  %s", os32_msg(M_DURATION), sec / 60, sec % 60, detail);
+    unsigned long sec = ms / 1000;
+    if (!ms) snprintf(line, sizeof(line), "%s --:--  %s", os32_msg(M_DURATION), detail);
+    else snprintf(line, sizeof(line), "%s %02lu:%02lu  %s", os32_msg(M_DURATION), sec / 60, sec % 60, detail);
     title_for(title, path, 2 + columns(line, 79, NULL));
     os32_out("%s  %s\n", title, line);
 }
 
 static long volume;
 
-static int play(Source *s, const char *path)
+static int pending_key = -1;
+
+static int play(Source *s, const char *path, long start_ms)
 {
     char previous[160] = "", current[160];
     int previous_width = 0;
     int paused = 0, result = NEXT;
     if (s->volume(volume)) goto error;
+    if (start_ms > 0) {
+        int moved = s->seek(0, start_ms);
+        if (moved < 0) goto error;
+        if (!moved) goto done;
+    }
     for (;;) {
         unsigned long wait;
         int rc = s->step(&wait);
         if (rc == 1) break;
         if (rc < 0) goto error;
-        int key = kapi->kbd_trygetchar();
+        int key = pending_key >= 0 ? pending_key : kapi->kbd_trygetchar();
+        pending_key = -1;
         if (key == 'q' || key == 27) {
             result = QUIT;
             break;
@@ -107,6 +117,13 @@ static int play(Source *s, const char *path)
         if ((key == 0x1e && volume < 0) || (key == 0x1f && volume > -6000)) {
             volume += key == 0x1e ? 200 : -200;
             if (s->volume(volume)) goto error;
+        } else if (key == 0x1d || key == 0x1c) {
+            long count = 1;
+            while ((pending_key = kapi->kbd_trygetchar()) == key) count++;
+            int moved = s->seek(1, count * (key == 0x1d ? -10000 : 10000));
+            if (moved < 0) goto error;
+            if (!moved) break;
+            rc = 2;
         } else if (key == ' ') {
             paused = !paused;
             if (s->pause(paused)) goto error;
@@ -150,8 +167,21 @@ done:
     return result;
 }
 
+static long parse_time(const char *s)
+{
+    const char *p = s;
+    int minutes = 0, seconds = 0;
+    while (*p >= '0' && *p <= '9' && p - s < 3) minutes = minutes * 10 + *p++ - '0';
+    if (p == s || *p++ != ':') return -1;
+    s = p;
+    while (*p >= '0' && *p <= '9' && p - s < 2) seconds = seconds * 10 + *p++ - '0';
+    if (p == s || *p || seconds >= 60) return -1;
+    return (minutes * 60 + seconds) * 1000L;
+}
+
 int main(int argc, char **argv, KernelAPI *api)
 {
+    long start_ms = -1;
     unsigned first = 0, last = 0;
     int repeat = 0, info = 0, start = 1;
     os32_msg_bind("app:mplay", api->mem_alloc, MSG_MPLAY_BUF_BYTES);
@@ -159,7 +189,10 @@ int main(int argc, char **argv, KernelAPI *api)
         const char *arg = argv[start++];
         if (!strcmp(arg, "-i")) info = 1;
         else if (!strcmp(arg, "-r")) repeat = 1;
-        else if (!strcmp(arg, "-n") && start < argc) {
+        else if (!strcmp(arg, "-t") && start < argc) {
+            start_ms = parse_time(argv[start++]);
+            if (start_ms < 0) goto usage;
+        } else if (!strcmp(arg, "-n") && start < argc) {
             char *end;
             first = track(argv[start++], &end);
             if (!first) goto usage;
@@ -167,7 +200,7 @@ int main(int argc, char **argv, KernelAPI *api)
             if (last < first || *end) goto usage;
         } else goto usage;
     }
-    if (start == argc || (info && (repeat || first))) goto usage;
+    if (start == argc || (info && (repeat || first || start_ms >= 0))) goto usage;
     for (int i = start; i < argc; i++)
         if (!*argv[i] || argv[i][0] == '-' || (first && !is_cd(argv[i]))) goto usage;
 
@@ -189,10 +222,11 @@ int main(int argc, char **argv, KernelAPI *api)
             action = NEXT;
         } else {
             failed = 0;
-            action = play(&s, path);
+            action = play(&s, path, start_ms);
             if (action == ERROR) status = 1;
             if (action == QUIT || action == ERROR) break;
         }
+        start_ms = -1;
         if (action == PREVIOUS) {
             if (i > start) i--;
         } else if (++i == argc && repeat) i = start;

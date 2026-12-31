@@ -32,7 +32,9 @@ def verify(config):
         run("cc", "-O2", "-Wno-attributes", "-I" + str(fixture), "-Isdk/include",
             "-Isdk/include/os32", "-Iuserland/lib", "-Ilib", "-Ilib/media/minimp3", message_include(tmp),
             "-ffunction-sections", "-Wl,--gc-sections", fixture / "player.c", *sorted(Path("userland/lib/media").glob("*.c")),
-            "-o", player)
+            "-Ilib/dr_flac", "-Ilib/media/ogg", "-Ilib/media/tremor", "-DHAVE_ALLOCA_H",
+            "lib/dr_flac/dr_flac_os32.c", *sorted(Path("lib/media/ogg").glob("*.c")),
+            *sorted(Path("lib/media/tremor").glob("*.c")), "-o", player)
         for name, ch, frames in [("cbr", 2, 46080), ("vbr", 1, 46080), ("plain", 1, 23616)]:
             data = (fixture / (name + ".mp3")).read_bytes()
             pcm = subprocess.check_output([player, name, str(ch)], input=data, timeout=10)
@@ -70,6 +72,54 @@ def verify(config):
         subprocess.run([player, "192001"], input=wave(16, 1, 192, rate=192001), check=True)
         for tag, name in [(1, "PCM"), (99, "WAV")]:
             subprocess.run([player, name], input=wave(16, 3, 48, tag), check=True)
+        # MEDIA_STAGE3_DESIGN §6, scenes 1–8.
+        tone = (fixture / "tone.flac").read_bytes()
+        tagged = b"ID3" + bytes([3, 0, 0, 0, 0, 0, 100]) + bytes(100) + tone
+        sine = (fixture / "sine.ogg").read_bytes()
+        chain = sine + (fixture / "mono.ogg").read_bytes()
+        for name, data, ch, frames, cycles in [
+                ("FLAC", tone, 2, 11025, 250), ("FLAC", tagged, 2, 11025, 250),
+                ("FLAC", (fixture / "hi.flac").read_bytes(), 1, 6000, 125),
+                ("Vorbis", sine, 2, 88200, 2000), ("chain", chain, 2, 88200, 2000)]:
+            pcm = subprocess.check_output([player, name, str(ch)], input=data, timeout=10)
+            samples = memoryview(pcm).cast("h")[::ch]
+            crossings = sum(a <= 500 < b for a, b in zip(samples, samples[1:]))
+            if len(pcm) != frames * ch * 2 or abs(crossings - cycles) > 1:
+                raise Failure(f"{name} frames {len(samples)}, crossings {crossings}")
+        surround = bytearray(tone)
+        surround[20] = (surround[20] & ~14) | (5 << 1)  # STREAMINFO channels - 1
+        opus = b"OggS" + bytes([0, 2]) + bytes(20) + bytes([1, 8]) + b"OpusHead"
+        for name, data in [("FLAC", surround), ("Opus", opus)]:
+            subprocess.run([player, name], input=data, check=True, timeout=10)
+        for name, ch, spb, seconds in [("IMA", 2, 1017, 1), ("MS", 1, 2036, 2)]:
+            data = (fixture / (name.lower() + ".wav")).read_bytes()
+            pcm = subprocess.check_output([player, name + " ADPCM", str(ch)], input=data, timeout=10)
+            if len(pcm) != 11 * spb * ch * 2:
+                raise Failure(f"{name} frame count")
+            for c in range(ch):
+                samples = memoryview(pcm).cast("h")[c:11025 * seconds * ch:ch]
+                crossings = sum(a <= 0 < b for a, b in zip(samples, samples[1:]))
+                amplitude = sum(map(abs, samples)) / len(samples)
+                if abs(crossings - 525 * seconds) > 3 or not 9000 < amplitude < 15000:
+                    raise Failure(f"{name} crossings {crossings}, amplitude {amplitude}")
+        for name, ch, data, frames, mode in [
+                ("PCM", 2, wave(16, 2, 96000), 48000, "seek"),
+                ("PCM", 2, wave(16, 2, 96000), 48000 + 96000, "edges"),
+                ("FLAC", 2, tone, 11025 - 5512, "seek"),
+                ("Vorbis", 2, sine, 44100, "seek"),
+                ("IMA ADPCM", 2, (fixture / "ima.wav").read_bytes(), 6 * 1017, "seek")]:
+            pcm = subprocess.check_output([player, name, str(ch), mode], input=data, timeout=10)
+            if len(pcm) != frames * ch * 2:
+                raise Failure(f"{name} {mode} frames {len(pcm) // (2 * ch)}")
+        # §6 scene 6: 20 frames remain, -8..+2 (§4 mutes frames until the reservoir refills).
+        for name, ch in [("cbr", 2), ("vbr", 1)]:
+            data = (fixture / (name + ".mp3")).read_bytes()
+            pcm = subprocess.check_output([player, name, str(ch), "seek"], input=data, timeout=10)
+            if not 12 <= len(pcm) // (1152 * 2 * ch) <= 22:
+                raise Failure(f"{name} seek frames {len(pcm) // (1152 * 2 * ch)}")
+        for args in [["-t", "1:60"], ["-t", "90"], ["-i", "-t", "0:01"]]:
+            if subprocess.run([player, *args, "a.wav"], timeout=10).returncode != 2:
+                raise Failure(f"mplay usage {args}")
 
 
 if __name__ == "__main__":

@@ -3193,7 +3193,7 @@ msgstr "g3ddemo: 100 枚 %1$lu ms route=%2$s\n"
 
 msgctxt "app:mplay"
 msgid "usage"
-msgstr "使い方: mplay [-i] [-r] [-n 曲[-曲]] FILE...\n"
+msgstr "使い方: mplay [-i] [-r] [-t 分:秒] [-n 曲[-曲]] FILE...\n"
 
 msgctxt "app:mplay"
 msgid "duration"

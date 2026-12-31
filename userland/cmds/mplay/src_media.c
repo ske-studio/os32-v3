@@ -19,6 +19,18 @@ static int skip(int dir)
     return 0;
 }
 
+static int seek_media(int relative, long ms)
+{
+    unsigned long pos = 0;
+    if (relative && media_pos(media, &pos)) return OS32_ERR_IO;
+    if (info.dur_ms && pos > info.dur_ms) pos = info.dur_ms;  /* 長さは見積もりの事がある */
+    long long target = (long long)pos + ms;
+    if (target < 0) target = 0;
+    if (info.dur_ms && target >= info.dur_ms) return 0;
+    int rc = media_seek(media, target, NULL);
+    return !rc || rc == OS32_ERR_NOSYS ? 1 : rc;
+}
+
 static int volume_media(long cb)
 {
     return media_volume(media, cb);
@@ -26,6 +38,11 @@ static int volume_media(long cb)
 
 static void describe(char *buf, unsigned cap)
 {
+    if (!info.dur_ms) {
+        snprintf(buf, cap, "%s %lu.%lukHz %luch", info.a_name,
+                 info.a_hz / 1000, info.a_hz / 100 % 10, info.a_ch);
+        return;
+    }
     snprintf(buf, cap, "%s %lu.%lukHz %luch %lukbps", info.a_name,
              info.a_hz / 1000, info.a_hz / 100 % 10, info.a_ch, (info.bitrate + 500) / 1000);
 }
@@ -37,7 +54,8 @@ static int line(char *buf, unsigned cap)
     unsigned long t = ms / 1000, end = info.dur_ms / 1000;
     char detail[80];
     describe(detail, sizeof(detail));
-    snprintf(buf, cap, "%02lu:%02lu / %02lu:%02lu  %s", t / 60, t % 60, end / 60, end % 60, detail);
+    if (!info.dur_ms) snprintf(buf, cap, "%02lu:%02lu / --:--  %s", t / 60, t % 60, detail);
+    else snprintf(buf, cap, "%02lu:%02lu / %02lu:%02lu  %s", t / 60, t % 60, end / 60, end % 60, detail);
     return 0;
 }
 
@@ -66,7 +84,7 @@ int src_media_info(const char *path)
     if (read_info(path, 0)) return 1;
     char detail[80];
     describe(detail, sizeof(detail));
-    print_info(path, info.dur_ms / 1000, detail);
+    print_info(path, info.dur_ms, detail);
     close_media();
     return 0;
 }
@@ -79,7 +97,7 @@ int src_media_open(const char *path, unsigned long flags, Source *s)
     } else if (media_play(media)) {
         os32_out(os32_msg(M_OPEN_ERROR), path);
     } else {
-        *s = (Source){step, pause_media, skip, line, volume_media, close_media};
+        *s = (Source){step, pause_media, skip, seek_media, line, volume_media, close_media};
         return 0;
     }
     close_media();

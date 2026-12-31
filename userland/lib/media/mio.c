@@ -43,3 +43,30 @@ int mio_copy(Mio *f, u64 off, void *dst, u32 n)
     }
     return 0;
 }
+
+u32 mpull_read(MPull *p, void *dst, u32 n)
+{
+    Mio *f = p->f;
+    u32 done = 0;
+    while (done < n && p->pos < f->size) {
+        u32 take = sizeof(f->buf);
+        if (p->pos >= f->base && p->pos < f->base + f->len)
+            take = f->base + f->len - p->pos;
+        if (take > n - done) take = n - done;
+        if (take > f->size - p->pos) take = f->size - p->pos;
+        const u8 *src = mio_at(f, p->pos, take);
+        if (!src) break;
+        memcpy((u8 *)dst + done, src, take);
+        p->pos += take;
+        done += take;
+    }
+    return done;
+}
+
+int mpull_seek(MPull *p, s64 off, int whence)
+{
+    u64 base = whence == 0 ? 0 : whence == 1 ? p->pos : p->f->size;
+    if (base + off > p->f->size) return -1;
+    p->pos = base + off;
+    return 0;
+}

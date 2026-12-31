@@ -3275,7 +3275,7 @@ msgstr "g3ddemo: 100 frames %lu ms route=%s\n"
 
 msgctxt "app:mplay"
 msgid "usage"
-msgstr "Usage: mplay [-i] [-r] [-n track[-track]] FILE...\n"
+msgstr "Usage: mplay [-i] [-r] [-t min:sec] [-n track[-track]] FILE...\n"
 
 msgctxt "app:mplay"
 msgid "duration"

@@ -42,26 +42,26 @@ static int prepare(Media *m, const char *path)
     rc = m->rd->open(m);
     if (rc) return rc;
     MStream *s = m->st;
+    for (int i = 0; media_decoders[i]; i++)
+        if (media_decoders[i]->codec == s->codec) m->adec = media_decoders[i];
+    rc = m->adec ? m->adec->open(m, s, &m->ad) : OS32_ERR_NOSYS;
     m->info.a_codec = s->codec;
     m->info.a_ch = s->ch;
     m->info.a_hz = s->hz;
-    for (int i = 0; media_decoders[i]; i++)
-        if (media_decoders[i]->codec == s->codec) m->adec = media_decoders[i];
-    if (!m->adec) {
-        m->info.a_why = MW_UNKNOWN;
-        return OS32_ERR_NOSYS;
-    }
-    rc = m->adec->open(m, s, &m->ad);
-    m->info.a_why = s->why;
+    m->info.a_why = m->adec ? s->why : MW_UNKNOWN;
+    if (s->pull && m->info.dur_ms)
+        m->info.bitrate = m->f.size * 8000 / m->info.dur_ms;
     if (rc) return rc;
     if (m->flags & MEDIA_NOAUDIO) return OS32_ERR_NOSYS;
     m->ai = 0;
     s->used = 1;
-    s->q.cap = 65536;
-    s->q.mcap = 256;
-    s->q.base = malloc(s->q.cap);
-    s->q.mk = malloc(s->q.mcap * sizeof(MMark));
-    if (!s->q.base || !s->q.mk) return OS32_ERR_NOSPC;
+    if (!s->pull) {
+        s->q.cap = 65536;
+        s->q.mcap = 256;
+        s->q.base = malloc(s->q.cap);
+        s->q.mk = malloc(s->q.mcap * sizeof(MMark));
+        if (!s->q.base || !s->q.mk) return OS32_ERR_NOSPC;
+    }
     rc = aout_open(&m->ao, s->hz, s->ch);
     if (rc) return rc;
     m->has_ao = m->state = 1;
@@ -126,6 +126,28 @@ int media_pos(Media *m, unsigned long *ms)
     return 0;
 }
 
+int media_seek(Media *m, unsigned long ms, unsigned long *got_ms)
+{
+    if (!m || !m->state) return OS32_ERR_INVAL;
+    if (m->info.dur_ms && ms > m->info.dur_ms) ms = m->info.dur_ms;
+    s64 us = ms * 1000LL, got;
+    MStream *s = &m->st[m->ai];
+    int rc = s->pull ? m->adec->seek(m->ad, us, &got) : m->rd->seek(m, us, us < m->now, &got);
+    if (rc) return rc;
+    if (!s->pull) {
+        MQueue *q = &s->q;
+        q->r = q->w = q->mr = q->mw = q->eof = 0;
+    }
+    if (m->adec->flush) m->adec->flush(m->ad);
+    aout_reset(&m->ao, got);
+    m->samples = got * m->ao.fmt.rate / 1000000;
+    m->next_pts = got;
+    m->a_end = 0;
+    if (m->state == 3) m->state = 2;
+    if (got_ms) *got_ms = got / 1000;
+    return 0;
+}
+
 int media_step(Media *m, unsigned long *wait_ms)
 {
     if (!m || m->state < 2) return OS32_ERR_INVAL;
@@ -134,23 +156,24 @@ int media_step(Media *m, unsigned long *wait_ms)
     MPcmOut o;
     if (!m->a_end && aout_room(&m->ao, &o)) {
         MStream *s = &m->st[m->ai];
-        MUnit u;
-        int unit = media_unit(s, &u);
-        if (unit == 2) {
-            m->a_end = 1;
-            return aout_push(&m->ao, &o, m->next_pts, 1);
-        }
+        MUnit u = {0};
+        int unit = s->pull ? 1 : media_unit(s, &u);
         if (unit == 1) {
             u32 before = o.frames;
-            int n = m->adec->audio(m->ad, u.p, u.n, s->q.eof, &o);
+            int n = m->adec->audio(m->ad, u.p, u.n, s->pull ? 0 : s->q.eof, &o);
             if (n < 0) return n;
             if (n) {
-                mq_eat(&s->q, n);
+                if (!s->pull) mq_eat(&s->q, n);
                 s64 pts = m->next_pts;
                 m->samples += o.frames - before;
                 m->next_pts = m->samples * 1000000 / o.hz;
                 return aout_push(&m->ao, &o, pts, 0);
             }
+            if (s->pull) unit = 2;
+        }
+        if (unit == 2) {
+            m->a_end = 1;
+            return aout_push(&m->ao, &o, m->next_pts, 1);
         }
         int rc = m->rd->fill(m, m->ai);
         if (rc < 0) return rc;

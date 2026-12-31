@@ -96,7 +96,7 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | PC-98 の後ろの OS32 区画 | [LBA28 と他 OS から見える範囲](decisions/fs/PC98_LARGE_PART_DESIGN.md) |
 | ext2 の mount 条件と更新時の制限 | [媒体の判定](decisions/fs/EXT2_FEATURES_DESIGN.md) |
 | ext2 formatter の媒体解決と二入口の互換性 | [媒体解決の設計](decisions/fs/EXT2_MEDIUM_RESOLVE_DESIGN.md) |
-| 音と動画の再生 (mplay、libos32media) | [MEDIA_DESIGN](decisions/sound/MEDIA_DESIGN.md) | [TASK_MEDIA](tasks/v3/TASK_MEDIA.md)、[mplay.1](manpages/mplay.1) |
+| 音と動画の再生 (mplay、libos32media) | [MEDIA_DESIGN](decisions/sound/MEDIA_DESIGN.md)、[段 3 の細部](decisions/sound/MEDIA_STAGE3_DESIGN.md) | [TASK_MEDIA](tasks/v3/TASK_MEDIA.md)、[mplay.1](manpages/mplay.1) |
 | アプリの中のスレッド (設計は確定、未着手) | [THREADS_DESIGN](decisions/exec/THREADS_DESIGN.md) | [TASK_THREADS](tasks/v3/TASK_THREADS.md) |
 | CD のイメージのマウントと音楽の再生 (cdimg、mplay、libos32cd) | [CD_IMAGE_DESIGN](decisions/fs/CD_IMAGE_DESIGN.md) | [TASK_CD_IMAGE](tasks/v3/TASK_CD_IMAGE.md)、[cdimg.1](manpages/cdimg.1) |
 | hdprep の対象ドライブの指定 (両機種で `hdprep [DRIVE] [MB]`、拡張 HDD の口) | [HDPREP-DRIVE の設計](decisions/fs/HDPREP_DRIVE_DESIGN.md) |

@@ -18,7 +18,7 @@
 - 既製品は 10 本 (§2)。浮動小数点を使うのは MP3 と AC-3 と pl_mpeg の時刻だけ。x86 は MMX と FPU が要る (無ければ `この CPU では再生できません (MMX と FPU が必要です)` で断る)。PowerMac は今の対象のまま。
 - 配布物の mplay は H.264 と AAC を解かず、よくある MP4 (H.264 + AAC) は理由の文を出して断る。大きさ (見積もり): mplay.bin は x86 約 340 KB・PowerMac 約 430 KB (旗つきは 525・665 KB)。RAM は音だけで約 0.8 MB、720×480 の動画で 3〜5 MB。FD・MINIMAL には入れない。
 - **等速に届かない物** (見積もり、§7): Ra266 の DVD 級 (720×480 の MPEG-2 + AC-3) は 20〜24 枚/秒、G4 は 10〜14 枚/秒。H.264 は両機種とも 320×240 が境目、640×480 は届かない。届かない時は、音はそのまま流れて絵がコマ落ちする。
-- CD: 再生は `mplay` に 1 本化する (U202、§8)。`cdp_*`・cd_flac.c は変えず、mplay が呼ぶ。`cdplay` は再生を外して `cdimg` (一覧・書き出し・losetup の下請け) に改名する。cue の中の MP3・Ogg は、最後の段で小さい口 (`mpcm_*`) を足す。DVD のディスクそのもの (IFO・章・メニュー) は v4 のまま。VOB のファイルは流せる。GUI の窓の中の動画は作らない (全画面だけ)。段は 17 (本線 10 + 足す段 7)。自作 約 6,400 行 (見積もり)。登録検査は `media_core` の 1 つで、段ごとに場面を足す。
+- CD: 再生は `mplay` に 1 本化する (U202、§8)。`cdp_*`・cd_flac.c は変えず、mplay が呼ぶ。`cdplay` は再生を外して `cdimg` (一覧・書き出し・losetup の下請け) に改名する。cue の中の MP3・Ogg は、最後の段で小さい口 (`mpcm_*`) を足す。DVD のディスクそのもの (IFO・章・メニュー) は v4 のまま。VOB のファイルは流せる。GUI の窓の中の動画は作らない (全画面だけ)。段は 17 (段 3 は 3a・3b に割る。本線 10 + 足す段 7)。自作 約 6,400 行 (見積もり)。登録検査は `media_core` の 1 つで、段ごとに場面を足す。
 ## 1b. データの流れ (U194)
 | 通す所 | 1 回の量 | 単位と回数 | 写し | 置き場 |
 |---|---|---|---|---|
@@ -311,7 +311,8 @@ int src_cd_open(const char *path, unsigned first, unsigned last, int repeat, Sou
 |---|---|---|---|---|---|
 | 1 | `mplay a.wav`、`mplay a.cue` (CD の像)、`cdimg` | CD の再生を cdplay から移す (src_cd.c)、鍵 (空白・n・p・q)、`-r`・`-n`、改名 (250)。`mio`・置き場 (`mq`)・音の `media_unit`・`aout`・時計・`media_open`・`media_info`・`media_play`・`media_pause`・`media_pos`・`media_step`・`media_close`、WAV と PCM、CPU の確かめ、ビルドと配備、検査の初め (1,150) | 0.1 秒の音と 10 秒の音が最後まで鳴り `echo $?` が 0。無いファイルは文言と 1。CD は CDD §11 の手順 1〜4 (再生は `mplay`、ほかは `cdimg`) | `build_sources`・`src_owner`、`include_layers`・`link_layers`、`package_machines` | 1b・3・6 |
 | 2 | `mplay a.mp3` | minimp3、ID3・Xing・VBRI、鍵 (音量)、`-i`、assets/filetypes に .wav・.mp3・.mp2・.cue・.toc・.ccd・.mds・.nrg・.cdi・.gdi (320) | 3 分の MP3 が切れない。止める・再開・次の曲・音量。`-i` の長さが合う | `third_party_licenses`、`c_dialect` | 2・3・8 |
-| 3 | .flac・.ogg・ADPCM の WAV、音の送り | dr_flac・Tremor・IMA/MS、← → (CD の像は `cdp_seek_to(lba)` を足す)、`-t` (430) | → で 10 秒進み、位置の表示と音が合う | `third_party_licenses` | 3-2・3-5 |
+| 3a | 音の送り・ADPCM の WAV | `media_seek`・← →・`-t`・IMA/MS、CD は `cdp_seek_to(lba)` (350)。細部は [段 3 の細部](MEDIA_STAGE3_DESIGN.md) | → で 10 秒進み、位置の表示と音が合う | `media_core` | 段 3 の細部 §3〜§6 |
+| 3b | .flac・.ogg | dr_flac・Tremor・pull の道 (300) | .flac・.ogg が鳴り、← → で送れる | `third_party_licenses` | 段 3 の細部 §0〜§2・§4〜§6 |
 | 4 | .ac3 | codec-ac3 を C に (始める前に両機種でリンクまで確かめる)、2 ch へ混ぜる (100 + 直し) | 5.1 ch の素材が 2 ch で鳴る | `third_party_licenses`、`c_dialect` | 2 |
 | 5 | .m1v の動画 (音なし) | 絵の出口 (VRAM の I420 への送りを含む = Rage 128 の重ね合わせ)、pl_mpeg、絵の `media_unit` (620) | 両機種で全画面に出て、終わると元の画面。1 枚の時間を外から測る | `third_party_licenses` | 3-2・4 |
 | 6 | .mpg (MPEG-1 + MP2) | PS、音と絵の合わせ、遅れ、終わり (440) | 1 秒ごとに光って鳴る素材でずれない。音が短い素材・絵が短い素材が終わる | — | 3-4・3-5 |
