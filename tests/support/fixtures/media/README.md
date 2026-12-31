@@ -100,3 +100,10 @@ for m in re.finditer(b'\0\0\1[\x00\xb5\xb8]', data):
         data[i+4] |= 0x80
 Path('film32.m2v').write_bytes(data)
 ```
+
+段 14 の MKV は生の MPEG-2 に表示時刻を補い、音の開始だけを 0.5 秒ずらした物も作る。
+
+```sh
+ffmpeg -fflags +genpts -i bars.m2v -i st.ac3 -c copy av.mkv
+ffmpeg -fflags +genpts -i bars.m2v -itsoffset 0.5 -i st.ac3 -c copy late.mkv
+```

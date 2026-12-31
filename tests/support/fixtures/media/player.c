@@ -244,7 +244,7 @@ static s64 shown_pts;
 int __real_vout_show(MVout *, const MFrame *);
 int __wrap_vout_show(MVout *v, const MFrame *f)
 {
-    if (mode >= PS_SEEK) shown_pts = f->pts;
+    if (mode >= PS_SEEK || ps_scene >= 120) shown_pts = f->pts;
     else if (mode >= PAIR) {
         int k = images + (mode == MISSING && images ? 5 : 0);
         if (mode == PRIME) k %= 2;
@@ -805,6 +805,50 @@ static int mp4_test(int scene)
     return media_close(m);
 }
 
+/* MEDIA_STAGE11_DESIGN §6. I pictures at 33, 433 and 833 ms, AC-3 every 32 ms. */
+static int mkv_test(int scene)
+{
+    Media *m;
+    MediaInfo info = {.size = sizeof(info)};
+    unsigned long got;
+    mode = 5;
+    ps_scene = scene;
+    out_start = expected_rate;
+    int rc = media_open("movie", 0, &m);
+    FAIL_IF(!m || media_info(m, &info) || strcmp(info.container, "MKV"), "MKV info");
+    if (scene == 125) {
+        FAIL_IF(rc != OS32_ERR_NOSYS || strcmp(info.v_name, "OTHER") ||
+                strcmp(info.a_name, "DTS"), "MKV unknown");
+        return media_close(m);
+    }
+    FAIL_IF(rc || info.v_codec != MC_MPEG2 || info.a_codec != MC_AC3 ||
+            media_video(m, &gx) || media_play(m), "MKV open");
+    if (scene == 122) {
+        FAIL_IF(media_seek(m, 300, &got) || got != 433 || advance(m, 0, 1) ||
+                shown_pts != 433000, "MKV seek");
+        FAIL_IF(first_sound(m) != 448000, "MKV seek sound");
+        FAIL_IF(!advance(m, 0, 0) || media_seek(m, 600, &got) || got != 433 ||
+                advance(m, 0, 1) || shown_pts != 433000, "MKV back");
+        FAIL_IF(media_seek(m, 0, &got) || got || advance(m, 0, 1) ||
+                shown_pts != 33000 || first_sound(m), "MKV head");
+        FAIL_IF(media_seek(m, 950, &got) || got != 833 || advance(m, 0, 1) ||
+                shown_pts != 833000, "MKV last key");
+        FAIL_IF(media_seek(m, 1100, &got) || got != 1100 || media_step(m, NULL) != 1,
+                "MKV end");
+    } else if (scene == 124) {
+        FAIL_IF(!advance(m, 0, 0) || !images, "MKV cut");
+    } else {
+        FAIL_IF(advance(m, 0, 1), "MKV first");
+        FAIL_IF(first_sound(m) != (scene == 121 ? 500000 : 0), "MKV start");
+        if (scene == 123)
+            FAIL_IF(media_seek(m, 600, &got) != OS32_ERR_NOSYS, "MKV missing cues");
+        FAIL_IF(!advance(m, 0, 0) || played_frames != 32 * 1536, "MKV sound");
+        if (scene != 121)
+            FAIL_IF(images != 30 || shown_pts != 1000000, "MKV frames");
+    }
+    return media_close(m);
+}
+
 static int video_test(int scene)
 {
     Media *m;
@@ -824,6 +868,7 @@ static int video_test(int scene)
     device = gx;
     device.api = &device_api;
     api.gfx2_lock = player_lock;
+    if (scene >= 120) return mkv_test(scene);
     if (scene >= 100) return mp4_test(scene);
     if (scene >= PS_SEEK) return video_seek(scene);
     if (scene >= VOB) return vob_test(scene);

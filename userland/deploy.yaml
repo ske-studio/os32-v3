@@ -584,6 +584,9 @@ filesystem:
     - host: LICENSES/oxideav-ac3.txt
       guest: /sys/licenses/oxideav-ac3.txt
       tags: [programs]
+    - host: LICENSES/nestegg.txt
+      guest: /sys/licenses/nestegg.txt
+      tags: [programs]
     - host: LICENSES/tremor.txt
       guest: /sys/licenses/tremor.txt
       tags: [programs]

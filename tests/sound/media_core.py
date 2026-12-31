@@ -146,6 +146,7 @@ def verify(config):
               ("block", "shape", "cpu", "idct", "words")),
             "userland/lib/gfx/v2/ppc/mpeg_idct_fast.c", "userland/lib/gfx/v2/ppc/mpeg_mc_fast.c",
             "-Ilib/media/ac3", *sorted(Path("lib/media/ac3").glob("*.c")),
+            "-Ilib/media/nestegg/include", "lib/media/nestegg/src/nestegg.c",
             "-Ilib/dr_flac", "-Ilib/media/ogg", "-Ilib/media/tremor", "-DHAVE_ALLOCA_H",
             "lib/dr_flac/dr_flac_os32.c", *sorted(Path("lib/media/ogg").glob("*.c")),
             *sorted(Path("lib/media/tremor").glob("*.c")), "-o", player)
@@ -203,6 +204,13 @@ def verify(config):
             subprocess.run([player, "video", scene], input=data, check=True, timeout=10)
         vob_scenes(player, fields)
         seek_scenes(player)
+        mkv = (fixture / "av.mkv").read_bytes()
+        cues = mkv.rindex(b"\x1c\x53\xbb\x6b")
+        unknown = mkv.replace(b"V_MPEG2", b"V_OTHER").replace(b"A_AC3", b"A_DTS")
+        for scene, data in enumerate((mkv, (fixture / "late.mkv").read_bytes(), mkv,
+                                      mkv[:cues], mkv[:cues - 100], unknown), 120):
+            subprocess.run([player, "video", str(scene)], input=data, stdout=subprocess.DEVNULL,
+                           check=True, timeout=10)
         for scene, data in mp4gen.scenes(fixture):
             pcm = subprocess.check_output([player, "video", str(scene)], input=data, timeout=10)
             if scene in (100, 101):

@@ -39,6 +39,7 @@
 # 動画
 .mpg=/bin/mplay.bin
 .mp4=/bin/mplay.bin
+.mkv=/bin/mplay.bin
 .mov=/bin/mplay.bin
 .m4v=/bin/mplay.bin
 .vob=/bin/mplay.bin
