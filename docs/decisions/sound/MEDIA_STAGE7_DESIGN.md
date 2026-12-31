@@ -1,6 +1,6 @@
 # mplay の段 7 の細部 (.m2v = MPEG-2 の絵、`md_mpv`)
 
-> 状態: **現行 (2026-12-31)** — 段 7a〜7c は実装済みで、PC での照合まで (ゲストと実機は未確認)。[MEDIA_DESIGN](MEDIA_DESIGN.md) (以下 MD) の段 7 の細部。違う所はこちらが正。前の段の形は [段 5・6 の細部](MEDIA_STAGE5_DESIGN.md) (以下 S5)。段の状態は票 TASK_MEDIA が持つ。
+> 状態: **現行 (2026-12-31)** — 段 7a〜7c は main (int-1231m)。Ra266・G4・NP21/W で絵の色・向き・一時停止・つなぎは合格、CPU の道の音の遅れは段 9 (実測は MD §7)。[MEDIA_DESIGN](MEDIA_DESIGN.md) (以下 MD) の段 7 の細部。違う所はこちらが正。前の段の形は [段 5・6 の細部](MEDIA_STAGE5_DESIGN.md) (以下 S5)。段の状態は票 TASK_MEDIA が持つ。
 > 印: 【確】= 実物を読むか PC で動かして確かめた、【未】= §10。略号: ML = userland/lib/media、GV = userland/lib/gfx/v2、V2 = sys/hal/gfx/v2、DV = sys/dev/video、DS = docs/decisions/gui/DVD_SHADER_DESIGN.md、PLM = lib/media/pl_mpeg/pl_mpeg.h (c871f2b、MIT)。照合は ffmpeg 8.0.1 の実行ファイルだけ。
 > 前提: 前景 1 本・協調切替、攻撃者なし、装置の故障の手当てなし、前の版との互換なし (U152)、x86 は MMX と FPU が要る、両機種で見え方は同じ、KAPI は変えない、スレッドは使わない、大きい単位でまとめて処理 (U194)、既製品があれば使う (U198)、GPL・LGPL のソースは開かない、整数演算だけ。**SimpleMPEG のソースは開かない・写さない・手本にしない** (U203、ユーザー決定 2026-12-31)。
 
