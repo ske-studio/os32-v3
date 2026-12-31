@@ -163,6 +163,7 @@ static int overlay_run(GX *g, u32 a, u32 ag, int w, int h, const char *driver,
         stage = "caps";
         rc = api->gfx2_ext_caps(a, ag, GFX2_VIDEO_CAP(4, fmt, GFX2_VIDEO_FILTER_NEAREST), &c);
         if (rc) break;
+        if (!i && c.now_hw) d->m[0] = 0;
         if (i >= 2 && i < 4 && !accelerated && c.now_hw) {
             d->m[0] = i;
             accelerated = 1;
@@ -179,6 +180,7 @@ static int overlay_run(GX *g, u32 a, u32 ag, int w, int h, const char *driver,
     }
 
     GXRect center = {(w-160)/2,(h-120)/2,160,120}, box = {(w-320)/2,(h-240)/2,320,240};
+    u32 smooth = d->m[0] ? GFX2_VIDEO_FILTER_BILINEAR : GFX2_VIDEO_FILTER_NEAREST;
     const struct {
         int frame;
         GXRect target;
@@ -189,9 +191,9 @@ static int overlay_run(GX *g, u32 a, u32 ag, int w, int h, const char *driver,
         {1, center, GFX2_VIDEO_FILTER_NEAREST, 0, "2 yv12 same RGB and white diagonal"},
         {2, center, GFX2_VIDEO_FILTER_NEAREST, 0, "3 i420 same RGB and white diagonal"},
         {3, center, GFX2_VIDEO_FILTER_NEAREST, 0, "4 nv12 same RGB and white diagonal"},
-        {d->m[0], {-160,-120,320,240}, GFX2_VIDEO_FILTER_BILINEAR, 0, "5 edge-tl green/blue, no wrap"},
-        {d->m[0], {w-160,h-120,320,240}, GFX2_VIDEO_FILTER_BILINEAR, 0, "6 edge-br red/green, black bar"},
-        {d->m[0], box, GFX2_VIDEO_FILTER_BILINEAR, 1, "7 key black KEY stripe, no purple"}
+        {d->m[0], {-160,-120,320,240}, smooth, 0, "5 edge-tl green/blue, no wrap"},
+        {d->m[0], {w-160,h-120,320,240}, smooth, 0, "6 edge-br red/green, black bar"},
+        {d->m[0], box, smooth, 1, "7 key black KEY stripe, no purple"}
     };
     if (!rc) {
         stage = "draw";

@@ -11,7 +11,7 @@ int tri_layer_check(struct trident_device *d, const struct layer_candidate *c, u
     const struct layer_video_params *p = &c->params;
     const struct gfx2_surf *f = c->frame[0];
     *how = GFX2_HOW_SW;
-    if (c->kind || p->fmt != GFX2_VIDEO_FMT_YUY2 ||
+    if (p->fmt != GFX2_VIDEO_FMT_YUY2 ||
         p->filter != GFX2_VIDEO_FILTER_NEAREST || !d->mode.valid ||
         !(d->mode.features & TRI_CAP_VIDEO)) return 0;
     /* A capability probe has neither dimensions nor a frame. */
