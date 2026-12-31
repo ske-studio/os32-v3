@@ -5,8 +5,8 @@ struct overlay_diag {
     GX *g;
     GXSurface *screen, *cursor;
     u32 a, ag, key;
-    int w, h, count, m[2];
-    GFX2_VideoAllocation frame[5];
+    int w, h, count, m[3];
+    GFX2_VideoAllocation frame[6];
     char lines[4][72];
 };
 
@@ -135,7 +135,7 @@ static int overlay_motion(struct overlay_diag *d, GXRect target)
         stage = "motion";
         rc = overlay_set(d, frame, target, GFX2_VIDEO_FILTER_NEAREST, 0, 0);
         if (rc) return rc;
-        next ^= 1;
+        next = (next + 1) % 3;
         if (n) {
             int i = k - n - 1;
             stage = "cursor";
@@ -152,13 +152,13 @@ static int overlay_run(GX *g, u32 a, u32 ag, int w, int h, const char *driver,
 {
     static const u32 formats[] = {GFX2_VIDEO_FMT_YUY2, GFX2_VIDEO_FMT_YV12,
                                   GFX2_VIDEO_FMT_I420, GFX2_VIDEO_FMT_NV12};
-    *d = (struct overlay_diag){.g=g, .a=a, .ag=ag, .w=w, .h=h, .m={2,4}};
+    *d = (struct overlay_diag){.g=g, .a=a, .ag=ag, .w=w, .h=h, .m={2,4,5}};
     stage = "screen";
     int rc = gfx2_draw_screen(g, &d->screen);
     if (!rc && colors) rc = video_palette(g);
     int accelerated = 0;
-    for (int i = 0; !rc && i < 5; i++) {
-        u32 fmt = formats[i == 4 ? d->m[0] : i];
+    for (int i = 0; !rc && i < 6; i++) {
+        u32 fmt = formats[i >= 4 ? d->m[0] : i];
         GFX2_ExtCaps c;
         stage = "caps";
         rc = api->gfx2_ext_caps(a, ag, GFX2_VIDEO_CAP(4, fmt, GFX2_VIDEO_FILTER_NEAREST), &c);

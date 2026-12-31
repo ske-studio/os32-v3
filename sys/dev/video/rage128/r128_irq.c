@@ -118,19 +118,7 @@ int r128_vblank_wait(void *ctx, u32 head, u32 after, u32 dl_us, u32 *seen)
     return 0;
 }
 
-/* OV0 unlock 後の次の垂直帰線。割り込みが無ければ走査行の折り返し。 */
-void r128_overlay_wait(void)
+u32 r128_vblank_count(void)
 {
-    if (active) {
-        u32 seen;
-        r128_vblank_wait(NULL, 0, count, 20000, &seen);
-        return;
-    }
-    u32 start = r128->now_us();
-    u32 prev = (mmio_rd32_le(r128->mmio + CRTC_VLINE) >> 16) & 0x7ff;
-    while (r128->now_us() - start < 20000) {
-        u32 line = (mmio_rd32_le(r128->mmio + CRTC_VLINE) >> 16) & 0x7ff;
-        if (line < prev) break;
-        prev = line;
-    }
+    return count;
 }
