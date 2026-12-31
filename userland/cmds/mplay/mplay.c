@@ -314,7 +314,7 @@ int main(int argc, char **argv, KernelAPI *api)
         } else if (++i == argc && repeat) i = start;
     }
     if (screen && gfx2_draw_close(screen)) status = 1;
-    for (unsigned i = 0; i < used; i += strlen(late + i) + 1) printf("%s", late + i);
+    for (unsigned i = 0; i < used; i += strlen(late + i) + 1) os32_out("%s", late + i);
     src_media_summary();
     if (out_start && sndl_close(action == QUIT || action == ERROR ? SND2_CLOSE_ABORT : SND2_CLOSE_DRAIN))
         status = 1;
