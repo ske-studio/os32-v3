@@ -1,17 +1,19 @@
 /* PPC_FP_NEWLIB_DESIGN §2. MPC7450UM §4.5/4.6.8;
  * NetBSD fpu_subr.S save/restore order; OpenBSD save_fpu reloads f0.
+ * Vector order: NetBSD oea/altivec_subr.S and OpenBSD powerpc/trap.c.
  * Only volatile GPRs are used. All three public callers are soft-float. */
 #include "ppc_oea.h"
 #include "arch_exec_storage.h"
 .text
 .align 2
-/* Each leaf saves MSR in r5, excludes IRQs, enables FP with FE=00. */
+/* Each leaf saves MSR in r5, excludes IRQs, enables VEC and FP with FE=00. */
 .macro fp_enter
     mfmsr 5
     li 6,0
     ori 6,6,(PPC_MSR_EE|PPC_MSR_FE)
     andc 6,5,6
     ori 6,6,PPC_MSR_FP
+    oris 6,6,PPC_MSR_VEC@h
     mtmsr 6
     isync
 .endm
@@ -59,20 +61,40 @@ arch_fp_save:
     stfd 31,248(3)
     mffs 0
     stfd 0,PPC_FP_FPSCR_OFFSET(3)
+    mfvrsave 4
+    stw 4,PPC_FP_VRSAVE_OFFSET(3)
+    .irp n,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31
+    li 4,PPC_FP_VR_OFFSET+16*\n
+    stvx \n,3,4
+    .endr
+    mfvscr 0
+    li 4,PPC_FP_VSCR_OFFSET
+    stvx 0,3,4
+    li 4,PPC_FP_VR_OFFSET
+    lvx 0,3,4
     lfd 0,0(3)
     fp_leave
 .size arch_fp_save,.-arch_fp_save
 .globl arch_fp_init
 .type arch_fp_init,@function
 arch_fp_init:
-    lis 3,.Lzero_fp@ha
-    addi 3,3,.Lzero_fp@l
+    lis 3,.Linit_fp@ha
+    addi 3,3,.Linit_fp@l
     b arch_fp_restore
 .size arch_fp_init,.-arch_fp_init
 .globl arch_fp_restore
 .type arch_fp_restore,@function
 arch_fp_restore:
     fp_enter
+    li 4,PPC_FP_VSCR_OFFSET
+    lvx 0,3,4
+    mtvscr 0
+    .irp n,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31
+    li 4,PPC_FP_VR_OFFSET+16*\n
+    lvx \n,3,4
+    .endr
+    lwz 4,PPC_FP_VRSAVE_OFFSET(3)
+    mtvrsave 4
     lfd 0,PPC_FP_FPSCR_OFFSET(3)
     mtfsf 255,0
     lfd 0,0(3)
@@ -111,6 +133,7 @@ arch_fp_restore:
 .size arch_fp_restore,.-arch_fp_restore
 .section .rodata
 .balign ARCH_FP_ALIGN
-.Lzero_fp:
-    .zero ARCH_FP_BYTES
+.Linit_fp:
+    .zero PPC_FP_VSCR_OFFSET+12
+    .long 0x00010000 /* VSCR.NJ: avoid denormal assists */
 .section .note.GNU-stack,"",@progbits

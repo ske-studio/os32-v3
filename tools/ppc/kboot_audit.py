@@ -53,12 +53,13 @@ def instructions(objdump, elf):
 
 
 def fp_permissions(objdump, obj):
-    # Only the dedicated file's two leaf bodies may contain these G3 opcodes.
+    # Only the dedicated file's two leaf bodies may contain these FP and vector opcodes.
     allowed = set()
     for function, offset, mnemonic, _ in decoded(objdump, obj):
-        if FLOAT.match(mnemonic):
+        if FLOAT.match(mnemonic) or ALTIVEC.match(mnemonic):
             if function not in ('arch_fp_save', 'arch_fp_restore') or mnemonic not in (
-                    'stfd', 'lfd', 'mffs', 'mtfsf'):
+                    'stfd', 'lfd', 'mffs', 'mtfsf', 'stvx', 'lvx', 'mfvscr', 'mtvscr',
+                    'mfvrsave', 'mtvrsave'):
                 raise SystemExit('invalid FP context object: ' + function + ' ' + mnemonic)
             allowed.add((function, offset, mnemonic))
     return allowed
@@ -71,7 +72,7 @@ def forbidden(objdump, elf, fp_object=None):
         count += 1
         if mnemonic in ALLOWED:
             continue
-        if FLOAT.match(mnemonic) and (function, offset, mnemonic) in allowed:
+        if (function, offset, mnemonic) in allowed:
             continue
         if ALTIVEC.match(mnemonic) or FLOAT.match(mnemonic):
             problems.append('floating-point/AltiVec instruction: ' + line)

@@ -6,6 +6,7 @@
 #define PPC_MSR_POW 0x00040000u
 #define PPC_MSR_EE 0x8000
 #define PPC_MSR_PR 0x4000
+#define PPC_MSR_VEC 0x02000000u
 #define PPC_MSR_FP 0x2000
 #define PPC_MSR_ME 0x1000
 #define PPC_MSR_FE0 0x800

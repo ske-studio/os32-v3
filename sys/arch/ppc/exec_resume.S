@@ -36,6 +36,7 @@ arch_user_resume:
     li 4,PPC_MSR_FE
     andc 0,0,4
     ori 0,0,PPC_MSR_FP
+    oris 0,0,PPC_MSR_VEC@h
     mtsprg3 0
     lwz 0,0(30)
     lwz 1,4(30)

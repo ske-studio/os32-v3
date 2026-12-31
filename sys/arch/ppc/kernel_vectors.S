@@ -523,6 +523,7 @@ ppc_kernel_vector_return:
     li 4,PPC_MSR_FE
     andc 3,3,4
     ori 3,3,PPC_MSR_FP
+    oris 3,3,PPC_MSR_VEC@h
     mtsprg3 3
     lwz 3,PPC_CALL_SIZE+PPC_FRAME_LR(1)
     mtlr 3
