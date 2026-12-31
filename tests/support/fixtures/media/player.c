@@ -11,7 +11,7 @@
 #include <string.h>
 
 static unsigned char file[3000000];
-static u32 size, offset, caps = OS32_CPU_FPU | OS32_CPU_MMX;
+static u32 reads, size, offset, caps = OS32_CPU_FPU | OS32_CPU_MMX;
 
 unsigned long os32_cpu_caps(void) { return caps; }
 
@@ -33,6 +33,7 @@ static int seek_file(int fd, const OS32_Off64 *pos, int whence, OS32_Off64 *out)
 
 static int read_file(int fd, void *dst, u32 n)
 {
+    reads++;
     FAIL_IF(n > 32768 || offset + n > size, "read bounds");
     memcpy(dst, file + offset, n);
     offset += n;
@@ -750,6 +751,60 @@ static int video_seek(int scene)
     return media_close(m);
 }
 
+/* MEDIA_STAGE11_DESIGN §6. Use the same display and audio clock as the PS scenes. */
+static int mp4_test(int scene)
+{
+    Media *m;
+    MediaInfo info = {.size = sizeof(info)};
+    int flags = scene == 104 ? MEDIA_NOVIDEO : scene == 105 ? MEDIA_NOAUDIO : 0;
+    mode = ps_scene = 5;
+    expected_rate = 44100;
+    if (scene != 102) out_start = expected_rate;
+    int rc = media_open("movie", flags, &m);
+    if (scene == 109) {
+        FAIL_IF(rc != OS32_ERR_IO, "MP4 table");
+        return 0;
+    }
+    FAIL_IF(scene == 102 && rc, "MP4 video only");
+    FAIL_IF(!m || media_info(m, &info) || strcmp(info.container, "MP4"), "MP4 info");
+    if (scene >= 102 && scene <= 104)
+        FAIL_IF(info.a_why != MW_NOTBUILT || strcmp(info.a_name, "AAC"), "MP4 AAC");
+    if (scene == 103 || scene == 105 || scene == 110)
+        FAIL_IF(info.v_why != MW_NOTBUILT || strcmp(info.v_name, "H.264"), "MP4 AVC");
+    if (scene == 103) {
+        FAIL_IF(m->nst != 2 || m->st[0].nal_len != 4 || m->st[0].extra_len != 7 ||
+                m->st[1].extra_len != 2 || memcmp(m->st[1].extra, "\x12\x10", 2), "MP4 config");
+    }
+    if (scene == 106)
+        FAIL_IF(info.v_why != MW_UNKNOWN || strcmp(info.v_name, "fMP4"), "MP4 fragmented");
+    if (scene >= 103 && scene <= 106) {
+        FAIL_IF(rc != OS32_ERR_NOSYS || channels, "MP4 flags");
+        return media_close(m);
+    }
+    FAIL_IF(rc || (scene != 108 && scene != 110 && media_video(m, &gx)) || media_play(m), "MP4 play");
+    for (int i = 0; i < 4000; i++) {
+        if (i == 200) {
+            unsigned long got;
+            FAIL_IF(media_seek(m, 500, &got) != OS32_ERR_NOSYS, "MP4 seek");
+        }
+        rc = media_step(m, NULL);
+        FAIL_IF(rc < 0, "MP4 step");
+        if (rc == 1) break;
+        clock_us += 1000;
+    }
+    FAIL_IF(rc != 1, "MP4 end");
+    FAIL_IF(scene == 100 && reads > 4, "MP4 reads");
+    if (scene == 107) return media_close(m);
+    FAIL_IF(scene == 102 ? channels != 0 :
+            channels != 1 || played_frames != (scene == 108 ? 44100 : 44928), "MP4 sound");
+    FAIL_IF(images != (scene == 108 || scene == 110 ? 0 : 30), "MP4 frames");
+    for (int i = 0; i < (int)images; i++) {
+        FAIL_IF(abs(level[i] - 40 - 6*i) > 4, "MP4 order");
+        FAIL_IF(abs((int)(stamp[i] - stamp[0]) - 33333*i) > 5000, "MP4 cadence");
+    }
+    return media_close(m);
+}
+
 static int video_test(int scene)
 {
     Media *m;
@@ -769,6 +824,7 @@ static int video_test(int scene)
     device = gx;
     device.api = &device_api;
     api.gfx2_lock = player_lock;
+    if (scene >= 100) return mp4_test(scene);
     if (scene >= PS_SEEK) return video_seek(scene);
     if (scene >= VOB) return vob_test(scene);
     if ((scene >= 5 && scene <= AV2) || scene == JOIN || scene == PAUSE_AV) return ps_test(scene);

@@ -8,6 +8,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.media import Failure, main, run
+from tests.support import mp4gen
 from tests.support.mpeg2gen import pes, stream, vob
 from tests.support.messages import message_include
 
@@ -202,6 +203,13 @@ def verify(config):
             subprocess.run([player, "video", scene], input=data, check=True, timeout=10)
         vob_scenes(player, fields)
         seek_scenes(player)
+        for scene, data in mp4gen.scenes(fixture):
+            pcm = subprocess.check_output([player, "video", str(scene)], input=data, timeout=10)
+            if scene in (100, 101):
+                samples = memoryview(pcm).cast("h")
+                crossings = sum(a <= 500 < b for a, b in zip(samples, samples[1:]))
+                if abs(crossings - 1000) > 3:
+                    raise Failure(f"MP4 crossings {crossings}")
         ac3_scenes(player, fixture)
         for name, ch, frames in [("cbr", 2, 46080), ("vbr", 1, 46080), ("plain", 1, 23616)]:
             data = (fixture / (name + ".mp3")).read_bytes()

@@ -1,6 +1,4 @@
 #include "media_int.h"
-#include "minimp3.h"
-#include "ac3.h"
 #include "../../../sys/include/endian_be.h"
 
 static u32 be16(const u8 *p) { return p[0] * 256u + p[1]; }
@@ -121,16 +119,10 @@ static int identify(Media *m, u64 pos, Packet *pkt, MStream *s)
         if (!p) return OS32_ERR_IO;
         if (mpv_header(m, s, p, n)) return 0;
     } else if (pkt->id < 0xa0) {
-        static const u8 channels[] = {2,1,2,3,3,4,4,5};
-        Ac3Hdr h;
         if (n < 8) return 0;
         const u8 *p = mio_at(&m->f, pos, 8);
         if (!p) return OS32_ERR_IO;
-        if (!ac3_header(p, 8, &h) || h.bsid > 8) return 0;
-        s->codec = MC_AC3;
-        s->hz = h.hz;
-        s->ch = channels[h.acmod] + h.lfeon;
-        strcpy(m->info.a_name, "AC-3");
+        if (!mx_audio_head(m, s, p, 8, MC_AC3)) return 0;
     } else if (pkt->id < 0xc0) {
         u32 bits = 16 + 4 * (pkt->format >> 6);
         u32 ch = (pkt->format & 7) + 1;
@@ -146,16 +138,9 @@ static int identify(Media *m, u64 pos, Packet *pkt, MStream *s)
         if (n > 4096) n = 4096;
         const u8 *p = mio_at(&m->f, pos, n);
         if (!p) return OS32_ERR_IO;
-        mp3dec_t dec;
-        mp3dec_frame_info_t f;
-        mp3dec_init(&dec);
-        if (!mp3dec_decode_frame(&dec, p, n, NULL, &f)) return 0;
-        pos += f.frame_offset;
-        s->codec = MC_MPA;
-        s->hz = f.hz;
-        s->ch = f.channels;
-        strcpy(m->info.a_name, "MP1");
-        m->info.a_name[2] = '0' + f.layer;
+        s->pos = pos;
+        if (!mx_audio_head(m, s, p, n, MC_MPA)) return 0;
+        pos = s->pos;
     }
     s->pos = pos;
     s->start = pkt->pts;

@@ -54,3 +54,9 @@ void mq_eat(MQueue *q, u32 bytes)
     }
     if (q->r == q->w) q->r = q->w = q->mr = q->mw = 0;
 }
+
+void mq_finish(MQueue *q)
+{
+    if (q->base) __builtin_memset(q->base + q->w, 0, 8);
+    q->eof = 1;
+}

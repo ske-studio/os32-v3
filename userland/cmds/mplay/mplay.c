@@ -71,9 +71,9 @@ void play_error(unsigned long id, const char *en, ...)
     used = end + 1;
 }
 
-void unsupported(const char *path)
+void unsupported(const char *path, const char *name)
 {
-    play_error(M_UNSUPPORTED, path, "MPEG-2");
+    play_error(M_UNSUPPORTED, path, name);
 }
 
 int out_open(unsigned long hz)
@@ -239,7 +239,6 @@ error:
 done:
     s->close();
     if (*previous) os32_out("\n");
-    if (result == UNSUPPORTED) unsupported(path);
     if (result == ERROR) play_error(M_READ_ERROR, path);
     return result;
 }

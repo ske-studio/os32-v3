@@ -22,6 +22,7 @@ const u8 *mio_at(Mio *f, u64 off, u32 n);              /* 頭を読む用。n �
 int       mio_copy(Mio *f, u64 off, void *dst, u32 n); /* 中身を運ぶ用。塊にある分は写し、残りは 32 KiB ずつ dst へ直に読む (間に sndl_pump)。0 / OS32_ERR_IO。数を読むのは mio_be32 など、バイトから組む関数 (整列を仮定しない) */
 typedef struct { u32 off, len; s64 pts; u8 key, ref, more, rsv; } MMark;                /* pts は µs、無ければ MP_NOPTS。more = 次の印へ続く (PS・TS の集め) */
 typedef struct { u8 *base; u32 cap, r, w; MMark *mk; u32 mcap, mr, mw; u8 eof; } MQueue;  /* 続いたバイト列 + 印。尻に入らない時は残りを頭へ詰める */
+void mq_finish(MQueue *q);
 u8  *mq_room(MQueue *q, u32 n);                        /* 続いた n バイトの書き先。0 = 満杯 (バイトか印のどちらかが尽きた) */
 int  mq_grow(MQueue *q);                               /* 尽きた方 (バイトか印) を 2 倍に取り直す。0 / OS32_ERR_NOSPC */
 #define MEDIA_QMAX (4u << 20)                          /* 片方の流れが来ない時に、もう片方の置き場を伸ばす上限 (目安の定数、§3-4 F) */
@@ -97,6 +98,14 @@ struct Media { Mio f; const MReader *rd; void *rs; MStream st[8]; u32 nst; int a
 
 typedef struct { u64 start, end; u32 stride, spb; } Wav;
 #define MEDIA_KEYSPAN (4u << 20)
+#define MX_MOOV_MAX (16u << 20)
+int mx_push(Media *m, int i, u64 off, u32 n, s64 pts, u32 flags);
+int mx_audio_head(Media *m, MStream *s, const u8 *p, u32 n, u32 codec);
+int mx_known(u32 codec);
+void mx_other(Media *m, int video, u32 codec, u32 why, const char *name);
+void mx_audio_at(Media *m, s64 t);
+static inline s64 mx_us(u64 v, u32 scale) { return v * 1000000 / scale; }
+
 u32 mpv_key(const u8 *p, u32 n);
 int raw_key(Media *m, u64 g, u64 lim, u64 *key_pos);
 int mpv_header(Media *m, MStream *s, const u8 *p, u32 n);

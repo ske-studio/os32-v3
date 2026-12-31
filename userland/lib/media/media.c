@@ -68,15 +68,21 @@ static int prepare(Media *m, const char *path)
             if (rc) return rc;
             m->vdec = dec;
         } else {
-            m->adec = dec;
-            rc = dec ? dec->open(m, s, &m->ad) : OS32_ERR_NOSYS;
+            void *ad = NULL;
+            rc = dec ? dec->open(m, s, &ad) : OS32_ERR_NOSYS;
             m->info.a_codec = s->codec;
             m->info.a_ch = s->ch;
             m->info.a_hz = s->hz;
-            m->info.a_why = dec ? s->why : MW_UNKNOWN;
+            m->info.a_why = rc == OS32_ERR_NOSYS ?
+                (!dec && s->codec == MC_AAC ? MW_NOTBUILT :
+                 s->why ? s->why : MW_UNKNOWN) : s->why;
+            if (rc && ad && dec->close) dec->close(ad);
+            if (rc == OS32_ERR_NOSYS) continue;
+            if (rc) return rc;
+            m->adec = dec;
+            m->ad = ad;
             if (s->pull && m->info.dur_ms)
                 m->info.bitrate = m->f.size * 8000 / m->info.dur_ms;
-            if (rc) return rc;
             if (m->flags & MEDIA_NOAUDIO) continue;
         }
         *index = i;
@@ -242,12 +248,6 @@ int media_seek(Media *m, unsigned long ms, unsigned long *got_ms)
     return 0;
 }
 
-static void finish_queue(MQueue *q)
-{
-    if (q->base) __builtin_memset(q->base + q->w, 0, 8);
-    q->eof = 1;
-}
-
 static int fill(Media *m, int want)
 {
     int rc = m->rd->fill(m, want);
@@ -255,10 +255,10 @@ static int fill(Media *m, int want)
     if (!rc) {
         MQueue *q = &m->st[m->full].q;
         if (want == m->full || q->cap < MEDIA_QMAX) return mq_grow(q);
-        finish_queue(&m->st[want].q);
+        mq_finish(&m->st[want].q);
     }
     if (rc == 2)
-        for (u32 i = 0; i < m->nst; i++) finish_queue(&m->st[i].q);
+        for (u32 i = 0; i < m->nst; i++) mq_finish(&m->st[i].q);
     return 0;
 }
 

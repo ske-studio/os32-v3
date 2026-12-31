@@ -1,0 +1,89 @@
+"""Small sample tables for MEDIA_STAGE11_DESIGN §6, using the existing elementary streams."""
+from struct import pack, unpack_from
+
+
+def words(*values):
+    return pack(f">{len(values)}I", *values)
+
+
+def box(name, body):
+    return words(8 + len(body)) + name + body
+
+
+def track(video, entry, sizes, offsets, fixed=0):
+    count = len(sizes)
+    scale, delta = (90000, 3000) if video else (44100, 1 if fixed else 1152)
+    mdhd = box(b"mdhd", words(0, 0, 0, scale, count * delta, 0))
+    handler = box(b"hdlr", bytes(8) + (b"vide" if video else b"soun") + bytes(13))
+    table = box(b"stsd", words(0, 1) + entry)
+    table += box(b"stts", words(0, 1, count, delta))
+    table += box(b"stsc", words(0, 1, 1, count // len(offsets), 1))
+    table += box(b"stsz", words(0, fixed, count) + (b"" if fixed else words(*sizes)))
+    table += box(b"co64", words(0, len(offsets)) + pack(f">{len(offsets)}Q", *offsets))
+    return box(b"trak", box(b"mdia", mdhd + handler + box(b"minf", box(b"stbl", table))))
+
+
+def scenes(fixture):
+    av = (fixture / "av.mp4").read_bytes()
+    yield 100, av
+    yield 100, (fixture / "av.mov").read_bytes()
+    bars = (fixture / "bars.m1v").read_bytes()
+    vs = unpack_from(">30I", av, av.index(b"stsz") + 16)
+    sizes = unpack_from(">39I", av, av.rindex(b"stsz") + 16)
+    starts = unpack_from(">30I", av, av.rindex(b"stco") + 12)
+    # Each audio chunk ends at the next video chunk (or the end of mdat).
+    ends = (*unpack_from(">30I", av, av.index(b"stco") + 12)[1:], av.index(b"moov") - 4)
+    audio = b"".join(av[a:b] for a, b in zip(starts, ends))
+    assert sum(sizes) == len(audio) and sum(vs) == len(bars)
+    mvhd = box(b"mvhd", words(0, 0, 0, 1000, 1019) + bytes(80))
+    video = box(b"mp4v", bytes(78))
+    mp2 = box(b".mp2", bytes(28))
+    avc = box(b"avc1", bytes(78) + box(b"avcC", bytes.fromhex("0142001effe000")))
+    aac = box(b"mp4a", bytes(28) + box(b"esds", bytes(4) +
+              b"\x03\x16\0\x01\0\x04\x11\x40" + bytes(12) + b"\x05\x02\x12\x10"))
+    pcm = box(b"sowt", bytes(16) + words(65552, 0, 44100 << 16))
+
+    def movie(v, a, interleave=False, audio_first=False):
+        def layout(base):
+            data = bytearray()
+            vo, ao = [], []
+            vi = ai = 0
+            for i in range(max(len(vs), len(sizes)) if interleave else 1):
+                if audio_first:
+                    ao.append(base + len(data))
+                    data.extend(audio[ai:ai+sizes[i]])
+                    ai += sizes[i]
+                if i < len(vs):
+                    vo.append(base + len(data))
+                    n = vs[i] if interleave else len(bars)
+                    data.extend(bars[vi:vi+n])
+                    vi += n
+                if not interleave:
+                    data.extend(bytes(65536))
+                if not audio_first:
+                    ao.append(base + len(data))
+                    n = sizes[i] if interleave else len(audio)
+                    data.extend(audio[ai:ai+n])
+                    ai += n
+                if interleave:
+                    data.extend(bytes(2200))
+            tracks = track(True, v, vs, vo) + track(False, a, sizes, ao)
+            return box(b"moov", mvhd + tracks), box(b"mdat", data)
+        header, _ = layout(0)
+        return b"".join(layout(len(header) + 8))
+
+    yield 101, movie(video, mp2)
+    # The player requests audio first. Exercise three windows in both chunk orders.
+    yield 100, movie(video, mp2, True, True)
+    yield 101, movie(video, mp2, True)
+    yield 102, movie(video, aac)
+    yield 103, movie(avc, aac)
+    yield 104, movie(video, aac)
+    yield 105, movie(avc, mp2)
+    yield 110, movie(avc, mp2)
+    yield 106, box(b"moov", mvhd + box(b"mvex", b""))
+    yield 107, movie(video, mp2)[:-100]
+    yield 108, box(b"mdat", bytes(88200)) + box(b"moov", mvhd + track(False, pcm, range(44100), [8], 1))
+    for key, delta in [(b"mdhd", 16), (b"stsz", 12), (b"stco", 8), (b"stsc", 16)]:
+        pos = av.index(key) + delta
+        yield 109, av[:pos] + words(0) + av[pos+4:]
