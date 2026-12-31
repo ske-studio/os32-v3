@@ -1,0 +1,176 @@
+#include "mplay.h"
+#include "os32_media.h"
+#include "utf8.h"
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+
+extern KernelAPI *kapi;
+int os32_crt_open_flags = KAPI_O_LARGEFILE;
+static unsigned long out_start;
+
+int out_open(unsigned long hz)
+{
+    static const struct { u32 rate, lead; } modes[] = {
+        {48000, 7}, {44100, 7}, {22050, 3}
+    };
+    unsigned first = hz <= 44100 ? 1 : 0;
+    if (out_start == modes[first].rate) return 0;
+    if (out_start) {
+        if (sndl_close(SND2_CLOSE_DRAIN)) return 1;
+        out_start = 0;
+    }
+    for (unsigned i = first; i < sizeof(modes) / sizeof(modes[0]); i++) {
+        SND2_Fmt fmt = {modes[i].rate, 16, 2, SND2_ENC_S16LE, 0};
+        if (!sndl_open(&fmt, 512, modes[i].lead)) {
+            out_start = modes[first].rate;
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static int is_cd(const char *path)
+{
+    static const char *const names[] = {
+        ".cue", ".toc", ".ccd", ".mds", ".nrg", ".cdi", ".gdi",
+        ".bin", ".img", ".iso", ".mdf", ".cdr", ".toast", 0
+    };
+    const char *ext = strrchr(path, '.');
+    if (ext)
+        for (int i = 0; names[i]; i++)
+            if (!strcasecmp(ext, names[i])) return 1;
+    return 0;
+}
+
+static unsigned track(const char *s, char **end)
+{
+    if (*s < '0' || *s > '9') return 0;
+    unsigned long n = strtoul(s, end, 10);
+    return n <= 99 ? n : 0;
+}
+
+enum { NEXT, PREVIOUS, QUIT, ERROR };
+
+/* 画面と同じく ANK は 1 桁、全角は 2 桁。UTF-8 の文字単位で止める。 */
+static int columns(const char *text, int limit, int *bytes)
+{
+    int used = 0, width = 0;
+    while (text[used]) {
+        utf8_decode_t ch = utf8_decode((const u8 *)text + used);
+        int cells = unicode_to_ank(ch.codepoint) ? 1 : 2;
+        if (width + cells > limit) break;
+        width += cells;
+        used += ch.bytes_used;
+    }
+    if (bytes) *bytes = used;
+    return width;
+}
+
+static int play(Source *s, const char *path)
+{
+    char previous[160] = "", current[160];
+    const char *name = strrchr(path, '/');
+    name = name ? name + 1 : path;
+    int previous_width = 0;
+    int paused = 0, result = NEXT;
+    for (;;) {
+        unsigned long wait;
+        int rc = s->step(&wait);
+        if (rc == 1) break;
+        if (rc < 0) goto error;
+        int key = kapi->kbd_trygetchar();
+        if (key == 'q' || key == 27) {
+            result = QUIT;
+            break;
+        }
+        if (key == ' ') {
+            paused = !paused;
+            if (s->pause(paused)) goto error;
+        } else if (key == 'n' || key == 'p') {
+            int moved = s->skip(key == 'n' ? 1 : -1);
+            if (moved < 0) goto error;
+            if (!moved) {
+                result = key == 'n' ? NEXT : PREVIOUS;
+                break;
+            }
+        }
+        if (!rc) continue;
+        current[0] = paused ? '1' : '0';
+        if (s->line(current + 1, sizeof(current) - 1)) goto error;
+        if (strcmp(previous, current)) {
+            const char *prefix = paused ? os32_msg(M_PAUSED) : "";
+            int width = columns(prefix, 79, NULL) + 2 + columns(current + 1, 79, NULL);
+            int bytes;
+            width += columns(name, 79 - width, &bytes);
+            char title[79 * UTF8_MAX_BYTES + 1], spaces[80];
+            memcpy(title, name, bytes);
+            title[bytes] = 0;
+            int pad = previous_width > width ? previous_width - width : 0;
+            memset(spaces, ' ', pad);
+            spaces[pad] = 0;
+            os32_out("\r%s%s  %s%s", prefix, title, current + 1, spaces);
+            previous_width = width;
+            strcpy(previous, current);
+        }
+        kapi->sys_yield();
+        kapi->sys_halt();
+    }
+    goto done;
+error:
+    result = ERROR;
+done:
+    s->close();
+    if (*previous) os32_out("\n");
+    if (result == ERROR) os32_out(os32_msg(M_READ_ERROR), path);
+    return result;
+}
+
+int main(int argc, char **argv, KernelAPI *api)
+{
+    unsigned first = 0, last = 0;
+    int repeat = 0, start = 1;
+    os32_msg_bind("app:mplay", api->mem_alloc, MSG_MPLAY_BUF_BYTES);
+    while (start < argc && argv[start][0] == '-') {
+        const char *arg = argv[start++];
+        if (!strcmp(arg, "-r")) repeat = 1;
+        else if (!strcmp(arg, "-n") && start < argc) {
+            char *end;
+            first = track(argv[start++], &end);
+            if (!first) goto usage;
+            last = *end == '-' ? track(end + 1, &end) : first;
+            if (last < first || *end) goto usage;
+        } else goto usage;
+    }
+    if (start == argc) goto usage;
+    for (int i = start; i < argc; i++)
+        if (!*argv[i] || argv[i][0] == '-' || (first && !is_cd(argv[i]))) goto usage;
+
+    sndl_init(api);
+    int status = 0, failed = 0, count = argc - start, action = NEXT;
+    for (int i = start; i < argc;) {
+        Source s;
+        const char *path = argv[i];
+        int rc = is_cd(path) ? src_cd_open(path, first, last, repeat && count == 1, &s)
+                             : src_media_open(path, 0, &s);
+        if (rc) {
+            status = 1;
+            if (++failed == count) break;
+            action = NEXT;
+        } else {
+            failed = 0;
+            action = play(&s, path);
+            if (action == ERROR) status = 1;
+            if (action == QUIT || action == ERROR) break;
+        }
+        if (action == PREVIOUS) {
+            if (i > start) i--;
+        } else if (++i == argc && repeat) i = start;
+    }
+    if (out_start && sndl_close(status || action == QUIT ? SND2_CLOSE_ABORT : SND2_CLOSE_DRAIN))
+        status = 1;
+    return status;
+usage:
+    os32_out("%s", os32_msg(M_USAGE));
+    return 2;
+}

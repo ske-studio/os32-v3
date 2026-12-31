@@ -5,6 +5,8 @@
 
 - 対象の形式と対象外は §2。境目 (甲) = 解釈はユーザーランドのライブラリ、カーネルは対応表を受ける口 1 つと生の像の見分けだけ。大きさと行数は全部見積もり (測っていない)。
 
+> 2026-12-31 (U202): 命令 `cdplay` は、再生を `mplay` に移し、残り (一覧・書き出し・losetup の下請け) を `cdimg` に改名した。本文はその名前に直してある。
+
 ## 1 実物の確認 (「新設」と書いていない物は実在)
 | 物 | 場所 | 使い方 |
 |---|---|---|
@@ -17,7 +19,7 @@
 | 声と流れの口 | sdk/include/os32/sndl.h。声は番地を持つだけ (mix.c)、16 ビットは機種によらず下位が先 (mix.c)。44.1 kHz・16 ビット・ステレオは 3 装置とも受ける (awacs_hw.c、cs4231/pcm_hw.c、pcm86_hw.c) | sndl は変えない |
 | 流れの条件 | sys/hal/sound/snd2_caps.c: 周期は 2 のべき、先行 < 4096/周期。積める量は (先行+1)×周期 = 最大 4096 フレーム (約 93 ms) | `sndl_open(&fmt, 512, 7)` |
 | `unicode_to_jis(u32 cp)` | sdk/kapi.json → sys/kern/console/unicode_file.c (メモリの上の二分探索、JIS を返す) | Shift_JIS の記述を UTF-8 に直す表 |
-| コマンドとライブラリの置き方 | build/apps.mk、build/libs.mk、build/app.conf、userland/deploy.yaml。リンクは `--gc-sections` (build/config.mk、build/ppc-user.mk)。PowerMac も loop あり (sys/conf/images/powermac.mk) | cdplay.c を置けば両機種に組まれる |
+| コマンドとライブラリの置き方 | build/apps.mk、build/libs.mk、build/app.conf、userland/deploy.yaml。リンクは `--gc-sections` (build/config.mk、build/ppc-user.mk)。PowerMac も loop あり (sys/conf/images/powermac.mk) | cdimg.c を置けば両機種に組まれる |
 
 ## 1b データの流れ (U194)
 | 通す所 | 1 回の量 | 設計の単位と回数 | 並びと境界 |
@@ -26,13 +28,13 @@
 | 再生: 像 → 置き場 → 声 | **13 区画 = 30,576 B** | read() 1 回と `sndl_voice_submit` 1 回 (写さない)。約 0.17 秒に 1 回 | 64 KB にしない理由: 読みは同期で、その間 `sndl_pump` が呼べない。積める量は約 93 ms なので、1 回の読みをそれより十分短くする (63.5 KB は USB 1.1 で約 73 ms の見積もり、未計測)。1 枚は続いた範囲だけで、曲・範囲・ファイルの終わりで短く切る |
 | FLAC | 入力は 32 KB の窓 (同じ理由)、出力は 13 区画 (7,644 フレーム) | read() 1 回 = 32 KB、`onRead` は窓から写す。復号は 1 回で 13 区画ぶん頼む | ビット単位の復号は dr_flac の中 (形式がビット列)。バイト順の入れ替え (MOTOROLA、PowerMac での FLAC) は置き場 1 枚を関数 1 回で (32 ビットずつ) |
 | 記述ファイル | 全体 (文字の記述は 64 KB まで、超えたら「開けない」) | read() 1 回 | 解析は置き場の上 |
-| `cdplay -x` | 32 区画 | `cd_read_data` 1 回 → fwrite 1 回 | — |
+| `cdimg -x` | 32 区画 | `cd_read_data` 1 回 → fwrite 1 回 | — |
 
 ## 2 形式の表、既製品を先に探した結果 (U198)
 | 形式 | マウント | 再生 | 手本 |
 |---|---|---|---|
-| .iso / .cdr・.toast (2048 の並び) | .iso はカーネルだけ (今のまま)。.cdr・.toast はカーネルが拡張子を知らないので cdplay 経由 | データ 1 曲 | — |
-| 単独の .bin・.img・.iso・.mdf (生 2352・2448) | .bin・.img・.iso は、最初と次の同期が 2352 か 2448 B の間隔で並ぶ物をカーネルが見分ける。ほかは cdplay 経由 | データ 1 曲 (名指しした物だけを開く) | ECMA-130 |
+| .iso / .cdr・.toast (2048 の並び) | .iso はカーネルだけ (今のまま)。.cdr・.toast はカーネルが拡張子を知らないので cdimg 経由 | データ 1 曲 | — |
+| 単独の .bin・.img・.iso・.mdf (生 2352・2448) | .bin・.img・.iso は、最初と次の同期が 2352 か 2448 B の間隔で並ぶ物をカーネルが見分ける。ほかは cdimg 経由 | データ 1 曲 (名指しした物だけを開く) | ECMA-130 |
 | .cue (BINARY・MOTOROLA・WAVE・FLAC、1 本・曲ごと、MODE1/2048・MODE1/2352・MODE2/2336・MODE2/2352・CDI/2352・AUDIO・CDG、PREGAP・INDEX 00、REM SESSION) | ○ | ○ | MAME |
 | .toc + .bin (cdrdao)、.gdi (LBA 45000 から第 2 セッション。マウントは最後のデータのセッションの記述子を見せる) | ○ | ○ | MAME |
 | .ccd + .img、.mds + .mdf、.nrg、.cdi (複数セッションを含む) | ○ | ○ | NP2kai、BizHawk、新しい .nrg は MAME |
@@ -78,30 +80,30 @@ int loop_dev_attach_cd(const char *vfs_path, int slot, const OS32_LoopCdMap *map
 | 場面 | 扱い |
 |---|---|
 | 複数セッション | 各データの曲をディスク全体の LBA で行にする。データのある最後のセッションの始まり S が 0 でなければ、16 番の 1 区画だけを S+16 の位置に替える (元の行は 0〜15 と 17〜 に割れる。元が音か穴なら 1 行足すだけ)。古いセッションのファイルも読める |
-| データが 2 本以上のファイルに分かれる像、8 行を超える像 | 付けない。`cd_data_map` が OS32_ERR_NOSYS、losetup が断りを 1 行出す。`cdplay -x` で .iso にしてから付ける。一部だけ見せる事と自動の展開はしない |
+| データが 2 本以上のファイルに分かれる像、8 行を超える像 | 付けない。`cd_data_map` が OS32_ERR_NOSYS、losetup が断りを 1 行出す。`cdimg -x` で .iso にしてから付ける。一部だけ見せる事と自動の展開はしない |
 | mode 2 | 生 2352 は 24 B 目から、2336 は 8 B 目から 2048 B を見せる。form 2 (2324 B) のファイルはマウントからは正しく読めない |
 | PVD の大きさがセッションの中の相対値の像 | 今は入れない (実在が未確認)。台帳の行に含める (§11) |
 
 ## 4 利用者の入口 (両機種で同じ。GUI の端末が losetup を断る件は範囲外で、受入は CUI)
 | 打つ物 | 動き |
 |---|---|
-| `losetup <像> <スロット>` | 綴りも表示も今のまま。カーネルが -2 を返した時だけ、シェルが `cdplay -a` を起こす (下)。`mount`・`umount`・`losetup -d`・`-l` は変えない |
-| `cdplay <像> [曲[-曲]] [-r]` | 再生。曲を省くと最初の音の曲から最後まで。データの曲は飛ばす。`-r` は範囲を繰り返す |
-| `cdplay -l <像>` | 曲の一覧 (`Tr Ses 種類 開始 長さ LBA`、時刻は 分:秒:フレーム) |
-| `cdplay -x <像> <出力.iso>` | 0 番から最後のデータの区画までを、`cd_read_data` で 32 区画ずつ書く。データが無ければ「データの曲がありません」で 1 |
+| `losetup <像> <スロット>` | 綴りも表示も今のまま。カーネルが -2 を返した時だけ、シェルが `cdimg -a` を起こす (下)。`mount`・`umount`・`losetup -d`・`-l` は変えない |
+| `mplay [-r] [-n 曲[-曲]] <像>` | 再生。曲を省くと最初の音の曲から最後まで。データの曲は飛ばす。`-r` は範囲を繰り返す |
+| `cdimg -l <像>` | 曲の一覧 (`Tr Ses 種類 開始 長さ LBA`、時刻は 分:秒:フレーム) |
+| `cdimg -x <像> <出力.iso>` | 0 番から最後のデータの区画までを、`cd_read_data` で 32 区画ずつ書く。データが無ければ「データの曲がありません」で 1 |
 ```c
 /* cmd_mnt.c の周り。try_exec (sh_exec.inc) は static を外して shell.h に宣言する。空白のあるパスは try_exec が囲む */
 ret = g_api->loop_attach(argv[1], slot);
-if (ret == -2) {                                         /* カーネルが知らない形式は cdplay に任せる */
-    char *cd[] = {"cdplay", "-a", argv[1], argv[2]};  int kind, code;
-    (void)try_exec("/bin/cdplay.bin", 4, cd, &kind, &code);  if (kind == EXEC_KIND_EXITED) ret = -code; }
+if (ret == -2) {                                         /* カーネルが知らない形式は cdimg に任せる */
+    char *cd[] = {"cdimg", "-a", argv[1], argv[2]};  int kind, code;
+    (void)try_exec("/bin/cdimg.bin", 4, cd, &kind, &code);  if (kind == EXEC_KIND_EXITED) ret = -code; }
 switch (ret) { /* 今の行はそのまま */ case -5: sh_msg(ATTR_RED, M_LOOP_EXTRACT); return SH_STATUS_ERROR; }
 ```
-- 書式の正しい `cdplay -a` は何も表示しない。スロットは 0〜3 の 1 桁で、書式の誤りは使い方を出して 2。終了値: 0 = 付いた、1〜4 = `loop_attach_cd` の -1〜-4 (開けない・壊れた・データの曲が無い像は 2)、5 = 直接はつなげない。cdplay が無い FD・MINIMAL では今の -2 の文言のまま。
-- 新しい文言は 1 つ (ja・en): M_LOOP_EXTRACT `losetup: この像は 1 本のファイルとしてつなげません。cdplay -x で .iso にしてから付けてください`。
-- 像の見分け (`cd_open`、losetup と cdplay で同じ): 拡張子 → 生の同期 → 2048 の並び。形式の印 (NRG・MDS など) は、その形式の読み手が自分で確かめ、違えば「開けない」。**同じ名前の記述ファイルは探さない** (`game.bin` は生の 1 曲)。記述ファイルから像を探す向き (.ccd → 同名の .img) は残す。カーネルは先頭の 2 つの同期だけを見る。`cd_open` は像の大きさが間隔の倍数かも確かめる。.img だけではセッションを区別できない。最後のデータのセッションを読むには .ccd を指す。
-- 再生の表示は 1 行を 1 秒ごとに書き直す: `[再生] 02/03  00:00 / 00:05` (一時停止は `[停止]`)。鍵: 空白 = 一時停止と再開、`n`・`p` = 範囲の中の次・前の曲 (最後の曲で `n` は終わり、`-r` なら最初の曲。最初の曲で `p` はその曲の頭)、`q`・ESC = 終わる。文言は `app:cdplay` (ja・en)。
-- cdplay の終了値: 0 = 最後まで・q・一覧と書き出しができた、1 = 開けない・対応していない・読めない・音の装置が無い・音の曲が無い (「音の曲がありません。.cue などの記述ファイルがあれば、そちらを指定してください」)、2 = 使い方。
+- 書式の正しい `cdimg -a` は何も表示しない。スロットは 0〜3 の 1 桁で、書式の誤りは使い方を出して 2。終了値: 0 = 付いた、1〜4 = `loop_attach_cd` の -1〜-4 (開けない・壊れた・データの曲が無い像は 2)、5 = 直接はつなげない。cdimg が無い FD・MINIMAL では今の -2 の文言のまま。
+- 新しい文言は 1 つ (ja・en): M_LOOP_EXTRACT `losetup: この像は 1 本のファイルとしてつなげません。cdimg -x で .iso にしてから付けてください`。
+- 像の見分け (`cd_open`、losetup と cdimg で同じ): 拡張子 → 生の同期 → 2048 の並び。形式の印 (NRG・MDS など) は、その形式の読み手が自分で確かめ、違えば「開けない」。**同じ名前の記述ファイルは探さない** (`game.bin` は生の 1 曲)。記述ファイルから像を探す向き (.ccd → 同名の .img) は残す。カーネルは先頭の 2 つの同期だけを見る。`cd_open` は像の大きさが間隔の倍数かも確かめる。.img だけではセッションを区別できない。最後のデータのセッションを読むには .ccd を指す。
+- 再生の表示・鍵・文言は [MEDIA_DESIGN](../sound/MEDIA_DESIGN.md) §8 (`mplay`)。
+- mplay (CD の像) と cdimg の終了値: 0 = 最後まで・q・一覧と書き出しができた、1 = 開けない・対応していない・読めない・音の装置が無い・音の曲が無い (「音の曲がありません。.cue などの記述ファイルがあれば、そちらを指定してください」)、2 = 使い方。
 
 ## 5 SDK の口と再生
 ```c
@@ -140,7 +142,7 @@ cdp_pump:  sndl_voice_done で返った枚を空きにする; 空きがあり範
 cdp_seek:  sndl_voice_reset → sndl_voice_done を空になるまで回収 → 位置を変える → 1 枚入れる → 一時停止中でなければ sndl_voice_play
 cdp_stop:  sndl_voice_reset → done を全部回収 → sndl_voice_delete → 置き場を free (回収しないと mix.c の枠が残る)
 cdp_pos:   まだ返っていない一番古い枚の始まり (枚ごとに曲と LBA を持つ)。刻みは約 0.17 秒
-cdplay:    sndl_init → sndl_open(&fmt, 512, 7) → cdp_start → { cdp_pump → sndl_pump → 鍵 → 表示 → sys_yield → sys_halt }。最後まで = cdp_stop → sndl_close(DRAIN)、q・ESC = cdp_stop → sndl_close(ABORT) → cd_close。開けなければ「音の装置がありません」で 1
+mplay:     sndl_init → sndl_open(&fmt, 512, 7) → cdp_start → { cdp_pump → sndl_pump → 鍵 → 表示 → sys_yield → sys_halt }。最後まで = cdp_stop → sndl_close(DRAIN)、q・ESC = cdp_stop → sndl_close(ABORT) → cd_close。開けなければ「音の装置がありません」で 1
 ```
 - 止めた後も、混ぜ終わった分 (最大約 93 ms) は鳴る。ほかの音と混ぜるアプリは、自分の流れの上で `cdp_pump` → `sndl_pump` の順に呼ぶ。整数だけ (浮動小数点は使わない)。
 - 本物の CD は後で、`cd_open` が装置の名前を見て別の読みに回す (公開の口は変えない)。今はそのための欄を足さない。
@@ -149,9 +151,9 @@ cdplay:    sndl_init → sndl_open(&fmt, 512, 7) → cdp_start → { cdp_pump �
 | 所 | 両機種 | 注 |
 |---|---|---|
 | カーネル、shell.bin (FD・MINIMAL) | 約 +1 KB (bss は増えない)、約 +0.3 KB | FD と常駐の増減を両機種で S1 の報告に書く (今の FD の残りは未確認) |
-| cdplay.bin (NORMAL、`tags: [programs]`) | 約 55 KB (記述の読み手 14、dr_flac 15〜25、再生と表示 8、ほか) | S3 で測る |
-| cdplay のヒープ | PCM 122 KB + FLAC (窓 32 KB + 本体 約 37 KB) + 記述 64 KB + 表 18 KB。`-x` は 64 KB | build/app.conf `userland/cmds/cdplay 130 524288` |
-- build/libs.mk: `$(eval $(call DEFINE_LIB,libos32cd,userland/lib/cd,-ffunction-sections,))`、`INC_libos32cd = -Ilib/dr_flac -Ilib`。build/apps.mk: `APP_GRP_cdplay = $(LIBDIR)/libos32cd.a $(LIBDIR)/libos32sndl.a $(UTF8_OBJ)`、`APP_MSG_NAMES` に cdplay。PowerMac は同じ mk を共有する。userland/deploy.yaml: `/bin/cdplay.bin` を「一般プログラム → /bin/」の並び (`tags: [programs]`) に置く。出力の置き場は今のコマンドと同じ。
+| cdimg.bin (NORMAL、`tags: [programs]`) | 約 45 KB (記述の読み手 14、dr_flac 15〜25、ほか) | S3 で測る |
+| cdimg のヒープ | FLAC (窓 32 KB + 本体 約 37 KB) + 記述 64 KB + 表 18 KB。`-x` は 64 KB | build/app.conf `userland/cmds/cdimg 130 524288` |
+- build/libs.mk: `$(eval $(call DEFINE_LIB,libos32cd,userland/lib/cd,-ffunction-sections,))`、`INC_libos32cd = -Ilib/dr_flac -Ilib`。build/apps.mk: `APP_GRP_cdimg = $(LIBDIR)/libos32cd.a $(UTF8_OBJ)`、`APP_MSG_NAMES` に cdimg。PowerMac は同じ mk を共有する。userland/deploy.yaml: `/bin/cdimg.bin` を「一般プログラム → /bin/」の並び (`tags: [programs]`) に置く。出力の置き場は今のコマンドと同じ。
 - lib/dr_flac/dr_flac.h と README.OS32 (コミットとマクロ)。build/sources/ownership.mk に「第三者の物」、LICENSES/ に表示。警告で落ちる時は cd_flac.o の規則だけ警告を外し、dr_flac.h は直さない。64 ビットの補助関数がリンクで足りない時は lib/divdi3.c と同じ置き方で足す。
 
 ## 8 ファイルごとの変更と新しい関数
@@ -165,26 +167,26 @@ cdplay:    sndl_init → sndl_open(&fmt, 512, 7) → cdp_start → { cdp_pump �
 | userland/lib/cd/cd_core.c (新設) | `cd_open` と振り分け、単独、表の 3 関数、読み、`cd_read_raw`・`cd_read_data`・`cd_data_map`・`cd_toc`・`cd_close` | 400 |
 | userland/lib/cd/cd_text.c・cd_wave.c・cd_flac.c・cd_play.c (新設) | §5 | 70・70・90・220 |
 | userland/lib/cd/cd_cue.c・cd_toc.c・cd_ccd.c・cd_mds.c・cd_nrg.c・cd_cdi.c・cd_gdi.c (新設) | 記述 → 区間の表 | 260・160・130・150・180・170・70 |
-| userland/cmds/cdplay.c (新設) | 引数、`-l`・`-a`・`-x`、再生の表示と鍵 | 330 |
+| userland/cmds/cdimg.c (新設) | 引数、`-l`・`-a`・`-x` (再生の表示と鍵は userland/cmds/mplay/) | 180 |
 | build/libs.mk・apps.mk・app.conf・sources/ownership.mk、userland/deploy.yaml、LICENSES/、lib/dr_flac/ (無改変 13,096 行) | §7 | +15 |
 | tools/cdimg/mkcdtest.py (新設、登録しない) | 受入の像を作る台本 | 250 |
-| docs/06_filesystem.md §6-6、docs/manpages/losetup.1・cdplay.1 (新設)、sdk/README.md、docs/KAPI_SPEC.md §3-2、持越し台帳 | 文書 | — |
+| docs/06_filesystem.md §6-6、docs/manpages/losetup.1・cdimg.1 (新設)、sdk/README.md、docs/KAPI_SPEC.md §3-2、持越し台帳 | 文書 | — |
 
 | 関数 | 置く段 | 書く段 | 呼び手 |
 |---|---|---|---|
 | `cd_sniff`・`attach_cd`・`cd_blk_read`・`loop_dev_attach_cd`・`platform_loop_dev_attach_cd` | S0 | S1 | attach_fd / attach_fd / Device と `loop_dev_read_lba` / 包み / KAPI |
-| `cd_open`・`cd_close`・`cd_toc`・`cd_read_raw`・`cd_read_data`・`cd_data_map`、`cd_name_add`・`cd_span_add`・`cd_track_add`、`cd_open_bare`・`cd_open_cue`、`cd_text_load`・`cd_wave_open` | S0 | S2 | cdplay・cd_play.c・アプリ / 形式の読み手 / `cd_open` / 文字の形式の読み手と `cd_open_cue` |
-| `cdp_start`・`cdp_pump`・`cdp_pause`・`cdp_seek`・`cdp_pos`・`cdp_volume`・`cdp_stop`、`cd_flac_open`・`cd_flac_read`・`cd_flac_close` | S0 | S3 | cdplay・アプリ / cd_core.c |
+| `cd_open`・`cd_close`・`cd_toc`・`cd_read_raw`・`cd_read_data`・`cd_data_map`、`cd_name_add`・`cd_span_add`・`cd_track_add`、`cd_open_bare`・`cd_open_cue`、`cd_text_load`・`cd_wave_open` | S0 | S2 | cdimg・cd_play.c・アプリ / 形式の読み手 / `cd_open` / 文字の形式の読み手と `cd_open_cue` |
+| `cdp_start`・`cdp_pump`・`cdp_pause`・`cdp_seek`・`cdp_pos`・`cdp_volume`・`cdp_stop`、`cd_flac_open`・`cd_flac_read`・`cd_flac_close` | S0 | S3 | mplay・アプリ / cd_core.c |
 | `cd_open_toc`・`cd_open_ccd`・`cd_open_mds`・`cd_open_nrg`・`cd_open_cdi`・`cd_open_gdi` | S0 | S4 | `cd_open` |
-| cdplay.c: `main` / `do_list`・`do_attach`・`do_extract` / `do_play` | S0 | S0 / S2 / S3 | — / main / main |
+| cdimg.c と mplay/src_cd.c: `main` / `do_list`・`do_attach`・`do_extract` / `do_play` | S0 | S0 / S2 / S3 | — / main / main |
 
 ## 9 段の表
 | 段 | 中身 | 読む節 | 回す検査・完了条件 | 並列 |
 |---|---|---|---|---|
 | S0 スタブ | §8 の新しいファイルと関数を全部 NOSYS で置く (`STUB(Sn)`)。`cd_sniff` のスタブは「CD でない」を返し、今の動きを変えない。§10 の sources 4 本に `loop_dev_cd.inc` を足す。KAPI v130 (生成は KAPI_SPEC §3-1)、lib/dr_flac、ビルドの規則 | 3・5・7・8 | 両機種で `make clean` が終わってから `make all`。kapi_sync・kapi_abi・build_sources・package_machines・c_dialect・pc98_loop_mount | 先頭 |
 | S1 カーネルとシェル | loop の 3 関数と包み直し、V86、`try_exec`、losetup、台の 2 場面 | 1・1b・3・4・11 | pc98_loop_mount・pc98_loop_mount_regress・ext2_bigfile・usbstor_blk_host・nfd_bios_read・ext2_medium_select_host・input_shell_policy・input_exec_command。FD と常駐の増減を報告 | S2 と並列可 |
-| S2 ライブラリの核 | cd_core・cd_text・cd_cue・cd_wave、`cdplay -l`・`-a`・`-x`、台本 (cue の分) | 1b・2・4・5 | 両機種の `make all`。ゲストの受入 (S1 の取り込みの後) は §11 の 1〜3 を cue と単独で。手順 2 はデータが 2 本のファイルの .cue で行う | S1 と並列可 |
-| S3 再生と FLAC | cd_play・cd_flac、`do_play` | 1b・4・5・6 | 両機種の `make all`。**`nm` で cdplay に浮動小数点の関数 (`*_f32`・二分探索の位置決め) が残っていない事**。ゲストで §11 の 4 | S2 の後。S4 と並列可 |
+| S2 ライブラリの核 | cd_core・cd_text・cd_cue・cd_wave、`cdimg -l`・`-a`・`-x`、台本 (cue の分) | 1b・2・4・5 | 両機種の `make all`。ゲストの受入 (S1 の取り込みの後) は §11 の 1〜3 を cue と単独で。手順 2 はデータが 2 本のファイルの .cue で行う | S1 と並列可 |
+| S3 再生と FLAC | cd_play・cd_flac、`do_play` | 1b・4・5・6 | 両機種の `make all`。**`nm` で cdimg に浮動小数点の関数 (`*_f32`・二分探索の位置決め) が残っていない事** (cdimg だけの条件。mplay は MP3 などで浮動小数点を使う)。ゲストで §11 の 4 | S2 の後。S4 と並列可 |
 | S4 記述の形式 | toc・ccd・mds・nrg・cdi・gdi、台本の残り | 2・3 の場面の表・5 の cd_int.h | 両機種の `make all`。ゲストで §11 の 1〜3 を各形式 | S2 の後。形式ごとに並列可 |
 | S5 文書 | §8 の文書 | 4・5 | os32-land-docs の形 | 最後 |
 
@@ -202,9 +204,9 @@ cdplay:    sndl_init → sndl_open(&fmt, 512, 7) → cdp_start → { cdp_pump �
 - **弱い所**: ccd・mds・nrg・cdi は読み手と同じ資料から作るので、資料の読み違いは見つからない。「ユーザーの手元の像で試した結果を待つ」行を持越し台帳に 1 行置く (PVD が相対値の像もここに含める)。実機 (Ra266、PowerMac) の音も台帳に 1 行ずつ。
 - **pc98emu での手順** (CUI。像は /host。PowerMac の QEMU でも同じ。ただし mac99 には PCM の出力が無いので、手順 4 は「音の装置がありません」と終了値 1 を見て、音は G4 の実機で確かめる):
   1. `losetup /host/t.cue 0` → `losetup: lo0 に接続しました: /host/t.cue` → `mount /loop lo0 iso9660` → `cat /loop/HELLO.TXT` が元と同じ → `umount /loop` → `losetup -d 0`。t.bin と各形式でも同じ。複数セッションの像では、古いセッションのファイルも読む。
-  2. `losetup /host/t.gdi 0` → M_LOOP_EXTRACT の 1 行、`echo $?` が 1 → `cdplay -x /host/t.gdi /tmp/t.iso` → 1 と同じ。
-  3. `cdplay -l /host/t.cue` の行が、作った時の曲の表と同じ。
-  4. `cdplay /host/t.cue 2-3` → 音が出て時刻が進む。空白で止まり、もう一度で進む。`n` で曲が 3 になり音が高くなる。最後まで待つと終わり、`echo $?` が 0。`-r` では 3 の後に 2 へ戻る。`q` で終わる。WAVE・FLAC・MOTOROLA の像でも同じ。
+  2. `losetup /host/t.gdi 0` → M_LOOP_EXTRACT の 1 行、`echo $?` が 1 → `cdimg -x /host/t.gdi /tmp/t.iso` → 1 と同じ。
+  3. `cdimg -l /host/t.cue` の行が、作った時の曲の表と同じ。
+  4. `mplay -n 2-3 /host/t.cue` → 音が出て時刻が進む。空白で止まり、もう一度で進む。`n` で曲が 3 になり音が高くなる。最後まで待つと終わり、`echo $?` が 0。`-r` では 3 の後に 2 へ戻る。`q` で終わる。WAVE・FLAC・MOTOROLA の像でも同じ。
 
 ## 12 確定 (2026-12-31、Opus の採否と r2 の確かめ、PM が反映)
 未決なし。r2 の確かめ (Opus) の A1〜A10 を反映した: onTell、S0 の sources とスタブの戻り値、Shift_JIS の 2 字と半角カナ・BOM、間隔 2448 の音、utf8 のビルドの行、台の像の配列、4 GiB 超、ファイルの大きさと端数、S2 の受入の時期。AIFF は「対応していない」。

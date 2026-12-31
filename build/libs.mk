@@ -95,6 +95,7 @@ LIBMMTIME_OBJ = $(LIBDIR)/libmmtime.a
 $(eval $(call DEFINE_LIB,libos32g3d,sdk/g3d,-ffunction-sections,))
 $(eval $(call DEFINE_LIB,libos32sndl,sdk/sndl,-ffunction-sections,))
 $(eval $(call DEFINE_LIB,libos32cd,userland/lib/cd,-ffunction-sections,))
+$(eval $(call DEFINE_LIB,libos32media,userland/lib/media,-ffunction-sections,))
 
 # libos32math — 整数数学ライブラリ (最も基底)
 $(eval $(call DEFINE_LIB,libos32math,userland/lib/math,,))

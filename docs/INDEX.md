@@ -96,9 +96,9 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | PC-98 の後ろの OS32 区画 | [LBA28 と他 OS から見える範囲](decisions/fs/PC98_LARGE_PART_DESIGN.md) |
 | ext2 の mount 条件と更新時の制限 | [媒体の判定](decisions/fs/EXT2_FEATURES_DESIGN.md) |
 | ext2 formatter の媒体解決と二入口の互換性 | [媒体解決の設計](decisions/fs/EXT2_MEDIUM_RESOLVE_DESIGN.md) |
-| 音と動画の再生 (mplay、libos32media。設計は確定、未着手) | [MEDIA_DESIGN](decisions/sound/MEDIA_DESIGN.md) | [TASK_MEDIA](tasks/v3/TASK_MEDIA.md) |
+| 音と動画の再生 (mplay、libos32media) | [MEDIA_DESIGN](decisions/sound/MEDIA_DESIGN.md) | [TASK_MEDIA](tasks/v3/TASK_MEDIA.md)、[mplay.1](manpages/mplay.1) |
 | アプリの中のスレッド (設計は確定、未着手) | [THREADS_DESIGN](decisions/exec/THREADS_DESIGN.md) | [TASK_THREADS](tasks/v3/TASK_THREADS.md) |
-| CD のイメージのマウントと音楽の再生 (cdplay、libos32cd) | [CD_IMAGE_DESIGN](decisions/fs/CD_IMAGE_DESIGN.md) | [TASK_CD_IMAGE](tasks/v3/TASK_CD_IMAGE.md)、[cdplay.1](manpages/cdplay.1) |
+| CD のイメージのマウントと音楽の再生 (cdimg、mplay、libos32cd) | [CD_IMAGE_DESIGN](decisions/fs/CD_IMAGE_DESIGN.md) | [TASK_CD_IMAGE](tasks/v3/TASK_CD_IMAGE.md)、[cdimg.1](manpages/cdimg.1) |
 | hdprep の対象ドライブの指定 (両機種で `hdprep [DRIVE] [MB]`、拡張 HDD の口) | [HDPREP-DRIVE の設計](decisions/fs/HDPREP_DRIVE_DESIGN.md) |
 | PowerMac の root と部品の検証 | [root_pair.md](design/platform/powermac/root_pair.md) | CRC と rd0 の公開条件 |
 | PowerMac の HDD 更新 | [PPC_HSYNC_DESIGN.md](decisions/ppc/PPC_HSYNC_DESIGN.md) | 起動の選択、LAN 更新と復旧 |

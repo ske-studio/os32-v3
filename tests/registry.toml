@@ -17895,6 +17895,25 @@ mutations = [
 ]
 
 [[check]]
+id = "media_core"
+class = "lib"
+x86_seconds = { pc98 = 2 }
+spec = { path = "docs/decisions/sound/MEDIA_DESIGN.md", section = "13. 検査と受入" }
+subsystem = "sound"
+level = "L1"
+sources = ["userland/lib/media", "userland/cmds/mplay/mplay.c", "userland/cmds/mplay/mplay.h", "sdk/include/os32/os32_media.h", "sdk/include/os32/sndl.h", "sdk/include/os32/os32_cpu.h", "sys/include/endian_le.h", "tests/support/fixtures/media", "tests/support/fixtures/fail.h"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "WAV の 1 kHz・0.1 秒と 10 秒の PCM 枚数と上昇交差、高い周波数の平均と端数、装置を試す順、停止・再開と終了、非対応形式の情報、MMX・FPU の不足を確認する"
+limits = "ホストの声とファイルの代役。実音と CD の操作はゲスト受入"
+gates = ["push", "main"]
+mutations = [
+    { id = "short_silence", config = "pc98", when = "after_build", replace = "userland/lib/media/aout.c", old = "n >= 2 || a->done", new = "n >= 2", fail = "FAIL stop" },
+    { id = "ignore_mmx", config = "pc98", when = "after_build", replace = "userland/lib/media/media.c", old = "OS32_CPU_FPU | OS32_CPU_MMX", new = "OS32_CPU_FPU", fail = "FAIL cpu" },
+]
+
+[[check]]
 id = "ppc_dma_pool"
 class = "kernel"
 ppc_seconds = { link-sh = 300 }

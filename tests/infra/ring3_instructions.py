@@ -18,9 +18,9 @@ EXTENDED = {0, 1, 2, 3, 6, 0x20, 0x21, 0x22, 0x23, 0x24, 0x26,
             0xab, 0xac, 0xad, 0xaf, 0xb2, 0xb3, 0xb4, 0xb5, 0xb6, 0xb7,
             0xba, 0xbb, 0xbc, 0xbd, 0xbe, 0xbf}
 PREFIX = {0x26, 0x2e, 0x36, 0x3e, 0x64, 0x65, 0x66, 0x67, 0xf0, 0xf2, 0xf3}
-# os32_cpu_caps (SMSW and ID-guarded CPUID) inlines here. Without MMX
-# the decoder returns 0 before touching the output (docs/09_exec.md).
-MMX = {"mpeg_idct_fast"}
+# os32_cpu_caps (SMSW and ID-guarded CPUID) inlines in media_open and
+# mpeg_idct_fast. media_open gates md_pcm_convert on MMX (docs/09_exec.md).
+MMX = {"mpeg_idct_fast", "md_pcm_convert", "media_open"}
 FAULT = {"userland/diag/x86/faulttest.elf", "userland/diag/x86/h3a.elf", "userland/diag/x86/h3b.elf"}
 
 

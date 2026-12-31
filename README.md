@@ -62,7 +62,7 @@ submodule の `apps/` と `game/` は**非公開**で、無くても OS は全�
 | 導入と更新 | `install` `cdinst` `hsync` |
 | システム | `ver` `mem` `date` `time` `lspci` `gfxmode` `lang` `ime` `cfg` `reboot` |
 | ホストとの連携 | `sfs` `rshell` `wget` `lpr` `hclip` `hdate` `imgview` |
-| 音 | `mucom` `cdplay` |
+| 音 | `mucom` `mplay` `cdimg` |
 
 全部の一覧と書式は [シェルの説明](docs/07_shell.md) にあります。
 
@@ -95,7 +95,7 @@ submodule の `apps/` と `game/` は**非公開**で、無くても OS は全�
 - **PC-98**: FM 音源 (OPN / OPNA)、86 音源の PCM、CS4231 (WSS 系) の PCM。**PowerMac**: 内蔵の音声出力 (Screamer)
 - FM 音源の無い機械でも、ソフトウェアの OPNA で FM の曲を鳴らせます
 - `mucom` は MUCOM88 の曲をコンパイルして再生します
-- `cdplay` は CD のイメージ (CUE・CCD・MDS・NRG など) の音楽を再生し、`losetup` で中のデータも読めます。エミュレータと両方の実機で、再生が最後まで進む事を確かめました (実機の音を耳で聴いた確認と、MDS・NRG などを普通のソフトで作ったイメージの確認はこれから)
+- `mplay` は WAV と CD のイメージ (CUE・CCD・MDS・NRG など) の音楽を再生します。`cdimg` で曲の一覧と .iso への書き出しができ、`losetup` で中のデータも読めます。エミュレータと両方の実機で、旧コマンドでの CD の再生が最後まで進む事を確かめました (実機の音を耳で聴いた確認と、MDS・NRG などを普通のソフトで作ったイメージの確認はこれから)
 
 ### ネットワークとホストの連携
 

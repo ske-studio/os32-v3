@@ -300,8 +300,9 @@ ISO 9660 Level 1 を読み取り専用で VFS 経由で提供する。ISO9660 �
 CD ドライブ (ATAPI) だけが部品 `/boot/atapi.mod` (ID `ATAPI`、POST_ROOT、カーネルとの PAIR 必須) になる。
 ドライブの無い機械では部品のページを返す。ネットワーク CD は部品なしで読める。CD の .iso は losetup で loop に読み取り専用で装着し、iso9660 でマウントできる。
 .cue などの CD のイメージも同じ手順で読み取り専用で付く。生の区画 (2352・2448 バイト) の .bin・.img・.iso はカーネルが見分け、
-ほかの形式は losetup が `cdplay` に解釈を任せる。データが 2 本以上のファイルに分かれた像や、対応表が 8 行を超える像は `cdplay -x` で .iso にしてから付ける
-([losetup.1](manpages/losetup.1)、[cdplay.1](manpages/cdplay.1)、[設計](decisions/fs/CD_IMAGE_DESIGN.md))。
+ほかの形式は losetup が `cdimg` に解釈を任せる。データが 2 本以上のファイルに分かれた像や、対応表が 8 行を超える像は `cdimg -x` で .iso にしてから付ける
+([losetup.1](manpages/losetup.1)、[cdimg.1](manpages/cdimg.1)、[設計](decisions/fs/CD_IMAGE_DESIGN.md))。
+CD の音楽は [mplay](manpages/mplay.1) で再生し、曲の一覧と .iso への書き出しには `cdimg` を使う。
 FD/HDD の root・ページ台帳の成立後、サービス設定に依存せず読み込むので、MINIMAL と
 SQLITE_ONLY でも cdinst のパッケージ読取・照合に使える。CD はインストール元であり起動媒体ではない。
 

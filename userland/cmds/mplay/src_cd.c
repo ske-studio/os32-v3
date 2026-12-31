@@ -1,0 +1,80 @@
+#include "mplay.h"
+#include "os32_cd.h"
+
+static CD *cd;
+static CD_Toc toc;
+static unsigned audio[99], count;
+
+static int step(unsigned long *wait)
+{
+    int rc = cdp_pump();
+    if (rc) return rc;
+    *wait = 0;
+    return sndl_pump() ? OS32_ERR_IO : 2;
+}
+
+static int position(unsigned long *lba)
+{
+    unsigned number;
+    if (cdp_pos(&number, lba)) return OS32_ERR_IO;
+    for (unsigned i = 0; i < count; i++)
+        if (toc.t[audio[i]].number == number) return i;
+    return OS32_ERR_IO;
+}
+
+static int skip(int dir)
+{
+    unsigned long lba;
+    int i = position(&lba);
+    if (i < 0) return i;
+    if (dir > 0) {
+        if (++i == count) return 0;
+    } else if (i) i--;
+    return cdp_seek(toc.t[audio[i]].number) ? OS32_ERR_IO : 1;
+}
+
+static int line(char *buf, unsigned cap)
+{
+    unsigned long lba;
+    int i = position(&lba);
+    if (i < 0) return i;
+    CD_Track *t = &toc.t[audio[i]];
+    unsigned long sec = lba > t->start ? (lba - t->start) / 75 : 0;
+    unsigned long end = t->length / 75;
+    snprintf(buf, cap, "%s %02u/%02lu  %02lu:%02lu / %02lu:%02lu",
+             os32_msg(M_TRACK), t->number, toc.tracks, sec / 60, sec % 60, end / 60, end % 60);
+    return 0;
+}
+
+static void close_cd(void)
+{
+    cdp_stop();
+    cd_close(cd);
+}
+
+int src_cd_open(const char *path, unsigned first, unsigned last, int repeat, Source *s)
+{
+    int rc = cd_open(path, &cd);
+    if (rc) {
+        if (rc == OS32_ERR_NOSYS) os32_msg_printf(M_UNSUPPORTED, path, "CD");
+        else os32_out(os32_msg(M_OPEN_ERROR), path);
+        return 1;
+    }
+    cd_toc(cd, &toc);
+    count = 0;
+    for (unsigned i = 0; i < toc.tracks; i++) {
+        CD_Track *t = &toc.t[i];
+        if (t->kind == CD_AUDIO && t->number >= first && (!last || t->number <= last))
+            audio[count++] = i;
+    }
+    if (!count) os32_out("%s", os32_msg(M_NO_AUDIO));
+    else if (out_open(44100)) os32_out("%s", os32_msg(M_NO_DEVICE));
+    else if (cdp_start(cd, toc.t[audio[0]].number, toc.t[audio[count - 1]].number,
+                       repeat ? CDP_REPEAT : 0)) os32_out(os32_msg(M_READ_ERROR), path);
+    else {
+        *s = (Source){step, cdp_pause, skip, line, close_cd};
+        return 0;
+    }
+    cd_close(cd);
+    return 1;
+}

@@ -10,7 +10,7 @@
 - MP3 は「別のmp3デコーダーを設計用意するが今すぐではない。」。それまで MP3 の .cue は「対応していない」。
 
 ## §1 詳細設計 (確定)
-全文は [CD_IMAGE_DESIGN](../../decisions/fs/CD_IMAGE_DESIGN.md)。解釈はユーザーランドの `libos32cd.a`、カーネルは KAPI `loop_attach_cd` 1 つ (v130)。入口は今の `losetup` と、新しい `cdplay`。
+全文は [CD_IMAGE_DESIGN](../../decisions/fs/CD_IMAGE_DESIGN.md)。解釈はユーザーランドの `libos32cd.a`、カーネルは KAPI `loop_attach_cd` 1 つ (v130)。入口は今の `losetup` と、一覧・書き出しの `cdimg` と再生の `mplay`。
 
 | 段 | 中身 | 状態 |
 |---|---|---|

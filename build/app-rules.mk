@@ -43,6 +43,7 @@ $(GFX_LEGACY): userland/system/$(notdir $(GFX_LEGACY:.o=.c)) $(SDK_KAPI_HDR) $(A
 
 # 入口と出力先を分ける。PowerMac の探針と通常の診断には同名のものがある。
 app_path = $(APP_OUT)/$(patsubst userland/%,%,$(APP_DIR_$(1)))/$(1)
+
 APP_LINK_INPUTS = $(SDK_TARGET_APP_LINK) $(APP_CRT) $(APP_LINK_DEPS)
 define APP_ELF
 $(2).elf: $(3) $$(APP_IN_$(1)) $$(APP_GRP_$(1)) $$(APP_LINK_INPUTS)
