@@ -119,7 +119,7 @@ static int picture(MStream *s, MUnit *u)
     return 1;
 }
 
-/* Length-prefixed samples, or start codes for Annex B. -1 ends the sample, 0 is an empty NAL. */
+/* Length-prefixed samples. -1 ends the sample, 0 is an empty NAL. */
 int h264_nal(const u8 *p, u32 n, u32 width, u32 *at, const u8 **nal)
 {
     u32 i = *at, size = 0;

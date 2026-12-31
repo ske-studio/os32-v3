@@ -132,9 +132,9 @@ static int decoder_open(Media *m, MStream *s, void **out)
 {
     strcpy(m->info.v_name, "H.264");
     s->why = MW_UNKNOWN;
-    if (!s->extra_len || !s->nal_len) return OS32_ERR_NOSYS;
+    if (!s->nal_len) return OS32_ERR_NOSYS;
     s->why = MW_PROFILE;
-    if (s->extra_len < 2 || s->extra[1] != 66) return OS32_ERR_NOSYS;
+    if (s->extra[1] != 66) return OS32_ERR_NOSYS;
     Avc *d = calloc(1, sizeof(*d));
     if (!d) return OS32_ERR_NOSPC;
     d->s = s;
