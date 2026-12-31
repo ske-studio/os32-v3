@@ -3,7 +3,7 @@
 #include <string.h>
 #include <strings.h>
 
-enum { BINARY, MOTOROLA, WAVE, FLAC };
+enum { BINARY, MOTOROLA, WAVE, FLAC, EXTERNAL };
 
 typedef struct {
     CdSpan span;
@@ -40,21 +40,33 @@ static u32 begin(const CueTrack *q)
     return q->has0 ? q->index0 : q->index1;
 }
 
+static int external_track(CD *cd, int file, CueTrack *q, int count)
+{
+    if (count != 1 || !q->has1 || q->index1 || q->track.kind != CD_AUDIO)
+        return OS32_ERR_NOSYS;
+    cd->ext[q->track.number] = file + 1;
+    cd->ext_count++;
+    return 0;
+}
+
 /* INDEX はファイル内の時刻。区画の幅が変わるのでバイト位置は曲ごとに積む。 */
 static int finish(CD *cd, int file, int type, CueTrack *tracks, int count)
 {
     if (!count) return OS32_ERR_IO;
+    if (type == EXTERNAL) return external_track(cd, file, tracks, count);
     CdFile *f = &cd->file[file];
     u64 off = 0;
     if (type == WAVE) {
         u32 bytes;
         int rc = cd_wave_open(f->name, &off, &bytes);
+        if (rc == OS32_ERR_NOSYS) return external_track(cd, file, tracks, count);
         if (rc) return rc;
         if (off + bytes > f->size) return OS32_ERR_IO;
         f->size = off + bytes;  /* 後続のチャンクは音に含めない */
     } else if (type == FLAC) {
         u32 frames;
         int rc = cd_flac_open(cd, file, &frames);
+        if (rc == OS32_ERR_NOSYS) return external_track(cd, file, tracks, count);
         if (rc) return rc;
         cd_flac_close(cd);
         f->size = frames;
@@ -98,7 +110,7 @@ static int finish(CD *cd, int file, int type, CueTrack *tracks, int count)
 
 static int parse(CD *cd, const char *path, char *text, CueTrack *tracks)
 {
-    int file = -1, type = BINARY, count = 0, session = 1;
+    int file = -1, type = BINARY, count = 0, session = 1, previous = 0;
     char *save;
     for (char *line = strtok_r(text, "\r\n", &save); line;
          line = strtok_r(NULL, "\r\n", &save)) {
@@ -125,7 +137,7 @@ static int parse(CD *cd, const char *path, char *text, CueTrack *tracks)
             else if (!strcasecmp(fmt, "MOTOROLA")) type = MOTOROLA;
             else if (!strcasecmp(fmt, "WAVE")) type = WAVE;
             else if (!strcasecmp(fmt, "FLAC")) type = FLAC;
-            else return OS32_ERR_NOSYS;
+            else type = EXTERNAL;
             file = cd_name_add(cd, path, arg);
             if (file < 0) return file;
             count = carry;
@@ -135,10 +147,8 @@ static int parse(CD *cd, const char *path, char *text, CueTrack *tracks)
             }
         } else if (!strcasecmp(cmd, "TRACK")) {
             int n = cd_number(arg, 99);
-            if (file < 0 || n < 1 || count >= 99 ||
-                (q && n <= q->track.number) ||
-                (!q && cd->toc.tracks && n <= cd->toc.t[cd->toc.tracks - 1].number))
-                return OS32_ERR_IO;
+            if (file < 0 || n <= previous) return OS32_ERR_IO;
+            previous = n;
             q = &tracks[count++];
             *q = (CueTrack){0};
             q->track.number = n;

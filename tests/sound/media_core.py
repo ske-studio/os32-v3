@@ -383,6 +383,8 @@ def verify(config):
                         "-I" + str(Path("lib/media/aacdec").resolve()))
         run("cc", link, "-Wl,--wrap=h264bsdNextOutputPicture", *(p for p in base if p.name != "formats.o"),
             Path(tmp) / "formats_pat.o", *extra, "-o", patent)
+        for exe in (player, patent):
+            subprocess.run([exe, "cue"], check=True, timeout=10)
         aac_scenes(player, patent, fixture)
         subprocess.run([player, "video", "0"], input=(fixture / "bars.m2v").read_bytes(),
                        check=True, timeout=10)

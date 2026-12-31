@@ -10,8 +10,11 @@ int cd_wave_open(const char *path, u64 *off, u32 *bytes)
     if (fd < 0) return OS32_ERR_IO;
     int rc = OS32_ERR_IO, pcm = 0;
     u8 buf[16];
-    if (kapi->sys_read(fd, buf, 12) != 12 || memcmp(buf, "RIFF", 4) ||
-        memcmp(buf + 8, "WAVE", 4)) goto done;
+    if (kapi->sys_read(fd, buf, 12) != 12) goto done;
+    if (memcmp(buf, "RIFF", 4) || memcmp(buf + 8, "WAVE", 4)) {
+        rc = OS32_ERR_NOSYS;
+        goto done;
+    }
     u64 end = 8ULL + le32_rd(buf + 4);
     for (u64 pos = 12; pos + 8 <= end;) {
         OS32_Off64 at = {pos, pos >> 32}, actual;

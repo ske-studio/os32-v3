@@ -1,5 +1,6 @@
 #include "mplay.h"
 #include "os32_media.h"
+#include "os32_cd.h"
 #include "utf8.h"
 #include <stdlib.h>
 #include <string.h>
@@ -159,7 +160,7 @@ static long volume;
 
 static int pending_key = -1;
 
-static int play(Source *s, const char *path, long start_ms)
+static int play(Source *s, const char *path, long start_ms, int disc)
 {
     char previous[160] = "", current[160];
     int previous_width = 0;
@@ -174,7 +175,7 @@ static int play(Source *s, const char *path, long start_ms)
         unsigned long wait;
         int rc = s->step(&wait);
         if (rc == 1) break;
-        if (rc == OS32_ERR_NOSYS && !is_cd(path)) {
+        if (rc == OS32_ERR_NOSYS && !disc) {
             result = UNSUPPORTED;
             break;
         }
@@ -255,6 +256,49 @@ static long parse_time(const char *s)
     return (minutes * 60 + seconds) * 1000L;
 }
 
+typedef struct {
+    char *path;
+    unsigned first, last;
+    int arg, external;
+} Item;
+
+static int expand(Item *items, int *count, char *path, int arg, unsigned first, unsigned last)
+{
+    int base = *count;
+    CD *cd;
+    if (is_cd(path) && !cd_open(path, &cd)) {
+        unsigned n = 1;
+        while (n <= 99 && !cd_track_path(cd, n)) n++;
+        if (n <= 99) {
+            CD_Toc toc;
+            cd_toc(cd, &toc);
+            unsigned i = 0;
+            for (n = first ? first : 1; n <= (last ? last : 99); n++) {
+                const char *ext = cd_track_path(cd, n);
+                if (ext) {
+                    char *copy = malloc(strlen(ext) + 1);
+                    if (!copy) {
+                        cd_close(cd);
+                        return 1;
+                    }
+                    items[(*count)++] = (Item){strcpy(copy, ext), 0, 0, arg, 1};
+                    continue;
+                }
+                while (i < toc.tracks && toc.t[i].number < n) i++;
+                if (i == toc.tracks || toc.t[i].number != n || toc.t[i].kind != CD_AUDIO)
+                    continue;
+                if (*count > base && items[*count - 1].last + 1 == n)
+                    items[*count - 1].last = n;
+                else items[(*count)++] = (Item){path, n, n, arg, 0};
+            }
+        }
+        cd_close(cd);
+    }
+    /* 範囲に音が無い場合も従来の read_toc に診断を任せる。 */
+    if (*count == base) items[(*count)++] = (Item){path, first, last, arg, 0};
+    return 0;
+}
+
 int main(int argc, char **argv, KernelAPI *api)
 {
     unsigned long flags = 0;
@@ -286,18 +330,29 @@ int main(int argc, char **argv, KernelAPI *api)
             (first && !is_cd(argv[i])) || (flags == MEDIA_NOAUDIO && is_cd(argv[i]))) goto usage;
 
     sndl_init(api);
-    int status = 0, failed = 0, count = argc - start, action = NEXT;
-    if (info) {
-        for (int i = start; i < argc; i++)
-            status |= is_cd(argv[i]) ? src_cd_info(argv[i]) : src_media_info(argv[i]);
-        return status;
+    int status = 0, failed = 0, count = 0, action = NEXT;
+    Item *items = malloc((argc - start) * 99 * sizeof(*items));
+    for (int i = start; i < argc; i++) {
+        if (!items || expand(items, &count, argv[i], i, first, last)) {
+            play_error(M_OPEN_ERROR, argv[i]);
+            status = 1;
+            goto done;
+        }
     }
-    for (int i = start; i < argc;) {
+    for (int i = 0; i < count;) {
         Source s;
-        const char *path = argv[i];
-        int rc = is_cd(path) ? src_cd_open(path, first, last, repeat && count == 1, &s)
-                             : src_media_open(path, flags, &s);
-        action = rc ? UNSUPPORTED : play(&s, path, start_ms);
+        Item *item = &items[i];
+        const char *path = item->path;
+        int disc = !item->external && is_cd(path);
+        if (info) {
+            status |= disc ? src_cd_info(path, item->first, item->last) : src_media_info(path);
+            i++;
+            continue;
+        }
+        int previous = i && items[i - 1].arg == item->arg;
+        int rc = disc ? src_cd_open(path, item->first, item->last, repeat && count == 1, previous, &s)
+                      : src_media_open(path, flags, &s);
+        action = rc ? UNSUPPORTED : play(&s, path, start_ms, disc);
         if (action == UNSUPPORTED) {
             status = 1;
             if (++failed == count) break;
@@ -309,14 +364,19 @@ int main(int argc, char **argv, KernelAPI *api)
         }
         start_ms = -1;
         if (action == PREVIOUS) {
-            if (i > start) i--;
-        } else if (++i == argc && repeat) i = start;
+            if (i) i--;
+        } else if (++i == count && repeat) i = 0;
     }
+    if (info) goto done;
     if (screen && gfx2_draw_close(screen)) status = 1;
     for (unsigned i = 0; i < used; i += strlen(late + i) + 1) os32_out("%s", late + i);
     src_media_summary();
     if (out_start && sndl_close(action == QUIT || action == ERROR ? SND2_CLOSE_ABORT : SND2_CLOSE_DRAIN))
         status = 1;
+done:
+    for (int i = 0; i < count; i++)
+        if (items[i].external) free(items[i].path);
+    free(items);
     return status;
 usage:
     os32_out("%s", os32_msg(M_USAGE));
