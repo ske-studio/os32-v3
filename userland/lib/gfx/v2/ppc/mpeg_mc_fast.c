@@ -55,8 +55,11 @@ int mpeg_mc_fast(u8 *d, u32 ds, const u8 *s, u32 ss, u32 w, u32 h, u32 mode, u32
                 prev = cur;
             }
             if (y < down) continue;
-            if (mode & 4)
-                p = vec_avg(p, vec_perm(vec_ld(0, dst), vec_ld(n - 1, dst), vec_lvsl(0, dst)));
+            if (mode & 4) {
+                bytes dst_first = vec_ld(0, dst);
+                bytes dst_last = n == 16 ? vec_ld(15, dst) : dst_first;
+                p = vec_avg(p, vec_perm(dst_first, dst_last, vec_lvsl(0, dst)));
+            }
             if (n == 16 && !((u32)dst & 15)) {
                 vec_st(p, 0, dst);
             } else {
