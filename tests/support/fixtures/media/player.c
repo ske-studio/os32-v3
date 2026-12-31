@@ -215,7 +215,8 @@ static u8 planes[4][48][80];
 static GX gx = {.api=&api, .a=1, .ag=2};
 static u8 decoded[9][64][80], locked[9];
 enum { AV2 = 12, BLIT, FALLBACK, FILM, FILM_LATE, FIELD, CHROMA, SLOW2, GRAY1,
-       JOIN, PAUSE_AV, ILACE, FILM32, PAIR, PAIR_HW, MISSING, PRIME, VOB, LPCM, SIX, LOCKED, LATE_LOCK };
+       JOIN, PAUSE_AV, ILACE, FILM32, PAIR, PAIR_HW, MISSING, PRIME, VOB, LPCM, SIX, LOCKED, LATE_LOCK,
+       PS_SEEK, RAW_SEEK, JOIN_SEEK, NO_STAMP };
 static int created, released, nv12, checks, mode;
 
 static int blit(void)
@@ -238,10 +239,12 @@ int __wrap_gfx2_mpeg_items(GX *g, const GFX2_MpegHead *h, const GFX2_MpegItem *i
     return __real_gfx2_mpeg_items(g, h, it, n, l);
 }
 
+static s64 shown_pts;
 int __real_vout_show(MVout *, const MFrame *);
 int __wrap_vout_show(MVout *v, const MFrame *f)
 {
-    if (mode >= PAIR) {
+    if (mode >= PS_SEEK) shown_pts = f->pts;
+    else if (mode >= PAIR) {
         int k = images + (mode == MISSING && images ? 5 : 0);
         if (mode == PRIME) k %= 2;
         u8 (*y)[80] = decoded[f->vf->p[0].sid - 10];
@@ -512,7 +515,7 @@ static int submit(u32 a, const GFX2_Op *op, u32 n, u32 gen, u32 *done, u32 *fenc
     FAIL_IF(a != 1 || gen != 2 || n != 1 || op->op != GFX2_OP_HOSTDATA || op->dst != 3 ||
             op->dx != (wide ? 0 : 16) || op->dy != (wide ? 3 : 0) ||
             op->dw != w || op->dh != h || op->pitch != (rgb565 ? 256 : w) ||
-            images >= (mode == JOIN ? 60 : 30) || presented != images, "HOSTDATA");
+            (mode < PS_SEEK && images >= (mode == JOIN ? 60 : 30)) || presented != images, "HOSTDATA");
     const u8 *p = (const u8 *)op->data;
     if (mode >= PAIR) {
         images++;
@@ -653,6 +656,89 @@ static int vob_test(int scene)
     return media_close(m);
 }
 
+/* MEDIA_STAGE10_DESIGN §5. Advance the simulated clock until time,
+   the next display, or EOF (when neither condition is set). */
+static int advance(Media *m, s64 until, int one)
+{
+    u32 before = images;
+    for (int i = 0; i < 90000; i++) {
+        int rc = media_step(m, NULL);
+        FAIL_IF(rc < 0, "seek step");
+        clock_us += 1000;
+        if (rc == 1) return 1;
+        if ((one && images != before) || (until && m->now >= until)) return 0;
+    }
+    FAIL("seek timeout");
+}
+
+static s64 first_sound(Media *m)
+{
+    for (int i = 0; i < 3; i++) {
+        MSheet *s = &m->ao.sh[i];
+        if (s->lent && s->id == played + 1) return s->pts;
+    }
+    FAIL("seek sheet");
+}
+
+static int video_seek(int scene)
+{
+    Media *m;
+    unsigned long got, back;
+    ps_scene = scene;
+    out_start = expected_rate;
+    FAIL_IF(media_open(scene == RAW_SEEK ? "a.m2v" : "a.vob", 0, &m) ||
+            media_video(m, &gx) || media_play(m), "seek open");
+    if (scene == RAW_SEEK) {
+        FAIL_IF(media_seek(m, 2000, NULL) != OS32_ERR_NOSYS || advance(m, 1000000, 0),
+                "raw estimate");
+        u32 start = images;
+        FAIL_IF(media_seek(m, 2000, &got) || !advance(m, 0, 0), "raw forward");
+        u32 left = images - start;
+        FAIL_IF(!left || left >= 1200 - start, "raw remaining");
+        start = images;
+        FAIL_IF(media_seek(m, 1000, NULL) || !advance(m, 0, 0) || images - start <= left,
+                "raw back");
+        start = images;
+        FAIL_IF(media_seek(m, 0, NULL) || !advance(m, 0, 0) || images - start != 1200,
+                "raw restart");
+    } else if (scene == JOIN_SEEK) {
+        FAIL_IF(advance(m, 10000000, 0) || m->info.dur_ms >= 8000 ||
+                media_seek(m, 8000, &got) || got < 7300 || got > 8700 ||
+                advance(m, 0, 1), "seek past length");
+        u32 start = images;
+        FAIL_IF(!advance(m, 0, 0) || images == start || images - start >= 180, "seek joined tail");
+    } else {
+        FAIL_IF(advance(m, 1000000, 0), "seek lead");
+        if (scene == PS_SEEK) {
+            FAIL_IF(media_seek(m, 3000, &got) || got < 2300 || got > 3700, "seek target");
+            s64 t = m->now;
+            FAIL_IF(advance(m, 0, 1) || shown_pts != t, "seek picture");
+            s64 sound = first_sound(m);
+            FAIL_IF(sound < t || sound >= t + 32000, "seek sound");
+            u32 before = played_frames;
+            FAIL_IF(!advance(m, 0, 0) || played_frames - before != (188 - sound / 32000) * 1536,
+                    "seek samples");
+            FAIL_IF(media_seek(m, 4000, &back) || back >= 6000, "seek back");
+        }
+        FAIL_IF(media_pause(m, 1) || media_seek(m, 2000, &got), "seek pause");
+        paused = 1;
+        u32 before = images;
+        FAIL_IF(advance(m, 0, 1), "seek peek");
+        s64 stopped = m->now;
+        for (int i = 0; i < 20; i++) {
+            clock_us += 1000;
+            FAIL_IF(media_step(m, NULL) != 2 || images != before + 1 || m->now != stopped,
+                    "seek paused");
+        }
+        paused = 0;
+        FAIL_IF(media_pause(m, 0) || media_seek(m, 3000, NULL) || media_seek(m, 0, NULL) ||
+                advance(m, 0, 1) || first_sound(m), "seek head");
+        FAIL_IF(media_seek(m, 20000, NULL) || media_step(m, NULL) != 1, "seek end");
+    }
+    FAIL_IF(m->dropped, "seek dropped");
+    return media_close(m);
+}
+
 static int video_test(int scene)
 {
     Media *m;
@@ -672,6 +758,7 @@ static int video_test(int scene)
     device = gx;
     device.api = &device_api;
     api.gfx2_lock = player_lock;
+    if (scene >= PS_SEEK) return video_seek(scene);
     if (scene >= VOB) return vob_test(scene);
     if ((scene >= 5 && scene <= AV2) || scene == JOIN || scene == PAUSE_AV) return ps_test(scene);
     if (scene == CHROMA) {

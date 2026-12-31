@@ -5,15 +5,12 @@ static Media *media;
 static MediaInfo info;
 static unsigned shown, dropped;
 static const char *watching;
+static int settling;
+static long owed;
 
 void src_media_summary(void)
 {
     if (dropped) os32_msg_printf(M_DROPPED, dropped, shown + dropped);
-}
-
-static int step(unsigned long *wait)
-{
-    return media_step(media, wait);
 }
 
 static int pause_media(int on)
@@ -26,16 +23,48 @@ static int skip(int dir)
     return 0;
 }
 
+static unsigned long shown_frames(void)
+{
+    /* Keep the audio selection made by src_media_open (including -v). */
+    MediaInfo current = {.size = sizeof(current)};
+    media_info(media, &current);
+    return current.shown;
+}
+
 static int seek_media(int relative, long ms)
 {
+    if (relative && settling) {
+        owed += ms;
+        return 1;
+    }
     unsigned long pos = 0;
     if (relative && media_pos(media, &pos)) return OS32_ERR_IO;
-    if (info.dur_ms && pos > info.dur_ms) pos = info.dur_ms;  /* 長さは見積もりの事がある */
+    if (!info.v_codec && info.dur_ms && pos > info.dur_ms) pos = info.dur_ms;  /* 長さは見積もりの事がある */
     long long target = (long long)pos + ms;
     if (target < 0) target = 0;
-    if (info.dur_ms && target >= info.dur_ms) return 0;
+    if (!info.v_codec && info.dur_ms && target >= info.dur_ms) return 0;
     int rc = media_seek(media, target, NULL);
+    if (!rc && watching) {
+        settling = 1;
+        info.shown = shown_frames();
+    }
     return !rc || rc == OS32_ERR_NOSYS ? 1 : rc;
+}
+
+static int step(unsigned long *wait)
+{
+    int rc = media_step(media, wait);
+    if (!settling) return rc;
+    unsigned long before = info.shown;
+    info.shown = shown_frames();
+    if (!rc && info.shown == before) return 0;
+
+    settling = 0;
+    long ms = owed;
+    owed = 0;
+    if (rc < 0 || rc == 1 || !ms) return rc;
+    rc = seek_media(1, ms);
+    return rc < 0 ? rc : 0;
 }
 
 static int volume_media(long cb)
@@ -74,6 +103,8 @@ static void close_media(void)
         if (watching && info.v_why) unsupported(watching);
     }
     watching = 0;
+    settling = 0;
+    owed = 0;
     media_close(media);
     media = 0;
 }

@@ -17906,7 +17906,7 @@ sources = ["tests/support/mpeg2gen.py", "userland/lib/gfx/v2/mpeg_block.c", "use
 environment = "linux-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "VOB の音の順位・同期・LPCM の標本数と高さ・6 ch 除外・暗号の断り、16×8・場とこまの dual prime、場の組の CPU・NV12 の縞・帯・間隔と片場欠けからの復帰、飛び越しのこまの縞・帯と 4:3 の表示、16:9 と 75 場の時刻、MPEG-2 の装置表示と CPU への切替・3:2 の時刻・MP2 同期・順次列の場と色形式の断り・遅れの上限、MPEG-2 の CPU 復元・面 3 枚の解放・30 枚の順と間隔、MPEG-PS の同期・音と絵の終了順・片方だけの再生・遅れからの復帰、MPEG-1 の行をまたぐ灰色 1 枚・30 枚・色・表示順・間隔・遅延時の参照画・停止再開・先頭送り、AC-3 の枠数・高さ・残差・混ぜた振幅・形式・長さ・送り・断り・途中切れ、FLAC・Vorbis のフレーム数・高さ・形式・長さ・送り、ID3・高周波・非対応形式・鎖の飛ばし、IMA・MS ADPCM の枚数・高さ・振幅・形式・長さ、PCM・IMA・MP3 の送りと時計、停止中・終了後の送り、-t の誤り、MP3 3 本の標本数・上昇交差・長さ・形式、WAV の 1 kHz・0.1 秒と 10 秒の PCM 枚数と上昇交差、高い周波数の平均と端数、装置を試す順、停止・再開と終了、非対応形式の情報、MMX・FPU の不足を確認する"
+expect = "段10 §5 の PS・生動画・連結・鍵の PTS なしの送り戻しと停止中の表示、VOB の音の順位・同期・LPCM の標本数と高さ・6 ch 除外・暗号の断り、16×8・場とこまの dual prime、場の組の CPU・NV12 の縞・帯・間隔と片場欠けからの復帰、飛び越しのこまの縞・帯と 4:3 の表示、16:9 と 75 場の時刻、MPEG-2 の装置表示と CPU への切替・3:2 の時刻・MP2 同期・順次列の場と色形式の断り・遅れの上限、MPEG-2 の CPU 復元・面 3 枚の解放・30 枚の順と間隔、MPEG-PS の同期・音と絵の終了順・片方だけの再生・遅れからの復帰、MPEG-1 の行をまたぐ灰色 1 枚・30 枚・色・表示順・間隔・遅延時の参照画・停止再開・先頭送り、AC-3 の枠数・高さ・残差・混ぜた振幅・形式・長さ・送り・断り・途中切れ、FLAC・Vorbis のフレーム数・高さ・形式・長さ・送り、ID3・高周波・非対応形式・鎖の飛ばし、IMA・MS ADPCM の枚数・高さ・振幅・形式・長さ、PCM・IMA・MP3 の送りと時計、停止中・終了後の送り、-t の誤り、MP3 3 本の標本数・上昇交差・長さ・形式、WAV の 1 kHz・0.1 秒と 10 秒の PCM 枚数と上昇交差、高い周波数の平均と端数、装置を試す順、停止・再開と終了、非対応形式の情報、MMX・FPU の不足を確認する"
 limits = "ホストの声とファイルの代役。MP3 の送り後に溜め不足で鳴らない枠は 6 まで許す。実音と CD の操作はゲスト受入"
 gates = ["push", "main"]
 mutations = [
@@ -17915,6 +17915,8 @@ mutations = [
     { id = "late_key", config = "pc98", when = "after_build", replace = "userland/lib/media/media.c", old = "(!u.key || late > 1000000)", new = "!u.key", fail = "FAIL slow duration" },
     { id = "ignore_pts", config = "pc98", when = "after_build", replace = "userland/lib/media/unit.c", old = "s64 pts = mark->pts;", new = "s64 pts = MP_NOPTS;", fail = "FAIL PS sync" },
     { id = "first_audio", config = "pc98", when = "after_build", replace = "userland/lib/media/mr_ps.c", old = "pkt.id >= id[audio]", new = "1", fail = "FAIL VOB pitch" },
+    { id = "early_audio", config = "pc98", when = "after_build", replace = "userland/lib/media/mr_ps.c", old = "pkt.pts >= ps->drop", new = "1", fail = "FAIL seek sound" },
+    { id = "clamp_video", config = "pc98", when = "after_build", replace = "userland/lib/media/media.c", old = "!m->info.v_codec &&", new = "1 &&", fail = "FAIL seek past length" },
     { id = "field_reference", config = "pc98", when = "after_build", replace = "userland/lib/media/md_mpv.c", old = "parity != own) return 2;", new = "parity != own) return 1;", fail = "FAIL field stripe" },
     { id = "mpeg1_slice", config = "pc98", when = "after_build", replace = "userland/lib/media/md_mpv.c", old = "d->mpeg1 ? start + d->cols * d->rows : base + d->cols", new = "base + d->cols", fail = "FAIL MPEG-1 gray frame" },
     { id = "last_reference", config = "pc98", when = "after_build", replace = "userland/lib/media/md_mpv.c", old = "!d->end || !d->nref || d->ret", new = "1", fail = "FAIL MPEG-2 frames" },

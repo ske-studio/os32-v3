@@ -38,7 +38,7 @@ typedef struct MReader { const char *name;              /* コンテナの読み
     int  (*probe)(const u8 *head, u32 n, const char *ext);   /* 先頭 4 KiB と拡張子。0〜100 点。一番高い読み手が開く */
     int  (*open)(Media *m);                             /* st[] を埋める。0 / 負。失敗しても close が呼ばれる */
     int  (*fill)(Media *m, int want);                   /* want = 足りない流れ。1 = 積んだ、0 = 置き場に入らない (入らなかった流れを m->full に書く)、2 = 終わり、負 = 誤り */
-    int  (*seek)(Media *m, s64 us, int back, s64 *got); /* 鍵の位置へ。置き場を空にするのは枠。NOSYS = 送れない */
+    int  (*seek)(Media *m, s64 us, int back, s64 *got); /* 鍵の位置へ。1 = 終端。置き場を空にするのは枠。NOSYS = 送れない */
     void (*close)(Media *m);
 } MReader;
 typedef struct { s16 *pcm; u32 cap, frames, hz, ch, skip; u8 le; } MPcmOut;   /* 1 か 2 ch・16 bit。skip = 平均する元のフレーム数。frames = 枚にもう入っている数 (続きはその後ろへ書く)。le: 1 = 中身は LE のバイト列 (WAV の 16 bit を写しただけの時)、0 = ネイティブの並び (デコーダーが計算した値) */
@@ -92,10 +92,13 @@ void vout_close(MVout *v);
 struct Media { Mio f; const MReader *rd; void *rs; MStream st[8]; u32 nst; int ai, vi, full;   /* ai・vi = 選んだ流れ (無ければ -1)。full = fill が 0 を返した時に入らなかった流れ */
     const MDecoder *adec, *vdec; void *ad, *vd; MAout ao; MVout vo; u8 has_ao, has_vo;
     MFrame *wait; u64 samples; s64 next_pts, video_end, base_pts, base_time, now; u8 clock;   /* wait = 出し待ちの 1 枚、next_pts = 次の音の時刻、video_end = 最後の絵の表示期限。clock: 0 止めてある、1 音、2 sys_time_now */
-    u8 state, paused, a_end, v_end, skip_key, catching_up, pending;           /* state: 0 開けなかった (情報だけ)、1 開いた、2 再生中、3 終わった。v_end: 1 = put(0) を渡した、2 = 残りも出し終えた */
+    u8 state, paused, peek, a_end, v_end, skip_key, catching_up, pending;           /* state: 0 開けなかった (情報だけ)、1 開いた、2 再生中、3 終わった。v_end: 1 = put(0) を渡した、2 = 残りも出し終えた */
     u32 flags, shown, dropped; MediaInfo info; };
 
 typedef struct { u64 start, end; u32 stride, spb; } Wav;
+#define MEDIA_KEYSPAN (4u << 20)
+u32 mpv_key(const u8 *p, u32 n);
+int raw_key(Media *m, u64 g, u64 lim, u64 *key_pos);
 int mpv_header(Media *m, MStream *s, const u8 *p, u32 n);
 extern const MReader mr_wav, *const media_readers[];
 extern const MDecoder md_pcm, *const media_decoders[];

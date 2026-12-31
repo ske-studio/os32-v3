@@ -35,3 +35,9 @@
 .nrg=/bin/mplay.bin
 .cdi=/bin/mplay.bin
 .gdi=/bin/mplay.bin
+
+# 動画
+.mpg=/bin/mplay.bin
+.vob=/bin/mplay.bin
+.m1v=/bin/mplay.bin
+.m2v=/bin/mplay.bin

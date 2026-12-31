@@ -8,7 +8,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.media import Failure, main, run
-from tests.support.mpeg2gen import stream, vob
+from tests.support.mpeg2gen import pes, stream, vob
 from tests.support.messages import message_include
 
 
@@ -71,6 +71,31 @@ def ac3_scenes(player, fixture):
                         raise Failure(f"AC-3 mix amplitude side {side} {hz} Hz {value}")
     for name, data in [("prefix", bytes(3) + st), ("E-AC-3", (fixture / "e.eac3").read_bytes())]:
         subprocess.run([player, name], input=data, check=True, timeout=10)
+
+
+def seek_scenes(player):
+    pack = b"\0\0\1\xba"
+    blocks = vob(stream(groups=30), 180).split(pack)[2:]
+    movie = bytearray()
+    unstamped = bytearray()
+    previous = b""
+    for i, block in enumerate(blocks):
+        # Leave room for the 64 KiB tail and put a stale audio frame after each key.
+        audio = block.index(b"\0\0\1\xbd")
+        head = pack + block[:10] + pes(0xbe, bytes(1000))
+        video = block[10:audio]
+        extra = previous
+        tail = block[audio:]
+        previous = b""
+        if i % 6 == 5 and i + 1 < len(blocks):
+            previous, tail = tail, b""
+        movie += head + video + extra + tail
+        if i and i % 6 == 0:
+            video = pes(0xe0, b"\x80\0\0" + video[14:])
+        unstamped += head + video + block[audio:]
+    for scene, data in enumerate((movie, stream(groups=200), movie * 2, unstamped), 34):
+        subprocess.run([player, "video", str(scene)], input=data, stdout=subprocess.DEVNULL,
+                       check=True, timeout=10)
 
 
 def vob_scenes(player, fields):
@@ -168,6 +193,7 @@ def verify(config):
                             ("28", stream(frames=True))):
             subprocess.run([player, "video", scene], input=data, check=True, timeout=10)
         vob_scenes(player, fields)
+        seek_scenes(player)
         ac3_scenes(player, fixture)
         for name, ch, frames in [("cbr", 2, 46080), ("vbr", 1, 46080), ("plain", 1, 23616)]:
             data = (fixture / (name + ".mp3")).read_bytes()

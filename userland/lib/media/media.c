@@ -209,16 +209,15 @@ int media_pos(Media *m, unsigned long *ms)
 int media_seek(Media *m, unsigned long ms, unsigned long *got_ms)
 {
     if (!m || !m->state) return OS32_ERR_INVAL;
-    if (m->info.dur_ms && ms > m->info.dur_ms) ms = m->info.dur_ms;
+    if (!m->info.v_codec && m->info.dur_ms && ms > m->info.dur_ms) ms = m->info.dur_ms;
     s64 us = ms * 1000LL, got;
     MStream *s = m->ai >= 0 ? &m->st[m->ai] : NULL;
     int rc = s && s->pull ? m->adec->seek(m->ad, us, &got) : m->rd->seek(m, us, us < m->now, &got);
-    if (rc) return rc;
+    if (rc < 0) return rc;
     for (u32 i = 0; i < m->nst; i++) {
         MQueue *q = &m->st[i].q;
         q->r = q->w = q->mr = q->mw = q->eof = 0;
         m->st[i].disp = got;
-        m->st[i].shift = 0;
         m->st[i].held = 0;
     }
     if (s) {
@@ -227,6 +226,7 @@ int media_seek(Media *m, unsigned long ms, unsigned long *got_ms)
         m->samples = got * m->ao.fmt.rate / 1000000;
     }
     m->now = got;
+    m->peek = m->paused && m->vi >= 0;
     m->clock = s != NULL;
     if (m->vdec) m->vdec->flush(m->vd);
     m->pending = 0;
@@ -236,7 +236,8 @@ int media_seek(Media *m, unsigned long ms, unsigned long *got_ms)
     m->skip_key = 1;
     m->catching_up = 0;
     m->a_end = m->v_end = 0;
-    if (m->state == 3) m->state = 2;
+    if (rc == 1) m->state = 3;
+    else if (m->state == 3) m->state = 2;
     if (got_ms) *got_ms = got / 1000;
     return 0;
 }
@@ -278,7 +279,7 @@ int media_step(Media *m, unsigned long *wait_ms)
     if (!m || m->state < 2) return OS32_ERR_INVAL;
     if (m->state == 3) return 1;
     if (m->ai >= 0 && sndl_pump()) return OS32_ERR_IO;
-    if (m->paused && (!m->clock || m->vi >= 0)) {
+    if (m->paused && !m->peek && (!m->clock || m->vi >= 0)) {
         if (wait_ms) *wait_ms = 10;
         return 2;
     }
@@ -320,12 +321,14 @@ int media_step(Media *m, unsigned long *wait_ms)
         m->now = m->base_pts + time - m->base_time;
     }
     MStream *s = m->vi >= 0 ? &m->st[m->vi] : NULL;
-    if (m->wait && m->now >= m->wait->pts) {
+    if (m->wait && (m->peek || m->now >= m->wait->pts)) {
         int rc = vout_show(&m->vo, m->wait);
         if (rc) return rc;
-        m->catching_up = 0;
+        /* Count leading B pictures until the next reference after recovery. */
+        if (!m->skip_key) m->catching_up = 0;
         m->pending--;
         m->shown++;
+        m->peek = 0;
         m->video_end = m->wait->pts + s->period;
         m->wait = NULL;
         return 0;
@@ -336,7 +339,7 @@ int media_step(Media *m, unsigned long *wait_ms)
         if (rc) {
             if (m->clock) return 0;
             m->now = m->wait->pts;
-            return start_clock(m);
+            return m->peek ? 0 : start_clock(m);
         }
         MUnit u;
         int unit = media_unit(s, &u);
@@ -345,6 +348,8 @@ int media_step(Media *m, unsigned long *wait_ms)
             if (++m->v_end == 1) return put_video(m, NULL);
         } else {
             s64 late = m->now - u.pts;
+            if (m->skip_key == 2 && !m->pending && (u.ref || late > 1000000))
+                m->catching_up = 0;
             /* Flush once per delay, or the next I picture would be lost
                before the decoder can return it. */
             if (late > 1000000 && !m->catching_up) {
@@ -355,7 +360,7 @@ int media_step(Media *m, unsigned long *wait_ms)
             }
             if ((m->skip_key == 1 && (!u.key || late > 1000000)) ||
                 (!u.ref && (m->skip_key || late >= s->period))) {
-                m->dropped++;
+                if (!m->skip_key || m->catching_up) m->dropped++;
             } else {
                 rc = put_video(m, &u);
                 if (rc || m->vi < 0) return rc < 0 ? rc : 0;
