@@ -133,7 +133,7 @@
 
 ## 9. 検査・受入
 ### 9-1 代役と PC での照合
-- `media_core` の代役: `gfx2_mpeg_items` は**実物** (GV の mpeg_block.c・mpeg_shape.c・mpeg_predict.c・mpeg_idct.c・mpeg_words.c) を組み、`mpeg_run`・`mpeg_planes` (NOSYS)、`gx_live`・`gx_sync`、面の lock・unlock・`surface_desc`・`adapter_gen` を代役にする。`gfx2_ext_caps` と blit の `check` の答えは場面で選ぶ。**実物と同じ断り方**: lock 中の面と重ね合わせに出している面を束に結ぶと BUSY。
+- `media_core` の代役: `gfx2_mpeg_items` は**実物** (GV の mpeg_block.c・mpeg_shape.c・mpeg_cpu.c・ppc/mpeg_mc_fast.c・mpeg_idct.c・mpeg_words.c) を組み、`mpeg_run`・`mpeg_planes` (NOSYS)、`gx_live`・`gx_sync`、面の lock・unlock・`surface_desc`・`adapter_gen` を代役にする。`gfx2_ext_caps` と blit の `check` の答えは場面で選ぶ。**実物と同じ断り方**: lock 中の面と重ね合わせに出している面を束に結ぶと BUSY。
 - **PC で 1 回だけした照合** (登録しない): 素材の全画素を ffmpeg の復号と比べ、差は 3 以内 (IDCT の差)。
 ### 9-2 素材
 bars・film・field・ilace・film32 の .m2v と av2.mpg。作り方は tests/support/fixtures/media/README.md。field.m2v は picture_structure だけを書き換えた物で復元できず、断りの場面だけに使う。ilace.m2v は飛び越しの印のマクロブロック 16 個。film32.m2v は 30 枚が 75 場・比 16:9。

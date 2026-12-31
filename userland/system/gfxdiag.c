@@ -149,7 +149,7 @@ static void time_compute(const struct time_input *blocks, int idct)
         const GFX2_MpegItem *c = &blocks->item[j];
         for (unsigned b = 0; b < 6; ++b) {
             if (idct) {
-                short out[64];
+                short out[64] __attribute__((aligned(16)));
                 mpeg_residual(&blocks->head, c, b, level, out);
                 sum += out[0];
             } else {

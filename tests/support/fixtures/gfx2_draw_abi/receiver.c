@@ -301,16 +301,7 @@ static int mpeg_core(void)
     if (mpeg_iq_words(matrix, 16, 1, level, 2, words) != 2 ||
         words[0] != GFX2_MPEG_WORD(0,-1023) || words[1] != (GFX2_MPEG_WORD(1,-64) | 1)) return 12;
 
-    static const GFX2_MpegHead head = {0};
-    static const GFX2_MpegItem frame = {.pred=GFX2_MPEG_PRED_FRAME};
-    static u8 uv[] = {21, 197, 44, 138};
-    static struct mpeg_plan plan = {
-        .head=&head, .item=&frame, .rows=8,
-        .part={{.count=1, .tap={{.src={uv,4,2,1,2,0}}}}}
-    };
-    if (mpeg_predict(&plan, 1, 0) != 44) return 13;
-    plan.part[0].tap[0].src.byte = 1;
-    return mpeg_predict(&plan, 1, 0) == 138 ? 0 : 14;
+    return 0;
 }
 #endif
 

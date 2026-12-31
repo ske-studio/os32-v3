@@ -81,8 +81,8 @@ def verify(config):
             "-ffunction-sections", "-Wl,--gc-sections", fixture / "player.c", *sorted(Path("userland/lib/media").glob("*.c")),
             "-I.", "-Iuserland/lib/gfx/v2", "-Isys/include",
             *(f"userland/lib/gfx/v2/mpeg_{name}.c" for name in
-              ("block", "shape", "predict", "idct", "words")),
-            "userland/lib/gfx/v2/ppc/mpeg_idct_fast.c",
+              ("block", "shape", "cpu", "idct", "words")),
+            "userland/lib/gfx/v2/ppc/mpeg_idct_fast.c", "userland/lib/gfx/v2/ppc/mpeg_mc_fast.c",
             "-Ilib/media/ac3", *sorted(Path("lib/media/ac3").glob("*.c")),
             "-Ilib/dr_flac", "-Ilib/media/ogg", "-Ilib/media/tremor", "-DHAVE_ALLOCA_H",
             "lib/dr_flac/dr_flac_os32.c", *sorted(Path("lib/media/ogg").glob("*.c")),

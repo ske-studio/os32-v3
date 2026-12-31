@@ -305,9 +305,10 @@ static int mpv_get(void *ctx, MFrame **out)
     d->head.src[0] = is_b ? fa[old ^ 1].frame :
                      d->type == MPV_P ? fa[old].frame : (GFX2_VideoFrame){0};
     d->head.src[1] = is_b ? fa[old].frame : (GFX2_VideoFrame){0};
-    u32 step = d->vo->dec == 2 ? d->cols : d->count;
+    u32 step = d->vo->dec == 2 ? 4 * d->cols : d->count;
     const u32 *level = d->level;
     for (u32 i = 0; i < d->count; i += step) {
+        if (step > d->count - i) step = d->count - i;
         int rc = gfx2_mpeg_items(d->vo->g, &d->head, d->item + i, step, level);
         if (rc < 0) return rc;
         if (i + step == d->count) break;

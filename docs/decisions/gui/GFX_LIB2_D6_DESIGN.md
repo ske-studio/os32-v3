@@ -110,7 +110,7 @@ picture=0 frame、1 top、2 bottom。dct=0 frame 配置、1 field 配置。field
 |U/mpeg_shape.c|絵と項目の形の検査。絵の外を指す動きもここで見る。|
 |U/mpeg_words.c|逆量子化。装置へ渡す係数の語もここで作る。|
 |U/mpeg_idct.c、U/x86・U/ppc の mpeg_idct_fast.c|整数 IDCT。|
-|U/mpeg_predict.c|1 標本の予測。|
+|U/mpeg_cpu.c、U/x86・U/ppc の mpeg_mc_fast.c|行ごとの予測と block の残差加算・格納。|
 |U/mpeg_run.c|専用回路へ絵 1 枚を 1 件で渡す。|
 |U/mpeg_planes.c|シェーダーの道。|
 |U/mpeg_block.c|公開の入口、道の選び方、CPU の復元。|
@@ -142,7 +142,7 @@ U の新しい .c は wildcard で両 CPU の libos32gfx2.a に入る。
 |6a-2　gfx2_mpeg_shape|絵と項目の検査、区画数、参照元、重なり。|
 |6b　gfx2_mpeg_iq: 量子化値→飽和→端数合わせ|intra DC=128、倍率8、他0 で係数末尾が1。inter q=±3,W=16,scale=4 は ±14。intra DC=1、倍率1、末尾 q=2047,W=16,scale=4、他0 は末尾8188→2047→2046（飽和前の和8189は奇数で反転が起きず、誤順では2047）。極値で −2048/2047、正負の末尾反転。|
 |6c　gfx2_mpeg_idct|全ゼロ、DC=±8 は全点0,±1。AC[u=1,v=0]=64 の各行は 11,9,6,2,−2,−6,−9,−11。転置入力はその列。|
-|6d　gfx2_mpeg_predict: 負ベクトル・半画素・二方向|参照の四隅 0,0,0,1 で斜め半画素0、もう一方が2なら平均1（二段丸めなら1と2）。別例 p=1,q=2 の平均は2。端の −1/2 は端値。|
+|6d　gfx2_mpeg_predict: 復元後の標本で負ベクトル・半画素・二方向|参照の四隅 0,0,0,1 で斜め半画素0、もう一方が2なら平均1（二段丸めなら1と2）。別例 p=1,q=2 の平均は2。端の −1/2 は端値。|
 |6d　frame picture の frame/field DCT × FRAME/FIELD 予測|予測の場は DCT の型から決めない。色差の8行は連続。|
 |6d　field picture top/bottom → SPLIT16x8|上半/下半で反対 parity と異なる dx/dy、前後両方向の4 tap。Y の8+8、色差の4+4が独立。|
 |6d　DUAL_PRIME の frame 両区画・top/bottom field|同 parity/反対 parity の各予測の寄与。第2 field は、先に書いた同一 Frame の第1 field を反対 parity で読む。同一 plane の同 parity は INVAL。|
