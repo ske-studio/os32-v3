@@ -42,7 +42,7 @@ static u32 begin(const CueTrack *q)
 
 static int external_track(CD *cd, int file, CueTrack *q, int count)
 {
-    if (count != 1 || !q->has1 || q->index1 || q->track.kind != CD_AUDIO)
+    if (count != 1 || !q->has1 || q->track.kind != CD_AUDIO)
         return OS32_ERR_NOSYS;
     cd->ext[q->track.number] = file + 1;
     cd->ext_count++;
