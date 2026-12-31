@@ -1,4 +1,5 @@
 #include "sndl.h"
+#include "media/media_int.h"
 #include "mpeg_int.h"
 #include "os32_media.h"
 #include "os32_gfx2_video.h"
@@ -287,8 +288,44 @@ int mpeg_planes(GX *g, const GFX2_MpegHead *h, const GFX2_MpegItem *it, u32 n, c
     return OS32_ERR_NOSYS;
 }
 
+/* TRIDENT_OVERLAY_DESIGN §8. 36 pixels exercise both MMX and the C tail. */
+static int packed_test, probes, sets;
+
+static void test_yuy2(void)
+{
+    MVout v;
+    MStream stream = {.w=36,.h=24,.par_n=8,.par_d=9};
+    u8 y[24][36], cb[12][18], cr[12][18];
+    MFrame f = {.pl={*y,*cb,*cr}, .pitch={36,18,18}};
+    packed_test = 1;
+    FAIL_IF(vout_open(&v,&gx,&stream) || probes != 4 || sets != 1 || active != 4, "yuy2 open");
+    for (int j=0; j<24; ++j) {
+        for (int x=0; x<36; x+=2) {
+            FAIL_IF(memcmp(planes[0][j]+2*x,(u8[]){16,128,16,128},4), "yuy2 black");
+            __builtin_memcpy(y[j]+x,(u8[]){j,x},2);
+        }
+        memset(cb[j/2],70+j/2,18);
+        memset(cr[j/2],180-j/2,18);
+    }
+    FAIL_IF(vout_show(&v,&f) || sets != 2 || active != 6, "yuy2 flip");
+    for (int j=0; j<24; ++j)
+        for (int x=0; x<36; x+=2)
+            FAIL_IF(memcmp(planes[2][j]+2*x,(u8[]){j,70+j/2,x,180-j/2},4), "yuy2 order");
+    vout_close(&v);
+    FAIL_IF(active || allocated, "yuy2 close");
+    packed_test = 0;
+}
+
 int gfx2_video_create(u32 a, u32 ag, u32 fmt, u32 w, u32 h, u32 pool, GFX2_VideoAllocation *out)
 {
+    if (packed_test || fmt == GFX2_VIDEO_FMT_YUY2) {
+        if (!packed_test && !rgb565) return OS32_ERR_NOSYS;
+        FAIL_IF(pool != (fmt == GFX2_VIDEO_FMT_YUY2 ? GFX2_POOL_SYSMEM : GFX2_POOL_VRAM) ||
+                allocated >= 2, "overlay pool");
+        u32 id = 4 + 2 * allocated++;
+        out->frame = (GFX2_VideoFrame){fmt,w,h,{{id,1}}};
+        return 0;
+    }
     if (pool == GFX2_POOL_SYSMEM) {
         FAIL_IF(fmt != GFX2_VIDEO_FMT_I420 || w != 64 || h != coded_height() || created >= 3, "I420");
         u32 id = 10 + 3 * created++;
@@ -371,8 +408,22 @@ int gfx2_draw_extended(GX *g, GXSurface *dst, GXSurface *src, GXSurface *aux,
     }
     const GFX2_VideoOverlaySet *set = (const GFX2_VideoOverlaySet *)cmd;
     FAIL_IF(cmd->code != GFX2_EXT_OVERLAY_SET || allocated != 2 ||
-            set->filter != GFX2_VIDEO_FILTER_BILINEAR || set->target.x != 16 ||
+            set->target.x != 16 ||
             set->target.w != 128 || set->target.h != 96 || set->key_mode, "overlay set");
+    if (packed_test) {
+        static const u32 order[] = {GFX2_VIDEO_FMT_NV12,GFX2_VIDEO_FMT_I420,
+                                    GFX2_VIDEO_FMT_YUY2,GFX2_VIDEO_FMT_YUY2};
+        FAIL_IF(probes > 4 || (probes == 4 && set->check) ||
+                set->f.fmt != order[probes < 4 ? probes : 3] ||
+                set->filter != (probes < 3 ? GFX2_VIDEO_FILTER_BILINEAR :
+                                             GFX2_VIDEO_FILTER_NEAREST), "overlay order");
+        if (set->check) return ++probes == 4 ? GFX2_HOW_HW : GFX2_HOW_SW;
+        active = set->f.p[0].sid;
+        sets++;
+        return 0;
+    }
+    if (set->f.fmt == GFX2_VIDEO_FMT_YUY2 && set->check) return GFX2_HOW_SW;
+    FAIL_IF(set->filter != GFX2_VIDEO_FILTER_BILINEAR, "overlay filter");
     if (set->check)
         return hardware && set->f.fmt == GFX2_VIDEO_FMT_NV12 ? GFX2_HOW_HW : GFX2_HOW_SW;
     int sid = set->f.p[0].sid;
@@ -582,6 +633,7 @@ static int video_test(int scene)
     }
     int mpeg2 = !scene || (scene >= BLIT && scene <= SLOW2) || scene == ILACE || scene == FILM32;
     rgb565 = scene == 4;
+    if (rgb565 && !hardware) test_yuy2();
     if (rgb565) {
         FAIL_IF(media_open("bars", MEDIA_NOVIDEO, &m) != OS32_ERR_NOSYS, "no audio");
         media_close(m);

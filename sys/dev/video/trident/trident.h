@@ -289,6 +289,9 @@ enum tri_video_status {
  * V:207-219 and X/trident.h:178-183. Tick's void ABI retains I/O failure in
  * last_rc; poll returns it, never silently discards it. No IRQ timer. */
 struct tri_video_state {
+    struct GfxSyncCtx *layer_sync;
+    u32 layer_w, layer_h, layer_pitch, layer_skip;
+    u8 face;
     struct tri_vram_block allocation;
     struct tri_rect clip;
     u32 color_key, status, off_time, free_time, now_ms;
@@ -491,6 +494,15 @@ int tri_video_query(struct tri_video_image *);
 int tri_video_put(struct trident_device *, const struct tri_video_image *,
                   const struct tri_rect *src, const struct tri_rect *dst, u32 key);
 int tri_video_set_key(struct trident_device *, u32 key);
+struct layer_candidate;
+struct layer_res;
+int tri_layer_check(struct trident_device *, const struct layer_candidate *, u32 *);
+int tri_layer_prepare(struct trident_device *, const struct layer_candidate *, struct layer_res *);
+int tri_layer_display(struct trident_device *, const struct layer_candidate *, struct layer_res *);
+bool tri_video_layer_fits(struct trident_device *, u32, u32);
+int tri_video_layer_open(struct trident_device *, u32, u32);
+int tri_video_layer_frame(struct trident_device *, const u8 *, u32, const struct tri_rect *,
+                          const struct tri_rect *, u32, bool);
 int tri_video_stop(struct trident_device *, bool shutdown);
 void tri_video_tick(struct trident_device *, u32 now_ms);
 int tri_video_poll(struct trident_device *);

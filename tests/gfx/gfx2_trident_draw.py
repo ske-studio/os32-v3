@@ -7,7 +7,7 @@ from tests.gfx.gfx2_pc98_bind import FLAGS, SOURCES
 from tests.support.gfx2_host import main, run_cases, settle
 
 PARTS = ("trident_body backend_trident trident_draw probe regs default_dac state_save "
-         "state_restore pc98_init vram mode_640 present palette screen video accel cursor layer_cursor "
+         "state_restore pc98_init vram mode_640 present palette screen video accel cursor layer_cursor layer_video "
          "ddc1 dpms lifecycle").split()
 UNITS = [*SOURCES, *(f"sys/dev/video/trident/{name}.c" for name in PARTS),
          "sys/platform/pc98/ra266_bwce.c",

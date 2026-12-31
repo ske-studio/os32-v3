@@ -168,9 +168,9 @@ int tri_video_put(struct trident_device *,const struct tri_video_image *,
 int tri_video_stop(struct trident_device *,bool shutdown);
 void tri_video_tick(struct trident_device *,u32 now_ms);
 ```
-- ドライバ内の口の案。**上位の口はHALの設計(GFX_LIB2)で決める**。Hが面/clip/colorKeyと協調pollを供給する。直接描画経路は色key塗り→Sync→overlay表示、NoAccel経路はbyte present後に表示。Xのregion/adaptor/atomは持ち込まない。
+- [GFX2 の動画の層](TRIDENT_OVERLAY_DESIGN.md) は主記憶の YUY2・NEAREST を受け、gfxsync で 16 バイト刻みに揃えた VRAM の 2 面へ交互に写す。初回は reset と DisplayVideo、毎枚は CR92〜94 だけ。帰線待ちは reset と即時停止の各 2 回。以下は診断の PutImage の経路。直接描画経路は色key塗り→Sync→overlay表示、NoAccel経路はbyte present後に表示。Xのregion/adaptor/atomは持ち込まない。
 - uploadはCPUアクセス前にSyncし、手本Vのhelperと同じ転送/変換をする（32bit書込み可）。byte制約は残すpresent経路だけ。倍率補正や独自タイムアウトは追加しない。
-- V:1144-1182のtimer callbackに対応し、`tri_video_poll()`が新import `int sys_time_now(u32 *lo,u32 *hi)`（sys/kern/time/ktime.c）で64bit単調usを取り整数helperでmsへ変換してtri_video_tickへ渡す。F17診断の協調ループがPut/Stop後もOFF→FREE→解放までpollする。公開後はHのイベントループが同じpollを担当（IRQから呼ばない）。Leave/Closeはpollを外し手本のshutdown Stopで即時停止/解放、timerのためだけにpresentを要求しない。
+- V:1144-1182のtimer callbackに対応し、`tri_video_poll()`が新import `int sys_time_now(u32 *lo,u32 *hi)`（sys/kern/time/ktime.c）で64bit単調usを取り整数helperでmsへ変換してtri_video_tickへ渡す。F17診断の協調ループがPut/Stop後もOFF→FREE→解放までpollする。GFX2 の層は poll を使わず、OFF で即時停止する。Leave/Closeはpollを外し手本のshutdown Stopで即時停止/解放、timerのためだけにpresentを要求しない。
 
 ## 8. I2C/DDCと残りの経路
 | 経路と根拠 | 移す/対象外・理由 |

@@ -52,6 +52,7 @@
  */
 #include "trident.h"
 #include "sys.h"
+#include "gfx_sync.h"
 #define TRY(call) do { int rc = (call); if (rc) return rc; } while (0)
 #define VIDEO_MAX 1024u             /* V:915-916 */
 #define VIDEO_ALIGN 16u             /* V:592,831: pixels / packed bytes */
@@ -143,6 +144,8 @@ int tri_video_stop(struct trident_device *d, bool shutdown)
     if (!d) return TRI_E_INVAL;
     d->video.clip_valid = false;
     if (shutdown) {
+        if (d->video.layer_sync) gfxsync_unbind(d->video.layer_sync);
+        d->video.layer_sync = NULL;
         if (d->video.status & TRI_VIDEO_ON) TRY(video_disable(d));
         if (d->video.allocation.allocated)
             TRY(tri_vram_free(d, &d->video.allocation));
@@ -600,5 +603,75 @@ static int video_fix_frame(struct trident_device *d)
     d->video.hsync = ht - hs + 23 + 7 + d->settings.hsync_skew;
     d->video.vsync = vt - vs - 2 + d->settings.vsync_skew;
     d->video.fix_frame = 0;
+    return 0;
+}
+
+static u32 layer_pitch(u32 w)
+{
+    return (2 * w + VIDEO_ALIGN - 1) & ~(VIDEO_ALIGN - 1);
+}
+
+static bool layer_ready(const struct tri_video_state *v, u32 w, u32 h)
+{
+    return v->layer_sync && v->layer_w == w && v->layer_h == h;
+}
+
+bool tri_video_layer_fits(struct trident_device *d, u32 w, u32 h)
+{
+    struct tri_vram_block trial = {0};
+    if (layer_ready(&d->video, w, h)) return true;
+    if (video_allocate(d, &trial, 2 * layer_pitch(w) * h)) return false;
+    return !tri_vram_free(d, &trial);
+}
+
+int tri_video_layer_open(struct trident_device *d, u32 w, u32 h)
+{
+    struct tri_video_state *v = &d->video;
+    if (layer_ready(v, w, h)) return 0;
+    TRY(tri_video_stop(d, true));
+    u32 pitch = layer_pitch(w), bytes = 2 * pitch * h;
+    if (video_allocate(d, &v->allocation, bytes)) return TRI_E_CAP_TOO_SMALL;
+    struct tri_surface both = {.off=v->allocation.off, .bytes=bytes, .pitch=pitch,
+                               .cpp=2, .width=w, .height=2*h};
+    if (tri_v_sync_bind(d, &both, &v->layer_sync)) {
+        tri_vram_free(d, &v->allocation);
+        return TRI_E_CAP_TOO_SMALL;
+    }
+    v->layer_w = w;
+    v->layer_h = h;
+    v->layer_pitch = pitch;
+    v->face = 0;
+    return trident_video_reset(d);
+}
+
+int tri_video_layer_frame(struct trident_device *d, const u8 *yuy2, u32 src_pitch,
+                          const struct tri_rect *src, const struct tri_rect *dst,
+                          u32 key, bool setup)
+{
+    struct tri_video_state *v = &d->video;
+    TRY(tri_sync(d));
+    u32 next = v->face ^ 1;
+    TRY(gfxsync_write_rows(v->layer_sync, 0, next * v->layer_h, v->layer_w,
+                           v->layer_h, yuy2, src_pitch));
+    u32 off = v->allocation.off + next * v->layer_pitch * v->layer_h;
+    if (setup) {
+        struct tri_rect s, box;
+        if (key != v->color_key) TRY(tri_video_set_key(d, key));
+        v->fix_frame = VIDEO_FIX_PERIOD;
+        int rc = video_clip(d, v->layer_w, v->layer_h, src, dst, &s, &box);
+        if (rc <= 0) return rc;
+        u32 top = (s.y1 >> 16) * v->layer_pitch;
+        v->layer_skip = top + ((s.x1 >> 15) & ~1);
+        TRY(video_fix_frame(d));
+        TRY(video_display(d, TRI_VIDEO_YUY2, off + top, v->layer_pitch / 2, s.x1, &box,
+                          src->x2 - src->x1, src->y2 - src->y1,
+                          dst->x2 - dst->x1, dst->y2 - dst->y1));
+        v->status = TRI_VIDEO_ON;
+    } else {
+        u32 addr = (off + v->layer_skip) >> 3;
+        TRY(video_pair(d, 0x92, addr));
+        TRY(trident_indexed_write(d, d->cur_vga_base, 0x94, (addr >> 16) & 7));
+    }
+    v->face = next;
     return 0;
 }

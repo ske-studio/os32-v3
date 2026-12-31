@@ -82,7 +82,7 @@ typedef struct MVout {
     GFX2_VideoBlitArgs blit;
     u8 dec;
     GFX2_VideoAllocation up[2];
-    u8 up_i, hw, pump;
+    u8 up_i, hw, pump, filter;
     u8 *line, *out;
     u16 *xmap;
 } MVout;

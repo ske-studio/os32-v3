@@ -22,6 +22,7 @@ static struct GfxCursorImage image(const struct layer_candidate *c)
 static int check(void *ctx, const struct layer_candidate *c, u32 *how)
 {
     struct trident_device *d = ((struct tri_draw *)ctx)->device;
+    if (!c->kind) return tri_layer_check(d, c, how);
     const struct tri_mode *m = &d->mode.selected;
     *how = GFX2_HOW_SW;
     if (c->kind != 1 || !c->cursor.n || !tri_cursor_supported(d) ||
@@ -44,6 +45,7 @@ static int check(void *ctx, const struct layer_candidate *c, u32 *how)
 
 static int prepare(void *ctx, const struct layer_candidate *c, struct layer_res *r, u32 dl)
 {
+    if (!c->kind) return tri_layer_prepare(((struct tri_draw *)ctx)->device, c, r);
     u32 how;
     check(ctx, c, &how);
     return how == GFX2_HOW_HW ? 0 : OS32_ERR_NOSYS;
@@ -53,6 +55,7 @@ static int display(void *ctx, const struct layer_candidate *c, struct layer_res 
 {
     struct tri_draw *draw = ctx;
     struct trident_device *d = draw->device;
+    if (!c->kind) return tri_layer_display(d, c, r);
     struct GfxCursorImage im = image(c);
     bool changed = !r->issued || draw->layers->current[1].cursor.pfn != c->cursor.pfn;
     /* A palette replacement can change the indices of an unchanged image. */
@@ -72,12 +75,14 @@ static int display(void *ctx, const struct layer_candidate *c, struct layer_res 
 
 static int stop(void *ctx, struct layer_res *r, u32 dl)
 {
+    struct trident_device *d = ((struct tri_draw *)ctx)->device;
+    if (r->device_res == &d->video) return tri_video_stop(d, true) ? OS32_ERR_IO : 0;
     return tri_cursor_show(((struct tri_draw *)ctx)->device, false) ? OS32_ERR_IO : 0;
 }
 
 static void release(void *ctx, struct layer_res *r)
 {
-    /* The mode owns the fixed reservation. */
+    /* Video is freed by stop. The mode owns the cursor reservation. */
 }
 
 const struct layer_io tri_layers = {bind, unbind, check, prepare, display, stop, release};

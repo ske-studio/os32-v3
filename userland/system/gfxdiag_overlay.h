@@ -170,6 +170,8 @@ static int overlay_run(GX *g, u32 a, u32 ag, int w, int h, const char *driver,
         stage = "create";
         rc = gfx2_video_create(a, ag, fmt, 160, 120, c.now_hw ? GFX2_POOL_VRAM : GFX2_POOL_SYSMEM,
                                &d->frame[i]);
+        if (rc && c.now_hw)
+            rc = gfx2_video_create(a, ag, fmt, 160, 120, GFX2_POOL_SYSMEM, &d->frame[i]);
         if (rc) break;
         d->count++;
         stage = "fill";

@@ -179,24 +179,79 @@ static __attribute__((noinline)) void vout_uv_row(u8 *dst, const u8 *cb, const u
     }
 }
 
+#if defined(__i386__) || defined(__x86_64__)
+__attribute__((target("mmx")))
+#endif
+static __attribute__((noinline)) void vout_yuy2_row(u8 *dst, const u8 *y,
+    const u8 *cb, const u8 *cr, u32 w)
+{
+    u32 x = 0;
+#if defined(__i386__) || defined(__x86_64__)
+    for (; x + 8 <= w; x += 8) {
+        int a, b;
+        __builtin_memcpy(&a, cb + x/2, 4);
+        __builtin_memcpy(&b, cr + x/2, 4);
+        __m64 uv = _mm_unpacklo_pi8(_mm_cvtsi32_si64(a), _mm_cvtsi32_si64(b));
+        __m64 yy = *(const __m64 *)(y + x);
+        __m64 *out = (__m64 *)(dst + 2*x);
+        out[0] = _mm_unpacklo_pi8(yy, uv);
+        out[1] = _mm_unpackhi_pi8(yy, uv);
+    }
+    _mm_empty();
+#endif
+    for (; x + 4 <= w; x += 4) {
+        uint32_t l;
+        u16 u, v;
+        __builtin_memcpy(&l, y + x, 4);
+        __builtin_memcpy(&u, cb + x/2, 2);
+        __builtin_memcpy(&v, cr + x/2, 2);
+#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+        l = __builtin_bswap32(l);
+        u = __builtin_bswap16(u);
+        v = __builtin_bswap16(v);
+#endif
+        put_word(dst + 2*x, (l & 255) | ((u & 255) << 8) | ((l & 0xff00) << 8) |
+                 ((uint32_t)v << 24));
+        put_word(dst + 2*x + 4, ((l >> 16) & 255) | (u & 0xff00) |
+                 ((l >> 8) & 0xff0000) | ((uint32_t)(v & 0xff00) << 16));
+    }
+    if (x < w)
+        put_word(dst + 2*x, y[x] | (cb[x/2] << 8) | (y[x+1] << 16) |
+                 ((uint32_t)cr[x/2] << 24));
+}
+
 static int overlay_set(MVout *v, int i, u32 check)
 {
     GFX2_VideoOverlaySet set = {
         .h = {.code = GFX2_EXT_OVERLAY_SET, .bytes = sizeof(set)}, .check = check,
         .f = v->up[i].frame, .src = {0,0,v->w,v->h}, .target = v->target,
-        .filter = GFX2_VIDEO_FILTER_BILINEAR
+        .filter = v->filter
     };
     return gfx2_draw_extended(v->g, NULL, NULL, NULL, &set.h);
 }
 
-static int overlay_open(MVout *v, u32 fmt)
+static int overlay_open(MVout *v, u32 fmt, u32 pool, u32 filter)
 {
+    v->filter = filter;
     int n = 0;
     while (n < 2 && !gfx2_video_create(v->a, v->ag, fmt, v->w, v->h,
-                                       GFX2_POOL_VRAM, &v->up[n])) n++;
+                                       pool, &v->up[n])) n++;
     if (n == 2 && overlay_set(v, 0, 1) == GFX2_HOW_HW) return 1;
     while (n) gfx2_video_free(v->a, v->ag, &v->up[--n]);
     return 0;
+}
+
+static int overlay_black(MVout *v)
+{
+    void *va;
+    u32 pitch, sid = v->up[0].frame.p[0].sid;
+    int rc = kapi->gfx2_lock(sid, 0, &va, &pitch);
+    if (rc) return rc;
+    for (u32 y = 0; y < v->h; y++)
+        for (u32 x = 0; x < v->w; x += 2)
+            put_word((u8 *)va + y*pitch + 2*x, 0x80108010u);
+    rc = kapi->gfx2_unlock(sid);
+    return rc ? rc : overlay_set(v, 0, 0);
 }
 
 static int overlay_show(MVout *v, const MFrame *f)
@@ -204,7 +259,9 @@ static int overlay_show(MVout *v, const MFrame *f)
     int i = v->up_i ^ 1;
     const GFX2_VideoFrame *frame = &v->up[i].frame;
     int nv12 = frame->fmt == GFX2_VIDEO_FMT_NV12;
-    for (int p = 0; p < (nv12 ? 2 : 3); p++) {
+    int yuy2 = frame->fmt == GFX2_VIDEO_FMT_YUY2;
+    int planes = yuy2 ? 1 : nv12 ? 2 : 3;
+    for (int p = 0; p < planes; p++) {
         void *va;
         u32 pitch, sid = frame->p[p].sid;
         int rc = kapi->gfx2_lock(sid, 0, &va, &pitch);
@@ -212,7 +269,10 @@ static int overlay_show(MVout *v, const MFrame *f)
         for (u32 y = 0; y < (p ? v->h/2 : v->h); y++) {
             u8 *row = (u8 *)va + y * pitch;
             const u8 *src = f->pl[p] + y * f->pitch[p];
-            if (p && nv12)
+            if (yuy2)
+                vout_yuy2_row(row, src, f->pl[1] + y/2 * f->pitch[1],
+                              f->pl[2] + y/2 * f->pitch[2], v->w);
+            else if (p && nv12)
                 vout_uv_row(row, src, f->pl[2] + y * f->pitch[2], v->w/2);
             else memcpy(row, src, p ? v->w/2 : v->w);
         }
@@ -310,8 +370,15 @@ int vout_open(MVout *v, GX *g, const MStream *s)
         if (!decode_frames(v, fw, fh, 0)) return OS32_ERR_NOSPC;
         v->dec = 2;
     }
-    v->hw = overlay_open(v, GFX2_VIDEO_FMT_NV12) || overlay_open(v, GFX2_VIDEO_FMT_I420);
-    if (v->hw) return 0;
+    v->hw = overlay_open(v, GFX2_VIDEO_FMT_NV12, GFX2_POOL_VRAM, GFX2_VIDEO_FILTER_BILINEAR) ||
+            overlay_open(v, GFX2_VIDEO_FMT_I420, GFX2_POOL_VRAM, GFX2_VIDEO_FILTER_BILINEAR) ||
+            overlay_open(v, GFX2_VIDEO_FMT_YUY2, GFX2_POOL_SYSMEM, GFX2_VIDEO_FILTER_BILINEAR) ||
+            overlay_open(v, GFX2_VIDEO_FMT_YUY2, GFX2_POOL_SYSMEM, GFX2_VIDEO_FILTER_NEAREST);
+    if (v->hw) {
+        if (v->up[0].frame.fmt == GFX2_VIDEO_FMT_YUY2 && (rc = overlay_black(v)))
+            vout_close(v);
+        return rc;
+    }
     v->line = malloc(v->w * v->cpp);
     v->xmap = malloc(w * sizeof(u16));
     v->out = malloc(w * band_rows(w * v->cpp) * v->cpp);
