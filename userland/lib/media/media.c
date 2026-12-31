@@ -62,7 +62,7 @@ static int prepare(Media *m, const char *path)
         s->q.mk = malloc(s->q.mcap * sizeof(MMark));
         if (!s->q.base || !s->q.mk) return OS32_ERR_NOSPC;
     }
-    rc = aout_open(&m->ao, s->hz, s->ch);
+    rc = aout_open(&m->ao, s->hz, s->ch > 2 ? 2 : s->ch);
     if (rc) return rc;
     m->has_ao = m->state = 1;
     return 0;

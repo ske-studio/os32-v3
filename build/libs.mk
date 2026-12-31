@@ -20,7 +20,7 @@
 # ----------------------------------------------------------------------------
 
 # 依存なし (KAPI の共有ヘッダだけで完結する)
-INC_libos32media    = -Ilib/media/minimp3 -Ilib/dr_flac $(TREMOR_INC)
+INC_libos32media    = -Ilib/media/minimp3 -Ilib/dr_flac $(TREMOR_INC) -Ilib/media/ac3
 INC_libos32cd       = -Ilib/dr_flac -Ilib
 INC_libmmtime       = -Iuserland/lib/mmtime
 INC_libos32math     = -Iuserland/lib/math
@@ -109,8 +109,14 @@ $(LIBDIR)/libtremor.a: $(TREMOR_OBJ)
 	@rm -f $@
 	$(AR) rcsD $@ $^
 
-ALL_LIB_OBJ += $(DRFLAC_OBJ) $(TREMOR_OBJ)
-ALL_LIB_ARCHIVES += $(LIBDIR)/libdrflac.a $(LIBDIR)/libtremor.a
+AC3_SRC = $(wildcard lib/media/ac3/*.c)
+AC3_OBJ = $(addprefix $(LIB_PREFIX),$(AC3_SRC:.c=_prog.o))
+$(LIBDIR)/libac3.a: $(AC3_OBJ)
+	@rm -f $@
+	$(AR) rcsD $@ $^
+
+ALL_LIB_OBJ += $(DRFLAC_OBJ) $(TREMOR_OBJ) $(AC3_OBJ)
+ALL_LIB_ARCHIVES += $(LIBDIR)/libdrflac.a $(LIBDIR)/libtremor.a $(LIBDIR)/libac3.a
 
 
 # === 各ライブラリの登録 ===
@@ -271,7 +277,7 @@ clean-libs:
 	rm -f userland/lib/filer/*.o
 	rm -f userland/lib/save/*.o
 	rm -f userland/lib/mgx/*.o lib/zlib/*.o
-	rm -f lib/dr_flac/*_prog.o lib/media/tremor/*_prog.o lib/media/ogg/*_prog.o
+	rm -f lib/dr_flac/*_prog.o lib/media/tremor/*_prog.o lib/media/ogg/*_prog.o lib/media/ac3/*_prog.o
 	rm -f userland/lib/cfg/*.o
 	rm -f userland/lib/host/*.o
 	rm -f userland/lib/mmtime/*.o

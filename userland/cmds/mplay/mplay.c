@@ -231,7 +231,7 @@ int main(int argc, char **argv, KernelAPI *api)
             if (i > start) i--;
         } else if (++i == argc && repeat) i = start;
     }
-    if (out_start && sndl_close(status || action == QUIT ? SND2_CLOSE_ABORT : SND2_CLOSE_DRAIN))
+    if (out_start && sndl_close(action == QUIT || action == ERROR ? SND2_CLOSE_ABORT : SND2_CLOSE_DRAIN))
         status = 1;
     return status;
 usage:

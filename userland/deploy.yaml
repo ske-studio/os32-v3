@@ -578,6 +578,9 @@ filesystem:
     - host: LICENSES/minimp3.txt
       guest: /sys/licenses/minimp3.txt
       tags: [programs]
+    - host: LICENSES/oxideav-ac3.txt
+      guest: /sys/licenses/oxideav-ac3.txt
+      tags: [programs]
     - host: LICENSES/tremor.txt
       guest: /sys/licenses/tremor.txt
       tags: [programs]

@@ -13,3 +13,8 @@
 | hi.flac | 矩形波 1 kHz (96,000 Hz・1 ch・0.125 秒) を `ffmpeg -i h.wav -c:a flac -sample_fmt s32` | FLAC 24 bit、12,000 フレーム |
 | sine.ogg | `F -i "sine=frequency=1000:sample_rate=44100:duration=2" -ac 2 -c:a libvorbis -q:a 0` | Vorbis、88,200 フレーム |
 | mono.ogg | `F -i "sine=frequency=1000:sample_rate=22050:duration=1" -ac 1 -c:a libvorbis -q:a 0` | Vorbis、鎖の 2 本目に使う |
+| st.ac3 | `F -i "sine=frequency=1000:sample_rate=48000:duration=1" -ac 2 -c:a ac3 -b:a 96k` | AC-3 2/0、32 枠 × 384 B = 49,152 フレーム |
+| st44.ac3 | 同上、`sample_rate=44100` | 29 枠 (416 B と 418 B) = 44,544 フレーム |
+| mono.ac3 | 同上、`sample_rate=32000`・`-ac 1 -b:a 64k` | AC-3 1/0、21 枠 = 32,256 フレーム |
+| s51.ac3 | 300・500・700・60・1,100・1,300 Hz の `sine=f=…:r=48000:d=0.5` 6 本を `join=inputs=6:channel_layout=5.1:map=0.0-FL\|1.0-FR\|2.0-FC\|3.0-LFE\|4.0-BL\|5.0-BR`、`-c:a ac3 -b:a 224k` | AC-3 3/2 + LFE、16 枠 × 896 B = 24,576 フレーム |
+| e.eac3 | st.ac3 と同じで `duration=0.25`・`-c:a eac3` | E-AC-3 (断る物) |

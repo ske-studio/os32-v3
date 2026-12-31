@@ -17,7 +17,7 @@
 | KAPI `loop_attach` ほか | sdk/kapi.json、版 130 (os32_kapi_shared.h の `KAPI_VERSION`)、末尾は `loop_attach_cd` (§3)。無効の像の組は sdk/gen_kapi.py | ABI の世代は 12 |
 | `cmd_losetup`、`try_exec` | userland/shell/cmd_mnt.c、sh_exec.inc (今は static) | §4 |
 | 声と流れの口 | sdk/include/os32/sndl.h。声は番地を持つだけ (mix.c)、16 ビットは機種によらず下位が先 (mix.c)。44.1 kHz・16 ビット・ステレオは 3 装置とも受ける (awacs_hw.c、cs4231/pcm_hw.c、pcm86_hw.c) | sndl は変えない |
-| 流れの条件 | sys/hal/sound/snd2_caps.c: 周期は 2 のべき、先行 < 4096/周期。積める量は (先行+1)×周期 = 最大 4096 フレーム (約 93 ms) | `sndl_open(&fmt, 512, 7)` |
+| 流れの条件 | sys/hal/sound/snd2_caps.c: 周期は 2 のべき、先行 < 4096/周期。積める量は (先行+1)×周期 = 最大 4096 フレーム (約 93 ms) | `sndl_open(&fmt, 512, lead)`。先行は 44.1 kHz で 7、22.05 kHz で 3 (mplay.c の `out_open`) |
 | `unicode_to_jis(u32 cp)` | sdk/kapi.json → sys/kern/console/unicode_file.c (メモリの上の二分探索、JIS を返す) | Shift_JIS の記述を UTF-8 に直す表 |
 | コマンドとライブラリの置き方 | build/apps.mk、build/libs.mk、build/app.conf、userland/deploy.yaml。リンクは `--gc-sections` (build/config.mk、build/ppc-user.mk)。PowerMac も loop あり (sys/conf/images/powermac.mk) | cdimg.c を置けば両機種に組まれる |
 
@@ -119,6 +119,7 @@ int  cd_data_map(CD *cd, char *path, unsigned long cap, struct OS32_LoopCdMap *m
 int  cdp_start(CD *cd, unsigned first, unsigned last, unsigned long flags);   /* flags は 0 か CDP_REPEAT (`#define CDP_REPEAT 1` をこのヘッダに置く) */
 int  cdp_pump(void);        /* 毎周期、sndl_pump の前に。0 = 再生中、1 = 終わった、負 = 誤り */
 int  cdp_pause(int on);  int cdp_seek(unsigned track);  int cdp_pos(unsigned *track, unsigned long *lba);
+int  cdp_seek_to(unsigned long lba);
 int  cdp_volume(long vol_cb);  int cdp_stop(void);       /* 音量は sndl_voice_set と同じ単位 */
 /* userland/lib/cd/cd_int.h (新設、中だけ)。形式の読み手が作るのはこの表だけ (i) */
 enum { CD_S_AUDIO, CD_S_RAW, CD_S_2048, CD_S_2336, CD_S_FLAC };   /* 入っている形。WAVE は頭を読んで AUDIO にする。2448・CDG は stride 2448 */
@@ -143,7 +144,7 @@ cdp_seek_to(unsigned long lba): 範囲内の音の曲にある LBA へ cdp_seek 
 cdp_seek:  sndl_voice_reset → sndl_voice_done を空になるまで回収 → 位置を変える → 1 枚入れる → 一時停止中でなければ sndl_voice_play
 cdp_stop:  sndl_voice_reset → done を全部回収 → sndl_voice_delete → 置き場を free (回収しないと mix.c の枠が残る)
 cdp_pos:   まだ返っていない一番古い枚の始まり (枚ごとに曲と LBA を持つ)。刻みは約 0.17 秒
-mplay:     sndl_init → sndl_open(&fmt, 512, 7) → cdp_start → { cdp_pump → sndl_pump → 鍵 → 表示 → sys_yield → sys_halt }。最後まで = cdp_stop → sndl_close(DRAIN)、q・ESC = cdp_stop → sndl_close(ABORT) → cd_close。開けなければ「音の装置がありません」で 1
+mplay:     sndl_init → src_cd_open (cd_open → out_open(44100) → cdp_start) → play の輪 { cdp_pump → sndl_pump → 鍵 → 表示 → sys_yield → sys_halt } → cdp_stop → cd_close → sndl_close。out_open は 44.1 kHz・先行 7、次に 22.05 kHz・3 で開く。最後まで = DRAIN、q・ESC = ABORT。装置が開けなければ「音の装置がありません」で 1
 ```
 - 止めた後も、混ぜ終わった分 (最大約 93 ms) は鳴る。ほかの音と混ぜるアプリは、自分の流れの上で `cdp_pump` → `sndl_pump` の順に呼ぶ。混合は整数だけで行う。
 - 本物の CD は後で、`cd_open` が装置の名前を見て別の読みに回す (公開の口は変えない)。今はそのための欄を足さない。
@@ -179,7 +180,7 @@ mplay:     sndl_init → sndl_open(&fmt, 512, 7) → cdp_start → { cdp_pump �
 | `cd_open`・`cd_close`・`cd_toc`・`cd_read_raw`・`cd_read_data`・`cd_data_map`、`cd_name_add`・`cd_span_add`・`cd_track_add`、`cd_open_bare`・`cd_open_cue`、`cd_text_load`・`cd_wave_open` | S0 | S2 | cdimg・cd_play.c・アプリ / 形式の読み手 / `cd_open` / 文字の形式の読み手と `cd_open_cue` |
 | `cdp_start`・`cdp_pump`・`cdp_pause`・`cdp_seek`・`cdp_pos`・`cdp_volume`・`cdp_stop`、`cd_flac_open`・`cd_flac_read`・`cd_flac_close` | S0 | S3 | mplay・アプリ / cd_core.c |
 | `cd_open_toc`・`cd_open_ccd`・`cd_open_mds`・`cd_open_nrg`・`cd_open_cdi`・`cd_open_gdi` | S0 | S4 | `cd_open` |
-| cdimg.c と mplay/src_cd.c: `main` / `do_list`・`do_attach`・`do_extract` / `do_play` | S0 | S0 / S2 / S3 | — / main / main |
+| cdimg.c と mplay/src_cd.c: `main` / `do_list`・`do_attach`・`do_extract` / `src_cd_open` | S0 | S0 / S2 / S3 | — / main / main |
 
 ## 9 段の表
 | 段 | 中身 | 読む節 | 回す検査・完了条件 | 並列 |
@@ -187,7 +188,7 @@ mplay:     sndl_init → sndl_open(&fmt, 512, 7) → cdp_start → { cdp_pump �
 | S0 スタブ | §8 の新しいファイルと関数を全部 NOSYS で置く (`STUB(Sn)`)。`cd_sniff` のスタブは「CD でない」を返し、今の動きを変えない。§10 の sources 4 本に `loop_dev_cd.inc` を足す。KAPI v130 (生成は KAPI_SPEC §3-1)、lib/dr_flac、ビルドの規則 | 3・5・7・8 | 両機種で `make clean` が終わってから `make all`。kapi_sync・kapi_abi・build_sources・package_machines・c_dialect・pc98_loop_mount | 先頭 |
 | S1 カーネルとシェル | loop の 3 関数と包み直し、V86、`try_exec`、losetup、台の 2 場面 | 1・1b・3・4・11 | pc98_loop_mount・pc98_loop_mount_regress・ext2_bigfile・usbstor_blk_host・nfd_bios_read・ext2_medium_select_host・input_shell_policy・input_exec_command。FD と常駐の増減を報告 | S2 と並列可 |
 | S2 ライブラリの核 | cd_core・cd_text・cd_cue・cd_wave、`cdimg -l`・`-a`・`-x`、台本 (cue の分) | 1b・2・4・5 | 両機種の `make all`。ゲストの受入 (S1 の取り込みの後) は §11 の 1〜3 を cue と単独で。手順 2 はデータが 2 本のファイルの .cue で行う | S1 と並列可 |
-| S3 再生と FLAC | cd_play・cd_flac、`do_play` | 1b・4・5・6 | 両機種の `make all`。cdimg と mplay は libdrflac.a を共有し、どちらも浮動小数点を使える。ゲストで §11 の 4 | S2 の後。S4 と並列可 |
+| S3 再生と FLAC | cd_play・cd_flac、`src_cd_open` | 1b・4・5・6 | 両機種の `make all`。cdimg と mplay は libdrflac.a を共有し、どちらも浮動小数点を使える。ゲストで §11 の 4 | S2 の後。S4 と並列可 |
 | S4 記述の形式 | toc・ccd・mds・nrg・cdi・gdi、台本の残り | 2・3 の場面の表・5 の cd_int.h | 両機種の `make all`。ゲストで §11 の 1〜3 を各形式 | S2 の後。形式ごとに並列可 |
 | S5 文書 | §8 の文書 | 4・5 | os32-land-docs の形 | 最後 |
 

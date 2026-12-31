@@ -154,7 +154,12 @@ static void seek_test(Media *m, MediaInfo *info, int edges)
         FAIL_IF(media_pause(m, 1), "pause seek");
         paused = 1;
     }
-    FAIL_IF(media_seek(m, half, &got) || got != (info->a_codec == MC_ADPCM ? 461 : info->a_codec == MC_FLAC ? 124 : half) ||
+    unsigned long expected = info->a_codec == MC_ADPCM ? 461 : info->a_codec == MC_FLAC ? 124 : half;
+    if (info->a_codec == MC_AC3) {
+        half = 500;
+        expected = info->a_hz == 44100 ? 487 : 480;
+    }
+    FAIL_IF(media_seek(m, half, &got) || got != expected ||
             media_pos(m, &pos) || pos != got, "seek");
     if (edges) {
         for (int i = 0; i < 20; i++)
@@ -199,7 +204,10 @@ int main(int argc, char **argv)
     int chain = argc >= 3 && !strcmp(argv[1], "chain");
     int vorbis = chain || (argc >= 3 && !strcmp(argv[1], "Vorbis"));
     if (vorbis || (flac && argc >= 3 && !strcmp(argv[2], "2"))) expected_rate = 44100;
-    int mp3 = argc >= 3 && !flac && !vorbis && !adpcm && strcmp(argv[1], "PCM");
+    int ac3 = argc >= 3 && !strcmp(argv[1], "AC-3");
+    if (ac3 && !strcmp(argv[2], "st44")) expected_rate = 44100;
+    if (ac3 && !strcmp(argv[2], "mono")) expected_rate = 32000;
+    int mp3 = !ac3 && argc >= 3 && !flac && !vorbis && !adpcm && strcmp(argv[1], "PCM");
     if (adpcm) expected_rate = 11025;
     if (mp3) expected_rate = !strcmp(argv[1], "plain") ? 22050 : 44100;
     size = fread(file, 1, sizeof(file), stdin);
@@ -212,6 +220,18 @@ int main(int argc, char **argv)
     caps = OS32_CPU_FPU | OS32_CPU_MMX;
     int rc = media_open("tone", 0, &m);
     if (argc == 2) {
+        if (!strcmp(argv[1], "prefix")) {
+            FAIL_IF(rc != OS32_ERR_IO, "AC-3 prefix");
+            media_close(m);
+            return 0;
+        }
+        if (!strcmp(argv[1], "E-AC-3")) {
+            FAIL_IF(rc != OS32_ERR_NOSYS || media_info(m, &info) || info.a_why != MW_UNKNOWN ||
+                    strcmp(info.container, argv[1]) || strcmp(info.a_name, argv[1]) ||
+                    info.a_hz != 48000 || info.a_ch != 2 || info.dur_ms || info.bitrate, "E-AC-3");
+            media_close(m);
+            return 0;
+        }
         if (flac || !strcmp(argv[1], "Opus")) {
             FAIL_IF(rc != OS32_ERR_NOSYS || media_info(m, &info) || info.a_why != MW_UNKNOWN ||
                     strcmp(info.container, flac ? "FLAC" : "Ogg") || strcmp(info.a_name, argv[1]) ||
@@ -227,6 +247,15 @@ int main(int argc, char **argv)
         return 0;
     }
     FAIL_IF(rc || media_info(m, &info) || media_play(m), "open");
+    if (ac3) {
+        unsigned input = !strcmp(argv[2], "s51") ? 6 : expected_rate == 32000 ? 1 : 2;
+        unsigned duration = input == 6 ? 512 : input == 1 ? 1008 : expected_rate == 44100 ? 1010 :
+                            !strcmp(argv[2], "cut") ? 320 : 1024;
+        FAIL_IF(strcmp(info.container, "AC-3") || strcmp(info.a_name, "AC-3") ||
+                info.a_codec != MC_AC3 || info.a_hz != expected_rate || info.a_ch != input ||
+                channels != (input == 1 ? 1 : 2) || info.dur_ms != duration ||
+                info.bitrate != (input == 6 ? 224000 : input == 1 ? 64000 : 96000), "AC-3 format");
+    }
     if (flac || vorbis) {
         FAIL_IF(strcmp(info.container, flac ? "FLAC" : "Ogg") ||
                 strcmp(info.a_name, flac ? "FLAC" : "Vorbis") ||
@@ -269,6 +298,7 @@ int main(int argc, char **argv)
         FAIL_IF(media_pos(m, &now) || now < ms || (paused && now != ms), "clock");
         ms = now;
         if (rc == 1) {
+            FAIL_IF(ac3 && expected_rate == 44100 && played_frames != 44544, "AC-3 44 frames");
             FAIL_IF(chain && played_frames != 88200, "Vorbis chain frames");
             FAIL_IF(played != submitted || ms != (chain ? 2000 : info.dur_ms), "end");
             media_close(m);

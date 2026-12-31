@@ -1,10 +1,15 @@
 #include "media_int.h"
 #include "minimp3.h"
+#include "ac3.h"
 #include "../../../sys/include/endian_le.h"
 #include "../../../sys/include/endian_be.h"
 #include <strings.h>
 
-typedef struct { u64 first, start; u32 total; u8 toc[100], has_toc; } Raw;
+typedef struct {
+    u64 first, start;
+    u32 total, kbps, nframes;
+    u8 toc[100], has_toc, ac3, fscod;
+} Raw;
 
 static int first_frame(const u8 *p, u32 n, mp3dec_frame_info_t *f)
 {
@@ -15,6 +20,9 @@ static int first_frame(const u8 *p, u32 n, mp3dec_frame_info_t *f)
 
 static int probe(const u8 *p, u32 n, const char *ext)
 {
+    Ac3Hdr h;
+    if (ac3_header(p, n, &h) && (h.size + 2 > n ||
+        (p[h.size] == 0x0b && p[h.size + 1] == 0x77))) return 80;
     if (n >= 3 && !memcmp(p, "ID3", 3)) return 90;
     mp3dec_frame_info_t f;
     if (!first_frame(p, n, &f)) return 0;
@@ -84,6 +92,32 @@ static int raw_open(Media *m)
 {
     MStream *s = m->st;
     u64 end = m->f.size;
+    Ac3Hdr h;
+    const u8 *head = mio_at(&m->f, 0, 8);
+    if (head && ac3_header(head, 8, &h)) {
+        static const u8 channels[] = {2,1,2,3,3,4,4,5};
+        m->nst = 1;
+        s->pos = 0;
+        s->hz = h.hz;
+        s->ch = channels[h.acmod] + h.lfeon;
+        strcpy(m->info.container, h.kind == 1 ? "AC-3" : "E-AC-3");
+        strcpy(m->info.a_name, m->info.container);
+        if (h.bsid > 8) {
+            s->codec = MC_OTHER;
+            return 0;
+        }
+        Raw *r = calloc(1, sizeof(*r));
+        if (!r) return OS32_ERR_NOSPC;
+        m->rs = r;
+        s->codec = MC_AC3;
+        r->ac3 = 1;
+        r->fscod = h.fscod;
+        r->kbps = h.kbps;
+        r->nframes = (end + 2) * h.hz / (h.kbps * 192000);
+        m->info.dur_ms = (u64)r->nframes * 1536000 / h.hz;
+        m->info.bitrate = h.kbps * 1000;
+        return 0;
+    }
     if (bounds(&m->f, &s->pos, &end)) return OS32_ERR_IO;
     u64 left = end - s->pos;
     u32 n = left < sizeof(m->f.buf) ? left : sizeof(m->f.buf);
@@ -144,6 +178,21 @@ static int raw_seek(Media *m, s64 us, int back, s64 *got)
 {
     Raw *r = m->rs;
     u64 end = m->f.size, dur = m->info.dur_ms, pos;
+    if (r->ac3) {
+        u32 hz = m->st->hz;
+        u64 k = us * hz / 1536000000;
+        if (k >= r->nframes) {
+            m->st->pos = end;
+            *got = us;
+        } else {
+            pos = k * r->kbps * 192000 / hz;
+            /* 44.1 kHz は大小の枠が混じるので直前から同期を探す。 */
+            if (r->fscod == 1 && k) pos = (pos & ~(u64)1) - 2;
+            m->st->pos = pos;
+            *got = k * 1536000000 / hz;
+        }
+        return 0;
+    }
     if (!us) pos = r->start;
     else if (!dur) return OS32_ERR_NOSYS;
     else if (us / 1000 >= dur) pos = end;

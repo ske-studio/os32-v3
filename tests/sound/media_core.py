@@ -1,5 +1,6 @@
 """MEDIA_DESIGN §13. Feed an in-memory 1 kHz square wave through the real player."""
 from pathlib import Path
+import math
 import struct
 import subprocess
 import sys
@@ -25,6 +26,52 @@ def wave(bits, channels, frames, tag=1, rate=48000, tail=b""):
     return b"RIFF" + struct.pack("<I", len(body)) + body
 
 
+def amplitude(samples, rate, hz):
+    step = 2 * math.pi * hz / rate
+    x = sum(v * math.cos(step * i) for i, v in enumerate(samples))
+    y = sum(v * math.sin(step * i) for i, v in enumerate(samples))
+    return 2 * math.hypot(x, y) / len(samples)
+
+
+def ac3_scenes(player, fixture):
+    # MEDIA_STAGE4_DESIGN §6. Frequencies and lengths follow the fixture inputs.
+    st = (fixture / "st.ac3").read_bytes()
+    for name, rate, ch, frames in [("st", 48000, 2, 49152), ("st44", 44100, 2, 44544),
+                                   ("mono", 32000, 1, 32256), ("s51", 48000, 2, 24576),
+                                   ("cut", 48000, 2, 15360)]:
+        data = st[:3940] if name == "cut" else (fixture / (name + ".ac3")).read_bytes()
+        args = [player, "AC-3", name]
+        pcm = subprocess.check_output(args, input=data, timeout=10)
+        if len(pcm) != frames * ch * 2:
+            raise Failure(f"{name} AC-3 frame count")
+        samples = memoryview(pcm).cast("h")
+        if name in ("st", "st44"):
+            left = samples[::ch]
+            crossings = sum(a <= 500 < b for a, b in zip(left, left[1:]))
+            if abs(crossings - 1000) > 2:
+                raise Failure(f"{name} crossings {crossings}")
+            after = subprocess.check_output(args + ["seek"], input=data, timeout=10)
+            if len(after) != (26112 if name == "st" else 23040) * ch * 2:
+                raise Failure(f"{name} AC-3 seek")
+        if name in ("st", "mono"):
+            mid = samples[rate*2//5*ch:rate*3//5*ch:ch]
+            peak = amplitude(mid, rate, 1000)
+            power = sum(v*v for v in mid) / len(mid)
+            if not power or 1 - peak**2 / (2 * power) > 0.01**2:
+                raise Failure(f"{name} residual")
+            if name == "mono" and abs(peak - 4095) > 4095 * 0.03:
+                raise Failure(f"mono amplitude {peak}")
+        if name == "s51":
+            for side, peaks in enumerate([(1955, 0, 1162, 977, 0, 0), (0, 1955, 1162, 0, 977, 0)]):
+                mid = samples[4800*2+side:19200*2:2]
+                for hz, target in zip((300, 500, 700, 1100, 1300, 60), peaks):
+                    value = amplitude(mid, rate, hz)
+                    if abs(value - target) > (target * 0.03 if target else 40):
+                        raise Failure(f"AC-3 mix amplitude side {side} {hz} Hz {value}")
+    for name, data in [("prefix", bytes(3) + st), ("E-AC-3", (fixture / "e.eac3").read_bytes())]:
+        subprocess.run([player, name], input=data, check=True, timeout=10)
+
+
 def verify(config):
     fixture = Path("tests/support/fixtures/media")
     with tempfile.TemporaryDirectory() as tmp:
@@ -32,9 +79,11 @@ def verify(config):
         run("cc", "-O2", "-Wno-attributes", "-I" + str(fixture), "-Isdk/include",
             "-Isdk/include/os32", "-Iuserland/lib", "-Ilib", "-Ilib/media/minimp3", message_include(tmp),
             "-ffunction-sections", "-Wl,--gc-sections", fixture / "player.c", *sorted(Path("userland/lib/media").glob("*.c")),
+            "-Ilib/media/ac3", *sorted(Path("lib/media/ac3").glob("*.c")),
             "-Ilib/dr_flac", "-Ilib/media/ogg", "-Ilib/media/tremor", "-DHAVE_ALLOCA_H",
             "lib/dr_flac/dr_flac_os32.c", *sorted(Path("lib/media/ogg").glob("*.c")),
             *sorted(Path("lib/media/tremor").glob("*.c")), "-o", player)
+        ac3_scenes(player, fixture)
         for name, ch, frames in [("cbr", 2, 46080), ("vbr", 1, 46080), ("plain", 1, 23616)]:
             data = (fixture / (name + ".mp3")).read_bytes()
             pcm = subprocess.check_output([player, name, str(ch)], input=data, timeout=10)

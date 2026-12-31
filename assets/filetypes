@@ -24,6 +24,7 @@
 .wav=/bin/mplay.bin
 .mp3=/bin/mplay.bin
 .mp2=/bin/mplay.bin
+.ac3=/bin/mplay.bin
 .flac=/bin/mplay.bin
 .ogg=/bin/mplay.bin
 .oga=/bin/mplay.bin
