@@ -37,7 +37,8 @@ void mpeg_residual(const GFX2_MpegHead *head, const GFX2_MpegItem *c, u32 b, con
 {
     u32 words[65];
     int intra = c->pred ? 0 : 8 >> head->dc_precision;
-    u32 n = mpeg_iq_words(head->matrix[!intra], c->scale, intra, level, c->n[b], words);
+    u32 n = mpeg_iq_words(head->matrix[!intra], c->scale, intra,
+                          head->flags & GFX2_MPEG_HEAD_MPEG1, level, c->n[b], words);
     /* 端数合わせで直流だけの block にも位置 63 の語が残る。 */
     int dc = 0, tail = 0;
     u32 i = 0;

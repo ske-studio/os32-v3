@@ -33,7 +33,9 @@ pub struct GFX2_MpegHead {
     pub picture: u32,
     pub matrix: [[u8; 64]; 2],
     pub dc_precision: u32,
+    pub flags: u32,
 }
+pub const GFX2_MPEG_HEAD_MPEG1: u32 = 1;
 
 #[repr(C)]
 pub struct GFX2_MpegItem {
@@ -58,7 +60,7 @@ pub struct GFX2_MpegRun {
     pub words: u32,
 }
 
-const _: () = assert!(core::mem::size_of::<GFX2_MpegHead>() == 244);
+const _: () = assert!(core::mem::size_of::<GFX2_MpegHead>() == 248);
 const _: () = assert!(core::mem::size_of::<GFX2_MpegItem>() == 36);
 const _: () = assert!(core::mem::size_of::<GFX2_MpegRun>() == 136);
 

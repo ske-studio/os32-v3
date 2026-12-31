@@ -154,7 +154,7 @@ static void time_compute(const struct time_input *blocks, int idct)
                 sum += out[0];
             } else {
                 u32 words[65];
-                mpeg_iq_words(blocks->head.matrix[1], c->scale, 0, level, c->n[b], words);
+                mpeg_iq_words(blocks->head.matrix[1], c->scale, 0, 0, level, c->n[b], words);
                 sum += words[0];
             }
             level += c->n[b];

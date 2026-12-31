@@ -753,3 +753,5 @@ PowerMac 製品構成の include・link・弱シンボル違反は各 0 件。�
 | FEP-MISSING-STATUS | fep.mod か sqlite.mod が欠けた時の表示 | 2026-12-31 | 依頼 529 (ac9e69c、NP21/W): どちらを外しても `ime: could not enable Hiragana mode` と `services: MINIMAL public=0`。前の「FEP enabled.」は出ない。どちらが欠けたかを示す行は無い |
 | HDPREP-2ND-DRIVE | 2 台目の HDD の hdprep が成功し、1 台目が変わらない | 2026-12-31 | 依頼 529 (ac9e69c): 両機種で `verified ext2 on hd1`・終了値 0。PowerMac は 1 台目の sha256 が同じ。PC-98 は 1 台目から起動したので 18 セクタが変わり、中身は boot.log の世代交代だけ (LBA 0・1 は同じ) |
 | SAFE-REPLACE-REST | PowerMac の、使用中の宛先への cp とファイラの上書きの確認 | 2026-12-31 | 依頼 529 (ac9e69c、QEMU): cp は `Device or resource busy`・終了値 1 で元の中身のまま。ファイラは `Overwrite dst.bin ?` の Yes / No を出す (選んだ後は見ていない) |
+| CD-AUDIO-G4 | G4 で CD の音楽が途切れずに鳴るか | 2027-01-01 | ユーザー 2027-01-01「音は受け入れとして良い」で閉じた。CD の像の再生は 2026-12-31 (c0e44e941・int-1231i) に最後まで進み終了値 0。耳と録音で聴いたのは同じ出口を通る自作の 40 秒の試験音 (bf72dee、途切れ無し、40.7 秒) で、CD の曲そのものは耳では聴いていない |
+| PPC-ALTIVEC-G4 | 実機 G4 (7400) で、アプリの AltiVec のレジスタが守られるか | 2027-01-01 | G4 の実機 (4fe9cea81): `fpvec 2`・`fpvec 5` とも `FP-exit=0`・終了値 0。`FP-DIFF`・`vec=0x1600` の行なし、後の rshell も応答 |

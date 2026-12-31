@@ -4,7 +4,7 @@
 struct vector {
     u8 matrix[64];
     u32 scale;
-    int intra;
+    int intra, odd;
     short q[64];
 };
 
@@ -18,13 +18,14 @@ static int mismatch(const struct vector *cmd, const short expected[64])
         if (cmd->q[i] || (intra && !i))
             level[n++] = GFX2_MPEG_WORD(i, cmd->q[i]);
     }
-    u32 count = mpeg_iq_words(cmd->matrix, cmd->scale, intra, level, n, words);
+    u32 count = mpeg_iq_words(cmd->matrix, cmd->scale, intra, cmd->odd, level, n, words);
     if (!count || count > 64 || count > n + 1) return 1;
     short expanded[64] = {0};
     for (u32 j = 0; j < count; ++j) {
         u32 i = (words[j] & 0xffff) >> 1;
         short v = words[j] >> 16;
-        if (i >= 64 || (words[j] & 1) != (j + 1 == count) || expanded[i] || !v) return 1;
+        if (i >= 64 || (words[j] & 1) != (j + 1 == count) || expanded[i] ||
+            (!v && !(cmd->odd && count == 1 && !i))) return 1;
         expanded[i] = v;
     }
     if (intra) expanded[0] += 1024;
@@ -84,6 +85,16 @@ static int vectors(void)
     }
     full[63] = 3;
     if (mismatch(&c, full)) FAIL("64 words");
+
+    c = (struct vector){.odd = 1, .scale = 4, .matrix = {16}, .q = {3}};
+    if (mismatch(&c, (short[64]){13})) FAIL("MPEG-1 positive even");
+    c.q[0] = -3;
+    if (mismatch(&c, (short[64]){-13})) FAIL("MPEG-1 negative even");
+    c.matrix[0] = 1;
+    if (mismatch(&c, (short[64]){0})) FAIL("MPEG-1 zero");
+    c.intra = 8;
+    c.q[0] = 128;
+    if (mismatch(&c, (short[64]){1024})) FAIL("MPEG-1 gray");
     return 0;
 }
 

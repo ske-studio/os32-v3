@@ -8,6 +8,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.media import Failure, main, run
+from tests.support.mpeg2gen import stream, vob
 from tests.support.messages import message_include
 
 
@@ -72,13 +73,40 @@ def ac3_scenes(player, fixture):
         subprocess.run([player, name], input=data, check=True, timeout=10)
 
 
+def vob_scenes(player, fields):
+    def play(scene, **kwargs):
+        return subprocess.check_output([player, "video", str(scene)],
+                                       input=vob(fields, **kwargs), timeout=10)
+
+    left = memoryview(play(29, second=True)).cast("h")[::2]
+    if len(left) != 13*1536 or amplitude(left, 48000, 1000) < 1000:
+        raise Failure("FAIL VOB pitch")
+    for bits, rate in ((16, 48000), (20, 48000), (24, 48000), (24, 96000)):
+        pcm = play(30, bits=bits, rate=rate)
+        if len(pcm) != 19200*4 or pcm.count(b"\x00\xc0\x00\x40") != 400:
+            raise Failure(f"VOB LPCM {bits} bit {rate} Hz")
+    play(31, bits=16, ch=6)
+    play(32, mark=0)
+    play(33, mark=9)
+
+
+def gray_mpeg1():
+    # MEDIA_STAGE9E_DESIGN §7. One slice spans all three rows of a 64×48 frame.
+    header = bytes.fromhex("000001b3 04003015 ffffe010 00000100 000ffff8 00000101")
+    mb = "11" + "10010" * 4 + "0010" * 2
+    bits = "000010" + mb * 6 + "00000001111" + mb * 6
+    bits += "0" * (-len(bits) % 8)
+    return header + int(bits, 2).to_bytes(len(bits) // 8, "big") + bytes.fromhex("000001b7")
+
+
 def verify(config):
     fixture = Path("tests/support/fixtures/media")
     with tempfile.TemporaryDirectory() as tmp:
         player = Path(tmp) / "player"
         run("cc", "-O2", "-Wno-attributes", "-I" + str(fixture), "-Isdk/include",
             "-Isdk/include/os32", "-Iuserland/lib", "-Ilib", "-Ilib/media/minimp3", "-Ilib/media/pl_mpeg", message_include(tmp),
-            "-ffunction-sections", "-Wl,--gc-sections", fixture / "player.c", *sorted(Path("userland/lib/media").glob("*.c")),
+            "-ffunction-sections", "-Wl,--gc-sections,--wrap=gfx2_mpeg_items,--wrap=vout_show",
+            fixture / "player.c", *sorted(Path("userland/lib/media").glob("*.c")),
             "-I.", "-Iuserland/lib/gfx/v2", "-Isys/include",
             *(f"userland/lib/gfx/v2/mpeg_{name}.c" for name in
               ("block", "shape", "cpu", "idct", "words")),
@@ -119,10 +147,9 @@ def verify(config):
         # The last 1991 bytes are padding. Also cut the MP2 payload and PES header.
         for cut in (1, 1000, 2000, 2030):
             subprocess.run([player, "video", "11"], input=av[:-cut], stdout=subprocess.DEVNULL, check=True, timeout=10)
-        # MEDIA_STAGE7_DESIGN §9-3, scenes 2–6 (player.c AV2 through SLOW1).
+        # MEDIA_STAGE7_DESIGN §9-3, scenes 2–6 (player.c AV2 through SLOW2).
         for scene, name in enumerate(("av2.mpg", "bars.m2v", "bars.m2v", "film.m2v",
-                                      "film.m2v", "field.m2v", "bars.m2v", "bars.m2v",
-                                      "bars.m1v"), start=12):
+                                      "film.m2v", "field.m2v", "bars.m2v", "bars.m2v"), start=12):
             data = bytearray((fixture / name).read_bytes())
             if scene == 18:
                 i = data.index(bytes.fromhex("000001b5")) + 5
@@ -130,11 +157,17 @@ def verify(config):
             pcm = subprocess.check_output([player, "video", str(scene)], input=data, timeout=10)
             if scene == 12 and not any(pcm):
                 raise Failure("MPEG-2 PS silence")
+        subprocess.run([player, "video", "20"], input=gray_mpeg1(), check=True, timeout=10)
         # §9-3 scene 7, frame pictures in interlaced sequences.
         for scene, name in enumerate(("ilace.m2v", "film32.m2v"), start=23):
             subprocess.run([player, "video", str(scene)], input=(fixture / name).read_bytes(),
                            check=True, timeout=10)
         subprocess.run([player, "video", "10"], input=av, check=True, timeout=10)
+        fields = stream()
+        for scene, data in (("25", fields), ("26", fields), ("27", stream(missing=True)),
+                            ("28", stream(frames=True))):
+            subprocess.run([player, "video", scene], input=data, check=True, timeout=10)
+        vob_scenes(player, fields)
         ac3_scenes(player, fixture)
         for name, ch, frames in [("cbr", 2, 46080), ("vbr", 1, 46080), ("plain", 1, 23616)]:
             data = (fixture / (name + ".mp3")).read_bytes()

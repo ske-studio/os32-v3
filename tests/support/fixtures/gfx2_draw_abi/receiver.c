@@ -15,12 +15,13 @@ FIELD(GFX2_MpegTap, ref, 0);
 FIELD(GFX2_MpegTap, parity, 1);
 FIELD(GFX2_MpegTap, dx, 2);
 FIELD(GFX2_MpegTap, dy, 4);
-_Static_assert(sizeof(GFX2_MpegHead) == 244, "GFX2_MpegHead");
+_Static_assert(sizeof(GFX2_MpegHead) == 248, "GFX2_MpegHead");
 FIELD(GFX2_MpegHead, dst, 0);
 FIELD(GFX2_MpegHead, src, 36);
 FIELD(GFX2_MpegHead, picture, 108);
 FIELD(GFX2_MpegHead, matrix, 112);
 FIELD(GFX2_MpegHead, dc_precision, 240);
+FIELD(GFX2_MpegHead, flags, 244);
 _Static_assert(sizeof(GFX2_MpegItem) == 36, "GFX2_MpegItem");
 FIELD(GFX2_MpegItem, mbx, 0);
 FIELD(GFX2_MpegItem, mby, 1);
@@ -298,7 +299,7 @@ static int mpeg_core(void)
     static const u8 matrix[64] = {[0 ... 63]=16};
     static const u32 level[] = {GFX2_MPEG_WORD(0,1), GFX2_MPEG_WORD(1,-4)};
     u32 words[3];
-    if (mpeg_iq_words(matrix, 16, 1, level, 2, words) != 2 ||
+    if (mpeg_iq_words(matrix, 16, 1, 0, level, 2, words) != 2 ||
         words[0] != GFX2_MPEG_WORD(0,-1023) || words[1] != (GFX2_MPEG_WORD(1,-64) | 1)) return 12;
 
     return 0;

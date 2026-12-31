@@ -56,6 +56,6 @@ static inline __attribute__((always_inline)) int mpv_symbol(MpvBits *b, const Mp
 
 int mpv_dc(MpvBits *b, int chroma);
 int mpv_block(MpvBits *b, const MpvTable *coeff, const u8 *scan,
-              int *dc, u32 *words);
+              int mpeg1, int *dc, u32 *words);
 int mpv_motion(MpvBits *b, const MpvTable *t, int fcode, int prev);
 #endif

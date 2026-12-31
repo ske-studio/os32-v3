@@ -6,9 +6,4 @@ Dominic Szablewski - https://phoboslab.org
 See LICENSES/pl_mpeg.txt.
 
 userland/lib/media/md_plm.c defines PLM_NO_STDIO and PL_MPEG_IMPLEMENTATION.
-It uses plm_buffer_create_with_capacity, plm_buffer_write, plm_buffer_signal_end,
-plm_video_create_with_buffer, plm_video_decode, plm_video_rewind and
-plm_video_destroy. The decoder owns the buffer and the three frame planes.
-At EOF the wrapper appends a sequence end and four zero bytes for the last
-slice's 23-bit lookahead. After a trailing B picture it returns frame_backward
-once if has_reference_frame is still set (MEDIA_STAGE5_DESIGN §2-3).
+Only the VLC, zig-zag and quantization tables are used, via mpv_plm_tree.

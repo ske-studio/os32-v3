@@ -15,12 +15,14 @@ typedef struct {
  * scale = quantiser_scale、dct = dct_type、pred = 動きの型。
  * tap.parity = motion_vertical_field_select、dx/dy = 輝度の vector' (半画素)。 */
 #define GFX2_MPEG_WORD(i, v) (((unsigned long)(unsigned short)(v) << 16) | ((unsigned long)(i) << 1))
-typedef struct {                        /* 絵の頭。244 B */
+typedef struct {                        /* 絵の頭。248 B */
     GFX2_VideoFrame dst, src[2];
     unsigned long picture;              /* GFX2_MPEG_PICTURE_* */
     unsigned char matrix[2][64];        /* [0] = INTRA、[1] = ほか。W[v][u] の行の順。4:2:0 だけ (色差用は無い) */
     unsigned long dc_precision;         /* intra_dc_precision (0..3) */
+    unsigned long flags;
 } GFX2_MpegHead;
+#define GFX2_MPEG_HEAD_MPEG1 1u
 typedef struct {                        /* 項目 = マクロブロック 1 個。36 B */
     unsigned char mbx, mby, dct, pred, scale, cbp;
     unsigned char n[6];                 /* n[b] = block b (cbp の bit 5 が b = 0) のレベルの語の数 */
@@ -55,7 +57,7 @@ typedef struct {
 
 typedef char gfx2_chk_MpegPicture[sizeof(unsigned long) != 4 || sizeof(GFX2_MpegPicture) == 148 ? 1 : -1];
 
-typedef char gfx2_chk_MpegHead[sizeof(unsigned long) != 4 || sizeof(GFX2_MpegHead) == 244 ? 1 : -1];
+typedef char gfx2_chk_MpegHead[sizeof(unsigned long) != 4 || sizeof(GFX2_MpegHead) == 248 ? 1 : -1];
 typedef char gfx2_chk_MpegItem[sizeof(unsigned long) != 4 || sizeof(GFX2_MpegItem) == 36 ? 1 : -1];
 typedef char gfx2_chk_MpegRun[sizeof(unsigned long) != 4 || sizeof(GFX2_MpegRun) == 136 ? 1 : -1];
 

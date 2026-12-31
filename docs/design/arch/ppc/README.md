@@ -31,6 +31,7 @@ PowerPC の CPU に依る部分。USER の ABI の表は [09_exec](../../../09_e
 ## 浮動小数点と AltiVec (`fp_context.S`・`kernel_fp.c`)
 
 - 起動を許す CPU は 7400・7410・7450・7455 だけで、どれも FPU と AltiVec を持つ。判定しない。アプリには `os32_cpu_caps()` が両方を返す。FP の例外は使わない (`MSR[FE]`=00)。
+- `struct arch_fp_context` をスタックに置くのは `sqlite_engine_run` だけ。引数の領域で 16 バイト整列が崩れないよう、この関数から引数が 9 個以上の呼び出しをしない。
 - 保存域は 800 バイト・16 バイト整列: FPR 32 本、FPSCR、VRSAVE (264)、v0〜v31 (272)、VSCR (784)。大きさと位置は `arch_exec_storage.h`。`stvx`・`lvx` は番地の下 4 ビットを黙って捨てるので、整列を崩さない。
 - アプリ (USER) の MSR には FP と VEC を立てる (`exec_enter.S`・`exec_resume.S`・`kernel_vectors.S` の `.Lrestore_user`)。**常駐シェルと gshell (PR=0) には VEC を立てない。** カーネルは保存と復元の葉の中だけで VEC を立て、AltiVec の演算は使わない (リンク時に `tools/ppc/kboot_audit.py` が見る)。
 - 新しいアプリは、レジスタが全部 0、VSCR は NJ=1 で始まる。NJ=0 だと非正規化数で assist の例外 (0x1600) が来るが、OS は模擬を持たず、アプリを終わらせる。BSD は NJ=0 で始めて例外の側で受ける。

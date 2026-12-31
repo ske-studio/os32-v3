@@ -92,7 +92,7 @@ make programs
 現行は v130、KAPI ABI 世代 12。番号と署名は §3-5 の生成表を参照する。
 v130 で `loop_attach_cd` を末尾に追加 (CD のイメージの区画の対応表を受ける。[CD_IMAGE_DESIGN](decisions/fs/CD_IMAGE_DESIGN.md) §3)。ABI の世代は 12 のまま。
 v129 で MPEG-2 の GFX2_MpegTap を 6 B、GFX2_MpegItem を 36 B (n は 6 個) に縮小。GFX2_MpegRun の bytes を words に替え、主記憶の面の先頭に係数語、末尾に項目を置く。関数表は変更なし。
-v128 で MPEG-2 の公開入力を `gfx2_mpeg_items` (頭 `GFX2_MpegHead` 244 B、項目 `GFX2_MpegItem` 96 B とレベルの語) に変更。`gfx2_extended` は記録 6 を主記憶の面を指す `GFX2_MpegRun` (136 B) 1 件だけの束で受ける。関数表は変更なし。
+v128 で MPEG-2 の公開入力を `gfx2_mpeg_items` (頭 `GFX2_MpegHead` 244 B、項目 `GFX2_MpegItem` 96 B とレベルの語) に変更。`gfx2_extended` は記録 6 を主記憶の面を指す `GFX2_MpegRun` (136 B) 1 件だけの束で受ける。関数表は変更なし。頭は後で末尾に flags を足して 248 B (カーネルへ渡す記録は同じで、v130 のまま)。
 v127 は NV12 の絵または場を表す `GFX2_EXT_MPEG_PICTURE` (12、`GFX2_MpegPicture` 148 B) を追加。束にはこの記録 1 件だけを置く。能力は記録 6 と共用する。GeForce は参照 0〜2 口を描き、ほかの装置は NOSYS。実機での確認状況は [DVD_SHADER_DESIGN](decisions/gui/DVD_SHADER_DESIGN.md) を参照。
 v126 の `gfx2_extended` は `GFX2_EXT_PAL_BLIT` (11、`GFX2_PalBlit` 1112 B) で INDEX8 を表の 256 色から RGB565・XRGB8888 に展開する。STRETCH、SRCCOPY、旗は CLIP のみ。装置が受けなければ NOSYS。
 
