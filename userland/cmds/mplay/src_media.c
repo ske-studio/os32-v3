@@ -85,11 +85,11 @@ static int read_info(const char *path, unsigned long flags)
     if (media) media_info(media, &info);
     if (!rc) return 0;
     if (rc == OS32_ERR_NOSYS) {
-        if (!info.cpu_ok) os32_out("%s", os32_msg(M_CPU));
-        else if ((flags & MEDIA_NOAUDIO) && !info.v_codec) os32_out(os32_msg(M_NO_VIDEO), path);
-        else if ((flags & MEDIA_NOVIDEO) && !info.a_codec) os32_out(os32_msg(M_NO_SOUND), path);
-        else os32_msg_printf(M_UNSUPPORTED, path, info.v_codec ? info.v_name : info.a_name);
-    } else os32_out(os32_msg(M_OPEN_ERROR), path);
+        if (!info.cpu_ok) play_error(M_CPU);
+        else if ((flags & MEDIA_NOAUDIO) && !info.v_codec) play_error(M_NO_VIDEO, path);
+        else if ((flags & MEDIA_NOVIDEO) && !info.a_codec) play_error(M_NO_SOUND, path);
+        else play_error(M_UNSUPPORTED, path, info.v_codec ? info.v_name : info.a_name);
+    } else play_error(M_OPEN_ERROR, path);
     close_media();
     return 1;
 }
@@ -122,7 +122,7 @@ int src_media_open(const char *path, unsigned long flags, Source *s)
     if (video) {
         GX *g = screen_open();
         if (!g || media_video(media, g)) {
-            os32_out("%s", os32_msg(M_NO_SCREEN));
+            play_error(M_NO_SCREEN);
             if (!audio) goto fail;
             video = 0;
         }
@@ -132,11 +132,11 @@ int src_media_open(const char *path, unsigned long flags, Source *s)
             close_media();
             return src_media_open(path, MEDIA_NOAUDIO, s);
         }
-        os32_out("%s", os32_msg(M_NO_DEVICE));
+        play_error(M_NO_DEVICE);
         goto fail;
     }
     if (media_play(media)) {
-        os32_out(os32_msg(M_OPEN_ERROR), path);
+        play_error(M_OPEN_ERROR, path);
         goto fail;
     }
     if (video) watching = path;
