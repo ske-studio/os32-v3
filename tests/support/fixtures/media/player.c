@@ -568,12 +568,21 @@ static int ps_test(int scene)
 {
     Media *m;
     MediaInfo info = {.size = sizeof(info)};
+    int ts = scene >= 130;
+    if (ts) mode = 5;
     int flags = scene == 8 || scene == 10 ? MEDIA_NOAUDIO : scene == 9 ? MEDIA_NOVIDEO : 0;
     ps_scene = scene;
     expected_rate = scene == AV2 ? 48000 : 44100;
     if (!(flags & MEDIA_NOAUDIO)) out_start = expected_rate;
-    FAIL_IF(media_open("movie.mpg", flags, &m) || media_info(m, &info) ||
-            strcmp(info.container, "MPEG-PS") || strcmp(info.a_name, "MP2") ||
+    int open_rc = media_open("movie.mpg", flags, &m);
+    if (scene == 132) {
+        FAIL_IF(open_rc != OS32_ERR_NOSYS || media_info(m, &info) ||
+                strcmp(info.v_name, "MPEG-TS") || info.v_codec != MC_OTHER ||
+                info.a_codec != MC_OTHER, "TS scrambled");
+        return media_close(m);
+    }
+    FAIL_IF(open_rc || media_info(m, &info) ||
+            strcmp(info.container, ts ? "MPEG-TS" : "MPEG-PS") || strcmp(info.a_name, "MP2") ||
             (scene == 11 && !info.dur_ms) ||
             (scene == 5 && (info.dur_ms < 700 || info.dur_ms > 1100)), "PS info");
     if (!(flags & MEDIA_NOVIDEO)) FAIL_IF(media_video(m, &gx), "PS video");
@@ -601,7 +610,8 @@ static int ps_test(int scene)
         clock_us += 1000;
     }
     FAIL_IF(rc != 1 || media_info(m, &info) || images != info.shown, "PS end");
-    if (scene == 11) return media_close(m);
+    if (scene == 11 || scene == 133) return media_close(m);
+    FAIL_IF(scene == 131 && (images != 30 || played_frames != 44928), "TS resync");
     if (scene == PAUSE_AV) FAIL_IF(!stopped, "PS pause missed");
     if (scene == JOIN) {
         FAIL_IF(played_frames != 2 * 44928 || images != 60 || info.dropped, "PS join");
@@ -902,6 +912,7 @@ static int video_test(int scene)
     device = gx;
     device.api = &device_api;
     api.gfx2_lock = player_lock;
+    if (scene >= 130) return ps_test(scene);
     if (scene >= 120) return mkv_test(scene);
     if (scene >= 100) return mp4_test(scene);
     if (scene >= PS_SEEK) return video_seek(scene);

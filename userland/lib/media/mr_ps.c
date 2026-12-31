@@ -1,13 +1,7 @@
-#include "media_int.h"
+#include "mr_pes.h"
 #include "../../../sys/include/endian_be.h"
 
 static u32 be16(const u8 *p) { return p[0] * 256u + p[1]; }
-
-typedef struct {
-    u64 pos, first[2];
-    s64 base, drop;
-    u8 id[2];
-} Ps;
 
 typedef struct {
     u32 head, size;
@@ -20,6 +14,31 @@ static int probe(const u8 *p, u32 n, const char *ext)
 {
     (void)ext;
     return n >= 4 && be32(p) == 0x1ba ? 85 : 0;
+}
+
+int pes_head(const u8 *p, u32 n, Pes *h)
+{
+    *h = (Pes){.pts = MP_NOPTS};
+    if (n < 7) return 0;
+    u32 i = 6, len;
+    if ((p[i] & 0xc0) == 0x80) {
+        if (n < 9) return 0;
+        h->scrambled = p[6] & 0x30;
+        len = p[7] & 0x80 ? 5 : 0;
+        h->head = 9 + p[8];
+        i = 9;
+    } else {
+        while (i < n && p[i] == 0xff) i++;
+        if (i < n && (p[i] & 0xc0) == 0x40) i += 2;
+        if (i >= n) return 0;
+        len = p[i] >> 4 == 3 ? 10 : p[i] >> 4 == 2 ? 5 : 0;
+        h->head = i + (len ? len : 1);
+    }
+    if (i + len > n) return 0;
+    if (len)
+        h->pts = ((s64)(p[i] & 14) << 29) |
+                   ((be16(p + i + 1) >> 1) << 15) | (be16(p + i + 3) >> 1);
+    return 1;
 }
 
 /* size includes the header. Leave id zero for packets we skip. */
@@ -51,25 +70,12 @@ static int packet(Mio *f, u64 pos, Packet *pkt)
     if (pkt->size > left) pkt->size = left;
     if (id != 0xbd && (id < 0xc0 || id > 0xef)) return 0;
     if (n > pkt->size) n = pkt->size;
-    if (n < 7) return 0;
-    u32 i = 6, len;
-    if ((p[i] & 0xc0) == 0x80) {
-        if (n < 9) return 0;
-        pkt->scrambled = p[6] & 0x30;
-        len = p[7] & 0x80 ? 5 : 0;
-        pkt->head = 9 + p[8];
-        i = 9;
-    } else {
-        while (i < n && p[i] == 0xff) i++;
-        if (i < n && (p[i] & 0xc0) == 0x40) i += 2;
-        if (i >= n) return 0;
-        len = p[i] >> 4 == 3 ? 10 : p[i] >> 4 == 2 ? 5 : 0;
-        pkt->head = i + (len ? len : 1);
-    }
-    if (pkt->head >= pkt->size || i + len > n) return 0;
-    if (len)
-        pkt->pts = ((s64)(p[i] & 14) << 29) |
-                   ((be16(p + i + 1) >> 1) << 15) | (be16(p + i + 3) >> 1);
+    Pes h;
+    if (!pes_head(p, n, &h)) return 0;
+    pkt->head = h.head;
+    pkt->scrambled = h.scrambled;
+    if (pkt->head >= pkt->size) return 0;
+    pkt->pts = h.pts;
     if (id == 0xbd) {
         if (pkt->head + 7 > n) return 0;
         const u8 *sub = p + pkt->head;
@@ -147,7 +153,7 @@ static int identify(Media *m, u64 pos, Packet *pkt, MStream *s)
     return 1;
 }
 
-static s64 usec(Ps *ps, s64 pts)
+s64 pes_usec(Ps *ps, s64 pts)
 {
     return pts == MP_NOPTS ? MP_NOPTS : (pts - ps->base) * 100 / 9;
 }
@@ -194,19 +200,34 @@ static int ps_open(Media *m)
         m->st[m->nst++] = best[i];
     }
     if (!m->nst) return OS32_ERR_IO;
-    for (u32 i = 0; i < m->nst; i++) m->st[i].start = usec(ps, m->st[i].start);
+    for (u32 i = 0; i < m->nst; i++) m->st[i].start = pes_usec(ps, m->st[i].start);
     s64 last = ps->base;
     for (u64 pos = size > 65536 ? size - 65536 : 0; pos < size; pos += pkt.size) {
         if (packet(&m->f, pos, &pkt)) return OS32_ERR_IO;
         if (stream_index(ps, pkt.id) >= 0 && pkt.pts > last) last = pkt.pts;
     }
-    m->info.dur_ms = usec(ps, last) / 1000;
+    m->info.dur_ms = pes_usec(ps, last) / 1000;
     if (m->info.dur_ms) {
         u64 rate = size * 8000 / m->info.dur_ms;
         if (rate > 15000000) m->info.dur_ms = 0;
         else m->info.bitrate = rate;
     }
     return 0;
+}
+
+void pes_sound(Media *m, int i, s64 pts, u32 first)
+{
+    Ps *ps = m->rs;
+    Packet pkt = {.pts = pts, .first = first};
+    if (i >= 0 && i == m->ai && ps->drop != MP_NOPTS && pkt.pts != MP_NOPTS &&
+        (pkt.pts >= ps->drop || pkt.pts < ps->drop - 90000)) {
+        int k = m->vi >= 0 ? m->vi : m->ai;
+        s64 t = pkt.pts < ps->drop - 90000 || pkt.pts > ps->drop + 900000
+                ? m->now : pes_usec(ps, pkt.pts) + m->st[k].shift;
+        m->st[i].pos = ps->pos + pkt.first;
+        mx_audio_at(m, t);
+        ps->drop = MP_NOPTS;
+    }
 }
 
 static int fill(Media *m, int want)
@@ -224,15 +245,7 @@ static int fill(Media *m, int want)
         int i = stream_index(ps, pkt.id);
         if (i >= 0 && pkt.scrambled) return OS32_ERR_NOSYS;
         MStream *s = i >= 0 ? &m->st[i] : NULL;
-        if (i >= 0 && i == m->ai && ps->drop != MP_NOPTS && pkt.pts != MP_NOPTS &&
-            (pkt.pts >= ps->drop || pkt.pts < ps->drop - 90000)) {
-            int k = m->vi >= 0 ? m->vi : m->ai;
-            s64 t = pkt.pts < ps->drop - 90000 || pkt.pts > ps->drop + 900000
-                    ? m->now : usec(ps, pkt.pts) + m->st[k].shift;
-            s->pos = ps->pos + pkt.first;
-            mx_audio_at(m, t);
-            ps->drop = MP_NOPTS;
-        }
+        pes_sound(m, i, pkt.pts, pkt.first);
         if (s && s->used && !s->q.eof && ps->pos + pkt.size > s->pos) {
             /* media_unit can return a picture before the first sequence header. */
             if (ps->pos + pkt.head < s->pos) pkt.head = s->pos - ps->pos;
@@ -244,7 +257,7 @@ static int fill(Media *m, int want)
                 return added;
             }
             if (mio_copy(f, ps->pos + pkt.head, dst, n)) return OS32_ERR_IO;
-            mq_put(q, n, usec(ps, pkt.pts), 0);
+            mq_put(q, n, pes_usec(ps, pkt.pts), 0);
             added = 1;
         }
         ps->pos += pkt.size;
@@ -253,11 +266,6 @@ static int fill(Media *m, int want)
 }
 
 #define PS_RATE 750  /* bytes/ms at 6 Mbps */
-
-typedef struct {
-    u64 packet, pos;
-    s64 pts;
-} Hit;
 
 static int ps_scan(Media *m, u64 g, u64 lim, int k, int key, Hit *h)
 {
@@ -290,7 +298,7 @@ static s64 clamp_pos(s64 pos, s64 top)
     return pos < 0 ? 0 : pos > top ? top : pos;
 }
 
-static int ps_seek(Media *m, s64 us, int back, s64 *got)
+int pes_seek(Media *m, s64 us, int back, s64 *got, PesScan *scan)
 {
     Ps *ps = m->rs;
     int k = m->vi >= 0 ? m->vi : m->ai;
@@ -309,10 +317,10 @@ static int ps_seek(Media *m, s64 us, int back, s64 *got)
     s64 a = from, at = now;
     Hit h;
     for (int i = 0; i < 3; i++) {
-        int rc = ps_scan(m, g, clamp_pos(g + 262144, size), k, 0, &h);
+        int rc = scan(m, g, clamp_pos(g + 262144, size), k, 0, &h);
         if (rc < 0) return rc;
         if (rc != 1) break;
-        s64 t = usec(ps, h.pts);
+        s64 t = pes_usec(ps, h.pts);
         if (g == top && t < target) {
             g = size;
             break;
@@ -335,10 +343,10 @@ static int ps_seek(Media *m, s64 us, int back, s64 *got)
     s64 lim = back ? from : size;
     if (!back && g < from) g = from;
     for (int i = 0; i < 2; i++) {
-        int rc = ps_scan(m, g, clamp_pos(g + MEDIA_KEYSPAN, lim), k, 1, &h);
+        int rc = scan(m, g, clamp_pos(g + MEDIA_KEYSPAN, lim), k, 1, &h);
         if (rc < 0) return rc;
         if (rc == 1) {
-            s64 tk = h.pts == MP_NOPTS ? target : usec(ps, h.pts);
+            s64 tk = h.pts == MP_NOPTS ? target : pes_usec(ps, h.pts);
             if (!back || tk < now - 1000000 || (s64)h.pos <= from + delta / 2) {
                 *got = tk + s->shift;
                 /* A key this far past the target is across a timestamp jump. */
@@ -370,6 +378,11 @@ head:
     ps->drop = MP_NOPTS;
     ps->pos = *got = 0;
     return 0;
+}
+
+static int ps_seek(Media *m, s64 us, int back, s64 *got)
+{
+    return pes_seek(m, us, back, got, ps_scan);
 }
 
 static void close_ps(Media *m)

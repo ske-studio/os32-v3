@@ -74,7 +74,53 @@ def ac3_scenes(player, fixture):
         subprocess.run([player, name], input=data, check=True, timeout=10)
 
 
-def seek_scenes(player):
+def ts_scenes(player, fixture, ps):
+    data = (fixture / "av.ts").read_bytes()
+    packets = [data[i:i+188] for i in range(0, len(data), 188)]
+    locked = bytearray(data)
+    locked[3*188 + 3] |= 0x80
+    split = 65*188
+    reference = None
+    for scene, movie in ((130, data), (130, b"".join(bytes(4) + p for p in packets)),
+                         (130, b"".join(p + bytes(16) for p in packets)), (130, data[73:]),
+                         (131, data[:split] + b"extra" + data[split:]),
+                         (132, locked), (133, data[:-71])):
+        pcm = subprocess.check_output([player, "video", str(scene)], input=movie, timeout=10)
+        if reference is None:
+            reference = pcm
+        if scene <= 131 and pcm != reference:
+            raise Failure("TS sound")
+
+    # Reuse the S10 movie and its stale audio packets. Replace the MP2 PMT
+    # entry with AC-3 and strip the four DVD substream bytes from each PES.
+    pmt = packets[2].replace(b"\x03\xe1\x01", b"\x81\xe1\x01")
+    movie = bytearray(packets[1] + pmt)
+    for block in ps.split(b"\0\0\1\xba")[1:]:
+        pos = 10  # after the pack header
+        while pos < len(block):
+            end = pos + 6 + int.from_bytes(block[pos+4:pos+6], "big")
+            payload = block[pos:end]
+            pos = end
+            if payload[3] == 0xbe:
+                movie += (b"\x47\x1f\xff\x10" + bytes(184)) * 11
+                continue
+            pid = 0x100
+            if payload[3] == 0xbd:
+                pid = 0x101
+                payload = pes(0xbd, payload[6:14] + payload[18:])
+            for j in range(0, len(payload), 184):
+                part = payload[j:j+184]
+                pad = 184 - len(part)
+                movie += struct.pack(">BHB", 0x47, pid if j else pid | 0x4000, 0x30 if pad else 0x10)
+                if pad:
+                    movie += bytes([pad-1]) + bytes(pad-1)
+                movie += part
+    for scene, data in (("34", movie), ("36", movie * 2)):
+        subprocess.run([player, "video", scene], input=data, stdout=subprocess.DEVNULL,
+                       check=True, timeout=10)
+
+
+def seek_scenes(player, fixture):
     pack = b"\0\0\1\xba"
     video_stream = stream(groups=30)
     blocks = vob(video_stream, 180).split(pack)[2:]
@@ -104,6 +150,7 @@ def seek_scenes(player):
         joined += padded + block[10:]
         second += padded + shifted[i][10:]
 
+    ts_scenes(player, fixture, movie)
     cells = stream(groups=10)
 
     def cell(start):
@@ -223,7 +270,7 @@ def verify(config):
                             ("28", stream(frames=True))):
             subprocess.run([player, "video", scene], input=data, check=True, timeout=10)
         vob_scenes(player, fields)
-        seek_scenes(player)
+        seek_scenes(player, fixture)
         mkv = (fixture / "av.mkv").read_bytes()
         cues = mkv.rindex(b"\x1c\x53\xbb\x6b")
         unknown = mkv.replace(b"V_MPEG2", b"V_OTHER").replace(b"A_AC3", b"A_DTS")
