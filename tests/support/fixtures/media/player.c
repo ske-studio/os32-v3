@@ -776,7 +776,7 @@ static int mp4_test(int scene)
                 m->st[1].extra_len != 2 || memcmp(m->st[1].extra, "\x12\x10", 2), "MP4 config");
     }
     if (scene == 106)
-        FAIL_IF(info.v_why != MW_UNKNOWN || strcmp(info.v_name, "fMP4"), "MP4 fragmented");
+        FAIL_IF(!info.v_codec || !info.a_codec || strcmp(info.v_name, "fMP4"), "MP4 fragmented");
     if (scene >= 103 && scene <= 106) {
         FAIL_IF(rc != OS32_ERR_NOSYS || channels, "MP4 flags");
         return media_close(m);
@@ -795,7 +795,7 @@ static int mp4_test(int scene)
     FAIL_IF(rc != 1, "MP4 end");
     FAIL_IF(scene == 100 && reads > 4, "MP4 reads");
     if (scene == 107) return media_close(m);
-    FAIL_IF(scene == 102 ? channels != 0 :
+    FAIL_IF((scene == 102 || scene == 111) ? channels != 0 :
             channels != 1 || played_frames != (scene == 108 ? 44100 : 44928), "MP4 sound");
     FAIL_IF(images != (scene == 108 || scene == 110 ? 0 : 30), "MP4 frames");
     for (int i = 0; i < (int)images; i++) {

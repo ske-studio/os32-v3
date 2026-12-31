@@ -230,8 +230,7 @@ static int fill(Media *m, int want)
             s64 t = pkt.pts < ps->drop - 90000 || pkt.pts > ps->drop + 900000
                     ? m->now : usec(ps, pkt.pts) + m->st[k].shift;
             s->pos = ps->pos + pkt.first;
-            m->next_pts = t;
-            m->samples = (t - s->start) * m->ao.fmt.rate / 1000000;
+            mx_audio_at(m, t);
             ps->drop = MP_NOPTS;
         }
         if (s && s->used && !s->q.eof && ps->pos + pkt.size > s->pos) {

@@ -4,7 +4,8 @@
 static Media *media;
 static MediaInfo info;
 static unsigned shown, dropped;
-static const char *watching;
+static const char *playing;
+static int watching;
 static int settling;
 static long owed;
 
@@ -54,7 +55,7 @@ static int seek_media(int relative, long ms)
 static int step(unsigned long *wait)
 {
     int rc = media_step(media, wait);
-    if (rc == OS32_ERR_NOSYS && watching) unsupported(watching, info.v_name);
+    if (rc == OS32_ERR_NOSYS) unsupported(playing, watching ? info.v_name : info.container);
     if (!settling) return rc;
     if (!rc && shown_frames() == info.shown) return 0;
 
@@ -98,7 +99,7 @@ static int line(char *buf, unsigned cap)
     return 0;
 }
 
-static void reasons(const char *path, unsigned long flags)
+static int reasons(const char *path, unsigned long flags)
 {
     unsigned v = flags & MEDIA_NOVIDEO ? 0 : info.v_why;
     unsigned a = flags & MEDIA_NOAUDIO ? 0 : info.a_why;
@@ -113,6 +114,7 @@ static void reasons(const char *path, unsigned long flags)
         if (missing) play_error(M_NOTBUILT, names);
         else unsupported(path, names);
     }
+    return v || a;
 }
 
 static void close_media(void)
@@ -120,8 +122,9 @@ static void close_media(void)
     if (media && !media_info(media, &info)) {
         shown += info.shown;
         dropped += info.dropped;
-        if (watching && info.v_why) reasons(watching, MEDIA_NOAUDIO);
+        if (watching && info.v_why) reasons(playing, MEDIA_NOAUDIO);
     }
+    playing = NULL;
     watching = 0;
     settling = 0;
     owed = 0;
@@ -139,7 +142,8 @@ static int read_info(const char *path, unsigned long flags)
         if (!info.cpu_ok) play_error(M_CPU);
         else if ((flags & MEDIA_NOAUDIO) && !info.v_codec) play_error(M_NO_VIDEO, path);
         else if ((flags & MEDIA_NOVIDEO) && !info.a_codec) play_error(M_NO_SOUND, path);
-        else reasons(path, flags);
+        else if (!reasons(path, flags))
+            unsupported(path, *info.v_name ? info.v_name : info.container);
     } else play_error(M_OPEN_ERROR, path);
     close_media();
     return 1;
@@ -192,7 +196,8 @@ int src_media_open(const char *path, unsigned long flags, Source *s)
         play_error(M_OPEN_ERROR, path);
         goto fail;
     }
-    if (video) watching = path;
+    playing = path;
+    watching = video;
     *s = (Source){step, pause_media, skip, seek_media, line, volume_media, close_media};
     return 0;
 fail:

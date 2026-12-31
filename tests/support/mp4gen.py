@@ -16,8 +16,8 @@ def track(video, entry, sizes, offsets, fixed=0):
     mdhd = box(b"mdhd", words(0, 0, 0, scale, count * delta, 0))
     handler = box(b"hdlr", bytes(8) + (b"vide" if video else b"soun") + bytes(13))
     table = box(b"stsd", words(0, 1) + entry)
-    table += box(b"stts", words(0, 1, count, delta))
-    table += box(b"stsc", words(0, 1, 1, count // len(offsets), 1))
+    table += box(b"stts", words(0, 1, count, delta) if count else words(0, 0))
+    table += box(b"stsc", words(0, 1, 1, count // len(offsets), 1) if count else words(0, 0))
     table += box(b"stsz", words(0, fixed, count) + (b"" if fixed else words(*sizes)))
     table += box(b"co64", words(0, len(offsets)) + pack(f">{len(offsets)}Q", *offsets))
     return box(b"trak", box(b"mdia", mdhd + handler + box(b"minf", box(b"stbl", table))))
@@ -43,13 +43,13 @@ def scenes(fixture):
               b"\x03\x16\0\x01\0\x04\x11\x40" + bytes(12) + b"\x05\x02\x12\x10"))
     pcm = box(b"sowt", bytes(16) + words(65552, 0, 44100 << 16))
 
-    def movie(v, a, interleave=False, audio_first=False):
+    def movie(v, a, interleave=False, audio_first=False, sizes=sizes):
         def layout(base):
             data = bytearray()
             vo, ao = [], []
             vi = ai = 0
             for i in range(max(len(vs), len(sizes)) if interleave else 1):
-                if audio_first:
+                if audio_first and i < len(sizes):
                     ao.append(base + len(data))
                     data.extend(audio[ai:ai+sizes[i]])
                     ai += sizes[i]
@@ -60,7 +60,7 @@ def scenes(fixture):
                     vi += n
                 if not interleave:
                     data.extend(bytes(65536))
-                if not audio_first:
+                if not audio_first and i < len(sizes):
                     ao.append(base + len(data))
                     n = sizes[i] if interleave else len(audio)
                     data.extend(audio[ai:ai+n])
@@ -72,10 +72,15 @@ def scenes(fixture):
         header, _ = layout(0)
         return b"".join(layout(len(header) + 8))
 
-    yield 101, movie(video, mp2)
+    normal = movie(video, mp2)
+    yield 101, normal
     # The player requests audio first. Exercise three windows in both chunk orders.
     yield 100, movie(video, mp2, True, True)
-    yield 101, movie(video, mp2, True)
+    yield 100, movie(video, mp2, True)
+    yield 101, movie(video, mp2, True, sizes=(0, *sizes))
+    yield 111, movie(video, mp2, sizes=())
+    pos = normal.index(b"stts") + 16
+    yield 101, normal[:pos] + words(0) + normal[pos+4:]
     yield 102, movie(video, aac)
     yield 103, movie(avc, aac)
     yield 104, movie(video, aac)

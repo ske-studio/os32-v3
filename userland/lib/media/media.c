@@ -266,7 +266,7 @@ static int put_video(Media *m, const MUnit *u)
 {
     int rc = m->vdec->put(m->vd, u);
     if (rc == OS32_ERR_NOSYS && m->ai >= 0) {
-        m->info.v_why = MW_NOTBUILT;
+        m->info.v_why = MW_UNKNOWN;
         m->st[m->vi].used = 0;
         m->vi = -1;
         return 0;
