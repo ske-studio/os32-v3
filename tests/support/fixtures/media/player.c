@@ -1091,6 +1091,15 @@ static int video_test(int scene)
             else FAIL_IF(media_seek(m, 220, &got) || got != (scene == AVC_MKV ? 400 : 300), "H264 seek");
             avc_index = 10;
             FAIL_IF(!advance(m, 0, 0) || avc_index != 30, "H264 seek");
+            if (scene == AVC_SEEK) {
+                /* IDRs 0 and 20 share idr_pic_id, frame_num and POC. */
+                avc_index = 0;
+                FAIL_IF(media_seek(m, 0, &got) || got || advance(m, 0, 1) ||
+                        avc_index != 1, "H264 lead");
+                FAIL_IF(media_seek(m, 500, &got) || got != 633, "H264 seek");
+                avc_index = 20;
+                FAIL_IF(!advance(m, 0, 0) || avc_index != 30, "H264 seek");
+            }
             return media_close(m);
         }
         FAIL_IF(!advance(m, 0, 0), "H264 play");

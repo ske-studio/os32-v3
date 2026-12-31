@@ -11,7 +11,7 @@ typedef struct {
     storage_t *st;
     MStream *s;
     MVout *vo;
-    unsigned width, height, left, top, id, count, head;
+    unsigned width, height, left, top, id, first, count, head;
     s64 pts[2];
     MFrame frame[2];
     int error;
@@ -67,7 +67,7 @@ static void output(Avc *d)
     unsigned id, intra, errors;
     u8 *base;
     while ((base = h264bsdNextOutputPicture(d->st, &id, &intra, &errors))) {
-        if (d->count == 2) continue;
+        if (id < d->first || d->count == 2) continue;
         unsigned w = d->width, area = w * d->height;
         unsigned offset = d->top * w + d->left;
         unsigned color = d->top / 2 * (w / 2) + d->left / 2;
@@ -100,21 +100,17 @@ static int headers(Avc *d)
 {
     MStream *s = d->s;
     const u8 *p = s->extra, *nal;
-    u32 at = 0, count = 0;
-    if (s->nal_len) {
-        if (s->extra_len < 7) return OS32_ERR_NOSYS;
-        count = p[5] & 31;
-        at = 6;
-    }
+    if (s->extra_len < 7) return OS32_ERR_NOSYS;
+    u32 at = 6, count = p[5] & 31;
     for (int group = 0; group < 2; group++) {
         if (group) {
             if (at == s->extra_len) return OS32_ERR_NOSYS;
             count = p[at++];
         }
-        while (!s->nal_len || count) {
-            int n = h264_nal(p, s->extra_len, s->nal_len ? 2 : 0, &at, &nal);
-            if (n < 0) return s->nal_len ? OS32_ERR_NOSYS : 0;
-            if (s->nal_len) count--;
+        while (count) {
+            int n = h264_nal(p, s->extra_len, 2, &at, &nal);
+            if (n < 0) return OS32_ERR_NOSYS;
+            count--;
             if (!n) continue;
             /* The reader owns a private copy. Only open consumes it. */
             int rc = decode(d, (u8 *)nal, n);
@@ -136,10 +132,9 @@ static int decoder_open(Media *m, MStream *s, void **out)
 {
     strcpy(m->info.v_name, "H.264");
     s->why = MW_UNKNOWN;
-    if (!s->extra_len) return OS32_ERR_NOSYS;
-    u32 profile = s->nal_len ? 1 : start_code(s->extra, s->extra_len, 0) + 4;
+    if (!s->extra_len || !s->nal_len) return OS32_ERR_NOSYS;
     s->why = MW_PROFILE;
-    if (profile >= s->extra_len || s->extra[profile] != 66) return OS32_ERR_NOSYS;
+    if (s->extra_len < 2 || s->extra[1] != 66) return OS32_ERR_NOSYS;
     Avc *d = calloc(1, sizeof(*d));
     if (!d) return OS32_ERR_NOSPC;
     d->s = s;
@@ -198,7 +193,9 @@ static int get(void *ptr, MFrame **out)
 static void flush(void *ptr)
 {
     Avc *d = ptr;
-    d->head = d->count = d->id = 0;
+    d->head = d->count = 0;
+    d->first = d->id + 1;
+    d->st->aub->firstCallFlag = 1;
     d->error = 0;
 }
 

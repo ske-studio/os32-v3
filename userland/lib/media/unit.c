@@ -123,18 +123,10 @@ static int picture(MStream *s, MUnit *u)
 int h264_nal(const u8 *p, u32 n, u32 width, u32 *at, const u8 **nal)
 {
     u32 i = *at, size = 0;
-    if (width) {
-        if (n - i < width) return -1;
-        for (u32 j = 0; j < width; j++) size = size * 256 + p[i++];
-        if (size > n - i) return -1;
-        *at = i + size;
-    } else {
-        i = start_code(p, n, i);
-        if (i == n) return -1;
-        i += 3;
-        *at = start_code(p, n, i);
-        size = *at - i;
-    }
+    if (n - i < width) return -1;
+    for (u32 j = 0; j < width; j++) size = size * 256 + p[i++];
+    if (size > n - i) return -1;
+    *at = i + size;
     *nal = p + i;
     return size;
 }
