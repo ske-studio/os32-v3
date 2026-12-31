@@ -10,7 +10,7 @@ def box(name, body):
     return words(8 + len(body)) + name + body
 
 
-def track(video, entry, sizes, offsets, fixed=0):
+def track(video, entry, sizes, offsets, fixed=0, edit=b""):
     count = len(sizes)
     scale, delta = (90000, 3000) if video else (44100, 1 if fixed else 1152)
     mdhd = box(b"mdhd", words(0, 0, 0, scale, count * delta, 0))
@@ -20,7 +20,7 @@ def track(video, entry, sizes, offsets, fixed=0):
     table += box(b"stsc", words(0, 1, 1, count // len(offsets), 1) if count else words(0, 0))
     table += box(b"stsz", words(0, fixed, count) + (b"" if fixed else words(*sizes)))
     table += box(b"co64", words(0, len(offsets)) + pack(f">{len(offsets)}Q", *offsets))
-    return box(b"trak", box(b"mdia", mdhd + handler + box(b"minf", box(b"stbl", table))))
+    return box(b"trak", edit + box(b"mdia", mdhd + handler + box(b"minf", box(b"stbl", table))))
 
 
 def scenes(fixture):
@@ -43,7 +43,7 @@ def scenes(fixture):
               b"\x03\x16\0\x01\0\x04\x11\x40" + bytes(12) + b"\x05\x02\x12\x10"))
     pcm = box(b"sowt", bytes(16) + words(65552, 0, 44100 << 16))
 
-    def movie(v, a, interleave=False, audio_first=False, sizes=sizes):
+    def movie(v, a, interleave=False, audio_first=False, sizes=sizes, edit=b""):
         def layout(base):
             data = bytearray()
             vo, ao = [], []
@@ -67,7 +67,7 @@ def scenes(fixture):
                     ai += n
                 if interleave:
                     data.extend(bytes(2200))
-            tracks = track(True, v, vs, vo) + track(False, a, sizes, ao)
+            tracks = track(True, v, vs, vo) + track(False, a, sizes, ao, edit=edit)
             return box(b"moov", mvhd + tracks), box(b"mdat", data)
         header, _ = layout(0)
         return b"".join(layout(len(header) + 8))
@@ -80,7 +80,8 @@ def scenes(fixture):
     yield 101, movie(video, mp2, True, sizes=(0, *sizes))
     yield 111, movie(video, mp2, sizes=())
     pos = normal.index(b"stts") + 16
-    yield 101, normal[:pos] + words(0) + normal[pos+4:]
+    zero_step = normal[:pos] + words(0) + normal[pos+4:]
+    yield 101, zero_step
     yield 102, movie(video, aac)
     yield 103, movie(avc, aac)
     yield 104, movie(video, aac)
@@ -88,7 +89,30 @@ def scenes(fixture):
     yield 110, movie(avc, mp2)
     yield 106, box(b"moov", mvhd + box(b"mvex", b""))
     yield 107, movie(video, mp2)[:-100]
-    yield 108, box(b"mdat", bytes(88200)) + box(b"moov", mvhd + track(False, pcm, range(44100), [8], 1))
+    sound = box(b"mdat", bytes(88200)) + box(b"moov", mvhd + track(False, pcm, range(44100), [8], 1))
+    yield 108, sound
     for key, delta in [(b"mdhd", 16), (b"stsz", 12), (b"stco", 8), (b"stsc", 16)]:
         pos = av.index(key) + delta
         yield 109, av[:pos] + words(0) + av[pos+4:]
+
+    # av has a 10 ms empty video edit and keys at samples 1, 11 and 23.
+    yield 112, av
+    yield 112, (fixture / "av.mov").read_bytes()
+    for version, entry in enumerate((words(500, 0xffffffff), pack(">Qq", 500, -1))):
+        edit = box(b"edts", box(b"elst", words(version << 24, 1) + entry + words(65536)))
+        yield 113, movie(video, mp2, edit=edit)
+    # Stretch the decode clock to put the next key 12 seconds away.
+    long = bytearray(av)
+    # The edited length is shorter than the samples, as a trimmed movie has.
+    for tag, offset, value in [(b"mvhd", 20, 5000), (b"stts", 16, 108000)]:
+        i = av.index(tag) + offset
+        long[i:i+4] = words(value)
+    yield 114, long
+    yield 115, normal
+    yield 115, movie(video, mp2, True, True)
+    yield 115, movie(video, mp2, True)
+    yield 116, av
+    yield 117, sound
+    yield 118, zero_step
+    i = av.index(b"stts") + 12
+    yield 109, av[:i] + words(29) + av[i+4:]

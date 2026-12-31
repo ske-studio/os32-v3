@@ -244,7 +244,7 @@ static s64 shown_pts;
 int __real_vout_show(MVout *, const MFrame *);
 int __wrap_vout_show(MVout *v, const MFrame *f)
 {
-    if (mode >= PS_SEEK || ps_scene >= 120) shown_pts = f->pts;
+    if (mode >= PS_SEEK || ps_scene >= 112) shown_pts = f->pts;
     else if (mode >= PAIR) {
         int k = images + (mode == MISSING && images ? 5 : 0);
         if (mode == PRIME) k %= 2;
@@ -799,7 +799,10 @@ static int mp4_test(int scene)
     Media *m;
     MediaInfo info = {.size = sizeof(info)};
     int flags = scene == 104 ? MEDIA_NOVIDEO : scene == 105 ? MEDIA_NOAUDIO : 0;
-    mode = ps_scene = 5;
+    if (scene == 116) flags = MEDIA_NOVIDEO;
+    if (scene == 114) flags = MEDIA_NOAUDIO;
+    mode = 5;
+    ps_scene = scene >= 112 ? scene : 5;
     expected_rate = 44100;
     if (scene != 102) out_start = expected_rate;
     int rc = media_open("movie", flags, &m);
@@ -823,12 +826,42 @@ static int mp4_test(int scene)
         FAIL_IF(rc != OS32_ERR_NOSYS || channels, "MP4 flags");
         return media_close(m);
     }
-    FAIL_IF(rc || (scene != 108 && scene != 110 && media_video(m, &gx)) || media_play(m), "MP4 play");
+    FAIL_IF(rc || (m->vi >= 0 && media_video(m, &gx)) || media_play(m), "MP4 play");
+    unsigned long got;
+    if (scene == 112) {
+        FAIL_IF(advance(m, 0, 1) || shown_pts != 10000, "MP4 video start");
+        /* The two leading B pictures put display two periods after decode. */
+        FAIL_IF(media_seek(m, 300, &got) || got != 343 || advance(m, 0, 1) ||
+                shown_pts != 343333 + 2 * 33333, "MP4 seek forward");
+        FAIL_IF(first_sound(m) != 14LL * 1152 * 1000000 / 44100, "MP4 seek sound");
+        FAIL_IF(media_seek(m, 950, &got) || got != 743 || advance(m, 0, 1) ||
+                shown_pts != 743333 + 2 * 33333, "MP4 last key");
+        FAIL_IF(media_seek(m, 600, &got) || got != 343, "MP4 seek back");
+        FAIL_IF(media_seek(m, 0, &got) || got || advance(m, 0, 1) || first_sound(m), "MP4 head");
+        FAIL_IF(media_seek(m, 2000, &got) || got != 743 || media_seek(m, 2000, &got) ||
+                got != 2000 || media_step(m, NULL) != 1, "MP4 past");
+    } else if (scene == 113) {
+        FAIL_IF(advance(m, 0, 1) || first_sound(m) != 500000, "MP4 late audio");
+        FAIL_IF(media_seek(m, 733, &got) || got != 733 || advance(m, 0, 1) ||
+                first_sound(m) != 500000 + 9LL * 1152 * 1000000 / 44100, "MP4 late seek");
+    } else if (scene == 114) {
+        FAIL_IF(media_seek(m, 10000, &got) || got != 12010 ||
+                media_seek(m, 22010, &got) || got != 26410 ||
+                media_seek(m, 16410, &got) || got != 12010, "MP4 long keys");
+    } else if (scene == 115) {
+        FAIL_IF(media_seek(m, 333, &got) || got != 333 || !advance(m, 0, 0) ||
+                !images || played_frames != 26 * 1152, "MP4 no stss");
+    } else if (scene == 116) {
+        FAIL_IF(media_seek(m, 500, &got) || got != 522 || !advance(m, 0, 0) ||
+                images || played_frames != 19 * 1152, "MP4 audio seek");
+    } else if (scene == 117) {
+        FAIL_IF(media_seek(m, 500, &got) || got != 500 || !advance(m, 0, 0) ||
+                played_frames != 22050, "MP4 PCM seek");
+    } else if (scene == 118) {
+        FAIL_IF(media_seek(m, 500, NULL) || media_step(m, NULL) != 1, "MP4 zero step");
+    }
+    if (scene >= 112) return media_close(m);
     for (int i = 0; i < 4000; i++) {
-        if (i == 200) {
-            unsigned long got;
-            FAIL_IF(media_seek(m, 500, &got) != OS32_ERR_NOSYS, "MP4 seek");
-        }
         rc = media_step(m, NULL);
         FAIL_IF(rc < 0, "MP4 step");
         if (rc == 1) break;
@@ -910,6 +943,50 @@ static int mkv_test(int scene)
     return media_close(m);
 }
 
+static int avi_test(int scene)
+{
+    Media *m;
+    MediaInfo info = {.size = sizeof(info)};
+    unsigned long got;
+    mode = 5;
+    ps_scene = scene;
+    out_start = expected_rate = 44100;
+    int only = scene == 144 || scene == 145;
+    FAIL_IF(media_open("movie", only ? MEDIA_NOVIDEO : 0, &m) ||
+            media_info(m, &info) || strcmp(info.container, "AVI") ||
+            info.dur_ms != 1000 || (!only && media_video(m, &gx)) || media_play(m), "AVI open");
+    if (scene == 145) {
+        FAIL_IF(media_seek(m, 500, &got) || got != 1013 || advance(m, 1100000, 0) ||
+                media_seek(m, 1500, &got) || got != 2026 || advance(m, 2030000, 0) ||
+                media_seek(m, 1700, &got) || got != 1013 || images, "AVI audio seek");
+        FAIL_IF(media_seek(m, 2500, &got) || got != 2026 ||
+                media_seek(m, 2500, &got) || got != 2500 || media_step(m, NULL) != 1,
+                "AVI audio end");
+    } else if (only) {
+        FAIL_IF(advance(m, 700000, 0) || media_seek(m, 300, &got) || got || images,
+                "AVI short back");
+        FAIL_IF(media_seek(m, 500, &got) || got != 500 || media_step(m, NULL) != 1,
+                "AVI short end");
+    } else if (scene == 146) {
+        FAIL_IF(advance(m, 0, 1) || media_seek(m, 0, &got) || got ||
+                advance(m, 0, 1) || shown_pts || first_sound(m), "AVI rewind");
+    } else if (scene == 141) {
+        FAIL_IF(media_seek(m, 300, &got) || got != 333 || advance(m, 0, 1), "AVI seek");
+        /* The open GOP starts with two B pictures before the I picture. */
+        FAIL_IF(shown_pts != 399999 || first_sound(m) != 339591, "AVI sync");
+        FAIL_IF(media_seek(m, 1200, &got) || got != 733 ||
+                media_seek(m, 600, &got) || got != 333 || media_seek(m, 0, &got) || got ||
+                media_seek(m, 1200, &got) || got != 733 ||
+                media_seek(m, 1200, &got) || got != 1200 || media_step(m, NULL) != 1, "AVI keys");
+    } else {
+        if (scene != 140)
+            FAIL_IF(media_seek(m, 500, NULL) != OS32_ERR_NOSYS, "AVI no index");
+        FAIL_IF(!advance(m, 0, 0) || (scene == 143 ? !images || images >= 30 :
+                images != 30 || played_frames != 44928), "AVI frames");
+    }
+    return media_close(m);
+}
+
 static int video_test(int scene)
 {
     Media *m;
@@ -929,6 +1006,7 @@ static int video_test(int scene)
     device = gx;
     device.api = &device_api;
     api.gfx2_lock = player_lock;
+    if (scene >= 140) return avi_test(scene);
     if (scene >= 130) return ps_test(scene);
     if (scene >= 120) return mkv_test(scene);
     if (scene >= 100) return mp4_test(scene);
