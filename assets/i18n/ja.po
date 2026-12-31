@@ -3193,7 +3193,19 @@ msgstr "g3ddemo: 100 枚 %1$lu ms route=%2$s\n"
 
 msgctxt "app:mplay"
 msgid "usage"
-msgstr "使い方: mplay [-r] [-n 曲[-曲]] FILE...\n"
+msgstr "使い方: mplay [-i] [-r] [-n 曲[-曲]] FILE...\n"
+
+msgctxt "app:mplay"
+msgid "duration"
+msgstr "長さ"
+
+msgctxt "app:mplay"
+msgid "audio_tracks"
+msgstr "音の曲"
+
+msgctxt "app:mplay"
+msgid "volume"
+msgstr "音量"
 
 msgctxt "app:mplay"
 msgid "paused"

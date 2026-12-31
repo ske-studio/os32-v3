@@ -575,6 +575,9 @@ filesystem:
     - host: "{user}/cmds/cdimg.bin"
       guest: /bin/cdimg.bin
       tags: [programs]
+    - host: LICENSES/minimp3.txt
+      guest: /sys/licenses/minimp3.txt
+      tags: [programs]
     - host: LICENSES/dr_flac.txt
       guest: /sys/licenses/dr_flac.txt
       tags: [programs]

@@ -45,7 +45,7 @@ static int running, paused;
 #include "../../../../userland/cmds/mplay/mplay.c"
 #undef main
 
-static unsigned attempts, drains;
+static unsigned attempts, drains, expected_rate = 48000;
 
 int sndl_open(const SND2_Fmt *fmt, u32 period, u32 lead)
 {
@@ -64,7 +64,7 @@ int sndl_close(u32 how)
 
 int sndl_voice_new(const SND2_Fmt *fmt, unsigned long *voice)
 {
-    FAIL_IF(fmt->rate != 48000 || fmt->bits != 16 || fmt->enc != SND2_ENC_S16LE, "format");
+    FAIL_IF(fmt->rate != expected_rate || fmt->bits != 16 || fmt->enc != SND2_ENC_S16LE, "format");
     channels = fmt->channels;
     *voice = 1;
     return 0;
@@ -133,6 +133,8 @@ int main(int argc, char **argv)
     MediaInfo info = {.size = sizeof(info)};
     FAIL_IF(out_open(48000) || out_open(48000) || attempts != 3 || drains, "48 kHz");
     FAIL_IF(out_open(44100) || attempts != 5 || drains != 1, "44.1 kHz");
+    int mp3 = argc == 3;
+    if (mp3) expected_rate = !strcmp(argv[1], "plain") ? 22050 : 44100;
     size = fread(file, 1, sizeof(file), stdin);
     for (int i = 0; i < 2; i++) {
         caps = i ? OS32_CPU_MMX : OS32_CPU_FPU;
@@ -142,7 +144,7 @@ int main(int argc, char **argv)
     }
     caps = OS32_CPU_FPU | OS32_CPU_MMX;
     int rc = media_open("tone", 0, &m);
-    if (argc > 1) {
+    if (argc == 2) {
         int high = !strcmp(argv[1], "192001");
         FAIL_IF(rc != OS32_ERR_NOSYS || media_info(m, &info) || info.a_why != MW_UNKNOWN ||
                 strcmp(info.container, "WAV") || strcmp(info.a_name, high ? "PCM" : argv[1]) ||
@@ -151,6 +153,12 @@ int main(int argc, char **argv)
         return 0;
     }
     FAIL_IF(rc || media_info(m, &info) || media_play(m), "open");
+    if (mp3) {
+        FAIL_IF(strcmp(info.container, "MPEG") || strcmp(info.a_name, "MP3") ||
+                info.a_codec != MC_MPA || info.a_hz != expected_rate ||
+                info.a_ch != channels || channels != (unsigned)(argv[2][0] - '0'), "MP3 format");
+        FAIL_IF(info.dur_ms != (expected_rate == 44100 ? 1044 : 1071), "MP3 duration");
+    }
     paused = 1;
     FAIL_IF(media_pause(m, 1), "initial pause");
     unsigned long ms = 0;

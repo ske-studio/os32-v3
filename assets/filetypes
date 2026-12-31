@@ -19,3 +19,15 @@
 # 画像
 .vbz=/usr/bin/vbzview.bin
 .vdp=/usr/bin/vdpview.bin
+
+# 音楽
+.wav=/bin/mplay.bin
+.mp3=/bin/mplay.bin
+.mp2=/bin/mplay.bin
+.cue=/bin/mplay.bin
+.toc=/bin/mplay.bin
+.ccd=/bin/mplay.bin
+.mds=/bin/mplay.bin
+.nrg=/bin/mplay.bin
+.cdi=/bin/mplay.bin
+.gdi=/bin/mplay.bin

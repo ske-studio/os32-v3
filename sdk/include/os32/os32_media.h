@@ -17,7 +17,7 @@ int media_play(Media *m);  int media_pause(Media *m, int on);
 int media_seek(Media *m, unsigned long ms, unsigned long *got_ms);
 int media_pos(Media *m, unsigned long *ms);
 int media_step(Media *m, unsigned long *wait_ms);
-int media_volume(Media *m, long vol_cb);                /* sndl_voice_set と同じ単位 */
+int media_volume(Media *m, long vol_cb);                /* −6000〜0 (1/100 dB) */
 int media_close(Media *m);
 
 #endif

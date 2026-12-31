@@ -1,0 +1,6 @@
+minimp3.h (unmodified)
+https://github.com/lieff/minimp3/blob/928adbc/minimp3.h
+SHA-256: fd0653dd2fc64a508013bf1069259a1d83dd225ebbebc2971295f1249603bd4e
+License: CC0 (see LICENSES/minimp3.txt).
+
+userland/lib/media/md_mpa.c defines MINIMP3_IMPLEMENTATION and MINIMP3_NO_SIMD.

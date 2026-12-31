@@ -30,9 +30,19 @@ def verify(config):
     with tempfile.TemporaryDirectory() as tmp:
         player = Path(tmp) / "player"
         run("cc", "-O2", "-Wno-attributes", "-I" + str(fixture), "-Isdk/include",
-            "-Isdk/include/os32", "-Iuserland/lib", "-Ilib", message_include(tmp),
+            "-Isdk/include/os32", "-Iuserland/lib", "-Ilib", "-Ilib/media/minimp3", message_include(tmp),
             "-ffunction-sections", "-Wl,--gc-sections", fixture / "player.c", *sorted(Path("userland/lib/media").glob("*.c")),
             "-o", player)
+        for name, ch, frames in [("cbr", 2, 46080), ("vbr", 1, 46080), ("plain", 1, 23616)]:
+            data = (fixture / (name + ".mp3")).read_bytes()
+            pcm = subprocess.check_output([player, name, str(ch)], input=data, timeout=10)
+            if len(pcm) != frames * ch * 2:
+                raise Failure(f"{name} MP3 frame count")
+            samples = memoryview(pcm).cast("h")[::ch]
+            # Ignore near-silence in encoder delay and padding.
+            crossings = sum(a <= 500 < b for a, b in zip(samples, samples[1:]))
+            if abs(crossings - 1000) > 2:
+                raise Failure(f"{name} MP3 rising crossings: {crossings}")
         for bits, ch, frames in [(16, 2, 4800), (16, 2, 480000), (8, 1, 4800),
                                  (24, 2, 480000), (24, 1, 4800), (16, 1, 0)]:
             data = wave(bits, ch, frames, 0xfffe if bits == 24 else 1)

@@ -47,6 +47,15 @@
 - **音の Hz の上限** (ユーザー 2026-12-31「48kまででいい。ダウンサンプリング側に」): 声へ渡すのは 48 kHz まで。元が 48 kHz を超え 192 kHz までなら、`skip` = 元の Hz ÷ 48,000 の切り上げ (2〜4) 本ずつを ch ごとに平均して 1 本にし、Hz ÷ `skip` で鳴らす (96 → 48、88.2 → 44.1、192 → 48、176.4 → 44.1)。192 kHz を超える物は断る。枚の大きさは Hz で変えない (混ぜは約 93 ms 先行するので、枚は 170 ms より短くしない)。`aout_open` が `skip` を決めて `MPcmOut.skip` で渡し、デコーダーは枚の続きに元の Hz で書いてから `aout_reduce(pcm, frames, ch, skip)` を 1 回呼ぶ (その場で縮めてフレーム数を返す。32 bit の和、枚 1 回に 1 回)。`MPcmOut.hz`・`frames`・時計は縮めた後の値、`MediaInfo` と表示は元の Hz。`eof` で `skip` 本に満たない端数は捨てる (食べた事にする)。
 - **装置の Hz は順に下げて開く** (ユーザー 2026-12-31「48kもデバイスが44.1kまでの事があるので順次フォールダウン」): mplay.c の `int out_open(unsigned long hz)` が、表 {48000, 7}・{44100, 7}・{22050, 3} (Hz と `lead`、period は 512) を上から `sndl_open` で試し、開けた物を使う。元の音が 44.1 kHz 以下なら 44,100 から始める (CD や 44.1 kHz の曲を 48 kHz に作り直さない)。22,050 の `lead` は 3 (先行を約 93 ms にそろえる)。全部開けなければ「装置が無い」。声の Hz は変えず、装置との差は今の混ぜが合わせる。呼ぶのは開く側: CD は音の曲がある事を見た後に 44,100、ほかは `media_open` で元の Hz が分かった後に `skip` で割った Hz。FILE が替わって始める段が変わる時だけ、DRAIN で閉じて開き直す。`sndl_voice_new` は開く前でも成功するので、この順でよい。装置が無い時、音だけの FILE は文を出して 1、絵のある FILE (段 5) は閉じて `MEDIA_NOAUDIO` で開き直す。今のドライバ (CS4231・86・AWACS) は 44.1 と 22.05 kHz だけなので、48 kHz の曲も 44.1 kHz で鳴る。
 - **WAV の範囲**: PCM は 1・2 ch、整数の 8 (符号なし)・16・24 bit、Hz は 1〜192,000 (上の決め)。`fmt ` の形は 1 と、中の形が整数 PCM の 0xFFFE (WAVE_FORMAT_EXTENSIBLE)。32 bit・浮動小数点・3 ch 以上・ほかの形は断る。8・24 bit は 16 bit に直して出す。塊は並びの順に読み、知らない塊は飛ばす (奇数の大きさは 1 足す)。`data` の大きさがファイルの残りを超える時・0xFFFFFFFF の時は、残りまで (録音の途中で切れたファイル)。フレームの端数は捨てる。`data` が 0 フレームなら、鳴らさずに終わって 0。`fmt ` が `data` より前に無い・`data` が無い時は IO (`開けません`)。RF64 は断る。
+- **MP3 の範囲** (段 2、`mr_raw` と `md_mpa`): MPEG-1・2・2.5 の Layer I・II・III、8〜48 kHz、1・2 ch、固定・可変のビットレート。`mr_raw` は段 2 では MP1・MP2・MP3 だけを見る。
+  - 見分け (`probe`): 頭が「ID3」= 90。先頭のバイトから枠が続いて見つかる (`mp3dec_decode_frame` に pcm = 0 を渡し、`frame_offset` = 0) = 60。4 KiB の中のどこかで見つかり、拡張子が .mp1・.mp2・.mp3 = 40。
+  - 開く: ID3v2 (大きさ + 10、足の印があれば + 20) を位置の足し算で飛ばす (続けて 2 つ以上あれば全部)。尻は ID3v1 (128 バイト) → APEv2 (尻の 32 バイトの欄の大きさ、印の bit 31 が立っていれば + 32) の順に終わりから外す (手本 minimp3_ex.h の `mp3dec_skip_id3v1`)。次に窓 1 つ (32 KiB と「終わり − 位置」の小さい方) の中で最初の枠を探し、無ければ IO。「見つかった」は `mp3dec_decode_frame` の戻り値 > 0 (0 の時、Hz と `frame_offset` は書かれない)。`s->pos` は最初の枠。
+  - 札 (Layer III の最初の枠だけ): `Xing`・`Info` は枠の頭から 4 + (MPEG-1 は 2 ch 32・1 ch 17、MPEG-2・2.5 は 17・9)、CRC 付きの枠は + 2 の位置も見る。札 + 4 の BE32 の bit 0 があれば札 + 8 の BE32 が枠の数。`VBRI` は枠の頭から 36、枠の数は札 + 14 の BE32。札の枠は丸ごと飛ばし、次の枠から鳴らす。目次 (TOC) は送りを作る段 3 で読む。頭と尻の詰め物 (encoder delay) は切らない。
+  - 長さ (ms): 札に 0 でない枠の数があれば、枠の数 × 1 枠の標本数 × 1,000 ÷ Hz、ビットレート (bps) = バイト × 8,000 ÷ 長さ。無ければ、最初の枠のビットレートで バイト × 8,000 ÷ bps (可変で札の無い物は長さがずれる)。その枠のビットレートが 0 (free format) なら (`frame_bytes` − `frame_offset`) × 8 × Hz ÷ 1 枠の標本数。どれも掛ける前に 64 bit。表示の kbps は四捨五入 (全形式)。
+  - 解く: `audio` 1 回で、枚が 8,192 フレームに届くか、渡された分が 16 KiB を切るまで (eof なら使い切るまで) 枠を続けて解く。minimp3 は続きの枠で同期を確かめるので、eof でない時に 16 KiB 未満は 0 (もっと要る) を返す。枚の続きへ直に書く (`le` = 0)。返った `frame_bytes` の分だけ食べ、標本が 0 の枠 (壊れた所、溜めが足りない最初の枠) は飛ばして続ける。`skip` はいつも 1 なので `aout_reduce` は呼ばない。
+  - 途中で Hz か ch が最初の枠と変わる枠は、鳴らさずに飛ばす。
+  - 名前は `MP1`・`MP2`・`MP3`、`container` は `MPEG`。中が MP3 の WAV (形 0x55) は段 2 では断る。
+  - minimp3.h は直さず、`lib/media/minimp3/` に README.OS32 (版 928adbc、SHA-256、切った旗) と置く。実装は md_mpa.c の中だけに `MINIMP3_NO_SIMD` で展開する。状態 (約 7 KB) は `open` で確保、作業場 (約 16 KB) はスタック (アプリは 256 KB)。
 - 解かない物: MPEG-4 Part 2 (ユーザー決定)、H.264 の Main・High、HE-AAC、DTS、Theora・VP8・VP9・Opus、MPEG-1 の D の絵、字幕。片方の流れだけ解ける時は、解ける方を流して、もう片方の理由を 1 行出す。開ける組:
 
 | コンテナ (読み手、段) | 音 | 絵 |
@@ -94,7 +103,7 @@ int media_close(Media *m);
 ### 3-2 中の型と宣言 (ML/media_int.h、新設)
 ```c
 typedef struct { int fd; u64 size, base; u32 len; u8 buf[32768]; } Mio;                 /* 塊 1 つ */
-const u8 *mio_at(Mio *f, u64 off, u32 n);              /* 頭を読む用。n ≤ 4096 が続いて見える。端にかかれば off から 32 KiB 読み直す。0 = ファイルの外・読めない */
+const u8 *mio_at(Mio *f, u64 off, u32 n);              /* 頭を読む用。n ≤ 32 KiB が続いて見える。端にかかれば off から 32 KiB 読み直す。0 = ファイルの外・読めない */
 int       mio_copy(Mio *f, u64 off, void *dst, u32 n); /* 中身を運ぶ用。塊にある分は写し、残りは 32 KiB ずつ dst へ直に読む (間に sndl_pump)。0 / OS32_ERR_IO。数を読むのは mio_be32 など、バイトから組む関数 (整列を仮定しない) */
 typedef struct { u32 off, len; s64 pts; u8 key, ref, more, rsv; } MMark;                /* pts は µs、無ければ MP_NOPTS。more = 次の印へ続く (PS・TS の集め) */
 typedef struct { u8 *base; u32 cap, r, w; MMark *mk; u32 mcap, mr, mw; u8 eof; } MQueue;  /* 続いたバイト列 + 印。尻に入らない時は残りを頭へ詰める */
@@ -253,7 +262,8 @@ mplay [-i] [-r] [-a | -v] [-t 分:秒] [-n 曲[-曲]] FILE...     (userland/cmds
   -i 情報だけ出して終わる   -r 繰り返す (並びの最後の次は最初の FILE を開き直す。FILE が CD の像 1 つだけの時は CDP_REPEAT で継ぎ目なし)   -a 音だけ   -v 絵だけ   -t 始める位置   -n CD の像で鳴らす曲の範囲 (無ければ音の曲を全部。CD の像でない FILE が 1 つでもあれば、鳴らす前に使い方の誤り)。FILE を並べると順に流す
 鍵:   空白 = 一時停止・再開   ← → = 10 秒戻る・送る   ↑ ↓ = 音量 ±2 dB   n・p = 次・前 (CD の像では範囲の中の曲。端を越える n は次のファイルか終わり、最初の曲の p はその曲の頭。ほかのファイルでは次・前のファイル、最初のファイルの p は頭から)   q・ESC = 終わる
 表示: 音だけ = 1 行を 1 秒ごとに書き換え「名前  01:23 / 04:56  MP3 44.1kHz 2ch 192kbps」。CD の像は名前の後に「曲 05/29」。止めている間は行の頭に「[停止]」。名前はパスの最後の部分だけで、行が 79 桁に収まるように切る (全角は 2 桁)。動画 = 全画面で絵だけ
-      -i = コンテナ・長さ・音 (形式・Hz・ch)・絵 (形式・大きさ・枚数)・道。解けない流れは理由の文
+      -i = FILE ごとに 1 行。音だけ「名前  長さ 03:25  MP3 44.1kHz 2ch 192kbps」、CD の像「名前  長さ 52:10  CD 音の曲 28 / 29」(長さは音の曲の和)。名前は 79 桁に収まるように切る。装置は開かない: mplay.h の `int src_media_info(const char *path);` (`media_open` → `media_info` → `media_close`) と `int src_cd_info(const char *path);` (`cd_open` → `cd_toc` → `cd_close`) を使い、失敗の文は開く側と同じ関数で出す。音の曲が無い CD の像は §6 の文で 1。解けない・開けない物は §6 の文を出して次へ進み、1 つでもあれば終了値 1。`-r`・`-n` と一緒なら使い方の誤り。絵の欄 (形式・大きさ・枚数・道) は段 5 で足す
+      -a・-v は絵が入る段 5 で足す (音だけの段では意味が無い)
 終了値: 0 = 最後まで流れた・q で止めた   1 = §6 の表   2 = 使い方の誤り
 輪:   step → 鍵を見る (0 でも 2 でも毎回) → 0 なら続けて呼ぶ → 2 なら表示を直し、sys_yield → sys_halt (CDD §5)
 ```
@@ -271,7 +281,7 @@ typedef struct {
 int src_media_open(const char *path, unsigned long flags, Source *s);
 int src_cd_open(const char *path, unsigned first, unsigned last, int repeat, Source *s);
 ```
-  `volume`・`info` は段 2、`seek` は段 3 で足す。`sndl_init` は mplay.c が最初に 1 回、`sndl_open` は `out_open` (§2) だけが呼ぶ。開けなければ、CD と音だけのファイルは `音の装置がありません` で 1。`sndl_close` は開けた時だけ。並びの FILE が開けない時は文を出して次へ進み、1 つでも失敗があれば終了値は 1。続けて開けなかった数が FILE の数に届いたら、`-r` でも 1 で終わる (開けた時に数を 0 に戻す。n・p で移る時も同じ数え方)。止めている間に n・p で FILE が替わったら、再生から始める。終わりは、最後まで流れたら `sndl_close(SND2_CLOSE_DRAIN)`、q・ESC と誤りは ABORT。再生中に失敗した時は `読み出せません: %s` で 1。
+  段 2 で `int (*volume)(long cb);` を足す。CD は `cdp_volume`、ほかは `media_volume`。mplay.c が音量を 0 から −6000 (1/100 dB) の範囲で持ち、↑ ↓ で 200 ずつ動かし、FILE を開くたびに `volume` を呼ぶ (次の曲にも効く)。0 でない時だけ行の尻に「 音量 -4dB」を足す (前の行との比べに含める = 止めている間も変わる)。`sndl_voice_set` の Hz には `ao.fmt.rate` を渡す。鍵の値は less.c と同じ (↑ 0x1E、↓ 0x1F)。`seek` は段 3 で足す。`sndl_init` は mplay.c が最初に 1 回、`sndl_open` は `out_open` (§2) だけが呼ぶ。開けなければ、CD と音だけのファイルは `音の装置がありません` で 1。`sndl_close` は開けた時だけ。並びの FILE が開けない時は文を出して次へ進み、1 つでも失敗があれば終了値は 1。続けて開けなかった数が FILE の数に届いたら、`-r` でも 1 で終わる (開けた時に数を 0 に戻す。n・p で移る時も同じ数え方)。止めている間に n・p で FILE が替わったら、再生から始める。終わりは、最後まで流れたら `sndl_close(SND2_CLOSE_DRAIN)`、q・ESC と誤りは ABORT。再生中に失敗した時は `読み出せません: %s` で 1。
 - **`cdimg`** (userland/cmds/cdimg.c、cdplay.c を改名): `-l <像>`・`-x <像> <出力.iso>`・`-a <像> <スロット>` だけ。書式・表示・終了値は CDD §4 のまま。sndl と cd_play.c はリンクしない (曲の長さを知るための cd_flac.c は残る)。シェルの `losetup` は `/bin/cdimg.bin` を呼ぶ。`cdplay` の名前は残さない。
 - **GUI**: CUI のファイラは assets/filetypes に拡張子の行を足す (.aac・.m4a は旗つきの時だけ)。GUI の端末から起動すると、動画は全画面に切り替わり、終わると GUI に戻る (全画面のアプリの今の形、docs/09_exec.md「実行方式」)。音だけのファイルは端末の中に 1 行。音を持ったままでは別の窓へ移れないのは `mucom` と同じ (docs/09_exec.md「GUI アプリのスロットと譲り合い」)。窓の中の動画は作らない。
 ## 9. 特許の事実と許諾 (調べた出典の範囲。法律の判断は書かない)
@@ -294,12 +304,13 @@ int src_cd_open(const char *path, unsigned first, unsigned last, int repeat, Sou
 - 新設: sdk/include/os32/os32_media.h、ML/ (media_int.h・media.c・mio.c・mq.c・unit.c・aout.c・vout.c・formats.c・mpcm.c、読み手 `mr_*.c` 8 本、デコーダーと包み `md_*.c` 11 本・mpv_tab.c)、TP/ (minimp3・pl_mpeg・tremor・ogg・ac3・minimp4・nestegg・h264bsd・aacdec。dr_flac は CD が入れる lib/dr_flac/、無ければ段 3 で置く)、GV/mpeg_cpu.c、userland/cmds/mplay/ (mplay.c = 引数・鍵・表示・輪、src_media.c、src_cd.c、mplay.h)、userland/lib/cd/cd_media.c、build/media.mk、LICENSES/media/、tests/media/media_core.py と tests/support/fixtures/media/、docs/manpages/mplay.1、docs/design/userland/lib/media.md (この設計を畳む先)。
 - 既存に足す: GV/mpeg_block.c の `execute`・GV/ppc/mpeg_idct_fast.c (段 9)、build/libs.mk・apps.mk・app.conf、userland/deploy.yaml、build/sources/ownership.mk、assets/filetypes、THIRD_PARTY.md、tests/registry.toml、sdk/README.md。どのファイルをどの段で書くかは §12 の「中身」。
 - 検査 `ring3_instructions` の `MMX` の表: MMX を使う関数と、cpuid を展開する `media_open` を名前で足す。MMX の変換は noinline の固有の名前の関数に置く (例 `md_pcm_convert`)。後の段でも MMX の関数を足したら同じ。
+- 段 2 で変える所: 新設 lib/media/minimp3/ (minimp3.h・README.OS32)、LICENSES/minimp3.txt、ML/mr_raw.c・md_mpa.c。直す THIRD_PARTY.md、build/sources/ownership.mk、userland/deploy.yaml (/sys/licenses/minimp3.txt)、build/libs.mk の `INC_libos32media`、os32_media.h (`media_volume`)、formats.c、mplay の 3 本と mplay.h、assets/i18n の 2 本、assets/filetypes、docs/manpages/mplay.1、tests/registry.toml の `media_core` の sources。
 - `cdplay` → `cdimg` の改名で追う所 (段 1): build/apps.mk・app.conf、userland/deploy.yaml、userland/shell/cmd_mnt.c、assets/i18n/ja.po・en.po (losetup の文も)、docs/manpages/cdplay.1・losetup.1、docs/06_filesystem.md・07_shell.md・INDEX.md、README.md、THIRD_PARTY.md、sdk/README.md、持越し台帳、CD の票。
 ## 12. 段 (1 段は半日〜1 日。どの段も両機種の `make all` と、両機種で同じ手順の受入。`media_core` は毎段、場面を足して回す)
 | 段 | 動く物 | 中身 (行) | 受入 | 触る検査 (`media_core` のほか) | 読む節 |
 |---|---|---|---|---|---|
 | 1 | `mplay a.wav`、`mplay a.cue` (CD の像)、`cdimg` | CD の再生を cdplay から移す (src_cd.c)、鍵 (空白・n・p・q)、`-r`・`-n`、改名 (250)。`mio`・置き場 (`mq`)・音の `media_unit`・`aout`・時計・`media_open`・`media_info`・`media_play`・`media_pause`・`media_pos`・`media_step`・`media_close`、WAV と PCM、CPU の確かめ、ビルドと配備、検査の初め (1,150) | 0.1 秒の音と 10 秒の音が最後まで鳴り `echo $?` が 0。無いファイルは文言と 1。CD は CDD §11 の手順 1〜4 (再生は `mplay`、ほかは `cdimg`) | `build_sources`・`src_owner`、`include_layers`・`link_layers`、`package_machines` | 1b・3・6 |
-| 2 | `mplay a.mp3` | minimp3、ID3・Xing、鍵 (音量)、`-i` (CD の像は曲の数と全体の長さ)・`-a`・`-v` (340) | 3 分の MP3 が切れない。止める・再開・次の曲 | `third_party_licenses`、`c_dialect` | 2・3・8 |
+| 2 | `mplay a.mp3` | minimp3、ID3・Xing・VBRI、鍵 (音量)、`-i`、assets/filetypes に .wav・.mp3・.mp2・.cue・.toc・.ccd・.mds・.nrg・.cdi・.gdi (320) | 3 分の MP3 が切れない。止める・再開・次の曲・音量。`-i` の長さが合う | `third_party_licenses`、`c_dialect` | 2・3・8 |
 | 3 | .flac・.ogg・ADPCM の WAV、音の送り | dr_flac・Tremor・IMA/MS、← → (CD の像は `cdp_seek_to(lba)` を足す)、`-t` (430) | → で 10 秒進み、位置の表示と音が合う | `third_party_licenses` | 3-2・3-5 |
 | 4 | .ac3 | codec-ac3 を C に (始める前に両機種でリンクまで確かめる)、2 ch へ混ぜる (100 + 直し) | 5.1 ch の素材が 2 ch で鳴る | `third_party_licenses`、`c_dialect` | 2 |
 | 5 | .m1v の動画 (音なし) | 絵の出口 (VRAM の I420 への送りを含む = Rage 128 の重ね合わせ)、pl_mpeg、絵の `media_unit` (620) | 両機種で全画面に出て、終わると元の画面。1 枚の時間を外から測る | `third_party_licenses` | 3-2・4 |
@@ -318,7 +329,7 @@ int src_cd_open(const char *path, unsigned first, unsigned last, int repeat, Sou
 - 順: 1 → 2 → 5 → 6 → 7 → 8・9 → 10。3・4 は 2 の後いつでも並列。8 の AC-3 は 4 の後。11〜15 は 10 の後で互いに独立 (12 は 2、13 は 11 の後)。16 は 6 の後、スレッドの実装を待つ段は無い。
 ## 13. 検査と受入
 - **`media_core`** (ホスト、新しい登録検査はこの 1 つ。U156): ライブラリを sndl と gfx2 の代役 (`mucom88_player` と同じ置き方) で組み、試験のファイルを `media_open` → `media_step` で最後まで回す。見る事: 出た PCM のフレーム数と音の高さ (0 を横切る回数)、絵の枚数・時刻の順・色の縞の平均、短い音が鳴って終わる事、音が先に終わるファイルが終わる事、遅らせた時に参照されない絵だけが捨てられ解いた絵は出る事、送った先が鍵の絵である事、開けない時に形式名と理由が引ける事。値は作った時の長さ・高さ・色から出し、ハッシュで固定しない。
-- **試験のファイルは自作**: 1 kHz の音と色の縞 64×48 の絵を、PM の機械で形式ごとに作って置く (各 20 KB 以下、作ったコマンドを README に)。WAV・ADPCM と MPEG-1 の I の絵だけの流れは Python で直に書く。受入の長い素材 (3 分の MP3、720×480 の MPEG-2、VOB) はリポジトリに置かない。受入は §12 の列で、利用者の入口 (`mplay`、ファイラ) を通し、枚数と 1 枚の時間は外から測って §7 に書く。
+- **試験のファイルは自作**: 1 kHz の音と色の縞 64×48 の絵を、PM の機械で形式ごとに作って置く (各 20 KB 以下、作ったコマンドを README に)。WAV・ADPCM と MPEG-1 の I の絵だけの流れは Python で直に書く。段 2 の `media_core` の場面: 1 kHz の MP3 3 本 (固定 + Info + ID3v2・v1、可変 + Xing、札なしの 22.05 kHz 1 ch) で、札の枠を除いた標本の数・高さ (上昇交差)・長さ・名前を見る。受入の長い素材 (3 分の MP3、720×480 の MPEG-2、VOB) はリポジトリに置かない。受入は §12 の列で、利用者の入口 (`mplay`、ファイラ) を通し、枚数と 1 枚の時間は外から測って §7 に書く。
 ## 14. 未決
 無い。設計の途中の問い 5 つは決まった: 言語 = C だけ (MP3 は minimp3)、H.264・AAC = ソースは置き、自分で組む時だけ入る、H.264 = Baseline だけ、MMX・FPU の無い機体 = 断る (CD の像の音楽は鳴る) (以上ユーザー)、窓の中の動画 = 作らない (PM)。
 ## 15. 確かめた事と、残った未確認

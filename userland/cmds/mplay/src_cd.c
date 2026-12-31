@@ -52,7 +52,7 @@ static void close_cd(void)
     cd_close(cd);
 }
 
-int src_cd_open(const char *path, unsigned first, unsigned last, int repeat, Source *s)
+static int read_toc(const char *path, unsigned first, unsigned last)
 {
     int rc = cd_open(path, &cd);
     if (rc) {
@@ -67,12 +67,32 @@ int src_cd_open(const char *path, unsigned first, unsigned last, int repeat, Sou
         if (t->kind == CD_AUDIO && t->number >= first && (!last || t->number <= last))
             audio[count++] = i;
     }
-    if (!count) os32_out("%s", os32_msg(M_NO_AUDIO));
-    else if (out_open(44100)) os32_out("%s", os32_msg(M_NO_DEVICE));
+    if (count) return 0;
+    os32_out("%s", os32_msg(M_NO_AUDIO));
+    cd_close(cd);
+    return 1;
+}
+
+int src_cd_info(const char *path)
+{
+    if (read_toc(path, 0, 0)) return 1;
+    unsigned long frames = 0;
+    for (unsigned i = 0; i < count; i++) frames += toc.t[audio[i]].length;
+    char detail[80];
+    snprintf(detail, sizeof(detail), "CD %s %u / %lu", os32_msg(M_AUDIO_TRACKS), count, toc.tracks);
+    print_info(path, frames / 75, detail);
+    cd_close(cd);
+    return 0;
+}
+
+int src_cd_open(const char *path, unsigned first, unsigned last, int repeat, Source *s)
+{
+    if (read_toc(path, first, last)) return 1;
+    if (out_open(44100)) os32_out("%s", os32_msg(M_NO_DEVICE));
     else if (cdp_start(cd, toc.t[audio[0]].number, toc.t[audio[count - 1]].number,
                        repeat ? CDP_REPEAT : 0)) os32_out(os32_msg(M_READ_ERROR), path);
     else {
-        *s = (Source){step, cdp_pause, skip, line, close_cd};
+        *s = (Source){step, cdp_pause, skip, line, cdp_volume, close_cd};
         return 0;
     }
     cd_close(cd);

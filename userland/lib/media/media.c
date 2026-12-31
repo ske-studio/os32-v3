@@ -112,6 +112,12 @@ int media_pause(Media *m, int on)
     return 0;
 }
 
+int media_volume(Media *m, long vol_cb)
+{
+    if (!m || !m->has_ao || vol_cb < -6000 || vol_cb > 0) return OS32_ERR_INVAL;
+    return sndl_voice_set(m->ao.voice, m->ao.fmt.rate, vol_cb, 0);
+}
+
 int media_pos(Media *m, unsigned long *ms)
 {
     if (!m || !ms || !m->state) return OS32_ERR_INVAL;

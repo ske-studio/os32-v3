@@ -67,13 +67,33 @@ static int columns(const char *text, int limit, int *bytes)
     return width;
 }
 
+static int title_for(char *title, const char *path, int width)
+{
+    const char *name = strrchr(path, '/');
+    name = name ? name + 1 : path;
+    int bytes;
+    width += columns(name, 79 - width, &bytes);
+    memcpy(title, name, bytes);
+    title[bytes] = 0;
+    return width;
+}
+
+void print_info(const char *path, unsigned long sec, const char *detail)
+{
+    char title[79 * UTF8_MAX_BYTES + 1], line[160];
+    snprintf(line, sizeof(line), "%s %02lu:%02lu  %s", os32_msg(M_DURATION), sec / 60, sec % 60, detail);
+    title_for(title, path, 2 + columns(line, 79, NULL));
+    os32_out("%s  %s\n", title, line);
+}
+
+static long volume;
+
 static int play(Source *s, const char *path)
 {
     char previous[160] = "", current[160];
-    const char *name = strrchr(path, '/');
-    name = name ? name + 1 : path;
     int previous_width = 0;
     int paused = 0, result = NEXT;
+    if (s->volume(volume)) goto error;
     for (;;) {
         unsigned long wait;
         int rc = s->step(&wait);
@@ -84,7 +104,10 @@ static int play(Source *s, const char *path)
             result = QUIT;
             break;
         }
-        if (key == ' ') {
+        if ((key == 0x1e && volume < 0) || (key == 0x1f && volume > -6000)) {
+            volume += key == 0x1e ? 200 : -200;
+            if (s->volume(volume)) goto error;
+        } else if (key == ' ') {
             paused = !paused;
             if (s->pause(paused)) goto error;
         } else if (key == 'n' || key == 'p') {
@@ -98,14 +121,15 @@ static int play(Source *s, const char *path)
         if (!rc) continue;
         current[0] = paused ? '1' : '0';
         if (s->line(current + 1, sizeof(current) - 1)) goto error;
+        if (volume) {
+            unsigned len = strlen(current);
+            snprintf(current + len, sizeof(current) - len, " %s %lddB", os32_msg(M_VOLUME), volume / 100);
+        }
         if (strcmp(previous, current)) {
             const char *prefix = paused ? os32_msg(M_PAUSED) : "";
             int width = columns(prefix, 79, NULL) + 2 + columns(current + 1, 79, NULL);
-            int bytes;
-            width += columns(name, 79 - width, &bytes);
             char title[79 * UTF8_MAX_BYTES + 1], spaces[80];
-            memcpy(title, name, bytes);
-            title[bytes] = 0;
+            width = title_for(title, path, width);
             int pad = previous_width > width ? previous_width - width : 0;
             memset(spaces, ' ', pad);
             spaces[pad] = 0;
@@ -129,11 +153,12 @@ done:
 int main(int argc, char **argv, KernelAPI *api)
 {
     unsigned first = 0, last = 0;
-    int repeat = 0, start = 1;
+    int repeat = 0, info = 0, start = 1;
     os32_msg_bind("app:mplay", api->mem_alloc, MSG_MPLAY_BUF_BYTES);
     while (start < argc && argv[start][0] == '-') {
         const char *arg = argv[start++];
-        if (!strcmp(arg, "-r")) repeat = 1;
+        if (!strcmp(arg, "-i")) info = 1;
+        else if (!strcmp(arg, "-r")) repeat = 1;
         else if (!strcmp(arg, "-n") && start < argc) {
             char *end;
             first = track(argv[start++], &end);
@@ -142,12 +167,17 @@ int main(int argc, char **argv, KernelAPI *api)
             if (last < first || *end) goto usage;
         } else goto usage;
     }
-    if (start == argc) goto usage;
+    if (start == argc || (info && (repeat || first))) goto usage;
     for (int i = start; i < argc; i++)
         if (!*argv[i] || argv[i][0] == '-' || (first && !is_cd(argv[i]))) goto usage;
 
     sndl_init(api);
     int status = 0, failed = 0, count = argc - start, action = NEXT;
+    if (info) {
+        for (int i = start; i < argc; i++)
+            status |= is_cd(argv[i]) ? src_cd_info(argv[i]) : src_media_info(argv[i]);
+        return status;
+    }
     for (int i = start; i < argc;) {
         Source s;
         const char *path = argv[i];

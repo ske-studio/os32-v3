@@ -14,8 +14,12 @@ typedef struct {
     int  (*pause)(int on);
     int  (*skip)(int dir);                     /* +1・-1。1 = 中で移った、0 = 端 (mplay がファイルを替える)、負 = 誤り */
     int  (*line)(char *buf, unsigned cap);     /* 表示の「曲 05/29  01:23 / 04:11」か「01:23 / 04:56  PCM …」。毎回書く。前の行と比べて出し直すのは mplay.c */
+    int (*volume)(long cb);
     void (*close)(void);
 } Source;
+void print_info(const char *path, unsigned long sec, const char *detail);
+int src_media_info(const char *path);
+int src_cd_info(const char *path);
 int src_media_open(const char *path, unsigned long flags, Source *s);
 int src_cd_open(const char *path, unsigned first, unsigned last, int repeat, Source *s);
 
