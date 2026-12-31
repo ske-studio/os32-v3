@@ -27,12 +27,12 @@
 | 音のデコーダー → PCM → 声 | 8,192 フレーム (約 186 ms、48 kHz で 171 ms) 以上たまるまで同じ枚の続きへ解く → 枚 1 つ。AC-3 は 1 枠ずつ戻って間に音を補い、6 枠 = 9,216 フレームで 1 枚 | デコーダーが枚へ直に書く。`sndl_voice_submit` 1 回 (番地を渡す、sdk/include/os32/sndl.h) | 0 (声は両機種とも 16 bit LE を受ける。並びが違う枚だけ `aout_push` が 1 回で入れ替える = PowerMac でデコーダーが出した枚。WAV の 16 bit は元から LE なので、どちらの機種でも触らない。§3-2 の `le`) | 枚 16,384 フレーム (64 KiB) × 3 |
 | 絵 (MPEG-2) → 項目と係数 → 面 | 絵 1 枚 (720×480 で項目 1,350 個) | 可変長符号は 1 符号ずつ (前の符号が決まらないと次へ進めない)。`gfx2_mpeg_items` 1 回 (場の絵は場ごと) | 0 | 項目 (w/16)×(h/16) 個、係数は最悪の大きさを `open` で 1 回。面 NV12・VRAM × 3 ([段 7 の細部](MEDIA_STAGE7_DESIGN.md) §1) |
 | 主記憶の面 → 重ね合わせの面 (CPU の道の MPEG-1・MPEG-2・H.264) | 絵 1 枚 | 重ね合わせが使える時だけ。表示用の VRAM の面を `kapi->gfx2_lock` して行ごとに直に書く (NV12 の色は MMX で 8 + 8 → 16 バイト) | 1 | I420・主記憶 × 3 (MPEG-1・MPEG-2)、デコーダーの中 (H.264)。VRAM × 2 を交互 |
-| 面 → 画面 | 絵 1 枚 | MPEG-1・MPEG-2 の装置の道は blit 1 回 + present。主記憶の面は重ね合わせの差し替え 1 回、使えなければ元の幅の行を画面の形式まで変換 → 横の対応表で拾って出力の枚へ → `kapi->gfx2_submit` の HOSTDATA 1 件 + `gfx2_draw_present` | 0 / 2 | 出力の枚 = 的の幅 × 高さ × 1・2・4 バイト |
+| 面 → 画面 | 絵 1 枚 | MPEG-1・MPEG-2 の装置の道は blit 1 回 + present。主記憶の面は重ね合わせの差し替え 1 回、使えなければ元の幅の行を画面の形式まで変換 → 横の対応表で拾って帯 (§4) へ → 帯ごとに `kapi->gfx2_submit` の HOSTDATA 1 件 + `gfx2_draw_present` | 0 / 2 | 帯 = 的の幅 × 1・2・4 バイト × 行 (約 32 KB) |
 ## 2. 既製品 (U198) と、開ける組
 | 部品 | 使う物 (版は固定) | 許諾 | 入れ方 | 大きさ (x86、見積もり) |
 |---|---|---|---|---|
 | MP1・MP2・MP3 | minimp3 928adbc (`MINIMP3_NO_SIMD`) | CC0 | そのまま (頭 1 つ、1,957 行) | 28 KB |
-| MPEG-1 の絵 | 読み解きは下の行の `md_mpv` (MPEG-1 で違う所は [段 9e の細部](MEDIA_STAGE9E_DESIGN.md) §4)。pl_mpeg c871f2b は無改変で取り込み、表 10 個だけを引く (関数はリンクで落ちる) | MIT | 取り込みだけ (ML/md_plm.c 約 20 行) | 表だけ |
+| MPEG-1 の絵 | 読み解きは下の行の `md_mpv` (MPEG-1 で違う所は [段 9e の細部](MEDIA_STAGE9E_DESIGN.md) §4)。pl_mpeg c871f2b は無改変で取り込み、表 9 個 (符号の表 7、走査と行列 各 1) だけを引く。追加の符号表は自作 (関数はリンクで落ちる) | MIT | 取り込みだけ (ML/md_plm.c 約 20 行) | 表だけ |
 | MPEG-2 の絵の読み解き | ML/md_mpv.c・mpv_vlc.c。**SimpleMPEG の読み解きは移さない・手本にしない** (U203)。MPEG-1 と共通の表は pl_mpeg c871f2b の中の物を写さずに引き (8 bit の表に展開)、流れは pl_mpeg を手本に、MPEG-2 だけの所は ITU-T H.262 から書く。Android の libmpeg2 (Apache-2.0) は写さない ([段 7 の細部](MEDIA_STAGE7_DESIGN.md) §2)。要件: 32 bit をまとめて読んで位置だけを進める、係数・動き・cbp・飛びは 8 bit の表を 1 回引き、長い符号だけ木の続き、開始符号は 4 バイトずつ飛ばす。1 バイトずつの形にしない | MIT (pl_mpeg、表示は今のまま) | 自作 (約 1,085 行、段 8 でさらに約 150 行) | 22 KB |
 | H.264 Baseline (旗) | h264bsd 42bcb5d。PowerPC の直しは h264-classic の MIT の分が手本 (`avcdeclib/` は LGPL なので開かない) | Apache-2.0、包みは MIT | 直して入れる | 75 KB |
 | AC-3 | oxideav-ac3 c0e5a95 (v0.0.15、Rust) | MIT | 復号の道だけを **C に書き直す** (約 1,230 行)。上流は追わない。範囲は [段 4 の細部](MEDIA_STAGE4_DESIGN.md) | 約 22 KB |
@@ -131,8 +131,8 @@
 - **MPEG-2** (`md_mpv`): `put` で絵 1 枚を `GFX2_MpegHead` + 項目 + 係数にする。項目は全部のマクロブロックを並びの順に (飛ばされた物も項目にする。シェーダーの道が絵の全部を求めるため、GV/mpeg_block.c の `gfx2_mpeg_items` の `full`)。`get` で `gfx2_mpeg_items` をこまの絵は 1 回、場の絵は場ごとに呼び、表示順に 1 枚返す。面 3 枚は絵の出口が持ち、`md_mpv` は番号だけを持つ (参照は 0 と 1 を交互、B は 2。段 7 の細部 §3-3)。専用回路が断る場の絵は同じ面のままシェーダーが受ける (どちらも `head->dst`・`src` をそのまま使う、GV/mpeg_run.c の `mpeg_run`、GV/mpeg_planes.c の `mpeg_planes`)。シェーダーが断るのは「1 つの項目の 2 口が同じ参照」かつ「絵の中で参照を 2 枚とも使う」時だけ (GV/mpeg_planes.c の `sources`) で、規格の内の絵では当たらない: 2 枚目の場の dual prime は前のこまと今のこまの 1 枚目の場 (別の参照) を指し、同じ参照を指すのは P のこまの絵と 1 枚目の場で、その絵が使う参照は 1 枚。
 - **MPEG-1** (`md_mpv`、`md_mpv1` の名で一覧に載る): MPEG-2 と同じ読み解きと同じ `gfx2_mpeg_items` の道。違うのは絵の頭 (f_code と全画素の印)、行をまたぐスライス、番地の詰め物、8 bit の逃げ符号、逆量子化の丸め (頭の `flags` の `GFX2_MPEG_HEAD_MPEG1`。係数ごとに奇数へ寄せ、和の反転をせず、語が 0 個の block には値 0 の語を 1 つ置く)。細部は [段 9e の細部](MEDIA_STAGE9E_DESIGN.md)。
 - **H.264** (`md_h264`、旗): 長さ欄の幅を avcC から取り (`nal_len`)、NAL の本体だけを `h264bsdDecode` に順に渡す (書き換えない)。出た面を `MFrame` で指す。avcC の profile が 66 でなければ `open` が NOSYS・`MW_PROFILE`。
-- **CPU の道** (GV/mpeg_cpu.c、新設 約 320 行。口は変えない): 今は 1 画素ごとに関数を呼ぶ (GV/mpeg_block.c の `restore`)。行ごとに「予測 → 残差の足し → 飽和 → 格納」をまとめる。x86 は MMX で 8 バイトずつ、PowerMac は 32 bit の C (IDCT も、GV/ppc/mpeg_idct_fast.c は今は 0 を返すだけ)。ほかのアプリのための MMX 無しの退避は触らない。
-- **出し方**: MPEG-1・MPEG-2 の装置の道だけは、復元した面を `gfx2_video_blit` で画面へ写して `gfx2_draw_present` (重ね合わせに出している面は参照に束ねられないため。段 7 の細部 §0)。ほかは重ね合わせ (`GFX2_EXT_OVERLAY_SET`、手本 userland/system/gfxdiag_overlay.h の `overlay_set`) を `check = 1` で NV12 → I420 の順に問う。GeForce は NV12、Rage 128 は VRAM の I420 (主記憶の面は読めない。番地は 16、pitch は 32 と 16 の倍数、sys/dev/video/rage128/r128_overlay.c の `r128_overlay_check`)。352×240 は Y 352・色 192 で満たす。面を替える時に装置が帰線を待つ (平均 約 8 ms)。無ければ自作の行変換 (x86 は MMX で 8 画素ずつ) で出力の枚を作り、画面へ HOSTDATA 1 件 → `gfx2_draw_present` (カーネルのソフトの blit は 1 画素ごとの関数呼び出しなので使わない。細部 §3-4)。重ね合わせの時だけ、主記憶の面を表示用の VRAM 2 枚へ交互に、lock して直に書く (出している面の lock は BUSY になるので必ず 2 枚)。8 bit の画面は固定 216 色 (番号 16〜231) + 4×4 の並びの dither (自作、位相は元の画素の位置)。拡大は画面に収まる最大で、縦横比は `par_n/par_d`。飛び越しの絵もこまのまま出す。面が STALE になったら誤りで終わる (全画面の前景 1 本で装置の世代が変わるのは装置の停止だけ)。
+- **CPU の道** (GV/mpeg_cpu.c。口は変えない): 「予測 → 残差の足し → 飽和 → 格納」をまとめて行う。x86 は MMX、PowerPC は AltiVec (GV/<機種>/mpeg_mc_fast.c・mpeg_idct_fast.c) を先に試し、受けない形は共通の C で復元する。ほかのアプリのための MMX 無しの退避は触らない。
+- **出し方**: MPEG-1・MPEG-2 の装置の道だけは、復元した面を `gfx2_video_blit` で画面へ写して `gfx2_draw_present` (重ね合わせに出している面は参照に束ねられないため。段 7 の細部 §0)。ほかは重ね合わせ (`GFX2_EXT_OVERLAY_SET`、手本 userland/system/gfxdiag_overlay.h の `overlay_set`) を `check = 1` で NV12 → I420 の順に問う。GeForce は NV12、Rage 128 は VRAM の I420 (主記憶の面は読めない。番地は 16、pitch は 32 と 16 の倍数、sys/dev/video/rage128/r128_overlay.c の `r128_overlay_check`)。352×240 は Y 352・色 192 で満たす。面を替える時に装置が帰線を待つ (平均 約 8 ms)。無ければ自作の行変換 (x86 は MMX で 8 画素ずつ) で帯 (32,768 バイト ÷ 出力の 1 行のバイト数、最低 8 行) ごとに出力の枚を作り、画面へ HOSTDATA → `gfx2_draw_present` して、音があれば間に補充する (カーネルのソフトの blit は 1 画素ごとの関数呼び出しなので使わない。細部 §3-4)。重ね合わせの時だけ、主記憶の面を表示用の VRAM 2 枚へ交互に、lock して直に書く (出している面の lock は BUSY になるので必ず 2 枚)。8 bit の画面は固定 216 色 (番号 16〜231) + 4×4 の並びの dither (自作、位相は元の画素の位置)。拡大は画面に収まる最大で、縦横比は `par_n/par_d`。飛び越しの絵もこまのまま出す。面が STALE になったら誤りで終わる (全画面の前景 1 本で装置の世代が変わるのは装置の停止だけ)。
 - **圧縮のまま渡す道** (段 16、今は NP21/W だけ): `put` = BUFFER の面へ写して `GFX2_VIDEO_INPUT`、`get` = `OUTPUT` を「入力が要る」まで、`put(0)` = `DRAIN`、`flush` = `RESET` (sys/hal/gfx/v2/video_ext.c の `gfx2_ext_video_decode`)。
 ## 5. スレッドとの関係
 - libos32media はスレッドの口を 1 つも知らない。スレッド機能が入ったら、mplay が `sndl_open` の後に `sndl_auto(1)` (TD §9) を呼ぶ 1 行だけ。どちらが先に入っても作り直しは無い。`sys_time_now` は TD でも門の外で、待たずに呼べる。音の余裕は、mplay の開き方 (§2: 周期 512、先行は 48・44.1 kHz で 7、22.05 kHz で 3) で順に約 85・93・93 ms (sys/hal/sound/snd2_caps.c の `snd2_validate_open`)。補充の刻みを引いて約 70 ms (見積もり)。
@@ -140,7 +140,7 @@
 | スレッド無しで | 場面 (1 回の長さ。実測と書いた物以外は見積もり) |
 |---|---|
 | 切れない | 音だけの全形式 (20〜40 ms)、HDD と USB 1.1 の読み (11・36 ms)、MPEG-1 352×240 (GeForce の道、実測 §7)、専用回路の MPEG-2 720×480 (1 枚 約 25 ms、読みを除く。出所 §7)、H.264 320×240 |
-| 境目 | G4 の CPU の MPEG-2 720×480 (復元 60〜80 ms) |
+| 境目 | G4 の CPU の MPEG-2 720×480 (AltiVec の版が入る前の実測は音なしで約 19 枚/秒。復元は MB の最大 4 行ごとに補充する) |
 | 切れる | MPEG-1 352×240 の CPU の道 (NP21/W の PEGC、実測 §7。Trident は時間が収まった)、シェーダーの道の重い絵 (145 ms、実測)、H.264 640×480 (120〜250 ms)、フロッピー・シリアルの大きいファイル。計算が長い物は `sndl_auto` で消え、媒体が遅い物は消えない |
 ## 6. 既定で組まない部品と文言
 | 事 | 決め |
@@ -236,7 +236,7 @@ mplay [-i] [-a|-v] [-r] [-t 分:秒] [-n 曲[-曲]] FILE...     (userland/cmds/m
 | 6 | .mpg (MPEG-1 + MP2) | 済み (同じ文書) | 1 秒ごとに光って鳴る素材でずれない。音か絵が短い素材が終わる | — | 3-4・3-5 |
 | 7a〜7c | MPEG-2 のこまの絵 (.m2v・.mpg)、専用回路、3:2、飛び越しの素材 | 済み ([段 7 の細部](MEDIA_STAGE7_DESIGN.md)) | 同文書 §9-4 | — | — |
 | 8a〜8d | .vob | 場の絵・16×8・dual prime (ML/md_mpv.c・unit.c、約 155)、0xBD の AC-3・LPCM と暗号の印の断り (ML/mr_ps.c・md_pcm.c、約 125)、試験の符号器 (Python、約 380)。GV は変えない ([段 8 の細部](MEDIA_STAGE8_DESIGN.md)) | VOB のファイルが音つきで流れ、つなぎ目で止まらない。場の絵の流れが崩れずに出る。暗号の印のある物は断る (同文書 §8) | — | 3-5・4 |
-| 9 | CPU の道を速く (G4・NP21/W など) | CPU の道 (GV/mpeg_cpu.c) を行ごとに (340。主記憶の I420 の面は 7a で入る)。9e = MPEG-1 を `md_mpv` へ ([段 9e の細部](MEDIA_STAGE9E_DESIGN.md)、段 8 の前) | G4 で 352×240 が等速。720×480 は枚数を記録 | `gfx2_mpeg_sdk`、`ring3_instructions` (MMX を使う関数の名前、tests/infra/ring3_instructions.py の `MMX`)。9e は `media_core`・`gfx2_mpeg_iq`・`gfx2_draw_abi`・`gfx2_mpeg_sdk` | 4・7 |
+| 9 | CPU の道を速く (G4・NP21/W など) | CPU の道 (GV/mpeg_cpu.c) をまとめて処理し、復元は MB の最大 4 行ごとに補充する (340。主記憶の I420 の面は 7a で入る)。9e = MPEG-1 を `md_mpv` へ ([段 9e の細部](MEDIA_STAGE9E_DESIGN.md)、段 8 の前) | G4 で 352×240 が等速。720×480 は枚数を記録 | `gfx2_mpeg_sdk`、`ring3_instructions` (MMX を使う関数の名前、tests/infra/ring3_instructions.py の `MMX`)。9e は `media_core`・`gfx2_mpeg_iq`・`gfx2_draw_abi`・`gfx2_mpeg_sdk` | 4・7 |
 | 10 | 動画の送り・ファイラから開く | PS と生の流れの送り、filetypes、man、§7 の表を実測に (230) | → で必ず先へ進む。GUI の端末から開いて戻る | `package_machines`、`docs_links`・`docs_source_refs` | 3-5・8 |
 | 11 | .mp4・.mov | minimp4、流れごとの位置 (190) | 音と絵が交互の物・離れた物の両方 (MPEG-2 + MP3 で) | `third_party_licenses` | 3-2 |
 | 12 旗 | .aac・.m4a | aacdec を C に、ADTS (110 + 直し) | 旗つきで鳴る。旗なしは断る文言 | `third_party_licenses`、`package_machines` | 2・6 |

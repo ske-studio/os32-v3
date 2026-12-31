@@ -37,7 +37,7 @@ PowerPC の CPU に依る部分。USER の ABI の表は [09_exec](../../../09_e
 - 新しいアプリは、レジスタが全部 0、VSCR は NJ=1 で始まる。NJ=0 だと非正規化数で assist の例外 (0x1600) が来るが、OS は模擬を持たず、アプリを終わらせる。BSD は NJ=0 で始めて例外の側で受ける。
 - 保存するのは、子の起動・GUI の切り替え・カーネルの SQLite の時だけ。割り込みと普通の KAPI の呼び出しはベクタのレジスタに触らない。
 - 確かめる道具は `userland/ppc/fp_probe*` (検査 `ppc_sndl_exec` と週次の `ppc_gui_product` が使う)。
-- カーネルは整数だけ。FP を使う区間は `arch_kernel_fp_begin`〜`end` で囲む。割り込み・例外の中と入れ子は拒否 (-1)。区間の中で exec・park・longjmp・USER の callback をしない。
+- カーネルの普通のコードは整数だけ。FP を使う区間は `arch_kernel_fp_begin`〜`end` で囲み、VEC を立てるのは状態の保存・復元だけ。割り込み・例外の中と入れ子は拒否 (-1)。区間の中で exec・park・longjmp・USER の callback をしない。
 - カーネルに libgcc を入れない。USER は x86 と同じ版・無改変の newlib nano (AC-LIBC-1)、FP は 750 の hard-float (`build/arch/ppc.mk` の `PPC_USER_ABI`)。
 - SQLite は `services_boot` が `/boot/sqlite.mod` を読み、専用スタックで動く (無ければ MINIMAL)。割り込み・例外の深さが 0 でない時は断る。契約は [sqlite_engine](../../kernel/sqlite_engine.md)。
 
