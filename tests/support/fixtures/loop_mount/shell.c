@@ -16,6 +16,11 @@ extern int ext2_format(int, u32);
 int platform_format_info(KernelAPI *api, int unit, unsigned n, unsigned *len) { __builtin_trap(); }
 int sh_ask_yes(unsigned long id, const char *prompt, const char *target) { __builtin_trap(); }
 
+int try_exec(const char *bin_path, int argc, char **argv, int *kind, int *code)
+{
+    __builtin_trap();
+}
+
 static int busy_shown;
 static void record_message(u8 attr, const char *fmt, ...) {}
 const char *os32_msg(unsigned long id, const char *en) { return en; }

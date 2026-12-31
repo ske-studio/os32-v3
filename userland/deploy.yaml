@@ -569,6 +569,12 @@ filesystem:
       guest: /bin/cfg.bin
       tags: [base]
     # --- 一般プログラム → /bin/ ---
+    - host: "{user}/cmds/cdplay.bin"
+      guest: /bin/cdplay.bin
+      tags: [programs]
+    - host: LICENSES/dr_flac.txt
+      guest: /sys/licenses/dr_flac.txt
+      tags: [programs]
     - host: lib/microtar/LICENSE
       guest: /sys/licenses/microtar.txt
       tags: [programs]

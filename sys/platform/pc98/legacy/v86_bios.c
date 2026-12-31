@@ -181,7 +181,7 @@ static int drive_register(const char *path, int slot)
     if (loop_dev_attach(path, slot) != 0) {
         return -1;
     }
-    if (loop_dev_get_format(slot) == LOOP_FMT_FLAT) {
+    if (loop_dev_get_format(slot) == LOOP_FMT_FLAT || loop_dev_get_format(slot) == LOOP_FMT_CD) {
         loop_dev_detach(slot);
         return -1;
     }

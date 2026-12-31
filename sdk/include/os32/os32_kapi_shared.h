@@ -47,7 +47,7 @@ typedef signed long    i32;
 #include "os32_ver_info.h"
 #include "os32_host_notice.h"
 
-#define KAPI_VERSION      129   /* 版ごとの変更は docs/KAPI_SPEC.md §3-2 と git */
+#define KAPI_VERSION      130   /* 版ごとの変更は docs/KAPI_SPEC.md §3-2 と git */
 
 /* ======================================================================== */
 /*  SQLite DB API 共有定数・構造体                                           */
@@ -892,6 +892,9 @@ typedef u32 os_time_t;
 #define OS_S_IRWXO  00007  /* Other R/W/X mask */
 
 typedef struct { u32 lo, hi; } OS32_Off64;
+
+typedef struct { u32 lba, count; OS32_Off64 off; u32 stride; } OS32_LoopCdExtent;
+typedef struct OS32_LoopCdMap { u32 n; OS32_LoopCdExtent e[8]; } OS32_LoopCdMap;
 typedef struct {
     u32 size, st_dev, st_ino;
     u16 st_mode, st_nlink, st_uid, st_gid;

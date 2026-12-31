@@ -314,6 +314,12 @@ static int cmd_losetup(int argc, char **argv)
     }
     slot = atoi(argv[2]);
     ret  = g_api->loop_attach(argv[1], slot);
+    if (ret == -2) {
+        char *cd[] = {"cdplay", "-a", argv[1], argv[2]};
+        int kind, code;
+        (void)try_exec("/bin/cdplay.bin", 4, cd, &kind, &code);
+        if (kind == EXEC_KIND_EXITED) ret = -code;
+    }
     switch (ret) {
     case 0:
         sh_msg(ATTR_GREEN, M_LOOP_ATTACH, slot, argv[1]);
@@ -329,6 +335,9 @@ static int cmd_losetup(int argc, char **argv)
         return SH_STATUS_ERROR;
     case -4:
         sh_msg(ATTR_RED, M_LOOP_IO);
+        return SH_STATUS_ERROR;
+    case -5:
+        sh_msg(ATTR_RED, M_LOOP_EXTRACT);
         return SH_STATUS_ERROR;
     default:
         sh_msg(ATTR_RED, M_LOOP_ERROR, ret);

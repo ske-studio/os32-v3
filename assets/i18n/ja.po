@@ -369,6 +369,10 @@ msgid "loop_used"
 msgstr "losetup: スロット %d またはイメージは使用中です\n"
 
 msgctxt "app:sh"
+msgid "loop_extract"
+msgstr "losetup: この像は 1 本のファイルとしてつなげません。cdplay -x で .iso にしてから付けてください\n"
+
+msgctxt "app:sh"
 msgid "loop_io"
 msgstr "losetup: 入出力エラー\n"
 
@@ -3186,3 +3190,55 @@ msgstr "g3ddemo: %1$s に失敗しました (%2$d)\n"
 msgctxt "app:g3ddemo"
 msgid "timing"
 msgstr "g3ddemo: 100 枚 %1$lu ms route=%2$s\n"
+
+msgctxt "app:cdplay"
+msgid "usage"
+msgstr "使い方: cdplay <像> [曲[-曲]] [-r]\n        cdplay -l <像>\n        cdplay -a <像> <スロット>\n        cdplay -x <像> <出力.iso>\n"
+
+msgctxt "app:cdplay"
+msgid "playing"
+msgstr "再生"
+
+msgctxt "app:cdplay"
+msgid "paused"
+msgstr "停止"
+
+msgctxt "app:cdplay"
+msgid "no_device"
+msgstr "cdplay: 音の装置がありません\n"
+
+msgctxt "app:cdplay"
+msgid "no_audio"
+msgstr "cdplay: 音の曲がありません。.cue などの記述ファイルがあれば、そちらを指定してください\n"
+
+msgctxt "app:cdplay"
+msgid "heading"
+msgstr "Tr Ses 種類   開始     長さ     LBA\n"
+
+msgctxt "app:cdplay"
+msgid "audio"
+msgstr "音声"
+
+msgctxt "app:cdplay"
+msgid "open_error"
+msgstr "cdplay: 像を開けません\n"
+
+msgctxt "app:cdplay"
+msgid "unsupported"
+msgstr "cdplay: 対応していない形式です\n"
+
+msgctxt "app:cdplay"
+msgid "no_data"
+msgstr "cdplay: データの曲がありません\n"
+
+msgctxt "app:cdplay"
+msgid "read_error"
+msgstr "cdplay: 像を読み出せません\n"
+
+msgctxt "app:cdplay"
+msgid "exists"
+msgstr "cdplay: 同じ名前のファイルがあります\n"
+
+msgctxt "app:cdplay"
+msgid "write_error"
+msgstr "cdplay: 出力ファイルを作成または書き込みできません\n"

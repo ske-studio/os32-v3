@@ -20,6 +20,7 @@ APP_CF_lz4 := -Ilib -Isys/kern
 APP_IN_lz4 = $(LIB_PREFIX)lib/lz4_prog.o
 APP_DEP_v86 = userland/lib/snd/sndreset.h
 APP_DEP_lanbench := userland/diag/lanbench_core.h lib/crc32_core.inc
+APP_GRP_cdplay = $(LIBDIR)/libos32cd.a $(LIBDIR)/libos32sndl.a $(UTF8_OBJ)
 APP_GRP_sndl_test = $(SNDL_FAULT) $(LIBDIR)/libos32sndl.a
 APP_DEP_sndl_test := userland/diag/sndl_midi.inc
 APP_GRP_gfxmodes = $(GFX2_OBJ)
@@ -30,12 +31,13 @@ APP_DEP_gfxdiag += userland/system/gfxdiag_overlay.h
 
 APP_GRP_g3ddemo = $(DIAG_GUI) $(LIBDIR)/libos32g3d.a $(GFX2_OBJ) $(LIBMATH_OBJ)
 APP_CF_g3ddemo = $(INC_libos32math)
+APP_IN_cdplay = $(APP_OUT)/lib/rt/out.o
 APP_IN_grep = $(APP_OUT)/lib/rt/out.o
 APP_IN_hexdump = $(APP_OUT)/lib/rt/out.o
 APP_IN_less = $(APP_OUT)/lib/rt/out.o $(UTF8_OBJ)
 APP_CF_less = -Os -Ilib
 APP_DEP_less = lib/utf8.h
-APP_MSG_NAMES := g3ddemo less hexdump grep fsck fdisk v86
+APP_MSG_NAMES := cdplay g3ddemo less hexdump grep fsck fdisk v86
 define APP_MESSAGES
 APP_CF_$(1) += -Ibuild/out/gen/i18n
 APP_GRP_$(1) += $$(LIBMSG_OBJ)

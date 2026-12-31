@@ -1,4 +1,4 @@
-# KernelAPI v129 仕様書
+# KernelAPI v130 仕様書
 
 外部プログラム (OS32X) がカーネル機能を利用するためのAPIテーブル仕様。
 
@@ -16,8 +16,8 @@
 | 最大プログラムサイズ | 仮想配置で決まる: image・BSS・libc の初期域は 0x80100000 から、exec_heap の予約起点 0x88000000 の手前まで (配置と検査は [09_exec.md](09_exec.md)「Ring3 の USER 写像」) |
 | プログラム専用ヒープ | exec_heap 0x88000000〜 (既定 64KB だけ map、`mem_map` で伸長) と libc の sbrk |
 | プログラム専用スタック | 宣言した共有ライブラリの最小 base (宣言なしなら 0x90000000) の直下に可変量 (既定 256KiB、OS32X ヘッダの `stack_size`)、その下に guard 1 ページ |
-| 現在のバージョン | **129** |
-| 合計エントリ数 | **388** (ヘッダ 2 + データ欄 2 + 関数表 384、うち定義済み 303・空き 81)。データ欄は **0x08 に固定** (§4-0) |
+| 現在のバージョン | **130** |
+| 合計エントリ数 | **388** (ヘッダ 2 + データ欄 2 + 関数表 384、うち定義済み 304・空き 80)。データ欄は **0x08 に固定** (§4-0) |
 
 ---
 
@@ -89,7 +89,8 @@ make programs
 
 ### §3-2 版番号と前方互換
 
-現行は v129、KAPI ABI 世代 12。番号と署名は §3-5 の生成表を参照する。
+現行は v130、KAPI ABI 世代 12。番号と署名は §3-5 の生成表を参照する。
+v130 で `loop_attach_cd` を末尾に追加 (CD のイメージの区画の対応表を受ける。[CD_IMAGE_DESIGN](decisions/fs/CD_IMAGE_DESIGN.md) §3)。ABI の世代は 12 のまま。
 v129 で MPEG-2 の GFX2_MpegTap を 6 B、GFX2_MpegItem を 36 B (n は 6 個) に縮小。GFX2_MpegRun の bytes を words に替え、主記憶の面の先頭に係数語、末尾に項目を置く。関数表は変更なし。
 v128 で MPEG-2 の公開入力を `gfx2_mpeg_items` (頭 `GFX2_MpegHead` 244 B、項目 `GFX2_MpegItem` 96 B とレベルの語) に変更。`gfx2_extended` は記録 6 を主記憶の面を指す `GFX2_MpegRun` (136 B) 1 件だけの束で受ける。関数表は変更なし。
 v127 は NV12 の絵または場を表す `GFX2_EXT_MPEG_PICTURE` (12、`GFX2_MpegPicture` 148 B) を追加。束にはこの記録 1 件だけを置く。能力は記録 6 と共用する。GeForce は参照 0〜2 口を描き、ほかの装置は NOSYS。実機での確認状況は [DVD_SHADER_DESIGN](decisions/gui/DVD_SHADER_DESIGN.md) を参照。
@@ -615,6 +616,7 @@ CI が比較元を明示する。main 取り込み候補は直前の main の SH
 | 0x4C0 | dev_info | `int(int idx, OS32_DevInfo *out, u32 size)` |
 | 0x4C4 | sys_redirect_push | `int(int fd, int src_fd)` |
 | 0x4C8 | gfx2_surface_create_ex | `int(u32 a, const GFX2_SurfaceSpec *spec, u32 *sid, GFX2_SurfaceLayout *layout)` |
+| 0x4CC | loop_attach_cd | `int(const char *path, int slot, const OS32_LoopCdMap *map)` |
 
 <!-- KAPI functions end -->
 

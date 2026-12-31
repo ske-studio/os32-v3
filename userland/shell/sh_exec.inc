@@ -123,8 +123,7 @@ int sh_exec_result(const char *cmdline, int *kind, int *code)
  * **起動の成否の判断は *kind だけ** で行う (票 §2-2)。断って起動しなかった
  * ときは *kind = EXEC_KIND_NONE のまま — 呼び手は印 (sh_refused_peek) を
  * 先に見るので、種別を見に来ることはない。 */
-static int try_exec(const char *bin_path, int argc, char **argv,
-                    int *kind, int *code)
+int try_exec(const char *bin_path, int argc, char **argv, int *kind, int *code)
 {
     char cmd_buf[TRY_EXEC_BUF_SIZE];
     char *p = cmd_buf;

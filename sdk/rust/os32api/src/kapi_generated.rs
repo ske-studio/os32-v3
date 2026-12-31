@@ -314,15 +314,16 @@ pub struct KernelAPI {
     /* idx 304 */ pub dev_info: unsafe extern "C" fn(idx: i32, out: *mut u8, size: u32) -> i32,
     /* idx 305 */ pub sys_redirect_push: unsafe extern "C" fn(fd: i32, src_fd: i32) -> i32,
     /* idx 306 */ pub gfx2_surface_create_ex: unsafe extern "C" fn(a: u32, spec: *const crate::gfx2_3d::GFX2_SurfaceSpec, sid: *mut u32, layout: *mut crate::gfx2_3d::GFX2_SurfaceLayout) -> i32,
-    /* idx 307..387 予約 (C の kapi_reserved[]) */ pub kapi_reserved: [u32; 81],
+    /* idx 307 */ pub loop_attach_cd: unsafe extern "C" fn(path: *const u8, slot: i32, map: *mut u8) -> i32,
+    /* idx 308..387 予約 (C の kapi_reserved[]) */ pub kapi_reserved: [u32; 80],
 }
 
 /* KernelAPI マジックナンバー */
 pub const KAPI_MAGIC: u32 = 0x4B415049;  /* "KAPI" */
-pub const KAPI_VERSION: u32 = 129;
+pub const KAPI_VERSION: u32 = 130;
 
 /* 関数表の容量とデータ欄の固定配置 (票 TASK_KAPI_DATA_FIELDS、v63) */
-pub const KAPI_FUNC_COUNT: u32 = 303;
+pub const KAPI_FUNC_COUNT: u32 = 304;
 pub const KAPI_FUNC_CAPACITY: u32 = 384;
 pub const KAPI_DATA_FIELDS_OFF: u32 = 0x8;
 /// データ欄が固定になった KAPI 版 (= C の OS32X_HDR_V3_MIN_API)。これ未満の

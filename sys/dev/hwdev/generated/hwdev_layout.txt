@@ -1806,8 +1806,8 @@ offset	KernelAPI.in2_wm_state	812
 member_size	KernelAPI.in2_wm_state	4
 offset	KernelAPI.io_pump	64
 member_size	KernelAPI.io_pump	4
-offset	KernelAPI.kapi_reserved	1228
-member_size	KernelAPI.kapi_reserved	324
+offset	KernelAPI.kapi_reserved	1232
+member_size	KernelAPI.kapi_reserved	320
 offset	KernelAPI.kbd_diag	752
 member_size	KernelAPI.kbd_diag	4
 offset	KernelAPI.kbd_diag_log	756
@@ -1884,6 +1884,8 @@ offset	KernelAPI.launch_take	148
 member_size	KernelAPI.launch_take	4
 offset	KernelAPI.loop_attach	332
 member_size	KernelAPI.loop_attach	4
+offset	KernelAPI.loop_attach_cd	1228
+member_size	KernelAPI.loop_attach_cd	4
 offset	KernelAPI.loop_detach	336
 member_size	KernelAPI.loop_detach	4
 offset	KernelAPI.loop_status	340
@@ -2350,6 +2352,16 @@ offset	OS32_LeaseView.planes	12
 member_size	OS32_LeaseView.planes	16
 offset	OS32_LeaseView.token	0
 member_size	OS32_LeaseView.token	4
+size	OS32_LoopCdExtent	20
+align	OS32_LoopCdExtent	4
+offset	OS32_LoopCdExtent.count	4
+member_size	OS32_LoopCdExtent.count	4
+offset	OS32_LoopCdExtent.lba	0
+member_size	OS32_LoopCdExtent.lba	4
+offset	OS32_LoopCdExtent.off	8
+member_size	OS32_LoopCdExtent.off	8
+offset	OS32_LoopCdExtent.stride	16
+member_size	OS32_LoopCdExtent.stride	4
 size	OS32_LsEntry	264
 align	OS32_LsEntry	4
 offset	OS32_LsEntry.name	0
@@ -3024,6 +3036,12 @@ offset	struct OS32_DevInfo.total_sects_lo	12
 member_size	struct OS32_DevInfo.total_sects_lo	4
 offset	struct OS32_DevInfo.type	4
 member_size	struct OS32_DevInfo.type	4
+size	struct OS32_LoopCdMap	164
+align	struct OS32_LoopCdMap	4
+offset	struct OS32_LoopCdMap.e	4
+member_size	struct OS32_LoopCdMap.e	160
+offset	struct OS32_LoopCdMap.n	0
+member_size	struct OS32_LoopCdMap.n	4
 size	struct addrspace	1256
 align	struct addrspace	4
 offset	struct addrspace.app_pde	8

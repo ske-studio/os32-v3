@@ -83,9 +83,12 @@ typedef struct {
     u64      file_size;
     u32      data_offset;      /* RAW データ開始位置 (FDI:4096, D88:未使用) */
 
-    /* D88 専用フィールド */
+    /* D88・NFD の表と CD の対応表 (fmt で使い分ける) */
     u8       media;
-    u32      track_offset[D88_MAX_TRACKS];
+    union {
+        u32 track_offset[D88_MAX_TRACKS];
+        OS32_LoopCdMap cd;
+    };
 
     /* 共通ジオメトリ */
     u16      cyls;
@@ -160,6 +163,7 @@ static int loop_seek(int fd, u64 offset)
 }
 
 #include "loop_dev_block_io.inc"
+#include "loop_dev_cd.inc"
 
 #include "loop_dev_format.inc"
 
@@ -211,7 +215,7 @@ void loop_dev_init(void)
 /*  拡張子で判定した fmt に応じて attach_d88 / attach_fdi / attach_hdi を     */
 /*  呼び出す。fd の所有権は呼び出し側に残る (detach 時に close しない)。    */
 /* ------------------------------------------------------------------------ */
-int loop_dev_attach_fd(int fd, int slot, int fmt)
+static int attach_fd(int fd, int slot, int fmt, const OS32_LoopCdMap *map)
 {
     LoopSlot *s;
     u64 fsize;
@@ -230,13 +234,21 @@ int loop_dev_attach_fd(int fd, int slot, int fmt)
     ret = vfs_fd_set_pinned(fd, 1);
     if (ret != VFS_OK) return ret == VFS_ERR_BUSY ? LOOP_ERR_BUSY : -1;
     if (vfs_get_size64(fd, &fsize) < 0 ||
-        (fsize > U32_MAX && fmt != LOOP_FMT_FLAT && fmt != LOOP_FMT_RAW)) {
+        (fsize > U32_MAX && fmt != LOOP_FMT_FLAT && fmt != LOOP_FMT_RAW && fmt != LOOP_FMT_CD)) {
         vfs_fd_set_pinned(fd, 0);
         return LOOP_ERR_FORMAT;
     }
 
     /* フォーマット別アタッチ処理 */
-    switch (fmt) {
+    OS32_LoopCdMap raw;
+    if (!map && (fmt == LOOP_FMT_RAW || fmt == LOOP_FMT_FLAT) &&
+        cd_sniff(fd, fsize, &raw) == 0)
+        map = &raw;
+
+    if (map) {
+        ret = attach_cd(s, fsize, map);
+        fmt_name = "CD";
+    } else switch (fmt) {
     case LOOP_FMT_NFD:
         ret = attach_nfd(s, fd, fsize);
         fmt_name = "NFD";
@@ -296,7 +308,7 @@ int loop_dev_attach_fd(int fd, int slot, int fmt)
 }
 
 /* パスベースのアタッチ (既存 API 互換) */
-int loop_dev_attach(const char *vfs_path, int slot)
+static int attach_path(const char *vfs_path, int slot, const OS32_LoopCdMap *map)
 {
     LoopSlot *s;
     int fd, fmt, ret;
@@ -309,7 +321,7 @@ int loop_dev_attach(const char *vfs_path, int slot)
         return LOOP_ERR_BUSY;
 
     /* 拡張子でフォーマット判別 (高速パス) */
-    fmt = detect_format(vfs_path);
+    fmt = map ? LOOP_FMT_CD : detect_format(vfs_path);
     if (fmt == LOOP_FMT_NONE)
         return LOOP_ERR_FORMAT;
 
@@ -318,7 +330,7 @@ int loop_dev_attach(const char *vfs_path, int slot)
      * フォールバックして読み取り専用フラグを立てる。
      * (vfs_fd.c は O_RDONLY fd への write を拒否する — 「成功と答えて
      *  書いていない」状態を作らないため、可否はここで確定させる) */
-    fd = (fmt == LOOP_FMT_NFD || fmt == LOOP_FMT_FLAT) ? -1 : vfs_open(vfs_path, O_RDWR | KAPI_O_LARGEFILE);
+    fd = (map || fmt == LOOP_FMT_NFD || fmt == LOOP_FMT_FLAT) ? -1 : vfs_open(vfs_path, O_RDWR | KAPI_O_LARGEFILE);
     if (fd >= 0) {
         s->writable = 1;
     } else {
@@ -329,7 +341,7 @@ int loop_dev_attach(const char *vfs_path, int slot)
     }
 
     /* fd ベースのアタッチに委譲 */
-    ret = loop_dev_attach_fd(fd, slot, fmt);
+    ret = attach_fd(fd, slot, fmt, map);
     if (ret != 0) {
         vfs_close(fd);
         s->writable = 0;
@@ -340,6 +352,16 @@ int loop_dev_attach(const char *vfs_path, int slot)
     (void)vfs_fd_set_protect(fd, 1);
     s->owns_fd = 1;
     return 0;
+}
+
+int loop_dev_attach_fd(int fd, int slot, int fmt)
+{
+    return attach_fd(fd, slot, fmt, NULL);
+}
+
+int loop_dev_attach(const char *vfs_path, int slot)
+{
+    return attach_path(vfs_path, slot, NULL);
 }
 
 void loop_dev_detach(int slot)
@@ -361,6 +383,7 @@ void loop_dev_detach(int slot)
     s->owns_fd = 0;
     s->writable = 0;
     s->fmt     = LOOP_FMT_NONE;
+    s->dev.capacity_unverified = 0;
     s->dev.blk_read    = 0;
     s->dev.blk_write   = 0;
     s->dev.sect_size   = 0;
@@ -399,6 +422,7 @@ int loop_dev_read_lba(int slot, u32 lba, u32 count, void *buf)
 
     s = lba_slot_ok(slot, lba, count);
     if (!s) return -1;
+    if (s->fmt == LOOP_FMT_CD) return cd_blk_read(&s->dev, lba, count, buf);
     if (loop_fmt_has_ids(s->fmt)) return LOOP_ERR_UNSUPPORTED;
 
     offset = (u64)s->data_offset + lba * (u64)s->lba_sect_size;
@@ -522,4 +546,9 @@ u8 loop_dev_get_sec_n(int slot)
 int loop_dev_lba_writable(int slot)
 {
     return loop_dev_is_writable(slot) && loop_slots[slot].fmt != LOOP_FMT_D88;
+}
+
+int loop_dev_attach_cd(const char *vfs_path, int slot, const OS32_LoopCdMap *map)
+{
+    return map ? attach_path(vfs_path, slot, map) : -1;
 }

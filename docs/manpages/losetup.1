@@ -14,9 +14,15 @@
 
 既存のイメージファイルを指定したスロットに装着する。スロット 0〜3 は format や mount では lo0〜lo3 と指定する。
 
-D88 (.d88・.d77・.88d)、FDI、HDI、NHD、NFD と、ヘッダのない .img・.bin・.iso を扱う。NFD と .iso は読み取り専用。.img・.bin は読み書きで開けない場合に読み取り専用で開く。
+D88 (.d88・.d77・.88d)、FDI、HDI、NHD、NFD と、ヘッダのない .img・.bin・.iso を扱う。NFD・.iso・CD のイメージは読み取り専用。ほかの .img・.bin は読み書きで開けない場合に読み取り専用で開く。
 
 .img・.bin が 160、320、640、720、1232、1440 KiB のいずれかならフロッピーの形式 (RAW) を使う。その他の .img・.bin とすべての .iso は 512 バイト単位で扱う (FLAT)。末尾の端数は使わず、512 バイト未満の像は装着できない。2 GiB 以降も読み取れる。FLAT のセクタ数は 32 ビットなので、像は 2 TiB 未満にする。2 TiB 以上ではセクタ数の上位が切り捨てられる。ヘッダ付きの形式は 4 GiB 未満に限る。
+
+CD のイメージは .cue・.toc・.ccd・.mds・.nrg・.cdi・.gdi・.cdr・.toast・.mdf と、生の区画 (2352・2448 バイト) の .bin・.img・.iso を扱う。どれも iso9660 でマウントして、データの曲を読む。生の .bin・.img・.iso のほかは、解釈に `/bin/cdplay.bin` が要る。形式と曲のファイルの置き方は cdplay を参照。
+
+複数セッションの像は、.ccd などの記述ファイルを指すと最後のデータのセッションが見える。.img を直に付けると最初のセッションが見える。
+データが 2 本以上のファイルに分かれた像は付けられない。`cdplay -x` で .iso に書き出してから付ける。
+CD の mode 2 form 2 のファイル (動画など) は、マウントからは正しく読めない。
 
 ## OPTIONS
 
@@ -34,6 +40,13 @@ umount /loop
 losetup -d 0
 ```
 
+CD のイメージを使う。外し方は .iso と同じ。
+
+```
+losetup /disc.cue 0
+mount /loop lo0 iso9660
+```
+
 書き換えてよい既存のイメージをスロット 0 に装着し、ext2 を新規作成して使う。
 
 ```
@@ -46,4 +59,4 @@ losetup -d 0
 
 ## SEE ALSO
 
-format, mount, umount
+cdplay, format, mount, umount

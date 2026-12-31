@@ -708,7 +708,7 @@ for slot, api in enumerate(data["api"]):
         c_content += f"    {call};\n}}\n\n"
         continue
     absent = powermac and name in ABSENT_PROVIDER_SLOTS
-    optional_loop = powermac and name in ("loop_attach", "loop_detach", "loop_status")
+    optional_loop = powermac and name in ("loop_attach", "loop_detach", "loop_status", "loop_attach_cd")
     if optional_loop:
         c_content += "#if defined(OS32_FEATURE_LOOP) && !OS32_FEATURE_LOOP\n"
         for arg in get_arg_names(api.get("args", [])):

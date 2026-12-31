@@ -301,9 +301,10 @@ extern int __cdecl wrap_fat_format(int drv);
 extern int __cdecl wrap_dev_info(int idx, OS32_DevInfo *out, u32 size);
 extern int __cdecl wrap_sys_redirect_push(int fd, int src_fd);
 extern int __cdecl wrap_gfx2_surface_create_ex(u32 a, const GFX2_SurfaceSpec *spec, u32 *sid, GFX2_SurfaceLayout *layout);
+extern int __cdecl wrap_loop_attach_cd(const char *path, int slot, const OS32_LoopCdMap *map);
 
 kapi->magic = 0x4B415049UL;
-kapi->version = 129;
+kapi->version = 130;
 
     kapi->get_tick = wrap_get_tick;
     kapi->kprintf = (void *)console_printf;
@@ -608,6 +609,7 @@ kapi->version = 129;
     kapi->dev_info = wrap_dev_info;
     kapi->sys_redirect_push = wrap_sys_redirect_push;
     kapi->gfx2_surface_create_ex = wrap_gfx2_surface_create_ex;
+    kapi->loop_attach_cd = wrap_loop_attach_cd;
     {
         u32 _kr;
         for (_kr = 0; _kr < (u32)KAPI_FUNC_RESERVED; _kr++)

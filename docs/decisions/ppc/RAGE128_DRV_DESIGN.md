@@ -678,6 +678,7 @@ GFX3D_DESIGN §7 の R8a〜R8d の 4 段。記録・`layout`・能力の答え�
 - 機体は PowerMac3,3、Rage 128 Pro (1002:5046)、VRAM 16 MB、モニターは EIZO EV2455 (アナログ)。`RAGE128_STEP` 1〜4 の全部で、引き取り、文字、`hal_test`、`gfxdiag display`・`surface`、GUI の表示と文字の画面への戻りが通った。
 - 大きさ 8 種 (8 ビット)、1920x1200 の 16・32 ビット、1024x768 の 16 ビット、960x600 の 32 ビットの絵が出た。`cce pio ok`・`ring ok`・`vblank irq=48 ok`、`gfxmode vblank` は 61、`gfxdiag scroll` は `route=device` で OK。
 - 実値: rd = 50、XCLK 140 MHz、1920x1200 の画素は 153.99 MHz、MEM_CNTL = c0004300。OF は DDA_CONFIG 010503a2・DDA_ON_OFF 0b4065c0・H_SYNC 000407b0 を書いていて、部品の計算は 011503a3・0f4065d4・000407ba。OF は 128 bit のメモリの表に当たる値と別の丸めを使い、同期の補正を足さない。部品は X.Org の r128 と同じで、この型番 (PF) では 64 bit の表と CRT の補正 0x12 を使う。
+- 起動時の自動の選択 (d35452a、`GFX=auto`): 続けて 3 回とも Rage 128 の 1920x1200x8 で起動し、`hal_test`・`gfxmode test` の 640x400 と 960x600・GUI の往復が通った。`gfxmode of_fb` で of_fb に戻り、起動ログに rage128 の行が出ない。再起動の命令から rshell の応答まで 60.8 秒で、of_fb と同じ。電源の投入からの時間は測っていない。
 - 残りは持越し台帳の R128-VIEW-G4 と R128-3D-RAW。
 
 ## 12. 作らない物・確かめていない事

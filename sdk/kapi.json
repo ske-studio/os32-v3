@@ -1,6 +1,6 @@
 {
   "generations": {"os32x_format": 5, "kapi_abi": 12, "memory_layout": 4, "shlib_protocol": 4},
-  "version": 129,
+  "version": 130,
   "min_api": 120,
   "func_capacity": 384,
   "crt_kapi_symbol": "os32_kapi_v120",
@@ -1623,6 +1623,9 @@
     {"name": "gfx2_surface_create_ex", "target": "gfx2_surface_create_ex", "ret": "int",
      "args": ["u32 a", "const GFX2_SurfaceSpec *spec", "u32 *sid", "GFX2_SurfaceLayout *layout"],
      "in": [{"arg": "spec", "size": "sizeof(GFX2_SurfaceSpec)"}],
-     "out": [{"arg": "sid", "size": "sizeof(u32)"}, {"arg": "layout", "size": "sizeof(GFX2_SurfaceLayout)"}]}
+     "out": [{"arg": "sid", "size": "sizeof(u32)"}, {"arg": "layout", "size": "sizeof(GFX2_SurfaceLayout)"}]},
+    {"name": "loop_attach_cd", "target": "platform_loop_dev_attach_cd", "ret": "int",
+     "args": ["const char *path", "int slot", "const OS32_LoopCdMap *map"],
+     "in": [{"arg": "map", "size": "sizeof(OS32_LoopCdMap)"}]}
   ]
 }
