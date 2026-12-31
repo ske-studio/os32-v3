@@ -226,6 +226,7 @@ static int rows(void *ctx, u32 write, const struct gfx2_rect *r, u8 *p, u32 pitc
     struct tri_draw *d = ctx;
     const struct tri_surface *s = &d->surface;
     const u8 *input = p;
+    if (!write && tri_stopped) TRI_MARK("I");
     if (!write && d->vsync && v_pull(d, r->y, r->y + r->h)) return OS32_ERR_IO;
     for (int i = 0; i < r->h; ++i) {
         u8 *row = d->ram.kva + (r->y + i) * s->pitch + r->x * s->cpp;

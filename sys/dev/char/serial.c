@@ -939,6 +939,8 @@ static void serial_putchar_polled(char c)
 void pc98_serial_puts_polled(const char *str)
 {
     int count = 0;
+    /* DIAG: \x01 + one letter = no wait for the transmitter. */
+    if (*str == 1) { outp(s_port_data, (unsigned)(u8)str[1]); return; }
     while (*str) {
         serial_putchar_polled(*str);
         if (*str == '\n') {

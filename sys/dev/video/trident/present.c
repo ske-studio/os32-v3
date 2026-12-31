@@ -150,10 +150,17 @@ int tri_front_rows(struct trident_device *d, const struct gfx2_rect *r, const u8
     if (limit > d->res->decode_bytes) limit = d->res->decode_bytes;
     if (limit > d->declared_bytes) limit = d->declared_bytes;
     if (dst->off > limit || dst->bytes > limit - dst->off) return OS32_ERR_INVAL;
+    if (tri_stopped) TRI_MARK("J");
     int rc = tri_packed_sync(d);
     if (rc) return rc;
     rc = trident_sync_bind(d);
     if (rc) return rc;
+    if (tri_stopped) TRI_MARK("K");
     rc = gfxsync_write_rows(d->sync_ctx, r->x, r->y, r->w, r->h, p, pitch);
-    return rc ? rc : gfxsync_flush(d->sync_ctx);
+    if (rc) return rc;
+    if (tri_stopped) TRI_MARK("L");
+    rc = gfxsync_flush(d->sync_ctx);
+    if (tri_stopped) TRI_MARK("M");
+    tri_stopped = 0;
+    return rc;
 }

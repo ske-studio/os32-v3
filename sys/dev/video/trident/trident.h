@@ -57,6 +57,9 @@
 #ifndef TRIDENT_H
 #define TRIDENT_H
 #include <stdbool.h>
+extern int tri_stopped; /* DIAG */
+void serial_puts_polled(const char *);
+#define TRI_MARK(s) serial_puts_polled("\001" s)
 #include "types.h"
 #include "memmap.h"
 #include "sys/hal/gfx/palette.h"
