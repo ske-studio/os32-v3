@@ -4,7 +4,9 @@
 static Media *media;
 static MediaInfo info;
 static unsigned shown, dropped;
-static const char *watching;
+static const char *playing;
+static int watching;
+static int refused;
 static int settling;
 static long owed;
 
@@ -54,6 +56,7 @@ static int seek_media(int relative, long ms)
 static int step(unsigned long *wait)
 {
     int rc = media_step(media, wait);
+    if (rc == OS32_ERR_NOSYS) refused = 1;
     if (!settling) return rc;
     if (!rc && shown_frames() == info.shown) return 0;
 
@@ -72,6 +75,10 @@ static int volume_media(long cb)
 
 static void describe_audio(char *buf, unsigned cap)
 {
+    if (info.a_why) {
+        snprintf(buf, cap, "%s", info.a_name);
+        return;
+    }
     if (!info.dur_ms) {
         snprintf(buf, cap, "%s %lu.%lukHz %luch", info.a_name,
                  info.a_hz / 1000, info.a_hz / 100 % 10, info.a_ch);
@@ -93,14 +100,35 @@ static int line(char *buf, unsigned cap)
     return 0;
 }
 
+static int reasons(const char *path, unsigned long flags)
+{
+    unsigned v = flags & MEDIA_NOVIDEO ? 0 : info.v_why;
+    unsigned a = flags & MEDIA_NOAUDIO ? 0 : info.a_why;
+    for (int missing = 0; missing <= 1; missing++) {
+        int video = v && (v == MW_NOTBUILT) == missing;
+        int audio = a && (a == MW_NOTBUILT) == missing;
+        if (!video && !audio) continue;
+        char names[48];
+        snprintf(names, sizeof(names), "%s%s%s", video ? info.v_name : "",
+                 video && audio ? (missing ? os32_msg(M_CODEC_JOIN) : " + ") : "",
+                 audio ? info.a_name : "");
+        if (missing) play_error(M_NOTBUILT, names);
+        else unsupported(path, names);
+    }
+    return v || a;
+}
+
 static void close_media(void)
 {
     if (media && !media_info(media, &info)) {
         shown += info.shown;
         dropped += info.dropped;
-        if (watching && info.v_why) unsupported(watching);
+        if (watching && info.v_why) reasons(playing, MEDIA_NOAUDIO);
+        if (refused) unsupported(playing, watching ? info.v_name : info.container);
     }
+    playing = NULL;
     watching = 0;
+    refused = 0;
     settling = 0;
     owed = 0;
     media_close(media);
@@ -117,7 +145,8 @@ static int read_info(const char *path, unsigned long flags)
         if (!info.cpu_ok) play_error(M_CPU);
         else if ((flags & MEDIA_NOAUDIO) && !info.v_codec) play_error(M_NO_VIDEO, path);
         else if ((flags & MEDIA_NOVIDEO) && !info.a_codec) play_error(M_NO_SOUND, path);
-        else play_error(M_UNSUPPORTED, path, info.v_codec ? info.v_name : info.a_name);
+        else if (!reasons(path, flags))
+            unsupported(path, *info.v_name ? info.v_name : info.container);
     } else play_error(M_OPEN_ERROR, path);
     close_media();
     return 1;
@@ -131,7 +160,10 @@ int src_media_info(const char *path)
         unsigned long fps = (info.v_fps1000 + 5) / 10;
         char audio[80] = "";
         if (info.a_codec) describe_audio(audio, sizeof(audio));
-        snprintf(detail, sizeof(detail), "%s %lux%lu %lu.%02lufps%s%s",
+        if (!info.v_w)
+            snprintf(detail, sizeof(detail), "%s%s%s", info.v_name,
+                     info.a_codec ? " + " : "", audio);
+        else snprintf(detail, sizeof(detail), "%s %lux%lu %lu.%02lufps%s%s",
                  info.v_name, info.v_w, info.v_h, fps / 100, fps % 100,
                  info.a_codec ? " + " : "", audio);
     } else describe_audio(detail, sizeof(detail));
@@ -146,8 +178,6 @@ int src_media_open(const char *path, unsigned long flags, Source *s)
     int audio = info.a_codec && !info.a_why && !(flags & MEDIA_NOAUDIO);
     int video = info.v_codec && !info.v_why && !(flags & MEDIA_NOVIDEO);
     if (!audio) info.a_codec = 0;
-    if (info.v_codec && info.v_why && !(flags & MEDIA_NOVIDEO))
-        unsupported(path);
     if (video) {
         GX *g = screen_open();
         if (!g || media_video(media, g)) {
@@ -156,6 +186,7 @@ int src_media_open(const char *path, unsigned long flags, Source *s)
             video = 0;
         }
     }
+    reasons(path, flags);
     if (audio && out_open(info.a_hz / ((info.a_hz + 47999) / 48000))) {
         if (video) {
             close_media();
@@ -168,7 +199,8 @@ int src_media_open(const char *path, unsigned long flags, Source *s)
         play_error(M_OPEN_ERROR, path);
         goto fail;
     }
-    if (video) watching = path;
+    playing = path;
+    watching = video;
     *s = (Source){step, pause_media, skip, seek_media, line, volume_media, close_media};
     return 0;
 fail:

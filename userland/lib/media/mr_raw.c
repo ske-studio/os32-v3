@@ -125,6 +125,37 @@ int mpv_header(Media *m, MStream *s, const u8 *p, u32 n)
     return 0;
 }
 
+/* Keep eight bytes for a picture coding extension across a window edge. */
+static int video_rate(Mio *f, const MStream *s, unsigned long *rate)
+{
+    u32 limit = f->size < 512 * 1024 ? f->size : 512 * 1024;
+    u64 base = (f->size - limit) / 2;
+    u32 fields = 0;
+    int picture = 0;
+    for (u32 off = 0; off < limit;) {
+        u32 n = limit - off;
+        if (n > sizeof(f->buf)) n = sizeof(f->buf);
+        const u8 *p = mio_at(f, base + off, n);
+        if (!p) return OS32_ERR_IO;
+        u32 end = off + n == limit ? n : n - 8;
+        u32 i = 0;
+        while ((i = start_code(p, n, i)) < end) {
+            if (!p[i+3]) {
+                fields += 2;  /* MPEG-1 has no picture coding extension. */
+                picture = 1;
+            } else if (picture && p[i+3] == 0xb5 && i + 8 <= n && p[i+4] >> 4 == 8) {
+                fields = fields - 2 + mpv_fields(s, p[i+6] & 3, p[i+7]);
+                picture = 0;
+            }
+            i += 4;
+        }
+        off += end;
+    }
+    /* Two fields per frame, eight bits per byte, fps1000 in millihertz. */
+    if (fields >= 2) *rate = (u64)limit * 16 * s->fps1000 / (fields * 1000);
+    return 0;
+}
+
 static int raw_video(Media *m, MStream *s)
 {
     u32 n = m->f.size < 160 ? m->f.size : 160;
@@ -132,8 +163,9 @@ static int raw_video(Media *m, MStream *s)
     if (mpv_header(m, s, p, n)) return OS32_ERR_IO;
     m->nst = 1;
     u32 bits = be32(p + 8) >> 14;
-    if (bits && bits != 0x3ffff) {
-        m->info.bitrate = bits * 400;
+    if (bits && bits != 0x3ffff) m->info.bitrate = bits * 400;
+    if (video_rate(&m->f, s, &m->info.bitrate)) return OS32_ERR_IO;
+    if (m->info.bitrate) {
         m->info.dur_ms = m->f.size * 8000 / m->info.bitrate;
         m->info.frames = (u64)m->info.dur_ms * s->fps1000 / 1000000;
     }
@@ -248,10 +280,11 @@ static int raw_seek(Media *m, s64 us, int back, s64 *got)
 {
     if (m->st->cut) {
         if (us) {
-            s64 from = m->st->pos, rate = m->info.bitrate / 8000;
-            if (!rate && m->now >= 1000000) rate = from / (m->now / 1000);
+            s64 from = mx_played(m, m->st->pos);
+            s64 rate = mx_rate(m, from);
+            if (!rate) rate = m->info.bitrate / 8;
             if (!rate) return OS32_ERR_NOSYS;
-            s64 delta = (us - m->now) / 1000 * rate;
+            s64 delta = (us - m->now) / 1000 * rate / 1000;
             s64 g = from + delta, lim = back ? from : (s64)m->f.size;
             for (int i = 0; i < 2; i++) {
                 if (g < 0) g = 0;
@@ -261,7 +294,7 @@ static int raw_seek(Media *m, s64 us, int back, s64 *got)
                 if (rc < 0) return rc;
                 if (rc == 1 && (!back || (s64)pos <= from + delta / 2)) {
                     m->st->pos = pos;
-                    *got = m->now + ((s64)pos - from) * 1000 / rate;
+                    *got = m->now + ((s64)pos - from) * 1000000 / rate;
                     if (*got < 0) *got = 0;
                     return 0;
                 }

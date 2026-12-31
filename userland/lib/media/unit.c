@@ -24,6 +24,14 @@ u32 mpv_key(const u8 *p, u32 n)
     return i;
 }
 
+u32 mpv_fields(const MStream *s, u32 structure, u8 flags)
+{
+    if (structure == 1 || structure == 2) return 1;
+    if (structure == 3 && (flags & 2))
+        return s->ilace ? 3 : (flags & 128) ? 6 : 4;
+    return 2;
+}
+
 static int picture(MStream *s, MUnit *u)
 {
     MQueue *q = &s->q;
@@ -60,8 +68,7 @@ static int picture(MStream *s, MUnit *u)
                 parity = 0;
             } else if (structure == 1 || structure == 2) {
                 parity = structure;
-            } else if (structure == 3 && (flags & 2))
-                fields = s->ilace ? 3 : (flags & 128) ? 6 : 4;
+            } else fields = mpv_fields(s, structure, flags);
         }
         end += 4;
     }

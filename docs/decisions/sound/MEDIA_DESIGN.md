@@ -1,13 +1,13 @@
 # メディア再生 (コンテナ → デコーダー → 時計と出口) の設計
 
-> 状態: **確定・実装中 (2026-12-31)** — 段 1〜10 は実装済み (段 8・10 は受入の途中)、段 11 からは未実装。受入の状態は票 TASK_MEDIA が持つ。
+> 状態: **確定・実装中 (2026-12-31)** — 段 1〜10 と 11a・14・15a は実装済み (段 8・10 は受入の途中、11a からは受入前)。残りは 11b・15b・12・13・16・17。受入の状態は票 TASK_MEDIA が持つ。
 > 略号: ML = userland/lib/media/、TP = lib/media/ (第三者の物)、GV = userland/lib/gfx/v2/、DS = docs/decisions/gui/DVD_SHADER_DESIGN.md、CDD = [CD_IMAGE_DESIGN](../fs/CD_IMAGE_DESIGN.md)、TD = [THREADS_DESIGN](../exec/THREADS_DESIGN.md) (確定・未着手)。
 > ユーザーの指示: 「あとマルチメディアデコーダーが無いことに気が付きました。いわゆるdirectshow的なやつです。」「divxを排除」「自分で組むときだけ」(H.264 と AAC)、「ベースライン」、「MMXやFPUがない機種は非対応でいい」。MP3 は minimp3 (C)。
 > 前提: 前景 1 本・協調切替、攻撃者なし、装置の故障の手当てなし (U71)、前の版との互換は考えない (U152)、両機種で同じ口・動き・文言、大きい単位でまとめて処理 (U194)、MIT 系の部品を先に (U198)、機能を先送りしない (U161)、登録検査は 1 つ (U156)。
 > 書き方: 測っていない数字は「見積もり」。まだ無い物は「新設」。OS32 のソースはパスと関数名で、版を固定した外部の手本は行番号で指す。
 
 ## 0. ユーザーに必ず伝える 3 つ
-1. **DVD の大きさ (720×480 の MPEG-2 + AC-3) の速さは、Ra266 では置き場で決まる** (見積もり: USB 2.0 で約 27〜28 枚/秒、内蔵 HDD で約 23 枚/秒。等速は 29.97、映画の素材は 23.98)。**G4 はコマ落ちする** (音なしの実測で毎秒 約 19 枚、AltiVec の復元の前)。音を優先して絵を落とすので、絵の動きが粗くなる (§7)。
+1. **DVD の大きさ (720×480 の MPEG-2 + AC-3) の速さは、Ra266 では置き場で決まる** (見積もり: USB 2.0 で約 27〜28 枚/秒、内蔵 HDD で約 23 枚/秒。等速は 29.97、映画の素材は 23.98)。**G4 はコマ落ちする** (音なしの実測で毎秒 約 25 枚、AltiVec の復元の後)。音を優先して絵を落とすので、絵の動きが粗くなる (§7)。
 2. **配布物の mplay は、よくある MP4 (H.264 + AAC) を開けない**。理由の文を出して断る。`MEDIA_PATENT=1` で自分で組んだ時だけ流れ、H.264 は Baseline だけ (§6)。
 3. **MMX か FPU の無い PC-98 では、CD の像の音楽のほかは、WAV も含めて全部断る** (`media_open` の頭で CPU を確かめるため、§6)。
 ## 1. 決めた事と要約
@@ -39,7 +39,7 @@
 | AAC-LC (旗) | PacketVideo aacdec (AOSP 4.1.2_r1)。SBR・PS は除く | Apache-2.0 | **C に直す**。版は固定 | 110 KB |
 | Vorbis + Ogg | Tremor 820fb32 + libogg 06a5e02 | BSD-3 | そのまま | 60 KB |
 | FLAC | dr_flac 113db5a (lib/dr_flac/) | PD / MIT-0 | そのまま | 20 KB |
-| MP4・MOV | minimp4 8396b5b の読む側。`minimp4_read` を 1 回の読みに直す (minimp4.h:2696-2724 は 1 バイトずつ callback を呼ぶ) | CC0 | 数行直す | 8 KB |
+| MP4・MOV | 自作 (`mr_mp4`)。既製品 3 つ (minimp4・ireader の libmov・Parrot の libmp4) を読んで合わず ([段 11 の細部](MEDIA_STAGE11_DESIGN.md) §1) | — | — | 12 KB (実測、共通の mx.c と断りの直しを含む) |
 | MKV | nestegg 767aab2。識別に `V_MPEG1`・`V_MPEG2`・`A_AC3`・`A_MPEG/L2` を足す (nestegg.c:207-220 に無い) | ISC | 数行直す | 22 KB |
 | PCM・ADPCM (IMA・MS)・LPCM、WAV・PS・TS・AVI・生の流れ (ID3・Xing・ADTS)、枠 | 自作 | — | 自作 | 43 KB |
 - **受ける範囲の決め** (全部の段): 表に無い形式・ビット数・ch 数は、混ぜたり近い物に直したりせず断る。デコーダーの `open` が NOSYS・`why` = `MW_UNKNOWN` を返し、`MediaInfo` には読めた値 (元の ch 数・Hz) を残す。文は §6 の「この形式は再生できません」。2 ch へ混ぜるのは段 4 の AC-3 だけ。
@@ -64,7 +64,7 @@
 | .flac・.ogg (`mr_pull`、3) | FLAC、Vorbis | — |
 | .mpg・.vob (`mr_ps`、6・8) | MP1/2/3、AC-3、LPCM | MPEG-1、MPEG-2 |
 | .mp4・.mov・.m4a (`mr_mp4`、11〜13) | MP3、AC-3、PCM (続いた標本は 1 つの印にまとめる)、AAC (旗) | MPEG-1・2、H.264 (旗) |
-| .mkv (`mr_mkv`、14) | MP3、AC-3、Vorbis、FLAC、PCM、AAC (旗) | MPEG-1・2、H.264 (旗) |
+| .mkv (`mr_mkv`、14) | MP2/3、AC-3、PCM、AAC (旗) | MPEG-1・2、H.264 (旗) |
 | .avi・.ts (`mr_avi`・`mr_ts`、15) | MP1/2/3、AC-3、PCM (AVI)、AAC (旗) | MPEG-1・2、H.264 (旗) |
 ## 3. 境目
 ### 3-1 公開の口 (sdk/include/os32/os32_media.h、C89。宣言はヘッダが持つ)
@@ -141,11 +141,11 @@
 |---|---|
 | 切れない | 音だけの全形式 (20〜40 ms)、HDD と USB 1.1 の読み (11・36 ms)、MPEG-1 352×240 (GeForce の道、実測 §7)、専用回路の MPEG-2 720×480 (1 枚 約 25 ms、読みを除く。出所 §7)、H.264 320×240 |
 | 境目 | G4 の CPU の MPEG-2 720×480 (AltiVec の版が入る前の実測は音なしで約 19 枚/秒。復元は MB の最大 4 行ごとに補充する) |
-| 切れる | MPEG-1 352×240 の CPU の道 (NP21/W の PEGC、実測 §7。Trident は時間が収まった)、シェーダーの道の重い絵 (145 ms、実測)、H.264 640×480 (120〜250 ms)、フロッピー・シリアルの大きいファイル。計算が長い物は `sndl_auto` で消え、媒体が遅い物は消えない |
+| 切れる | シェーダーの道の重い絵 (145 ms、実測)、H.264 640×480 (120〜250 ms)、フロッピー・シリアルの大きいファイル。計算が長い物は `sndl_auto` で消え、媒体が遅い物は消えない |
 ## 6. 既定で組まない部品と文言
 | 事 | 決め |
 |---|---|
-| 切り替え | `MEDIA_PATENT=1` の 1 つ (既定 0 = 入れない)。効くのは `MEDIA_PATENT_ROWS` (formats.c の 2 行)・リンクする物・assets/filetypes の .aac と .m4a だけ。デコーダーや mplay に `#ifdef` を散らさない。表に行が無い `MC_H264`・`MC_AAC` は `MW_NOTBUILT`、ほかは `MW_UNKNOWN` (デコーダーの行に特許の印は持たない)。旗ごとに .o の名前を分ける |
+| 切り替え | `MEDIA_PATENT=1` の 1 つ (既定 0 = 入れない)。効くのは `MEDIA_PATENT_ROWS` (formats.c の 2 行) とリンクする物だけ (assets/filetypes の .aac・.m4a はいつも載せる。作り方は [段 12 の細部](MEDIA_STAGE12_DESIGN.md) §5-2)。デコーダーや mplay に `#ifdef` を散らさない。表に行が無い `MC_H264`・`MC_AAC` は `MW_NOTBUILT`、ほかは `MW_UNKNOWN` (デコーダーの行に特許の印は持たない)。旗ごとに .o の名前を分ける |
 | 腐らせない | ソースは TP/h264bsd・TP/aacdec に置く。両機種の `make all` は 2 本を .o まで組み、`libos32media.a` にも mplay にも入れない。ホストの `media_core` は両方入りで回す。既存の `package_machines` に「旗なしの mplay に 2 本の名前が無い」を 1 行足す |
 | CPU の確かめ | `media_open` の頭で `os32_cpu_caps` (sdk/include/os32/os32_cpu.h) を 1 回。x86 で FPU か MMX が無ければ NOSYS (`cpu_ok` = 0)。PowerMac には掛けない |
 
@@ -162,6 +162,7 @@
 | `-a` で絵だけの FILE | `音の流れがありません: %s` | 1 |
 | 終わった時 (飛ばした絵がある) | `絵を %u 枚飛ばしました (全 %u 枚)` | 0 |
 ## 7. 速さ
+- **ゴール (U207)**: 720×480 の MPEG-2 と AC-3 を、絵を飛ばさず音とずれずに最後まで流す。G4 は Rage 128、Ra266 は GeForce 6200 で見る。PEGC・Trident の 720×480 は記録だけ。今はどちらも届いていない (下の表)。
 実測 (Ra266 = Pentium II 266 + GeForce 6200。出所 DS §8):
 | 物 | 値 |
 |---|---|
@@ -169,11 +170,11 @@
 | 同じ動画を読みながら再生 (先読み 1 MiB、2026-12-31、各 2 回) | **USB 2.0 の USB メモリ: 29,996 ms (等速)**、1 枚 = 読み 3.1 + 読み解き 8.0 + 提出 12.0 + 表示 5.5 = 28.5 ms。**内蔵 HDD: 32,850 ms (27.4 枚/秒)**、1 枚 = 読み 9.2 + 7.8 + 12.0 + 7.3 = 36.3 ms (内訳の和)。ファイルの読みは、再生中の 32 KiB ずつで USB 約 7.8 MB/s・HDD 約 2.6 MB/s、始めに 16 MiB をまとめて読むと USB 約 15 MB/s・HDD 約 2.7 MB/s |
 | 720×480 の絵 1 枚の復元だけ (全部に係数 / 予測だけ) | 専用回路 29.9 / 9.1 ms、シェーダー 144.9 / 21.5 ms、今の CPU の道 (面は VRAM) 4,827 / 4,716 ms (DS §8) |
 | MPEG-1 352×240 の .m1v 30 秒 / 音つき .mpg 60 秒の全体の時間 (int-1231l) | **Ra266 の GeForce: 合格**。35.1 / 65.6 秒、どちらも飛ばし無し。画面の切り替えの約 5 秒を含み、その間は黒くて頭の約 2.5 秒が見えない |
-| 同、**Ra266 の CPU の道** (Trident、16 bit) | **不合格**。31.2 秒・900 枚中 570 枚飛ばし / 74.6 秒・1,799 枚中 1,254 枚飛ばしで、音が間に合わない。**int-1231m で時間は収まった**: 音つきが 62.2 秒・1,373 枚飛ばし (音は耳で未確認)。NP21/W の PEGC は 72.8 秒・1,661 枚飛ばしで、まだ間に合わない (段 9) |
+| 同、**Ra266 の CPU の道** (Trident、16 bit) | **不合格**。31.2 秒・900 枚中 570 枚飛ばし / 74.6 秒・1,799 枚中 1,254 枚飛ばしで、音が間に合わない。**int-1231m で時間は収まった**: 音つきが 62.2 秒・1,373 枚飛ばし (音は耳で未確認)。NP21/W の PEGC は 72.8 秒・1,661 枚飛ばし → int-0101a (段 9e) は 62.0 秒・1,576 枚飛ばしで、時間が収まった (音だけは 60.7 秒) |
 | 同、**G4** (Rage 128) | int-1231l は**不合格**: 時間は正常 (31.5 / 61.8 秒) だが画面が黒い (重ね合わせの色の鍵の設定)。**直した版で絵が出た** (2026-12-31): 31.5 秒・900 枚中 8 枚飛ばし / 61.8 秒・飛ばし無し。2 本続けて 80.4 秒・2,307 枚中 2 枚飛ばし。音は受入合格 (自作の 40 秒の試験音が、録音とユーザーの耳で途切れ無し、2027-01-01)。縦横比・ちらつきは未確認 |
 | MPEG-2 720×480 の .m2v 30 秒 (int-1231m) | Ra266 の GeForce: USB 2.0 から 35.2 秒・900 枚中 7 枚飛ばし、`/host` から 37.4 秒・50 枚飛ばし。G4: 32.5 秒・730 枚飛ばし (毎秒 6 枚弱) → 段 9c・9d の後 (int-1231o) は 31.5 秒・329 枚飛ばし (毎秒 約 19 枚) → AltiVec の復元 (int-0101a) は 31.5 秒・159 枚飛ばし (毎秒 約 25 枚。飛び越しの 20 秒は 599 枚中 62 枚、上下の場に分けた .vob の 30 秒は 900 枚中 12 枚、どれも音なし)。NP21/W の PEGC: 33.6 秒・870 枚飛ばし (途中で画面を 2 枚読んだ回)。Ra266 の秒数は画面の切り替えの約 5 秒を含む |
 | 同、音つき .mpg (int-1231m) | Ra266 の GeForce (USB 2.0): 60 秒が 65.9 秒・1,799 枚中 743 枚飛ばし、飛び越しの 20 秒が 26.0 秒・599 枚中 100 枚飛ばし = 時間どおりだが飛ばしが多い。**G4: 飛び越しの 20 秒が 30.0 秒・429 枚飛ばしで、音が間に合わない** (段 9)。NP21/W の PEGC も 49.3 秒・562 枚飛ばし (画面を 2 枚読んだ回) |
-| MPEG-2 352×240 の音つき .mpg 2 本のつなぎ、20 秒 (int-1231m) | Ra266 の GeForce 25.6 秒・飛ばし無し、G4 22.0 秒・600 枚中 193 枚飛ばし (int-1231o は音なしで 21.5 秒・12 枚飛ばし。音つきは未測定)。どちらも 2 本目の絵が動く。NP21/W の PEGC は 37.1 秒・545 枚飛ばし (画面を 3 枚読んだ回)。QEMU の PowerMac は 20.3 秒・飛ばし無しで、2 本目の絵も動く |
+| MPEG-2 352×240 の音つき .mpg 2 本のつなぎ、20 秒 (int-1231m) | Ra266 の GeForce 25.6 秒・飛ばし無し、G4 22.0 秒・600 枚中 193 枚飛ばし (int-1231o は音なしで 21.5 秒・12 枚飛ばし。音つきは未測定)。どちらも 2 本目の絵が動く。NP21/W の PEGC は 37.1 秒・545 枚飛ばし (画面を 3 枚読んだ回)。**int-0101a の PEGC は 3 回とも 22.4 秒で、音だけの 20.8 秒より約 1.6 秒長く不合格** (線は 1.06 秒、機能の実装の後に直す)。QEMU の PowerMac は 20.3 秒・飛ばし無しで、2 本目の絵も動く |
 | 同、**NP21/W** (PEGC、CPU の道) | **不合格**。音つきの再生中に空白で止めても絵が進む → int-1231m で合格。標本の測定では、ユーザー側 (復号と変換) 65.6 %、カーネルの画面への書き込み 30 % |
 | AC-3 5.1 ch の 184.3 秒 (int-1231l) | 合格。NP21/W 186.59 秒、実機は 2 台とも 185.0 秒 |
 | ほかの音の全体の時間 (int-1231i、Ra266 / G4) | WAV 10.5 / 10.5 秒、MP3 180.4 / 180.2 秒、CD 10.4 / 10.4 秒 |
@@ -199,7 +200,7 @@ mplay [-i] [-a|-v] [-r] [-t 分:秒] [-n 曲[-曲]] FILE...     (userland/cmds/m
 終了値: 0 = 最後まで流れた・q で止めた   1 = §6 の表   2 = 使い方の誤り
 輪:   step → 鍵を見る (0 でも 2 でも毎回) → 0 なら続けて呼ぶ → 2 なら表示を直し、sys_yield → sys_halt (CDD §5)
 ```
-- 今ある物: `mucom` (MML から音を作る)・`sndl_test`・`gfxdiag overlay` は変えない。段 17 で cue の MP3・Ogg だけ足す (`mpcm_open/read/seek/close` = 音を PCM で引く口 ML/mpcm.c を、userland/lib/cd/cd_media.c が呼ぶ。`cdimg` に入れる表は `md_mpa` と `md_vorbis` だけ。dr_flac の実装は 1 つの .o にだけ置き、cd_flac.c と段 3 の `md_flac` は宣言を使う。旗は cd_flac.c と共通の lib/dr_flac/dr_flac_os32.h で、CRC は有効 ([段 3 の細部](MEDIA_STAGE3_DESIGN.md) §0・§1))。`cdimg -l` は MP3・Ogg の曲の長さを知るために同じ口を使う。SimpleMPEG は触らない・つながない (`mplay` が .m2v も流す)。
+- 今ある物: `mucom` (MML から音を作る)・`sndl_test`・`gfxdiag overlay` は変えない。cue の中の MP3・Ogg は、段 17 で mplay が普通のファイルとして鳴らす (libos32cd は復号しない、[段 12・13・17 の細部](MEDIA_STAGE12_DESIGN.md) §6)。dr_flac の実装は 1 つの .o にだけ置き、cd_flac.c と段 3 の `md_flac` は宣言を使う。旗は cd_flac.c と共通の lib/dr_flac/dr_flac_os32.h で、CRC は有効 ([段 3 の細部](MEDIA_STAGE3_DESIGN.md) §0・§1)。SimpleMPEG は触らない・つながない (`mplay` が .m2v も流す)。
 - **CD の像 (U202)**: 拡張子が .cue・.toc・.ccd・.mds・.nrg・.cdi・.gdi と、単独の .bin・.img・.iso・.mdf・.cdr・.toast の FILE は、`media_open` でなく `cd_open` と `cdp_*` (libos32cd) に渡す。単独の像は音の曲を持たないので、上の「音の曲がありません」になる。libos32media は CD を知らない。CD の道は MMX・FPU を使わず CPU も確かめないので、どの機種でも今までどおり鳴る。境目は userland/cmds/mplay/mplay.h の `Source` 1 つ。
   `volume` は、CD は `cdp_volume`、ほかは `media_volume`。mplay.c が音量を 0 から −6000 (1/100 dB) の範囲で持ち、↑ ↓ で 200 ずつ動かし、FILE を開くたびに `volume` を呼ぶ (次の曲にも効く)。0 でない時だけ行の尻に「 音量 -4dB」を足す (前の行との比べに含める = 止めている間も変わる)。`sndl_voice_set` の Hz には `ao.fmt.rate` を渡す。鍵の値は less.c と同じ (↑ 0x1E、↓ 0x1F)。`sndl_init` は mplay.c が最初に 1 回、`sndl_open` は `out_open` (§2) だけが呼ぶ。開けなければ、CD と音だけのファイルは `音の装置がありません` で 1。`sndl_close` は開けた時だけ。並びの FILE が開けない時は文を出して次へ進み、1 つでも失敗があれば終了値は 1。続けて開けなかった数が FILE の数に届いたら、`-r` でも 1 で終わる (開けた時に数を 0 に戻す。n・p で移る時も同じ数え方)。止めている間に n・p で FILE が替わったら、再生から始める。終わりは、最後まで流れたら `sndl_close(SND2_CLOSE_DRAIN)`、q・ESC と誤りは ABORT。再生中に失敗した時は `読み出せません: %s` で 1。
 - **`cdimg`** (userland/cmds/cdimg.c、cdplay.c を改名): `-l <像>`・`-x <像> <出力.iso>`・`-a <像> <スロット>` だけ。書式・表示・終了値は CDD §4 のまま。sndl と cd_play.c はリンクしない (曲の長さを知るための cd_flac.c は残る)。シェルの `losetup` は `/bin/cdimg.bin` を呼ぶ。`cdplay` の名前は残さない。
@@ -219,10 +220,10 @@ mplay [-i] [-a|-v] [-r] [-t 分:秒] [-n 曲[-曲]] FILE...     (userland/cmds/m
 | RAM: MPEG-2 720×480、装置の道 | 約 2.8 MB + VRAM 2.1 MB | — | 置き場 576 KiB + 項目と係数 0.6 MiB + gfx2 の中の控え 1 MiB (GV/mpeg_run.c の `RUN_BYTES`) |
 | RAM: 同、CPU の道 | 約 3.9 MB + VRAM 1.0 MB | 約 4.1 MB + VRAM 1.0 MB | 主記憶の面 2.1 MB |
 | RAM: H.264 320×240 (旗) | 約 3.3 MB | 約 3.5 MB | h264bsd の中の面 約 2 MB |
-- ヒープは実行中に `mem_map` で伸びるので (docs/09_exec.md 冒頭の表の「ヒープ」の行)、app.conf の値は初めの分だけでよい。大きい確保は 1 つが領域 1 本で、上限は AS ごとに 32 本 (sys/include/appmem_types.h の `APPMEM_EXTENT_MAX`)。この設計の大きい確保は 15 本前後 (見積もり)。2 時間の MP4 は索引の表が約 6.3 MiB 増える (minimp4 は標本ごとに 12 B 以上)。片方の流れが来ないファイルでは、置き場が 1 つ 4 MiB まで伸びる。必要な分だけ展開する仕組みは作らない (対象は 32 MB 以上の機体)。
+- ヒープは実行中に `mem_map` で伸びるので (docs/09_exec.md 冒頭の表の「ヒープ」の行)、app.conf の値は初めの分だけでよい。大きい確保は 1 つが領域 1 本で、上限は AS ごとに 32 本 (sys/include/appmem_types.h の `APPMEM_EXTENT_MAX`)。この設計の大きい確保は 15 本前後 (見積もり)。2 時間の MP4 は索引の表が数 MiB 増える (解ける流れの分だけ読む)。片方の流れが来ないファイルでは、置き場が 1 つ 4 MiB まで伸びる。必要な分だけ展開する仕組みは作らない (対象は 32 MB 以上の機体)。
 ## 11. ファイル (自作 計 約 6,600 行、見積もり)
 - 音と動画の本体は ML/ (読み手 `mr_*.c`、デコーダーと包み `md_*.c`、表 formats.c)、第三者の物は TP/<名>/ と lib/dr_flac/、命令は userland/cmds/mplay/、検査は tests/sound/media_core.py と tests/support/fixtures/media/。
-- これから足す: 読み手 mr_mp4・mr_mkv・mr_avi・mr_ts、ML/mpcm.c、md_h264・md_aac・md_hw、TP/ の minimp4・nestegg・h264bsd・aacdec、GV/mpeg_cpu.c、userland/lib/cd/cd_media.c、LICENSES/<名>.txt、docs/design/userland/lib/media.md (この設計を畳む先)。
+- これから足す: 読み手 mr_mkv・mr_avi・mr_ts、ML/mpcm.c、md_h264・md_aac・md_hw、TP/ の nestegg・h264bsd・aacdec、GV/mpeg_cpu.c、userland/lib/cd/cd_media.c、LICENSES/<名>.txt、docs/design/userland/lib/media.md (この設計を畳む先)。
 - 段 8 からも既存に足す: GV/mpeg_block.c の `execute`・GV/ppc/mpeg_idct_fast.c (段 9)、build/libs.mk・apps.mk・app.conf、userland/deploy.yaml、build/sources/ownership.mk、assets/filetypes、THIRD_PARTY.md、tests/registry.toml、sdk/README.md。どのファイルをどの段で書くかは §12 の「中身」。
 - 検査 `ring3_instructions` の `MMX` の表: MMX を使う関数と、cpuid を展開する `media_open` を名前で足す。MMX の変換は noinline の固有の名前の関数に置く (例 `md_pcm_convert`)。後の段でも MMX の関数を足したら同じ。
 ## 12. 段 (1 段は半日〜1 日。どの段も両機種の `make all` と、両機種で同じ手順の受入。`media_core` は毎段、場面を足して回す)
@@ -238,13 +239,13 @@ mplay [-i] [-a|-v] [-r] [-t 分:秒] [-n 曲[-曲]] FILE...     (userland/cmds/m
 | 8a〜8d | .vob | 場の絵・16×8・dual prime (ML/md_mpv.c・unit.c、約 155)、0xBD の AC-3・LPCM と暗号の印の断り (ML/mr_ps.c・md_pcm.c、約 125)、試験の符号器 (Python、約 380)。GV は変えない ([段 8 の細部](MEDIA_STAGE8_DESIGN.md)) | VOB のファイルが音つきで流れ、つなぎ目で止まらない。場の絵の流れが崩れずに出る。暗号の印のある物は断る (同文書 §8) | — | 3-5・4 |
 | 9 | CPU の道を速く (G4・NP21/W など) | CPU の道 (GV/mpeg_cpu.c) をまとめて処理し、復元は MB の最大 4 行ごとに補充する (340。主記憶の I420 の面は 7a で入る)。9e = MPEG-1 を `md_mpv` へ ([段 9e の細部](MEDIA_STAGE9E_DESIGN.md)、段 8 の前) | G4 で 352×240 が等速。720×480 は枚数を記録 | `gfx2_mpeg_sdk`、`ring3_instructions` (MMX を使う関数の名前、tests/infra/ring3_instructions.py の `MMX`)。9e は `media_core`・`gfx2_mpeg_iq`・`gfx2_draw_abi`・`gfx2_mpeg_sdk` | 4・7 |
 | 10 | 動画の送り・ファイラから開く | PS と生の流れの送り、filetypes、man、§7 の表を実測に (230) | → で必ず先へ進む。GUI の端末から開いて戻る | `package_machines`、`docs_links`・`docs_source_refs` | 3-5・8 |
-| 11 | .mp4・.mov | minimp4、流れごとの位置 (190) | 音と絵が交互の物・離れた物の両方 (MPEG-2 + MP3 で) | `third_party_licenses` | 3-2 |
-| 12 旗 | .aac・.m4a | aacdec を C に、ADTS (110 + 直し) | 旗つきで鳴る。旗なしは断る文言 | `third_party_licenses`、`package_machines` | 2・6 |
-| 13 旗 | H.264 の .mp4 | h264bsd、`md_h264` (170) | 320×240 の Baseline。Main・High は断る文言 | 同上 | 4・6 |
+| 11 | .mp4・.mov | 自作の読み手、流れごとの位置 (段 11 の細部) | 音と絵が交互の物・離れた物の両方 (MPEG-2 + MP3 で) | `third_party_licenses` | 3-2 |
+| 12 旗 | .aac・.m4a | aacdec を C に、ADTS ([段 12・13・17 の細部](MEDIA_STAGE12_DESIGN.md)) | 旗つきで鳴る。旗なしは断る文言 | `third_party_licenses`、`package_machines` | 2・6 |
+| 13 旗 | H.264 の .mp4・.mkv・.ts | h264bsd、`md_h264` (同上) | 320×240 の Baseline。Main・High は断る文言 | 同上 | 4・6 |
 | 14 | .mkv | nestegg + 識別の数行 (170) | MPEG-2 + AC-3、旗つきで H.264 + AAC | `third_party_licenses` | 2・3-2 |
 | 15 | .avi・.ts | 自作の読み手 2 つ (540) | MPEG-2 + AC-3 か MP3 | — | 3-2・3-5 |
 | 16 | NP21/W で装置に解かせる | `md_hw` (120) | NP21/W で .mpg | — | 4 |
-| 17 | CD の cue の中の MP3・Ogg | `mpcm_*`、cd_media.c (120) | `mplay` で cue の MP3 の曲が鳴る | CD の票の検査 | 8 |
+| 17 | CD の cue の中の MP3・Ogg | mplay が普通のファイルの並びに展開する (約 65、同上 §6) | `mplay` で cue の MP3 の曲が鳴る | CD の票の検査 | 8 |
 - 順: 1 → 2 → 5 → 6 → 7a → 7b → 7c → 9 → 8 → 10。3・4 は 2 の後いつでも並列。8 の AC-3 は 4 の後。11〜15 は 10 の後で互いに独立 (12 は 2、13 は 11 の後)。16 は 6 の後、スレッドの実装を待つ段は無い。
 ## 13. 検査と受入
 - **`media_core`** (ホスト、新しい登録検査はこの 1 つ。U156): ライブラリを sndl と gfx2 の代役 (`mucom88_player` と同じ置き方) で組み、試験のファイルを `media_open` → `media_step` で最後まで回す。見る事: 出た PCM のフレーム数と音の高さ (0 を横切る回数)、絵の枚数・時刻の順・色の縞の平均、短い音が鳴って終わる事、音が先に終わるファイルが終わる事、遅らせた時に参照されない絵だけが捨てられ解いた絵は出る事、送った先が鍵の絵である事、開けない時に形式名と理由が引ける事。値は作った時の長さ・高さ・色から出し、ハッシュで固定しない。

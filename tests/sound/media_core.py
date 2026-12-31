@@ -8,6 +8,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.media import Failure, main, run
+from tests.support import mp4gen
 from tests.support.mpeg2gen import pes, stream, vob
 from tests.support.messages import message_include
 
@@ -73,7 +74,71 @@ def ac3_scenes(player, fixture):
         subprocess.run([player, name], input=data, check=True, timeout=10)
 
 
-def seek_scenes(player):
+def ts_scenes(player, fixture, ps):
+    data = (fixture / "av.ts").read_bytes()
+    packets = [data[i:i+188] for i in range(0, len(data), 188)]
+    # Scramble whole payloads, PES headers included. The tables stay clear.
+    locked = b"".join(p if (p[1] & 31) * 256 + p[2] not in (0x100, 0x101) else
+                      p[:3] + bytes([p[3] | 0x80]) +
+                      p[4:(at := 5 + p[4] if p[3] & 0x20 else 4)] + bytes(b ^ 0x5a for b in p[at:])
+                      for p in packets)
+    split = 65*188
+    reference = None
+    for scene, movie in ((130, data), (130, b"".join(bytes(4) + p for p in packets)),
+                         (130, b"".join(p + bytes(16) for p in packets)), (130, data[73:]),
+                         (131, data[:split] + b"extra" + data[split:]),
+                         (132, locked), (133, data[:-71])):
+        pcm = subprocess.check_output([player, "video", str(scene)], input=movie, timeout=10)
+        if reference is None:
+            reference = pcm
+        if scene <= 131 and pcm != reference:
+            raise Failure("TS sound")
+
+    # Reuse the S10 movie and its stale audio packets. Replace the MP2 PMT
+    # entry with AC-3 and strip the four DVD substream bytes from each PES.
+    pmt = packets[2].replace(b"\x03\xe1\x01", b"\x81\xe1\x01")
+    movie = bytearray(packets[1] + pmt)
+    broken = packets[0] + packets[1] + pmt + data[3*188:]
+    for block in ps.split(b"\0\0\1\xba")[1:]:
+        pos = 10  # after the pack header
+        while pos < len(block):
+            end = pos + 6 + int.from_bytes(block[pos+4:pos+6], "big")
+            payload = block[pos:end]
+            pos = end
+            if payload[3] == 0xbe:
+                movie += (b"\x47\x1f\xff\x10" + bytes(184)) * 11
+                continue
+            pid = 0x100
+            if payload[3] == 0xbd:
+                pid = 0x101
+                payload = pes(0xbd, payload[6:14] + payload[18:])
+            for j in range(0, len(payload), 184):
+                part = payload[j:j+184]
+                pad = 184 - len(part)
+                movie += struct.pack(">BHB", 0x47, pid if j else pid | 0x4000, 0x30 if pad else 0x10)
+                if pad:
+                    movie += bytes([pad-1]) + bytes(pad-1)
+                movie += part
+
+    # Put private subtitles and an idle MP2 PID before the active AC-3.
+    def table(entries):
+        pmt = bytearray(packets[2])
+        pmt[7] += len(entries) - 5
+        pmt[22:22+len(entries)] = entries
+        return packets[1] + pmt
+
+    entries = bytes.fromhex("06 e103 f000 03 e102 f000 81 e101 f000")
+    subtitle = pes(0xbd, b"subtitle", 0)
+    private = b"\x47\x41\x03\x10" + subtitle.ljust(184, b"\xff")
+    mixed = table(entries) + private + movie[376:]
+    silent = table(entries[:5]) + private + movie[376:]
+    for scene, data in (("34", movie), ("36", movie * 2), ("34", mixed),
+                        ("134", broken), ("135", silent)):
+        subprocess.run([player, "video", scene], input=data, stdout=subprocess.DEVNULL,
+                       check=True, timeout=10)
+
+
+def seek_scenes(player, fixture):
     pack = b"\0\0\1\xba"
     video_stream = stream(groups=30)
     blocks = vob(video_stream, 180).split(pack)[2:]
@@ -97,11 +162,29 @@ def seek_scenes(player):
         if i and i % 6 == 0:
             video = pes(0xe0, b"\x80\0\0" + video[14:])
         unstamped += head + video + block[audio:]
-        # The 1000 s jump makes size / duration round to zero bytes/ms.
-        padded = pack + block[:10] + pes(0xbe, bytes(1000))
-        joined += padded + block[10:]
-        second += padded + shifted[i][10:]
-    for scene, data in enumerate((movie, stream(groups=200), movie * 2, unstamped, joined + second), 34):
+        joined += head + block[10:]
+        second += head + shifted[i][10:]
+
+    ts_scenes(player, fixture, movie)
+    cells = stream(groups=10)
+
+    def cell(start):
+        data = vob(cells, 60, start=start)
+        return b"".join(pack + block[:10] + pes(0xbe, bytes(3000)) + block[10:]
+                        for block in data.split(pack)[1:])
+
+    reset = cell(0)
+    jump = cell(60 * 90000)
+
+    # Pad the GOPs so a 32 KiB read-ahead spans less than a second.
+    gop = b"\0\0\1\xb8"
+    raw = bytearray(stream(groups=150).replace(gop, b"\0\0\1\xb2" + bytes(8000) + gop))
+    # The sequence header gives the peak in units of 400 bits/s.
+    peak = round(len(raw) * 8 * 1.5 / 30 / 400)
+    raw[8:12] = (peak << 14 | (int.from_bytes(raw[8:12], "big") & 0x3fff)).to_bytes(4, "big")
+    header = cells[:cells.index(gop)]
+    for scene, data in enumerate((movie, stream(groups=200), movie * 2, unstamped, joined + second,
+                                  (reset + jump) * 5 + reset, raw, header), 34):
         subprocess.run([player, "video", str(scene)], input=data, stdout=subprocess.DEVNULL,
                        check=True, timeout=10)
 
@@ -145,6 +228,7 @@ def verify(config):
               ("block", "shape", "cpu", "idct", "words")),
             "userland/lib/gfx/v2/ppc/mpeg_idct_fast.c", "userland/lib/gfx/v2/ppc/mpeg_mc_fast.c",
             "-Ilib/media/ac3", *sorted(Path("lib/media/ac3").glob("*.c")),
+            "-Ilib/media/nestegg/include", "lib/media/nestegg/src/nestegg.c",
             "-Ilib/dr_flac", "-Ilib/media/ogg", "-Ilib/media/tremor", "-DHAVE_ALLOCA_H",
             "lib/dr_flac/dr_flac_os32.c", *sorted(Path("lib/media/ogg").glob("*.c")),
             *sorted(Path("lib/media/tremor").glob("*.c")), "-o", player)
@@ -201,7 +285,28 @@ def verify(config):
                             ("28", stream(frames=True))):
             subprocess.run([player, "video", scene], input=data, check=True, timeout=10)
         vob_scenes(player, fields)
-        seek_scenes(player)
+        seek_scenes(player, fixture)
+        mkv = (fixture / "av.mkv").read_bytes()
+        cues = mkv.rindex(b"\x1c\x53\xbb\x6b")
+        unknown = mkv.replace(b"V_MPEG2", b"V_OTHER").replace(b"A_AC3", b"A_DTS")
+        # Keep the first video BlockGroup, then a Void through the 17 MiB virtual EOF.
+        group = mkv.index(bytes.fromhex("a04194a1418e81"))
+        video = mkv[:group + 3 + 0x194]
+        silent = video + b"\xec" + (0x10000000 + (17 << 20) - len(video) - 5).to_bytes(4, "big")
+        # Replace CodecID and the adjacent type + default duration with AVC + type.
+        avc = mkv.replace(b"\x87V_MPEG2\x83\x81\x01\x23\xe3\x83\x84\x02\x62\x5a\x00",
+                          b"\x8fV_MPEG4/ISO/AVC\x83\x81\x01")
+        for scene, data in enumerate((mkv, (fixture / "late.mkv").read_bytes(), mkv,
+                                      mkv[:cues], mkv[:cues - 100], unknown, mkv, silent, avc), 120):
+            subprocess.run([player, "video", str(scene)], input=data, stdout=subprocess.DEVNULL,
+                           check=True, timeout=10)
+        for scene, data in mp4gen.scenes(fixture):
+            pcm = subprocess.check_output([player, "video", str(scene)], input=data, timeout=10)
+            if scene in (100, 101):
+                samples = memoryview(pcm).cast("h")
+                crossings = sum(a <= 500 < b for a, b in zip(samples, samples[1:]))
+                if abs(crossings - 1000) > 3:
+                    raise Failure(f"MP4 crossings {crossings}")
         ac3_scenes(player, fixture)
         for name, ch, frames in [("cbr", 2, 46080), ("vbr", 1, 46080), ("plain", 1, 23616)]:
             data = (fixture / (name + ".mp3")).read_bytes()

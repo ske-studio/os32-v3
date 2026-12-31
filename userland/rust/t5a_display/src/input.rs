@@ -10,9 +10,7 @@ pub enum Action {
     Move(Movement),
 }
 /* sys/platform/pc98/input/kbd.c のスキャンコード (libos32gui::widget::SCAN_* と同じ値)。
- * ここに並べるのは `inject::from_key` が**注がない**キーだけ — 注ぐキーに
- * 表示操作を重ねると、CUI プログラムへ渡した打鍵で画面が動いてしまう
- * (票 K7 §6「矢印・ファンクションは範囲外」)。 */
+ * 上下は表示操作に使い、左右は inject::from_key が CUI に渡す。 */
 pub const SCAN_ROLLUP: u8 = 0x36;
 pub const SCAN_ROLLDOWN: u8 = 0x37;
 pub const SCAN_UP: u8 = 0x3A;

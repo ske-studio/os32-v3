@@ -1,0 +1,16 @@
+https://github.com/mozilla/nestegg 767aab25013acefbdcc6d68a2a7a2c9081303e3f (ISC)
+
+OS32 の変更 (MEDIA_STAGE11_DESIGN §4-2)
+- nestegg_track_id_string・nestegg_track_private・nestegg_track_packed で
+  CodecID、未登録の CodecPrivate、ContentEncoding の有無を返す。前二者は借用。
+- nestegg_track_seek で Cues の読込みか Cluster への移動に失敗したら
+  解析の途中の階層を外し、元の論理位置と先読みを復元する。
+- ⑤ nestegg_rewind は初期化直後の位置と先読みを別に保存して復元し、読み込んだ Cues を保つ。
+- ne_read_block は確保直後に全量を読む枠の本体を malloc で確保する。
+- OS32 のビルドは -DNDEBUG で assert を外す。
+- -ffunction-sections は共通の LIB_FLAGS から受け取る。
+
+元の SHA-256
+0c80f2e178530c335e431be1eb5ab853a4b789a914284c143e8dcbb6a0d90860  src/nestegg.c
+854fc0bcab4c6c8d0cc0e340799f8fc3f38dbcdbdaac63a9ea88f2ae0a4dee05  include/nestegg/nestegg.h
+505ee8e018326f36bb4070f69c6eb3caa6079b8fb796cd53a8d1bb168337e5ae  LICENSE

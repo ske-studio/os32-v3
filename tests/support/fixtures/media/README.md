@@ -21,6 +21,9 @@
 | bars.m1v | `ffmpeg V -i raw30.yuv C -f mpeg1video` | MPEG-1、64×48、30 枚/秒、30 枚 (I 3・P 9・B 18)、B で終わる |
 | bars.m2v | `ffmpeg V -i raw30.yuv -c:v mpeg2video -b:v 150k -g 12 -bf 2 -aspect 4:3 -f mpeg2video bars.m2v` | MPEG-2、64×48、30 枚/秒、30 枚 (I 3・P 8・B 19) |
 | av.mpg | `ffmpeg V -i raw30.yuv S(1) C A` | MPEG-1 の PS。絵 30 枚 + MP2 39 枠 (44,928 フレーム) |
+| av.ts | `ffmpeg -i av.mpg -c copy -f mpegts av.ts` | MPEG-1 の絵 30 枚 + MP2 39 枠、188 バイト単位 |
+| av.mp4 | `ffmpeg -i av.mpg -c copy av.mp4` | moov は末尾 |
+| av.mov | `ffmpeg -i av.mpg -c copy -movflags +faststart -f mov av.mov` | moov は先頭 |
 | ashort.mpg | `ffmpeg V -i raw30.yuv S(0.5) C A` | 同、絵 30 枚 + 20 枠 (23,040 フレーム)。音が先に終わる |
 | vshort.mpg | `ffmpeg V -i raw15.yuv S(1) C A` | 同、絵 15 枚 + 39 枠。絵が先に終わる |
 
@@ -97,4 +100,11 @@ for m in re.finditer(b'\0\0\1[\x00\xb5\xb8]', data):
         data[i+3] = (data[i+3] & 0x7d) | (0x82, 0, 2, 0x80)[k%4]
         data[i+4] |= 0x80
 Path('film32.m2v').write_bytes(data)
+```
+
+段 14 の MKV は生の MPEG-2 に表示時刻を補い、音の開始だけを 0.5 秒ずらした物も作る。
+
+```sh
+ffmpeg -fflags +genpts -i bars.m2v -i st.ac3 -c copy av.mkv
+ffmpeg -fflags +genpts -i bars.m2v -itsoffset 0.5 -i st.ac3 -c copy late.mkv
 ```

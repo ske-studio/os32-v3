@@ -7,17 +7,18 @@
 //! ## 何を注ぐか
 //!
 //! 注ぐバイトは「GUI モードでなければ IRQ1 が cooked リングへ積んだはずの
-//! バイト」と同じにする。正典は `sys/platform/pc98/input/kbd.c` の `scancode_to_ascii[]`
+//! バイト」と同じにする。正典は `sys/hal/input/legacy_keymap.c` の制御キー表
 //! (gshell の `input.rs::SC2A` はその写し):
 //!
 //! | キー | scan | 注入 | 根拠 |
 //! |---|---|---|---|
-//! | Enter | 0x1C | **0x0D** (`\r`) | `sys/platform/pc98/input/kbd.c:108` が 0x0D |
-//! | BS    | 0x0E | 0x08 | 同 `:84` (gshell SC2A) |
+//! | Enter | 0x1C | **0x0D** (`\r`) | gshell SC2A |
+//! | BS    | 0x0E | 0x08 | 同上 |
 //! | TAB   | 0x0F | 0x09 | 同上 |
+//! | ← / → | 0x3B / 0x3C | 0x1D / 0x1C | CUI の左右と同じ制御文字 |
+//! | ↑ / ↓ | 0x3A / 0x3D | 注入しない | 端末の表示を上下に動かす |
 //! | ESC   | 0x00 | 注入しない | 端末アプリ自身の終了に使う (票 §6) |
-//! | 矢印・ファンクション | — | 注入しない | 票 §6「範囲外」。`kbd_getkey` の
-//!   スキャンコードは GUI 中 0 なので (票 §1 D7)、注いでも意味を持たない |
+//! | ファンクション | — | 注入しない | 端末側で扱う |
 //!
 //! **Enter を `\n` にしない理由**: 常駐シェルの行入力 (`userland/shell/ui.c:497`、
 //! `ime_getkey()` 経由) は `0x0D` **だけ**を行末として見る。`\n` を注ぐと
@@ -33,7 +34,7 @@
 /// `GuiEvtText.utf8` の長さ。1 回の注入はこれを超えない。
 pub const MAX: usize = 8;
 
-/* --- 制御キーが積むバイト (sys/platform/pc98/input/kbd.c の keymap と同じ値) --- */
+/* --- 制御キーが積むバイト (sys/hal/input/legacy_keymap.c の表と同じ値) --- */
 pub const BYTE_ENTER: u8 = 0x0D;
 pub const BYTE_BS: u8 = 0x08;
 pub const BYTE_TAB: u8 = 0x09;
@@ -44,6 +45,8 @@ pub const SCAN_ESC: u8 = 0x00;
 pub const SCAN_BS: u8 = 0x0E;
 pub const SCAN_TAB: u8 = 0x0F;
 pub const SCAN_RETURN: u8 = 0x1C;
+pub const SCAN_LEFT: u8 = 0x3B;
+pub const SCAN_RIGHT: u8 = 0x3C;
 
 /// 1 回分の注入バイト列。`kbd_inject(ptr, len)` へそのまま渡せる。
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -105,9 +108,11 @@ pub fn from_key(scan: u8, down: bool) -> Bytes {
         SCAN_RETURN => Bytes::one(BYTE_ENTER),
         SCAN_BS => Bytes::one(BYTE_BS),
         SCAN_TAB => Bytes::one(BYTE_TAB),
+        SCAN_LEFT => Bytes::one(0x1D),
+        SCAN_RIGHT => Bytes::one(0x1C),
         /* ESC は端末アプリ自身の終了に使う (票 §6)。 */
         SCAN_ESC => Bytes::EMPTY,
-        /* 矢印・ファンクションは範囲外。印字可能キーは GUI_EV_TEXT 側で来る。 */
+        /* 上下は表示操作。ファンクションは注がない。印字可能キーは GUI_EV_TEXT 側で来る。 */
         _ => Bytes::EMPTY,
     }
 }
@@ -155,18 +160,21 @@ mod tests {
         assert_eq!(from_key(SCAN_BS, true).as_slice(), &[0x08]);
         assert_eq!(from_key(SCAN_TAB, true).as_slice(), &[0x09]);
 
+        assert_eq!(from_key(0x3B, true).as_slice(), &[0x1D]);
+        assert_eq!(from_key(0x3C, true).as_slice(), &[0x1C]);
+
         /* 離しは注がない (1 打鍵が 2 バイトになる)。 */
-        for scan in [SCAN_RETURN, SCAN_BS, SCAN_TAB] {
+        for scan in [SCAN_RETURN, SCAN_BS, SCAN_TAB, SCAN_LEFT, SCAN_RIGHT] {
             assert!(from_key(scan, false).is_empty());
         }
 
         /* ESC は自分の終了に使うので注がない。 */
         assert!(from_key(SCAN_ESC, true).is_empty());
 
-        /* 未対応キー: 矢印 (0x3A/0x3B/0x3C/0x3D)、HOME、ROLLUP/DOWN、
+        /* 未対応キー: 上下 (0x3A/0x3D)、HOME、ROLLUP/DOWN、
          * 印字可能キー ('a' = 0x1D、'1' = 0x01)、表の外 (0x50..)。 */
         for scan in [
-            0x3A, 0x3B, 0x3C, 0x3D, 0x3E, 0x36, 0x37, 0x39, 0x1D, 0x01, 0x34, 0x50, 0x7F,
+            0x3A, 0x3D, 0x3E, 0x36, 0x37, 0x39, 0x1D, 0x01, 0x34, 0x50, 0x7F,
         ] {
             assert!(from_key(scan, true).is_empty(), "scan {:#04x}", scan);
         }

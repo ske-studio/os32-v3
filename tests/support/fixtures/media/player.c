@@ -10,8 +10,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-static unsigned char file[3000000];
-static u32 size, offset, caps = OS32_CPU_FPU | OS32_CPU_MMX;
+static unsigned char file[17u << 20];
+static u32 reads, size, offset, caps = OS32_CPU_FPU | OS32_CPU_MMX;
 
 unsigned long os32_cpu_caps(void) { return caps; }
 
@@ -33,6 +33,7 @@ static int seek_file(int fd, const OS32_Off64 *pos, int whence, OS32_Off64 *out)
 
 static int read_file(int fd, void *dst, u32 n)
 {
+    reads++;
     FAIL_IF(n > 32768 || offset + n > size, "read bounds");
     memcpy(dst, file + offset, n);
     offset += n;
@@ -216,7 +217,7 @@ static GX gx = {.api=&api, .a=1, .ag=2};
 static u8 decoded[9][64][80], locked[9];
 enum { AV2 = 12, BLIT, FALLBACK, FILM, FILM_LATE, FIELD, CHROMA, SLOW2, GRAY1,
        JOIN, PAUSE_AV, ILACE, FILM32, PAIR, PAIR_HW, MISSING, PRIME, VOB, LPCM, SIX, LOCKED, LATE_LOCK,
-       PS_SEEK, RAW_SEEK, JOIN_SEEK, NO_STAMP, JUMP_SEEK };
+       PS_SEEK, RAW_SEEK, JOIN_SEEK, NO_STAMP, JUMP_SEEK, RESET_SEEK, PEAK_SEEK, NO_RATE };
 static int created, released, nv12, checks, mode;
 
 static int blit(void)
@@ -243,7 +244,7 @@ static s64 shown_pts;
 int __real_vout_show(MVout *, const MFrame *);
 int __wrap_vout_show(MVout *v, const MFrame *f)
 {
-    if (mode >= PS_SEEK) shown_pts = f->pts;
+    if (mode >= PS_SEEK || ps_scene >= 120) shown_pts = f->pts;
     else if (mode >= PAIR) {
         int k = images + (mode == MISSING && images ? 5 : 0);
         if (mode == PRIME) k %= 2;
@@ -567,12 +568,35 @@ static int ps_test(int scene)
 {
     Media *m;
     MediaInfo info = {.size = sizeof(info)};
+    int ts = scene >= 130;
+    if (ts) mode = scene == 135 ? PS_SEEK : 5;
     int flags = scene == 8 || scene == 10 ? MEDIA_NOAUDIO : scene == 9 ? MEDIA_NOVIDEO : 0;
     ps_scene = scene;
     expected_rate = scene == AV2 ? 48000 : 44100;
     if (!(flags & MEDIA_NOAUDIO)) out_start = expected_rate;
-    FAIL_IF(media_open("movie.mpg", flags, &m) || media_info(m, &info) ||
-            strcmp(info.container, "MPEG-PS") || strcmp(info.a_name, "MP2") ||
+    int open_rc = media_open("movie.mpg", flags, &m);
+    if (scene == 134 || scene == 135) {
+        FAIL_IF(open_rc || media_info(m, &info) || m->ai >= 0 ||
+                (scene == 134 ? info.a_codec != MC_OTHER || info.a_why != MW_UNKNOWN :
+                                info.a_codec || *info.a_name), "TS audio selection");
+        FAIL_IF(media_video(m, &gx) || media_play(m), "TS video only");
+        for (int i = 0; i < 8000; i++) {
+            int rc = media_step(m, NULL);
+            FAIL_IF(rc < 0, "TS video step");
+            if (rc == 1) break;
+            clock_us += 1000;
+        }
+        FAIL_IF(images != (scene == 134 ? 30 : 180) || channels, "TS video frames");
+        return media_close(m);
+    }
+    if (scene == 132) {
+        FAIL_IF(open_rc != OS32_ERR_NOSYS || media_info(m, &info) ||
+                strcmp(info.v_name, "MPEG-TS") || info.v_codec != MC_OTHER ||
+                info.a_codec != MC_OTHER, "TS scrambled");
+        return media_close(m);
+    }
+    FAIL_IF(open_rc || media_info(m, &info) ||
+            strcmp(info.container, ts ? "MPEG-TS" : "MPEG-PS") || strcmp(info.a_name, "MP2") ||
             (scene == 11 && !info.dur_ms) ||
             (scene == 5 && (info.dur_ms < 700 || info.dur_ms > 1100)), "PS info");
     if (!(flags & MEDIA_NOVIDEO)) FAIL_IF(media_video(m, &gx), "PS video");
@@ -591,7 +615,7 @@ static int ps_test(int scene)
             FAIL_IF(media_pause(m, 0), "PS resume");
             stopped = 1;
         }
-        if (images > before && (scene == 5 || scene == AV2 || scene == JOIN)) {
+        if (images > before && (scene == 5 || scene == AV2 || scene == JOIN || scene == 130)) {
             int us = (played_frames + frame) * 1000000ULL / expected_rate;
             int late = us - ((scene == AV2 ? 10022 : 10900) + 33333 * before);
             FAIL_IF(late < 0 || late > 40000, "PS sync");
@@ -600,7 +624,8 @@ static int ps_test(int scene)
         clock_us += 1000;
     }
     FAIL_IF(rc != 1 || media_info(m, &info) || images != info.shown, "PS end");
-    if (scene == 11) return media_close(m);
+    if (scene == 11 || scene == 133) return media_close(m);
+    FAIL_IF(scene == 131 && (images != 30 || played_frames != 44928), "TS resync");
     if (scene == PAUSE_AV) FAIL_IF(!stopped, "PS pause missed");
     if (scene == JOIN) {
         FAIL_IF(played_frames != 2 * 44928 || images != 60 || info.dropped, "PS join");
@@ -686,11 +711,29 @@ static int video_seek(int scene)
     unsigned long got, back;
     ps_scene = scene;
     out_start = expected_rate;
-    FAIL_IF(media_open(scene == RAW_SEEK ? "a.m2v" : "a.vob", 0, &m) ||
+    int raw = scene == RAW_SEEK || scene == PEAK_SEEK || scene == NO_RATE;
+    FAIL_IF(media_open(raw ? "a.m2v" : "a.vob", 0, &m) ||
             media_video(m, &gx) || media_play(m), "seek open");
-    if (scene == RAW_SEEK) {
-        FAIL_IF(media_seek(m, 2000, NULL) != OS32_ERR_NOSYS || advance(m, 1000000, 0),
-                "raw estimate");
+    if (scene == NO_RATE) {
+        FAIL_IF(m->info.dur_ms || media_seek(m, 2000, NULL) != OS32_ERR_NOSYS, "raw estimate");
+    } else if (scene == RESET_SEEK) {
+        FAIL_IF(advance(m, 15000000, 0), "reset lead");
+        unsigned long now = m->now / 1000;
+        FAIL_IF(media_seek(m, now - 10000, &got) || got < now - 13000 || got > now - 5000 ||
+                !advance(m, 0, 0), "reset back");
+        /* Eleven 60-picture cells. Every picture shown twice measures the rewind. */
+        int rewound = (int)images - 660;
+        FAIL_IF(rewound < 150 || rewound > 390, "reset distance");
+    } else if (scene == PEAK_SEEK) {
+        FAIL_IF(m->info.dur_ms < 27000 || m->info.dur_ms > 33000 ||
+                m->info.frames < 810 || m->info.frames > 990, "raw length");
+        FAIL_IF(advance(m, 10000000, 0), "peak lead");
+        FAIL_IF(media_seek(m, 20000, NULL) || !advance(m, 0, 0), "peak forward");
+        /* got uses the same rate as the seek. Measure the actual skip from the tail. */
+        int skipped = 900 - (int)images;
+        FAIL_IF(skipped < 210 || skipped > 390, "peak distance");
+    } else if (scene == RAW_SEEK) {
+        FAIL_IF(advance(m, 1000000, 0), "raw estimate");
         u32 start = images;
         FAIL_IF(media_seek(m, 2000, &got) || !advance(m, 0, 0), "raw forward");
         u32 left = images - start;
@@ -750,6 +793,123 @@ static int video_seek(int scene)
     return media_close(m);
 }
 
+/* MEDIA_STAGE11_DESIGN §6. Use the same display and audio clock as the PS scenes. */
+static int mp4_test(int scene)
+{
+    Media *m;
+    MediaInfo info = {.size = sizeof(info)};
+    int flags = scene == 104 ? MEDIA_NOVIDEO : scene == 105 ? MEDIA_NOAUDIO : 0;
+    mode = ps_scene = 5;
+    expected_rate = 44100;
+    if (scene != 102) out_start = expected_rate;
+    int rc = media_open("movie", flags, &m);
+    if (scene == 109) {
+        FAIL_IF(rc != OS32_ERR_IO, "MP4 table");
+        return 0;
+    }
+    FAIL_IF(scene == 102 && rc, "MP4 video only");
+    FAIL_IF(!m || media_info(m, &info) || strcmp(info.container, "MP4"), "MP4 info");
+    if (scene >= 102 && scene <= 104)
+        FAIL_IF(info.a_why != MW_NOTBUILT || strcmp(info.a_name, "AAC"), "MP4 AAC");
+    if (scene == 103 || scene == 105 || scene == 110)
+        FAIL_IF(info.v_why != MW_NOTBUILT || strcmp(info.v_name, "H.264"), "MP4 AVC");
+    if (scene == 103) {
+        FAIL_IF(m->nst != 2 || m->st[0].nal_len != 4 || m->st[0].extra_len != 7 ||
+                m->st[1].extra_len != 2 || memcmp(m->st[1].extra, "\x12\x10", 2), "MP4 config");
+    }
+    if (scene == 106)
+        FAIL_IF(!info.v_codec || !info.a_codec || strcmp(info.v_name, "fMP4"), "MP4 fragmented");
+    if (scene >= 103 && scene <= 106) {
+        FAIL_IF(rc != OS32_ERR_NOSYS || channels, "MP4 flags");
+        return media_close(m);
+    }
+    FAIL_IF(rc || (scene != 108 && scene != 110 && media_video(m, &gx)) || media_play(m), "MP4 play");
+    for (int i = 0; i < 4000; i++) {
+        if (i == 200) {
+            unsigned long got;
+            FAIL_IF(media_seek(m, 500, &got) != OS32_ERR_NOSYS, "MP4 seek");
+        }
+        rc = media_step(m, NULL);
+        FAIL_IF(rc < 0, "MP4 step");
+        if (rc == 1) break;
+        clock_us += 1000;
+    }
+    FAIL_IF(rc != 1, "MP4 end");
+    FAIL_IF(scene == 100 && reads > 4, "MP4 reads");
+    if (scene == 107) return media_close(m);
+    FAIL_IF((scene == 102 || scene == 111) ? channels != 0 :
+            channels != 1 || played_frames != (scene == 108 ? 44100 : 44928), "MP4 sound");
+    FAIL_IF(images != (scene == 108 || scene == 110 ? 0 : 30), "MP4 frames");
+    for (int i = 0; i < (int)images; i++) {
+        FAIL_IF(abs(level[i] - 40 - 6*i) > 4, "MP4 order");
+        FAIL_IF(abs((int)(stamp[i] - stamp[0]) - 33333*i) > 5000, "MP4 cadence");
+    }
+    return media_close(m);
+}
+
+/* MEDIA_STAGE11_DESIGN §6. I pictures at 33, 433 and 833 ms, AC-3 every 32 ms. */
+static int mkv_test(int scene)
+{
+    Media *m;
+    MediaInfo info = {.size = sizeof(info)};
+    unsigned long got;
+    mode = 5;
+    ps_scene = scene;
+    out_start = expected_rate;
+    if (scene == 127) size = sizeof(file); /* Zero-filled tail of a Void element. */
+    int rc = media_open("movie", scene == 126 ? MEDIA_NOVIDEO : 0, &m);
+    FAIL_IF(!m || media_info(m, &info) || strcmp(info.container, "MKV"), "MKV info");
+    if (scene == 127) {
+        FAIL_IF(rc || info.v_codec != MC_MPEG2 || info.a_codec != MC_OTHER ||
+                reads > 514, "MKV scan limit");
+        return media_close(m);
+    }
+    if (scene == 126 || scene == 128) {
+        FAIL_IF(rc || m->vi >= 0 || info.a_codec != MC_AC3 || media_play(m), "MKV audio only");
+        FAIL_IF(media_seek(m, 500, &got) || got != 512 || advance(m, 700000, 0),
+                "MKV audio forward");
+        FAIL_IF(media_seek(m, 600, &got) || got != 320 || !advance(m, 0, 0) || images,
+                "MKV audio back");
+        return media_close(m);
+    }
+    if (scene == 125) {
+        FAIL_IF(rc != OS32_ERR_NOSYS || strcmp(info.v_name, "OTHER") ||
+                strcmp(info.a_name, "DTS"), "MKV unknown");
+        return media_close(m);
+    }
+    FAIL_IF(rc || info.v_codec != MC_MPEG2 || info.a_codec != MC_AC3 ||
+            media_video(m, &gx) || media_play(m), "MKV open");
+    if (scene == 122) {
+        FAIL_IF(!info.dur_ms || info.bitrate != size * 8000 / info.dur_ms, "MKV bitrate");
+        FAIL_IF(media_seek(m, 300, &got) || got != 433 || advance(m, 0, 1) ||
+                shown_pts != 433000, "MKV seek");
+        FAIL_IF(first_sound(m) != 448000, "MKV seek sound");
+        FAIL_IF(!advance(m, 0, 0) || media_seek(m, 600, &got) || got != 433 ||
+                advance(m, 0, 1) || shown_pts != 433000, "MKV back");
+        FAIL_IF(media_seek(m, 0, &got) || got || advance(m, 0, 1) ||
+                shown_pts != 33000 || first_sound(m), "MKV head");
+        FAIL_IF(media_seek(m, 950, &got) || got != 833 || advance(m, 0, 1) ||
+                shown_pts != 833000, "MKV last key");
+        FAIL_IF(media_seek(m, 1100, &got) || got != 1100 || media_step(m, NULL) != 1,
+                "MKV end");
+        images = presented = 0;
+        FAIL_IF(media_seek(m, 0, NULL) || !advance(m, 0, 0) || images != 30,
+                "MKV rewind frames");
+    } else if (scene == 124) {
+        FAIL_IF(!advance(m, 0, 0) || !images, "MKV cut");
+    } else {
+        FAIL_IF(advance(m, 0, 1), "MKV first");
+        FAIL_IF(first_sound(m) != (scene == 121 ? 500000 : 0), "MKV start");
+        if (scene == 123)
+            FAIL_IF(media_seek(m, 600, &got) != OS32_ERR_NOSYS, "MKV missing cues");
+        FAIL_IF(!advance(m, 0, 0) || played_frames != 32 * 1536, "MKV sound");
+        /* 121 starts the audio clock 500 ms ahead, so late pictures may be dropped. */
+        if (scene != 121)
+            FAIL_IF(images != 30 || shown_pts != 1000000, "MKV frames");
+    }
+    return media_close(m);
+}
+
 static int video_test(int scene)
 {
     Media *m;
@@ -769,6 +929,9 @@ static int video_test(int scene)
     device = gx;
     device.api = &device_api;
     api.gfx2_lock = player_lock;
+    if (scene >= 130) return ps_test(scene);
+    if (scene >= 120) return mkv_test(scene);
+    if (scene >= 100) return mp4_test(scene);
     if (scene >= PS_SEEK) return video_seek(scene);
     if (scene >= VOB) return vob_test(scene);
     if ((scene >= 5 && scene <= AV2) || scene == JOIN || scene == PAUSE_AV) return ps_test(scene);
@@ -785,7 +948,9 @@ static int video_test(int scene)
     }
     FAIL_IF(media_open("bars", 0, &m) || media_info(m, &info) ||
             strcmp(info.v_name, mpeg2 ? "MPEG-2" : "MPEG-1") || info.v_w != 64 || info.v_h != 48 ||
-            info.v_fps1000 != 30000 || info.dur_ms, "video info");
+            info.v_fps1000 != 30000 || !info.dur_ms, "video info");
+    /* 15 three-field pictures and 15 two-field pictures at 60 fields/s. */
+    if (scene == FILM32) FAIL_IF(abs((int)info.dur_ms - 1250) > 1, "3:2 length");
     FAIL_IF(media_video(m, &gx) || media_play(m), "video open");
     int stopped = 0;
     for (int i = 0; i < 3000; i++) {
