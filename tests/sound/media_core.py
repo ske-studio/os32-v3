@@ -95,6 +95,7 @@ def ts_scenes(player, fixture, ps):
     # entry with AC-3 and strip the four DVD substream bytes from each PES.
     pmt = packets[2].replace(b"\x03\xe1\x01", b"\x81\xe1\x01")
     movie = bytearray(packets[1] + pmt)
+    broken = packets[0] + packets[1] + pmt + data[3*188:]
     for block in ps.split(b"\0\0\1\xba")[1:]:
         pos = 10  # after the pack header
         while pos < len(block):
@@ -115,7 +116,21 @@ def ts_scenes(player, fixture, ps):
                 if pad:
                     movie += bytes([pad-1]) + bytes(pad-1)
                 movie += part
-    for scene, data in (("34", movie), ("36", movie * 2)):
+
+    # Put private subtitles and an idle MP2 PID before the active AC-3.
+    def table(entries):
+        pmt = bytearray(packets[2])
+        pmt[7] += len(entries) - 5
+        pmt[22:22+len(entries)] = entries
+        return packets[1] + pmt
+
+    entries = bytes.fromhex("06 e103 f000 03 e102 f000 81 e101 f000")
+    subtitle = pes(0xbd, b"subtitle", 0)
+    private = b"\x47\x41\x03\x10" + subtitle.ljust(184, b"\xff")
+    mixed = table(entries) + private + movie[376:]
+    silent = table(entries[:5]) + private + movie[376:]
+    for scene, data in (("34", movie), ("36", movie * 2), ("34", mixed),
+                        ("134", broken), ("135", silent)):
         subprocess.run([player, "video", scene], input=data, stdout=subprocess.DEVNULL,
                        check=True, timeout=10)
 
@@ -133,8 +148,7 @@ def seek_scenes(player, fixture):
     for i, block in enumerate(blocks):
         # Leave room for the 64 KiB tail and put a stale audio frame after each key.
         audio = block.index(b"\0\0\1\xbd")
-        # Keep the played rate above the 64 bytes/ms PS fallback.
-        head = pack + block[:10] + pes(0xbe, bytes(2000))
+        head = pack + block[:10] + pes(0xbe, bytes(1000))
         video = block[10:audio]
         extra = previous
         tail = block[audio:]
@@ -145,10 +159,8 @@ def seek_scenes(player, fixture):
         if i and i % 6 == 0:
             video = pes(0xe0, b"\x80\0\0" + video[14:])
         unstamped += head + video + block[audio:]
-        # The 1000 s jump makes size / duration round to zero bytes/ms.
-        padded = pack + block[:10] + pes(0xbe, bytes(1000))
-        joined += padded + block[10:]
-        second += padded + shifted[i][10:]
+        joined += head + block[10:]
+        second += head + shifted[i][10:]
 
     ts_scenes(player, fixture, movie)
     cells = stream(groups=10)

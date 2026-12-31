@@ -67,10 +67,15 @@ void mx_audio_at(Media *m, s64 t)
     m->samples = (t - m->st[m->ai].start) * m->ao.fmt.rate / 1000000;
 }
 
-/* Bytes per ms played so far, or 0 before two seconds. Queued bytes are read but not played. */
+/* Queued bytes have been read but not played. */
+s64 mx_played(Media *m, s64 pos)
+{
+    for (u32 i = 0; i < m->nst; i++) pos -= m->st[i].q.w - m->st[i].q.r;
+    return pos;
+}
+
+/* Bytes per second played so far, or 0 before two seconds. */
 s64 mx_rate(Media *m, s64 pos)
 {
-    if (m->now < 2000000) return 0;
-    for (u32 i = 0; i < m->nst; i++) pos -= m->st[i].q.w - m->st[i].q.r;
-    return pos / (m->now / 1000);
+    return m->now < 2000000 ? 0 : pos * 1000000 / m->now;
 }

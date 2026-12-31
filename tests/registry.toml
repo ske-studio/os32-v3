@@ -17920,7 +17920,7 @@ mutations = [
     { id = "ignore_pts", config = "pc98", when = "after_build", replace = "userland/lib/media/unit.c", old = "s64 pts = mark->pts;", new = "s64 pts = MP_NOPTS;", fail = "FAIL PS sync" },
     { id = "ts_resync", config = "pc98", when = "after_build", replace = "userland/lib/media/mr_ts.c", old = "if (word >> 24 != 0x47) {", new = "if (word >> 24 != 0x47) { return 0;", fail = "FAIL TS resync" },
     { id = "first_audio", config = "pc98", when = "after_build", replace = "userland/lib/media/mr_ps.c", old = "pkt.id >= id[audio]", new = "1", fail = "FAIL VOB pitch" },
-    { id = "early_audio", config = "pc98", when = "after_build", replace = "userland/lib/media/mr_ps.c", old = "pkt.pts >= ps->drop", new = "1", fail = "FAIL seek sound" },
+    { id = "early_audio", config = "pc98", when = "after_build", replace = "userland/lib/media/mr_ps.c", old = "pts >= ps->drop", new = "1", fail = "FAIL seek sound" },
     { id = "clamp_video", config = "pc98", when = "after_build", replace = "userland/lib/media/media.c", old = "!m->info.v_codec &&", new = "1 &&", fail = "FAIL seek past length" },
     { id = "field_reference", config = "pc98", when = "after_build", replace = "userland/lib/media/md_mpv.c", old = "parity != own) return 2;", new = "parity != own) return 1;", fail = "FAIL field stripe" },
     { id = "mpeg1_slice", config = "pc98", when = "after_build", replace = "userland/lib/media/md_mpv.c", old = "d->mpeg1 ? start + d->cols * d->rows : base + d->cols", new = "base + d->cols", fail = "FAIL MPEG-1 gray frame" },

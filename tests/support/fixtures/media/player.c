@@ -569,12 +569,26 @@ static int ps_test(int scene)
     Media *m;
     MediaInfo info = {.size = sizeof(info)};
     int ts = scene >= 130;
-    if (ts) mode = 5;
+    if (ts) mode = scene == 135 ? PS_SEEK : 5;
     int flags = scene == 8 || scene == 10 ? MEDIA_NOAUDIO : scene == 9 ? MEDIA_NOVIDEO : 0;
     ps_scene = scene;
     expected_rate = scene == AV2 ? 48000 : 44100;
     if (!(flags & MEDIA_NOAUDIO)) out_start = expected_rate;
     int open_rc = media_open("movie.mpg", flags, &m);
+    if (scene == 134 || scene == 135) {
+        FAIL_IF(open_rc || media_info(m, &info) || m->ai >= 0 ||
+                (scene == 134 ? info.a_codec != MC_OTHER || info.a_why != MW_UNKNOWN :
+                                info.a_codec || *info.a_name), "TS audio selection");
+        FAIL_IF(media_video(m, &gx) || media_play(m), "TS video only");
+        for (int i = 0; i < 8000; i++) {
+            int rc = media_step(m, NULL);
+            FAIL_IF(rc < 0, "TS video step");
+            if (rc == 1) break;
+            clock_us += 1000;
+        }
+        FAIL_IF(images != (scene == 134 ? 30 : 180) || channels, "TS video frames");
+        return media_close(m);
+    }
     if (scene == 132) {
         FAIL_IF(open_rc != OS32_ERR_NOSYS || media_info(m, &info) ||
                 strcmp(info.v_name, "MPEG-TS") || info.v_codec != MC_OTHER ||
@@ -601,7 +615,7 @@ static int ps_test(int scene)
             FAIL_IF(media_pause(m, 0), "PS resume");
             stopped = 1;
         }
-        if (images > before && (scene == 5 || scene == AV2 || scene == JOIN)) {
+        if (images > before && (scene == 5 || scene == AV2 || scene == JOIN || scene == 130)) {
             int us = (played_frames + frame) * 1000000ULL / expected_rate;
             int late = us - ((scene == AV2 ? 10022 : 10900) + 33333 * before);
             FAIL_IF(late < 0 || late > 40000, "PS sync");
@@ -706,7 +720,10 @@ static int video_seek(int scene)
         FAIL_IF(advance(m, 15000000, 0), "reset lead");
         unsigned long now = m->now / 1000;
         FAIL_IF(media_seek(m, now - 10000, &got) || got < now - 13000 || got > now - 5000 ||
-                advance(m, 0, 1), "reset back");
+                !advance(m, 0, 0), "reset back");
+        /* Eleven 60-picture cells. Every picture shown twice measures the rewind. */
+        int rewound = (int)images - 660;
+        FAIL_IF(rewound < 150 || rewound > 390, "reset distance");
     } else if (scene == PEAK_SEEK) {
         FAIL_IF(m->info.dur_ms < 27000 || m->info.dur_ms > 33000 ||
                 m->info.frames < 810 || m->info.frames > 990, "raw length");
@@ -932,6 +949,8 @@ static int video_test(int scene)
     FAIL_IF(media_open("bars", 0, &m) || media_info(m, &info) ||
             strcmp(info.v_name, mpeg2 ? "MPEG-2" : "MPEG-1") || info.v_w != 64 || info.v_h != 48 ||
             info.v_fps1000 != 30000 || !info.dur_ms, "video info");
+    /* 15 three-field pictures and 15 two-field pictures at 60 fields/s. */
+    if (scene == FILM32) FAIL_IF(abs((int)info.dur_ms - 1250) > 1, "3:2 length");
     FAIL_IF(media_video(m, &gx) || media_play(m), "video open");
     int stopped = 0;
     for (int i = 0; i < 3000; i++) {

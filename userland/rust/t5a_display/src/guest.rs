@@ -855,7 +855,7 @@ impl App for DisplayApp<'_> {
             self.navigate(ui, input::nav(scan, down));
             return;
         }
-        /* 接続モード。制御キー (Enter / BS / TAB) だけ注ぐ。印字可能キーと
+        /* 接続モード。制御キー (Enter / BS / TAB / ← / →) だけ注ぐ。印字可能キーと
          * FEP の確定文字は GUI_EV_TEXT で来るので、ここで注ぐと 1 打鍵が
          * 2 バイトになる。 */
         if self.inject(&inject::from_key(scan, down)) {
@@ -863,7 +863,7 @@ impl App for DisplayApp<'_> {
         }
         /* 表示の操作。注入が生きているあいだ ASCII の割り当て (j k g e q) は
          * 使わない — その打鍵は CUI プログラムのものだから。代わりに注入しない
-         * キー (矢印 / ROLL / HOME) を使う。busy で始まった端末は表示専用なので
+         * キー (↑ / ↓ / ROLL / HOME) を使う。busy で始まった端末は表示専用なので
          * 従来どおり ASCII でも操作できる。 */
         let action = match input::nav(scan, down) {
             Action::None if !self.reader => input::key(ch, down),

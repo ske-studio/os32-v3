@@ -218,13 +218,12 @@ static int ps_open(Media *m)
 void pes_sound(Media *m, int i, s64 pts, u32 first)
 {
     Ps *ps = m->rs;
-    Packet pkt = {.pts = pts, .first = first};
-    if (i >= 0 && i == m->ai && ps->drop != MP_NOPTS && pkt.pts != MP_NOPTS &&
-        (pkt.pts >= ps->drop || pkt.pts < ps->drop - 90000)) {
+    if (i >= 0 && i == m->ai && ps->drop != MP_NOPTS && pts != MP_NOPTS &&
+        (pts >= ps->drop || pts < ps->drop - 90000)) {
         int k = m->vi >= 0 ? m->vi : m->ai;
-        s64 t = pkt.pts < ps->drop - 90000 || pkt.pts > ps->drop + 900000
-                ? m->now : pes_usec(ps, pkt.pts) + m->st[k].shift;
-        m->st[i].pos = ps->pos + pkt.first;
+        s64 t = pts < ps->drop - 90000 || pts > ps->drop + 900000
+                ? m->now : pes_usec(ps, pts) + m->st[k].shift;
+        m->st[i].pos = ps->pos + first;
         mx_audio_at(m, t);
         ps->drop = MP_NOPTS;
     }
@@ -305,16 +304,18 @@ int pes_seek(Media *m, s64 us, int back, s64 *got, PesScan *scan)
     if (k < 0) return OS32_ERR_NOSYS;
     MStream *s = &m->st[k];
     if (!us) goto head;
-    s64 size = m->f.size, from = ps->pos, top = size > 65536 ? size - 65536 : 0;
+    s64 size = m->f.size, from = mx_played(m, ps->pos), top = size > 65536 ? size - 65536 : 0;
     s64 target = us - s->shift, now = m->now - s->shift;
-    s64 rate = mx_rate(m, from);
+    s64 rate = mx_rate(m, from) / 1000;
     if (!rate) {
         rate = m->info.dur_ms ? size / m->info.dur_ms : PS_RATE;
         if (rate < 64) rate = PS_RATE;  /* below 0.5 Mbps: a timestamp jump inflated the length */
     }
+    s64 origin_rate = rate;
     s64 delta = (us - m->now) / 1000 * rate;
     s64 initial = clamp_pos(from + delta, top), g = initial;
     s64 a = from, at = now;
+    int jump = 0;
     Hit h;
     for (int i = 0; i < 3; i++) {
         int rc = scan(m, g, clamp_pos(g + 262144, size), k, 0, &h);
@@ -327,14 +328,22 @@ int pes_seek(Media *m, s64 us, int back, s64 *got, PesScan *scan)
         }
         if (target - t >= -500000 && target - t <= 500000) break;
         s64 dt = (t - at) / 1000;
-        if (!dt || g == a || (g < a) != (dt < 0)) break;
+        if (!dt || g == a) break;
+        if ((g < a) != (dt < 0)) {
+            jump = 1;
+            break;
+        }
         s64 next = (g - a) / dt;
-        if (next * 32 < rate) break;  /* across a forward timestamp jump */
+        if (next * 32 < rate) {
+            jump = 1;
+            break;
+        }
         rate = next;
         a = g;
         at = t;
         g = clamp_pos(g + (target - t) / 1000 * rate, top);
         if (back && g >= from) {
+            jump = 1;
             g = initial;
             break;
         }
@@ -349,8 +358,12 @@ int pes_seek(Media *m, s64 us, int back, s64 *got, PesScan *scan)
             s64 tk = h.pts == MP_NOPTS ? target : pes_usec(ps, h.pts);
             if (!back || tk < now - 1000000 || (s64)h.pos <= from + delta / 2) {
                 *got = tk + s->shift;
-                /* A key this far past the target is across a timestamp jump. */
-                if (back ? *got < 0 || *got >= m->now : *got <= m->now || *got > us + 60000000) *got = us;
+                /* Across a timestamp jump, measure from the same byte as the seek. */
+                int wrong_way = back ? *got >= m->now : *got <= m->now;
+                if (jump || h.pts == MP_NOPTS || wrong_way || *got < 0 || *got > us + 60000000) {
+                    *got = m->now + ((s64)h.pos - from) * 1000 / origin_rate;
+                    if (*got < 0) *got = 0;
+                }
                 s->shift = *got - tk;
                 ps->pos = h.packet;
                 s->pos = h.pos;
