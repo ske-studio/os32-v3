@@ -1,6 +1,6 @@
 # メディア再生 (コンテナ → デコーダー → 時計と出口) の設計
 
-> 状態: **確定・実装中 (2026-12-31)** — 段 1〜7c は実装済み、段 8 からは未実装。受入の状態は票 TASK_MEDIA が持つ。
+> 状態: **確定・実装中 (2026-12-31)** — 段 1〜9 は実装済み (段 8 は受入前)、段 10 からは未実装。受入の状態は票 TASK_MEDIA が持つ。
 > 略号: ML = userland/lib/media/、TP = lib/media/ (第三者の物)、GV = userland/lib/gfx/v2/、DS = docs/decisions/gui/DVD_SHADER_DESIGN.md、CDD = [CD_IMAGE_DESIGN](../fs/CD_IMAGE_DESIGN.md)、TD = [THREADS_DESIGN](../exec/THREADS_DESIGN.md) (確定・未着手)。
 > ユーザーの指示: 「あとマルチメディアデコーダーが無いことに気が付きました。いわゆるdirectshow的なやつです。」「divxを排除」「自分で組むときだけ」(H.264 と AAC)、「ベースライン」、「MMXやFPUがない機種は非対応でいい」。MP3 は minimp3 (C)。
 > 前提: 前景 1 本・協調切替、攻撃者なし、装置の故障の手当てなし (U71)、前の版との互換は考えない (U152)、両機種で同じ口・動き・文言、大きい単位でまとめて処理 (U194)、MIT 系の部品を先に (U198)、機能を先送りしない (U161)、登録検査は 1 つ (U156)。
@@ -128,7 +128,7 @@
 ## 4. 絵の道
 - **口の事実**: `gfx2_mpeg_items` (sdk/include/os32/os32_gfx2_mpeg.h) が受けるのは逆量子化の**前**の係数で、逆量子化はライブラリがする (GV/mpeg_words.c の `mpeg_iq_words`)。`md_mpv` は逆量子化をしない。
 - **道を決める** (`vout_open`、面を取る前に 1 回。途中で替えない): MPEG-1・MPEG-2 の時、`kapi->gfx2_ext_caps` の `GFX2_EXT_MPEG_BLOCK` の `now_hw` と、`gfx2_video_blit` の `check` で決める。どちらも装置なら装置の道 (面は NV12・VRAM × 3)、そうでなければ CPU の道 (I420・主記憶 × 3)。細部は [段 7 の細部](MEDIA_STAGE7_DESIGN.md) §5。H.264 はいつも主記憶。
-- **MPEG-2** (`md_mpv`): `put` で絵 1 枚を `GFX2_MpegHead` + 項目 + 係数にする。項目は全部のマクロブロックを並びの順に (飛ばされた物も項目にする。シェーダーの道が絵の全部を求めるため、GV/mpeg_block.c の `gfx2_mpeg_items` の `full`)。`get` で `gfx2_mpeg_items` を 1 回呼び (場の絵は段 8 で場ごとに。今は断る)、表示順に 1 枚返す。面 3 枚は絵の出口が持ち、`md_mpv` は番号だけを持つ (参照は 0 と 1 を交互、B は 2。段 7 の細部 §3-3)。専用回路が断る場の絵は同じ面のままシェーダーが受ける (どちらも `head->dst`・`src` をそのまま使う、GV/mpeg_run.c の `mpeg_run`、GV/mpeg_planes.c の `mpeg_planes`)。シェーダーが断るのは「1 つの項目の 2 口が同じ参照」かつ「絵の中で参照を 2 枚とも使う」時だけ (GV/mpeg_planes.c の `sources`) で、規格の内の絵では当たらない: 2 枚目の場の dual prime は前のこまと今のこまの 1 枚目の場 (別の参照) を指し、同じ参照を指すのは P のこまの絵と 1 枚目の場で、その絵が使う参照は 1 枚。
+- **MPEG-2** (`md_mpv`): `put` で絵 1 枚を `GFX2_MpegHead` + 項目 + 係数にする。項目は全部のマクロブロックを並びの順に (飛ばされた物も項目にする。シェーダーの道が絵の全部を求めるため、GV/mpeg_block.c の `gfx2_mpeg_items` の `full`)。`get` で `gfx2_mpeg_items` をこまの絵は 1 回、場の絵は場ごとに呼び、表示順に 1 枚返す。面 3 枚は絵の出口が持ち、`md_mpv` は番号だけを持つ (参照は 0 と 1 を交互、B は 2。段 7 の細部 §3-3)。専用回路が断る場の絵は同じ面のままシェーダーが受ける (どちらも `head->dst`・`src` をそのまま使う、GV/mpeg_run.c の `mpeg_run`、GV/mpeg_planes.c の `mpeg_planes`)。シェーダーが断るのは「1 つの項目の 2 口が同じ参照」かつ「絵の中で参照を 2 枚とも使う」時だけ (GV/mpeg_planes.c の `sources`) で、規格の内の絵では当たらない: 2 枚目の場の dual prime は前のこまと今のこまの 1 枚目の場 (別の参照) を指し、同じ参照を指すのは P のこまの絵と 1 枚目の場で、その絵が使う参照は 1 枚。
 - **MPEG-1** (`md_mpv`、`md_mpv1` の名で一覧に載る): MPEG-2 と同じ読み解きと同じ `gfx2_mpeg_items` の道。違うのは絵の頭 (f_code と全画素の印)、行をまたぐスライス、番地の詰め物、8 bit の逃げ符号、逆量子化の丸め (頭の `flags` の `GFX2_MPEG_HEAD_MPEG1`。係数ごとに奇数へ寄せ、和の反転をせず、語が 0 個の block には値 0 の語を 1 つ置く)。細部は [段 9e の細部](MEDIA_STAGE9E_DESIGN.md)。
 - **H.264** (`md_h264`、旗): 長さ欄の幅を avcC から取り (`nal_len`)、NAL の本体だけを `h264bsdDecode` に順に渡す (書き換えない)。出た面を `MFrame` で指す。avcC の profile が 66 でなければ `open` が NOSYS・`MW_PROFILE`。
 - **CPU の道** (GV/mpeg_cpu.c、新設 約 320 行。口は変えない): 今は 1 画素ごとに関数を呼ぶ (GV/mpeg_block.c の `restore`)。行ごとに「予測 → 残差の足し → 飽和 → 格納」をまとめる。x86 は MMX で 8 バイトずつ、PowerMac は 32 bit の C (IDCT も、GV/ppc/mpeg_idct_fast.c は今は 0 を返すだけ)。ほかのアプリのための MMX 無しの退避は触らない。
