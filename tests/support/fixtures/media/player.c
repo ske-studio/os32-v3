@@ -943,6 +943,38 @@ static int mkv_test(int scene)
     return media_close(m);
 }
 
+static int avi_test(int scene)
+{
+    Media *m;
+    MediaInfo info = {.size = sizeof(info)};
+    unsigned long got;
+    mode = 5;
+    ps_scene = scene;
+    out_start = expected_rate = 44100;
+    int only = scene == 144;
+    FAIL_IF(media_open("movie", only ? MEDIA_NOVIDEO : 0, &m) ||
+            media_info(m, &info) || strcmp(info.container, "AVI") ||
+            info.dur_ms != 1000 || (!only && media_video(m, &gx)) || media_play(m), "AVI open");
+    if (only) {
+        FAIL_IF(media_seek(m, 500, &got) || got != 522 || advance(m, 700000, 0) ||
+                media_seek(m, 300, &got) || got != 287 || images, "AVI audio seek");
+    } else if (scene == 141) {
+        FAIL_IF(media_seek(m, 300, &got) || got != 333 || advance(m, 0, 1), "AVI seek");
+        /* The open GOP starts with two B pictures before the I picture. */
+        FAIL_IF(shown_pts != 399999 || first_sound(m) != 339591, "AVI sync");
+        FAIL_IF(media_seek(m, 1200, &got) || got != 733 ||
+                media_seek(m, 600, &got) || got != 333 || media_seek(m, 0, &got) || got ||
+                media_seek(m, 1200, &got) || got != 733 ||
+                media_seek(m, 1200, &got) || got != 1200 || media_step(m, NULL) != 1, "AVI keys");
+    } else {
+        if (scene != 140)
+            FAIL_IF(media_seek(m, 500, NULL) != OS32_ERR_NOSYS, "AVI no index");
+        FAIL_IF(!advance(m, 0, 0) || (scene == 143 ? !images || images >= 30 :
+                images != 30 || played_frames != 44928), "AVI frames");
+    }
+    return media_close(m);
+}
+
 static int video_test(int scene)
 {
     Media *m;
@@ -962,6 +994,7 @@ static int video_test(int scene)
     device = gx;
     device.api = &device_api;
     api.gfx2_lock = player_lock;
+    if (scene >= 140) return avi_test(scene);
     if (scene >= 130) return ps_test(scene);
     if (scene >= 120) return mkv_test(scene);
     if (scene >= 100) return mp4_test(scene);

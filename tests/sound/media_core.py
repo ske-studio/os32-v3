@@ -166,6 +166,16 @@ def seek_scenes(player, fixture):
         second += head + shifted[i][10:]
 
     ts_scenes(player, fixture, movie)
+    avi = (fixture / "av.avi").read_bytes()
+    end = avi.index(b"idx1")
+    absolute = bytearray(avi)
+    for i in range(end + 8, len(avi), 16):
+        off, = struct.unpack_from("<I", avi, i + 8)
+        struct.pack_into("<I", absolute, i + 8, avi.index(b"movi") + off)
+    for scene, data in ((140, avi), (141, avi), (141, absolute),
+                        (142, avi[:end]), (142, avi[:-1]),
+                        (143, avi[:end-3000]), (144, avi)):
+        subprocess.check_output([player, "video", str(scene)], input=data, timeout=10)
     cells = stream(groups=10)
 
     def cell(start):
