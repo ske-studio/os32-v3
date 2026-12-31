@@ -587,6 +587,12 @@ filesystem:
     - host: LICENSES/nestegg.txt
       guest: /sys/licenses/nestegg.txt
       tags: [programs]
+    - host: LICENSES/aacdec.txt
+      guest: /sys/licenses/aacdec.txt
+      tags: [programs]
+    - host: LICENSES/h264bsd.txt
+      guest: /sys/licenses/h264bsd.txt
+      tags: [programs]
     - host: LICENSES/tremor.txt
       guest: /sys/licenses/tremor.txt
       tags: [programs]

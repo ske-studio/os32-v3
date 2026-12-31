@@ -10,13 +10,15 @@ def box(name, body):
     return words(8 + len(body)) + name + body
 
 
-def track(video, entry, sizes, offsets, fixed=0, edit=b""):
+def track(video, entry, sizes, offsets, fixed=0, edit=b"", delta=1152, rate=44100, timing=None, keys=()):
     count = len(sizes)
-    scale, delta = (90000, 3000) if video else (44100, 1 if fixed else 1152)
+    scale, delta = (90000, 3000) if video else (rate, 1 if fixed else delta)
     mdhd = box(b"mdhd", words(0, 0, 0, scale, count * delta, 0))
     handler = box(b"hdlr", bytes(8) + (b"vide" if video else b"soun") + bytes(13))
     table = box(b"stsd", words(0, 1) + entry)
-    table += box(b"stts", words(0, 1, count, delta) if count else words(0, 0))
+    table += box(b"stts", timing or (words(0, 1, count, delta) if count else words(0, 0)))
+    if keys:
+        table += box(b"stss", words(0, len(keys), *keys))
     table += box(b"stsc", words(0, 1, 1, count // len(offsets), 1) if count else words(0, 0))
     table += box(b"stsz", words(0, fixed, count) + (b"" if fixed else words(*sizes)))
     table += box(b"co64", words(0, len(offsets)) + pack(f">{len(offsets)}Q", *offsets))
@@ -116,3 +118,56 @@ def scenes(fixture):
     yield 118, zero_step
     i = av.index(b"stts") + 12
     yield 109, av[:i] + words(29) + av[i+4:]
+
+
+def m4a(frames, config, rate=44100, channels=1, video=None, prefix=b""):
+    private = bytes([5, len(config)]) + config if config else b""
+    decoder = b"\x40\x15" + bytes(11) + private
+    es = b"\0\1\0" + bytes([4, len(decoder)]) + decoder
+    esds = box(b"esds", bytes(4) + bytes([3, len(es)]) + es)
+    entry = box(b"mp4a", bytes(16) + words(channels << 16 | 16, 0, rate << 16) + esds)
+    mvhd = box(b"mvhd", words(0, 0, 0, rate, 1024 * len(frames)) + bytes(80))
+    sizes = list(map(len, frames))
+
+    def header(offset):
+        sound = track(False, entry, sizes, [offset], delta=1024, rate=rate)
+        picture = video(offset + sum(sizes) + 8) if video else b""
+        return box(b"moov", mvhd + picture + sound)
+
+    return prefix + header(len(prefix) + len(header(0)) + 8) + box(b"mdat", b"".join(frames))
+
+
+def avc(stream, audio, mov=False, case=None):
+    """One AUD per picture, one SPS/PPS pair in avcC. Alternate stts runs."""
+    import re
+    samples = []
+    for nal in re.split(b"\x00\x00+\x01", stream)[1:]:
+        kind = nal[0] & 31
+        if kind == 7:
+            sps = nal
+        elif kind == 8:
+            pps = nal
+        elif kind == 9:
+            samples.append(b"")
+        else:
+            if case == "zeros":
+                nal += bytes(3)
+            if case == "empty" and kind in (1, 5):
+                samples[-1] += words(0)
+            samples[-1] += words(len(nal)) + nal
+    if case == "damage":
+        samples[14] = samples[14][:16] + bytes(40) + samples[14][56:]
+    if case == "cut":
+        samples[-1] = samples[-1][:-12]
+    config = b"\1" + sps[1:4] + b"\xff\xe1" + pack(">H", len(sps)) + sps
+    config += b"\1" + pack(">H", len(pps)) + pps
+    entry = box(b"avc1", bytes(78) + box(b"avcC", config))
+    data = b"".join(samples)
+
+    def video(offset):
+        return track(True, entry, list(map(len, samples)), [offset],
+                     keys=(1, 11, 21) if case == "seek" else (),
+                     timing=words(0, 2, 15, 2700, 15, 3300))
+
+    prefix = box(b"ftyp", b"qt  " + words(0) + b"qt  ") if mov else b""
+    return m4a(audio, b"\x12\x08", video=video, prefix=prefix) + box(b"mdat", data)

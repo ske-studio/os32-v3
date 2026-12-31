@@ -104,8 +104,10 @@ static int reasons(const char *path, unsigned long flags)
 {
     unsigned v = flags & MEDIA_NOVIDEO ? 0 : info.v_why;
     unsigned a = flags & MEDIA_NOAUDIO ? 0 : info.a_why;
+    if (v == MW_PROFILE) play_error(M_BASELINE);
+    if (v == MW_SIZE) play_error(M_TOO_LARGE);
     for (int missing = 0; missing <= 1; missing++) {
-        int video = v && (v == MW_NOTBUILT) == missing;
+        int video = v && v != MW_PROFILE && v != MW_SIZE && (v == MW_NOTBUILT) == missing;
         int audio = a && (a == MW_NOTBUILT) == missing;
         if (!video && !audio) continue;
         char names[48];

@@ -8,7 +8,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.media import Failure, main, run
-from tests.support import mp4gen
+from tests.support import mkvgen, mp4gen
 from tests.support.mpeg2gen import pes, stream, vob
 from tests.support.messages import message_include
 
@@ -33,6 +33,113 @@ def amplitude(samples, rate, hz):
     x = sum(v * math.cos(step * i) for i, v in enumerate(samples))
     y = sum(v * math.sin(step * i) for i, v in enumerate(samples))
     return 2 * math.hypot(x, y) / len(samples)
+
+
+def aac_avi(frames, tag, config=b"\x12\x08"):
+    def chunk(name, data):
+        return name + struct.pack("<I", len(data)) + data + bytes(len(data) & 1)
+
+    header = b"auds" + bytes(16) + struct.pack("<4I", 1024, 44100, 0, len(frames)) + bytes(20)
+    fmt = struct.pack("<HHIIHHH", tag, 1, 44100, 10000, 1, 16, len(config)) + config
+    stream = chunk(b"LIST", b"strl" + chunk(b"strh", header) + chunk(b"strf", fmt))
+    movi = chunk(b"LIST", b"movi" + b"".join(chunk(b"00wb", f) for f in frames))
+    return chunk(b"RIFF", b"AVI " + chunk(b"LIST", b"hdrl" + stream) + movi)
+
+
+def aac_scenes(player, patent, fixture):
+    # MEDIA_STAGE12_DESIGN §8. ADTS has a 13-bit length including the header.
+    for name, rate, ch in (("tone", 44100, 1), ("st", 22050, 2)):
+        data = (fixture / (name + ".aac")).read_bytes()
+        frames = []
+        while data:
+            size = int.from_bytes(data[3:6], "big") >> 5 & 8191
+            if not 7 < size <= len(data):
+                raise Failure("AAC fixture")
+            frames.append(data[:size])
+            data = data[size:]
+        data = b"".join(frames)
+        args = [patent, "AAC", name]
+        pcm = subprocess.check_output(args, input=data, timeout=10)
+        if len(pcm) != len(frames) * 1024 * ch * 2:
+            raise Failure("AAC frames")
+        for side in range(ch):
+            mid = memoryview(pcm).cast("h")[rate//4*ch+side:rate*3//4*ch:ch]
+            if amplitude(mid, rate, 1000) < 2000:
+                raise Failure("AAC pitch")
+        if name == "tone":
+            raw = [f[7:] for f in frames]
+            ts = (fixture / "av264.ts").read_bytes()
+            m4a = mp4gen.m4a(raw, bytes.fromhex("120856e500"))  # ffmpeg の普通の形
+            m2ts = b"".join(bytes(4) + ts[i:i+188] for i in range(0, len(ts), 188))
+            for kind, stream in (("M4A", m4a), ("MKA", mkvgen.mka(raw)), ("TS", ts),
+                                 ("M2TS", m2ts), ("AVI", aac_avi(raw, 255)), ("AVI", aac_avi(raw, 0x706d))):
+                out = subprocess.check_output([patent, "AAC", "packedtone" + kind], input=stream, timeout=10)
+                if out != pcm:
+                    print(f"FAIL {kind} frames")
+                    raise Failure(f"{kind} frames")
+                subprocess.run([player, "reject", "absent"], input=stream, check=True, timeout=10)
+            movie = mp4gen.avc((fixture / "s.264").read_bytes(), raw)
+            crop = mp4gen.avc((fixture / "crop.264").read_bytes(), raw, mov=True)
+            mkv = (fixture / "av264.mkv").read_bytes()
+            for scene, stream in enumerate((movie, crop, mkv, movie, movie), 150):
+                out = subprocess.check_output([patent, "video", str(scene)], input=stream, timeout=10)
+                if len(out) != (0 if scene == 153 else len(pcm)):
+                    raise Failure("H264 audio frames")
+            seek = (fixture / "seek.264").read_bytes()
+            cases = [mp4gen.avc(seek, raw, case=c) for c in
+                     ("seek", "late", "zeros", "empty", "damage", "cut")]
+            cases.append((fixture / "seek.mkv").read_bytes())
+            for scene, stream in enumerate(cases, 155):
+                subprocess.run([patent, "video", str(scene)], input=stream, check=True, timeout=10)
+            for scene, filename in enumerate(("high.264", "hd.264"), 162):
+                stream = mp4gen.avc((fixture / filename).read_bytes(), raw)
+                if subprocess.check_output([patent, "video", str(scene)], input=stream, timeout=10) != pcm:
+                    raise Failure("H264 audio only")
+            latm = ts.replace(b"\x0f\xe1\x01\xf0\0", b"\x11\xe1\x01\xf0\0")
+            for why, stream in (("AAC LATM", latm), ("AAC", mp4gen.m4a(raw, b"")),
+                                ("AAC", aac_avi(raw, 255, b"")), ("AAC", aac_avi(frames, 255)),
+                                ("AAC Main", mp4gen.m4a(raw, b"\x0a\x08")),
+                                ("AAC 5.1ch", mp4gen.m4a(raw, b"\x12\x30"))):
+                subprocess.run([patent, "reject", why], input=stream, check=True, timeout=10)
+        else:
+            # Explicit SBR: type 5, 22050 Hz, stereo, extension 44100 Hz, LC.
+            he = mp4gen.m4a([f[7:] for f in frames], bytes.fromhex("2b920800"), rate, ch)
+            if subprocess.check_output([patent, "AAC", "packedHE"], input=he, timeout=10) != pcm:
+                raise Failure("HE-AAC core")
+        partial = subprocess.check_output([patent, "AAC", "gap" + name], input=data[7:], timeout=10)
+        if len(partial) != len(pcm) - 2048 * ch:
+            raise Failure("AAC partial start")
+        crc = bytearray()
+        for frame in frames:
+            head = bytearray(frame[:7])
+            head[1] &= 0xfe
+            head[3:6] = (int.from_bytes(head[3:6], "big") + (2 << 5)).to_bytes(3, "big")
+            crc += head + bytes(2) + frame[7:]
+        if subprocess.check_output(args, input=crc, timeout=10) != pcm:
+            print("FAIL ADTS crc")
+            raise Failure("ADTS crc")
+        after = subprocess.check_output(args + ["seek"], input=data, timeout=10)
+        block = 1024 * ch * 2
+        if after[:block] != bytes(block) or not any(after[block:2*block]):
+            print("FAIL AAC seek")
+            raise Failure("AAC seek")
+        gap = bytes(100) if ch == 1 else b"\xff\0" * 18000
+        dirty = b"".join(frames[:10]) + gap + b"".join(frames[10:])
+        # §3-3 discards the frame immediately preceding the gap.
+        recovered = subprocess.check_output([patent, "AAC", "gap" + name], input=dirty, timeout=10)
+        if len(recovered) != len(pcm) - block:
+            raise Failure("AAC resync")
+        subprocess.run([patent, "AAC", "cut" + name], input=data[:-4], check=True, timeout=10,
+                       stdout=subprocess.DEVNULL)
+        multi = b"".join(f[:2] + bytes([f[2] | 1, f[3] & 63 | 128]) + f[4:] for f in frames)
+        subprocess.run([patent, "multi"], input=multi, check=True, timeout=10)
+        # 途中の区間だけ ch が違う録画: 無音で同じ長さになり、戻れば鳴る。
+        mixed = subprocess.check_output(args, input=data[:sum(map(len, frames[:10]))] +
+                                        multi[sum(map(len, frames[:10])):sum(map(len, frames[:20]))] +
+                                        b"".join(frames[20:]), timeout=10)
+        if len(mixed) != len(pcm) or any(mixed[10*block:20*block]) or mixed[30*block:31*block] != pcm[30*block:31*block]:
+            raise Failure("AAC channel change")
+        subprocess.run([player, "notbuilt"], input=data, check=True, timeout=10)
 
 
 def ac3_scenes(player, fixture):
@@ -239,19 +346,46 @@ def verify(config):
     fixture = Path("tests/support/fixtures/media")
     with tempfile.TemporaryDirectory() as tmp:
         player = Path(tmp) / "player"
-        run("cc", "-O2", "-Wno-attributes", "-I" + str(fixture), "-Isdk/include",
-            "-Isdk/include/os32", "-Iuserland/lib", "-Ilib", "-Ilib/media/minimp3", "-Ilib/media/pl_mpeg", message_include(tmp),
-            "-ffunction-sections", "-Wl,--gc-sections,--wrap=gfx2_mpeg_items,--wrap=vout_show",
-            fixture / "player.c", *sorted(Path("userland/lib/media").glob("*.c")),
-            "-I.", "-Iuserland/lib/gfx/v2", "-Isys/include",
-            *(f"userland/lib/gfx/v2/mpeg_{name}.c" for name in
-              ("block", "shape", "cpu", "idct", "words")),
-            "userland/lib/gfx/v2/ppc/mpeg_idct_fast.c", "userland/lib/gfx/v2/ppc/mpeg_mc_fast.c",
-            "-Ilib/media/ac3", *sorted(Path("lib/media/ac3").glob("*.c")),
-            "-Ilib/media/nestegg/include", "lib/media/nestegg/src/nestegg.c",
-            "-Ilib/dr_flac", "-Ilib/media/ogg", "-Ilib/media/tremor", "-DHAVE_ALLOCA_H",
-            "lib/dr_flac/dr_flac_os32.c", *sorted(Path("lib/media/ogg").glob("*.c")),
-            *sorted(Path("lib/media/tremor").glob("*.c")), "-o", player)
+        includes = [fixture, "sdk/include", "sdk/include/os32", "userland/lib", "lib",
+                    "lib/media/minimp3", "lib/media/pl_mpeg", ".", "userland/lib/gfx/v2",
+                    "sys/include", "lib/media/ac3", "lib/media/nestegg/include", "lib/dr_flac",
+                    "lib/media/ogg", "lib/media/tremor"]
+        flags = ["-O2", "-Wno-attributes", "-ffunction-sections", "-DHAVE_ALLOCA_H",
+                 message_include(tmp), *("-I" + str(Path(p).resolve()) for p in includes)]
+        gfx = Path("userland/lib/gfx/v2")
+        common = [
+            fixture / "player.c", Path("userland/cmds/mplay/src_media.c"),
+            Path("userland/lib/msg/os32_msg.c"),
+            *sorted(Path("userland/lib/media").glob("*.c")),
+            *(gfx / f"mpeg_{name}.c" for name in ("block", "shape", "cpu", "idct", "words")),
+            gfx / "ppc/mpeg_idct_fast.c", gfx / "ppc/mpeg_mc_fast.c",
+            *sorted(Path("lib/media/ac3").glob("*.c")),
+            Path("lib/media/nestegg/src/nestegg.c"), Path("lib/dr_flac/dr_flac_os32.c"),
+            *sorted(Path("lib/media/ogg").glob("*.c")),
+            *sorted(Path("lib/media/tremor").glob("*.c")),
+        ]
+
+        def objects(files, *extra):
+            subprocess.run(["cc", *flags, *extra, "-c", *(p.resolve() for p in files)],
+                           cwd=tmp, check=True)
+            return [Path(tmp) / p.with_suffix(".o").name for p in files]
+
+        link = "-Wl,--gc-sections,--wrap=gfx2_mpeg_items,--wrap=vout_show"
+        base = objects(common)
+        run("cc", link, *base, "-o", player)
+        patent = Path(tmp) / "player_pat"
+        formats = Path("userland/lib/media/formats.c")
+        run("cc", *flags, "-DMEDIA_PATENT=1", "-c", formats, "-o", Path(tmp) / "formats_pat.o")
+        extra = objects([*sorted(Path("lib/media/aacdec").glob("*.c")),
+                         *sorted(Path("lib/media/h264bsd").glob("*.c")),
+                         *sorted(Path("userland/lib/media/patent").glob("*.c"))],
+                        "-I" + str(Path("lib/media/h264bsd").resolve()),
+                        "-I" + str(Path("lib/media/aacdec").resolve()))
+        run("cc", link, "-Wl,--wrap=h264bsdNextOutputPicture", *(p for p in base if p.name != "formats.o"),
+            Path(tmp) / "formats_pat.o", *extra, "-o", patent)
+        for exe in (player, patent):
+            subprocess.run([exe, "cue"], check=True, timeout=10)
+        aac_scenes(player, patent, fixture)
         subprocess.run([player, "video", "0"], input=(fixture / "bars.m2v").read_bytes(),
                        check=True, timeout=10)
         for scene in ("1", "2", "3", "4hw", "4sw"):

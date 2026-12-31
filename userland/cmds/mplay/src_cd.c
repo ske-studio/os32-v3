@@ -2,6 +2,7 @@
 #include "os32_cd.h"
 
 static CD *cd;
+static int has_previous;
 static CD_Toc toc;
 static unsigned audio[99], count;
 
@@ -30,6 +31,7 @@ static int skip(int dir)
     if (dir > 0) {
         if (++i == count) return 0;
     } else if (i) i--;
+    else if (has_previous) return 0;
     return cdp_seek(toc.t[audio[i]].number) ? OS32_ERR_IO : 1;
 }
 
@@ -87,9 +89,9 @@ static int read_toc(const char *path, unsigned first, unsigned last)
     return 1;
 }
 
-int src_cd_info(const char *path)
+int src_cd_info(const char *path, unsigned first, unsigned last)
 {
-    if (read_toc(path, 0, 0)) return 1;
+    if (read_toc(path, first, last)) return 1;
     unsigned long frames = 0;
     for (unsigned i = 0; i < count; i++) frames += toc.t[audio[i]].length;
     char detail[80];
@@ -99,9 +101,10 @@ int src_cd_info(const char *path)
     return 0;
 }
 
-int src_cd_open(const char *path, unsigned first, unsigned last, int repeat, Source *s)
+int src_cd_open(const char *path, unsigned first, unsigned last, int repeat, int previous, Source *s)
 {
     if (read_toc(path, first, last)) return 1;
+    has_previous = previous;
     if (out_open(44100)) play_error(M_NO_DEVICE);
     else if (cdp_start(cd, toc.t[audio[0]].number, toc.t[audio[count - 1]].number,
                        repeat ? CDP_REPEAT : 0)) play_error(M_READ_ERROR, path);

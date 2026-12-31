@@ -54,19 +54,21 @@ static int prepare(Media *m, const char *path)
                 dec = media_decoders[j];
         if (video) {
             m->info.v_codec = s->codec;
+            int enabled = dec && !s->why && !(m->flags & MEDIA_NOVIDEO);
+            if (enabled) {
+                rc = dec->open(m, s, &m->vd);
+                if (rc == OS32_ERR_NOSYS) {
+                    m->info.v_why = s->why ? s->why : MW_UNKNOWN;
+                    continue;
+                }
+                if (rc) return rc;
+                m->vdec = dec;
+            }
             m->info.v_w = s->w;
             m->info.v_h = s->h;
             m->info.v_fps1000 = s->fps1000;
-            if (s->why) {
-                m->info.v_why = s->why;
-                continue;
-            }
-            m->info.v_why = dec ? MW_OK : MW_NOTBUILT;
-            if (!dec || (m->flags & MEDIA_NOVIDEO)) continue;
-            rc = dec->open(m, s, &m->vd);
-            m->info.v_why = s->why;
-            if (rc) return rc;
-            m->vdec = dec;
+            m->info.v_why = s->why ? s->why : dec ? MW_OK : MW_NOTBUILT;
+            if (!enabled) continue;
         } else {
             void *ad = NULL;
             rc = dec ? dec->open(m, s, &ad) : OS32_ERR_NOSYS;
@@ -266,7 +268,8 @@ static int put_video(Media *m, const MUnit *u)
 {
     int rc = m->vdec->put(m->vd, u);
     if (rc == OS32_ERR_NOSYS && m->ai >= 0) {
-        m->info.v_why = MW_UNKNOWN;
+        u32 why = m->st[m->vi].why;
+        m->info.v_why = why ? why : MW_UNKNOWN;
         m->st[m->vi].used = 0;
         m->vi = -1;
         return 0;
@@ -365,7 +368,7 @@ int media_step(Media *m, unsigned long *wait_ms)
                 rc = put_video(m, &u);
                 if (rc || m->vi < 0) return rc < 0 ? rc : 0;
                 m->pending++;
-                if (m->skip_key) m->skip_key = m->skip_key == 1 ? 2 : 0;
+                if (m->skip_key) m->skip_key = m->skip_key == 1 && s->codec != MC_H264 ? 2 : 0;
             }
             mq_eat(&s->q, u.eat);
             return 0;

@@ -24,6 +24,10 @@ APP_CF_mplay = -Ilib
 APP_DEP_mplay = lib/utf8.h $(SDK_KAPI_HDR)
 APP_IN_mplay = $(APP_OUT)/lib/rt/out.o
 APP_GRP_mplay = $(LIBDIR)/libos32media.a $(LIBDIR)/libos32cd.a $(LIBDIR)/libos32sndl.a $(UTF8_OBJ) $(LIBDIR)/libnestegg.a $(LIBDIR)/libtremor.a $(LIBDIR)/libdrflac.a $(LIBDIR)/libac3.a $(GFX2_OBJ)
+ifeq ($(MEDIA_PATENT),1)
+APP_IN_mplay += $(PAT_FORMATS)
+APP_GRP_mplay += $(LIBDIR)/libos32mediapat.a
+endif
 APP_GRP_cdimg = $(LIBDIR)/libos32cd.a $(UTF8_OBJ) $(LIBDIR)/libdrflac.a
 APP_GRP_sndl_test = $(SNDL_FAULT) $(LIBDIR)/libos32sndl.a
 APP_DEP_sndl_test := userland/diag/sndl_midi.inc

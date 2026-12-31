@@ -31,9 +31,10 @@ typedef struct { u32 codec, why, hz, ch, bits, w, h, par_n, par_d, fps1000, extr
                  const u8 *extra;                       /* avcC・esds など。読み手が malloc し、Media が閉じるまで持つ */
                  s64 start, period; u64 pos;            /* start = 最初の時刻 (読み手が 0 に直す元)、pos = この流れの読む位置 */
                  s64 disp, hold_pts, shift; u32 hold_dur; u16 tr_ref; u8 held, ilace;
-                 MQueue q; u8 used, pull, cut, be; } MStream;   /* cut = 絵の境目の探し方: 0 印のまま、1 MPEG の開始符号、2 H.264 の NAL */
+                 MQueue q; u8 used, pull, cut, be; } MStream;   /* cut = 0 続いたバイト、1 MPEG の開始符号、3 印 1 つが 1 単位 */
 typedef struct { const u8 *p; u32 n, eat, dur; s64 pts, prev; u8 key, ref; } MUnit;                /* 復号単位。絵は 1 枚 (場 2 つ・スライス全部)、音は続いたバイト。eat = 置き場の頭からこの単位の終わりまで (mq_eat に渡す数) */
 u32 start_code(const u8 *p, u32 n, u32 i);
+int h264_nal(const u8 *p, u32 n, u32 width, u32 *at, const u8 **nal);
 int media_unit(MStream *s, MUnit *u);                  /* 1 = ある、0 = もっと要る、2 = 終わり。置き場からは取り除かない (使った後に枠が mq_eat) */
 typedef struct MReader { const char *name;              /* コンテナの読み手 */
     int  (*probe)(const u8 *head, u32 n, const char *ext);   /* 先頭 4 KiB と拡張子。0〜100 点。一番高い読み手が開く */
@@ -100,7 +101,7 @@ typedef struct { u64 start, end; u32 stride, spb; } Wav;
 #define MEDIA_KEYSPAN (4u << 20)
 #define MX_MOOV_MAX (16u << 20)
 int mx_push(Media *m, int i, u64 off, u32 n, s64 pts, u32 flags);
-int mx_audio_head(Media *m, MStream *s, const u8 *p, u32 n, u32 codec);
+int mx_audio_head(Media *m, MStream *s, const u8 *p, u32 n, u32 codec);  /* 1 成功、0 頭なし、AAC は NOSPC も返す */
 int mx_known(u32 codec);
 void mx_other(Media *m, int video, u32 codec, u32 why, const char *name);
 void mx_audio_at(Media *m, s64 t);
@@ -112,6 +113,11 @@ static inline s64 mx_us(u64 v, u32 scale) { return v * 1000000 / scale; }
 u32 mpv_fields(const MStream *s, u32 structure, u8 flags);
 u32 mpv_key(const u8 *p, u32 n);
 int raw_key(Media *m, u64 g, u64 lim, u64 *key_pos);
+typedef struct { u32 rate, ch, size, head, type; } Adts;
+extern const u32 aac_rates[12];
+int adts_config(Media *m, MStream *s, Adts h);
+int adts_header(const u8 *p, u32 n, Adts *h);
+u32 adts_sync(const u8 *p, u32 n, Adts *h);
 int mpv_header(Media *m, MStream *s, const u8 *p, u32 n);
 extern const MReader mr_wav, *const media_readers[];
 extern const MDecoder md_pcm, *const media_decoders[];

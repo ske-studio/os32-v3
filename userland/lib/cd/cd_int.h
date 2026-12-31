@@ -9,7 +9,10 @@ typedef unsigned long long u64;
 enum { CD_S_AUDIO, CD_S_RAW, CD_S_2048, CD_S_2336, CD_S_FLAC };
 typedef struct { u32 lba, count, stride; u64 off; u16 file; u8 form, mode, swap, track; } CdSpan;
 typedef struct { char *name; u64 size; } CdFile;
-struct CD { CD_Toc toc; CdSpan *span; u32 nspan; CdFile *file; u32 nfile; int fd, cur; void *flac; };
+struct CD {
+    CD_Toc toc; CdSpan *span; u32 nspan; CdFile *file; u32 nfile; int fd, cur; void *flac;
+    u16 ext[100], ext_count; /* 曲番号 → ファイル番号 + 1、外の曲数 */
+};
 
 char *cd_word(char **line);
 int cd_number(char *s, unsigned limit);

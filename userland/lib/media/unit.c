@@ -119,10 +119,44 @@ static int picture(MStream *s, MUnit *u)
     return 1;
 }
 
+/* Length-prefixed samples. -1 ends the sample, 0 is an empty NAL. */
+int h264_nal(const u8 *p, u32 n, u32 width, u32 *at, const u8 **nal)
+{
+    u32 i = *at, size = 0;
+    if (n - i < width) return -1;
+    for (u32 j = 0; j < width; j++) size = size * 256 + p[i++];
+    if (size > n - i) return -1;
+    *at = i + size;
+    *nal = p + i;
+    return size;
+}
+
+static void h264_flags(MStream *s, MUnit *u)
+{
+    const u8 *p;
+    int first = 1;
+    u32 at = 0;
+    int n;
+    while ((n = h264_nal(u->p, u->n, s->nal_len, &at, &p)) >= 0) {
+        if (!n) continue;
+        u32 type = *p & 31;
+        if (type == 5) u->key = 1;
+        if (first && (type == 1 || type == 5)) {
+            u->ref = (*p & 96) != 0;
+            first = 0;
+        }
+    }
+    if (u->pts == MP_NOPTS) u->pts = s->disp;
+    u->dur = s->period;
+    s->disp = u->pts + s->period;
+}
+
 int media_unit(MStream *s, MUnit *u)
 {
     MQueue *q = &s->q;
     if (q->r == q->w) return q->eof ? 2 : 0;
     *u = (MUnit){.p = q->base + q->r, .n = q->w - q->r, .pts = q->mk[q->mr].pts};
+    if (s->cut == 3) u->n = u->eat = q->mk[q->mr].len;
+    if (s->codec == MC_H264) h264_flags(s, u);
     return s->cut == 1 ? picture(s, u) : 1;
 }

@@ -49,7 +49,8 @@
 - G4 は読みの速さが未測定。Ra266 の HDD の値を借り、I の絵の復元 60〜80 ms で約 0.5 秒。NP21/W (PEGC、`/host`) は 352×240 で 0.5 秒前後、720×480 は 1 秒を超える見込み (根拠が弱い)。受入 8 で実測する。
 
 ## 3. 中身
-### 3-1 PS の位置の求め方 (ML/mr_ps.c `ps_seek`)
+### 3-1 PS の位置の求め方 (ML/mr_ps.c `pes_seek`)
+`pes_seek` は束のたどり方を引数に取り、PS は `ps_seek` が `ps_scan` を、.ts は `ts_seek` が `ts_scan` を渡す。
 | 案 | 読む量 | 時刻が戻る・飛ぶ VOB | 採否 |
 |---|---|---|---|
 | A 今の読む位置を基準に、バイトの速さで当てて PTS で直す (割線法、最大 3 回) | §2 | PTS がもっともらしくなければ位置の当たりのまま着く。向きは位置で保つ | **採る** |
@@ -67,7 +68,7 @@
    - 位置の差 (g − a.位置) か時刻の差の ms が 0、または 2 つの符号が違う (区間の境をまたいだ) → やめる (その g)。
    - 新しい傾きが前の傾きの 1/32 より小さい (時刻が先へ飛ぶ境をまたいだ) → やめる (その g)。
    - 傾き r = 位置の差 ÷ 時刻の差の ms、a = (g, t)、g = g + (T − t) の ms × r (丸める)。後ろへで g ≥ from になったら、最初の当たり (from − D) に戻してやめる。
-5. 鍵探し (§3-3)。着いたら `ps->pos` = 鍵の束の頭、`st[K].pos` = 鍵のファイル位置。鍵の時刻 `tk` = `usec(鍵の束の PTS)` (PTS の無い束なら、探す途中で最後に見た流れ K の PTS。それも無ければ T)。**got = tk + shift が now より送る向きにあればその値、違えば now + (鍵の位置 − from) ÷ R**。負になる時と、目標より 60 秒を超えて先の時 (時刻の飛ぶ境を越えた) も同じ。`st[K].shift` = got − tk を書く (時計が送る向きに続き、次の ← が 0 に丸まって頭へ飛ばない)。終わりに着いた時は got = us。
+5. 鍵探し (§3-3)。着いたら `ps->pos` = 鍵の束の頭、`st[K].pos` = 鍵のファイル位置。鍵の時刻 `tk` = `usec(鍵の束の PTS)` (PTS の無い束なら、探す途中で最後に見た流れ K の PTS。それも無ければ T)。**got = tk + shift**。ただし次のどれかなら now + (鍵の位置 − from) ÷ 補正前の R (下限 0): 4 で時刻の飛びを見つけた (符号が違う・傾きが 1/32 未満)、PTS が取れない、tk + shift が now より送る向きに無い、目標より 60 秒を超えて送る向きに先、負。PTS がある時だけ `st[K].shift` = got − tk を書く (時計が送る向きに続き、次の ← が 0 に丸まって頭へ飛ばない)。終わりに着いた時は got = us。
 6. 音を使っている時 (K が音の時も): `ps->drop` = 鍵の束の PTS (生の値。5 と同じ代わりの値。どれも無ければ `MP_NOPTS` のまま `st[音].pos` = 鍵の束の頭)、`st[音].pos` = 大きさ (何も積まない)。`fill` は、選んだ音の束で次の条件を満たす最初の物で解く:
    `ps->drop != MP_NOPTS`、`pkt.pts != MP_NOPTS`、(`pkt.pts >= ps->drop` または `pkt.pts < ps->drop − 90000` = 1 秒を超えて戻った = 区間の境)。10 秒を超えて先の時も境と見る。
    解く時: `st[音].pos = ps->pos + pkt.first`。音の時刻 t = 境の時は `m->now` (= got。PTS を使うと時計が戻る)、そうでなければ `usec(pkt.pts) + st[K].shift`。`m->next_pts = t`、`m->samples = (t − st[音].start) × m->ao.fmt.rate ÷ 1,000,000`、`ps->drop = MP_NOPTS`。`ps_open` も `drop = MP_NOPTS` で始める。この判定は .ts と共用で、ML/mr_ps.c `pes_sound` に 1 か所だけ書く (変異の目印)。
@@ -76,8 +77,8 @@
 
 ### 3-2 生の .m1v・.m2v (ML/mr_raw.c `raw_seek` の `cut` の枝)
 - **GOP の時刻は使わない** (符号器によって 0 のまま・途中からの値・GOP の頭が無い流れがある。自作の `stream` も 0)。**ビットレートで当てる** (MP3・ADPCM と同じ「おおよそ」)。
-- **長さ**: 列の頭のビットレートは最大の値で、実際より大きい事が多いので使わない。開く時にファイルの真ん中から 512 KiB (短ければ全部) の絵の表示時間を足し (場の数。3:2 も数える)、バイトの速さと全体の長さを見積もる (ML/mr_raw.c `video_rate`)。絵が無ければ列の頭の値。
-- `R` (バイト/ms) は §3-1 の 3 と同じで、2 秒流れるまでは上の見積もり。どちらも無い → **NOSYS** (頭から再生を続ける)。
+- **長さ**: 列の頭のビットレートは最大の値で、実際より大きい事が多いので使わない。開く時にファイルの真ん中から 512 KiB (短ければ全部) の絵の表示時間を足し (場の数。3:2 も数える)、ビットの速さと全体の長さを見積もる (ML/mr_raw.c `video_rate`)。絵が無ければ列の頭の値。
+- `R` (バイト/秒) は 2 秒流れた後は流した量 ÷ 時間 (`mx_rate`)、それまでは上の見積もり ÷ 8。動かす量は時刻の差を ms に切って R を掛け、1,000 で割る。どちらも無い → **NOSYS** (頭から再生を続ける)。
 - `from` = `st->pos` − 置き場に残っている分、g = from ± D ([0, 大きさ] に丸める)。PTS の直しは無い。鍵探しは §3-3。got = now + (鍵の位置 − from) ÷ R (0 より小さければ 0)。絵は `picture` が got から積む。`shift` は触らない (いつも 0)。
 
 ### 3-3 鍵の探し方と、向きの保証
@@ -95,7 +96,7 @@
 |---|---|
 | 置き場・復号器 | 今のまま全部空にして `flush`。最初の I は解いてすぐ出る。閉じていない GOP の頭の B は今の `skip_key` = 2 が捨てる (崩れた絵は出ない) |
 | 絵の時刻 | `disp = got`・`held = 0` (今のまま)。`media_seek` の `shift = 0` の行は消す (PS の読み手が毎回書く。ほかの読み手の流れは `shift` が 0 のまま)。最初の絵は PTS + `shift` = got |
-| 時計と音 | `now = got`。音があれば、最初の枚を積んだ時からその枚の pts (§3-1 の 6 の t ≥ got)。音が無ければ最初の絵で `start_clock`。**`m->samples = got * …` の行は字面を変えない** (`seek_clock` の目印)。`media_step` の A は変えない |
+| 時計と音 | `now = got`。`media_seek` は `samples` を got の位置、`next_pts` を got + 音の `start` にし、読み手が最初の音で §3-1 の 6 の時刻に合わせ直す (区間の境では now。PTS の無い鍵では束の頭から読み、合わせ直さない)。音があれば、最初の枚を積んだ時からその枚の pts。音が無ければ最初の絵で `start_clock`。**`m->samples = got * …` の行は字面を変えない** (`seek_clock` の目印)。`media_step` の A は変えない |
 | 飛ばした枚数 | C の捨てる枝を `if (!m->skip_key || m->catching_up) m->dropped++` にする (新しい状態は足さない)。`catching_up` は鍵の絵を出しても次の参照の絵か新しい大きい遅れまで保ち、鍵の直後に捨てた B も数える。`flush` で消えた控えは今も数えていない |
 
 ### 3-5 長さが短く出ている .vob で → が再生を終える件
@@ -127,7 +128,7 @@
 ## 4. ファイルごとの変更 (見積もり。コード 約 165 行、検査 約 110 行)
 | ファイル | 変更 | 行 |
 |---|---|---|
-| ML/mr_ps.c | `Packet.pack`、`Ps.first[2]`・`drop`、新 `ps_scan`、`seek` を `ps_seek` に、`fill` の音の解き方、`ps_open` が `first`・`drop` を入れる | +95 |
+| ML/mr_ps.c | `Packet.pack`、`Ps.first[2]`・`drop`、新 `ps_scan`、`seek` を `ps_seek` (本体は `pes_seek`) に、`fill` の音の解き方、`ps_open` が `first`・`drop` を入れる | +95 |
 | ML/mr_raw.c | 新 `raw_key`、`raw_seek` の `cut` の枝 | +38 |
 | ML/unit.c・media_int.h | 新 `mpv_key`。`Media.peek`、`MEDIA_KEYSPAN`、宣言 | +8・+3 |
 | ML/media.c | `media_seek` (長さの条件、`shift = 0` を消す、`peek`)、`media_step` (頭・B・`start_clock`・`dropped` の条件) | +8 |
@@ -142,8 +143,8 @@
 |---|---|
 | `u32 mpv_key(const u8 *p, u32 n)` (unit.c) | 最初の B3・B8 の位置。無ければ n |
 | `static int ps_scan(Media *m, u64 g, u64 lim, int k, int key, Hit *h)` (mr_ps.c) | pack に合わせて [g, lim) の束をたどる。`key` = 0: 流れ k の PTS つきの最初の束。1: 最初の鍵。`Hit` = 束の位置・鍵の位置・PTS (無ければ途中で最後に見た物)。1 = あった、0 = 無い、2 = ファイルの終わり、負 = 誤り |
-| `static int ps_seek(Media *m, s64 us, int back, s64 *got)` (mr_ps.c) | §3-1・§3-3 |
-| `static int raw_key(Media *m, u64 g, u64 lim, u64 *key_pos)` (mr_raw.c) | 同、生の流れ |
+| `int pes_seek(Media *m, s64 us, int back, s64 *got, PesScan *scan)` (mr_ps.c) | §3-1・§3-3。PS と TS で共用 |
+| `int raw_key(Media *m, u64 g, u64 lim, u64 *key_pos)` (mr_raw.c。宣言は media_int.h) | 窓の中の鍵。生の流れと PS・TS の束の中身で共用 |
 
 ## 5. 検査・受入・段
 - 登録検査は足さない。`media_core` に場面と変異を足す。触るファイルにある今の変異の目印: media.c = `late_key`・`seek_clock`・`ignore_mmx`、unit.c = `no_rff`・`ignore_pts`、mr_ps.c = `first_audio`、mr_raw.c = `wrong_layer`。**どの `old` の字面も変えず、ファイルに 1 回だけのままにする**。`dropped` の数え方を変えるので、今の場面の枚数が動かない事を `media_core` で確かめる。

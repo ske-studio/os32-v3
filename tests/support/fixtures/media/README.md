@@ -109,3 +109,36 @@ Path('film32.m2v').write_bytes(data)
 ffmpeg -fflags +genpts -i bars.m2v -i st.ac3 -c copy av.mkv
 ffmpeg -fflags +genpts -i bars.m2v -itsoffset 0.5 -i st.ac3 -c copy late.mkv
 ```
+
+### AAC-LC (MEDIA_STAGE12_DESIGN §8)
+
+```
+ffmpeg -f lavfi -i sine=frequency=1000:sample_rate=44100:duration=1 -ac 1 -c:a aac -aac_pns 0 -b:a 80k -f adts tone.aac
+ffmpeg -f lavfi -i sine=frequency=1000:sample_rate=22050:duration=1 -ac 2 -c:a aac -aac_pns 0 -b:a 80k -f adts st.aac
+```
+
+段 12b の TS は次のコマンドで作る。M4A と Xiph レース 4 枠の MKA は
+media_core が tone.aac の頭を外し、tests/support の mp4gen・mkvgen で組む。
+
+```sh
+ffmpeg -f lavfi -i testsrc2=size=64x48:rate=30:duration=1 -i tone.aac -c:v libx264 -profile:v baseline -g 10 -b:v 20k -c:a copy -muxdelay 0.7 -pat_period 1 av264.ts
+```
+
+段 13a (MEDIA_STAGE12_DESIGN §8)。左 8・上 6 画素を除く切り抜きと、絵ごとに明るさが変わる縞。
+
+```sh
+ffmpeg -loglevel error -f lavfi -i "nullsrc=s=64x48:r=30:d=1,geq=lum='40+4*N+64*gte(X,32)+24*lt(Y,6)':cb='80+96*gte(X,16)':cr='176-96*gte(X,16)'" -c:v libx264 -profile:v baseline -g 10 -qp 12 -x264-params aud=1 -f h264 s.264
+ffmpeg -loglevel error -r 30 -i s.264 -i tone.aac -c copy av264.mkv
+```
+
+段 13b。crop は上下で色も変える。seek は IDR 間隔を 10 枚に固定し、
+MKV の 25 fps と SPS の 30 fps を区別する。MP4 は mp4gen.avc で組み、
+末尾のゼロ・空 NAL・途中 40 バイトの破損・末尾の切断を別々に試す。
+
+```sh
+ffmpeg -loglevel error -f lavfi -i "nullsrc=s=64x48:r=30:d=1,geq=lum='40+4*N+64*gte(X,32)+24*lt(Y,6)+16*gte(Y,32)':cb='80+96*gte(X,16)+32*gte(Y,16)':cr='176-96*gte(X,16)-32*gte(Y,16)'" -c:v libx264 -profile:v baseline -g 10 -qp 12 -x264-params aud=1:crop-rect=8,6,6,4 -f h264 crop.264
+ffmpeg -loglevel error -f lavfi -i "nullsrc=s=64x48:r=30:d=1,geq=lum='40+4*N+64*gte(X,32)+24*lt(Y,6)':cb='80+96*gte(X,16)':cr='176-96*gte(X,16)'" -c:v libx264 -profile:v baseline -g 10 -qp 12 -x264-params aud=1:scenecut=0 -f h264 seek.264
+ffmpeg -loglevel error -r 25 -i seek.264 -c copy seek.mkv
+ffmpeg -loglevel error -f lavfi -i color=s=64x48:r=30:d=1 -c:v libx264 -profile:v high -x264-params aud=1 -f h264 high.264
+ffmpeg -loglevel error -f lavfi -i color=s=1280x720:r=30:d=1 -c:v libx264 -profile:v baseline -x264-params aud=1 -f h264 hd.264
+```

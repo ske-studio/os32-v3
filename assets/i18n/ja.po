@@ -3244,6 +3244,14 @@ msgid "cpu"
 msgstr "この CPU では再生できません (MMX と FPU が必要です)\n"
 
 msgctxt "app:mplay"
+msgid "baseline"
+msgstr "H.264 は Baseline だけ再生できます\n"
+
+msgctxt "app:mplay"
+msgid "too_large"
+msgstr "H.264 は 720×576 までの大きさだけ再生できます\n"
+
+msgctxt "app:mplay"
 msgid "notbuilt"
 msgstr "%s は、この版には入っていません (MEDIA_PATENT=1 で組むと再生できます)\n"
 
