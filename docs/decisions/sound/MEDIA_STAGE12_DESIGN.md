@@ -1,5 +1,5 @@
 # mplay の段 12・13・17 の設計 (AAC-LC の音・H.264 Baseline の絵 = 旗つき、CD の cue の中の MP3・Ogg)
-> 状態: **現行 (2027-01-01)** — 設計を確定した (起草 r1 → 独立レビュー → PM の採否を畳んだ物)。実装はまだ。段の状態は票 TASK_MEDIA が持つ。[MEDIA_DESIGN](MEDIA_DESIGN.md) (MD) の段 12・13・17 の細部で、違う所はこちらが正。[段 11 の細部](MEDIA_STAGE11_DESIGN.md) (S11) の続き。基点は段 11a・14・15a まで入った版 (段 11b・15b はまだ)。
+> 状態: **現行 (2027-01-01)** — 段 12・13 は実装した。段 13c (.ts・.avi の H.264) は作らない (U208、ユーザー 2027-01-01)。段 17 は実装中。段の状態は票 TASK_MEDIA が持つ。[MEDIA_DESIGN](MEDIA_DESIGN.md) (MD) の段 12・13・17 の細部で、違う所はこちらが正。[段 11 の細部](MEDIA_STAGE11_DESIGN.md) (S11) の続き。基点は段 11a・14・15a まで入った版 (段 11b・15b はまだ)。
 > 略号: ML = userland/lib/media、TP = lib/media/<名>、MP = userland/cmds/mplay。印: 【確】= コードを読んだ・PC で動かして確かめた、【見】= 見積もり、【未】= §12。OS32 のソースは「パス + 関数名」で指す。手本の行番号は h264bsd 42bcb5d・aacdec (AOSP android-4.1.2_r1) の物。
 > 前提: 前景 1 本・協調切替、前の版との互換なし、装置の故障・悪意への手当てなし (途中で切れたファイル・追いつかない機械は普通に起きる)、整数演算だけ、U204。KAPI (v130)・`MReader`・`MDecoder` の形は変えない。公開の口に足すのは `MW_SIZE` (os32_media.h) と `cd_track_path` (os32_cd.h) の 2 つ。GPL・LGPL の実装、h264-classic の `avcdeclib/`、SimpleMPEG、docs/archive は開いていない。
 ## 0. r1 → final の変更
@@ -20,7 +20,7 @@
 | 削-1・2 | 旗なしの player の記号の検査は置かない。`md_h264` の時刻の控えは 16 件 → 2 件 (番号 & 1。flush をまたいでも合う事を PC で確かめた) | §5-2・§4-2 |
 | 削-3 | 段 17 は一番小さい形: 外の曲は TOC に載せない。`cdimg`・`CD_Track`・`cd_track_add` は変えない (r1 は TOC に載せて `cdimg -l` に出した) | §6 |
 | U204 | h264bsd の 1 画素ずつ計算する輪は上流のまま入れる (PM 決定)。置き換えは §9 | §4-1 |
-| TS | 段 15a (.ts) が入ったので受け方を決めた: AAC (ADTS) は 12b、H.264 は 13c で**受ける** (約 35 行)。境目は「PES 1 つ = 絵 1 枚」(`cut` = 2 の意味を替え、開始符号で絵を切る約 30 行は作らない)。LATM (0x11) は断る | §4-5 |
+| TS | 段 15a (.ts) の AAC (ADTS) は 12b で受ける。LATM (0x11) と H.264 は断る (H.264 は U208) | §4-5 |
 | 追 | r1 の後に確かめた事: `h264bsdExtractNalUnit` の置き換えを実際に書き、11 本で上流と全バイト一致。`open` で SPS だけから大きさを読む手と `flush` の手順が動く。`pv_audio_type_defs.h` の 4 行で 67 個が両機種で旗なしに組める | §3-1・§4 |
 ## 1. 実物の確認と、親の設計との違い (手本 2 本を別の場所に写し、ホスト x86-64・i386-elf-gcc・powerpc-elf-gcc + qemu-ppc の利用者モードで組んで動かした。素材は ffmpeg の実行ファイル)
 | # | MD・S11 の決め | 実物【確】 | この設計 |
@@ -32,7 +32,7 @@
 | 5 | PowerPC の直しは h264-classic が手本 | 直しは要らない (qemu-ppc で 3 本の全画素が x86 と一致)。ffmpeg の復号とも全バイト一致 (4 スライス・参照 5 枚も) | h264-classic は開かない |
 | 6 | H.264 の RAM は 320×240 で約 2 MB、75 KB | 並べ替えなしでは面は参照の枚数 + 1 枚。確保の実測: 320×240・参照 3 枚 = 551 KB、640×480・参照 3 枚 = 2.16 MB、参照 1 枚 = 1.24 MB。.o は 90.7 KB (i386)・105.4 KB (PowerPC)。スタックは 1 関数 最大 約 2 KB | MD §10 の行を直す |
 | 7 | Main・High は profile で断る | SPS の読みは 66 以外も通す (Main は PPS、High は SPS で誤りになり、絵が 1 枚も出ない) | `md_h264` の `open` が profile の 1 バイトを見る |
-| 8 | MP4 は続いた標本を 1 印にまとめる。`cut` = 0 は置き場の全部が 1 単位 | ML/mr_mp4.c `mp4_fill` はその通り。生の AAC と H.264 は枠の境目を流れの中に持たない。`mr_mp4` は H.264 の `w`・`h`・`period`・`fps1000` を入れない。ML/mr_ts.c は H.264・AAC に名前だけを入れ (`extra` なし・`cut` = 0)、印は PES ごと | `cut` = 3「印 1 つ = 1 単位」と、`cut` = 2「同じ。ただし次の印が来るまで待つ」(§5-1) |
+| 8 | MP4 は続いた標本を 1 印にまとめる。`cut` = 0 は置き場の全部が 1 単位 | ML/mr_mp4.c `mp4_fill` はその通り。生の AAC と H.264 は枠の境目を流れの中に持たない。`mr_mp4` は H.264 の `w`・`h`・`period`・`fps1000` を入れない。ML/mr_ts.c は H.264・AAC に名前だけを入れ (`extra` なし・`cut` = 0)、印は PES ごと | `cut` = 3「印 1 つ = 1 単位」(§5-1) |
 | 9 | 旗なしの検査は `package_machines` | その検査は荷物の計画だけを見て実行像を見ない | make の規則で見る (§5-2)。.aac・.m4a の filetypes はいつも載せる |
 | 10 | 段 17: `mpcm_*` を libos32cd が呼ぶ | 今は cue に MP3・OGG の FILE が 1 つあると userland/lib/cd/cd_cue.c `parse` が像の全部を NOSYS にし、データの曲も読めない。単独の MP3・Ogg は mplay がもう鳴らす | libos32cd では復号しない (§6) |
 | 11 | Apache-2.0 の 2 本は NOTICE も | NOTICE があるのは aacdec だけ。h264bsd は LICENSE.md 1 枚 (Apache-2.0 の表示 + 包みの MIT) | §8 の末尾 |
@@ -82,15 +82,15 @@
 ### 4-2 `md_h264` (ML/patent/md_h264.c、約 180 行)
 | 口 | する事 |
 |---|---|
-| `open` | (1) `extra` が無い → NOSYS・`MW_UNKNOWN`。(2) **profile の 1 バイト** (`nal_len` ≥ 1 = `extra[1]`、0 = 最初の開始符号の後の 2 バイト目) が 66 でない → NOSYS・`MW_PROFILE`。(3) `h264bsdAlloc` → `h264bsdInit(st, 1)` (並べ替えなし。Baseline に B は無く、復号順 = 表示順)。(4) `extra` の SPS・PPS (avcC: `extra[5]` & 31 個の SPS、次の 1 バイトの数の PPS、それぞれ長さ 2 バイト + 本体。`nal_len` = 0 は開始符号で区切る) を**写しの置き場に 1 つずつ写して**渡す (長さが `extra_len` を出たら NOSYS)。(5) `st->sps[]` の最初の 1 つが無い (飛び越し・読めない SPS) → NOSYS・`MW_PROFILE`。(6) 大きさは上流の口 `h264bsdPicWidth`・`h264bsdPicHeight`・`h264bsdCroppingParams`・`h264bsdSampleAspectRatio` で読む。口は `st->activeSps` を見るので、**この間だけ `st->activeSps = st->sps[k]` にして読み、0 に戻す** (最初のスライスで上流が決め直す。この手で 5 本の値が合い、後の復号も変わらない【確】)。MB 数 > 1,620 (720×576) → NOSYS・`MW_SIZE`。`s->w`・`s->h` = 切り抜いた後、`s->par_n/par_d` = 比 (0 なら 1:1)。(7) `s->period` が 0 なら VUI の `timingInfoPresentFlag` で 2,000,000 × `numUnitsInTick` ÷ `timeScale` (µs。30 枚/秒の実物は 1/60)、無ければ 33,333。**`s->fps1000` が 0 なら 1,000,000,000 ÷ `period`**。失敗の時は全部解放して `*d` を書かない |
-| `put(u)` | NAL を順にたどる (`nal_len` 1〜4 = 長さ欄をバイトから組む、0 = `start_code`)。**尻の 0 を落とし**、種類 1・5・7・8 だけを `h264bsdDecode(st, 本体, 長さ, 番号, &used)` に渡す。番号 = 絵の通し番号で、時刻は `pts[番号 & 1]` に控える (上流は絵の最初のスライスの番号を返す)。`PIC_RDY` → `h264bsdNextOutputPicture` を尽きるまで呼び、番地と時刻を**控え 2 件**に入れる。`HDRS_RDY` → 幅・高さ・切り抜きが開いた時と違えば NOSYS (`flush` の後にも 1 回来る。同じなら続ける)。`used` = 0 なら**同じ番地で**もう一度呼ぶ。`ERROR`・`PARAM_SET_ERROR` → その NAL を捨てて続ける。`MEMALLOC_ERROR` → NOSPC。補充が失敗していたら IO。0 を返す (1 は返さない)。`put(0)` は何もしない |
+| `open` | (1) `extra` が無い → NOSYS・`MW_UNKNOWN`。(2) **profile の 1 バイト** (`nal_len` ≥ 1 = `extra[1]`、0 = 最初の開始符号の後の 2 バイト目) が 66 でない → NOSYS・`MW_PROFILE`。(3) `h264bsdAlloc` → `h264bsdInit(st, 1)` (並べ替えなし。Baseline に B は無く、復号順 = 表示順)。(4) `extra` の SPS・PPS (avcC: `extra[5]` & 31 個の SPS、次の 1 バイトの数の PPS、それぞれ長さ 2 バイト + 本体。`nal_len` = 0 は開始符号で区切る) をそのまま渡す (`extra` は読み手が確保した専用の写しで、使うのは `open` だけ。上流は 03 を外す時に書き換える) (長さが `extra_len` を出たら NOSYS)。(5) `st->sps[]` の最初の 1 つが無い (飛び越し・読めない SPS) → NOSYS・`MW_PROFILE`。(6) 大きさは上流の口 `h264bsdPicWidth`・`h264bsdPicHeight`・`h264bsdCroppingParams`・`h264bsdSampleAspectRatio` で読む。口は `st->activeSps` を見るので、**この間だけ `st->activeSps = st->sps[k]` にして読み、0 に戻す** (最初のスライスで上流が決め直す。この手で 5 本の値が合い、後の復号も変わらない【確】)。MB 数 > 1,620 (720×576) → NOSYS・`MW_SIZE`。`s->w`・`s->h` = 切り抜いた後、`s->par_n/par_d` = 比 (0 なら 1:1)。(7) `s->period` が 0 なら VUI の `timingInfoPresentFlag` で 2,000,000 × `numUnitsInTick` ÷ `timeScale` (µs。30 枚/秒の実物は 1/60)、無ければ 33,333。**`s->fps1000` が 0 なら 1,000,000,000 ÷ `period`**。失敗の時は全部解放して `*d` を書かない |
+| `put(u)` | NAL を順にたどる (`nal_len` 1〜4 = 長さ欄をバイトから組む、0 = `start_code`)。**尻の 0 を落とし**、種類 1・5・7・8 だけを `h264bsdDecode(st, 本体, 長さ, 番号, &used)` に渡す。番号 = 絵の通し番号で、時刻は `pts[番号 & 1]` に控える (上流は絵の最初のスライスの番号を返す)。`PIC_RDY` → `h264bsdNextOutputPicture` を尽きるまで呼び、番地と時刻を**控え 2 件**に入れる。`HDRS_RDY` → 幅・高さ・切り抜きが開いた時と違えば NOSYS。`used` = 0 なら**同じ番地で**もう一度呼ぶ。`ERROR`・`PARAM_SET_ERROR` → その NAL を捨てて続ける。`MEMALLOC_ERROR` → NOSPC。補充が失敗していたら IO。0 を返す (1 は返さない)。`put(0)` は何もしない |
 | `get` | 控えから 1 件。`pl[0]` = 面 + 切り抜きの上 × 幅 + 左、`pl[1]`・`pl[2]` = 色の面 (位置は半分)、`pitch` = MB の幅 × 16・× 8・× 8、`vf` = 0、`pts` = 控えた時刻 |
-| `flush` | `h264bsdShutdown` → `h264bsdInit(st, 1)` → SPS・PPS を渡し直す。控えを空に (途中で flush → 次の IDR から誤り 0 で続く事を 2 本で確かめた【確】) |
+| `flush` | 控え・番号・失敗の印を空にするだけ (上流の状態は残す。枠が次の IDR まで捨てるので、送った後の絵は IDR から正しく出る。段 13b の場面で確かめた) |
 | `close` | `h264bsdShutdown` → `h264bsdFree` → free |
 - **面の寿命**: `get` が返した面は「次の `put`・`flush`・`close` まで」有効。ML/media.c `media_step` は出し待ち (`m->wait`) がある間 `put` を呼ばない【確】。
 - **メモリ**: 面 = (SPS の参照の枚数 + 1) × (MB 数 × 384 + 47) B、ほかに MB あたり約 300 B (§1 の 6)。level は見ない (上流も断らない【確】)。
 ### 4-3 絵の境目・鍵・時刻 (ML/unit.c)
-- **`cut` = 3 (MP4・MKV、段 15b の AVI)**: 印 1 つ = 絵 1 枚。**`cut` = 2 (.ts)**: 同じく印 1 つ = 絵 1 枚。ただし印は束が来るたびに伸びるので、**次の印が来るか eof になるまで 0 (もっと要る) を返す** (3 行)。開始符号で絵の切れ目を探す事はしない。
+- **`cut` = 3 (MP4・MKV)**: 印 1 つ = 絵 1 枚。開始符号で絵の切れ目を探す事はしない。
 - 鍵と参照は中身で決める (`h264_flags`、約 15 行。NAL は `nal_len` か `start_code` でたどる): **鍵 = 種類 5 の NAL がある**、**参照 = 最初のスライスの `nal_ref_idc` が 0 でない**。入れ物の旗は使わない。
 - 時刻 = 印の時刻、無ければ `s->disp`。その後 `s->disp` = 時刻 + `period`、`u->dur` = `period`。
 ### 4-4 遅れ・送り・壊れた流れ・音の補充
@@ -101,15 +101,13 @@
 | 途中で切れた・壊れた | 切れた最後の NAL は捨てる (23 枚目まで出た)。途中 40 バイトを壊した流れは上流が前の絵で埋め、60 枚出た【確】。絵が出なかった `put` の分、飛ばした枚数が 1 ずれる事がある (手当てしない) |
 | 大きさが途中で変わる | NOSYS → 絵を外して音だけ (ML/media.c `put_video`。MPEG-2 と同じ) |
 | 音の補充 | `void h264bsd_row(void)` = 「今の復号器の `vo->pump` が立っていれば `sndl_pump`、失敗を覚える」(ML/md_mpv.c と同じ `d->vo->pump`。今の復号器はファイルの中の変数 1 つで指す)。640×480 で 1 枚に約 14 回【見】 |
-### 4-5 .ts・.m2ts (段 15a の ML/mr_ts.c に足す。AAC は段 12b、H.264 は段 13c)
-- **受ける** (H.264 の側は約 35 行)。理由: Main・High に「Baseline だけ」の文を出すには、どのみち SPS を読む約 25 行が要る。受ける分はその上に約 10 行で、絵を開始符号で切る仕組みは要らない (ffmpeg が作った .ts は 30 PES とも絵 1 枚ずつで、鍵の PES の最初の束に 区切り・SPS・PPS が入っていた【確】)。.ts の H.264 の大半は Main・High で、文が出て音だけになる (§10)。
+### 4-5 .ts・.m2ts (段 15a の ML/mr_ts.c に足す。AAC だけ、段 12b)
 - **AAC (12b)**: `ts_tables` は 0x0F だけを `MC_AAC` にし、**0x11 (LATM) は `MC_OTHER`**、`identify` が名前 `AAC LATM` で断りに回す (今は旗なしで「この版には入っていません」と出るが、旗つきでも鳴らないので文を替える)。0x0F は `identify` の今の音の集め (4 KiB) を通し、ML/mx.c `mx_audio_head` に `MC_AAC` の枝を足す: `adts_sync` で最初の頭を探して `hz`・`ch`・`extra` 2 バイト・名前 `AAC` (頭が無ければ今の音と同じく 0)。`cut` は 0 のまま (PES に枠がいくつ入っても `md_aac` が頭をたどる)。ADTS の頭は置き場に残し、`md_aac` が飛ばす。約 15 行。
-- **H.264 (13c)**: (1) `ts_open` の最初の PES 探しで、H.264 は「その束の中身に SPS (種類 7) の開始符号がある PES」だけを始まりにする (MPEG-2 の `0x1b3` の条件と同じ場所。3 行)。(2) `identify` は同じ 4 KiB の集めを通し、ML/mx.c `mx_h264_extra` (約 15 行) が「SPS の開始符号から、7・8 でない最初の NAL の開始符号の前まで」を `extra` に写す (`nal_len` = 0、`cut` = 2)。PPS が 1 つも無い・1 MiB の中に SPS が無い → `mx_other` で名前 `H.264`・`MW_UNKNOWN` (音だけ)。大きさ・profile・枚数/秒は `md_h264` の `open` が同じ道で決める。(3) 送りの鍵: ML/unit.c に `h264_key` (種類 7 の開始符号の位置。`mpv_key` と同じ形、6 行) を足し、ML/mr_raw.c `raw_key` が絵の流れが `MC_H264` の時にそれを使う (2 行)。`ts_scan` と `pes_seek` は変えない。送った先は SPS のある PES で、枠は IDR まで捨てる (IDR の無い放送の流れは Main・High で、先に断っている)。
-- 前提は「PES 1 つ = 絵 1 枚」。PES に絵が 2 枚入った流れは 2 枚目の時刻が 1 枚ずれ、3 枚以上は控えからあふれて落ちる。絵が PES をまたぐ流れは上流がスライスをつないで出すが、鍵の印がずれる事がある (どちらも手当てしない)。段 15b の .avi は 1 chunk = 絵 1 枚なので `cut` = 3 と `mx_h264_extra` をそのまま使う (15b の中で約 10 行)。
+- **H.264 (.ts・.avi) は作らない** (U208): .ts の H.264 は大半が Main・High で、映る物がほとんど無い。`md_h264` の `open` は `extra` が無いので名前 `H.264`・`MW_UNKNOWN` で断り、音だけ流す。
 ## 5. 共通の変更
 ### 5-1 枠 (ML)
-- media_int.h: `cut` の注釈に「2 = 印 1 つが 1 単位で、次の印を待つ」「3 = 印 1 つが 1 単位」。`Adts`・`adts_header`・`adts_sync`・`h264_key`・`mx_h264_extra` の宣言。sdk/include/os32/os32_media.h の理由に `MW_SIZE` (大きさが上限を超える) を末尾に足す。
-- unit.c `media_unit`: `cut` = 3 → `u->n` = `u->eat` = 先頭の印の長さ。絵なら §4-3 (計 約 30 行)。`cut` = 2 は 13c。
+- media_int.h: `cut` の注釈に「3 = 印 1 つが 1 単位」。`Adts`・`adts_header`・`adts_sync`・`h264_nal` の宣言。sdk/include/os32/os32_media.h の理由に `MW_SIZE` (大きさが上限を超える) を末尾に足す。
+- unit.c `media_unit`: `cut` = 3 → `u->n` = `u->eat` = 先頭の印の長さ。絵なら §4-3 (計 約 30 行)。
 - media.c `prepare` の絵の枝 (P1-1): `rc = dec->open(...)` の後で `info.v_w`・`v_h`・`v_fps1000` を書く (今は前)。`rc == OS32_ERR_NOSYS` なら `info.v_why = s->why ? s->why : MW_UNKNOWN` にして `continue`、ほかの負は今のまま返す。`put_video` の NOSYS も `s->why` があればそれを書く。`media_step`: `put_video` の後の `skip_key` の更新を、`MC_H264` なら 1 → 0 に (P3-2、1 行)。
 - mr_mp4.c: `add_track` が `MC_AAC`・`MC_H264` に `cut` = 3。`mp4_fill` はその流れで**標本を 1 つずつ `mx_push`** (まとめる輪を回さない)。絵の印には stts から出した時刻 (`Mp4Cur` に刻みの積算と stts の位置を足し、`mp4_step`・`rewind_table` で進める。11b が時刻の表を先に入れていればそれを使う)。`mp4_table` で刻みの合計を取り、絵は `period` = 長さ ÷ 標本の数、`fps1000` = 標本の数 × 1,000 ÷ 長さ (秒)。音の印は `MP_NOPTS` のまま。約 25 行。
 - mr_mkv.c (P1-4): `mkv_track` が `MC_AAC`・`MC_H264` に `cut` = 3。`mkv_fill`: `extra` を前に付けるのは `s->cut == 1` の時だけ。`cut` = 3 はレースの枠ごとに `mq_room` + `memcpy` + `mq_put` (時刻は最初の枠だけ、残りは `MP_NOPTS`)。入り切らなければ次の枠の番号を `Mkv` に控えて 0 を返し、続きから (`discard` で 0 に戻す)。約 15 行。
@@ -148,7 +146,6 @@
 | 12b | .m4a・.mp4・.mkv・.ts の AAC、`cut` = 3、断りの名前 | 12a | §3-3・§4-5・§5-1・§5-4 | `media_core` | `mark_unit` = `cut` 3 で置き場の全部を返す (`FAIL M4A frames`)。`mkv_lace` = レースを 1 印にまとめる (`FAIL MKA frames`) | .m4a が最後まで鳴る。HE-AAC の .m4a が鳴って `HE-AAC` と出る。5.1 ch は断る。AAC の .ts が鳴る |
 | 13a | h264bsd の取り込み、.mp4・.mkv の H.264 が映る | 12b | §4-1〜4-4・§5-1・§5-4 | `media_core`・`third_party_licenses`・`package_machines` | `h264_crop` = 切り抜きの位置を足さない (`FAIL H264 crop`)。`mkv_prefix` = `cut` 3 でも `extra` を前に付ける (`FAIL MKV H264 frames`) | 320×240・30 枚/秒の Baseline + AAC の .mp4 (1 分以上) で絵と音がずれず、終わりに飛ばした枚数が出る |
 | 13b | 送り・遅れ・断り・尻の 0、実測を MD §7 へ | 13a (MP4 の送りの場面は 11b の後) | §4-4・§5-1・§8 | `media_core` | `h264_key` = IDR でない絵も鍵にする (`FAIL H264 seek`)。`h264_tail` = NAL の尻の 0 を落とさない (`FAIL H264 zeros`) | .mkv で ← → が効く。High の .mp4 は文を出して音だけ。640×480 は枚数を記録するだけ (合否にしない) |
-| 13c | .ts の H.264 (`cut` = 2、SPS から `extra`、送りの鍵) | 13b (15a は入っている) | §4-3・§4-5 | `media_core` | `ts_wait` = `cut` 2 で次の印を待たない (`FAIL TS H264 frames`)。`ts_sps` = SPS の無い PES から始める (`FAIL TS H264 start`) | Baseline の .ts が映って鳴り、← → が効く。High の .ts は「Baseline だけ」の文で音だけ |
 | 17 | cue の外の曲 | 無し | §6 | `media_core` | `cue_ext` = 外の曲で並びを切らない (`FAIL cue list`) | データ + .ogg の曲の cue (tools/cdimg/mkcdtest.py に 1 つ足す) で `cdimg -l`・`-a` が通り、`mplay x.cue` が順に鳴らし、n・p・`-n 2-3` が効く。外の曲が無い cue の p が今と同じ |
 - 触る検査の残りは、変えたパスからスキル os32-touched-checks で引く。登録検査は足さない。完了条件は ROLES §0 (触った機種の `make all` と触った検査) + §5-2 の末尾。
 | ファイル | 変更 | 行【見】 | 段 |
@@ -158,24 +155,23 @@
 | ML/mr_raw.c、ML/media_int.h | §3-4 | +60・+5 | 12a |
 | build/config.mk・libs.mk・apps.mk (+ PowerMac の印の置き場)、ML/formats.c | §5-2 | +1・+22・+16・+6 | 12a |
 | ML/unit.c、ML/mr_mp4.c、ML/mr_mkv.c | §5-1 | 12b: +8・+6・+15 / 13a: +22・+20・0 | 12b / 13a |
-| ML/mr_ts.c、ML/mx.c、ML/unit.c、ML/mr_raw.c | §4-5 | 12b: ±6・+10 / 13c: +10・+15・+9・+2 | 12b / 13c |
+| ML/mr_ts.c、ML/mx.c | §4-5 | ±6・+10 | 12b |
 | TP/h264bsd/ (新、.c 26 + .h 29、上流 0.78 MB)、README.OS32 | §4-1 | 直し 約 40 | 13a |
 | ML/patent/md_h264.c (新)、ML/media.c、os32_media.h | §4-2・§5-1 | +180・±10・+1 | 13a |
 | MP/src_media.c、assets/i18n/en.po・ja.po、docs/manpages/mplay.1、assets/filetypes (.aac・.m4a) | §5-4 | +8・+8・+10・+2 | 12a・13a |
 | userland/lib/cd/cd_cue.c・cd_wave.c・cd_core.c・cd_int.h、sdk/include/os32/os32_cd.h、MP/mplay.c・mplay.h・src_cd.c | §6 | +14・±2・+6・+1・+1・+34・+3・+5 | 17 |
 | LICENSES/aacdec.txt・h264bsd.txt、THIRD_PARTY.md、build/sources/ownership.mk、userland/deploy.yaml | §8 の末尾 | 各 2〜6 | 12a・13a |
 | tests/sound/media_core.py、tests/support/ (mp4gen.py・mkvgen.py・fixtures/media/)、tests/registry.toml | §8 | 場面ごと 約 30 | 各段 |
-- **mplay.bin**: 旗なしは段 12a・12b・13c の読み手と 17 の分で約 +2 KB (両機種)。旗つきは約 +150 KB (x86)・+180 KB (PowerMac)【見: TP の .o の合計 157・186 KB から呼ばれない関数を引き、包みを足した】。cdimg は約 +0.2 KB。**RAM** (旗つき): AAC +48 KB、H.264 は 320×240 で約 0.6 MB、640×480 で約 1.3〜2.2 MB。
+- **mplay.bin**: 旗なしは段 12a・12b の読み手と 17 の分で約 +2 KB (両機種)。旗つきは約 +150 KB (x86)・+180 KB (PowerMac)【見: TP の .o の合計 157・186 KB から呼ばれない関数を引き、包みを足した】。cdimg は約 +0.2 KB。**RAM** (旗つき): AAC +48 KB、H.264 は 320×240 で約 0.6 MB、640×480 で約 1.3〜2.2 MB。
 ## 8. 検査・許諾
 - `media_core` に場面を足す。**組むのは 1 回、リンクを 2 回** (旗なしの player = 今の場面の全部、旗つきの player = formats.c を `-DMEDIA_PATENT=1` で組み直した物 + ML/patent + TP の 2 本 = 下の場面)。組む時間は開発機で約 +4 秒【確】→ registry の秒を直す。`sources` に TP/aacdec・TP/h264bsd・ML/patent を足す。
 - 置く素材 (各 2〜19 KB。コマンドは fixtures/media/README.md に): `tone.aac` (1 kHz・1 秒・44.1 kHz 1 ch、`-c:a aac -aac_pns 0 -f adts`)、`st.aac` (2 ch・22.05 kHz)、`s.264` (色の縞 64×48・30 枚・`-c:v libx264 -profile:v baseline -g 10 -f h264`)、`crop.264` (50×38)、`high.264` (`-profile:v high` の数枚)、`hd.264` (黒 1 枚の 1280×720)、`av264.mkv`・`av264.ts` (`s.264` + `tone.aac` を `-c copy`)。.mp4・.m4a は tests/support/mp4gen.py が流れから組む (avcC・esds・長さ欄つきの標本)。レースつきの .mka は自作 (tests/support/mkvgen.py、約 40 行)。
 | 段 | 自作 (Python) の変形 | 場面で見る事 |
 |---|---|---|
-| 12a | CRC つきの頭に付け替え、**途中の枠の間に屑 100 B**、ch の欄を 6 に、尻を切る | フレーム数・高さ・名前・長さの見積もり (±5 %)、CRC つきと屑の後で同じ数、`AAC 5.1ch` の断り、切れた物が終わる、送りの後の最初の 1,024 フレームが無音で時計が合う |
-| 12b | mp4gen で設定を替える: 普通、**HE-AAC の印つきに全体を作り直した物** (種類 5・Hz 番号・ch・拡張の Hz 番号・種類 2 の順)、`extra` なし。mkvgen でレース 4 枠。`av264.ts` の PMT の 0x0F を 0x11 に | フレーム数と高さ、`HE-AAC` の名前、`extra` なしの断り、レースの枠が全部鳴る、読みの回数が S11 の線の内、.ts の音のフレーム数 (絵は「入っていません」)、`AAC LATM` の断り |
+| 12a | CRC つきの頭に付け替え、**途中の枠の間に屑 100 B**、ch の欄を 6 に、尻を切る | フレーム数・高さ・名前・長さの見積もり (±5 %)、CRC つきで同じ数、屑の後は再同期の後の枠数が揃う (屑の直前の 1 枠は、次の頭が続かないので飛ばす)、`AAC 5.1ch` の断り、切れた物が終わる、送りの後の最初の 1,024 フレームが無音で時計が合う |
+| 12b | mp4gen で設定を替える: 普通、**HE-AAC の印つきに全体を作り直した物** (種類 5・Hz 番号・ch・拡張の Hz 番号・種類 2 の順)、`extra` なし。mkvgen でレース 4 枠。`av264.ts` の PMT の 0x0F を 0x11 に | フレーム数と高さ、`HE-AAC` の名前、`extra` なしの断り、レースの枠が全部鳴る、読みの回数が S11 の線の内、.ts の音のフレーム数 (絵は「この形式は再生できません」)、`AAC LATM` の断り |
 | 13a | mp4gen で `s.264`・`crop.264` + 音 | 30 枚の順と間隔 (stts の時刻)、縞の色の平均と位置 (切り抜きの左上)、音のフレーム数、`-i` の大きさと枚数/秒、`-v`・`-a`、.mkv でも同じ枚数 |
 | 13b | NAL の尻に `00 00 00` を足す、途中 40 B を壊す、尻を切る、`high.264`・`hd.264` を .mp4 に | 送った先が IDR (.mkv)、1 秒超の遅れで IDR まで飛ぶ、尻の 0 つきが全部映る、「Baseline だけ」「720×576 まで」の文と音だけ続く事、壊れた物・切れた物が終わる |
-| 13c | `av264.ts` の最初の鍵の PES を削った物、`high.264` を .ts に (`-c copy`) | .ts で 30 枚と音、送った先が IDR、頭が鍵でない物は次の SPS から始まる、High の .ts が文を出して音だけ |
 | 17 | player で `cd_open`・`cd_toc`・`cd_track_path`・`src_cd_open` を代役にする | データ 1 + 像の曲 + 外の曲 2 の並びと開く順、`-n` の範囲、外の曲が無い TOC は 1 項目、p で戻る先 |
 - ビッグエンディアンはホストの検査で見えない。段 12a・13a の完了条件に「qemu-ppc で、素材の PCM・画素のハッシュが x86 と一致」を 1 回 (手順は README.OS32。登録しない)。cue の読み (cd_cue.c) をホストで組む検査は無いので、受入で見る。
 - **許諾の書類**: LICENSES/aacdec.txt = Apache-2.0 の全文 + 上流の NOTICE。LICENSES/h264bsd.txt = 上流の LICENSE.md + Apache-2.0 の全文。TP/<名>/README.OS32 に版・取得元・SHA-256・置いたファイル・切った旗・直した所。THIRD_PARTY.md に 2 行 (「既定の配布物には入らない」と書く)、build/sources/ownership.mk に「第三者の物」。userland/deploy.yaml で /sys/licenses/ へいつも置く (旗で分けない)。特許の事実は MD §9 のまま。
@@ -183,16 +179,16 @@
 - h264bsd の 1 画素ずつの輪: 予測の補間 (h264bsd_reconstruct.c)、境目のぼかし (h264bsd_deblocking.c。開発機では時間の約 4 割)、イントラ予測、逆変換 → MMX・AltiVec か 32 bit 単位に。README.OS32 に残した場所と理由を書く。遅れた時にぼかしを省く・絵を間引く手。重ね合わせの面へ直に出す (写し 1 回を消す)。aacdec の MDCT の MMX・AltiVec。
 ## 10. 正直な所
 - **配布物 (旗なし) で増えるのは段 17 だけ**: MP3・Ogg の曲を持つ cue が開け、順に鳴る。.aac・.m4a・H.264 の .mp4 は理由の 1 行が出るだけ。
-- 旗つきで自分で組むと: AAC-LC (1・2 ch、8〜96 kHz) が鳴る。HE-AAC は**こもった音** (LC の部分だけ。v2 は 1 ch) で鳴り、設定に印がある物だけ `HE-AAC` と出る (印の無い物は `AAC` のまま、こもって鳴る)。H.264 は Baseline の 720×576 までだけで、今の動画の大半 (Main・High、HD) は文が出て音だけになる。**.ts・.m2ts の H.264 はほとんどがそれに当たる** (映るのは古い携帯向けの配信の切れ端と、自分で Baseline に変換した物)。
+- 旗つきで自分で組むと: AAC-LC (1・2 ch、8〜96 kHz) が鳴る。HE-AAC は**こもった音** (LC の部分だけ。v2 は 1 ch) で鳴り、設定に印がある物だけ `HE-AAC` と出る (印の無い物は `AAC` のまま、こもって鳴る)。H.264 は Baseline の 720×576 までだけで、今の動画の大半 (Main・High、HD) は文が出て音だけになる。.ts・.m2ts・.avi の H.264 は断って音だけ流す (U208)。
 - 速さ (全部【見】。測ったのは開発機だけ: 320×240 が 0.22 ms/枚、640×480 が 0.80 ms/枚): AAC は両機種で届く。H.264 320×240 は Ra266・G4 とも境目 (15〜25 枚/秒)、640×480 は届かない (4〜8 枚/秒)。届かない時は捨てられる絵が無いので「数秒止まって飛ぶ」動きになり、MPEG-2 より見苦しい。.aac の長さは見積もり。AAC の頭の詰め物の分 (約 20〜50 ms)、音が絵より遅れる。`cdimg -l` に外の曲は出ない。1 本の MP3・FLAC を曲に分けた cue は今までどおり開けない。リポジトリに、配布物に入らない第三者のソースが約 2.3 MB (230 ファイル) 増える。
 ## 11. PM 決定と未決
 - **PM 決定** (r1 の問いと推奨): h264bsd の 1 画素ずつの輪は上流のまま入れ、機能が揃った後の速さの仕事で置き換える。HE-AAC は断らずに LC の部分を鳴らす。.aac・.m4a の filetypes と許諾の 2 文はいつも配る。H.264 の上限は 720×576 (MB 1,620 個)。77・88 で Baseline 互換の印つきの物は受けない。記号の検査は make の規則 1 つ。旗つきの木からの配備は手当てしない。段 17 は §6 の形 (外の曲は TOC・`cdimg -l` に出さない)。.ts の LATM は断る。
-- **未決: 無し** (P2-4 は、外の曲が無い時の動きを 1 つも変えない形にしたので、聞く事が残らない。.ts の H.264 は「受ける」に決めた。断るだけにするなら §4-5 の H.264 の項と段 13c を外せば済み、その時は `md_h264` の `open` の (1) が「この形式は再生できません (H.264)」を出して音だけになる)。
+- **未決: 無し** (P2-4 は、外の曲が無い時の動きを 1 つも変えない形にしたので、聞く事が残らない。.ts・.avi の H.264 はユーザーが作らないと決めた = U208)。
 ## 12. 未確認
 - 実機・エミュレータでの動きと速さの全部 (PC での照合まで)。mplay にリンクした後の大きさ。OS32 の SDK の旗と newlib での組み (cross の gcc に近い旗で別の場所で組んだだけ)。make の型規則が ML/patent に当たる事と、実物の mplay.elf の `nm`。ビッグエンディアンは qemu-ppc の利用者モード (750) で AAC 5 本・H.264 3 本だけ。G4 の実機は未確認。
 - **HE-AAC の実物は作れなかった** (ffmpeg に符号器が無い)。「LC の部分だけ鳴る」は上流のコードの読み。AAC の LTP・960 フレーム・ch の欄 0 は試していない (断る側)。
-- H.264: 参照でない絵を持つ流れ (libx264 の Baseline は作らない。捨てる枝は MPEG の B と同じコードで、足すのは `h264_flags` の 1 行)、FMO・ASO・冗長スライス、level 3 超、`h264bsd_row` を挟んだ時の間隔、復号の中から `sndl_pump` を呼ぶ道。§4-1 ①・`open`・`flush` は PC の試しの形で確かめただけで、`md_h264` としては未実装。
-- .ts: 見た実物は ffmpeg が作った 1 本だけ。放送・HLS・Blu-ray の実物で「PES 1 つ = 絵 1 枚」「鍵の PES の最初の 4 KiB に SPS と PPS」が成り立つかは未確認。§4-5 は読んで決めただけで、動かしていない。段 15b (.avi) はまだ無い。
+- H.264: 参照でない絵を持つ流れ (libx264 の Baseline は作らない。捨てる枝は MPEG の B と同じコードで、足すのは `h264_flags` の 1 行)、FMO・ASO・冗長スライス、level 3 超、`h264bsd_row` を挟んだ時の間隔、復号の中から `sndl_pump` を呼ぶ道。エミュレータと実機での再生。
+- .ts: 放送・HLS・Blu-ray の実物の AAC は未確認 (見た物は ffmpeg が作った 1 本)。
 - avcC の並びは ffmpeg の実物 1 本で見ただけ。mkvmerge が作るレースの形の実物は見ていない (nestegg が枠に分けて返す)。cue の実物も見ていない (種類を見ずに「知らない語は外」にしたので、語の違いは効かない)。AAC-LC・H.264 Baseline の特許の状況 (MD §9 のまま)。
 ## 13. 採らなかった指摘・形を変えて採った指摘
 - 採らなかった指摘は無い。P2-3 の 3 つ目だけ形を変えた: `nal_ref_idc` を 0 に書き換えると、スライスの頭から参照の印の 1 bit (`dec_ref_pic_marking`) が無い読みになり、後ろが 1 bit ずれて解けない流れになる (手本 h264bsd_slice_header.c 302 行)。正しく作り直すには検査の側に約 40 行の bit の書き換えが要り、確かめる製品の行は 1 行なので、その場面は置かず §12 に書いた。

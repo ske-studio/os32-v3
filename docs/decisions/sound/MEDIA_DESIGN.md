@@ -65,7 +65,7 @@
 | .mpg・.vob (`mr_ps`、6・8) | MP1/2/3、AC-3、LPCM | MPEG-1、MPEG-2 |
 | .mp4・.mov・.m4a (`mr_mp4`、11〜13) | MP3、AC-3、PCM (続いた標本は 1 つの印にまとめる)、AAC (旗) | MPEG-1・2、H.264 (旗) |
 | .mkv (`mr_mkv`、14) | MP2/3、AC-3、PCM、AAC (旗) | MPEG-1・2、H.264 (旗) |
-| .avi・.ts (`mr_avi`・`mr_ts`、15) | MP1/2/3、AC-3、PCM (AVI)、AAC (旗) | MPEG-1・2、H.264 (旗) |
+| .avi・.ts (`mr_avi`・`mr_ts`、15) | MP1/2/3、AC-3、PCM (AVI)、AAC (旗) | MPEG-1・2 (H.264 は断る、U208) |
 ## 3. 境目
 ### 3-1 公開の口 (sdk/include/os32/os32_media.h、C89。宣言はヘッダが持つ)
 | 口 | 戻り値 (0 = 成功。名前は OS32_ERR_*) |
@@ -81,7 +81,7 @@
 - `sndl_init`・`sndl_open`・`sndl_close` と `gfx2_draw_enter`・`gfx2_draw_close` は呼び手の仕事 (CDD §5 と同じ約束)。装置が開けない時、呼び手は `MEDIA_NOAUDIO` で開き直す (絵だけ流れる。音だけのファイルは NOSYS)。`sndl_voice_new` は sndl が開いていなくても成功するので、ライブラリは確かめない。
 ### 3-2 中の型と宣言
 型・関数と 1 つずつの約束は ML/media_int.h の宣言と注釈が持つ。形式を足す時に触るのは ML/formats.c の 2 本の表だけ (旗つきの `MEDIA_PATENT_ROWS` は段 12 で足す、§6)。
-- **使う段で足す** (NOSYS のスタブは置かない)。`MStream` の `extra`・`nal_len` (avcC・esds) と `cut` = 2 (H.264 の NAL の境目) は段 11 から使う。
+- **使う段で足す** (NOSYS のスタブは置かない)。`MStream` の `extra`・`nal_len` (avcC・esds) は段 11 から、`cut` = 3 (印 1 つが 1 単位) は段 12 から使う。
 - 時計は音と絵で別に持つ: `Media.next_pts` は次の音の時刻、`video_end` は最後に出した絵の表示の終わり。`MStream` は次に見せる絵の時刻と、前の参照の時刻・長さ・つなぎ目の補正量を持つ。
 - `prepare` は元の ch 数を `MediaInfo.a_ch` に残し、3 ch 以上を受けるデコーダーは 2 ch に混ぜるので `aout_open` に 2 を渡す。
 - **読む位置** (MP4・MKV・AVI): `fill` は `want` の流れの次の標本から始め、その流れの標本のうち塊の中にある物を全部積む。始めるのは、その置き場に 32 KiB 以上の空きがある時だけ。音と絵が離れて置かれたファイルでも、読んだ塊は使い切ってから替わる。PS・TS の位置は 1 つで、入らない時はその PES の手前で止まる。eof の付いた流れの中身は、積まずに飛ばす。
@@ -241,7 +241,7 @@ mplay [-i] [-a|-v] [-r] [-t 分:秒] [-n 曲[-曲]] FILE...     (userland/cmds/m
 | 10 | 動画の送り・ファイラから開く | PS と生の流れの送り、filetypes、man、§7 の表を実測に (230) | → で必ず先へ進む。GUI の端末から開いて戻る | `package_machines`、`docs_links`・`docs_source_refs` | 3-5・8 |
 | 11 | .mp4・.mov | 自作の読み手、流れごとの位置 (段 11 の細部) | 音と絵が交互の物・離れた物の両方 (MPEG-2 + MP3 で) | `third_party_licenses` | 3-2 |
 | 12 旗 | .aac・.m4a | aacdec を C に、ADTS ([段 12・13・17 の細部](MEDIA_STAGE12_DESIGN.md)) | 旗つきで鳴る。旗なしは断る文言 | `third_party_licenses`、`package_machines` | 2・6 |
-| 13 旗 | H.264 の .mp4・.mkv・.ts | h264bsd、`md_h264` (同上) | 320×240 の Baseline。Main・High は断る文言 | 同上 | 4・6 |
+| 13 旗 | H.264 の .mp4・.mov・.mkv | h264bsd、`md_h264` (同上) | 320×240 の Baseline。Main・High は断る文言 | 同上 | 4・6 |
 | 14 | .mkv | nestegg + 識別の数行 (170) | MPEG-2 + AC-3、旗つきで H.264 + AAC | `third_party_licenses` | 2・3-2 |
 | 15 | .avi・.ts | 自作の読み手 2 つ (540) | MPEG-2 + AC-3 か MP3 | — | 3-2・3-5 |
 | 16 | NP21/W で装置に解かせる | `md_hw` (120) | NP21/W で .mpg | — | 4 |
