@@ -300,7 +300,7 @@ ISO 9660 Level 1 を読み取り専用で VFS 経由で提供する。ISO9660 �
 CD ドライブ (ATAPI) だけが部品 `/boot/atapi.mod` (ID `ATAPI`、POST_ROOT、カーネルとの PAIR 必須) になる。
 ドライブの無い機械では部品のページを返す。ネットワーク CD は部品なしで読める。CD の .iso は losetup で loop に読み取り専用で装着し、iso9660 でマウントできる。
 .cue などの CD のイメージも同じ手順で読み取り専用で付く。生の区画 (2352・2448 バイト) の .bin・.img・.iso はカーネルが見分け、
-ほかの形式は losetup が `cdplay` に解釈を任せる。データが 2 本以上のファイルに分かれた像は `cdplay -x` で .iso にしてから付ける
+ほかの形式は losetup が `cdplay` に解釈を任せる。データが 2 本以上のファイルに分かれた像や、対応表が 8 行を超える像は `cdplay -x` で .iso にしてから付ける
 ([losetup.1](manpages/losetup.1)、[cdplay.1](manpages/cdplay.1)、[設計](decisions/fs/CD_IMAGE_DESIGN.md))。
 FD/HDD の root・ページ台帳の成立後、サービス設定に依存せず読み込むので、MINIMAL と
 SQLITE_ONLY でも cdinst のパッケージ読取・照合に使える。CD はインストール元であり起動媒体ではない。
@@ -388,7 +388,7 @@ NP21/WエミュレータのHostDrv機能を利用し、ホストPC (Windows) の
 ### §6-8 FAT (FatFs)
 
 - 番号付き HD の FAT は両機種で `format hd0p2 fat`、`mount /dos hd0p2 fat` の順に使う。初期化すると区画の内容が失われる。既存の FAT は mount だけでよい。512 B セクタ専用で、PC-98 の番号なし HD は従来の常駐版が受け持つ。
-- PC-98・PowerMac では番号付き HD・loop・USB の最初の FAT mount または HD の FAT 初期化で `/boot/fatx.mod` を読む。PC-98 の起動 FD、PowerMac の救済 FD・物理導入用の小型 root・C-GUI には含めない。長い名前は UTF-8、短名は CP932。読み取り専用の像と D88 には書けない。2 GiB 以上は一覧・stat だけ。世代変更・像の失効後は umount が必要。USB (udN) はドライバ待ち。配布では exFAT 無効。
+- PC-98・PowerMac では番号付き HD・loop・USB の最初の FAT mount または HD の FAT 初期化で `/boot/fatx.mod` を読む。PC-98 の起動 FD、PowerMac の救済 FD・物理導入用の小型 root・C-GUI には含めない。長い名前は UTF-8、短名は CP932。読み取り専用の像と D88 には書けない。2 GiB 以上は一覧・stat だけ。世代変更・像の失効後は umount が必要。配布では exFAT 無効。
 - fatx の名前の制限: 長い名前のファイルを 8.3 の別名 (`LONGNA~1.TXT`) で宛先に指して置き換えると、中身は新しくなるが長い名前は失われ、短い名前だけになる。大文字小文字だけを変える `mv` は、シェルが同じファイルとして断る (HostDrv も同じ)。
 - 両方の操作は fatfs_vfs_ops.inc、get_fattime は fatfs_fattime.inc を共有する。
 - **fatfs/ + fatfs_vfs.c** — ELM FatFs (elm-chan.org) の移植 + VfsOps 統合ラッパー。ext2_vfs.c と同じマルチインスタンスパターン (FatFsCtx を kmalloc/kfree)。FDD ブート時のルートFSでもある (`root_fs = "fat"`)

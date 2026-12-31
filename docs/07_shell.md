@@ -146,7 +146,7 @@ LAN で出力が 8 KiB を越えると古い行が落ちる。その時は標準
 
 | コマンド | 書式 | 説明 |
 |---------|------|------|
-| `losetup` | `losetup <path> <slot> \| -d <slot> \| -l [slot]` | スロット 0〜3 に既存の像を装着する。CD のイメージ (.cue など) は読み取りだけで、データが 2 本以上のファイルに分かれた像は `cdplay -x` で .iso にしてから付ける。使用例は `help losetup`、詳細は [losetup.1](manpages/losetup.1)。 |
+| `losetup` | `losetup <path> <slot> \| -d <slot> \| -l [slot]` | スロット 0〜3 に既存の像を装着する。CD のイメージ (.cue など) は読み取りだけで、データが 2 本以上のファイルに分かれた像や 8 か所を超えて分かれる像は `cdplay -x` で .iso にしてから付ける。使用例は `help losetup`、詳細は [losetup.1](manpages/losetup.1)。 |
 | `dd` | `dd <dev> lba=N count=M [file=PATH] [noerr]` | ブロックデバイスのセクタ読み出し。書き込みが途中で終わると、書き終えたセクタの次の LBA と書けたバイト数を出す |
 | `export` | `export VAR=VALUE` | 環境変数の設定 |
 

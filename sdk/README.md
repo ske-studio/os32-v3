@@ -201,7 +201,7 @@ int draw_box(void)
 2. 毎周期 `cdp_pump` → `sndl_pump`。`cdp_pump` は 0 = 再生中、1 = 終わり、負 = 誤り
 3. `cdp_stop` → `sndl_close` → `cd_close`
 
-- SEEKTABLE の無い 1 本の FLAC は、後ろの曲の開始が遅い。
+- SEEKTABLE の無い 1 本の FLAC は、後ろの曲へ移る時に時間がかかる場合がある。
 - FLAC は 1 回の `cdp_pump` で約 0.17 秒ぶんを復号するので、その 1 コマが延びる。
 - 再生中にデータも読むなら、別に `cd_open` した物を使う。
 - 必ず `cdp_stop` → `cd_close` の順に閉じる。

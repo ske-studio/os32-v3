@@ -1,32 +1,201 @@
-# OS32 v3 — PC-9801 / 9821 32ビット ベアメタルOS (現行の開発リポジトリ)
+# OS32 v3 — PC-9801 / 9821 と PowerMac G4 のための 32 ビット OS
 
 ![OS32 スプラッシュ画面](docs/images/os32splash.png)
-![OS32 デモ画面](docs/images/demo_0532.png)
-![OS32 GUI シェル (ファイルマネージャと About)](docs/images/gshell_about.png)
+![シェルの起動画面 (開発途中の版)](docs/images/demo_0532.png)
+![GUI のファイルマネージャと About (2026-10 の版)](docs/images/gshell_about.png)
 
-**OS32** は、NEC PC-9801 / 9821 シリーズ向けに開発している、32 ビットプロテクトモードで動作するベアメタル OS です。
-このリポジトリ **os32-v3** が現行の開発 (v3) です。v3 の目的は
-*「PC-9821 の実機で、1 本のアプリケーションに機械の資源を渡し切れる入れ物を作り直す。入れ物とは、カーネル帯の切り方 (再配置)、
-ドライバの置き場 (動的読み込み)、装置窓の資源割当、実機の装置ドライバ、そしてその上の HAL の口である。時代依存の仕事は Host Service に任せ、
-OS32 側の契約は小さく保つ」* ([docs/decisions/V3_GOALS.md §1](docs/decisions/V3_GOALS.md))。機能を足す前に入れ物を作り直す版で、
-柱と順序は [docs/tasks/v3/V3_PLAN.md](docs/tasks/v3/V3_PLAN.md)、
-設計の決定は [MEMMAP_V3.md](docs/decisions/MEMMAP_V3.md) にあります。
+**OS32** は、DOS や既存の OS を土台にせず、一から作っている 32 ビット OS です。NEC PC-9801 / 9821 シリーズ (x86) と、Apple PowerMac G4 (PowerPC) で動きます。
+Unix 風のシェルとコマンド、窓を使う GUI、日本語入力、音、LAN、アプリを作るための SDK を持ちます。コマンドと操作は、2 つの機種でできるだけ同じにしています。
 
-**fork 元**: os32 v2.1 (リポジトリ [os32](https://github.com/ske-studio/os32)、タグ `v2.1` = コミット `6ccc4049`) と、fork 時点の `feat/gui` (`dfa97f57`、2026-09-30) の作業ツリーです。
-os32-v3 は新しい履歴 (初期コミット 1 つ) で始めていて、**v2.x までのコミット履歴・日次の記録は os32 にあります**。
-開発の経緯と版の推移は [docs/HISTORY.md](docs/HISTORY.md)、得た教訓は [docs/CASE_STUDIES.md](docs/CASE_STUDIES.md)。
-os32 (v2.x、`main`) は戻り先で、新機能は入れず、文書の正典もこのリポジトリに移しました (os32 側の docs は更新しません)。
+- **シングルタスク**です。動くのは前面の 1 本だけで、GUI で窓を移ると、前のアプリは止まって待ちます。1 本のアプリに機械の力を渡し切るための作りです ([目的と範囲](docs/decisions/V3_GOALS.md))。
+- このリポジトリが現行の開発 (v3、`3.0-dev`) で、**まだリリースしていません**。カーネル・部品・アプリは、いつも同じビルドの物を揃えて使います。
 
-**submodule `apps/` `game/` は private です**。標準アプリと盤上ゲーム RPG は別リポジトリ (`ske-studio/os32-apps`、`ske-studio/os32-game`) で、
-公開していません。clone は `--recurse-submodules` を**付けずに**行ってください — apps / game が無くてもカーネル・シェル・コマンド・SDK・ディスクイメージ
-(core) はすべて組めます (`make all`)。apps / game のビルドは H-7 で持越し中です。取得権限に加え、[再開条件](docs/tasks/v3/T2H_EXTERNAL_GATE.md#再開前に揃える-8-項目) を満たして再開を決定してから組みます。
+## 動く環境
 
-`make deploy`・`make deploy-kernel`・`make deploy-nhd`・`make dist-iso` の前に `git submodule update --init os32-userland` で外部コマンドを取得してください。
+| 環境 | 確かめた範囲 |
+|---|---|
+| エミュレータ NP21/W (PC-98) | 日常の開発と確認に使っています。メモリ 64 MB の構成が基準です |
+| 実機 PC-9821Ra266 (メモリ 64 MB) | HDD から起動し、シェル・GUI・LAN・USB・PCM の音が動いています |
+| 実機 PowerMac3,3 (G4 400 MHz、メモリ 1.5 GB) | ネットワークから起動して HDD へ入れ、HDD からの起動・シェル・GUI・LAN・USB の鍵盤とマウス・音まで確かめました |
+| QEMU (mac99) | PowerMac 版の自動の検査に使っています |
 
-NP21/W エミュレータと実機で動作します (実機は PC-9821Ra266 で FD 起動・CD からの HDD インストール・HDD 起動を確認 —
-[v2.1 のリリースノート](docs/RELEASE_v2.1.md))。「主な機能」の一覧と数字は fork 時点 (v2.1) のもので、v3 で入ったものは次の「v3 の進み具合」にまとめています。
+上に無い機種は確かめていません。PC-98 は i386 以上を対象に作っていますが、FPU の無い実機では未確認です。
+最低条件は **8 MB の機械で GUI と 2 MB のアプリが動く**事を目標にしていて、判定は v3 の最後に行います ([メモリの説明](docs/02_memory.md))。
+まだ確かめていない事の一覧は [持越し台帳](docs/tasks/DEFERRED_TESTS.md) にあります。
 
-v3 の最低条件は **8MB 機で GUI + 私有 2MB のアプリ** (目標、[V3_GOALS §3](docs/decisions/V3_GOALS.md))。判定は v3 の最終段に構成別で行い、それまでのゲスト受入は 64MB の 1 構成です。番地・設計対象・現行実装は [メモリ方針](docs/02_memory.md) を参照してください。
+## クイックスタート
+
+PC-98 版を NP21/W で動かす、いちばん短い道です。先に [開発環境](docs/08_build.md#8-5-開発環境の構築) (クロスコンパイラ、NASM、Rust、Python) を用意します。
+
+```bash
+git clone https://github.com/ske-studio/os32-v3.git
+cd os32-v3
+git submodule update --init os32-userland   # 外部コマンド・man ページ・GUI アプリ (公開)
+make all
+```
+
+1. NP21/W の FDD1 に `images/os32_boot.d88`、CD に `images/os32_install_pc98dev.iso` を入れて起動します。フロッピーだけでもシェルは動きます。
+2. HDD に入れるなら `cdinst` を実行し、**2. Normal** を選びます (GUI とコマンドが入ります)。**HDD の OS32 の区画は作り直され、中のファイルは消えます**。確認画面をよく読んでください。
+3. HDD から起動したら、`help` でコマンドの一覧、`man ls` で説明、`os32gui` で GUI に切り替わります。
+
+HDD イメージの作り方と区画の分け方は [INSTALL.md](INSTALL.md)、`cdinst` の詳細は [cdinst の説明](docs/manpages/cdinst.1) を見てください。
+
+PowerMac は、下の「ビルド」で作る両機種共通の CD (`images/os32_install.iso`) を、Open Firmware から `boot cd:,\PPC\LOADER.ELF` で起動する作りです。
+ただし、実機で CD から導入まで通した記録はまだありません。ネットワークから起動して入れた手順と結果は [G4 の手順書](docs/tasks/ppc/G4_PROCEDURE.md) にあります。
+
+submodule の `apps/` と `game/` は**非公開**で、無くても OS は全部組めます。clone に `--recurse-submodules` を**付けない**でください。
+
+## できること
+
+特に書いていない物は、PC-98 と PowerMac の両方にあります。
+
+### シェルとコマンド
+
+- Tab 補完、履歴、環境変数、ワイルドカード、引用符、パイプとリダイレクト (`|` `>` `>>` `<` `2>` `2>>` `2>&1`)
+- スクリプト (`source` / `if` / `goto` / `ask` / `return`)、起動時の `/etc/profile`、メッセージの日本語と英語の切り替え (`lang ja`)
+
+| 分野 | 主なコマンド |
+|---|---|
+| ファイル | `ls` `cp` `mv` `rm` `mkdir` `cat` `less` `find` `du` `df` `stat` `touch` `tar` `gzip` `lz4` |
+| 文字と比較 | `grep` `sort` `uniq` `cut` `tr` `wc` `head` `tail` `diff` `cmp` `nkf` `hexdump` `sha256sum` |
+| ディスク | `lsblk` `fdisk` `format` `fsck` `mount` `umount` `losetup` `dd` `sync` |
+| 導入と更新 | `install` `cdinst` `hsync` |
+| システム | `ver` `mem` `date` `time` `lspci` `gfxmode` `lang` `ime` `cfg` `reboot` |
+| ホストとの連携 | `sfs` `rshell` `wget` `lpr` `hclip` `hdate` `imgview` |
+| 音 | `mucom` `cdplay` |
+
+全部の一覧と書式は [シェルの説明](docs/07_shell.md) にあります。
+
+### GUI
+
+- 重なる窓、スタートメニュー、タスクバー、設定、ファイルマネージャ、テキストエディタ、端末。`os32gui` と Start → CUI mode で文字の画面と行き来します
+- マウスが無くてもキーボードだけで操作でき、解像度と色数は画面の装置に合わせて選べます (`gfxmode`)
+- アプリは共有ライブラリ **libos32gui** で窓や部品を作ります。操作の一覧は [os32gui の説明](docs/manpages/os32gui.1)
+
+### 日本語
+
+- 文を続けて打って変換する連文節変換、候補の選び直し、単語の登録と学習。辞書は Mozc のデータから作っています
+- 文字の画面では `ime on`、GUI では SHIFT + 空白で始めます。実機の鍵盤での操作は、まだ一部しか確かめていません
+
+### ファイルとディスク
+
+| 形式 | 読み書き |
+|---|---|
+| ext2 | 読み書き。起動に使います。4 GiB を超えるファイルも扱えます |
+| FAT12 / 16 / 32 | 読み書き。HDD の区画と USB メモリでは長い名前と日本語の名前も使えます |
+| ISO 9660 | 読み取り。CD と ISO イメージ |
+| ディスクイメージ | `losetup` で D88・FDI・HDI・NHD・ISO などを装置として付けます |
+| ホストのフォルダ | `/host` に見えます (NP21/W の共有フォルダ、LAN、PC-98 はシリアルも) |
+
+- 区画の編集 (`fdisk`)、ext2 の検査と修復 (`fsck`)、起動用の区画とデータ用の区画を分ける導入ができます
+- 起動の途中で止まった時は、次の起動で HDD に置いた救済用の小さい環境に切り替わります (自動の切り替えはエミュレータだけで確認)
+
+### 音
+
+- **PC-98**: FM 音源 (OPN / OPNA)、86 音源の PCM、CS4231 (WSS 系) の PCM。**PowerMac**: 内蔵の音声出力 (Screamer)
+- FM 音源の無い機械でも、ソフトウェアの OPNA で FM の曲を鳴らせます
+- `mucom` は MUCOM88 の曲をコンパイルして再生します
+- `cdplay` は CD のイメージ (CUE・CCD・MDS・NRG など) の音楽を再生し、`losetup` で中のデータも読めます。エミュレータと両方の実機で、再生が最後まで進む事を確かめました (実機の音を耳で聴いた確認と、MDS・NRG などを普通のソフトで作ったイメージの確認はこれから)
+
+### ネットワークとホストの連携
+
+OS32 自身は TCP/IP を話しません。LAN でつないだホスト (Linux か WSL) の上の [host_agent](tools/host_agent.py) が、仕事を代わりに引き受けます。
+
+- `/host` でのファイルの読み書き、`hsync` による OS の更新、ホストからのシェルの操作 (`rshell`)
+- URL の取得、印刷、クリップボード、時刻、画像の表示 (取得と印刷は、実機ではまだ確かめていません)
+
+**通信は平文で、認証もありません**。OS32 はホストを無条件に信用します。
+そのため、**ホストに普段の LAN とは別の口 (USB の LAN アダプタなど) を用意し、OS32 の機械とクロスケーブルで 1 対 1 につなぐ**ことを推奨します。
+こうしておけば、OS32 に届く通信はそのホストからのものだけになり、セキュリティの問題はホスト側 (プログラムを動かす権限、公開するディレクトリ、書き込みの許可) の扱いに閉じます。
+
+### 装置
+
+| 種類 | PC-98 | PowerMac G4 |
+|---|---|---|
+| 画面 | 標準の 640×400 16 色、PEGC 640×480 256 色、Trident (Ra266 の内蔵)、GeForce 6200 (PCI)、Cirrus GD5430 (NP21/W だけで確認) | Rage 128 Pro (最大 1920×1200、8・16・32 ビット色)。使えない時は Open Firmware の画面 |
+| LAN | Intel 82557、LGY-98 (NE2000 系、NP21/W だけで確認) | 内蔵の GMAC |
+| ディスク | IDE HDD、ATAPI CD、フロッピー (2HD・1.44 MB) | ATA HDD、ATAPI CD |
+| USB | 鍵盤・マウス・ゲームパッド・USB メモリ (USB 1.1 と 2.0) | 同じ。実機で確かめたのは鍵盤とマウス |
+| そのほか | 鍵盤、マウス、RS-232C、時計、漢字 ROM | 時計 |
+
+- 多くのドライバは `/boot/*.mod` の部品で、起動時に要る物だけを読みます。Rage 128 と GeForce には 3D 描画と動画の補助もあります (3D を実機で確かめたのは GeForce だけ)
+- 1.44 MB のフロッピーは、実機では媒体を入れた確認がまだです。PC-98 の実機の記録は [実機の票の索引](docs/tasks/realhw/PLAN.md) にあります
+- PC-98 の起動の絵は、標準の 16 色の画面で走査線ごとにパレットを書き換え、数百色を出します。途中で急に色が増えるのは演出です。`/boot/user.osri` を置くと自分の絵に替わります (変換は `python3 tools/img2osri.py 画像 -o user.osri`)
+
+### アプリを作る
+
+- アプリは **KernelAPI** という関数の表を通して OS を使います。版と一覧の正典は [sdk/kapi.json](sdk/kapi.json)、説明は [KernelAPI 仕様書](docs/KAPI_SPEC.md)
+- SDK (C と Rust) には、2D 描画、3D、音、入力、GUI、CD のライブラリと見本があり、OS のソースが無くてもアプリを組めます ([SDK の説明](sdk/README.md))
+- アプリはカーネルと分けたメモリで動き、終わると、開いたファイルやメモリを OS が回収します
+
+## v2.1 からの主な変化
+
+- PowerMac G4 への移植。カーネルの共通部分、シェル、コマンド、GUI のソースを両機種で共有します
+- メモリの配置の作り直しと、ドライバを必要な時に読む部品の仕組み
+- 実機の装置 (LAN、USB、PCM、GeForce、Trident) と、HDD から起動したままの LAN での更新
+- 大きいファイル、長い名前の FAT、区画の編集と修復、USB メモリ、救済の起動
+- 連文節の日本語入力、日本語と英語の表示、GUI の解像度と色数の選択
+
+**これから**: アプリの中のスレッドと、音と動画の再生プログラムは、設計だけで実装していません。残りの予定は [v3 の計画](docs/tasks/v3/V3_PLAN.md) にあります。
+
+## ビルド
+
+```bash
+make all           # PC-98: カーネル、プログラム、SDK、起動フロッピー、開発用の CD
+make ARCH=ppc PLATFORM=powermac all       # PowerMac: カーネル、部品、プログラム (build/out/ppc-powermac/)
+make dist-iso      # 両機種共通のインストール CD (images/os32_install.iso)。両方のクロスコンパイラが要る
+make sdk-dist      # アプリ用の SDK の配布物 (build/dist/)
+make deploy        # NP21/W の共有フォルダ (C:\os32) へ配る。反映はゲストで hsync
+make deploy-kernel # NP21/W の HDD イメージへ書く (先に NP21/W を止める)
+make clean         # 掃除
+python3 -B -m tests.infra.ci run --check docs_links  # 登録検査を 1 本実行する例
+```
+
+- `make deploy`・`make deploy-kernel`・`make deploy-nhd`・`make dist-iso` には `os32-userland` が必須です。無いままの `make all` は、外部コマンドと man ページと GUI アプリを省きます。
+- フォントは配布元から取得します。IPAex フォントはホストでの画面の比較だけに使い、取得の時に IPA Font License v1.0 への同意を聞きます ([フォントの取得](docs/08_build.md#8-1-ビルド手順))。
+- `apps/` と `game/` (エディタ、ビューア、デモ、RPG など) は取得の権限が要り、[再開の条件](docs/tasks/v3/T2H_EXTERNAL_GATE.md#再開前に揃える-8-項目) が揃うまで配布の CD に入れていません。
+- GitHub Actions で組み立てと検査を行います ([CI の説明](docs/08_build.md#8-6-github-actions-での本体ビルド))。
+
+## ディレクトリ構成
+
+正典は [docs/08_build.md §8-3](docs/08_build.md#8-3-ディレクトリ構造)。以下はその要約。
+
+```text
+os32-v3/
+├── boot/          — PC-98 のブートローダー
+├── sys/           — カーネル
+│   ├── arch/      — CPU ごとの実装 (x86、ppc)
+│   ├── platform/  — 機種ごとの実装 (pc98、powermac)
+│   ├── kern/      — 起動、メモリ、プログラムの実行、コンソール、日本語入力
+│   ├── dev/       — 装置のドライバ
+│   ├── hal/       — 画面・音・入力などの共通の口
+│   ├── fs/        — ファイルシステム
+│   ├── net/       — ネットワークの共通層
+│   ├── input/     — 入力の方針とキーマップ
+│   ├── kapi/      — KernelAPI の実装
+│   ├── include/   — 共通ヘッダ
+│   └── conf/      — 機能とイメージの構成
+├── userland/      — シェル、GUI シェル、本体のコマンド、ライブラリ
+├── os32-userland/ — 外部コマンド・man ページ・GUI アプリ (公開 submodule)
+├── apps/ game/    — 標準アプリとゲーム (非公開 submodule)
+├── lib/           — 共通ライブラリと第三者の部品
+├── sdk/           — アプリ用の SDK と KernelAPI の定義
+├── assets/        — 辞書、フォント、設定などの資材
+├── build/         — ビルドの規則
+├── tests/         — 登録検査
+├── tools/         — ホストで使う道具
+├── LICENSES/      — 第三者の部品の許諾文
+└── docs/          — 仕様書・設計・開発の記録
+```
+
+## ドキュメント
+
+- [ドキュメント索引](docs/INDEX.md) — 冒頭の「情報単位ごとの正典」表が更新先を決める
+- [KernelAPI 仕様書](docs/KAPI_SPEC.md) / [開発ガイドライン](docs/DEVELOPMENT.md)
+- [開発ポリシー](docs/POLICY_DEV.md) / [デバッグポリシー](docs/POLICY_DEBUG.md)
+- [版数の対応](docs/decisions/VERSIONS.md) / [リリースロードマップ](docs/ROADMAP.md)
+- [PowerMac の技術資料](docs/ppc/README.md)
+- [開発の経緯](docs/HISTORY.md) / [ケーススタディ](docs/CASE_STUDIES.md)
 
 ## 制作経緯
 昨今AIでのバイブコーディングの波にRide On!しており、昔高校生の頃に遊んでいた「PC98のプログラムとかバリバリかけるんじゃね？」という思いつきで開発を始めました。
@@ -35,181 +204,18 @@ v3 の最低条件は **8MB 機で GUI + 私有 2MB のアプリ** (目標、[V3
 なにぶんテストもろくに終えてないのでバグだらけですが、何処かの奇特な御仁が実機でテストなどしていただけることを夢見ております。
 2026-04 の初期コミットから v2.1 までの半年の経緯は [docs/HISTORY.md](docs/HISTORY.md) にまとめてあります。
 
-## v3 の進み具合 (2026-10-23)
-
-段の状態の正典は各票の状態行です (ここは要約)。
-
-- **C11 への移行** (P0) — カーネル・ブート・ユーザーランド・SDK の実装を gnu11 に (2026-09-30 受入)
-- **メモリマップの作り直し** (P1、T1〜T7 は NP21/W で受入、一部は実機での確認待ち)
-  - 物理地図と所有権の台帳、アプリは 0x80000000〜 の私有写像 (lease 窓つき)
-  - カーネル帯 3MB + 常駐シェル 1MB の固定帯、カーネル像は圧縮して読み込む
-  - **ドライバ・部品の動的読み込み** — SQLite・FEP・CD・漢字 ROM・FM・PCM・V86・LAN・Cirrus を `/boot/*.mod` に分け、像と部品の世代を照合して読み込む
-  - 低位 640KB を V86 に渡す、OpenType フォント (字形の整数化・先読みで、実機の 40 字の描画が 300 → 100ms)
-- **KernelAPI** — 版・使用数・追加の履歴は [KAPI_SPEC](docs/KAPI_SPEC.md)
-- **実機 (PC-9821Ra266)**
-  - 内蔵 **Intel 82557** の LAN ドライバ (OS32 で初めての PCI 装置)。LAN 版 SerialFS で、HDD 起動のままの更新 (`hsync`) がシリアルの約 4 倍に
-  - シリアル・LAN 経由のメモリの読み出し (KPEEK)、実機試験を決まった状態へ戻す処理 (realhw_recover)
-  - 増設の **GeForce 6200** の初期化を試行中。装置ごとの部分を部品 `/boot/hwdev.mod` に分ける作業 (HWDEV) が進行中
-- **ラスタパレットのスプラッシュ** (2026-11-04) — 標準の 16 色の画面のまま、走査線ごとにパレットを書き換えて 1 枚の絵を出す (画像形式 `.osri`、1 行は 16 色、画面全体では数百色。ネオン街の例で 518 色)
-  - 起動するとまず VRAM に書いた絵をデフォルトパレットで約 2 秒見せ、そこから行ごとのパレットの再生で突然カラフルになる。これは演出で、色が崩れているのではない
-  - `/boot/user.osri` を置けばその絵を優先して出す。変換はホストで `python3 tools/img2osri.py 画像 -o user.osri`
-- 次の予定: 実機ドライバの残り (PCM、Trident)、実行モデル (番犬)、v3 後半の GUI・アプリ層 ([V3_PLAN §4・§5](docs/tasks/v3/V3_PLAN.md))
-
-## 主な機能 (fork 時点、v2.1)
-
-### カーネル
-
-- **i386 プロテクトモード** (フラットモデル + ページング)
-- **IDT/PIC** 完全制御 (IRQ再マッピング, ISR ハンドラ)
-- **ページング** + ガードページ による安全なメモリ管理
-- **kmalloc** カーネルメモリアロケータ
-- **KernelAPI** — 関数表 + 固定オフセットのデータ欄による外部プログラムインタフェース
-- プログラム終了時の**リソース自動回収** (FD, リダイレクト, パイプ, 共有メモリ)
-
-### ファイルシステム
-
-- **VFS** (仮想ファイルシステム) 基盤
-- **ext2** 読み書き対応
-- **FAT12** 読み込み対応 (フロッピーディスク)
-- **ISO 9660** 読み込み対応 (CD-ROM)
-- パイプ・リダイレクト (`|`, `>`, `>>`, `<`, `2>`)
-
-### デバイスドライバ
-
-| ドライバ | 対象ハードウェア |
-|---------|----------------|
-| KBD | uPD8251A キーボード (IRQ1) |
-| IDE | IDE HDD (NHD イメージ) |
-| ATAPI | ATAPI CD-ROM ドライブ |
-| FDC | uPD765A フロッピーディスク (fd0) |
-| Serial | uPD8251A RS-232C (IRQ4) |
-| FM | YM2203 (OPN) FM3+SSG3 |
-| RTC | uPD4990A リアルタイムクロック |
-| KCG | JIS第1/2水準漢字ROM |
-
-### シェル
-
-- **外部プログラム方式** の高機能シェル
-- Tab補完、コマンド履歴、環境変数、`$VAR` 展開、`~` 展開
-- ワイルドカード (`*.txt`)、引用符 (`"..."`, `'...'`)
-- **スクリプトエンジン** (`source`/`if`/`goto`/`return`/`ask` によるバッチ実行)
-- `/etc/profile` による起動時自動設定
-
-### コマンド一覧
-
-#### ファイル操作
-`ls` `cat` `cp` `mv` `rm` `mkdir` `rmdir` `touch` `head` `tail` `more` `grep` `wc` `tee` `hexdump` `find` `sort` `diff` `du`
-
-#### システム
-`ver` `date` `uptime` `tick` `time` `sleep` `cal` `mem` `env` `echo` `clear` `reboot` `np2`
-
-#### ストレージ
-`mount` `umount` `sync` `format` `ide` `dev`
-
-#### ネットワーク・転送
-`send` `recv` `serial` `upload` `rshell`
-
-#### エディタ・ビューア
-`edit` (VZ Editor インスパイア) `man` `mdview` (Markdown ビューア)
-
-#### グラフィックス
-`gfx_demo` `vbzview` `vdpview` `spr_test` `raster` `ekakiuta` `demo1`
-
-### GUI シェル (1.1〜1.4、GUI の版は 1.4 で閉じた)
-
-- **gshell** — Win3.1 風の協調型 GUI デスクトップ (WM はシェル帯に常駐)。`os32gui` で CUI と往復
-- **libos32gui** 共有ライブラリ (0x400000、ジャンプ表) — 窓 / イベント / ウィジェット木 / 箱レイアウト
-- WM 側 FEP (SHIFT+SPACE)、14 色リース、モーダル、CTRL+STOP でアプリを畳む
-- マウスなしの操作 (Win98 準拠: CTRL+ESC、GRPH+TAB、GRPH+SPACE の窓メニュー、カナでマウスキー)。一覧は `man os32gui`
-- 9821 対応: **PEGC 640×480×256 色**、**Cirrus GD5430 (Xe10)** の HW 塗り / BLT (バックエンド表で切替)
-- v3 では GUI に版を付けず、入れ物 (メモリマップ・ドライバの置き場) の作り直しの上で続ける ([docs/decisions/VERSIONS.md §1](docs/decisions/VERSIONS.md))
-
-### グラフィックス
-
-- **640×400 16色** CPU直接描画 (9801。EGC/GRCG は使わない)、9821 は上記の PEGC / Cirrus バックエンド
-- [`libos32gfx2.a`](sdk/README.md) による全画面描画 (直線・矩形塗りつぶし・文字)
-- ダーティレクタングル管理による効率的なVRAM転送
-- サーフェス・スプライト (`gfx2_draw_sprite_*`)
-- PC-98 のネイティブ機能 (2 ページの切り替え・ハードウェアスクロール・行ごとのパレット) は専用の `libos32pc98.a` で
-
-### 実機 (PC-9821Ra266、v2.1)
-
-- FD 起動 (2HD 1232KB / 1.44MB)、CD からの HDD インストール (`cdinst`)、HDD 起動、シリアル 115200 と SerialFS (HDD 起動のまま更新)、PCI 列挙
-- v3 で続ける実機の票 (82557 LAN、GeForce 6200、Trident、PEGC 480、1.44MB FD など) の索引は [docs/tasks/realhw/PLAN.md](docs/tasks/realhw/PLAN.md)、機体の構成は [docs/decisions/realhw/RA266.md](docs/decisions/realhw/RA266.md)
-
-### ホストとの LAN の接続 (推奨)
-
-OS32 とホスト (LAN 版 SerialFS・Host Services を動かす PC) のあいだの通信は**平文で、認証もありません** — OS32 はホストを無条件に信用します。
-そのため、**ホストに普段の LAN とは別の口 (USB の LAN アダプタなど) を用意し、PC-98 とクロスケーブルで 1 対 1 につなぐ**ことを推奨します。
-こうしておけば、PC-98 に届く通信はそのホストからのものだけになり、セキュリティの問題はホスト側 (ホストのプログラムを動かすユーザーの権限、公開するディレクトリ、書き込みの許可) の扱いに閉じます。
-開発の現状 (2026-11) はスイッチで普段の LAN とつないでいて、まだ分けていません。
-
-## クイックスタート
-
-[INSTALL.md](INSTALL.md) を参照してください。
-
-## ディレクトリ構成
-
-正典は [docs/08_build.md §8-3](docs/08_build.md#8-3-ディレクトリ構造)。以下はその要約。
-
-```text
-os32-v3/
-├── boot/       — ブートローダー (16bit/32bit ASM + C)
-├── init/       — 起動順序・起動情報・設定・スプラッシュ
-├── kernel/     — 常駐サービス (irq/time/module/console/ime/v86)・GUI の背骨・診断
-├── mm/         — ページング・物理ページ台帳・kmalloc・DMA プール・SHM・shlib
-├── arch/       — CPU 依存実装 (x86/kernel/ に IDT/GDT/TSS・例外入口・入口 asm)
-├── platform/   — 機種依存実装 (pc98/ に PIC・装置の配線・機種固有 I/O)
-├── drivers/    — 装置の種類ごとのドライバ (base/ata/block/char/dma/input/pci/net/sound/video)。部品の窓口・本体と表示バックエンドは装置の隣
-├── gfx/        — 描画 HAL の共通層 (装置別バックエンドは drivers/video/ の下)
-├── fs/         — VFS・fd・パイプの共通層と ext2/fat/isofs/serialfs (FatFs は fat/fatfs/)
-├── exec/       — プログラムローダー (OS32X)
-├── kapi/       — KernelAPIラッパー (自動生成)
-├── kdebug/     — デバッグ・実機試験の部品 (KDEBUG=1 で読み込む)
-├── hwdev/      — 装置ごとの試行の部品 (hwdev.mod、GeForce 6200)
-├── net/        — リンク層 (link.c と、NIC の種類に依らない口。カードの部品は sys/dev/net/ の下: e82557.mod は e82557/、lgy98.mod は ne2000/)
-├── lib/        — ユーティリティ (UTF-8/パス/LZ4/SQLite)
-├── include/    — 共通ヘッダ
-├── os32-userland/ — 公開サブモジュール (外部コマンドと man ページ)
-├── userland/   — ユーザー空間 (シェル/コマンド/ライブラリ/Rust)
-├── apps/       — 標準アプリ (private submodule。SDK だけでビルドする独立ツリー)
-├── game/       — ゲーム (private submodule。同上)
-├── sdk/        — 配布 SDK (ヘッダ/crt/リンカスクリプト/サンプル)
-├── build/      — モジュール化 Makefile 群・リンカスクリプト
-├── tools/      — ビルドツール・スクリプト
-└── docs/       — 仕様書・開発ドキュメント (docs/hw/ は著作権物のミラーで git に入れない)
-```
-
-## ドキュメント
-
-- [ドキュメント索引](docs/INDEX.md) — 冒頭の「情報単位ごとの正典」表が更新先を決める
-- [KernelAPI 仕様書](docs/KAPI_SPEC.md)
-- [開発ガイドライン](docs/DEVELOPMENT.md)
-- [開発ポリシー](docs/POLICY_DEV.md) / [デバッグポリシー](docs/POLICY_DEBUG.md)
-- [リリースロードマップ](docs/ROADMAP.md)
-- [開発の経緯](docs/HISTORY.md) / [ケーススタディ](docs/CASE_STUDIES.md)
-
-## ビルド
-
-```bash
-make all           # カーネル + 全プログラム + SDK + D88イメージ + ISO (apps/game が無くても組める)
-make external      # apps/ + game/ — H-7 の再開決定後だけ (下記参照)
-python3 -B -m tests.infra.ci run --check docs_links  # 登録検査を 1 本実行する例
-make clean         # クリーン
-make deploy        # HostDrv (C:\os32) へのデプロイ (再起動不要)
-make deploy-kernel # NHDイメージへのデプロイ (要NP21/W再起動)
-```
-
-必要なツールチェインと導入手順は [§8-5 開発環境の構築](docs/08_build.md#8-5-開発環境の構築) を参照してください。
-日本語フォント (IPAex) はリポジトリに無く、初回の `make all` (または `make fonts`) が IPA の公式配布から取得します —
-IPA Font License v1.0 への同意を聞きます (非対話は `OS32_ACCEPT_IPA_LICENSE=1`、[docs/08_build.md](docs/08_build.md) §8-1)。
-CI (GitHub Actions) は実装済みです。[現行の CI 運用](docs/08_build.md#8-6-github-actions-での本体ビルド) を参照してください。
+**fork 元**: os32 v2.1 (リポジトリ [os32](https://github.com/ske-studio/os32)、タグ `v2.1` = コミット `6ccc4049`) と、fork 時点の `feat/gui` (`dfa97f57`、2026-09-30) の作業ツリーです。
+os32-v3 は新しい履歴 (初期コミット 1 つ) で始めていて、**v2.x までのコミット履歴・日次の記録は os32 にあります**。
+os32 (v2.x、`main`) は戻り先で、新機能は入れず、文書の正典もこのリポジトリに移しました (os32 側の docs は更新しません)。
 
 ## ライセンス
 
-[MIT License](LICENSE)。取り込んでいる第三者の部品 (SQLite、zlib、FatFs、IPADIC、IPAex フォントなど) と
-その配布条件は [THIRD_PARTY.md](THIRD_PARTY.md)。ホストの Python 依存は [requirements.txt](requirements.txt)。
+OS32 本体は [MIT License](LICENSE)。取り込んでいる第三者の部品 (SQLite、zlib、FatFs、Mozc の辞書、フォントなど) と
+その配布条件は [THIRD_PARTY.md](THIRD_PARTY.md)、外部コマンドの分は os32-userland の THIRD_PARTY.md。ホストの Python 依存は [requirements.txt](requirements.txt)。
 
-PCM の合成器 (OPNA、実装予定) は **fmgen** (Copyright (C) cisc 1998, 2003) を移植します。fmgen の条件 (出所と著作権の明記・フリーソフトとして配布・改変の明示・作者の `fmgen_readme.txt` を改変せず添付) は、MIT のフリーソフトである OS32 で満たします。fmgen 由来の部分は MIT ではなく fmgen の条件のままで、**商用ソフトへの組み込みには作者の事前の合意が要ります**。取り込むときに THIRD_PARTY.md と添付文書に記します。
+次の 2 つは MIT ではなく、**商用の利用に条件が付きます**。
+
+- **ソフトウェアの OPNA** は **fmgen** (Copyright (C) cisc 1998, 2003) を移植した物です。fmgen の条件 (出所と著作権の明記・フリーソフトとして配布・改変の明示・作者の `fmgen_readme.txt` を改変せず添付) に従い、**商用ソフトへの組み込みには作者の事前の合意が要ります** ([条件と改変の記録](lib/os32_opna/README.OS32))。
+- **MUCOM88 の移植部分**には CC BY-NC-SA 4.0 (表示・非営利・継承) を採用しています ([移植の記録](lib/mucom88/README.OS32))。
 
 Copyright (c) 2025-2026 すけさん

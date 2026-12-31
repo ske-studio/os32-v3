@@ -334,8 +334,8 @@ int cd_append(CD *cd, CdSpan s, int session, u32 gap, u32 recorded)
         session < (int)cd->toc.sessions || recorded > gap || recorded >= s.count ||
         s.file >= cd->nfile || s.off + (u64)s.count * s.stride > cd->file[s.file].size)
         return OS32_ERR_IO;
-    if (s.stride == 2048 && s.mode != CD_AUDIO) s.form = CD_S_2048;
-    else if (s.stride == 2336 && s.mode == CD_MODE2) s.form = CD_S_2336;
+    if ((s.stride == 2048 || s.stride == 2144) && s.mode != CD_AUDIO) s.form = CD_S_2048;
+    else if ((s.stride == 2336 || s.stride == 2432) && s.mode == CD_MODE2) s.form = CD_S_2336;
     else if (s.stride == 2352 || s.stride == 2368 || s.stride == 2448)
         s.form = s.mode == CD_AUDIO ? CD_S_AUDIO : CD_S_RAW;
     else return OS32_ERR_IO;

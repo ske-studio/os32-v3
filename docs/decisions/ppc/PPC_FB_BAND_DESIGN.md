@@ -68,7 +68,7 @@ PACK との照合で補正する点は 2 件。行を飛ばす関数の所在（
 | POLICY_DEV §1 の判断 | 結論 |
 |---|---|
 | 同じ役目 | PC-98 は gfx_surfaces.c の KDEBUG_RUNNING、input/kbd.c の KDEBUG_MEASURE 等で観測を限定。指定範囲に共用できる起動帯は見当たらない |
-| HAL の実装数 | 通常表示は従来の HAL → of_fb 一つ。機種側で行数を選び、初期観測の直書きは診断に限定 |
+| HAL の実装数 | 通常表示は従来の HAL → of_fb 一つ (2026-12-15 の設計時。今は display_provider.c が Rage 128 か of_fb を選ぶ)。機種側で行数を選び、初期観測の直書きは診断に限定 |
 | 計画との整合 | §10 の機種間の表示範囲と観測分離に合う。PPC_KAPI_GFX_PRESENT_DESIGN と REST_DESIGN の保護機能は保存。PPC_FBCON_DESIGN の固定値を診断限定にする |
 
 ## 2. 方式

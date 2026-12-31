@@ -54,7 +54,7 @@
 | `gfp_map`・`gfp_unmap` | 上の窓の中だけ |
 | `pm_geforce_load` | カードを探す → RAM の配置 → 識別と台帳 → 設定を of_fb に戻す (1 回だけの起動、`pm_gfx_oneshot`) → 写す → 部品を読む。失敗したら希望を of_fb に戻し、理由を 1 行出す |
 
-- **表示は 2 画面**: GeForce を指定した時の文字端末は of_fb (本体のカード) に残り、GUI の間だけ GeForce に絵が出る。Rage 128 の引き取りは別の指定。2 枚の表示は未確認。GUI の口の関門は fallback でなく今の `g_backend` を見る。
+- **表示は 2 画面**: GeForce を指定した時の文字端末は of_fb (本体のカード) に残り、GUI の間だけ GeForce に絵が出る。GFX が geforce の時は Rage 128 を飛ばす (Rage 128 は auto・指定なし・rage128 の時に試す)。2 枚の表示は未確認。GUI の口の関門は fallback でなく今の `g_backend` を見る。
 - **BAR の割り当てが無ければ断る。** OS32 は BAR も command も書かない。
 - **PCI の host**: 共通の `pci_cfg_*` は root の host だけに届く。カードの host を `pm_pci_alt` で登録し、bus 0x80 + 実の bus で読み書きする。ドライバは bus を identity から取る (PC-98 は 0)。
 - **カードの初期化**はドライバが自分でする。ROM は BAR0 から読み、IO ポートは使わない。作り足した物は無い。

@@ -12,7 +12,7 @@
 | `LoopSlot` の `track_offset[164]` (656 B) | loop_dev.c | 対応表 (164 B) と無名の union にする (D88・NFD と CD は同時に使わない) |
 | `raw_blk_read`、`loop_seek`、`vfs_read_fd`、`memmove` | loop_dev_block_io.inc、loop_dev.c、sys/fs/vfs.h、sys/kern/kstring.h | `cd_blk_read` の手本と道具 (`kmemmove` は無い) |
 | ISO が読む記述子は 16 番だけ | sys/fs/isofs/iso9660_media.c。区画 2048 なら比 1 (iso9660.c)、窓は 16 区画 (iso9660.h) | **ISO の側は触らない** |
-| KAPI `loop_attach` ほか | sdk/kapi.json、版 129 (os32_kapi_shared.h の `KAPI_VERSION`)、末尾は `gfx2_surface_create_ex`。無効の像の組は sdk/gen_kapi.py | 末尾に 1 つ足して v130。ABI の世代は 12 のまま |
+| KAPI `loop_attach` ほか | sdk/kapi.json、版 130 (os32_kapi_shared.h の `KAPI_VERSION`)、末尾は `loop_attach_cd` (§3)。無効の像の組は sdk/gen_kapi.py | ABI の世代は 12 |
 | `cmd_losetup`、`try_exec` | userland/shell/cmd_mnt.c、sh_exec.inc (今は static) | §4 |
 | 声と流れの口 | sdk/include/os32/sndl.h。声は番地を持つだけ (mix.c)、16 ビットは機種によらず下位が先 (mix.c)。44.1 kHz・16 ビット・ステレオは 3 装置とも受ける (awacs_hw.c、cs4231/pcm_hw.c、pcm86_hw.c) | sndl は変えない |
 | 流れの条件 | sys/hal/sound/snd2_caps.c: 周期は 2 のべき、先行 < 4096/周期。積める量は (先行+1)×周期 = 最大 4096 フレーム (約 93 ms) | `sndl_open(&fmt, 512, 7)` |
@@ -32,9 +32,9 @@
 | 形式 | マウント | 再生 | 手本 |
 |---|---|---|---|
 | .iso / .cdr・.toast (2048 の並び) | .iso はカーネルだけ (今のまま)。.cdr・.toast はカーネルが拡張子を知らないので cdplay 経由 | データ 1 曲 | — |
-| 単独の .bin・.img・.iso・.mdf (生 2352・2448) | .bin・.img・.iso はカーネルが見分ける。ほかは cdplay 経由 | データ 1 曲 (名指しした物だけを開く) | ECMA-130 |
+| 単独の .bin・.img・.iso・.mdf (生 2352・2448) | .bin・.img・.iso は、最初と次の同期が 2352 か 2448 B の間隔で並ぶ物をカーネルが見分ける。ほかは cdplay 経由 | データ 1 曲 (名指しした物だけを開く) | ECMA-130 |
 | .cue (BINARY・MOTOROLA・WAVE・FLAC、1 本・曲ごと、MODE1/2048・MODE1/2352・MODE2/2336・MODE2/2352・CDI/2352・AUDIO・CDG、PREGAP・INDEX 00、REM SESSION) | ○ | ○ | MAME |
-| .toc + .bin (cdrdao)、.gdi (LBA 45000 からの曲だけがボリューム) | ○ | ○ | MAME |
+| .toc + .bin (cdrdao)、.gdi (LBA 45000 から第 2 セッション。マウントは最後のデータのセッションの記述子を見せる) | ○ | ○ | MAME |
 | .ccd + .img、.mds + .mdf、.nrg、.cdi (複数セッションを含む) | ○ | ○ | NP2kai、BizHawk、新しい .nrg は MAME |
 | cue の AIFF / MP3・Ogg Vorbis・APE | — | どれも対応していない (AIFF は PM 決定、PC で WAVE に変換) (`cd_open` が OS32_ERR_NOSYS)。MP3 は後で別に設計し、cd_flac.c と同じ形で横に足す | — |
 | .chd、.ecm、.mdx・.b5t・.pdi・.isz ほか | 対象外 (ユーザー決定) | 対象外 | .chd は PC の chdman で .cue + .bin に戻す |
@@ -97,22 +97,22 @@ if (ret == -2) {                                         /* カーネルが知�
     (void)try_exec("/bin/cdplay.bin", 4, cd, &kind, &code);  if (kind == EXEC_KIND_EXITED) ret = -code; }
 switch (ret) { /* 今の行はそのまま */ case -5: sh_msg(ATTR_RED, M_LOOP_EXTRACT); return SH_STATUS_ERROR; }
 ```
-- `cdplay -a` は何も表示しない。終了値: 0 = 付いた、1〜4 = `loop_attach_cd` の -1〜-4 (開けない・壊れた・データの曲が無い像は 2)、5 = 直接はつなげない。cdplay が無い FD・MINIMAL では今の -2 の文言のまま。
+- 書式の正しい `cdplay -a` は何も表示しない。スロットは 0〜3 の 1 桁で、書式の誤りは使い方を出して 2。終了値: 0 = 付いた、1〜4 = `loop_attach_cd` の -1〜-4 (開けない・壊れた・データの曲が無い像は 2)、5 = 直接はつなげない。cdplay が無い FD・MINIMAL では今の -2 の文言のまま。
 - 新しい文言は 1 つ (ja・en): M_LOOP_EXTRACT `losetup: この像は 1 本のファイルとしてつなげません。cdplay -x で .iso にしてから付けてください`。
-- 像の見分け (`cd_open`、losetup と cdplay で同じ): 拡張子 → 生の同期 → 2048 の並び。形式の印 (NRG・MDS など) は、その形式の読み手が自分で確かめ、違えば「開けない」。**同じ名前の記述ファイルは探さない** (`game.bin` は生の 1 曲)。記述ファイルから像を探す向き (.ccd → 同名の .img) は残す。複数セッションの .img を直に付けると最初のセッションが見える事を manpage に 1 行書く。
+- 像の見分け (`cd_open`、losetup と cdplay で同じ): 拡張子 → 生の同期 → 2048 の並び。形式の印 (NRG・MDS など) は、その形式の読み手が自分で確かめ、違えば「開けない」。**同じ名前の記述ファイルは探さない** (`game.bin` は生の 1 曲)。記述ファイルから像を探す向き (.ccd → 同名の .img) は残す。カーネルは先頭の 2 つの同期だけを見る。`cd_open` は像の大きさが間隔の倍数かも確かめる。.img だけではセッションを区別できない。最後のデータのセッションを読むには .ccd を指す。
 - 再生の表示は 1 行を 1 秒ごとに書き直す: `[再生] 02/03  00:00 / 00:05` (一時停止は `[停止]`)。鍵: 空白 = 一時停止と再開、`n`・`p` = 範囲の中の次・前の曲 (最後の曲で `n` は終わり、`-r` なら最初の曲。最初の曲で `p` はその曲の頭)、`q`・ESC = 終わる。文言は `app:cdplay` (ja・en)。
 - cdplay の終了値: 0 = 最後まで・q・一覧と書き出しができた、1 = 開けない・対応していない・読めない・音の装置が無い・音の曲が無い (「音の曲がありません。.cue などの記述ファイルがあれば、そちらを指定してください」)、2 = 使い方。
 
 ## 5 SDK の口と再生
 ```c
-/* sdk/include/os32/os32_cd.h (新設、C89)。libos32cd.a と libos32sndl.a をリンクする。戻り値は 0 か OS32_ERR_* */
+/* sdk/include/os32/os32_cd.h (新設、C89)。libos32cd.a と libos32sndl.a と UTF-8 の関数をリンクする (アプリは sdk/README.md の CD の節のとおり libos32gfx2.a を加える)。戻り値は 0 か OS32_ERR_* */
 enum { CD_AUDIO, CD_MODE1, CD_MODE2 };
 typedef struct { unsigned char number, session, kind, rsv; unsigned long start, length, pregap; } CD_Track;  /* start = INDEX 01 の LBA */
 typedef struct { unsigned long data_end, tracks, sessions, leadout; CD_Track t[99]; } CD_Toc;  /* data_end = 最後のデータの区画の次 */
 typedef struct CD CD;  int cd_open(const char *path, CD **cd);       /* 壊れた像は OS32_ERR_IO、対応していない音は OS32_ERR_NOSYS */
 void cd_close(CD *cd);  int cd_toc(CD *cd, CD_Toc *toc);
 int  cd_read_raw(CD *cd, unsigned long lba, unsigned long count, void *buf);  /* count*2352 B。音の曲と、像が生 2352 で持つデータの曲だけ (2048・2336 で入ったデータは OS32_ERR_NOSYS)。音は下位バイトが先。表に無い音の LBA (像に無い PREGAP) は 0 */
-int  cd_read_data(CD *cd, unsigned long lba, unsigned long count, void *buf); /* count*2048 B。「マウントで見える物」: LBA は装置と同じ番号、16 番の差し替えも同じ、音と穴は 0。複数のファイルも読める */
+int  cd_read_data(CD *cd, unsigned long lba, unsigned long count, void *buf); /* count*2048 B。LBA は装置と同じ番号、16 番の差し替えも同じ。音と穴は 0 (直に付けた loop は、対応表に無い区画の読みを断る)。複数のファイルも読める */
 int  cd_data_map(CD *cd, char *path, unsigned long cap, struct OS32_LoopCdMap *map);  /* ①データの曲を LBA 順に並べ、ファイルの上でも続き間隔が同じ隣どうしは 1 行にする ②16 番の差し替え (§3) ③またがる・8 行を超えるなら OS32_ERR_NOSYS。データが無ければ OS32_ERR_IO */
 int  cdp_start(CD *cd, unsigned first, unsigned last, unsigned long flags);   /* flags は 0 か CDP_REPEAT (`#define CDP_REPEAT 1` をこのヘッダに置く) */
 int  cdp_pump(void);        /* 毎周期、sndl_pump の前に。0 = 再生中、1 = 終わった、負 = 誤り */
@@ -132,7 +132,7 @@ int   cd_open_bare(CD *, const char *);          /* 同じ形で cue・toc・ccd
 ```
 - **読み** (cd_core.c の関数 1 つ): 区間の中で続く区画を read() 1 回で読む。区画ごとに呼ぶ口は作らない。取り出しは §3 と同じ式で、式の 2048 を取り出す長さ (データは 2048、音と生は 2352) に替える。間隔 2448 の音 (CDG、副チャネル付き) も置き場を越えない。
 - **Shift_JIS** (`cd_text_load`): `unicode_to_jis` を U+0080〜U+FFFF に 1 回ずつ呼んで (U+3400〜4DFF と U+A000〜FEFF は飛ばす) JIS → Unicode の表 (約 18 KB、malloc) を作り、記述全体を直してから解析する。呼び出しは約 3.5 万回 (時間は未計測。S2 の報告に書く)。表の 0x2141 は U+FF5E、0x215D は U+FF0D で上書きする (Windows で付けた名前の「～」「－」)。半角カナの A1〜DF は U+FF61 + (b − A1)。UTF-8 かどうかは lib/utf8.c の `utf8_decode` で見る。先頭の BOM (EF BB BF) は飛ばす。表は直し終えたら返す。
-- **FLAC** (cd_flac.c、包みだけ): `DR_FLAC_NO_STDIO`・`DR_FLAC_NO_OGG`・`DR_FLAC_NO_CRC`・`DR_FLAC_NO_SIMD`、`DRFLAC_ASSERT(x)` は空。`drflac_open` に 32 KB の窓の `onRead`・`onSeek`・`onTell` (窓の論理位置を返す) を渡し、44.1 kHz・16 ビット・2 ch を確かめる。位置決めは SEEKTABLE → 先頭から。出力は機種の並びなので、PowerMac では入れ替えの関数を 1 回通す (`__BYTE_ORDER__` の 1 か所)。壊れた FLAC は雑音になり得る (CRC を見ない)。メモリが取れなければ「開けない」。
+- **FLAC** (cd_flac.c、包みだけ): `DR_FLAC_NO_STDIO`・`DR_FLAC_NO_OGG`・`DR_FLAC_NO_CRC`・`DR_FLAC_NO_SIMD`、`DRFLAC_ASSERT(x)` は空。`drflac_open` に 32 KB の窓の `onRead`・`onSeek`・`onTell` (窓の論理位置を返す) を渡し、44.1 kHz・16 ビット・2 ch を確かめる。位置決めは dr_flac に任せる。SEEKTABLE が無いと、後ろの曲へ移る時に時間がかかる場合がある。出力は機種の並びなので、PowerMac では入れ替えの関数を 1 回通す (`__BYTE_ORDER__` の 1 か所)。壊れた FLAC は雑音になり得る (CRC を見ない)。メモリが取れなければ「開けない」。
 - **再生** (cd_play.c。同時に 1 件。`sndl_init`・`sndl_open`・`sndl_pump`・`sndl_close` は呼び手の仕事で、`cdp_*` は自分の声だけを触る):
 ```
 cdp_start: 置き場 4 枚 (各 30,576 B) を malloc → 声を作る (44.1 kHz・16 ビット・ステレオ) → 1 枚を読んで submit → sndl_voice_play (残りは cdp_pump が 1 周に 1 枚)。失敗したら取った分を返す
@@ -198,6 +198,7 @@ cdplay:    sndl_init → sndl_open(&fmt, 512, 7) → cdp_start → { cdp_pump �
   1. `FAIL("loop CD raw")`: `loop_dev_attach` → fmt が CD・`loop_dev_is_writable` が 0 → iso9660 でマウント → NOTE.TXT が `loop disc` → umount・detach。
   2. `FAIL("loop CD map")`: 3 行 `{0,16,区画 0}`・`{16,1,区画 20}`・`{17,15,区画 17}` を `loop_dev_attach_cd` に渡し、`loop_dev_read_lba(0, 10, 20, …)` を 1 回。10〜15・17〜29 は `disc[]` の同じ番号、16 は 20 番と一致。
 - **受入の像は自作だけ** (tools/cdimg/mkcdtest.py): 数ファイルの小さい ISO (データ 1 曲) と矩形波 2 曲 (5 秒、440 Hz と 880 Hz) の 3 曲。cue (2352・2048・曲ごと・MOTOROLA・WAVE・FLAC・Shift_JIS の名前)、toc、ccd、mds、nrg、cdi、gdi (データが 2 本のファイル)、複数セッション。FLAC は host の `flac` で作る (無ければ失敗)。市販の CD のデータは使わない。
+- **エミュレータの受入の結果** (2026-12-31、像は tools/cdimg/mkcdtest.py が作る物): PC-98 (NP21/W) と PowerMac の QEMU の両方で、手順 1〜3 の像 17 本のマウント、複数セッション 5 本、一覧と書き出しが合格。手順 4 は、PC-98 は再生が合格 (音の高さは未確認)。PowerMac (mac99) は PCM の出力が無く「音の装置がありません」の表示まで合格。週次の 4 本 (pc98_loop_mount_regress、c_dialect の link-sh、kapi_sync の 2 本) も合格。以後の実機の結果は持越し台帳に書く。
 - **弱い所**: ccd・mds・nrg・cdi は読み手と同じ資料から作るので、資料の読み違いは見つからない。「ユーザーの手元の像で試した結果を待つ」行を持越し台帳に 1 行置く (PVD が相対値の像もここに含める)。実機 (Ra266、PowerMac) の音も台帳に 1 行ずつ。
 - **pc98emu での手順** (CUI。像は /host。PowerMac の QEMU でも同じ。ただし mac99 には PCM の出力が無いので、手順 4 は「音の装置がありません」と終了値 1 を見て、音は G4 の実機で確かめる):
   1. `losetup /host/t.cue 0` → `losetup: lo0 に接続しました: /host/t.cue` → `mount /loop lo0 iso9660` → `cat /loop/HELLO.TXT` が元と同じ → `umount /loop` → `losetup -d 0`。t.bin と各形式でも同じ。複数セッションの像では、古いセッションのファイルも読む。

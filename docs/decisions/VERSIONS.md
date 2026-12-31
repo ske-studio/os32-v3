@@ -37,7 +37,7 @@ Build・Commit・Image CRC と KernelAPI の版は、製品版とは別の識別
 | 共有の道具 (`tools/`、NP21/W のフォーク `~/np21w-src`) | 共有するが、**動作保証は v3 側だけ** — v2.x 側で動かなくなっても直す義務は無い |
 
 **KernelAPI の版と関数表の容量**: 本数・残り・オフセットの正典は [KAPI_SPEC.md](../KAPI_SPEC.md) (v63 からデータ欄は 0x4B8 に固定、
-関数表の容量 R = 300、票 TASK_KAPI_DATA_FIELDS (アーカイブ: `docs/archive/kernel_v21/TASK_KAPI_DATA_FIELDS.md`))。ここに置く規則は 1 つ:
+関数表の容量 R は `sdk/kapi.json` の `func_capacity`、票 TASK_KAPI_DATA_FIELDS (アーカイブ: `docs/archive/kernel_v21/TASK_KAPI_DATA_FIELDS.md`))。ここに置く規則は 1 つ:
 **残りが 16 本を切ったら次の R を決める票を起こす** — R を変えるとデータ欄が動き、全バイナリの作り直し (v63 と同じ移行) になる。
 トランポリン 1 ページの上限は R ≤ 318。配備順は
 [08_build.md §8-4](../08_build.md#kapi-v63-移行) を参照する。

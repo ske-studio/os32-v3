@@ -37,9 +37,9 @@
 | 掃き `ctx->dma_sync` | `arch_dma_flush` は外の関数 (sys/arch/ppc/arch_cpu.h) | static inline の空 (sys/arch/x86/arch_cpu.h)。番地は取れる | 同じ行で書ける |
 | config・bus master | `pm_pci_access` (rage128_boot.c) | `pci_cfg_read32` ほか (sys/include/pci_contract.h、sys/dev/pci/pci.h) | 無い物。繋ぎの側 |
 | 装置の ID | 0x1002:0x5046 だけ (pci_capture.h、rage128_boot.c)。BAR0 は 64 MiB ちょうど | PCI の板は別の ID【推】。部品の中に ID の比べは無い【確】 | カードが決まってから (§5-2) |
-| 画面の元 `of_width`・`of_height`・`of_stride`・`clut`・`output_match`・`edid`・`ref_khz` | OF の画面と OF の木 (rage128_boot.c) | **無い**。これが無いと `rage128_module_init` は 1 を返す (rage128_body.c) | §3。部品の直しが要る |
+| 画面の元 `of_width`・`of_height`・`clut`・`output_match`・`edid`・`ref_khz` | OF の画面と OF の木 (rage128_boot.c) | **無い**。これが無いと `rage128_module_init` は 1 を返す (rage128_body.c) | §3。部品の直しが要る |
 | `pm_scan_view`・`pm_rage128_window` (rage128_module.h) | display_provider.c・console_text.c が使う | 部品は import していない【確】。宣言だけ | 触らない |
-| 戻り道 `bootcfg_update("GFX","of_fb")` (rage128_boot.c) | 次の起動は of_fb | PC-98 に of_fb は無い。同じ役目は `"pc98"`【推】 | 繋ぎの側 |
+| 失敗した時 (rage128_boot.c、display_provider.c) | `GFX` が auto・指定なし・rage128 の時に試し、失敗したらその起動は of_fb。設定は書き換えない (戻すには `gfxmode of_fb`) | PC-98 に of_fb は無い。同じ役目は `pc98`【推】 | 繋ぎの側 |
 | gfxmode の名前 | platform_bootgfx.h に "rage128" | PC-98 の表に無いので `gfxmode rage128` は usage (userland/shell/cmd_sys.c)【確】 | 触らない |
 | 配る一覧 | build/core.yaml `machines: [powermac]` | 製品の荷物には入らない【確: core.yaml、packages.yaml に行なし】。tools/pc98_in2_image.py (試験の像) は `KERNEL_PAIRED_MODULES` を全部写すので rage128.mod も入る | §5-3 |
 
@@ -94,8 +94,8 @@
 |---|---|---|
 | rage-obs | HW-BASIC の台本で、PC-98 に挿した冷えたカードのレジスタを読むだけ: config の ID・BAR・ROM の BAR、CONFIG_MEMSIZE (00f8)・MEM_CNTL (0140)・PLL の 3・7・10・13・CRTC_GEN_CNTL、ROM の頭 (55 AA) と PLL の表。書かない | 台本 約 60 / 1。ドライバは 0 |
 | rage-cold | 印 4 を消す。ctx に「引き継ぐ画面なし」と PLL の値 (rd・XCLK) の欄を足す (`RAGE128_MODULE_OPS_VERSION` を上げる。両機種の部品の値が変わる)。**メモリの制御器と XCLK の PLL の初期化は §5-1 の決定の後** | 部品 80〜150 / 約 6 (初期化を除く) |
-| rage-attach | STUB 4 を埋める (`now_us` を先に。0 のままだと `r128_snapshot` の計測が終わらない。PCI を探す・恒等で写す 16 KiB + 8 MiB + カーソル 1 頁・輪 25 頁・IRQ・`RAGE128_STEP`・戻り道)。gfx_selector.c の行、platform_bootgfx.h の名前、core.yaml の machines、`MOD_rage128_SHIP` に pc98、ownership。PowerMac と同じ並びの所 (輪・step・load) を rage128_module.c に寄せるかはこの段で決める | 約 200 / 約 7 |
-| rage-98 | Ra266 の実機で受入 (gfxmode rage128 → 再起動 → GUI、step 1〜4、戻り道)。NP21/W に Rage 128 は無い【推】ので、エミュレータの受入は無い | — |
+| rage-attach | STUB 4 を埋める (`now_us` は描画の待ち時間を測るために要る。PCI を探す・恒等で写す 16 KiB + 8 MiB + カーソル 1 頁・輪 25 頁・IRQ・`RAGE128_STEP`・失敗した時に内蔵の画面で起動する道)。gfx_selector.c の行、platform_bootgfx.h の名前、core.yaml の machines、`MOD_rage128_SHIP` に pc98、ownership。PowerMac と同じ並びの所 (輪・step・load) を rage128_module.c に寄せるかはこの段で決める | 約 200 / 約 7 |
+| rage-98 | Ra266 の実機で受入 (gfxmode rage128 → 再起動 → GUI、step 1〜4、失敗した時の起動と `gfxmode pc98` での復旧)。NP21/W に Rage 128 は無い【推】ので、エミュレータの受入は無い | — |
 
 ### Rage 128 の BIOS の初期化に頼る所が PC-98 で成り立つか
 

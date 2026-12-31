@@ -47,7 +47,7 @@ ext2 の HDD 区画は `hdUpN` (U は 0〜3、N は fdisk の区画番号 1〜63
 - `FS_TYPE` — ファイルシステム種別:
   - `ext2` — ext2ファイルシステム (HDD・loop・USB)
   - `fat` — FAT12/FAT16/FAT32。PC-98 は `fd0`・`fd1`（対応ドライブでは 2HD 1232 KB と 1.44 MB を自動選択。読めたが FAT でない媒体では形式を替えない）・`hd0`、両機種とも HD の区画 (`hdUpN`) と `losetup` で付けた像 (`lo0`)、USB (`ud0`・`ud1`、512・2048 バイトセクタ)
-  - `iso9660` — CD-ROM、`losetup` で付けた `.iso`
+  - `iso9660` — CD-ROM、`losetup` で付けた `.iso` と CD のイメージのデータ
   - `hostdrv` — NP21/W HostDrv
   - `serialfs` — **単独ではマウントできない**。シリアル越しの `/host` は `sfs run`
     のセッションの中だけで付く (`sfs` を参照)
