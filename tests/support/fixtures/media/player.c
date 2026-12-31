@@ -951,13 +951,25 @@ static int avi_test(int scene)
     mode = 5;
     ps_scene = scene;
     out_start = expected_rate = 44100;
-    int only = scene == 144;
+    int only = scene == 144 || scene == 145;
     FAIL_IF(media_open("movie", only ? MEDIA_NOVIDEO : 0, &m) ||
             media_info(m, &info) || strcmp(info.container, "AVI") ||
             info.dur_ms != 1000 || (!only && media_video(m, &gx)) || media_play(m), "AVI open");
-    if (only) {
-        FAIL_IF(media_seek(m, 500, &got) || got != 522 || advance(m, 700000, 0) ||
-                media_seek(m, 300, &got) || got != 287 || images, "AVI audio seek");
+    if (scene == 145) {
+        FAIL_IF(media_seek(m, 500, &got) || got != 1013 || advance(m, 1100000, 0) ||
+                media_seek(m, 1500, &got) || got != 2026 || advance(m, 2030000, 0) ||
+                media_seek(m, 1700, &got) || got != 1013 || images, "AVI audio seek");
+        FAIL_IF(media_seek(m, 2500, &got) || got != 2026 ||
+                media_seek(m, 2500, &got) || got != 2500 || media_step(m, NULL) != 1,
+                "AVI audio end");
+    } else if (only) {
+        FAIL_IF(advance(m, 700000, 0) || media_seek(m, 300, &got) || got || images,
+                "AVI short back");
+        FAIL_IF(media_seek(m, 500, &got) || got != 500 || media_step(m, NULL) != 1,
+                "AVI short end");
+    } else if (scene == 146) {
+        FAIL_IF(advance(m, 0, 1) || media_seek(m, 0, &got) || got ||
+                advance(m, 0, 1) || shown_pts || first_sound(m), "AVI rewind");
     } else if (scene == 141) {
         FAIL_IF(media_seek(m, 300, &got) || got != 333 || advance(m, 0, 1), "AVI seek");
         /* The open GOP starts with two B pictures before the I picture. */

@@ -15,6 +15,7 @@ typedef struct {
     u64 start, pos, tail, base;
     u32 audio, count, cap;
     Key *keys;
+    int audio_only;
     s64 sync;
 } Avi;
 
@@ -35,7 +36,11 @@ static int avi_chunk(Mio *f, u64 pos, u64 end, Chunk *c)
     c->next = c->data + c->n + (c->n & 1);
     if (c->data + c->n > end) c->n = end - c->data;
     if (c->id == TAG("LIST") || c->id == TAG("RIFF")) {
-        if (c->n < 4 || !(p = mio_at(f, c->data, 4))) return 0;
+        if (c->n < 4) {
+            c->next = end;
+            c->n = end - c->data;
+        }
+        if (end - c->data < 4 || !(p = mio_at(f, c->data, 4))) return 0;
         c->id = le32_rd(p);
         c->data += 4;
         c->n -= 4;
@@ -63,6 +68,8 @@ static void stream(Mio *f, Avi *a, Chunk list, u32 num)
         if (type == TAG("vids") && !a->v.id) {
             if (c.n >= 20 && (p = mio_at(f, c.data, 20)) && le32_rd(p+16))
                 __builtin_memcpy(t.name, p+16, 4);
+            for (int i = 0; i < 4; i++)
+                if (t.name[i] < 0x20 || t.name[i] > 0x7e) t.name[i] = '?';
             a->v = t;
         } else if (type == TAG("auds") && c.n >= 16 && (p = mio_at(f, c.data, 16))) {
             t.tag = le16_rd(p);
@@ -124,14 +131,12 @@ static s64 sound_time(Avi *a, u32 amount)
     return time_us(&a->a, a->a.sample ? amount / a->a.sample : amount);
 }
 
-static int next_chunk(Mio *f, u64 pos, Chunk *c)
+static int next_chunk(Mio *f, u64 pos, u64 end, Chunk *c)
 {
-    while (avi_chunk(f, pos, f->size, c)) {
-        if (c->id != TAG("rec ") && c->id != TAG("movi") && c->id != TAG("AVIX"))
-            return 1;
-        pos = c->data;
-    }
-    return 0;
+    if (!avi_chunk(f, pos, end, c)) return 0;
+    if (c->id == TAG("rec ") || c->id == TAG("movi") || c->id == TAG("AVIX"))
+        c->next = c->data;
+    return 1;
 }
 
 static int avi_open(Media *m)
@@ -145,7 +150,9 @@ static int avi_open(Media *m)
     if (m->info.dur_ms) m->info.bitrate = m->f.size * 8000 / m->info.dur_ms;
     int v = !!a->v.id, sound = t->codec == MC_MPA || t->codec == MC_AC3;
     Chunk c;
-    for (u64 pos = a->start; (v || sound) && next_chunk(&m->f, pos, &c); pos = c.next) {
+    u64 end = a->start + (16u << 20);
+    if (end > m->f.size) end = m->f.size;
+    for (u64 pos = a->start; (v || sound) && next_chunk(&m->f, pos, end, &c); pos = c.next) {
         if (!c.n || !((v && video(a, c.id)) || (sound && audio(a, c.id)))) continue;
         u32 n = c.n < 4096 ? c.n : 4096;
         const u8 *p = mio_at(&m->f, c.data, n);
@@ -188,28 +195,24 @@ static int avi_fill(Media *m, int want)
 {
     Avi *a = m->rs;
     Chunk c;
-    while (next_chunk(&m->f, a->pos, &c)) {
-        int i = video(a, c.id) ? m->vi : audio(a, c.id) ? m->ai : -1;
-        if (i >= 0 && c.n) {
-            int sync = i == m->ai && a->sync != MP_NOPTS;
-            s64 t = sync ? sound_time(a, a->audio) : 0;
-            if (!sync || t >= a->sync) {
-                int rc = mx_push(m, i, c.data, c.n, MP_NOPTS, 0);
-                if (!rc) m->full = i;
-                if (rc != 1) return rc;
-                if (sync) {
-                    mx_audio_at(m, t);
-                    a->sync = MP_NOPTS;
-                }
-                a->pos = c.next;
-                if (i == m->ai) a->audio += a->a.sample ? c.n : 1;
-                return 1;
+    if (!next_chunk(&m->f, a->pos, m->f.size, &c)) return 2;
+    int i = video(a, c.id) ? m->vi : audio(a, c.id) ? m->ai : -1;
+    if (i >= 0 && c.n && !m->st[i].q.eof) {
+        int sync = i == m->ai && a->sync != MP_NOPTS;
+        s64 t = sync ? sound_time(a, a->audio) : 0;
+        if (!sync || t >= a->sync) {
+            int rc = mx_push(m, i, c.data, c.n, MP_NOPTS, 0);
+            if (!rc) m->full = i;
+            if (rc != 1) return rc;
+            if (sync) {
+                mx_audio_at(m, t);
+                a->sync = MP_NOPTS;
             }
-            a->audio += a->a.sample ? c.n : 1;
         }
-        a->pos = c.next;
+        if (i == m->ai) a->audio += a->a.sample ? c.n : 1;
     }
-    return 2;
+    a->pos = c.next;
+    return 1;
 }
 
 static int add_key(Avi *a, Key key)
@@ -225,8 +228,7 @@ static int add_key(Avi *a, Key key)
     return 1;
 }
 
-/* Audio-only seeks keep just the nearest chunk, never an audio table. */
-static int avi_index(Media *m, s64 us, int back, Key *hit)
+static int avi_index(Media *m)
 {
     Avi *a = m->rs;
     Mio *f = &m->f;
@@ -241,39 +243,38 @@ static int avi_index(Media *m, s64 us, int back, Key *hit)
     if (c.next > f->size || c.n < 16 || c.n % 16) return 0;
     u32 id = 0, off = 0;
     u32 frame = 0, amount = 0;
+    s64 next = 0;
+    a->audio_only = m->vi < 0;
     a->count = 0;
     for (pos = c.data; pos < c.next;) {
         u32 n = c.next - pos;
         if (n > sizeof(f->buf)) n = sizeof(f->buf);
         const u8 *p = mio_at(f, pos, n);
         if (!p) return 0;
-        if (pos == c.data) {
-            id = le32_rd(p);
-            off = le32_rd(p+8);
-        }
         for (u32 j = 0; j < n; j += 16) {
             u32 tag = le32_rd(p+j);
             u32 size = le32_rd(p+j+12);
             Key k = {frame, le32_rd(p+j+8), amount};
+            if (!id && (video(a, tag) || audio(a, tag))) {
+                id = tag;
+                off = k.off;
+            }
             if (video(a, tag)) {
                 if (m->vi >= 0 && size && (le32_rd(p+j+4) & 16) && !add_key(a, k))
                     return 0;
                 frame++;
             } else if (audio(a, tag) && size) {
-                if (m->vi < 0) {
-                    s64 t = sound_time(a, amount);
-                    if (back && t > us) goto check_base;
-                    *hit = k;
-                    if (!back && t >= us) goto check_base;
+                if (a->audio_only && sound_time(a, amount) >= next) {
+                    if (!add_key(a, k)) return 0;
+                    next = sound_time(a, amount) + 1000000;
                 }
                 amount += a->a.sample ? size : 1;
             }
         }
         pos += n;
     }
-    if (m->vi < 0 ? !hit->off : !a->count) return 0;
+    if (!a->count) return 0;
 
-check_base:
     /* Only leave the index window after collecting all needed entries. */
     a->base = a->start - 4;
     const u8 *first = mio_at(f, a->base + off, 4);
@@ -283,31 +284,33 @@ check_base:
     return first && le32_rd(first) == id;
 }
 
+static s64 key_time(Avi *a, Key k)
+{
+    return a->audio_only ? sound_time(a, k.audio) : time_us(&a->v, k.frame);
+}
+
 static int avi_seek(Media *m, s64 us, int back, s64 *got)
 {
     Avi *a = m->rs;
-    Key k = {0};
     *got = 0;
-    Track *t = m->vi >= 0 ? &a->v : &a->a;
-    if (us && (!t->rate || !t->scale)) return OS32_ERR_NOSYS;
-    if ((m->vi < 0 || !a->count) && !avi_index(m, us, back, &k)) {
-        a->count = 0;
-        return OS32_ERR_NOSYS;
-    }
-    if (!us) k = (Key){0};
-    else {
-        if (m->vi >= 0) {
-            u32 lo = 0, hi = a->count;
-            while (lo < hi) {
-                u32 mid = (lo + hi) / 2;
-                s64 time = time_us(t, a->keys[mid].frame);
-                if (time < us || (back && time == us)) lo = mid + 1;
-                else hi = mid;
-            }
-            if (back && lo) k = a->keys[lo-1];
-            if (!back) k = a->keys[lo == a->count ? lo-1 : lo];
-            *got = time_us(t, k.frame);
-        } else *got = sound_time(a, k.audio);
+    Key k = {0};
+    if (us) {
+        Track *t = m->vi >= 0 ? &a->v : &a->a;
+        if (!t->rate || !t->scale) return OS32_ERR_NOSYS;
+        if ((!a->count || a->audio_only != (m->vi < 0)) && !avi_index(m)) {
+            a->count = 0;
+            return OS32_ERR_NOSYS;
+        }
+        u32 lo = 0, hi = a->count;
+        while (lo < hi) {
+            u32 mid = (lo + hi) / 2;
+            s64 time = key_time(a, a->keys[mid]);
+            if (time < us || (back && time == us)) lo = mid + 1;
+            else hi = mid;
+        }
+        if (back && lo) k = a->keys[lo-1];
+        if (!back) k = a->keys[lo == a->count ? lo-1 : lo];
+        *got = key_time(a, k);
         if (!back && *got < us && *got <= m->now) {
             *got = us;
             return 1;

@@ -172,9 +172,19 @@ def seek_scenes(player, fixture):
     for i in range(end + 8, len(avi), 16):
         off, = struct.unpack_from("<I", avi, i + 8)
         struct.pack_into("<I", absolute, i + 8, avi.index(b"movi") + off)
+    unfinished = bytearray(avi)
+    struct.pack_into("<I", unfinished, avi.index(b"movi") - 4, 0)
+    record = bytearray(avi)
+    record[end+8:end+8] = struct.pack("<4sIII", b"rec ", 1, 0, 0)
+    struct.pack_into("<I", record, end+4, len(record) - end - 8)
+    struct.pack_into("<I", record, 4, len(record) - 8)
+    # Stretch the audio timestamps to cover two one-second intervals.
+    sound = bytearray(avi)
+    struct.pack_into("<I", sound, avi.index(b"auds") + 24, 600)
     for scene, data in ((140, avi), (141, avi), (141, absolute),
                         (142, avi[:end]), (142, avi[:-1]),
-                        (143, avi[:end-3000]), (144, avi)):
+                        (143, avi[:end-3000]), (144, avi), (140, unfinished),
+                        (146, avi[:end]), (141, record), (145, sound)):
         subprocess.check_output([player, "video", str(scene)], input=data, timeout=10)
     cells = stream(groups=10)
 
