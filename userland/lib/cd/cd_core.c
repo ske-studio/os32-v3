@@ -76,6 +76,12 @@ void cd_close(CD *cd)
     free(cd);
 }
 
+const char *cd_track_path(CD *cd, unsigned number)
+{
+    if (!cd || number > 99 || !cd->ext[number]) return NULL;
+    return cd->file[cd->ext[number] - 1].name;
+}
+
 int cd_toc(CD *cd, CD_Toc *toc)
 {
     if (!cd || !toc) return OS32_ERR_INVAL;
@@ -132,7 +138,7 @@ int cd_open(const char *path, CD **out)
     unsigned i = 0;
     while (formats[i].ext && (!ext || strcasecmp(ext, formats[i].ext))) i++;
     int rc = formats[i].open(cd, path);
-    if (rc || !cd->toc.tracks) {
+    if (rc || (!cd->toc.tracks && !cd->ext_count)) {
         cd_close(cd);
         return rc ? rc : OS32_ERR_IO;
     }

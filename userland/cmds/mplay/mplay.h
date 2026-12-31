@@ -25,8 +25,8 @@ void play_error(unsigned long id, const char *en, ...) __attribute__((format(pri
 void unsupported(const char *path, const char *name);
 void src_media_summary(void);
 int src_media_info(const char *path);
-int src_cd_info(const char *path);
+int src_cd_info(const char *path, unsigned first, unsigned last);
 int src_media_open(const char *path, unsigned long flags, Source *s);
-int src_cd_open(const char *path, unsigned first, unsigned last, int repeat, Source *s);
+int src_cd_open(const char *path, unsigned first, unsigned last, int repeat, int previous, Source *s);
 
 #endif

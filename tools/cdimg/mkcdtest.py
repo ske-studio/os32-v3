@@ -233,6 +233,11 @@ def build(out):
         cue(kind.lower(), first + "".join(file(f"{i}.{suffix}", kind) + track(i, "AUDIO")
                                           for i in (2, 3)))
 
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", out / "3.wav",
+                    "-ar", "48000", "-c:a", "libvorbis", out / "3.ogg"], check=True)
+    cue("ext", first + file("2.bin") + track(2, "AUDIO")
+        + file("3.ogg", "OGG") + track(3, "AUDIO"))
+
     cue("sessions", "REM SESSION 01\n" + file("2.bin") + track(1, "AUDIO")
         + "REM SESSION 02\n" + file("t.iso") + track(2, "MODE1/2048"))
     cue("cross", first + file("2.bin") + track(2, "AUDIO")

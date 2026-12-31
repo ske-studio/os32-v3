@@ -17910,6 +17910,7 @@ expect = "段13b §8 の H.264 の送り・遅れ・末尾の 0・空 NAL・破�
 limits = "ホストの声とファイルの代役。MP3 の送り後に溜め不足で鳴らない枠は 6 まで許す。実音と CD の操作はゲスト受入"
 gates = ["push", "main"]
 mutations = [
+    { id = "cue_ext", config = "pc98", when = "after_build", replace = "userland/cmds/mplay/mplay.c", old = "if (ext) {", new = "if (0 && ext) {", fail = "FAIL cue list" },
     { id = "h264_key", config = "pc98", when = "after_build", replace = "userland/lib/media/unit.c", old = "if (type == 5) u->key = 1;", new = "if (type == 1 || type == 5) u->key = 1;", fail = "FAIL H264 seek" },
     { id = "h264_tail", config = "pc98", when = "after_build", replace = "userland/lib/media/patent/md_h264.c", old = "while (!p[n-1]) n--;", new = "(void)n;", fail = "FAIL H264 zeros" },
     { id = "h264_crop", config = "pc98", when = "after_build", replace = "userland/lib/media/patent/md_h264.c", old = "base + offset, base + area", new = "base, base + area", fail = "FAIL H264 crop" },

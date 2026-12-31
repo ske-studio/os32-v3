@@ -11,6 +11,8 @@ typedef struct CD CD;
 
 int cd_open(const char *path, CD **cd);
 void cd_close(CD *cd);
+/* cue の外の曲だけパスを返す。cd_close まで有効。 */
+const char *cd_track_path(CD *cd, unsigned number);
 int cd_toc(CD *cd, CD_Toc *toc);
 int cd_read_raw(CD *cd, unsigned long lba, unsigned long count, void *buf);
 int cd_read_data(CD *cd, unsigned long lba, unsigned long count, void *buf);

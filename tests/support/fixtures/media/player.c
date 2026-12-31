@@ -48,9 +48,13 @@ static struct { const void *pcm; u32 bytes; } queue[3];
 static u32 played_frames;
 static u32 submitted, played, returned, channels, frame;
 static int running, paused;
+#include "../../../../userland/cmds/mplay/mplay.h"
+static int cue_media(const char *, unsigned long, Source *);
+#define src_media_open cue_media
 #define main mplay_main
 #include "../../../../userland/cmds/mplay/mplay.c"
 #undef main
+#undef src_media_open
 
 /* 引数の誤りは音の初期化より前に返る。 */
 int sndl_voice_set(unsigned long voice, unsigned long hz, long volume, long pan) { FAIL("unexpected volume"); }
@@ -64,12 +68,86 @@ void os32_out(const char *fmt, ...)
     va_end(ap);
     notice = NULL;
 }
-int sndl_init(KernelAPI *api) { FAIL("unexpected init"); }
-int src_cd_info(const char *path) { FAIL("unexpected CD"); }
-int src_cd_open(const char *path, unsigned first, unsigned last, int repeat, Source *s)
+/* MEDIA_STAGE12_DESIGN §6, §8. 1 data, 2–3 audio, 4–5 external, 6 audio. */
+static const char *order, *keys;
+static int mixed, back;
+int os32_msg_printf(unsigned long id, const char *en, ...) { FAIL("unexpected summary"); }
+static char external[16];
+
+int sndl_init(KernelAPI *api)
 {
-    FAIL("unexpected CD open");
+    FAIL_IF(!order, "unexpected init");
+    return 0;
 }
+
+int cd_open(const char *path, CD **out)
+{
+    mixed = !strcmp(path, "mix.cue");
+    *out = (CD *)&mixed;
+    return 0;
+}
+
+void cd_close(CD *cd) { external[0] = 0; }
+
+int cd_toc(CD *cd, CD_Toc *toc)
+{
+    *toc = (CD_Toc){.tracks = 4, .t = {{1, 1, CD_MODE1}, {2, 1, CD_AUDIO},
+                                       {3, 1, CD_AUDIO}, {6, 1, CD_AUDIO}}};
+    return 0;
+}
+
+const char *cd_track_path(CD *cd, unsigned n)
+{
+    if (!mixed || (n != 4 && n != 5)) return NULL;
+    return strcpy(external, n == 4 ? "4.ogg" : "5.bin");
+}
+
+static int cue_key(void) { return *keys++; }
+static int cue_step(unsigned long *wait) { return *keys ? 0 : 1; }
+static int cue_volume(long cb) { return 0; }
+static int cue_skip(int dir) { return dir < 0 && !back; }
+static void cue_close(void) {}
+
+static int cue_source(Source *s, char id, int previous)
+{
+    FAIL_IF(!*order || *order++ != id, "cue list");
+    back = previous;
+    *s = (Source){.step=cue_step, .volume=cue_volume, .skip=cue_skip, .close=cue_close};
+    return 0;
+}
+
+static int cue_media(const char *path, unsigned long flags, Source *s)
+{
+    FAIL_IF(strcmp(path, "4.ogg") && strcmp(path, "5.bin"), "cue list");
+    return cue_source(s, *path, 1);
+}
+
+int src_cd_info(const char *path, unsigned first, unsigned last) { FAIL("unexpected CD"); }
+int src_cd_open(const char *path, unsigned first, unsigned last, int repeat, int previous, Source *s)
+{
+    if (!strcmp(path, "plain.cue")) {
+        FAIL_IF(first || last || previous, "cue list");
+        return cue_source(s, 'A', previous);
+    }
+    FAIL_IF(strcmp(path, "mix.cue") || !((first == 2 && last == 3 && !previous) ||
+            (first == 6 && last == 6 && previous)), "cue list");
+    return cue_source(s, '0' + first, previous);
+}
+
+static int cue_test(void)
+{
+    api.kbd_trygetchar = cue_key;
+    order = "245656AA";
+    keys = "nnnpnnpp";
+    char *all[] = {"mplay", "mix.cue", "plain.cue", "plain.cue"};
+    FAIL_IF(mplay_main(4, all, &api) || *order || *keys, "cue list");
+    order = "24";
+    keys = "";
+    char *range[] = {"mplay", "-n", "2-4", "mix.cue"};
+    FAIL_IF(mplay_main(4, range, &api) || *order, "cue list");
+    return 0;
+}
+
 utf8_decode_t utf8_decode(const u8 *src) { FAIL("unexpected title"); }
 u8 unicode_to_ank(u32 codepoint) { FAIL("unexpected title"); }
 
@@ -1206,6 +1284,7 @@ static int video_test(int scene)
 
 int main(int argc, char **argv)
 {
+    if (argc == 2 && !strcmp(argv[1], "cue")) return cue_test();
     if (argc == 3 && !strcmp(argv[1], "video")) {
         hardware = !strcmp(argv[2], "4hw");
         return video_test(atoi(argv[2]));
