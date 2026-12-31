@@ -25,7 +25,7 @@ int mq_grow(MQueue *q)
         q->mk = p;
         q->mcap *= 2;
     } else {
-        u8 *p = realloc(q->base, 2 * q->cap);
+        u8 *p = realloc(q->base, 2 * q->cap + 8);
         if (!p) return OS32_ERR_NOSPC;
         q->base = p;
         q->cap *= 2;

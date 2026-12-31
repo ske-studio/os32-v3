@@ -29,8 +29,9 @@ void mq_put(MQueue *q, u32 n, s64 pts, u32 flags);  void mq_eat(MQueue *q, u32 b
 typedef struct { u32 codec, why, hz, ch, bits, w, h, par_n, par_d, fps1000, extra_len, nal_len;
                  const u8 *extra;                       /* avcC・esds など。読み手が malloc し、Media が閉じるまで持つ */
                  s64 start, period; u64 pos;            /* start = 最初の時刻 (読み手が 0 に直す元)、pos = この流れの読む位置 */
-                 s64 gop_base; u32 gop_n; MQueue q; u8 used, pull, cut; } MStream;   /* cut = 絵の境目の探し方: 0 印のまま、1 MPEG の開始符号、2 H.264 の NAL */
-typedef struct { const u8 *p; u32 n, eat; s64 pts; u8 key, ref; } MUnit;                /* 復号単位。絵は 1 枚 (場 2 つ・スライス全部)、音は続いたバイト。eat = 置き場の頭からこの単位の終わりまで (mq_eat に渡す数) */
+                 s64 disp, hold_pts, shift; u32 hold_dur; u16 tr_ref; u8 held, ilace;
+                 MQueue q; u8 used, pull, cut; } MStream;   /* cut = 絵の境目の探し方: 0 印のまま、1 MPEG の開始符号、2 H.264 の NAL */
+typedef struct { const u8 *p; u32 n, eat, dur; s64 pts, prev; u8 key, ref; } MUnit;                /* 復号単位。絵は 1 枚 (場 2 つ・スライス全部)、音は続いたバイト。eat = 置き場の頭からこの単位の終わりまで (mq_eat に渡す数) */
 u32 start_code(const u8 *p, u32 n, u32 i);
 int media_unit(MStream *s, MUnit *u);                  /* 1 = ある、0 = もっと要る、2 = 終わり。置き場からは取り除かない (使った後に枠が mq_eat) */
 typedef struct MReader { const char *name;              /* コンテナの読み手 */
@@ -41,7 +42,7 @@ typedef struct MReader { const char *name;              /* コンテナの読み
     void (*close)(Media *m);
 } MReader;
 typedef struct { s16 *pcm; u32 cap, frames, hz, ch, skip; u8 le; } MPcmOut;   /* 1 か 2 ch・16 bit。skip = 平均する元のフレーム数。frames = 枚にもう入っている数 (続きはその後ろへ書く)。le: 1 = 中身は LE のバイト列 (WAV の 16 bit を写しただけの時)、0 = ネイティブの並び (デコーダーが計算した値) */
-typedef struct MFrame { const u8 *pl[3]; u32 pitch[3]; s64 pts; } MFrame;
+typedef struct MFrame { const u8 *pl[3]; u32 pitch[3]; s64 pts; const GFX2_VideoFrame *vf; } MFrame;
 typedef struct MDecoder { u32 codec; u8 video;          /* デコーダー (表の 1 行) */
     int  (*open)(Media *m, MStream *s, void **d);       /* 0 / NOSYS (s->why を書く) / NOSPC */
     int  (*audio)(void *d, const u8 *p, u32 n, int eof, MPcmOut *o);  /* o->frames の後ろへ足す。枚が 8,192 フレームに届いたら戻る。使ったバイト数。0 = もっと要る、負 = 誤り。pull の流れは p = 0 で、mpull_read で読み、1 = 進んだ、0 = 終わり */
@@ -76,8 +77,12 @@ typedef struct MVout {
     GX *g;
     u32 a, ag, sid, sgen, sw, sh, fmt, cpp, w, h;
     GXRect target;
+    GFX2_VideoAllocation fa[3];
+    GXSurface *screen;
+    GFX2_VideoBlitArgs blit;
+    u8 dec;
     GFX2_VideoAllocation up[2];
-    u8 up_i, hw;
+    u8 up_i, hw, pump;
     u8 *line, *out;
     u16 *xmap;
 } MVout;

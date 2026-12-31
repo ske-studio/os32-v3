@@ -104,7 +104,7 @@ static int identify(Media *m, u64 pos, Packet *pkt)
             n -= take - 3;
         }
         if (n < 12) return 0;
-        if (n > 144) n = 144;
+        if (n > 160) n = 160;
         const u8 *p = mio_at(&m->f, pos, n);
         if (!p) return OS32_ERR_IO;
         if (mpv_header(m, s, p, n)) return 0;

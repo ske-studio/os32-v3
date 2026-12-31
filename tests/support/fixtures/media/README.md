@@ -19,6 +19,7 @@
 | s51.ac3 | 300・500・700・60・1,100・1,300 Hz の `sine=f=…:r=48000:d=0.5` 6 本を `join=inputs=6:channel_layout=5.1:map=0.0-FL\|1.0-FR\|2.0-FC\|3.0-LFE\|4.0-BL\|5.0-BR`、`-c:a ac3 -b:a 224k` | AC-3 3/2 + LFE、16 枠 × 896 B = 24,576 フレーム |
 | e.eac3 | st.ac3 と同じで `duration=0.25`・`-c:a eac3` | E-AC-3 (断る物) |
 | bars.m1v | `ffmpeg V -i raw30.yuv C -f mpeg1video` | MPEG-1、64×48、30 枚/秒、30 枚 (I 3・P 9・B 18)、B で終わる |
+| bars.m2v | `ffmpeg V -i raw30.yuv -c:v mpeg2video -b:v 150k -g 12 -bf 2 -aspect 4:3 -f mpeg2video bars.m2v` | MPEG-2、64×48、30 枚/秒、30 枚 (I 3・P 8・B 19) |
 | av.mpg | `ffmpeg V -i raw30.yuv S(1) C A` | MPEG-1 の PS。絵 30 枚 + MP2 39 枠 (44,928 フレーム) |
 | ashort.mpg | `ffmpeg V -i raw30.yuv S(0.5) C A` | 同、絵 30 枚 + 20 枠 (23,040 フレーム)。音が先に終わる |
 | vshort.mpg | `ffmpeg V -i raw15.yuv S(1) C A` | 同、絵 15 枚 + 39 枠。絵が先に終わる |
@@ -40,4 +41,60 @@ for k in range(n):
             c = col[min(x * 3 // 32, 2)] if r < 16 else (0, 128, 128)
             u.append(c[1]); v.append(c[2])
     out.write(y + u + v)
+```
+
+段 7b の av2.mpg は次のコマンドで作る。
+
+```sh
+ffmpeg -f rawvideo -pix_fmt yuv420p -s 64x48 -r 30 -i raw30.yuv -f lavfi -i sine=f=1000:r=48000:d=1 -c:v mpeg2video -b:v 150k -g 12 -bf 2 -aspect 4:3 -c:a mp2 -ac 1 -b:a 64k -f vob av2.mpg
+```
+
+film.m2v は bars.m2v の偶数の表示番号で repeat_first_field を立て、top_field_first を落とす。各 GOP は偶数枚。field.m2v は断りの確認用に picture_structure だけを上の場に変える。
+
+```python
+from pathlib import Path
+import re
+for name in ('film', 'field'):
+    data = bytearray(Path('bars.m2v').read_bytes())
+    for m in re.finditer(b'\0\0\1[\x00\xb5]', data):
+        i = m.end()
+        if data[i-1] == 0:
+            tr = int.from_bytes(data[i:i+2], 'big') >> 6
+        elif data[i] >> 4 == 8:
+            if name == 'field':
+                data[i+2] &= ~2
+            elif tr % 2 == 0:
+                data[i+3] = (data[i+3] & 127) | 2
+    Path(name+'.m2v').write_bytes(data)
+```
+
+段 7c の ilace.m2v は場ごとに縞が右へ 2 画素進む。上の台本で
+輝度の `min(x * 3 // 64, 2)` を `((x - 4*k - 2*(r&1)) % 64)*3//64`、
+色差の `min(x * 3 // 32, 2)` を `((x - 2*k - (r&1)) % 32)*3//32`
+に替え、30 枚を raw30i.yuv に書く。下の灰色の帯は同じ。
+
+```sh
+ffmpeg -f rawvideo -pix_fmt yuv420p -s 64x48 -r 30 -i raw30i.yuv -c:v mpeg2video -g 12 -bf 2 -flags +ildct+ilme -top 1 -b:v 300k -aspect 4:3 -alternate_scan 1 -intra_vlc 1 -non_linear_quant 1 -qmax 28 -dc 10 -seq_disp_ext 1 -f mpeg2video ilace.m2v
+ffmpeg -f rawvideo -pix_fmt yuv420p -s 64x48 -r 30 -i raw30.yuv -c:v mpeg2video -g 12 -bf 2 -flags +ildct+ilme -top 1 -b:v 150k -aspect 16:9 -f mpeg2video base.m2v
+```
+
+film32.m2v は base.m2v の表示順に 3 場と 2 場を交互に割り当てる。
+GOP をまたいで 4 枚周期の top_field_first を保つ。
+
+```python
+from pathlib import Path
+import re
+data = bytearray(Path('base.m2v').read_bytes())
+base = end = 0
+for m in re.finditer(b'\0\0\1[\x00\xb5\xb8]', data):
+    i = m.end()
+    if data[i-1] == 0xb8:
+        base = end
+    elif data[i-1] == 0:
+        k = base + (int.from_bytes(data[i:i+2], 'big') >> 6)
+        end = max(end, k+1)
+    elif data[i] >> 4 == 8:
+        data[i+3] = (data[i+3] & 0x7d) | (0x82, 0, 2, 0x80)[k%4]
+        data[i+4] |= 0x80
+Path('film32.m2v').write_bytes(data)
 ```

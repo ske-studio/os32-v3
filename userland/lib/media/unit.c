@@ -30,10 +30,16 @@ static int picture(MStream *s, MUnit *u)
         pos += 4;
     }
     if (pos + 6 > n) return q->eof ? 2 : 0;
+    u32 fields = 2;
     end = pos + 6;
     while ((end = start_code(p, n, end)) < n) {
         u8 code = p[end+3];
         if (!code || code == 0xb3 || code == 0xb8) break;
+        if (code == 0xb5 && end + 8 <= n && p[end+4] >> 4 == 8) {
+            u8 flags = p[end+7];
+            if ((p[end+6] & 3) == 3 && (flags & 2))
+                fields = s->ilace ? 3 : (flags & 128) ? 6 : 4;
+        }
         end += 4;
     }
     if (end == n && !q->eof) return 0;
@@ -41,19 +47,40 @@ static int picture(MStream *s, MUnit *u)
     u->key = type == 1;
     u->ref = type != 3;
     u->n = u->eat = end;
-    if (gop) {
-        s->gop_base += s->gop_n * s->period;
-        s->gop_n = 0;
-    }
-    s64 delta = (p[pos+4] * 4 + (p[pos+5] >> 6)) * s->period;
+    u->dur = s->period * fields / 2;
     MMark *mark = q->mk + q->mr;
     while (mark->off + mark->len <= q->r + pos) mark++;
-    if (mark->pts != MP_NOPTS) {
-        s->gop_base = mark->pts - delta;
-        mark->pts = MP_NOPTS;
+    s64 pts = mark->pts;
+    mark->pts = MP_NOPTS;
+    if (pts != MP_NOPTS) pts += s->shift;
+    int first = !s->held;
+    u->prev = MP_NOPTS;
+    s64 next = s->disp;
+    if (u->ref) {
+        /* Intervening B pictures now give the previous reference its exact time. */
+        if (s->held) {
+            if (s->hold_pts != MP_NOPTS) s->disp = s->hold_pts;
+            u->prev = s->disp;
+            s->disp += s->hold_dur;
+        }
+        u32 tr = p[pos+4] * 4 + (p[pos+5] >> 6);
+        u32 nb = first || gop ? tr : (tr - s->tr_ref - 1) & 1023;
+        if (nb > 63) nb = 0;  /* A cut stream can lose its GOP header. */
+        if (first && pts != MP_NOPTS) s->disp = pts - nb * s->period;
+        next = s->disp + nb * s->period;
+        s->tr_ref = tr;
     }
-    u->pts = s->gop_base + delta;
-    s->gop_n++;
+    /* A joined stream can jump either way while the audio clock continues. */
+    if (!first && pts != MP_NOPTS && (pts < next - 1000000 || pts > next + 1000000)) {
+        s->shift += next - pts;
+        pts = next;
+    }
+    u->pts = pts != MP_NOPTS ? pts : next;
+    if (u->ref) {
+        s->hold_pts = pts;
+        s->hold_dur = u->dur;
+        s->held = 1;
+    } else s->disp = u->pts + u->dur;
     return 1;
 }
 

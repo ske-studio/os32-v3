@@ -29,6 +29,21 @@ GX *screen_open(void)
     return screen;
 }
 
+static const char *late[32];
+static int nlate;
+
+/* 画面を閉じると PowerMac の文字は消えるので、映像の後の文は閉じてから出す。 */
+void unsupported(const char *path)
+{
+    if (!screen) {
+        os32_msg_printf(M_UNSUPPORTED, path, "MPEG-2");
+        return;
+    }
+    for (int i = 0; i < nlate; i++)
+        if (late[i] == path) return;
+    if (nlate < 32) late[nlate++] = path;
+}
+
 int out_open(unsigned long hz)
 {
     static const struct { u32 rate, lead; } modes[] = {
@@ -70,7 +85,7 @@ static unsigned track(const char *s, char **end)
     return n <= 99 ? n : 0;
 }
 
-enum { NEXT, PREVIOUS, QUIT, ERROR };
+enum { NEXT, PREVIOUS, QUIT, UNSUPPORTED, ERROR };
 
 /* 画面と同じく ANK は 1 桁、全角は 2 桁。UTF-8 の文字単位で止める。 */
 static int columns(const char *text, int limit, int *bytes)
@@ -127,6 +142,10 @@ static int play(Source *s, const char *path, long start_ms)
         unsigned long wait;
         int rc = s->step(&wait);
         if (rc == 1) break;
+        if (rc == OS32_ERR_NOSYS && !is_cd(path)) {
+            result = UNSUPPORTED;
+            break;
+        }
         if (rc < 0) goto error;
         int key = pending_key >= 0 ? pending_key : kapi->kbd_trygetchar();
         pending_key = -1;
@@ -188,6 +207,7 @@ error:
 done:
     s->close();
     if (*previous) os32_out("\n");
+    if (result == UNSUPPORTED) unsupported(path);
     if (result == ERROR) os32_out(os32_msg(M_READ_ERROR), path);
     return result;
 }
@@ -246,13 +266,13 @@ int main(int argc, char **argv, KernelAPI *api)
         const char *path = argv[i];
         int rc = is_cd(path) ? src_cd_open(path, first, last, repeat && count == 1, &s)
                              : src_media_open(path, flags, &s);
-        if (rc) {
+        action = rc ? UNSUPPORTED : play(&s, path, start_ms);
+        if (action == UNSUPPORTED) {
             status = 1;
             if (++failed == count) break;
             action = NEXT;
         } else {
             failed = 0;
-            action = play(&s, path, start_ms);
             if (action == ERROR) status = 1;
             if (action == QUIT || action == ERROR) break;
         }
@@ -262,6 +282,7 @@ int main(int argc, char **argv, KernelAPI *api)
         } else if (++i == argc && repeat) i = start;
     }
     if (screen && gfx2_draw_close(screen)) status = 1;
+    for (int i = 0; i < nlate; i++) os32_msg_printf(M_UNSUPPORTED, late[i], "MPEG-2");
     src_media_summary();
     if (out_start && sndl_close(action == QUIT || action == ERROR ? SND2_CLOSE_ABORT : SND2_CLOSE_DRAIN))
         status = 1;

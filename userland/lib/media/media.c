@@ -57,6 +57,10 @@ static int prepare(Media *m, const char *path)
             m->info.v_w = s->w;
             m->info.v_h = s->h;
             m->info.v_fps1000 = s->fps1000;
+            if (s->why) {
+                m->info.v_why = s->why;
+                continue;
+            }
             m->info.v_why = dec ? MW_OK : MW_NOTBUILT;
             if (!dec || (m->flags & MEDIA_NOVIDEO)) continue;
             rc = dec->open(m, s, &m->vd);
@@ -80,7 +84,7 @@ static int prepare(Media *m, const char *path)
         if (!s->pull) {
             s->q.cap = video ? 512 * 1024 : 65536;
             s->q.mcap = 256;
-            s->q.base = malloc(s->q.cap);
+            s->q.base = malloc(s->q.cap + 8);
             s->q.mk = malloc(s->q.mcap * sizeof(MMark));
             if (!s->q.base || !s->q.mk) return OS32_ERR_NOSPC;
         }
@@ -133,8 +137,9 @@ int media_video(Media *m, GX *g)
     if (!m || !g || m->vi < 0 || m->state != 1 || m->has_vo) return OS32_ERR_INVAL;
     int rc = vout_open(&m->vo, g, &m->st[m->vi]);
     if (rc) return rc;
+    m->vo.pump = m->f.pump;
     m->has_vo = 1;
-    m->info.how = m->vo.hw ? GFX2_HOW_HW : GFX2_HOW_SW;
+    m->info.how = (m->vo.dec == 1 || m->vo.hw) ? GFX2_HOW_HW : GFX2_HOW_SW;
     return 0;
 }
 
@@ -212,8 +217,9 @@ int media_seek(Media *m, unsigned long ms, unsigned long *got_ms)
     for (u32 i = 0; i < m->nst; i++) {
         MQueue *q = &m->st[i].q;
         q->r = q->w = q->mr = q->mw = q->eof = 0;
-        m->st[i].gop_base = got;
-        m->st[i].gop_n = 0;
+        m->st[i].disp = got;
+        m->st[i].shift = 0;
+        m->st[i].held = 0;
     }
     if (s) {
         if (m->adec->flush) m->adec->flush(m->ad);
@@ -235,6 +241,12 @@ int media_seek(Media *m, unsigned long ms, unsigned long *got_ms)
     return 0;
 }
 
+static void finish_queue(MQueue *q)
+{
+    if (q->base) __builtin_memset(q->base + q->w, 0, 8);
+    q->eof = 1;
+}
+
 static int fill(Media *m, int want)
 {
     int rc = m->rd->fill(m, want);
@@ -242,11 +254,23 @@ static int fill(Media *m, int want)
     if (!rc) {
         MQueue *q = &m->st[m->full].q;
         if (want == m->full || q->cap < MEDIA_QMAX) return mq_grow(q);
-        m->st[want].q.eof = 1;
+        finish_queue(&m->st[want].q);
     }
     if (rc == 2)
-        for (u32 i = 0; i < m->nst; i++) m->st[i].q.eof = 1;
+        for (u32 i = 0; i < m->nst; i++) finish_queue(&m->st[i].q);
     return 0;
+}
+
+static int put_video(Media *m, const MUnit *u)
+{
+    int rc = m->vdec->put(m->vd, u);
+    if (rc == OS32_ERR_NOSYS && m->ai >= 0) {
+        m->info.v_why = MW_NOTBUILT;
+        m->st[m->vi].used = 0;
+        m->vi = -1;
+        return 0;
+    }
+    return rc;
 }
 
 int media_step(Media *m, unsigned long *wait_ms)
@@ -254,7 +278,7 @@ int media_step(Media *m, unsigned long *wait_ms)
     if (!m || m->state < 2) return OS32_ERR_INVAL;
     if (m->state == 3) return 1;
     if (m->ai >= 0 && sndl_pump()) return OS32_ERR_IO;
-    if (!m->clock && m->paused) {
+    if (m->paused && (!m->clock || m->vi >= 0)) {
         if (wait_ms) *wait_ms = 10;
         return 2;
     }
@@ -284,7 +308,7 @@ int media_step(Media *m, unsigned long *wait_ms)
     }
     if (m->clock == 1 && aout_clock(&m->ao, &m->now)) {
         m->now = m->next_pts;
-        if (m->vi < 0 || m->paused) m->clock = 0;
+        if (m->vi < 0) m->clock = 0;
         else {
             int rc = start_clock(m);
             if (rc) return rc;
@@ -310,7 +334,7 @@ int media_step(Media *m, unsigned long *wait_ms)
         int rc = m->vdec->get(m->vd, &m->wait);
         if (rc < 0) return rc;
         if (rc) {
-            if (m->clock || m->paused) return 0;
+            if (m->clock) return 0;
             m->now = m->wait->pts;
             return start_clock(m);
         }
@@ -318,7 +342,7 @@ int media_step(Media *m, unsigned long *wait_ms)
         int unit = media_unit(s, &u);
         if (!unit) return fill(m, m->vi);
         if (unit == 2) {
-            if (++m->v_end == 1) return m->vdec->put(m->vd, NULL);
+            if (++m->v_end == 1) return put_video(m, NULL);
         } else {
             s64 late = m->now - u.pts;
             /* Flush once per delay, or the next I picture would be lost
@@ -329,12 +353,12 @@ int media_step(Media *m, unsigned long *wait_ms)
                 m->pending = 0;
                 m->skip_key = m->catching_up = 1;
             }
-            if ((m->skip_key == 1 && !u.key) ||
+            if ((m->skip_key == 1 && (!u.key || late > 1000000)) ||
                 (!u.ref && (m->skip_key || late >= s->period))) {
                 m->dropped++;
             } else {
-                rc = m->vdec->put(m->vd, &u);
-                if (rc) return rc < 0 ? rc : 0;
+                rc = put_video(m, &u);
+                if (rc || m->vi < 0) return rc < 0 ? rc : 0;
                 m->pending++;
                 if (m->skip_key) m->skip_key = m->skip_key == 1 ? 2 : 0;
             }

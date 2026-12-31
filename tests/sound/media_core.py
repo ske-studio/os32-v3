@@ -79,14 +79,20 @@ def verify(config):
         run("cc", "-O2", "-Wno-attributes", "-I" + str(fixture), "-Isdk/include",
             "-Isdk/include/os32", "-Iuserland/lib", "-Ilib", "-Ilib/media/minimp3", "-Ilib/media/pl_mpeg", message_include(tmp),
             "-ffunction-sections", "-Wl,--gc-sections", fixture / "player.c", *sorted(Path("userland/lib/media").glob("*.c")),
+            "-I.", "-Iuserland/lib/gfx/v2", "-Isys/include",
+            *(f"userland/lib/gfx/v2/mpeg_{name}.c" for name in
+              ("block", "shape", "predict", "idct", "words")),
+            "userland/lib/gfx/v2/ppc/mpeg_idct_fast.c",
             "-Ilib/media/ac3", *sorted(Path("lib/media/ac3").glob("*.c")),
             "-Ilib/dr_flac", "-Ilib/media/ogg", "-Ilib/media/tremor", "-DHAVE_ALLOCA_H",
             "lib/dr_flac/dr_flac_os32.c", *sorted(Path("lib/media/ogg").glob("*.c")),
             *sorted(Path("lib/media/tremor").glob("*.c")), "-o", player)
+        subprocess.run([player, "video", "0"], input=(fixture / "bars.m2v").read_bytes(),
+                       check=True, timeout=10)
         for scene in ("1", "2", "3", "4hw", "4sw"):
             subprocess.run([player, "video", scene], input=(fixture / "bars.m1v").read_bytes(),
                            check=True, timeout=10)
-        movies = ("av", "ashort", "vshort", "av", "av", "av")
+        movies = ("av", "ashort", "vshort", "av", "av")
         for scene, name in enumerate(movies, start=5):
             pcm = subprocess.check_output([player, "video", str(scene)],
                                           input=(fixture / (name + ".mpg")).read_bytes(), timeout=10)
@@ -96,9 +102,39 @@ def verify(config):
                 if abs(crossings - 1000) > 3:
                     raise Failure(f"PS crossings {crossings}")
         av = (fixture / "av.mpg").read_bytes()
+        # Join a copy whose video PTS jump back 100 ms or forward 60 s.
+        joined = []
+        for ticks in (-9000, 5400000):
+            second = bytearray(av)
+            for at in (36, 6162):
+                b = second[at:at + 5]
+                pts = (b[0] >> 1 & 7) << 30 | b[1] << 22 | b[2] >> 1 << 15 | b[3] << 7 | b[4] >> 1
+                pts += ticks
+                second[at:at + 5] = bytes((b[0] & 0xf1 | pts >> 30 << 1, pts >> 22 & 255,
+                                           pts >> 14 & 254 | 1, pts >> 7 & 255, pts << 1 & 254 | 1))
+            joined.append(av + second)
+        for scene, data in (*(("21", data) for data in joined), ("22", av)):
+            subprocess.run([player, "video", scene], input=data, stdout=subprocess.DEVNULL,
+                           check=True, timeout=10)
         # The last 1991 bytes are padding. Also cut the MP2 payload and PES header.
         for cut in (1, 1000, 2000, 2030):
-            subprocess.run([player, "video", "11"], input=av[:-cut], check=True, timeout=10)
+            subprocess.run([player, "video", "11"], input=av[:-cut], stdout=subprocess.DEVNULL, check=True, timeout=10)
+        # MEDIA_STAGE7_DESIGN §9-3, scenes 2–6 (player.c AV2 through SLOW1).
+        for scene, name in enumerate(("av2.mpg", "bars.m2v", "bars.m2v", "film.m2v",
+                                      "film.m2v", "field.m2v", "bars.m2v", "bars.m2v",
+                                      "bars.m1v"), start=12):
+            data = bytearray((fixture / name).read_bytes())
+            if scene == 18:
+                i = data.index(bytes.fromhex("000001b5")) + 5
+                data[i] = (data[i] & ~6) | 4  # chroma_format 4:2:2
+            pcm = subprocess.check_output([player, "video", str(scene)], input=data, timeout=10)
+            if scene == 12 and not any(pcm):
+                raise Failure("MPEG-2 PS silence")
+        # §9-3 scene 7, frame pictures in interlaced sequences.
+        for scene, name in enumerate(("ilace.m2v", "film32.m2v"), start=23):
+            subprocess.run([player, "video", str(scene)], input=(fixture / name).read_bytes(),
+                           check=True, timeout=10)
+        subprocess.run([player, "video", "10"], input=av, check=True, timeout=10)
         ac3_scenes(player, fixture)
         for name, ch, frames in [("cbr", 2, 46080), ("vbr", 1, 46080), ("plain", 1, 23616)]:
             data = (fixture / (name + ".mp3")).read_bytes()

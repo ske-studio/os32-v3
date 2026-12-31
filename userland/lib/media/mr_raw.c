@@ -102,11 +102,23 @@ int mpv_header(Media *m, MStream *s, const u8 *p, u32 n)
     s->par_n = 10000;
     s->par_d = aspect[par-1];
     s->fps1000 = fps[rate-1];
-    s->period = 1000000000 / s->fps1000;
     /* Each optional quantization matrix adds 64 bytes. */
     u32 end = 12 + ((p[11] & 2) ? 64 : 0);
     if (end <= n && (p[end-1] & 1)) end += 64;
     int ext = end + 4 <= n && be32(p + end) == 0x1b5;
+    if (ext) {
+        if (end + 10 > n || p[end+4] >> 4 != 1 || par > 4) return OS32_ERR_IO;
+        const u8 *x = p + end + 4;
+        s->ilace = !(x[1] & 8);
+        if (((x[1] >> 1) & 3) != 1) s->why = MW_UNKNOWN;
+        s->w |= (((x[1] & 1) << 1) | (x[2] >> 7)) << 12;
+        s->h |= ((x[2] >> 5) & 3) << 12;
+        s->fps1000 = s->fps1000 * (1 + ((x[5] >> 5) & 3)) / (1 + (x[5] & 31));
+        static const u16 num[] = {0,1,4,16,221}, den[] = {0,1,3,9,100};
+        s->par_n = par == 1 ? 1 : num[par] * s->h;
+        s->par_d = par == 1 ? 1 : den[par] * s->w;
+    }
+    s->period = 1000000000 / s->fps1000;
     s->codec = ext ? MC_MPEG2 : MC_MPEG1;
     strcpy(m->info.v_name, ext ? "MPEG-2" : "MPEG-1");
     s->cut = 1;
@@ -115,7 +127,7 @@ int mpv_header(Media *m, MStream *s, const u8 *p, u32 n)
 
 static int raw_video(Media *m, MStream *s)
 {
-    u32 n = m->f.size < 144 ? m->f.size : 144;
+    u32 n = m->f.size < 160 ? m->f.size : 160;
     const u8 *p = mio_at(&m->f, 0, n);
     if (mpv_header(m, s, p, n)) return OS32_ERR_IO;
     m->nst = 1;

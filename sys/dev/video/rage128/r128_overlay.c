@@ -125,12 +125,11 @@ static void setup(const struct layer_candidate *c, u32 l, u32 t)
     reg_write(0x0488, ((a << 4) & 0xf8000) | ((a << 12) & 0xf0000000));
     a = ((l >> 1) & 0x1ffff) + 0x28000 + (h << 2);
     reg_write(0x048c, ((a << 4) & 0xf8000) | ((a << 12) & 0x70000000));
-    if (p->key_mode) {
-        reg_write(0x04ec, p->key);
-        reg_write(0x04f0, m->format == GFX_FMT_PACKED8 ? 0xff :
-                  m->format == GFX_FMT_RGB565 ? 0xffff : 0xffffff);
-    }
-    reg_write(0x04f4, p->key_mode ? 0x50 : 0);
+    /* 04f4 = 0 では映像が出ない (G4 で確認)。鍵なしは比べる bit を 0 にし、画面のどの色も鍵に当てる。 */
+    reg_write(0x04ec, p->key_mode ? p->key : 0);
+    reg_write(0x04f0, !p->key_mode ? 0 : m->format == GFX_FMT_PACKED8 ? 0xff :
+              m->format == GFX_FMT_RGB565 ? 0xffff : 0xffffff);
+    reg_write(0x04f4, 0x50);
     reg_write(0x0420, uv ? 0x41ff8a03 : p->fmt == GFX2_VIDEO_FMT_YUY2 ? 0x41ff8b03 : 0x41ff8c03);
 }
 

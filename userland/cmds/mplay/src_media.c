@@ -4,6 +4,7 @@
 static Media *media;
 static MediaInfo info;
 static unsigned shown, dropped;
+static const char *watching;
 
 void src_media_summary(void)
 {
@@ -70,7 +71,9 @@ static void close_media(void)
     if (media && !media_info(media, &info)) {
         shown += info.shown;
         dropped += info.dropped;
+        if (watching && info.v_why) unsupported(watching);
     }
+    watching = 0;
     media_close(media);
     media = 0;
 }
@@ -114,6 +117,8 @@ int src_media_open(const char *path, unsigned long flags, Source *s)
     int audio = info.a_codec && !info.a_why && !(flags & MEDIA_NOAUDIO);
     int video = info.v_codec && !info.v_why && !(flags & MEDIA_NOVIDEO);
     if (!audio) info.a_codec = 0;
+    if (info.v_codec && info.v_why && !(flags & MEDIA_NOVIDEO))
+        unsupported(path);
     if (video) {
         GX *g = screen_open();
         if (!g || media_video(media, g)) {
@@ -134,6 +139,7 @@ int src_media_open(const char *path, unsigned long flags, Source *s)
         os32_out(os32_msg(M_OPEN_ERROR), path);
         goto fail;
     }
+    if (video) watching = path;
     *s = (Source){step, pause_media, skip, seek_media, line, volume_media, close_media};
     return 0;
 fail:

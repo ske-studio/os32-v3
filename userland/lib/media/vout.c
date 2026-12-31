@@ -185,6 +185,7 @@ static int overlay_show(MVout *v, const MFrame *f)
         }
         rc = kapi->gfx2_unlock(sid);
         if (rc) return rc;
+        if (!p && v->pump && sndl_pump()) return OS32_ERR_IO;
     }
     int rc = overlay_set(v, i, 0);
     if (!rc) v->up_i = i;
@@ -193,6 +194,8 @@ static int overlay_show(MVout *v, const MFrame *f)
 
 void vout_close(MVout *v)
 {
+    if (v->dec)
+        for (int i = 0; i < 3; i++) gfx2_video_free(v->a, v->ag, &v->fa[i]);
     if (v->hw) {
         GFX2_VideoOverlayOff off = {.h = {.code = GFX2_EXT_OVERLAY_OFF, .bytes = sizeof(off)}};
         gfx2_draw_extended(v->g, NULL, NULL, NULL, &off.h);
@@ -208,6 +211,24 @@ void vout_close(MVout *v)
     free(v->line);
     free(v->out);
     free(v->xmap);
+}
+
+static int decode_frames(MVout *v, u32 fw, u32 fh, int hw)
+{
+    u32 fmt = hw ? GFX2_VIDEO_FMT_NV12 : GFX2_VIDEO_FMT_I420;
+    u32 pool = hw ? GFX2_POOL_VRAM : GFX2_POOL_SYSMEM;
+    int n = 0;
+    while (n < 3 && !gfx2_video_create(v->a, v->ag, fmt, fw, fh, pool, &v->fa[n])) n++;
+    if (n == 3) {
+        if (!hw) return 1;
+        v->blit = (GFX2_VideoBlitArgs){
+            .check = 1, .f = v->fa[0].frame, .src = {0,0,v->w,v->h}, .target = v->target,
+            .op = GFX2_VIDEO_OP_BLIT, .filter = GFX2_VIDEO_FILTER_BILINEAR
+        };
+        if (gfx2_video_blit(v->g, v->screen, &v->blit) == GFX2_HOW_HW) return 1;
+    }
+    while (n) gfx2_video_free(v->a, v->ag, &v->fa[--n]);
+    return 0;
 }
 
 int vout_open(MVout *v, GX *g, const MStream *s)
@@ -237,6 +258,19 @@ int vout_open(MVout *v, GX *g, const MStream *s)
     GXColor black = v->cpp == 1 ? (GXColor){GX_COLOR_INDEX,0} : (GXColor){GX_COLOR_ARGB,0xff000000};
     if ((rc = gfx2_draw_fill(screen, (GXRect){0,0,sw,sh}, black)) ||
         (rc = gfx2_draw_present(g, NULL))) return rc;
+    if (s->codec == MC_MPEG2) {
+        u32 fw = (s->w + 15) & ~15u;
+        u32 fh = s->ilace ? (s->h + 31) & ~31u : (s->h + 15) & ~15u;
+        GFX2_ExtCaps caps;
+        v->screen = screen;
+        if (!kapi->gfx2_ext_caps(v->a, v->ag, GFX2_EXT_MPEG_BLOCK, &caps) &&
+            caps.now_hw && decode_frames(v, fw, fh, 1)) {
+            v->dec = 1;
+            return 0;
+        }
+        if (!decode_frames(v, fw, fh, 0)) return OS32_ERR_NOSPC;
+        v->dec = 2;
+    }
     v->hw = overlay_open(v, GFX2_VIDEO_FMT_NV12) || overlay_open(v, GFX2_VIDEO_FMT_I420);
     if (v->hw) return 0;
     v->line = malloc(v->w * v->cpp);
@@ -258,13 +292,14 @@ int vout_open(MVout *v, GX *g, const MStream *s)
     return 0;
 }
 
-int vout_show(MVout *v, const MFrame *f)
+static int show_planes(MVout *v, const MFrame *f)
 {
     if (v->hw) return overlay_show(v, f);
     GXRect t = v->target;
     const u16 *map = v->xmap;
     u32 pitch = t.w * v->cpp;
     for (int ty = 0, prev = -1; ty < t.h; ty++) {
+        if (ty && !(ty & 63) && v->pump && sndl_pump()) return OS32_ERR_IO;
         int sy = ty * v->h / t.h;
         u8 *row = v->out + ty * pitch;
         if (sy == prev) {
@@ -290,6 +325,34 @@ int vout_show(MVout *v, const MFrame *f)
     GFX2_Op op = {.op = GFX2_OP_HOSTDATA, .dst = v->sid, .dx = t.x, .dy = t.y,
                   .dw = t.w, .dh = t.h, .pitch = pitch, .data = (u32)v->out};
     u32 done, fence;
+    if (v->pump && sndl_pump()) return OS32_ERR_IO;
     int rc = kapi->gfx2_submit(v->a, &op, 1, v->ag, &done, &fence);
-    return rc ? rc : gfx2_draw_present(v->g, &t);
+    if (rc) return rc;
+    if (v->pump && sndl_pump()) return OS32_ERR_IO;
+    return gfx2_draw_present(v->g, &t);
+}
+
+int vout_show(MVout *v, const MFrame *f)
+{
+    if (v->dec == 1) {
+        v->blit.f = *f->vf;
+        v->blit.check = 0;
+        int rc = gfx2_video_blit(v->g, v->screen, &v->blit);
+        return rc < 0 ? rc : gfx2_draw_present(v->g, &v->target);
+    }
+    if (!f->vf) return show_planes(v, f);
+    MFrame locked = *f;
+    int rc = 0, n = 0;
+    for (; n < 3; n++) {
+        void *va;
+        rc = kapi->gfx2_lock(f->vf->p[n].sid, GFX2_LOCK_READONLY, &va, &locked.pitch[n]);
+        if (rc) break;
+        locked.pl[n] = va;
+    }
+    if (!rc) rc = show_planes(v, &locked);
+    while (n) {
+        int err = kapi->gfx2_unlock(f->vf->p[--n].sid);
+        if (!rc) rc = err;
+    }
+    return rc;
 }
