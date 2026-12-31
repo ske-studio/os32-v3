@@ -343,7 +343,6 @@ int pes_seek(Media *m, s64 us, int back, s64 *got, PesScan *scan)
         at = t;
         g = clamp_pos(g + (target - t) / 1000 * rate, top);
         if (back && g >= from) {
-            jump = 1;
             g = initial;
             break;
         }
@@ -359,12 +358,13 @@ int pes_seek(Media *m, s64 us, int back, s64 *got, PesScan *scan)
             if (!back || tk < now - 1000000 || (s64)h.pos <= from + delta / 2) {
                 *got = tk + s->shift;
                 /* Across a timestamp jump, measure from the same byte as the seek. */
-                int wrong_way = back ? *got >= m->now : *got <= m->now;
-                if (jump || h.pts == MP_NOPTS || wrong_way || *got < 0 || *got > us + 60000000) {
+                int bad = back ? *got >= m->now || *got < us - 60000000
+                               : *got <= m->now || *got > us + 60000000;
+                if (jump || h.pts == MP_NOPTS || bad || *got < 0) {
                     *got = m->now + ((s64)h.pos - from) * 1000 / origin_rate;
                     if (*got < 0) *got = 0;
                 }
-                s->shift = *got - tk;
+                if (h.pts != MP_NOPTS) s->shift = *got - tk;
                 ps->pos = h.packet;
                 s->pos = h.pos;
                 if (m->ai >= 0) {

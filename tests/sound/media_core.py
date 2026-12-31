@@ -77,8 +77,11 @@ def ac3_scenes(player, fixture):
 def ts_scenes(player, fixture, ps):
     data = (fixture / "av.ts").read_bytes()
     packets = [data[i:i+188] for i in range(0, len(data), 188)]
-    locked = bytearray(data)
-    locked[3*188 + 3] |= 0x80
+    # Scramble whole payloads, PES headers included. The tables stay clear.
+    locked = b"".join(p if (p[1] & 31) * 256 + p[2] not in (0x100, 0x101) else
+                      p[:3] + bytes([p[3] | 0x80]) +
+                      p[4:(at := 5 + p[4] if p[3] & 0x20 else 4)] + bytes(b ^ 0x5a for b in p[at:])
+                      for p in packets)
     split = 65*188
     reference = None
     for scene, movie in ((130, data), (130, b"".join(bytes(4) + p for p in packets)),

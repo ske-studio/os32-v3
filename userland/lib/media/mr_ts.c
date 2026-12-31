@@ -189,6 +189,14 @@ static u64 aligned(Ts *ts, u64 pos)
     return rem ? pos + ts->size - rem : pos;
 }
 
+/* A kind still lacks a stream, and an announced PID of it has not shown up yet. */
+static int waiting(const Track *t, int count, const int *found)
+{
+    while (count--)
+        if (!found[t[count].audio] && !t[count].seen) return 1;
+    return 0;
+}
+
 static int ts_open(Media *m)
 {
     Ts *ts = calloc(1, sizeof(*ts));
@@ -207,30 +215,30 @@ static int ts_open(Media *m)
         Track *t = &tracks[i];
         if (t->type != 6 && !fallback[t->audio]) fallback[t->audio] = t;
     }
-    int found[2] = {0};
+    int found[2] = {0}, locked = 0;
     Bundle b;
-    int rc;
-    for (u64 pos = ts->lead; (rc = bundle(m, &pos, lim, &b)) > 0; pos += ts->size) {
+    int rc = 0;
+    for (u64 pos = ts->lead; waiting(tracks, count, found) && (rc = bundle(m, &pos, lim, &b)) > 0; pos += ts->size) {
         for (int i = 0; i < count; i++) {
             Track *t = &tracks[i];
             if (b.id != t->id) continue;
             int audio = t->audio;
             if (found[audio] || t->seen) break;
-            if (b.scrambled) t->scrambled = 1;
-            if (!b.start || !payload(&b)) break;
-            if (b.scrambled) t->scrambled = 1;
+            Track *old = fallback[audio];
+            /* A scrambled packet hides its PES header too. */
+            if (!b.scrambled && (!b.start || !payload(&b))) break;
+            if (b.scrambled) {
+                t->seen = t->scrambled = locked = 1;
+                if (!old || !old->seen) fallback[audio] = t;
+                break;
+            }
             if (b.pts == MP_NOPTS) break;
             const u8 *p = b.p + b.off;
             if (t->codec == MC_MPEG2 && b.off + 4 <= 188 && be32(p) != 0x1b3) break;
+            t->seen = 1;
             if (t->type == 6) {
                 if (b.off + 2 > 188 || field(p, 65535) != 0xb77) break;
                 t->codec = MC_AC3;
-            }
-            t->seen = 1;
-            if (t->scrambled) {
-                m->info.v_codec = m->info.a_codec = MC_OTHER;
-                strcpy(m->info.v_name, "MPEG-TS");
-                return OS32_ERR_NOSYS;
             }
             if (t->codec != MC_OTHER && t->codec != MC_AAC) {
                 rc = identify(m, t, pos, lim, b);
@@ -241,17 +249,21 @@ static int ts_open(Media *m)
                 }
                 if (!audio) t->seen = 0;  /* Try the next sequence header. */
             }
-            Track *old = fallback[audio];
             if (!old || !old->seen || t->codec == MC_AAC) fallback[audio] = t;
             break;
         }
-        if (found[0] && found[1]) break;
     }
     if (rc < 0) return rc;
+    if (locked && !m->nst) {
+        m->info.v_codec = m->info.a_codec = MC_OTHER;
+        strcpy(m->info.v_name, "MPEG-TS");
+        return OS32_ERR_NOSYS;
+    }
     for (int i = 0; i < 2; i++) {
         Track *t = fallback[i];
         if (found[i] || !t) continue;
-        if (t->codec == MC_AAC) mx_other(m, 0, MC_AAC, MW_NOTBUILT, "AAC");
+        if (t->scrambled) mx_other(m, !i, MC_OTHER, MW_UNKNOWN, "MPEG-TS");
+        else if (t->codec == MC_AAC) mx_other(m, 0, MC_AAC, MW_NOTBUILT, "AAC");
         else if (t->codec == MC_H264) mx_other(m, 1, MC_H264, MW_NOTBUILT, "H.264");
         else if (t->codec == MC_MPEG2) mx_other(m, 1, MC_OTHER, MW_UNKNOWN,
                                                 t->type == 1 ? "MPEG-1" : "MPEG-2");

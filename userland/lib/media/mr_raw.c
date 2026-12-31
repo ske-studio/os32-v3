@@ -129,8 +129,7 @@ int mpv_header(Media *m, MStream *s, const u8 *p, u32 n)
 static int video_rate(Mio *f, const MStream *s, unsigned long *rate)
 {
     u32 limit = f->size < 512 * 1024 ? f->size : 512 * 1024;
-    u64 base = f->size <= limit ? 0 : f->size / 2;
-    if (f->size - base < limit) limit = f->size - base;
+    u64 base = (f->size - limit) / 2;
     u32 fields = 0;
     int picture = 0;
     for (u32 off = 0; off < limit;) {
