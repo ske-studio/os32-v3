@@ -6,7 +6,7 @@ typedef struct {
     MPull io;
     nestegg *ctx;
     nestegg_packet *pkt;
-    unsigned track[2], current, cue;
+    unsigned track[2], current, cue, lace;
     u64 limit;
     s64 pts, sync;
     int prefix;
@@ -48,6 +48,7 @@ static void discard(Mkv *k)
 {
     if (k->pkt) nestegg_free_packet(k->pkt);
     k->pkt = NULL;
+    k->lace = 0;
 }
 
 static void mkv_close(Media *m)
@@ -100,7 +101,10 @@ static Track mkv_track(nestegg *ctx, unsigned i, int video)
         return t;
     }
     if (!id || id[0] != (video ? 'V' : 'A')) return t;
-    if (!strncmp(id, "A_AAC", 5)) t.s.codec = MC_AAC;
+    if (!strncmp(id, "A_AAC", 5)) {
+        t.s.codec = MC_AAC;
+        t.s.cut = 3;
+    }
     for (unsigned j = 0; j < sizeof(types)/sizeof(types[0]); j++)
         if (!strcmp(id, types[j].id)) t.s.codec = types[j].codec;
     if (t.s.codec == MC_PCM) {
@@ -207,6 +211,14 @@ static int key(Mkv *k)
     return nestegg_packet_has_keyframe(k->pkt) != NESTEGG_PACKET_HAS_KEYFRAME_FALSE;
 }
 
+static void audio_start(Media *m, Mkv *k)
+{
+    if (k->sync != MP_NOPTS) {
+        mx_audio_at(m, k->pts);
+        k->sync = MP_NOPTS;
+    }
+}
+
 static int mkv_fill(Media *m, int want)
 {
     Mkv *k = m->rs;
@@ -219,11 +231,26 @@ static int mkv_fill(Media *m, int want)
         return 1;
     }
     MStream *s = &m->st[i];
-    u32 prefix = i == m->vi && k->prefix ? s->extra_len : 0;
+    u32 prefix = s->cut == 1 && k->prefix ? s->extra_len : 0;
     unsigned count;
     nestegg_packet_count(k->pkt, &count);
     size_t n, total = prefix;
     unsigned char *p;
+    if (s->cut == 3) {
+        for (; k->lace < count; k->lace++) {
+            nestegg_packet_data(k->pkt, k->lace, &p, &n);
+            u8 *dst = mq_room(&s->q, n);
+            if (!dst) {
+                m->full = i;
+                return 0;
+            }
+            if (!k->lace) audio_start(m, k);
+            memcpy(dst, p, n);
+            mq_put(&s->q, n, k->lace ? MP_NOPTS : k->pts, 0);
+        }
+        discard(k);
+        return 1;
+    }
     for (unsigned j = 0; j < count; j++) {
         nestegg_packet_data(k->pkt, j, &p, &n);
         total += n;
@@ -241,10 +268,7 @@ static int mkv_fill(Media *m, int want)
         dst += n;
     }
     if (i == m->vi) k->prefix = 0;
-    if (i == m->ai && k->sync != MP_NOPTS) {
-        mx_audio_at(m, k->pts);
-        k->sync = MP_NOPTS;
-    }
+    if (i == m->ai) audio_start(m, k);
     mq_put(&s->q, total, k->pts, key(k));
     discard(k);
     return 1;

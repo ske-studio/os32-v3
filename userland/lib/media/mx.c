@@ -16,6 +16,11 @@ int mx_push(Media *m, int i, u64 off, u32 n, s64 pts, u32 flags)
 
 int mx_audio_head(Media *m, MStream *s, const u8 *p, u32 n, u32 codec)
 {
+    if (codec == MC_AAC) {
+        Adts h;
+        if (adts_sync(p, n, &h) == n) return 0;
+        return adts_config(m, s, h);
+    }
     if (codec == MC_AC3) {
         static const u8 channels[] = {2,1,2,3,3,4,4,5};
         Ac3Hdr h;

@@ -1128,7 +1128,8 @@ int main(int argc, char **argv)
     if (ac3 && !strcmp(argv[2], "st44")) expected_rate = 44100;
     if (ac3 && !strcmp(argv[2], "mono")) expected_rate = 32000;
     int aac = argc >= 3 && !strcmp(argv[1], "AAC");
-    int damaged = aac && (strstr(argv[2], "cut") || strstr(argv[2], "gap"));
+    int packed = aac && strstr(argv[2], "packed");
+    int damaged = packed || (aac && (strstr(argv[2], "cut") || strstr(argv[2], "gap")));
     if (aac) expected_rate = strstr(argv[2], "tone") ? 44100 : 22050;
     int mp3 = !aac && !ac3 && argc >= 3 && !flac && !vorbis && !adpcm && strcmp(argv[1], "PCM");
     if (adpcm) expected_rate = 11025;
@@ -1141,7 +1142,15 @@ int main(int argc, char **argv)
         media_close(m);
     }
     caps = OS32_CPU_FPU | OS32_CPU_MMX;
-    int rc = media_open("tone", 0, &m);
+    int rc = media_open(aac ? "tone.aac" : "tone", 0, &m);
+    if (argc == 3 && !strcmp(argv[1], "reject")) {
+        int absent = !strcmp(argv[2], "absent");
+        FAIL_IF(rc != OS32_ERR_NOSYS || media_info(m, &info) ||
+                info.a_why != (absent ? MW_NOTBUILT : MW_UNKNOWN) ||
+                strcmp(info.a_name, absent ? "AAC" : argv[2]), "AAC reject");
+        media_close(m);
+        return 0;
+    }
     if (argc == 2) {
         if (!strcmp(argv[1], "multi") || !strcmp(argv[1], "notbuilt")) {
             int multi = !strcmp(argv[1], "multi");
@@ -1181,7 +1190,9 @@ int main(int argc, char **argv)
     FAIL_IF(rc || media_info(m, &info) || media_play(m), "open");
     if (aac) {
         unsigned duration = expected_rate == 44100 ? 1044 : 1068;
-        FAIL_IF(strcmp(info.container, "AAC") || strcmp(info.a_name, "AAC") ||
+        FAIL_IF((!packed && strcmp(info.container, "AAC")) ||
+                strcmp(info.a_name, strstr(argv[2], "HE") ? "HE-AAC" : "AAC") ||
+                (strstr(argv[2], "TS") && info.v_why != MW_NOTBUILT) ||
                 info.a_codec != MC_AAC || info.a_hz != expected_rate ||
                 info.a_ch != channels || channels != (expected_rate == 44100 ? 1 : 2) ||
                 (!damaged && labs((long)info.dur_ms - duration) > duration / 20),
@@ -1239,6 +1250,7 @@ int main(int argc, char **argv)
         ms = now;
         if (rc == 1) {
             FAIL_IF(ac3 && expected_rate == 44100 && played_frames != 44544, "AC-3 44 frames");
+            FAIL_IF(packed && reads > 4, "AAC reads");
             FAIL_IF(chain && played_frames != 88200, "Vorbis chain frames");
             FAIL_IF(played != submitted ||
                     (!damaged && ms != (chain ? 2000 : info.dur_ms)), "end");

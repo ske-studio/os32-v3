@@ -82,9 +82,10 @@ static void stream(Mio *f, Avi *a, Chunk list, u32 num)
             if (t.tag == 0x2000) t.codec = MC_AC3;
             if (t.tag == 0xff || t.tag == 0x706d) {
                 t.codec = MC_AAC;
-                if (c.n > 18) {
+                if (c.n >= 20 && mx_known(MC_AAC) && (p = mio_at(f, c.data, 18))) {
                     t.extra = c.data + 18;
-                    t.len = c.n - 18;
+                    t.len = le16_rd(p+16);
+                    if (t.len > c.n - 18) t.len = 0;
                 }
             }
             if (!a->a.id || (!mx_known(a->a.codec) && mx_known(t.codec))) a->a = t;
@@ -149,6 +150,7 @@ static int avi_open(Media *m)
     m->info.dur_ms = time_us(d, d->length) / 1000;
     if (m->info.dur_ms) m->info.bitrate = m->f.size * 8000 / m->info.dur_ms;
     int v = !!a->v.id, sound = t->codec == MC_MPA || t->codec == MC_AC3;
+    if (t->codec == MC_AAC && t->len >= 2) sound = 1;
     Chunk c;
     u64 end = a->start + (16u << 20);
     if (end > m->f.size) end = m->f.size;
@@ -164,7 +166,10 @@ static int avi_open(Media *m)
             else mx_other(m, 1, MC_OTHER, MW_UNKNOWN, a->v.name);
         } else {
             sound = 0;
-            if (mx_audio_head(m, &s, p, n, t->codec)) m->st[m->nst++] = s;
+            if (t->codec == MC_AAC) {
+                Adts h;
+                if (adts_header(p, n, &h)) t->len = 0;
+            } else if (mx_audio_head(m, &s, p, n, t->codec)) m->st[m->nst++] = s;
             else t->codec = 0;
         }
     }
@@ -176,7 +181,8 @@ static int avi_open(Media *m)
         s->ch = t->ch;
         s->bits = t->bits;
         strcpy(m->info.a_name, t->codec == MC_PCM ? "PCM" : "AAC");
-        if (t->len) {
+        if (t->len >= 2 && !sound) {
+            s->cut = 3;
             void *extra = malloc(t->len);
             if (!extra) return OS32_ERR_NOSPC;
             s->extra = extra;

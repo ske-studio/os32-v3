@@ -126,7 +126,8 @@ static int ts_tables(Media *m, u64 lim, Track *tracks)
             case 1: case 2: audio = 0; codec = MC_MPEG2; break;
             case 3: case 4: codec = MC_MPA; break;
             case 0x81: codec = MC_AC3; break;
-            case 0x0f: case 0x11: codec = MC_AAC; break;
+            case 0x0f: codec = MC_AAC; break;
+            case 0x11: break;
             case 0x1b: audio = 0; codec = MC_H264; break;
             case 0x10: case 0x24: audio = 0; break;
             case 6: case 0x80:
@@ -170,9 +171,13 @@ static int identify(Media *m, Track *t, u64 pos, u64 lim, Bundle b)
         }
         if (!t->audio) {
             if (mpv_header(m, s, buf, n)) return 0;
-        } else if (!mx_audio_head(m, s, buf, n, t->codec)) {
-            t->codec = MC_OTHER;
-            return 0;
+        } else {
+            int rc = mx_audio_head(m, s, buf, n, t->codec);
+            if (rc < 0) return rc;
+            if (!rc) {
+                t->codec = MC_OTHER;
+                return 0;
+            }
         }
     }
     if (ps->base == MP_NOPTS || s->start < ps->base) ps->base = s->start;
@@ -240,7 +245,7 @@ static int ts_open(Media *m)
                 if (b.off + 2 > 188 || field(p, 65535) != 0xb77) break;
                 t->codec = MC_AC3;
             }
-            if (t->codec != MC_OTHER && t->codec != MC_AAC) {
+            if (t->codec != MC_OTHER && (t->codec != MC_AAC || mx_known(MC_AAC))) {
                 rc = identify(m, t, pos, lim, b);
                 if (rc < 0) return rc;
                 if (rc) {
@@ -263,6 +268,7 @@ static int ts_open(Media *m)
         Track *t = fallback[i];
         if (found[i] || !t) continue;
         if (t->scrambled) mx_other(m, !i, MC_OTHER, MW_UNKNOWN, "MPEG-TS");
+        else if (t->type == 0x11) mx_other(m, 0, MC_OTHER, MW_UNKNOWN, "AAC LATM");
         else if (t->codec == MC_AAC) mx_other(m, 0, MC_AAC, MW_NOTBUILT, "AAC");
         else if (t->codec == MC_H264) mx_other(m, 1, MC_H264, MW_NOTBUILT, "H.264");
         else if (t->codec == MC_MPEG2) mx_other(m, 1, MC_OTHER, MW_UNKNOWN,

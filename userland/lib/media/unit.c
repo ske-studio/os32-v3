@@ -124,5 +124,6 @@ int media_unit(MStream *s, MUnit *u)
     MQueue *q = &s->q;
     if (q->r == q->w) return q->eof ? 2 : 0;
     *u = (MUnit){.p = q->base + q->r, .n = q->w - q->r, .pts = q->mk[q->mr].pts};
+    if (s->cut == 3) u->n = u->eat = q->mk[q->mr].len;
     return s->cut == 1 ? picture(s, u) : 1;
 }

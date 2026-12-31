@@ -116,3 +116,10 @@ ffmpeg -fflags +genpts -i bars.m2v -itsoffset 0.5 -i st.ac3 -c copy late.mkv
 ffmpeg -f lavfi -i sine=frequency=1000:sample_rate=44100:duration=1 -ac 1 -c:a aac -aac_pns 0 -b:a 80k -f adts tone.aac
 ffmpeg -f lavfi -i sine=frequency=1000:sample_rate=22050:duration=1 -ac 2 -c:a aac -aac_pns 0 -b:a 80k -f adts st.aac
 ```
+
+段 12b の TS は次のコマンドで作る。M4A と Xiph レース 4 枠の MKA は
+media_core が tone.aac の頭を外し、tests/support の mp4gen・mkvgen で組む。
+
+```sh
+ffmpeg -f lavfi -i testsrc2=size=64x48:rate=30:duration=1 -i tone.aac -c:v libx264 -profile:v baseline -g 10 -b:v 20k -c:a copy -muxdelay 0.7 -pat_period 1 av264.ts
+```

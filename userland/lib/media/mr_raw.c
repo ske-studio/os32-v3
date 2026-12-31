@@ -54,8 +54,10 @@ static int probe(const u8 *p, u32 n, const char *ext)
     Adts a;
     if ((n >= 4 && !memcmp(p, "ADIF", 4)) ||
         (n && *p == 0xff && !adts_sync(p, n, &a))) return 70;
-    if (!first_frame(p, n, &f)) return 0;
-    if (!f.frame_offset) return 60;
+    int samples = first_frame(p, n, &f);
+    if (samples && !f.frame_offset) return 60;
+    if (!strcasecmp(ext, ".aac") && adts_sync(p, n, &a) < n) return 40;
+    if (!samples) return 0;
     return !strcasecmp(ext, ".mp1") || !strcasecmp(ext, ".mp2") ||
            !strcasecmp(ext, ".mp3") ? 40 : 0;
 }
@@ -200,11 +202,8 @@ static int raw_video(Media *m, MStream *s)
     return 0;
 }
 
-static int raw_aac(Media *m, MStream *s, const u8 *p, u32 n, u64 end, Adts h)
+int adts_config(Media *m, MStream *s, Adts h)
 {
-    Raw *r = calloc(1, sizeof(*r));
-    if (!r) return OS32_ERR_NOSPC;
-    m->rs = r;
     u8 *extra = malloc(2);
     if (!extra) return OS32_ERR_NOSPC;
     extra[0] = (h.type << 3) | (h.rate >> 1);
@@ -214,11 +213,20 @@ static int raw_aac(Media *m, MStream *s, const u8 *p, u32 n, u64 end, Adts h)
     s->codec = MC_AAC;
     s->hz = h.rate < 12 ? aac_rates[h.rate] : 0;
     s->ch = h.ch == 7 ? 8 : h.ch;
+    strcpy(m->info.a_name, "AAC");
+    return 1;
+}
+
+static int raw_aac(Media *m, MStream *s, const u8 *p, u32 n, u64 end, Adts h)
+{
+    Raw *r = calloc(1, sizeof(*r));
+    if (!r) return OS32_ERR_NOSPC;
+    m->rs = r;
+    int rc = adts_config(m, s, h);
+    if (rc < 0) return rc;
     m->nst = 1;
     strcpy(m->info.container, "AAC");
-    strcpy(m->info.a_name, "AAC");
-    r->first = r->start = s->pos;
-    r->total = end - s->pos;
+    r->start = s->pos;
     m->f.size = end;
     u32 bytes = 0, frames = 0;
     while (adts_header(p + bytes, n - bytes, &h) && h.size <= n - bytes) {
@@ -278,8 +286,15 @@ static int raw_open(Media *m)
         return 0;
     }
     Adts a;
-    if (n && *p == 0xff && !adts_sync(p, n, &a)) return raw_aac(m, s, p, n, end, a);
+    if (adts_header(p, n, &a) && !adts_sync(p, n, &a)) return raw_aac(m, s, p, n, end, a);
     int samples = first_frame(p, n, &f);
+    if (!samples || f.frame_offset) {
+        u32 at = adts_sync(p, n, &a);
+        if (at < n && (!samples || at < (u32)f.frame_offset)) {
+            s->pos += at;
+            return raw_aac(m, s, p + at, n - at, end, a);
+        }
+    }
     if (!samples) return OS32_ERR_IO;
     s->pos += f.frame_offset;
     s->codec = MC_MPA;

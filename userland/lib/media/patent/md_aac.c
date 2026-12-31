@@ -3,7 +3,7 @@
 
 typedef struct {
     tPVMP4AudioDecoderExternal ext;
-    int mute;
+    int mute, raw;
     u32 mem[];
 } Aac;
 
@@ -11,8 +11,6 @@ static int decoder_open(Media *m, MStream *s, void **d)
 {
     static const char *const types[] = {"AAC", "AAC Main", "AAC", "AAC SSR", "AAC LTP"};
     static const char *const channels[] = {"AAC 3ch", "AAC 4ch", "AAC 5ch", "AAC 5.1ch", "AAC 7.1ch"};
-    extern const MReader mr_raw;
-    if (m->rd != &mr_raw) return OS32_ERR_NOSYS;
 
     const u8 *p = s->extra;
     char *name = m->info.a_name;
@@ -45,6 +43,7 @@ static int decoder_open(Media *m, MStream *s, void **d)
         return OS32_ERR_NOSYS;
     }
     if (type != 2) strcpy(name, "HE-AAC");
+    a->raw = s->cut == 3;
     *d = a;
     return 0;
 }
@@ -53,21 +52,22 @@ static int audio(void *d, const u8 *p, u32 n, int eof, MPcmOut *o)
 {
     Aac *a = d;
     tPVMP4AudioDecoderExternal *e = &a->ext;
-    Adts h, next;
+    Adts h = {.size = n}, next;
     o->le = 0;
-    if (n < 7) return eof ? n : 0;
-    if (!adts_header(p, n, &h)) {
-        u32 at = adts_sync(p, n, &h);
-        if (at < n) return at;
-        /* 窓の末尾にまたがる頭と、末尾の単独の枠を残す。 */
-        const u8 *q = memchr(p + 1, 0xff, n - 1);
-        return q ? (u32)(q - p) : n;
+    if (!a->raw) {
+        if (n < 7) return eof ? n : 0;
+        if (!adts_header(p, n, &h)) {
+            u32 at = adts_sync(p, n, &h);
+            if (at < n || eof) return at;
+            /* 最大の枠と次の頭が窓をまたぐ分だけ残す。 */
+            return n > 8191 + 7 ? n - (8191 + 7) : 0;
+        }
+        if (h.size > n) return eof ? n : 0;
+        if (n - h.size < 7 && !eof) return 0;
+        if (h.rate >= 12 || aac_rates[h.rate] != o->hz * o->skip || h.ch != o->ch ||
+            (n - h.size >= 7 && !adts_header(p + h.size, n - h.size, &next)))
+            return h.size;
     }
-    if (h.size > n) return eof ? n : 0;
-    if (n - h.size < 7 && !eof) return 0;
-    if (h.rate >= 12 || aac_rates[h.rate] != o->hz * o->skip || h.ch != o->ch ||
-        (n - h.size >= 7 && !adts_header(p + h.size, n - h.size, &next)))
-        return h.size;
 
     s16 *dst = o->pcm + o->frames * o->ch;
     e->pInputBuffer = (u8 *)p + h.head;
@@ -75,6 +75,7 @@ static int audio(void *d, const u8 *p, u32 n, int eof, MPcmOut *o)
     e->inputBufferUsedLength = e->remainderBits = 0;
     e->pOutputBuffer = dst;
     e->pOutputBuffer_plus = dst + 2048;
+    if (!a->mute) memset(dst, 0, 1024 * o->ch * sizeof(*dst));
     int failed = PVMP4AudioDecodeFrame(e, a->mem);
     if (failed) PVMP4AudioDecoderResetBuffer(a->mem);
     if (failed || a->mute) memset(dst, 0, 1024 * o->ch * sizeof(*dst));

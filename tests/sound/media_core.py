@@ -8,7 +8,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.media import Failure, main, run
-from tests.support import mp4gen
+from tests.support import mkvgen, mp4gen
 from tests.support.mpeg2gen import pes, stream, vob
 from tests.support.messages import message_include
 
@@ -35,6 +35,17 @@ def amplitude(samples, rate, hz):
     return 2 * math.hypot(x, y) / len(samples)
 
 
+def aac_avi(frames, tag, config=b"\x12\x08"):
+    def chunk(name, data):
+        return name + struct.pack("<I", len(data)) + data + bytes(len(data) & 1)
+
+    header = b"auds" + bytes(16) + struct.pack("<4I", 1024, 44100, 0, len(frames)) + bytes(20)
+    fmt = struct.pack("<HHIIHHH", tag, 1, 44100, 10000, 1, 16, len(config)) + config
+    stream = chunk(b"LIST", b"strl" + chunk(b"strh", header) + chunk(b"strf", fmt))
+    movi = chunk(b"LIST", b"movi" + b"".join(chunk(b"00wb", f) for f in frames))
+    return chunk(b"RIFF", b"AVI " + chunk(b"LIST", b"hdrl" + stream) + movi)
+
+
 def aac_scenes(player, patent, fixture):
     # MEDIA_STAGE12_DESIGN §8. ADTS has a 13-bit length including the header.
     for name, rate, ch in (("tone", 44100, 1), ("st", 22050, 2)):
@@ -55,6 +66,32 @@ def aac_scenes(player, patent, fixture):
             mid = memoryview(pcm).cast("h")[rate//4*ch+side:rate*3//4*ch:ch]
             if amplitude(mid, rate, 1000) < 2000:
                 raise Failure("AAC pitch")
+        if name == "tone":
+            raw = [f[7:] for f in frames]
+            ts = (fixture / "av264.ts").read_bytes()
+            m4a = mp4gen.m4a(raw, b"\x12\x08")
+            m2ts = b"".join(bytes(4) + ts[i:i+188] for i in range(0, len(ts), 188))
+            for kind, stream in (("M4A", m4a), ("MKA", mkvgen.mka(raw)), ("TS", ts),
+                                 ("M2TS", m2ts), ("AVI", aac_avi(raw, 255)), ("AVI", aac_avi(raw, 0x706d))):
+                out = subprocess.check_output([patent, "AAC", "packedtone" + kind], input=stream, timeout=10)
+                if out != pcm:
+                    print(f"FAIL {kind} frames")
+                    raise Failure(f"{kind} frames")
+                subprocess.run([player, "reject", "absent"], input=stream, check=True, timeout=10)
+            latm = ts.replace(b"\x0f\xe1\x01\xf0\0", b"\x11\xe1\x01\xf0\0")
+            for why, stream in (("AAC LATM", latm), ("AAC", mp4gen.m4a(raw, b"")),
+                                ("AAC", aac_avi(raw, 255, b"")), ("AAC", aac_avi(frames, 255)),
+                                ("AAC Main", mp4gen.m4a(raw, b"\x0a\x08")),
+                                ("AAC 5.1ch", mp4gen.m4a(raw, b"\x12\x30"))):
+                subprocess.run([patent, "reject", why], input=stream, check=True, timeout=10)
+        else:
+            # Explicit SBR: type 5, 22050 Hz, stereo, extension 44100 Hz, LC.
+            he = mp4gen.m4a([f[7:] for f in frames], bytes.fromhex("2b920800"), rate, ch)
+            if subprocess.check_output([patent, "AAC", "packedHE"], input=he, timeout=10) != pcm:
+                raise Failure("HE-AAC core")
+        partial = subprocess.check_output([patent, "AAC", "gap" + name], input=data[7:], timeout=10)
+        if len(partial) != len(pcm) - 2048 * ch:
+            raise Failure("AAC partial start")
         crc = bytearray()
         for frame in frames:
             head = bytearray(frame[:7])
@@ -69,7 +106,8 @@ def aac_scenes(player, patent, fixture):
         if after[:block] != bytes(block) or not any(after[block:2*block]):
             print("FAIL AAC seek")
             raise Failure("AAC seek")
-        dirty = b"".join(frames[:10]) + bytes(100) + b"".join(frames[10:])
+        gap = bytes(100) if ch == 1 else b"\xff\0" * 18000
+        dirty = b"".join(frames[:10]) + gap + b"".join(frames[10:])
         # §3-3 discards the frame immediately preceding the gap.
         recovered = subprocess.check_output([patent, "AAC", "gap" + name], input=dirty, timeout=10)
         if len(recovered) != len(pcm) - block:

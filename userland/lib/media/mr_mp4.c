@@ -321,6 +321,7 @@ static int add_track(Media *m, Track *track, int video, u32 scale)
         }
     }
     if (s.codec == MC_H264 || s.codec == MC_AAC) {
+        if (s.codec == MC_AAC) s.cut = 3;
         Box b = track->extra;
         if (b.end > b.at) {
             s.extra_len = b.end - b.at;
@@ -444,7 +445,7 @@ static int mp4_fill(Media *m, int want)
             if (n && len > f->size - next.off) break;
             next = after;
             n += len;
-        } while (next.sample < t->count && next.off == off + n && next.off < end &&
+        } while (m->st[i].cut != 3 && next.sample < t->count && next.off == off + n && next.off < end &&
                  (!t->pcm || end - next.off >= t->fixed));
         int rc = n ? mx_push(m, i, off, n, MP_NOPTS, 0) : 1;
         if (rc < 0) return rc;

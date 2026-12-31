@@ -10,9 +10,9 @@ def box(name, body):
     return words(8 + len(body)) + name + body
 
 
-def track(video, entry, sizes, offsets, fixed=0, edit=b""):
+def track(video, entry, sizes, offsets, fixed=0, edit=b"", delta=1152, rate=44100):
     count = len(sizes)
-    scale, delta = (90000, 3000) if video else (44100, 1 if fixed else 1152)
+    scale, delta = (90000, 3000) if video else (rate, 1 if fixed else delta)
     mdhd = box(b"mdhd", words(0, 0, 0, scale, count * delta, 0))
     handler = box(b"hdlr", bytes(8) + (b"vide" if video else b"soun") + bytes(13))
     table = box(b"stsd", words(0, 1) + entry)
@@ -116,3 +116,18 @@ def scenes(fixture):
     yield 118, zero_step
     i = av.index(b"stts") + 12
     yield 109, av[:i] + words(29) + av[i+4:]
+
+
+def m4a(frames, config, rate=44100, channels=1):
+    private = bytes([5, len(config)]) + config if config else b""
+    decoder = b"\x40\x15" + bytes(11) + private
+    es = b"\0\1\0" + bytes([4, len(decoder)]) + decoder
+    esds = box(b"esds", bytes(4) + bytes([3, len(es)]) + es)
+    entry = box(b"mp4a", bytes(16) + words(channels << 16 | 16, 0, rate << 16) + esds)
+    mvhd = box(b"mvhd", words(0, 0, 0, rate, 1024 * len(frames)) + bytes(80))
+    sizes = list(map(len, frames))
+
+    def header(offset):
+        return box(b"moov", mvhd + track(False, entry, sizes, [offset], delta=1024, rate=rate))
+
+    return header(len(header(0)) + 8) + box(b"mdat", b"".join(frames))
