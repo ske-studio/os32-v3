@@ -195,7 +195,7 @@ int draw_box(void)
 ### CD のイメージの音楽を鳴らす (libos32cd)
 
 `os32/os32_cd.h` を読み込み、`libos32cd.a`・`libdrflac.a`・`libos32sndl.a`・`libos32gfx2.a` (UTF-8 の関数) をリンクする。
-対応する形式は [cdimg.1](../docs/manpages/cdimg.1) と同じ。流れは次の順で、`fmt` は 44.1 kHz・16 ビット・ステレオ。
+対応する形式は [cdimg.1](../docs/manpages/cdimg.1) を参照。`.cue` が指す MP3・Ogg などの曲 (1 ファイルに 1 曲) は TOC に載らず、`cd_track_path` で曲番号 (1〜99) からパスを取る (鳴らすのは呼び手。パスは `cd_close` まで有効、像の中の曲は NULL。そういう曲だけの `.cue` も開け、TOC は 0 曲)。流れは次の順で、`fmt` は 44.1 kHz・16 ビット・ステレオ。
 
 1. `sndl_init` → `sndl_open(&fmt, 512, 7)` → `cd_open` → `cdp_start`
 2. 毎周期 `cdp_pump` → `sndl_pump`。`cdp_pump` は 0 = 再生中、1 = 終わり、負 = 誤り

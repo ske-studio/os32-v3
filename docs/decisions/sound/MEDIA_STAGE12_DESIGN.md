@@ -62,16 +62,16 @@
 - 1 枠: 入力 = 生の 1 枠 (`inputBufferUsedLength` = `remainderBits` = 0、`inputBufferMaxLength` = 0)。出力 = `pOutputBuffer` へ 1,024 フレーム × `desiredChannels` の 16 bit (交互、機種の並び)。`outputFormat` = `OUTPUTFORMAT_16PCM_INTERLEAVED`、`aacPlusEnabled` = `repositionFlag` = false、`pOutputBuffer_plus` = `pOutputBuffer` + 2,048 (旗なしでは書かれない)。0 = 成功。
 - 照合: ffmpeg の復号との差の RMS が 1 未満 (16 bit、雑音の代入 PNS を切った素材)。PNS を使う流れは乱数が違うので合わない (正常)。ADTS と生の 1 枠で PCM は全バイト一致。`desiredChannels` = 1 は 1 ch で出る。96・8 kHz も解ける。
 ### 3-3 `md_aac` (ML/patent/md_aac.c、約 125 行)
-- **渡し方は生の 1 枠に 1 本化**。読み手はどの入れ物でも `extra` に設定 (AudioSpecificConfig) を入れる。ADTS の流れ (.aac・.ts) は読み手が最初の頭から 2 バイトを作る (`extra[0]` = 2 << 3 | Hz 番号 >> 1、`extra[1]` = Hz 番号 << 7 | ch << 3)。`s->cut` が 3 なら「渡された分 = 1 枠」、0 なら ADTS の頭を自分でたどる。
+- **渡し方は生の 1 枠に 1 本化**。読み手はどの入れ物でも `extra` に設定 (AudioSpecificConfig) を入れる。ADTS の流れ (.aac・.ts) は読み手が最初の頭から 2 バイトを作る (`extra[0]` = 種類 << 3 | Hz 番号 >> 1、種類は頭の profile + 1。`extra[1]` = Hz 番号 << 7 | ch << 3)。`s->cut` が 3 なら「渡された分 = 1 枠」、0 なら ADTS の頭を自分でたどる。
 - **`open`**: 種類 = `extra[0]` >> 3、Hz 番号 = (`extra[0]` & 7) << 1 | `extra[1]` >> 7、ch の欄 = (`extra[1]` >> 3) & 15。断る物は NOSYS・`MW_UNKNOWN` で、名前を `m->info.a_name` に書く: `extra_len` < 2・Hz 番号 ≥ 12・ch の欄 0・`Config` の失敗 (960 フレームの枠など) → `AAC`。種類 1・3・4 → `AAC Main`・`AAC SSR`・`AAC LTP`、2・5・29 以外の残り → `AAC`。ch の欄 3〜7 → `AAC 3ch`・`AAC 4ch`・`AAC 5ch`・`AAC 5.1ch`・`AAC 7.1ch` (`s->ch` に 3・4・5・6・8)。種類 5・29 は名前を `HE-AAC` にして **LC の部分だけ鳴らす** (上流は旗なしだと `upsamplingFactor` を 1 のままにする【確: get_audio_specific_config.c の `#ifdef AAC_PLUS`】)。`s->hz` = 表の Hz、`s->ch`・`desiredChannels` = ch の欄。失敗の時は自分で解放し `*d` を書かない。
 - **`audio`** (`o->le` = 0。1 回に 1 枠で戻る = ML/md_ac3.c `audio` と同じ形):
   - `cut` = 3: 渡された `n` バイトを 1 枠として解き、**必ず `n` を返す** (印を割らない)。
-  - `cut` = 0: 頭 = `FF Fx` (層 0)、長さ 13 bit、頭は 7 (CRC つきは 9) バイト。枠の全部が無ければ 0 (eof なら `n`)。次の枠の頭が続かない・Hz 番号か ch が開いた時と違う枠は、鳴らさずに次の頭へ (`adts_sync`)。1 枠に塊が 2 つ以上の ADTS は最初の 1 つだけ鳴る (手当てしない)。
+  - `cut` = 0: 頭 = `FF Fx` (層 0)、長さ 13 bit、頭は 7 (CRC つきは 9) バイト。枠の全部が無ければ 0 (eof なら `n`)。次の枠の頭が続かない枠は、鳴らさずに飛ばして次の頭へ (`adts_sync`)。Hz か ch が開いた時と違う枠は、復号の失敗と同じくリセットして 1,024 フレームの無音にする。1 枠に塊が 2 つ以上の ADTS は最初の 1 つだけ鳴る (手当てしない)。
   - 復号が失敗した枠と**送りの直後の 1 枠**は、1,024 フレームの無音にして数に入れる (前の枠との重ね合わせが無く、実測で最大 5,171 の差。2 枠目からは差 1 以内【確】)。失敗の後は `ResetBuffer`。書いた後は `o->frames += aout_reduce(dst, 1024, o->ch, o->skip)` (48 kHz を超える元の時だけ減る)。
 - **`flush`** = `ResetBuffer` + 「次の 1 枠は無音」。**`close`** = free。
 ### 3-4 .aac (ML/mr_raw.c) と長さ
 - `mpv_header` の隣に 2 つ置く: `int adts_header(const u8 *p, u32 n, Adts *h)` (Hz 番号・ch・枠の長さ・頭の長さ。0 = ADTS でない) と `u32 adts_sync(const u8 *p, u32 n, Adts *h)` (「頭があり、次の枠の頭も続く」最初の位置。無ければ `n`。0xFF は `memchr` で探す)。`md_aac`・`mx_audio_head` (.ts) も呼ぶ。並びは ffmpeg の実物の頭 `FF F1 50 80 24 5F FC` で照合した【確】。
-- `probe`: `adts_sync` が 0 を返す = 70 (MP3 の 60 より上。ID3 つきは今の 90)。`raw_open`: `bounds` の後、MP3 を試す前に ADTS を見る → `MC_AAC`・`extra` 2 バイト (malloc)・`cut` = 0・入れ物と音の名前 `AAC`・`Raw` の `first`・`start`・`total`。`ADIF` で始まる物は `MC_OTHER`・名前 `AAC ADIF`。
+- `probe`: 先頭から `adts_sync` が 0 を返すか `ADIF` = 70 (MP3 の 60 より上。ID3 つきは 90)、.aac の途中の同期 = 40。`raw_open`: `bounds` でタグを除いた後、頭に続く 2 枠の頭があれば (または MP3 の枠より手前にあれば) ADTS → `MC_AAC`・`extra` 2 バイト (malloc)・`cut` = 0・入れ物と音の名前 `AAC`・`Raw` の `first`・`start`・`total`。`ADIF` で始まる物は `MC_OTHER`・名前 `AAC ADIF`。
 - 長さ: 最初の窓 32 KiB の枠を長さ欄でたどり (約 80 枠)、枠の数 = 全体 ÷ 平均の枠の大きさ、長さ = 枠の数 × 1,024 ÷ Hz。**見積もり** (札の無い可変の MP3 と同じ扱い。全部は読まない)。送りは今の `raw_seek` の末尾の比例の式がそのまま効く【確】。頭と尻の詰め物は切らない。
 ## 4. 段 13: H.264 Baseline
 ### 4-1 取り込み (TP/h264bsd、42bcb5d、src/ の .c 26 個 + .h 29 個を全部。Apache-2.0 + 包みの MIT)
@@ -102,7 +102,7 @@
 | 大きさが途中で変わる | NOSYS → 絵を外して音だけ (ML/media.c `put_video`。MPEG-2 と同じ) |
 | 音の補充 | `void h264bsd_row(void)` = 「今の復号器の `vo->pump` が立っていれば `sndl_pump`、失敗を覚える」(ML/md_mpv.c と同じ `d->vo->pump`。今の復号器はファイルの中の変数 1 つで指す)。640×480 で 1 枚に約 14 回【見】 |
 ### 4-5 .ts・.m2ts (段 15a の ML/mr_ts.c に足す。AAC だけ、段 12b)
-- **AAC (12b)**: `ts_tables` は 0x0F だけを `MC_AAC` にし、**0x11 (LATM) は `MC_OTHER`**、`identify` が名前 `AAC LATM` で断りに回す (今は旗なしで「この版には入っていません」と出るが、旗つきでも鳴らないので文を替える)。0x0F は `identify` の今の音の集め (4 KiB) を通し、ML/mx.c `mx_audio_head` に `MC_AAC` の枝を足す: `adts_sync` で最初の頭を探して `hz`・`ch`・`extra` 2 バイト・名前 `AAC` (頭が無ければ今の音と同じく 0)。`cut` は 0 のまま (PES に枠がいくつ入っても `md_aac` が頭をたどる)。ADTS の頭は置き場に残し、`md_aac` が飛ばす。約 15 行。
+- **AAC (12b)**: `ts_tables` は 0x0F だけを `MC_AAC` にし、**0x11 (LATM) は `MC_OTHER`**、ML/mr_ts.c `ts_open` が名前 `AAC LATM` で断りに回す (今は旗なしで「この版には入っていません」と出るが、旗つきでも鳴らないので文を替える)。0x0F は `identify` の今の音の集め (4 KiB) を通し、ML/mx.c `mx_audio_head` に `MC_AAC` の枝を足す: `adts_sync` で最初の頭を探して `hz`・`ch`・`extra` 2 バイト・名前 `AAC` (頭が無ければ今の音と同じく 0)。`cut` は 0 のまま (PES に枠がいくつ入っても `md_aac` が頭をたどる)。ADTS の頭は置き場に残し、`md_aac` が飛ばす。約 15 行。
 - **H.264 (.ts・.avi) は作らない** (U208): .ts の H.264 は大半が Main・High で、映る物がほとんど無い。`md_h264` の `open` は `extra` が無いので名前 `H.264`・`MW_UNKNOWN` で断り、音だけ流す。
 ## 5. 共通の変更
 ### 5-1 枠 (ML)
@@ -132,11 +132,12 @@
 | H.264 が 720×576 より大きい | `MW_SIZE`・`H.264` | 新 `too_large`: 「H.264 は 720×576 までの大きさだけ再生できます」/ "H.264: only pictures up to 720x576 can be played" | 同上 |
 | AAC の 5.1 ch・Main・LATM など | `MW_UNKNOWN`・`AAC 5.1ch`・`AAC Main`・`AAC ADIF`・`AAC LATM` | 今の `unsupported`: 「この形式は再生できません: %1$s (AAC 5.1ch)」 | 絵があれば絵だけ |
 | HE-AAC (設定に印) | 断らない・`HE-AAC` | 無し。`-i` と行の表示が `HE-AAC 22.0kHz 2ch` | 半分の Hz で鳴る |
+- 大きさの上限は、切り抜き前の幅と高さを 16 画素単位に切り上げたブロックの数で 1,620 以下。
 - MP/src_media.c `reasons`: 絵の理由が `MW_PROFILE`・`MW_SIZE` の時は、絵を「再生できません」の名前の並びから外し、上の文を `play_error` で出す (約 8 行)。
 ## 6. 段 17: cue の中の MP3・Ogg (一番小さい形)
 - **判断**: 要るのは「その cue が開け、外の曲が順に鳴る事」。復号は libos32cd に持ち込まない (持ち込むと cdimg に minimp3 と Tremor が入り、可変の MP3 の長さを区画の数に直す仕事が増える)。外の曲は **TOC に載せず**、曲番号 → ファイルの表だけを持つ。
-- **libos32cd** (約 25 行): userland/lib/cd/cd_cue.c `parse` は、FILE の種類が BINARY・MOTOROLA・WAVE・FLAC でなければ「外」の種類にする (今は NOSYS)。`finish` は、種類が外の時と、WAVE・FLAC で `cd_wave_open`・`cd_flac_open` が NOSYS を返した時 (44.1 kHz・16 bit・2 ch でない、RIFF でない = P3-1) に、その FILE を**外の曲**にする: 条件 = 音の TRACK が 1 つ (違えば NOSYS のまま。1 本の MP3 を曲に分けた cue は受けない)。INDEX 01 が 0 でなくてもよく、頭の間も鳴らす。`CD` に `u16 ext[100]` (曲番号 → ファイルの番号 + 1) と数を足す。LBA は進めない。cd_wave.c `cd_wave_open` は RIFF・WAVE でない頭で NOSYS を返す (今は IO)。cd_core.c: `const char *cd_track_path(CD *cd, unsigned number)` (外の曲のパス、違えば 0。`cd_close` まで有効)。`cd_open` は TOC が空でも外の曲があれば通す (MP3 だけの cue)。
-- **mplay** (約 40 行): MP/mplay.c `main` は引数を項目 {パス (写し), 先頭, 末尾, 元の引数の番号, 外か} の並びに展開してから今の輪を回す (並びは引数 1 つにつき 99 件まで取る)。`is_cd` の引数は `cd_open` → 曲番号を `-n` の範囲 (無ければ 1〜99) で順に見て、TOC の音の曲が続く間は 1 項目 {像, 先頭, 末尾}、`cd_track_path` が返す曲は 1 項目 {そのファイル, 外}。**外の曲が 1 つも無い像・`cd_open` が失敗した像は、今と同じ 1 項目 {像, -n の値}** (誤りの文も今のまま `src_cd_open` が出す)。外の項目は拡張子に関わらず `src_media_open`・`src_media_info` で開く。`-i` も項目ごとに 1 行 (`src_cd_info` に先頭・末尾を足す)。n・p・`-r`・続けて開けなかった数は項目で数える。
+- **libos32cd** (約 25 行): userland/lib/cd/cd_cue.c `parse` は、FILE の種類が BINARY・MOTOROLA・WAVE・FLAC でなければ「外」の種類にする (今は NOSYS)。`finish` は、種類が外の時と、WAVE・FLAC で `cd_wave_open`・`cd_flac_open` が NOSYS を返した時 (44.1 kHz・16 bit・2 ch でない、RIFF でない = P3-1) に、その FILE を**外の曲**にする: 条件 = 音の TRACK が 1 つで INDEX 01 がある (違えば NOSYS のまま。1 本の MP3 を曲に分けた cue は受けない)。INDEX 01 が 0 でなくてもよく、頭の間も鳴らす。`CD` に `u16 ext[100]` (曲番号 → ファイルの番号 + 1) と数を足す。LBA は進めない。cd_wave.c `cd_wave_open` は RIFF・WAVE でない頭で NOSYS を返す (今は IO)。cd_core.c: `const char *cd_track_path(CD *cd, unsigned number)` (外の曲のパス、違えば 0。`cd_close` まで有効)。`cd_open` は TOC が空でも外の曲があれば通す (MP3 だけの cue)。
+- **mplay** (約 40 行): MP/mplay.c `main` は引数を項目 {パス (写し), 先頭, 末尾, 元の引数の番号, 外か} の並びに展開してから今の輪を回す (並びは引数 1 つにつき 99 件まで取る)。`is_cd` の引数は `cd_open` → 曲番号を `-n` の範囲 (無ければ 1〜99) で順に見て、TOC の音の曲が続く間は 1 項目 {像, 先頭, 末尾}、`cd_track_path` が返す曲は 1 項目 {そのファイル, 外}。**外の曲が 1 つも無い像・`cd_open` が失敗した像は、今と同じ 1 項目 {像, -n の値}** (誤りの文も今のまま `src_cd_open` が出す)。`-n` の範囲に鳴らす物が 1 つも無い時も、元の像の 1 項目にする。外の項目は拡張子に関わらず `src_media_open`・`src_media_info` で開く。`-i` も項目ごとに 1 行 (`src_cd_info` に先頭・末尾を足す)。n・p・`-r`・続けて開けなかった数は項目で数える。
 - **p (P2-4)**: MP/src_cd.c `skip(-1)` は、先頭の曲で「同じ引数から展開した前の項目がある」時だけ 0 を返す (`src_cd_open` に 1 引数足す)。それ以外は今のまま曲の頭へ戻る。**cue の中に外の曲が無い時は、像が 1 つでも並べても、p の動きは今と 1 つも変わらない**【確: `skip`・MP/mplay.c `play`・`main` を読んだ。いつも 0 を返す形にすると、先頭の曲の p で像を開き直し、改行が 1 つ出て一時停止が解ける】。前の項目へ戻ると、その項目の最初から鳴る (ファイルと同じ)。
 - 見え方: 外の曲は普通のファイルの行で出る。「曲 05/29」と `cdimg -l` は像の中の曲だけ。外の曲は 48 kHz の Ogg・FLAC も鳴る。`FILE "x.flac" WAVE` (曲ごとのファイル) も外の曲として鳴る。
 ## 7. 段・ファイル・大きさ
