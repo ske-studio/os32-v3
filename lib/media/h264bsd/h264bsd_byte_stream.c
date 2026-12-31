@@ -1,3 +1,4 @@
+/* Modified by OS32. See README.OS32. */
 /*
  * Copyright (C) 2009 The Android Open Source Project
  * Modified for use by h264bsd standalone library
