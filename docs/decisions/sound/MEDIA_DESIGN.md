@@ -1,6 +1,6 @@
 # メディア再生 (コンテナ → デコーダー → 時計と出口) の設計
 
-> 状態: **確定・実装中 (2026-12-31)** — 段 1〜10 は実装済み (段 8・10 は受入の途中)、段 11 からは未実装。受入の状態は票 TASK_MEDIA が持つ。
+> 状態: **確定・実装中 (2026-12-31)** — 段 1〜10 と 11a・14・15a は実装済み (段 8・10 は受入の途中、11a からは受入前)。残りは 11b・15b・12・13・16・17。受入の状態は票 TASK_MEDIA が持つ。
 > 略号: ML = userland/lib/media/、TP = lib/media/ (第三者の物)、GV = userland/lib/gfx/v2/、DS = docs/decisions/gui/DVD_SHADER_DESIGN.md、CDD = [CD_IMAGE_DESIGN](../fs/CD_IMAGE_DESIGN.md)、TD = [THREADS_DESIGN](../exec/THREADS_DESIGN.md) (確定・未着手)。
 > ユーザーの指示: 「あとマルチメディアデコーダーが無いことに気が付きました。いわゆるdirectshow的なやつです。」「divxを排除」「自分で組むときだけ」(H.264 と AAC)、「ベースライン」、「MMXやFPUがない機種は非対応でいい」。MP3 は minimp3 (C)。
 > 前提: 前景 1 本・協調切替、攻撃者なし、装置の故障の手当てなし (U71)、前の版との互換は考えない (U152)、両機種で同じ口・動き・文言、大きい単位でまとめて処理 (U194)、MIT 系の部品を先に (U198)、機能を先送りしない (U161)、登録検査は 1 つ (U156)。
@@ -64,7 +64,7 @@
 | .flac・.ogg (`mr_pull`、3) | FLAC、Vorbis | — |
 | .mpg・.vob (`mr_ps`、6・8) | MP1/2/3、AC-3、LPCM | MPEG-1、MPEG-2 |
 | .mp4・.mov・.m4a (`mr_mp4`、11〜13) | MP3、AC-3、PCM (続いた標本は 1 つの印にまとめる)、AAC (旗) | MPEG-1・2、H.264 (旗) |
-| .mkv (`mr_mkv`、14) | MP3、AC-3、Vorbis、FLAC、PCM、AAC (旗) | MPEG-1・2、H.264 (旗) |
+| .mkv (`mr_mkv`、14) | MP2/3、AC-3、PCM、AAC (旗) | MPEG-1・2、H.264 (旗) |
 | .avi・.ts (`mr_avi`・`mr_ts`、15) | MP1/2/3、AC-3、PCM (AVI)、AAC (旗) | MPEG-1・2、H.264 (旗) |
 ## 3. 境目
 ### 3-1 公開の口 (sdk/include/os32/os32_media.h、C89。宣言はヘッダが持つ)
@@ -145,7 +145,7 @@
 ## 6. 既定で組まない部品と文言
 | 事 | 決め |
 |---|---|
-| 切り替え | `MEDIA_PATENT=1` の 1 つ (既定 0 = 入れない)。効くのは `MEDIA_PATENT_ROWS` (formats.c の 2 行)・リンクする物・assets/filetypes の .aac と .m4a だけ。デコーダーや mplay に `#ifdef` を散らさない。表に行が無い `MC_H264`・`MC_AAC` は `MW_NOTBUILT`、ほかは `MW_UNKNOWN` (デコーダーの行に特許の印は持たない)。旗ごとに .o の名前を分ける |
+| 切り替え | `MEDIA_PATENT=1` の 1 つ (既定 0 = 入れない)。効くのは `MEDIA_PATENT_ROWS` (formats.c の 2 行) とリンクする物だけ (assets/filetypes の .aac・.m4a はいつも載せる。作り方は [段 12 の細部](MEDIA_STAGE12_DESIGN.md) §5-2)。デコーダーや mplay に `#ifdef` を散らさない。表に行が無い `MC_H264`・`MC_AAC` は `MW_NOTBUILT`、ほかは `MW_UNKNOWN` (デコーダーの行に特許の印は持たない)。旗ごとに .o の名前を分ける |
 | 腐らせない | ソースは TP/h264bsd・TP/aacdec に置く。両機種の `make all` は 2 本を .o まで組み、`libos32media.a` にも mplay にも入れない。ホストの `media_core` は両方入りで回す。既存の `package_machines` に「旗なしの mplay に 2 本の名前が無い」を 1 行足す |
 | CPU の確かめ | `media_open` の頭で `os32_cpu_caps` (sdk/include/os32/os32_cpu.h) を 1 回。x86 で FPU か MMX が無ければ NOSYS (`cpu_ok` = 0)。PowerMac には掛けない |
 
@@ -200,7 +200,7 @@ mplay [-i] [-a|-v] [-r] [-t 分:秒] [-n 曲[-曲]] FILE...     (userland/cmds/m
 終了値: 0 = 最後まで流れた・q で止めた   1 = §6 の表   2 = 使い方の誤り
 輪:   step → 鍵を見る (0 でも 2 でも毎回) → 0 なら続けて呼ぶ → 2 なら表示を直し、sys_yield → sys_halt (CDD §5)
 ```
-- 今ある物: `mucom` (MML から音を作る)・`sndl_test`・`gfxdiag overlay` は変えない。段 17 で cue の MP3・Ogg だけ足す (`mpcm_open/read/seek/close` = 音を PCM で引く口 ML/mpcm.c を、userland/lib/cd/cd_media.c が呼ぶ。`cdimg` に入れる表は `md_mpa` と `md_vorbis` だけ。dr_flac の実装は 1 つの .o にだけ置き、cd_flac.c と段 3 の `md_flac` は宣言を使う。旗は cd_flac.c と共通の lib/dr_flac/dr_flac_os32.h で、CRC は有効 ([段 3 の細部](MEDIA_STAGE3_DESIGN.md) §0・§1))。`cdimg -l` は MP3・Ogg の曲の長さを知るために同じ口を使う。SimpleMPEG は触らない・つながない (`mplay` が .m2v も流す)。
+- 今ある物: `mucom` (MML から音を作る)・`sndl_test`・`gfxdiag overlay` は変えない。cue の中の MP3・Ogg は、段 17 で mplay が普通のファイルとして鳴らす (libos32cd は復号しない、[段 12・13・17 の細部](MEDIA_STAGE12_DESIGN.md) §6)。dr_flac の実装は 1 つの .o にだけ置き、cd_flac.c と段 3 の `md_flac` は宣言を使う。旗は cd_flac.c と共通の lib/dr_flac/dr_flac_os32.h で、CRC は有効 ([段 3 の細部](MEDIA_STAGE3_DESIGN.md) §0・§1)。SimpleMPEG は触らない・つながない (`mplay` が .m2v も流す)。
 - **CD の像 (U202)**: 拡張子が .cue・.toc・.ccd・.mds・.nrg・.cdi・.gdi と、単独の .bin・.img・.iso・.mdf・.cdr・.toast の FILE は、`media_open` でなく `cd_open` と `cdp_*` (libos32cd) に渡す。単独の像は音の曲を持たないので、上の「音の曲がありません」になる。libos32media は CD を知らない。CD の道は MMX・FPU を使わず CPU も確かめないので、どの機種でも今までどおり鳴る。境目は userland/cmds/mplay/mplay.h の `Source` 1 つ。
   `volume` は、CD は `cdp_volume`、ほかは `media_volume`。mplay.c が音量を 0 から −6000 (1/100 dB) の範囲で持ち、↑ ↓ で 200 ずつ動かし、FILE を開くたびに `volume` を呼ぶ (次の曲にも効く)。0 でない時だけ行の尻に「 音量 -4dB」を足す (前の行との比べに含める = 止めている間も変わる)。`sndl_voice_set` の Hz には `ao.fmt.rate` を渡す。鍵の値は less.c と同じ (↑ 0x1E、↓ 0x1F)。`sndl_init` は mplay.c が最初に 1 回、`sndl_open` は `out_open` (§2) だけが呼ぶ。開けなければ、CD と音だけのファイルは `音の装置がありません` で 1。`sndl_close` は開けた時だけ。並びの FILE が開けない時は文を出して次へ進み、1 つでも失敗があれば終了値は 1。続けて開けなかった数が FILE の数に届いたら、`-r` でも 1 で終わる (開けた時に数を 0 に戻す。n・p で移る時も同じ数え方)。止めている間に n・p で FILE が替わったら、再生から始める。終わりは、最後まで流れたら `sndl_close(SND2_CLOSE_DRAIN)`、q・ESC と誤りは ABORT。再生中に失敗した時は `読み出せません: %s` で 1。
 - **`cdimg`** (userland/cmds/cdimg.c、cdplay.c を改名): `-l <像>`・`-x <像> <出力.iso>`・`-a <像> <スロット>` だけ。書式・表示・終了値は CDD §4 のまま。sndl と cd_play.c はリンクしない (曲の長さを知るための cd_flac.c は残る)。シェルの `losetup` は `/bin/cdimg.bin` を呼ぶ。`cdplay` の名前は残さない。
@@ -240,12 +240,12 @@ mplay [-i] [-a|-v] [-r] [-t 分:秒] [-n 曲[-曲]] FILE...     (userland/cmds/m
 | 9 | CPU の道を速く (G4・NP21/W など) | CPU の道 (GV/mpeg_cpu.c) をまとめて処理し、復元は MB の最大 4 行ごとに補充する (340。主記憶の I420 の面は 7a で入る)。9e = MPEG-1 を `md_mpv` へ ([段 9e の細部](MEDIA_STAGE9E_DESIGN.md)、段 8 の前) | G4 で 352×240 が等速。720×480 は枚数を記録 | `gfx2_mpeg_sdk`、`ring3_instructions` (MMX を使う関数の名前、tests/infra/ring3_instructions.py の `MMX`)。9e は `media_core`・`gfx2_mpeg_iq`・`gfx2_draw_abi`・`gfx2_mpeg_sdk` | 4・7 |
 | 10 | 動画の送り・ファイラから開く | PS と生の流れの送り、filetypes、man、§7 の表を実測に (230) | → で必ず先へ進む。GUI の端末から開いて戻る | `package_machines`、`docs_links`・`docs_source_refs` | 3-5・8 |
 | 11 | .mp4・.mov | 自作の読み手、流れごとの位置 (段 11 の細部) | 音と絵が交互の物・離れた物の両方 (MPEG-2 + MP3 で) | `third_party_licenses` | 3-2 |
-| 12 旗 | .aac・.m4a | aacdec を C に、ADTS (110 + 直し) | 旗つきで鳴る。旗なしは断る文言 | `third_party_licenses`、`package_machines` | 2・6 |
-| 13 旗 | H.264 の .mp4 | h264bsd、`md_h264` (170) | 320×240 の Baseline。Main・High は断る文言 | 同上 | 4・6 |
+| 12 旗 | .aac・.m4a | aacdec を C に、ADTS ([段 12・13・17 の細部](MEDIA_STAGE12_DESIGN.md)) | 旗つきで鳴る。旗なしは断る文言 | `third_party_licenses`、`package_machines` | 2・6 |
+| 13 旗 | H.264 の .mp4・.mkv・.ts | h264bsd、`md_h264` (同上) | 320×240 の Baseline。Main・High は断る文言 | 同上 | 4・6 |
 | 14 | .mkv | nestegg + 識別の数行 (170) | MPEG-2 + AC-3、旗つきで H.264 + AAC | `third_party_licenses` | 2・3-2 |
 | 15 | .avi・.ts | 自作の読み手 2 つ (540) | MPEG-2 + AC-3 か MP3 | — | 3-2・3-5 |
 | 16 | NP21/W で装置に解かせる | `md_hw` (120) | NP21/W で .mpg | — | 4 |
-| 17 | CD の cue の中の MP3・Ogg | `mpcm_*`、cd_media.c (120) | `mplay` で cue の MP3 の曲が鳴る | CD の票の検査 | 8 |
+| 17 | CD の cue の中の MP3・Ogg | mplay が普通のファイルの並びに展開する (約 65、同上 §6) | `mplay` で cue の MP3 の曲が鳴る | CD の票の検査 | 8 |
 - 順: 1 → 2 → 5 → 6 → 7a → 7b → 7c → 9 → 8 → 10。3・4 は 2 の後いつでも並列。8 の AC-3 は 4 の後。11〜15 は 10 の後で互いに独立 (12 は 2、13 は 11 の後)。16 は 6 の後、スレッドの実装を待つ段は無い。
 ## 13. 検査と受入
 - **`media_core`** (ホスト、新しい登録検査はこの 1 つ。U156): ライブラリを sndl と gfx2 の代役 (`mucom88_player` と同じ置き方) で組み、試験のファイルを `media_open` → `media_step` で最後まで回す。見る事: 出た PCM のフレーム数と音の高さ (0 を横切る回数)、絵の枚数・時刻の順・色の縞の平均、短い音が鳴って終わる事、音が先に終わるファイルが終わる事、遅らせた時に参照されない絵だけが捨てられ解いた絵は出る事、送った先が鍵の絵である事、開けない時に形式名と理由が引ける事。値は作った時の長さ・高さ・色から出し、ハッシュで固定しない。
