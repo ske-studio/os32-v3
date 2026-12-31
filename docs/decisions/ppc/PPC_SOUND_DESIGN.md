@@ -2,7 +2,7 @@
 
 > 出所: fable 起草 (2 版)、Opus・sol のレビュー、Opus の採否と確認 (2026-12-23 確定)。往復の版は PM の作業置き場にあり、この文書が正。
 >
-> 状態: **現行 (2026-12-23)** — LAN_BULK の実装の後に S1 から着手 (ユーザー 2026-12-23「PPCがLANの実装が終わったら音の出口に。」)。S1 は装置 0 のまま KAPI と診断を接続。起動確認待ち。S2 は awacs 本体・host 模型・kmemset を実装。S3 は OF 捕捉・非キャッシュ写像・awacs.mod の同梱と登録を実装。S5・M2・S6 で整数専用核を opna.mod に組み、ソフト OPNA と mucom を接続。S4・S6 の実機再生は未確認。段の状態は票 TASK_AV_HAL が持つ。
+> 状態: **現行 (2026-12-23)** — LAN_BULK の実装の後に S1 から着手 (ユーザー 2026-12-23「PPCがLANの実装が終わったら音の出口に。」)。S1 は装置 0 のまま KAPI と診断を接続。起動確認待ち。S2 は awacs 本体・host 模型・kmemset を実装。S3 は OF 捕捉・非キャッシュ写像・awacs.mod の同梱と登録を実装。S5・M2・S6 で整数専用核を opna.mod に組み、ソフト OPNA と mucom を接続。S4 (PCM) は G4 の実機で合格 (2027-01-01)。S6 の実機の余裕は台帳 PPC-OPNA-S6。段の状態は票 TASK_AV_HAL が持つ。
 >
 > 部品の組み方の注 (2026-12-23): 本文の ppc-awacs-module.mk は無くなり、部品は sys/conf/modules.mk の行と共通の規則 build/module.mk で組む ([MODULE_BUILD_DESIGN](../build/MODULE_BUILD_DESIGN.md))。
 
