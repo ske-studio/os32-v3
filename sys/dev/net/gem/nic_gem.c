@@ -3,13 +3,16 @@
  * Shared FG holds the NIC guard (AC-NET-2). */
 #include "nic_gem.h"
 #include "sys/kern/io_work.h"
+#include "sys/kern/kstring.h"
 #include "sys/dev/net/gem/gem.h"
 #include "os32/os32_kapi_shared.h"
 
 /* Advertise the free space in the adapter FIFO. */
 #define GEM_RX_SLOTS 23u
 #define GEM_FRAME_BYTES 1514u
-static u8 packet[GEM_RX_SLOTS][GEM_FRAME_BYTES];
+/* Whole words per slot, so both copies of a frame move by words. */
+#define GEM_SLOT_BYTES ((GEM_FRAME_BYTES + 3u) & ~3u)
+static u8 packet[GEM_RX_SLOTS][GEM_SLOT_BYTES] __attribute__((aligned(4)));
 static u32 packet_len[GEM_RX_SLOTS], packet_head, packet_count;
 static int acquired;
 static u32 fg_rx_left;
@@ -49,7 +52,7 @@ static int rx(void *frame, u32 cap, u32 *len)
     if (!packet_count) return OS32_ERR_AGAIN;
     *len = packet_len[packet_head];
     if (cap < *len) return OS32_ERR_NOSPC;
-    for (u32 i = 0; i < *len; i++) ((u8 *)frame)[i] = packet[packet_head][i];
+    kmemcpy(frame, packet[packet_head], *len);
     packet_head = (packet_head + 1) % GEM_RX_SLOTS;
     packet_count--;
     return 0;
