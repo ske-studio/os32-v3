@@ -852,6 +852,16 @@ static int video_seek(int scene)
         /* Eleven 60-picture cells. Every picture shown twice measures the rewind. */
         int rewound = (int)images - 660;
         FAIL_IF(rewound < 150 || rewound > 390, "reset distance");
+
+        /* At 8.5 s the PTS is near zero. Ten seconds ahead it is near 60 s. */
+        FAIL_IF(media_seek(m, 0, NULL) || advance(m, 8500000, 0), "jump forward lead");
+        now = m->now / 1000;
+        FAIL_IF(media_seek(m, now + 10000, &got) || got < now + 9000 || got > now + 11000,
+                "jump forward time");
+        /* Each two-second cell occupies 1/11 of the file. */
+        s64 pos = m->st[m->vi].pos;
+        FAIL_IF(pos < size * 17 / 22 || pos > size * 20 / 22 || advance(m, 0, 1),
+                "jump forward distance");
     } else if (scene == PEAK_SEEK) {
         FAIL_IF(m->info.dur_ms < 27000 || m->info.dur_ms > 33000 ||
                 m->info.frames < 810 || m->info.frames > 990, "raw length");
@@ -968,6 +978,10 @@ static int mp4_test(int scene)
         FAIL_IF(media_seek(m, 0, &got) || got || advance(m, 0, 1) || first_sound(m), "MP4 head");
         FAIL_IF(media_seek(m, 2000, &got) || got != 743 || media_seek(m, 2000, &got) ||
                 got != 2000 || media_step(m, NULL) != 1, "MP4 past");
+    } else if (scene == 119) {
+        FAIL_IF(advance(m, 0, 1) || media_seek(m, 300, &got) || got != 333 ||
+                advance(m, 0, 1) || shown_pts != 333333 + 2 * 33333, "MOV partial key");
+        FAIL_IF(advance(m, 0, 1) || shown_pts <= 400000, "MOV partial playback");
     } else if (scene == 113) {
         FAIL_IF(advance(m, 0, 1) || first_sound(m) != 500000, "MP4 late audio");
         FAIL_IF(media_seek(m, 733, &got) || got != 733 || advance(m, 0, 1) ||

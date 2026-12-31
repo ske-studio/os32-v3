@@ -10,7 +10,7 @@ def box(name, body):
     return words(8 + len(body)) + name + body
 
 
-def track(video, entry, sizes, offsets, fixed=0, edit=b"", delta=1152, rate=44100, timing=None, keys=()):
+def track(video, entry, sizes, offsets, fixed=0, edit=b"", delta=1152, rate=44100, timing=None, keys=(), partial=()):
     count = len(sizes)
     scale, delta = (90000, 3000) if video else (rate, 1 if fixed else delta)
     mdhd = box(b"mdhd", words(0, 0, 0, scale, count * delta, 0))
@@ -19,6 +19,8 @@ def track(video, entry, sizes, offsets, fixed=0, edit=b"", delta=1152, rate=4410
     table += box(b"stts", timing or (words(0, 1, count, delta) if count else words(0, 0)))
     if keys:
         table += box(b"stss", words(0, len(keys), *keys))
+    if partial:
+        table += box(b"stps", words(0, len(partial), *partial))
     table += box(b"stsc", words(0, 1, 1, count // len(offsets), 1) if count else words(0, 0))
     table += box(b"stsz", words(0, fixed, count) + (b"" if fixed else words(*sizes)))
     table += box(b"co64", words(0, len(offsets)) + pack(f">{len(offsets)}Q", *offsets))
@@ -45,7 +47,7 @@ def scenes(fixture):
               b"\x03\x16\0\x01\0\x04\x11\x40" + bytes(12) + b"\x05\x02\x12\x10"))
     pcm = box(b"sowt", bytes(16) + words(65552, 0, 44100 << 16))
 
-    def movie(v, a, interleave=False, audio_first=False, sizes=sizes, edit=b""):
+    def movie(v, a, interleave=False, audio_first=False, sizes=sizes, edit=b"", keys=(), partial=()):
         def layout(base):
             data = bytearray()
             vo, ao = [], []
@@ -69,7 +71,7 @@ def scenes(fixture):
                     ai += n
                 if interleave:
                     data.extend(bytes(2200))
-            tracks = track(True, v, vs, vo) + track(False, a, sizes, ao, edit=edit)
+            tracks = track(True, v, vs, vo, keys=keys, partial=partial) + track(False, a, sizes, ao, edit=edit)
             return box(b"moov", mvhd + tracks), box(b"mdat", data)
         header, _ = layout(0)
         return b"".join(layout(len(header) + 8))
@@ -100,6 +102,8 @@ def scenes(fixture):
     # av has a 10 ms empty video edit and keys at samples 1, 11 and 23.
     yield 112, av
     yield 112, (fixture / "av.mov").read_bytes()
+    yield 119, movie(video, mp2, keys=(1, 23), partial=(11,))
+    yield 119, movie(video, mp2, partial=(1, 11, 23))
     for version, entry in enumerate((words(500, 0xffffffff), pack(">Qq", 500, -1))):
         edit = box(b"edts", box(b"elst", words(version << 24, 1) + entry + words(65536)))
         yield 113, movie(video, mp2, edit=edit)
