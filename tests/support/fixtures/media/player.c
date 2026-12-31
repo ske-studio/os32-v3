@@ -1289,7 +1289,7 @@ int main(int argc, char **argv)
         unsigned duration = expected_rate == 44100 ? 1044 : 1068;
         FAIL_IF((!packed && strcmp(info.container, "AAC")) ||
                 strcmp(info.a_name, strstr(argv[2], "HE") ? "HE-AAC" : "AAC") ||
-                (strstr(argv[2], "TS") && info.v_why != MW_NOTBUILT) ||
+                (strstr(argv[2], "TS") && info.v_why != MW_UNKNOWN) ||
                 info.a_codec != MC_AAC || info.a_hz != expected_rate ||
                 info.a_ch != channels || channels != (expected_rate == 44100 ? 1 : 2) ||
                 (!damaged && labs((long)info.dur_ms - duration) > duration / 20),

@@ -54,7 +54,6 @@ static int prepare(Media *m, const char *path)
                 dec = media_decoders[j];
         if (video) {
             m->info.v_codec = s->codec;
-            if (s->codec == MC_H264 && !s->cut) dec = NULL;
             int enabled = dec && !s->why && !(m->flags & MEDIA_NOVIDEO);
             if (enabled) {
                 rc = dec->open(m, s, &m->vd);
