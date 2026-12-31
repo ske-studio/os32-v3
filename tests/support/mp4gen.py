@@ -103,7 +103,8 @@ def scenes(fixture):
         yield 113, movie(video, mp2, edit=edit)
     # Stretch the decode clock to put the next key 12 seconds away.
     long = bytearray(av)
-    for tag, offset, value in [(b"mvhd", 20, 36010), (b"stts", 16, 108000)]:
+    # The edited length is shorter than the samples, as a trimmed movie has.
+    for tag, offset, value in [(b"mvhd", 20, 5000), (b"stts", 16, 108000)]:
         i = av.index(tag) + offset
         long[i:i+4] = words(value)
     yield 114, long

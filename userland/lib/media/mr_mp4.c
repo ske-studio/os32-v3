@@ -364,7 +364,7 @@ static int add_track(Media *m, Track *track, int video, u32 scale)
     if (video) {
         m->info.frames = t->count;
         s.disp = t->start;
-    } else s.start = t->start;
+    } else mp->sync = t->start;
     m->st[m->nst++] = s;
     return 0;
 }
@@ -394,7 +394,6 @@ static int mp4_open(Media *m)
     }
     m->rs = calloc(1, sizeof(Mp4));
     if (!m->rs) return OS32_ERR_NOSPC;
-    ((Mp4 *)m->rs)->sync = MP_NOPTS;
     for (int i = 0; i < 2; i++) {
         if (!selected[i].type) continue;
         int rc = add_track(m, selected + i, !i, scale);
@@ -547,12 +546,12 @@ static int mp4_seek(Media *m, s64 us, int back, s64 *got)
     Table *t = &mp->table[m->vi >= 0 ? m->vi : m->ai];
     mp->sync = MP_NOPTS;
     *got = us;
-    if (m->info.dur_ms && us >= m->info.dur_ms * 1000LL) return 1;
     u32 sample = us ? mp4_key(t, us, back) : 0;
     if (!us || (back && sample == t->count)) {
         *got = 0;
         for (u32 i = 0; i < m->nst; i++)
             if (m->st[i].used) rewind_table(&mp->table[i]);
+        if (m->ai >= 0) mp->sync = mp->table[m->ai].start;
         return 0;
     }
 
@@ -561,15 +560,14 @@ static int mp4_seek(Media *m, s64 us, int back, s64 *got)
     s64 at = mp4_time(t, sample);
     if (last && at <= m->now) return 1;
     *got = at;
-    mp4_goto(t, sample);
-    if (m->vi < 0) mp->sync = *got;
-    else if (m->ai >= 0) {
+    if (m->vi >= 0) mp4_goto(t, sample);
+    if (m->ai >= 0) {
         Table *a = &mp->table[m->ai];
-        u32 sound = mp4_sample(a, *got);
-        if (sound == a->count) a->cur.off = m->f.size;
+        sample = mp4_sample(a, at);
+        if (sample == a->count) a->cur.off = m->f.size;
         else {
-            mp4_goto(a, sound);
-            mp->sync = mp4_time(a, sound);
+            mp4_goto(a, sample);
+            mp->sync = mp4_time(a, sample);
         }
     }
     return 0;

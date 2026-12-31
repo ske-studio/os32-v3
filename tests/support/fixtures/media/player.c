@@ -838,7 +838,8 @@ static int mp4_test(int scene)
                 shown_pts != 743333 + 2 * 33333, "MP4 last key");
         FAIL_IF(media_seek(m, 600, &got) || got != 343, "MP4 seek back");
         FAIL_IF(media_seek(m, 0, &got) || got || advance(m, 0, 1) || first_sound(m), "MP4 head");
-        FAIL_IF(media_seek(m, 2000, &got) || got != 2000 || media_step(m, NULL) != 1, "MP4 past");
+        FAIL_IF(media_seek(m, 2000, &got) || got != 743 || media_seek(m, 2000, &got) ||
+                got != 2000 || media_step(m, NULL) != 1, "MP4 past");
     } else if (scene == 113) {
         FAIL_IF(advance(m, 0, 1) || first_sound(m) != 500000, "MP4 late audio");
         FAIL_IF(media_seek(m, 733, &got) || got != 733 || advance(m, 0, 1) ||
