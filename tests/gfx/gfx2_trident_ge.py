@@ -12,7 +12,7 @@ def verify(config):
     flags = [*OPTIONS, "-Itests/support/fixtures/gfx2/ge_include"]
     cases = [(units, flags, ["-DTRI_DIRECT=0", "-DTRI_PARENT_CASE=0",
                              f"-DTRI_GE_TEST={mask}", f"-DTRI_RULE={rule}"])
-             for mask in (0, 1, 3, 7, 15, 31, 63, 191)
+             for mask in (0, 1, 3, 7, 15, 31, 63, 191, 255)
              for rule in (("GE_NORMAL", "GE_WIDE", "GE_TIE") if mask == 31 else
                           ("GE_NORMAL", "GE_WIDE") if mask == 63 else ("GE_NORMAL",))]
     for result in run_cases("gfx2_trident_ge", cases, gc_sections=True):

@@ -462,7 +462,23 @@ int tri_hal_dpms(u8 head, u32 state)
     if (!probe()) return OS32_ERR_NOSYS;
     int rc = trident_dpms_set(&device, (enum trident_dpms)state);
     if (rc) { remember(TRI_STEP_ACTIVE, rc); report(TRI_STEP_ACTIVE, rc); }
+    else device.dpms = state;
     return hal_rc(rc);
+}
+
+static int tri_hal_vsync(u8 head, u32 after, u32 deadline, u32 *seen)
+{
+    static u32 count;
+    (void)deadline;
+    if (head) return OS32_ERR_INVAL;
+    if (!device.screen_ready) return OS32_ERR_NOSYS;
+    if (count == after) {
+        if (device.dpms != TRI_DPMS_ON) return OS32_ERR_TIMEOUT;
+        if (trident_wait_vblank(&device)) return OS32_ERR_IO;
+        ++count;
+    }
+    *seen = count;
+    return 0;
 }
 
 static int cursor_result(int rc)
@@ -660,5 +676,5 @@ GfxBackend trident_backend_ops = {
     .set_palette = set_palette, .enter = enter, .leave = leave,
     .bb_pitch = TRI_PITCH, .bb_format = GFX_BB_PACKED8,
     .modes = modes, .mode_count = 1,
-    .set_mode = tri_hal_mode, .dpms = tri_hal_dpms
+    .set_mode = tri_hal_mode, .dpms = tri_hal_dpms, .vsync = tri_hal_vsync
 };

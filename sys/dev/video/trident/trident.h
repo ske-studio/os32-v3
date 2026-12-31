@@ -77,8 +77,8 @@
 #define TRI_WIDTH 640u
 #define TRI_HEIGHT 480u
 
-enum { TRI_GE_BASE = 1, TRI_GE_FILL = 2, TRI_GE_COPY = 4, TRI_GE_LINE_HV = 8, TRI_GE_LINE_BRES = 16, TRI_GE_D565 = 32, TRI_GE_SRCKEY = 128 };
-#define TRI_GE_ALL (TRI_GE_BASE | TRI_GE_FILL | TRI_GE_COPY | TRI_GE_LINE_HV | TRI_GE_LINE_BRES | TRI_GE_D565 | TRI_GE_SRCKEY)
+enum { TRI_GE_BASE = 1, TRI_GE_FILL = 2, TRI_GE_COPY = 4, TRI_GE_LINE_HV = 8, TRI_GE_LINE_BRES = 16, TRI_GE_D565 = 32, TRI_GE_PATTERN = 64, TRI_GE_SRCKEY = 128 };
+#define TRI_GE_ALL (TRI_GE_BASE | TRI_GE_FILL | TRI_GE_COPY | TRI_GE_LINE_HV | TRI_GE_LINE_BRES | TRI_GE_D565 | TRI_GE_PATTERN | TRI_GE_SRCKEY)
 #ifndef TRI_GE_DEFAULT
 /* Passed gfx2_ge on Ra266 at 8 bpp (2026-12-22). */
 #define TRI_GE_DEFAULT (TRI_GE_BASE | TRI_GE_FILL | TRI_GE_COPY | TRI_GE_LINE_HV | TRI_GE_LINE_BRES)
@@ -291,7 +291,7 @@ enum tri_video_status {
 struct tri_video_state {
     struct GfxSyncCtx *layer_sync;
     u32 layer_w, layer_h, layer_pitch, layer_skip;
-    u8 face;
+    u8 face, faces;
     struct tri_vram_block allocation;
     struct tri_rect clip;
     u32 color_key, status, off_time, free_time, now_ms;
@@ -379,6 +379,7 @@ struct trident_device {
                              * 0=unset, 1=NTSC, 0x81=PAL; persists across reentry. */
     bool pinned, declared_unknown;
     bool screen_ready;
+    u8 dpms;
     /* vgaHW IOBase (index port): Save selects saved MISC; VGA mode restore
      * selects color; state restore selects saved MISC again. PC98 Init
      * deliberately retains Save's selection even after changing MISC. */

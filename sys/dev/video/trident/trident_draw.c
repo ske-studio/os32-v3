@@ -127,28 +127,36 @@ void trident_draw_release(void *ctx)
     kfree(d);
 }
 
-static bool line_inside(const GFX2_Op *op, const struct gfx2_rect *r)
+static bool inside(i32 x, i32 y, const struct gfx2_rect *r)
 {
-    return op->dx >= r->x && op->dx < r->x + r->w &&
-           op->dy >= r->y && op->dy < r->y + r->h &&
-           op->sx >= r->x && op->sx < r->x + r->w &&
-           op->sy >= r->y && op->sy < r->y + r->h;
+    return x >= r->x && x < r->x + r->w && y >= r->y && y < r->y + r->h;
 }
 
 static int v_line(struct tri_draw *t, const GFX2_Op *op, struct gfx2_rect *r)
 {
     struct gfx2_px_line l = gfx2_px_line_init(op->sx - op->dx, op->sy - op->dy);
-    if (!l.major) { r->w = 0; return 0; }
-    *r = (struct gfx2_rect){l.sx < 0 ? op->sx : op->dx, l.sy < 0 ? op->sy : op->dy,
-                            (l.xmajor ? l.major : l.minor) + 1,
-                            (l.xmajor ? l.minor : l.major) + 1};
+    i32 x = op->dx, y = op->dy, left = l.major;
+    while (left && !inside(x, y, r)) {
+        gfx2_px_step(&l, &x, &y);
+        --left;
+    }
+    i32 x0 = x, y0 = y, e0 = l.error, len = 0;
+    i32 x1 = x, y1 = y;
+    while (len < left && inside(x, y, r)) {
+        x1 = x;
+        y1 = y;
+        ++len;
+        gfx2_px_step(&l, &x, &y);
+    }
+    if (!len) { r->w = 0; return 0; }
+    *r = (struct gfx2_rect){l.sx < 0 ? x1 : x0, l.sy < 0 ? y1 : y0,
+                            (x1 - x0) * l.sx + 1, (y1 - y0) * l.sy + 1};
     int octant = (l.xmajor ? 0 : 1) | (l.sx < 0 ? 2 : 0) | (l.sy < 0 ? 4 : 0);
     int rc = tri_line_setup(t->device, op->fg.v, -1, tri_rop_index(op->rop, false), 0);
     if (rc) return rc;
-    /* The chip doubles both increments, then steps while error >= 0. ge_dim
-     * subtracts one, so the start is 2 * minor - major - 1 (fits the Ra266 gfx2_ge trace). */
-    return tri_line(t->device, &t->v, op->dx, op->dy, l.major, l.minor,
-                    l.minor - l.major, l.major, octant, 0, 0);
+    /* ge_dim subtracts one so the GE >= 0 test matches the SW > 0 test. */
+    return tri_line(t->device, &t->v, x0, y0, l.major, l.minor,
+                    e0 - l.minor, len, octant, 0, 0);
 }
 
 static int check_native(void *ctx, const struct gfx2_exec *ex, u32 *how)
@@ -163,12 +171,17 @@ static int check_native(void *ctx, const struct gfx2_exec *ex, u32 *how)
     if (op->op == GFX2_OP_FILL && !f) {
         if (op->rop == GFX2_ROP_PATCOPY && t->surface.cpp == 1 && op->fg.v >= 256) return 0;
         need = TRI_GE_FILL;
+    } else if (op->op == GFX2_OP_FILL && f == GFX2_F_PAT && ex->pat->kind == 1 &&
+               t->device->accel.pattern.allocated && ex->pat->fg.v <= ones &&
+               ((ex->pat->bg.x & GFX2_CX_TRANSPARENT) || ex->pat->bg.v <= ones)) {
+        need = TRI_GE_PATTERN;
     } else if (op->op == GFX2_OP_COPY && ex->src == ex->dst && !f && tri_rop_index(op->rop, true) >= 0) {
         need = TRI_GE_COPY;
     } else if (op->op == GFX2_OP_COPY && ex->src == ex->dst && f == GFX2_F_SRCKEY &&
                op->skey.v == op->skey.x && op->skey.v < ones) {
         need = TRI_GE_SRCKEY;
-    } else if (op->op == GFX2_OP_LINE && !f && line_inside(op, &ex->clip)) {
+    } else if (op->op == GFX2_OP_LINE && !f &&
+               gfx2_px_line_init(op->sx - op->dx, op->sy - op->dy).major <= 1023) {
         need = (op->sx == op->dx || op->sy == op->dy) ? TRI_GE_LINE_HV : TRI_GE_LINE_BRES;
     } else return 0;
     if ((t->device->settings.ge & need) && v_get(t)) *how = GFX2_HOW_HW;
@@ -192,6 +205,13 @@ static int run_native(void *ctx, const struct gfx2_exec *ex, const struct native
     } else if (op->op == GFX2_OP_LINE) {
         rc = v_line(t, op, &r);
         if (!r.w) return 0;
+    } else if (ex->pat) {
+        const struct gfx2_pattern *p = ex->pat;
+        u32 off;
+        rc = tri_pattern_upload(t->device, p->mono, &off);
+        if (!rc) rc = tri_pattern(t->device, &t->v, off, r.x, r.y, r.w, r.h, p->fg.v,
+                                  (p->bg.x & GFX2_CX_TRANSPARENT) ? -1 : (i32)p->bg.v,
+                                  tri_rop_index(op->rop, false));
     } else {
         rc = tri_fill(t->device, &t->v, r.x, r.y, r.w, r.h, op->fg.v, tri_rop_index(op->rop, false));
     }

@@ -14513,7 +14513,7 @@ limits = "VRAM・DAC・レジスタは host 模型。実機の表示とタイミ
 gates = ["push", "main"]
 mutations = [
   { id = "tri_raw_hide", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/layer_head.c", old = "if (a->be->cursor_show) (void)a->be->cursor_show(a->ctx, h->head, 0);", new = "(void)a;", fail = "FAIL Trident cursor raw hide" },
-  { id = "tri_video_face", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/video.c", old = "next = v->face ^ 1", new = "next = v->face", fail = "FAIL back face" },
+  { id = "tri_video_face", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/video.c", old = "next = (v->face ^ 1)", new = "next = v->face", fail = "FAIL back face" },
   { id = "tri_layer_hide", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/layer_cursor.c", old = "device, false) ?", new = "device, true) ?", fail = "FAIL Trident cursor hide" },
   { id = "tri_layer_third", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/cursor.c", old = "if (count == 2) return TRI_E_NOSYS;", new = "if (count == 2) continue;", fail = "FAIL Trident cursor third" },
   { id = "tri_layer_dac", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/layer_cursor.c", old = "if (pair.pixel[i] !=", new = "if (0 && pair.pixel[i] !=", fail = "FAIL Trident cursor DAC" },
@@ -19137,10 +19137,11 @@ mutations = [
 id = "gfx2_trident_ge"
 class = "device"
 x86_seconds = { pc98 = 40 }
-spec = { path = "docs/decisions/realhw/TRIDENT_GE_DESIGN.md", section = "6 段ごとの試験と変異・触る検査" }
+spec = { path = "docs/decisions/realhw/TRIDENT_2D_DESIGN.md", section = "6. ファイルごとの変更" }
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "tests/support/fixtures/fail.h",
   "tests/gfx/gfx2_trident_draw.py",
   "tests/support/fixtures/gfx2/gfx2_trident_ge.c",
   "tests/support/fixtures/gfx2/ge_include/string.h",
@@ -19400,8 +19401,8 @@ sources = [
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "S1〜S5・S7 の mask 0・1・3・7・15・31・63・191 で全公開 mode の pitch と 2 MiB 上限を照合する。起動・親子往復・mode 切替時の V の配置と台帳長、565 の斜線、両深さの色鍵の画素・直後の無鍵 COPY・範囲鍵と全 1 と DSTKEY の SW 経路も確認する。INDEX8 の塗り、重なる写しと軸平行線の各 4 方向、斜線の 8 象限 × 4 傾き (誤差 0 の例を含む) の 16 ROP と clip を HAL の SW と比べ、部分書き、古い範囲の読み、確定、重ね解除、mode 切替後の塊と画素を検査する。ホストの斜線 160 例の集計と加算順・同点判定を変えた時の進みを照合する。"
-limits = "GE の単色・写し BLT、斜線と BAR は host 模型。誤差 0 での進み方は推測。実機の表示と VRAM 容量、待ちの成立は Ra266 で確認する。"
+expect = "565 で動画の確認・確保時の V の手放し、352×240 の 2 面・720×480 の 1 面と終了後の HW 復帰を確認する。柄の位相・透明・同じ束の柄変更と色柄の SW、切れた線を含め mask 0・1・3・7・15・31・63・191・255 で全公開 mode の pitch と 2 MiB 上限を照合する。起動・親子往復・mode 切替時の V の配置と台帳長、565 の斜線、両深さの色鍵の画素・直後の無鍵 COPY・範囲鍵と全 1 と DSTKEY の SW 経路も確認する。INDEX8 の塗り、重なる写しと軸平行線の各 4 方向、斜線の 8 象限 × 4 傾き (誤差 0 の例を含む) の 16 ROP と clip を HAL の SW と比べ、部分書き、古い範囲の読み、確定、重ね解除、mode 切替後の塊と画素を検査する。ホストの斜線 160 例の集計と加算順・同点判定を変えた時の進みを照合する。"
+limits = "GE の単色・柄・写し BLT、斜線と BAR は host 模型。誤差 0 での進み方は推測。実機の表示と VRAM 容量、待ちの成立は Ra266 で確認する。"
 gates = ["push", "main"]
 mutations = [
   { id = "tri_ge_fixed_off", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/vram.c", old = "d->vram.first_off = pitch * m->vd;", new = "d->vram.first_off = ledger_bytes;", fail = "FAIL GE layout" },
@@ -19417,12 +19418,14 @@ mutations = [
   { id = "tri_ge_present", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/trident_draw.c", old = "tri_copy_direction(d->device, 1, 1)", new = "0", fail = "FAIL GE scan" },
   { id = "tri_ge_direction", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/trident_draw.c", old = "(sx < r.x && sy == r.y) ? -1 : 1, sy < r.y ? -1 : 1", new = "1, 1", fail = "FAIL GE copy" },
   { id = "tri_ge_present_origin", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/trident_draw.c", old = "&d->v, dst, r->x, r->y, r->x, r->y + i", new = "&d->v, dst, 0, r->y, r->x, r->y + i", fail = "FAIL GE present" },
-  { id = "tri_ge_length", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/trident_draw.c", old = "l.major, octant, 0, 0", new = "l.major + 1, octant, 0, 0", fail = "FAIL GE line" },
-  { id = "tri_ge_error", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/trident_draw.c", old = "l.minor - l.major, l.major", new = "l.minor - l.major + 1, l.major", fail = "FAIL GE line" },
-  { id = "tri_ge_error_minus", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/trident_draw.c", old = "l.minor - l.major, l.major", new = "l.minor - l.major - 1, l.major", fail = "FAIL GE line" },
-  { id = "tri_ge_doubled", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/trident_draw.c", old = "op->dx, op->dy, l.major, l.minor,\n                    l.minor - l.major,", new = "op->dx, op->dy, 2 * l.major, 2 * l.minor,\n                    -l.major,", fail = "FAIL GE line" },
+  { id = "tri_ge_video_yield", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/video.c", old = "TRY(tri_video_stop(d, true));\n    trident_draw_drop(d, true);", new = "TRY(tri_video_stop(d, true));", fail = "FAIL GE video" },
+  { id = "tri_ge_pat_rows", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/accel.c", old = "rows + row, sizeof(word)", new = "rows, sizeof(word)", fail = "FAIL GE pattern" },
+  { id = "tri_ge_length", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/trident_draw.c", old = "len, octant, 0, 0", new = "len + 1, octant, 0, 0", fail = "FAIL GE line" },
+  { id = "tri_ge_error", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/trident_draw.c", old = "e0 - l.minor, len", new = "e0 - l.minor + 1, len", fail = "FAIL GE line" },
+  { id = "tri_ge_error_minus", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/trident_draw.c", old = "e0 - l.minor, len", new = "e0 - l.minor - 1, len", fail = "FAIL GE line" },
+  { id = "tri_ge_doubled", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/trident_draw.c", old = "x0, y0, l.major, l.minor,", new = "x0, y0, 2 * l.major, 2 * l.minor,", fail = "FAIL GE line" },
   { id = "tri_ge_ymaj", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/trident_draw.c", old = "(l.xmajor ? 0 : 1)", new = "0", fail = "FAIL GE line" },
-  { id = "tri_ge_inside", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/trident_draw.c", old = "line_inside(op, &ex->clip)", new = "(true || line_inside(op, &ex->clip))", fail = "FAIL GE route" },
+  { id = "tri_ge_inside", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/trident_draw.c", old = "while (left && !inside", new = "while (false && left && !inside", fail = "FAIL GE route" },
   { id = "tri_ge_reverse", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/accel.c", old = "x -= len - 1;", new = "x -= 0;", fail = "FAIL GE line" },
 ]
 

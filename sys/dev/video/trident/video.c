@@ -620,7 +620,9 @@ bool tri_video_layer_fits(struct trident_device *d, u32 w, u32 h)
 {
     struct tri_vram_block trial = {0};
     if (layer_ready(&d->video, w, h)) return true;
-    if (video_allocate(d, &trial, 2 * layer_pitch(w) * h)) return false;
+    trident_draw_drop(d, true);
+    u32 bytes = layer_pitch(w) * h;
+    if (video_allocate(d, &trial, 2 * bytes) && video_allocate(d, &trial, bytes)) return false;
     return !tri_vram_free(d, &trial);
 }
 
@@ -629,17 +631,23 @@ int tri_video_layer_open(struct trident_device *d, u32 w, u32 h)
     struct tri_video_state *v = &d->video;
     if (layer_ready(v, w, h)) return 0;
     TRY(tri_video_stop(d, true));
-    u32 pitch = layer_pitch(w), bytes = 2 * pitch * h;
-    if (video_allocate(d, &v->allocation, bytes)) return TRI_E_CAP_TOO_SMALL;
-    struct tri_surface both = {.off=v->allocation.off, .bytes=bytes, .pitch=pitch,
-                               .cpp=2, .width=w, .height=2*h};
-    if (tri_v_sync_bind(d, &both, &v->layer_sync)) {
+    trident_draw_drop(d, true);
+    u32 pitch = layer_pitch(w), bytes = pitch * h;
+    u8 faces = 2;
+    if (video_allocate(d, &v->allocation, 2 * bytes)) {
+        if (video_allocate(d, &v->allocation, bytes)) return TRI_E_CAP_TOO_SMALL;
+        faces = 1;
+    }
+    struct tri_surface frames = {.off=v->allocation.off, .bytes=faces*bytes, .pitch=pitch,
+                                 .cpp=2, .width=w, .height=faces*h};
+    if (tri_v_sync_bind(d, &frames, &v->layer_sync)) {
         tri_vram_free(d, &v->allocation);
         return TRI_E_CAP_TOO_SMALL;
     }
     v->layer_w = w;
     v->layer_h = h;
     v->layer_pitch = pitch;
+    v->faces = faces;
     v->face = 0;
     return trident_video_reset(d);
 }
@@ -650,7 +658,7 @@ int tri_video_layer_frame(struct trident_device *d, const u8 *yuy2, u32 src_pitc
 {
     struct tri_video_state *v = &d->video;
     TRY(tri_sync(d));
-    u32 next = v->face ^ 1;
+    u32 next = (v->face ^ 1) & (v->faces - 1);
     TRY(gfxsync_write_rows(v->layer_sync, 0, next * v->layer_h, v->layer_w,
                            v->layer_h, yuy2, src_pitch));
     u32 off = v->allocation.off + next * v->layer_pitch * v->layer_h;

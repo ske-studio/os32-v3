@@ -18,10 +18,10 @@
 | 0 | 初期化と待ち (OPERMODE = 深さ \| pitch \| 0x100) | A:97-114・226-277 | tri_accel_init、tri_sync、tri_clear_sync | **S1** (土台) |
 | 1 | 単色の塗り、ROP 16 種 | A:158-160・449-476 | tri_fill | **S1** (FILL。16 種とも HW) |
 | 2 | 画面内の写し 4 向き、ROP 16 種 | A:162-169・280-325 | tri_copy、tri_copy_direction | **S2** (COPY。copy_rop の表に有る 16 種だけ HW、P に依る三入力は SW) と確定 (V → 表示面) |
-| 3 | 軸平行の実線 | A:147・363-380 | tri_line の dmin==0 の枝 | **S3** (LINE、ROP 16 種) |
-| 4 | 斜めの実線 (Bresenham、誤差項 12 bit) | A:143-146・328-360 | tri_line | **S4** |
+| 3 | 軸平行の実線 | A:147・363-380 | tri_line の dmin==0 の枝 | **S3** (LINE、ROP 16 種。TH-1 で切れた線も長辺 1023 以下なら HW) |
+| 4 | 斜めの実線 (Bresenham、誤差項 12 bit) | A:143-146・328-360 | tri_line | **S4** (切れた線は S3 と同じ上限) |
 | 5 | 深さ: 8 bpp / 16 bpp (565) | D:2346-2357 | tri_accel_init | 8 bpp は S1 から、565 は **S5**。32 bpp は V が入らないので作らない (確定、§3)。24 bpp は手本も NoAccel |
-| 6 | 単色 8×8 柄の塗り (透明あり) | A:171-181・509-562 | tri_pattern_upload、tri_pattern | **S6** (FILL + F_PAT、kind==1。色柄は SW) |
+| 6 | 単色 8×8 柄の塗り (透明あり) | A:171-181・509-562 | tri_pattern_upload、tri_pattern | **S6** (FILL + F_PAT、kind==1。色柄と幅を越える有効色は SW) |
 | 7 | 色鍵つきの写し | X:369、A:164・291-300 | tri_copy の transparent | **S7** (SRCKEY だけ)。DSTKEY は作らない (手本に使い方が無い) |
 | 8 | 破線 | A:149-156・383-446 | tri_line の dash の枝 | 作らない (公開の口が無い。LINE は CLIP だけ受ける、H/plan_actual.c fields) |
 | 9 | 色 8×8 柄 / CPU からの 1 bpp 展開 | `#if 0` (A:183「Not convinced this works 100% yet」/ A:196「only seems to work 95% of the time」) | 無い | 作らない (手本が外す・不具合の注記) |
@@ -130,6 +130,8 @@ static int run_native(void *ctx, const struct gfx2_exec *ex, const struct native
 | 戻る道 | `tri ge mask <10 進>` (§7) でその bit を落とすと、次の命令から check_native が NOSUPPORT を返して HAL の SW。V と他の機能はそのまま。COPY を落とすと確定は RAM からの行書き。BASE は CUI でだけ変えられる (GUI 中は BUSY)。親の退避と復元で pitch・面の長さを一致させるため。BASE の変更は次の GUI の起動から効く。mask は再起動で既定 (TRI_GE_DEFAULT) に戻る。 |
 
 ## 5 段の表
+TH-1 以降の線と柄の条件、動画の層に V を返す手順は [2D 設計](TRIDENT_2D_DESIGN.md) §2・§3 を参照。既定は 31、全機能の試験は mask 255。
+
 各段は既定 0 で main に入り (S1〜S4 の今の既定は §7-1)、挙動は今と同じ (S1 の上限 2 MiB だけは bit に依らず効き、動画の面も 2 MiB の下に取られる)。止まれる区切りは各段の取り込みの後で、S1 は土台のコミットだけでも切り分けられる (実機の mask 1)。段を入れる時に TRI_GE_ALL へその bit を足す。実機合格のたびに PM が TRI_GE_DEFAULT へ bit を足す (1 行 + 票) と、その機能が製品の既定になる。行は見積もり。
 | 段 | bit | ファイルと足す行の目安 | 利用者から見える確かめ |
 |---|---|---|---|
@@ -176,6 +178,7 @@ static int run_native(void *ctx, const struct gfx2_exec *ex, const struct native
 - 通った bit だけ PM が TRI_GE_DEFAULT に足す。不具合の見つけ方: gfx2_ge の不一致、または利用者の絵の乱れ → `tri ge mask` でその bit だけ落として消えるかで機能を特定し、§2 のその行を「作らない (実機の不具合)」に書き換えてログの場所を票に書く。終わりは `gfxmode geforce` → `reboot`。
 
 ### 7-1 実機の結果 (Ra266、2026-12-22、main ea0b685・fbffc68・ef65fa6)
+- TH-1〜3 の追加確認は `gfxdiag ge` で 8・16 bit の柄・鍵・切れた線を mask 255 と 63 で比べる。32 bit は SW 比較。実機での採否は [2D 設計](TRIDENT_2D_DESIGN.md) §7 に従う。
 | 段 | 画素 (gfx2_ge) | GUI の目視 (カメラ) |
 |---|---|---|
 | S1 土台 (mask 1) | — | mask 0 と同じ |

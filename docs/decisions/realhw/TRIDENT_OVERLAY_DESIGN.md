@@ -9,8 +9,8 @@
 ## 0. 決めた形
 - 絵は mplay が **主記憶の YUY2 の面 2 枚** (GFX2_POOL_SYSMEM) に交互に並べ替えて書き、`OVERLAY_SET` を呼ぶ (GeForce と同じ手順: lock → 書く → unlock → SET)。
 - trident.mod の層が、その面を **gfxsync で VRAM の動画の塊へ 1 回写し** (169 KB、4 バイトずつ)、9682 の回路が拡大・色の変換・画面への重ねをする。
-- VRAM の塊は 2 面ぶんを 1 つ。書くのは出していない面で、書き終えたら番地 3 本 (CR92〜94) を書いて戻る。**帰線は待たない**。2 面入らなければ CPU の道。
-- 客は VRAM へ直に書かない。鍵なしは「装置の鍵 0 + HAL の 0 塗り」。2D の控えは触らない。
+- VRAM の塊は原則 2 面ぶんを 1 つ。書くのは出していない面で、書き終えたら番地 3 本 (CR92〜94) を書いて戻る。**帰線は待たない**。2 面が入らなければ 1 面に書く。表示中の絵に新旧が混ざることがある。1 面も入らなければ CPU の道。
+- 客は VRAM へ直に書かない。鍵なしは「装置の鍵 0 + HAL の 0 塗り」。新しく塊を試す時と確保する時に 2D の控え V を RAM に戻して解放する ([2D 設計 §3](TRIDENT_2D_DESIGN.md#3-v-と動画の層の取り合い))。
 - カーネル (HAL)・KAPI・SDK は変えない。tick・poll は層の道で使わない (止めは即時の道だけ)。
 
 ## 1. 実物の確認
@@ -26,7 +26,7 @@
 | VRAM の面 | Trident の GFX2 は v1 の橋 (sys/platform/pc98/gfx_selector.c `providers`)。V2/v1_shim.c `shim_heap_range` は空、`shim_alloc` は NOSPC、`shim_kva` は NOSYS【確】 | 客は VRAM の面を取れない → 主記憶の面 |
 | YUY2 の面 | lib/gfx2_video.h `gfx2_video_planes`: 1 平面、XRGB8888 の (w+1)/2 個 × h、1 行 2w バイト。主記憶の面は kva あり (V2/sysmem.c `gfx2_sysmem_alloc`)【確】 | 層は `frame[0]->kva`・`pitch` を読む |
 | 提供者の表 | gfx_selector.c `providers` の Trident の行に `overlay_fmt` = YUY2、`overlay_filter` = NEAREST が既にある【確】 | check をこれに合わせる |
-| 画面と VRAM | DRAW は主記憶 (T/trident_draw.c `bind_screen`)、前面は VRAM の頭 (T/vram.c `tri_vram_init`)。画面は 640×480 だけ (T/trident.h `TRI_WIDTH`・`TRI_HEIGHT`)、59.94 Hz (T/mode_640.c)、8・16・32 bit。Ra266 で書けるのは頭の 2 MiB (`TRI_VRAM_LIMIT_BYTES`)。ram_fallback 1 の 16・32 bit は T/mode_640.c が `TRI_MODE_NOACCEL` を立てるので 2D の控えを取らず、取るのは 8 bit だけ (trident_draw.c `v_get`)【確】 | 空き: 16 bit 約 1.48 MB、32 bit 約 0.86 MB、8 bit 約 1.4 MB【見】。352×240 の 2 面 (338 KB) はどれも入る。720×480 の 2 面 (1.38 MB) は 16 bit で入る |
+| 画面と VRAM | DRAW は主記憶 (T/trident_draw.c `bind_screen`)、前面は VRAM の頭 (T/vram.c `tri_vram_init`)。画面は 640×480 だけ (T/trident.h `TRI_WIDTH`・`TRI_HEIGHT`)、59.94 Hz (T/mode_640.c)、8・16・32 bit。Ra266 で書けるのは頭の 2 MiB (`TRI_VRAM_LIMIT_BYTES`)。16 bit は既定の pitch 1280 では V なし、mask で BASE と D565 を立てると pitch 2048 で V を使う | 16 bit の空きは pitch 1280 で約 1.48 MB、2048 で V を返した後 1,095,680 B。352×240 はどちらも 2 面、720×480 は順に 2 面・1 面。32 bit の空きは約 0.86 MB |
 | 塊の確保 | T/video.c `video_allocate` = `tri_vram_resize(TRI_VRAM_VIDEO)`。モード替えは backend_trident.c `tri_hal_mode` が `tri_video_stop(d, true)` で止めて返す。`video.allocation` 以外の塊が残ると BUSY【確】 | **`d->video.allocation` を使う** (別の塊を足さない) |
 | 書き込みの方式 | video.c `tri_video_put` の輪は `trident_write32` を 4 バイトに 1 回、ram_fallback (T/resources.c `TRI_RAM_FALLBACK_DEFAULT` = 1) では **1 バイトずつ**。present は gfxsync (T/present.c `tri_front_rows` → sys/hal/gfx/sync/sync_write.c `gfxsync_row_write`、4 バイトずつ・sync.cfg の方式)【確】 | put の輪は使わない。present.c `tri_v_sync_bind` で塊を結び `gfxsync_write_rows` (U204) |
 | gfxsync の本数 | 上限 4 (sys/include/gfx_sync.h `gfxsync_bind`)。表示・2D の控え・巻き。巻きと動画は同時に無い (`transition` が BUSY)【確】 | 動画は 1 本 (2 面を縦に並べた 1 つの面として結ぶ) |
@@ -77,16 +77,16 @@
 
 ## 5. 変更の中身
 ### 5-1 trident.mod
-- T/trident.h `struct tri_video_state` に `struct GfxSyncCtx *layer_sync; u32 layer_w, layer_h, layer_pitch, layer_skip; u8 face;`。
+- T/trident.h `struct tri_video_state` に `struct GfxSyncCtx *layer_sync; u32 layer_w, layer_h, layer_pitch, layer_skip; u8 face, faces;`。
 - T/video.c の末尾に 3 つ (中の static を使うのでここに置く):
 ```c
-bool tri_video_layer_fits(struct trident_device *d, u32 w, u32 h);   /* 装置に触らない。同じ大きさの塊があれば真、無ければ 2 面ぶんを試しに取って返す */
-int tri_video_layer_open(struct trident_device *d, u32 w, u32 h);    /* 塊 (2 面)・gfxsync の結び・reset。入らなければ TRI_E_CAP_TOO_SMALL */
+bool tri_video_layer_fits(struct trident_device *d, u32 w, u32 h);   /* 同じ大きさの塊があれば真、無ければ V を返し 2 面、次に 1 面を試す */
+int tri_video_layer_open(struct trident_device *d, u32 w, u32 h);    /* 塊 (2 面か 1 面)・gfxsync の結び・reset。入らなければ TRI_E_CAP_TOO_SMALL */
 int tri_video_layer_frame(struct trident_device *d, const u8 *yuy2, u32 src_pitch,
                           const struct tri_rect *src, const struct tri_rect *dst, u32 key, bool setup);
 ```
-  - open: 大きさが同じで塊があれば何もしない。違えば `tri_video_stop(d, true)` → `layer_pitch` = w×2 を 16 に切り上げ → `video_allocate(2 × layer_pitch × h)` → `tri_v_sync_bind` (off = 塊、刻み、cpp 2、幅 w、高さ 2h) → `trident_video_reset`。
-  - frame: `tri_sync` → 次 = `face ^ 1` → `gfxsync_write_rows(layer_sync, 0, 次 × h, w, h, yuy2, src_pitch)` → 面の頭 = 塊 + 次 × `layer_pitch` × h。
+  - open: 大きさが同じで塊があれば何もしない。違えば `tri_video_stop(d, true)` → V を RAM に戻して解放 → `layer_pitch` = w×2 を 16 に切り上げ → `video_allocate` で 2 面、入らなければ 1 面を取り faces に面数を記録 → `tri_v_sync_bind` (off = 塊、刻み、cpp 2、幅 w、高さ faces × h) → `trident_video_reset`。
+  - frame: `tri_sync` → 次 = `(face ^ 1) & (faces - 1)` → `gfxsync_write_rows(layer_sync, 0, 次 × h, w, h, yuy2, src_pitch)` → 面の頭 = 塊 + 次 × `layer_pitch` × h。
     - setup の時: 鍵が違えば `tri_video_set_key` → `fix_frame = VIDEO_FIX_PERIOD` → `video_clip` → `layer_skip` = 上端 × `layer_pitch` + 左端の偶数のバイト → `video_fix_frame` → `video_display(TRI_VIDEO_YUY2, 面の頭 + 上端 × layer_pitch, layer_pitch / 2, …)` → `status = TRI_VIDEO_ON`。
     - 毎枚: CR92〜94 に (面の頭 + `layer_skip`) ÷ 8 を書くだけ。
     - 最後に `face` = 次。`polling` は立てない。
@@ -104,7 +104,7 @@ int tri_video_layer_frame(struct trident_device *d, const u8 *yuy2, u32 src_pitc
 - `overlay_show`: 面の形式が YUY2 なら、平面 0 を lock → 各行 `vout_yuy2_row(row, Y, Cb の y/2 行, Cr の y/2 行, w)` → unlock → pump → SET。
 - `vout_yuy2_row`: MMX は `uv = unpacklo_pi8(cb4, cr4)`、`out[0] = unpacklo_pi8(y8, uv)`、`out[1] = unpackhi_pi8(y8, uv)`、終わりに emms。C は 2 画素 → 1 語 (バイトの順は Y0・Cb・Y1・Cr、両機種)。tests/infra/ring3_instructions.py の `MMX` の表に名前を足す。
 - ほかの装置: GeForce は 8 bit の画面でも YUY2・主記憶は SW のままで、今と同じ道。Rage 128・Cirrus・PEGC・of_fb も変わらない。hal_emu は VRAM の面が取れない時だけ YUY2・主記憶の HW になる。口は「主記憶の YUY2 の面を層が受ける」だけなので、Cirrus の動画の窓などは部品に同じ check・display を書けば vout を変えずに通る (この段では作らない)。
-- CPU の道へ落ちる条件: 4 つとも HW でない (2 面が VRAM に入らない時を含む)、面が取れない。開いた後に HAL が SW へ落とした時 (カーソルの SW が箱に重なる) は今の GeForce・Rage 128 と同じ扱いで変えない。
+- CPU の道へ落ちる条件: 4 つとも HW でない (1 面も VRAM に入らない時を含む)、面が取れない。開いた後に HAL が SW へ落とした時 (カーソルの SW が箱に重なる) は今の GeForce・Rage 128 と同じ扱いで変えない。
 
 ## 6. 利用者に見える振る舞い
 | 項目 | 形 |
