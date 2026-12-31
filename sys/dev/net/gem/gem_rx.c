@@ -12,6 +12,21 @@ static void put64(u8 *p, unsigned long long v)
     for (u32 i = 0; i < 8; i++) p[i] = (u8)(v >> (i * 8));
 }
 
+/* FBOFF puts the frame at 2 mod 4 while callers pass word-aligned storage, so
+ * one side is always misaligned; kmemcpy would fall back to bytes here. The
+ * buffer is cached RAM (gmac_dma.c maps only the rings uncached). */
+typedef u32 frame_word __attribute__((aligned(1), may_alias));
+
+static void copy_frame(u8 *dst, const u8 *src, u32 bytes)
+{
+    for (; bytes >= sizeof(frame_word); bytes -= sizeof(frame_word)) {
+        *(frame_word *)dst = *(const frame_word *)src;
+        dst += sizeof(frame_word);
+        src += sizeof(frame_word);
+    }
+    while (bytes--) *dst++ = *src++;
+}
+
 int gem_rx_some(struct gem *g, void *frame, u32 cap, u32 *bytes, u32 *budget)
 {
     u8 *base, *desc, *buf, *target;
@@ -44,7 +59,7 @@ int gem_rx_some(struct gem *g, void *frame, u32 cap, u32 *bytes, u32 *budget)
             g->rx_drops++;
             result = GEM_ERANGE;
         } else {
-            for (u32 i = 0; i < length; i++) ((u8 *)frame)[i] = buf[i + 2];
+            copy_frame(frame, buf + 2, length);
             *bytes = length;
             g->rx_packets++;
             result = GEM_OK;
