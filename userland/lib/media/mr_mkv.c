@@ -239,14 +239,15 @@ static int mkv_fill(Media *m, int want)
     if (s->cut == 3) {
         for (; k->lace < count; k->lace++) {
             nestegg_packet_data(k->pkt, k->lace, &p, &n);
+            if (!n) continue;
             u8 *dst = mq_room(&s->q, n);
             if (!dst) {
                 m->full = i;
                 return 0;
             }
-            if (!k->lace) audio_start(m, k);
+            if (!k->lace && i == m->ai) audio_start(m, k);
             memcpy(dst, p, n);
-            mq_put(&s->q, n, k->lace ? MP_NOPTS : k->pts, 0);
+            mq_put(&s->q, n, k->lace ? MP_NOPTS : k->pts, key(k));
         }
         discard(k);
         return 1;

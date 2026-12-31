@@ -69,7 +69,7 @@ def aac_scenes(player, patent, fixture):
         if name == "tone":
             raw = [f[7:] for f in frames]
             ts = (fixture / "av264.ts").read_bytes()
-            m4a = mp4gen.m4a(raw, b"\x12\x08")
+            m4a = mp4gen.m4a(raw, bytes.fromhex("120856e500"))  # ffmpeg の普通の形
             m2ts = b"".join(bytes(4) + ts[i:i+188] for i in range(0, len(ts), 188))
             for kind, stream in (("M4A", m4a), ("MKA", mkvgen.mka(raw)), ("TS", ts),
                                  ("M2TS", m2ts), ("AVI", aac_avi(raw, 255)), ("AVI", aac_avi(raw, 0x706d))):
@@ -116,6 +116,12 @@ def aac_scenes(player, patent, fixture):
                        stdout=subprocess.DEVNULL)
         multi = b"".join(f[:2] + bytes([f[2] | 1, f[3] & 63 | 128]) + f[4:] for f in frames)
         subprocess.run([patent, "multi"], input=multi, check=True, timeout=10)
+        # 途中の区間だけ ch が違う録画: 無音で同じ長さになり、戻れば鳴る。
+        mixed = subprocess.check_output(args, input=data[:sum(map(len, frames[:10]))] +
+                                        multi[sum(map(len, frames[:10])):sum(map(len, frames[:20]))] +
+                                        b"".join(frames[20:]), timeout=10)
+        if len(mixed) != len(pcm) or any(mixed[10*block:20*block]) or mixed[30*block:31*block] != pcm[30*block:31*block]:
+            raise Failure("AAC channel change")
         subprocess.run([player, "notbuilt"], input=data, check=True, timeout=10)
 
 

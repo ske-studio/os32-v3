@@ -53,6 +53,7 @@ static int audio(void *d, const u8 *p, u32 n, int eof, MPcmOut *o)
     Aac *a = d;
     tPVMP4AudioDecoderExternal *e = &a->ext;
     Adts h = {.size = n}, next;
+    int other = 0;
     o->le = 0;
     if (!a->raw) {
         if (n < 7) return eof ? n : 0;
@@ -64,9 +65,9 @@ static int audio(void *d, const u8 *p, u32 n, int eof, MPcmOut *o)
         }
         if (h.size > n) return eof ? n : 0;
         if (n - h.size < 7 && !eof) return 0;
-        if (h.rate >= 12 || aac_rates[h.rate] != o->hz * o->skip || h.ch != o->ch ||
-            (n - h.size >= 7 && !adts_header(p + h.size, n - h.size, &next)))
-            return h.size;
+        if (n - h.size >= 7 && !adts_header(p + h.size, n - h.size, &next)) return h.size;
+        /* 放送で ch・Hz が変わった区間は、時計が止まらないように無音で数える。 */
+        other = h.rate >= 12 || aac_rates[h.rate] != o->hz * o->skip || h.ch != o->ch;
     }
 
     s16 *dst = o->pcm + o->frames * o->ch;
@@ -75,8 +76,8 @@ static int audio(void *d, const u8 *p, u32 n, int eof, MPcmOut *o)
     e->inputBufferUsedLength = e->remainderBits = 0;
     e->pOutputBuffer = dst;
     e->pOutputBuffer_plus = dst + 2048;
-    if (!a->mute) memset(dst, 0, 1024 * o->ch * sizeof(*dst));
-    int failed = PVMP4AudioDecodeFrame(e, a->mem);
+    memset(dst, 0, 1024 * o->ch * sizeof(*dst));
+    int failed = other || PVMP4AudioDecodeFrame(e, a->mem);
     if (failed) PVMP4AudioDecoderResetBuffer(a->mem);
     if (failed || a->mute) memset(dst, 0, 1024 * o->ch * sizeof(*dst));
     a->mute = 0;
