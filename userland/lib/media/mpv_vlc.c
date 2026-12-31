@@ -93,7 +93,7 @@ int mpv_dc(MpvBits *b, int chroma)
 }
 
 int mpv_block(MpvBits *b, const MpvTable *coeff, const u8 *scan,
-              int *dc, u32 *words)
+              int mpeg1, int *dc, u32 *words)
 {
     int n = 0, pos = 0;
     if (dc) {
@@ -111,7 +111,14 @@ int mpv_block(MpvBits *b, const MpvTable *coeff, const u8 *scan,
         int level;
         if (code == 0xffff) {
             pos += mpv_read(b, 6);
-            level = (int)(mpv_read(b, 12) ^ 2048) - 2048;
+            if (mpeg1) {
+                level = mpv_read(b, 8);
+                if (!level) level = mpv_read(b, 8);
+                else if (level == 128) level = (int)mpv_read(b, 8) - 256;
+                else if (level > 128) level -= 256;
+            } else {
+                level = (int)(mpv_read(b, 12) ^ 2048) - 2048;
+            }
             if (!level || level == -2048) return 0;
         } else {
             pos += code >> 8;

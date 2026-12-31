@@ -8996,10 +8996,11 @@ sources = [
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "LEVEL の全64項を照合。intra DC 1024 の末尾 1、inter ±14、8188 の飽和後の反転 2046、両極値、負の末尾の反転とゼロ方向の除算。"
+expect = "LEVEL の全64項を照合。intra DC 1024 の末尾 1、inter ±14、8188 の飽和後の反転 2046、両極値、負の末尾の反転とゼロ方向の除算。MPEG-1 の正負の偶数・ゼロ・灰色の直流。"
 limits = "i386 qemu-user で製品の mpeg_iq_words を呼ぶ。形の検査・IDCT・画素復元は対象外。"
 gates = ["push", "main"]
 mutations = [
+  { id = "mpeg1_odd", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_words.c", old = "~v & odd", new = "~v & 1", fail = "FAIL inter sign" },
   { id = "gfx2_mpeg_iq_order", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_words.c", old = "if ((u32)(v + 2048) >= 4096) v = (v >> 31) ^ 2047;\n        sum += v;", new = "sum += v;\n        if ((u32)(v + 2048) >= 4096) v = (v >> 31) ^ 2047;", fail = "FAIL saturation order" },
   { id = "gfx2_mpeg_iq_sign", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_words.c", old = "int sign_mask = intra ? 0 : -1;", new = "int sign_mask = 0;", fail = "FAIL inter sign" },
 ]
@@ -17905,7 +17906,7 @@ sources = ["userland/lib/gfx/v2/mpeg_block.c", "userland/lib/gfx/v2/mpeg_shape.c
 environment = "linux-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "飛び越しのこまの縞・帯と 4:3 の表示、16:9 と 75 場の時刻、MPEG-2 の装置表示と CPU への切替・3:2 の時刻・MP2 同期・場と色形式の断り・遅れの上限、MPEG-2 の CPU 復元・面 3 枚の解放・30 枚の順と間隔、MPEG-PS の同期・音と絵の終了順・片方だけの再生・遅れからの復帰、MPEG-1 の 30 枚・色・表示順・間隔・遅延時の参照画・停止再開・先頭送り、AC-3 の枠数・高さ・残差・混ぜた振幅・形式・長さ・送り・断り・途中切れ、FLAC・Vorbis のフレーム数・高さ・形式・長さ・送り、ID3・高周波・非対応形式・鎖の飛ばし、IMA・MS ADPCM の枚数・高さ・振幅・形式・長さ、PCM・IMA・MP3 の送りと時計、停止中・終了後の送り、-t の誤り、MP3 3 本の標本数・上昇交差・長さ・形式、WAV の 1 kHz・0.1 秒と 10 秒の PCM 枚数と上昇交差、高い周波数の平均と端数、装置を試す順、停止・再開と終了、非対応形式の情報、MMX・FPU の不足を確認する"
+expect = "飛び越しのこまの縞・帯と 4:3 の表示、16:9 と 75 場の時刻、MPEG-2 の装置表示と CPU への切替・3:2 の時刻・MP2 同期・場と色形式の断り・遅れの上限、MPEG-2 の CPU 復元・面 3 枚の解放・30 枚の順と間隔、MPEG-PS の同期・音と絵の終了順・片方だけの再生・遅れからの復帰、MPEG-1 の行をまたぐ灰色 1 枚・30 枚・色・表示順・間隔・遅延時の参照画・停止再開・先頭送り、AC-3 の枠数・高さ・残差・混ぜた振幅・形式・長さ・送り・断り・途中切れ、FLAC・Vorbis のフレーム数・高さ・形式・長さ・送り、ID3・高周波・非対応形式・鎖の飛ばし、IMA・MS ADPCM の枚数・高さ・振幅・形式・長さ、PCM・IMA・MP3 の送りと時計、停止中・終了後の送り、-t の誤り、MP3 3 本の標本数・上昇交差・長さ・形式、WAV の 1 kHz・0.1 秒と 10 秒の PCM 枚数と上昇交差、高い周波数の平均と端数、装置を試す順、停止・再開と終了、非対応形式の情報、MMX・FPU の不足を確認する"
 limits = "ホストの声とファイルの代役。MP3 の送り後に溜め不足で鳴らない枠は 6 まで許す。実音と CD の操作はゲスト受入"
 gates = ["push", "main"]
 mutations = [
@@ -17913,7 +17914,8 @@ mutations = [
     { id = "no_rff", config = "pc98", when = "after_build", replace = "userland/lib/media/unit.c", old = "&& (flags & 2)", new = "&& 0", fail = "FAIL film time" },
     { id = "late_key", config = "pc98", when = "after_build", replace = "userland/lib/media/media.c", old = "(!u.key || late > 1000000)", new = "!u.key", fail = "FAIL slow duration" },
     { id = "ignore_pts", config = "pc98", when = "after_build", replace = "userland/lib/media/unit.c", old = "s64 pts = mark->pts;", new = "s64 pts = MP_NOPTS;", fail = "FAIL PS sync" },
-    { id = "last_reference", config = "pc98", when = "after_build", replace = "userland/lib/media/md_plm.c", old = "f = &d->video->frame_backward;", new = "f = NULL;", fail = "FAIL MPEG-1 frames" },
+    { id = "mpeg1_slice", config = "pc98", when = "after_build", replace = "userland/lib/media/md_mpv.c", old = "d->mpeg1 ? start + d->cols * d->rows : base + d->cols", new = "base + d->cols", fail = "FAIL MPEG-1 gray frame" },
+    { id = "last_reference", config = "pc98", when = "after_build", replace = "userland/lib/media/md_mpv.c", old = "!d->end || !d->nref || d->ret", new = "1", fail = "FAIL MPEG-2 frames" },
     { id = "ac3_mix", config = "pc98", when = "after_build", replace = "lib/media/ac3/ac3_synth.c", old = "65534.0f / (1.0f + c + s)", new = "65534.0f", fail = "AC-3 mix amplitude" },
     { id = "ac3_size", config = "pc98", when = "after_build", replace = "lib/media/ac3/ac3_hdr.c", old = "320 / 147 + (code & 1)", new = "320 / 147", fail = "FAIL AC-3 44 frames" },
     { id = "ignore_link", config = "pc98", when = "after_build", replace = "userland/lib/media/md_vorbis.c", old = "if ((u32)vi->rate != st->hz || (u32)vi->channels != st->ch) break;", new = "(void)vi;", fail = "FAIL Vorbis chain frames" },

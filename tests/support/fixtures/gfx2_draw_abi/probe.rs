@@ -84,12 +84,13 @@ const _: () = {
     assert!(core::mem::offset_of!(GFX2_MpegTap, parity) == 1);
     assert!(core::mem::offset_of!(GFX2_MpegTap, dx) == 2);
     assert!(core::mem::offset_of!(GFX2_MpegTap, dy) == 4);
-    assert!(core::mem::size_of::<GFX2_MpegHead>() == 244);
+    assert!(core::mem::size_of::<GFX2_MpegHead>() == 248);
     assert!(core::mem::offset_of!(GFX2_MpegHead, dst) == 0);
     assert!(core::mem::offset_of!(GFX2_MpegHead, src) == 36);
     assert!(core::mem::offset_of!(GFX2_MpegHead, picture) == 108);
     assert!(core::mem::offset_of!(GFX2_MpegHead, matrix) == 112);
     assert!(core::mem::offset_of!(GFX2_MpegHead, dc_precision) == 240);
+    assert!(core::mem::offset_of!(GFX2_MpegHead, flags) == 244);
     assert!(core::mem::size_of::<GFX2_MpegItem>() == 36);
     assert!(core::mem::offset_of!(GFX2_MpegItem, mbx) == 0);
     assert!(core::mem::offset_of!(GFX2_MpegItem, mby) == 1);

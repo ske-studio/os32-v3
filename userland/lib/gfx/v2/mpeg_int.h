@@ -34,7 +34,7 @@ void mpeg_residual(const GFX2_MpegHead *head, const GFX2_MpegItem *c, u32 b, con
 extern const short mpeg_basis[8][8];
 void mpeg_idct_flat(int dc, int tail, short out[64]);
 void mpeg_idct(const short in[64], short out[64]);
-u32 mpeg_iq_words(const u8 matrix[64], u32 scale, int intra, const u32 *level, u32 n, u32 *out);
+u32 mpeg_iq_words(const u8 matrix[64], u32 scale, int intra, int odd, const u32 *level, u32 n, u32 *out);
 u32 mpeg_iq_picture(const GFX2_MpegHead *head, const GFX2_MpegItem *item, u32 count,
                     const u32 *level, u32 *out, u32 room);
 int mpeg_run(GX *g, const GFX2_MpegHead *head, const GFX2_MpegItem *item,

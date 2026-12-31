@@ -213,7 +213,7 @@ static u8 planes[4][48][80];
 /* MEDIA_STAGE7_DESIGN §9-3. Three I420 frames, separate surface IDs. */
 static GX gx = {.api=&api, .a=1, .ag=2};
 static u8 decoded[9][64][80], locked[9];
-enum { AV2 = 12, BLIT, FALLBACK, FILM, FILM_LATE, FIELD, CHROMA, SLOW2, SLOW1, JOIN, PAUSE_AV, ILACE, FILM32 };
+enum { AV2 = 12, BLIT, FALLBACK, FILM, FILM_LATE, FIELD, CHROMA, SLOW2, GRAY1, JOIN, PAUSE_AV, ILACE, FILM32 };
 static int created, released, nv12, checks, mode;
 static GX device;
 
@@ -463,6 +463,16 @@ static int submit(u32 a, const GFX2_Op *op, u32 n, u32 gen, u32 *done, u32 *fenc
             op->dw != w || op->dh != h || op->pitch != (rgb565 ? 256 : w) ||
             images >= (mode == JOIN ? 60 : 30) || presented != images, "HOSTDATA");
     const u8 *p = (const u8 *)op->data;
+    if (mode == GRAY1) {
+        u8 gray[64];
+        memset(gray, 128, sizeof(gray));
+        for (int plane = 0; plane < 3; plane++)
+            for (int y = 0; y < (48 >> !!plane); y++)
+                FAIL_IF(memcmp(decoded[plane][y], gray, 64 >> !!plane), "MPEG-1 gray pixels");
+        images++;
+        *done = *fence = 1;
+        return 0;
+    }
     if (rgb565) {
         static const u8 stripe[3][2] = {{0,248},{224,7},{31,0}};
         for (int i = 0; i < 3; i++)
@@ -607,19 +617,20 @@ static int video_test(int scene)
         if (images > before) {
             if (scene == 2) clock_us += 50000;
             if (scene == FILM_LATE) clock_us += 100000;
-            if (scene == SLOW1) clock_us += 500000;
         }
         if (rc == 2) clock_us += 1000;
     }
     FAIL_IF(media_step(m, NULL) != 1 || media_info(m, &info) ||
             info.how != (hardware || scene == BLIT ? GFX2_HOW_HW : GFX2_HOW_SW) ||
             images != info.shown || presented != (hardware ? 0 : images) || attempts || channels, "video end");
-    if (scene == SLOW2 || scene == SLOW1) {
-        FAIL_IF(!images || clock_us > (mpeg2 ? 2500000 : 3000000), "slow duration");
+    if (scene == GRAY1) {
+        FAIL_IF(images != 1 || info.dropped, "MPEG-1 gray frame");
+    } else if (scene == SLOW2) {
+        FAIL_IF(!images || clock_us > 2500000, "slow duration");
         for (u32 i = 1; i < images; i++) {
             int k = (level[i] - 40 + 3) / 6;
             FAIL_IF(level[i] <= level[i-1], "slow order");
-            if (mpeg2 && (k == 12 || k == 24))
+            if (k == 12 || k == 24)
                 FAIL_IF(stamp[i] - stamp[0] > k * 33333 + 1501000, "slow key");
         }
     } else if (scene == 2 || scene == FILM_LATE) {
@@ -653,7 +664,7 @@ static int video_test(int scene)
     }
     int rc = media_close(m);
     FAIL_IF(nv12 || checks != (scene == BLIT || scene == FALLBACK), "blit lifetime");
-    FAIL_IF(mpeg2 && scene != BLIT && (created != 3 || released != 3), "I420 lifetime");
+    FAIL_IF(scene != BLIT && (created != 3 || released != 3), "I420 lifetime");
     FAIL_IF(allocated || active, "overlay cleanup");
     return rc;
 }

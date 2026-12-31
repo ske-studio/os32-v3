@@ -8,6 +8,7 @@ typedef struct {
     MpvTable vlc[MPV_TREES];
     MpvNode intra[256]; /* B-15, two branches per internal node */
     const u8 *scan, *order;
+    u8 mpeg1, full[2];
     u8 frame_only, conceal, nonlinear, intra_vlc;
     GFX2_MpegHead head;
     GFX2_MpegItem *item;
@@ -50,6 +51,12 @@ static int mpv_open(Media *m, MStream *s, void **out)
     }
     mpv_expand(d->vlc, d->intra);
     d->scan = (const u8 *)mpv_plm_tree(MPV_SCAN);
+    d->mpeg1 = s->codec == MC_MPEG1;
+    if (d->mpeg1) {
+        d->frame_only = 1;
+        d->order = d->scan;
+        d->head.flags = GFX2_MPEG_HEAD_MPEG1;
+    }
     defaults(d);
     *out = d;
     return 0;
@@ -88,7 +95,7 @@ static int blocks(Mpv *d, MpvBits *b, GFX2_MpegItem *it)
                 *dc += v < (1 << (size - 1)) ? v + 1 - (1 << size) : v;
             }
         }
-        int n = mpv_block(b, &d->vlc[table], d->order, dc, d->next);
+        int n = mpv_block(b, &d->vlc[table], d->order, d->mpeg1, dc, d->next);
         if (!n) return 0;
         it->n[i] = n;
         d->next += n;
@@ -133,7 +140,9 @@ static void vectors(Mpv *d, MpvBits *b, Vector mv[2], int dir,
 static int slice(Mpv *d, MpvBits *b, u32 row)
 {
     if (row >= d->rows) return 0;
-    u32 base = row * d->cols;
+    u32 start = 0;
+    u32 base = start + row * d->cols;
+    u32 limit = d->mpeg1 ? start + d->cols * d->rows : base + d->cols;
     int first = 1, direction = 0;
     Vector mv[2][2] = {0};
     reset_dc(d);
@@ -144,14 +153,14 @@ static int slice(Mpv *d, MpvBits *b, u32 row)
         do {
             inc = mpv_symbol(b, &d->vlc[MPV_ADDR]);
             if (inc == 35) skip += 33;
-        } while (inc == 35);
+        } while (inc == 35 || (d->mpeg1 && inc == 34));
         if (inc < 1 || inc > 33) return 0;
         skip += inc - 1;
         if (first) {
             if (base + skip != d->count) return 0;
             first = skip = 0;
         }
-        if (d->count + skip >= base + d->cols ||
+        if (d->count + skip >= limit ||
             (skip && (d->type == MPV_I || (d->type == MPV_B && !direction)))) return 0;
         for (; skip >= 0; skip--) {
             GFX2_MpegItem *it = d->item + d->count;
@@ -171,8 +180,9 @@ static int slice(Mpv *d, MpvBits *b, u32 row)
                 if (flags & 16) d->scale = scale(d, b);
                 if (!flags || !d->scale) return 0;
             }
-            it->mbx = d->count - base;
-            it->mby = row;
+            u32 at = d->count - start;
+            it->mbx = at % d->cols;
+            it->mby = at / d->cols;
             it->scale = d->scale;
             if (flags & 1) {
                 if (d->conceal) {
@@ -207,6 +217,16 @@ static int slice(Mpv *d, MpvBits *b, u32 row)
     return !b->bad;
 }
 
+static void head1(Mpv *d, MpvBits *b)
+{
+    b->pos = 29;
+    d->full[0] = d->full[1] = 0;
+    for (int i = 0; i < d->type - MPV_I; i++) {
+        d->full[i] = mpv_read(b, 1);
+        d->fcode[i][0] = d->fcode[i][1] = mpv_read(b, 3);
+    }
+}
+
 static int mpv_put(void *ctx, const MUnit *u)
 {
     Mpv *d = ctx;
@@ -218,7 +238,7 @@ static int mpv_put(void *ctx, const MUnit *u)
     d->next = d->level;
     d->count = 0;
     d->type = 0;
-    int picture_ext = 0;
+    int ready = 0;
     u32 pos = 0;
     while ((pos = start_code(u->p, u->n, pos)) < u->n) {
         int code = u->p[pos+3];
@@ -238,6 +258,10 @@ static int mpv_put(void *ctx, const MUnit *u)
             if (d->type == MPV_I) d->broken = 0;
             if (d->broken || (d->type == MPV_P && !d->nref) ||
                 (d->type == MPV_B && d->nref < 2)) return 0;
+            if (d->mpeg1) {
+                head1(d, b);
+                ready = 1;
+            }
             memset(d->item, 0, d->cols * d->rows * sizeof(*d->item));
         } else if (code == 0xb5) {
             int id = mpv_read(b, 4);
@@ -259,10 +283,10 @@ static int mpv_put(void *ctx, const MUnit *u)
                 d->nonlinear = mpv_read(b, 1);
                 d->intra_vlc = mpv_read(b, 1);
                 d->order = mpv_read(b, 1) ? alternate : d->scan;
-                picture_ext = 1;
+                ready = 1;
             } else if (id == 5 || id == 9 || id == 10) return OS32_ERR_NOSYS;
         } else if (code <= 0xaf) {
-            if (!picture_ext || !d->type) goto broken;
+            if (!ready || !d->type) goto broken;
             int rc = slice(d, b, code - 1);
             if (rc < 0) return rc;
             if (!rc) goto broken;
@@ -272,6 +296,16 @@ static int mpv_put(void *ctx, const MUnit *u)
         pos += (b->pos + 7) / 8;
     }
     if (d->count != d->cols * d->rows) goto broken;
+    if (d->full[0] || d->full[1]) {
+        for (u32 i = 0; i < d->count; i++) {
+            for (int j = 0; j < 2; j++) {
+                GFX2_MpegTap *t = &d->item[i].tap[0][j];
+                if (!t->ref || !d->full[t->ref - 1]) continue;
+                t->dx *= 2;
+                t->dy *= 2;
+            }
+        }
+    }
     d->have = 1;
     d->pts = u->pts;
     d->prev = u->prev;
@@ -337,5 +371,10 @@ static void mpv_flush(void *ctx)
 
 const MDecoder md_mpv = {
     .codec = MC_MPEG2, .video = 1, .open = mpv_open, .put = mpv_put,
+    .get = mpv_get, .flush = mpv_flush, .close = mpv_close
+};
+
+const MDecoder md_mpv1 = {
+    .codec = MC_MPEG1, .video = 1, .open = mpv_open, .put = mpv_put,
     .get = mpv_get, .flush = mpv_flush, .close = mpv_close
 };

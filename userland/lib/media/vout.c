@@ -297,7 +297,7 @@ int vout_open(MVout *v, GX *g, const MStream *s)
     GXColor black = v->cpp == 1 ? (GXColor){GX_COLOR_INDEX,0} : (GXColor){GX_COLOR_ARGB,0xff000000};
     if ((rc = gfx2_draw_fill(screen, (GXRect){0,0,sw,sh}, black)) ||
         (rc = gfx2_draw_present(g, NULL))) return rc;
-    if (s->codec == MC_MPEG2) {
+    if (s->codec == MC_MPEG1 || s->codec == MC_MPEG2) {
         u32 fw = (s->w + 15) & ~15u;
         u32 fh = s->ilace ? (s->h + 31) & ~31u : (s->h + 15) & ~15u;
         GFX2_ExtCaps caps;

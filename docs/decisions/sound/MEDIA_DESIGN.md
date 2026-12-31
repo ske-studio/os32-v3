@@ -14,8 +14,8 @@
 - ファイルを渡すと、種類を見分け、音と絵を取り出し、音に合わせて流すライブラリ `libos32media` (アプリに静的に入れる) と、コマンド `mplay` を作る。両機種で同じ口・同じ鍵・同じ文言。KAPI は足さない。
 - 形は 1 本道: **ファイル → コンテナの読み手 → デコーダー (音 1 つ・絵 1 つ) → 出口 (音は sndl の声、絵は gfx2 の面)**。グラフは作らない。形式を足す時は、ファイルを 1 つ置いて ML/formats.c の表に 1 行。
 - アプリは `media_step` を繰り返し呼ぶ。1 回は「音を解く・絵を 1 枚出す・絵を 1 枚解く・32 KiB 読む」のどれか 1 つ。時計は「音が今どこまで鳴ったか」で、絵はそれを待って出す。遅れたら B の絵から解かずに捨て、1 秒を超えたら絵だけ鍵の絵まで捨てる。音は捨てない。1 回が約 70 ms を超えると音が切れる (§5) ので、絵を出す途中でも音を補う ([段 5・6 の細部](MEDIA_STAGE5_DESIGN.md) §3-4)。
-- MPEG-2 の絵は、可変長符号を解く所までを自作のデコーダーがして、絵 1 枚ぶんを今ある `gfx2_mpeg_items` に 1 回で渡す (GeForce は専用回路かシェーダー、無ければ CPU)。MPEG-1 と H.264 は CPU。
-- 既製品は 10 本 (§2)。浮動小数点を使うのは MP3 と AC-3 と FLAC の送り (二分探索) と pl_mpeg の時刻だけ。x86 は MMX と FPU が要る (無ければ `この CPU では再生できません (MMX と FPU が必要です)` で断る)。PowerMac は今の対象のまま。
+- MPEG-1・MPEG-2 の絵は、可変長符号を解く所までを自作のデコーダーがして、絵 1 枚ぶんを今ある `gfx2_mpeg_items` に 1 回で渡す (GeForce は専用回路かシェーダー、無ければ CPU)。H.264 は CPU。
+- 既製品は 10 本 (§2)。浮動小数点を使うのは MP3 と AC-3 と FLAC の送り (二分探索) だけ。x86 は MMX と FPU が要る (無ければ `この CPU では再生できません (MMX と FPU が必要です)` で断る)。PowerMac は今の対象のまま。
 - 配布物の mplay は H.264 と AAC を解かず、よくある MP4 (H.264 + AAC) は理由の文を出して断る。大きさ (見積もり): mplay.bin は x86 約 340 KB・PowerMac 約 430 KB (旗つきは 525・665 KB)。RAM は音だけで約 0.8 MB、720×480 の動画で 3〜5 MB。FD・MINIMAL には入れない。
 - CD: 再生は `mplay` に 1 本化する (U202、§8)。`cdp_*`・cd_flac.c は変えず、mplay が呼ぶ。`cdplay` は再生を外して `cdimg` (一覧・書き出し・losetup の下請け) に改名する。cue の中の MP3・Ogg は、最後の段で小さい口 (`mpcm_*`) を足す。DVD のディスクそのもの (IFO・章・メニュー) は v4 のまま。VOB のファイルは流せる。GUI の窓の中の動画は作らない (全画面だけ)。段は 17 (段 3 は 3a・3b に割る。本線 10 + 足す段 7)。自作 約 6,600 行 (見積もり)。登録検査は `media_core` の 1 つで、段ごとに場面を足す。
 ## 1b. データの流れ (U194)
@@ -23,16 +23,16 @@
 |---|---|---|---|---|
 | ファイル → 塊 | 32 KiB | `sys_read` 1 回。Ra266 の HDD で約 11 ms、USB 1.1 で約 36 ms (見積もり)。アプリの読みの目安 32〜128 KiB (sdk/APP_POLICY.md §2) の内 | 0 | 塊 32 KiB を 1 つ (FLAC・Ogg のファイルは既製品が callback で引くので、ここから写し 1 回) |
 | 塊 → 流れの置き場 (PS・TS は pack の中身、MP4・MKV・AVI は標本) | 塊にある分を全部 | `mio_copy` が塊から `memcpy` 1 回。32 KiB を超える標本の残りと、流れが 1 本のファイル (WAV・MP3・AC-3・.m2v) は、置き場へ直に読む | 1 / 0 | 絵 512 KiB・音 64 KiB から始め、進めない時だけ 2 倍に取り直す。印は各 256 件 |
-| 置き場 → デコーダー | 音: 続いている分 (AC-3 は 1 枠)、絵: 1 枚 | その場で読む。pl_mpeg だけは自分の控えへ写す (既製品の作り) | 0 (MPEG-1 は 1) | — |
+| 置き場 → デコーダー | 音: 続いている分 (AC-3 は 1 枠)、絵: 1 枚 | その場で読む | 0 | — |
 | 音のデコーダー → PCM → 声 | 8,192 フレーム (約 186 ms、48 kHz で 171 ms) 以上たまるまで同じ枚の続きへ解く → 枚 1 つ。AC-3 は 1 枠ずつ戻って間に音を補い、6 枠 = 9,216 フレームで 1 枚 | デコーダーが枚へ直に書く。`sndl_voice_submit` 1 回 (番地を渡す、sdk/include/os32/sndl.h) | 0 (声は両機種とも 16 bit LE を受ける。並びが違う枚だけ `aout_push` が 1 回で入れ替える = PowerMac でデコーダーが出した枚。WAV の 16 bit は元から LE なので、どちらの機種でも触らない。§3-2 の `le`) | 枚 16,384 フレーム (64 KiB) × 3 |
 | 絵 (MPEG-2) → 項目と係数 → 面 | 絵 1 枚 (720×480 で項目 1,350 個) | 可変長符号は 1 符号ずつ (前の符号が決まらないと次へ進めない)。`gfx2_mpeg_items` 1 回 (場の絵は場ごと) | 0 | 項目 (w/16)×(h/16) 個、係数は最悪の大きさを `open` で 1 回。面 NV12・VRAM × 3 ([段 7 の細部](MEDIA_STAGE7_DESIGN.md) §1) |
-| 主記憶の面 → 重ね合わせの面 (CPU の道の MPEG-2・MPEG-1・H.264) | 絵 1 枚 | 重ね合わせが使える時だけ。表示用の VRAM の面を `kapi->gfx2_lock` して行ごとに直に書く (NV12 の色は MMX で 8 + 8 → 16 バイト) | 1 | I420・主記憶 × 3 (MPEG-2)、デコーダーの中 (ほか)。VRAM × 2 を交互 |
+| 主記憶の面 → 重ね合わせの面 (CPU の道の MPEG-1・MPEG-2・H.264) | 絵 1 枚 | 重ね合わせが使える時だけ。表示用の VRAM の面を `kapi->gfx2_lock` して行ごとに直に書く (NV12 の色は MMX で 8 + 8 → 16 バイト) | 1 | I420・主記憶 × 3 (MPEG-1・MPEG-2)、デコーダーの中 (H.264)。VRAM × 2 を交互 |
 | 面 → 画面 | 絵 1 枚 | MPEG-2 の装置の道は blit 1 回 + present。主記憶の面は重ね合わせの差し替え 1 回、使えなければ元の幅の行を画面の形式まで変換 → 横の対応表で拾って出力の枚へ → `kapi->gfx2_submit` の HOSTDATA 1 件 + `gfx2_draw_present` | 0 / 2 | 出力の枚 = 的の幅 × 高さ × 1・2・4 バイト |
 ## 2. 既製品 (U198) と、開ける組
 | 部品 | 使う物 (版は固定) | 許諾 | 入れ方 | 大きさ (x86、見積もり) |
 |---|---|---|---|---|
 | MP1・MP2・MP3 | minimp3 928adbc (`MINIMP3_NO_SIMD`) | CC0 | そのまま (頭 1 つ、1,957 行) | 28 KB |
-| MPEG-1 の絵 | pl_mpeg c871f2b の動画の口 (`PLM_NO_STDIO`、音と分離は使わない) | MIT | そのまま + 包み 80 行。確保の失敗を見ていないので、足りなければアプリが落ちる (手当てはしない)。`<stddef.h>` を先に include する | 20 KB |
+| MPEG-1 の絵 | 読み解きは下の行の `md_mpv` (MPEG-1 で違う所は [段 9e の細部](MEDIA_STAGE9E_DESIGN.md) §4)。pl_mpeg c871f2b は無改変で取り込み、表 10 個だけを引く (関数はリンクで落ちる) | MIT | 取り込みだけ (ML/md_plm.c 約 20 行) | 表だけ |見ていないので、足りなければアプリが落ちる (手当てはしない)。`<stddef.h>` を先に include する | 20 KB |
 | MPEG-2 の絵の読み解き | ML/md_mpv.c・mpv_vlc.c。**SimpleMPEG の読み解きは移さない・手本にしない** (U203)。MPEG-1 と共通の表は pl_mpeg c871f2b の中の物を写さずに引き (8 bit の表に展開)、流れは pl_mpeg を手本に、MPEG-2 だけの所は ITU-T H.262 から書く。Android の libmpeg2 (Apache-2.0) は写さない ([段 7 の細部](MEDIA_STAGE7_DESIGN.md) §2)。要件: 32 bit をまとめて読んで位置だけを進める、係数・動き・cbp・飛びは 8 bit の表を 1 回引き、長い符号だけ木の続き、開始符号は 4 バイトずつ飛ばす。1 バイトずつの形にしない | MIT (pl_mpeg、表示は今のまま) | 自作 (約 1,085 行、段 8 でさらに約 150 行) | 22 KB |
 | H.264 Baseline (旗) | h264bsd 42bcb5d。PowerPC の直しは h264-classic の MIT の分が手本 (`avcdeclib/` は LGPL なので開かない) | Apache-2.0、包みは MIT | 直して入れる | 75 KB |
 | AC-3 | oxideav-ac3 c0e5a95 (v0.0.15、Rust) | MIT | 復号の道だけを **C に書き直す** (約 1,230 行)。上流は追わない。範囲は [段 4 の細部](MEDIA_STAGE4_DESIGN.md) | 約 22 KB |
@@ -127,9 +127,9 @@
 | 全体の終わり | 選んだ流れが全部: 入力の終わり → `put(0)` で残りを出す → 枚が全部返る → 最後の絵を 1 周期ぶん見せた。その後 1 を返す。繰り返しは呼び手が `media_seek(m, 0, 0)` で頭へ送る (ライブラリに繰り返しの旗は無い) |
 ## 4. 絵の道
 - **口の事実**: `gfx2_mpeg_items` (sdk/include/os32/os32_gfx2_mpeg.h) が受けるのは逆量子化の**前**の係数で、逆量子化はライブラリがする (GV/mpeg_words.c の `mpeg_iq_words`)。`md_mpv` は逆量子化をしない。
-- **道を決める** (`vout_open`、面を取る前に 1 回。途中で替えない): MPEG-2 の時、`kapi->gfx2_ext_caps` の `GFX2_EXT_MPEG_BLOCK` の `now_hw` と、`gfx2_video_blit` の `check` で決める。どちらも装置なら装置の道 (面は NV12・VRAM × 3)、そうでなければ CPU の道 (I420・主記憶 × 3)。細部は [段 7 の細部](MEDIA_STAGE7_DESIGN.md) §5。MPEG-1・H.264 はいつも主記憶。
+- **道を決める** (`vout_open`、面を取る前に 1 回。途中で替えない): MPEG-1・MPEG-2 の時、`kapi->gfx2_ext_caps` の `GFX2_EXT_MPEG_BLOCK` の `now_hw` と、`gfx2_video_blit` の `check` で決める。どちらも装置なら装置の道 (面は NV12・VRAM × 3)、そうでなければ CPU の道 (I420・主記憶 × 3)。細部は [段 7 の細部](MEDIA_STAGE7_DESIGN.md) §5。H.264 はいつも主記憶。
 - **MPEG-2** (`md_mpv`): `put` で絵 1 枚を `GFX2_MpegHead` + 項目 + 係数にする。項目は全部のマクロブロックを並びの順に (飛ばされた物も項目にする。シェーダーの道が絵の全部を求めるため、GV/mpeg_block.c の `gfx2_mpeg_items` の `full`)。`get` で `gfx2_mpeg_items` を 1 回呼び (場の絵は段 8 で場ごとに。今は断る)、表示順に 1 枚返す。面 3 枚は絵の出口が持ち、`md_mpv` は番号だけを持つ (参照は 0 と 1 を交互、B は 2。段 7 の細部 §3-3)。専用回路が断る場の絵は同じ面のままシェーダーが受ける (どちらも `head->dst`・`src` をそのまま使う、GV/mpeg_run.c の `mpeg_run`、GV/mpeg_planes.c の `mpeg_planes`)。シェーダーが断るのは「1 つの項目の 2 口が同じ参照」かつ「絵の中で参照を 2 枚とも使う」時だけ (GV/mpeg_planes.c の `sources`) で、規格の内の絵では当たらない: 2 枚目の場の dual prime は前のこまと今のこまの 1 枚目の場 (別の参照) を指し、同じ参照を指すのは P のこまの絵と 1 枚目の場で、その絵が使う参照は 1 枚。
-- **MPEG-1** (`md_plm`): `put` = `plm_buffer_write`、`get` = `plm_video_decode` の面を `MFrame` で指すだけ (写し 0。Cr が先なので cb・cr の順に入れる)。pl_mpeg は表示順で返し、次の絵の開始符号が来るまで出さない (3 枚目を渡した時に 1 枚目)。終わりは包みが補う: `put(0)` で終わりの符号 8 バイトを足し、流れが B で終わる時は最後の参照を包みが返す (細部 §2-3。補わないと最後の絵の下が崩れ、1 枚足りない)。中の時刻は枚数の数えなので使わず、包みが渡した絵の pts を小さい順に付ける。捨てる絵は渡さないだけ。Ra266 で等速に届かなければ MPEG-1 も `md_mpv` に載せる (その時は GV/mpeg_words.c の `mpeg_iq_words` の末尾、空のブロックの扱いの直しが要る)。
+- **MPEG-1** (`md_mpv`、`md_mpv1` の名で一覧に載る): MPEG-2 と同じ読み解きと同じ `gfx2_mpeg_items` の道。違うのは絵の頭 (f_code と全画素の印)、行をまたぐスライス、番地の詰め物、8 bit の逃げ符号、逆量子化の丸め (頭の `flags` の `GFX2_MPEG_HEAD_MPEG1`。係数ごとに奇数へ寄せ、和の反転をせず、語が 0 個の block には値 0 の語を 1 つ置く)。細部は [段 9e の細部](MEDIA_STAGE9E_DESIGN.md)。
 - **H.264** (`md_h264`、旗): 長さ欄の幅を avcC から取り (`nal_len`)、NAL の本体だけを `h264bsdDecode` に順に渡す (書き換えない)。出た面を `MFrame` で指す。avcC の profile が 66 でなければ `open` が NOSYS・`MW_PROFILE`。
 - **CPU の道** (GV/mpeg_cpu.c、新設 約 320 行。口は変えない): 今は 1 画素ごとに関数を呼ぶ (GV/mpeg_block.c の `restore`)。行ごとに「予測 → 残差の足し → 飽和 → 格納」をまとめる。x86 は MMX で 8 バイトずつ、PowerMac は 32 bit の C (IDCT も、GV/ppc/mpeg_idct_fast.c は今は 0 を返すだけ)。ほかのアプリのための MMX 無しの退避は触らない。
 - **出し方**: MPEG-2 の装置の道だけは、復元した面を `gfx2_video_blit` で画面へ写して `gfx2_draw_present` (重ね合わせに出している面は参照に束ねられないため。段 7 の細部 §0)。ほかは重ね合わせ (`GFX2_EXT_OVERLAY_SET`、手本 userland/system/gfxdiag_overlay.h の `overlay_set`) を `check = 1` で NV12 → I420 の順に問う。GeForce は NV12、Rage 128 は VRAM の I420 (主記憶の面は読めない。番地は 16、pitch は 32 と 16 の倍数、sys/dev/video/rage128/r128_overlay.c の `r128_overlay_check`)。352×240 は Y 352・色 192 で満たす。面を替える時に装置が帰線を待つ (平均 約 8 ms)。無ければ自作の行変換 (x86 は MMX で 8 画素ずつ) で出力の枚を作り、画面へ HOSTDATA 1 件 → `gfx2_draw_present` (カーネルのソフトの blit は 1 画素ごとの関数呼び出しなので使わない。細部 §3-4)。重ね合わせの時だけ、主記憶の面を表示用の VRAM 2 枚へ交互に、lock して直に書く (出している面の lock は BUSY になるので必ず 2 枚)。8 bit の画面は固定 216 色 (番号 16〜231) + 4×4 の並びの dither (自作、位相は元の画素の位置)。拡大は画面に収まる最大で、縦横比は `par_n/par_d`。飛び越しの絵もこまのまま出す。面が STALE になったら誤りで終わる (全画面の前景 1 本で装置の世代が変わるのは装置の停止だけ)。
@@ -236,7 +236,7 @@ mplay [-i] [-a|-v] [-r] [-t 分:秒] [-n 曲[-曲]] FILE...     (userland/cmds/m
 | 6 | .mpg (MPEG-1 + MP2) | 済み (同じ文書) | 1 秒ごとに光って鳴る素材でずれない。音か絵が短い素材が終わる | — | 3-4・3-5 |
 | 7a〜7c | MPEG-2 のこまの絵 (.m2v・.mpg)、専用回路、3:2、飛び越しの素材 | 済み ([段 7 の細部](MEDIA_STAGE7_DESIGN.md)) | 同文書 §9-4 | — | — |
 | 8a〜8d | .vob | 場の絵・16×8・dual prime (ML/md_mpv.c・unit.c、約 155)、0xBD の AC-3・LPCM と暗号の印の断り (ML/mr_ps.c・md_pcm.c、約 125)、試験の符号器 (Python、約 380)。GV は変えない ([段 8 の細部](MEDIA_STAGE8_DESIGN.md)) | VOB のファイルが音つきで流れ、つなぎ目で止まらない。場の絵の流れが崩れずに出る。暗号の印のある物は断る (同文書 §8) | — | 3-5・4 |
-| 9 | CPU の道を速く (G4・NP21/W など) | CPU の道 (GV/mpeg_cpu.c) を行ごとに (340。主記憶の I420 の面は 7a で入る) | G4 で 352×240 が等速。720×480 は枚数を記録 | `gfx2_mpeg_sdk`、`ring3_instructions` (MMX を使う関数の名前、tests/infra/ring3_instructions.py の `MMX`) | 4・7 |
+| 9 | CPU の道を速く (G4・NP21/W など) | CPU の道 (GV/mpeg_cpu.c) を行ごとに (340。主記憶の I420 の面は 7a で入る)。9e = MPEG-1 を `md_mpv` へ ([段 9e の細部](MEDIA_STAGE9E_DESIGN.md)、段 8 の前) | G4 で 352×240 が等速。720×480 は枚数を記録 | `gfx2_mpeg_sdk`、`ring3_instructions` (MMX を使う関数の名前、tests/infra/ring3_instructions.py の `MMX`)。9e は `media_core`・`gfx2_mpeg_iq`・`gfx2_draw_abi`・`gfx2_mpeg_sdk` | 4・7 |
 | 10 | 動画の送り・ファイラから開く | PS と生の流れの送り、filetypes、man、§7 の表を実測に (230) | → で必ず先へ進む。GUI の端末から開いて戻る | `package_machines`、`docs_links`・`docs_source_refs` | 3-5・8 |
 | 11 | .mp4・.mov | minimp4、流れごとの位置 (190) | 音と絵が交互の物・離れた物の両方 (MPEG-2 + MP3 で) | `third_party_licenses` | 3-2 |
 | 12 旗 | .aac・.m4a | aacdec を C に、ADTS (110 + 直し) | 旗つきで鳴る。旗なしは断る文言 | `third_party_licenses`、`package_machines` | 2・6 |
@@ -258,5 +258,4 @@ PC での照合: AC-3 は素材 4 本と実物 3,003 枠の PCM 数が ffmpeg �
 |---|---|
 | mplay のヒープが 8 MiB を超えて伸びるか | 伸びる (`mem_map`、docs/09_exec.md 冒頭の表の「ヒープ」の行)。領域の表 32 本の内に収まるかは見積もり (§10) |
 | 場の絵が専用回路からシェーダーへ移る時に同じ面で続くか | 続く (§4) |
-| pl_mpeg に 1 枚ずつ渡した時の表示順と時刻 | §4 のとおり。出るのは 2 枚遅れ。終わりの 2 つは包みで補う (PC で 30 枚の素材が 30 枚出た) |
 - 残った未確認: 実機の音の耳、G4 の縦横比・ちらつき・画面の右端と下端。H.264 の速さ。h264bsd の PowerPC での動き。aacdec を C に直す手間。nestegg に足す識別の値。AAC-LC と H.264 Baseline の特許の状況。Rage 128 以外の G4 のカード。シェーダーが断る絵は規格の内の流れでは来ない、という §4 の判断はコードの読みと絵の種類の場合分けによる物で、**規格の原文とは照合していない** (MPEG-2 の読み解きの照合は段 7 の細部 §10)。
