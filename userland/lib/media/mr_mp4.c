@@ -3,14 +3,15 @@
 
 #define TAG(s) ((u32)(s)[0]<<24 | (u32)(s)[1]<<16 | (u32)(s)[2]<<8 | (s)[3])
 typedef struct { u64 at, end; u32 type, header; } Box;
-typedef struct { Box sz, offsets, map, time, keys, extra; u32 type, codec, scale, ch, bits, hz; } Track;
+typedef struct { Box sz, offsets, map, time, keys, extra, edit; u32 type, codec, scale, ch, bits, hz; } Track;
 typedef struct { u64 off; u32 chunk, left, sample, run; } Mp4Cur;
 typedef struct {
     unsigned int *size, *map, *offset, *time, *key;
-    u32 count, fixed, chunks, runs, wide, pcm;
+    u32 count, fixed, chunks, runs, wide, pcm, scale, times, keys;
+    s64 start;
     Mp4Cur cur;
 } Table;
-typedef struct { Table table[2]; } Mp4;
+typedef struct { Table table[2]; s64 sync; } Mp4;
 
 static int probe(const u8 *p, u32 n, const char *ext)
 {
@@ -141,6 +142,7 @@ static int mp4_track(Mio *f, Box trak, Track *selected)
     Track *slot = &selected[audio];
     if (slot->type && (!audio || mx_known(slot->codec))) return 0;
     Track t = {0};
+    t.edit = child(f, child(f, trak, TAG("edts")), TAG("elst"));
     t.scale = clock_scale(f, child(f, mdia, TAG("mdhd")), NULL);
     Box st = child(f, child(f, mdia, TAG("minf")), TAG("stbl"));
     Box sd = {0};
@@ -257,17 +259,21 @@ static int mp4_table(Mio *f, Track *track, Table *t, int video)
         total += (u64)(end - r[0]) * r[1];
     }
     if (total != t->count) return OS32_ERR_IO;
-    u32 n;
-    rc = words(f, track->time, &t->time, 2, &n);
+    rc = words(f, track->time, &t->time, 2, &t->times);
     if (rc) return rc;
     total = 0;
-    for (u32 i = 0; i < n; i++) {
+    for (u32 i = 0; i < t->times; i++) {
         if (!t->time[2*i]) return OS32_ERR_IO;
         total += t->time[2*i];
     }
     if (total != t->count) return OS32_ERR_IO;
     rewind_table(t);
-    return video && keys.type ? words(f, keys, &t->key, 1, NULL) : 0;
+    if (video && keys.type) {
+        rc = words(f, keys, &t->key, 1, &t->keys);
+        if (rc) return rc;
+        if (!t->key[0] || t->key[t->keys - 1] > t->count) return OS32_ERR_IO;
+    }
+    return 0;
 }
 
 static void release(Table *t)
@@ -289,7 +295,18 @@ static void mp4_close(Media *m)
     free(mp);
 }
 
-static int add_track(Media *m, Track *track, int video)
+/* Only the leading empty edit contributes to the track origin. */
+static s64 edit_start(Mio *f, Box b, u32 scale)
+{
+    const u8 *p = head(f, b, 20);
+    if (!p || !be32(p + 4)) return 0;
+    if (!*p) return be32(p + 12) == 0xffffffff ? mx_us(be32(p + 8), scale) : 0;
+    if (*p != 1) return 0;
+    p = head(f, b, 28);
+    return p && be64(p + 16) == ~(u64)0 ? mx_us(be64(p + 8), scale) : 0;
+}
+
+static int add_track(Media *m, Track *track, int video, u32 scale)
 {
     Mp4 *mp = m->rs;
     Table *t = &mp->table[m->nst];
@@ -342,7 +359,12 @@ static int add_track(Media *m, Track *track, int video)
         release(t);
         return 0;
     }
-    if (video) m->info.frames = t->count;
+    t->scale = track->scale;
+    t->start = edit_start(&m->f, track->edit, scale);
+    if (video) {
+        m->info.frames = t->count;
+        s.disp = t->start;
+    } else s.start = t->start;
     m->st[m->nst++] = s;
     return 0;
 }
@@ -372,9 +394,10 @@ static int mp4_open(Media *m)
     }
     m->rs = calloc(1, sizeof(Mp4));
     if (!m->rs) return OS32_ERR_NOSPC;
+    ((Mp4 *)m->rs)->sync = MP_NOPTS;
     for (int i = 0; i < 2; i++) {
         if (!selected[i].type) continue;
-        int rc = add_track(m, selected + i, !i);
+        int rc = add_track(m, selected + i, !i, scale);
         if (rc) return rc;
     }
     return 0;
@@ -434,6 +457,10 @@ static int mp4_fill(Media *m, int want)
             m->full = i;
             return pushed;
         }
+        if (i == m->ai && rc == 1 && n && mp->sync != MP_NOPTS) {
+            mx_audio_at(m, mp->sync);
+            mp->sync = MP_NOPTS;
+        }
         if (rc == 2 || next.sample == t->count) mq_finish(&m->st[i].q);
         t->cur = next;
         pushed = 1;
@@ -441,15 +468,110 @@ static int mp4_fill(Media *m, int want)
     }
 }
 
+/* First sample at or after us. Round up to ticks before dividing a run. */
+static u32 mp4_sample(Table *t, s64 us)
+{
+    if (us <= t->start) return 0;
+    u64 d = us - t->start;
+    u64 ticks = d / 1000000 * t->scale + (d % 1000000 * t->scale + 999999) / 1000000;
+    u32 sample = 0;
+    for (u32 i = 0; i < t->times; i++) {
+        u32 n = t->time[2*i], step = t->time[2*i + 1];
+        u64 span = (u64)n * step;
+        if (!ticks) return sample;
+        if (ticks < span) return sample + (ticks - 1) / step + 1;
+        ticks -= span;
+        sample += n;
+    }
+    return t->count;
+}
+
+static s64 mp4_time(Table *t, u32 sample)
+{
+    u64 ticks = 0;
+    for (u32 i = 0; sample && i < t->times; i++) {
+        u32 n = t->time[2*i];
+        if (n > sample) n = sample;
+        ticks += (u64)n * t->time[2*i + 1];
+        sample -= n;
+    }
+    return t->start + mx_us(ticks, t->scale);
+}
+
+static void mp4_goto(Table *t, u32 sample)
+{
+    Mp4Cur *c = &t->cur;
+    u32 skip = sample;
+    for (u32 i = 0; i < t->runs; i++) {
+        unsigned int *r = t->map + 3*i;
+        u32 end = i + 1 < t->runs ? r[3] : t->chunks + 1;
+        u32 n = (end - r[0]) * r[1];
+        if (skip >= n) {
+            skip -= n;
+            continue;
+        }
+        c->sample = sample;
+        c->run = i;
+        c->chunk = r[0] - 1 + skip / r[1];
+        chunk(t, c);
+        skip %= r[1];
+        c->left -= skip;
+        if (t->fixed) c->off += (u64)skip * t->fixed;
+        else for (u32 j = sample - skip; j < sample; j++) c->off += t->size[j];
+        return;
+    }
+}
+
+/* stss numbers start at one. For a backward seek find the first key
+   strictly after the target, then take its predecessor. */
+static u32 mp4_key(Table *t, s64 us, int back)
+{
+    u32 sample = mp4_sample(t, us + back);
+    if (!t->key) {
+        if (!back) return sample;
+        return sample ? sample - 1 : t->count;
+    }
+    u32 lo = 0, hi = t->keys;
+    while (lo < hi) {
+        u32 mid = (lo + hi) / 2;
+        if (t->key[mid] <= sample) lo = mid + 1;
+        else hi = mid;
+    }
+    if (back) return lo ? t->key[lo - 1] - 1 : t->count;
+    return lo < t->keys ? t->key[lo] - 1 : t->count;
+}
+
 static int mp4_seek(Media *m, s64 us, int back, s64 *got)
 {
-    if (us) return OS32_ERR_NOSYS;
     Mp4 *mp = m->rs;
-    for (u32 i = 0; i < m->nst; i++) {
-        if (!m->st[i].used) continue;
-        rewind_table(&mp->table[i]);
+    Table *t = &mp->table[m->vi >= 0 ? m->vi : m->ai];
+    mp->sync = MP_NOPTS;
+    *got = us;
+    if (m->info.dur_ms && us >= m->info.dur_ms * 1000LL) return 1;
+    u32 sample = us ? mp4_key(t, us, back) : 0;
+    if (!us || (back && sample == t->count)) {
+        *got = 0;
+        for (u32 i = 0; i < m->nst; i++)
+            if (m->st[i].used) rewind_table(&mp->table[i]);
+        return 0;
     }
-    *got = 0;
+
+    int last = sample == t->count;
+    if (last) sample = t->keys ? t->key[t->keys - 1] - 1 : t->count - 1;
+    s64 at = mp4_time(t, sample);
+    if (last && at <= m->now) return 1;
+    *got = at;
+    mp4_goto(t, sample);
+    if (m->vi < 0) mp->sync = *got;
+    else if (m->ai >= 0) {
+        Table *a = &mp->table[m->ai];
+        u32 sound = mp4_sample(a, *got);
+        if (sound == a->count) a->cur.off = m->f.size;
+        else {
+            mp4_goto(a, sound);
+            mp->sync = mp4_time(a, sound);
+        }
+    }
     return 0;
 }
 
