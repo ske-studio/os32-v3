@@ -20,7 +20,7 @@
 # ----------------------------------------------------------------------------
 
 # 依存なし (KAPI の共有ヘッダだけで完結する)
-INC_libos32media    = -Ilib/media/pl_mpeg -Ilib/media/minimp3 -Ilib/dr_flac $(TREMOR_INC) $(NESTEGG_INC) -Ilib/media/ac3
+INC_libos32media    = -Ilib/media/pl_mpeg -Ilib/media/minimp3 -Ilib/dr_flac $(TREMOR_INC) $(NESTEGG_INC) -Ilib/media/ac3 -Ilib/media/aacdec
 INC_libos32cd       = -Ilib/dr_flac -Ilib
 INC_libmmtime       = -Iuserland/lib/mmtime
 INC_libos32math     = -Iuserland/lib/math
@@ -274,7 +274,21 @@ $(HSYNC_OBJ): | $(ABI_CONTRACT_ORDER)
 # sysroot の lib/ になる。
 ALL_LIB_ARCHIVES += $(GFX2_OBJ) $(LIBDIR)/libos32tilemap.a $(LIBDIR)/libzinflate.a
 
-libs: $(ALL_LIB_ARCHIVES)
+# SDK の ALL_LIB_ARCHIVES には載せない。
+PAT_SRC := $(wildcard lib/media/aacdec/*.c)
+PAT_OBJ := $(addprefix $(LIB_PREFIX),$(PAT_SRC:.c=_prog.o) userland/lib/media/patent/md_aac.o)
+PAT_FORMATS := $(LIB_PREFIX)userland/lib/media/formats_pat.o
+ALL_LIB_OBJ += $(PAT_OBJ) $(PAT_FORMATS)
+
+$(PAT_FORMATS): userland/lib/media/formats.c | $(ABI_CONTRACT_ORDER)
+	@mkdir -p $(@D)
+	$(CC) $(LIB_FLAGS) $(INC_libos32media) -DMEDIA_PATENT=1 -c $< -o $@
+
+$(LIBDIR)/libos32mediapat.a: $(PAT_OBJ)
+	@rm -f $@
+	$(AR) rcsD $@ $^
+
+libs: $(ALL_LIB_ARCHIVES) $(LIBDIR)/libos32mediapat.a $(PAT_FORMATS)
 
 ifneq ($(LIB_PREFIX),)
 LIB_OBJECTS := $(ALL_LIB_OBJ) $(UTF8_OBJ) $(HSYNC_OBJ) $(LIB_PREFIX)lib/lz4_prog.o
@@ -282,6 +296,8 @@ $(LIB_OBJECTS): build/libs.mk build/ppc-user.mk $(SDK_KAPI_HDR)
 -include $(LIB_OBJECTS:.o=.d)
 else
 clean-libs:
+	rm -f $(PAT_OBJ) $(PAT_FORMATS) $(LIBDIR)/libos32mediapat.a
+	rm -f $(BUILD_OUT)/config/media-patent.flags $(BUILD_OUT)/config/media-patent.ok
 	rm -f $(LIBDIR)/*.a
 	rm -f userland/lib/math/*.o
 	rm -f userland/lib/input/*.o userland/lib/asset/*.o

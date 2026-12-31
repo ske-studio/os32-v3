@@ -35,6 +35,52 @@ def amplitude(samples, rate, hz):
     return 2 * math.hypot(x, y) / len(samples)
 
 
+def aac_scenes(player, patent, fixture):
+    # MEDIA_STAGE12_DESIGN §8. ADTS has a 13-bit length including the header.
+    for name, rate, ch in (("tone", 44100, 1), ("st", 22050, 2)):
+        data = (fixture / (name + ".aac")).read_bytes()
+        frames = []
+        while data:
+            size = int.from_bytes(data[3:6], "big") >> 5 & 8191
+            if not 7 < size <= len(data):
+                raise Failure("AAC fixture")
+            frames.append(data[:size])
+            data = data[size:]
+        data = b"".join(frames)
+        args = [patent, "AAC", name]
+        pcm = subprocess.check_output(args, input=data, timeout=10)
+        if len(pcm) != len(frames) * 1024 * ch * 2:
+            raise Failure("AAC frames")
+        for side in range(ch):
+            mid = memoryview(pcm).cast("h")[rate//4*ch+side:rate*3//4*ch:ch]
+            if amplitude(mid, rate, 1000) < 2000:
+                raise Failure("AAC pitch")
+        crc = bytearray()
+        for frame in frames:
+            head = bytearray(frame[:7])
+            head[1] &= 0xfe
+            head[3:6] = (int.from_bytes(head[3:6], "big") + (2 << 5)).to_bytes(3, "big")
+            crc += head + bytes(2) + frame[7:]
+        if subprocess.check_output(args, input=crc, timeout=10) != pcm:
+            print("FAIL ADTS crc")
+            raise Failure("ADTS crc")
+        after = subprocess.check_output(args + ["seek"], input=data, timeout=10)
+        block = 1024 * ch * 2
+        if after[:block] != bytes(block) or not any(after[block:2*block]):
+            print("FAIL AAC seek")
+            raise Failure("AAC seek")
+        dirty = b"".join(frames[:10]) + bytes(100) + b"".join(frames[10:])
+        # §3-3 discards the frame immediately preceding the gap.
+        recovered = subprocess.check_output([patent, "AAC", "gap" + name], input=dirty, timeout=10)
+        if len(recovered) != len(pcm) - block:
+            raise Failure("AAC resync")
+        subprocess.run([patent, "AAC", "cut" + name], input=data[:-4], check=True, timeout=10,
+                       stdout=subprocess.DEVNULL)
+        multi = b"".join(f[:2] + bytes([f[2] | 1, f[3] & 63 | 128]) + f[4:] for f in frames)
+        subprocess.run([patent, "multi"], input=multi, check=True, timeout=10)
+        subprocess.run([player, "notbuilt"], input=data, check=True, timeout=10)
+
+
 def ac3_scenes(player, fixture):
     # MEDIA_STAGE4_DESIGN §6. Frequencies and lengths follow the fixture inputs.
     st = (fixture / "st.ac3").read_bytes()
@@ -239,19 +285,40 @@ def verify(config):
     fixture = Path("tests/support/fixtures/media")
     with tempfile.TemporaryDirectory() as tmp:
         player = Path(tmp) / "player"
-        run("cc", "-O2", "-Wno-attributes", "-I" + str(fixture), "-Isdk/include",
-            "-Isdk/include/os32", "-Iuserland/lib", "-Ilib", "-Ilib/media/minimp3", "-Ilib/media/pl_mpeg", message_include(tmp),
-            "-ffunction-sections", "-Wl,--gc-sections,--wrap=gfx2_mpeg_items,--wrap=vout_show",
+        includes = [fixture, "sdk/include", "sdk/include/os32", "userland/lib", "lib",
+                    "lib/media/minimp3", "lib/media/pl_mpeg", ".", "userland/lib/gfx/v2",
+                    "sys/include", "lib/media/ac3", "lib/media/nestegg/include", "lib/dr_flac",
+                    "lib/media/ogg", "lib/media/tremor"]
+        flags = ["-O2", "-Wno-attributes", "-ffunction-sections", "-DHAVE_ALLOCA_H",
+                 message_include(tmp), *("-I" + str(Path(p).resolve()) for p in includes)]
+        gfx = Path("userland/lib/gfx/v2")
+        common = [
             fixture / "player.c", *sorted(Path("userland/lib/media").glob("*.c")),
-            "-I.", "-Iuserland/lib/gfx/v2", "-Isys/include",
-            *(f"userland/lib/gfx/v2/mpeg_{name}.c" for name in
-              ("block", "shape", "cpu", "idct", "words")),
-            "userland/lib/gfx/v2/ppc/mpeg_idct_fast.c", "userland/lib/gfx/v2/ppc/mpeg_mc_fast.c",
-            "-Ilib/media/ac3", *sorted(Path("lib/media/ac3").glob("*.c")),
-            "-Ilib/media/nestegg/include", "lib/media/nestegg/src/nestegg.c",
-            "-Ilib/dr_flac", "-Ilib/media/ogg", "-Ilib/media/tremor", "-DHAVE_ALLOCA_H",
-            "lib/dr_flac/dr_flac_os32.c", *sorted(Path("lib/media/ogg").glob("*.c")),
-            *sorted(Path("lib/media/tremor").glob("*.c")), "-o", player)
+            *(gfx / f"mpeg_{name}.c" for name in ("block", "shape", "cpu", "idct", "words")),
+            gfx / "ppc/mpeg_idct_fast.c", gfx / "ppc/mpeg_mc_fast.c",
+            *sorted(Path("lib/media/ac3").glob("*.c")),
+            Path("lib/media/nestegg/src/nestegg.c"), Path("lib/dr_flac/dr_flac_os32.c"),
+            *sorted(Path("lib/media/ogg").glob("*.c")),
+            *sorted(Path("lib/media/tremor").glob("*.c")),
+        ]
+
+        def objects(files, *extra):
+            subprocess.run(["cc", *flags, *extra, "-c", *(p.resolve() for p in files)],
+                           cwd=tmp, check=True)
+            return [Path(tmp) / p.with_suffix(".o").name for p in files]
+
+        link = "-Wl,--gc-sections,--wrap=gfx2_mpeg_items,--wrap=vout_show"
+        base = objects(common)
+        run("cc", link, *base, "-o", player)
+        patent = Path(tmp) / "player_pat"
+        formats = Path("userland/lib/media/formats.c")
+        run("cc", *flags, "-DMEDIA_PATENT=1", "-c", formats, "-o", Path(tmp) / "formats_pat.o")
+        extra = objects([*sorted(Path("lib/media/aacdec").glob("*.c")),
+                         Path("userland/lib/media/patent/md_aac.c")],
+                        "-I" + str(Path("lib/media/aacdec").resolve()))
+        run("cc", link, *(p for p in base if p.name != "formats.o"),
+            Path(tmp) / "formats_pat.o", *extra, "-o", patent)
+        aac_scenes(player, patent, fixture)
         subprocess.run([player, "video", "0"], input=(fixture / "bars.m2v").read_bytes(),
                        check=True, timeout=10)
         for scene in ("1", "2", "3", "4hw", "4sw"):

@@ -1127,7 +1127,10 @@ int main(int argc, char **argv)
     int ac3 = argc >= 3 && !strcmp(argv[1], "AC-3");
     if (ac3 && !strcmp(argv[2], "st44")) expected_rate = 44100;
     if (ac3 && !strcmp(argv[2], "mono")) expected_rate = 32000;
-    int mp3 = !ac3 && argc >= 3 && !flac && !vorbis && !adpcm && strcmp(argv[1], "PCM");
+    int aac = argc >= 3 && !strcmp(argv[1], "AAC");
+    int damaged = aac && (strstr(argv[2], "cut") || strstr(argv[2], "gap"));
+    if (aac) expected_rate = strstr(argv[2], "tone") ? 44100 : 22050;
+    int mp3 = !aac && !ac3 && argc >= 3 && !flac && !vorbis && !adpcm && strcmp(argv[1], "PCM");
     if (adpcm) expected_rate = 11025;
     if (mp3) expected_rate = !strcmp(argv[1], "plain") ? 22050 : 44100;
     size = fread(file, 1, sizeof(file), stdin);
@@ -1140,6 +1143,15 @@ int main(int argc, char **argv)
     caps = OS32_CPU_FPU | OS32_CPU_MMX;
     int rc = media_open("tone", 0, &m);
     if (argc == 2) {
+        if (!strcmp(argv[1], "multi") || !strcmp(argv[1], "notbuilt")) {
+            int multi = !strcmp(argv[1], "multi");
+            FAIL_IF(rc != OS32_ERR_NOSYS || media_info(m, &info) ||
+                    info.a_why != (multi ? MW_UNKNOWN : MW_NOTBUILT) ||
+                    strcmp(info.a_name, multi ? "AAC 5.1ch" : "AAC") ||
+                    (multi && info.a_ch != 6) || !info.dur_ms, "AAC unsupported");
+            media_close(m);
+            return 0;
+        }
         if (!strcmp(argv[1], "prefix")) {
             FAIL_IF(rc != OS32_ERR_IO, "AC-3 prefix");
             media_close(m);
@@ -1167,6 +1179,14 @@ int main(int argc, char **argv)
         return 0;
     }
     FAIL_IF(rc || media_info(m, &info) || media_play(m), "open");
+    if (aac) {
+        unsigned duration = expected_rate == 44100 ? 1044 : 1068;
+        FAIL_IF(strcmp(info.container, "AAC") || strcmp(info.a_name, "AAC") ||
+                info.a_codec != MC_AAC || info.a_hz != expected_rate ||
+                info.a_ch != channels || channels != (expected_rate == 44100 ? 1 : 2) ||
+                (!damaged && labs((long)info.dur_ms - duration) > duration / 20),
+                "AAC format");
+    }
     if (ac3) {
         unsigned input = !strcmp(argv[2], "s51") ? 6 : expected_rate == 32000 ? 1 : 2;
         unsigned duration = input == 6 ? 512 : input == 1 ? 1008 : expected_rate == 44100 ? 1010 :
@@ -1208,7 +1228,7 @@ int main(int argc, char **argv)
             paused = 0;
             FAIL_IF(media_pause(m, 0), "resume");
         }
-        if (i == 16) {
+        if (i == 16 && !aac) {
             FAIL_IF(!running || media_pause(m, 1), "stop");
             paused = 1;
         }
@@ -1220,7 +1240,8 @@ int main(int argc, char **argv)
         if (rc == 1) {
             FAIL_IF(ac3 && expected_rate == 44100 && played_frames != 44544, "AC-3 44 frames");
             FAIL_IF(chain && played_frames != 88200, "Vorbis chain frames");
-            FAIL_IF(played != submitted || ms != (chain ? 2000 : info.dur_ms), "end");
+            FAIL_IF(played != submitted ||
+                    (!damaged && ms != (chain ? 2000 : info.dur_ms)), "end");
             media_close(m);
             return 0;
         }

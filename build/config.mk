@@ -237,3 +237,5 @@ CC := $(CCACHE) compiler_check=content base_dir= sloppiness= hash_dir=true $(CC)
 endif
 
 SHLIB_ALT_BASE := 0x01000000
+
+MEDIA_PATENT ?= 0

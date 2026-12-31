@@ -109,3 +109,10 @@ Path('film32.m2v').write_bytes(data)
 ffmpeg -fflags +genpts -i bars.m2v -i st.ac3 -c copy av.mkv
 ffmpeg -fflags +genpts -i bars.m2v -itsoffset 0.5 -i st.ac3 -c copy late.mkv
 ```
+
+### AAC-LC (MEDIA_STAGE12_DESIGN §8)
+
+```
+ffmpeg -f lavfi -i sine=frequency=1000:sample_rate=44100:duration=1 -ac 1 -c:a aac -aac_pns 0 -b:a 80k -f adts tone.aac
+ffmpeg -f lavfi -i sine=frequency=1000:sample_rate=22050:duration=1 -ac 2 -c:a aac -aac_pns 0 -b:a 80k -f adts st.aac
+```

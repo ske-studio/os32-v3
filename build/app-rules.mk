@@ -136,3 +136,19 @@ tools/gen_unicode: tools/gen_unicode.c lib/unicode_jis_table.h sys/kern/console/
 $(APP_UNICODE): tools/gen_unicode
 	@mkdir -p $(@D)
 	./tools/gen_unicode --pairs $@
+
+.PHONY: media-patent-force
+$(BUILD_OUT)/config/media-patent.flags: media-patent-force
+	@mkdir -p $(@D)
+	@echo $(MEDIA_PATENT) > $@.tmp
+	@cmp -s $@.tmp $@ || mv $@.tmp $@
+	@rm -f $@.tmp
+
+$(APP_OUT)/cmds/mplay.elf: $(BUILD_OUT)/config/media-patent.flags
+$(BUILD_OUT)/config/media-patent.ok: $(APP_OUT)/cmds/mplay.elf
+	@$(AR:%ar=%nm) $< > $@.tmp
+	@awk '/PVMP4Audio/ { a++ } /h264bsd/ { h++ } END { exit ($(MEDIA_PATENT) ? !a : a || h) }' $@.tmp
+	@rm -f $@.tmp
+	@touch $@
+
+programs: $(BUILD_OUT)/config/media-patent.ok

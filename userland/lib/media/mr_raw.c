@@ -18,6 +18,31 @@ static int first_frame(const u8 *p, u32 n, mp3dec_frame_info_t *f)
     return mp3dec_decode_frame(&dec, p, n, NULL, f);
 }
 
+const u32 aac_rates[12] = {96000,88200,64000,48000,44100,32000,24000,22050,16000,12000,11025,8000};
+
+int adts_header(const u8 *p, u32 n, Adts *h)
+{
+    if (n < 7 || ((be32(p) >> 16) & 0xfff6) != 0xfff0) return 0;
+    h->head = p[1] & 1 ? 7 : 9;
+    h->type = (p[2] >> 6) + 1;
+    h->rate = (p[2] >> 2) & 15;
+    h->ch = ((p[2] & 1) << 2) | (p[3] >> 6);
+    h->size = (be32(p + 2) >> 5) & 8191;
+    return h->size > h->head;
+}
+
+u32 adts_sync(const u8 *p, u32 n, Adts *h)
+{
+    Adts next;
+    const u8 *q = p, *end = p + n;
+    while ((q = memchr(q, 0xff, end - q))) {
+        if (adts_header(q, end - q, h) && h->size <= end - q &&
+            adts_header(q + h->size, end - q - h->size, &next)) return q - p;
+        q++;
+    }
+    return n;
+}
+
 static int probe(const u8 *p, u32 n, const char *ext)
 {
     if (n >= 4 && be32(p) == 0x1b3) return 85;
@@ -26,6 +51,9 @@ static int probe(const u8 *p, u32 n, const char *ext)
         (p[h.size] == 0x0b && p[h.size + 1] == 0x77))) return 80;
     if (n >= 3 && !memcmp(p, "ID3", 3)) return 90;
     mp3dec_frame_info_t f;
+    Adts a;
+    if ((n >= 4 && !memcmp(p, "ADIF", 4)) ||
+        (n && *p == 0xff && !adts_sync(p, n, &a))) return 70;
     if (!first_frame(p, n, &f)) return 0;
     if (!f.frame_offset) return 60;
     return !strcasecmp(ext, ".mp1") || !strcasecmp(ext, ".mp2") ||
@@ -172,6 +200,39 @@ static int raw_video(Media *m, MStream *s)
     return 0;
 }
 
+static int raw_aac(Media *m, MStream *s, const u8 *p, u32 n, u64 end, Adts h)
+{
+    Raw *r = calloc(1, sizeof(*r));
+    if (!r) return OS32_ERR_NOSPC;
+    m->rs = r;
+    u8 *extra = malloc(2);
+    if (!extra) return OS32_ERR_NOSPC;
+    extra[0] = (h.type << 3) | (h.rate >> 1);
+    extra[1] = (h.rate << 7) | (h.ch << 3);
+    s->extra = extra;
+    s->extra_len = 2;
+    s->codec = MC_AAC;
+    s->hz = h.rate < 12 ? aac_rates[h.rate] : 0;
+    s->ch = h.ch == 7 ? 8 : h.ch;
+    m->nst = 1;
+    strcpy(m->info.container, "AAC");
+    strcpy(m->info.a_name, "AAC");
+    r->first = r->start = s->pos;
+    r->total = end - s->pos;
+    m->f.size = end;
+    u32 bytes = 0, frames = 0;
+    while (adts_header(p + bytes, n - bytes, &h) && h.size <= n - bytes) {
+        bytes += h.size;
+        frames++;
+    }
+    if (s->hz && frames) {
+        u64 count = (end - s->pos) * frames / bytes;
+        m->info.dur_ms = count * 1024000 / s->hz;
+        m->info.bitrate = (u64)bytes * 8 * s->hz / (frames * 1024);
+    }
+    return 0;
+}
+
 static int raw_open(Media *m)
 {
     MStream *s = m->st;
@@ -209,6 +270,15 @@ static int raw_open(Media *m)
     const u8 *p = mio_at(&m->f, s->pos, n);
     if (!p) return OS32_ERR_IO;
     mp3dec_frame_info_t f;
+    if (n >= 4 && !memcmp(p, "ADIF", 4)) {
+        m->nst = 1;
+        s->codec = MC_OTHER;
+        strcpy(m->info.container, "AAC");
+        strcpy(m->info.a_name, "AAC ADIF");
+        return 0;
+    }
+    Adts a;
+    if (n && *p == 0xff && !adts_sync(p, n, &a)) return raw_aac(m, s, p, n, end, a);
     int samples = first_frame(p, n, &f);
     if (!samples) return OS32_ERR_IO;
     s->pos += f.frame_offset;

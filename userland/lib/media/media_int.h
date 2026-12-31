@@ -112,6 +112,10 @@ static inline s64 mx_us(u64 v, u32 scale) { return v * 1000000 / scale; }
 u32 mpv_fields(const MStream *s, u32 structure, u8 flags);
 u32 mpv_key(const u8 *p, u32 n);
 int raw_key(Media *m, u64 g, u64 lim, u64 *key_pos);
+typedef struct { u32 rate, ch, size, head, type; } Adts;
+extern const u32 aac_rates[12];
+int adts_header(const u8 *p, u32 n, Adts *h);
+u32 adts_sync(const u8 *p, u32 n, Adts *h);
 int mpv_header(Media *m, MStream *s, const u8 *p, u32 n);
 extern const MReader mr_wav, *const media_readers[];
 extern const MDecoder md_pcm, *const media_decoders[];
