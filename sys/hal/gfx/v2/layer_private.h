@@ -2,8 +2,30 @@
 #define GFX2_LAYER_PRIVATE_H
 
 #include "types.h"
+#include "lib/serial_diag.h"
 #include "os32_gfx2_draw.h"
 #include "os32_gfx2_video.h"
+
+/* Disposable Ra266 image. One foreground stop/repaint at a time. */
+extern struct overlay_trace {
+    int active, first_row, ge;
+    const char *stage;
+    int rc;
+} overlay_trace;
+
+static inline void overlay_mark(const char *stage)
+{
+    serial_puts_polled(stage);
+    serial_puts_polled("\n");
+}
+
+static inline void overlay_error(const char *stage, int rc)
+{
+    serial_puts_polled(stage);
+    serial_puts_polled(" rc=");
+    serial_diag_i32(rc);
+    serial_puts_polled("\n");
+}
 
 struct gfx2_surf; struct gfx2_rect; struct gfx2_adapter; struct gfx2_binding;
 struct video_read_view; struct overlay_state;   /* 中身は詳細4 の V/video.h と 5c-1 の V/overlay.h */
@@ -26,6 +48,7 @@ struct layer_io { /* 内部表、部品所有（HW の層）。bind_screen の c
     void (*release)(void *bind_ctx, struct layer_res *);
 };  /* 行の読み書き（base_row・front_row）は native_ops の末尾（下の「呼出しの向き」） */
 struct layer_head { u32 a, ag, head; struct gfx2_binding *bind; void *bind_ctx; const struct layer_io *io;
+    struct overlay_trace *trace;
     u32 row_bytes, cpp; unsigned char *row; u32 done;
     struct layer_colors colors; struct layer_candidate current[2]; struct layer_res res[2]; /* [0] 動画、[1] カーソル */
     struct overlay_state *overlay; u32 cursor_owner;   /* cursor_owner: image を呼んだ owner */

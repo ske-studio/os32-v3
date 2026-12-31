@@ -57,6 +57,7 @@
 #ifndef TRIDENT_H
 #define TRIDENT_H
 #include <stdbool.h>
+extern struct overlay_trace *tri_trace;
 #include "types.h"
 #include "memmap.h"
 #include "sys/hal/gfx/palette.h"

@@ -1,5 +1,6 @@
 /* The prepared DRAW belongs to the requested mode, even before mode_set. */
 #include "trident.h"
+#include "sys/hal/gfx/v2/layer_private.h"
 #include "kstring.h"
 #include "kdebug_measure.h"
 #include "trident_module.h"
@@ -206,6 +207,16 @@ static int rows(void *ctx, u32 write, const struct gfx2_rect *r, u8 *p, u32 pitc
     struct tri_draw *d = ctx;
     const struct tri_surface *s = &d->surface;
     const u8 *input = p;
+    int trace = !write && tri_trace && tri_trace->first_row;
+    if (trace) {
+        tri_trace->stage = "rows";
+        u32 pending = 0;
+        for (int y = r->y; d->vsync && y < r->y + r->h; ++y)
+            pending += d->stale[y].r != 0;
+        serial_puts_polled("ROWS V=");
+        serial_diag_u32(pending);
+        overlay_mark("");
+    }
     if (!write && d->vsync && v_pull(d, r->y, r->y + r->h)) return OS32_ERR_IO;
     for (int i = 0; i < r->h; ++i) {
         u8 *row = d->ram.kva + (r->y + i) * s->pitch + r->x * s->cpp;
@@ -213,6 +224,10 @@ static int rows(void *ctx, u32 write, const struct gfx2_rect *r, u8 *p, u32 pitc
         const u8 *src = write ? p : row;
         kmemcpy(dst, src, r->w * s->cpp);
         p += pitch;
+    }
+    if (trace) {
+        overlay_mark("ROWS_OK");
+        tri_trace->stage = "compose";
     }
     if (write && d->vsync)
         return gfxsync_write_rows(d->vsync, r->x, r->y, r->w, r->h, input, pitch);
@@ -222,12 +237,19 @@ static int rows(void *ctx, u32 write, const struct gfx2_rect *r, u8 *p, u32 pitc
 static int mirror_rows(struct tri_draw *d, const struct gfx2_rect *r, const u8 *p, u32 pitch)
 {
     if (tri_clear_sync(d->device)) return OS32_ERR_IO;
+    if (tri_trace && tri_trace->first_row) tri_trace->stage = "mirror write";
     for (int i = 0; i < 2; ++i) {
         int rc = gfxsync_write_rows(d->mirror_sync, r->x, r->y + i * d->surface.height,
                                     r->w, r->h, p, pitch);
         if (rc) return rc;
     }
-    return gfxsync_flush(d->mirror_sync);
+    if (tri_trace && tri_trace->first_row) {
+        overlay_mark("LFB");
+        tri_trace->stage = "flush";
+    }
+    int rc = gfxsync_flush(d->mirror_sync);
+    if (!rc && tri_trace && tri_trace->first_row) overlay_mark("FLUSH");
+    return rc;
 }
 
 static int present(void *ctx, const struct gfx2_rect *r)

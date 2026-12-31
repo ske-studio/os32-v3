@@ -26,6 +26,11 @@ static void sweep(struct gfx2_adapter *a)
 void gfx2_adapter_lost(struct gfx2_adapter *a, int held)
 {
     u32 i;
+    if (overlay_trace.stage) {
+        serial_puts_polled("LOST ");
+        overlay_error(overlay_trace.stage, overlay_trace.rc);
+        overlay_trace = (struct overlay_trace){0};
+    }
     if (a->state != GFX2_AD_OK) {
         if (held) a->state = GFX2_AD_LOST_HELD;
         return;

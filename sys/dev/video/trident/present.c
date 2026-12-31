@@ -1,6 +1,7 @@
 /* RAM CLIENT transfer policy; direct VRAM CLIENT only synchronizes. */
 #include "sys/kern/mm/pgalloc.h"
 #include "trident.h"
+#include "sys/hal/gfx/v2/layer_private.h"
 #include "pc98.h"
 #include "sys/hal/gfx/gfx_internal.h"
 #include "sys/hal/gfx/v2/gfx2_int.h"
@@ -152,8 +153,16 @@ int tri_front_rows(struct trident_device *d, const struct gfx2_rect *r, const u8
     if (dst->off > limit || dst->bytes > limit - dst->off) return OS32_ERR_INVAL;
     int rc = tri_packed_sync(d);
     if (rc) return rc;
+    if (tri_trace && tri_trace->first_row) tri_trace->stage = "bind/write";
     rc = trident_sync_bind(d);
     if (rc) return rc;
     rc = gfxsync_write_rows(d->sync_ctx, r->x, r->y, r->w, r->h, p, pitch);
-    return rc ? rc : gfxsync_flush(d->sync_ctx);
+    if (rc) return rc;
+    if (tri_trace && tri_trace->first_row) {
+        overlay_mark("LFB");
+        tri_trace->stage = "flush";
+    }
+    rc = gfxsync_flush(d->sync_ctx);
+    if (!rc && tri_trace && tri_trace->first_row) overlay_mark("FLUSH");
+    return rc;
 }

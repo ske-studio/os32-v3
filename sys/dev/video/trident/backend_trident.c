@@ -204,6 +204,7 @@ int trident_backend_prepare(void)
     int rc = trident_pci_validate(&r->pci);
     if (rc) return display_rc = remember(TRI_STEP_RESOURCES, rc);
     if (!device.res) device.settings.ge = TRI_GE_DEFAULT;
+    device.settings.hsync_skew = -7;
     device.settings.vram_bytes = TRI_VRAM_LIMIT_BYTES;
     device.settings.ram_fallback = r->ram_fallback;
     device.present_method = TRI_PRESENT_DWORD_GAP; /* diagnostic choice only */

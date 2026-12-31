@@ -7,6 +7,8 @@
 #include "paging.h"
 #include "kstring.h"
 
+struct overlay_trace overlay_trace;
+
 #define GFX2_RELEASE_DL 1000000u
 
 static struct parked_layers {
@@ -39,6 +41,7 @@ int layer_head_new(struct gfx2_adapter *a, u32 head, struct gfx2_binding *next)
     if (s->fmt && gfx2_fmt_info(s->fmt, &fmt)) return OS32_ERR_INVAL;
     struct layer_head *h = kzalloc(sizeof(*h));
     if (!h) return OS32_ERR_NOSPC;
+    h->trace = &overlay_trace;
     h->a = a->index;
     h->ag = a->gen;
     h->head = head;
@@ -78,7 +81,9 @@ int layer_head_stop(struct layer_head *h, u32 dl_us)
 {
     for (int i = 1; i >= 0; --i) {
         if (!h->res[i].issued) continue;
-        if (h->io->stop(h->bind_ctx, &h->res[i], dl_us)) {
+        int rc = h->io->stop(h->bind_ctx, &h->res[i], dl_us);
+        if (rc) {
+            if (overlay_trace.active && !overlay_trace.rc) overlay_trace.rc = rc;
             gfx2_adapter_lost(&gfx2_adapters[h->a], 0);
             return OS32_ERR_IO;
         }
@@ -271,20 +276,33 @@ static int transition(struct layer_head *h, u32 kind, struct layer_candidate c[2
         rc = gfx2_fence_wait_k(a, a->fence.issued, dl_us);
         if (rc) { rc = OS32_ERR_IO; goto reject; }
     }
+    const char *operation = "stop";
     for (int i = 1; i >= 0; --i) {
         struct layer_res old = h->res[i];
         if (!old.issued || (!c[i].blit && c[i].how == GFX2_HOW_HW && old.device_res == res[i].device_res))
             continue;
-        if (h->io->stop(h->bind_ctx, &old, dl_us)) goto lost;
+        rc = h->io->stop(h->bind_ctx, &old, dl_us);
+        if (rc) goto lost;
         h->io->release(h->bind_ctx, &old);
     }
+    operation = "repaint";
     rc = layer_repaint_change(h, c, kind);
     if (rc) goto lost;
-    for (int i = 0; i < 2; ++i)
-        if (!c[i].blit && c[i].how == GFX2_HOW_HW &&
-            h->io->display(h->bind_ctx, &c[i], &res[i], dl_us)) goto lost;
-    if (c[0].visible && c[0].blit && (kind != 1 || !h->current[0].blit) &&
-        overlay_blit_emit(h, &c[0], &c[0].clip)) goto lost;
+    if (overlay_trace.active) {
+        overlay_mark("ALL");
+        overlay_trace = (struct overlay_trace){0};
+    }
+    operation = "display";
+    for (int i = 0; i < 2; ++i) {
+        if (c[i].blit || c[i].how != GFX2_HOW_HW) continue;
+        rc = h->io->display(h->bind_ctx, &c[i], &res[i], dl_us);
+        if (rc) goto lost;
+    }
+    if (c[0].visible && c[0].blit && (kind != 1 || !h->current[0].blit)) {
+        operation = "blit";
+        rc = overlay_blit_emit(h, &c[0], &c[0].clip);
+        if (rc) goto lost;
+    }
     kmemcpy(h->current, c, sizeof(h->current));
     kmemcpy(h->res, res, sizeof(res));
     return 0;
@@ -295,6 +313,8 @@ reject:
             h->io->release(h->bind_ctx, &res[i]);
     return rc;
 lost:
+    if (!kind && !overlay_trace.active) overlay_trace.stage = operation;
+    if (overlay_trace.stage && !overlay_trace.rc) overlay_trace.rc = rc;
     gfx2_adapter_lost(a, 0);
     return OS32_ERR_IO;
 }

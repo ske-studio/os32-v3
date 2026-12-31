@@ -51,6 +51,8 @@
  * V:225-300,609-774,1186-1343; no Cyber zoom/offset flags apply to 9682.
  */
 #include "trident.h"
+#include "sys/hal/gfx/v2/layer_private.h"
+#include "trident_draw.h"
 #include "sys.h"
 #include "gfx_sync.h"
 #define TRY(call) do { int rc = (call); if (rc) return rc; } while (0)
@@ -129,8 +131,36 @@ int trident_video_reset(struct trident_device *d)
     return 0;
 }
 
+struct overlay_trace *tri_trace;
+
 static int video_disable(struct trident_device *d)
 {
+    if (tri_trace && tri_trace->active) {
+        tri_trace->stage = "vblank1";
+        TRY(trident_wait_vblank(d));
+        overlay_mark("VB1");
+        tri_trace->stage = "vblank2";
+        TRY(trident_wait_vblank(d));
+        overlay_mark("VB2");
+        tri_trace->stage = "write8E";
+        TRY(trident_indexed_write(d, d->cur_vga_base, 0x8E, VIDEO_STOP_CONTROL));
+        overlay_mark("W8E");
+        tri_trace->stage = "read8E";
+        u8 value;
+        TRY(trident_indexed_read(d, d->cur_vga_base, 0x8E, &value));
+        serial_puts_polled("R8E=");
+        serial_diag_hex(value, 2);
+        overlay_mark("");
+        tri_trace->stage = "write91";
+        TRY(trident_indexed_write(d, d->cur_vga_base, 0x91, 0));
+        overlay_mark("W91");
+        tri_trace->stage = "read91";
+        TRY(trident_indexed_read(d, d->cur_vga_base, 0x91, &value));
+        serial_puts_polled("R91=");
+        serial_diag_hex(value, 2);
+        overlay_mark("");
+        return 0;
+    }
     TRY(video_vblank(d));
     TRY(trident_indexed_write(d, d->cur_vga_base, 0x8E, VIDEO_STOP_CONTROL));
     return trident_indexed_write(d, d->cur_vga_base, 0x91, 0);
@@ -142,13 +172,24 @@ static int video_clock(struct trident_device *d, u32 *now_ms);
 int tri_video_stop(struct trident_device *d, bool shutdown)
 {
     if (!d) return TRI_E_INVAL;
+    if (tri_trace && shutdown && d->video.layer_sync) {
+        *tri_trace = (struct overlay_trace){.active=1, .stage="unbind"};
+        overlay_mark("STOP");
+    }
     d->video.clip_valid = false;
     if (shutdown) {
         if (d->video.layer_sync) gfxsync_unbind(d->video.layer_sync);
         d->video.layer_sync = NULL;
         if (d->video.status & TRI_VIDEO_ON) TRY(video_disable(d));
-        if (d->video.allocation.allocated)
+        if (d->video.allocation.allocated) {
+            if (tri_trace && tri_trace->active) tri_trace->stage = "free";
             TRY(tri_vram_free(d, &d->video.allocation));
+            if (tri_trace && tri_trace->active) {
+                overlay_mark("FREE");
+                tri_trace->stage = "repaint";
+                tri_trace->first_row = 1;
+            }
+        }
         d->video.status = 0;
         d->video.polling = false;
     } else if (d->video.status & TRI_VIDEO_ON) {
@@ -644,6 +685,42 @@ int tri_video_layer_open(struct trident_device *d, u32 w, u32 h)
     return trident_video_reset(d);
 }
 
+static void video_dump(struct trident_device *d, u32 face)
+{
+    static bool sent;
+    if (sent || !tri_trace) return;
+    sent = true;
+    const struct tri_draw *t = d->draw;
+    serial_puts_polled("V=");
+    serial_diag_hex(t ? t->block.off : 0, 8);
+    serial_puts_polled("+");
+    serial_diag_hex(t ? t->block.bytes : 0, 8);
+    serial_puts_polled(" VIDEO=");
+    serial_diag_hex(d->video.allocation.off, 8);
+    serial_puts_polled("+");
+    serial_diag_hex(d->video.allocation.bytes, 8);
+    serial_puts_polled(" FACE=");
+    serial_diag_hex(face, 8);
+    serial_puts_polled("+");
+    serial_diag_hex(d->video.layer_pitch * d->video.layer_h, 8);
+    serial_puts_polled(" GE=");
+    serial_diag_hex(d->settings.ge, 8);
+    serial_puts_polled("\n");
+    for (int i = 0x80; i <= 0x97; i++) {
+        u8 value;
+        int rc = trident_indexed_read(d, d->cur_vga_base, i, &value);
+        serial_puts_polled("CR");
+        serial_diag_hex(i, 2);
+        if (rc) {
+            overlay_error("", rc);
+            return;
+        }
+        serial_puts_polled("=");
+        serial_diag_hex(value, 2);
+        serial_puts_polled("\n");
+    }
+}
+
 int tri_video_layer_frame(struct trident_device *d, const u8 *yuy2, u32 src_pitch,
                           const struct tri_rect *src, const struct tri_rect *dst,
                           u32 key, bool setup)
@@ -667,6 +744,7 @@ int tri_video_layer_frame(struct trident_device *d, const u8 *yuy2, u32 src_pitc
                           src->x2 - src->x1, src->y2 - src->y1,
                           dst->x2 - dst->x1, dst->y2 - dst->y1));
         v->status = TRI_VIDEO_ON;
+        video_dump(d, off + top);
     } else {
         u32 addr = (off + v->layer_skip) >> 3;
         TRY(video_pair(d, 0x92, addr));

@@ -91,7 +91,15 @@ static int repaint(struct layer_head *h, const struct layer_candidate *layers, c
         for (int i = 0; i < band.h; ++i) {
             u8 *line = h->row + i * pitch;
             compose(h, layers, x, y + i, r->w, line);
+            if (overlay_trace.first_row) {
+                overlay_mark("COMPOSE");
+                overlay_trace.stage = "front";
+            }
             rc = ops->front_row(h->bind_ctx, x, y + i, r->w, line);
+            if (overlay_trace.first_row) {
+                overlay_trace.first_row = 0;
+                if (!rc) overlay_trace.stage = "later rows";
+            }
             if (rc) return rc;
         }
     }

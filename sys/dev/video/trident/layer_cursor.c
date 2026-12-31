@@ -6,11 +6,13 @@
 static void bind(void *provider, u32 head, void *ctx, struct layer_head *h)
 {
     ((struct tri_draw *)ctx)->layers = h;
+    tri_trace = h->trace;
 }
 
 static void unbind(void *ctx)
 {
     ((struct tri_draw *)ctx)->layers = NULL;
+    tri_trace = NULL;
 }
 
 static struct GfxCursorImage image(const struct layer_candidate *c)
@@ -76,7 +78,11 @@ static int display(void *ctx, const struct layer_candidate *c, struct layer_res 
 static int stop(void *ctx, struct layer_res *r, u32 dl)
 {
     struct trident_device *d = ((struct tri_draw *)ctx)->device;
-    if (r->device_res == &d->video) return tri_video_stop(d, true) ? OS32_ERR_IO : 0;
+    if (r->device_res == &d->video) {
+        int rc = tri_video_stop(d, true);
+        if (rc && tri_trace && tri_trace->active) tri_trace->rc = rc;
+        return rc ? OS32_ERR_IO : 0;
+    }
     return tri_cursor_show(((struct tri_draw *)ctx)->device, false) ? OS32_ERR_IO : 0;
 }
 

@@ -31,6 +31,7 @@
  */
 #include "kdebug_measure.h"
 #include "trident.h"
+#include "sys/hal/gfx/v2/layer_private.h"
 #include "sys/dev/char/serial.h"
 
 /* R:147-189, 96xx access widths are retained at each call site. */
@@ -139,13 +140,29 @@ static int ge_poll(struct trident_device *d)
         u8 status;
         if (!d->io || !d->io->read8) return TRI_E_INVAL;
         KDEBUG_ACCOUNT(++d->accel.io_accesses);
-        TRY(trident_read8(d, TRI_SPACE_REGS, GE_STATUS, &status));
+        if (tri_trace && tri_trace->first_row && !tri_trace->ge) {
+            tri_trace->ge = 1;
+            tri_trace->stage = "GE read";
+            overlay_mark("GE?");
+            int rc = trident_read8(d, TRI_SPACE_REGS, GE_STATUS, &status);
+            if (rc) {
+                tri_trace->rc = rc;
+                return rc;
+            }
+            serial_puts_polled("GE=");
+            serial_diag_hex(status, 2);
+            overlay_mark("");
+            tri_trace->stage = "GE busy";
+        } else {
+            TRY(trident_read8(d, TRI_SPACE_REGS, GE_STATUS, &status));
+        }
         if (!(status & GE_BUSY)) return TRI_OK;
         if (++count == GE_POLL_FIRST) {
             serial_puts("Trident: BitBLT engine time-out.\n");
             count = GE_POLL_RESTART;
             if (++timeout == GE_POLL_REPORTS) {
                 TRY(ge_write8(d, GE_STATUS, 0));
+                if (tri_trace && tri_trace->first_row) tri_trace->rc = TRI_E_TIMEOUT;
                 return TRI_E_TIMEOUT;
             }
         }

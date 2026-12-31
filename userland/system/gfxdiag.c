@@ -11,7 +11,7 @@
 #include <string.h>
 
 static KernelAPI *api;
-static int seconds;
+static int seconds, overlay_diag_mode;
 int gfxdiag_legacy(KernelAPI *api, int step, int seconds, const char **where, int *height);
 
 static void print(const char *s)
@@ -1067,10 +1067,11 @@ int main(int argc, char **argv, KernelAPI *kernel)
     }
     int is_video = !strcmp(item, "video");
     int is_overlay = !strcmp(item, "overlay");
-    if (argc > 2 || (!is_overlay && !is_video && strcmp(item, "dev") && strcmp(item, "3d") && strcmp(item, "display") && strcmp(item, "owner") &&
+    overlay_diag_mode = is_overlay && argc == 3 && !strcmp(argv[2], "diag");
+    if ((argc > 2 && !overlay_diag_mode) || (!is_overlay && !is_video && strcmp(item, "dev") && strcmp(item, "3d") && strcmp(item, "display") && strcmp(item, "owner") &&
                      strcmp(item, "surface") && strcmp(item, "mode") && strcmp(item, "rotate") &&
                      strcmp(item, "scroll") && strcmp(item, "stretch8") && strcmp(item, "palblit") && strcmp(item, "calc"))) {
-        print("Usage: gfxdiag [display|owner|surface|stretch8|palblit|calc|mode|rotate|video|overlay|mpeg|3d|dev|scroll|legacy [step]] [-t seconds]\n");
+        print("Usage: gfxdiag [display|owner|surface|stretch8|palblit|calc|mode|rotate|video|overlay [diag]|mpeg|3d|dev|scroll|legacy [step]] [-t seconds]\n");
         return 2;
     }
     GX *g;

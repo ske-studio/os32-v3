@@ -91,20 +91,28 @@ static int overlay_caption(struct overlay_diag *d, const char *text)
 
 static const char *const overlay_names[] = {"yuy2","yv12","i420","nv12","edge-tl","edge-br","key"};
 
-static int overlay_route_line(struct overlay_diag *d, int frame, const char *driver, GXRect target)
+static int overlay_route(struct overlay_diag *d, int frame, GXRect target, const char **route)
 {
     stage = "check";
     int how = overlay_set(d, frame, target, GFX2_VIDEO_FILTER_NEAREST, 0, 1);
     if (how != GFX2_HOW_SW && how != GFX2_HOW_HW) return how ? how : 1;
-    const char *route = "cpu";
+    *route = "cpu";
     if (how == GFX2_HOW_HW) {
         GFX2_ExtCaps c;
         stage = "caps";
         u32 code = GFX2_VIDEO_CAP(4, d->frame[frame].frame.fmt, GFX2_VIDEO_FILTER_NEAREST);
         int rc = api->gfx2_ext_caps(d->a, d->ag, code, &c);
         if (rc) return rc;
-        route = c.hw ? "layer" : "blit";
+        *route = c.hw ? "layer" : "blit";
     }
+    return 0;
+}
+
+static int overlay_route_line(struct overlay_diag *d, int frame, const char *driver, GXRect target)
+{
+    const char *route;
+    int rc = overlay_route(d, frame, target, &route);
+    if (rc) return rc;
     snprintf(d->lines[frame], sizeof(d->lines[frame]), "gfxdiag overlay driver=%s fmt=%s route=%s\n",
              driver, overlay_names[frame], route);
     return 0;
@@ -147,6 +155,49 @@ static int overlay_motion(struct overlay_diag *d, GXRect target)
     return gfx2_draw_cursor_show(g, 0, 0);
 }
 
+static int overlay_off(struct overlay_diag *d)
+{
+    GFX2_VideoOverlayOff off = {.h = {.code = GFX2_EXT_OVERLAY_OFF, .bytes = sizeof(off)}};
+    return gfx2_draw_extended(d->g, NULL, NULL, NULL, &off.h);
+}
+
+static void overlay_log(const char *name, const char *when, const char *route, int rc)
+{
+    char line[80];
+    snprintf(line, sizeof(line), "%s %s route=%s rc=%d\r\n", name, when, route, rc);
+    api->serial_puts(line);
+}
+
+static int overlay_steps(struct overlay_diag *d, GXRect center)
+{
+    static const struct {
+        const char *name;
+        int frame, delay;
+    } steps[] = {
+        {"1 yv12", 1, 3}, {"1 off", -1, 0}, {"2 yuy2", 0, 4},
+        {"3 off", -1, 3}, {"4 yuy2", 0, 4}, {"5 yv12", 1, 3}
+    };
+    const char *route = "cpu";
+    for (unsigned i = 0; i < sizeof(steps) / sizeof(steps[0]); i++) {
+        int frame = steps[i].frame;
+        int rc = frame < 0 ? 0 : overlay_route(d, frame, center, &route);
+        stage = steps[i].name;
+        overlay_log(stage, "begin", rc ? "?" : route, rc);
+        if (rc) {
+            overlay_log(stage, "end", "?", rc);
+            return rc;
+        }
+        rc = frame < 0 ? overlay_off(d) :
+             overlay_set(d, frame, center, GFX2_VIDEO_FILTER_NEAREST, 0, 0);
+        overlay_log(stage, "end", route, rc);
+        if (rc) return rc;
+        u32 start = api->get_tick();
+        while (api->get_tick() - start < (u32)steps[i].delay * OS32_TICK_HZ)
+            api->sys_yield();
+    }
+    return 0;
+}
+
 static int overlay_run(GX *g, u32 a, u32 ag, int w, int h, const char *driver,
                        u32 colors, struct overlay_diag *d)
 {
@@ -157,7 +208,7 @@ static int overlay_run(GX *g, u32 a, u32 ag, int w, int h, const char *driver,
     int rc = gfx2_draw_screen(g, &d->screen);
     if (!rc && colors) rc = video_palette(g);
     int accelerated = 0;
-    for (int i = 0; !rc && i < 5; i++) {
+    for (int i = 0; !rc && i < (overlay_diag_mode ? 2 : 5); i++) {
         u32 fmt = formats[i == 4 ? d->m[0] : i];
         GFX2_ExtCaps c;
         stage = "caps";
@@ -199,6 +250,10 @@ static int overlay_run(GX *g, u32 a, u32 ag, int w, int h, const char *driver,
         stage = "draw";
         rc = overlay_bands(d, (GXRect){0,0,w,h});
     }
+    if (overlay_diag_mode) {
+        if (!rc) rc = overlay_steps(d, center);
+        goto cleanup;
+    }
     for (int i = 0; !rc && i < 7; i++) {
         stage = "draw";
         rc = overlay_caption(d, scenes[i].caption);
@@ -230,11 +285,13 @@ static int overlay_run(GX *g, u32 a, u32 ag, int w, int h, const char *driver,
         if (!rc) rc = overlay_caption(d, "8 motion bar moves right, cursor crosses without trails");
         if (!rc) rc = overlay_motion(d, center);
     }
-    GFX2_VideoOverlayOff off = {.h = {.code = GFX2_EXT_OVERLAY_OFF, .bytes = sizeof(off)}};
+cleanup:
     if (!rc) stage = "off";
-    int release = gfx2_draw_extended(g, NULL, NULL, NULL, &off.h);
+    if (overlay_diag_mode) overlay_log("cleanup off", "begin", "cpu", rc);
+    int release = overlay_off(d);
+    if (overlay_diag_mode) overlay_log("cleanup off", "end", "cpu", release);
     if (!rc) rc = release;
-    if (!rc) {
+    if (!rc && !overlay_diag_mode) {
         stage = "draw";
         rc = overlay_caption(d, "9 off stripes only");
         if (!rc) diag_wait_key(api, seconds);
