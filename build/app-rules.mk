@@ -147,7 +147,7 @@ $(BUILD_OUT)/config/media-patent.flags: media-patent-force
 $(APP_OUT)/cmds/mplay.elf: $(BUILD_OUT)/config/media-patent.flags
 $(BUILD_OUT)/config/media-patent.ok: $(APP_OUT)/cmds/mplay.elf
 	@$(AR:%ar=%nm) $< > $@.tmp
-	@awk '/PVMP4Audio/ { a++ } /h264bsd/ { h++ } END { exit ($(MEDIA_PATENT) ? !a : a || h) }' $@.tmp
+	@awk '/PVMP4Audio/ { a++ } /h264bsd/ { h++ } END { exit ($(MEDIA_PATENT) ? !a || !h : a || h) }' $@.tmp
 	@rm -f $@.tmp
 	@touch $@
 

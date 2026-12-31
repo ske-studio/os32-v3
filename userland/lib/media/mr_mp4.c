@@ -4,10 +4,11 @@
 #define TAG(s) ((u32)(s)[0]<<24 | (u32)(s)[1]<<16 | (u32)(s)[2]<<8 | (s)[3])
 typedef struct { u64 at, end; u32 type, header; } Box;
 typedef struct { Box sz, offsets, map, time, keys, extra, edit; u32 type, codec, scale, ch, bits, hz; } Track;
-typedef struct { u64 off; u32 chunk, left, sample, run; } Mp4Cur;
+typedef struct { u64 off, ticks; u32 time_run, remaining, chunk, left, sample, run; } Mp4Cur;
 typedef struct {
     unsigned int *size, *map, *offset, *time, *key;
     u32 count, fixed, chunks, runs, wide, pcm, scale, times, keys;
+    u64 duration;
     s64 start;
     Mp4Cur cur;
 } Table;
@@ -211,6 +212,11 @@ static u32 mp4_step(Table *t, Mp4Cur *c, u64 room)
         if (frames) count = frames < c->left ? frames : c->left;
     }
     u32 n = t->fixed ? t->fixed * count : t->size[c->sample];
+    if (t->duration) {
+        c->ticks += t->time[2*c->time_run + 1];
+        if (!--c->remaining && ++c->time_run < t->times)
+            c->remaining = t->time[2*c->time_run];
+    }
     c->off += n;
     c->sample += count;
     c->left -= count;
@@ -220,7 +226,7 @@ static u32 mp4_step(Table *t, Mp4Cur *c, u64 room)
 
 static void rewind_table(Table *t)
 {
-    t->cur = (Mp4Cur){0};
+    t->cur = (Mp4Cur){.remaining = t->time[0]};
     chunk(t, &t->cur);
     while (t->size && t->cur.sample < t->count && !t->size[t->cur.sample])
         mp4_step(t, &t->cur, 0);
@@ -265,6 +271,8 @@ static int mp4_table(Mio *f, Track *track, Table *t, int video)
     for (u32 i = 0; i < t->times; i++) {
         if (!t->time[2*i]) return OS32_ERR_IO;
         total += t->time[2*i];
+        if (track->codec == MC_H264)
+            t->duration += (u64)t->time[2*i] * t->time[2*i + 1];
     }
     if (total != t->count) return OS32_ERR_IO;
     rewind_table(t);
@@ -321,7 +329,11 @@ static int add_track(Media *m, Track *track, int video, u32 scale)
         }
     }
     if (s.codec == MC_H264 || s.codec == MC_AAC) {
-        if (s.codec == MC_AAC) s.cut = 3;
+        s.cut = 3;
+        if (t->duration) {
+            s.period = mx_us(t->duration, track->scale) / t->count;
+            s.fps1000 = (u64)t->count * 1000 * track->scale / t->duration;
+        }
         Box b = track->extra;
         if (b.end > b.at) {
             s.extra_len = b.end - b.at;
@@ -447,7 +459,8 @@ static int mp4_fill(Media *m, int want)
             n += len;
         } while (m->st[i].cut != 3 && next.sample < t->count && next.off == off + n && next.off < end &&
                  (!t->pcm || end - next.off >= t->fixed));
-        int rc = n ? mx_push(m, i, off, n, MP_NOPTS, 0) : 1;
+        s64 pts = m->st[i].codec == MC_H264 ? t->start + mx_us(t->cur.ticks, t->scale) : MP_NOPTS;
+        int rc = n ? mx_push(m, i, off, n, pts, 0) : 1;
         if (rc < 0) return rc;
         if (!rc) {
             if (i != want && m->st[i].q.cap >= MEDIA_QMAX) {
@@ -486,12 +499,21 @@ static u32 mp4_sample(Table *t, s64 us)
     return t->count;
 }
 
-static s64 mp4_time(Table *t, u32 sample)
+/* Locate the timestamp and the stts run in the same walk. */
+static s64 mp4_time(Table *t, u32 sample, Mp4Cur *next)
 {
     u64 ticks = 0;
-    for (u32 i = 0; sample && i < t->times; i++) {
+    for (u32 i = 0; i < t->times; i++) {
         u32 n = t->time[2*i];
-        if (n > sample) n = sample;
+        if (sample < n) {
+            ticks += (u64)sample * t->time[2*i + 1];
+            if (next) {
+                next->ticks = ticks;
+                next->time_run = i;
+                next->remaining = n - sample;
+            }
+            break;
+        }
         ticks += (u64)n * t->time[2*i + 1];
         sample -= n;
     }
@@ -558,17 +580,21 @@ static int mp4_seek(Media *m, s64 us, int back, s64 *got)
 
     int last = sample == t->count;
     if (last) sample = t->keys ? t->key[t->keys - 1] - 1 : t->count - 1;
-    s64 at = mp4_time(t, sample);
+    Mp4Cur next = t->cur;
+    s64 at = mp4_time(t, sample, t->duration ? &next : NULL);
     if (last && at <= m->now) return 1;
     *got = at;
-    if (m->vi >= 0) mp4_goto(t, sample);
+    if (m->vi >= 0) {
+        t->cur = next;
+        mp4_goto(t, sample);
+    }
     if (m->ai >= 0) {
         Table *a = &mp->table[m->ai];
         sample = mp4_sample(a, at);
         if (sample == a->count) a->cur.off = m->f.size;
         else {
             mp4_goto(a, sample);
-            mp->sync = mp4_time(a, sample);
+            mp->sync = mp4_time(a, sample, NULL);
         }
     }
     return 0;

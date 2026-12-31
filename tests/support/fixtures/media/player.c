@@ -244,6 +244,24 @@ static s64 shown_pts;
 int __real_vout_show(MVout *, const MFrame *);
 int __wrap_vout_show(MVout *v, const MFrame *f)
 {
+    if (ps_scene >= 150) {
+        if (ps_scene == 152) { images++; return 0; }
+        int crop = ps_scene == 151;
+        s64 pts = images < 15 ? images*30000 : 450000 + (images-15)*110000/3;
+        FAIL_IF(f->pts != pts, "H264 stts");
+        int y = 40 + 4*images;
+        /* Four samples in each stripe, on either side of the crop boundaries. */
+        unsigned a, b, cb, cr;
+        __builtin_memcpy(&a, f->pl[0], 4);
+        __builtin_memcpy(&b, f->pl[0] + (crop ? 24 : 32), 4);
+        __builtin_memcpy(&cb, f->pl[1] + (crop ? 12 : 16), 4);
+        __builtin_memcpy(&cr, f->pl[2], 4);
+        if (!crop) y += 24;
+        FAIL_IF(a != y*0x01010101u || b != (y+64)*0x01010101u ||
+                cb != 176*0x01010101u || cr != 176*0x01010101u, "H264 crop");
+        images++;
+        return 0;
+    }
     if (mode >= PS_SEEK || ps_scene >= 112) shown_pts = f->pts;
     else if (mode >= PAIR) {
         int k = images + (mode == MISSING && images ? 5 : 0);
@@ -1006,6 +1024,23 @@ static int video_test(int scene)
     device = gx;
     device.api = &device_api;
     api.gfx2_lock = player_lock;
+    if (scene >= 150) {
+        int flags = scene == 153 ? MEDIA_NOAUDIO : scene == 154 ? MEDIA_NOVIDEO : 0;
+        ps_scene = scene;
+        mode = 5;
+        expected_rate = 44100;
+        if (scene != 153) out_start = expected_rate;
+        FAIL_IF(media_open("movie", flags, &m) || media_info(m, &info), "H264 open");
+        if (scene != 154) {
+            FAIL_IF(info.v_codec != MC_H264 || info.v_why ||
+                    info.v_w != (scene == 151 ? 50 : 64) || info.v_h != (scene == 151 ? 38 : 48) ||
+                    info.v_fps1000 != 30000 || media_video(m, &gx), "H264 info");
+        }
+        FAIL_IF(media_play(m) || !advance(m, 0, 0), "H264 play");
+        if (scene == 152) FAIL_IF(images != 30, "MKV H264 frames");
+        FAIL_IF(images != (scene == 154 ? 0 : 30), "H264 frames");
+        return media_close(m);
+    }
     if (scene >= 140) return avi_test(scene);
     if (scene >= 130) return ps_test(scene);
     if (scene >= 120) return mkv_test(scene);

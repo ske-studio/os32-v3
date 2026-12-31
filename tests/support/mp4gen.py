@@ -10,13 +10,13 @@ def box(name, body):
     return words(8 + len(body)) + name + body
 
 
-def track(video, entry, sizes, offsets, fixed=0, edit=b"", delta=1152, rate=44100):
+def track(video, entry, sizes, offsets, fixed=0, edit=b"", delta=1152, rate=44100, timing=None):
     count = len(sizes)
     scale, delta = (90000, 3000) if video else (rate, 1 if fixed else delta)
     mdhd = box(b"mdhd", words(0, 0, 0, scale, count * delta, 0))
     handler = box(b"hdlr", bytes(8) + (b"vide" if video else b"soun") + bytes(13))
     table = box(b"stsd", words(0, 1) + entry)
-    table += box(b"stts", words(0, 1, count, delta) if count else words(0, 0))
+    table += box(b"stts", timing or (words(0, 1, count, delta) if count else words(0, 0)))
     table += box(b"stsc", words(0, 1, 1, count // len(offsets), 1) if count else words(0, 0))
     table += box(b"stsz", words(0, fixed, count) + (b"" if fixed else words(*sizes)))
     table += box(b"co64", words(0, len(offsets)) + pack(f">{len(offsets)}Q", *offsets))
@@ -118,7 +118,7 @@ def scenes(fixture):
     yield 109, av[:i] + words(29) + av[i+4:]
 
 
-def m4a(frames, config, rate=44100, channels=1):
+def m4a(frames, config, rate=44100, channels=1, video=None, prefix=b""):
     private = bytes([5, len(config)]) + config if config else b""
     decoder = b"\x40\x15" + bytes(11) + private
     es = b"\0\1\0" + bytes([4, len(decoder)]) + decoder
@@ -128,6 +128,35 @@ def m4a(frames, config, rate=44100, channels=1):
     sizes = list(map(len, frames))
 
     def header(offset):
-        return box(b"moov", mvhd + track(False, entry, sizes, [offset], delta=1024, rate=rate))
+        sound = track(False, entry, sizes, [offset], delta=1024, rate=rate)
+        picture = video(offset + sum(sizes) + 8) if video else b""
+        return box(b"moov", mvhd + picture + sound)
 
-    return header(len(header(0)) + 8) + box(b"mdat", b"".join(frames))
+    return prefix + header(len(prefix) + len(header(0)) + 8) + box(b"mdat", b"".join(frames))
+
+
+def avc(stream, audio, mov=False):
+    """One AUD per picture, one SPS/PPS pair in avcC. Alternate stts runs."""
+    import re
+    samples = []
+    for nal in re.split(b"\x00\x00+\x01", stream)[1:]:
+        kind = nal[0] & 31
+        if kind == 7:
+            sps = nal
+        elif kind == 8:
+            pps = nal
+        elif kind == 9:
+            samples.append(b"")
+        else:
+            samples[-1] += words(len(nal)) + nal
+    config = b"\1" + sps[1:4] + b"\xff\xe1" + pack(">H", len(sps)) + sps
+    config += b"\1" + pack(">H", len(pps)) + pps
+    entry = box(b"avc1", bytes(78) + box(b"avcC", config))
+    data = b"".join(samples)
+
+    def video(offset):
+        return track(True, entry, list(map(len, samples)), [offset],
+                     timing=words(0, 2, 15, 2700, 15, 3300))
+
+    prefix = box(b"ftyp", b"qt  " + words(0) + b"qt  ") if mov else b""
+    return m4a(audio, b"\x12\x08", video=video, prefix=prefix) + box(b"mdat", data)

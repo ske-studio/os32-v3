@@ -78,6 +78,13 @@ def aac_scenes(player, patent, fixture):
                     print(f"FAIL {kind} frames")
                     raise Failure(f"{kind} frames")
                 subprocess.run([player, "reject", "absent"], input=stream, check=True, timeout=10)
+            movie = mp4gen.avc((fixture / "s.264").read_bytes(), raw)
+            crop = mp4gen.avc((fixture / "crop.264").read_bytes(), raw, mov=True)
+            mkv = (fixture / "av264.mkv").read_bytes()
+            for scene, stream in enumerate((movie, crop, mkv, movie, movie), 150):
+                out = subprocess.check_output([patent, "video", str(scene)], input=stream, timeout=10)
+                if len(out) != (0 if scene == 153 else len(pcm)):
+                    raise Failure("H264 audio frames")
             latm = ts.replace(b"\x0f\xe1\x01\xf0\0", b"\x11\xe1\x01\xf0\0")
             for why, stream in (("AAC LATM", latm), ("AAC", mp4gen.m4a(raw, b"")),
                                 ("AAC", aac_avi(raw, 255, b"")), ("AAC", aac_avi(frames, 255)),
@@ -358,7 +365,9 @@ def verify(config):
         formats = Path("userland/lib/media/formats.c")
         run("cc", *flags, "-DMEDIA_PATENT=1", "-c", formats, "-o", Path(tmp) / "formats_pat.o")
         extra = objects([*sorted(Path("lib/media/aacdec").glob("*.c")),
-                         Path("userland/lib/media/patent/md_aac.c")],
+                         *sorted(Path("lib/media/h264bsd").glob("*.c")),
+                         *sorted(Path("userland/lib/media/patent").glob("*.c"))],
+                        "-I" + str(Path("lib/media/h264bsd").resolve()),
                         "-I" + str(Path("lib/media/aacdec").resolve()))
         run("cc", link, *(p for p in base if p.name != "formats.o"),
             Path(tmp) / "formats_pat.o", *extra, "-o", patent)

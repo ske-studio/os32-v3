@@ -20,7 +20,7 @@
 # ----------------------------------------------------------------------------
 
 # 依存なし (KAPI の共有ヘッダだけで完結する)
-INC_libos32media    = -Ilib/media/pl_mpeg -Ilib/media/minimp3 -Ilib/dr_flac $(TREMOR_INC) $(NESTEGG_INC) -Ilib/media/ac3 -Ilib/media/aacdec
+INC_libos32media    = -Ilib/media/pl_mpeg -Ilib/media/minimp3 -Ilib/dr_flac $(TREMOR_INC) $(NESTEGG_INC) -Ilib/media/ac3 -Ilib/media/aacdec -Ilib/media/h264bsd
 INC_libos32cd       = -Ilib/dr_flac -Ilib
 INC_libmmtime       = -Iuserland/lib/mmtime
 INC_libos32math     = -Iuserland/lib/math
@@ -275,8 +275,8 @@ $(HSYNC_OBJ): | $(ABI_CONTRACT_ORDER)
 ALL_LIB_ARCHIVES += $(GFX2_OBJ) $(LIBDIR)/libos32tilemap.a $(LIBDIR)/libzinflate.a
 
 # SDK の ALL_LIB_ARCHIVES には載せない。
-PAT_SRC := $(wildcard lib/media/aacdec/*.c)
-PAT_OBJ := $(addprefix $(LIB_PREFIX),$(PAT_SRC:.c=_prog.o) userland/lib/media/patent/md_aac.o)
+PAT_SRC := $(wildcard lib/media/aacdec/*.c lib/media/h264bsd/*.c)
+PAT_OBJ := $(addprefix $(LIB_PREFIX),$(PAT_SRC:.c=_prog.o) userland/lib/media/patent/md_aac.o userland/lib/media/patent/md_h264.o)
 PAT_FORMATS := $(LIB_PREFIX)userland/lib/media/formats_pat.o
 ALL_LIB_OBJ += $(PAT_OBJ) $(PAT_FORMATS)
 

@@ -123,3 +123,14 @@ media_core が tone.aac の頭を外し、tests/support の mp4gen・mkvgen で�
 ```sh
 ffmpeg -f lavfi -i testsrc2=size=64x48:rate=30:duration=1 -i tone.aac -c:v libx264 -profile:v baseline -g 10 -b:v 20k -c:a copy -muxdelay 0.7 -pat_period 1 av264.ts
 ```
+
+段 13a (MEDIA_STAGE12_DESIGN §8)。左 8・上 6 画素を除く切り抜きと、絵ごとに明るさが変わる縞。
+
+```sh
+for name in s crop; do
+ opt=aud=1
+ if [ "$name" = crop ]; then opt=aud=1:crop-rect=8,6,6,4; fi
+ ffmpeg -loglevel error -f lavfi -i "nullsrc=s=64x48:r=30:d=1,geq=lum='40+4*N+64*gte(X,32)+24*lt(Y,6)':cb='80+96*gte(X,16)':cr='176-96*gte(X,16)'" -c:v libx264 -profile:v baseline -g 10 -qp 12 -x264-params "$opt" -f h264 "$name.264"
+done
+ffmpeg -loglevel error -r 30 -i s.264 -i tone.aac -c copy av264.mkv
+```
