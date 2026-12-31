@@ -24,6 +24,14 @@ static void tables(void)
 }
 
 #define CLIP(c) ((c) < 0 ? 0 : (c) > 16383 ? 255 : (c) >> 6)
+static inline void put_word(u8 *dst, uint32_t word)
+{
+#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+    word = __builtin_bswap32(word);
+#endif
+    __builtin_memcpy(dst, &word, 4);
+}
+
 #if defined(__i386__) || defined(__x86_64__)
 #include <mmintrin.h>
 __attribute__((target("mmx")))
@@ -90,24 +98,49 @@ static __attribute__((noinline)) void vout_yuv_row(u8 *dst, const u8 *y,
     }
     _mm_empty();
 #endif
-    for (; x < w; x++) {
-        int l = lum[y[x]], u = cb[x/2], v = cr[x/2];
-        int r = CLIP(l + red[v]), g = CLIP(l + gu[u] + gv[v]), b = CLIP(l + blue[u]);
-        if (fmt == GFX2_FMT_INDEX8) {
-            int d = phase[x & 3];
-            dst[x] = ri[r+d] + gi[g+d] + bi[b+d];
-        } else if (fmt == GFX2_FMT_RGB565) {
-            u16 c = ((r & 248) << 8) | ((g & 252) << 3) | (b >> 3);
-#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
-            c = __builtin_bswap16(c);
-#endif
-            __builtin_memcpy(dst + 2*x, &c, 2);
+    /* 幅は偶数。末尾だけ 2 画素になる。 */
+    for (; x < w; x += 4) {
+        uint32_t yy = 0, packed = 0;
+        u16 cb2 = 0, cr2 = 0;
+        int count = w - x >= 4 ? 4 : 2;
+        if (count == 4) {
+            __builtin_memcpy(&yy, y + x, 4);
+            __builtin_memcpy(&cb2, cb + x/2, 2);
+            __builtin_memcpy(&cr2, cr + x/2, 2);
         } else {
-            uint32_t c = (r << 16) | (g << 8) | b;
+            __builtin_memcpy(&yy, y + x, 2);
+            __builtin_memcpy(&cb2, cb + x/2, 1);
+            __builtin_memcpy(&cr2, cr + x/2, 1);
+        }
 #if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
-            c = __builtin_bswap32(c);
+        yy = __builtin_bswap32(yy);
+        cb2 = __builtin_bswap16(cb2);
+        cr2 = __builtin_bswap16(cr2);
 #endif
-            __builtin_memcpy(dst + 4*x, &c, 4);
+        for (int i = 0; i < count; i++) {
+            int l = lum[(yy >> (8*i)) & 255];
+            int u = (cb2 >> (8*(i/2))) & 255, v = (cr2 >> (8*(i/2))) & 255;
+            int r = CLIP(l + red[v]), g = CLIP(l + gu[u] + gv[v]), b = CLIP(l + blue[u]);
+            if (fmt == GFX2_FMT_INDEX8) {
+                int d = phase[i];
+                packed |= (uint32_t)(ri[r+d] + gi[g+d] + bi[b+d]) << (8*i);
+            } else if (fmt == GFX2_FMT_RGB565) {
+                uint32_t c = ((r & 248) << 8) | ((g & 252) << 3) | (b >> 3);
+                packed |= c << (16*(i & 1));
+                if (i & 1) {
+                    put_word(dst + 2*(x+i-1), packed);
+                    packed = 0;
+                }
+            } else {
+                put_word(dst + 4*(x+i), (r << 16) | (g << 8) | b);
+            }
+        }
+        if (fmt == GFX2_FMT_INDEX8) {
+            if (count == 4) put_word(dst + x, packed);
+            else {
+                dst[x] = packed;
+                dst[x+1] = packed >> 8;
+            }
         }
     }
 }
@@ -231,6 +264,12 @@ static int decode_frames(MVout *v, u32 fw, u32 fh, int hw)
     return 0;
 }
 
+static int band_rows(u32 pitch)
+{
+    int rows = 32768 / pitch;
+    return rows < 8 ? 8 : rows;
+}
+
 int vout_open(MVout *v, GX *g, const MStream *s)
 {
     GXSurface *screen;
@@ -275,7 +314,7 @@ int vout_open(MVout *v, GX *g, const MStream *s)
     if (v->hw) return 0;
     v->line = malloc(v->w * v->cpp);
     v->xmap = malloc(w * sizeof(u16));
-    v->out = malloc(w * h * v->cpp);
+    v->out = malloc(w * band_rows(w * v->cpp) * v->cpp);
     if (!v->line || !v->xmap || !v->out) rc = OS32_ERR_NOSPC;
     if (!rc && v->cpp == 1) {
         u32 rgb[216];
@@ -292,44 +331,61 @@ int vout_open(MVout *v, GX *g, const MStream *s)
     return 0;
 }
 
+static void scale_row(const MVout *v, u8 *row)
+{
+    const u16 *map = v->xmap;
+    int w = v->target.w, x = 0;
+    if (v->cpp == 1) {
+        const u8 *src = v->line;
+        for (; x + 4 <= w; x += 4) {
+            u8 pixels[4] = {src[map[x]], src[map[x+1]], src[map[x+2]], src[map[x+3]]};
+            __builtin_memcpy(row + x, pixels, 4);
+        }
+        for (; x < w; x++) row[x] = src[map[x]];
+    } else if (v->cpp == 2) {
+        const u16 *src = (const u16 *)v->line;
+        for (; x < w; x += 2) {
+            u16 pixels[2] = {src[map[x]], src[map[x+1]]};
+            __builtin_memcpy(row + 2*x, pixels, 4);
+        }
+    } else {
+        const uint32_t *src = (const uint32_t *)v->line;
+        for (; x < w; x++) __builtin_memcpy(row + 4*x, src + map[x], 4);
+    }
+}
+
 static int show_planes(MVout *v, const MFrame *f)
 {
     if (v->hw) return overlay_show(v, f);
     GXRect t = v->target;
-    const u16 *map = v->xmap;
     u32 pitch = t.w * v->cpp;
-    for (int ty = 0, prev = -1; ty < t.h; ty++) {
-        if (ty && !(ty & 63) && v->pump && sndl_pump()) return OS32_ERR_IO;
-        int sy = ty * v->h / t.h;
-        u8 *row = v->out + ty * pitch;
-        if (sy == prev) {
-            memcpy(row, row - pitch, pitch);
-            continue;
+    int rows = band_rows(pitch), prev = -1;
+    for (int top = 0; top < t.h; top += rows) {
+        GXRect band = {t.x, t.y + top, t.w, t.h - top < rows ? t.h - top : rows};
+        for (int y = 0; y < band.h; y++) {
+            int sy = (top + y) * v->h / t.h;
+            u8 *row = v->out + y * pitch;
+            if (sy == prev && y) {
+                memcpy(row, row - pitch, pitch);
+                continue;
+            }
+            if (sy != prev) {
+                vout_yuv_row(v->line, f->pl[0] + sy * f->pitch[0],
+                             f->pl[1] + sy/2 * f->pitch[1], f->pl[2] + sy/2 * f->pitch[2],
+                             v->w, v->fmt, sy);
+                prev = sy;
+            }
+            scale_row(v, row);
         }
-        prev = sy;
-        vout_yuv_row(v->line, f->pl[0] + sy * f->pitch[0],
-                     f->pl[1] + sy/2 * f->pitch[1], f->pl[2] + sy/2 * f->pitch[2],
-                     v->w, v->fmt, sy);
-#define SCALE(type) do { \
-        const type *src = (const type *)v->line; \
-        type *out = (type *)row; \
-        for (int x = 0; x < t.w; x++) out[x] = src[map[x]]; \
-    } while (0)
-        switch (v->cpp) {
-        case 1: SCALE(u8); break;
-        case 2: SCALE(u16); break;
-        case 4: SCALE(uint32_t); break;
-        }
-#undef SCALE
+        GFX2_Op op = {.op = GFX2_OP_HOSTDATA, .dst = v->sid, .dx = band.x, .dy = band.y,
+                      .dw = band.w, .dh = band.h, .pitch = pitch, .data = (u32)v->out};
+        u32 done, fence;
+        int rc = kapi->gfx2_submit(v->a, &op, 1, v->ag, &done, &fence);
+        if (rc) return rc;
+        if ((rc = gfx2_draw_present(v->g, &band))) return rc;
+        if (v->pump && sndl_pump()) return OS32_ERR_IO;
     }
-    GFX2_Op op = {.op = GFX2_OP_HOSTDATA, .dst = v->sid, .dx = t.x, .dy = t.y,
-                  .dw = t.w, .dh = t.h, .pitch = pitch, .data = (u32)v->out};
-    u32 done, fence;
-    if (v->pump && sndl_pump()) return OS32_ERR_IO;
-    int rc = kapi->gfx2_submit(v->a, &op, 1, v->ag, &done, &fence);
-    if (rc) return rc;
-    if (v->pump && sndl_pump()) return OS32_ERR_IO;
-    return gfx2_draw_present(v->g, &t);
+    return 0;
 }
 
 int vout_show(MVout *v, const MFrame *f)

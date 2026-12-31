@@ -18,12 +18,28 @@ int gfxsync_row_write(GfxSyncCtx *c, u32 off, const u8 *src, u32 bytes)
 {
     if (!c || !src || !c->t.va || off > c->t.bytes || bytes > c->t.bytes - off)
         return OS32_ERR_INVAL;
+    if (c->cfg.method == GFXSYNC_M_PLAIN && c->cfg.unit == 4) {
+        volatile u8 *dst = c->t.va + off;
+        u32 i = 0;
+        for (; i < bytes && ((unsigned long)(dst + i) & 3u); ++i)
+            dst[i] = src[i];
+        for (; bytes - i >= 4; i += 4) {
+            u32 v;
+            __builtin_memcpy(&v, src + i, sizeof v);
+            if (__BYTE_ORDER__ == __ORDER_BIG_ENDIAN__) v = __builtin_bswap32(v);
+            arch_vram_write32_le(dst + i, v);
+        }
+        for (; i < bytes; ++i) dst[i] = src[i];
+        return 0;
+    }
     for (u32 i = 0; i < bytes;) {
         u32 n = c->cfg.unit;
         if ((n != 2 && n != 4) || (((unsigned long)(c->t.va + off + i)) & (n - 1)) || bytes - i < n)
             n = 1;
         if (n == 4) {
-            u32 v = (u32)src[i] | (u32)src[i+1] << 8 | (u32)src[i+2] << 16 | (u32)src[i+3] << 24;
+            u32 v;
+            __builtin_memcpy(&v, src + i, sizeof v);
+            if (__BYTE_ORDER__ == __ORDER_BIG_ENDIAN__) v = __builtin_bswap32(v);
             arch_vram_write32_le(c->t.va + off + i, v);
         } else if (n == 2) {
             u16 v = (u16)((u32)src[i] | (u32)src[i+1] << 8);

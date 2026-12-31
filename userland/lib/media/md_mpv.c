@@ -266,6 +266,7 @@ static int mpv_put(void *ctx, const MUnit *u)
             int rc = slice(d, b, code - 1);
             if (rc < 0) return rc;
             if (!rc) goto broken;
+            if (d->vo->dec == 2 && d->vo->pump && sndl_pump()) return OS32_ERR_IO;
         }
         if (b->bad || b->pos > b->end) goto broken;
         pos += (b->pos + 7) / 8;
@@ -304,8 +305,16 @@ static int mpv_get(void *ctx, MFrame **out)
     d->head.src[0] = is_b ? fa[old ^ 1].frame :
                      d->type == MPV_P ? fa[old].frame : (GFX2_VideoFrame){0};
     d->head.src[1] = is_b ? fa[old].frame : (GFX2_VideoFrame){0};
-    int rc = gfx2_mpeg_items(d->vo->g, &d->head, d->item, d->cols * d->rows, d->level);
-    if (rc < 0) return rc;
+    u32 step = d->vo->dec == 2 ? d->cols : d->count;
+    const u32 *level = d->level;
+    for (u32 i = 0; i < d->count; i += step) {
+        int rc = gfx2_mpeg_items(d->vo->g, &d->head, d->item + i, step, level);
+        if (rc < 0) return rc;
+        if (i + step == d->count) break;
+        if (d->vo->pump && sndl_pump()) return OS32_ERR_IO;
+        for (u32 j = i; j < i + step; j++)
+            for (int b = 0; b < 6; b++) level += d->item[j].n[b];
+    }
     d->have = 0;
     if (is_b) return frame(d, out, dst, d->pts);
 

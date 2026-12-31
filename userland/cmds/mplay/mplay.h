@@ -21,6 +21,7 @@ typedef struct {
     void (*close)(void);
 } Source;
 void print_info(const char *path, unsigned long ms, const char *detail);
+void play_error(unsigned long id, const char *en, ...) __attribute__((format(printf, 2, 3)));
 void unsupported(const char *path);
 void src_media_summary(void);
 int src_media_info(const char *path);

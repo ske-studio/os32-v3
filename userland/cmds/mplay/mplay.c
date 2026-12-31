@@ -29,19 +29,51 @@ GX *screen_open(void)
     return screen;
 }
 
-static const char *late[32];
-static int nlate;
+/* 画面を閉じると PowerMac の文字は消える。完成した文を NUL 区切りで残す。 */
+static char late[4096];
+static unsigned used;
 
-/* 画面を閉じると PowerMac の文字は消えるので、映像の後の文は閉じてから出す。 */
-void unsupported(const char *path)
+static void error_text(void *ctx, const char *p, unsigned len)
 {
-    if (!screen) {
-        os32_msg_printf(M_UNSUPPORTED, path, "MPEG-2");
+    unsigned *end = ctx;
+    if (len >= sizeof(late) - *end) {
+        *end = sizeof(late);
         return;
     }
-    for (int i = 0; i < nlate; i++)
-        if (late[i] == path) return;
-    if (nlate < 32) late[nlate++] = path;
+    memcpy(late + *end, p, len);
+    *end += len;
+}
+
+/* 失敗の文の引数はすべて %s。翻訳での順序の入れ替えにも従う。 */
+static void error_arg(void *ctx, const char *spec, char conv, OS32_MsgArg a)
+{
+    error_text(ctx, a.s, strlen(a.s));
+}
+
+void play_error(unsigned long id, const char *en, ...)
+{
+    static const OS32_MsgSink sink = {error_text, error_arg};
+    OS32_MsgArg args[9];
+    va_list ap;
+    va_start(ap, en);
+    int n = os32_msg_collect(en, ap, args);
+    va_end(ap);
+    unsigned end = used;
+    os32_msg_walk(os32_msg(id, en), args, n, &sink, &end);
+    if (end == sizeof(late)) return;
+    late[end] = 0;
+    if (!screen) {
+        os32_out("%s", late + used);
+        return;
+    }
+    for (unsigned i = 0; i < used; i += strlen(late + i) + 1)
+        if (!strcmp(late + i, late + used)) return;
+    used = end + 1;
+}
+
+void unsupported(const char *path)
+{
+    play_error(M_UNSUPPORTED, path, "MPEG-2");
 }
 
 int out_open(unsigned long hz)
@@ -208,7 +240,7 @@ done:
     s->close();
     if (*previous) os32_out("\n");
     if (result == UNSUPPORTED) unsupported(path);
-    if (result == ERROR) os32_out(os32_msg(M_READ_ERROR), path);
+    if (result == ERROR) play_error(M_READ_ERROR, path);
     return result;
 }
 
@@ -282,7 +314,7 @@ int main(int argc, char **argv, KernelAPI *api)
         } else if (++i == argc && repeat) i = start;
     }
     if (screen && gfx2_draw_close(screen)) status = 1;
-    for (int i = 0; i < nlate; i++) os32_msg_printf(M_UNSUPPORTED, late[i], "MPEG-2");
+    for (unsigned i = 0; i < used; i += strlen(late + i) + 1) os32_out("%s", late + i);
     src_media_summary();
     if (out_start && sndl_close(action == QUIT || action == ERROR ? SND2_CLOSE_ABORT : SND2_CLOSE_DRAIN))
         status = 1;

@@ -70,8 +70,8 @@ static int read_toc(const char *path, unsigned first, unsigned last)
 {
     int rc = cd_open(path, &cd);
     if (rc) {
-        if (rc == OS32_ERR_NOSYS) os32_msg_printf(M_UNSUPPORTED, path, "CD");
-        else os32_out(os32_msg(M_OPEN_ERROR), path);
+        if (rc == OS32_ERR_NOSYS) play_error(M_UNSUPPORTED, path, "CD");
+        else play_error(M_OPEN_ERROR, path);
         return 1;
     }
     cd_toc(cd, &toc);
@@ -82,7 +82,7 @@ static int read_toc(const char *path, unsigned first, unsigned last)
             audio[count++] = i;
     }
     if (count) return 0;
-    os32_out("%s", os32_msg(M_NO_AUDIO));
+    play_error(M_NO_AUDIO);
     cd_close(cd);
     return 1;
 }
@@ -102,9 +102,9 @@ int src_cd_info(const char *path)
 int src_cd_open(const char *path, unsigned first, unsigned last, int repeat, Source *s)
 {
     if (read_toc(path, first, last)) return 1;
-    if (out_open(44100)) os32_out("%s", os32_msg(M_NO_DEVICE));
+    if (out_open(44100)) play_error(M_NO_DEVICE);
     else if (cdp_start(cd, toc.t[audio[0]].number, toc.t[audio[count - 1]].number,
-                       repeat ? CDP_REPEAT : 0)) os32_out(os32_msg(M_READ_ERROR), path);
+                       repeat ? CDP_REPEAT : 0)) play_error(M_READ_ERROR, path);
     else {
         *s = (Source){step, cdp_pause, skip, seek_cd, line, cdp_volume, close_cd};
         return 0;

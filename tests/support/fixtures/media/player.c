@@ -231,7 +231,11 @@ static int ext_caps(u32 a, u32 gen, u32 code, GFX2_ExtCaps *out)
 int gx_live(GX *g) { return g == &gx || g == &device ? 0 : OS32_ERR_INVAL; }
 int gx_sync(GX *g)
 {
-    if (mode == SLOW2) clock_us += 500000;
+    static unsigned rows;
+    if (mode == SLOW2 && ++rows == coded_height() / 16) {
+        rows = 0;
+        clock_us += 500000;
+    }
     return gx_live(g);
 }
 
