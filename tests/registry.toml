@@ -17932,7 +17932,7 @@ mutations = [
     { id = "ignore_link", config = "pc98", when = "after_build", replace = "userland/lib/media/md_vorbis.c", old = "if ((u32)vi->rate != st->hz || (u32)vi->channels != st->ch) break;", new = "(void)vi;", fail = "FAIL Vorbis chain frames" },
     { id = "seek_clock", config = "pc98", when = "after_build", replace = "userland/lib/media/media.c", old = "m->samples = got * m->ao.fmt.rate / 1000000;", new = "m->samples = 0;", fail = "FAIL seek clock" },
     { id = "wrong_layer", config = "pc98", when = "after_build", replace = "userland/lib/media/mr_raw.c", old = "'0' + f.layer", new = "'1' + f.layer", fail = "FAIL MP3 format" },
-    { id = "short_silence", config = "pc98", when = "after_build", replace = "userland/lib/media/aout.c", old = "n >= 2 || a->done", new = "n >= 2", fail = "FAIL stop" },
+    { id = "short_silence", config = "pc98", when = "after_build", replace = "userland/lib/media/aout.c", old = "n >= 2 || a->done", new = "n >= 2", fail = "FAIL seek timeout" },
     { id = "ignore_mmx", config = "pc98", when = "after_build", replace = "userland/lib/media/media.c", old = "OS32_CPU_FPU | OS32_CPU_MMX", new = "OS32_CPU_FPU", fail = "FAIL cpu" },
 ]
 
