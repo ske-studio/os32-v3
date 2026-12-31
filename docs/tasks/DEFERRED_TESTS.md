@@ -1,6 +1,6 @@
 # 持越し台帳 — 延ばした試験・SKIP・ホストだけの合格・未結線
 
-> 状態: **現行 (2026-12-31)** — 開いている行は 83。実機に入っている版は Ra266 が ac9e69c (int-1231c)、G4 も ac9e69c (2026-12-31)。行を立てた・閉じた日と理由は各行と閉鎖台帳に書き、ここには足さない。
+> 状態: **現行 (2026-12-31)** — 開いている行は 86。実機に入っている版は Ra266 が ac9e69c (int-1231c)、G4 が d35452a (int-1231d) (2026-12-31)。行を立てた・閉じた日と理由は各行と閉鎖台帳に書き、ここには足さない。
 > 規則: **確かめ待ちの試験だけを持つ**。実装・設計・決定待ちの残りは計画の票 ([V3_PLAN §9](v3/V3_PLAN.md#9-台帳から移した残り-試験でない物) か担当の票) に置く (DECISIONS U98)。終わった行は、証拠の所在を票に書いてから 閉鎖台帳 (アーカイブ: `docs/archive/v3/DEFERRED_CLOSED.md`) へ移す (**元の票がアーカイブ済みなら、証拠の所在は閉鎖台帳の行と、その作業をした今の票に書く** — アーカイブは書き換えない、ユーザー決定 2026-10-22)。実行ログを貼らない。同じ延期を票・引き継ぎ・memory に写さない。
 > ここに行が無い SKIP・未実行は合格に数えない ([ROLES §4](agents/ROLES.md))。FAIL・crash・timeout を延期に書き換えない。関門に着いたら、その関門の行を全部消すまで次へ進まない。
 
@@ -13,13 +13,13 @@
 | (i') 実機 Ra266 — 診断像への入れ替えか実装が先 | 1: KSTK-DF |
 | (ii-a) 実機 Ra266 立会い — 鍵盤 | 4: FEP-A-REALHW・TRI-TEXT-STOP-RA266・INPUT-REPEAT・INPUT-S4-CANCEL |
 | (ii-b) 実機 Ra266 立会い — USB の抜き挿し | 6: USB-STAT-1・USB-CLOCK-RA266・USB-TICK-BUDGET-1・USB-LANG・XUSB-RA266・EHCI-PLUG-RA266 |
-| (ii-c) 実機 Ra266 立会い — 見る・聴く | 8: WIN-VRAM-RH・TRI-HPOS-RA266・T4T7-RH・T7B-REALHW・T3D2-D15・DEVRES-P1・GUI-TERM-LIVE-FONT・GF-DATA-RA266 |
+| (ii-c) 実機 Ra266 立会い — 見る・聴く | 9: WIN-VRAM-RH・TRI-HPOS-RA266・T4T7-RH・T7B-REALHW・T3D2-D15・DEVRES-P1・GUI-TERM-LIVE-FONT・GF-DATA-RA266・CD-AUDIO-RA266 |
 | (ii-d) 実機 Ra266 立会い — FD と CD | 3: LAN-BULK-RESCUE-FD・RA266-CD-UNIFY-INSTALL・FD-TRACK-WRITE |
-| (iii) 実機 PowerMac G4 (7400) | 9: R128-VIEW-G4・R128-3D-RAW・PPC-OPNA-S6・N11-RH・PPC-LINK-G4・PPC-USB-RH・PPC-SPLASH-G4・PPC-IME-RH・PPC-EHCI-G4 |
+| (iii) 実機 PowerMac G4 (7400) | 10: R128-VIEW-G4・R128-3D-RAW・PPC-OPNA-S6・N11-RH・PPC-LINK-G4・PPC-USB-RH・PPC-SPLASH-G4・PPC-IME-RH・PPC-EHCI-G4・CD-AUDIO-G4 |
 | (iv-b) pc98emu — NP21/W | 14: NOFPU-1・HOSTSVC-4・T4C1-GUEST・T4B-EXT2・H-7・SYNTH-IL・GFX2-W0-DIRECT-GUEST・SLIM-S4AB-GUEST・REDUNDANCY-E-GUEST・T3AB-R1・INPUT-V86・INPUT-CUI-BYTES・IO-TIER-LOAD・H-2 |
 | (iv-c) pc98emu — QEMU の PowerMac | 1: PPC-USB-LAN-RELEASE-DUP |
 | v3 の最終段 — 搭載メモリ量と構成ごと | 2: H-4・GFX-MODES-C480 |
-| 装置・像・道具が揃うのを待つ | 11: PPC-NEWLIB-HEAP-RECLAIM・PPC-7450-IDLE-SPIN・PPC-745X-NAP-ERRATA・PPC-MMU-RH・PPC-DEC-RATE-G4・NOFPU-RH・FEPLEARN-2・MUCOM-J-WASAPI・SYNTH-L4・I18N-PPC-SCREEN・USB-HID-NONBOOT |
+| 装置・像・道具が揃うのを待つ | 12: PPC-NEWLIB-HEAP-RECLAIM・PPC-7450-IDLE-SPIN・PPC-745X-NAP-ERRATA・PPC-MMU-RH・PPC-DEC-RATE-G4・NOFPU-RH・FEPLEARN-2・MUCOM-J-WASAPI・SYNTH-L4・I18N-PPC-SCREEN・USB-HID-NONBOOT・CD-USER-IMAGES |
 | その段の前に片付ける | 2: GUI-DIRECT-APPS・DF-NOSPC-REST |
 | 揺れ・検査と道具の側 | 22: PPC-USB-LANQ-DEADLINE・PPC-HWB-CMD-DEADLINE・PPC-ATA-GUEST-DEADLINE・PPC-BOOT-RETRY・FLAKY-PPC-SNDL-EXEC-1・FLAKY-B04-LIFETIME-PPC-MUT-1・FLAKY-PPC-LINK-SESSION-PAR・CI-EARLY-PPC-WEEKLY・CI-WAIT-PPC20・VERIFIED-SYMBOLS-DISK・HEADER-CHECK-NAMES・GFX2-D12-FIXTURE-MODEL・GFX2-K1C-P3・GF2-B4-ORACLE・PPC-BUILD-ROOT-ISO・REPRO-1・X-20・SPLASH-PROBE-1・CI-DROP-TRIBURST-1・CI-DROP-CDREAD-1・CI-DROP-GFINIT-1・CI-DROP-GF5-1 |
 
@@ -69,6 +69,7 @@ T4T7-RH が大きい束。まとめて 1 回。GF-DATA-RA266 は TV の線が要
 | DEVRES-P1 | 任意デバイス予約 (DEVICE_RESERVATION) 候補 ② の実機 ID10: Ra266＋液晶で PEGC・Cirrus・GF の各 cold CUI と GUI 往復を回し、カメラで同期・桁ずれ、シリアルで順序を見る (出所: 確定設計 docs/decisions/settings/DEVICE_RESERVATION_DESIGN.md の §8 の P1 の行、2026-12-19 に未実施で登録) | 試験の未実施 (実機) | 候補 ② を main に入れた後、実機の更新 (os32-realhw-update) と確かめ (os32-realhw-check) |
 | GUI-TERM-LIVE-FONT | GUI の端末 2 枚の字の形と、出力の読み手の引き継ぎ (前は端末 2 で「LIVE busy rc=-5」、端末 1 で「font: open rc= -4」が出た、req222・223) | NP21/W は合格 (req438、main 276af3789): 2 枚の字は画素単位で同じ、2 枚目は「Another terminal is reading output」、1 枚目を閉じると 2 枚目が使える。フォントはアプリの合計 12 本に拡張済み | 2026-12-30 の Ra266 で端末 2 枚の開閉は確かめたが、細い字はカメラで読めず、3 つは未確認。Ra266 の GUI で同じ 3 つを人が見て閉じる。PowerMac は GUI が入ってから PPC-GUI-TERM-SH-1 と一緒に |
 | GF-DATA-RA266 | GeForce の TV の経路だけ: TV の線をつなぎ、単独の mode の設定で READY rc=0 と、TV の mode の行が出る事 ([gf_display_data](../design/drivers/video/geforce/gf_display_data.md) §6.3 の R3。前の版とは比べない、U156) | TV 以外は Ra266 8d4031c で合格 (2026-12-29、ノートの evidence/2026-12-29/remote-accept/): `module rc=0 registered=1`、EDID、mode 72 行が装置の往復の後も同じ、hello_gfx 3 回。一覧に TV の行が出ない | ユーザーが TV の線をつないだ時 |
+| CD-AUDIO-RA266 | 実機 Ra266 で、`cdplay` の CD の音楽が途切れずに鳴るか。.cue + .bin と FLAC の .cue の両方。期待の出所: [CD_IMAGE_DESIGN](../decisions/fs/CD_IMAGE_DESIGN.md) §1b (1 回の読みを、積める量 約 93 ms より短くする)・§11 の手順 4、ユーザー 2026-12-31「CDのイメージからマウントしてCDを再生したい」 | 読みと FLAC の復号の時間は実機で測っていない。エミュレータの速さは実機の速さではない | ユーザーが Ra266 の前に居る時: HDD に置いた像を 1 曲ずつ最後まで聴き、音切れが無く、空白・`n`・`q` が効けば閉じる |
 
 ## (ii-d) 実機 Ra266 立会い — FD と CD
 
@@ -86,7 +87,7 @@ HDD への導入は済み (51f64a2、HFS のローダも同じ版)。
 
 | ID | 何を残したか | 理由・今までの記録 | 次にする事・閉じる条件 |
 |---|---|---|---|
-| R128-VIEW-G4 | Rage 128 の、カメラでは見えない所: 細かいちらつきと縦の筋、マウスの動き、窓を重ねて動かした時の欠け・跡、大きさを変えた後に前の絵の切れ端が残らないか ([RAGE128_DRV_DESIGN](../decisions/ppc/RAGE128_DRV_DESIGN.md) §11-1) | 2026-12-31 に、カメラと LAN で見える範囲は合格 (ac9e69c) | ユーザーが G4 の前に居る時: 窓を 2 つ重ねて動かす、Settings → Screen で 640x400 を試して戻す、960x600 の 32 ビットで GUI を触る |
+| R128-VIEW-G4 | Rage 128 の、カメラでは見えない所: 細かいちらつきと縦の筋、マウスの動き、窓を重ねて動かした時の欠け・跡、大きさを変えた後に前の絵の切れ端が残らないか ([RAGE128_DRV_DESIGN](../decisions/ppc/RAGE128_DRV_DESIGN.md) §11-1) | 2026-12-31 に、カメラと LAN で見える範囲は合格 (ac9e69c、起動時の自動の選択は d35452a) | ユーザーが G4 の前に居る時: 窓を 2 つ重ねて動かす、Settings → Screen で 640x400 を試して戻す、960x600 の 32 ビットで GUI を触る |
 | R128-3D-RAW | Rage 128 で深度つきの 3D が装置の道で描けるか | `r128_3d_layout` は深度の面だけ RAW にし、中核の `target_record` は色と深度の RAW が違うと INVAL を返す。コードを読んだだけの判定 (2026-12-28、hal-emu の設計のレビューで見つけた)。実機は未確認 | G4 の Rage 128 の回で `g3ddemo -t` の経路が fixed で描けるかを見る。落ちたら深度の layout を直して閉じる |
 | PPC-OPNA-S6 | PowerMac3,3 の Screamer で mucom の sampl1 を再生 (OPNA_MODULE_DESIGN §7、PPC_SOUND_DESIGN §9) | mac99 には PCM 出力が無く、実時間の余裕と初回読み込みの待ちは未測定 | G4 実機受入で 60 秒間途切れず underruns = 0 を確認し、最初の open の待ちを 1 回記録する |
 | PPC-LINK-G4 | PowerMac G4 実機で、製品像は /boot/gem.mod を読む前提で、製品の像の既定を link (KBOOT_LINK=1) にした後の受入: TFTP で読む像の SHA、HELLO/ALIVE・LOG・RSH・SFS の一巡、TX0 の 0x88B6 が 0 本、USB の押下・解放・繰返し・抜去、NAP 復帰 (SRR1[POW] が残らない。7450 は nap7450=1 の像だけ、MACHCFG P-R8) | P5 の各段 (K・C・O・U・R・D) は QEMU mac99 と host の fixture だけで確かめた。QEMU で POW が消える観測を G4 へ外挿しない | ユーザーが時期を決めた G4 の実機受入 (ノートのセッションで TFTP 媒体の SHA と左欄の観測を記録) が通ったら行を削除する |
@@ -95,6 +96,7 @@ HDD への導入は済み (51f64a2、HFS のローダも同じ版)。
 | PPC-IME-RH | [N6 §4・確定](../decisions/ppc/PPC_USB_IME_DESIGN.md) の CUI・GUI の変換・確定・取消とかな・英数の入切 | 実鍵盤での FEP 操作が未確認。usage 採取は USB-LANG | G4 の HDD 起動で Apple JIS と変換・無変換付き JIS を使って確認。かなの後のマウスキーは、本線の見直しの後に見る |
 | PPC-EHCI-G4 | PowerMac G4 の実機で、USB 2.0 の口に挿した USB メモリの mount・読み書きの照合と、USB 1.1 の鍵盤・マウスが今までどおり動く事。口が無い機体なら、USB 1.1 の道で同じ読み書きを見る。[USB_EHCI_DESIGN](../decisions/usb/USB_EHCI_DESIGN.md) §8・§10 | QEMU mac99 だけで合格 (2026-12-30) | G4 を main の版に更新し、ユーザーが USB メモリを挿した時 |
 | PPC-SPLASH-G4 | [起動ロゴ段 1](../decisions/ppc/PPC_SPLASH_DESIGN.md#8-受入と試験) A6 | G4 の画面幅と行の長さは異なる。実機での位置と復帰は未確認 | PM が HDD 導入後の起動で絵が中央に出てシェルの文字へ戻ることを確認する。1920×1200 なら左上は (640,400) |
+| CD-AUDIO-G4 | 実機 G4 で、`cdplay` の CD の音楽が途切れずに鳴るか。見る物と期待の出所は CD-AUDIO-RA266 と同じ ([CD_IMAGE_DESIGN](../decisions/fs/CD_IMAGE_DESIGN.md) §1b・§11 の手順 4) | PowerMac は FLAC の後にバイト順の入れ替えが 1 回入る。QEMU の mac99 には PCM 出力が無い | ユーザーが G4 の前に居る時: CD-AUDIO-RA266 と同じ像と手順で聴く |
 
 ## (iv-b) pc98emu — NP21/W
 
@@ -147,6 +149,7 @@ HDD への導入は済み (51f64a2、HFS のローダも同じ版)。
 | SYNTH-L4 | PC-98・PowerMac の実音源での発音・消音 | PC-98 は段 D（req308）で受入済み。[段 E](../decisions/sound/MIDI_HOST_DESIGN.md) の候補では PC-98 の再受入と PowerMac の実音源確認が未実施。ppc_sndl_host は偽音源を使用 | 同じ候補で PowerMac の製品 HDD への導入・単独起動を確認後、両機種の全 mode で発音・消音を §9 の Pulse・FluidSynth の記録と照合する。聴取はユーザー決定により対象外 |
 | I18N-PPC-SCREEN | PowerMac の GUI の日本語の画面 (Start・窓のメニュー・ダイアログ) と、GUI から CUI へ戻った後の文字の色。[I18N_DESIGN](../decisions/gui/I18N_DESIGN.md) | PC-98 は合格 (2026-12-23、pc98emu の req416)。PowerMac の製品の像に GUI が無く、試験の像は RAM root で /etc/system.cfg を書けない | GUI を入れた HDD の PowerMac の像ができた時 |
 | USB-HID-NONBOOT | boot を名乗らない USB の鍵盤・マウス (鍵盤とマウスの両方の用途を 1 つの interface に持つ物を含む) の実機 | 実物が無い (ユーザー 2026-12-23「3.ない」)。選び方・入力・返却はホストの検査 input_work_hid で見ている。期待の出所は [USB_HID2_DESIGN](../decisions/usb/USB_HID2_DESIGN.md) §2。両方の用途を持つ物は鍵盤だけが動く | 該当する機器が手に入った時に、挿して入力・抜き挿しを 1 回 |
+| CD-USER-IMAGES | ユーザーの手元の CD のイメージ (.ccd・.mds・.nrg・.cdi ほか、普通に出回る物) で、`cdplay -l` の曲の表、`losetup` → `mount` で読むファイル、再生が正しいか。PVD の大きさがセッションの中の相対値の像も含む。期待の出所: [CD_IMAGE_DESIGN](../decisions/fs/CD_IMAGE_DESIGN.md) §2 の形式の表・§3 の場面の表・§11「弱い所」、ユーザー 2026-12-31「すべてのタイプで対応してください。」 | 受入の像は自作だけで、読み手と同じ資料から作る。資料の読み違いは自作の像では見つからない | ユーザーが手元の像で試した結果を待つ。開けない・曲の表が違う像があれば、形式と作ったソフトの名を聞いて直す |
 
 ## その段の前に片付ける
 

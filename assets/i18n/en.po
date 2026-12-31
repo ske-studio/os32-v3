@@ -369,6 +369,10 @@ msgid "loop_used"
 msgstr "losetup: slot %d or image already in use\n"
 
 msgctxt "app:sh"
+msgid "loop_extract"
+msgstr "losetup: Cannot attach this image as a single file. Use cdplay -x to create an .iso file, then attach it.\n"
+
+msgctxt "app:sh"
 msgid "loop_io"
 msgstr "losetup: I/O error\n"
 
@@ -3268,3 +3272,55 @@ msgstr "g3ddemo: %s failed (%d)\n"
 msgctxt "app:g3ddemo"
 msgid "timing"
 msgstr "g3ddemo: 100 frames %lu ms route=%s\n"
+
+msgctxt "app:cdplay"
+msgid "usage"
+msgstr "Usage: cdplay <image> [track[-track]] [-r]\n       cdplay -l <image>\n       cdplay -a <image> <slot>\n       cdplay -x <image> <output.iso>\n"
+
+msgctxt "app:cdplay"
+msgid "playing"
+msgstr "Play"
+
+msgctxt "app:cdplay"
+msgid "paused"
+msgstr "Pause"
+
+msgctxt "app:cdplay"
+msgid "no_device"
+msgstr "cdplay: No sound device\n"
+
+msgctxt "app:cdplay"
+msgid "no_audio"
+msgstr "cdplay: No audio tracks. If you have a descriptor file such as a .cue file, specify it instead.\n"
+
+msgctxt "app:cdplay"
+msgid "heading"
+msgstr "Tr Ses Type   Start    Length   LBA\n"
+
+msgctxt "app:cdplay"
+msgid "audio"
+msgstr "Audio"
+
+msgctxt "app:cdplay"
+msgid "open_error"
+msgstr "cdplay: Cannot open image\n"
+
+msgctxt "app:cdplay"
+msgid "unsupported"
+msgstr "cdplay: Unsupported format\n"
+
+msgctxt "app:cdplay"
+msgid "no_data"
+msgstr "cdplay: No data tracks\n"
+
+msgctxt "app:cdplay"
+msgid "read_error"
+msgstr "cdplay: Cannot read image\n"
+
+msgctxt "app:cdplay"
+msgid "exists"
+msgstr "cdplay: output file already exists\n"
+
+msgctxt "app:cdplay"
+msgid "write_error"
+msgstr "cdplay: Cannot create or write output file\n"

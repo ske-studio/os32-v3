@@ -19,6 +19,8 @@ void loop_dev_init(void);
  * 戻り値: 0=成功, -1=パス/スロット不正, -2=フォーマット不正,
  *         -3=スロット使用中, -4=I/Oエラー */
 int  loop_dev_attach(const char *vfs_path, int slot);
+struct OS32_LoopCdMap;
+int  loop_dev_attach_cd(const char *vfs_path, int slot, const struct OS32_LoopCdMap *map);
 
 /* スロットをデタッチ (owns_fd の場合のみ fd をクローズ) */
 void loop_dev_detach(int slot);

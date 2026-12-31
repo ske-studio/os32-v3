@@ -192,6 +192,20 @@ int draw_box(void)
 }
 ```
 
+### CD のイメージの音楽を鳴らす (libos32cd)
+
+`os32/os32_cd.h` を読み込み、`libos32cd.a`・`libos32sndl.a`・`libos32gfx2.a` (UTF-8 の関数) をリンクする。
+対応する形式は [cdplay.1](../docs/manpages/cdplay.1) と同じ。流れは次の順で、`fmt` は 44.1 kHz・16 ビット・ステレオ。
+
+1. `sndl_init` → `sndl_open(&fmt, 512, 7)` → `cd_open` → `cdp_start`
+2. 毎周期 `cdp_pump` → `sndl_pump`。`cdp_pump` は 0 = 再生中、1 = 終わり、負 = 誤り
+3. `cdp_stop` → `sndl_close` → `cd_close`
+
+- SEEKTABLE の無い 1 本の FLAC は、後ろの曲の開始が遅い。
+- FLAC は 1 回の `cdp_pump` で約 0.17 秒ぶんを復号するので、その 1 コマが延びる。
+- 再生中にデータも読むなら、別に `cd_open` した物を使う。
+- 必ず `cdp_stop` → `cd_close` の順に閉じる。
+
 ### 鍵盤ポリシー (KAPI v92)
 
 `kbd_policy_*` を使うプログラムは最低 KAPI 版を 92 に指定します。C の `os32_kbd_policy.h` と

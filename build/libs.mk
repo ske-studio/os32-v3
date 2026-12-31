@@ -20,6 +20,7 @@
 # ----------------------------------------------------------------------------
 
 # 依存なし (KAPI の共有ヘッダだけで完結する)
+INC_libos32cd       = -Ilib/dr_flac -Ilib
 INC_libmmtime       = -Iuserland/lib/mmtime
 INC_libos32math     = -Iuserland/lib/math
 INC_libos32db       = -Iuserland/lib/db
@@ -93,6 +94,7 @@ LIBMMTIME_OBJ = $(LIBDIR)/libmmtime.a
 
 $(eval $(call DEFINE_LIB,libos32g3d,sdk/g3d,-ffunction-sections,))
 $(eval $(call DEFINE_LIB,libos32sndl,sdk/sndl,-ffunction-sections,))
+$(eval $(call DEFINE_LIB,libos32cd,userland/lib/cd,-ffunction-sections,))
 
 # libos32math — 整数数学ライブラリ (最も基底)
 $(eval $(call DEFINE_LIB,libos32math,userland/lib/math,,))

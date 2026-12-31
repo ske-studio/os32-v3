@@ -225,6 +225,7 @@ int  env_expand(const char *src, char *dst, int max);
 
 /* PATH検索 (main.c) */
 const char *shell_get_path(void);
+int try_exec(const char *bin_path, int argc, char **argv, int *kind, int *code);
 
 /* ------------------------------------------------------------------------ */
 /*  sh_launch — 外部プログラムの唯一の起動口 (票 T9 D3a)                     */

@@ -9,6 +9,8 @@ int platform_loop_dev_get_geometry(int slot, u16 *c, u8 *h, u8 *s,
 int platform_loop_dev_read_chs(int slot, u16 c, u8 h, u8 s, void *buf);
 int platform_loop_dev_read_lba(int slot, u32 lba, u32 count, void *buf);
 int platform_loop_dev_attach(const char *path, int slot);
+struct OS32_LoopCdMap;
+int platform_loop_dev_attach_cd(const char *path, int slot, const struct OS32_LoopCdMap *map);
 void platform_loop_dev_detach(int slot);
 int platform_loop_dev_status(int slot, u32 *total, int *bps);
 

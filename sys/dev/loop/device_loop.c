@@ -31,3 +31,8 @@ int platform_loop_dev_status(int slot, u32 *total, int *bps)
 {
     return loop_dev_status(slot, total, bps);
 }
+
+int platform_loop_dev_attach_cd(const char *path, int slot, const struct OS32_LoopCdMap *map)
+{
+    return loop_dev_attach_cd(path, slot, map);
+}

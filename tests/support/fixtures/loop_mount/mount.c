@@ -269,6 +269,32 @@ int probe(void)
         memcmp(sector, "loop disc", 9) || vfs_umount_checked("/loop")) FAIL("loop ISO");
     loop_dev_detach(0);
 
+    static u8 raw_cd[DISC_SIZE / ISO_SECTOR_SIZE][2352];
+    static u8 data[20 * ISO_SECTOR_SIZE];
+    for (u32 i = 0; i < DISC_SIZE / ISO_SECTOR_SIZE; i++) {
+        kmemset(raw_cd[i] + 1, 0xff, 10);
+        raw_cd[i][15] = 1;
+        kmemcpy(raw_cd[i] + 16, disc + i * ISO_SECTOR_SIZE, ISO_SECTOR_SIZE);
+    }
+    if (vfs_write(path, raw_cd, sizeof(raw_cd)) < 0 || loop_dev_attach(path, 0) ||
+        loop_dev_get_format(0) != LOOP_FMT_CD || loop_dev_is_writable(0) ||
+        vfs_mount("/loop", "lo0", "iso9660") ||
+        vfs_read("/loop/NOTE.TXT", sector, sizeof(sector)) != 9 ||
+        memcmp(sector, "loop disc", 9) || vfs_umount_checked("/loop")) FAIL("loop CD raw");
+    loop_dev_detach(0);
+
+    const OS32_LoopCdMap map = {3, {
+        {0, 16, {16, 0}, 2352},
+        {16, 1, {20 * 2352 + 16, 0}, 2352},
+        {17, 15, {17 * 2352 + 16, 0}, 2352}
+    }};
+    if (loop_dev_attach_cd(path, 0, &map) || loop_dev_read_lba(0, 10, 20, data) ||
+        memcmp(data, disc + 10 * ISO_SECTOR_SIZE, 6 * ISO_SECTOR_SIZE) ||
+        memcmp(data + 6 * ISO_SECTOR_SIZE, disc + 20 * ISO_SECTOR_SIZE, ISO_SECTOR_SIZE) ||
+        memcmp(data + 7 * ISO_SECTOR_SIZE, disc + 17 * ISO_SECTOR_SIZE, 13 * ISO_SECTOR_SIZE))
+        FAIL("loop CD map");
+    loop_dev_detach(0);
+
     image[1048576] = 0xa5;
     if (vfs_write(path, image, 1048576 + 512 + 1) < 0 || loop_dev_attach(path, 0) ||
         loop_dev_get_format(0) != LOOP_FMT_FLAT || !loop_dev_is_writable(0) ||

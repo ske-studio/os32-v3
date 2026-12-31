@@ -9,7 +9,7 @@ from tests.support.media import main
 
 def verify(config):
     run(ROOT / "tests/support/fixtures/nfd_bios/read.c",
-        ["sys/kern/kstring_c.c"], [(".guest", 0x20000)])
+        ["sys/kern/kstring.c", "sys/kern/kstring_c.c", "lib/divdi3.c"], [(".guest", 0x20000)])
 
 
 if __name__ == "__main__":

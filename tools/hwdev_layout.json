@@ -1033,6 +1033,7 @@
       "launch_req",
       "launch_take",
       "loop_attach",
+      "loop_attach_cd",
       "loop_detach",
       "loop_status",
       "magic",
@@ -1274,6 +1275,12 @@
       "bytes",
       "planes",
       "token"
+    ],
+    "OS32_LoopCdExtent": [
+      "count",
+      "lba",
+      "off",
+      "stride"
     ],
     "OS32_LsEntry": [
       "name",
@@ -1650,6 +1657,10 @@
       "total_sects_hi",
       "total_sects_lo",
       "type"
+    ],
+    "struct OS32_LoopCdMap": [
+      "e",
+      "n"
     ],
     "struct addrspace": [
       "app_pde",

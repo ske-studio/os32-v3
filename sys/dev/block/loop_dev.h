@@ -30,6 +30,7 @@ int  loop_dev_attach_fd(int fd, int slot, int fmt);
 #define LOOP_FMT_NHD      5
 #define LOOP_FMT_NFD      6
 #define LOOP_FMT_FLAT     7
+#define LOOP_FMT_CD       8
 
 static inline int loop_fmt_has_ids(int fmt)
 {
