@@ -226,7 +226,7 @@ int media_seek(Media *m, unsigned long ms, unsigned long *got_ms)
         m->samples = got * m->ao.fmt.rate / 1000000;
     }
     m->now = got;
-    m->peek = m->paused && m->vi >= 0;
+    m->peek = m->vi >= 0;
     m->clock = s != NULL;
     if (m->vdec) m->vdec->flush(m->vd);
     m->pending = 0;
@@ -339,7 +339,7 @@ int media_step(Media *m, unsigned long *wait_ms)
         if (rc) {
             if (m->clock) return 0;
             m->now = m->wait->pts;
-            return m->peek ? 0 : start_clock(m);
+            return m->paused ? 0 : start_clock(m);
         }
         MUnit u;
         int unit = media_unit(s, &u);

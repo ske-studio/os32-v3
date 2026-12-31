@@ -242,7 +242,8 @@ static int fill(Media *m, int want)
         if (i >= 0 && i == m->ai && ps->drop != MP_NOPTS && pkt.pts != MP_NOPTS &&
             (pkt.pts >= ps->drop || pkt.pts < ps->drop - 90000)) {
             int k = m->vi >= 0 ? m->vi : m->ai;
-            s64 t = pkt.pts < ps->drop - 90000 ? m->now : usec(ps, pkt.pts) + m->st[k].shift;
+            s64 t = pkt.pts < ps->drop - 90000 || pkt.pts > ps->drop + 900000
+                    ? m->now : usec(ps, pkt.pts) + m->st[k].shift;
             s->pos = ps->pos + pkt.first;
             m->next_pts = t;
             m->samples = (t - s->start) * m->ao.fmt.rate / 1000000;
@@ -315,6 +316,7 @@ static int ps_seek(Media *m, s64 us, int back, s64 *got)
     s64 size = m->f.size, from = ps->pos, top = size > 65536 ? size - 65536 : 0;
     s64 target = us - s->shift, now = m->now - s->shift;
     s64 rate = m->info.dur_ms ? size / m->info.dur_ms : PS_RATE;
+    if (!rate) rate = PS_RATE;
     s64 delta = (us - m->now) / 1000 * rate;
     s64 initial = clamp_pos(from + delta, top), g = initial;
     s64 a = from, at = now;
@@ -331,7 +333,9 @@ static int ps_seek(Media *m, s64 us, int back, s64 *got)
         if (target - t >= -500000 && target - t <= 500000) break;
         s64 dt = (t - at) / 1000;
         if (!dt || g == a || (g < a) != (dt < 0)) break;
-        rate = (g - a) / dt;
+        s64 next = (g - a) / dt;
+        if (next * 8 < rate || next > rate * 8) break;
+        rate = next;
         a = g;
         at = t;
         g = clamp_pos(g + (target - t) / 1000 * rate, top);
@@ -348,9 +352,10 @@ static int ps_seek(Media *m, s64 us, int back, s64 *got)
         if (rc < 0) return rc;
         if (rc == 1) {
             s64 tk = h.pts == MP_NOPTS ? target : usec(ps, h.pts);
-            if (!back || tk < now || (s64)h.pos <= from + delta / 2) {
+            if (!back || tk < now - 1000000 || (s64)h.pos <= from + delta / 2) {
                 *got = tk + s->shift;
-                if (back ? *got >= m->now : *got <= m->now) *got = us;
+                /* A key this far past the target is across a timestamp jump. */
+                if (back ? *got < 0 || *got >= m->now : *got <= m->now || *got > us + 60000000) *got = us;
                 s->shift = *got - tk;
                 ps->pos = h.packet;
                 s->pos = h.pos;

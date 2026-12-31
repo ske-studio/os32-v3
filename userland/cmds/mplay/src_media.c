@@ -55,9 +55,7 @@ static int step(unsigned long *wait)
 {
     int rc = media_step(media, wait);
     if (!settling) return rc;
-    unsigned long before = info.shown;
-    info.shown = shown_frames();
-    if (!rc && info.shown == before) return 0;
+    if (!rc && shown_frames() == info.shown) return 0;
 
     settling = 0;
     long ms = owed;

@@ -216,7 +216,7 @@ static GX gx = {.api=&api, .a=1, .ag=2};
 static u8 decoded[9][64][80], locked[9];
 enum { AV2 = 12, BLIT, FALLBACK, FILM, FILM_LATE, FIELD, CHROMA, SLOW2, GRAY1,
        JOIN, PAUSE_AV, ILACE, FILM32, PAIR, PAIR_HW, MISSING, PRIME, VOB, LPCM, SIX, LOCKED, LATE_LOCK,
-       PS_SEEK, RAW_SEEK, JOIN_SEEK, NO_STAMP };
+       PS_SEEK, RAW_SEEK, JOIN_SEEK, NO_STAMP, JUMP_SEEK };
 static int created, released, nv12, checks, mode;
 
 static int blit(void)
@@ -707,6 +707,17 @@ static int video_seek(int scene)
                 advance(m, 0, 1), "seek past length");
         u32 start = images;
         FAIL_IF(!advance(m, 0, 0) || images == start || images - start >= 180, "seek joined tail");
+    } else if (scene == JUMP_SEEK) {
+        unsigned long pos, before, previous = 0;
+        FAIL_IF(advance(m, 10000000, 0) || media_pos(m, &before), "seek jump lead");
+        for (int i = 0; i < 2; i++) {
+            u32 sound = played_frames, start = images;
+            FAIL_IF(media_seek(m, i ? 5000 : 4000, NULL) || media_pos(m, &pos) ||
+                    !pos || pos >= before || pos <= previous, "seek jump position");
+            FAIL_IF(advance(m, m->now + 500000, 0) || images <= start + 1 || played_frames == sound ||
+                    media_pos(m, &pos) || pos >= before, "seek jump playback");
+            previous = pos;
+        }
     } else {
         FAIL_IF(advance(m, 1000000, 0), "seek lead");
         if (scene == PS_SEEK) {

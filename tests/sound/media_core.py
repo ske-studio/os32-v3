@@ -75,9 +75,13 @@ def ac3_scenes(player, fixture):
 
 def seek_scenes(player):
     pack = b"\0\0\1\xba"
-    blocks = vob(stream(groups=30), 180).split(pack)[2:]
+    video_stream = stream(groups=30)
+    blocks = vob(video_stream, 180).split(pack)[2:]
+    shifted = vob(video_stream, 180, start=1000 * 90000).split(pack)[2:]
     movie = bytearray()
     unstamped = bytearray()
+    joined = bytearray()
+    second = bytearray()
     previous = b""
     for i, block in enumerate(blocks):
         # Leave room for the 64 KiB tail and put a stale audio frame after each key.
@@ -93,7 +97,11 @@ def seek_scenes(player):
         if i and i % 6 == 0:
             video = pes(0xe0, b"\x80\0\0" + video[14:])
         unstamped += head + video + block[audio:]
-    for scene, data in enumerate((movie, stream(groups=200), movie * 2, unstamped), 34):
+        # The 1000 s jump makes size / duration round to zero bytes/ms.
+        padded = pack + block[:10] + pes(0xbe, bytes(1000))
+        joined += padded + block[10:]
+        second += padded + shifted[i][10:]
+    for scene, data in enumerate((movie, stream(groups=200), movie * 2, unstamped, joined + second), 34):
         subprocess.run([player, "video", str(scene)], input=data, stdout=subprocess.DEVNULL,
                        check=True, timeout=10)
 
