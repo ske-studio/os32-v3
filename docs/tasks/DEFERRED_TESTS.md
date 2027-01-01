@@ -1,6 +1,6 @@
 # 持越し台帳 — 延ばした試験・SKIP・ホストだけの合格・未結線
 
-> 状態: **現行 (2027-01-01)** — 開いている行は 87。実機に入っている版は 2027-01-01、G4 は 7c490cb8 (int-0101s)、Ra266 も 7c490cb8。行を立てた・閉じた日と理由は各行と閉鎖台帳に書き、ここには足さない。
+> 状態: **現行 (2027-01-02)** — 開いている行は 86。実機に入っている版は、G4 が a2e2ce788 (int-0101u)、Ra266 が 7c490cb8 (int-0101s)。行を立てた・閉じた日と理由は各行と閉鎖台帳に書き、ここには足さない。
 > 規則: **確かめ待ちの試験だけを持つ**。実装・設計・決定待ちの残りは計画の票 ([V3_PLAN §9](v3/V3_PLAN.md#9-台帳から移した残り-試験でない物) か担当の票) に置く (DECISIONS U98)。終わった行は、証拠の所在を票に書いてから 閉鎖台帳 (アーカイブ: `docs/archive/v3/DEFERRED_CLOSED.md`) へ移す (**元の票がアーカイブ済みなら、証拠の所在は閉鎖台帳の行と、その作業をした今の票に書く** — アーカイブは書き換えない、ユーザー決定 2026-10-22)。実行ログを貼らない。同じ延期を票・引き継ぎ・memory に写さない。
 > ここに行が無い SKIP・未実行は合格に数えない ([ROLES §4](agents/ROLES.md))。FAIL・crash・timeout を延期に書き換えない。関門に着いたら、その関門の行を全部消すまで次へ進まない。
 
@@ -15,11 +15,11 @@
 | (ii-b) 実機 Ra266 立会い — USB の抜き挿し | 6: USB-STAT-1・USB-CLOCK-RA266・USB-TICK-BUDGET-1・USB-LANG・XUSB-RA266・EHCI-PLUG-RA266 |
 | (ii-c) 実機 Ra266 立会い — 見る・聴く | 9: WIN-VRAM-RH・TRI-HPOS-RA266・T4T7-RH・T7B-REALHW・T3D2-D15・DEVRES-P1・GUI-TERM-LIVE-FONT・GF-DATA-RA266・CD-AUDIO-RA266 |
 | (ii-d) 実機 Ra266 立会い — FD と CD | 3: LAN-BULK-RESCUE-FD・RA266-CD-UNIFY-INSTALL・FD-TRACK-WRITE |
-| (iii) 実機 PowerMac G4 (7400) | 11: PPC-HDD-DIRECT-G4・PPC-CD-DMA-G4・R128-VIEW-G4・R128-3D-RAW・PPC-OPNA-S6・N11-RH・PPC-LINK-G4・PPC-USB-RH・PPC-SPLASH-G4・PPC-IME-RH・PPC-EHCI-G4 |
+| (iii) 実機 PowerMac G4 (7400) | 10: PPC-CD-DMA-G4・R128-VIEW-G4・R128-3D-RAW・PPC-OPNA-S6・N11-RH・PPC-LINK-G4・PPC-USB-RH・PPC-SPLASH-G4・PPC-IME-RH・PPC-EHCI-G4 |
 | (iv-b) pc98emu — NP21/W | 14: NOFPU-1・HOSTSVC-4・T4C1-GUEST・T4B-EXT2・H-7・SYNTH-IL・GFX2-W0-DIRECT-GUEST・SLIM-S4AB-GUEST・REDUNDANCY-E-GUEST・T3AB-R1・INPUT-V86・INPUT-CUI-BYTES・IO-TIER-LOAD・H-2 |
-| (iv-c) pc98emu — QEMU の PowerMac | 1: PPC-USB-LAN-RELEASE-DUP |
+| (iv-c) pc98emu — QEMU の PowerMac | 2: PPC-USB-LAN-RELEASE-DUP・I18N-PPC-SCREEN |
 | v3 の最終段 — 搭載メモリ量と構成ごと | 2: H-4・GFX-MODES-C480 |
-| 装置・像・道具が揃うのを待つ | 12: PPC-NEWLIB-HEAP-RECLAIM・PPC-7450-IDLE-SPIN・PPC-745X-NAP-ERRATA・PPC-MMU-RH・PPC-DEC-RATE-G4・NOFPU-RH・FEPLEARN-2・MUCOM-J-WASAPI・SYNTH-L4・I18N-PPC-SCREEN・USB-HID-NONBOOT・CD-USER-IMAGES |
+| 装置・像・道具が揃うのを待つ | 11: PPC-NEWLIB-HEAP-RECLAIM・PPC-7450-IDLE-SPIN・PPC-745X-NAP-ERRATA・PPC-MMU-RH・PPC-DEC-RATE-G4・NOFPU-RH・FEPLEARN-2・MUCOM-J-WASAPI・SYNTH-L4・USB-HID-NONBOOT・CD-USER-IMAGES |
 | その段の前に片付ける | 2: GUI-DIRECT-APPS・DF-NOSPC-REST |
 | 揺れ・検査と道具の側 | 22: PPC-USB-LANQ-DEADLINE・PPC-HWB-CMD-DEADLINE・PPC-ATA-GUEST-DEADLINE・PPC-BOOT-RETRY・FLAKY-PPC-SNDL-EXEC-1・FLAKY-B04-LIFETIME-PPC-MUT-1・FLAKY-PPC-LINK-SESSION-PAR・CI-EARLY-PPC-WEEKLY・CI-WAIT-PPC20・VERIFIED-SYMBOLS-DISK・HEADER-CHECK-NAMES・GFX2-D12-FIXTURE-MODEL・GFX2-K1C-P3・GF2-B4-ORACLE・PPC-BUILD-ROOT-ISO・REPRO-1・X-20・SPLASH-PROBE-1・CI-DROP-TRIBURST-1・CI-DROP-CDREAD-1・CI-DROP-GFINIT-1・CI-DROP-GF5-1 |
 
@@ -95,7 +95,6 @@ HDD への導入は済み (51f64a2、HFS のローダも同じ版)。
 | PPC-USB-RH | PowerMac 実機の USB キーボードから製品 sh への入力・修飾・行編集・抜去 | 実装段は QEMU mac99 と host のみ | P2 と H7 の 5 部品と xgip と N11-3 を載せた実機で検証する。導入後の HDD で一般の HID パッドと Xbox のパッド (GIP 045e:02d1 か XUSB) を挿し、in2_test の能力・ボタン・軸・抜去の表示を PC-98 と照合する。usb.mod を外した像で、OF が渡した後の OHCI_CONTROL を 1 回読む (部品が無いと OS32 は OHCI を止めない。動いたままなら、失敗の道で bus master を落とす)。QEMU の合格を実機の合格に数えない |
 | PPC-IME-RH | [N6 §4・確定](../decisions/ppc/PPC_USB_IME_DESIGN.md) の CUI・GUI の変換・確定・取消とかな・英数の入切 | 実鍵盤での FEP 操作が未確認。usage 採取は USB-LANG | G4 の HDD 起動で Apple JIS と変換・無変換付き JIS を使って確認。かなの後のマウスキーは、本線の見直しの後に見る |
 | PPC-EHCI-G4 | PowerMac G4 の実機で、USB 2.0 の口に挿した USB メモリの mount・読み書きの照合と、USB 1.1 の鍵盤・マウスが今までどおり動く事。口が無い機体なら、USB 1.1 の道で同じ読み書きを見る。[USB_EHCI_DESIGN](../decisions/usb/USB_EHCI_DESIGN.md) §8・§10 | QEMU mac99 だけで合格 (2026-12-30) | G4 を main の版に更新し、ユーザーが USB メモリを挿した時 |
-| PPC-HDD-DIRECT-G4 | PowerMac G4 の内蔵 HDD の DMA を、呼び手の頁へ直に読み書きする形 ([ATA の実装](../ppc/ata.md)): 前の版で書いた約 20 MB のファイルの `cksum` が更新の後も同じ (直の読み)。その後に `cp` で作った写しの `cksum` が再起動の後も同じ (直の書き)。`fsck -n` が clean で、起動の記録に `[ide] drive1 DMA ... failed` が無い事 | QEMU mac99 (7400) だけで合格 (2027-01-01、置き場を 8 通りにずらした書きと読み戻し、fsck) | PR #117 の版を G4 に入れる時。読みの照合を済ませてから書きを試す |
 | PPC-CD-DMA-G4 | PowerMac G4 の内蔵 CD の読みの DMA ([ATA の実装](../ppc/ata.md)): 照合用の CD 1 枚の全ファイルの SHA-256 がホストと一致し、起動の記録に CD の drive の `mwdma` の行が出て、`[atapi] DMA read failed` が無い事 | QEMU mac99 (7400) だけで合格 (2027-01-01)。MWDMA には CRC が無く、化けても装置は気付かない | G4 の記録 (7c490cb8、2027-01-01、盤なし): CD は drive2 (bank1 のマスター) で、`[ide] drive2 mwdma2 timing=00000400->00011c00` が出る。残りは盤の読み: CD を入れて読む。**合うまで、この版の CD から G4 へ導入しない** (HDD の起動と hsync の更新には関わらない) |
 | PPC-SPLASH-G4 | [起動ロゴ段 1](../decisions/ppc/PPC_SPLASH_DESIGN.md#8-受入と試験) A6 | G4 の画面幅と行の長さは異なる。実機での位置と復帰は未確認 | PM が HDD 導入後の起動で絵が中央に出てシェルの文字へ戻ることを確認する。1920×1200 なら左上は (640,400) |
 
@@ -125,6 +124,7 @@ HDD への導入は済み (51f64a2、HFS のローダも同じ版)。
 | ID | 何を残したか | 理由・今までの記録 | 次にする事・閉じる条件 |
 |---|---|---|---|
 | PPC-USB-LAN-RELEASE-DUP | ppc_usb_lan/link-sh の正常像で、link の無通信の失効が先に RELEASE を予約した後に上位の close が来る場合 (最初の終了理由が IDLE、run 46030555317 の 7455 rid 17)、ホストに同じ rid の RELEASE が 2 回出ていないか。 | 成功した run は証跡を残さず、失敗の証跡にも gate の RELEASE の記録が無かった。今の製品の挙動の確認で、仕組みは足さない (ユーザー指示 2026-11-28「シングルタスクには不要な機能は実装しないように」)。 | 次に ppc_usb_lan の証跡を取る時 (失敗時か、PM が 1 回だけ証跡を残して回す時) に、IDLE が先着した rid の operator・gate の記録で RELEASE の回数を数える。1 回なら行を消す。2 回なら別の票にする。 |
+| I18N-PPC-SCREEN | PowerMac の GUI の日本語の画面 (Start・窓のメニュー・ダイアログ) と、GUI から CUI へ戻った後の文字の色。[I18N_DESIGN](../decisions/gui/I18N_DESIGN.md) | PC-98 は合格 (2026-12-23、pc98emu の req416)。PowerMac は未実施 | pc98emu の次の依頼 (候補の CD から導入した HDD の PowerMac で GUI が動く事は確認済み) |
 
 ## v3 の最終段 — 搭載メモリ量と構成ごと
 
@@ -148,7 +148,6 @@ HDD への導入は済み (51f64a2、HFS のローダも同じ版)。
 | FEPLEARN-2 | (a) ROFS 上で空・既存の学習 DB への書き込みを断り、システム辞書で変換を続けられること。[学習 DB の設計](../design/kernel/ime/ime_user_store.md#開く手順-fep_user_open) | 現行の mount には読み取り専用の指定がない。(b) は req199 で PROTECTED 3、学習 DB の CRC は不変。大文字小文字違いの別名は Windows で作れず未確認 | ROFS を用意できた時に両方の DB で変換と書き込み拒否を確認する |
 | MUCOM-J-WASAPI | MUCOM88 段 J (req136、手渡しの像 a204ebf-dirty、2026-11-30) の演奏を Windows の出力の WASAPI ループバックで録る項目。ほかの項目は全部合格で、soft の演奏・消音は NP21/W の内部出力 (/api/sound?pcm=1)、hw は SSG のレジスタの経過で代えた (~/art/req136/) | pc98emu の機械の既定の出力機器がミュート (MUTE=True、音量 0.26) で、ループバックが全部 0 になる。ミュートは部屋に音が出るため触らず、外すかはユーザーに伺い中 | ユーザーがミュートを外す (または pc98emu に外す許可) と、sampl3・my song.mub の soft・hw を WASAPI で録り直す。内部出力の録音で足りるとユーザーが決めれば閉じる |
 | SYNTH-L4 | PC-98・PowerMac の実音源での発音・消音 | PC-98 は段 D（req308）で受入済み。[段 E](../decisions/sound/MIDI_HOST_DESIGN.md) の候補では PC-98 の再受入と PowerMac の実音源確認が未実施。ppc_sndl_host は偽音源を使用 | 同じ候補で PowerMac の製品 HDD への導入・単独起動を確認後、両機種の全 mode で発音・消音を §9 の Pulse・FluidSynth の記録と照合する。聴取はユーザー決定により対象外 |
-| I18N-PPC-SCREEN | PowerMac の GUI の日本語の画面 (Start・窓のメニュー・ダイアログ) と、GUI から CUI へ戻った後の文字の色。[I18N_DESIGN](../decisions/gui/I18N_DESIGN.md) | PC-98 は合格 (2026-12-23、pc98emu の req416)。PowerMac の製品の像に GUI が無く、試験の像は RAM root で /etc/system.cfg を書けない | GUI を入れた HDD の PowerMac の像ができた時 |
 | USB-HID-NONBOOT | boot を名乗らない USB の鍵盤・マウス (鍵盤とマウスの両方の用途を 1 つの interface に持つ物を含む) の実機 | 実物が無い (ユーザー 2026-12-23「3.ない」)。選び方・入力・返却はホストの検査 input_work_hid で見ている。期待の出所は [USB_HID2_DESIGN](../decisions/usb/USB_HID2_DESIGN.md) §2。両方の用途を持つ物は鍵盤だけが動く | 該当する機器が手に入った時に、挿して入力・抜き挿しを 1 回 |
 | CD-USER-IMAGES | ユーザーの手元の CD のイメージ (.ccd・.mds・.nrg・.cdi ほか、普通に出回る物) で、`cdimg -l` の曲の表、`losetup` → `mount` で読むファイル、再生が正しいか。PVD の大きさがセッションの中の相対値の像も含む。期待の出所: [CD_IMAGE_DESIGN](../decisions/fs/CD_IMAGE_DESIGN.md) §2 の形式の表・§3 の場面の表・§11「弱い所」、ユーザー 2026-12-31「すべてのタイプで対応してください。」 | 受入の像は自作だけで、読み手と同じ資料から作る。資料の読み違いは自作の像では見つからない。2026-12-31 に NP21/W (main c0e44e941) で、CloneCD の像 1 組 (.ccd・.cue・.img、データ 1 曲と音楽 28 曲) の曲の一覧、.ccd の `losetup` → `mount` でのルートの一覧、.cue からの再生が合格 (ユーザーが聴いて「大丈夫そう」)。.ccd からの再生と、.mds・.nrg・.cdi などは未確認 | ユーザーが手元の像で試した結果を待つ。開けない・曲の表が違う像があれば、形式と作ったソフトの名を聞いて直す |
 

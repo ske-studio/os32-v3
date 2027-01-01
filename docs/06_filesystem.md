@@ -306,7 +306,7 @@ CD の音楽は [mplay](manpages/mplay.1) で再生し、曲の一覧と .iso �
 FD/HDD の root・ページ台帳の成立後、サービス設定に依存せず読み込むので、MINIMAL と
 SQLITE_ONLY でも cdinst のパッケージ読取・照合に使える。CD はインストール元であり起動媒体ではない。
 
-ISO の登録後に `/cd0` の自動 mount と他装置への ISO 試行を行う。`cd0` は ATAPI、
+ISO の登録後に `/cd0` の自動 mount と他装置への ISO 試行を行う (付いている `/cd0` への 2 回目の `mount` は -5 で断る)。`cd0` は ATAPI、
 `hd0`〜`hd3` と `lo0`〜`lo3` は共有の Device 読取口を使い、装置のセクタサイズから
 2048 バイト単位に換算する (ISO は装置先頭から)。IDE・FDC・FatFs の diskio は core に残る。
 無媒体で起動した時は `cd0` を容量 0 で公開し、後から入れた媒体は世代の検知で読む。

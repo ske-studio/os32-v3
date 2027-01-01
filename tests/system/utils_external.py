@@ -19,7 +19,7 @@ def build_commands(out, pc):
     cc = compiler(pc)
 
     messages = message_include(out, external=True)
-    for name in ("stat", "du", "tar", "tail", "head", "wc", "sort"):
+    for name in ("stat", "du", "tar", "tail", "head", "more", "wc", "sort"):
         extra = ["os32-userland/lib/microtar/microtar.c", "-DMTAR_NO_STDIO"] if name == "tar" else []
         subprocess.run([*cc, "-nostdlib", "-Wl,--gc-sections", "-DLARGE_COMMAND",
                         "-Isdk/include", "-Isdk/include/os32", "-Iuserland/lib", "-Ios32-userland/lib/microtar", messages,
@@ -91,12 +91,12 @@ def verify(config):
         if run("sort", data, status=1, error=limit):
             raise Failure("sort dropped input")
     check("wc big", expected=b" 0 1 1 big\n")
-    for args in ("tail overflow", "wc overflow"):
+    for args in ("tail overflow", "wc overflow", "more overflow"):
         name, *_, path = args.split()
         if run(args, status=1) != f"{name}: {path}: file too large\n".encode():
             raise Failure(args + " size limit")
 
-    for name in ("wc", "tail", "head"):
+    for name in ("wc", "tail", "head", "more"):
         check_name = name.split()[0]
         if run(name + " bad", status=1) != f"{check_name}: bad: read failed\n".encode():
             raise Failure(name + " read error")
@@ -109,6 +109,8 @@ def verify(config):
     check("wc", data, counts + b"\n")
     check("head -40000 long", expected=b"".join(lines[:40000]))
     check("head -40000", data, b"".join(lines[:40000]))
+    check("more long", expected=data + b"\n")
+    check("more", data, data + b"\n")
     suffix = b"".join(lines[-7000:])
     if run("tail -7000 long") != suffix or run("tail -7000", redirect="long") != suffix:
         raise Failure("tail missed file end")

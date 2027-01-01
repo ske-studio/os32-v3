@@ -177,6 +177,13 @@ static int start_clock(Media *m)
     return 0;
 }
 
+/* Play and seek begin here: show the first picture at once, and let the clock
+   run when the second one is ready. */
+static void cue(Media *m)
+{
+    m->peek = m->ao.hold = m->vi >= 0;
+}
+
 int media_play(Media *m)
 {
     if (!m || !m->state) return OS32_ERR_INVAL;
@@ -188,6 +195,7 @@ int media_play(Media *m)
         m->vi = -1;
     }
     m->clock = m->ai >= 0;
+    cue(m);
     return 0;
 }
 
@@ -200,7 +208,7 @@ int media_pause(Media *m, int on)
         return 0;
     }
     if (on) m->clock = 0;
-    else if (m->paused && (m->wait || m->video_end || m->a_end)) {
+    else if (m->paused && !m->ao.hold && (m->wait || m->video_end || m->a_end)) {
         int rc = start_clock(m);
         if (rc) return rc;
     }
@@ -242,10 +250,10 @@ int media_seek(Media *m, unsigned long ms, unsigned long *got_ms)
         m->samples = got * m->ao.fmt.rate / 1000000;
     }
     m->now = got;
-    m->peek = m->vi >= 0;
+    cue(m);
     m->clock = s != NULL;
     if (m->vdec) m->vdec->flush(m->vd);
-    m->pending = m->fed = 0;
+    m->pending = m->fed = m->heard = 0;
     m->wait = NULL;
     m->next_pts = got + (s ? s->start : 0);
     m->video_end = got;
@@ -274,6 +282,7 @@ static int fill(Media *m, int want)
 
 static int put_video(Media *m, const MUnit *u)
 {
+    m->heard = 0;
     int rc = m->vdec->put(m->vd, u);
     if (rc == OS32_ERR_NOSYS && m->ai >= 0) {
         u32 why = m->st[m->vi].why;
@@ -305,7 +314,12 @@ int media_step(Media *m, unsigned long *wait_ms)
         if (wait_ms) *wait_ms = 10;
         return 2;
     }
-    if (m->clock == 1 && aout_clock(&m->ao, &m->now)) {
+    if (m->ao.hold && !m->paused && (m->vi < 0 || m->v_end == 2 || (!m->peek && m->wait))) {
+        int rc = aout_release(&m->ao);
+        if (!rc && !m->clock) rc = start_clock(m);
+        if (rc) return rc;
+    }
+    if (m->clock == 1 && !m->ao.hold && aout_clock(&m->ao, &m->now)) {
         m->now = m->next_pts;
         if (m->vi < 0) m->clock = 0;
         else {
@@ -320,8 +334,10 @@ int media_step(Media *m, unsigned long *wait_ms)
     }
     int due = m->wait && (m->peek || m->now >= m->wait->pts);
     MPcmOut o;
+    /* With two sheets queued a waiting picture goes first, after one audio unit:
+       filling a sheet in one go costs as much as a picture. */
     if (m->ai >= 0 && !m->a_end &&
-        !((due || (m->vi >= 0 && !m->wait && m->v_end != 2)) && aout_lent(&m->ao) >= 2) &&
+        !((due || (m->vi >= 0 && !m->wait && m->v_end != 2)) && m->heard && aout_lent(&m->ao) >= 2) &&
         aout_room(&m->ao, &o)) {
         MStream *s = &m->st[m->ai];
         MUnit u = {0};
@@ -333,6 +349,7 @@ int media_step(Media *m, unsigned long *wait_ms)
             if (n) {
                 if (!s->pull) mq_eat(&s->q, n);
                 s64 pts = m->next_pts;
+                m->heard = 1;
                 m->samples += o.frames - before;
                 m->next_pts = s->start + m->samples * 1000000 / o.hz;
                 return aout_push(&m->ao, &o, pts, 0);
@@ -365,9 +382,8 @@ int media_step(Media *m, unsigned long *wait_ms)
         int rc = m->vdec->get(m->vd, &m->wait);
         if (rc < 0) return rc;
         if (rc) {
-            if (m->clock) return 0;
-            m->now = m->wait->pts;
-            return m->paused ? 0 : start_clock(m);
+            if (!m->clock && m->peek) m->now = m->wait->pts;
+            return 0;
         }
     }
     if (s && !m->fed && m->v_end != 2 && (!m->wait || ahead)) {

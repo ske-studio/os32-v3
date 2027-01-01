@@ -755,3 +755,4 @@ PowerMac 製品構成の include・link・弱シンボル違反は各 0 件。�
 | SAFE-REPLACE-REST | PowerMac の、使用中の宛先への cp とファイラの上書きの確認 | 2026-12-31 | 依頼 529 (ac9e69c、QEMU): cp は `Device or resource busy`・終了値 1 で元の中身のまま。ファイラは `Overwrite dst.bin ?` の Yes / No を出す (選んだ後は見ていない) |
 | CD-AUDIO-G4 | G4 で CD の音楽が途切れずに鳴るか | 2027-01-01 | ユーザー 2027-01-01「音は受け入れとして良い」で閉じた。CD の像の再生は 2026-12-31 (c0e44e941・int-1231i) に最後まで進み終了値 0。耳と録音で聴いたのは同じ出口を通る自作の 40 秒の試験音 (bf72dee、途切れ無し、40.7 秒) で、CD の曲そのものは耳では聴いていない |
 | PPC-ALTIVEC-G4 | 実機 G4 (7400) で、アプリの AltiVec のレジスタが守られるか | 2027-01-01 | G4 の実機 (4fe9cea81): `fpvec 2`・`fpvec 5` とも `FP-exit=0`・終了値 0。`FP-DIFF`・`vec=0x1600` の行なし、後の rshell も応答 |
+| PPC-HDD-DIRECT-G4 | G4 の内蔵 HDD の DMA を呼び手の頁へ直に読み書きする形の照合 | 2027-01-02 | G4 の実機 (a2e2ce788): 前の版で書いた 21,544,960 B の `cksum` が更新の後も一致 (直の読み)、`cp` の写しも再起動の後に一致 (直の書き)。drive1 は udma4、`failed` の行なし、`fsck -n` は clean |
