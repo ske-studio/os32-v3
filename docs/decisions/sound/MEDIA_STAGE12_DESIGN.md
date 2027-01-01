@@ -71,7 +71,7 @@
 - **`flush`** = `ResetBuffer` + 「次の 1 枠は無音」。**`close`** = free。
 ### 3-4 .aac (ML/mr_raw.c) と長さ
 - `mpv_header` の隣に 2 つ置く: `int adts_header(const u8 *p, u32 n, Adts *h)` (Hz 番号・ch・枠の長さ・頭の長さ。0 = ADTS でない) と `u32 adts_sync(const u8 *p, u32 n, Adts *h)` (「頭があり、次の枠の頭も続く」最初の位置。無ければ `n`。0xFF は `memchr` で探す)。`md_aac`・`mx_audio_head` (.ts) も呼ぶ。並びは ffmpeg の実物の頭 `FF F1 50 80 24 5F FC` で照合した【確】。
-- `probe`: 先頭から `adts_sync` が 0 を返すか `ADIF` = 70 (MP3 の 60 より上。ID3 つきは 90)、.aac の途中の同期 = 40。`raw_open`: `bounds` でタグを除いた後、頭に続く 2 枠の頭があれば (または MP3 の枠より手前にあれば) ADTS → `MC_AAC`・`extra` 2 バイト (malloc)・`cut` = 0・入れ物と音の名前 `AAC`・`Raw` の `first`・`start`・`total`。`ADIF` で始まる物は `MC_OTHER`・名前 `AAC ADIF`。
+- `probe`: 先頭から `adts_sync` が 0 を返すか `ADIF` = 70 (MP3 の 60 より上。ID3 つきは 90)、.aac の途中の同期 = 40。`raw_open`: `bounds` でタグを除いた後、2 枠の頭が続く所が、先頭か MPEG 音声の枠より手前 (MPEG 音声の枠が無い時を含む) にあれば ADTS → `MC_AAC`・`extra` 2 バイト (malloc)・`cut` = 0・入れ物と音の名前 `AAC`・`Raw` の `first`・`start`・`total`。`ADIF` で始まる物は `MC_OTHER`・名前 `AAC ADIF`。
 - 長さ: 最初の窓 32 KiB の枠を長さ欄でたどり (約 80 枠)、枠の数 = 全体 ÷ 平均の枠の大きさ、長さ = 枠の数 × 1,024 ÷ Hz。**見積もり** (札の無い可変の MP3 と同じ扱い。全部は読まない)。送りは今の `raw_seek` の末尾の比例の式がそのまま効く【確】。頭と尻の詰め物は切らない。
 ## 4. 段 13: H.264 Baseline
 ### 4-1 取り込み (TP/h264bsd、42bcb5d、src/ の .c 26 個 + .h 29 個を全部。Apache-2.0 + 包みの MIT)
@@ -102,7 +102,7 @@
 | 大きさが途中で変わる | NOSYS → 絵を外して音だけ (ML/media.c `put_video`。MPEG-2 と同じ) |
 | 音の補充 | `void h264bsd_row(void)` = 「今の復号器の `vo->pump` が立っていれば `sndl_pump`、失敗を覚える」(ML/md_mpv.c と同じ `d->vo->pump`。今の復号器はファイルの中の変数 1 つで指す)。640×480 で 1 枚に約 14 回【見】 |
 ### 4-5 .ts・.m2ts (段 15a の ML/mr_ts.c に足す。AAC だけ、段 12b)
-- **AAC (12b)**: `ts_tables` は 0x0F だけを `MC_AAC` にし、**0x11 (LATM) は `MC_OTHER`**、ML/mr_ts.c `ts_open` が名前 `AAC LATM` で断りに回す (今は旗なしで「この版には入っていません」と出るが、旗つきでも鳴らないので文を替える)。0x0F は `identify` の今の音の集め (4 KiB) を通し、ML/mx.c `mx_audio_head` に `MC_AAC` の枝を足す: `adts_sync` で最初の頭を探して `hz`・`ch`・`extra` 2 バイト・名前 `AAC` (頭が無ければ今の音と同じく 0)。`cut` は 0 のまま (PES に枠がいくつ入っても `md_aac` が頭をたどる)。ADTS の頭は置き場に残し、`md_aac` が飛ばす。約 15 行。
+- **AAC (12b)**: `ts_tables` は 0x0F だけを `MC_AAC` にし、**0x11 (LATM) は `MC_OTHER`**、ML/mr_ts.c `ts_open` が名前 `AAC LATM` で断りに回す (旗によらない)。0x0F は `identify` の今の音の集め (4 KiB) を通し、ML/mx.c `mx_audio_head` に `MC_AAC` の枝を足す: `adts_sync` で最初の頭を探して `hz`・`ch`・`extra` 2 バイト・名前 `AAC` (頭が無ければ今の音と同じく 0)。`cut` は 0 のまま (PES に枠がいくつ入っても `md_aac` が頭をたどる)。ADTS の頭は置き場に残し、`md_aac` が飛ばす。約 15 行。
 - **H.264 (.ts・.avi) は作らない** (U208): .ts の H.264 は大半が Main・High で、映る物がほとんど無い。`md_h264` の `open` は `extra` が無いので名前 `H.264`・`MW_UNKNOWN` で断り、音だけ流す。
 ## 5. 共通の変更
 ### 5-1 枠 (ML)
@@ -136,7 +136,7 @@
 - MP/src_media.c `reasons`: 絵の理由が `MW_PROFILE`・`MW_SIZE` の時は、絵を「再生できません」の名前の並びから外し、上の文を `play_error` で出す (約 8 行)。
 ## 6. 段 17: cue の中の MP3・Ogg (一番小さい形)
 - **判断**: 要るのは「その cue が開け、外の曲が順に鳴る事」。復号は libos32cd に持ち込まない (持ち込むと cdimg に minimp3 と Tremor が入り、可変の MP3 の長さを区画の数に直す仕事が増える)。外の曲は **TOC に載せず**、曲番号 → ファイルの表だけを持つ。
-- **libos32cd** (約 25 行): userland/lib/cd/cd_cue.c `parse` は、FILE の種類が BINARY・MOTOROLA・WAVE・FLAC でなければ「外」の種類にする (今は NOSYS)。`finish` は、種類が外の時と、WAVE・FLAC で `cd_wave_open`・`cd_flac_open` が NOSYS を返した時 (44.1 kHz・16 bit・2 ch でない、RIFF でない = P3-1) に、その FILE を**外の曲**にする: 条件 = 音の TRACK が 1 つで INDEX 01 がある (違えば NOSYS のまま。1 本の MP3 を曲に分けた cue は受けない)。INDEX 01 が 0 でなくてもよく、頭の間も鳴らす。`CD` に `u16 ext[100]` (曲番号 → ファイルの番号 + 1) と数を足す。LBA は進めない。cd_wave.c `cd_wave_open` は RIFF・WAVE でない頭で NOSYS を返す (今は IO)。cd_core.c: `const char *cd_track_path(CD *cd, unsigned number)` (外の曲のパス、違えば 0。`cd_close` まで有効)。`cd_open` は TOC が空でも外の曲があれば通す (MP3 だけの cue)。
+- **libos32cd** (約 25 行): userland/lib/cd/cd_cue.c `parse` は、FILE の種類が BINARY・MOTOROLA・WAVE・FLAC でなければ「外」の種類にする。`finish` は、種類が外の時と、WAVE・FLAC で `cd_wave_open`・`cd_flac_open` が NOSYS を返した時 (44.1 kHz・16 bit・2 ch でない、RIFF でない = P3-1) に、その FILE を**外の曲**にする: 条件 = 音の TRACK が 1 つで INDEX 01 がある (違えば NOSYS のまま。1 本の MP3 を曲に分けた cue は受けない)。INDEX 01 が 0 でなくてもよく、頭の間も鳴らす。`CD` に `u16 ext[100]` (曲番号 → ファイルの番号 + 1) と数を足す。LBA は進めない。cd_wave.c `cd_wave_open` は RIFF・WAVE でない頭で NOSYS を返す。cd_core.c: `const char *cd_track_path(CD *cd, unsigned number)` (外の曲のパス、違えば 0。`cd_close` まで有効)。`cd_open` は TOC が空でも外の曲があれば通す (MP3 だけの cue)。
 - **mplay** (約 40 行): MP/mplay.c `main` は引数を項目 {パス (写し), 先頭, 末尾, 元の引数の番号, 外か} の並びに展開してから今の輪を回す (並びは引数 1 つにつき 99 件まで取る)。`is_cd` の引数は `cd_open` → 曲番号を `-n` の範囲 (無ければ 1〜99) で順に見て、TOC の音の曲が続く間は 1 項目 {像, 先頭, 末尾}、`cd_track_path` が返す曲は 1 項目 {そのファイル, 外}。**外の曲が 1 つも無い像・`cd_open` が失敗した像は、今と同じ 1 項目 {像, -n の値}** (誤りの文も今のまま `src_cd_open` が出す)。`-n` の範囲に鳴らす物が 1 つも無い時も、元の像の 1 項目にする。外の項目は拡張子に関わらず `src_media_open`・`src_media_info` で開く。`-i` も項目ごとに 1 行 (`src_cd_info` に先頭・末尾を足す)。n・p・`-r`・続けて開けなかった数は項目で数える。
 - **p (P2-4)**: MP/src_cd.c `skip(-1)` は、先頭の曲で「同じ引数から展開した前の項目がある」時だけ 0 を返す (`src_cd_open` に 1 引数足す)。それ以外は今のまま曲の頭へ戻る。**cue の中に外の曲が無い時は、像が 1 つでも並べても、p の動きは今と 1 つも変わらない**【確: `skip`・MP/mplay.c `play`・`main` を読んだ。いつも 0 を返す形にすると、先頭の曲の p で像を開き直し、改行が 1 つ出て一時停止が解ける】。前の項目へ戻ると、その項目の最初から鳴る (ファイルと同じ)。
 - 見え方: 外の曲は普通のファイルの行で出る。「曲 05/29」と `cdimg -l` は像の中の曲だけ。外の曲は 48 kHz の Ogg・FLAC も鳴る。`FILE "x.flac" WAVE` (曲ごとのファイル) も外の曲として鳴る。
@@ -179,7 +179,7 @@
 ## 9. 後の速さの仕事へ送る物 (機能が揃った後。この段では作らない)
 - h264bsd の 1 画素ずつの輪: 予測の補間 (h264bsd_reconstruct.c)、境目のぼかし (h264bsd_deblocking.c。開発機では時間の約 4 割)、イントラ予測、逆変換 → MMX・AltiVec か 32 bit 単位に。README.OS32 に残した場所と理由を書く。遅れた時にぼかしを省く・絵を間引く手。重ね合わせの面へ直に出す (写し 1 回を消す)。aacdec の MDCT の MMX・AltiVec。
 ## 10. 正直な所
-- **配布物 (旗なし) で増えるのは段 17 だけ**: MP3・Ogg の曲を持つ cue が開け、順に鳴る。.aac・.m4a・H.264 の .mp4 は理由の 1 行が出るだけ。
+- **配布物 (旗なし) で増えるのは段 17 だけ**: MP3・Ogg の曲を持つ cue が開け、順に鳴る。AAC と H.264 は理由の文が出て、ほかに解ける流れがあれば流す。
 - 旗つきで自分で組むと: AAC-LC (1・2 ch、8〜96 kHz) が鳴る。HE-AAC は**こもった音** (LC の部分だけ。v2 は 1 ch) で鳴り、設定に印がある物だけ `HE-AAC` と出る (印の無い物は `AAC` のまま、こもって鳴る)。H.264 は Baseline の 720×576 までだけで、今の動画の大半 (Main・High、HD) は文が出て音だけになる。.ts・.m2ts・.avi の H.264 は断って音だけ流す (U208)。
 - 速さ (全部【見】。測ったのは開発機だけ: 320×240 が 0.22 ms/枚、640×480 が 0.80 ms/枚): AAC は両機種で届く。H.264 320×240 は Ra266・G4 とも境目 (15〜25 枚/秒)、640×480 は届かない (4〜8 枚/秒)。届かない時は捨てられる絵が無いので「数秒止まって飛ぶ」動きになり、MPEG-2 より見苦しい。.aac の長さは見積もり。AAC の頭の詰め物の分 (約 20〜50 ms)、音が絵より遅れる。`cdimg -l` に外の曲は出ない。1 本の MP3・FLAC を曲に分けた cue は今までどおり開けない。リポジトリに、配布物に入らない第三者のソースが約 2.3 MB (230 ファイル) 増える。
 ## 11. PM 決定と未決
