@@ -47,5 +47,7 @@ int mpeg_run(GX *g, const GFX2_MpegHead *head, const GFX2_MpegItem *item,
              u32 count, const u32 *level);
 /* CPU ごとの速い版 (x86/・ppc/)。使えない CPU では 0 を返す。 */
 int mpeg_flat_fast(int dc, int tail, short out[64]);
+int mpeg_residual_fast(const GFX2_MpegHead *head, const GFX2_MpegItem *c, u32 b,
+                       const u32 *level, short residual[64]);
 int mpeg_idct_fast(const short in[64], short out[64]);
 #endif
