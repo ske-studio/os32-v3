@@ -297,16 +297,17 @@ OF の reg が 16 B 以上で第 1 窓が 0x204 B 以上なら、reg[2] から D
 確保できない場合は PIO。+0x200 の LE32 timing は上記の F/N の式を使う。
 [転送モード](../design/drivers/ata/ide_mode.md) と [完了判定](../design/drivers/ata/ide_dma.md) は共通側が決める。
 
-`sys/platform/powermac/ide_dma.c` は上位から取った連続 16 頁を dcbf で同期し、
-最大 32 KiB の INPUT_MORE / INPUT_LAST (書きは OUTPUT_MORE / OUTPUT_LAST) と STOP を DMA 池の 1 頁に置く。
-両系統で共用し、HDD は呼び手の整列を問わない。CD の読みは 4 B 整列で全頁の物理番地が
-引ければ最大 9 頁と STOP を並べて直接受ける。RAM は M=1 で整合する。ほかは同じ踏み台を使う。手本は N/sys/arch/macppc/dev/wdc_obio.c:487–512、
+`sys/platform/powermac/ide_dma.c` は、1 頁ずつの INPUT_MORE / INPUT_LAST (書きは OUTPUT_MORE / OUTPUT_LAST) を
+最大 17 本と STOP を DMA 池の 1 頁に並べる。両系統で共用し、CD の読みも同じ道を通る。
+呼び手の置き場が 4 B に揃い、全頁の物理番地が引ければその頁を直に渡す。ほかは上位から取った連続 16 頁の踏み台を渡す。
+RAM は M=1 で整合するので、キャッシュは掃かない。手本は N/sys/arch/macppc/dev/wdc_obio.c:487–512、
 N/sys/arch/macppc/dev/dbdma.c:43–76、F/sys/powerpc/powermac/ata_dbdma.c:129–186。
 
 G4 (PowerMac3,3、ata-4、2027-01-01) の実測: 64 か所の読みが PIO と全部一致。8 MiB の連続読みは
 MWDMA2 (timing 0x00019425) 8.99 MB/s、UDMA2 (0x10900025) と UDMA4 (0x0c500025) はどちらも 18.0 MB/s、
 PIO は 1 MiB で約 1.8 MB/s。UDMA の 2 つが同じなので円盤の側の上限と見ている [未]。
 DMA の書きも同じ機械 (版 b861497cd、2027-01-01) の実機で合格した。
+この 2 つは踏み台を通した版の結果で、呼び手の頁へ直に渡す形は G4 で未確認。
 
 ずれた番地の整数の lwz は、キャッシュなしの所でも整列の例外の条件に無い
 (MPC7410/7400 UM Rev.2 §4.6.6、MPC7450 UM Rev.5 §4.6.6)。kmemcpy の読みはこれに頼る。

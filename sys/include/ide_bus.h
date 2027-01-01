@@ -24,8 +24,7 @@ enum { IDE_XFER_MWDMA, IDE_XFER_UDMA };
 static inline int ide_bus_mode_max(int drive, int kind);
 static inline void ide_bus_mode_set(int drive, int kind, int mode);
 static inline void ide_bus_unit(int drive);
-static inline int ide_bus_dma_prepare_in(void *dst, u32 bytes); /* 直なら stop(0, bytes)、負なら踏み台を用意 */
-static inline void ide_bus_dma_prepare(const void *src, u32 bytes);   /* src = 0 は読み */
+static inline void ide_bus_dma_prepare(void *rd, const void *wr, u32 bytes);   /* 使わない側は 0 */
 static inline void ide_bus_dma_start(void);
 static inline int ide_bus_dma_active(void);
 static inline int ide_bus_dma_stop(void *dst, u32 bytes);

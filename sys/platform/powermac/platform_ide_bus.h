@@ -65,15 +65,10 @@ static inline void ide_bus_unit(int drive)
 {
     pm_ide_unit(drive);
 }
-void pm_ide_dma_prepare(const void *src, u32 bytes);
-int pm_ide_dma_prepare_in(void *dst, u32 bytes);
-static inline int ide_bus_dma_prepare_in(void *dst, u32 bytes)
+void pm_ide_dma_prepare(void *rd, const void *wr, u32 bytes);
+static inline void ide_bus_dma_prepare(void *rd, const void *wr, u32 bytes)
 {
-    return pm_ide_dma_prepare_in(dst, bytes);
-}
-static inline void ide_bus_dma_prepare(const void *src, u32 bytes)
-{
-    pm_ide_dma_prepare(src, bytes);
+    pm_ide_dma_prepare(rd, wr, bytes);
 }
 void pm_ide_dma_start(void);
 static inline void ide_bus_dma_start(void)

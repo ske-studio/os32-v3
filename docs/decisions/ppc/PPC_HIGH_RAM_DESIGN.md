@@ -148,10 +148,10 @@ sys_mem_kb = (last->start + last->size) / KIB;
 | 音 (AWACS) | 固定の池 0x7E0000 から 5 頁 (platform_ppc_memmap.h、snd_boot.c) | 渡らない |
 | USB (OHCI・EHCI) | 記述子は固定の池。データは行き先の物理頁へ直、または普通のメモリの窓 ([USB_EHCI_DESIGN](../usb/USB_EHCI_DESIGN.md) §3) | 渡りうる |
 | LAN (GEM) | 固定の池 [0x800000, 0x860000) (gmac_dma.c、pci_boot_memory.inc) | 渡らない |
-| ATA の HDD (MacIO) | 読み書きは DBDMA (sys/platform/powermac/ide_dma.c)。記述子は DMA の池の 1 頁、データは起動の時に上から取る連続 16 頁の中継 (呼び手との間は CPU が写す)。窓や領域が取れない時と Kauai は PIO | 渡りうる (中継) |
-| ATAPI | READ(10) は DBDMA 対応 | 高位の頁へも直接渡りうる。4 B 非整列や頁を引けない場合は中継 |
-- 装置に渡す番地は、上の表の USB のデータ、ATAPI の読み先、HDD と ATAPI の中継を除いて固定の池だけ。ほかの `pgalloc_alloc_phys` の頁 (高位に成りうる) は装置に渡さない (soft_opna・fm_adpcm・pcm86 は CPU だけが触る)。
-- キャッシュ: `ppc_dma_sync` (sys/arch/ppc/dma_cache.c) は池の VA の行を dcbst/dcbf/dcbi するだけで、RAM の量に依らない。**今のまま**。HDD の中継は `arch_dma_flush` で掃く。
+| ATA の HDD (MacIO) | 読み書きは DBDMA (sys/platform/powermac/ide_dma.c)。記述子は DMA の池の 1 頁、データは呼び手の頁へ直。4 B 非整列や頁を引けない時は、起動の時に上から取る連続 16 頁の中継。窓や領域が取れない時と Kauai は PIO | 渡りうる |
+| ATAPI | READ(10) は HDD と同じ DBDMA の道 | 渡りうる |
+- 装置に渡す番地は、上の表の USB と HDD と ATAPI のデータを除いて固定の池だけ。ほかの `pgalloc_alloc_phys` の頁 (高位に成りうる) は装置に渡さない (soft_opna・fm_adpcm・pcm86 は CPU だけが触る)。
+- キャッシュ: `ppc_dma_sync` (sys/arch/ppc/dma_cache.c) は池の VA の行を dcbst/dcbf/dcbi するだけで、RAM の量に依らない。**今のまま**。HDD と ATAPI のデータは掃かない (RAM は M=1 で整合する)。
 - UniNorth の DMA の窓 16 MiB (`PM_USB_DMA_WINDOW`、gmac_tree.c) の中に池が在る事の static assert は残す。
 
 - §3-5 の面 (端末のヒープ・影・退避・描画) は高位に成るが、**DMA しない** (画面へは CPU が写す)。

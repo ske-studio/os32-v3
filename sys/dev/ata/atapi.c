@@ -411,8 +411,7 @@ static int atapi_wait_dma(void)
 static int atapi_packet_dma(const u8 *cdb, void *buf, u32 bytes, u32 *actual)
 {
     s_diag_st = s_diag_err = s_diag_got = 0;
-    int bounce = ide_bus_dma_prepare_in(buf, bytes) < 0;
-    if (bounce) ide_bus_dma_prepare(0, bytes);
+    ide_bus_dma_prepare(buf, 0, bytes);
     u32 bcl = bytes < ATAPI_PIO_BCL_MAX ? bytes : ATAPI_PIO_BCL_MAX;
     int ret = atapi_send_cdb(cdb, bcl, ATAPI_FEAT_DMA);
     if (ret != ATAPI_OK) return ret;
@@ -430,7 +429,7 @@ static int atapi_packet_dma(const u8 *cdb, void *buf, u32 bytes, u32 *actual)
             else if (s_diag_st & IDE_ST_DRQ) ret = ATAPI_ERR_DMA;
         }
     }
-    if (ide_bus_dma_stop(ret == ATAPI_OK && bounce ? buf : 0, bytes)) return ATAPI_ERR_DMA;
+    if (ide_bus_dma_stop(ret == ATAPI_OK ? buf : 0, bytes)) return ATAPI_ERR_DMA;
     if (expired && !(atapi_status() & IDE_ST_BSY)) return ATAPI_ERR_DMA;
     if (ret == ATAPI_ERR_IO) atapi_note_error();
     if (ret == ATAPI_OK) *actual = bytes;

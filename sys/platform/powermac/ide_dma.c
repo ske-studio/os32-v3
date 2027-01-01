@@ -6,17 +6,18 @@
 #include "sys/kern/mm/dma_pool.h"
 #include "sys/kern/mm/pgalloc.h"
 #include "memmap.h"
-#include "cpu.h"
 #include "endian_dma.h"
 #include "kstring.h"
 #include "kprintf.h"
 
 enum { TIMING = 0x200, DMA_STATUS = 4, CMDPTR_HI = 8, CMDPTR_LO = 12,
-       ACTIVE = 0x400, DEAD = 0x800, FLUSH = 0x2000, CHUNK = 0x8000 };
+       ACTIVE = 0x400, DEAD = 0x800, FLUSH = 0x2000,
+       BOUNCE_PAGES = 16 };   /* IDE_DMA_MAX_SECTORS */
 static volatile u8 *channel[PM_IDE_BANKS], *dma;
 static u32 initial[PM_IDE_BANKS], timing[2 * PM_IDE_BANKS];
 static struct dma_buf cmds;
 static void *bounce;
+static int bounced;
 
 void pm_ide_dma_init(void)
 {
@@ -39,7 +40,7 @@ void pm_ide_dma_init(void)
     }
     if (!mapped || dma_alloc(PAGE_SIZE, 0, DMA_PHYS_LIMIT, &cmds)) return;
     u32 pfn;
-    if (!pgalloc_alloc_n_owner(LEDGER_OWNER_KERNEL, 16, MEM_PHYS_EXEC_FLOOR / PAGE_SIZE,
+    if (!pgalloc_alloc_n_owner(LEDGER_OWNER_KERNEL, BOUNCE_PAGES, MEM_PHYS_EXEC_FLOOR / PAGE_SIZE,
                                pgalloc_limit_pfn(), LEDGER_TOP_DOWN, &pfn)) {
         dma_free(&cmds);
         return;
@@ -102,37 +103,24 @@ int pm_ide_dma_active(void)
     return mmio_rd32_le(dma + DMA_STATUS) & ACTIVE;
 }
 
-enum { PM_IDE_SG_PAGES = CHUNK / PAGE_SIZE + 1 };          /* 9 */
-int pm_ide_dma_prepare_in(void *dst, u32 bytes)
+/* The caller's pages, or the bounce buffer when it is not word aligned or its pages are unknown. */
+void pm_ide_dma_prepare(void *rd, const void *wr, u32 bytes)
 {
-    u32 pages[PM_IDE_SG_PAGES], off = (uptr)dst & (PAGE_SIZE - 1);
+    u32 pages[BOUNCE_PAGES + 1];
+    const void *buf = rd ? rd : wr;
+    u32 off = (uptr)buf & (PAGE_SIZE - 1), input = rd ? 0x20000000 : 0;     /* OUTPUT = 0, INPUT = 2 */
     u8 *p = cmds.va;
-    if (((uptr)dst & 3) || bytes > CHUNK ||
-        dma_pages_resolve(dst, bytes, 1, pages) < 0) return -1;
+    bounced = (off & 3) || dma_pages_resolve(buf, bytes, rd != 0, pages) < 0;
+    if (bounced) {
+        if (wr) memcpy(bounce, wr, bytes);
+        for (u32 i = off = 0; i < BOUNCE_PAGES; i++) pages[i] = V2P(bounce) + i * PAGE_SIZE;
+    }
     for (u32 i = 0; bytes; i++, p += 16, off = 0) {
         u32 n = PAGE_SIZE - off < bytes ? PAGE_SIZE - off : bytes;
         bytes -= n;
-        descriptor(p, 0x20000000 | (bytes ? 0 : 0x10000000) | n, pages[i] + off);   /* INPUT_MORE / INPUT_LAST */
+        descriptor(p, input | (bytes ? 0 : 0x10000000) | n, pages[i] + off);    /* MORE / LAST */
     }
-    descriptor(p, 0x70000000, 0);                                                   /* STOP */
-    return 0;
-}
-
-/* src = null for a device read. */
-void pm_ide_dma_prepare(const void *src, u32 bytes)
-{
-    u8 *p = cmds.va;
-    u32 pa = V2P(bounce), input = src ? 0 : 0x20000000;     /* OUTPUT = 0, INPUT = 2 */
-    if (src) memcpy(bounce, src, bytes);
-    arch_dma_flush(bounce, bytes, src != 0);
-    if (bytes > CHUNK) {
-        descriptor(p, input | CHUNK, pa);
-        bytes -= CHUNK;
-        pa += CHUNK;
-        p += 16;
-    }
-    descriptor(p, input | 0x10000000 | bytes, pa);
-    descriptor(p + 16, 0x70000000, 0);
+    descriptor(p, 0x70000000, 0);                                               /* STOP */
 }
 
 void pm_ide_dma_start(void)
@@ -152,6 +140,6 @@ int pm_ide_dma_stop(void *dst, u32 bytes)
         status = mmio_rd32_le(dma + DMA_STATUS);
     } while (status & (ACTIVE | FLUSH));
     if (status & DEAD) return -1;
-    if (dst) memcpy(dst, bounce, bytes);
+    if (dst && bounced) memcpy(dst, bounce, bytes);
     return 0;
 }
