@@ -24,6 +24,12 @@ struct mpeg_view {
 void mpeg_cpu(const GFX2_MpegHead *head, const GFX2_MpegItem *mb, u32 n, const u32 *level,
               struct mpeg_view views[3][3]);
 int mpeg_fast_have(void);
+/* THROWAWAY measuring build 2 */
+enum { MB_PRE, MB_SHAPE, MB_SYNC, MB_RUN, MB_DESC, MB_LOCK, MB_UNLOCK, MB_CPU, MB_ITEMS, MB_IQ, MB_IDCT, MB_FLAT, MB_N };
+extern unsigned long long mbox_t[3][4][MB_N];
+extern u32 mbox_pic[3][4], mbox_v, mbox_type, mbox_calls[3][4], mbox_blk[3][3];
+static inline u32 mbox_tb(void) { u32 v; __asm__ volatile("mftb %0" : "=r"(v)); return v; }
+#define MBOX(k, start) (mbox_t[mbox_type][mbox_v][k] += mbox_tb() - (start))
 /* w は 8 の倍数。mode の bit 0,1 の方向だけ右に step、下に 1 行余分に読める。
    bit 2 は dst との平均。速い版が 0 を返したら C で処理する。
    dst は控え (16 B 整列) か面。面の時は幅 8N で、整列の約束は無い。src も整列の約束は無い。

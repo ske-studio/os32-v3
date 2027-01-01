@@ -1,6 +1,9 @@
 #include "mpeg_int.h"
 #include "lib/gfx2_video.h"
 
+unsigned long long mbox_t[3][4][MB_N];
+u32 mbox_pic[3][4], mbox_v, mbox_type, mbox_calls[3][4], mbox_blk[3][3];
+
 static int describe(GX *g, const GFX2_VideoFrame *frames[3])
 {
     struct gfx2_video_plane planes[3];
@@ -35,10 +38,14 @@ static int describe(GX *g, const GFX2_VideoFrame *frames[3])
 
 void mpeg_residual(const GFX2_MpegHead *head, const GFX2_MpegItem *c, u32 b, const u32 *level, short residual[64])
 {
-    u32 words[65];
+    u32 words[65], tb = mbox_tb();
     int intra = c->pred ? 0 : 8 >> head->dc_precision;
     u32 n = mpeg_iq_words(head->matrix[!intra], c->scale, intra,
                           head->flags & GFX2_MPEG_HEAD_MPEG1, level, c->n[b], words);
+    MBOX(MB_IQ, tb);
+    mbox_blk[mbox_type][0]++;
+    mbox_blk[mbox_type][1] += n;
+    tb = mbox_tb();
     /* 端数合わせで直流だけの block にも位置 63 の語が残る。 */
     int dc = 0, tail = 0;
     u32 i = 0;
@@ -51,6 +58,8 @@ void mpeg_residual(const GFX2_MpegHead *head, const GFX2_MpegItem *c, u32 b, con
     }
     if (i == n && tail >= -2 && tail <= 2) {
         mpeg_idct_flat(dc + (intra ? 1024 : 0), tail, residual);
+        mbox_blk[mbox_type][2]++;
+        MBOX(MB_FLAT, tb);
         return;
     }
 
@@ -59,6 +68,7 @@ void mpeg_residual(const GFX2_MpegHead *head, const GFX2_MpegItem *c, u32 b, con
         coeff[(words[i] >> 1) & 63] = (int)words[i] >> 16;
     if (intra) coeff[0] += 1024;
     if (!mpeg_idct_fast(coeff, residual)) mpeg_idct(coeff, residual);
+    MBOX(MB_IDCT, tb);
 }
 
 static int execute(GX *g, const GFX2_MpegHead *head, const GFX2_MpegItem *mb, u32 n, const u32 *level)
@@ -66,8 +76,11 @@ static int execute(GX *g, const GFX2_MpegHead *head, const GFX2_MpegItem *mb, u3
     const GFX2_VideoFrame *frames[3] = {&head->dst};
     for (int i = 0; i < 2; ++i)
         if (head->src[i].fmt) frames[i+1] = &head->src[i];
+    u32 tb = mbox_tb();
     int rc = describe(g, frames);
+    MBOX(MB_DESC, tb);
     if (rc) return rc;
+    tb = mbox_tb();
     struct mpeg_view views[3][3], locked[9];
     u32 ids[9], count = 0;
     for (int f = 0; f < 3; ++f) {
@@ -88,13 +101,18 @@ static int execute(GX *g, const GFX2_MpegHead *head, const GFX2_MpegItem *mb, u3
             views[f][p] = locked[j];
         }
     }
+    MBOX(MB_LOCK, tb);
+    tb = mbox_tb();
     mpeg_cpu(head, mb, n, level, views);
+    MBOX(MB_CPU, tb);
     rc = GFX2_HOW_SW;
 done:
+    tb = mbox_tb();
     while (count) {
         u32 sid = ids[--count];
         (void)GX_CALL(g, unlock, sid);
     }
+    MBOX(MB_UNLOCK, tb);
     return rc;
 }
 
@@ -108,6 +126,12 @@ void gfx2_mpeg_route(unsigned long allow)
 int gfx2_mpeg_items(GX *g, const GFX2_MpegHead *head, const GFX2_MpegItem *mb,
                     unsigned long n, const unsigned long *level)
 {
+    u32 tb0 = mbox_tb(), tb = tb0;
+    if (n && !mb[0].mbx && !mb[0].mby) {
+        mbox_type = !!head->src[0].fmt + !!head->src[1].fmt;
+        mbox_pic[mbox_type][mbox_v]++;
+    }
+    mbox_calls[mbox_type][mbox_v]++;
     int rc = gx_live(g);
     if (rc) return rc;
     u32 now;
@@ -118,6 +142,8 @@ int gfx2_mpeg_items(GX *g, const GFX2_MpegHead *head, const GFX2_MpegItem *mb,
     if (!head || !mb) return OS32_ERR_INVAL;
     rc = mpeg_picture(head);
     if (rc) return rc;
+    MBOX(MB_PRE, tb);
+    tb = mbox_tb();
     u32 cols = head->dst.w / 16, rows = head->dst.h / (head->picture ? 32 : 16);
     int full = head->dst.fmt == GFX2_VIDEO_FMT_NV12 && n == cols * rows, out = 0;
     for (u32 i = 0; i < n; ++i) {
@@ -127,8 +153,12 @@ int gfx2_mpeg_items(GX *g, const GFX2_MpegHead *head, const GFX2_MpegItem *mb,
         out |= rc;
         full &= mb[i].mby * cols + mb[i].mbx == i;
     }
+    MBOX(MB_SHAPE, tb);
+    tb = mbox_tb();
     rc = gx_sync(g);
     if (rc) return rc;
+    MBOX(MB_SYNC, tb);
+    tb = mbox_tb();
     if (!out && (routes & 1)) {
         rc = mpeg_run(g, head, mb, n, level);
         if (!rc) return GFX2_HOW_HW;
@@ -139,5 +169,8 @@ int gfx2_mpeg_items(GX *g, const GFX2_MpegHead *head, const GFX2_MpegItem *mb,
         if (!rc) return GFX2_HOW_HW;
         if (rc != OS32_ERR_NOSYS) return rc;
     }
-    return execute(g, head, mb, n, level);
+    MBOX(MB_RUN, tb);
+    rc = execute(g, head, mb, n, level);
+    MBOX(MB_ITEMS, tb0);
+    return rc;
 }

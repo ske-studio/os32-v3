@@ -412,7 +412,12 @@ static int mpv_get(void *ctx, MFrame **out)
                     p->type == MPV_P ? fa[dst ^ 1].frame : (GFX2_VideoFrame){0};
         h->src[1] = is_b ? fa[old].frame :
                     k && p->type == MPV_P ? fa[dst].frame : (GFX2_VideoFrame){0};
-        u32 step = d->vo->dec == 2 ? 4 * d->cols : p->count;
+        /* THROWAWAY: 4, 8, 15, 30 MB rows a call */
+        static const u8 band[] = {4, 8, 15, 30};
+        static u32 pictures;
+        extern u32 mbox_v;
+        mbox_v = pictures++ & 3;
+        u32 step = d->vo->dec == 2 ? band[mbox_v] * d->cols : p->count;
         const u32 *level = p->level;
         for (u32 i = p->start; i < p->start + p->count; i += step) {
             if (i && d->vo->pump && sndl_pump()) return OS32_ERR_IO;
