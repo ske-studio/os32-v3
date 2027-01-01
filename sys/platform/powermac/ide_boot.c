@@ -15,6 +15,7 @@ int pm_atapi_bank(void) { return pm_cd_bank; }
 
 void pm_ide_boot(void)
 {
+    pm_ide_dma_init();
     ide_detect_devices();
     for (int d = 0; d < IDE_MAX_DRIVES; ++d)
         if (ide_drive_present(d)) dev_register_hdd(d);

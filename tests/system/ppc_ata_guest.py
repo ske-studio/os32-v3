@@ -16,6 +16,7 @@ from tests.support.ppc_vm import guest, guest_args
 CPUS = ("7450", "7455")
 CASES = ("normal", "absent", "write", "write1", "deny")
 ROOT = 16448
+DMA_FAULT = "DMA differs from PIO"
 READ_FAULT = "read 2047 returned sector 2046"
 WRITE_FAULT = "correct payload used two write commands"
 
@@ -107,7 +108,8 @@ def observe(case, directory, initial):
         right, wrong = (digest(sector(i)) for i in (2047, 2046))
         if right == wrong:
             raise OSError("read fixture hash collision")
-        fault = alternate("lba=2047 rc=0 hash=" + right, "lba=2047 rc=0 hash=" + wrong, READ_FAULT)
+        dma_fault = alternate("dma equal=1", "dma equal=0", DMA_FAULT)
+        fault = alternate("lba=2047 rc=0 hash=" + right, "lba=2047 rc=0 hash=" + wrong, READ_FAULT) or dma_fault
     else:
         expect("shell=0")
         if case == "deny":
@@ -180,7 +182,7 @@ def verify():
                 return status
     faults = {key: reason for key, (_, reason) in results.items() if reason}
     if faults:
-        for fault, case in ((READ_FAULT, "normal"), (WRITE_FAULT, "write")):
+        for fault, case in ((DMA_FAULT, "normal"), (READ_FAULT, "normal"), (WRITE_FAULT, "write")):
             cases = (case, "write1") if case == "write" else (case,)
             if faults == {(cpu, c): fault for cpu in CPUS for c in cases}:
                 print(f"{CPUS[0]}/{case} {fault}")

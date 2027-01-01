@@ -27,6 +27,9 @@
 #include "config.h"
 
 #define IDE_PIO_WORDS          (SYS_HDD_SECTOR_SIZE / sizeof(u16))
+#define IDE_CMD_SET_FEATURES 0xEF
+#define IDE_CMD_READ_DMA 0xC8
+#define IDE_DMA_MAX_SECTORS 128u
 #define IDE_COMMAND_MAX_SECTORS 256u /* count レジスタの 0 は 256 */
 #define IDE_IDENTIFY_WORDS     256
 #define IDE_ID_MODEL_WORD      27

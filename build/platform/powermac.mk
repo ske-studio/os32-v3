@@ -20,7 +20,7 @@ C_PLATFORM_USERSHELL += $(SOFT_OPNA_SOURCES)
 C_PLATFORM_USERSHELL += sys/platform/powermac/snd_tree.c sys/platform/powermac/snd_boot.c
 C_PLATFORM_USB = sys/platform/powermac/usb_key_report.c sys/platform/powermac/usb_tree.c sys/platform/powermac/usb_platform.c
 C_PLATFORM_LOOP = sys/platform/powermac/loop_boot.c
-C_PLATFORM_IDE = sys/platform/powermac/ide_tree.c sys/platform/powermac/ide_boot.c
+C_PLATFORM_IDE = sys/platform/powermac/ide_tree.c sys/platform/powermac/ide_boot.c sys/platform/powermac/ide_dma.c
 C_PLATFORM_IDE += sys/platform/powermac/apm.c
 
 INCLUDE_PLATFORM += sys/dev/video/geforce

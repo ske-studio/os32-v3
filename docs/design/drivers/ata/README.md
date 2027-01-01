@@ -8,6 +8,8 @@ ISO9660 は常駐で、CD ドライブだけが部品。常駐側は `sys/dev/at
 
 - [ide.md](ide.md)
 - [ide_pio.md](ide_pio.md)
+- [ide_mode](ide_mode.md)
+- [ide_dma](ide_dma.md)
 - [ide_request.md](ide_request.md)
 - [atapi](atapi.md)
 - [atapi_pio](atapi_pio.md)

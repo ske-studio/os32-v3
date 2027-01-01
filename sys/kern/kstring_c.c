@@ -46,8 +46,7 @@
 /*                                                                          */
 /*  契約: 重なりは保証しない (sys/kern/kstring.h の注記)。ただしアセンブリ版と    */
 /*  **同じ壊れ方**をする必要があるので、rep movsd と同じく「4 バイト読み →   */
-/*  4 バイト書き」を 1 単位とする。バイト列を一度ローカルに載せてから書くの   */
-/*  は、非整列アクセスを避けつつ movsd の読み書き順を再現するため。          */
+/*  4 バイト書き」を 1 単位とする。読み元が非整列でも 32 bit で読む。       */
 /* ======================================================================== */
 void *kmemcpy(void *dst, const void *src, u32 n)
 {
@@ -55,7 +54,8 @@ void *kmemcpy(void *dst, const void *src, u32 n)
     const u8 *s = (const u8 *)src;
     u32 words;
     u32 tail;
-    u8 b0, b1, b2, b3;
+    typedef u32 unaligned_word __attribute__((aligned(1), may_alias));
+    typedef u32 alias_word __attribute__((may_alias));
 
     /* n < 4 は素の rep movsb (n==0 は何もしない) */
     if (n < (u32)KSTR_WORD) {
@@ -70,20 +70,10 @@ void *kmemcpy(void *dst, const void *src, u32 n)
     }
 
     words = n / (u32)KSTR_WORD;
-    if (KSTR_MISALIGN(s) == 0UL) {
-        typedef u32 alias_word __attribute__((may_alias));
-        while (words-- != 0) {
-            *(alias_word *)d = *(const alias_word *)s;
-            s += KSTR_WORD;
-            d += KSTR_WORD;
-        }
-    } else {
-        while (words-- != 0) {
-            b0 = s[0]; b1 = s[1]; b2 = s[2]; b3 = s[3];
-            d[0] = b0; d[1] = b1; d[2] = b2; d[3] = b3;
-            s += KSTR_WORD;
-            d += KSTR_WORD;
-        }
+    while (words-- != 0) {
+        *(alias_word *)d = *(const unaligned_word *)s;
+        s += KSTR_WORD;
+        d += KSTR_WORD;
     }
 
     tail = n & (u32)KSTR_WORD_MASK;
