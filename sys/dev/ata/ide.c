@@ -393,6 +393,7 @@ int ide_range_ok(int drive, u32 lba, u32 count)
 
 #include "ide_dma.inc"
 #include "ide_request.inc"
+#include "ide_trial.inc"
 
 /* Read fresh command support without changing the geometry used for readback.
  * Seagate Pulsar.2 SATA Product Manual 100666808B, p. 36, words 82-83.

@@ -17,6 +17,16 @@ static u32 initial[PM_IDE_BANKS], timing[2 * PM_IDE_BANKS];
 static struct dma_buf cmds;
 static void *bounce;
 
+/* THROWAWAY */
+u32 pm_ide_trial_status;
+u32 pm_ide_trial_timing(int drive, int restore, int *rev)
+{
+    *rev = pm_ide_dma_boot[drive / 2].rev;
+    if (restore) timing[drive] = initial[drive / 2];
+    pm_ide_unit(drive);
+    return *rev ? mmio_rd32_le((volatile void *)(pm_ide_base[drive / 2] + TIMING)) : 0;
+}
+
 void pm_ide_dma_init(void)
 {
     int mapped = 0;
@@ -120,7 +130,7 @@ void pm_ide_dma_start(u32 bytes)
     descriptor(p, 0x30000000 | bytes, pa);
     descriptor(p + 16, 0x70000000, 0);
     mmio_wr32_le(dma, 0xfc000000);
-    while (pm_ide_dma_active()) {}
+    for (u32 n = 0; pm_ide_dma_active() && n < 1000000; n++) {}
     mmio_wr32_le(dma + CMDPTR_HI, 0);
     mmio_wr32_le(dma + CMDPTR_LO, cmds.pa);
     mmio_wr32_le(dma, 0xd8008000);
@@ -128,11 +138,13 @@ void pm_ide_dma_start(u32 bytes)
 
 int pm_ide_dma_stop(void *dst, u32 bytes)
 {
-    u32 status;
+    u32 status, n = 0;
     mmio_wr32_le(dma, 0xa0002000);
     do {
         status = mmio_rd32_le(dma + DMA_STATUS);
-    } while (status & (ACTIVE | FLUSH));
+    } while ((status & (ACTIVE | FLUSH)) && ++n < 1000000);
+    pm_ide_trial_status = status;
+    if (status & (ACTIVE | FLUSH)) return -1;
     if (!dst || (status & DEAD)) return -1;
     memcpy(dst, bounce, bytes);
     return 0;

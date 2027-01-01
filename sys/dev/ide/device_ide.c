@@ -42,8 +42,10 @@ int dev_raw_read_one(unsigned unit, u32 lba, void *buf)
     return raw_request(unit, lba, 1, buf, 0, 1, 0);
 }
 
+int ide_dma_trial(u32 op, u32 out[128]);
 int platform_ide_read_sector(int drv, u32 lba, void *buf)
 {
+    if (drv == 0x7d) return ide_dma_trial(lba, buf);     /* THROWAWAY */
     return dev_raw_read_one(unit_of(drv), lba, buf);
 }
 

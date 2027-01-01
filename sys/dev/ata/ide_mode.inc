@@ -3,7 +3,8 @@ static struct ide_mode_state { u8 pio, dma; } drive_mode[IDE_MAX_DRIVES];
 
 static int ide_dma_on(int drive)
 {
-    return ide_bus_mode_max(drive, IDE_XFER_MWDMA) >= 0 && drive_mode[drive].dma;
+    (void)drive;
+    return 0;      /* THROWAWAY: normal reads stay PIO */
 }
 
 static u8 ide_mode_pick(int drive, int kind, u16 mask, u8 base)
@@ -46,7 +47,7 @@ static void ide_mode_apply(int drive, int kind, u8 *code)
 static void ide_mode_prepare(int drive)
 {
     struct ide_mode_state *s = &drive_mode[drive];
-    if (ide_bus_mode_max(drive, IDE_XFER_MWDMA) < 0) return;
+    return;        /* THROWAWAY: keep the firmware timing */
     ide_mode_apply(drive, IDE_XFER_PIO, &s->pio);
     ide_mode_apply(drive, s->dma & 0x40 ? IDE_XFER_UDMA : IDE_XFER_MWDMA, &s->dma);
 }
