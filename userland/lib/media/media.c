@@ -237,7 +237,7 @@ int media_seek(Media *m, unsigned long ms, unsigned long *got_ms)
     m->peek = m->vi >= 0;
     m->clock = s != NULL;
     if (m->vdec) m->vdec->flush(m->vd);
-    m->pending = 0;
+    m->pending = m->fed = 0;
     m->wait = NULL;
     m->next_pts = got + (s ? s->start : 0);
     m->video_end = got;
@@ -272,8 +272,10 @@ static int put_video(Media *m, const MUnit *u)
         m->info.v_why = why ? why : MW_UNKNOWN;
         m->st[m->vi].used = 0;
         m->vi = -1;
+        m->wait = NULL;
         return 0;
     }
+    if (!rc) m->fed = 1;
     return rc;
 }
 
@@ -286,8 +288,24 @@ int media_step(Media *m, unsigned long *wait_ms)
         if (wait_ms) *wait_ms = 10;
         return 2;
     }
+    if (m->clock == 1 && aout_clock(&m->ao, &m->now)) {
+        m->now = m->next_pts;
+        if (m->vi < 0) m->clock = 0;
+        else {
+            int rc = start_clock(m);
+            if (rc) return rc;
+        }
+    } else if (m->clock == 2) {
+        s64 time;
+        int rc = read_time(&time);
+        if (rc) return rc;
+        m->now = m->base_pts + time - m->base_time;
+    }
+    int due = m->wait && (m->peek || m->now >= m->wait->pts);
     MPcmOut o;
-    if (m->ai >= 0 && !m->a_end && aout_room(&m->ao, &o)) {
+    if (m->ai >= 0 && !m->a_end &&
+        !(due && aout_lent(&m->ao) >= 2) &&
+        aout_room(&m->ao, &o)) {
         MStream *s = &m->st[m->ai];
         MUnit u = {0};
         int unit = s->pull ? 1 : media_unit(s, &u);
@@ -310,21 +328,10 @@ int media_step(Media *m, unsigned long *wait_ms)
         }
         return fill(m, m->ai);
     }
-    if (m->clock == 1 && aout_clock(&m->ao, &m->now)) {
-        m->now = m->next_pts;
-        if (m->vi < 0) m->clock = 0;
-        else {
-            int rc = start_clock(m);
-            if (rc) return rc;
-        }
-    } else if (m->clock == 2) {
-        s64 time;
-        int rc = read_time(&time);
-        if (rc) return rc;
-        m->now = m->base_pts + time - m->base_time;
-    }
     MStream *s = m->vi >= 0 ? &m->st[m->vi] : NULL;
-    if (m->wait && (m->peek || m->now >= m->wait->pts)) {
+    /* Show the recovery I before deciding whether to skip to another key. */
+    int ahead = s && m->vdec->ahead && !m->peek && !m->catching_up;
+    if (due && (!ahead || m->fed || m->v_end)) {
         int rc = vout_show(&m->vo, m->wait);
         if (rc) return rc;
         /* Count leading B pictures until the next reference after recovery. */
@@ -337,6 +344,8 @@ int media_step(Media *m, unsigned long *wait_ms)
         return 0;
     }
     if (s && !m->wait && m->v_end != 2) {
+        int restored = m->fed && m->vdec->ahead;
+        m->fed = 0;
         int rc = m->vdec->get(m->vd, &m->wait);
         if (rc < 0) return rc;
         if (rc) {
@@ -344,6 +353,10 @@ int media_step(Media *m, unsigned long *wait_ms)
             m->now = m->wait->pts;
             return m->paused ? 0 : start_clock(m);
         }
+        /* A reference picture can be restored without producing output. */
+        if (restored) return 0;
+    }
+    if (s && !m->fed && m->v_end != 2 && (!m->wait || ahead)) {
         MUnit u;
         int unit = media_unit(s, &u);
         if (!unit) return fill(m, m->vi);
@@ -357,15 +370,16 @@ int media_step(Media *m, unsigned long *wait_ms)
                before the decoder can return it. */
             if (late > 1000000 && !m->catching_up) {
                 m->vdec->flush(m->vd);
+                m->wait = NULL;
                 m->dropped += m->pending;
-                m->pending = 0;
+                m->pending = m->fed = 0;
                 m->skip_key = m->catching_up = 1;
             }
             if ((m->skip_key == 1 && (!u.key || late > 1000000)) ||
                 (!u.ref && (m->skip_key || late >= s->period))) {
                 if (!m->skip_key || m->catching_up) m->dropped++;
             } else {
-                rc = put_video(m, &u);
+                int rc = put_video(m, &u);
                 if (rc || m->vi < 0) return rc < 0 ? rc : 0;
                 m->pending++;
                 if (m->skip_key) m->skip_key = m->skip_key == 1 && s->codec != MC_H264 ? 2 : 0;
