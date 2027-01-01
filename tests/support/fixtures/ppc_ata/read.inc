@@ -1,6 +1,7 @@
 #include "kprintf.h"
 
 extern u32 ata_first_pa;
+extern void ata_dma_probe(void);
 extern void ata_wait_probe(void);
 
 extern int ata_hide_disk;
@@ -59,6 +60,7 @@ static void ata_read_report(void)
             u32 hash = rc ? 0 : ata_hash(bytes + 1);
             kprintf(7, "ATA lba=%u rc=%d hash=%08x\r\n", lbas[n], rc, hash);
         }
+        ata_dma_probe();
         ata_rescan_report(dev_raw_disk(0));
     }
     kprintf(7, "ATA done\r\n");

@@ -283,3 +283,22 @@ OF 切離し後はその窓で ATAPI の PACKET と READ(10) を実行する。�
 CD・HDD・網のどれから起動しても同じで、netcd が先に `cd0` を取っていれば空き番号になる。
 結線は §1 の Apple Developer Note、窓とレジスタ幅は §3 の NetBSD
 `sys/arch/macppc/dev/wdc_obio.c` を参照。
+
+## MacIO の HDD 読み取り
+
+OF の reg が 16 B 以上で第 1 窓が 0x204 B 以上なら、reg[2] から DBDMA の
+0x100 B を写す。ata-4 は UDMA4、ほかは MWDMA2 が上限。Kauai、窓や領域を
+確保できない場合は PIO。+0x200 の LE32 timing は上記の F/N の式を使う。
+[転送モード](../design/drivers/ata/ide_mode.md) と [完了判定](../design/drivers/ata/ide_dma.md) は共通側が決める。
+
+`sys/platform/powermac/ide_dma.c` は上位から取った連続 16 頁を dcbf で同期し、
+最大 32 KiB の INPUT_MORE / INPUT_LAST と STOP を DMA 池の 1 頁に置く。
+両系統で共用し、呼び手の整列は問わない。手本は N/sys/arch/macppc/dev/wdc_obio.c:487–512、
+N/sys/arch/macppc/dev/dbdma.c:43–76、F/sys/powerpc/powermac/ata_dbdma.c:129–186。
+
+G4 (PowerMac3,3、ata-4、2027-01-01) の実測: 64 か所の読みが PIO と全部一致。8 MiB の連続読みは
+MWDMA2 (timing 0x00019425) 8.99 MB/s、UDMA2 (0x10900025) と UDMA4 (0x0c500025) はどちらも 18.0 MB/s、
+PIO は 1 MiB で約 1.8 MB/s。UDMA の 2 つが同じなので円盤の側の上限と見ている [未]。
+
+ずれた番地の整数の lwz は、キャッシュなしの所でも整列の例外の条件に無い
+(MPC7410/7400 UM Rev.2 §4.6.6、MPC7450 UM Rev.5 §4.6.6)。kmemcpy の読みはこれに頼る。

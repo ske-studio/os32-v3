@@ -2,6 +2,7 @@
 /*  SFS_CLIENT.C — SerialFS の要求 / 応答 (規則は sfs_client.h の頭)         */
 /* ======================================================================== */
 #include "serialfs.h"
+#include "kstring.h"
 #include "os32_kapi_shared.h"   /* OS32_ERR_* */
 
 void sfs_client_init(SfsClient *c, const SfsIo *io, void *ctx, u32 baud)
@@ -323,7 +324,7 @@ static int sfs_call_deadline(SfsClient *c, u8 op, const void *in, u16 n,
     }
     out->length = f.len;
     if (out->capacity < f.len) return OS32_ERR_NOSPC;
-    for (u16 i = 0; i < f.len; i++) ((u8 *)out->data)[i] = f.payload[i];
+    kmemcpy(out->data, f.payload, f.len);
     return 0;
 }
 

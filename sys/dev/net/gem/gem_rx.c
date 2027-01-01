@@ -1,4 +1,5 @@
 #include "gem.h"
+#include "sys/kern/kstring.h"
 
 /* OpenBSD gemvar.h:260-271: descriptors are little-endian. */
 static unsigned long long get64(const u8 *p)
@@ -44,7 +45,7 @@ int gem_rx_some(struct gem *g, void *frame, u32 cap, u32 *bytes, u32 *budget)
             g->rx_drops++;
             result = GEM_ERANGE;
         } else {
-            for (u32 i = 0; i < length; i++) ((u8 *)frame)[i] = buf[i + 2];
+            kmemcpy(frame, buf + 2, length);
             *bytes = length;
             g->rx_packets++;
             result = GEM_OK;

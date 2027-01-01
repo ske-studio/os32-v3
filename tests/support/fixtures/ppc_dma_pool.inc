@@ -43,7 +43,7 @@ static void recycle_usb(void)
     struct usb_dma d;
     if (usbp_dma_alloc(PAGE_SIZE, PAGE_SIZE, &d)) boot_stop("probe_alloc");
     recycled = V2P(d.va);
-    if (recycled != 0x7e0000) boot_stop("probe_base");
+    if (recycled < 0x7e0000 || recycled >= 0x800000) boot_stop("probe_base");
     check_mapping(recycled, 1);
     for (u32 i = 0; i < PAGE_SIZE; i++) ((volatile u8 *)d.va)[i] = 0xaa;
     if (usbp_dma_free(&d)) boot_stop("probe_free");

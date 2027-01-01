@@ -20,6 +20,13 @@ static inline void ide_bus_ctl(u8 v);             /* Device Control */
 static inline u16  ide_bus_data_word(void);       /* Data を 1 語、ATA の語の値で (IDENTIFY・読み捨て) */
 static inline void ide_bus_data_read(void *dst, u32 words);        /* Data → メモリ。媒体のバイト順のまま */
 static inline void ide_bus_data_write(const void *src, u32 words); /* メモリ → Data。同上 */
+enum { IDE_XFER_MWDMA, IDE_XFER_UDMA };
+static inline int ide_bus_mode_max(int drive, int kind);
+static inline void ide_bus_mode_set(int drive, int kind, int mode);
+static inline void ide_bus_unit(int drive);
+static inline void ide_bus_dma_start(u32 bytes);
+static inline int ide_bus_dma_active(void);
+static inline int ide_bus_dma_stop(void *dst, u32 bytes);
 #include "platform_ide_bus.h"
 
 #endif

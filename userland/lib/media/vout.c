@@ -1,5 +1,6 @@
 #include "media_int.h"
 #include "os32_gfx2_ext2d.h"
+#include "gfx/v2/mpeg_int.h"
 
 static int lum[256], red[256], gu[256], gv[256], blue[256];
 static u8 ri[307], gi[307], bi[307];
@@ -214,7 +215,10 @@ static int overlay_show(MVout *v, const MFrame *f)
             const u8 *src = f->pl[p] + y * f->pitch[p];
             if (p && nv12)
                 vout_uv_row(row, src, f->pl[2] + y * f->pitch[2], v->w/2);
-            else memcpy(row, src, p ? v->w/2 : v->w);
+            else {
+                u32 n = p ? v->w/2 : v->w;
+                if (!mpeg_row_fast(row, src, n)) memcpy(row, src, n);
+            }
         }
         rc = kapi->gfx2_unlock(sid);
         if (rc) return rc;
