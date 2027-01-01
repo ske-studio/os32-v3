@@ -1,5 +1,5 @@
 /* GENERATED GENERATION REF BEGIN */
-__os32_abi_12_mem_4_fmt_5 = 0;
+__os32_abi_13_mem_4_fmt_5 = 0;
 /* GENERATED GENERATION REF END */
 OUTPUT_FORMAT("elf32-powerpc")
 OUTPUT_ARCH(powerpc:common)

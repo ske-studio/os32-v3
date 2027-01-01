@@ -109,7 +109,7 @@ typedef struct {
 } GFX2_Op;                  /* 80 */
 
 typedef struct {
-unsigned long size, adapter, backend_kind, tier3d_now, tier3d_hw, overlay_now, overlay_hw, overlay_fmt;
+unsigned long size, adapter, backend_kind, tier3d_now, tier3d_hw, overlay_max_w, overlay_hw, overlay_fmt;
 unsigned long caps2d_hw, caps2d_sw, exact;
 unsigned long fmt_surface, fmt_render2d, fmt_scanout, fmt_src_stretch;
 unsigned long max_w, max_h, max_pitch, pitch_align, offset_align, scanout_align, stretch_min_q16, stretch_max_q16, max_cmds;

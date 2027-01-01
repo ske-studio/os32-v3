@@ -145,6 +145,12 @@
       "source": "sys/kern/kstring.h",
       "context": "normal",
       "irq": false
+    },
+    {
+      "symbol": "kmemset",
+      "source": "sys/kern/kstring.h",
+      "context": "normal",
+      "irq": false
     }
   ]
 }

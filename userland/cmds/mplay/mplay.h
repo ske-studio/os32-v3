@@ -4,7 +4,7 @@
 #include "sndl.h"
 #include "os32_gfx2_draw.h"
 #include "os32_media.h"
-GX *screen_open(Media *m);
+GX *screen_open(Media *m, u32 width);
 #include "msg/os32_msg.h"
 #include "msg_mplay.h"
 #include "rt/out.h"

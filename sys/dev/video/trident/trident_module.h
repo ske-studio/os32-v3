@@ -3,7 +3,7 @@
 #define TRIDENT_MODULE_H
 #include "gfx_hal.h"
 #include "trident.h"
-#define TRIDENT_MODULE_OPS_VERSION 6u
+#define TRIDENT_MODULE_OPS_VERSION 7u
 #define TRIDENT_DIAGNOSTIC_OPS_VERSION 4u
 /* F10 publishes this table and the production device through diagnostic_out.
  * The table is module resident and immutable; context borrows F10's device,
@@ -89,6 +89,7 @@ typedef struct TridentModuleContext {
     u32 size;
     const struct TridentDiagnosticOps **diagnostic_out; /* kernel static slot */
     u32 write_gap_ns, write_gap_lpt;
+    const struct gfx_monitor_range *declared;
 } TridentModuleContext;
 #define TRIDENT_MODULE_CONTEXT_SIZE ((u32)sizeof(TridentModuleContext))
 struct probe_decl;

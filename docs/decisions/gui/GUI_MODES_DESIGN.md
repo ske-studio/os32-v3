@@ -36,7 +36,7 @@
 - 基点 main b97b327e0 (KAPI v106)。読み取りだけ。ビルド・検査・実機は未実施。前景 1 本・協調切替、整数演算。
 - 略: LIB = userland/lib/gfx/v2、GS = userland/gshell/src、GUI = userland/rust/libos32gui/src、C = sys/hal/gfx/gfx_core.c、GF = sys/dev/video/geforce、HO = docs/decisions/gui/GUI_HANDOFF_DESIGN.md、GD = docs/decisions/gui/GFX_DIRECT_DESIGN.md、GM = PM の作業置き場の `gfx-modes-1222/DESIGN.final.md` (M1〜M4)。
 - gshell と窓の部品は大きさ・形式を既に変数で持つ。足す物は 4 つ: (1) 直接色での 16 色の持ち方 (LIB)、(2) 鍵 GFXMODE と gshell が起動で当てる所、(3) GeForce の直接色の親子、(4) Settings の Screen ページ。KAPI は足さない。
-- 候補は 2 つ: 候補 1 = G1〜G3 (M2・M3 の後)、候補 2 = G4 (M4 の後)。実機 Ra266 で今見える変化は色の深さだけ (Trident は 640×480 まで、GeForce は M4 と W1 の答えまで 640×480@60)。
+- 候補は 2 つ: 候補 1 = G1〜G3 (M2・M3 の後)、候補 2 = G4 (M4 の後)。実機 Ra266 で今見える変化は色の深さだけ (Trident は申告が無ければ 640×480 まで、GeForce は M4 と W1 の答えまで 640×480@60)。
 
 ## 1. 今の姿 (file:line)
 

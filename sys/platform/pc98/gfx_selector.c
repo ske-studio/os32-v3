@@ -65,6 +65,7 @@ static const struct gfx_provider providers[] = {
       .native_hw = GFX2_CAP2D(GFX2_OP_FILL) | GFX2_CAP2D(GFX2_OP_COPY) | GFX2_CAP2D(GFX2_OP_LINE),
       .software_ops = &gfx2_v1_shim, .apply_palette = trident_session_palette,
       .driver = "trident", .connector_type = GFX2_CONN_VGA,
+      .overlay_max_w = TRI_VIDEO_LINE,
       .overlay_fmt = 1u << 1, .overlay_filter = 1u << 1, /* YUY2, nearest */
       .shim_scanout_formats = (1UL << GFX2_FMT_INDEX8) | (1UL << GFX2_FMT_RGB565) | (1UL << GFX2_FMT_XRGB8888) },
     { .v1 = &gfx_backend_hal_emu, .kind = LEDGER_SF_HAL_EMU, .sync = hal_emu_sync, .scan_pool = GFX2_POOL_VRAM,

@@ -87,7 +87,7 @@ typedef struct { u32 v; u32 x; } GFX2_Color;   /* 8B。v = 値、x = 透過色�
 ### 4-1. GFX2_Caps (256B、u32 だけ、`gfx2_caps(adapter, out, size)`、`size` の前方だけ埋める)
 | offset | 欄 |
 |---|---|
-| 0 | `size, adapter, backend_kind, tier3d_now, tier3d_hw, overlay_now, overlay_hw, overlay_fmt` (tier3d_now・overlay_now は今は 0、hw は装置の世代 = GF T3・RV280 T2・RV515 T3・overlay_hw は RV が 1) |
+| 0 | `size, adapter, backend_kind, tier3d_now, tier3d_hw, overlay_max_w, overlay_hw, overlay_fmt` (tier3d_now は今は 0、overlay_max_w は重ね合わせが受ける元の絵の最大の幅で 0 は上限なし、hw は装置の世代 = GF T3・RV280 T2・RV515 T3・overlay_hw は RV が 1) |
 | 32 | `caps2d_hw, caps2d_sw, exact` (op ごとに 1 bit: `GFX2_CAP2D(op) = 1u << op` (§11-1)、op は §5-2 の番号 1〜10、bit0 と 11 以上は 0。hw/sw は「どれかの形式・pool で使える」の要約だけで、形式・pool・flags ごとの可否は `gfx2_check_op`) |
 | 44 | `fmt_surface, fmt_render2d, fmt_scanout, fmt_src_stretch` |
 | 60 | `max_w, max_h, max_pitch, pitch_align, offset_align, scanout_align, stretch_min_q16, stretch_max_q16, max_cmds` |

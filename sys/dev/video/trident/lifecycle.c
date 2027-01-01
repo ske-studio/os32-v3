@@ -9,6 +9,7 @@
  * Cooperative switching serializes the backends. No 98 drawing here.
  */
 #include "trident.h"
+#include "kstring.h"
 #include "probes.h"
 
 static struct probe_slot screeninit_post;
@@ -77,16 +78,14 @@ static int client_init(struct trident_device *d)
 
 int tri_clear_client(struct trident_device *d)
 {
-    int rc;
-    for (u32 i = 0; i < d->mode.client.bytes; ++i) {
-        if (d->res->ram_fallback) d->res->client[i] = 0;
-        else {
-            rc = trident_write8(d, TRI_SPACE_LFB, d->mode.client.off + i, 0);
-            if (rc) return rc;
-        }
-    }
-    if (d->res->ram_fallback)
+    if (d->res->ram_fallback) {
+        kmemset(d->res->client, 0, d->mode.client.bytes);
         return trident_present(d, 0, 0, d->mode.client.width, d->mode.client.height);
+    }
+    for (u32 i = 0; i < d->mode.client.bytes; ++i) {
+        int rc = trident_write8(d, TRI_SPACE_LFB, d->mode.client.off + i, 0);
+        if (rc) return rc;
+    }
     return TRI_OK;
 }
 

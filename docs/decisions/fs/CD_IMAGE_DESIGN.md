@@ -14,7 +14,7 @@
 | `LoopSlot` の `track_offset[164]` (656 B) | loop_dev.c | 対応表 (164 B) と無名の union にする (D88・NFD と CD は同時に使わない) |
 | `raw_blk_read`、`loop_seek`、`vfs_read_fd`、`memmove` | loop_dev_block_io.inc、loop_dev.c、sys/fs/vfs.h、sys/kern/kstring.h | `cd_blk_read` の手本と道具 (`kmemmove` は無い) |
 | ISO が読む記述子は 16 番だけ | sys/fs/isofs/iso9660_media.c。区画 2048 なら比 1 (iso9660.c)、窓は 16 区画 (iso9660.h) | **ISO の側は触らない** |
-| KAPI `loop_attach` ほか | sdk/kapi.json、版 130 (os32_kapi_shared.h の `KAPI_VERSION`)、末尾は `loop_attach_cd` (§3)。無効の像の組は sdk/gen_kapi.py | ABI の世代は 12 |
+| KAPI `loop_attach` ほか | sdk/kapi.json、末尾は `loop_attach_cd` (§3)。無効の像の組は sdk/gen_kapi.py | 版と世代は kapi.json |
 | `cmd_losetup`、`try_exec` | userland/shell/cmd_mnt.c、sh_exec.inc (今は static) | §4 |
 | 声と流れの口 | sdk/include/os32/sndl.h。声は番地を持つだけ (mix.c)、16 ビットは機種によらず下位が先 (mix.c)。44.1 kHz・16 ビット・ステレオは 3 装置とも受ける (awacs_hw.c、cs4231/pcm_hw.c、pcm86_hw.c) | sndl は変えない |
 | 流れの条件 | sys/hal/sound/snd2_caps.c: 周期は 2 のべき、先行 < 4096/周期。積める量は (先行+1)×周期 = 最大 4096 フレーム (約 93 ms) | `sndl_open(&fmt, 512, lead)`。先行は 44.1 kHz で 7、22.05 kHz で 3 (mplay.c の `out_open`) |

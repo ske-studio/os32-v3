@@ -1,9 +1,6 @@
 #include "trident_draw.h"
+#include "trident_display.h"
 #include "sys/hal/gfx/v2/layer_private.h"
-
-/* V:752-756: newer chips double the line buffer for sources wider than this.
- * The 9682 showed only the left 128 of 640 pixels (TRIDENT_OVERLAY_DESIGN 9). */
-#define TRI_VIDEO_LINE 384
 
 /* The 9682 appears to take the reference's shrink value as a magnification
  * (unconfirmed, TRIDENT_OVERLAY_DESIGN 9). */

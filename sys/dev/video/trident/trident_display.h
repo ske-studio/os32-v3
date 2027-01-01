@@ -2,6 +2,10 @@
 #define OS32_TRIDENT_DISPLAY_H
 #include "gfx_hal.h"
 
+/* V:752-756: newer chips double the line buffer for sources wider than this.
+ * The 9682 showed only the left 128 of 640 pixels (TRIDENT_OVERLAY_DESIGN 9). */
+#define TRI_VIDEO_LINE 384
+
 extern GfxBackend gfx_backend_trident __attribute__((weak));
 u32 trident_display_key(void) __attribute__((weak));
 int trident_cancel_surfaces(void) __attribute__((weak));

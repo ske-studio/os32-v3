@@ -62,7 +62,7 @@
 #define MODE_MIN_CLOCK_KHZ 12000u
 #define MODE_MAX_CLOCK_KHZ 135000u
 #define MODE_MAX_TRUECOLOR_KHZ 70000u
-/* Design §5: only the 31kHz output band, before MUX/32bpp PLL scaling. */
+/* Design §5: default output band, before MUX/32bpp PLL scaling. */
 #define MODE_MIN_HZ 31000u
 #define MODE_MAX_HZ 32000u
 #define MODE_PLL_ERROR_KHZ 750u /* P:62, strict improvement */
@@ -83,21 +83,24 @@
 
 /* F0 IDs: timing-major, format-minor. display_width is selected in prepare.
  * Monitor timings are OS32 inputs (design §5), not Trident built-in modes. */
-#define MODE_ROW(t, v, vs, ve, vt, polarity) \
-    {1u+(t)*TRI_FORMAT_COUNT+TRI_FMT_INDEX8, 25175, \
-     640,656,752,800,v,vs,ve,vt,0,8,8,polarity}, \
-    {1u+(t)*TRI_FORMAT_COUNT+TRI_FMT_RGB555, 25175, \
-     640,656,752,800,v,vs,ve,vt,0,15,16,polarity}, \
-    {1u+(t)*TRI_FORMAT_COUNT+TRI_FMT_RGB565, 25175, \
-     640,656,752,800,v,vs,ve,vt,0,16,16,polarity}, \
-    {1u+(t)*TRI_FORMAT_COUNT+TRI_FMT_PACKED24, 25175, \
-     640,656,752,800,v,vs,ve,vt,0,24,24,(polarity)|TRI_MODE_NOACCEL}, \
-    {1u+(t)*TRI_FORMAT_COUNT+TRI_FMT_XRGB8888, 25175, \
-     640,656,752,800,v,vs,ve,vt,0,24,32,polarity}
+#define MODE_ROW(t, clk, h, hs, he, ht, v, vs, ve, vt, polarity) \
+    {1u+(t)*TRI_FORMAT_COUNT+TRI_FMT_INDEX8, clk, \
+     h,hs,he,ht,v,vs,ve,vt,0,8,8,polarity}, \
+    {1u+(t)*TRI_FORMAT_COUNT+TRI_FMT_RGB555, clk, \
+     h,hs,he,ht,v,vs,ve,vt,0,15,16,polarity}, \
+    {1u+(t)*TRI_FORMAT_COUNT+TRI_FMT_RGB565, clk, \
+     h,hs,he,ht,v,vs,ve,vt,0,16,16,polarity}, \
+    {1u+(t)*TRI_FORMAT_COUNT+TRI_FMT_PACKED24, clk, \
+     h,hs,he,ht,v,vs,ve,vt,0,24,24,(polarity)|TRI_MODE_NOACCEL}, \
+    {1u+(t)*TRI_FORMAT_COUNT+TRI_FMT_XRGB8888, clk, \
+     h,hs,he,ht,v,vs,ve,vt,0,24,32,polarity}
 const struct tri_mode tri_modes[TRI_MODE_COUNT] = {
-    MODE_ROW(0,480,490,492,525,TRI_MODE_NHSYNC|TRI_MODE_NVSYNC),
-    MODE_ROW(1,400,412,414,449,TRI_MODE_NHSYNC),
-    MODE_ROW(2,350,387,389,449,TRI_MODE_NVSYNC)
+    MODE_ROW(0,25175,640,656,752,800,480,490,492,525,TRI_MODE_NHSYNC|TRI_MODE_NVSYNC),
+    MODE_ROW(1,25175,640,656,752,800,400,412,414,449,TRI_MODE_NHSYNC),
+    MODE_ROW(2,25175,640,656,752,800,350,387,389,449,TRI_MODE_NVSYNC),
+    MODE_ROW(3,40000,800,840,968,1056,600,601,605,628,0),
+    MODE_ROW(4,65000,1024,1048,1184,1344,768,771,777,806,TRI_MODE_NHSYNC|TRI_MODE_NVSYNC),
+    MODE_ROW(5,108000,1280,1328,1440,1688,1024,1025,1028,1066,0)
 };
 #undef MODE_ROW
 
@@ -191,6 +194,16 @@ static int mode_format(const struct tri_mode *m)
     return TRI_E_INVAL;
 }
 
+/* Same limits as gfx_range_ok, but an absent declaration grants no modes. */
+static bool mode_declared_ok(const struct gfx_monitor_range *r, const struct tri_mode *m)
+{
+    u64 pixels = (u64)m->ht * m->vt, hz = m->dot_khz * 1000u;
+    return m->dot_khz >= (u32)r->h_min_khz * m->ht &&
+           m->dot_khz <= (u32)r->h_max_khz * m->ht &&
+           hz >= pixels * r->v_min_hz && hz <= pixels * r->v_max_hz &&
+           (!r->pixclk_max_khz || m->dot_khz <= r->pixclk_max_khz);
+}
+
 int tri_mode_prepare(struct trident_device *d, const struct tri_mode *candidate,
                      struct tri_mode *prepared)
 {
@@ -209,9 +222,10 @@ int tri_mode_prepare(struct trident_device *d, const struct tri_mode *candidate,
     if (m.vt * vscale > MODE_MAX_VTOTAL || m.ht > MODE_MAX_HTOTAL ||
         ((m.hd | m.hs | m.he | m.ht) & 7u)) return TRI_E_INVAL;
     u32 max_clock = m.bpp > 16 ? MODE_MAX_TRUECOLOR_KHZ : MODE_MAX_CLOCK_KHZ;
-    if (m.dot_khz < MODE_MIN_CLOCK_KHZ || m.dot_khz > max_clock ||
-        m.dot_khz * 1000u < MODE_MIN_HZ * m.ht ||
-        m.dot_khz * 1000u > MODE_MAX_HZ * m.ht) return TRI_E_INVAL;
+    if (m.dot_khz < MODE_MIN_CLOCK_KHZ || m.dot_khz > max_clock) return TRI_E_INVAL;
+    u32 hz = m.dot_khz * 1000u;
+    bool band = hz >= MODE_MIN_HZ * m.ht && hz <= MODE_MAX_HZ * m.ht;
+    if (!band && !mode_declared_ok(&d->settings.declared, &m)) return TRI_E_INVAL;
     bool ge_mode = (d->settings.ge & TRI_GE_BASE) &&
         (m.bpp == 8 || (m.bpp == 16 && (d->settings.ge & TRI_GE_D565)));
     if (d->settings.no_accel || (d->settings.ram_fallback && !ge_mode) || m.bpp == 24)

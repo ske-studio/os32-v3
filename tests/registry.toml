@@ -8435,6 +8435,8 @@ sources = [
   "sdk/include/os32/os32_v86s.h",
   "sdk/include/os32/os32_ver_info.h",
   "sys/dev/video/trident/lifecycle.c",
+  "sys/kern/kstring_c.c",
+  "sys/kern/kstring.h",
   "sys/dev/video/trident/probes.h",
   "sys/dev/video/trident/trident.h",
   "sys/hal/gfx/palette.h", "lib/gfx2_pixel.h",
@@ -14503,10 +14505,11 @@ sources = ["tests/support/fixtures/fail.h", "tests/gfx/gfx2_trident_draw.py", "t
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "初回 DRAW で raw 表示が消え、層の画像設定後に表示・非表示が効く。Trident の二色 HW・第三色 SW・二色 HW と実 mode 切替で、予約返却前の hide、位置確定後の show、画像と色の採用、DAC 最近番号と SW 指定を照合する。YUY2 の裏面、開始・更新・停止列と容量不足時の SW を照合する。"
+expect = "申告の有無と色数別の候補数、800×600×16 の切替と動画 1 面の容量を確認する。初回 DRAW で raw 表示が消え、層の画像設定後に表示・非表示が効く。Trident の二色 HW・第三色 SW・二色 HW と実 mode 切替で、予約返却前の hide、位置確定後の show、画像と色の採用、DAC 最近番号と SW 指定を照合する。YUY2 の裏面、開始・更新・停止列と容量不足時の SW を照合する。"
 limits = "VRAM・DAC・レジスタは host 模型。実機の表示とタイミングは対象外。"
 gates = ["push", "main"]
 mutations = [
+  { id = "tri_mode_band", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/mode_640.c", old = "if (!band && !mode_declared_ok", new = "if (false && !band && !mode_declared_ok", fail = "FAIL Trident mode band" },
   { id = "tri_raw_hide", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/layer_head.c", old = "if (a->be->cursor_show) (void)a->be->cursor_show(a->ctx, h->head, 0);", new = "(void)a;", fail = "FAIL Trident cursor raw hide" },
   { id = "tri_video_face", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/video.c", old = "next = (v->face ^ 1)", new = "next = v->face", fail = "FAIL back face" },
   { id = "tri_layer_hide", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/layer_cursor.c", old = "device, false) ?", new = "device, true) ?", fail = "FAIL Trident cursor hide" },

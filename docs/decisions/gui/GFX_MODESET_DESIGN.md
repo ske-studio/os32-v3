@@ -28,7 +28,7 @@
 - S13: mode_set の後の確保の失敗でも必ず close し、コンソールへ戻った事を出す。host で確かめる。
 - S17: gfxmodes.bin を PC-98 と PowerMac の両方に組み込み (build/ppc-user.mk の形)、所有の登録、同じ手順の受入。
 - S18: 「EDID 無しは 1 timing × 最大 3 深さ」「24 bit 詰めは手本に実装が無い」と言い直す。
-- (g): 見せ方は 8・16・32、24 の別名なし。範囲が無ければ 640×480@60 だけ。Trident の 31 kHz より上・15 bit は今回無し。
+- (g): 見せ方は 8・16・32、24 の別名なし。範囲が無ければ 640×480@60 だけ。Trident の 31 kHz より上は申告の範囲に入る行だけ、15 bit は無し。
 - 段の順の組み替え (設計者): 「口の欄 (M3)」を「申告 (M4)」の前に置く。理由は §5 の先頭。
 
 ## 0. 前提と結論
@@ -47,7 +47,7 @@
 | GeForce 6200・深さ | N は XRGB8888・RGB565・XRGB1555 と 8 bit を走査 (N dispnv04/crtc.c:1266-1270・578)。24 bit 詰めは手本に実装が無い | INDEX8・RGB565・XRGB8888 (GF/display/modes.c) | fmt 1〜3 で列挙 (GF/gf_v2_enum.c) | 診断 gfxdiag・gfx2draw と LIB の gfx2_draw_mode(id) だけ。**命令が無い** |
 | GeForce・解像度と周波数 | EDID の DTD・標準・established、DMT の表 (GF/edid.c)、GTF・CVT | EDID の範囲・PLL・VRAM で絞り最大 96 行 (GF/display/api.h)。**EDID 無しは 640×480@60 の 1 timing × 最大 3 深さ** (modes.c) | timing の欄が全部埋まる (gf_v2_enum.c)。head に届く全部の接続の行が混ざる (:108-114) | 無い |
 | GeForce・起動時 | — | 640×480×8@60 固定 (GF/display/service.c)。v1 の present は 640×480 INDEX8 だけ (GF/backend_geforce.c) | — | `gfxmode geforce` (装置だけ) |
-| Trident TGUI9682 | 8・15・16・24 詰め・32 bit | 640×{480,400,350} × 8・16・32 bit の最大 9 行、31 kHz 帯だけ (TRI/mode_640.c、TRI/backend_trident.c) | shim が id・w・h・fmt だけ。**timing は 0** (V2/enum.c) | kdebug の `tri mode`、LIB |
+| Trident TGUI9682 | 8・15・16・24 詰め・32 bit | 640×{480,400,350} × 8・16・32 bit の最大 9 行。申告があれば 800×600・1024×768・1280×1024 の 6 行も (TRI/mode_640.c、TRI/backend_trident.c) | shim が id・w・h・fmt だけ。**timing は 0** (V2/enum.c) | kdebug の `tri mode`、LIB |
 | Cirrus・PEGC・of_fb | — | 各 1 行 (cirrus/backend_cirrus.c、pc98/video/backend_pegc.c、of_fb/backend_of_fb.c) | 1 行、timing 0 | 無い |
 | 98 標準 | 640×400・200、16 色 | 2 行 (backend_pc98.c) | native の道 (pc98/video/planar_mode.c)、timing 0 | gfx2_display_enter の 1・2 |
 
@@ -141,7 +141,7 @@ const struct gfx_monitor_range *gfx_monitor_declared(void);   /* 申告が無け
 | `gfxmode list [bpp]` | M1 (接続の絞りと Hz は M3) | 画面に入る (gfx2_draw_enter) → 全 fmt の行を集める → 出る → 文字で出す。例 ` 12  800x600  16bit  60.3Hz  37.9kHz` (`*` 今、`+` 推奨、`i`・`d`、周波数が 0 の装置は `-`、98 標準は `4bit`) |
 | `gfxmode test <bpp>` | M1 | 今の mode と w・h・pixclk・htotal・vtotal・flags (極性) が同じで fmt だけ違う行を選ぶ |
 | `gfxmode monitor` | M3・G3 | 表示中（`*`）と接続を検出した端子を各 1 行。種類・名前（あれば）・推奨解像度と Hz（列挙できれば）・範囲・出所。例 `* VGA    range unknown: 640x480@60 only`、`  DVI-I  KH245V  1920x1080  60Hz  30-83kHz  48-76Hz  170MHz  (EDID)`。範囲なしは `EDID (no range given)`、ほかの端子で情報が読めなければ `no EDID`、固定の装置は `this device has fixed modes` |
-| `gfxmode monitor <h-h> <v-v> [clk]` / `none` | M4 | MON_H・MON_V・MON_CLK を書く (次回起動から)。固定の装置では書いた上で `this device has fixed modes` を出す |
+| `gfxmode monitor <h-h> <v-v> [clk]` / `none` | M4 | MON_H・MON_V・MON_CLK を書く (次回起動から)。どの装置でも書く |
 | `gfxmode test <WxH> [bpp] [Hz]` | M4 | §3-3 の選び方 |
 
 test の流れ: 入る → gfx2_draw_mode → 色の帯・階調・四隅の枠・mode の文字 → gfx2_draw_present が済んでから diag_wait_key (userland/lib/rt/diag_wait.h) で 10 秒 → gfx2_draw_close → 1 行 `gfxmode: 640x480 16bit 59.9Hz seen, back to console (close 0)`。Enter = seen、ほかの鍵 = cancelled、鍵なし = timeout。途中のどの失敗 (mode_set の NOSPC、その後の DRAW の確保の失敗 LIB/context.c) でも必ず close し、`gfxmode: <理由> (rc), back to console (close 0)` を出す。映らない時は何も押さなければ 10 秒で戻る。シリアルの rshell からも同じ。
@@ -209,7 +209,7 @@ GUI が 640×480×256 色以外で動くには、起動時の mode の指定 (gs
 | KAPI の関数の追加、時間で戻すカーネルの仕掛け、起動の画面が出ない時の戻りの仕組み | 既存の口で足りる。命令が待って戻す。既定の行を絞らないので起動は変わらない |
 | 保存 (GFXMODE)・GUI の大きさと直接色・Settings のページ | GUI の設計へ |
 | mode ごとの出所の欄、TV の入口、EDID の上書き、抜き差しの検知 | 接続の range_src で足りる。依頼に無い |
-| Trident の 31 kHz より上、Cirrus・PEGC・of_fb の行を増やす | PM の決め。口は同じなので後で後端に行を足せば命令は変えずに出る |
+| Cirrus・PEGC・of_fb の行を増やす | PM の決め。口は同じなので後で後端に行を足せば命令は変えずに出る |
 
 確かめていない事: GeForce の線のオブジェクトの class と subchannel の割り当て (D2 の実装で X の :203-282 と GF/accel_objects.c を突き合わせる)。GF の表 (GF/accel_surface.c) の 32 bit の模様の形式の値が手本の 3 と同じか。走査の面を自分で作る装置で gfx2_ge がそのまま動くか。画面を始める前に GeForce で列挙が数えられるか (命令は入ってから数える形で避けた)。配置の比べの道具が欄の名付けを破断と数えるか。実機の GeForce の VRAM の量。層 4 の実機受入に 16・32 bit の走査が入っていたか (閉鎖台帳はアーカイブで、[D4] により読んでいない)。
 

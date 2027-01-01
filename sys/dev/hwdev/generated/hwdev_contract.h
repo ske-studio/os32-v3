@@ -63,8 +63,8 @@ struct hwdev_core_api {
     i32 (*kpeek_call)(u32 op, void *buf, u32 size);
     int (*recover_gf_runner_access)(struct recover *r, u32 pc, u32 bar, u32 off, u32 width, bool write, u32 *value);
 };
-#define HWDEV_CONTRACT_CRC 0x9cc6837fU
-#define HWDEV_LAYOUT_CRC 0x53ab8203U
+#define HWDEV_CONTRACT_CRC 0x562591a0U
+#define HWDEV_LAYOUT_CRC 0x151f7586U
 #define HWDEV_IMPORT_COUNT 51U
 #define HWDEV_CORE_SLOTS 26U
 STATIC_ASSERT((u32)(sizeof(BootImageInfo)) == 40U, hwdev_layout_0);
@@ -579,8 +579,8 @@ STATIC_ASSERT((u32)(__builtin_offsetof(GFX2_Caps, overlay_fmt)) == 28U, hwdev_la
 STATIC_ASSERT((u32)(sizeof(((GFX2_Caps *)0)->overlay_fmt)) == 4U, hwdev_layout_509);
 STATIC_ASSERT((u32)(__builtin_offsetof(GFX2_Caps, overlay_hw)) == 24U, hwdev_layout_510);
 STATIC_ASSERT((u32)(sizeof(((GFX2_Caps *)0)->overlay_hw)) == 4U, hwdev_layout_511);
-STATIC_ASSERT((u32)(__builtin_offsetof(GFX2_Caps, overlay_now)) == 20U, hwdev_layout_512);
-STATIC_ASSERT((u32)(sizeof(((GFX2_Caps *)0)->overlay_now)) == 4U, hwdev_layout_513);
+STATIC_ASSERT((u32)(__builtin_offsetof(GFX2_Caps, overlay_max_w)) == 20U, hwdev_layout_512);
+STATIC_ASSERT((u32)(sizeof(((GFX2_Caps *)0)->overlay_max_w)) == 4U, hwdev_layout_513);
 STATIC_ASSERT((u32)(__builtin_offsetof(GFX2_Caps, palette_entries)) == 128U, hwdev_layout_514);
 STATIC_ASSERT((u32)(sizeof(((GFX2_Caps *)0)->palette_entries)) == 4U, hwdev_layout_515);
 STATIC_ASSERT((u32)(__builtin_offsetof(GFX2_Caps, pitch_align)) == 72U, hwdev_layout_516);

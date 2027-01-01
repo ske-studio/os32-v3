@@ -765,6 +765,10 @@ void _start(void)
     TridentModuleContext context = {.backend=&gfx_backend_trident, .counters=&gfx_counters,
         .resources=&resources, .arm=arm, .height=&gfx_current_height, .flip=&gfx_flip_enabled, .page=&gfx_display_page,
         .display_owner=res_owner_get, .size=sizeof(context), .diagnostic_out=&diag};
+#ifdef TRI_LAYER_TEST
+    static const struct gfx_monitor_range range = {31, 81, 56, 76, 135000};
+    if (!TRI_RAW_CURSOR) context.declared = &range;
+#endif
     if (trident_module_init(&gfx_backend_trident, &context)) pc98_host_exit(1);
     gfx_set_backend_pref(LEDGER_SF_TRIDENT);
     u32 a, gen, draw, display;
