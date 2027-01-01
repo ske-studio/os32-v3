@@ -370,7 +370,7 @@ def verify(config):
                            cwd=tmp, check=True)
             return [Path(tmp) / p.with_suffix(".o").name for p in files]
 
-        link = "-Wl,--gc-sections,--wrap=gfx2_mpeg_items,--wrap=vout_show"
+        link = "-Wl,--gc-sections,--wrap=gfx2_mpeg_items,--wrap=mpeg_cpu_run,--wrap=vout_show"
         base = objects(common)
         run("cc", link, *base, "-o", player)
         patent = Path(tmp) / "player_pat"

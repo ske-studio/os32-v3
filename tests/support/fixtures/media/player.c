@@ -309,18 +309,30 @@ static int blit(void)
 }
 
 static u32 pictures;
-int __real_gfx2_mpeg_items(GX *, const GFX2_MpegHead *, const GFX2_MpegItem *, u32, const u32 *);
-int __wrap_gfx2_mpeg_items(GX *g, const GFX2_MpegHead *h, const GFX2_MpegItem *it,
-                           u32 n, const u32 *l)
+static void submission(const GFX2_MpegHead *h, u32 n)
 {
-    if (mode >= PAIR && g == &gx) {
+    if (mode >= PAIR) {
         if (mode == PRIME)
             FAIL_IF(h->picture || n != 16, "frame submission");
         else
             FAIL_IF(h->picture != 1 + pictures % 2 || n != 8, "field submission");
         pictures++;
     }
+}
+
+int __real_gfx2_mpeg_items(GX *, const GFX2_MpegHead *, const GFX2_MpegItem *, u32, const u32 *);
+int __wrap_gfx2_mpeg_items(GX *g, const GFX2_MpegHead *h, const GFX2_MpegItem *it,
+                           u32 n, const u32 *l)
+{
+    if (g == &gx) submission(h, n);
     return __real_gfx2_mpeg_items(g, h, it, n, l);
+}
+
+const u32 *__real_mpeg_cpu_run(const GFX2_MpegHead *, const GFX2_MpegItem *, u32, const u32 *);
+const u32 *__wrap_mpeg_cpu_run(const GFX2_MpegHead *h, const GFX2_MpegItem *it, u32 n, const u32 *l)
+{
+    submission(h, n);
+    return __real_mpeg_cpu_run(h, it, n, l);
 }
 
 /* MEDIA_STAGE12_DESIGN §8. Same order as aac_scenes. */
