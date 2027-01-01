@@ -191,8 +191,7 @@ void pm_lan_poll(u64 now)
         if (!pm_lan_running_gem(0)) {
             if (link_bound) net_unbind();
             link_bound = 0;
-            /* Up at 1000 but nothing ever arrived: try without 1000 once. */
-            if (s.g.link_speed == 1000 && s.g.rx_packets == s.g.link_rx_packets) s.g.phy_no_gig = 1;
+            s.g.phy_no_gig = gem_gigabit_failed(&s.g, now);
             reset();
             break;
         }
@@ -200,6 +199,7 @@ void pm_lan_poll(u64 now)
             s.phy_retry_at = now + s.g.io.tb_hz;
             if (gem->phy_step(&s.g, now) < 0) {
                 s.enabling = phy_wait_logged = 0;
+                s.phy_retry_at = 0;
                 s.state = PHY_WAIT;
                 break;
             }

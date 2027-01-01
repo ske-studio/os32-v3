@@ -94,9 +94,6 @@
 #define GEM_MAC_RX_DONE 0x00000001 /* openbsd gemreg.h:320 */
 #define GEM_MAC_RX_OVERFLOW 0x00000002 /* openbsd gemreg.h:321 */
 #define GEM_MAC_RX_FRAME_CNT 0x00000004 /* openbsd gemreg.h:322 */
-#define GEM_MAC_SLOT_TIME 0x604c /* FreeBSD if_gemreg.h:238 */
-#define GEM_MAC_TX_CARR_EXTEND 0x200 /* FreeBSD if_gemreg.h:358 */
-#define GEM_MAC_RX_CARR_EXTEND 0x100 /* FreeBSD if_gemreg.h:375 */
 #define GEM_MAC_XIF_ECHO_DISABL 0x04 /* OpenBSD gemreg.h:337 */
 #define GEM_MAC_XIF_TX_MII_ENA 0x00000001 /* openbsd gemreg.h:335 */
 #define GEM_MAC_XIF_GMII_MODE 0x00000008 /* openbsd gemreg.h:338 */
@@ -237,13 +234,23 @@ struct gem {
     u32 phy_addr, phy_port, phy_id1, phy_id2; /* Selected PHY and MIF port. */
     u32 phy_step, phy_polls;
     unsigned long long phy_started, phy_partner_at, link_rx_packets;
-    u32 link_speed, link_rx_errors, rx_completion;
-    u8 link_fdx, phy_adv_gig, phy_no_gig, phy_seen, phy_misses;
+    u32 link_speed, rx_completion;
+    u8 link_fdx, phy_adv_gig, phy_no_gig, phy_seen;
     u32 tx_head, tx_tail, tx_pending, rx_head; /* Ring ownership indices. */
     u32 rx_watch_wr, rx_watch_rd, rx_watching; /* Overflow watchdog snapshot. */
     unsigned long long started, tx_started, rx_watch_started; /* TB deadlines. */
     unsigned long long tx_packets, rx_packets, rx_drops, uncertain_tx; /* Counters. */
 };
+
+/* OpenBSD brgphy.c:252-255: ten seconds a round. The remote console has only this
+ * link, so 1000 that ended early or carried nothing is left out of the next round. */
+#define GEM_LINK_SECONDS 10ULL
+static inline int gem_gigabit_failed(const struct gem *g, unsigned long long now)
+{
+    return g->link_speed == 1000 &&
+           (now - g->phy_started < GEM_LINK_SECONDS * g->io.tb_hz ||
+            g->rx_packets == g->link_rx_packets);
+}
 void gem_enter_reset(struct gem *);
 int gem_reset_step(struct gem *, unsigned long long now);
 int gem_mac_init(struct gem *, const u8 mac[6]);

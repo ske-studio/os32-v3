@@ -20,8 +20,7 @@
 #define EXTSR 15
 #define BRG_AUXSTS 0x19
 #define BRG_IMR 0x1b
-#define AN_SECONDS 10ULL
-#define GTCR_1000_ADV 0x0300
+#define GTCR_1000_ADV 0x0200 /* Full duplex only. */
 #define PHY_POLLS 1000000U
 
 enum { PHY_START, PHY_RESET_WAIT, PHY_AN_WAIT, PHY_DONE };
@@ -153,15 +152,14 @@ int gem_phy_sample(struct gem *g, struct gem_phy_sample *out)
         if (index >= 0 && supported_phys[index].brg) {
             r = rd(g, g->phy_addr, BRG_AUXSTS, &v.auxsts); if (r) goto done;
             u32 mode = (v.auxsts >> 8) & 7;
-            v.speed = mode >= 6 ? 1000 : mode >= 3 ? 100 : mode ? 10 : 0;
+            v.speed = mode == 7 ? 1000 : mode > 5 ? 0 : mode >= 3 ? 100 : mode ? 10 : 0;
             v.full_duplex = mode == 7 || mode == 5 || mode == 2;
             goto done;
         }
         u32 common = v.anar & v.anlpar;
         if (v.gigabit_valid && (v.gtcr & 0x200) && (v.gtsr & 0x800)) {
             v.speed = 1000; v.full_duplex = 1;
-        } else if (v.gigabit_valid && (v.gtcr & 0x100) && (v.gtsr & 0x400)) v.speed = 1000;
-        else if (common & ANAR_TX_FD) { v.speed = 100; v.full_duplex = 1; }
+        } else if (common & ANAR_TX_FD) { v.speed = 100; v.full_duplex = 1; }
         else if (common & (0x200 | 0x80)) v.speed = 100;
         else if (common & 0x40) { v.speed = 10; v.full_duplex = 1; }
         else if (common & 0x20) v.speed = 10;
@@ -216,15 +214,6 @@ static int advertise(struct gem *g, int brg)
     return brg ? wr(g, BRG_IMR, 0xff00) : GEM_OK;
 }
 
-/* OpenBSD gem.c:437-442. Compare with the start of this link. */
-static u32 rx_errors(struct gem *g)
-{
-    return g->io.read32(g->io.ctx, GEM_MAC_RX_LEN_ERR_CNT) +
-           g->io.read32(g->io.ctx, GEM_MAC_RX_ALIGN_ERR) +
-           g->io.read32(g->io.ctx, GEM_MAC_RX_CRC_ERR_CNT) +
-           g->io.read32(g->io.ctx, GEM_MAC_RX_CODE_VIOL);
-}
-
 int gem_phy_step(struct gem *g, unsigned long long now)
 {
     u32 v, status;
@@ -232,7 +221,7 @@ int gem_phy_step(struct gem *g, unsigned long long now)
     if (!valid_id(g)) return GEM_EUNSUPPORTED;
     int index = phy_index(g->phy_id1, g->phy_id2);
     struct gem_phy_sample sample;
-    unsigned long long limit = AN_SECONDS * g->io.tb_hz;
+    unsigned long long limit = GEM_LINK_SECONDS * g->io.tb_hz;
     switch (g->phy_step) {
     case PHY_START:
         /* OpenBSD mii_physubr.c:282-307 mii_phy_reset; NetBSD mii_physubr.c:396-415.
@@ -265,10 +254,9 @@ int gem_phy_step(struct gem *g, unsigned long long now)
             r = gem_phy_sample(g, &sample); if (r) goto retry;
             lost = sample.speed != g->link_speed || sample.full_duplex != g->link_fdx;
         }
-        int errors = g->link_speed == 1000 && g->rx_packets == g->link_rx_packets &&
-                     rx_errors(g) - g->link_rx_errors >= 8;   /* one stray error is not a bad link */
-        if (!lost && !errors) return GEM_OK;
-        g->phy_no_gig = errors || (g->link_speed == 1000 && now - g->phy_started <= limit);
+        /* Past the first 10 s only a silent link at 1000 still counts as failed. */
+        if (!lost && (now - g->phy_started < limit || !gem_gigabit_failed(g, now))) return GEM_OK;
+        g->phy_no_gig = gem_gigabit_failed(g, now);
         r = GEM_EIO;
         goto retry;
     }
@@ -282,26 +270,21 @@ int gem_phy_step(struct gem *g, unsigned long long now)
         if (partner || (status & BMSR_ACOMP)) {
             g->phy_seen = 1;
             g->phy_started = now;
-            g->phy_misses = 0;
         }
     }
-    int expired = now - g->phy_started >= limit;
-    if (expired || (status & (BMSR_LINK | BMSR_ACOMP)) == (BMSR_LINK | BMSR_ACOMP)) {
+    if ((status & (BMSR_LINK | BMSR_ACOMP)) == (BMSR_LINK | BMSR_ACOMP)) {
         r = gem_phy_sample(g, &sample); if (r) goto retry;
         if (sample.link && sample.speed) {
             r = write_dsp(g, index); if (r) goto retry;
             g->link_speed = sample.speed;
             g->link_fdx = sample.full_duplex;
             g->link_rx_packets = g->rx_packets;
-            if (sample.speed == 1000) g->link_rx_errors = rx_errors(g);
-            g->phy_misses = 0;
             next(g, PHY_DONE, now);
             return GEM_OK;
         }
     }
-    if (!expired) return GEM_AGAIN;
-    g->phy_no_gig = g->phy_adv_gig && (g->phy_seen || ++g->phy_misses == 3);
-    if (g->phy_no_gig) g->phy_misses = 0;
+    if (now - g->phy_started < limit) return GEM_AGAIN;
+    g->phy_no_gig = g->phy_adv_gig && g->phy_seen;
     r = GEM_ETIME;
 retry:
     g->phy_step = PHY_START;

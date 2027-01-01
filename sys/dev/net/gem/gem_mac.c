@@ -60,24 +60,20 @@ int gem_mac_enable_step(struct gem *g, unsigned long long now)
         return GEM_AGAIN;
     }
     /* FreeBSD if_gem.c:2009-2071. MDI selection is independent of GMII. */
-    int giga = g->link_speed == 1000;
-    int extend = giga && !g->link_fdx;
     u32 tx = GEM_MAC_TX_ENA_IPG0 | GEM_MAC_TX_NGU | GEM_MAC_TX_NGU_LIMIT;
-    u32 rx = g->io.read32(g->io.ctx, GEM_MAC_RX_CONFIG) & ~GEM_MAC_RX_CARR_EXTEND;
+    u32 rx = g->io.read32(g->io.ctx, GEM_MAC_RX_CONFIG);
     u32 xif = GEM_MAC_XIF_TX_MII_ENA | GEM_MAC_XIF_LINK_LED;
-    if (giga) xif |= GEM_MAC_XIF_GMII_MODE;
+    if (g->link_speed == 1000) xif |= GEM_MAC_XIF_GMII_MODE;
     if (g->link_fdx) {
         tx |= GEM_MAC_TX_IGN_CARRIER | GEM_MAC_TX_IGN_COLLIS;
         xif |= GEM_MAC_XIF_FDPLX_LED;
     } else {
         xif |= GEM_MAC_XIF_ECHO_DISABL;
-        if (extend) { tx |= GEM_MAC_TX_CARR_EXTEND; rx |= GEM_MAC_RX_CARR_EXTEND; }
     }
     g->io.write32(g->io.ctx, GEM_MAC_TX_CONFIG, tx);
     g->io.write32(g->io.ctx, GEM_MAC_RX_CONFIG, rx);
     v = g->io.read32(g->io.ctx, GEM_MAC_CONTROL_CONFIG);
     g->io.write32(g->io.ctx, GEM_MAC_CONTROL_CONFIG, v & ~(GEM_MAC_CC_RX_PAUSE | GEM_MAC_CC_TX_PAUSE));
-    g->io.write32(g->io.ctx, GEM_MAC_SLOT_TIME, extend ? 0x200 : 0x40);
     g->io.write32(g->io.ctx, GEM_MAC_XIF_CONFIG, xif);
     g->io.write32(g->io.ctx, GEM_MAC_TX_CONFIG, tx | GEM_MAC_TX_ENABLE);
     g->io.write32(g->io.ctx, GEM_MAC_RX_CONFIG, rx | GEM_MAC_RX_ENABLE | GEM_MAC_RX_STRIP_CRC);
