@@ -131,13 +131,9 @@ int trident_video_reset(struct trident_device *d)
 
 static int video_disable(struct trident_device *d)
 {
-    u8 done;
     TRY(video_vblank(d));
     TRY(trident_indexed_write(d, d->cur_vga_base, 0x8E, VIDEO_STOP_CONTROL));
-    /* Read back each write: without it Ra266 hung between the stop and the next repaint. */
-    TRY(trident_indexed_read(d, d->cur_vga_base, 0x8E, &done));
-    TRY(trident_indexed_write(d, d->cur_vga_base, 0x91, 0));
-    return trident_indexed_read(d, d->cur_vga_base, 0x91, &done);
+    return trident_indexed_write(d, d->cur_vga_base, 0x91, 0);
 }
 
 static int video_clock(struct trident_device *d, u32 *now_ms);
