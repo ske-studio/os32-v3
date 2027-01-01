@@ -57,6 +57,6 @@
 - 実機の更新 = os32-realhw-update、NP21/W を叩く = run-os32、票のアーカイブ = os32-archive、設計を畳む = os32-design-fold、CI の所要 = os32-ci-inventory。
 
 ## 10. os32powerpc (substream の PM) の読み替え
-- ビルドを伴う依頼は 1 本 (U89)。NP21/W・実機は触らず、要る項目は PR に書いて os32pm へ。main への取り込みを待たず枝に続きを積み、載せ直しは PR の直前の 1 回だけ。PR は「1 つの事ができる」大きさ (U129)。
+- ビルドを伴う依頼は 1 本 (U89)。NP21/W・実機は触らず、要る項目は PR に書いて os32pm へ。main への取り込みを待たず枝に続きを積み、レビューが通って push したら os32pm に知らせる。載せ直しは os32pm がする (U209)。PR は「1 つの事ができる」大きさ (U129)。
 - 手元は 2 構成 (PC-98 と PowerMac の `make all`) を組む事と、触った検査まで (U185)。週次は `--weekly-rows` を PR に付ける。
 - 渡すのは main の上の一直線の枝の PR まで。候補の組み立て・pc98emu への依頼・取り込みは os32pm。

@@ -202,7 +202,7 @@ SET の取得には [境目の表 v4](GFX_LIB2_SHARED.md) の S-I-1〜S-I-4 を�
 
 **走査面の raw 操作（S-I-6）。** layer_scan_head が現在または保留の走査面との重なりを検出し、その head に binding.alias があれば、DRAW 以外の読み書きを OS32_ERR_BUSY とする。SHADOW の RAM alias は除外する。SHADOW でも走査中の通常面は断る。gfx2_plan_surface で submit・check_actual・拡張 2D の dst・src・mask を調べる。束の一つでも該当すれば発行 0、done 0。lock は DRAW の NOSYS と SHADOW alias の INVAL の後、待ちの前に判定する。READONLY と DISCARD も同じ。raw present は grant 確認直後、4面・DIRECT を含め結合済みの head で BUSY。未結合の DIRECT の staging と v1 の present は維持する。
 
-**作業域。** bind 時に head ごとに 64×64×4 B と 1 行分の大きい方を確保する。旧箱と新箱はそれぞれ作業域に収まる行数ずつ D から rows で読む。カーソルは箱ごとに 1 回。動画の経路変更時にはその箱の帯数を加える。OFF・owner 終了時に確保しない。
+**作業域。** bind 時に head ごとに 64×64×4 B と 1 行分の大きい方を確保する。旧箱と新箱はそれぞれ作業域に収まる行数ずつ D から rows で読む (packed で、箱が鍵なしの装置の動画の箱と一致する時は、読まずに黒から合成する)。カーソルは箱ごとに 1 回。動画の経路変更時にはその箱の帯数を加える。OFF・owner 終了時に確保しない。
 
 **呼出しの向き。** 部品（Cirrus・Trident・GF）は kernel と別リンクなので、部品から共通合成器を呼ぶ import は足さない。HAL が、今の native_ops と同じ向きで提供者を呼ぶ。足す欄は native_ops（V/draw_bind.h）の末尾の 2 つ。draw_bind.h は 3 部品の contracts に既に入っているので、宣言の変更は module ABI の世代に入る。
 
