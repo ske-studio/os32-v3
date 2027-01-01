@@ -192,7 +192,9 @@ N/O の ATA 側のモード指定は `SET FEATURES`。N MacIO は unit 別に ti
 計算し、差があれば選択時に書く。O は接続機器の低いモードを共有値に反映する。
 N Kauai は PIO を遅い側にそろえ、DMA 開始準備で再設定と readback。
 F は `*_setmode` で値を保持し `*_begin_transaction` で要求の unit の値を書く。
-F は両制御器で ATAPI DMA を無効化している。
+F は両制御器で ATAPI DMA を無効化している。信頼性への懸念を記すが原因は不明
+(F/sys/powerpc/powermac/ata_kauai.c:273–274)。OS32 は N・O と同じく対応装置で使う
+(N/sys/dev/scsipi/atapi_wdc.c:856–886、O/sys/dev/atapiscsi/atapiscsi.c:849–860)。
 N/sys/dev/ata/ata_wdc.c:232–269、N/sys/arch/macppc/dev/wdc_obio.c:301–439、
 N/sys/arch/macppc/dev/kauai.c:222–245,302–316、
 O/sys/dev/ata/ata_wdc.c:638–683、O/sys/arch/macppc/dev/wdc_obio.c:391–532、
@@ -278,7 +280,11 @@ hd0 は予約 owner だけが使える。世代ごとの Device 記述子は再�
 
 OF の `cd` の親を、HDD と同じ手順で取得した制御器の窓に対応させる。
 OF 切離し後はその窓で ATAPI の PACKET と READ(10) を実行する。コマンドと
-応答のバイト順は IDE bus のストリーム転送が保つ。容量を取得した CD を
+応答のバイト順は IDE bus のストリーム転送が保つ。[READ(10)](../design/drivers/ata/atapi.md) は A1h と SET FEATURES が通れば DBDMA を使う。
+割り込みの代わりに ACTIVE と Alternate Status を見て媒体交換による拒否を拾う。
+G4 の rev 3 系統の MWDMA は実機未確認。CRC がないため、照合用 CD 全ファイルの SHA-256 が
+ホストと一致し、`[atapi] DMA read failed` が出ないと確認するまで、この版の CD から G4 に導入しない。
+容量を取得した CD を
 `cd0` として登録し、子マウントの処理が `/cd0` に iso9660 をマウントする。
 CD・HDD・網のどれから起動しても同じで、netcd が先に `cd0` を取っていれば空き番号になる。
 結線は §1 の Apple Developer Note、窓とレジスタ幅は §3 の NetBSD
@@ -293,7 +299,8 @@ OF の reg が 16 B 以上で第 1 窓が 0x204 B 以上なら、reg[2] から D
 
 `sys/platform/powermac/ide_dma.c` は上位から取った連続 16 頁を dcbf で同期し、
 最大 32 KiB の INPUT_MORE / INPUT_LAST (書きは OUTPUT_MORE / OUTPUT_LAST) と STOP を DMA 池の 1 頁に置く。
-両系統で共用し、呼び手の整列は問わない。手本は N/sys/arch/macppc/dev/wdc_obio.c:487–512、
+両系統で共用し、HDD は呼び手の整列を問わない。CD の読みは 4 B 整列で全頁の物理番地が
+引ければ最大 9 頁と STOP を並べて直接受ける。RAM は M=1 で整合する。ほかは同じ踏み台を使う。手本は N/sys/arch/macppc/dev/wdc_obio.c:487–512、
 N/sys/arch/macppc/dev/dbdma.c:43–76、F/sys/powerpc/powermac/ata_dbdma.c:129–186。
 
 G4 (PowerMac3,3、ata-4、2027-01-01) の実測: 64 か所の読みが PIO と全部一致。8 MiB の連続読みは

@@ -1,5 +1,5 @@
 /* ======================================================================== */
-/*  ATAPI.H — PC-98 IDE/ATAPI CD-ROM PIOドライバ                             */
+/*  ATAPI.H — IDE/ATAPI CD-ROM PIO・DMA ドライバ                             */
 /*                                                                          */
 /*  IDEセカンダリバンク (I/O 0x430/0x432) に接続されたATAPI CD-ROMデバイスに  */
 /*  PACKETコマンド (0xA0) を発行し、データ転送を行う。                       */
@@ -114,6 +114,7 @@
 /* ======== ATAPI / PACKET コマンド ======== */
 #define ATAPI_CMD_PACKET         0xA0   /* PACKETコマンド (CDB送出) */
 #define ATAPI_CMD_DEVICE_RESET   0x08   /* DEVICE RESET: 選んだ装置だけ。BSY でも受ける */
+#define ATAPI_FEAT_DMA           0x01
 #define ATAPI_CMD_IDENTIFY_PKT   0xA1   /* IDENTIFY PACKET DEVICE */
 
 /* ======== 装置の選択 (DRV_HEAD) ======== */

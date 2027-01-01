@@ -61,4 +61,6 @@ int redir_access_check(const RedirAccess *a, u32 va, u32 len, int write);
  * peer is the current call's separately checked buffer, not a saved pointer. */
 int redir_access_copy(const RedirAccess *a, u8 *base, u32 *pos,
                       void *peer, u32 len, int write);
+/* 前景の転送が終わるまで呼び手の頁は生きている。 */
+int dma_pages_resolve(const void *va, u32 len, int to_mem, u32 *pages);
 #endif

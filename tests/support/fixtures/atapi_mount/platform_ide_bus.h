@@ -20,6 +20,7 @@ static inline void ide_bus_data_read(void *dst, u32 words) { atapi_fake_read(dst
 static inline int ide_bus_mode_max(int drive, int kind) { return -1; }
 static inline void ide_bus_mode_set(int drive, int kind, int mode) {  }
 static inline void ide_bus_unit(int drive) {  }
+static inline int ide_bus_dma_prepare_in(void *dst, u32 bytes) { return -1; }
 static inline void ide_bus_dma_prepare(const void *src, u32 bytes) {  }
 static inline void ide_bus_dma_start(void) {  }
 static inline int ide_bus_dma_active(void) { return 0; }
