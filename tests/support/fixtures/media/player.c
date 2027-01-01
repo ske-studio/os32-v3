@@ -292,8 +292,8 @@ static void seek_test(Media *m, MediaInfo *info, int edges)
 static u32 palette[256], images, presented, stamp[60];
 static int level[60];
 
-static int rgb565, hardware, allocated, active;
-static u8 planes[4][48][80];
+static int rgb565, hardware, allocated, active, previous;
+static u8 planes[6][48][80];
 
 /* MEDIA_STAGE7_DESIGN §9-3. Three I420 frames, separate surface IDs. */
 static GX gx = {.api=&api, .a=1, .ag=2};
@@ -485,7 +485,7 @@ int gfx2_video_create(u32 a, u32 ag, u32 fmt, u32 w, u32 h, u32 pool, GFX2_Video
         return 0;
     }
     if (!rgb565) return OS32_ERR_NOSYS;
-    FAIL_IF(w != 64 || h != 48 || pool != GFX2_POOL_VRAM || allocated >= 2, "video allocation");
+    FAIL_IF(w != 64 || h != 48 || pool != GFX2_POOL_VRAM || allocated >= 3, "video allocation");
     u32 sid = 4 + 2 * allocated++;
     out->frame = (GFX2_VideoFrame){fmt, w, h, {{sid,1},{sid+1,1}}};
     return 0;
@@ -523,7 +523,7 @@ static int lock_plane(u32 sid, u32 flags, void **va, u32 *pitch)
         *va = decoded[sid-10];
         return 0;
     }
-    FAIL_IF(sid < 4 || sid > 7 || (sid & ~1u) == active, "overlay lock");
+    FAIL_IF(sid < 4 || sid > 9 || (sid & ~1u) == active || (sid & ~1u) == previous, "overlay lock");
     *pitch = sizeof(planes[0][0]);
     *va = planes[sid-4];
     return 0;
@@ -548,17 +548,18 @@ int gfx2_draw_extended(GX *g, GXSurface *dst, GXSurface *src, GXSurface *aux,
                        const GFX2_ExtHeader *cmd)
 {
     if (cmd->code == GFX2_EXT_OVERLAY_OFF) {
-        active = 0;
+        active = previous = 0;
         return 0;
     }
     const GFX2_VideoOverlaySet *set = (const GFX2_VideoOverlaySet *)cmd;
-    FAIL_IF(cmd->code != GFX2_EXT_OVERLAY_SET || allocated != 2 ||
+    FAIL_IF(cmd->code != GFX2_EXT_OVERLAY_SET || allocated != 3 ||
             set->filter != GFX2_VIDEO_FILTER_BILINEAR || set->target.x != 16 ||
             set->target.w != 128 || set->target.h != 96 || set->key_mode, "overlay set");
     if (set->check)
         return hardware && set->f.fmt == GFX2_VIDEO_FMT_NV12 ? GFX2_HOW_HW : GFX2_HOW_SW;
     int sid = set->f.p[0].sid;
-    FAIL_IF(!hardware || images >= 30 || (sid != 4 && sid != 6) || active == sid, "overlay flip");
+    FAIL_IF(!hardware || images >= 30 || (sid != 4 && sid != 6 && sid != 8) || active == sid, "overlay flip");
+    previous = active;
     active = sid;
     const u8 *uv = planes[sid-3][5];
     FAIL_IF(abs(uv[10]-90) > 6 || abs(uv[11]-240) > 6, "NV12 red");

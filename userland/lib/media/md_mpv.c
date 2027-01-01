@@ -445,11 +445,11 @@ static void mpv_flush(void *ctx)
 }
 
 const MDecoder md_mpv = {
-    .codec = MC_MPEG2, .video = 1, .open = mpv_open, .put = mpv_put,
+    .codec = MC_MPEG2, .video = 1, .ahead = 1, .open = mpv_open, .put = mpv_put,
     .get = mpv_get, .flush = mpv_flush, .close = mpv_close
 };
 
 const MDecoder md_mpv1 = {
-    .codec = MC_MPEG1, .video = 1, .open = mpv_open, .put = mpv_put,
+    .codec = MC_MPEG1, .video = 1, .ahead = 1, .open = mpv_open, .put = mpv_put,
     .get = mpv_get, .flush = mpv_flush, .close = mpv_close
 };

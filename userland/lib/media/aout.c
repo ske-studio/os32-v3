@@ -1,6 +1,6 @@
 #include "media_int.h"
 
-static int pending(MAout *a)
+int aout_lent(const MAout *a)
 {
     return a->sh[0].lent + a->sh[1].lent + a->sh[2].lent;
 }
@@ -53,7 +53,7 @@ int aout_open(MAout *a, u32 hz, u32 ch)
 int aout_room(MAout *a, MPcmOut *o)
 {
     collect(a);
-    if (pending(a) == 3) return 0;
+    if (aout_lent(a) == 3) return 0;
     MSheet *s = 0;
     for (int i = 0; i < 3; i++) {
         if (a->sh[i].lent) continue;
@@ -83,7 +83,7 @@ u32 aout_reduce(s16 *pcm, u32 frames, u32 ch, u32 skip)
 
 static int start(MAout *a)
 {
-    int n = pending(a);
+    int n = aout_lent(a);
     if (!a->paused && !a->started && n && (n >= 2 || a->done)) {
         if (sndl_voice_play(a->voice)) return OS32_ERR_IO;
         a->started = 1;
@@ -123,7 +123,7 @@ int aout_clock(MAout *a, s64 *us)
         }
     }
     *us = a->last;
-    return a->done && !pending(a);
+    return a->done && !aout_lent(a);
 }
 
 void aout_pause(MAout *a, int on)

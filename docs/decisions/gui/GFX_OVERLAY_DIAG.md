@@ -44,7 +44,7 @@
 - 黒い縦の棒 (16,128,128): 幅 8、左端は `8 + (k * 8) % 136` (k = こまの番号)。裂けは棒の途中の段で分かる。右端まで行くと左端から出直す。途中では戻らない。
 - I420・YV12・NV12 の色は 2×2 の左上の画素から取る。YUY2 は偶数の画素から。YV12 は平面 1 が V、平面 2 が U。NV12 は平面 1 に U・V の順で交互。
 **裏 (DRAW)**: 16 行ごとに 2 色 (暗い青・灰) の横縞を画面いっぱいに塗って present。色は `video` と同じ 16 色の表を先に入れ、ARGB で塗る。見出しは `(168, 0)` から 1 行 (場面の番号・名前・見えるはずの物を ASCII で 58 字まで)。
-**こまは 5 枚**: YUY2・YV12・I420・NV12 と、M の 2 枚目。**M** = I420・NV12 の順で、形式ごとの `now_hw` = 1 の最初の形式。無ければ I420。
+**こまは 6 枚**: YUY2・YV12・I420・NV12 と、M の 2・3 枚目。**M** = I420・NV12 の順で、形式ごとの `now_hw` = 1 の最初の形式。無ければ I420。
 
 | # | 名 | 形式 | 箱 | 拡大 | 鍵 | 目で見る事 |
 |---|---|---|---|---|---|---|
@@ -55,7 +55,7 @@
 | 5 | `edge-tl` | M | (−160, −120, 320, 240) | BILINEAR | 無 | 左上の隅に絵の右下 1/4 (緑と青、下が黄、右が水色)。反対の端に何も出ない |
 | 6 | `edge-br` | M | (W−160, H−120, 320, 240) | BILINEAR | 無 | 右下の隅に絵の左上 1/4 (赤と緑、上と左が白、左寄りに黒い棒) |
 | 7 | `key` | M | 中央 320×240 | BILINEAR | 有 | 4 辺が全部見え、紫が無い。後から描いた黒い帯と文字 `KEY` が動画の上に出る |
-| 8 | `motion` | M の 2 枚 | 中央 160×120 | NEAREST | 無 | 棒が右へ進み、折れない。カーソルが動画の上に出て、跡が残らない |
+| 8 | `motion` | M の 3 枚 | 中央 160×120 | NEAREST | 無 | 棒が右へ進み、折れない。カーソルが動画の上に出て、跡が残らない |
 | 9 | `off` | — | — | — | — | 縞だけ。動画の残りが無い |
 
 道の見込み (`route` の行は場面 1〜4 の 4 行):
@@ -105,7 +105,7 @@ u8 overlay_filter; /* bit k: その層が拡大 k (GFX2_VIDEO_FILTER_*) を受�
 | `overlay_route_line` | `struct overlay_diag *d, int frame, const char *driver, GXRect target` | 0。`check` = 1 の答えが 0 なら 1 (`check`)、ほかは番号。`d->lines[]` に 1 行を書く |
 | `overlay_motion` | `struct overlay_diag *d, GXRect target` | 0 か番号 (`fill`・`motion`・`cursor`)。場面 8 |
 | `overlay_run` | `GX *g, u32 a, u32 ag, int w, int h, const char *driver, u32 colors, struct overlay_diag *d` | 0 か番号。場面 1〜9 と片付け。失敗しても片付けは全部通す |
-`struct overlay_diag` は同じヘッダに置く: `g`・`screen`・`cursor`・`a`・`ag`・画面の幅と高さ・`GFX2_VideoAllocation frame[5]`・作れた枚数・M の 2 枚の番号・`key`・`char lines[4][72]`。実体は `gfxdiag.c` の static 1 つ。失敗の段は今の static `stage` に入れる (ヘッダは `stage` の定義の後で include する)。
+`struct overlay_diag` は同じヘッダに置く: `g`・`screen`・`cursor`・`a`・`ag`・画面の幅と高さ・`GFX2_VideoAllocation frame[6]`・作れた枚数・M の 3 枚の番号・`key`・`char lines[4][72]`。実体は `gfxdiag.c` の static 1 つ。失敗の段は今の static `stage` に入れる (ヘッダは `stage` の定義の後で include する)。
 **既存の変更**
 - userland/system/gfxdiag.c: `video` の色の表を入れる 7 行を static `video_palette(GX *g)` に出し、`overlay_run` も呼ぶ。`run` に `overlay` の枝 (`gfx2_head_info` の後)。`main` は項目の一覧と Usage に `overlay`、route の行を出す、FAIL の行を `video` と同じ形 (`<段>` つき) で出す。約 +20 −8 行。
 - build/apps.mk: `APP_DEP_gfxdiag` に新しいヘッダ (1 行)。両機種とも同じ一覧から組む。

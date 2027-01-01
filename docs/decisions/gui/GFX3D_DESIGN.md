@@ -241,7 +241,7 @@ lock 中の面は束に渡せない (BUSY) ので、装置が読む前に必ず�
 - `layer_io.check` は、装置の層で出せない時も `*how = GFX2_HOW_SW` にして 0 を返す。0 以外を返すと、`overlay_route` と `transition` (V/layer_head.c) がその番号をそのまま返し、層の更新の全体が断られる。
 - 選ぶ関数は 1 つ: `int overlay_route(struct layer_head *, const GFX2_VideoOverlaySet *, const struct video_plan *, u32 *how, u32 *blit)`。SET・`check` = 1・caps・下の描き直しが同じ物を呼ぶ。後端に渡す参照は 0〜2 = 平面、3 = front (W)、4 = 画面の裏の後ろの面 (R、鍵を読む)。**鍵は裏から読む**ので、front を読みながら書かない。
 - 借りる: 平面ごとに `gfx2_scan_ref_get`。借りている面への upload・lock は BUSY、free は CLOSING で待つ (今の scan_ref の決まりのまま)。
-- 戻る時: SET が 0 で返ったら、前の面はもう使っていない。装置の層は後端の `display` が反映を待ってから返し、描いて写す道は写しの fence を面に付けるので lock が待つ。アプリは 2 枚を交互に使える。候補が失敗したら前の面と表示はそのまま。
+- SET で直前に外した面には、次の SET が成功して返るまで書かない。アプリは 3 枚で回す。装置の層は反映を待たずに返せる。描いて写す道は写しの fence を面に付けるので lock が待つ。候補が失敗したら前の面と表示はそのまま。
 - 番地だけの更新: 箱・元の矩形・filter・鍵・形式・pitch・大きさが前と同じで、道が同じ時だけ。止める・下を塗り直す・全部の fence を待つ、を飛ばして `display` だけ呼ぶ。
 - SW に落ちる時 (SW のカーソルと重なる等): 落とす前に、平面を写しへ取る (`video_snapshot_frames`)。取れなければ SET を断り、前の表示を残す。
 - park・unpark・持ち主の終了は、`overlay_drop` の中で借りた面を返す。

@@ -192,16 +192,16 @@ static int overlay_set(MVout *v, int i, u32 check)
 static int overlay_open(MVout *v, u32 fmt)
 {
     int n = 0;
-    while (n < 2 && !gfx2_video_create(v->a, v->ag, fmt, v->w, v->h,
+    while (n < 3 && !gfx2_video_create(v->a, v->ag, fmt, v->w, v->h,
                                        GFX2_POOL_VRAM, &v->up[n])) n++;
-    if (n == 2 && overlay_set(v, 0, 1) == GFX2_HOW_HW) return 1;
+    if (n == 3 && overlay_set(v, 0, 1) == GFX2_HOW_HW) return 1;
     while (n) gfx2_video_free(v->a, v->ag, &v->up[--n]);
     return 0;
 }
 
 static int overlay_show(MVout *v, const MFrame *f)
 {
-    int i = v->up_i ^ 1;
+    int i = (v->up_i + 1) % 3;
     const GFX2_VideoFrame *frame = &v->up[i].frame;
     int nv12 = frame->fmt == GFX2_VIDEO_FMT_NV12;
     for (int p = 0; p < (nv12 ? 2 : 3); p++) {
@@ -232,7 +232,7 @@ void vout_close(MVout *v)
     if (v->hw) {
         GFX2_VideoOverlayOff off = {.h = {.code = GFX2_EXT_OVERLAY_OFF, .bytes = sizeof(off)}};
         gfx2_draw_extended(v->g, NULL, NULL, NULL, &off.h);
-        for (int i = 0; i < 2; i++) gfx2_video_free(v->a, v->ag, &v->up[i]);
+        for (int i = 0; i < 3; i++) gfx2_video_free(v->a, v->ag, &v->up[i]);
         return;                         /* 裏の面は vout_open の黒のまま */
     }
     /* mplay keeps GX open across files, including subsequent audio. */
