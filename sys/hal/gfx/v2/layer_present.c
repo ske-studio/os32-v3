@@ -83,10 +83,16 @@ static int repaint(struct layer_head *h, const struct layer_candidate *layers, c
     }
     u32 pitch = r->w * h->cpp;
     int rows = h->row_bytes / pitch;
+    /* compose() blacks out the whole box of an unkeyed hardware video, so do
+     * not read it back from VRAM first. */
+    const struct layer_candidate *v = &layers[0];
+    GXRect b = layer_clip(h, v->box);
+    bool black = v->visible && !v->blit && v->how == GFX2_HOW_HW && !v->params.key_mode &&
+                 b.x == r->x && b.y == r->y && b.w == r->w && b.h == r->h;
     for (int y = r->y; y < r->y + r->h; y += rows) {
         int left = r->y + r->h - y;
         struct gfx2_rect band = {x, y, r->w, left < rows ? left : rows};
-        int rc = ops->rows(h->bind_ctx, 0, &band, h->row, pitch);
+        int rc = black ? 0 : ops->rows(h->bind_ctx, 0, &band, h->row, pitch);
         if (rc) return rc;
         for (int i = 0; i < band.h; ++i) {
             u8 *line = h->row + i * pitch;
