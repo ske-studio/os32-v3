@@ -86,9 +86,9 @@ static int repaint(struct layer_head *h, const struct layer_candidate *layers, c
     /* compose() blacks out the whole box of an unkeyed hardware video, so do
      * not read it back from VRAM first. */
     const struct layer_candidate *v = &layers[0];
-    GXRect b = layer_clip(h, v->box);
-    bool black = v->visible && !v->blit && v->how == GFX2_HOW_HW && !v->params.key_mode &&
-                 b.x == r->x && b.y == r->y && b.w == r->w && b.h == r->h;
+    bool black = hit(v, GFX2_HOW_HW, r->y, r->y + r->h) && !v->params.key_mode &&
+                 v->box.x == r->x && v->box.y == r->y &&
+                 v->box.w == r->w && v->box.h == r->h;
     for (int y = r->y; y < r->y + r->h; y += rows) {
         int left = r->y + r->h - y;
         struct gfx2_rect band = {x, y, r->w, left < rows ? left : rows};
