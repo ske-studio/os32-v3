@@ -200,7 +200,7 @@ if (emit && gf_v2_deadline(g->ch, GF3_TIMEOUT_US, &dl)) return OS32_ERR_IO;
 
 ### 4.4 描き先・消し・枠 (G2)
 
-**`gf3d_target_check`** の NOSYS: 色が RGB565・XRGB8888・ARGB8888 でない、深度が Z16・Z24S8 でない (狭い形式を 32 bit で書くと面の外へ出る。浮動小数点の色は X1c で描けた形式だけ、表に足して通す) / `gf3d_level` が NOSYS / 位置が 64 の倍数でない (小さい mip。COPY で置く) / 線形で pitch が 64 の倍数でない・0xffff を超える。`need->words += 50` (色 4 枚と枠を全部積む時の数)。
+**`gf3d_target_check`** の NOSYS: 色が RGB565・XRGB8888・ARGB8888 でない、深度が Z16・Z24S8 でない (狭い形式を 32 bit で書くと面の外へ出る。浮動小数点の色は X1c で描けた形式だけ、表に足して通す) / `gf3d_level` が NOSYS / 位置が 64 の倍数でない (小さい mip。COPY で置く) / 線形で pitch が 64 の倍数でない・0xffff を超える / 色の 1 枚目と深度の片方だけが swizzle (並びを選ぶ欄は 1 つ)。`need->words += 50` (色 4 枚と枠を全部積む時の数)。
 
 **`gf3d_target(g, x, st, dl)`** が積む語 (この順。W・H は `gfx2_3d_ref_size` の幅・高さで、標本の倍は掛けない):
 

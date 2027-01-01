@@ -424,7 +424,7 @@ static struct gart_table gart[GFX2_MAX_ADAPTERS];
 
 ## 9. 残す違いと、できない物
 
-**機種の間で残す違い**: プログラム・texture 3 枚目以降・cube/volume・異方性・複数の描き先・MSAA・query・tile・浮動小数点の形式・装置の値は GeForce だけ (Rage は NOSYS と caps で答える、一覧は 3d §5)。MPEG は、記録 6 が GeForce と hal-emu、記録 12 が GeForce だけで、Rage はどちらも NOSYS を返して CPU が復元する。プログラムの語は NV40 の言葉のまま。Rage の深度の面は RAW。GART の頁は Rage だけ 16 MiB より下。
+**機種の間で残す違い**: プログラム・texture 3 枚目以降・cube/volume・異方性・複数の描き先・MSAA・query・tile・浮動小数点の形式・装置の値は GeForce だけ (Rage は NOSYS と caps で答える、一覧は 3d §5)。MPEG は、記録 6 が GeForce と hal-emu、記録 12 が GeForce だけで、Rage はどちらも NOSYS を返して CPU が復元する。プログラムの語は NV40 の言葉のまま。Rage の深度の面は RAW で、色の面は線形。中核は描き先の RAW を色の面どうしだけで比べ、色と深度の並びの組は装置が判定する。GART の頁は Rage だけ 16 MiB より下。
 
 **道の間で残す違い**: 動画の bicubic は、CPU の道が Catmull-Rom、GeForce の描いて写す道・動画の写しが手本の表 (Mitchell–Netravali、B = 3/4) で、輪郭の強さが少し違う。GeForce の bicubic は縦横とも 2 倍以上に広げる時だけ装置で行い、それより小さい倍率は CPU の道になる。
 

@@ -77,7 +77,7 @@ static int target_record(struct list_scan *l, GFX2_3dTarget *t)
             w = rw;
             h = rh;
         } else if (rw != w || rh != h || first->samples != s->samples ||
-                   first->tiling != s->tiling || first->raw != s->raw ||
+                   first->tiling != s->tiling || (!depth && first->raw != s->raw) ||
                    (depth ? gfx2_fmt_bytes(first->fmt) != gfx2_fmt_bytes(s->fmt) :
                             first->fmt != s->fmt)) return OS32_ERR_INVAL;
     }
