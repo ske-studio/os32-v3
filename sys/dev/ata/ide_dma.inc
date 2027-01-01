@@ -2,7 +2,7 @@
 static int ide_dma_transfer(int drive, const IdeAddr *a, u32 sectors, void *rd, const void *wr)
 {
     u32 bytes = sectors * SYS_HDD_SECTOR_SIZE;
-    ide_bus_dma_prepare(wr, bytes);
+    ide_bus_dma_prepare(rd, wr, bytes);
     ide_select_drive(drive);
     int ret = ide_wait_bsy(IDE_IO_TIMEOUT_MS);
     if (ret == IDE_OK) {

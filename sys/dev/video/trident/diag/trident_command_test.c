@@ -584,7 +584,8 @@ static int modes(const struct TridentDiagnosticOps *o)
             if (rc == OS32_ERR_INVAL || rc == OS32_ERR_NOSYS) continue;
             remember(&result, rc);
             if (rc) goto restore;
-            remember(&result, cpu32(o));
+            /* cpu32 の行の置き場は 640 幅まで。 */
+            if (o->context->mode.client.width <= TRI_WIDTH) remember(&result, cpu32(o));
             remember(&result, cursor(o));
         }
     }

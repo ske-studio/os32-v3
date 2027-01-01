@@ -6,7 +6,9 @@
 
 2026-12-23、fable。r1 に採否 (ADJUDICATE.md、Opus O1〜O9・sol S1〜S11) を溶かした版。読んだ木: `~/wt/os32-v3/gem-read` (292c091aa)。大きさは ppc-irq-2 の組み済み .o の `size`・`nm -u` と見積もり (「約」)、root の枠は PM の実測 (ppc-irq-1)。make・検査は回していない。docs/archive・GPL のソースは読んでいない。手本は `~/os32-tmp/ref` の OpenBSD・NetBSD の gem (要因の扱いだけ)。[未] = 実物で確かめていない。前提: シングルタスク・協調切替、攻撃者・装置の故障・起きない場面に手当てをしない、測定を製品に足さない。
 
-## 1. 実物 (今の木)
+## 1. 実物 (設計時の木)
+部品にする前の値。今の GEM は受信の 23 枠を持たず、DMA から共通の列へ直に写す ([gem.md](../../design/drivers/net/gem.md) の「受信」)。
+
 | 物 | 所在 | 事 |
 |---|---|---|
 | 装置の本体 | sys/dev/net/gem/gem_{reset,phy,ring,mac,tx,rx}.c、gem.h の struct gem | text 12,156 B、data・bss 0。状態は呼び手の `struct gem` (gem.h)。未定義は memcpy・memset |
@@ -17,7 +19,7 @@
 | 消す診断 | KBOOT_GEM_RX_DIAG (nic_gem.c、lan_gem_io.c、build/targets/ppc-powermac.mk、tests/support/ppc_fixture.py、tools/ppc/link_sh_run.py)、nic_gem.c の tx の HELLO の印と rh_observe.h の PM_RH_LINK_HELLO_SENT | `stat`・`nic_selftest`・`nic_trace`・`net_perf` は GEM に無い |
 | 割り込みの土台 | mpic.c `pm_mpic_line_add`、irq_boot.c `pm_irq_pci` (呼び手なし)、pci_capture.inc の pci_irq 呼び出し (OHCI だけ採る) | INTMASK=~0 は gem_ring.c の gem_ring_publish・gem_reset.c の gem_reset_step。gem_poll は GEM_STATUS_ALIAS を読む |
 
-リンクの速さ: PHY の折衝は、対応する PHY では 1000 全二重も通知する。1000 で最初の 10 秒に切れるか受信が無い時は、次の折衝で 1000 を外す (gem_phy.c、gem.h の `gem_gigabit_failed`)。G4 の実機の 1 Gbps は未確認。
+リンクの速さ: 折衝と、1000 を外す・戻す条件は [gem.md](../../design/drivers/net/gem.md) の「自動折衝」「再折衝」。G4 の実機は 1000 Mbps でつながる (2027-01-01、9 起動のうち 8 回)。残りの 1 回は折衝が失敗し、やり直しても 1000 にならず 100 でつながった (原因は未確認)。
 
 ## 2. 像ごとの形 (条件は mk の変数 1 つ)
 `FEATURE_GEM_MODULE` = FEATURE_EXEC と FEATURE_LINK が両方 1 の時 1 (build/platform/powermac.mk)。部品の行・常駐の一覧・root の一覧はこの変数だけを見る。C の側の条件は部品を組む時の `-DOS32_GEM_MODULE` だけ (§7 反論 1 の 1 か所を除く)。
@@ -144,6 +146,8 @@ MOD_gem_RESIDENT := sys/platform/powermac/gem_boot.c
 - **(f) 完了条件**: PowerMac の 6 構成 + 救済 FD (`make … fd-media`) + 物理 CD (`physical-install-elfs`) + C-GUI を組む。PC-98 の `make all` (schema・共通の表)。`nm -u` で import を確定。大きさ (常駐 text・bss、gem.mod、root の枠、救済 FD・C-GUI の枠) を実測して書く。越えたら止まって報告。回す検査: b04_boot_lifetime・ppc_link_session・ppc_dma_pool・nic_dispatch・lan_nic_fg・sfs_stale_peer・awacs_boot・ppc_fd_media・`tests.infra.ci lint`。KAPI は変えない。
 
 ## 6. 段 G2 割り込み (N11-4、半日〜1 日。G1 と N11-1・2 の後)
+下の `packet_count` と「置き場」は設計時の物で、今の nic_gem.c には無い。実装する時は、`fg_service` の戻りの条件と試験 ② を今の形に合わせる。
+
 - **頭に観測** (コードなし、HW-BASIC の台本、QEMU 7400・7450): INTMASK に `~0x30` を書き、**1 枚だけ**受けた後に GEM_STATUS_ALIAS → GEM_STATUS → ALIAS の順に読み、「RX_DONE (bit 4) が立ち、STATUS の読みで消える」を見る。立たない・消えない時は止まって報告。RX_BLANKING (gem_ring.c の GEM_RX_BLANKING) の時間の欄は BSD どうしで食い違うので、遅れの大きさは言わない。
 - **開ける要因**: `GEM_INTR_RX_DONE` (0x10)・`GEM_INTR_RX_NOBUF` (0x20) だけ (`INTMASK = ~0x30`)。どちらも「GEM_STATUS を読むと消える」bit 0〜6 の中なので、ISR は 1 回読むだけで線が下がる。送信の回収は割り込みに載せない (下の `fg_service` が `tx_pending` の間 IO_MORE を返す)。
 ```c
@@ -184,6 +188,8 @@ static const struct NetNicOps ops_irq = { tx, rx, mac, 0, credit, fg_service }; 
 - **何が変わるか (測らずに言える範囲)**: (1) 待っている間の応答: 今は次の DEC (1 kHz) で起きて ms に 1 回見る。割り込みは NAP をその場で起こす (RX_DONE がフレームの何枚目・何 µs 後に立つかは観測まで言わない)。(2) 何も来ない時: 装置のレジスタの読みが毎 ms → `net_jiffy` の 10 ms に 1 回 (上の `fg_service` の戻りが入った形で)。(3) 刻みの中の写しが無くなる。(4) CPU の休みの長さ (DEC が 1 kHz で起こす) と連続の転送の速さ (受信後と見回り方式の送信成功後は 5 ms の間、前景が毎周受信を調べ、眠らない、idle_work.c の idle_wait_step) は変わらない見込み。
 
 ## 7. 大きさ・前後・受け入れ・反論
+大きさは設計時の見積もり (受信の 23 枠を含む)。
+
 | 物 | 今 | G1 の後 (見積もり) | G2 |
 |---|---|---|---|
 | 常駐 text (部品の像) | 2,069,744 (powermac) | 約 −12.9 KB (gem 12,156・nic_gem 1,972 が出て、gem_boot・nic_module・表 約 1.3 KB が入る) | +約 0.5 KB |

@@ -1,6 +1,6 @@
 # LAN の一括転送を「開いたままの流れ + 先読み」に作り替える (確定設計)
 
-> 状態: **受入完了・実機確認待ち (2026-12-24)** — 段 0〜4 と LAN の計測の撤去は main (aedd1d7cc)。実機 Ra266 で 4 MiB 395 ms・32 KiB 4.6 ms となり、§10 の R1 に合格 (値は [RA266](../realhw/RA266.md) の「LAN の速さ」)。CD 4 MiB は 0.404 秒 (R2 の 3 回のうち 1 回だけ)。更新の順 (R4 の前半) も実機で通った。目標に届いたので、段 7 と R3・R5 は行わない。段 5 の受信部分は常駐量を減らすために実装した。一括読みの写しは NIC → link の列 → 読み手の 2 回 (先読み分は次の read で +1 回)。生の SFS の列は無い。実機で残るのは、R4 の戻しの順と PowerMac。
+> 状態: **受入完了・実機確認待ち (2026-12-24)** — 段 0〜4 と LAN の計測の撤去は main (aedd1d7cc)。実機 Ra266 で 4 MiB 395 ms・32 KiB 4.6 ms となり、§10 の R1 に合格 (値は [RA266](../realhw/RA266.md) の「LAN の速さ」)。CD 4 MiB は 0.404 秒 (R2 の 3 回のうち 1 回だけ)。更新の順 (R4 の前半) も実機で通った。目標に届いたので R3・R5 は行わない。段 5 の受信部分 (写しの回数は §3) と段 7 の写しは実装済み。int-0101p の `lanbench read` (2027-01-01) は、Ra266 が平均 11.52 MB/s、PowerMac G4 が 1000 Mbps で 24.1〜25.7 MB/s。実機で残るのは R4 の戻しの順。
 > 出所: lan-stream-design/DESIGN.final.md、fable 起草、Opus・sol のレビュー、PM の採否 (2026-12-23 確定)
 
 読んだ木: ~/wt/os32-v3/lan-read (290d4928c、#46 入り)。ビルド・検査・実機は動かしていない。値は「実測」(lan-8d-diag/MEASURED.md) と「見込み」(計算) を分ける。docs/archive は読んでいない。
@@ -10,7 +10,9 @@
 - 枠は 4 種 (S_OPEN・S_OPENED・S_DATA・S_WANT)。**流れはセッションに 1 本、開いたまま、位置と許可 (grant) で流す。** 流れの番号 (rid) が替わるのは S_OPEN だけ (seek も S_OPEN)。
 - 待つ往復: 32 KiB の open+read 9 → 1、4 MiB 390 → 1、CD 1 MiB 3072 → 1 (+ seek の回数)。
 - 製品とホストの道具で **足す 約 875 行・消す 約 1,880 行** (試験は別: 足す 約 550・消す 約 900)。段は 0〜6 と候補 1。未決なし。
-## 1. 今の形 (実物)
+## 1. 作り替える前の形
+設計時の値。今の写しは §3、受信の枠と余裕は [nic.md](../../design/net/nic.md) の「受信の余裕」「受信の振り分け」。
+
 | 物 | 場所 | 中身 |
 |---|---|---|
 | open の STAT 2 回 | sys/fs/vfs_fd.c vfs_open_probe (vfs_path_kind → sys/fs/vfs.c vfs_path_kind)、同関数 (get_file_size)。どちらも sys/fs/serialfs/serialfs.c sfs_stat_raw | 1 回 = SFS CALL (sys/fs/serialfs/sfs_link_io.c sfs_link_poll)。待つ往復 3、枠 約 11 |
@@ -141,7 +143,7 @@ static u32 xs_window(void)   /* 前景が見ない間に NIC が持てる DATA �
 | ファイルが変わった | 流れの間は開いた時の fd の中身。open・vfs_read・seek・5 秒の後は path で開き直す (今と同じ見え方) | 1 |
 | ゲストが自分で変えた (unlink・rename・mkdir・rmdir) | 成功・失敗を問わず serialfs のその口の入口で link_xs_drop。sfs の scope の切替・停止 (sfs_persistent_scope_begin_owned・_end_owned・sfs_persistent_stale) でも同じ。書きは捨てず、§2-4 の W1・W2 が「開き直すか続けるか」を決める (0 B の write_stream は何もしない) | 0 |
 ## 3. 置き場と写し
-- **置き場は pf 1 つ (常駐 16 KiB)**。NIC と link_queue は通り道 (通知を後ろで待たせない)。**写し** (読み手が待つ時): 両機種とも 4 → 2 回。先読み分は +1 回 (次の read の時)。
+- **置き場は pf 1 つ (常駐 16 KiB)**。NIC と link_queue は通り道 (通知を後ろで待たせない)。**写し** (読み手が待つ時): 両機種とも 4 → 2 回 (装置 → link の列の末尾 → 読み手。link は列の先頭を借りて読む)。先読み分は +1 回 (次の read の時)。
 ```c
 /* sys/net/nic_rx.c — demux は link_queue の末尾へ直に受ける */
 if (ops->rx(link_queue.frames[tail], RX_FRAME_BYTES, &len)) break;
@@ -210,6 +212,8 @@ class StreamLedger:
 | HELLO・BYE・STAT・LIST・READ・WRITE・MKDIR・RMDIR・UNLINK・RENAME・UNLINK_TARGET・SAME_FILE (0x10〜0x19 ほか) | 残す (READ・WRITE は新しい像は使わない) | 残す (救済の hsync が使う) |
 | BOPEN・BREAD・BCLOSE (0x30〜0x32) | 消す | 消す (救済の手順は `sfs lan on` → `sfs run hsync` で、CD を使わない) |
 ## 7. 速さの見込み (Ra266、100 Mbps。実測と書いた物のほかは計算。物差しは段 0 の後の transfer_us)
+設計時の値。「今」は作り替える前。実機の結果は冒頭と [RA266](../realhw/RA266.md) の「LAN の速さ」。
+
 | 物 | 今 (実測、cd557e7、橋あり、今の物差し) | 後 (見込み) |
 |---|---|---|
 | 32 KiB (open + read) | 11.3 ms | 3.5〜4.5 ms (待つ往復 1 回 0.6〜0.9 ms + DATA 32 枚 2.9〜3.6 ms) |
@@ -218,7 +222,7 @@ class StreamLedger:
 - 32 KiB あたり: 線 2.8 ms (1 枚 1094 B = 87.5 µs) + WANT 8 本の線 約 0.05 ms。ホスト 約 2.0 ms (橋なしのノートだけ 4 MiB 254 ms ÷ 128、実測。open・close の分は分けて測っていないので引かない)。ゲスト 今 約 3 ms (写し 1 ms 実測 + 受け 約 2 ms、引き算で未確認) → 写し 2 回減で 1.5〜2.5 ms (仮定) + WANT 8 本 約 0.24 ms (仮定)。
 - 重なれば遅い 1 つで決まり 2.9〜3.3 ms → 4 MiB 0.37〜0.42 秒。ホストは 8 枚ずつ出し WANT は 4 枚ごとなので、許可が切れて select で眠る回が混ざる (1 回 0.3〜0.7 ms、実測の起床)。その分を足して 0.38〜0.50 秒。
 - **8.75 MB/s (0.479 秒) は条件付き**: ゲストの 1 枚の費用が写しの削減で減る事と、ホストが許可切れで眠らない事。足し算になる最悪 (2.0 + 3.0 + 0.3 = 5.3 ms) では届かない。
-- 届かない時に残る物 (この順、どれも量と時間で前後を比べて決める): (1) 82557 の RFD からの写しを語単位に (段の候補 7)、(2) ホストが許可切れの後 2 ms 眠らずに待つ (ノートの CPU 1 本を使う。入れる前にユーザーに聞く)、(3) DATA 1 枚 1024 → 1400 B。
+- 届かない時に残る物 (この順、どれも量と時間で前後を比べて決める): (1) 82557 の RFD からの写しを `kmemcpy` に (段 7、実装済み)、(2) ホストが許可切れの後 2 ms 眠らずに待つ (ノートの CPU 1 本を使う。入れる前にユーザーに聞く)、(3) DATA 1 枚 1024 → 1400 B。
 ## 8. 更新と戻し
 | 像 | 道具 | /host の読み書き | CD | 一覧・stat・rshell | 位置づけ |
 |---|---|---|---|---|---|
@@ -255,7 +259,7 @@ class StreamLedger:
 | 4 CD (1 日) | netcd.c、sfs_block・B* を消す、host_image.py | netcd_read_deadline・ppc_netcd_host・ppc_netcd (media_check が普段 0 往復、/host と交互、CD → HDD の続けての読み) | 像の入れ替わりを見ない / media_check が毎回開き直す |
 | 5 写し (半日。形式に無関係、別の候補でもよい) | nic_rx.c・link.c | lan_bulk_queue・lan_nic_fg・lan_fg_limits | done を忘れる |
 | 6 文書と実機 (半日) | docs/design/net/link_wire.md・link_host_api.md、tools/host_agent.md、fs/serialfs/serialfs.md、sfs_block.md (消す)、08_build.md、LAN_BULK_DESIGN・STAGE8 の該当節 | — | — |
-| 7 候補 (半日、測ってから) | sys/dev/net/e82557/e82557.c recv_frame の 1 バイトずつの写しを kmemcpy に。nic-split が 82557 の体を移す段 (S2) の後に出す | lan_nic_fg | 長さを 1 短く写す |
+| 7 (実装済み) | sys/dev/net/e82557/e82557.c recv_frame の 1 バイトずつの写しを kmemcpy に | lan_nic_fg | 長さを 1 短く写す |
 | 消す検査 | 今の場合 | 移す先 |
 |---|---|---|
 | lan_bulk_tx | 書きの再送・窓・失敗の位置・TRUNC | lan_bulk_link (W4〜W7: DATA の欠け・最後の PUSH の欠け・WANT の欠けと重なり・失敗の S_OPENED・STALE の開き直しで TRUNC が落ちる)、lan_bulk_host_ledger (H6・H7・TRUNC 1 回) |
@@ -263,7 +267,8 @@ class StreamLedger:
 | lan_bulk_fs_meta | FS_META の stat・list・rename ほか | 無し (つないでいない口)。メタは SFS CALL の今の検査 (lan_raw_sfs_agent・sfs_link_scope) が見ている。目録の `new`・status・data は lan_bulk_agent (S_OPEN の出し直しで job が 1 つ) |
 | (全検査に足す場合) | — | 欠けた S_OPENED、古い rid の S_OPEN・WANT、端数の終わり (0 B・1024 の倍数・17 KiB・pos≥end)、5 秒の後の WANT、縮んだファイル |
 - **追従の表**: build/sources/common.mk C_COMMON_LINK・build/sources/order.mk C_ORDER_LEGACY・C_ORDER_TAIL・ownership.mk (bulk_rx.c・bulk_tx.c・sfs_block.c と消す fixture)、build/platform/pc98.mk C_PLATFORM・build/platform/powermac.mk C_PLATFORM_USERSHELL、link を組まない構成 (SfsBulkOps が 0 の時 sfs_open_read はシリアルの枝)、tests/registry.toml・registry.config_sources.toml (消す 3 検査と covers)、tests/support/fixtures/lan_bulk_*_host.c・netcd_read_deadline/read.c・loop_mount/session.c・sfs_link_scope.c、tools/ci/replay/move_map.json、週次の ppc_fixture.py の差し込み (sites.py で確かめる)、kdebug の BULK_OBSERVE の点 (bulk_probe.c)、VfsOps を並べて初期化している fixture。KAPI は変えない。
-- **常駐の大きさ (見積もり。実装者が段 2・5 の前後で size を測る)**: bss +16.7 KB (pf・名前・状態) − 約 4.8 KB (xb、link_rxbuf、rx_frame) = 約 +12 KB。text は −1〜2 KB の見込み。
+- **常駐の大きさ (見積もり。実装者が段 2・5 の前後で size を測る)**: bss +16.7 KB (pf・名前・状態) − 約 4.8 KB (xb、link_rxbuf、rx_frame) = 約 +12 KB。text は −1〜2 KB の見込み。これは設計時の差。
+- **段 5 で減った配列 (コードからの計算、両機種とも)**: 受信の一時域 1,514 B + link の控え 1,520 B + 生の SFS の 4 枠 6,056 B とその長さ 16 B = 9,106 B。像ごとの常駐の差は、ほかの増減が入るのでこの数と同じにはならない。
 - **前後**: nic-split・GEM の部品化とは、段 2 の fixed_frames の 1 語 (nic_e82557.c・nic_gem.c) と build/sources の一覧だけがぶつかる (後から入る側が載せ直す)。N11 は段 5 と同じ関数 (demux) を触るなら段 5 を先に。先読みの枚数は NIC だけで足りる数なので N11 の前後で変わらない。
 ## 10. 実機の測り (Ra266、製品の像。測定の処理は足さない。観測は量と時間だけ)
 | 番号 | 内容 | 量と回数 | 止める条件 | 合格の線 |

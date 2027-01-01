@@ -264,7 +264,7 @@ IDE バスに接続された ATAPI CD-ROM を制御する。SCSIコマンド (CD
   4 B 整列で全頁を引ければ直接受け、ほかは踏み台から一括で写す。装置の拒否と BSY の期限切れでは DMA を維持する。
   BSY が消えても ACTIVE が残る期限切れ、完了時の DRQ 残り、DEAD では
   `[atapi] DMA read failed st=%02x, retry PIO` を出し、再初期化まで PIO で読む。
-- **PIO の受け取り**: byte count limit (Cylinder Low/High) には `min(バッファ, ATAPI_PIO_BCL_MAX = 0xF800)` を書き、
+- **PIO の受け取り** (PC-98 と、PowerMac で DMA を使えない時や READ(10) 以外の命令): byte count limit (Cylinder Low/High) には `min(バッファ, ATAPI_PIO_BCL_MAX = 0xF800)` を書き、
   データは DRQ ごとに Cylinder Low/High のバイト数だけ読む。偶数長でバッファ内に収まる DRQ は 16bit で格納し、
   奇数長とバッファを超える DRQ はバイトごとの境界判定で受け取る (余剰は読み捨て)。各ブロックの後に ALT_STATUS の空読みで 400ns 置く
   (置かないと前のブロックの DRQ=1 を次のブロックと取り違える)。受け取ったバイト数がちょうど要求どおりでなければ失敗

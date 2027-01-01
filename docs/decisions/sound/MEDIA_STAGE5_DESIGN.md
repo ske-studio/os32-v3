@@ -9,7 +9,7 @@
 |---|---|---|---|
 | 1 | CPU の出口は `gfx2_video_blit` → present (§4) | **自作の行変換 → 画面へ `kapi->gfx2_submit` の HOSTDATA 1 件 → `gfx2_draw_present`**。カーネルのソフトの blit・ソフトの重ね合わせは使わない | V2/video_blit.c `video_blit` は 1 画素ごとに `video_sample_row` → `axis_init`・`tap`・1 バイトの `kmemcpy` × 3【確】 |
 | 2 | `gfx2_draw_put` | 使わない (上の 1 件に)。`gfx2_draw_put` は 8 KiB の控えへ写して小分けに出す (GV/transfer.c `transfer`、GV/gx_internal.h `gx_queue`)。カーネルは 1 件で全面を受ける (V2/submit.c `run_draw`)【確】 | U194 |
-| 3 | 画面は入った時のまま | **mplay が動画の間だけ、今と同じ大きさの 16 → 32 bit のモードへ替える** (§3-2、PM 決定) | GeForce の装置の道は RGB565 か XRGB8888 の画面でしか通らない (DV/geforce/gf3d_quad.c `gf3d_quad_check`)【確】。CPU の道も 16 bit が 32 bit の半分の量 |
+| 3 | 画面は入った時のまま | **mplay が動画の間だけ 16・32 bit のモードへ替える。大きさは、装置の回路で出せて今の画面では縮めになる時だけ替える** (§3-2、U217) | GeForce の装置の道は RGB565 か XRGB8888 の画面でしか通らない (DV/geforce/gf3d_quad.c `gf3d_quad_check`)【確】。CPU の道も 16 bit が 32 bit の半分の量 |
 | 4 | `vout_get`・`vout_fill`・`MVout.fr[4]`・`MFrame.hold`・`Media.fed` | **作らない**。`MFrame` は pl_mpeg の面を指すだけ (写し 0)。pl_mpeg は渡した絵を自分の控えへ写すので、`put` の直後に `mq_eat` する | 面は次の `plm_video_decode` まで有効で、枠は出してから次を解く【確】(PLM:2855-2919)。段 7 も面を番号で持つので要らない ([段 7 の細部](MEDIA_STAGE7_DESIGN.md) §3-3) |
 | 5 | 主記憶の面 → `gfx2_video_upload` | **VRAM の面を `kapi->gfx2_lock` して行ごとに直に書く** (I420 も NV12 も同じ書き方。手本 userland/system/gfxdiag_overlay.h `overlay_fill`) | upload は NV12 に組んだ控えが要る (写し +1) |
 | 6 | 面が STALE なら取り直す (§4) | 作らない。STALE は誤りで終わる | 全画面の前景 1 本で装置の世代が変わるのは装置の停止だけ |
@@ -64,9 +64,9 @@
 - `vout_yuv_row`: 色は BT.601 の狭い範囲 (Y 16〜235)。係数は 64 倍の整数 (74・102・52・25・129)、16 bit の語で飽和し 8 画素ずつ。XRGB8888 はそのまま格納、RGB565 は同じ輪の中で MMX で 4・8 画素ずつ詰める、8 bit は 8 画素ぶんの RGB に 4×4 の並びの dither (位相は**元の x と sy**) を足し、1286 を掛けた上の 16 bit (0〜304 で 51 で割った商と同じ) を段にして番号にする。輪の中は短い `memcpy` を使わない (`-ffreestanding` では関数の呼び出しになる)。画素は両機種とも下位のバイトから書く (V2/format.c `gfx2_px_write`)【確】。PowerMac と端数は 32 bit の C (表 5 本 × 256)。
 - MMX の 2 関数 (`vout_yuv_row`・`vout_uv_row`) は検査 `ring3_instructions` の `MMX` の表に名前を足し、終わりに `emms`。
 ### 3-2 画面のモード (呼び手 = mplay の仕事。`media_video` は渡された画面のまま使う)
-1. 最初の動画で `gfx2_draw_enter(0, &g)` → `gfx2_draw_screen_info` で幅・高さ・色数。
-2. 色数が 0 でなければ (8 bit か 16 色)、bpp = 16 → 32 の順に `gfx2_draw_mode_pick(g, {幅, 高さ, bpp}, &m)` → 取れたら `gfx2_draw_mode(g, m.id)`。**どちらかが失敗したら次の bpp**、どれもだめなら今のモードのまま (16 色なら `vout_open` が断る)。大きさは替えない。16 色の画面は `gfx2_draw_mode_pick` がいつも NOSYS (GV/modekey.c)【確】。GUI の端末からは GUI のモードを引き継ぐので (V2/session.c `gfx2_session_start`)【確】、16・32 bit なら何もしない。
-3. **GX は mplay の終わりまで閉じない** (§0-10)。次の動画は開いている GX をそのまま使う (モードは替え済み)。動画の後の音だけの曲の間は画面は黒く、行も出さない。mplay の終わりに `gfx2_draw_close(g)` を 1 回。文字の画面はそこで戻り、GUI は mplay が終わった時に親のモード・色・画面が戻る (sys/kern/exec/exec_finish.inc `exec_reclaim_owned`)【確】。mplay はモードも色の表も自分では戻さない。
+1. 動画ごとに、ファイルを開いた後・絵を出す前に画面を選び直す (`screen_open`)。最初の動画で `gfx2_draw_enter(0, &g)`。`gfx2_draw_screen_info` と `gfx2_session_info` で今の幅・高さ・深さを読む。
+2. 深さは、今が 16・32 bit ならその深さから、8 bit・16 色なら 16 から、32 まで順に試す。大きさは、動画を装置の回路 (層か MPEG の復元) で出せて今の画面では縮めになる時だけ、装置の一覧から縮めずに入る面積が一番小さいモードを選ぶ (`smallest_fit`、U217)。回路が層だけで、元の幅が `GFX2_Caps.overlay_max_w` を超える時 (Trident は 384) は大きさを替えず CPU の道で描く。深さか大きさが今と違う時は `gfx2_draw_mode_pick` → `gfx2_draw_mode` で替え、**失敗したら次の深さ**、どれもだめなら今のモードのまま (16 色なら `vout_open` が断る)。MPEG の復元は装置でできるのに 16 bit では画面へ写せない時も 32 を試す。16 色の画面は `gfx2_draw_mode_pick` がいつも NOSYS (GV/modekey.c)【確】。GUI の端末からは GUI のモードを引き継ぐ (V2/session.c `gfx2_session_start`)【確】。
+3. **GX は mplay の終わりまで閉じない** (§0-10)。次の動画は開いている GX をそのまま使い、1・2 でモードを選び直す。動画の後の音だけの曲の間は画面は黒く、行も出さない。mplay の終わりに `gfx2_draw_close(g)` を 1 回。文字の画面はそこで戻り、GUI は mplay が終わった時に親のモード・色・画面が戻る (sys/kern/exec/exec_finish.inc `exec_reclaim_owned`)【確】。mplay はモードも色の表も自分では戻さない。
 ### 3-3 `vout_open` の決まり
 - 16 色の画面は NOSYS、的の幅か高さが 0 なら INVAL。色数は装置の名前でなく `gfx2_session_info` の値で決める。`gfx2_draw_ident` の `sgen` に 0 は渡せない【確】。
 - **的**: 見せる幅は w × `par_n` ÷ `par_d`、高さは h。画面に収まる最大で縦横比を保ち、偶数に切り捨てて中央に置く。画面は先に黒で塗って 1 回出す。
@@ -84,7 +84,7 @@
 |---|---|---|---|
 | PC-98 GeForce (Ra266)・PowerMac GeForce | 16 bit | 装置 (NV12、描いて写す) | 8 bit の画面では通らない。面は VRAM、行の刻みは 64 の倍数【確】 |
 | PC-98 hal_emu (NP21/W) | 16 bit | 装置 (NV12 の層、VRAM 不足時は主記憶の YUY2 も試す) | 的は画面の内、元の幅と高さは偶数 (sys/platform/pc98/video/hal_emu_layer.c)【確】。§3-3 の切り捨てで満たす |
-| PC-98 Trident | 16 か 32 bit、切替不可なら 8 bit | 装置 (YUY2・NEAREST) | [動画の層](../realhw/TRIDENT_OVERLAY_DESIGN.md) が VRAM に 1 面も取れなければ CPU。実機未確認 |
+| PC-98 Trident | 16 か 32 bit、切替不可なら 8 bit | 装置 (YUY2・NEAREST) | [動画の層](../realhw/TRIDENT_OVERLAY_DESIGN.md)。元の幅が 384 を超える動画は今の解像度で CPU。384 以下も、縮める時と VRAM に 1 面も取れない時は CPU。Ra266 は 16 bit の 352×240 で回路を確認 (版 071b6aa)、CPU へ回す直しは実機未確認。追加の画面は 8 bit の 3 つを版 7c490cb8 で確認 |
 | PC-98 Cirrus・PEGC | 8 bit のまま (ほかのモード無し)【確】 | CPU (216 色 + dither) | present が裏から表へ写す |
 | PC-98 標準 4 面 | — | 断る (§0-9) | 640×400・16 色 |
 | PowerMac Rage 128 | 16 か 32 bit (VRAM が足りる時) | 装置 (I420 の層) | NV12 は無い。Y の刻み 352 → 352、色 176 → 192 で整列 (番地 16、刻み 32・16 の倍数) を満たす【確】。絵は OF の幅・高さ × 2 まで。帰線待ちあり。int-1231l では画面が黒かった (重ね合わせの色の鍵の設定)。直した版で絵が出た (MD §7) |
@@ -135,7 +135,7 @@
 
 ## 6. mplay (userland/cmds/mplay/)
 書式と使い方の誤りは MD §8。`-a` は CD の像・音だけの FILE では何もしない。
-- **開く順** (src_media.c `src_media_open`): `read_info(path, flags)` → 絵があり (`v_codec` が解ける・`-a` でない) → GX が無ければ §3-2 で開く → `media_video`。画面か `media_video` が失敗 → 音があれば `no_screen` を出して音だけ、無ければ `no_screen` で 1。次に音: `-v` でなく音があれば `out_open`。失敗 → 絵があれば `media_close` → `MEDIA_NOAUDIO` で開き直して `media_video` から (MD §2)、無ければ今の `音の装置がありません`。
+- **開く順** (src_media.c `src_media_open`): `read_info(path, flags)` → 絵があり (`v_codec` が解ける・`-a` でない) → §3-2 で画面を開くか選び直す → `media_video`。画面か `media_video` が失敗 → 音があれば `no_screen` を出して音だけ、無ければ `no_screen` で 1。次に音: `-v` でなく音があれば `out_open`。失敗 → 絵があれば `media_close` → `MEDIA_NOAUDIO` で開き直して `media_video` から (MD §2)、無ければ今の `音の装置がありません`。
 - **GX の持ち主は mplay.c**。GX が開いている間は行を出さない。PowerMac は画面を閉じる時に文字が消えるので、絵を出せなかった FILE の「この形式は再生できません」は控えておき、終わりに `gfx2_draw_close` → 控えた文 (同じ FILE は 1 回) → 飛ばした絵の文の順に出す。画面をまだ開いていなければその場で出す。ほかの失敗の文 (読み出せない・開けないなど) はその場で出すので、画面を閉じた後に残らない (終了値で分かる)。
 - **画面**: 動画は全画面に絵だけ (文字・時間は出さない)。鍵は今のまま: 空白・← →・↑ ↓・n・p・q・ESC。← → の動きは [段 10](MEDIA_STAGE10_DESIGN.md) §3。↑ ↓ は音が無ければ何もしない (`volume_media` が 0)。
 - **終わり**: 全部の FILE の `dropped` の合計が 0 でなければ、文を 1 行。終了値 0。

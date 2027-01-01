@@ -2,7 +2,7 @@
 
 > 状態: **現行 (2026-11-14)** — 確定 (astra 起草 r0〜r2、Opus 5.5 の独立レビュー 2 回、ユーザー参加の往復、残りを PM 決定で反映)。段の状態は票 TASK_LAN_BULK が持つ。PowerMac は段 7、PC-98 は[段 8b](LAN_BULK_STAGE8_DESIGN.md)で常駐 /host の読み書きを一括転送へ切り替えた。
 > 名前の注 (2026-12-23): 本文の lan_module.c・lan_body.c・lan_module_* は当時の名前。今は e82557_module.c・e82557_body.c などで、口は [NIC_MODULES_DESIGN](NIC_MODULES_DESIGN.md) §3。
-> 一括転送は [LAN_STREAM_DESIGN](LAN_STREAM_DESIGN.md) に段階的に置き換える。
+> 一括転送は [LAN_STREAM_DESIGN](LAN_STREAM_DESIGN.md) に置き換えた。本文の写しの回数、GEM の FIFO、生の SFS の 4 枠は設計時の値。今の写しは同 §3、受信の列は [nic.md](../../design/net/nic.md) の「受信の余裕」「受信の振り分け」。
 > 出所: 往復の版は `~/os32-tmp/run/lan-bulk/` (ISSUES.r0) と `~/os32-tmp/run/lan-bulk-r1/` (DESIGN.r1・r2・final、REVIEW.r1)。Tier との口は IO_TIER_DESIGN。
 
 - 2026-11-14。設計のみ。実装・配備・実測は行わない。
@@ -507,6 +507,8 @@ C は単一領域に 20 件まで入り、DATA 上限は 19（19 件なら 18）
 
 #### H3 の設計 (2026-12-20、設計者 astra、sol・Opus レビュー済み)
 
+設計時の形。今の GEM は専用の列 (packet) を持たず、credit も空き枠に連動しない。今の形は [gem.md](../../design/drivers/net/gem.md) の「受信」。
+
 **r1→r2 の変更**
 
 - 原因判断に実験 D の成績と直接観測の限界を併記し、最終像での判定を明記。
@@ -607,6 +609,8 @@ return IO_MORE;
 - 仮想目録の READ は event loop の OPEN で全内容を bytes に固定し、pread はその範囲を返す。OPEN・pread・close は同じスレッドで完了済み Future を返す。
 
 ## 縮め (2026-12-20、ユーザー決定)
+
+§1・§3・§4 の写しの回数・受信の列・GEM の FIFO は設計時の値。今の形は冒頭の注の先。
 
 ### 1　実物と削除時の引継ぎ
 
