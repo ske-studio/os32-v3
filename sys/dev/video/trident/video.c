@@ -132,20 +132,12 @@ int trident_video_reset(struct trident_device *d)
 int tri_stopped; /* DIAG */
 static int video_disable(struct trident_device *d)
 {
-    u8 done;
     TRY(video_vblank(d));
     TRI_MARK("C");
     TRY(trident_indexed_write(d, d->cur_vga_base, 0x8E, VIDEO_STOP_CONTROL));
     TRI_MARK("D");
-    TRY(trident_indexed_read(d, d->cur_vga_base, 0x8E, &done));
-    TRI_MARK("E");
     TRY(trident_indexed_write(d, d->cur_vga_base, 0x91, 0));
     TRI_MARK("F");
-    TRY(trident_indexed_read(d, d->cur_vga_base, 0x91, &done));
-    TRI_MARK("G");
-    /* Leave the framebuffer alone until the stopped overlay has seen two more frames. */
-    TRY(video_vblank(d));
-    TRI_MARK("H");
     tri_stopped = 1;
     return 0;
 }
