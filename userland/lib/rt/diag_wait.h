@@ -2,6 +2,19 @@
 #define OS32_DIAG_WAIT_H
 
 #include "os32api.h"
+#include "os32_gfx2_draw.h"
+
+static inline int diag_index8(GX *g)
+{
+    int w, h;
+    unsigned long colors;
+    int rc = gfx2_draw_screen_info(g, &w, &h, &colors);
+    if (rc || colors) return rc;
+    GFX2_ModeWant want = {.w=w, .h=h, .bpp=8};
+    GFX2_ModeInfo m;
+    rc = gfx2_draw_mode_pick(g, &want, &m);
+    return rc ? rc : gfx2_draw_mode(g, m.id);
+}
 
 enum { DIAG_SECONDS = 60, DIAG_PROBE_SECONDS = 120 };
 

@@ -38,7 +38,10 @@ static int caps(void *ctx, GFX2_Caps *out)
 static int enum_head(void *ctx, u32 head, GFX2_HeadInfo *out)
 {
     (void)ctx;
-    return gfx2_display_enum_head(r128->backend, head, out);
+    int rc = gfx2_display_enum_head(r128->backend, head, out);
+    const GfxMode *m = r128_mode_scan(r128->backend->selected_mode);
+    if (!rc && m && m->format != GFX_FMT_PACKED8) out->mode_id = m->hw_mode;
+    return rc;
 }
 
 static int enum_conn(void *ctx, u32 conn, GFX2_ConnectorInfo *out)
@@ -81,11 +84,12 @@ static int validate(u32 head, const struct gfx2_surf *s, const GfxMode *m)
     if (!a || a->state != GFX2_AD_OK) return OS32_ERR_STALE;
     if (head || !s || s->adapter != a->index || s->state == GFX2_ST_LOST ||
         s->state == GFX2_ST_FREE ||
-        s->fmt != m->format || s->w != m->width || s->h != m->height ||
-        s->pitch < s->w * pixel_bytes(m->format) || s->h > s->bytes / s->pitch) return OS32_ERR_INVAL;
+        s->w != m->width || s->h != m->height ||
+        s->pitch < s->w * pixel_bytes(s->fmt) || s->h > s->bytes / s->pitch) return OS32_ERR_INVAL;
     if (s->pool == GFX2_POOL_SYSMEM)
-        return m->format == GFX_FMT_PACKED8 && s->kva ? 0 : OS32_ERR_INVAL;
-    if (s->pool != GFX2_POOL_VRAM || (s->gpu_off & 31) ||
+        return s->fmt == GFX_FMT_PACKED8 && s->kva && (m->format == GFX_FMT_PACKED8 ||
+               m == r128_mode_scan(r128->backend->selected_mode)) ? 0 : OS32_ERR_INVAL;
+    if (s->pool != GFX2_POOL_VRAM || s->fmt != m->format || (s->gpu_off & 31) ||
         s->pitch % (8 * pixel_bytes(s->fmt))) return OS32_ERR_INVAL;
     return 0;
 }

@@ -43,14 +43,14 @@ typedef struct {
 static Entity entities[N_ENTITIES];
 
 /* ======== テストアセットの生成 ======== */
-static int build_assets(void)
+static int build_assets(u32 fmt)
 {
     static const u8 colors[] = {9, 10, 12, 14, 11, 13, 9, 10};
     int i;
 
     for (i = 0; i < N_ENTITIES; i++) {
         GXSurface *surf;
-        if (gfx2_draw_create(g, SPRITE_SIZE, SPRITE_SIZE, GFX2_FMT_INDEX8, GX_USAGE_CPU, &surf)) return 1;
+        if (gfx2_draw_create(g, SPRITE_SIZE, SPRITE_SIZE, fmt, GX_USAGE_CPU, &surf)) return 1;
         u8 color = colors[i % 8];
         int rc = gfx2_draw_fill(surf, (GXRect){0, 0, 16, 16}, INDEX(color)) ||
                  gfx2_draw_fill(surf, (GXRect){0, 0, 16, 1}, INDEX(15)) ||
@@ -108,7 +108,10 @@ int main(int argc, char **argv, KernelAPI *api)
     int status = 1;
     if (gfx2_draw_enter_200(&g, &screen)) return 1;
     api->kcg_init();
-    if (build_assets()) goto done;
+    u32 a, ag, sid, gen;
+    GFX2_SurfaceDesc canvas;
+    if (gfx2_draw_ident(g, screen, &a, &ag, &sid, &gen) ||
+        api->gfx2_surface_desc(sid, &canvas) || build_assets(canvas.fmt)) goto done;
     if (setup_scene()) goto done;
 
     fps = 0;

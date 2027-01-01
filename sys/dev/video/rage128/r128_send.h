@@ -76,7 +76,8 @@ int r128_3d_state_check(const struct gfx2_ext *x, const struct gfx2_3d_state *st
 int r128_3d_state(const struct gfx2_ext *x, const struct gfx2_3d_state *st);
 
 #define R128_WORK_BASE 0x240000u
-#define R128_HEAP_BASE 0x280000u
+#define R128_WORK_BYTES 0x40000u
+u32 r128_work_base(void);
 #define R128_WAIT_US 100000u
 
 extern u32 r128_words[4097], r128_role;

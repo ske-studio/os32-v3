@@ -30,6 +30,10 @@ static inline void reg_update(u32 reg, u32 clear, u32 set)
 }
 
 int r128_mode_build(GfxBackend *out);
+extern u32 r128_colors[256];
+extern int r128_table_old;
+void r128_mode_boot(GfxBackend *out);
+const GfxMode *r128_mode_scan(const GfxMode *v1);
 int r128_mode_switch(const GfxMode *next);
 void r128_mode_light(void);
 const GfxMode *r128_mode_now(void);

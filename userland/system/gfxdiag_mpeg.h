@@ -357,6 +357,10 @@ static int mpegdiag_run(GX *g, GXSurface *screen, int seconds, int route)
 static int mpeg_enter(GX **g)
 {
     int rc = gfx2_draw_enter(0, g);
+    if (!rc) {
+        rc = diag_index8(*g);
+        if (rc) gfx2_draw_close(*g);
+    }
     if (rc) {
         char line[64];
         snprintf(line, sizeof(line), "mpegdiag: FAIL gfx2_draw_enter rc=%d\n", rc);

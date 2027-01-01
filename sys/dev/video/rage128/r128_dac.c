@@ -29,7 +29,7 @@
 #include "sys/hal/gfx/palette.h"
 #include "r128_reg.h"
 
-static u32 colors[256];
+u32 r128_colors[256];
 
 static void write_colors(u32 first, u32 count)
 {
@@ -37,7 +37,7 @@ static void write_colors(u32 first, u32 count)
     reg_update(DAC_CNTL, 1u << 5, 1u << 8);
     for (u32 i = first; i < first + count; i++) {
         reg_write(PALETTE_INDEX, i);
-        reg_write(PALETTE_DATA, colors[i]);
+        reg_write(PALETTE_DATA, r128_colors[i]);
     }
 }
 
@@ -45,24 +45,27 @@ void r128_leave(void)
 {
     for (u32 i = 0; i < 256; i++) {
         const u8 *rgb = r128->clut[i];
-        colors[i] = (u32)rgb[0] << 16 | (u32)rgb[1] << 8 | rgb[2];
+        r128_colors[i] = (u32)rgb[0] << 16 | (u32)rgb[1] << 8 | rgb[2];
     }
+    r128_table_old = 1;
     write_colors(0, 256);
 }
 
 void r128_enter(void)
 {
-    for (u32 i = 0; i < 256; i++) colors[i] = gfx_palette_default256(i);
+    for (u32 i = 0; i < 256; i++) r128_colors[i] = gfx_palette_default256(i);
+    r128_table_old = 1;
     write_colors(0, 256);
-    gfx2_pal_set(0, 256, colors);
-    for (u32 i = 0; i < 16; i++) palette_shadow_rgb(i, colors[i]);
+    gfx2_pal_set(0, 256, r128_colors);
+    for (u32 i = 0; i < 16; i++) palette_shadow_rgb(i, r128_colors[i]);
 }
 
 int r128_palette(void *ctx, u32 first, u32 count, const u32 *rgb)
 {
     (void)ctx;
     if (!rgb || first >= 256 || !count || count > 256 - first) return OS32_ERR_INVAL;
-    for (u32 i = 0; i < count; i++) colors[first + i] = rgb[i] & 0xffffff;
+    for (u32 i = 0; i < count; i++) r128_colors[first + i] = rgb[i] & 0xffffff;
+    r128_table_old = 1;
     write_colors(first, count);
     return 0;
 }
@@ -74,6 +77,7 @@ void r128_dac_reload(void)
 
 void r128_dac_ramp(u32 bytes)
 {
+    r128_table_old = 1;
     reg_update(DAC_CNTL, 1u << 5, 1u << 8);
     for (u32 i = 0; i < 256; i++) {
         u32 rb = bytes == 2 ? ((i >> 3) * 255 + 15) / 31 : i;

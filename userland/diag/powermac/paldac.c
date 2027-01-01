@@ -36,7 +36,8 @@ static int display(KernelAPI *api, int fd)
     GXSurface *draw;
     int rc = gfx2_draw_enter(0, &g);
     if (rc) return rc;
-    rc = gfx2_draw_palette(g, 16, count, colors);
+    rc = diag_index8(g);
+    if (!rc) rc = gfx2_draw_palette(g, 16, count, colors);
     if (!rc) rc = gfx2_draw_screen(g, &draw);
     for (unsigned y = 0; !rc && y < h; ++y) {
         rc = read_bytes(api, fd, row, w);

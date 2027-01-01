@@ -199,12 +199,12 @@ XCLK 103・118・140 MHz × メモリの表 4 種 × 全部の行と深さ (288 
 
 | 段 | 頭 | 中 | 最後の 4 KB |
 |---|---|---|---|
-| R4a-2 から | `[0, 0x240000)` 内蔵の走査 (8 bit、1920x1200 = 2,304,000 byte)、`[0x240000, 0x280000)` 作業域 (256 KB) | `[0x280000, …)` heap | カーソルの絵 |
+| 起動の行の走査が 0x240000 以下の時 | `[0, 0x240000)` 内蔵の走査 (8 bit の 1920x1200 = 2,304,000 byte、800x600・16 bit = 998,400 byte)、`[0x240000, 0x280000)` 作業域 (256 KB) | `[0x280000, …)` heap | カーソルの絵 |
 
-- 作業域と heap の頭は R/`r128_send.h` の定数 `R128_WORK_BASE`・`R128_HEAP_BASE` の 2 つ。
+- 作業域の頭は `r128_work_base()` (走査が 0x240000 を超える起動の行では後ろへずれる、§8.3)。heap の頭はその `R128_WORK_BYTES` (256 KiB) 後ろ。
 - 台帳の面は 1 組。DISPLAY = 窓 8 MB (種別 rage128、1 行 = 幅)、CLIENT = 影 (RAM、OF の 幅 × 高さ、持ち主は `LEDGER_OWNER_BOOT` で GUI の開始に gshell へ移る)。R2a の小さい行は同じ影の中に入れる。OF の画面より大きい 8 bit の行は R2a の一覧に出さない。
 - 走査 1 枚の大きさ: 1280x1024x32 = 5,242,880、1600x1200x32 = 7,680,000、1920x1200x16 = 4,608,000、1920x1200x32 = 9,216,000 byte。窓に入らないのは最後の 1 つだけなので、**1920x1200x32 も一覧に出る** (`r128_mode_depths` の条件は `r128_heap_range` の大きさ)。
-- **R4a-2 から、16・32 bit の走査は VRAM の面だけ**。内蔵の走査は 8 bit 1 枚の大きさしか無く、広い行を写すと作業域と heap を壊す。`validate` は SYSMEM の面を 8 bit の行の時だけ通す。
+- **16・32 bit の走査は、起動の行だけが内蔵の走査を使い、ほかは VRAM の面だけ**。内蔵の走査は起動の行までの大きさしか無く、広い行を写すと作業域と heap を壊す。`validate` は SYSMEM の INDEX8 の面を、8 bit の行と起動の行の時だけ通す。
 - **32 MB の時**: heap は 30,928,896 byte。1920x1200x32 の走査と裏 (18.4 MB) が同時に入る。
 - **16 MB の時**: heap は 14,151,680 byte。1600x1200x32 と 1920x1200x32 は走査 1 枚だけが VRAM で、裏は RAM (帯ごとに HOST_DATA で送る)。物の大きさで決まり、ほかの行は裏も VRAM に入る。
 - **モードを替えた後も、入る限り裏を VRAM に置く** (共通のライブラリ U/`context.c` の `gfx2_draw_mode`、R4a-2。U/ = `userland/lib/gfx/v2/`)。中核は新しい裏を、古い走査と古い裏がまだある間に取るので、そのままだと 32 MB でも裏が RAM に落ちて遅いまま残る。順は 1 通り:
@@ -299,8 +299,8 @@ D. `gfx_console_init` → `begin_display(0, display_provider_fallback(), true)` 
 
 ### 8.2 R2a 解像度 (8 bit)
 - **行の表**は部品の入口で 1 度作る (`r128_mode_build`)。§6.4 の 8 行のうち、幅と高さが OF 以下の物だけを 8 bit で並べる。`GfxMode.pitch` は全部 OF の幅 (影の 1 行。CLIENT の面は結び直さない)。`hw_mode` は §6.4 の並びの 1〜8 で、これが行の ID (R2b の 16 bit は +8、32 bit は +16)。**8 bit の行を配列の先に置く** (`default_mode_from_config` は幅と高さの最初の一致を取る)。
-- **既定** (`default_mode`) は OF と幅・高さが同じ行 (「OF の行」)。無ければ登録を断る (§8.1 B4)。`default_mode_from_config` が後から `default_mode` を書き換えるので、部品は OF の行を自分でも覚える。
-- 部品は**「カードに今書いてある行」**を 1 つ持つ。初めは OF の行。v1 の `init` は**毎回**、選ばれた行とこれを比べる。同じなら §8.1 の手順 (時刻は触らない)。違えば下の順で切り替える。GUI を閉じた後は `display_provider_console_return` → `gfx_console_init` → `init` の順で来て、選ばれた行は既定の行に戻っているので、ここで文字の画面の行と 8 bit へ戻る。
+- **初期の既定** (`default_mode`) は OF と幅・高さが同じ行 (「OF の行」)。無ければ登録を断る (§8.1 B4)。`default_mode_from_config` が後から `default_mode` を書き換えるので、部品は OF の行を自分でも覚える。
+- 部品は**「カードに今書いてある行」**を 1 つ持つ。初めは OF の行。v1 の `init` は**毎回**、`r128_mode_scan` が選んだ走査の行とこれを比べる。同じなら §8.1 の手順 (時刻は触らない)。違えば下の順で切り替える。GUI を閉じた後は `display_provider_console_return` → `gfx_console_init` → `init` の順で来て、選ばれた行は既定の行に戻っているので、ここで起動時の走査の行へ戻る。
 - **失敗**の「直前の行」は「カードに今書いてある行」。外す = その行の `format` を 0xff にする。配列は詰めない (ID・`default_mode` の番号・`selected_mode` の指す先が動かない)。OF の行は外さない (R2c の範囲でも絞らない)。外した行が `default_mode` なら `default_mode` を OF の行にする。`init` の中で失敗した時は、返す先が無いので、`selected_mode` を OF の行にして続ける。
 - v2 の `mode_set` で 8 bit の行へ替えた時は、of_fb (`of_fb_v2.c` の `shim_mode_set`) と同じに、`selected_mode` と `gfx_current_height` を新しい行にする。`gfx_current_height` は文脈の欄 `int *height` で渡す (GeForce・Trident・Cirrus と同じ)。**16・32 bit の行では書かない** (v1 の側は 8 bit の行のまま)。
 - **時刻の行** (`struct r128_mode`) の高さは信号の側の値。960x600 は 1200 (`double_scan` = 1)、論理の高さ (`GfxMode.height`) は 600。640x400 は 400。写しはどちらも 1 行を 1 回 (2 度出しと上下の黒はカードがする。of_fb の倍率・中央寄せは持ち込まない)。
@@ -309,13 +309,15 @@ D. `gfx_console_init` → `begin_display(0, display_provider_fallback(), true)` 
 - **順**: 消灯 → CONFIG_CNTL → OVR_CLR = 0 → DDA → CRTC → PLL → DAC → 色表 → 写す → 点灯。CCE が動いている段 (R4b から) は「止める → 替える → 始める」で囲む。
 - FP_GEN_CNTL ほかは OF の値のまま (接続は CRT)。出ない行が在れば X の共通の段を足す。
 - **失敗**: PLL の待ちが切れた・読み返しが違う → 直前の行を同じ順で書き戻し、INVAL。その行は起動の間、一覧から外す。**行の ID は振り直さない**。
-- `default_mode_from_config` は bpp を見ず (文字の画面はいつも 8 bit)、周波数は無し・60 を受ける。`gfxmode set` は `@60` を付けて保存する。
+- `default_mode_from_config` は bpp を見ず (文字の面はいつも INDEX8)、周波数は無し・60 を受ける。`gfxmode set` は `@60` を付けて保存する。
 - 実機: `gfxmode list` に 8 行。各行を `gfxmode test` で出し、モニターの表示の解像度と周波数、640x400 の上下の黒、10 秒で戻る事。1 行を `set` して起動し、文字の画面の桁。
 
 ### 8.3 R2b 16・32 bit、R2c EDID
+- EDID で絞った後、`r128_mode_boot` は GFXMODE (空なら 800x600-16bpp@60、周波数は省略か 60) と同じ大きさの 8 bit を v1 の既定にする。指定の 16・32 bit が窓 (8 MiB − 4 KiB) に入れば、起動時にその行へ切り替え、head の ID と `ver` の bpp に反映する。切り替えに失敗したら OF の行を 1 回試す。
+- 作業域は走査の末尾を 64 KiB に切り上げた位置と 0x240000 の大きい方から始め、さらに 0x40000 後ろから heap を取る。
 - R2b: 深さの欄・同期の補正・DDA を深さで計算し直す。色表は直線 (32 bit は 0〜255、16 bit は赤青を 8 個ずつ・緑を 4 個ずつ同じ値)。8 bit に戻る時は保存した色を書き直す。形式は RGB565 と XRGB8888。実機: 赤・緑・青・白の帯の順。
 - 16・32 bit の行は v2 の列挙のために `modes[]` に並べるだけで、v1 は選ばない (`gfx_mode_fits` が CLIENT の形式の違いで断る)。影 (CLIENT) は 8 bit のまま、作り直さない。GUI の面は `bind_screen` が作る (幅 × 高さ × 画素の byte 数。`index8_draw.h` の物は 1 byte 用なので、R/r128_draw.c が自分の物を持つ)。
-- カードが 16・32 bit の行の間、v1 の `present_rect` (`r128_present`) は何もしないで 0 を返し、色の口 (`r128_palette`・`r128_enter`・`r128_leave`) は控えに入れるだけで色表に書かない。8 bit の行へ戻る切り替えの中で、控えの 256 色を書く。
+- 起動時の 16・32 bit の行では文字と影の INDEX8 を主記憶で 1 行ずつ RGB565・XRGB8888 に訳して送る。ほかの 16・32 bit の行では `r128_present` は何もしないで 0 を返す。16・32 bit の色の口 (`r128_palette`・`r128_enter`・`r128_leave`) は控えを更新し、次の送りで変換表を作り直す。8 bit の行へ戻る切り替えの中で、控えの 256 色を書く。
 - 一覧に出す条件は §7.1。
 
 **R2c の細かい決まり**
@@ -455,7 +457,7 @@ D. `gfx_console_init` → `begin_display(0, display_provider_fallback(), true)` 
 
 **能力 (`r128_2d_caps`) と heap**
 - `caps2d_hw` に FILL・COPY・MONO・HOSTDATA・READBACK。`fmt_render2d` と `fmt_surface` に INDEX8・RGB565・XRGB1555・ARGB1555・XRGB8888・ARGB8888。`pitch_align` = 32、`offset_align` = 32、`scanout_align` = 32、`max_w` = OF の幅、`max_h` = OF の高さ × 2 (縦の巻きの鏡の面が 2 倍の高さ)、`vram_bytes` = CONFIG_MEMSIZE (00f8) の値、`fence_hw` = 1。`exact` は触らない。
-- `r128_heap_range`: `*base` = `R128_HEAP_BASE`、`*size` = `vram_bytes − R128_HEAP_BASE − 0x1000`、`*phys` = 文脈の `bar0` (heap の頭でなく **VRAM の位置 0 の物理**。中核が `gpu_off` を足す)。`vram_bytes` が `R128_HEAP_BASE + 0x1000` 以下なら NOSYS。
+- `r128_heap_range`: `*base` = heap の頭、`*size` = `vram_bytes − *base − 0x1000`、`*phys` = 文脈の `bar0` (heap の頭でなく **VRAM の位置 0 の物理**。中核が `gpu_off` を足す)。`vram_bytes` が heap の頭 + 0x1000 以下なら NOSYS。
 - `r128_surf_alloc`: 置き場が VRAM で `gpu_off` が 32 の倍数なら 0 (台帳は持たない)、GART は 0、ほかは INVAL。`r128_surf_kva`: 面の全体が窓に入れば `vram + gpu_off`、入らなければ NOSYS。
 - **口**: `check` は FILL・COPY・MONO・HOSTDATA・READBACK を、全幅でも 1 画素でも HW と答える (裏を VRAM に置く条件)。v1 の `direct_ops` は書かない (v1 のアプリは CPU で影に描き、写すだけ)。
 
@@ -672,6 +674,7 @@ GFX3D_DESIGN §7 の R8a〜R8d の 4 段。記録・`layout`・能力の答え�
 1. **モードを替えた後の裏の置き場と、VRAM が足りない時の替え方**: 共通のライブラリの `gfx2_draw_mode` を §7.1 の順にする (R4a-2、約 50 行)。VRAM の量に関係なく同じコードで、裏が RAM に落ちた時と NOSPC の時だけ動く。回り道の時だけ画面が 1 回多く消える。
 2. **起動時の自動選択** (2026-12-31): G4 実機で `RAGE128_STEP` 1〜4 の引き取り・CCE・輪・帰線割り込み、8 種の解像度、8・16・32 bit、GUI が通った。既定は Rage 128 → of_fb の順にし、`GFX=rage128` は保存する (§4)。
 3. **NVRAM の自動起動**: [G4_PROCEDURE](../../tasks/ppc/G4_PROCEDURE.md) 7 章の手順でユーザーが設定する。
+4. **起動時の画面** (2027-01-02、ユーザー決定): 文字・GUI・アプリで共通とし、既定を 800x600・16 bit とする (§8.3)。1920x1200・32 bit の保存時だけ同じ大きさの 8 bit で起動し、GUI で 32 bit にする。
 
 ## 11-1. G4 で確かめた事 (2026-12-31、ac9e69c、観測カメラと LAN)
 
