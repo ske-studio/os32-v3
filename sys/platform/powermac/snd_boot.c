@@ -88,7 +88,7 @@ static void square_wave(void *source, short *out, unsigned frames)
     static unsigned phase;
     (void)source;
     for (; frames--; phase = (phase + 1) % 11, out += 2)
-        out[0] = out[1] = phase < 5 ? 8000 : -8000;
+        out[0] = out[1] = __builtin_bswap16(phase < 5 ? 8000 : -8000);     /* S16LE */
 }
 
 void platform_buzzer_on(void)
