@@ -3,11 +3,12 @@
 /*                                                                          */
 /*  形式の正典は sys/fs/serialfs/sfs_proto.h の頭。ホスト側の写しは                       */
 /*  tools/serialfs_host.py (test_serialfs.py (旧版 3080b693e474) が相互に照合する)。 */
-/*  カーネルの外 (ホスト試験) でもそのまま組めるよう、依存は crc32 だけ。   */
+/*  カーネルの外 (ホスト試験) でもそのまま組めるよう、依存は crc32 と kstring だけ。*/
 /* ======================================================================== */
 #include "sfs_proto.h"
 #include "config.h"
 #include "crc32.h"
+#include "kstring.h"
 #include "le_internal.h"
 
 void sfs_put16(u8 *p, u16 v)
@@ -44,7 +45,6 @@ u16 sfs_encode(u8 *out, u8 type, u32 sid, u16 seq,
 u16 sfs_encode_limit(u8 *out, u8 type, u32 sid, u16 seq,
                      const u8 *payload, u16 len, u16 limit)
 {
-    u16 i;
     u32 crc;
 
     if (limit > SFS_LAN_MAX_PAYLOAD || len > limit) return 0;
@@ -55,7 +55,7 @@ u16 sfs_encode_limit(u8 *out, u8 type, u32 sid, u16 seq,
     sfs_put32(out + SFS_OFF_SID, sid);
     sfs_put16(out + SFS_OFF_SEQ, seq);
     sfs_put16(out + SFS_OFF_LEN, len);
-    for (i = 0; i < len; i++) out[SFS_HDR_LEN + i] = payload[i];
+    kmemcpy(out + SFS_HDR_LEN, payload, len);
     /* CRC は種別 (off 3) からペイロードの末尾まで。ENQ と 'SF' は含めない */
     crc = sfs_crc32(out + SFS_OFF_TYPE, (u32)(SFS_HDR_LEN - SFS_OFF_TYPE + len));
     sfs_put32(out + SFS_HDR_LEN + len, crc);

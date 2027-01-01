@@ -38,7 +38,7 @@ static int sfs_link_can_wait(void *ctx)
 
 static int sfs_link_rx_frame(const u8 *frame, u32 len)
 {
-    u32 i, payload;
+    u32 payload;
     if (rx_pos != rx_end || len < SFS_HDR_LEN + SFS_CRC_LEN ||
         len > sizeof(rx)) return -1;
     if (frame[0] != SFS_ENQ || frame[SFS_OFF_MAGIC1] != SFS_MAGIC1 ||
@@ -48,7 +48,7 @@ static int sfs_link_rx_frame(const u8 *frame, u32 len)
         len != SFS_HDR_LEN + payload + SFS_CRC_LEN) return -1;
     if (sfs_crc32(frame + SFS_OFF_TYPE, len - SFS_PREAMBLE_LEN - SFS_CRC_LEN) !=
         sfs_get32(frame + len - SFS_CRC_LEN)) return -1;
-    for (i = 0; i < len; ++i) rx[i] = frame[i];
+    kmemcpy(rx, frame, len);
     rx_pos = 0;
     rx_end = len;
     owns_rx = false;
@@ -124,7 +124,8 @@ void sfs_link_poll(void)
         rc = platform_host_read_stage(handle, length - received, &data, 0);
         if (rc == OS32_ERR_AGAIN) return;
         if (rc <= 0 || (u32)rc > length - received) { finish(-1); return; }
-        for (i32 i = 0; i < rc; ++i) response[received++] = data[i];
+        kmemcpy(response + received, data, rc);
+        received += rc;
         if (received == length) {
             rc = sfs_link_rx_frame(response, length);
             owns_rx = rc == 0;
@@ -171,7 +172,7 @@ static int sfs_link_put_until(void *ctx, const u8 *buf, u32 n, u32 deadline)
      * A different sid/seq (or HELLO nonce) starts a genuinely new SFS frame. */
     if (same_frame(buf, n)) return result;
     if (pending) return -1;
-    for (u32 i = 0; i < n; ++i) tx[i] = buf[i];
+    kmemcpy(tx, buf, n);
     owns_rx = false;
     tx_len = n;
     until = deadline;

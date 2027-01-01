@@ -14,6 +14,7 @@
 /*  ホストの status は既知の OS32_ERR_* だけを通し、それ以外は IO に畳む。   */
 /* ======================================================================== */
 #include "serialfs.h"
+#include "kstring.h"
 #include "sys/net/link.h"
 #include "os32_kapi_shared.h"
 
@@ -286,8 +287,8 @@ static int sfs_list_dir(void *ctx, const char *path, vfs_dir_cb cb,
 
         /* **コールバックの前に頁を写す。** コールバックが FS に触れば
          * 受信器 (body の指す先) は次の応答で上書きされる。 */
-        for (pos = 0; pos < (u16)(blen - SFS_LIST_RSP_COOKIE_LEN); pos++) page[pos] = body[SFS_LIST_RSP_COOKIE_LEN + pos];
         blen = (u16)(blen - SFS_LIST_RSP_COOKIE_LEN);
+        kmemcpy(page, body + SFS_LIST_RSP_COOKIE_LEN, blen);
 
         /* まず頁全体を検査する (途中まで流してから IO にしない) */
         pos = 0;
@@ -342,7 +343,7 @@ static int sfs_read_stream(void *ctx, const char *path, void *buf,
     u8 *dst = (u8 *)buf;
     u8 storage[SFS_LAN_MAX_PAYLOAD];
     const u8 *body;
-    u16 blen, want, k;
+    u16 blen, want;
     u32 done = 0;
     int n, rc;
 
@@ -366,7 +367,7 @@ static int sfs_read_stream(void *ctx, const char *path, void *buf,
         if (rc < 0) return rc;
         /* **要求より多く返さない。** 長さ欄と本体の長さも一致させる */
         if ((u32)rc > want || (u32)rc != blen) return OS32_ERR_IO;
-        for (k = 0; k < (u16)rc; k++) dst[done + k] = body[k];
+        kmemcpy(dst + done, body, rc);
         done += (u32)rc;
         if ((u16)rc < want) break;          /* 短い = EOF */
     }
@@ -391,7 +392,7 @@ static int sfs_write_at(SfsClient *c, const char *path, const u8 *src,
     u8 pl[SFS_LAN_MAX_PAYLOAD];
     u8 storage[SFS_LAN_MAX_PAYLOAD];
     const u8 *body;
-    u16 blen, room, chunk, k;
+    u16 blen, room, chunk;
     u32 done = 0;
     int n, rc, first = 1;
 
@@ -411,7 +412,7 @@ static int sfs_write_at(SfsClient *c, const char *path, const u8 *src,
         chunk = (u16)((size - done > room) ? room : (size - done));
         sfs_put32(pl, offset + done);
         pl[SFS_WRITE_FLAGS_OFF] = (u8)((first && first_trunc) ? SFS_WF_TRUNC : 0);
-        for (k = 0; k < chunk; k++) pl[SFS_WRITE_HDR_LEN + n + k] = src[done + k];
+        kmemcpy(pl + SFS_WRITE_HDR_LEN + n, src + done, chunk);
         rc = sfs_rpc(c, SFS_T_WRITE, pl, (u16)(SFS_WRITE_HDR_LEN + n + chunk), &body, &blen, storage, sfs_deadline(c));
         if (rc < 0) return rc;
         if ((u32)rc != chunk || blen != 0) return OS32_ERR_IO;   /* 書き切れない = 失敗 */
