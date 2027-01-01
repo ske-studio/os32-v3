@@ -57,7 +57,8 @@ static const struct GemOps *gem;
 static void (*phy_notify)(const struct gem_phy_sample *, int);
 static struct gem_phy_sample phy_sample;
 static int phy_rc;
-static u8 rh_logged, phy_wait_logged;
+static u8 rh_logged;
+static u32 phy_waits;
 void pm_lan_phy_observer(void (*notify)(const struct gem_phy_sample *, int))
 { phy_notify = notify; }
 /* 画面に出すのは起動の間だけ。後から線がつながっても、打っている行に割り込まない。
@@ -91,13 +92,12 @@ static void rh_log(void)
 /* Once per start: a cable that stays out must not fill the log. */
 static void phy_wait_log(int code)
 {
-    if (phy_wait_logged) return;
-    phy_wait_logged = 1;
+    if (phy_waits++) return;
     struct gem_phy_sample p;
     int rc = gem->phy_sample(&s.g, &p);
     if (rc != GEM_EUNSUPPORTED)
-        lan_failure(KLOG_ATTR, "[lan] phy wait code=%d bmcr=%x bmsr=%x anar=%x anlpar=%x gtcr=%x gtsr=%x rc=%d\n",
-                code, p.bmcr, p.bmsr, p.anar, p.anlpar, p.gtcr, p.gtsr, rc);
+        lan_failure(KLOG_ATTR, "[lan] phy wait code=%d seen=%u bmcr=%x bmsr=%x anar=%x anlpar=%x gtcr=%x gtsr=%x rc=%d\n",
+                code, s.g.phy_partner, p.bmcr, p.bmsr, p.anar, p.anlpar, p.gtcr, p.gtsr, rc);
 }
 static void off(int code)
 {
@@ -125,7 +125,7 @@ int pm_lan_start(const struct pm_gmac_boot *boot)
         pm_pci_access(&pci, boot->bdf, 4, 2, 0, &command) || (command & 4)) {
         off(LAN_ENODEV); return LAN_ENODEV;
     }
-    rh_logged = phy_wait_logged = 0;
+    rh_logged = phy_waits = 0;
     s.boot = boot;
     pm_hfs_bind_peer(boot->peer_mac);
     r = pm_lan_gem_io(boot, &s.g.io);
@@ -182,9 +182,10 @@ void pm_lan_poll(u64 now)
         if (s.enabling) {
             r = gem->mac_enable_step(&s.g, now);
             if (r == GEM_OK) {
-                lan_progress(KLOG_ATTR, "[gem] link speed=%u duplex=%s anlpar=%x gtsr=%x\n",
+                lan_progress(KLOG_ATTR, "[gem] link speed=%u duplex=%s anlpar=%x gtsr=%x waits=%u\n",
                              s.g.link_speed, s.g.link_fdx ? "full" : "half",
-                             s.g.phy_sample.anlpar, s.g.phy_sample.gtsr);
+                             s.g.phy_sample.anlpar, s.g.phy_sample.gtsr, phy_waits);
+                phy_waits = 0;
                 s.state = RUNNING; s.phy_retry_at = now + s.g.io.tb_hz;
             }
         }
@@ -202,7 +203,7 @@ void pm_lan_poll(u64 now)
             if (gem->phy_step(&s.g, now) < 0) {
                 s.g.step = 0;
                 (void)gem->mac_enable_step(&s.g, now);
-                s.enabling = phy_wait_logged = 0;
+                s.enabling = 0;
                 s.phy_retry_at = 0;
                 s.state = PHY_WAIT;
                 break;
