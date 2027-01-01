@@ -96,7 +96,6 @@ static int es_stop(void *ctx, int closing)
     struct es1370_context *c = ctx;
     (void)closing;
     outpd(c->io + CONTROL, c->ctrl);
-    outpd(c->io + SERIAL, c->sic & ~DAC2_IRQ);
     return 0;
 }
 
@@ -119,7 +118,7 @@ const SndBackend *es1370_module_init(struct es1370_context *c)
     /* Normal power, clock 0, voice only. Voice 6 and master 0 give 0 dB. */
     if (es_codec(c, 0x16, 3) || es_codec(c, 0x17, 0) ||
         es_codec(c, 0x10, 0) || es_codec(c, 0x11, 0x0c) ||
-        es_codec(c, 2, 6) || es_codec(c, 3, 6) || es_volume(c, 32, 32)) return 0;
+        es_codec(c, 2, 6) || es_codec(c, 3, 6)) return 0;
     c->isr = es_irq;
     return &backend;
 }

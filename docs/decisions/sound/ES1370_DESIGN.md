@@ -73,7 +73,7 @@ Q の値: 装置は `/pci@f2000000/pci1274,5000@10`、class-code 040100、interr
 |---|---|---|
 | 1 | 捕捉から 1274:5000 を探す。§5 の窓の番地と割り込みの線 (`pm_irq_pci` → `pm_mpic_line_add`) を決める | 無し |
 | 2 | 部品を読む (`module_part_load`)。**DMA を取る前**。CD で部品が無い時はここで終わる | 無し |
-| 3 | 窓を写す (§5)。PCI の命令の I/O (bit0) とバスマスタ (bit2) を立てて読み戻す。リング 16 KiB を `dma_alloc` で取る | 無し (窓とリングは取ったまま。awacs と同じ) |
+| 3 | 窓を写す (§5)。PCI の命令の I/O (bit0) とバスマスタ (bit2) を立てる。リング 16 KiB を `dma_alloc` で取る | 無し (窓とリングは取ったまま。awacs と同じ) |
 | 4 | `es1370_module_init(&ctx)`: 装置を止めた状態まで (下の表)。割り込みはまだ結ばない | 無し |
 | 5 | `snd2_register` → `ctx.dev` | 無し |
 | 6 | `irq_register(ctx.irq, ctx.isr, &ctx, IRQ_F_SHARED)` | `snd2_unregister(ctx.dev)` |
@@ -82,14 +82,14 @@ Q の値: 装置は `/pci@f2000000/pci1274,5000@10`、class-code 040100、interr
 
 | 口・時 | する事 (この順) | 手本 |
 |---|---|---|
-| 部品の初期化 `es1370_module_init` | 20h = 0。00h = コーデックの口だけ有効 (DAC2 は止まったまま)。コーデック: 16h = 03h (**この 1 回だけ。02h は書かない**)、17h = 0、10h = 0、11h = 0Ch、02h・03h = 6 (0 dB)、00h・01h = 0 (0 dB)。`c->isr = es_irq`。コーデックの待ちが切れたら 0 を返す | F `es1370_init` (20h = 0、16h は 03h だけ)。A |
+| 部品の初期化 `es1370_module_init` | 00h = コーデックの口だけ有効 (DAC2 は止まったまま)。20h = 0。コーデック: 16h = 03h (**この 1 回だけ。02h は書かない**)、17h = 0、10h = 0、11h = 0Ch、02h・03h = 6 (0 dB)。マスタの音量は `hw_open` が書く。`c->isr = es_irq`。コーデックの待ちが切れたら 0 を返す | F `es1370_init` (20h = 0、16h は 03h だけ)。A |
 | コーデックへの 1 回の書き込み `es_codec(c, 番号, 値)` | 04h の bit10 が 0 になるまで待つ (`cpu_delay_us(1)` ずつ、4096 回まで。超えたら負) → 10h に `outpw(番号 << 8 \| 値)` | F `es1370_wrcodec` |
 | `caps` | 44100・22050 Hz、S16LE、ステレオ。期間 256〜2048、リング 4096 フレーム、音量 32 段 | awacs・cs4231 と同じ形。22050 Hz はブザーとソフト OPNA が使う |
 | `hw_open` | 止まっている事を前提に、00h の分周を入れる。期間を覚える。`es_volume(c, 32, 32)` (開くたび最大に戻す)。リングを返す。**戻りは 1** (リングは S16LE、§6) | N `eap_set_format` |
-| `hw_start` (HAL がリングを埋めた後、IF=0) | 0Ch = Ch。38h = リングの番地。3Ch = 4095 (数は 0)。28h = 期間 − 1。20h に形 (bit3・bit2・終わりの足し分 2) を bit9 = 0 で書き、続けて bit9 = 1 で書く。最後に 00h の bit5 を立てる | N `eap_trigger_output`、F `eschan_trigger` |
+| `hw_start` (HAL がリングを埋めた後、IF=0) | 20h に形 (bit3・bit2・終わりの足し分 2) を bit9 = 0 で書き、続けて bit9 = 1 で書く。0Ch = Ch。38h = リングの番地。3Ch = 4095 (数は 0)。28h = 期間 − 1。最後に 00h の bit5 を立てる | N `eap_trigger_output`、F `eschan_trigger` |
 | 割り込み `es_irq` | 04h を読む。bit31 か bit1 が 0 なら `IRQ_NONE`。20h の bit9 を 0 → 1 (落として再び許可)。`snd2_advance(c->dev)`。`IRQ_HANDLED` | N `eap_intr` |
 | `hw_pos` (IF=0) | `*frame = inpd(io + 0x3c) >> 16`。戻りは 0 | F `eschan_getptr` |
-| `hw_stop` (閉じる時も再同期も同じ) | 00h の bit5 を落とす。20h の bit9 を落とす。0 を返す | N `eap_halt_output` |
+| `hw_stop` (閉じる時も再同期も同じ) | 00h の bit5 を落とす。0 を返す (手本と同じく 20h は触らない。止めた後に来た割り込みは `es_irq` が確認し、HAL は止まった流れを進めない) | N `eap_halt_output` |
 | `hw_release` | 何もしない (リングは起動の時に取ったまま。awacs と同じ) | — |
 | `hw_volume(l, r)` | 左右別に、段 0 は 80h (消音)、段 s (1〜32) は 32 − s (31〜0) を 00h・01h に書く | A 14 頁 |
 
@@ -112,7 +112,7 @@ Q の値: 装置は `/pci@f2000000/pci1274,5000@10`、class-code 040100、interr
 /* sys/platform/powermac/platform_io.h。引数は PC-98 と同じ「ドライバが持つ I/O の番地」で、PowerMac では窓の仮想番地 */
 #ifdef PM_PCI_IO
 #include "types.h"
-#include "sys/arch/ppc/arch_endian_dma.h"
+#include "endian_dma.h"
 static inline unsigned int inpw(unsigned int va) { return mmio_rd16_le((void *)(uptr)va); }
 static inline void outpw(unsigned int va, unsigned int v) { mmio_wr16_le((void *)(uptr)va, (u16)v); }
 static inline unsigned long inpd(unsigned int va) { return mmio_rd32_le((void *)(uptr)va); }
@@ -211,7 +211,7 @@ typedef struct Snd2Stream { ... u8 ring_le; ... } Snd2Stream;
   - 数・式・許す差: S の長さが 2N で、i 番目が `|S.L − L[i mod N]| ≤ 1` かつ `|S.R − R[i mod N]| ≤ 1`。左右の入れ違い・バイトの入れ違い・欠け・重なりはここで落ちる。
   - 信号でないフレーム: 全部が左右とも ±1 (無音)。雑音・半端な値はここで落ちる。
   - 途切れ: 1 回目の N フレームの間に信号でないフレームが 0。
-  - 止めて再開: 2 回目の N フレームの間にある信号でない塊が 1 つだけ。始まりが信号の t1 ± 0.5 秒の位置、長さが (t2 − t1) ± 0.5 秒。
+  - 止めて再開: 2 回目の N フレームの間にある信号でない塊が 1 つだけ。始まりが信号の 0 より後・t1 + 0.5 秒まで (t1 は命令を打った時から数え、mplay の起動の分だけ音は遅れて始まるので、早い側は決めない)、長さが (t2 − t1) ± 0.5 秒。
 - 変異 1 本: `es_open` の戻りの 1 を 0 にすると、式の照合で落ちる。
 - 限界: WAV は QEMU の出力で、実物のカードのアナログの道・コーデックの利得・割り込みの時刻は測れない。ホストが重いとゲストの補充が遅れて「途切れ」で落ち得る (週次だけにする理由)。
 

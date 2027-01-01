@@ -17959,7 +17959,7 @@ arch = { ppc = ["powermac"] }
 weekly_only = ["powermac"]
 needs = []
 expect = "mac99・7400 の mplay で ES1370 の録音全体を照合。2 回分の信号の左右と値、無音、停止と再開の位置と長さが合う"
-limits = "実機のアナログ出力と利得は測れない。ホストの負荷による補充遅れでも落ちる"
+limits = "実機のアナログ出力と利得、22050 Hz は見ない。ホストの負荷による補充遅れでも落ちる"
 gates = ["push", "main"]
 mutations = [
     { id = "native_ring", config = "powermac", when = "after_build", replace = "sys/dev/sound/es1370/es1370_hw.c", old = "    return 1;", new = "    return 0;", fail = "PCM mismatch" },

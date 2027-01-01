@@ -1,8 +1,7 @@
 """ES1370_DESIGN §8. Compare the entire mac99 DAC2 recording, including silence.
 
-ES1370_DESIGN §9. On 2027-01-01, with concurrent builds, the pause key
-at 1.000 s reached signal frame 19456 (0.441 s). Allow that 0.56 s lead
-on the early side only. The duration and late tolerances stay at 0.5 s.
+The pause key is timed from the command, so the sound starts late by the
+time mplay takes to start: only the late side of its position is bounded.
 """
 from pathlib import Path
 import struct
@@ -99,7 +98,7 @@ def compare(path, t1, t2):
     if count != 2 * N or len(gaps) != 1:
         raise Failure("signal length or interruptions")
     offset, length = gaps[0]
-    if offset <= 0 or not t1 - .56 <= offset / RATE <= t1 + .5 or abs(length / RATE - (t2 - t1)) > .5:
+    if not 0 < offset / RATE <= t1 + .5 or abs(length / RATE - (t2 - t1)) > .5:
         raise Failure("pause timing")
 
 

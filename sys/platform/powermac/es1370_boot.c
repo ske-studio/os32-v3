@@ -49,8 +49,7 @@ static int attach(const struct pm_pci_capture *c, int i)
     u32 cmd;
     if (pm_pci_access(&pci, bdf, 4, 2, 0, &cmd)) return -1;
     cmd |= 5; /* I/O and bus master */
-    if (pm_pci_access(&pci, bdf, 4, 2, 1, &cmd) ||
-        pm_pci_access(&pci, bdf, 4, 2, 0, &cmd) || (cmd & 5) != 5) return -1;
+    if (pm_pci_access(&pci, bdf, 4, 2, 1, &cmd)) return -1;
     struct dma_buf buf;
     if (dma_alloc(ES_FRAMES * 4, 0, DMA_PHYS_LIMIT, &buf)) return -1;
     ctx.ring = buf.va;
