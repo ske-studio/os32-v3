@@ -3,6 +3,9 @@
 #include "r128_reg.h"
 #include "sys/hal/gfx/v2/gfx2_sw.h"
 #include "../of_fb/index8_store.h"
+#include "endian_le.h"
+#include "memmap.h"
+#include "kprintf.h"
 
 u32 r128_role;
 static u32 emitted, done, failed;
@@ -31,9 +34,87 @@ static u32 full_mask(const struct gfx2_surf *s)
     return ~0u >> (32 - 8 * r128_cpp(s->fmt));
 }
 
+/* THROWAWAY: COPY from a GART surface fires the 720x480 4:2:0 picture stored in it
+ * as 960 HOSTDATA_BLT packets, 32 bytes of head before each row.
+ * FreeBSD r128_state.c r128_cce_dispatch_blit / _indirect (MIT). */
+static bool pulls(const struct gfx2_exec *ex)
+{
+    const GFX2_Op *o = ex->op;
+    return o->op == GFX2_OP_COPY && ex->src && ex->src->pool == GFX2_POOL_GART &&
+           usable(ex->dst) && ex->dst->fmt == GFX2_FMT_INDEX8 &&
+           ex->dst->w >= 720 && ex->dst->h >= 720 && !o->flags && o->rop == 0xcc;
+}
+
+static u8 *gart_at(u32 off)
+{
+    return (u8 *)P2V(le32_rd(r128->gart + (off >> 12)) & ~4095u) + (off & 4095);
+}
+
+/* Four words first: a wrong aperture offset would execute 16 KB of anything. */
+static int probe(u32 off)
+{
+    static bool done;
+    if (done) return 0;
+    u32 ib[4] = {0, 0x50554c4c, 0x80000000, 0x80000000}, words[3];
+    r128_pkt0(ib, 0x15e4, 1);
+    for (u32 k = 0; k < 4; k++) le32_wr((u32 *)gart_at(off + k * 4), ib[k]);
+    r128->dma_sync(gart_at(off), 16, 1);
+    r128_pkt0(words, 0x0738, 2);
+    words[1] = off;
+    words[2] = 4;
+    int rc = r128_send(words, 3);
+    if (!rc) rc = r128_idle(50000);
+    u32 got = mmio_rd32_le(r128->mmio + 0x15e4);
+    done = !rc && got == ib[1];
+    kprintf(KLOG_ATTR, "[rage128] pull probe off=%x rc=%d got=%08x %s\n", off, rc, got, done ? "ok" : "FAIL");
+    return done ? 0 : OS32_ERR_IO;
+}
+
+static int pull(const struct gfx2_exec *ex)
+{
+    u32 off = ex->src->gpu_off, pitch = r128_pitch_offset(ex->dst);
+    u32 words[4 + 3 * 48 + 2], *p = words, start = off, used = 0;
+    if (ex->src->bytes < 480 * 752 + 480 * 400) return OS32_ERR_INVAL;
+    int rc = probe(off);
+    if (rc) return rc;
+    r128_put(&p, 0x1748, 7);
+    r128_put(&p, DP_CNTL, 3);
+    for (u32 i = 0; i < 960; i++) {
+        u32 luma = i < 480, w = luma ? 720 : 360, step = luma ? 752 : 400;
+        u32 x = i >= 720 ? 360 : 0, y = i >= 720 ? i - 240 : i;
+        u32 head[8];
+        r128_pkt3(head, 0x9400, w / 4 + 7);
+        head[1] = 0x73cc32f2;
+        head[2] = pitch;
+        head[3] = head[4] = ~0u;
+        head[5] = r128_xy(y, x);
+        head[6] = r128_xy(1, w);
+        head[7] = w / 4;
+        for (u32 k = 0; k < 8; k++) le32_wr((u32 *)gart_at(off + k * 4), head[k]);
+        r128->dma_sync(gart_at(off), 16, 1);
+        r128->dma_sync(gart_at(off + 16), 16, 1);
+        if (!luma) {
+            for (u32 k = 0; k < 2; k++) le32_wr((u32 *)gart_at(off + 392 + k * 4), 0x80000000);
+            r128->dma_sync(gart_at(off + 392), 8, 1);
+        }
+        off += step;
+        used += step;
+        if (used + 752 > 16384 || i == 959) {
+            r128_pkt0(p++, 0x0738, 2);
+            *p++ = start;
+            *p++ = used / 4;
+            start = off;
+            used = 0;
+        }
+    }
+    r128_put(&p, 0x1748, 3);
+    return r128_send(words, p - words);
+}
+
 int r128_2d_check(const struct gfx2_exec *ex)
 {
     const GFX2_Op *o = ex->op;
+    if (pulls(ex)) return r128_send_kind() == 3 ? 0 : OS32_ERR_NOSYS;
     if (o->op == GFX2_OP_READBACK) return usable(ex->src) ? 0 : OS32_ERR_NOSYS;
     if (!usable(ex->dst)) return OS32_ERR_NOSYS;
     u32 rop = o->rop;
@@ -139,6 +220,7 @@ int r128_2d_emit(const struct gfx2_exec *ex)
     struct gfx2_rect c = ex->clip;
     if (c.w <= 0 || c.h <= 0) return 0;
     if (o->op == GFX2_OP_HOSTDATA) return upload(ex);
+    if (pulls(ex)) return pull(ex);
     u32 full = full_mask(ex->dst), mask = ex->planemask & full;
     u32 words[24], *p = words;
     if (mask != full) r128_put(&p, DP_WRITE_MASK, mask);
