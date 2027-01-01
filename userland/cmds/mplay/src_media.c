@@ -181,7 +181,7 @@ int src_media_open(const char *path, unsigned long flags, Source *s)
     int video = info.v_codec && !info.v_why && !(flags & MEDIA_NOVIDEO);
     if (!audio) info.a_codec = 0;
     if (video) {
-        GX *g = screen_open();
+        GX *g = screen_open(media);
         if (!g || media_video(media, g)) {
             play_error(M_NO_SCREEN);
             if (!audio) goto fail;

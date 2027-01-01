@@ -17903,10 +17903,11 @@ sources = ["sdk/include/os32/os32_cd.h", "userland/lib/msg/os32_msg.c", "lib/med
 environment = "linux-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "主記憶 YUY2 の選択順・初回の黒と画素の並び、段13b §8 の H.264 の送り・遅れ・末尾の 0・空 NAL・破損・切断・断りと音、段13a §8 の H.264 の切り抜き・時刻・枚数と音、段12b §8 の AAC の標本・レース・読みの回数・断りと TS の音、段12a §8 の AAC の枠数・高さ・長さ・CRC・再同期・送りと時計・断り・切断、段15b §6 の AVI の奇数チャンク・枚数と音・送り戻し・索引なしと切断、段15a §6 の TS 3 種の束の枚数・音・同期の取り直し・暗号の断り・切断・送り戻し、段14 §6 の MKV の枚数・時刻・音の開始と長さ・送り戻し・Cues 欠落時の継続・断りと切断、段11a §6 の MP4・MOV の交互・離れた配置、読みの回数、音の高さと長さ、絵の順と間隔、片方だけの再生と断り、段11b §6 の鍵への送り戻し・音の同期と開始の遅れ、切断と表の不整合、段10 §5 の PS・生動画・連結・鍵の PTS なしの送り戻しと停止中の表示、VOB の音の順位・同期・LPCM の標本数と高さ・6 ch 除外・暗号の断り、16×8・場とこまの dual prime、場の組の CPU・NV12 の縞・帯・間隔と片場欠けからの復帰、飛び越しのこまの縞・帯と 4:3 の表示、16:9 と 75 場の時刻、MPEG-2 の装置表示と CPU への切替・3:2 の時刻・MP2 同期・順次列の場と色形式の断り・遅れの上限、MPEG-2 の CPU 復元・面 3 枚の解放・30 枚の順と間隔、MPEG-PS の同期・音と絵の終了順・片方だけの再生・遅れからの復帰、MPEG-1 の行をまたぐ灰色 1 枚・30 枚・色・表示順・間隔・遅延時の参照画・停止再開・先頭送り、AC-3 の枠数・高さ・残差・混ぜた振幅・形式・長さ・送り・断り・途中切れ、FLAC・Vorbis のフレーム数・高さ・形式・長さ・送り、ID3・高周波・非対応形式・鎖の飛ばし、IMA・MS ADPCM の枚数・高さ・振幅・形式・長さ、PCM・IMA・MP3 の送りと時計、停止中・終了後の送り、-t の誤り、MP3 3 本の標本数・上昇交差・長さ・形式、WAV の 1 kHz・0.1 秒と 10 秒の PCM 枚数と上昇交差、高い周波数の平均と端数、装置を試す順、停止・再開と終了、非対応形式の情報、MMX・FPU の不足を確認する"
+expect = "動画の比と回路の有無による解像度と切替回数、主記憶 YUY2 の選択順・初回の黒と画素の並び、段13b §8 の H.264 の送り・遅れ・末尾の 0・空 NAL・破損・切断・断りと音、段13a §8 の H.264 の切り抜き・時刻・枚数と音、段12b §8 の AAC の標本・レース・読みの回数・断りと TS の音、段12a §8 の AAC の枠数・高さ・長さ・CRC・再同期・送りと時計・断り・切断、段15b §6 の AVI の奇数チャンク・枚数と音・送り戻し・索引なしと切断、段15a §6 の TS 3 種の束の枚数・音・同期の取り直し・暗号の断り・切断・送り戻し、段14 §6 の MKV の枚数・時刻・音の開始と長さ・送り戻し・Cues 欠落時の継続・断りと切断、段11a §6 の MP4・MOV の交互・離れた配置、読みの回数、音の高さと長さ、絵の順と間隔、片方だけの再生と断り、段11b §6 の鍵への送り戻し・音の同期と開始の遅れ、切断と表の不整合、段10 §5 の PS・生動画・連結・鍵の PTS なしの送り戻しと停止中の表示、VOB の音の順位・同期・LPCM の標本数と高さ・6 ch 除外・暗号の断り、16×8・場とこまの dual prime、場の組の CPU・NV12 の縞・帯・間隔と片場欠けからの復帰、飛び越しのこまの縞・帯と 4:3 の表示、16:9 と 75 場の時刻、MPEG-2 の装置表示と CPU への切替・3:2 の時刻・MP2 同期・順次列の場と色形式の断り・遅れの上限、MPEG-2 の CPU 復元・面 3 枚の解放・30 枚の順と間隔、MPEG-PS の同期・音と絵の終了順・片方だけの再生・遅れからの復帰、MPEG-1 の行をまたぐ灰色 1 枚・30 枚・色・表示順・間隔・遅延時の参照画・停止再開・先頭送り、AC-3 の枠数・高さ・残差・混ぜた振幅・形式・長さ・送り・断り・途中切れ、FLAC・Vorbis のフレーム数・高さ・形式・長さ・送り、ID3・高周波・非対応形式・鎖の飛ばし、IMA・MS ADPCM の枚数・高さ・振幅・形式・長さ、PCM・IMA・MP3 の送りと時計、停止中・終了後の送り、-t の誤り、MP3 3 本の標本数・上昇交差・長さ・形式、WAV の 1 kHz・0.1 秒と 10 秒の PCM 枚数と上昇交差、高い周波数の平均と端数、装置を試す順、停止・再開と終了、非対応形式の情報、MMX・FPU の不足を確認する"
 limits = "ホストの声とファイルの代役。MP3 の送り後に溜め不足で鳴らない枠は 6 まで許す。実音と CD の操作はゲスト受入"
 gates = ["push", "main"]
 mutations = [
+    { id = "fit_sw", config = "pc98", when = "after_build", replace = "userland/cmds/mplay/mplay.c", old = "(block || layer) &&", new = "(block || layer || 1) &&", fail = "FAIL fit software" },
     { id = "cue_ext", config = "pc98", when = "after_build", replace = "userland/cmds/mplay/mplay.c", old = "if (ext) {", new = "if (0 && ext) {", fail = "FAIL cue list" },
     { id = "h264_key", config = "pc98", when = "after_build", replace = "userland/lib/media/unit.c", old = "if (type == 5) u->key = 1;", new = "if (type == 1 || type == 5) u->key = 1;", fail = "FAIL H264 seek" },
     { id = "h264_tail", config = "pc98", when = "after_build", replace = "userland/lib/media/patent/md_h264.c", old = "while (!p[n-1]) n--;", new = "(void)n;", fail = "FAIL H264 zeros" },
@@ -20103,15 +20104,16 @@ class = "kernel"
 spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "3　四つの削除単位" }
 subsystem = "system"
 level = "L1"
-sources = ["sys/net/nic_rx.c", "sys/net/nic.h", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py", "tests/support/fixtures/lan_bulk_queue_host.c"]
+sources = ["sys/net/nic_rx.c", "sys/net/nic_rx.h", "sys/net/nic.h", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py", "tests/support/fixtures/lan_bulk_queue_host.c"]
 environment = "python"
 arch = { host = ["local"] }
 needs = []
-expect = "link 23 枠と SFS 4 枠の FIFO の満杯・折返し・容量不足・リセットを確認"
+expect = "link 23 枠の FIFO の満杯・折返し・貸出と返却・リセットを確認"
 limits = "実機、link と NIC の統合は後段"
 gates = ["push", "main"]
 mutations = [
-    { id = "sfs_count", config = "local", when = "after_build", replace = "sys/net/nic_rx.c", old = "return LINK_SLOTS - link_queue.count", new = "return LINK_SLOTS - sfs_queue.count", fail = "bulk queue mismatch" },
+    { id = "head_wrong_slot", config = "local", when = "after_build", replace = "sys/net/nic_rx.c", old = "return q->frames[q->head];", new = "return q->frames[0];", fail = "bulk queue mismatch" },
+    { id = "rx_into_head", config = "local", when = "after_build", replace = "sys/net/nic_rx.c", old = "u8 *f = q->frames[tail];", new = "u8 *f = q->frames[q->head];", fail = "bulk queue mismatch" },
     { id = "wrong_tail", config = "local", when = "after_build", replace = "sys/net/nic_rx.c", old = "(q->head + q->count) % q->slots", new = "q->count", fail = "bulk queue mismatch" },
     { id = "skip_advance", config = "local", when = "after_build", replace = "sys/net/nic_rx.c", old = "(slot + 1) % q->slots", new = "slot", fail = "bulk queue mismatch" },
     { id = "skip_reset_head", config = "local", when = "after_build", replace = "sys/net/nic_rx.c", old = "q->head = 0;", new = "(void)q;", fail = "bulk queue mismatch" },

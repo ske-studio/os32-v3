@@ -1,6 +1,7 @@
 /* Foreground-only LOG adapter. Permanent refusal consumes and counts a loss. */
 #include "lan_boot.h"
 #include "bootlog.h"
+#include "kstring.h"
 #include "kprintf.h"
 #include "boot_token.h"
 #include "sys/net/link.h"
@@ -12,6 +13,19 @@
 #define REQUEST_BYTES 160u
 static i32 handle = -1;
 static u32 sent, seq, length, written, generation, lost_records, lost_bytes;
+
+/* LOG offsets continue past the frozen boot log, including on host replay. */
+static char link_text[512];
+static u32 link_len;
+
+void pm_link_log_append(const char *buf, u32 len)
+{
+    u32 room = sizeof(link_text) - link_len;
+    if (len > room) len = room;
+    if (!len) return;
+    kmemcpy(link_text + link_len, buf, len);
+    link_len += len;
+}
 
 static void close_request(void)
 {
@@ -35,6 +49,11 @@ void pm_link_log_poll(void)
         sent = seq = length = lost_records = lost_bytes = 0;
     }
     u32 left = bootlog_text(sent, &text);
+    if (!left && link_len) {
+        u32 off = sent - bootlog_len();
+        text = link_text + off;
+        left = link_len - off;
+    }
     /* Keep the advertised size across partial writes and retries. */
     if (!length) length = left < CHUNK_BYTES ? left : CHUNK_BYTES;
     if (!length) return;

@@ -718,14 +718,72 @@ static int time_now(u32 *lo, u32 *hi)
     return 0;
 }
 
-int gfx2_draw_enter(u32 mode, GX **g) { FAIL("unexpected display"); }
+static int fit_width, fit_height, fit_layer, switches;
+static const GFX2_ModeInfo modes[] = {
+    {.id=1, .w=1024, .h=768}, {.id=2, .w=800, .h=600}
+};
+
+static int fit_caps(u32 a, GFX2_Caps *out, u32 bytes)
+{
+    out->heads = 1;
+    return 0;
+}
+
+static int fit_head(u32 a, u32 i, GFX2_HeadInfo *out)
+{
+    out->attached = 1;
+    return 0;
+}
+
+static int fit_ext(u32 a, u32 gen, u32 code, GFX2_ExtCaps *out)
+{
+    out->now_hw = fit_layer && code == GFX2_EXT_OVERLAY_SET;
+    return 0;
+}
+
+static int fit_count(u32 a, u32 head, u32 fmt)
+{
+    return fmt == GFX2_FMT_RGB565 ? 2 : 0;
+}
+
+static int fit_get(u32 a, u32 head, u32 fmt, u32 i, GFX2_ModeInfo *out)
+{
+    *out = modes[i];
+    return 0;
+}
+
+int gfx2_draw_mode_pick(GX *g, const GFX2_ModeWant *want, GFX2_ModeInfo *out)
+{
+    for (int i = 0; i < 2; i++) {
+        if (want->w == modes[i].w && want->h == modes[i].h && want->bpp == 16) {
+            *out = modes[i];
+            return 0;
+        }
+    }
+    return OS32_ERR_NOSYS;
+}
+
+int gfx2_draw_mode(GX *g, u32 id)
+{
+    switches++;
+    fit_width = modes[id-1].w;
+    fit_height = modes[id-1].h;
+    return 0;
+}
+
+int gfx2_draw_enter(u32 mode, GX **g)
+{
+    FAIL_IF(!fit_width, "unexpected display");
+    *g = &gx;
+    return 0;
+}
 int gfx2_draw_close(GX *g) { FAIL("unexpected close"); }
 int gfx2_draw_screen(GX *g, GXSurface **s) { *s = (GXSurface *)g; return 0; }
 int gfx2_draw_screen_info(GX *g, int *w, int *h, u32 *colors)
 {
     if (!w || !h || !colors) return OS32_ERR_INVAL;
-    *w = 160;
-    *h = 96;
+    *w = fit_width ? fit_width : 160;
+    *h = fit_height ? fit_height : 96;
     *colors = rgb565 ? 0 : 256;
     return 0;
 }
@@ -742,7 +800,7 @@ int gfx2_draw_ident(GX *g, GXSurface *s, u32 *a, u32 *ag, u32 *sid, u32 *sgen)
 
 static int session(u32 a, GFX2_SessionInfo *si)
 {
-    *si = rgb565 ? (GFX2_SessionInfo){.transfer_fmt = GFX2_FMT_RGB565} :
+    *si = rgb565 ? (GFX2_SessionInfo){.display_fmt = GFX2_FMT_RGB565, .transfer_fmt = GFX2_FMT_RGB565} :
           (GFX2_SessionInfo){.colors = 256, .transfer_fmt = GFX2_FMT_INDEX8};
     return 0;
 }
@@ -1459,8 +1517,34 @@ static int video_test(int scene)
     return rc;
 }
 
+static int fit_test(void)
+{
+    static Media movie;
+    movie.st[0] = (MStream){.w=720, .h=480, .par_n=1920, .par_d=2160};
+    api.gfx2_caps = fit_caps;
+    api.gfx2_head_info = fit_head;
+    api.gfx2_ext_caps = fit_ext;
+    api.gfx2_session_info = session;
+    api.gfx2_mode_count = fit_count;
+    api.gfx2_mode_get = fit_get;
+    rgb565 = 1;
+    fit_width = 640;
+    fit_height = 480;
+    FAIL_IF(!screen_open(&movie) || switches, "fit software");
+    fit_layer = 1;
+    FAIL_IF(!screen_open(&movie) || switches != 1 || fit_width != 800 || fit_height != 600,
+            "fit 4:3");
+    movie.st[0].par_n = 7680;
+    movie.st[0].par_d = 6480;
+    FAIL_IF(!screen_open(&movie) || switches != 2 || fit_width != 1024 || fit_height != 768,
+            "fit 16:9");
+    FAIL_IF(!screen_open(&movie) || switches != 2, "fit unchanged");
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
+    if (argc == 2 && !strcmp(argv[1], "fit")) return fit_test();
     if (argc == 2 && !strcmp(argv[1], "cue")) return cue_test();
     if (argc == 3 && !strcmp(argv[1], "video")) {
         hardware = !strcmp(argv[2], "4hw");

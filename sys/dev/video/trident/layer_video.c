@@ -1,13 +1,15 @@
 #include "trident_draw.h"
 #include "sys/hal/gfx/v2/layer_private.h"
 
-/* V:752-756: newer chips double the line buffer for sources wider than this;
- * the 9682 has no such setting. */
+/* V:752-756: newer chips double the line buffer for sources wider than this.
+ * The 9682 showed only the left 128 of 640 pixels (TRIDENT_OVERLAY_DESIGN 9). */
 #define TRI_VIDEO_LINE 384
 
+/* The 9682 appears to take the reference's shrink value as a magnification
+ * (unconfirmed, TRIDENT_OVERLAY_DESIGN 9). */
 static bool zoom_ok(u32 src, u32 dst)
 {
-    return dst < 16 * src && 8 * dst >= src;
+    return dst < 16 * src && dst >= src;
 }
 
 int tri_layer_check(struct trident_device *d, const struct layer_candidate *c, u32 *how)

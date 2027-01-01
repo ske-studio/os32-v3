@@ -31,20 +31,56 @@ static int blocks_decode(void)
     return how != GFX2_HOW_HW;
 }
 
-GX *screen_open(void)
+static void smallest_fit(Media *m, u32 a, GFX2_ModeWant *want)
 {
-    if (screen) return screen;
-    if (gfx2_draw_enter(0, &screen)) return NULL;
+    GFX2_Caps caps;
+    GFX2_HeadInfo head;
+    if (kapi->gfx2_caps(a, &caps, sizeof(caps))) return;
+    u32 i;
+    for (i = 0; i < caps.heads; i++) {
+        if (kapi->gfx2_head_info(a, i, &head)) return;
+        if (head.attached) break;
+    }
+    if (i == caps.heads) return;
+
+    u32 fmt = want->bpp == 16 ? GFX2_FMT_RGB565 : GFX2_FMT_XRGB8888;
+    int count = kapi->gfx2_mode_count(a, i, fmt);
+    u32 best = ~0u;
+    for (int j = 0; j < count; j++) {
+        GFX2_ModeInfo mode;
+        if (kapi->gfx2_mode_get(a, i, fmt, j, &mode)) continue;
+        u32 area = (u32)mode.w * mode.h;
+        if (area >= best || !media_fits(m, mode.w, mode.h)) continue;
+        GFX2_ModeWant next = {.w = mode.w, .h = mode.h, .bpp = want->bpp};
+        if (gfx2_draw_mode_pick(screen, &next, &mode)) continue;
+        *want = next;
+        best = area;
+    }
+}
+
+GX *screen_open(Media *m)
+{
+    if (!screen && gfx2_draw_enter(0, &screen)) return NULL;
     int w, h;
-    u32 colors;
-    if (gfx2_draw_screen_info(screen, &w, &h, &colors)) return NULL;
-    if (colors) {
-        for (int bpp = 16; bpp <= 32; bpp *= 2) {
-            GFX2_ModeWant want = {.w = w, .h = h, .bpp = bpp};
-            GFX2_ModeInfo mode;
-            if (!gfx2_draw_mode_pick(screen, &want, &mode) &&
-                !gfx2_draw_mode(screen, mode.id) && !blocks_decode()) break;
-        }
+    GXSurface *s;
+    u32 colors, a, ag, sid, gen;
+    GFX2_SessionInfo si;
+    if (gfx2_draw_screen_info(screen, &w, &h, &colors) ||
+        gfx2_draw_screen(screen, &s) || gfx2_draw_ident(screen, s, &a, &ag, &sid, &gen) ||
+        kapi->gfx2_session_info(a, &si)) return NULL;
+    int bpp = colors ? 8 : si.display_fmt == GFX2_FMT_RGB565 ? 16 : 32;
+    GFX2_ExtCaps caps;
+    int block = !kapi->gfx2_ext_caps(a, ag, GFX2_EXT_MPEG_BLOCK, &caps) && caps.now_hw;
+    int layer = !kapi->gfx2_ext_caps(a, ag, GFX2_EXT_OVERLAY_SET, &caps) && caps.now_hw;
+    int grow = (block || layer) && !media_fits(m, w, h);
+    for (int b = bpp > 8 ? bpp : 16; b <= 32; b *= 2) {
+        GFX2_ModeWant want = {.w = w, .h = h, .bpp = b};
+        if (grow) smallest_fit(m, a, &want);
+        GFX2_ModeInfo mode;
+        if ((b != bpp || want.w != w || want.h != h) &&
+            (gfx2_draw_mode_pick(screen, &want, &mode) ||
+             gfx2_draw_mode(screen, mode.id))) continue;
+        if (!blocks_decode()) break;
     }
     return screen;
 }

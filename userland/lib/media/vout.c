@@ -298,6 +298,19 @@ static int band_rows(u32 pitch)
     return rows < 8 ? 8 : rows;
 }
 
+int vout_target(const MStream *s, int sw, int sh, GXRect *target)
+{
+    int dw = (s->w & ~1u) * s->par_n / s->par_d, dh = s->h & ~1u;
+    int w = sw, h = sh;
+    if (dw * sh <= sw * dh) w = dw * sh / dh;
+    else h = dh * sw / dw;
+    w &= ~1;
+    h &= ~1;
+    if (!w || !h) return OS32_ERR_INVAL;
+    *target = (GXRect){(sw-w)/2, (sh-h)/2, w, h};
+    return 0;
+}
+
 int vout_open(MVout *v, GX *g, const MStream *s)
 {
     GXSurface *screen;
@@ -314,14 +327,8 @@ int vout_open(MVout *v, GX *g, const MStream *s)
     v->sh = sh;
     v->fmt = si.transfer_fmt;
     v->cpp = v->fmt == GFX2_FMT_INDEX8 ? 1 : v->fmt == GFX2_FMT_RGB565 ? 2 : 4;
-    int dw = v->w * s->par_n / s->par_d, dh = v->h;
-    int w = sw, h = sh;
-    if (dw * sh <= sw * dh) w = dw * sh / dh;
-    else h = dh * sw / dw;
-    w &= ~1;
-    h &= ~1;
-    if (!w || !h) return OS32_ERR_INVAL;
-    v->target = (GXRect){(sw-w)/2, (sh-h)/2, w, h};
+    if ((rc = vout_target(s, sw, sh, &v->target))) return rc;
+    int w = v->target.w;
     GXColor black = v->cpp == 1 ? (GXColor){GX_COLOR_INDEX,0} : (GXColor){GX_COLOR_ARGB,0xff000000};
     if ((rc = gfx2_draw_fill(screen, (GXRect){0,0,sw,sh}, black)) ||
         (rc = gfx2_draw_present(g, NULL))) return rc;

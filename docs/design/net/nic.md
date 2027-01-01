@@ -1,4 +1,4 @@
-# sys/net/nic.c — 1 枚の NIC を link と LAN 版 SFS で共用する (選択・寿命・受信の振り分け)
+# sys/net/nic.c — 1 枚の NIC を link が使う (選択・寿命・受信の振り分け)
 
 > 状態: **現行 (2026-11-18)** — 出所: NET_HOSTSVC_DESIGN・TASK_NET_HOSTSVC (要約して移した)
 ソース: `sys/net/nic.c`・`sys/net/nic.h`・`sys/net/nic_rx.c`・`sys/net/nic_rx.h`・`sys/net/rx_work.c`・`sys/net/rx_work.h`・`sys/dev/net/ne2000/nic_lgy98.c`・`sys/dev/net/ne2000/lgy98.c`・`sys/dev/net/ne2000/lgy98_module.c`・`sys/dev/net/e82557/nic_e82557.c`・`sys/dev/net/e82557/e82557_module.c`・`sys/dev/net/e82557/e82557_module.h`・`sys/net/nic_module.c`・`sys/net/nic_irq.c`・`sys/include/nic_driver_contract.h`・`sys/platform/powermac/lan_service.c`・`tools/lan_bridge.py`
@@ -7,7 +7,7 @@
 
 ## 何をするか
 
-- link は `net_rx_take()` で受信する。常駐の SerialFS は `sys/fs/serialfs/sfs_link_io.c` から link を使う。旧 SFS の受信待ち行列に読み手はいない。
+- link は受信待ち行列の先頭の枠を `net_rx_link_head()` で借り、処理した後に `net_rx_link_done()` で返す。常駐の SerialFS は `sys/fs/serialfs/sfs_link_io.c` から link を使う。
 - 送信は `net_tx()` (Ethernet のフレーム全体、FCS なし)。待たない。0 = 受理、`AGAIN` = 後でもう一度、未 bind は `HOSTDOWN`。
 
 ## 装置の選択と寿命 (`sys/net/nic.c` が持つ)
@@ -17,7 +17,7 @@
 | `net_adapter_register_named(name, priority, adapter, rx_state)` | 検出した装置だけが登録する。PC-98 では、部品の `attach` が成功した後に常駐の受け口 (`e82557_module.c`・`lgy98_module.c`) が `nic_slot_publish` から呼ぶ。提供者が名前と AUTO の優先順位を指定する。同じ順位に別の adapter、同じ名前に別の順位は `BUSY`。 |
 | `net_start(name, peer)` | `name` に登録名 (`"82557"`・`"lgy98"`・`"gem"`) を渡して明示選択する。`NET_NIC_AUTO` (NULL) は登録順によらず優先順位の小さい装置を選び、82557 → LGY-98 → GEM の順。未 bind で該当装置が無ければ `NOSYS`。`acquire` は task で呼び、82557 は 装置の状態を確かめる。同じ装置・同じ peer での 2 回目は既存のハンドシェイクを保って 0、違えば `BUSY`。未固定 peer から固定 peer への移行は、確立済みの相手と矛盾しなければ許す。peer=NULL なら相手の選別は各プロトコルに任せる |
 | `net_bind(ops)` | 起動中に 1 回。`link_init()` をここで呼び、tick (`net_jiffy`) は常駐で 1 回だけ登録する。`link_init` 自身は tick を登録しない (二重登録で link が初期化されなくなるため) |
-| `net_unbind()` | 受信の処理中なら遅らせる。`bound` を下ろしてから両方の待ち行列を捨て、最後に task で `release`。tick は登録したまま `bound` で門を閉じる |
+| `net_unbind()` | 受信の処理中なら遅らせる。`bound` を下ろしてから待ち行列を捨て、最後に task で `release`。tick は登録したまま `bound` で門を閉じる |
 
 - PC-98 は AUTO で選ぶ。PCI が一致した時だけ e82557.mod を読み、82557 が動いていない時だけ lgy98.mod を読む (`sys/platform/pc98/boot.c` の `pc98_boot_nic_legacy`)。PowerMac は GEM を名前で選ぶ。
 - 部品は `NicDriver` で `adapter` と装置固有の表 (`E82557Ops`・`Lgy98Ops`) を常駐側に渡す。NETCD は常駐し、 `netcd_register` で登録する。
@@ -29,14 +29,13 @@
 
 ## 受信の振り分け (`sys/net/nic_rx.c`)
 
-- link は 23 枠、SFS は 4 枠の独立した環状 FIFO。1 枠は FCS を除くフレーム全体 (1514 B)。
-- 末尾は `(head + count) % slots`。取り出しは前景だけが行う。コピー後に割り込みを止めて長さと count を公開する。取り出しは成功時だけ先頭を進める。
-- `net_rx_demux_budget()` の判定の順: Ethernet の長さ → EtherType 0x88B5 → 固定 peer なら送り手 → 宛先 (自分宛て、または broadcast) → payload の先頭 3 バイト。
-- **SFS かどうかは 3 バイト全体 (`05 53 46`) で決める。** link の EOF (op=5) と SFS の ENQ (0x05) は同じ値なので、先頭 1 バイトで判定してはいけない。ホスト側の `tools/lan_bridge.py` も同じ 3 バイトで SFS を link へ通さない。
-- broadcast を受けるのは link の HELLO だけ。SFS は自分宛てだけ。
-- link の待ち行列が満杯の間はフレームを NIC に残す (link は前景の一巡ごとに取り出すので、ACK や応答の連続を捨てない)。SFS の待ち行列は読み手がいないと満杯のままになり得るので、満杯なら新着を捨てて `net_rx_sfs_dropped` に数える。
-- `net_rx_take()`: 空なら 1 回だけ受信を進めてから取る。0 / 空 `AGAIN` / 容量不足 `NOSPC` (`*len` に要る長さ、消費しない) / 不明なプロトコル `INVAL`。SFS の空読みでは `net_nic_poll_once()` が前景を一巡する。link は先に `net_rx_queued()` を調べ、空なら再入しない。
-- `net_rx_reset(protocol)` は指定した行列の head と count だけを 0 に戻して空にする (受信の処理中なら終わってから)。
+- link の 23 枠の環状 FIFO が 1 本。1 枠は FCS を除くフレーム全体 (1514 B)。
+- 末尾は `(head + count) % slots`。装置は末尾の枠へ直に写し、判定を通った枠だけ、割り込みを止めて長さと count を公開する。通らなければ次の受信が同じ枠を使う。
+- `net_rx_demux_budget()` の判定の順: Ethernet の長さ → EtherType 0x88B5 → 固定 peer なら送り手 → 宛先 (自分宛て、または broadcast)。
+- broadcast を受けるのは link の HELLO だけ。
+- link の待ち行列が満杯の間はフレームを NIC に残す (link は前景の一巡ごとに取り出すので、ACK や応答の連続を捨てない)。
+- 枠を借りてよいのは `link_dispatch_fg` (`progress_fg` の `ticking` の中) だけ。その間は受信・reset・unbind が待つので、返すまで枠は変わらない。空の時は 0 を返し、受信は進めない。
+- `net_rx_reset(NET_RX_LINK)` は行列の head と count だけを 0 に戻して空にする (受信の処理中なら終わってから)。
 
 ## 受信を誰がいつ進めるか
 
@@ -50,6 +49,5 @@
 
 ## 確かめ
 
-- `test_hostsvc_nic.py (旧版 144988ea1d46)`・`test_hostsvc_nic_rx.py` (3 バイトの判定、EOF=5 を SFS にしない、SFS 満杯時も link を受信)。
 - `test_hostsvc_link_core.py`・`test_hostsvc_lgy98.py`・`test_hostsvc_lgy98_attach.py`・`test_hostsvc_e82557.py` (装置の登録と選択、LGY の無い機械で 82557 の部品 (今の e82557.mod) の輸入が解決する)。
 - 共通の土台は `hostsvc_fixture.h (旧版 b120953abc20)` (libc なし ILP32、偽の adapter・時計・IF)。

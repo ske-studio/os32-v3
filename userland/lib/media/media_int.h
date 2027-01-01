@@ -105,6 +105,7 @@ void whole_close(MVout *v);
 void whole_flush(MVout *v);
 int whole_put(MVout *v, const MStream *s, const MUnit *u);
 int whole_get(MVout *v, MFrame **out);
+int vout_target(const MStream *s, int sw, int sh, GXRect *target);
 int vout_open(MVout *v, GX *g, const MStream *s);
 int vout_show(MVout *v, const MFrame *f);
 void vout_close(MVout *v);

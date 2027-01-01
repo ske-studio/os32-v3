@@ -10,11 +10,11 @@ link_init の登録の置き場は関数の先頭 (kmemcpy より前、登録が
 
 ## Host Services の LAN の経路
 
-LAN の /host と netcd は両機種で link を通り、host_agent が受ける。メタ情報と netcd は SFS CALL、ファイルの読み書きは一括転送。旧い救済 FD の生の SFS も同じエージェントが受ける。
+LAN の /host と netcd は両機種で link を通り、host_agent が受ける。メタ情報と netcd は SFS CALL、ファイルの読み書きは一括転送。一括読みの本文は NIC から列の末尾へ、借りた先頭枠から読み手へと 2 回写す。旧い救済 FD の生の SFS も同じエージェントが受ける。
 
 | 経路 | ゲスト | ホスト | 運ぶ物 | 設計書 |
 |---|---|---|---|---|
-| 共用の NIC | `sys/net/nic.c`・`sys/net/nic_rx.c` | — | 先頭 3 バイト `05 53 46` で SFS、他は link | [nic](nic.md) |
+| 共用の NIC | `sys/net/nic.c`・`sys/net/nic_rx.c` | — | link の受信待ち行列を持ち、先頭の枠を貸す | [nic](nic.md) |
 | link | `sys/net/link.c`・`sys/net/link_host_api.inc` | `tools/host_agent.py` | TIME・CLIP・PRINT・GET (`os32.http`)・LIST | [link_host_api](link_host_api.md)・[tools/host_agent](../tools/host_agent.md)・[tools/host_services](../tools/host_services.md) |
 | 知らせ | `sys/net/link_notify.c`・`sys/net/host_mailbox.c` | `tools/host_notify.py` | NOTIFY・ALIVE | [link_notify](link_notify.md)・[host_mailbox](host_mailbox.md)・[tools/host_notify](../tools/host_notify.md) |
 | LAN 版 SFS | `fs/serialfs/` (常駐の /host)・`sys/dev/block/netcd.c` | `tools/host_agent.py` | /host のファイル (パス + offset)・仮想 CD のブロック | [serialfs_persistent](../fs/serialfs/serialfs_persistent.md)・[netcd](../drivers/block/netcd.md)・[tools/host_agent](../tools/host_agent.md) |

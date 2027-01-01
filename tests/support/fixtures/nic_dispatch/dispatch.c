@@ -137,7 +137,6 @@ u32 net_rx_demux_budget(const struct NetNicOps *ops, const u8 *mac,
     if (defer_cleanup) {
         net_rx_schedule();
         net_rx_defer_reset(NET_RX_LINK);
-        net_rx_defer_reset(NET_RX_SFS);
         net_unbind();
     }
     if (exhaust) net_rx_schedule();
@@ -194,7 +193,7 @@ static int interrupt_adapter(const char *name)
     }
     observe_reset = defer_cleanup = 1;
     reset_order = 0;
-    if (step() != IO_DONE || reset_order != 1212) return 22;
+    if (step() != IO_DONE || reset_order != 22) return 22;
     observe_reset = defer_cleanup = 0;
     return step() == IO_DONE ? 0 : 6;
 }

@@ -89,7 +89,6 @@ int net_bind(const struct NetNicOps *ops)
         }
         if (!rc) {
             ops->mac(local_mac);
-            net_rx_reset(NET_RX_SFS);
             net_rx_reset(NET_RX_LINK);
             fixed_peer = 0;
             link_init(local_mac);
@@ -171,7 +170,6 @@ void net_unbind(void)
     rx_ms_valid = 0;
     owner = 0;
     fixed_peer = 0;
-    net_rx_reset(NET_RX_SFS);
     net_rx_reset(NET_RX_LINK);
     link_platform_unlock(flags);
     if (previous) previous->adapter->release();
@@ -256,7 +254,6 @@ static void rx_finish(void)
     ticking = 0;
     u32 resets = reset_due;
     reset_due = 0;
-    if (resets & (1u << NET_RX_SFS)) net_rx_reset(NET_RX_SFS);
     if (resets & (1u << NET_RX_LINK)) net_rx_reset(NET_RX_LINK);
 }
 

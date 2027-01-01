@@ -140,6 +140,14 @@ int media_info(Media *m, MediaInfo *o)
     return 0;
 }
 
+int media_fits(Media *m, int sw, int sh)
+{
+    if (!m || m->vi < 0 || sw <= 0 || sh <= 0) return 0;
+    const MStream *s = &m->st[m->vi];
+    GXRect target;
+    return !vout_target(s, sw, sh, &target) && target.w >= (s->w & ~1u) && target.h >= (s->h & ~1u);
+}
+
 int media_video(Media *m, GX *g)
 {
     if (!m || !g || m->vi < 0 || m->state != 1 || m->has_vo) return OS32_ERR_INVAL;

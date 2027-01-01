@@ -16,7 +16,7 @@
 /* ======================================================================== */
 
 #include "link.h"
-#include "nic.h"
+#include "nic_rx.h"
 #include "../kern/io_work.h"
 #include "irq.h"
 #include "link_notify.h"
@@ -28,7 +28,6 @@
 #include "le_internal.h"
 #include "os32_kapi_shared.h"   /* OS32_ERR_* ([C4] 共有定数の正典) */
 
-#define LINK_RX_BUFFER_SIZE 1520
 #define LINK_CTRL_RELEASE 0
 #define LINK_CTRL_ACK 1
 #define LINK_CTRL_WINDOW 2
@@ -58,7 +57,6 @@ static u8  link_my_mac[ETH_ALEN];
 static int link_ready = 0;          /* link_init 済み (= link_dispatch_fg が働く) */
 
 static u8  link_txbuf[LINK_ETH_HDR_LEN + LINK_HDR_LEN + LINK_MAX_PAYLOAD];
-static u8  link_rxbuf[LINK_RX_BUFFER_SIZE];
 
 /* ---- セッション ---- */
 u16 link_sess = 0;
@@ -526,10 +524,11 @@ int link_dispatch_fg(u32 rx_limit)
 {
     if (!link_ready) return IO_WAIT;
     int worked = 0;
-    while (rx_limit-- && net_rx_queued(NET_RX_LINK)) {
-        u32 len;
-        if (net_rx_take(NET_RX_LINK, link_rxbuf, sizeof(link_rxbuf), &len)) break;
-        link_dispatch(link_rxbuf, len);
+    const u8 *f;
+    u32 len;
+    while (rx_limit-- && (f = net_rx_link_head(&len)) != 0) {
+        link_dispatch(f, len);
+        net_rx_link_done();
         worked = 1;
     }
     worked |= link_deadline_step(LINK_ONE);

@@ -48,12 +48,7 @@ u32 net_rx_demux_budget(const struct NetNicOps *ops, const u8 local[6],
                          const u8 peer[6], struct rx_work_budget *budget);
 /* Service in cooperative context; otherwise schedule only. */
 int net_nic_poll_once(void);
-/* Separate fixed SFS/link queues (4 and 23 frames respectively). If empty, request service
- * before locking; then take a frame and restore IF.
- * SFS reset discards only its own queue. */
-int net_rx_take(u16 protocol, void *out, u32 cap, u32 *len);
 /* Queued frames only; caller holds IF=0. */
-u32 net_link_free_slots(void);
 u32 net_rx_queued(u16 protocol);
 
 /* A resident name identifies each adapter. AUTO uses the lowest priority number. */
@@ -67,9 +62,7 @@ u8 net_rx_fixed_frames(void);
 int net_tx(const void *frame, u32 len); int net_mac(u8 out[6]); u32 net_rx_credit_bytes(void);
 
 #define NET_RX_SCAN_MAX 8u
-/* Logical protocols, not EtherTypes. Empty AGAIN; insufficient cap NOSPC
- * sets required length without consuming; unknown protocol INVAL. */
-enum NetRxProtocol { NET_RX_SFS = 1, NET_RX_LINK = 2 };
+enum NetRxProtocol { NET_RX_LINK = 2 };
 void net_rx_reset(u16 protocol); void net_tick(void); void net_jiffy(void);
 /* Missing explicit adapter: NOSYS; double start: BUSY.
  * task acquire owns the module reference; unbind stops tick/queues with IF

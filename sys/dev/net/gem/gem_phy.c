@@ -24,6 +24,7 @@
 #define PHY_POLLS 1000000U
 
 enum { PHY_START, PHY_RESET_WAIT, PHY_AN_WAIT, PHY_DONE };
+enum { PARTNER_UNKNOWN, PARTNER_SEEN, PARTNER_RELINK };
 
 /* OpenBSD miidevs:46,178 and bmtphy.c:67-68; miivar.h:236-238,
  * mii.h:103-104 define the OUI/model extraction. BCM5201 needs only
@@ -137,7 +138,8 @@ int gem_phy_sample(struct gem *g, struct gem_phy_sample *out)
     r = rd(g, g->phy_addr, ANAR, &v.anar); if (r) goto done;
     r = rd(g, g->phy_addr, ANLPAR, &v.anlpar); if (r) goto done;
     if (v.bmsr & BMSR_EXTSTAT) {
-        if (rd(g, g->phy_addr, GTCR, &v.gtcr) == GEM_OK &&
+        v.gtcr = g->phy_gtcr;
+        if ((g->phy_anar || rd(g, g->phy_addr, GTCR, &v.gtcr) == GEM_OK) &&
             rd(g, g->phy_addr, GTSR, &v.gtsr) == GEM_OK &&
             v.gtcr != 0xffff && v.gtsr != 0xffff) v.gigabit_valid = 1;
     }
@@ -195,19 +197,24 @@ static int write_dsp(struct gem *g, int index)
 /* OpenBSD mii_physubr.c:148-176 and brgphy.c:712-745. No pause. */
 static int advertise(struct gem *g, int brg)
 {
-    u32 status, value, gig = 0;
-    int r = rd(g, g->phy_addr, BMSR, &status); if (r) return r;
-    r = wr(g, ANAR, ((status & 0xf800) >> 6) | ANAR_CSMA); if (r) return r;
-    if (status & BMSR_EXTSTAT) {
-        if (!g->phy_no_gig) {
-            if (brg) gig = GTCR_1000_ADV;
-            else {
-                r = rd(g, g->phy_addr, EXTSR, &value); if (r) return r;
-                gig = (value >> 4) & GTCR_1000_ADV;
-            }
+    int r;
+    if (!g->phy_anar) {
+        u32 status;
+        r = rd(g, g->phy_addr, BMSR, &status); if (r) return r;
+        if (status & BMSR_EXTSTAT) {
+            u32 value = GTCR_1000_ADV << 4;
+            if (!brg) { r = rd(g, g->phy_addr, EXTSR, &value); if (r) return r; }
+            g->phy_gigabit = !!((value >> 4) & GTCR_1000_ADV);
         }
-        r = wr(g, GTCR, gig); if (r) return r;
-        r = rd(g, g->phy_addr, GTCR, &value); if (r) return r;
+        g->phy_anar = ((status & 0xf800) >> 6) | ANAR_CSMA;
+    }
+    r = wr(g, ANAR, g->phy_anar); if (r) return r;
+    if (g->phy_gigabit) {
+        g->phy_gtcr = g->gig_failures < GEM_GIG_FAILURES ? GTCR_1000_ADV : 0;
+        r = wr(g, GTCR, g->phy_gtcr); if (r) return r;
+        if (brg) {
+            r = rd(g, g->phy_addr, GTCR, &g->phy_gtcr); if (r) return r;
+        }
     }
     r = wr(g, BMCR, BMCR_AUTOEN | BMCR_STARTNEG); if (r) return r;
     return brg ? wr(g, BRG_IMR, 0xff00) : GEM_OK;
@@ -235,7 +242,7 @@ int gem_phy_step(struct gem *g, unsigned long long now)
         }
         r = write_dsp(g, index); if (r) goto retry;
         r = advertise(g, index >= 0 && supported_phys[index].brg); if (r) goto retry;
-        g->phy_seen = 0;
+        g->phy_partner = PARTNER_UNKNOWN;
         g->phy_partner_at = now;
         next(g, PHY_AN_WAIT, now);
         return GEM_AGAIN;
@@ -253,21 +260,34 @@ int gem_phy_step(struct gem *g, unsigned long long now)
             r = gem_phy_sample(g, &sample); if (r) goto retry;
             lost = sample.speed != g->link_speed || sample.full_duplex != g->link_fdx;
         }
-        /* Past the first 10 s only a silent link at 1000 still counts as failed. */
-        if (!lost && (now - g->phy_started < limit || !gem_gigabit_failed(g, now))) return GEM_OK;
-        g->phy_no_gig = gem_gigabit_failed(g, now);
+        if (lost) {
+            gem_record_gigabit_result(g, now);
+            r = GEM_EIO;
+            if (g->gig_failures == GEM_GIG_FAILURES) {
+                /* The advertisement changes: drop 1000, or offer it again after 100. */
+                if (g->link_speed != 1000) g->gig_failures = 0;
+                goto retry;
+            }
+            /* NetBSD brgphy.c:405-459: the DSP again when the media changes. ANLPAR can still name the old peer. */
+            if (write_dsp(g, index)) goto retry;
+            g->phy_partner = PARTNER_RELINK;
+            next(g, PHY_AN_WAIT, now);
+            return r;
+        }
+        if (g->link_speed != 1000 || now - g->phy_started < limit) return GEM_OK;
+        if (!gem_record_gigabit_result(g, now)) return GEM_OK;
         r = GEM_EIO;
         goto retry;
     }
 
-    if (!g->phy_seen) {
+    if (g->phy_partner == PARTNER_UNKNOWN) {
         u32 partner = 0;
         if (now >= g->phy_partner_at || now - g->phy_started >= limit) {
             r = rd(g, g->phy_addr, ANLPAR, &partner); if (r) goto retry;
             g->phy_partner_at = now + g->io.tb_hz / 10;
         }
         if (partner || (status & BMSR_ACOMP)) {
-            g->phy_seen = 1;
+            g->phy_partner = PARTNER_SEEN;
             g->phy_started = now;
         }
     }
@@ -283,7 +303,9 @@ int gem_phy_step(struct gem *g, unsigned long long now)
         }
     }
     if (now - g->phy_started < limit) return GEM_AGAIN;
-    g->phy_no_gig = !g->phy_no_gig && g->phy_seen;
+    /* A cable left out must not keep 1000 out of the next connection. */
+    if (g->phy_partner == PARTNER_UNKNOWN || g->gig_failures == GEM_GIG_FAILURES) g->gig_failures = 0;
+    else if (g->phy_partner == PARTNER_SEEN && g->phy_gtcr) g->gig_failures++;
     r = GEM_ETIME;
 retry:
     g->phy_step = PHY_START;

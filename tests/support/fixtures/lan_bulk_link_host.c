@@ -18,16 +18,14 @@ int io_clock_us(u32 *lo, u32 *hi) { *lo = us; *hi = 0; return 0; }
 u32 tick_clock_ms(void) { return us / 1000; }
 u32 tick_budget_cnt(u32 us) { return us; }
 int tick_budget_take(u32 share, u32 tail) { return 1; }
-u32 net_link_free_slots(void) { return 19; }
 u32 net_rx_queued(u16 protocol) { return !!queued; }
-int net_rx_take(u16 protocol, void *out, u32 cap, u32 *len)
+const u8 *net_rx_link_head(u32 *len)
 {
-    if (!queued || cap < queued) return OS32_ERR_AGAIN;
-    kmemcpy(out, frame, queued);
+    if (!queued) return 0;
     *len = queued;
-    queued = 0;
-    return 0;
+    return frame;
 }
+void net_rx_link_done(void) { queued = 0; }
 u8 net_rx_fixed_frames(void) { return 1; }
 u32 net_rx_credit_bytes(void) { return 19 * ETH_FRAME_MAX; }
 int net_mac(u8 out[6]) { kmemcpy(out, local, 6); return 0; }

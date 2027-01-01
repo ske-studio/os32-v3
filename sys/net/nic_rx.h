@@ -6,12 +6,12 @@
 /* Timestamp for active RX polling. */
 void net_rx_note(void);
 
-/* Foreground, borrowed ops. Scan at most NET_RX_SCAN_MAX frames.
- * Check Ethernet length/type/destination before the three payload bytes:
- * n>=3 && p[0]==0x05 && p[1]==0x53 && p[2]==0x46 selects SFS; else link.
- * peer=NULL: do not filter sender here; SFS locks to its first HELLO sender
- * and accepts only its own destination. Only link HELLO accepts broadcast.
- * With a fixed peer, check that sender too. Full SFS drops newest.
+/* Only link_dispatch_fg under progress_fg's ticking guard may borrow.
+ * No poll on empty. RX, reset and unbind cannot reuse the head until done. */
+const u8 *net_rx_link_head(u32 *len);
+void net_rx_link_done(void);
+
+/* Only link HELLO accepts broadcast.
  * Full link stops the scan before reading the NIC. */
 void net_rx_demux(const struct NetNicOps *ops, const u8 local[6], const u8 peer[6]);
 

@@ -1,6 +1,6 @@
 # LAN の一括転送を「開いたままの流れ + 先読み」に作り替える (確定設計)
 
-> 状態: **受入完了・実機確認待ち (2026-12-24)** — 段 0〜4 と LAN の計測の撤去は main (aedd1d7cc)。実機 Ra266 で 4 MiB 395 ms・32 KiB 4.6 ms となり、§10 の R1 に合格 (値は [RA266](../realhw/RA266.md) の「LAN の速さ」)。CD 4 MiB は 0.404 秒 (R2 の 3 回のうち 1 回だけ)。更新の順 (R4 の前半) も実機で通った。目標に届いたので、速さのための段 5・7 と R3・R5 は行わない。実機で残るのは、R4 の戻しの順と PowerMac。
+> 状態: **受入完了・実機確認待ち (2026-12-24)** — 段 0〜4 と LAN の計測の撤去は main (aedd1d7cc)。実機 Ra266 で 4 MiB 395 ms・32 KiB 4.6 ms となり、§10 の R1 に合格 (値は [RA266](../realhw/RA266.md) の「LAN の速さ」)。CD 4 MiB は 0.404 秒 (R2 の 3 回のうち 1 回だけ)。更新の順 (R4 の前半) も実機で通った。目標に届いたので、段 7 と R3・R5 は行わない。段 5 の受信部分は常駐量を減らすために実装した。一括読みの写しは NIC → link の列 → 読み手の 2 回 (先読み分は次の read で +1 回)。生の SFS の列は無い。実機で残るのは、R4 の戻しの順と PowerMac。
 > 出所: lan-stream-design/DESIGN.final.md、fable 起草、Opus・sol のレビュー、PM の採否 (2026-12-23 確定)
 
 読んだ木: ~/wt/os32-v3/lan-read (290d4928c、#46 入り)。ビルド・検査・実機は動かしていない。値は「実測」(lan-8d-diag/MEASURED.md) と「見込み」(計算) を分ける。docs/archive は読んでいない。
@@ -141,9 +141,9 @@ static u32 xs_window(void)   /* 前景が見ない間に NIC が持てる DATA �
 | ファイルが変わった | 流れの間は開いた時の fd の中身。open・vfs_read・seek・5 秒の後は path で開き直す (今と同じ見え方) | 1 |
 | ゲストが自分で変えた (unlink・rename・mkdir・rmdir) | 成功・失敗を問わず serialfs のその口の入口で link_xs_drop。sfs の scope の切替・停止 (sfs_persistent_scope_begin_owned・_end_owned・sfs_persistent_stale) でも同じ。書きは捨てず、§2-4 の W1・W2 が「開き直すか続けるか」を決める (0 B の write_stream は何もしない) | 0 |
 ## 3. 置き場と写し
-- **置き場は pf 1 つ (常駐 16 KiB)**。NIC と link_queue は通り道 (通知を後ろで待たせない)。**写し** (読み手が待つ時): 82557 4 → 2 回、GEM 5 → 3 回 (DMA→packet は残る)。先読み分は +1 回 (次の read の時)。
+- **置き場は pf 1 つ (常駐 16 KiB)**。NIC と link_queue は通り道 (通知を後ろで待たせない)。**写し** (読み手が待つ時): 両機種とも 4 → 2 回。先読み分は +1 回 (次の read の時)。
 ```c
-/* sys/net/nic_rx.c — demux は link_queue の末尾へ直に受ける (rx_frame を消す)。SFS の印の枠だけ sfs_queue へ写す */
+/* sys/net/nic_rx.c — demux は link_queue の末尾へ直に受ける */
 if (ops->rx(link_queue.frames[tail], RX_FRAME_BYTES, &len)) break;
 /* nic_rx.h (sys/net の中だけ)。呼んでよいのは link_dispatch_fg (progress_fg の ticking の中) だけ。
  * ticking の間は reset・unbind が遅らされる (sys/net/nic.c net_rx_defer_reset・net_unbind) ので、done まで枠は動かない */
@@ -253,7 +253,7 @@ class StreamLedger:
 | 2 ゲストの link (1 日) | bulk_wire.h・link_bulk.inc・link.*、bulk_rx/tx を消す、sfs_bulk.c を新しい口へ、link_xs_drop の呼び手 | lan_bulk_wire・lan_bulk_rx (R1〜R11)・lan_bulk_link (W1〜W9 とホストの台帳との突き合わせ)・lan_bulk_vfs・ppc_bulk_vfs | 順でない DATA を受ける / grant を pos_rx から数える (pf が溢れる) |
 | 3 open の probe (半日) | vfs.h・vfs_fd.c・serialfs.c | lan_bulk_vfs (open + read で S_OPEN 1 本、ディレクトリは ISDIR、書きの open は今の道、vfs_read は reopen)、sfs_link_scope (scope の切替で流れを捨てる) | 書きの open も open_read を通す / sfs_read_file の reopen を外す |
 | 4 CD (1 日) | netcd.c、sfs_block・B* を消す、host_image.py | netcd_read_deadline・ppc_netcd_host・ppc_netcd (media_check が普段 0 往復、/host と交互、CD → HDD の続けての読み) | 像の入れ替わりを見ない / media_check が毎回開き直す |
-| 5 写し (半日。形式に無関係、別の候補でもよい) | nic_rx.c・link.c | lan_bulk_queue・lan_nic_fg・lan_fg_limits | done を忘れる / SFS の枠を link に残す |
+| 5 写し (半日。形式に無関係、別の候補でもよい) | nic_rx.c・link.c | lan_bulk_queue・lan_nic_fg・lan_fg_limits | done を忘れる |
 | 6 文書と実機 (半日) | docs/design/net/link_wire.md・link_host_api.md、tools/host_agent.md、fs/serialfs/serialfs.md、sfs_block.md (消す)、08_build.md、LAN_BULK_DESIGN・STAGE8 の該当節 | — | — |
 | 7 候補 (半日、測ってから) | sys/dev/net/e82557/e82557.c recv_frame の 1 バイトずつの写しを kmemcpy に。nic-split が 82557 の体を移す段 (S2) の後に出す | lan_nic_fg | 長さを 1 短く写す |
 | 消す検査 | 今の場合 | 移す先 |

@@ -12,6 +12,7 @@ typedef struct { unsigned long size, dur_ms, bitrate, frames;                 /*
 typedef struct Media Media;
 int media_open(const char *path, unsigned long flags, Media **m);  /* 見分け → 流れを選ぶ → デコーダーを用意。音の声もここで作る */
 int media_info(Media *m, MediaInfo *o);
+int media_fits(Media *m, int sw, int sh);              /* 縮めずに画面に入る時は真 */
 int media_video(Media *m, GX *g);                       /* 絵を全画面の g に出す。media_play の前に 1 回。呼ばなければ絵は解かない */
 int media_play(Media *m);  int media_pause(Media *m, int on);
 int media_seek(Media *m, unsigned long ms, unsigned long *got_ms);

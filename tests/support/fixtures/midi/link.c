@@ -1,6 +1,6 @@
 #include "sndl.h"
 #include "link.h"
-#include "nic.h"
+#include "nic_rx.h"
 #include "sys/kern/io_work.h"
 #include "kstring.h"
 
@@ -41,18 +41,16 @@ u32 tick_budget_cnt(u32 us) { return us; }
 int tick_budget_take(u32 share, u32 tail) { return 1; }
 int host_mailbox_put(u32 gen, u16 svc, u16 kind, const void *p, u16 n, int alive) { return 0; }
 int net_mac(u8 out[6]) { kmemcpy(out, mac, 6); return 0; }
-u32 net_link_free_slots(void) { return !rxlen; }
 u8 net_rx_fixed_frames(void) { return 1; }
 u32 net_rx_credit_bytes(void) { return 16384; }
 u32 net_rx_queued(u16 protocol) { return !!rxlen; }
-int net_rx_take(u16 protocol, void *p, u32 cap, u32 *len)
+const u8 *net_rx_link_head(u32 *len)
 {
-    if (!rxlen || rxlen > cap) return -1;
-    kmemcpy(p, rx, rxlen);
+    if (!rxlen) return 0;
     *len = rxlen;
-    rxlen = 0;
-    return 0;
+    return rx;
 }
+void net_rx_link_done(void) { rxlen = 0; }
 int io_slice_take(struct io_slice *slice)
 {
     if (slice->units >= slice->max_units) return 0;

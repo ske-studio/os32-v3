@@ -65,7 +65,9 @@ void pm_lan_phy_observer(void (*notify)(const struct gem_phy_sample *, int))
 static int failed;
 static void progress_write(const char *buf, u32 len, u8 attr)
 {
-    if (bootlog_is_active() || (failed && rshell_active)) console_write(buf, len, attr);
+    int booting = bootlog_is_active();
+    if (!booting) pm_link_log_append(buf, len);
+    if (booting || (failed && rshell_active)) console_write(buf, len, attr);
     else if (rshell_active || boot_serial_mirror) while (len--) port_putchar(*buf++);
 }
 #define KPRINTF_WRITE progress_write
@@ -166,12 +168,12 @@ void pm_lan_poll(u64 now)
         break;
     case PUBLISH:
         r = gem->ring_publish(&s.g);
-        if (r == GEM_OK) { s.enabling = 0; s.phy_retry_at = 0; s.state = PHY_WAIT; }
+        if (r == GEM_OK) { s.g.step = 0; s.enabling = 0; s.phy_retry_at = 0; s.state = PHY_WAIT; }
         break;
     case PHY_WAIT:
         if (!s.enabling && now >= s.phy_retry_at) {
             r = gem->phy_step(&s.g, now);
-            if (r == GEM_OK) { s.g.step = 0; s.enabling = 1; }
+            if (r == GEM_OK) s.enabling = 1;
             else if (r < 0 && r != GEM_EUNSUPPORTED) {
                 phy_wait_log(r);
                 s.phy_retry_at = now + s.g.io.tb_hz; r = GEM_AGAIN;
@@ -191,13 +193,15 @@ void pm_lan_poll(u64 now)
         if (!pm_lan_running_gem(0)) {
             if (link_bound) net_unbind();
             link_bound = 0;
-            if (gem_gigabit_failed(&s.g, now)) s.g.phy_no_gig = 1;
+            gem_record_gigabit_result(&s.g, now);
             reset();
             break;
         }
         if (now >= s.phy_retry_at) {
             s.phy_retry_at = now + s.g.io.tb_hz;
             if (gem->phy_step(&s.g, now) < 0) {
+                s.g.step = 0;
+                (void)gem->mac_enable_step(&s.g, now);
                 s.enabling = phy_wait_logged = 0;
                 s.phy_retry_at = 0;
                 s.state = PHY_WAIT;

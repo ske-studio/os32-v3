@@ -84,5 +84,6 @@ _Static_assert(LAN_EIO == -5, "LAN_EIO");
 _Static_assert(LAN_EUNSUPPORTED == -6, "LAN_EUNSUPPORTED");
 _Static_assert(LAN_EBUSY == -7, "LAN_EBUSY");
 
+void pm_link_log_append(const char *buf, u32 len);
 void pm_link_log_poll(void);
 #endif

@@ -77,14 +77,19 @@ static void test_video(u32 a, struct layer_head *h, struct trident_device *d)
     FAIL_IF(send_overlay(dev,&set.h)!=GFX2_HOW_SW, "video capacity");
     d->vram.area2d_end = end;
     d->vram.usable_bytes = bytes;
-    for (u32 w=384; w<=386; w+=2) {
+    static const struct { u32 w; GXRect target; bool hw; } line[] = {
+        {384, {0,0,384,2}, true}, {386, {0,0,386,2}, false},
+        {384, {0,0,382,2}, false}, {384, {0,0,384,1}, false},
+    };
+    for (u32 i=0; i<4; ++i) {
+        u32 w = line[i].w;
         struct gfx2_surf f = {.kva=(u8 *)trident_aperture,.pitch=2*w};
         struct layer_candidate c = {.w=w,.h=2,.frame={&f},.params={
             .fmt=GFX2_VIDEO_FMT_YUY2,.filter=GFX2_VIDEO_FILTER_NEAREST,
-            .src={0,0,w,2},.target={0,0,w,2}}};
+            .src={0,0,w,2},.target=line[i].target}};
         u32 how;
         FAIL_IF(tri_layer_check(d,&c,&how) ||
-                how != (w==384 ? GFX2_HOW_HW : GFX2_HOW_SW), "video line");
+                how != (line[i].hw ? GFX2_HOW_HW : GFX2_HOW_SW), "video line");
     }
     FAIL_IF(gfx2_surface_free(sid[0]) || gfx2_surface_free(sid[1]), "video free");
 }

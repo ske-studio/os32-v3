@@ -4,6 +4,7 @@ static void desc_access(const volatile void *, unsigned, int);
 #define E82557_DESC_ACCESS(p, n, write) desc_access(p, n, write)
 #include "sys/dev/net/e82557/e82557.c"
 #include "sys/net/nic_module.h"
+#include "sys/net/nic_rx.h"
 static struct nic_slot host;
 #include "sys/dev/net/e82557/nic_e82557.c"
 #include "sys/kern/io_clock.h"
@@ -135,13 +136,12 @@ static void complete_frame(unsigned slot, u8 tag, int good)
 }
 static void expect_frame(u8 tag, int code)
 {
-    u8 frame[ETH_HLEN + 1];
     u32 len;
     require(kapi_io_pump(IO_PASS_US) >= 0, code);
-    /* Check before take: its empty-queue fallback would poll the NIC. */
     require(net_rx_queued(NET_RX_LINK) == 1, code);
-    require(!net_rx_take(NET_RX_LINK, frame, sizeof(frame), &len) &&
-            len == sizeof(frame) && frame[ETH_HLEN] == tag, code);
+    const u8 *frame = net_rx_link_head(&len);
+    require(frame && len == ETH_HLEN + 1 && frame[ETH_HLEN] == tag, code);
+    net_rx_link_done();
 }
 unsigned inpw(unsigned port)
 {
@@ -465,9 +465,10 @@ int exercise(void)
     unsigned dev = nic.rx.dev;
     require(!net_bind(&nic_ops), 65);
     require(progress_fg(&slice) == IO_MORE && slice.units == 0 &&
-            nic.rx.ready == 1 && net_rx_queued(NET_RX_LINK) == 1 &&
-            !net_rx_take(NET_RX_LINK, frame, sizeof(frame), &len) &&
-            frame[ETH_HLEN] == 10, 65);
+            nic.rx.ready == 1 && net_rx_queued(NET_RX_LINK) == 1, 65);
+    const u8 *head = net_rx_link_head(&len);
+    require(head && len > ETH_HLEN && head[ETH_HLEN] == 10, 65);
+    net_rx_link_done();
     require(!nic_ops.rx(frame, sizeof(frame), &len) && frame[ETH_HLEN] == 11, 65);
     nic_ops.fg_service(&slice);
     require(!nic.rx.ready && nic.rx.dev == dev, 66);
