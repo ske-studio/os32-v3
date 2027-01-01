@@ -50,7 +50,6 @@ int pm_ide_mode_max(int drive, int kind)
 {
     int b = drive / 2;
     if (!channel[b] || !bounce) return -1;
-    if (kind == IDE_XFER_PIO) return b == pm_cd_bank ? -1 : 4;
     if (kind == IDE_XFER_MWDMA) return 2;
     return pm_ide_dma_boot[b].rev == 4 ? 4 : -1;
 }
@@ -66,7 +65,6 @@ void pm_ide_unit(int drive)
 void pm_ide_mode_set(int drive, int kind, int mode)
 {
     static const struct { u16 cycle, active; } ns[][5] = {
-        [IDE_XFER_PIO] = {{600,180},{390,150},{240,105},{180,90},{120,75}},
         [IDE_XFER_MWDMA] = {{480,240},{165,90},{120,75}},
         [IDE_XFER_UDMA] = {{120,180},{90,150},{60,120},{45,90},{30,90}}
     };
@@ -76,10 +74,7 @@ void pm_ide_mode_set(int drive, int kind, int mode)
     int act = (ns[kind][mode].active + tick - 1) / tick;
     int rec = cycle - act;
     u32 old = timing[drive], value;
-    if (kind == IDE_XFER_PIO) {
-        if (!fast) rec = rec > 4 ? rec - 4 : 1;
-        value = (old & ~(fast ? 0x3ffu : 0x7ffu)) | (rec << 5) | act;
-    } else if (kind == IDE_XFER_MWDMA) {
+    if (kind == IDE_XFER_MWDMA) {
         if (!fast) rec = rec > 1 ? rec - 1 : 1;
         value = (old & (fast ? 0x3ffu : 0x7ffu)) |
                 (rec << (fast ? 15 : 16)) | (act << (fast ? 10 : 11));
@@ -89,7 +84,7 @@ void pm_ide_mode_set(int drive, int kind, int mode)
     timing[drive] = value;
     pm_ide_unit(drive);
     kprintf(KLOG_ATTR, "[ide] drive%d %s%d timing=%08x->%08x\n", drive,
-            kind == IDE_XFER_PIO ? "pio" : kind == IDE_XFER_UDMA ? "udma" : "mwdma",
+            kind == IDE_XFER_UDMA ? "udma" : "mwdma",
             mode, old, value);
 }
 

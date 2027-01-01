@@ -42,7 +42,7 @@ void ide_multiple_reset_bank(int bank)
     for (drv = 0; drv < IDE_DRIVES_PER_BANK; drv++) {
         int drive = bank * IDE_DRIVES_PER_BANK + drv;
         drive_multiple[drive].active = 0;
-        drive_mode[drive].dma = 0;
+        drive_dma[drive] = 0;
         drive_multiple[drive].pending = drive_multiple[drive].max > 1;
     }
 }

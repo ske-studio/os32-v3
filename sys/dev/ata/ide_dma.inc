@@ -24,9 +24,13 @@ static int ide_dma_read(int drive, const IdeAddr *a, u32 sectors, void *dst)
 static int ide_command(int drive, const IdeAddr *a, u32 sectors, void *rd, const void *wr)
 {
     if (rd && !wr && ide_dma_on(drive)) {
-        if (ide_dma_read(drive, a, sectors, rd) == IDE_OK) return IDE_OK;
-        drive_mode[drive].dma = 0;
-        kprintf(KLOG_ATTR, "[ide] drive%d DMA failed, retry PIO\n", drive);
+        int ret = ide_dma_read(drive, a, sectors, rd);
+        if (ret == IDE_OK) return IDE_OK;
+        drive_dma[drive] = 0;
+        /* Error bit 7 = interface CRC; valid when Status has no BSY. */
+        u8 status = ide_bus_alt(), error = ide_bus_in(IDE_REG_ERROR);
+        kprintf(KLOG_ATTR, "[ide] drive%d DMA failed rc=%d status=%02x error=%02x, retry PIO\n",
+                drive, ret, status, error);
     }
     return ide_pio_command(drive, a, sectors, rd, wr);
 }

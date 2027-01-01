@@ -295,3 +295,10 @@ OF の reg が 16 B 以上で第 1 窓が 0x204 B 以上なら、reg[2] から D
 最大 32 KiB の INPUT_MORE / INPUT_LAST と STOP を DMA 池の 1 頁に置く。
 両系統で共用し、呼び手の整列は問わない。手本は N/sys/arch/macppc/dev/wdc_obio.c:487–512、
 N/sys/arch/macppc/dev/dbdma.c:43–76、F/sys/powerpc/powermac/ata_dbdma.c:129–186。
+
+G4 (PowerMac3,3、ata-4、2027-01-01) の実測: 64 か所の読みが PIO と全部一致。8 MiB の連続読みは
+MWDMA2 (timing 0x00019425) 8.99 MB/s、UDMA2 (0x10900025) と UDMA4 (0x0c500025) はどちらも 18.0 MB/s、
+PIO は 1 MiB で約 1.8 MB/s。UDMA の 2 つが同じなので円盤の側の上限と見ている [未]。
+
+ずれた番地の整数の lwz は、キャッシュなしの所でも整列の例外の条件に無い
+(MPC7410/7400 UM Rev.2 §4.6.6、MPC7450 UM Rev.5 §4.6.6)。kmemcpy の読みはこれに頼る。
