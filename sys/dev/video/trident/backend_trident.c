@@ -590,7 +590,7 @@ int tri_hal_mode(u32 id)
     accel_counters(ops, accesses);
     if (rc) return mode_failure(TRI_STEP_ACTIVE, rc);
     rc = tri_video_stop(&device, true);
-    /* A failed color key write must retain its live allocation; do not reuse
+    /* A failed overlay disable must retain its live allocation; do not reuse
      * it for a new framebuffer. The existing screen remains available. */
     if (rc) {
         device.video.last_rc = rc;
@@ -630,9 +630,7 @@ int tri_hal_mode(u32 id)
         rc = trident_present(&device, 0, 0, device.mode.client.width, device.mode.client.height);
         if (rc) return mode_failure(TRI_STEP_CLIENT, rc);
     }
-    /* The overlay keeps running, so its color key must match the new depth. */
-    rc = trident_video_reset(&device);
-    if (rc) device.video.last_rc = rc;
+    /* No EnterVT video reset, no present-driven tick. */
     device.screen_ready = true;
     device.step = TRI_STEP_ACTIVE;
     publish_mode();
