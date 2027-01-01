@@ -33,6 +33,8 @@ int mpeg_mc_fast(u8 *d, u32 ds, const u8 *s, u32 ss, u32 w, u32 h, u32 mode, u32
         bytes prev = zero;
         halves ph = (halves)zero, pl = ph;
         for (u32 y = 0; y < h + down; y++, src += ss) {
+            /* 次の MB が読む枠。G4 の実測で予測が 2〜3 割縮む。書き先の先読みは遅くなる。 */
+            __asm__ volatile("dcbt 0,%0" : : "r"(src + 32));
             /* 幅 16、開始位置 15、step 2 の時だけ 3 枠にまたがる。 */
             u32 offset = ((u32)src & 15) + right;
             bytes a = vec_ld(0, src), last = vec_ld(n - 1 + right, src);
@@ -96,6 +98,24 @@ int mpeg_add_fast(u8 *d, u32 ds, const short res[64], u32 pred)
     }
     return 1;
 }
+/* 層の写像はキャッシュなし + guarded で、CPU は書きをまとめない (MPC7410UM 2.3.4.3.5)。
+   16 B の stvx は MaxBus で 1 回の転送になる。MPC7450 が例外を出すのは 60x バスの時だけで
+   (MPC7450UM 4.6.6)、PowerMac の 7450 系は MaxBus (Developer Note "Processor Bus")。 */
+int mpeg_row_fast(u8 *d, const u8 *s, u32 n)
+{
+    if (!mpeg_fast_have() || ((u32)d & 15)) return 0;
+    const bytes align = vec_lvsl(0, s);
+    u32 x = 0;
+    for (; x + 16 <= n; x += 16)
+        vec_st(vec_perm(vec_ld(x, s), vec_ld(x + 15, s), align), x, d);
+    for (; x + 4 <= n; x += 4) {
+        u32 v;
+        __builtin_memcpy(&v, s + x, 4);
+        __builtin_memcpy(d + x, &v, 4);
+    }
+    for (; x < n; x++) d[x] = s[x];
+    return 1;
+}
 #else
 int mpeg_fast_have(void)
 {
@@ -112,6 +132,12 @@ int mpeg_mc_fast(u8 *d, u32 ds, const u8 *s, u32 ss, u32 w, u32 h, u32 mode, u32
 int mpeg_add_fast(u8 *d, u32 ds, const short res[64], u32 pred)
 {
     (void)d; (void)ds; (void)res; (void)pred;
+    return 0;
+}
+
+int mpeg_row_fast(u8 *d, const u8 *s, u32 n)
+{
+    (void)d; (void)s; (void)n;
     return 0;
 }
 #endif

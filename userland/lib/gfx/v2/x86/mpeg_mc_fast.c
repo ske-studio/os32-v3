@@ -61,3 +61,9 @@ int mpeg_add_fast(u8 *d, u32 ds, const short res[64], u32 pred)
     _mm_empty();
     return 1;
 }
+
+int mpeg_row_fast(u8 *d, const u8 *s, u32 n)
+{
+    (void)d; (void)s; (void)n;
+    return 0;
+}
