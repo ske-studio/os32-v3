@@ -14,7 +14,7 @@
 依頼の前提との食い違い (r1 の K1〜K10、直した所だけ書く):
 - K1・K2: 実機は PowerMac3,3 (7400)、音は davbus + Screamer。7450・7455 の実機は故障中で無い → 対象外に確定。
 - K3: sys/ に DBDMA のコードは 0 件 (ATA は PIO)。部品の中に持つ。
-- K4: PowerMac は装置の IRQ を配っていない (mpic.c で全 source を MASK)。見回りにする。
+- K4 (2027-01-01 直し): この設計を書いた時は、PowerMac は装置の IRQ を配っていなかった。今は `irq_register` と `pm_mpic_line_add` で PCI の装置に配っている (USB の OHCI、Rage 128)。awacs は見回りのまま変えない。
 - K5 (直し): 100 Hz の枠のほかに tick_pcm_set がある (sys/hal/time/tick.c)。今の持ち主は PC-98 の cs4231 だけ (sys/dev/sound/cs4231/pcm_module.c) で、PowerMac では空き。PowerMac でも 1 kHz の DEC から tick_clock_step (sys/arch/ppc/kernel_dec.c) → notify_step (tick.c) で、jiffy でない回だけ呼ばれる。EE=0・IRQ の深さ 1 以上 (tick_clock.h)。
 - K6 (直し): snd2・pcm の KAPI 27 本は PowerMac で「不在」(sdk/kapi_target_ppc.py)。HAL のソースは列に在るが、今は使い手が無く gc で落ちている。S1 で HAL の増分も測る。
 - K7: ソフト OPNA と Rust の核は PC-98 専用の結線 (S5・S6 で足す)。
