@@ -658,7 +658,7 @@ int tri_video_layer_open(struct trident_device *d, u32 w, u32 h)
     v->layer_pitch = pitch;
     v->faces = faces;
     v->face = 0;
-    return trident_video_reset(d);
+    return 0;
 }
 
 int tri_video_layer_frame(struct trident_device *d, const u8 *yuy2, u32 src_pitch,
