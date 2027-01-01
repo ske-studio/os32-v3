@@ -32,9 +32,9 @@
 | gfxsync の本数 | 上限 4 (sys/include/gfx_sync.h `gfxsync_bind`)。表示・2D の控え・巻き。巻きと動画は同時に無い (`transition` が BUSY)【確】 | 動画は 1 本 (2 面を縦に並べた 1 つの面として結ぶ) |
 | レジスタの列 | 始め: CR8F=10 → 86〜8D (窓) → 90/91 (幅×2) → 92/93/94 (番地÷8、94 は 3 bit) → 80〜83 (拡大) → 95/96 → 8E=94 → DAC[00]=95 (video.c `video_display` = X の DisplayVideo の 9682 の枝)。reset: 8E=84 → DAC[57]=C0 → BE=26 → 鍵 50〜52・mask 54〜56 (`trident_video_reset` = X の ResetVideo)。止め: 8E=84 → 91=00 (`video_disable` = X の StopVideo)【確】 | 手本と合う。列は作り直さず `video_display` を呼ぶ |
 | 幅と刻み | `video_display` は CR90/91 に渡された幅×2 を書く。塊の刻みは w×2 を 16 に切り上げた値【確】 | 渡す幅は **`layer_pitch / 2`** (w が 8 の倍数でない時に刻みと合わせる) |
-| 帰線の待ち | reset と止めは VSYNC の立ち上がり **2 回** (`video_vblank` = X の WaitForVBlank「回路の始め・止めに丸 1 こま要る」)。絵を出す時 (`video_display`) は **0 回**【確】 | 開く時 2 回 (約 33 ms)、閉じる時 2 回は手本どおり残す。毎枚は 0 回 |
-| モード替えの後 | reset は起動の時だけ (T/lifecycle.c の画面の初期化の終わり)。`tri_hal_mode` は呼ばない。mask は深さごとに違う【確】 | 層の prepare で `trident_video_reset` を呼ぶ |
-| 位置の補正 | video.c `video_fix_frame` が CRTC から hsync・vsync を出す。100 回に 1 回か、両方 0 の時だけ【確】 | 始めの列の前に `fix_frame = VIDEO_FIX_PERIOD` にして必ず出し直す |
+| 帰線の待ち | reset と止めは VSYNC の立ち上がり **2 回** (`video_vblank` = X の WaitForVBlank「回路の始め・止めに丸 1 こま要る」)。絵を出す時 (`video_display`) は **0 回**【確】 | 閉じる時 2 回は手本どおり残す。開く時は 0 回 (手本も絵を出す道では reset しない)。毎枚は 0 回 |
+| モード替えの後 | `trident_video_reset` は、手本と同じく画面の初期化で呼ぶ。色数が替わるモード切替 (`tri_hal_mode`) の最後でも呼ぶ。mask は深さごとに違う【確】 | 層の開く時は呼ばない |
+| 位置の補正 | video.c `video_fix_frame` が CRTC から hsync・vsync を出す。100 回に 1 回か、両方 0 の時だけ【確】 | 開いた時に `fix_frame = VIDEO_FIX_PERIOD` にして、次の表示で 1 回読む。位置や大きさを替えるたびには読まない |
 | ダブルスキャン | GFX2 の画面は 640×480 だけで、ダブルスキャンのモードは無い | `video_doublescan` は呼ばない |
 | tick に頼る止め | `tri_video_stop(d, false)` と `tri_video_tick`・`tri_video_poll`。呼び手は backend_trident.c `diagnostics` の表だけ【確】 | 層は `tri_video_stop(d, true)` だけ (U172) |
 
@@ -85,9 +85,9 @@ int tri_video_layer_open(struct trident_device *d, u32 w, u32 h);    /* 塊 (2 �
 int tri_video_layer_frame(struct trident_device *d, const u8 *yuy2, u32 src_pitch,
                           const struct tri_rect *src, const struct tri_rect *dst, u32 key, bool setup);
 ```
-  - open: 大きさが同じで塊があれば何もしない。違えば `tri_video_stop(d, true)` → V を RAM に戻して解放 → `layer_pitch` = w×2 を 16 に切り上げ → `video_allocate` で 2 面、入らなければ 1 面を取り faces に面数を記録 → `tri_v_sync_bind` (off = 塊、刻み、cpp 2、幅 w、高さ faces × h) → `trident_video_reset`。
-  - frame: `tri_sync` → 次 = `(face ^ 1) & (faces - 1)` → `gfxsync_write_rows(layer_sync, 0, 次 × h, w, h, yuy2, src_pitch)` → 面の頭 = 塊 + 次 × `layer_pitch` × h。
-    - setup の時: 鍵が違えば `tri_video_set_key` → `fix_frame = VIDEO_FIX_PERIOD` → `video_clip` → `layer_skip` = 上端 × `layer_pitch` + 左端の偶数のバイト → `video_fix_frame` → `video_display(TRI_VIDEO_YUY2, 面の頭 + 上端 × layer_pitch, layer_pitch / 2, …)` → `status = TRI_VIDEO_ON`。
+  - open: 大きさが同じで塊があれば何もしない。違えば `tri_video_stop(d, true)` → V を RAM に戻して解放 → `layer_pitch` = w×2 を 16 に切り上げ → `video_allocate` で 2 面、入らなければ 1 面を取り faces に面数を記録 → `tri_v_sync_bind` (off = 塊、刻み、cpp 2、幅 w、高さ faces × h) → `fix_frame = VIDEO_FIX_PERIOD`。
+  - frame: 次 = `(face ^ 1) & (faces - 1)` → `gfxsync_write_rows(layer_sync, 0, 次 × h, w, h, yuy2, src_pitch)` → 面の頭 = 塊 + 次 × `layer_pitch` × h。
+    - setup の時: 鍵が違えば `tri_video_set_key` → `video_clip` → `layer_skip` = 上端 × `layer_pitch` + 左端の偶数のバイト → `video_fix_frame` → `video_display(TRI_VIDEO_YUY2, 面の頭 + 上端 × layer_pitch, layer_pitch / 2, …)` → `status = TRI_VIDEO_ON`。
     - 毎枚: CR92〜94 に (面の頭 + `layer_skip`) ÷ 8 を書くだけ。
     - 最後に `face` = 次。`polling` は立てない。
   - `tri_video_stop` の shutdown の枝に、`layer_sync` があれば `gfxsync_unbind` して 0 にする 2 行 (モード替え・終了の今の呼び手がそのまま片付ける)。
@@ -114,7 +114,7 @@ int tri_video_layer_frame(struct trident_device *d, const u8 *yuy2, u32 src_pitc
 | 終わり・中断 | `vout_close` → `OVERLAY_OFF` → 層の stop (VSYNC 2 回 → 8E=84 → 91=00 → 塊を返す) → HAL が箱を DRAW (黒) で出し直す → 面 2 枚を返す。絵は残らない。プロセスが落ちた時は layer_head.c `gfx2_layer_owner_exit` が同じ道 |
 | 画面モード | mplay は今のとおり先に 16 bit (だめなら 32) へ替えてから `vout_open` (MEDIA_STAGE5_DESIGN §3-2)。替えた時に前の層と塊は `tri_hal_mode` が片付ける。16・32 bit とも同じ道 |
 | 256 色 | モードが替えられず 8 bit のままでも、回路は 8 bit の鍵 (番号 0) で重ねるので check は HW、絵は装置の色で出る【未: 実機】。216 色の表は CPU の道だけなので置かない (今の順のまま) |
-| 次の FILE | 閉じて開き直す。合間は 150 ms 以上【見】(止めと reset の帰線待ち + 最初の SET) |
+| 次の FILE | 閉じて開き直す。合間は 150 ms 以上【見】(止めの帰線待ち + 最初の SET) |
 
 ## 7. ファイルごとの変更
 | ファイル | 入る所 | 行 (見積もり) |

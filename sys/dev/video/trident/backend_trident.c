@@ -630,7 +630,9 @@ int tri_hal_mode(u32 id)
         rc = trident_present(&device, 0, 0, device.mode.client.width, device.mode.client.height);
         if (rc) return mode_failure(TRI_STEP_CLIENT, rc);
     }
-    /* No EnterVT video reset, no present-driven tick. */
+    /* V:225-303, called at D's ScreenInit: the color key mask depends on the depth. */
+    rc = trident_video_reset(&device);
+    if (rc) return mode_failure(TRI_STEP_CLIENT, rc);
     device.screen_ready = true;
     device.step = TRI_STEP_ACTIVE;
     publish_mode();

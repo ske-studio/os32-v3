@@ -650,7 +650,8 @@ int tri_video_layer_open(struct trident_device *d, u32 w, u32 h)
     v->layer_pitch = pitch;
     v->faces = faces;
     v->face = 0;
-    return trident_video_reset(d);
+    v->fix_frame = VIDEO_FIX_PERIOD;
+    return 0;
 }
 
 int tri_video_layer_frame(struct trident_device *d, const u8 *yuy2, u32 src_pitch,
@@ -658,7 +659,6 @@ int tri_video_layer_frame(struct trident_device *d, const u8 *yuy2, u32 src_pitc
                           u32 key, bool setup)
 {
     struct tri_video_state *v = &d->video;
-    TRY(tri_sync(d));
     u32 next = (v->face ^ 1) & (v->faces - 1);
     TRY(gfxsync_write_rows(v->layer_sync, 0, next * v->layer_h, v->layer_w,
                            v->layer_h, yuy2, src_pitch));
@@ -666,7 +666,6 @@ int tri_video_layer_frame(struct trident_device *d, const u8 *yuy2, u32 src_pitc
     if (setup) {
         struct tri_rect s, box;
         if (key != v->color_key) TRY(tri_video_set_key(d, key));
-        v->fix_frame = VIDEO_FIX_PERIOD;
         int rc = video_clip(d, v->layer_w, v->layer_h, src, dst, &s, &box);
         if (rc <= 0) return rc;
         u32 top = (s.y1 >> 16) * v->layer_pitch;
