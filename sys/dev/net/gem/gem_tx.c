@@ -1,4 +1,5 @@
 #include "gem.h"
+#include "sys/kern/kstring.h"
 
 static void put64(u8 *p, unsigned long long v)
 {
@@ -8,7 +9,6 @@ static void put64(u8 *p, unsigned long long v)
 int gem_tx(struct gem *g, const void *frame, u32 bytes)
 {
     u8 *base, *buf, *desc;
-    const u8 *src = frame;
     u32 slot, length, next;
     if (!g || g->state != GEM_STATE_READY || g->ring_publish_step != 3)
         return GEM_EBUSY;
@@ -20,7 +20,7 @@ int gem_tx(struct gem *g, const void *frame, u32 bytes)
     buf = base + GEM_POOL_TX_BUF + slot * GEM_BUF_SIZE;
     desc = base + GEM_POOL_TX_RING + slot * GEM_DESC_SIZE;
     length = bytes < 60 ? 60 : bytes;
-    for (u32 i = 0; i < bytes; i++) buf[i] = src[i];
+    kmemcpy(buf, frame, bytes);
     for (u32 i = bytes; i < length; i++) buf[i] = 0;
     /* gem_start:1759-1780: publish buffer then LE address and flags. */
     if (g->io.sync(buf, length, DMA_PREWRITE)) return GEM_EIO;
