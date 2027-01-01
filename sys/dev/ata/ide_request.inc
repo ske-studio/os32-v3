@@ -16,7 +16,7 @@ int ide_request(int drive, u32 lba, u32 count, void *read_buf,
         u32 n = count < IDE_COMMAND_MAX_SECTORS ? count : IDE_COMMAND_MAX_SECTORS;
         int ret;
 
-        if (dst && !src && ide_dma_on(drive) && n > IDE_DMA_MAX_SECTORS)
+        if (ide_dma_on(drive) && n > IDE_DMA_MAX_SECTORS)
             n = IDE_DMA_MAX_SECTORS;
         if (drive_info[drive].phys_sector_size == SASI_SECTOR_BYTES) {
             /* Preserve the historical 512-byte transfer and LBA+1 command
