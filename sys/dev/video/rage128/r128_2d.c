@@ -62,10 +62,12 @@ static int probe(u32 off)
     r128_pkt0(words, 0x0738, 2);
     words[1] = off;
     words[2] = 4;
-    int rc = r128_send(words, 3);
-    if (!rc) rc = r128_idle(50000);
+    int sent = r128_send(words, 3), rc = sent ? sent : r128_idle(50000);
     u32 got = mmio_rd32_le(r128->mmio + 0x15e4);
     done = !rc && got == ib[1];
+    kprintf(KLOG_ATTR, "[rage128] pull send=%d 0704=%08x 0710=%08x 0714=%08x 07b8=%08x\n", sent,
+            mmio_rd32_le(r128->mmio + 0x0704), mmio_rd32_le(r128->mmio + 0x0710),
+            mmio_rd32_le(r128->mmio + 0x0714), mmio_rd32_le(r128->mmio + 0x07b8));
     kprintf(KLOG_ATTR, "[rage128] pull probe off=%x rc=%d got=%08x %s\n", off, rc, got, done ? "ok" : "FAIL");
     return done ? 0 : OS32_ERR_IO;
 }
