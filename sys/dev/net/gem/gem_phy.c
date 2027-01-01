@@ -10,6 +10,7 @@
 #define GTCR 9
 #define GTSR 10
 #define BMCR_RESET 0x8000
+#define BMCR_LOOP 0x4000
 #define BMCR_AUTOEN 0x1000
 #define BMCR_STARTNEG 0x0200
 #define BMSR_EXTSTAT 0x0100
@@ -23,7 +24,7 @@
 #define GTCR_1000_ADV 0x0200 /* Full duplex only. */
 #define PHY_POLLS 1000000U
 
-enum { PHY_START, PHY_RESET_WAIT, PHY_AN_WAIT, PHY_DONE };
+enum { PHY_START, PHY_LOOP_WAIT, PHY_RESET_WAIT, PHY_AN_WAIT, PHY_DONE };
 enum { PARTNER_UNKNOWN, PARTNER_SEEN, PARTNER_RELINK };
 
 /* OpenBSD miidevs:46,178 and bmtphy.c:67-68; miivar.h:236-238,
@@ -230,6 +231,17 @@ int gem_phy_step(struct gem *g, unsigned long long now)
     unsigned long long limit = GEM_LINK_SECONDS * g->io.tb_hz;
     switch (g->phy_step) {
     case PHY_START:
+        if (index >= 0 && supported_phys[index].brg) {
+            r = wr(g, BMCR, BMCR_LOOP); if (r) return r;
+            next(g, PHY_LOOP_WAIT, now); return GEM_AGAIN;
+        }
+        /* fall through */
+    case PHY_LOOP_WAIT:
+        /* NetBSD brgphy.c:756-804 brgphy_loop: drop the old link before the reset, 150ms at most. */
+        if (g->phy_step == PHY_LOOP_WAIT) {
+            r = rd(g, g->phy_addr, BMSR, &v); if (r) goto retry;
+            if ((v & BMSR_LINK) && now - g->phy_started < ticks(g->io.tb_hz, 150000)) return GEM_AGAIN;
+        }
         /* OpenBSD mii_physubr.c:282-307 mii_phy_reset; NetBSD mii_physubr.c:396-415.
          * Use steps to avoid blocking; NetBSD permits 500ms, OpenBSD waits 100ms. */
         r = wr(g, BMCR, BMCR_RESET); if (r != GEM_OK) { g->phy_step = PHY_START; return r; }

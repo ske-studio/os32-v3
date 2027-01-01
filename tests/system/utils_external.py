@@ -96,7 +96,7 @@ def verify(config):
         if run(args, status=1) != f"{name}: {path}: file too large\n".encode():
             raise Failure(args + " size limit")
 
-    for name in ("wc", "tail"):
+    for name in ("wc", "tail", "head"):
         check_name = name.split()[0]
         if run(name + " bad", status=1) != f"{check_name}: bad: read failed\n".encode():
             raise Failure(name + " read error")
@@ -107,6 +107,8 @@ def verify(config):
     counts = b" %d %d %d" % (data.count(b"\n"), len(data.split()), len(data))
     check("wc long", expected=counts + b" long\n")
     check("wc", data, counts + b"\n")
+    check("head -40000 long", expected=b"".join(lines[:40000]))
+    check("head -40000", data, b"".join(lines[:40000]))
     suffix = b"".join(lines[-7000:])
     if run("tail -7000 long") != suffix or run("tail -7000", redirect="long") != suffix:
         raise Failure("tail missed file end")
