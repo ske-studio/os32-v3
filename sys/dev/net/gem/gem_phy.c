@@ -209,7 +209,6 @@ static int advertise(struct gem *g, int brg)
         r = wr(g, GTCR, gig); if (r) return r;
         r = rd(g, g->phy_addr, GTCR, &value); if (r) return r;
     }
-    g->phy_adv_gig = !!gig;
     r = wr(g, BMCR, BMCR_AUTOEN | BMCR_STARTNEG); if (r) return r;
     return brg ? wr(g, BRG_IMR, 0xff00) : GEM_OK;
 }
@@ -284,7 +283,7 @@ int gem_phy_step(struct gem *g, unsigned long long now)
         }
     }
     if (now - g->phy_started < limit) return GEM_AGAIN;
-    g->phy_no_gig = g->phy_adv_gig && g->phy_seen;
+    g->phy_no_gig = !g->phy_no_gig && g->phy_seen;
     r = GEM_ETIME;
 retry:
     g->phy_step = PHY_START;

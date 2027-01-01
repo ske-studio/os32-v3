@@ -235,7 +235,7 @@ struct gem {
     u32 phy_step, phy_polls;
     unsigned long long phy_started, phy_partner_at, link_rx_packets;
     u32 link_speed, rx_completion;
-    u8 link_fdx, phy_adv_gig, phy_no_gig, phy_seen;
+    u8 link_fdx, phy_no_gig, phy_seen;
     u32 tx_head, tx_tail, tx_pending, rx_head; /* Ring ownership indices. */
     u32 rx_watch_wr, rx_watch_rd, rx_watching; /* Overflow watchdog snapshot. */
     unsigned long long started, tx_started, rx_watch_started; /* TB deadlines. */

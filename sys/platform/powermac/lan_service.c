@@ -191,7 +191,7 @@ void pm_lan_poll(u64 now)
         if (!pm_lan_running_gem(0)) {
             if (link_bound) net_unbind();
             link_bound = 0;
-            s.g.phy_no_gig = gem_gigabit_failed(&s.g, now);
+            if (gem_gigabit_failed(&s.g, now)) s.g.phy_no_gig = 1;
             reset();
             break;
         }
