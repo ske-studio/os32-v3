@@ -94,6 +94,7 @@
 #define GEM_MAC_RX_DONE 0x00000001 /* openbsd gemreg.h:320 */
 #define GEM_MAC_RX_OVERFLOW 0x00000002 /* openbsd gemreg.h:321 */
 #define GEM_MAC_RX_FRAME_CNT 0x00000004 /* openbsd gemreg.h:322 */
+#define GEM_MAC_XIF_ECHO_DISABL 0x04 /* OpenBSD gemreg.h:337 */
 #define GEM_MAC_XIF_TX_MII_ENA 0x00000001 /* openbsd gemreg.h:335 */
 #define GEM_MAC_XIF_GMII_MODE 0x00000008 /* openbsd gemreg.h:338 */
 #define GEM_MAC_XIF_LINK_LED 0x00000020 /* openbsd gemreg.h:340 */
@@ -186,6 +187,23 @@ _Static_assert(GEM_DESC_FLAGS_OFFSET == 0, "descriptor flags offset");
 _Static_assert(GEM_DESC_ADDR_OFFSET == 8, "descriptor address offset");
 _Static_assert(GEM_DESC_SIZE == 16, "descriptor size");
 
+/* Aligned, uncached PCI ring (OpenBSD gemvar.h:260-271). */
+static inline u32 gem_le32(u32 word)
+{
+#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+    return __builtin_bswap32(word);
+#else
+    return word;
+#endif
+}
+
+static inline void gem_desc_write(u8 *p, unsigned long long value)
+{
+    volatile __UINT32_TYPE__ *words = (volatile __UINT32_TYPE__ *)p;
+    words[1] = gem_le32(value >> 32);
+    words[0] = gem_le32((u32)value); /* Publish OWN last. */
+}
+
 enum { GEM_OK = 0, GEM_AGAIN = 1, GEM_EINVAL = -1, GEM_ENODEV = -2,
        GEM_ERANGE = -3, GEM_ETIME = -4, GEM_EIO = -5,
        GEM_EUNSUPPORTED = -6, GEM_EBUSY = -7 };
@@ -202,7 +220,7 @@ struct gem_io {
     int (*master_enable)(void *); /* PCI master set and readback, before DMA enable. */
 };
 struct gem_phy_sample {
-    u32 port, addr, id1, id2, bmcr, bmsr, anar, anlpar, gtcr, gtsr;
+    u32 port, addr, id1, id2, bmcr, bmsr, anar, anlpar, gtcr, gtsr, auxsts;
     u32 gigabit_valid, link, speed, full_duplex;
 };
 struct gem {
@@ -215,12 +233,24 @@ struct gem {
     u32 error_status, tx_status, rx_status; /* Captured fault registers. */
     u32 phy_addr, phy_port, phy_id1, phy_id2; /* Selected PHY and MIF port. */
     u32 phy_step, phy_polls;
-    unsigned long long phy_started;
+    unsigned long long phy_started, phy_partner_at, link_rx_packets;
+    u32 link_speed, rx_completion;
+    u8 link_fdx, phy_no_gig, phy_seen;
     u32 tx_head, tx_tail, tx_pending, rx_head; /* Ring ownership indices. */
     u32 rx_watch_wr, rx_watch_rd, rx_watching; /* Overflow watchdog snapshot. */
     unsigned long long started, tx_started, rx_watch_started; /* TB deadlines. */
     unsigned long long tx_packets, rx_packets, rx_drops, uncertain_tx; /* Counters. */
 };
+
+/* OpenBSD brgphy.c:252-255: ten seconds a round. The remote console has only this
+ * link, so 1000 that ended early or carried nothing is left out of the next round. */
+#define GEM_LINK_SECONDS 10ULL
+static inline int gem_gigabit_failed(const struct gem *g, unsigned long long now)
+{
+    return g->link_speed == 1000 &&
+           (now - g->phy_started < GEM_LINK_SECONDS * g->io.tb_hz ||
+            g->rx_packets == g->link_rx_packets);
+}
 void gem_enter_reset(struct gem *);
 int gem_reset_step(struct gem *, unsigned long long now);
 int gem_mac_init(struct gem *, const u8 mac[6]);

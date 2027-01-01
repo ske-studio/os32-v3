@@ -1,17 +1,5 @@
 #include "gem.h"
 
-
-/* gemvar.h:213-216,260-271: PCI descriptors are little-endian. */
-static void put32(u8 *p, u32 v)
-{
-    p[0] = (u8)v; p[1] = (u8)(v >> 8);
-    p[2] = (u8)(v >> 16); p[3] = (u8)(v >> 24);
-}
-static void put64(u8 *p, u32 lo, u32 hi)
-{
-    put32(p, lo); put32(p + 4, hi);
-}
-
 int gem_ring_prepare(struct gem *g, struct gem_dma *d)
 {
     u8 *base, *desc;
@@ -25,9 +13,11 @@ int gem_ring_prepare(struct gem *g, struct gem_dma *d)
     if (!g->ring_prepare_step) {
         g->dma = *d;
         /* OpenBSD gem_meminit:685-709: zero and sync TX and RX rings. */
-        for (i = 0; i < GEM_TX_RING_COUNT * GEM_DESC_SIZE; i++) base[i] = 0;
-        for (i = 0; i < GEM_RX_RING_COUNT * GEM_DESC_SIZE; i++)
-            base[GEM_POOL_RX_RING + i] = 0;
+        g->rx_completion = 0;
+        for (i = 0; i < GEM_TX_RING_COUNT * GEM_DESC_SIZE; i += 8)
+            gem_desc_write(base + i, 0);
+        for (i = 0; i < GEM_RX_RING_COUNT * GEM_DESC_SIZE; i += 8)
+            gem_desc_write(base + GEM_POOL_RX_RING + i, 0);
         g->ring_prepare_step = 1;
     }
     if (g->ring_prepare_step == 1) {
@@ -39,8 +29,8 @@ int gem_ring_prepare(struct gem *g, struct gem_dma *d)
         i = g->ring_cursor;
         if (g->io.sync(base + GEM_POOL_RX_BUF + i * GEM_BUF_SIZE, GEM_BUF_SIZE, DMA_PREREAD)) return GEM_EIO;
         desc = base + GEM_POOL_RX_RING + i * GEM_DESC_SIZE;
-        put64(desc + GEM_DESC_ADDR_OFFSET, d->bus + GEM_POOL_RX_BUF + i * GEM_BUF_SIZE, 0);
-        put64(desc + GEM_DESC_FLAGS_OFFSET, (GEM_BUF_SIZE << GEM_RD_BUFSHIFT) | (u32)GEM_RD_OWN, 0);
+        gem_desc_write(desc + GEM_DESC_ADDR_OFFSET, d->bus + GEM_POOL_RX_BUF + i * GEM_BUF_SIZE);
+        gem_desc_write(desc + GEM_DESC_FLAGS_OFFSET, (GEM_BUF_SIZE << GEM_RD_BUFSHIFT) | (u32)GEM_RD_OWN);
         g->ring_cursor++;
     }
     if (g->ring_prepare_step == 2) g->ring_prepare_step = 3;

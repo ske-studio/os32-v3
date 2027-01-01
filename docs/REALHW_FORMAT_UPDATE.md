@@ -55,7 +55,7 @@
    sfs run cp /host/sys/lib/libos32gui.shlib /sys/lib/libos32gui.shlib
    ```
    - PowerMac は LAN の `/host` が起動の時から見えるので `sfs run` を付けない。カーネルは `/boot/vmkernel.elf`。
-   - 照合済みの boot 直下のファイルを 1 本ずつ写す。救済用の `rescue.img` と `obs/` などのディレクトリは除く。実機では `/host` が見えるのは `sfs run` の中だけ。
+   - 照合済みの boot 直下のファイルを 1 本ずつ写す。救済用の `rescue.img` と `obs/` などのディレクトリは除く。LAN 配信の設定をした実機では `/host` は常に見える ([08_build](08_build.md#lan-配信の起動))。
    - 旧版へ戻す場合は部品と shell も同じ版に揃える。
    - `libos32snd.shlib` は手順 3 の sys 同期で更新する。それまで音を使うアプリは起動しない。
    - **全コピー成功後だけ** `sync` を実行する。`sync` は `vfs_sync()` の戻り値を捨てて 0 を返すため、rc では永続化を確認できない (`userland/shell/cmd_mnt.c`)。プロンプトが戻り、画面やシリアルログに I/O エラーがない場合だけ `reboot` する。

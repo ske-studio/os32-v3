@@ -46,6 +46,8 @@ int gem_mac_enable_step(struct gem *g, unsigned long long now)
     if (!g || !g->io.read32 || !g->io.write32 || !g->io.tb_hz) return GEM_EINVAL;
     if (g->step == 0) {
         g->io.write32(g->io.ctx, GEM_MAC_TX_CONFIG, 0);
+        v = g->io.read32(g->io.ctx, GEM_MAC_RX_CONFIG);
+        g->io.write32(g->io.ctx, GEM_MAC_RX_CONFIG, v & ~GEM_MAC_RX_ENABLE);
         g->started = now; g->polls = 0; g->step = 1;
         return GEM_AGAIN;
     }
@@ -57,14 +59,26 @@ int gem_mac_enable_step(struct gem *g, unsigned long long now)
         if (++g->polls >= GEM_WAIT_POLLS) { g->state = GEM_STATE_QUARANTINED; return GEM_ETIME; }
         return GEM_AGAIN;
     }
-    g->io.write32(g->io.ctx, GEM_MAC_TX_CONFIG, GEM_MAC_TX_ENA_IPG0 | GEM_MAC_TX_NGU |
-                  GEM_MAC_TX_NGU_LIMIT | GEM_MAC_TX_ENABLE | GEM_MAC_TX_IGN_CARRIER | GEM_MAC_TX_IGN_COLLIS);
-    g->io.write32(g->io.ctx, GEM_MAC_XIF_CONFIG, GEM_MAC_XIF_TX_MII_ENA | GEM_MAC_XIF_LINK_LED | GEM_MAC_XIF_FDPLX_LED);
+    /* FreeBSD if_gem.c:2009-2071. MDI selection is independent of GMII. */
+    u32 tx = GEM_MAC_TX_ENA_IPG0 | GEM_MAC_TX_NGU | GEM_MAC_TX_NGU_LIMIT;
+    u32 rx = g->io.read32(g->io.ctx, GEM_MAC_RX_CONFIG);
+    u32 xif = GEM_MAC_XIF_TX_MII_ENA | GEM_MAC_XIF_LINK_LED;
+    if (g->link_speed == 1000) xif |= GEM_MAC_XIF_GMII_MODE;
+    if (g->link_fdx) {
+        tx |= GEM_MAC_TX_IGN_CARRIER | GEM_MAC_TX_IGN_COLLIS;
+        xif |= GEM_MAC_XIF_FDPLX_LED;
+    } else {
+        xif |= GEM_MAC_XIF_ECHO_DISABL;
+    }
+    g->io.write32(g->io.ctx, GEM_MAC_TX_CONFIG, tx);
+    g->io.write32(g->io.ctx, GEM_MAC_RX_CONFIG, rx);
     v = g->io.read32(g->io.ctx, GEM_MAC_CONTROL_CONFIG);
     g->io.write32(g->io.ctx, GEM_MAC_CONTROL_CONFIG, v & ~(GEM_MAC_CC_RX_PAUSE | GEM_MAC_CC_TX_PAUSE));
-    v = g->io.read32(g->io.ctx, GEM_MAC_RX_CONFIG);
-    g->io.write32(g->io.ctx, GEM_MAC_RX_CONFIG, v | GEM_MAC_RX_ENABLE | GEM_MAC_RX_STRIP_CRC);
-    g->io.write32(g->io.ctx, GEM_RX_KICK, GEM_RX_PUBLISHED);
+    g->io.write32(g->io.ctx, GEM_MAC_XIF_CONFIG, xif);
+    g->io.write32(g->io.ctx, GEM_MAC_TX_CONFIG, tx | GEM_MAC_TX_ENABLE);
+    g->io.write32(g->io.ctx, GEM_MAC_RX_CONFIG, rx | GEM_MAC_RX_ENABLE | GEM_MAC_RX_STRIP_CRC);
+    g->io.write32(g->io.ctx, GEM_RX_KICK, ((g->rx_head & ~3u) + GEM_RX_PUBLISHED) % GEM_RX_RING_COUNT);
+    if (g->tx_pending) g->tx_started = now;
     g->step = 2;
     return GEM_OK;
 }

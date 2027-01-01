@@ -5,6 +5,7 @@
 #define SND_HAL2_ABI 3
 #define SND2_MAX_RING_FRAMES 4096U
 #define SND2_MAX_SEGMENTS 16U
+/* 描く口は、CPU の順に依らず S16LE で書く (ステージングの約束)。 */
 typedef void (*Snd2Render)(void *, short *, unsigned);
 typedef struct Snd2Stream {          /* sys/hal/sound/snd2_int.h。書くのは sound/hal だけ */
     u32 gen; u8 state, paused, v1, closing; int owner;   /* 前景の文脈が書く */

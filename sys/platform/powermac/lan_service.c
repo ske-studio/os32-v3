@@ -94,8 +94,8 @@ static void phy_wait_log(int code)
     struct gem_phy_sample p;
     int rc = gem->phy_sample(&s.g, &p);
     if (rc != GEM_EUNSUPPORTED)
-        lan_failure(KLOG_ATTR, "[lan] phy wait code=%d bmcr=%x bmsr=%x anar=%x anlpar=%x rc=%d\n",
-                code, p.bmcr, p.bmsr, p.anar, p.anlpar, rc);
+        lan_failure(KLOG_ATTR, "[lan] phy wait code=%d bmcr=%x bmsr=%x anar=%x anlpar=%x gtcr=%x gtsr=%x rc=%d\n",
+                code, p.bmcr, p.bmsr, p.anar, p.anlpar, p.gtcr, p.gtsr, rc);
 }
 static void off(int code)
 {
@@ -180,6 +180,9 @@ void pm_lan_poll(u64 now)
         if (s.enabling) {
             r = gem->mac_enable_step(&s.g, now);
             if (r == GEM_OK) {
+                lan_progress(KLOG_ATTR, "[gem] link speed=%u duplex=%s anlpar=%x gtsr=%x\n",
+                             s.g.link_speed, s.g.link_fdx ? "full" : "half",
+                             s.g.phy_sample.anlpar, s.g.phy_sample.gtsr);
                 s.state = RUNNING; s.phy_retry_at = now + s.g.io.tb_hz;
             }
         }
@@ -188,8 +191,18 @@ void pm_lan_poll(u64 now)
         if (!pm_lan_running_gem(0)) {
             if (link_bound) net_unbind();
             link_bound = 0;
+            if (gem_gigabit_failed(&s.g, now)) s.g.phy_no_gig = 1;
             reset();
             break;
+        }
+        if (now >= s.phy_retry_at) {
+            s.phy_retry_at = now + s.g.io.tb_hz;
+            if (gem->phy_step(&s.g, now) < 0) {
+                s.enabling = phy_wait_logged = 0;
+                s.phy_retry_at = 0;
+                s.state = PHY_WAIT;
+                break;
+            }
         }
         if (!link_bound) {
             r = host_mailbox_init();

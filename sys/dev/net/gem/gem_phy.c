@@ -17,8 +17,10 @@
 #define BMSR_LINK 0x0004
 #define ANAR_CSMA 0x0001
 #define ANAR_TX_FD 0x0100
-#define ANAR_10_100 0x01e0
-#define GTCR_1000_ADV 0x0300
+#define EXTSR 15
+#define BRG_AUXSTS 0x19
+#define BRG_IMR 0x1b
+#define GTCR_1000_ADV 0x0200 /* Full duplex only. */
 #define PHY_POLLS 1000000U
 
 enum { PHY_START, PHY_RESET_WAIT, PHY_AN_WAIT, PHY_DONE };
@@ -37,10 +39,10 @@ static const struct phy_write bcm5401_dspcode[] = {
 static const struct phy_write bcm5411_dspcode[] = {
     { 0x1c, 0x8c23 }, { 0x1c, 0x8ca3 }, { 0x1c, 0x8c23 }, { 0, 0 },
 };
-static const struct { u32 oui, model; const struct phy_write *after_reset; } supported_phys[] = {
-    { 0x001018, 0x21, 0 },
-    { 0x000818, 0x04, bcm5401_dspcode },
-    { 0x000818, 0x07, bcm5411_dspcode },
+static const struct { u32 oui, model; const struct phy_write *dsp; u8 brg; } supported_phys[] = {
+    { 0x001018, 0x21, 0, 0 },
+    { 0x000818, 0x04, bcm5401_dspcode, 1 },
+    { 0x000818, 0x07, bcm5411_dspcode, 1 },
 };
 
 static int phy_index(u32 id1, u32 id2)
@@ -141,13 +143,23 @@ int gem_phy_sample(struct gem *g, struct gem_phy_sample *out)
     }
     v.link = !!(v.bmsr & BMSR_LINK) && !(v.bmcr & (BMCR_RESET | 0x0c00));
     if (!v.link) goto done;
-    if (v.bmcr & BMCR_AUTOEN) {
+    /* After STARTNEG use the negotiated result even when AUTOEN does
+     * not read back (BCM5201 in QEMU). Preserve pre-reset diagnostics. */
+    if (g->phy_step == PHY_AN_WAIT || g->phy_step == PHY_DONE || (v.bmcr & BMCR_AUTOEN)) {
         if (!(v.bmsr & BMSR_ACOMP)) goto done;
+        /* NetBSD brgphyreg.h:134-155, brgphy.c:515-556. */
+        int index = phy_index(v.id1, v.id2);
+        if (index >= 0 && supported_phys[index].brg) {
+            r = rd(g, g->phy_addr, BRG_AUXSTS, &v.auxsts); if (r) goto done;
+            u32 mode = (v.auxsts >> 8) & 7;
+            v.speed = mode == 7 ? 1000 : mode > 5 ? 0 : mode >= 3 ? 100 : mode ? 10 : 0;
+            v.full_duplex = mode == 7 || mode == 5 || mode == 2;
+            goto done;
+        }
         u32 common = v.anar & v.anlpar;
         if (v.gigabit_valid && (v.gtcr & 0x200) && (v.gtsr & 0x800)) {
             v.speed = 1000; v.full_duplex = 1;
-        } else if (v.gigabit_valid && (v.gtcr & 0x100) && (v.gtsr & 0x400)) v.speed = 1000;
-        else if (common & ANAR_TX_FD) { v.speed = 100; v.full_duplex = 1; }
+        } else if (common & ANAR_TX_FD) { v.speed = 100; v.full_duplex = 1; }
         else if (common & (0x200 | 0x80)) v.speed = 100;
         else if (common & 0x40) { v.speed = 10; v.full_duplex = 1; }
         else if (common & 0x20) v.speed = 10;
@@ -163,34 +175,52 @@ done:
 static void next(struct gem *g, u32 step, unsigned long long now)
 { g->phy_step = step; g->phy_started = now; g->phy_polls = 0; }
 
+/* NetBSD brgphy.c:445-459,814-826,1047-1090. */
+static int write_dsp(struct gem *g, int index)
+{
+    if (index < 0) return GEM_OK;
+    const struct phy_write *dsp = supported_phys[index].dsp;
+    for (const struct phy_write *w = dsp; w && w->reg; ++w) {
+        int r = wr(g, w->reg, w->value);
+        if (r) return r;
+    }
+    if (dsp == bcm5401_dspcode) {
+        unsigned long long start = g->io.tb(g->io.ctx), delay = ticks(g->io.tb_hz, 40);
+        for (u32 spin = 0; spin < 10000; ++spin)
+            if (g->io.tb(g->io.ctx) - start >= delay) break;
+    }
+    return GEM_OK;
+}
+
+/* OpenBSD mii_physubr.c:148-176 and brgphy.c:712-745. No pause. */
+static int advertise(struct gem *g, int brg)
+{
+    u32 status, value, gig = 0;
+    int r = rd(g, g->phy_addr, BMSR, &status); if (r) return r;
+    r = wr(g, ANAR, ((status & 0xf800) >> 6) | ANAR_CSMA); if (r) return r;
+    if (status & BMSR_EXTSTAT) {
+        if (!g->phy_no_gig) {
+            if (brg) gig = GTCR_1000_ADV;
+            else {
+                r = rd(g, g->phy_addr, EXTSR, &value); if (r) return r;
+                gig = (value >> 4) & GTCR_1000_ADV;
+            }
+        }
+        r = wr(g, GTCR, gig); if (r) return r;
+        r = rd(g, g->phy_addr, GTCR, &value); if (r) return r;
+    }
+    r = wr(g, BMCR, BMCR_AUTOEN | BMCR_STARTNEG); if (r) return r;
+    return brg ? wr(g, BRG_IMR, 0xff00) : GEM_OK;
+}
+
 int gem_phy_step(struct gem *g, unsigned long long now)
 {
     u32 v, status;
     int r;
     if (!valid_id(g)) return GEM_EUNSUPPORTED;
     int index = phy_index(g->phy_id1, g->phy_id2);
-    if (index < 0) {
-        /* OpenBSD mii_physubr.c:80-123,148-178 and brgphy.c:726-743:
-         * keep the standard advertisement within the MAC's 10/100 limit.
-         * Preserve GTCR's unrelated bits; no vendor-specific PHY writes. */
-        if (g->phy_step == PHY_START) {
-            r = rd(g, g->phy_addr, BMSR, &status); if (r) return r;
-            if ((status & BMSR_EXTSTAT) &&
-                rd(g, g->phy_addr, GTCR, &v) == GEM_OK && v != 0xffff) {
-                r = wr(g, GTCR, v & ~GTCR_1000_ADV); if (r) return r; /* RH_PHY_LIMIT_GIGABIT */
-                r = wr(g, ANAR, ANAR_CSMA | ANAR_10_100); if (r) return r;
-                r = wr(g, BMCR, (BMCR_AUTOEN | BMCR_STARTNEG)); if (r) return r;
-                next(g, PHY_AN_WAIT, now);
-                return GEM_AGAIN;
-            }
-            next(g, PHY_AN_WAIT, now);
-        }
-        struct gem_phy_sample sample;
-        r = gem_phy_sample(g, &sample);
-        if (r) return r;
-        /* The existing MAC contract is 100TX full; other speeds remain diagnostic. */
-        return sample.link && sample.speed == 100 && sample.full_duplex ? GEM_OK : GEM_AGAIN;
-    }
+    struct gem_phy_sample sample;
+    unsigned long long limit = GEM_LINK_SECONDS * g->io.tb_hz;
     switch (g->phy_step) {
     case PHY_START:
         /* OpenBSD mii_physubr.c:282-307 mii_phy_reset; NetBSD mii_physubr.c:396-415.
@@ -203,42 +233,59 @@ int gem_phy_step(struct gem *g, unsigned long long now)
             if (now - g->phy_started >= ticks(g->io.tb_hz, 500000) || ++g->phy_polls >= PHY_POLLS) { g->phy_step = PHY_START; return GEM_ETIME; }
             return GEM_AGAIN;
         }
-        for (const struct phy_write *w = supported_phys[index].after_reset; w && w->reg; ++w) {
-            r = wr(g, w->reg, w->value); if (r != GEM_OK) { g->phy_step = PHY_START; return r; }
-        }
-        if (supported_phys[index].after_reset) { /* brgphy_bcm5401_dspcode: delay(40). */
-            unsigned long long start = g->io.tb(g->io.ctx);
-            for (u32 spin = 0; spin < 10000; ++spin)
-                if (g->io.tb(g->io.ctx) - start >= ticks(g->io.tb_hz, 40)) break;
-        }
-        /* OpenBSD mii_physubr.c:148-176 and NetBSD mii_physubr.c:198-264 mii_phy_auto.
-         * OS32 advertises no pause or gigabit: only 100TX full is supported. */
-        r = wr(g, ANAR, ANAR_CSMA | ANAR_TX_FD); if (r != GEM_OK) { g->phy_step = PHY_START; return r; }
-        r = rd(g, g->phy_addr, BMSR, &v); if (r != GEM_OK) { g->phy_step = PHY_START; return r; }
-        if (v & BMSR_EXTSTAT) { r = wr(g, GTCR, 0); if (r != GEM_OK) { g->phy_step = PHY_START; return r; } }
-        r = wr(g, BMCR, BMCR_AUTOEN | BMCR_STARTNEG); if (r != GEM_OK) { g->phy_step = PHY_START; return r; }
-        next(g, PHY_AN_WAIT, now); return GEM_AGAIN;
-    case PHY_AN_WAIT:
-        /* OpenBSD ukphy_subr.c:64-94 and NetBSD ukphy_subr.c:57-119 ukphy_status.
-         * NetBSD uses the second read; OpenBSD ORs the latched first read.
-         * Steps bound the wait without blocking; only 100TX full is accepted. */
-        r = rd(g, g->phy_addr, BMSR, &status); if (r != GEM_OK) { g->phy_step = PHY_START; return r; }
-        r = rd(g, g->phy_addr, BMSR, &v); if (r != GEM_OK) { g->phy_step = PHY_START; return r; }
-        status = v;
-        if ((status & (BMSR_LINK | BMSR_ACOMP)) == (BMSR_LINK | BMSR_ACOMP)) {
-            r = rd(g, g->phy_addr, ANLPAR, &v); if (r != GEM_OK) { g->phy_step = PHY_START; return r; }
-            /* OpenBSD ukphy_subr.c:90,104 intersects advertisements; QEMU BCM5201 reports ANLPAR 0x0100 without selector. */
-            r = rd(g, g->phy_addr, ANAR, &status); if (r != GEM_OK) { g->phy_step = PHY_START; return r; }
-            if (!(v & status & ANAR_TX_FD)) { g->phy_step = PHY_START; return GEM_EIO; }
-            g->phy_step = PHY_DONE; return GEM_OK;
-        }
-        if (now - g->phy_started >= ticks(g->io.tb_hz, 5000000) || ++g->phy_polls >= PHY_POLLS) { g->phy_step = PHY_START; return GEM_ETIME; }
+        r = write_dsp(g, index); if (r) goto retry;
+        r = advertise(g, index >= 0 && supported_phys[index].brg); if (r) goto retry;
+        g->phy_seen = 0;
+        g->phy_partner_at = now;
+        next(g, PHY_AN_WAIT, now);
         return GEM_AGAIN;
+    case PHY_AN_WAIT:
     case PHY_DONE:
-        /* BMSR_LINK latches low until read (OpenBSD mii.h, ukphy_subr.c). */
-        r = rd(g, g->phy_addr, BMSR, &v); if (r != GEM_OK) return r;
-        if (!(v & BMSR_LINK)) { g->phy_step = PHY_START; return GEM_EIO; }
-        return GEM_OK;
+        /* LINK latches low. NetBSD brgphy.c:410-415. */
+        r = rd(g, g->phy_addr, BMSR, &v); if (r) goto retry;
+        r = rd(g, g->phy_addr, BMSR, &status); if (r) goto retry;
+        break;
     default: return GEM_EINVAL;
     }
+    if (g->phy_step == PHY_DONE) {
+        int lost = !(status & BMSR_LINK);
+        if (!lost && !(v & BMSR_LINK)) {
+            r = gem_phy_sample(g, &sample); if (r) goto retry;
+            lost = sample.speed != g->link_speed || sample.full_duplex != g->link_fdx;
+        }
+        /* Past the first 10 s only a silent link at 1000 still counts as failed. */
+        if (!lost && (now - g->phy_started < limit || !gem_gigabit_failed(g, now))) return GEM_OK;
+        g->phy_no_gig = gem_gigabit_failed(g, now);
+        r = GEM_EIO;
+        goto retry;
+    }
+
+    if (!g->phy_seen) {
+        u32 partner = 0;
+        if (now >= g->phy_partner_at || now - g->phy_started >= limit) {
+            r = rd(g, g->phy_addr, ANLPAR, &partner); if (r) goto retry;
+            g->phy_partner_at = now + g->io.tb_hz / 10;
+        }
+        if (partner || (status & BMSR_ACOMP)) {
+            g->phy_seen = 1;
+            g->phy_started = now;
+        }
+    }
+    if ((status & (BMSR_LINK | BMSR_ACOMP)) == (BMSR_LINK | BMSR_ACOMP)) {
+        r = gem_phy_sample(g, &sample); if (r) goto retry;
+        if (sample.link && sample.speed) {
+            r = write_dsp(g, index); if (r) goto retry;
+            g->link_speed = sample.speed;
+            g->link_fdx = sample.full_duplex;
+            g->link_rx_packets = g->rx_packets;
+            next(g, PHY_DONE, now);
+            return GEM_OK;
+        }
+    }
+    if (now - g->phy_started < limit) return GEM_AGAIN;
+    g->phy_no_gig = !g->phy_no_gig && g->phy_seen;
+    r = GEM_ETIME;
+retry:
+    g->phy_step = PHY_START;
+    return r;
 }

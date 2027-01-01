@@ -1,5 +1,6 @@
 ## 第5部 デバイスドライバ
 
+ドライバを書く時の決まり: 装置の速い口から作る (U210)、手本に無い処理を勝手に足さない (U215)。本文は [POLICY_DEV.md](POLICY_DEV.md) §1。
 PCI 装置の設計・実装の共通の注意は [POLICY_PCIDEV.md](POLICY_PCIDEV.md)。
 
 ### §5-1 キーボード (kbd.c / kbd.h)

@@ -82,7 +82,7 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | コーディング規約 (C11 (gnu11)、kstring、三層定数、asm、整数演算が第一選択) | [POLICY_DEV.md §2](POLICY_DEV.md) | CONSTRAINTS [C1]〜[C4] (規則行) |
 | 進捗 | 各票の冒頭の状態行 (語彙は [POLICY_DEV.md §8](POLICY_DEV.md)、`python3 -B -m tests.infra.ci run --check docs_status`)。領域の中の進捗は領域別索引 ([tasks/fep/00_INDEX.md](tasks/fep/00_INDEX.md)) | [ROADMAP.md](ROADMAP.md) (計画)、[CHANGELOG.md](../CHANGELOG.md) (履歴) |
 | プログラムの一覧 | 各層の `deploy.yaml` (機械可読の正典)、コマンドは [07_shell.md §7-1](07_shell.md) | 09_exec / INDEX に表を持たない |
-| LAN の設計・進捗 | ドライバ = [NE2000・LGY-98](design/drivers/net/ne2000/README.md)、リンク層 = [link_wire](design/net/link_wire.md)、Host Services = [net](design/net/README.md) | 05_drivers / DEVELOPMENT は要約 + リンク |
+| LAN の設計・進捗 | ドライバ = [NE2000・LGY-98](design/drivers/net/ne2000/README.md)・[PowerMac の GEM](design/drivers/net/gem.md)、リンク層 = [link_wire](design/net/link_wire.md)、Host Services = [net](design/net/README.md) | 05_drivers / DEVELOPMENT は要約 + リンク |
 | 設定の置き場 (system.cfg の残すキー、settings.db のスキーマ / API / リカバリ) | [libos32cfg](design/userland/lib/cfg/libos32cfg.md)、`system.cfg` は [KAPI_SPEC](KAPI_SPEC.md)「起動設定の取得と更新 (v105)」 | ROADMAP は 1 行 |
 | アプリ帯の広さ・私有量 (v3) | [現行目標](decisions/MEMMAP_V3.md) D9 と [配置・容量の契約](design/include/memmap.md)・[池の運用](design/kernel/module/module_runtime.md)、実装の契約は [09_exec](09_exec.md)・[02_memory §2-1](02_memory.md)・[KAPI_SPEC](KAPI_SPEC.md) | 02_memory.md は地図の説明。旧 v2.1 の帯と未記録ゲスト受入は現行の契約と区別 |
 | 登録検査の一覧と実行方法 | [TESTS.md](TESTS.md)、[検査の登録](../tests/registry.toml) | [08_build.md](08_build.md) はビルド手順 |
