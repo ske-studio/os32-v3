@@ -560,7 +560,7 @@ D. `gfx_console_init` → `begin_display(0, display_provider_fallback(), true)` 
 - カーネルが止まった時の表示は、文の前に 0420 = 0 を書く (`scan_view.overlay_reg`。鍵の無い動画は画面より上に出る)。
 - モード替え: 切る → 計算し直す → 出す (ecp と `v_inc` が行で変わる)。
 - 実機: YUY2 の等倍 → 拡大 → 4:2:0。窓を動かす・隠す・閉じる。1920x1200 で元が大きい時に乱れたら、その大きさを `check` で断る。
-- `display` は面の番地が替わった時だけ、錠を外した後に `r128_vblank_count()` で帰線の番号を記録して返す。次の `overlay_lock()` で 0410 に 1 を書く前に、記録があれば `r128_vblank_wait` でその後の帰線を待ち (上限 20 ms)、記録を消す。カーソル移動など番地が同じ時は記録しない。アプリは 3 枚で回す (GFX3D_DESIGN §4.4)。動画の `check` は `frame[]` でなく `params.fmt` で判定する (能力の問いは面なしで来る)。
+- `display` は面の番地が替わった時だけ、錠を外した後に `r128_vblank_count()` で帰線の番号を記録して返す。次の `overlay_lock()` で 0410 に 1 を書く前に、記録があれば `r128_vblank_wait` でその後の帰線を待ち (上限 20 ms)、記録を消す。カーソル移動など番地が同じ時は記録しない (記録が残っていれば 1 回だけ待つ)。アプリは 3 枚で回す (GFX3D_DESIGN §4.4)。動画の `check` は `frame[]` でなく `params.fmt` で判定する (能力の問いは面なしで来る)。
 
 ### 8.9 R7 拡大・α・鍵・合成 (K `R128DisplayVideo`)
 **受ける物 (`r128_scale_check`。ほかは NOSYS で CPU へ)**
