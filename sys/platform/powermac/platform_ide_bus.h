@@ -48,3 +48,34 @@ static inline void ide_bus_data_write(const void *src, u32 words)
     }
     ppc_sync();
 }
+
+int pm_ide_mode_max(int drive, int kind);
+static inline int ide_bus_mode_max(int drive, int kind)
+{
+    return pm_ide_mode_max(drive, kind);
+}
+void pm_ide_mode_set(int drive, int kind, int mode);
+static inline void ide_bus_mode_set(int drive, int kind, int mode)
+{
+    pm_ide_mode_set(drive, kind, mode);
+}
+void pm_ide_unit(int drive);
+static inline void ide_bus_unit(int drive)
+{
+    pm_ide_unit(drive);
+}
+void pm_ide_dma_start(u32 bytes);
+static inline void ide_bus_dma_start(u32 bytes)
+{
+    pm_ide_dma_start(bytes);
+}
+int pm_ide_dma_active(void);
+static inline int ide_bus_dma_active(void)
+{
+    return pm_ide_dma_active();
+}
+int pm_ide_dma_stop(void *dst, u32 bytes);
+static inline int ide_bus_dma_stop(void *dst, u32 bytes)
+{
+    return pm_ide_dma_stop(dst, bytes);
+}

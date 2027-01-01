@@ -31,6 +31,8 @@
 #if KBOOT_SH
 #include "usb_boot.h"
 #include "platform_ppc_memmap.h"
+_Static_assert(PPC_BOOT_USB_VA + (2 + USB_HC_SLOTS + 1) * PM_USB_PAGE <= PM_IDE_DMA_VA,
+    "IDE DMA slots follow USB");
 _Static_assert(PM_IDE_VA + PM_IDE_BANKS * PAGE_SIZE <= PM_SND_REG_VA &&
     PM_SND_REG_VA + PAGE_SIZE <= PM_SND_ODMA_VA &&
     PM_SND_ODMA_VA + PAGE_SIZE <= PM_RAGE_REG_VA &&
@@ -94,6 +96,8 @@ int ppc_boot_alias_plan(u32 pa, u32 bytes, u32 va,
         { PPC_BOOT_PCI_DATA_VA, PAGE_SIZE },
         { PM_VIA_VA, PM_VIA_BYTES },
 #if OS32_FEATURE_IDE
+        { PM_IDE_DMA_VA, PAGE_SIZE },
+        { PM_IDE_DMA_VA + PAGE_SIZE, PAGE_SIZE },
         { PM_IDE_VA, PAGE_SIZE },
         { PM_IDE_VA + PAGE_SIZE, PAGE_SIZE },
 #endif
@@ -509,7 +513,7 @@ void ppc_kernel_start(ppc_ci ci)
     u32 ata_pa[PM_IDE_BANKS] = {0};
     pm_ide_capture(ata_pa);
     for (unsigned i = 0; i < PM_IDE_BANKS; i++)
-        if (ata_pa[i] && !ppc_boot_alias_plan(ata_pa[i], PM_IDE_CTL + 1,
+        if (ata_pa[i] && !ppc_boot_alias_plan(ata_pa[i], pm_ide_dma_boot[i].rev ? 0x204 : PM_IDE_CTL + 1,
                 PM_IDE_VA + i * PAGE_SIZE, &ide_alias[i])) ide_alias[i].bytes = 0;
 #endif
     plan_gmac(info);

@@ -1,9 +1,9 @@
-# sys/dev/ata/ide.c — IDE PIO の入口と検出
+# sys/dev/ata/ide.c — IDE の入口と検出
 
 > 状態: **現行 (2026-10-31)**
 
 内蔵 IDE の既存 16bit PIO と IDENTIFY の検出状態を管理する。
-公開 API と `IdeInfo` の配置は維持し、DMA は使わない。通常512B ATA の MULTIPLE 設定は
+公開 API と `IdeInfo` の配置は維持し、対応する HDD の読みには [DMA](ide_dma.md) を使う。通常512B ATA の MULTIPLE 設定は
 [ide_multiple](ide_multiple.md) が担当する。
 `ide.h` は 1 コマンド最大 256 セクタと失敗契約を定義する。
 
