@@ -193,7 +193,7 @@ int ide_init(void)
         }
         /* A busy bank can leave unissued mode requests. */
         for (; drv < IDE_DRIVES_PER_BANK; drv++)
-            drive_mode[bank * IDE_DRIVES_PER_BANK + drv].dma = 0;
+            drive_dma[bank * IDE_DRIVES_PER_BANK + drv] = 0;
     }
 
     /* バンク0のマスタードライブを再選択（後続アクセスのため） */
