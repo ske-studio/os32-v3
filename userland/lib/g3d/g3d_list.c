@@ -1104,9 +1104,25 @@ int g3d_e_mipmaps(G3D *d, u32 id)
     return 0;
 }
 
+/* The next back buffer stays on screen until the last flip retires, and only a vblank
+ * wait retires it. The first wait may return at once with an older count. */
+static int wait_back(G3D *d)
+{
+    for (int i = 0; d->flipped && i < 3; ++i) {
+        GFX2_HeadInfo head;
+        u32 seen;
+        if (kapi->gfx2_head_info(d->a, 0, &head) || head.scanout_sid != d->present_sid[d->back]) break;
+        TRY(g3d_e_flush(d));    /* the device draws while we wait */
+        if (kapi->gfx2_vblank_wait(d->a, 0, d->vblank, 1000, &seen)) break;
+        d->vblank = seen;
+    }
+    return 0;
+}
+
 static int finish(G3D *d)
 {
     if (!d->route) return g3d_e_flush(d);
+    TRY(wait_back(d));
     if (d->index_hw || (d->mid_sid && !d->mid)) {
         TRY(d->line_sid ? copy(d, (GFX2_3dRef){d->color_sid}, (GFX2_3dRef){d->line_sid},
                                d->w, d->h, 0) : g3d_e_flush(d));

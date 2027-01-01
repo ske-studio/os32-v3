@@ -82,7 +82,7 @@ struct G3D {
     GXSurface *present[2], *mid;  unsigned long present_sid[2], mid_sid;  /* GART の時は mid_sid だけ */
     GXSurface *line;  unsigned long line_sid;                 /* T を行の並びに直す VRAM の面。GART の M と一緒の時だけ */
     unsigned long index_hw; /* T から P へ 2D で INDEX8 に変換 */
-    unsigned long flip /* 0 写す 1 flip */, flipped /* 1 回でも flip した */, back /* 次に書く present[] */;
+    unsigned long flip /* 0 写す 1 flip */, flipped /* 1 回でも flip した */, back /* 次に書く present[] */, vblank;
     unsigned long color_sid, depth_sid;                       /* 装置の道の T・Z */
     GFX2_3dRaster rs; GFX2_3dDepthStencil ds; GFX2_3dBlend bl; GFX2_3dTarget tg;   /* 影。sid の欄はライブラリの番号 */
     GFX2_3dTexture tx[16];  unsigned long prog[2];            /* prog[段] = プログラムの番号。0 = 固定 */

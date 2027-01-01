@@ -39,14 +39,16 @@ int gfx2_draw_flip(GX *g, GXSurface *next)
     int first = !g->flip_home;
     if (first) g->flip_home = g->head.scanout_sid;
     u32 sid = next ? next->desc.sid : g->flip_home;
-    for (int i = 0; i < 2; i++) {
+    /* The first vblank wait may return at once with an older count. */
+    for (int i = 0; i < 3; i++) {
         rc = g->api->gfx2_flip(g->a, g->head.head, sid, GFX2_FLIP_VBLANK, 1000);
         if (rc == OS32_ERR_AGAIN) rc = 0;
-        if (rc != OS32_ERR_BUSY || i) break;
+        if (rc != OS32_ERR_BUSY || i == 2) break;
         (void)gfx2_draw_vblank(g, g->head.head);
     }
     if (first && rc) g->flip_home = 0;
     if (rc || next) return rc;
+    g->vbl_ok[g->head.head] = 0;    /* the stored count may be old */
     rc = gfx2_draw_vblank(g, g->head.head);
     if (rc) return rc;
     g->flip_home = 0;
