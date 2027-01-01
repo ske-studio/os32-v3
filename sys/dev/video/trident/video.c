@@ -70,7 +70,7 @@ static int video_out(struct trident_device *d, u8 index, u8 value)
     return trident_write8(d, TRI_SPACE_REGS, TRI_EXT_DAC_DATA, value);
 }
 
-/* V:1332-1343: each start/stop waits for two complete low->high edges. */
+/* V:1332-1343: the first reset waits for two complete low->high edges. */
 int trident_wait_vblank(struct trident_device *d)
 {
     u8 status;
@@ -92,9 +92,9 @@ static u32 video_depth(const struct trident_device *d)
     return d->mode.valid ? d->mode.selected.depth : 8u;
 }
 
-/* The Ra266 machine hung around writes that stop the overlay. Once started it is never stopped:
- * an unused overlay keeps its last state and only its color key changes. */
-static bool overlay_running;
+/* The Ra266 machine hung around writes that stop the overlay. CR8E=84 is written only by the
+ * first reset after boot: an unused overlay keeps its last state and only its color key changes. */
+static bool overlay_ready;
 
 /* V:356-362 adaptor setup, D:2090-2093 default packed color key. */
 static u32 video_idle_key(const struct trident_device *d)
@@ -118,11 +118,12 @@ int trident_video_reset(struct trident_device *d)
     if (reset_key) key = video_idle_key(d);
     /* Preserve the S3 reset contract before a selected mode is published. */
     if (!d->mode.valid) key = 0xFF;
-    if (!overlay_running) {
+    if (!overlay_ready) {
         TRY(video_vblank(d));
         TRY(trident_indexed_write(d, d->cur_vga_base, 0x8E, 0x84));
         TRY(video_out(d, 0x57, 0xC0));
         TRY(trident_indexed_write(d, d->cur_vga_base, 0xBE, 0x26));
+        overlay_ready = true;
     }
     TRY(video_out(d, VIDEO_KEY_BASE, (u8)key));
     TRY(video_out(d, VIDEO_KEY_BASE + 1, depth == 8 ? 0 : (u8)(key >> 8)));
@@ -234,7 +235,6 @@ static int video_display(struct trident_device *d, u32 format, u32 off,
     TRY(trident_indexed_write(d, d->cur_vga_base, 0x96,
                               yuv ? (width + 2) >> 2 : (width + 2) >> 6));
     TRY(trident_indexed_write(d, d->cur_vga_base, 0x8E, 0x94));
-    overlay_running = true;
     return video_out(d, 0x00, 0x95);
 }
 

@@ -151,7 +151,7 @@ int tri_hal_dpms(u8 head,u32 state); /* head0、On=0/Standby=1/Suspend=2/Off=3 (
 9682はD:3744-3748、V:75-114,378-383の経路、videoFlags=0/keyOffset=50h。広告形式はRV16(RGB565),YV12,YUY2の3種(V:182-204)。分岐だけあるI420/UYVY/RGB15を広告しない。
 | 手本の関数・前提 | OS32で同順に移す手順 |
 |---|---|
-| V:225-300 ResetVideo | VSYNC low→high×2→CR8E=84→DAC[57]=C0→CRBE=26→key50..52/mask54..56。8bppはkey/00/00,FF/00/00、15/16はpacked key下位2byte/maskFFFF、24はBGR/maskFFFFFF。全書込みが成功した時点で論理色キー・深度・FixFrame の周期を確定する |
+| V:225-300 ResetVideo | 起動して最初の 1 回だけ VSYNC low→high×2→CR8E=84→DAC[57]=C0→CRBE=26。毎回 key50..52/mask54..56。8bppはkey/00/00,FF/00/00、15/16はpacked key下位2byte/maskFFFF、24はBGR/maskFFFFFF。全書込みが成功した時点で論理色キー・深度・FixFrame の周期を確定する |
 | V:779-899 PutImage | src/dstを16.16でclip→viewportを減算→dstPitch=ALIGN(width*2,16)→領域確保→top/leftを偶数境界に補正→YV12をYUY2へ変換、RV16/YUY2はpacked copy→変化したclipへ色key塗り→top offset→doublescan補正→FixFrame→DisplayVideo |
 | V:568-605 / 907-940 | 16画素整列の再利用→resize→解放/再確保→必要ならキャッシュpurge。QueryImageは最大1024×1024、幅偶数、YV12高さ偶数、Y pitch ALIGN(w,4)、UV pitch ALIGN(w/2,4) |
 | V:1186-1276 FixFrame | 初回とcounter周期でGR30読出→shadow条件時のみ切替→CR00/04/05/06/07/10とGR53/52読出→restore→生CR値からHTotal/HSyncStart/VTotal/VSyncStartを原式で復号→hsync=HT-HS+23+7、vsync=VT-VS-2。独自の「補正した標準total」へ置換しない |
@@ -159,8 +159,8 @@ int tri_hal_dpms(u8 head,u32 state); /* head0、On=0/Standby=1/Suspend=2/Off=3 (
 | V:688-744 倍率 | 等倍CR80/81=0。拡大q=floor(dst*1024/src)-1024、80=q下位8、81=((q>>10)&15)<<2\|((q>>8)&3)。縮小q=floor(dst*1024/src)、81=80h\|((floor(src/dst)-1)&7)<<2\|((q>>8)&3)。垂直もCR82/83へ同式。手本floatの切捨てを整数化しhost比較 |
 | V:765-774 DisplayVideo末尾 | YUVはCR95=width>>2,96=(width+2)>>2、RV16は各>>6→CR8E=94→拡張DAC[00]=95。上位byteをレジスタへ入れる原文の幅を保持 |
 | V:453-525 SetPortAttribute | colorKey変更をdepth別にDAC50..52へ→clip無効化。9682にbrightness/hue/saturation/contrastの登録は無い(V:371-375) |
-| V:390-415,1153-1178 Stop/Timer | shutdown時はONならVBlank×2→CR8E=84→CR91=00→領域解放。通常stopはOFF_TIMER、800ms後に同じ停止列→FREE_TIMERで60000ms後に解放。比較は原文の期限<現在、定数はV:42-43 |
-| V:953-1150 offscreen surface | allocate/query/display/stop/freeを同じ領域管理とDisplayVideoへ接続。StopSurfaceは8E=84→91=00。X adaptor登録だけはHAL能力表へ置換 |
+| V:390-415,1153-1178 Stop/Timer | shutdown時はONなら色キーを普段の値へ→領域解放。回路は止めない (手本の CR8E=84→CR91=00 は使わない、TRIDENT_OVERLAY_DESIGN §1)。通常stopはOFF_TIMER、800ms後に同じく色キーだけ替える→FREE_TIMERで60000ms後に解放。比較は原文の期限<現在、定数はV:42-43 |
+| V:953-1150 offscreen surface | allocate/query/display/stop/freeを同じ領域管理とDisplayVideoへ接続。StopSurfaceも色キーだけ替える。X adaptor登録だけはHAL能力表へ置換 |
 ```c
 struct tri_video_image { u32 format,width,height,pitch[3],offset[3],bytes; const u8 *data; };
 int tri_video_put(struct trident_device *,const struct tri_video_image *,
