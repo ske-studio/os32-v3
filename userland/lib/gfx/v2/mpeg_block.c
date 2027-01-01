@@ -35,6 +35,7 @@ static int describe(GX *g, const GFX2_VideoFrame *frames[3])
 
 void mpeg_residual(const GFX2_MpegHead *head, const GFX2_MpegItem *c, u32 b, const u32 *level, short residual[64])
 {
+    if (mpeg_residual_fast(head, c, b, level, residual)) return;
     u32 words[65];
     int intra = c->pred ? 0 : 8 >> head->dc_precision;
     u32 n = mpeg_iq_words(head->matrix[!intra], c->scale, intra,

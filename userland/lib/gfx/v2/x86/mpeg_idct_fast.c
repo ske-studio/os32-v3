@@ -1,5 +1,12 @@
 #include "../mpeg_int.h"
 
+int mpeg_residual_fast(const GFX2_MpegHead *head, const GFX2_MpegItem *c, u32 b,
+                       const u32 *level, short residual[64])
+{
+    (void)head; (void)c; (void)b; (void)level; (void)residual;
+    return 0;
+}
+
 int mpeg_flat_fast(int dc, int tail, short out[64])
 {
     (void)dc; (void)tail; (void)out;

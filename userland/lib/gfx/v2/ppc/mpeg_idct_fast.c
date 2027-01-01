@@ -33,10 +33,23 @@ static inline void store_row(short *out, int y, s16x8 r)
     }
 }
 
-/* レジスタの退避も能力判定より後に置く。 */
-static __attribute__((noinline)) int idct_altivec(const short in[64], short out[64])
+/* T[y][7] * T[x][7]。下半分は上半分の行を左右反転する。 */
+#define PRODUCT(t) {{(t)*3196, (t)*-9102, (t)*13623, (t)*-16069}, \
+                    {(t)*16069, (t)*-13623, (t)*9102, (t)*-3196}}
+static const s32x4 product[4][2] __attribute__((aligned(16))) = {
+    PRODUCT(3196), PRODUCT(-9102), PRODUCT(13623), PRODUCT(-16069)
+};
+#undef PRODUCT
+
+/* rows = 4 か 8。0 の行は計算しても 0 なので、行ごとには分けない。
+   rows = 4 の時の tail (-1〜1) は位置 63 だけの分。行の段の丸めが 0 になり、列の和に
+   T[y][7] * T[x][7] * tail を足すのと同じになる。 */
+static inline __attribute__((always_inline)) void idct_rows(const short in[64], short out[64],
+                                                            const int rows, int tail)
 {
     const s32x4 zero = vec_splats(0), round = vec_splats(16384);
+    const int negative = tail >> 31, used = tail ? -1 : 0;
+    const s32x4 sign = vec_splats(negative), on = vec_splats(used);
     const vector unsigned int shift = vec_splats(15u);
     const mask pair02 = {0,1,4,5,0,1,4,5,0,1,4,5,0,1,4,5};
     const mask pair46 = {8,9,12,13,8,9,12,13,8,9,12,13,8,9,12,13};
@@ -44,13 +57,9 @@ static __attribute__((noinline)) int idct_altivec(const short in[64], short out[
     const mask pair57 = {10,11,14,15,10,11,14,15,10,11,14,15,10,11,14,15};
     const mask reverse = {12,13,14,15,8,9,10,11,4,5,6,7,0,1,2,3};
     s16x8 high[8], low[8];
-    /* 行末の枠を次の行頭に使う。最後は 128 B の末尾を含む枠まで。 */
-    const vector unsigned char align = vec_lvsl(0, in);
-    s16x8 first = vec_ld(0, in);
-    for (int v = 0; v < 8; v++) {
-        s16x8 last = vec_ld(v * 16 + 15, in);
-        s16x8 r = ((u32)in & 8) ? vec_perm(first, last, align) : last;
-        first = last;
+    s32x4 result[2][8];
+    for (int v = 0; v < rows; v++) {
+        s16x8 r = vec_ld(v * 16, in);
         s32x4 e = DOT(vec_perm(r, r, pair02), basis[0], vec_perm(r, r, pair46), basis[1]);
         s32x4 o = DOT(vec_perm(r, r, pair13), basis[2], vec_perm(r, r, pair57), basis[3]);
         s32x4 a = e + o, b = vec_perm(e - o, e - o, reverse);
@@ -60,19 +69,22 @@ static __attribute__((noinline)) int idct_altivec(const short in[64], short out[
     }
 
     /* 左右 4 列ずつ、行の組を交互に並べて同じ係数を掛ける。 */
-    s32x4 result[2][8];
     for (int side = 0; side < 2; side++) {
 #define JOIN(r, i) (side ? vec_mergel(r[i], r[i+2]) : vec_mergeh(r[i], r[i+2]))
-        s16x8 h0 = JOIN(high, 0), h4 = JOIN(high, 4);
-        s16x8 h1 = JOIN(high, 1), h5 = JOIN(high, 5);
-        s16x8 l0 = JOIN(low, 0), l4 = JOIN(low, 4);
-        s16x8 l1 = JOIN(low, 1), l5 = JOIN(low, 5);
+        s16x8 h0 = JOIN(high, 0), h1 = JOIN(high, 1), l0 = JOIN(low, 0), l1 = JOIN(low, 1);
+        s16x8 h4, h5, l4, l5;
+        if (rows == 8) {
+            h4 = JOIN(high, 4); h5 = JOIN(high, 5);
+            l4 = JOIN(low, 4); l5 = JOIN(low, 5);
+        }
 #undef JOIN
+#define COL(a, b, c, d) (rows == 8 ? DOT(a, b, c, d) : vec_msum(a, b, zero))
 #define ROWS(y) do { \
     s16x8 a = PAIR(basis[0], y), b = PAIR(basis[1], y); \
     s16x8 c = PAIR(basis[2], y), d = PAIR(basis[3], y); \
-    s32x4 he = DOT(h0, a, h4, b), ho = DOT(h1, c, h5, d); \
-    s32x4 le = DOT(l0, a, l4, b), lo = DOT(l1, c, l5, d); \
+    s32x4 he = COL(h0, a, h4, b), ho = COL(h1, c, h5, d); \
+    s32x4 le = COL(l0, a, l4, b), lo = COL(l1, c, l5, d); \
+    if (rows == 4) lo += vec_and(vec_xor(product[y][side], sign) - sign, on); \
     result[side][y] = vec_sra(he + ho + vec_sra(le + lo, shift) + round, shift); \
     result[side][7-y] = vec_sra(he - ho + vec_sra(le - lo, shift) + round, shift); \
 } while (0)
@@ -81,28 +93,25 @@ static __attribute__((noinline)) int idct_altivec(const short in[64], short out[
         ROWS(2);
         ROWS(3);
 #undef ROWS
+#undef COL
     }
     for (int y = 0; y < 8; y++) {
         s16x8 r = vec_packs(result[0][y], result[1][y]);
         r = vec_max(vec_splats((short)-256), vec_min(r, vec_splats((short)255)));
         store_row(out, y, r);
     }
-    return 1;
 }
 
-int mpeg_idct_fast(const short in[64], short out[64])
+/* レジスタの退避も能力判定より後に置く。in は 16 B 整列。 */
+static __attribute__((noinline)) void idct_half(const short in[64], short out[64], int tail)
 {
-    if (!mpeg_fast_have() || (((u32)in | (u32)out) & 7)) return 0;
-    return idct_altivec(in, out);
+    idct_rows(in, out, 4, tail);
 }
 
-/* T[y][7] * T[x][7]。下半分は上半分の行を左右反転する。 */
-#define PRODUCT(t) {{(t)*3196, (t)*-9102, (t)*13623, (t)*-16069}, \
-                    {(t)*16069, (t)*-13623, (t)*9102, (t)*-3196}}
-static const s32x4 product[4][2] __attribute__((aligned(16))) = {
-    PRODUCT(3196), PRODUCT(-9102), PRODUCT(13623), PRODUCT(-16069)
-};
-#undef PRODUCT
+static __attribute__((noinline)) void idct_full(const short in[64], short out[64])
+{
+    idct_rows(in, out, 8, 0);
+}
 
 static __attribute__((noinline)) int flat_altivec(int dc, int tail, short out[64])
 {
@@ -132,12 +141,63 @@ static __attribute__((noinline)) int flat_altivec(int dc, int tail, short out[64
     return 1;
 }
 
-int mpeg_flat_fast(int dc, int tail, short out[64])
+static __attribute__((noinline)) int residual_altivec(const GFX2_MpegHead *head,
+    const GFX2_MpegItem *c, u32 b, const u32 *level, short residual[64])
 {
-    if (((u32)out & 7) || !mpeg_fast_have()) return 0;
-    return flat_altivec(dc, tail, out);
+    short coeff[64] __attribute__((aligned(16)));
+#pragma GCC unroll 8
+    for (int y = 0; y < 8; ++y) vec_st(vec_splats((short)0), y * 16, coeff);
+
+    int intra = c->pred ? 0 : 8 >> head->dc_precision;
+    const u8 *matrix = head->matrix[!intra];
+    int scale = c->scale, odd = head->flags & GFX2_MPEG_HEAD_MPEG1;
+    int sign_mask = intra ? 0 : -1;
+    u32 n = c->n[b], middle = 0;
+    int sum = 0;
+    if (intra) {
+        sum = ((int)*level++ >> 16) * intra;
+        coeff[0] = sum;
+        --n;
+    }
+    /* mpeg_iq_words と同じ順で奇数化・飽和。middle は両端を除く位置の和集合。 */
+    while (n--) {
+        u32 word = *level++;
+        u32 i = (word >> 1) & 63;
+        int q = (int)word >> 16;
+        int sign = (q > 0) - (q < 0);
+        int v = (2*q + (sign & sign_mask)) * matrix[i] * scale;
+        v = (v + ((v >> 31) & 31)) >> 5;
+        if (!v) continue;
+        v -= sign & -(~v & odd);
+        if ((u32)(v + 2048) >= 4096) v = (v >> 31) ^ 2047;
+        sum += v;
+        coeff[i] = v;
+        if (i - 1 < 62) middle |= i;
+    }
+    if (!odd && !(sum & 1)) coeff[63] ^= 1;
+    int dc = coeff[0], tail = coeff[63];
+    if (!middle && tail >= -2 && tail <= 2) return flat_altivec(dc, tail, residual);
+    if ((middle & 32) || tail < -1 || tail > 1) idct_full(coeff, residual);
+    else idct_half(coeff, residual, tail);
+    return 1;
+}
+
+int mpeg_residual_fast(const GFX2_MpegHead *head, const GFX2_MpegItem *c, u32 b,
+                       const u32 *level, short residual[64])
+{
+    if (((u32)residual & 7) || !mpeg_fast_have()) return 0;
+    return residual_altivec(head, c, b, level, residual);
 }
 #else
+int mpeg_residual_fast(const GFX2_MpegHead *head, const GFX2_MpegItem *c, u32 b,
+                       const u32 *level, short residual[64])
+{
+    (void)head; (void)c; (void)b; (void)level; (void)residual;
+    return 0;
+}
+#endif
+
+/* AltiVec の道は mpeg_residual_fast が全部受ける。 */
 int mpeg_flat_fast(int dc, int tail, short out[64])
 {
     (void)dc; (void)tail; (void)out;
@@ -149,4 +209,3 @@ int mpeg_idct_fast(const short in[64], short out[64])
     (void)in; (void)out;
     return 0;
 }
-#endif

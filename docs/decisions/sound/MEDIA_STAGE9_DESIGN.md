@@ -150,7 +150,7 @@ void mpeg_idct_flat(int dc, int tail, short out[64]);
 |---|---|---|---|
 | `mpeg_mc_fast` | 1 口・1 面: 幅 16 (輝度・NV12 の色差)・8 (色差)・8N (飛ばしの続き)、高さ 4・8・16 | dst が控えの時は 16 バイト整列・刻み 16 または 32。面へ直の時 (幅 8N) と src は整列の約束なし。ppc は dst と刻みが 8 の倍数なら受け、幅の外に書かない。予測の式が使う画素は半画素の向きだけ右・下に 1 つ多い (§3-1)。PowerPC の版は、その画素を含む 16 バイトの整列した枠を読んで選ぶ | §3-2 の式とバイトごとに同じ |
 | `mpeg_add_fast` | 8×8 の 1 block (残差の 1 行 = 16 bit × 8 = 16 バイト) | `res` は 16 バイト整列 (PowerPC は 8 バイト整列で受ける)。dst は控えの中で、dst を含む 16 バイト整列の枠を読み書きしてよい (幅 8 の外は同じ値を書き戻す) | `切る(残差 + 画素)` |
-| `mpeg_idct_fast` | 1 block (16 bit × 64) | `in`・`out` とも 16 バイト整列 (呼ぶ所は `mpeg_residual` の 1 か所。呼び手 3 つ = `mpeg_cpu`・GV/mpeg_planes.c・gfxdiag の宣言に `aligned(16)`。PowerPC はどちらも 8 バイト整列で受ける) | `mpeg_idct` と 64 個とも同じ (D6 §2) |
+| `mpeg_idct_fast` | 1 block (16 bit × 64) | `in`・`out` とも 16 バイト整列 (呼ぶ所は `mpeg_residual` の 1 か所。呼び手 3 つ = `mpeg_cpu`・GV/mpeg_planes.c・gfxdiag の宣言に `aligned(16)`。PowerPC は逆量子化から `mpeg_residual_fast` がまとめて受け、`mpeg_idct_fast` は常に 0 を返す (MEDIA_SPEED_DESIGN の H)) | `mpeg_idct` と 64 個とも同じ (D6 §2) |
 | `vout_yuv_row`・`vout_uv_row` (ML/vout.c、static) | 元の 1 行 (幅 w)。帯の輪から行の数だけ | 今は整列の約束なし。`line`・`out` の 16 バイト整列は 9v で入れる | C の式と同じ (表引きと振り分けの位相を含む) |
 - 置き場: GV/x86/mpeg_mc_fast.c (MMX)・GV/ppc/mpeg_mc_fast.c (AltiVec)・今ある GV/<機種>/mpeg_idct_fast.c。build/libs.mk は `$(ARCH)/` の 2 ファイルを組む。
 - **選ぶ所**: GV は `mpeg_fast_have()` の 1 か所 (x86 は `os32_cpu_caps() & OS32_CPU_MMX`。ppc は `OS32_CPU_ALTIVEC` = `1UL << 6` を見る)。速い版 3 つは頭で `if (!mpeg_fast_have()) return 0;`。ML の旗は 9v で足す: 入れる所は `media_video` の `vout_open` の後 (`vout_open` は `*v = (MVout){…}` で全部を消すため)。
