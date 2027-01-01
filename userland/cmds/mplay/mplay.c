@@ -299,6 +299,42 @@ static int expand(Item *items, int *count, char *path, int arg, unsigned first, 
     return 0;
 }
 
+/* THROWAWAY */
+#include <stdarg.h>
+#include <stdio.h>
+extern unsigned long long mbox_res[3][2], mbox_cpu[3][2];
+extern unsigned long mbox_pic[3][2], mbox_blk[3][2];
+static unsigned long tb_rate;
+static unsigned long tb_now(void) { unsigned long t; __asm__ volatile("mftb %0" : "=r"(t)); return t; }
+static void mbox_rate(KernelAPI *api)
+{
+    u32 a, b, hi, t = tb_now();
+    api->sys_time_now(&a, &hi);
+    do api->sys_time_now(&b, &hi); while (b - a < 20000);
+    tb_rate = (tb_now() - t) / ((b - a) / 100);      /* ticks per 100 us */
+}
+static void mbox_out(const char *f, ...)
+{
+    char line[200];
+    va_list a;
+    va_start(a, f);
+    vsnprintf(line, sizeof(line), f, a);
+    va_end(a);
+    os32_out("%s", line);
+}
+static void mbox_print(void)
+{
+    static const char *const name[] = {"I", "P", "B"};
+    mbox_out("MBOX3 tb/100us=%lu unit=ms/picture\n", tb_rate);
+    for (int y = 0; y < 3; y++)
+        for (int v = 0; v < 2; v++) {
+            unsigned long n = mbox_pic[y][v];
+            if (!n) continue;
+            unsigned long r = (unsigned long)(mbox_res[y][v] * 10 / tb_rate / n), c = (unsigned long)(mbox_cpu[y][v] * 10 / tb_rate / n);
+            mbox_out("MBOX3 %s %s n=%lu blocks=%lu res=%lu.%02lu cpu=%lu.%02lu\n", name[y], v ? "new" : "old", n, mbox_blk[y][v] / n, r / 100, r % 100, c / 100, c % 100);
+        }
+}
+
 int main(int argc, char **argv, KernelAPI *api)
 {
     unsigned long flags = 0;
@@ -329,6 +365,7 @@ int main(int argc, char **argv, KernelAPI *api)
         if (!*argv[i] || argv[i][0] == '-' ||
             (first && !is_cd(argv[i])) || (flags == MEDIA_NOAUDIO && is_cd(argv[i]))) goto usage;
 
+    mbox_rate(api);
     sndl_init(api);
     int status = 0, failed = 0, count = 0, action = NEXT;
     Item *items = malloc((argc - start) * 99 * sizeof(*items));
@@ -371,6 +408,7 @@ int main(int argc, char **argv, KernelAPI *api)
     if (screen && gfx2_draw_close(screen)) status = 1;
     for (unsigned i = 0; i < used; i += strlen(late + i) + 1) os32_out("%s", late + i);
     src_media_summary();
+    mbox_print();
     if (out_start && sndl_close(action == QUIT || action == ERROR ? SND2_CLOSE_ABORT : SND2_CLOSE_DRAIN))
         status = 1;
 done:

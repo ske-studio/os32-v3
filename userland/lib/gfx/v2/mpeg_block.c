@@ -33,9 +33,11 @@ static int describe(GX *g, const GFX2_VideoFrame *frames[3])
     return 0;
 }
 
-void mpeg_residual(const GFX2_MpegHead *head, const GFX2_MpegItem *c, u32 b, const u32 *level, short residual[64])
+int old_idct_fast(const short in[64], short out[64]);
+int old_flat_fast(int dc, int tail, short out[64]);
+static void residual_body(const GFX2_MpegHead *head, const GFX2_MpegItem *c, u32 b, const u32 *level, short residual[64])
 {
-    if (mpeg_residual_fast(head, c, b, level, residual)) return;
+    if (mbox_v && mpeg_residual_fast(head, c, b, level, residual)) return;
     u32 words[65];
     int intra = c->pred ? 0 : 8 >> head->dc_precision;
     u32 n = mpeg_iq_words(head->matrix[!intra], c->scale, intra,
@@ -59,7 +61,7 @@ void mpeg_residual(const GFX2_MpegHead *head, const GFX2_MpegItem *c, u32 b, con
     for (u32 i = 0; i < n; ++i)
         coeff[(words[i] >> 1) & 63] = (int)words[i] >> 16;
     if (intra) coeff[0] += 1024;
-    if (!mpeg_idct_fast(coeff, residual)) mpeg_idct(coeff, residual);
+    if (!old_idct_fast(coeff, residual)) mpeg_idct(coeff, residual);
 }
 
 /* 前景で 1 枚ずつ、帯の間も同じ面を使う。 */
@@ -73,6 +75,16 @@ void mpeg_cpu_end(void)
         u32 sid = ids[--count];
         (void)GX_CALL(owner, unlock, sid);
     }
+}
+
+unsigned long long mbox_res[3][2], mbox_cpu[3][2];
+u32 mbox_pic[3][2], mbox_blk[3][2], mbox_v, mbox_type;
+void mpeg_residual(const GFX2_MpegHead *head, const GFX2_MpegItem *c, u32 b, const u32 *level, short residual[64])
+{
+    u32 tb = mbox_tb();
+    residual_body(head, c, b, level, residual);
+    mbox_res[mbox_type][mbox_v] += mbox_tb() - tb;
+    mbox_blk[mbox_type][mbox_v]++;
 }
 
 static int open_views(GX *g, const GFX2_MpegHead *head)

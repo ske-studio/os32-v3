@@ -413,6 +413,10 @@ static int mpv_get(void *ctx, MFrame **out)
         h->src[1] = is_b ? fa[old].frame :
                     k && p->type == MPV_P ? fa[dst].frame : (GFX2_VideoFrame){0};
         int cpu = d->vo->dec == 2;
+        static u32 pictures;      /* THROWAWAY */
+        mbox_v = pictures++ & 1;
+        mbox_type = !!h->src[0].fmt + !!h->src[1].fmt;
+        mbox_pic[mbox_type][mbox_v]++;
         int rc = cpu ? mpeg_cpu_begin(d->vo->g, h) : 0;
         if (rc < 0) return rc;
         u32 step = cpu ? 4 * d->cols : p->count;
@@ -424,7 +428,11 @@ static int mpv_get(void *ctx, MFrame **out)
             }
             u32 left = p->start + p->count - i;
             if (step > left) step = left;
-            if (cpu) level = mpeg_cpu_run(h, d->item + i, step, level);
+            if (cpu) {
+                u32 tb = mbox_tb();
+                level = mpeg_cpu_run(h, d->item + i, step, level);
+                mbox_cpu[mbox_type][mbox_v] += mbox_tb() - tb;
+            }
             else rc = gfx2_mpeg_items(d->vo->g, h, d->item + i, step, level);
         }
         if (cpu) mpeg_cpu_end();

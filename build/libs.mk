@@ -147,9 +147,9 @@ LIBMATH_OBJ = $(LIBDIR)/libos32math.a
 UTF8_SRC := lib/utf8.c
 UTF8_OBJ = $(LIB_PREFIX)$(UTF8_SRC:.c=_prog.o)
 GFX2_SRC = $(wildcard userland/lib/gfx/v2/*.c) \
-    userland/lib/gfx/v2/$(ARCH)/mpeg_idct_fast.c userland/lib/gfx/v2/$(ARCH)/mpeg_mc_fast.c sys/hal/gfx/v2/format.c userland/lib/math/trig.c
+    userland/lib/gfx/v2/$(ARCH)/mpeg_idct_fast.c userland/lib/gfx/v2/$(ARCH)/mpeg_idct_old.c userland/lib/gfx/v2/$(ARCH)/mpeg_mc_fast.c sys/hal/gfx/v2/format.c userland/lib/math/trig.c
 ifeq ($(ARCH),ppc)
-$(addprefix $(LIB_PREFIX)userland/lib/gfx/v2/ppc/,mpeg_mc_fast.o mpeg_idct_fast.o): private LIB_FLAGS += -maltivec
+$(addprefix $(LIB_PREFIX)userland/lib/gfx/v2/ppc/,mpeg_mc_fast.o mpeg_idct_fast.o mpeg_idct_old.o): private LIB_FLAGS += -maltivec
 endif
 GFX2_OBJ = $(LIBDIR)/libos32gfx2.a
 $(GFX2_OBJ): $(addprefix $(LIB_PREFIX),$(GFX2_SRC:.c=.o)) $(UTF8_OBJ)

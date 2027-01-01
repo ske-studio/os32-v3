@@ -27,6 +27,10 @@ void mpeg_cpu_end(void);
 const u32 *mpeg_cpu(const GFX2_MpegHead *head, const GFX2_MpegItem *mb, u32 n, const u32 *level,
               struct mpeg_view views[3][3]);
 int mpeg_fast_have(void);
+/* THROWAWAY measuring build 3: v = 1 uses the new residual path */
+extern unsigned long long mbox_res[3][2], mbox_cpu[3][2];
+extern u32 mbox_pic[3][2], mbox_blk[3][2], mbox_v, mbox_type;
+static inline u32 mbox_tb(void) { u32 v; __asm__ volatile("mftb %0" : "=r"(v)); return v; }
 /* w は 8 の倍数。mode の bit 0,1 の方向だけ右に step、下に 1 行余分に読める。
    bit 2 は dst との平均。速い版が 0 を返したら C で処理する。
    dst は控え (16 B 整列) か面。面の時は幅 8N で、整列の約束は無い。src も整列の約束は無い。
