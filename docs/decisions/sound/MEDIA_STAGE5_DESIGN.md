@@ -29,8 +29,9 @@
 | 置き場 → 絵 1 枚 | 絵 1 枚 (約 5 KB、鍵は 15〜40 KB) | 開始符号を 32 bit ずつ探す (`media_unit`)。位置は覚えず毎回頭から | 0 | — |
 | 絵 → pl_mpeg | 絵 1 枚 | `plm_buffer_write` 1 回 (中で memcpy) → すぐ `mq_eat` | 1 | pl_mpeg の控え 64 KiB から (足りなければ中で 2 倍) |
 | pl_mpeg → 面 | 絵 1 枚 | `plm_video_decode` 1 回。中は 1 bit ずつ読む (§2-2、直さない) | 0 | pl_mpeg の中の Y・Cr・Cb (幅は 16 の倍数) × 3 枚 |
-| 面 → VRAM (装置の道) | 絵 1 枚 (126 KB) | 平面ごとに lock 1 回 → 行ごとに `memcpy` (NV12 の色は MMX で 8 + 8 → 16 バイト、PowerMac は 32 bit) → unlock | 1 | VRAM の面 × 3 を順に |
-| 面 → 画面 (CPU の道) | 絵 1 枚 | **元の幅の 1 行を画面の形式まで変換** (MMX 8 画素ずつ / 32 bit の表) → 横の対応表で出来た画素を 1・2・4 バイトずつ拾って出力の行へ → 同じ元の行に当たる行は `memcpy` → **`gfx2_submit` 1 件** → present 1 回 | 2 (行の控え → 出力の枚 → カーネルが画面へ) | 出力の枚 = 的の幅 × 高さ × 1・2・4 バイト |
+| 面 → VRAM (NV12・I420) | 絵 1 枚 (126 KB) | 平面ごとに lock 1 回 → 行ごとに `mpeg_row_fast` か `memcpy` (NV12 の色は MMX で 8 + 8 → 16 バイト、PowerMac は 32 bit) → unlock | 1 | VRAM の面 × 3 を順に |
+| 面 → 主記憶 (YUY2) | 絵 1 枚 (169 KB) | lock 1 回 → 行ごとに Y と Cb・Cr を詰める → unlock | 1 | 主記憶の面 × 3 を順に |
+| 面 → 画面 (CPU の道) | 絵 1 枚 | **元の幅の 1 行を画面の形式まで変換** (MMX 8 画素ずつ / 32 bit の表) → 横の対応表で出来た画素を 1・2・4 バイトずつ拾って出力の行へ → 同じ元の行に当たる行は `memcpy` → 帯ごとに `gfx2_submit` 1 件 → present 1 回 | 2 (行の控え → 出力の枚 → カーネルが画面へ) | 出力の枚 = 的の幅 × 帯の行数 × 1・2・4 バイト |
 | 重ね合わせ | 絵 1 枚 | `GFX2_EXT_OVERLAY_SET` 1 回 | 0 | — |
 - **読みの塊は 32 KiB のまま**。数字: 1.4 Mbps = 172 KiB/秒 = 5.3 塊/秒。HDD は 1 塊 約 12 ms (2.6 MB/s) で 65 ms/秒 (6.5 %、1 枚あたり 2.2 ms)、USB は 4.2 ms で 22 ms/秒 (2.2 %)。128 KiB にすると HDD は 1 回 約 48 ms (2.7 MB/s) で合計は同じ 65 ms/秒、止まる長さだけが 4 倍になり音の余裕 (約 70 ms) の 7 割を 1 回で使う。USB は 8.7 ms × 1.33 回 = 12 ms/秒で、得は 1 % (1 枚あたり 0.3 ms)。
 
@@ -61,7 +62,7 @@
 - `MFrame` は絵を指すだけ: MPEG-1 は pl_mpeg の平面 (`pl`・`pitch`)、MPEG-2 は `MVout` の面 (`vf`)。次の `get` まで有効。
 - `MVout` は復元用の面 3 枚 (MPEG-2 だけ。参照 2 枚と B 用 1 枚) と、それとは別に、重ね合わせ用の 3 枚か CPU の出力の枚を持つ。大きさは偶数に切り捨てた幅・高さ。GX は閉じない。
 - `vout_yuv_row`: 色は BT.601 の狭い範囲 (Y 16〜235)。係数は 64 倍の整数 (74・102・52・25・129)、16 bit の語で飽和し 8 画素ずつ。XRGB8888 はそのまま格納、RGB565 は同じ輪の中で MMX で 4・8 画素ずつ詰める、8 bit は 8 画素ぶんの RGB に 4×4 の並びの dither (位相は**元の x と sy**) を足し、1286 を掛けた上の 16 bit (0〜304 で 51 で割った商と同じ) を段にして番号にする。輪の中は短い `memcpy` を使わない (`-ffreestanding` では関数の呼び出しになる)。画素は両機種とも下位のバイトから書く (V2/format.c `gfx2_px_write`)【確】。PowerMac と端数は 32 bit の C (表 5 本 × 256)。
-- MMX の 2 関数は検査 `ring3_instructions` の `MMX` の表に名前を足し、終わりに `emms`。
+- MMX の 2 関数 (`vout_yuv_row`・`vout_uv_row`) は検査 `ring3_instructions` の `MMX` の表に名前を足し、終わりに `emms`。
 ### 3-2 画面のモード (呼び手 = mplay の仕事。`media_video` は渡された画面のまま使う)
 1. 最初の動画で `gfx2_draw_enter(0, &g)` → `gfx2_draw_screen_info` で幅・高さ・色数。
 2. 色数が 0 でなければ (8 bit か 16 色)、bpp = 16 → 32 の順に `gfx2_draw_mode_pick(g, {幅, 高さ, bpp}, &m)` → 取れたら `gfx2_draw_mode(g, m.id)`。**どちらかが失敗したら次の bpp**、どれもだめなら今のモードのまま (16 色なら `vout_open` が断る)。大きさは替えない。16 色の画面は `gfx2_draw_mode_pick` がいつも NOSYS (GV/modekey.c)【確】。GUI の端末からは GUI のモードを引き継ぐので (V2/session.c `gfx2_session_start`)【確】、16・32 bit なら何もしない。
@@ -69,19 +70,21 @@
 ### 3-3 `vout_open` の決まり
 - 16 色の画面は NOSYS、的の幅か高さが 0 なら INVAL。色数は装置の名前でなく `gfx2_session_info` の値で決める。`gfx2_draw_ident` の `sgen` に 0 は渡せない【確】。
 - **的**: 見せる幅は w × `par_n` ÷ `par_d`、高さは h。画面に収まる最大で縦横比を保ち、偶数に切り捨てて中央に置く。画面は先に黒で塗って 1 回出す。
-- **重ね合わせの道**: NV12 → I420 の順に、VRAM の面 3 枚を取って `OVERLAY_SET` を `check` = 1 で問う (絵の全部 → 的、BILINEAR、鍵なし)。`GFX2_HOW_HW` なら決まり。通らなければ返して次の形式へ (答えは `check` で足りるので `gfx2_ext_caps` は使わない)。
+- **重ね合わせの道**: VRAM の NV12・I420 (ともに BILINEAR)、主記憶の YUY2 (NEAREST) の順に面 3 枚を取り、`OVERLAY_SET` を `check` = 1 で問う (絵の全部 → 的、鍵なし)。`GFX2_HOW_HW` なら決まり。通らなければ返して次の形式へ (答えは `check` で足りるので `gfx2_ext_caps` は使わない)。
+- 面の形式から置き場と SET のフィルターを決める。YUY2 は音が始まる前に面 0 を黒 (16・128・16・128) で埋めて SET を 1 回出す。
 - どれも通らなければ **CPU の道**。8 bit の画面では番号 16〜231 に 216 色 (各 0・51・…・255) を置き、0〜15 は触らない。確保か色の設定に失敗したら `vout_close` で片付ける。
 ### 3-4 `vout_show` の決まり
 - **重ね合わせの道**: 次の面へ、lock が返した刻みで行ごとに書き、`OVERLAY_SET` が成功した時だけ面の番号を替える。直前に外した面は次の SET が成功するまで書かないので、3 枚を順に使う【確】。
+- YUY2 は各行で `vout_uv_row` を 2 回呼ぶ。まず後ろ半分に Cb・Cr を交互に並べ (幅 w/2)、次に行頭から Y とその色を交互に書く (幅 w、Y0・Cb・Y1・Cr の順)。色の 1 行を輝度の 2 行で使う。
 - **CPU の道**: 元の幅の 1 行を画面の形式まで変換してから横に拾う。同じ元の行に当たる出力の行は写す。帯 (32,768 バイト ÷ 出力の 1 行のバイト数、最低 8 行) ごとに HOSTDATA → present。**`.rop` は 0 のまま** (0 以外は INVAL、V2/plan_actual.c `fields`)【確】。fence は待たない (present が順を守る)。
-- **途中の音の補充**: 絵 1 枚を出す時間が音の余裕 (約 70 ms) を超える機械があるので、音がある時は途中で `sndl_pump` を呼ぶ。CPU の道は帯ごと。重ね合わせの道は輝度の面を書き終えた所。
+- **途中の音の補充**: 絵 1 枚を出す時間が音の余裕 (約 70 ms) を超える機械があるので、音がある時は途中で `sndl_pump` を呼ぶ。CPU の道は帯ごと。重ね合わせの道は先頭の平面 (輝度または YUY2) の unlock 後。
 - 垂直同期は mplay からは待たない。Rage 128 の層は、面を替えた後は、次の切り替えの前に、帰線がまだなら装置が待つ (DV/rage128/r128_overlay.c `overlay_lock`、[速さの段](MEDIA_SPEED_DESIGN.md) §3)【確】。
 ### 3-5 装置ごとの違い (道は `vout_open` の `check` = 1 の答えで決まり、装置の名前では分けない)
 | 装置 | mplay が替えた後 | 道 | 注 |
 |---|---|---|---|
 | PC-98 GeForce (Ra266)・PowerMac GeForce | 16 bit | 装置 (NV12、描いて写す) | 8 bit の画面では通らない。面は VRAM、行の刻みは 64 の倍数【確】 |
-| PC-98 hal_emu (NP21/W) | 16 bit | 装置 (NV12 の層) | 的は画面の内、元の幅と高さは偶数 (sys/platform/pc98/video/hal_emu_layer.c)【確】。§3-3 の切り捨てで満たす |
-| PC-98 Trident | 16 bit | CPU | 層は YUY2・NEAREST だけ。試さない |
+| PC-98 hal_emu (NP21/W) | 16 bit | 装置 (NV12 の層、VRAM 不足時は主記憶の YUY2 も試す) | 的は画面の内、元の幅と高さは偶数 (sys/platform/pc98/video/hal_emu_layer.c)【確】。§3-3 の切り捨てで満たす |
+| PC-98 Trident | 16 か 32 bit、切替不可なら 8 bit | 装置 (YUY2・NEAREST) | [動画の層](../realhw/TRIDENT_OVERLAY_DESIGN.md) が VRAM に 1 面も取れなければ CPU。実機未確認 |
 | PC-98 Cirrus・PEGC | 8 bit のまま (ほかのモード無し)【確】 | CPU (216 色 + dither) | present が裏から表へ写す |
 | PC-98 標準 4 面 | — | 断る (§0-9) | 640×400・16 色 |
 | PowerMac Rage 128 | 16 か 32 bit (VRAM が足りる時) | 装置 (I420 の層) | NV12 は無い。Y の刻み 352 → 352、色 176 → 192 で整列 (番地 16、刻み 32・16 の倍数) を満たす【確】。絵は OF の幅・高さ × 2 まで。帰線待ちあり。int-1231l では画面が黒かった (重ね合わせの色の鍵の設定)。直した版で絵が出た (MD §7) |

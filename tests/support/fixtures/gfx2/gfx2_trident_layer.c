@@ -1,11 +1,15 @@
 #define TRI_LAYER_TEST
 #include "gfx2_trident_draw.c"
 
+#include "../fail.h"
+static u16 cr[32];
+static unsigned ncr, ndac;
 static unsigned hides, shows, moved, loaded, old_calls;
 /* DRAW uses the mapped aperture directly. Model the same mapped bytes for
  * cursor writes, independently of the fake's cold-start BAR probe. */
 static int cursor_byte(void *ctx, enum trident_space space, u32 off, u8 v)
 {
+    if (space == TRI_SPACE_REGS && off == TRI_EXT_DAC_DATA) ++ndac;
     if (space != TRI_SPACE_LFB) return count_command(ctx, space, off, v);
     trident_aperture[off] = v;
     return 0;
@@ -14,6 +18,7 @@ static int cursor_byte(void *ctx, enum trident_space space, u32 off, u8 v)
 static int observe_cursor(void *ctx, enum trident_space space, u32 off, u16 v)
 {
     if (space == TRI_SPACE_REGS && off == diag->context->cur_vga_base) {
+        if (ncr < 32) cr[ncr++] = v;
         if ((u8)v == 0x40) ++moved;
         if ((u8)v == 0x44) ++loaded;
         if (v == 0x4150) {
@@ -26,6 +31,62 @@ static int observe_cursor(void *ctx, enum trident_space space, u32 off, u16 v)
         }
     }
     return trident_fake_io.write16(ctx, space, off, v);
+}
+
+static void test_video(u32 a, struct layer_head *h, struct trident_device *d)
+{
+    static const u8 start[] = {0x8f,0x86,0x87,0x88,0x89,0x8a,0x8b,0x8c,0x8d,
+        0x90,0x91,0x92,0x93,0x94,0x80,0x81,0x82,0x83,0x95,0x96,0x8e};
+    struct gfx2_adapter *dev = gfx2_active();
+    GFX2_VideoOverlaySet set = {.h={GFX2_EXT_OVERLAY_SET,sizeof(set)},
+        .f={.fmt=GFX2_VIDEO_FMT_YUY2,.w=10,.h=2},.src={0,0,10,2},
+        .target={12,8,20,4},.filter=GFX2_VIDEO_FILTER_NEAREST};
+    GFX2_VideoOverlayOff off = {.h={GFX2_EXT_OVERLAY_OFF,sizeof(off)}};
+    u32 sid[2], base = 0;
+    for (u32 i=0; i<2; ++i) {
+        FAIL_IF(gfx2_surface_create(a,5,2,GFX2_FMT_XRGB8888,GFX2_POOL_SYSMEM,
+                                    GFX2_USE_RENDER2D,&sid[i]), "video surface");
+        struct gfx2_surf *s = &gfx2_surfs[sid[i] % GFX2_MAX_SURFACES];
+        set.f.p[0] = (GFX2_VideoRef){sid[i],s->gen};
+        for (u32 y=0; y<2; ++y)
+            kmemset((u8 *)s->kva+y*s->pitch, 40+i*2+y, 20);
+        ncr = ndac = 0;
+        FAIL_IF(send_overlay(dev,&set.h) || h->current[0].how != GFX2_HOW_HW, "video SET");
+        if (!i) base = d->video.allocation.off;
+        u32 pos = base + (1-i)*64;
+        for (u32 y=0; y<2; ++y)
+            FAIL_IF(memcmp(trident_aperture+pos+y*32,(u8 *)s->kva+y*s->pitch,20), "back face");
+        if (!i) {
+            FAIL_IF(ncr != sizeof(start) || cr[0]!=0x108f || cr[9]!=0x2090 ||
+                    cr[10]!=0x91 || cr[20]!=0x948e || d->video.color_key, "video setup");
+            FAIL_IF(!ndac || chip.ext_dac[0x57]!=0xc0 || chip.ext_dac[0]!=0x95 ||
+                    chip.ext_dac[0x50] || chip.ext_dac[0x54]!=0xff ||
+                    chip.ext_dac[0x55] || chip.ext_dac[0x56], "video DAC");
+            for (u32 j=0; j<ncr; ++j) FAIL_IF((u8)cr[j]!=start[j], "video sequence");
+        } else FAIL_IF(ndac || ncr!=3, "video address only");
+        u16 *addr = cr + (i ? 0 : 11);
+        for (u32 j=0; j<3; ++j)
+            FAIL_IF(addr[j] != (0x92+j+(((pos >> (3+8*j)) & 255)<<8)), "video address");
+    }
+    ncr = ndac = 0;
+    FAIL_IF(send_overlay(dev,&off.h) || !ndac || ncr || d->video.color_key != 16 ||
+            d->video.allocation.allocated || d->video.layer_sync, "video OFF");
+    u32 end = d->vram.area2d_end, bytes = d->vram.usable_bytes;
+    d->vram.area2d_end = d->vram.usable_bytes = d->vram.first_off + 64;
+    set.check = 1;
+    FAIL_IF(send_overlay(dev,&set.h)!=GFX2_HOW_SW, "video capacity");
+    d->vram.area2d_end = end;
+    d->vram.usable_bytes = bytes;
+    for (u32 w=384; w<=386; w+=2) {
+        struct gfx2_surf f = {.kva=(u8 *)trident_aperture,.pitch=2*w};
+        struct layer_candidate c = {.w=w,.h=2,.frame={&f},.params={
+            .fmt=GFX2_VIDEO_FMT_YUY2,.filter=GFX2_VIDEO_FILTER_NEAREST,
+            .src={0,0,w,2},.target={0,0,w,2}}};
+        u32 how;
+        FAIL_IF(tri_layer_check(d,&c,&how) ||
+                how != (w==384 ? GFX2_HOW_HW : GFX2_HOW_SW), "video line");
+    }
+    FAIL_IF(gfx2_surface_free(sid[0]) || gfx2_surface_free(sid[1]), "video free");
 }
 
 static void test_layer(u32 a, u32 display)
@@ -61,6 +122,7 @@ static void test_layer(u32 a, u32 display)
     if (gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw)) pc98_host_exit(30);
     hides = 0;
     struct layer_head *h = gfx2_active()->head[0].binding.layers;
+    test_video(a, h, d);
     struct layer_candidate c = {.visible=1, .kind=1, .x=2, .y=3, .w=3, .h=1,
         .box={2,3,3,1}, .colors=&h->colors};
     if (!h->io || pages_alloc(&c.cursor, 12)) pc98_host_exit(30);
@@ -114,5 +176,6 @@ static void test_layer(u32 a, u32 display)
     if (gfx2_mode_get(a, 0, GFX2_FMT_RGB565, 1, &mode) ||
         gfx2_mode_set(a, 0, 1, mode.id, display) || hides != 2 || shows != 2 ||
         loaded != 1 || d->cursor.fg != 0xffff) pc98_host_exit(35);
+    FAIL_IF(chip.ext_dac[0x50]!=0x3e || chip.ext_dac[0x51]!=8 || chip.ext_dac[0x55]!=0xff, "mode key");
     pc98_host_exit(0);
 }

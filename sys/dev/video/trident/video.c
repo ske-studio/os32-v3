@@ -52,6 +52,7 @@
  */
 #include "trident.h"
 #include "sys.h"
+#include "gfx_sync.h"
 #define TRY(call) do { int rc = (call); if (rc) return rc; } while (0)
 #define VIDEO_MAX 1024u             /* V:915-916 */
 #define VIDEO_ALIGN 16u             /* V:592,831: pixels / packed bytes */
@@ -61,7 +62,6 @@
 #define VIDEO_US_PER_MS 1000u       /* sys_time_now returns microseconds */
 #define VIDEO_FP 65536             /* xf86XVClipVideoHelper's 16.16 */
 #define VIDEO_VSYNC 8u             /* VGA Input Status 1, bit 3 */
-#define VIDEO_STOP_CONTROL 0x84u    /* V:402,1165: stop overlay */
 #define VIDEO_KEY_BASE 0x50u        /* V:378-379, 9682 */
 
 static int video_out(struct trident_device *d, u8 index, u8 value)
@@ -70,7 +70,7 @@ static int video_out(struct trident_device *d, u8 index, u8 value)
     return trident_write8(d, TRI_SPACE_REGS, TRI_EXT_DAC_DATA, value);
 }
 
-/* V:1332-1343: each start/stop waits for two complete low->high edges. */
+/* V:1332-1343: the first reset waits for two complete low->high edges. */
 int trident_wait_vblank(struct trident_device *d)
 {
     u8 status;
@@ -92,47 +92,42 @@ static u32 video_depth(const struct trident_device *d)
     return d->mode.valid ? d->mode.selected.depth : 8u;
 }
 
+/* The Ra266 machine hung around writes that stop the overlay. CR8E=84 is written only by the
+ * first reset after boot: an unused overlay keeps its last state and only its color key changes. */
+static bool overlay_ready;
+
+/* V:356-362 adaptor setup, D:2090-2093 default packed color key. */
+static u32 video_idle_key(const struct trident_device *d)
+{
+    u32 depth = video_depth(d);
+    if (depth == 8) return 16; /* Duplicate black: quantization picks index 0. */
+    if (depth == 15) return (1u << 10) | (1u << 5) | ((1u << 5) - 2);
+    if (depth == 16) return (1u << 11) | (1u << 5) | ((1u << 5) - 2);
+    return (1u << 16) | (1u << 8) | ((1u << 8) - 2);
+}
+
 int trident_video_reset(struct trident_device *d)
 {
-    static u32 key_depth; /* Single Trident device; depth of the packed key. */
     if (!d) return TRI_E_INVAL;
     u32 depth = video_depth(d);
-    u32 key = d->video.color_key;
-    /* V:356-362 adaptor setup, D:2090-2093 default packed color key.
-     * Surface resets preserve the key until the framebuffer depth changes. */
-    bool reset_key = key_depth != depth ||
-        (!d->video.fix_frame && !d->video.hsync && !d->video.vsync);
-    if (reset_key) {
-        if (depth == 8) key = 0xFF;
-        else if (depth == 15) key = (1u << 10) | (1u << 5) | ((1u << 5) - 2);
-        else if (depth == 16) key = (1u << 11) | (1u << 5) | ((1u << 5) - 2);
-        else key = (1u << 16) | (1u << 8) | ((1u << 8) - 2);
+    if (!overlay_ready) {
+        TRY(video_vblank(d));
+        TRY(trident_indexed_write(d, d->cur_vga_base, 0x8E, 0x84));
+        TRY(video_out(d, 0x57, 0xC0));
+        TRY(trident_indexed_write(d, d->cur_vga_base, 0xBE, 0x26));
+        overlay_ready = true;
     }
-    /* Preserve the S3 reset contract before a selected mode is published. */
-    if (!d->mode.valid) key = 0xFF;
-    TRY(video_vblank(d));
-    TRY(trident_indexed_write(d, d->cur_vga_base, 0x8E, 0x84));
-    TRY(video_out(d, 0x57, 0xC0));
-    TRY(trident_indexed_write(d, d->cur_vga_base, 0xBE, 0x26));
-    TRY(video_out(d, VIDEO_KEY_BASE, (u8)key));
-    TRY(video_out(d, VIDEO_KEY_BASE + 1, depth == 8 ? 0 : (u8)(key >> 8)));
-    TRY(video_out(d, VIDEO_KEY_BASE + 2, depth == 24 ? (u8)(key >> 16) : 0));
+    TRY(tri_video_set_key(d, video_idle_key(d)));
     TRY(video_out(d, VIDEO_KEY_BASE + 4, 0xFF));
     TRY(video_out(d, VIDEO_KEY_BASE + 5, depth == 8 ? 0 : 0xFF));
     TRY(video_out(d, VIDEO_KEY_BASE + 6, depth == 24 ? 0xFF : 0));
-    d->video.color_key = key;
-    if (reset_key) {
-        d->video.fix_frame = VIDEO_FIX_PERIOD;
-        key_depth = depth;
-    }
+    d->video.fix_frame = VIDEO_FIX_PERIOD;
     return 0;
 }
 
-static int video_disable(struct trident_device *d)
+static int video_hide(struct trident_device *d)
 {
-    TRY(video_vblank(d));
-    TRY(trident_indexed_write(d, d->cur_vga_base, 0x8E, VIDEO_STOP_CONTROL));
-    return trident_indexed_write(d, d->cur_vga_base, 0x91, 0);
+    return tri_video_set_key(d, video_idle_key(d));
 }
 
 static int video_clock(struct trident_device *d, u32 *now_ms);
@@ -143,7 +138,9 @@ int tri_video_stop(struct trident_device *d, bool shutdown)
     if (!d) return TRI_E_INVAL;
     d->video.clip_valid = false;
     if (shutdown) {
-        if (d->video.status & TRI_VIDEO_ON) TRY(video_disable(d));
+        if (d->video.layer_sync) gfxsync_unbind(d->video.layer_sync);
+        d->video.layer_sync = NULL;
+        if (d->video.status & TRI_VIDEO_ON) TRY(video_hide(d));
         if (d->video.allocation.allocated)
             TRY(tri_vram_free(d, &d->video.allocation));
         d->video.status = 0;
@@ -451,7 +448,7 @@ int tri_video_surface_stop(struct trident_device *d, struct tri_video_surface *s
 {
     if (!d || !s) return TRI_E_INVAL;
     if (s->on) {
-        TRY(video_disable(d));
+        TRY(video_hide(d));
         s->on = false;
     }
     return 0;
@@ -480,7 +477,6 @@ int tri_video_surface_display(struct trident_device *d, struct tri_video_surface
      * failure must not leave its old OFF timer targeting the new surface. */
     if (d->video.status & TRI_VIDEO_ON) TRY(video_clock(d, &now_ms));
     if (d->video.color_key != key) TRY(tri_video_set_key(d, key));
-    TRY(trident_video_reset(d));
     TRY(video_fill_key(d, &box, true));
     dh = dst->y2 - dst->y1;
     video_doublescan(d, &box, &dh);
@@ -508,7 +504,7 @@ void tri_video_tick(struct trident_device *d, u32 now_ms)
     if (!d->video.polling) return;
     if (d->video.status & TRI_VIDEO_OFF_TIMER) {
         if (d->video.off_time < now_ms) {
-            rc = video_disable(d);
+            rc = video_hide(d);
             if (rc) { d->video.last_rc = rc; return; }
             d->video.status = TRI_VIDEO_FREE_TIMER;
             d->video.free_time = now_ms + VIDEO_FREE_DELAY;
@@ -597,8 +593,86 @@ static int video_fix_frame(struct trident_device *d)
     hs = (cr[1] + ((cr[2] >> 5) & 3)) << 3;
     vt = cr[3] | ((cr[4] & 1) << 8) | ((cr[4] & 0x20) << 4);
     vs = cr[5] | ((cr[4] & 4) << 6) | ((cr[4] & 0x80) << 2);
-    d->video.hsync = ht - hs + 23 + 7 + d->settings.hsync_skew;
+    /* The reference adds 7 more on the 9682; Ra266 then shows the picture 7 pixels to the right. */
+    d->video.hsync = ht - hs + 23 + d->settings.hsync_skew;
     d->video.vsync = vt - vs - 2 + d->settings.vsync_skew;
     d->video.fix_frame = 0;
+    return 0;
+}
+
+static u32 layer_pitch(u32 w)
+{
+    return (2 * w + VIDEO_ALIGN - 1) & ~(VIDEO_ALIGN - 1);
+}
+
+static bool layer_ready(const struct tri_video_state *v, u32 w, u32 h)
+{
+    return v->layer_sync && v->layer_w == w && v->layer_h == h;
+}
+
+bool tri_video_layer_fits(struct trident_device *d, u32 w, u32 h)
+{
+    struct tri_vram_block trial = {0};
+    if (layer_ready(&d->video, w, h)) return true;
+    trident_draw_drop(d, true);
+    u32 bytes = layer_pitch(w) * h;
+    if (video_allocate(d, &trial, 2 * bytes) && video_allocate(d, &trial, bytes)) return false;
+    return !tri_vram_free(d, &trial);
+}
+
+int tri_video_layer_open(struct trident_device *d, u32 w, u32 h)
+{
+    struct tri_video_state *v = &d->video;
+    if (layer_ready(v, w, h)) return 0;
+    TRY(tri_video_stop(d, true));
+    trident_draw_drop(d, true);
+    u32 pitch = layer_pitch(w), bytes = pitch * h;
+    u8 faces = 2;
+    if (video_allocate(d, &v->allocation, 2 * bytes)) {
+        if (video_allocate(d, &v->allocation, bytes)) return TRI_E_CAP_TOO_SMALL;
+        faces = 1;
+    }
+    struct tri_surface frames = {.off=v->allocation.off, .bytes=faces*bytes, .pitch=pitch,
+                                 .cpp=2, .width=w, .height=faces*h};
+    if (tri_v_sync_bind(d, &frames, &v->layer_sync)) {
+        tri_vram_free(d, &v->allocation);
+        return TRI_E_CAP_TOO_SMALL;
+    }
+    v->layer_w = w;
+    v->layer_h = h;
+    v->layer_pitch = pitch;
+    v->faces = faces;
+    v->face = 0;
+    v->fix_frame = VIDEO_FIX_PERIOD;
+    return 0;
+}
+
+int tri_video_layer_frame(struct trident_device *d, const u8 *yuy2, u32 src_pitch,
+                          const struct tri_rect *src, const struct tri_rect *dst,
+                          u32 key, bool setup)
+{
+    struct tri_video_state *v = &d->video;
+    u32 next = (v->face ^ 1) & (v->faces - 1);
+    TRY(gfxsync_write_rows(v->layer_sync, 0, next * v->layer_h, v->layer_w,
+                           v->layer_h, yuy2, src_pitch));
+    u32 off = v->allocation.off + next * v->layer_pitch * v->layer_h;
+    if (setup) {
+        struct tri_rect s, box;
+        int rc = video_clip(d, v->layer_w, v->layer_h, src, dst, &s, &box);
+        if (rc <= 0) return rc;
+        u32 top = (s.y1 >> 16) * v->layer_pitch;
+        v->layer_skip = top + ((s.x1 >> 15) & ~1);
+        TRY(video_fix_frame(d));
+        TRY(video_display(d, TRI_VIDEO_YUY2, off + top, v->layer_pitch / 2, s.x1, &box,
+                          src->x2 - src->x1, src->y2 - src->y1,
+                          dst->x2 - dst->x1, dst->y2 - dst->y1));
+        if (key != v->color_key) TRY(tri_video_set_key(d, key));
+        v->status = TRI_VIDEO_ON;
+    } else {
+        u32 addr = (off + v->layer_skip) >> 3;
+        TRY(video_pair(d, 0x92, addr));
+        TRY(trident_indexed_write(d, d->cur_vga_base, 0x94, (addr >> 16) & 7));
+    }
+    v->face = next;
     return 0;
 }

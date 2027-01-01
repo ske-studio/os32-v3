@@ -296,10 +296,13 @@ int tri_pattern_upload(struct trident_device *d, const u8 rows[8], u32 *off)
     if (!d || !rows || !off) return TRI_E_INVAL;
     if (!d->accel.initialized || !d->accel.pattern.allocated) return TRI_E_NOSYS;
     TRY(tri_sync(d));
-    for (u32 row = 0; row < TRI_PATTERN_BYTES; ++row) {
-        if (!d->io || !d->io->write8) return TRI_E_INVAL;
+    if (!d->io || !d->io->write32) return TRI_E_INVAL;
+    /* PC-98 is little endian, row zero occupies the low byte. */
+    for (u32 row = 0; row < TRI_PATTERN_BYTES; row += 4) {
+        u32 word;
+        __builtin_memcpy(&word, rows + row, sizeof(word));
         KDEBUG_ACCOUNT(++d->accel.io_accesses);
-        TRY(trident_write8(d, TRI_SPACE_LFB, d->accel.pattern.off + row, rows[row]));
+        TRY(trident_write32(d, TRI_SPACE_LFB, d->accel.pattern.off + row, word));
     }
     *off = d->accel.pattern.off;
     return TRI_OK;

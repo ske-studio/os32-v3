@@ -19,13 +19,16 @@ int ge_fake_write(void *ctx, enum trident_space space, u32 off, u8 value)
     u32 w = word(chip, 0x2140)+1, h = word(chip, 0x2142)+1;
     u32 flags = word(chip, 0x2128);
     bool copy = (flags & ~0x300u) == 4;
+    bool pattern = (flags & ~0x1000u) == 0x22;
+    u32 base = word(chip, 0x2134) << 6;
+    if (pattern && base >= TRI_FAKE_REAL_BYTES) return TRI_E_INVAL;
     bool line = value == 4 && (flags & ~0x700u) == 0xc000;
     u32 mode = word(chip, 0x2122);
     bool keyed = copy && (mode & 0x200);
     if (keyed) mode &= ~0x200;
     u32 cpp = mode == 0x109 ? 2 : 1;
     if ((!line && value != 1) || (cpp == 1 && mode != 0x104) ||
-        (!line && !copy && flags != 0x4020 && flags != 0x4000)) return TRI_E_INVAL;
+        (!line && !copy && !pattern && flags != 0x4020 && flags != 0x4000)) return TRI_E_INVAL;
     u32 sx = word(chip, 0x213c), sy = word(chip, 0x213e);
     int dx = flags & 0x200 ? -1 : 1, dy = flags & 0x100 ? -1 : 1;
     if (copy) {
@@ -48,7 +51,13 @@ int ge_fake_write(void *ctx, enum trident_space space, u32 off, u8 value)
             u32 col = x+i*dx, row = line ? y : y+j*dy;
             if (col >= 1024 || row >= TRI_FAKE_REAL_BYTES/(1024*cpp)) return TRI_E_INVAL;
             u8 *dst = chip->vram + (row*1024 + col)*cpp;
-            if (copy) {
+            if (pattern) {
+                u32 rows;
+                __builtin_memcpy(&rows, chip->vram + base + (row & 4), 4);
+                bool ink = rows & (0x80u << (8 * (row & 3)) >> (col & 7));
+                if (!ink && (flags & 0x1000)) continue;
+                fg = word(chip, ink ? 0x212c : 0x2130);
+            } else if (copy) {
                 col = sx+i*dx; row = sy+j*dy;
                 if (col >= 1024 || row >= TRI_FAKE_REAL_BYTES/(1024*cpp)) return TRI_E_INVAL;
                 u8 *src = chip->vram + (row*1024 + col)*cpp;

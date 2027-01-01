@@ -1002,6 +1002,98 @@ static int palblit(u32 a, u32 gen)
 
 #include "gfxdiag_calc.h"
 
+enum { GE_W = 32, GE_H = 24 };
+static char ge_lines[3][96];
+static const char *const ge_names[] = {"pattern", "key", "line"};
+
+static int ge_draw(u32 a, u32 gen, u32 dst, int test, int cpp, u32 *pixels)
+{
+    static const u8 rows[2][8] = {{0x81,0x42,0x24,0x18,0x10,0x20,0x40,0x80},
+                                  {1,3,7,15,31,63,127,255}};
+    GFX2_Op fill = {.op=GFX2_OP_FILL, .dst=dst, .dw=GE_W, .dh=GE_H,
+                    .rop=GFX2_ROP_PATCOPY, .fg.v=37};
+    GFX2_Op ops[6] = {fill};
+    u32 n = 1, done = 0, fence = 0;
+    if (test == 0) {
+        GFX2_Op pat = {.op=GFX2_OP_SET_PATTERN, .data=(u32)rows[0], .fg.v=201, .bg.v=68};
+        fill.flags = GFX2_F_PAT;
+        fill.fg.v = 0;
+        ops[n++] = pat;
+        ops[n++] = fill;
+        pat.data = (u32)rows[1];
+        pat.bg.x = GFX2_CX_TRANSPARENT;
+        pat.fg.v = 107;
+        fill.flags |= GFX2_F_CLIP;
+        fill.cx = 3; fill.cy = 5; fill.cw = 21; fill.ch = 13;
+        ops[n++] = pat;
+        ops[n++] = fill;
+    } else if (test == 1) {
+        fill.dw = 8;
+        fill.fg.v = 7;
+        ops[n++] = fill;
+        fill.dx = 8;
+        fill.fg.v = 201;
+        ops[n++] = fill;
+        ops[n++] = (GFX2_Op){.op=GFX2_OP_COPY, .src=dst, .dst=dst, .dx=16,
+            .sw=16, .dw=16, .sh=GE_H, .dh=GE_H, .rop=GFX2_ROP_SRCCOPY,
+            .flags=GFX2_F_SRCKEY, .skey={.v=7, .x=7}};
+    } else {
+        ops[n++] = (GFX2_Op){.op=GFX2_OP_LINE, .dst=dst, .dx=-485, .dy=-10, .sx=530, .sy=35,
+            .flags=GFX2_F_CLIP, .cx=3, .cy=2, .cw=25, .ch=20, .rop=GFX2_ROP_PATCOPY, .fg.v=201};
+    }
+    ops[n++] = (GFX2_Op){.op=GFX2_OP_READBACK, .src=dst, .sw=GE_W, .sh=GE_H,
+                         .pitch=GE_W*cpp, .data=(u32)pixels};
+    int rc = api->gfx2_submit(a, ops, n, gen, &done, &fence);
+    if (!rc && fence) rc = api->gfx2_fence_wait(a, fence, 1000);
+    return rc ? rc : done != n;
+}
+
+static u32 ge_pixel(const u32 *p, int i, int cpp)
+{
+    if (cpp == 1) return ((const u8 *)p)[i];
+    if (cpp == 4) return p[i];
+    u16 v;
+    __builtin_memcpy(&v, (const u8 *)p + 2*i, 2);
+    return v;
+}
+
+static int ge(u32 a, u32 gen, u32 fmt)
+{
+    static u32 got[GE_W*GE_H], want[GE_W*GE_H];
+    int cpp = fmt == GFX2_FMT_INDEX8 ? 1 : fmt == GFX2_FMT_RGB565 ? 2 : 4;
+    stage = "surface";
+    u32 draw, ref;
+    int rc = api->gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw);
+    if (!rc) rc = api->gfx2_surface_create(a, GE_W, GE_H, fmt, GFX2_POOL_SYSMEM, GFX2_USE_RENDER2D, &ref);
+    if (rc) return rc;
+    int failed = 0;
+    for (int k = 0; k < 3; ++k) {
+        char *line = ge_lines[k];
+        rc = ge_draw(a, gen, draw, k, cpp, got);
+        if (!rc) rc = ge_draw(a, gen, ref, k, cpp, want);
+        if (rc) {
+            snprintf(line, sizeof(ge_lines[k]), "ge %s FAIL rc=%d\n", ge_names[k], rc);
+            failed = 1;
+            continue;
+        }
+        int i = 0;
+        while (i < GE_W*GE_H*cpp/4 && got[i] == want[i]) ++i;
+        i *= 4/cpp;
+        if (i == GE_W*GE_H) {
+            snprintf(line, sizeof(ge_lines[k]), "ge %s PASS\n", ge_names[k]);
+            continue;
+        }
+        /* Only the first differing word needs individual pixel values. */
+        while (ge_pixel(got, i, cpp) == ge_pixel(want, i, cpp)) ++i;
+        snprintf(line, sizeof(ge_lines[k]), "ge %s FAIL x=%d y=%d got=%lx want=%lx\n",
+                 ge_names[k], i%GE_W, i/GE_W, (unsigned long)ge_pixel(got, i, cpp),
+                 (unsigned long)ge_pixel(want, i, cpp));
+        failed = 1;
+    }
+    rc = api->gfx2_surface_free(ref);
+    return rc ? rc : failed;
+}
+
 static int run(GX *g, const char *item)
 {
     stage = "adapter";
@@ -1016,6 +1108,7 @@ static int run(GX *g, const char *item)
         if (!strcmp(item, "3d")) return check_3d(g, info.driver);
         if (!strcmp(item, "dev")) return device(a);
         rc = api->gfx2_session_info(a, &session);
+        if (!rc && !strcmp(item, "ge")) return ge(a, session.adapter_gen, session.transfer_fmt);
         if (!rc && !strcmp(item, "calc")) return calc_run(g, a, session.adapter_gen);
         if (!rc && !strcmp(item, "palblit")) return palblit(a, session.adapter_gen);
         if (!rc && !strcmp(item, "stretch8")) return stretch8(a, session.adapter_gen);
@@ -1067,10 +1160,10 @@ int main(int argc, char **argv, KernelAPI *kernel)
     }
     int is_video = !strcmp(item, "video");
     int is_overlay = !strcmp(item, "overlay");
-    if (argc > 2 || (!is_overlay && !is_video && strcmp(item, "dev") && strcmp(item, "3d") && strcmp(item, "display") && strcmp(item, "owner") &&
+    if (argc > 2 || (!is_overlay && !is_video && strcmp(item, "ge") && strcmp(item, "dev") && strcmp(item, "3d") && strcmp(item, "display") && strcmp(item, "owner") &&
                      strcmp(item, "surface") && strcmp(item, "mode") && strcmp(item, "rotate") &&
                      strcmp(item, "scroll") && strcmp(item, "stretch8") && strcmp(item, "palblit") && strcmp(item, "calc"))) {
-        print("Usage: gfxdiag [display|owner|surface|stretch8|palblit|calc|mode|rotate|video|overlay|mpeg|3d|dev|scroll|legacy [step]] [-t seconds]\n");
+        print("Usage: gfxdiag [display|owner|ge|surface|stretch8|palblit|calc|mode|rotate|video|overlay|mpeg|3d|dev|scroll|legacy [step]] [-t seconds]\n");
         return 2;
     }
     GX *g;
@@ -1081,6 +1174,19 @@ int main(int argc, char **argv, KernelAPI *kernel)
         if (!rc) { stage = "close"; rc = close_rc; }
     }
     char line[64];
+    if (!strcmp(item, "ge")) {
+        for (int i = 0; i < 3; ++i) {
+            if (!ge_lines[i][0])
+                snprintf(ge_lines[i], sizeof(ge_lines[i]), "ge %s FAIL %s rc=%d\n", ge_names[i], stage, rc);
+            int len = strlen(ge_lines[i]);
+            if (api->sys_write(1, ge_lines[i], len) != len) return 1;
+        }
+        if (rc && !strcmp(stage, "close")) {
+            int len = snprintf(line, sizeof(line), "ge FAIL close rc=%d\n", rc);
+            api->sys_write(1, line, len);
+        }
+        return !!rc;
+    }
     if (is_video && video_hw >= 0) {
         snprintf(line, sizeof(line), "gfxdiag video caps hw=%d\n", video_hw);
         print(line);

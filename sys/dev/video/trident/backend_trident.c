@@ -462,7 +462,23 @@ int tri_hal_dpms(u8 head, u32 state)
     if (!probe()) return OS32_ERR_NOSYS;
     int rc = trident_dpms_set(&device, (enum trident_dpms)state);
     if (rc) { remember(TRI_STEP_ACTIVE, rc); report(TRI_STEP_ACTIVE, rc); }
+    else device.dpms = state;
     return hal_rc(rc);
+}
+
+static int tri_hal_vsync(u8 head, u32 after, u32 deadline, u32 *seen)
+{
+    static u32 count;
+    (void)deadline;
+    if (head) return OS32_ERR_INVAL;
+    if (!drawable()) return OS32_ERR_NOSYS;
+    if (count == after) {
+        if (device.dpms != TRI_DPMS_ON) return OS32_ERR_TIMEOUT;
+        if (trident_wait_vblank(&device)) return OS32_ERR_IO;
+        ++count;
+    }
+    *seen = count;
+    return 0;
 }
 
 static int cursor_result(int rc)
@@ -574,7 +590,7 @@ int tri_hal_mode(u32 id)
     accel_counters(ops, accesses);
     if (rc) return mode_failure(TRI_STEP_ACTIVE, rc);
     rc = tri_video_stop(&device, true);
-    /* A failed overlay disable must retain its live allocation; do not reuse
+    /* A failed color key write must retain its live allocation; do not reuse
      * it for a new framebuffer. The existing screen remains available. */
     if (rc) {
         device.video.last_rc = rc;
@@ -602,6 +618,10 @@ int tri_hal_mode(u32 id)
     device.mode.features &= ~TRI_CAP_VIDEO | video_feature;
     rc = trident_adjust_frame(&device);
     if (rc) return mode_failure(TRI_STEP_MODE, rc);
+    /* V:225-303, called at D's ScreenInit: the overlay keeps running, so its key and
+     * mask must match the new depth. */
+    rc = trident_video_reset(&device);
+    if (rc) return mode_failure(TRI_STEP_CLIENT, rc);
     device.mode.display = device.res->display;
     device.mode.client = device.res->client_surface;
     device.mode.generation = device.res->generation;
@@ -614,7 +634,6 @@ int tri_hal_mode(u32 id)
         rc = trident_present(&device, 0, 0, device.mode.client.width, device.mode.client.height);
         if (rc) return mode_failure(TRI_STEP_CLIENT, rc);
     }
-    /* No EnterVT video reset, no present-driven tick. */
     device.screen_ready = true;
     device.step = TRI_STEP_ACTIVE;
     publish_mode();
@@ -660,5 +679,5 @@ GfxBackend trident_backend_ops = {
     .set_palette = set_palette, .enter = enter, .leave = leave,
     .bb_pitch = TRI_PITCH, .bb_format = GFX_BB_PACKED8,
     .modes = modes, .mode_count = 1,
-    .set_mode = tri_hal_mode, .dpms = tri_hal_dpms
+    .set_mode = tri_hal_mode, .dpms = tri_hal_dpms, .vsync = tri_hal_vsync
 };

@@ -173,7 +173,7 @@ MOD_trident_SRCS := $(addprefix sys/dev/video/trident/,trident_body.c trident_dr
     probe.c regs.c default_dac.c state_save.c state_restore.c pc98_init.c vram.c mode_640.c) \
     sys/platform/pc98/video/route_ra266.c sys/platform/pc98/ra266_bwce.c \
     $(addprefix sys/dev/video/trident/,present.c palette.c screen.c video.c accel.c cursor.c \
-    layer_cursor.c ddc1.c dpms.c lifecycle.c)
+    layer_cursor.c layer_video.c ddc1.c dpms.c lifecycle.c)
 MOD_trident_RESIDENT := sys/dev/video/trident/trident_module.c
 
 MODULES += usb

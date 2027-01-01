@@ -288,6 +288,8 @@ v2.1 の到達点は [RELEASE_v2.1.md](RELEASE_v2.1.md)、残件は各票の状�
 | [tasks/realhw/TASK_USB.md](tasks/realhw/TASK_USB.md) | PCI の USB カード (NEC uPD720101) の土台と USB HID |
 | [tasks/realhw/TASK_TRIDENT_DRIVER.md](tasks/realhw/TASK_TRIDENT_DRIVER.md) | 内蔵 Trident (1023:9660) ドライバ。ユーザー決定「Cirrus はエミュレータ用、実機は Trident」 |
 | [decisions/realhw/TRIDENT_GE_DESIGN.md](decisions/realhw/TRIDENT_GE_DESIGN.md) | Ra266 の Trident TGUI9682 描画機能の段階実装と実機受入 |
+| [decisions/realhw/TRIDENT_2D_DESIGN.md](decisions/realhw/TRIDENT_2D_DESIGN.md) | 同じ装置の使っていない 2D の機能 (16 ビット色・柄・色鍵・切れた線・帰線待ち) を GFX2 につなぐ |
+| [decisions/realhw/TRIDENT_OVERLAY_DESIGN.md](decisions/realhw/TRIDENT_OVERLAY_DESIGN.md) | 同じ装置の動画の重ね合わせ回路を GFX2 の動画の層につなぐ (mplay) |
 | [tasks/realhw/TASK_LAN_82557.md](tasks/realhw/TASK_LAN_82557.md) | 内蔵 LAN (Intel 82557) のドライバ |
 | [tasks/realhw/TASK_GEFORCE6200.md](tasks/realhw/TASK_GEFORCE6200.md) / [GEFORCE6200_VBIOS.md](tasks/realhw/GEFORCE6200_VBIOS.md) | 増設の GeForce 6200 (NV44A、PCI 0:13.0) の観測と初期化 / VBIOS について分かっていること (表・init script・命令・メモリと PLL・出力) |
 | [tasks/realhw/TASK_REALHW_RECOVER.md](tasks/realhw/TASK_REALHW_RECOVER.md) | 実機試験を決まった状態へ戻す処理 (realhw_recover)。確定設計は [recover](design/kdebug/recover.md) と [GF 初期化](design/kdebug/gfinit.md) (票の §6 から辿る) |

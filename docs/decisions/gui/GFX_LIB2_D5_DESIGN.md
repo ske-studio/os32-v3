@@ -29,14 +29,14 @@
 |面と転送|sys/hal/gfx/v2/surface.c（gfx2_surf_get・gfx2_surf_destroy・gfx2_surface_create・gfx2_surface_desc）、sys/hal/gfx/v2/gfx2_int.h（gfx2_surf・GFX2_OWNER_SCREEN・gfx2_cpu_begin・gfx2_surf_quiesce） の gfx2_surf・lookup/free・CPU begin/end。sys/hal/gfx/v2/display.c（gfx2_present） の raw present は dirty 交差を扱う。段0 C の実書込み区間と、詳細1・2の確定画素を使う。sys/hal/gfx/v2/format.c（gfx2_px_read・gfx2_px_write・gfx2_to_argb・gfx2_from_argb・gfx2_yuv_argb） は LE 画素と整数変換。|
 |カーソルの実装|sys/hal/gfx/gfx_hal2.h（GfxBackendV2） と sys/hal/gfx/v2/gfx2_v1_display.h（gfx2_display_cursor_image・gfx2_display_cursor_show） は KVA と v1 hook を要する。sys/dev/video/geforce/gf_v2_display.c（gf_v2_cursor_image・gf_v2_cursor_show） は head と ARGB 面を解決。sys/dev/video/geforce/display/cursor.c（cursor_position・gf4_cursor_apply・gf4_cursor_move・cursor_input・gf4_cursor_image） は位置・PM・32/64正方形・予約領域を検査し、非表示→画像転送→番地・位置設定。中間 alpha の補正あり。|
 |9682 の実装|sys/dev/video/trident/backend_trident.c（publish_mode・tri_hal_cursor_image・tri_hal_cursor_show・diagnostics）、sys/dev/video/trident/cursor.c（cursor_supported・tri_cursor_init・cursor_pixel・tri_cursor_convert・tri_cursor_colors・tri_cursor_show）。予約成功・SW指定なし・8bpp mux 外。最大64×64、透明と不透明2色。色検証→source/mask→色・画像番地、負座標の原点補正。sys/dev/video/trident/trident.h（TRI_CURSOR_WIDTH・TRI_CURSOR_RESERVE_BYTES） は寸法・予約量。|
-|保持型動画|sys/dev/video/trident/video.c（video_disable・tri_video_set_key・video_zoom・video_display・video_fill_key・video_doublescan・tri_video_put・tri_video_query）。sys/dev/video/trident/backend_trident.c（tri_hal_mode・diagnostics） は診断表への露出。旧 put は公開 gfx2 に接続しない。tri_video_query/put/stop の対象は RV16・YUY2・YV12、上限1024、YV12 は CPU で packed 化。色鍵塗りは表示面を指し RAM fallback は client にも書く。既存 put のままでは独立した確定画像を保てない。|
+|保持型動画|sys/dev/video/trident/video.c（video_hide・tri_video_set_key・video_zoom・video_display・video_fill_key・video_doublescan・tri_video_put・tri_video_query）。sys/dev/video/trident/backend_trident.c（tri_hal_mode・diagnostics） は診断表への露出。旧 put は公開 gfx2 に接続しない。tri_video_query/put/stop の対象は RV16・YUY2・YV12、上限1024、YV12 は CPU で packed 化。色鍵塗りは表示面を指し RAM fallback は client にも書く。[段 9t](../realhw/TRIDENT_OVERLAY_DESIGN.md) の layer_video.c は主記憶の YUY2・NEAREST を受け、gfxsync で VRAM の裏面に写して番地を切り替える。鍵なしは HAL が 0 を塗る。|
 |物理表示の境界|sys/platform/pc98/gfx_selector.c（g_backend_list）（x86 側5種の登録）、sys/dev/video/of_fb/backend_of_fb.c（saved・of_fb_bind・transfer・palette）。of_fb には保護行がある。sys/dev/video/of_fb/of_fb_v2.c（of_fb_v2） の cursor 表は v1 に委譲する。|
 
 ### ハードの根拠と採用範囲
 
 - NVIDIA 製品表 PureVideo Product Comparison p.1 の AGP 6200 は動画処理の製品分類。PCI 10de:0221 は envytools f102b82（MIT）docs/hw/pciid.rst:561、NVIDIA 著 xf86-video-nv 8234bce（MIT）src/nv_driver.c:325。refs/geforce6200/LICENSES.md:17 のとおり頭書きのない nv_video.c は挙動確認のみ。src/nv_video.c:290–309 の専用 overlay 選択条件から 022x は外れる。xf86-video-nouveau 4ee596fb3a3f（MIT）src/nouveau_xv.c:1927–1944 の専用面選択にも NV44A は入らない。src/nouveau_xv.c:2228–2230、src/nv40_xv_tex.c:211–242 の NV40 系 textured video は render target に描く。詳細4の VIDEO_BLIT は DRAW を更新し、表示は後の present。OS32 で専用面は未検出。0221 の保持型 overlay の hw/now_hw はともに0。[メーカー製品表](https://www.nvidia.com/docs/CP/11036/PureVideo_Product_Comparison.pdf)
 - 同じ NVIDIA ドライバ src/nv_cursor.c:214–267 の ARGB 本体と sys/dev/video/geforce/display/cursor.c（gf4_cursor_image） の hide→予約画像へ転送→番地→再表示が GF の根拠。SW と量子化が一致する不透明色と透明画素を初版の HW 対象にする。半透明は共通整数式で出す。
-- Trident は xf86-video-trident d72dd04c1969（MIT/X11）src/trident_dac.c:1046–1214 の色・位置・画像・有効化を参照。動画の専用面は Ra266 で適合 mode が確認できるまで対象外。
+- Trident は xf86-video-trident d72dd04c1969（MIT/X11）src/trident_dac.c:1046–1214 の色・位置・画像・有効化を参照。動画の専用面は trident.mod の層が使う ([TRIDENT_OVERLAY_DESIGN](../realhw/TRIDENT_OVERLAY_DESIGN.md))。
 
 ### x86 と PowerPC
 
@@ -77,7 +77,7 @@ head 無指定の各欄は独立に集約する。hw は adapter の検出・形
 |検出と実行経路|能力値と境界|
 |---|---|
 |4面、PEGC、Cirrus、of_fb、10de:0221|保持型 SET/OFF は 0/0/1/1。物理動画面の検出なし。カーソルは GF の適合画像に HW、ほかは SW。物理コネクタ・TV の検出は詳細2の値を維持。|
-|9682、YUY2・nearest|active 9682 の識別と T/video.c の YUY2 専用面選択が hw=1 の根拠。SW 登録後 1/0/1/1。直接 YUY2 は初版全 mode で now_hw=0。実面 how=SW、実行は snapshot を整数変換する。|
+|9682、YUY2・nearest|active 9682 の識別と T/video.c の YUY2 専用面選択が hw=1 の根拠。SW 登録後、層の条件が合う mode で 1/1/1/1。層は主記憶の YUY2・NEAREST を装置で出し、条件に合わない絵は how=SW で snapshot を整数変換する。|
 |9682、他の14組・OFF|他の SET は 0/0/1/1、OFF は 1/0/1/1。hw の根拠は下の「gfx2_ext_caps」。|
 |予約段|SET/OFF の check・能力は [境目の表 v4](GFX_LIB2_SHARED.md) の S-L-4、S-L-5、S-R-3。|
 |実面・空交差・OFF|適法でも転送不能な plane は照会 NOSUPPORT／実行は NOSYS。空 SET は全 plane が適合すれば SW／snapshot 保持・出力0。OFF は SW 表示中なら SW／DRAW 再描画、未設定なら SW／成功0・出力0。|
@@ -126,7 +126,7 @@ USER の生成 wrapper が範囲を見るのは header の 8 B まで（今の�
 **gfx2_ext_caps（5c-1）。** V/extended.c の gfx2_ext_caps_for が、code 4・5 と B(4,F,k) の 15 値を V/overlay.c の gfx2_overlay_caps へ渡す（5b までは今のとおり基本 4・5 は全 0、細分は INVAL）。
 
 - hw: struct gfx_provider の u8 overlay_fmt と u8 overlay_filter は専用の層の形式と拡大を表す。B(4,f,k) は形式の bit f と拡大の bit k が両方立つ時に 1。基本 4 と停止 5 は overlay_fmt が非零なら 1。Trident は YUY2・nearest、Rage 128 は YUY2・UYVY・I420・YV12 と拡大 3 種。詳しくは [GFX_OVERLAY_DIAG §6](GFX_OVERLAY_DIAG.md)。
-- now_hw は保持型 SET・OFF とも全 mode で 0。5e の装置表はカーソルだけを HW の候補にする。
+- now_hw: その head の今の mode で `overlay_route` が HW を答える時に 1 (SET は層の照会、OFF は表示中の動画が装置の層の時)。
 - now_sw・exact: attached で binding のある head が 1 つ以上あれば 1・1、無ければ 0・0。
 
 **カーソルの 3 口（5d-1）。** 署名は今のまま（世代の引数を足さない）。binding のある head では V/cursor_layer.c が受ける。image の順は次のとおり。
@@ -240,6 +240,7 @@ gfx2_adapter_register（V/backend_reg.c）の native 表の確かめに front_ro
 **標準4面（5b-5）。** P/planar_present.c の pc98_native_present の中で、行ごとに layer_rows_hit を見る。当たらない行は今のまま。当たる行は、区間を 8 画素の境界に広げ、mask の中は draw、外は saved から 1 画素 1 番号の行を作り、layer_compose_row で層を重ね、4 面の byte に詰めて front へ書く。saved には今のとおり mask の中の draw だけを入れる（層は入れない）。全面（DP の経路）は、裏の bank を draw で埋めた後、当たる行だけ同じ手で合成した byte を上書きし、今の帰線待ち → DP → saved に draw 全面、の順。層の移動・表示・消去（layer_repaint）は、HAL が 8 画素の境界に広げた区間で base_row（saved を番号で読む）→ 合成 → front_row。旧 present（P/gfx_vram.c の _flush_dirty_queue の binding のある枝）は、今のとおり CLIENT を front と saved に書いた後、書いた矩形ごとに layer_repaint を 1 回呼ぶ（層が当たる行だけ出し直す）。旧 API の側に足すのはこの 1 つ。
 
 **layer_set と再評価（5b-4）。** 層を入れ替える口は V/layer_head.c の layer_set の 1 つで、5c-1 の SET・OFF と 5d-1 のカーソルが呼ぶ（5b-4 の受入は host fixture が直に呼ぶ。5b-3 の受入は fixture が layer_head の current に候補を直に置く）。
+次の手順の例外として、カーソルだけの更新で発行済みの動画が装置の層に留まる時は、動画の予約を引き継ぎ、動画の check・prepare・display を省く。カーソルが prepare の後も含め SW で動画に重なる時は、動画を SW に切り替える。
 
 ~~~c
 int layer_set(struct layer_head *h,W kind,const struct layer_candidate *next,W dl_us); /* kind: 0 動画、1 カーソル */

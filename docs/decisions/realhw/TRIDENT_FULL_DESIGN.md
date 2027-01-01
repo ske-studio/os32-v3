@@ -151,7 +151,7 @@ int tri_hal_dpms(u8 head,u32 state); /* head0、On=0/Standby=1/Suspend=2/Off=3 (
 9682はD:3744-3748、V:75-114,378-383の経路、videoFlags=0/keyOffset=50h。広告形式はRV16(RGB565),YV12,YUY2の3種(V:182-204)。分岐だけあるI420/UYVY/RGB15を広告しない。
 | 手本の関数・前提 | OS32で同順に移す手順 |
 |---|---|
-| V:225-300 ResetVideo | VSYNC low→high×2→CR8E=84→DAC[57]=C0→CRBE=26→key50..52/mask54..56。8bppはkey/00/00,FF/00/00、15/16はpacked key下位2byte/maskFFFF、24はBGR/maskFFFFFF。全書込みが成功した時点で論理色キー・深度・FixFrame の周期を確定する |
+| V:225-300 ResetVideo | 起動して最初の 1 回だけ VSYNC low→high×2→CR8E=84→DAC[57]=C0→CRBE=26。毎回、tri_video_set_key で普段の鍵 (50..52) を書き、論理鍵を更新して clip を無効化する。続いて mask (54..56) を書き、fix_frame = VIDEO_FIX_PERIOD。8bpp (モード確定前も) は 10/00/00・FF/00/00、15/16 は packed key 下位2byte・maskFFFF、24 は BGR・maskFFFFFF。モード切替では AdjustFrame 直後、全画面 present より前に呼ぶ |
 | V:779-899 PutImage | src/dstを16.16でclip→viewportを減算→dstPitch=ALIGN(width*2,16)→領域確保→top/leftを偶数境界に補正→YV12をYUY2へ変換、RV16/YUY2はpacked copy→変化したclipへ色key塗り→top offset→doublescan補正→FixFrame→DisplayVideo |
 | V:568-605 / 907-940 | 16画素整列の再利用→resize→解放/再確保→必要ならキャッシュpurge。QueryImageは最大1024×1024、幅偶数、YV12高さ偶数、Y pitch ALIGN(w,4)、UV pitch ALIGN(w/2,4) |
 | V:1186-1276 FixFrame | 初回とcounter周期でGR30読出→shadow条件時のみ切替→CR00/04/05/06/07/10とGR53/52読出→restore→生CR値からHTotal/HSyncStart/VTotal/VSyncStartを原式で復号→hsync=HT-HS+23+7、vsync=VT-VS-2。独自の「補正した標準total」へ置換しない |
@@ -159,8 +159,8 @@ int tri_hal_dpms(u8 head,u32 state); /* head0、On=0/Standby=1/Suspend=2/Off=3 (
 | V:688-744 倍率 | 等倍CR80/81=0。拡大q=floor(dst*1024/src)-1024、80=q下位8、81=((q>>10)&15)<<2\|((q>>8)&3)。縮小q=floor(dst*1024/src)、81=80h\|((floor(src/dst)-1)&7)<<2\|((q>>8)&3)。垂直もCR82/83へ同式。手本floatの切捨てを整数化しhost比較 |
 | V:765-774 DisplayVideo末尾 | YUVはCR95=width>>2,96=(width+2)>>2、RV16は各>>6→CR8E=94→拡張DAC[00]=95。上位byteをレジスタへ入れる原文の幅を保持 |
 | V:453-525 SetPortAttribute | colorKey変更をdepth別にDAC50..52へ→clip無効化。9682にbrightness/hue/saturation/contrastの登録は無い(V:371-375) |
-| V:390-415,1153-1178 Stop/Timer | shutdown時はONならVBlank×2→CR8E=84→CR91=00→領域解放。通常stopはOFF_TIMER、800ms後に同じ停止列→FREE_TIMERで60000ms後に解放。比較は原文の期限<現在、定数はV:42-43 |
-| V:953-1150 offscreen surface | allocate/query/display/stop/freeを同じ領域管理とDisplayVideoへ接続。StopSurfaceは8E=84→91=00。X adaptor登録だけはHAL能力表へ置換 |
+| V:390-415,1153-1178 Stop/Timer | shutdown時はONなら色キーを普段の値へ→領域解放。回路は止めない (手本の CR8E=84→CR91=00 は使わない、TRIDENT_OVERLAY_DESIGN §1)。通常stopはOFF_TIMER、800ms後に同じく色キーだけ替える→FREE_TIMERで60000ms後に解放。比較は原文の期限<現在、定数はV:42-43 |
+| V:953-1150 offscreen surface | allocate/query/display/stop/freeを同じ領域管理とDisplayVideoへ接続。StopSurfaceも色キーだけ替える。X adaptor登録だけはHAL能力表へ置換 |
 ```c
 struct tri_video_image { u32 format,width,height,pitch[3],offset[3],bytes; const u8 *data; };
 int tri_video_put(struct trident_device *,const struct tri_video_image *,
@@ -168,9 +168,9 @@ int tri_video_put(struct trident_device *,const struct tri_video_image *,
 int tri_video_stop(struct trident_device *,bool shutdown);
 void tri_video_tick(struct trident_device *,u32 now_ms);
 ```
-- ドライバ内の口の案。**上位の口はHALの設計(GFX_LIB2)で決める**。Hが面/clip/colorKeyと協調pollを供給する。直接描画経路は色key塗り→Sync→overlay表示、NoAccel経路はbyte present後に表示。Xのregion/adaptor/atomは持ち込まない。
+- [GFX2 の動画の層](TRIDENT_OVERLAY_DESIGN.md) は主記憶の YUY2・NEAREST を受け、gfxsync で 16 バイト刻みに揃えた VRAM の 2 面へ交互に写す (2 面が入らなければ 1 面を上書きし、1 面も入らなければ SW)。初回は DisplayVideo の後に必要なら鍵を替え、次の絵からは CR92〜94 だけを書く。終了時は鍵を普段の値に戻す。帰線待ちは起動後最初の reset の 2 回だけ。以下は診断の PutImage の経路。直接描画経路は色key塗り→Sync→overlay表示、NoAccel経路はbyte present後に表示。Xのregion/adaptor/atomは持ち込まない。
 - uploadはCPUアクセス前にSyncし、手本Vのhelperと同じ転送/変換をする（32bit書込み可）。byte制約は残すpresent経路だけ。倍率補正や独自タイムアウトは追加しない。
-- V:1144-1182のtimer callbackに対応し、`tri_video_poll()`が新import `int sys_time_now(u32 *lo,u32 *hi)`（sys/kern/time/ktime.c）で64bit単調usを取り整数helperでmsへ変換してtri_video_tickへ渡す。F17診断の協調ループがPut/Stop後もOFF→FREE→解放までpollする。公開後はHのイベントループが同じpollを担当（IRQから呼ばない）。Leave/Closeはpollを外し手本のshutdown Stopで即時停止/解放、timerのためだけにpresentを要求しない。
+- V:1144-1182のtimer callbackに対応し、`tri_video_poll()`が新import `int sys_time_now(u32 *lo,u32 *hi)`（sys/kern/time/ktime.c）で64bit単調usを取り整数helperでmsへ変換してtri_video_tickへ渡す。F17診断の協調ループがPut/Stop後もOFF→FREE→解放までpollする。GFX2 の層は poll を使わず、OFF で即時に隠して解放する (回路は動かし続ける)。Leave/Closeはpollを外しshutdown Stopで即時に隠して解放し、timerのためだけにpresentを要求しない。
 
 ## 8. I2C/DDCと残りの経路
 | 経路と根拠 | 移す/対象外・理由 |
@@ -228,7 +228,7 @@ hostはMMIO記録fakeで値/幅/順/分岐を比較し、GPU描画は実機で�
 | F2 cursor | 1024転送/16KiB由来予約・負座標・mask・近似index・555/565/32色packをhost／F17診断で四隅/透明/2色/SW復帰 | 予約縮小、CR46符号、CR44 shift、色byte順反転 |
 | F3 modes | depth別全画像/PLL両基準/MUX両側をhost／実機で各モード色帯・復帰・pitch端 | 24→32誤選択、PLL同点更新、CR29上位offset欠落 |
 | F3/F9 lifecycle | ScreenInit/Enter/Leave/Closeの各列をhost／実機で2回起動と切替 | EnterへSave追加、Close同期位置をRestore後へ |
-| F4 video | 3形式/偶数clip/拡縮/等倍/key/位置/停止timerをhost／実機で移動・縮小・画面端・色key一致 | offset>>3→4、9682 hsync+7削除、CR91停止削除 |
+| F4 video | 3形式/偶数clip/拡縮/等倍/key/位置/停止timerをhost／実機で移動・縮小・画面端・色key一致 | offset>>3→4、9682 hsync+7削除、OFF への停止列 (CR8E=84→CR91=00) の追加 |
 | F5/F6/F12 面 | pitch選択・VRAM/UC CLIENT写像・表示alias・世代/解除・容量をhost／実機でCPU32とGE、cursor/video併用 | pitch640固定、WB化、CLIENTを別PFN化、解除漏れ |
 | F7 present | 直接VRAM（加速・NoAccel）で転送なし/同期のみ、退避構成の8/16/24/32 byte転送/各行pitchをhost／実機格子と色帯 | 直接経路にコピー追加、NoAccelを32bit転送、pitch固定 |
 | F8 palette | depth別DAC値/遅延/overscanをhost／実機で色表とカーソル色 | DACDelayのstatus読出を1回削除 |

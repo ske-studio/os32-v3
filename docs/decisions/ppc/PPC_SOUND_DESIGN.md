@@ -47,7 +47,7 @@
 | バイト順 | 制御の窓も DBDMA も LE32 | 手本に明記 (O:awacs.c:405,413 の in32rb・out32rb、N:dbdma.c:43-65) |
 | ヘッドホンの検出 | CODEC_STATUS の bit 0x04 | 手本 2 つが一致: N の表に PowerMac3,3 (N:awacs.c:272-275,452)、F は device-id 5 で `status & 0x4` (F:davbus.c:438-441)。記録の sound-objects には検出の bit-mask が 2 と 4 の 2 つ以上あり (#-detects 3)、4 の行は途中で切れていて、どちらがヘッドホンかは記録だけでは決まらない → S4 の最初の手順で実機を読む |
 
-登録の条件 (起動の時に OF から): davbus の reg が 24 バイト以上、子 sound の compatible に screamer、device-id が 5。揃わない機体 (QEMU の mac99、7450・7455 の像) では何も登録せず、ログも出さない。
+登録の条件 (起動の時に OF から): davbus の reg が 24 バイト以上、子 sound の compatible に screamer、device-id が 5。揃わない機体 (QEMU の mac99、7450・7455 の像) では Screamer を登録せず、ログも出さない。PCI の ES1370 は別に登録する ([ES1370_DESIGN](../sound/ES1370_DESIGN.md))。
 
 ## 3. 部品の境目
 | 持ち主 | 持つ物 |
@@ -219,7 +219,7 @@ ppc_opna は部品の FP・AltiVec 命令を検査し、両機種の書庫で sa
 | ヘッドホンの bit を 0x08 に | 出力の列 |
 
 ### 9-2 QEMU (7400・7450・7455 の像とも)
-- 像は今までどおり組めて起動する (ppc_media_build・ppc_boot・ppc_boot_74xx・全 6 構成)。音の装置が無いので PCM は登録しない。
+- 像は今までどおり組めて起動する (ppc_media_build・ppc_boot・ppc_boot_74xx・全 6 構成)。音源を付けない QEMU では音の装置が無いので PCM は登録しない。
 - S1 の後: PCM の装置 0・FM 0、pcm_open は NOSYS、`pcm_test nodev` が通る。S6 の後: FM 1 (無条件に登録)、open は NOSYS、mucom は PC-98 の PCM 無しと同じ文言。
 - S3・M2 の awacs.mod・opna.mod は試験の像だけ、found = 0 でも module_load → module_start まで行い rc = 0 をログで見る (init は表の番地を返すだけで装置に触らない)。製品の像にはこの試験呼び出しを入れない。
 - 音は QEMU では確かめられない。

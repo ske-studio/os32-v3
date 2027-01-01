@@ -182,22 +182,37 @@ static __attribute__((noinline)) void vout_uv_row(u8 *dst, const u8 *cb, const u
 
 static int overlay_set(MVout *v, int i, u32 check)
 {
+    int yuy2 = v->up[i].frame.fmt == GFX2_VIDEO_FMT_YUY2;
     GFX2_VideoOverlaySet set = {
         .h = {.code = GFX2_EXT_OVERLAY_SET, .bytes = sizeof(set)}, .check = check,
         .f = v->up[i].frame, .src = {0,0,v->w,v->h}, .target = v->target,
-        .filter = GFX2_VIDEO_FILTER_BILINEAR
+        .filter = yuy2 ? GFX2_VIDEO_FILTER_NEAREST : GFX2_VIDEO_FILTER_BILINEAR
     };
     return gfx2_draw_extended(v->g, NULL, NULL, NULL, &set.h);
 }
 
 static int overlay_open(MVout *v, u32 fmt)
 {
+    u32 pool = fmt == GFX2_VIDEO_FMT_YUY2 ? GFX2_POOL_SYSMEM : GFX2_POOL_VRAM;
     int n = 0;
     while (n < 3 && !gfx2_video_create(v->a, v->ag, fmt, v->w, v->h,
-                                       GFX2_POOL_VRAM, &v->up[n])) n++;
+                                       pool, &v->up[n])) n++;
     if (n == 3 && overlay_set(v, 0, 1) == GFX2_HOW_HW) return 1;
     while (n) gfx2_video_free(v->a, v->ag, &v->up[--n]);
     return 0;
+}
+
+static int overlay_black(MVout *v)
+{
+    void *va;
+    u32 pitch, sid = v->up[0].frame.p[0].sid;
+    int rc = kapi->gfx2_lock(sid, 0, &va, &pitch);
+    if (rc) return rc;
+    for (u32 y = 0; y < v->h; y++)
+        for (u32 x = 0; x < v->w; x += 2)
+            put_word((u8 *)va + y*pitch + 2*x, 0x80108010u);
+    rc = kapi->gfx2_unlock(sid);
+    return rc ? rc : overlay_set(v, 0, 0);
 }
 
 static int overlay_show(MVout *v, const MFrame *f)
@@ -205,7 +220,9 @@ static int overlay_show(MVout *v, const MFrame *f)
     int i = (v->up_i + 1) % 3;
     const GFX2_VideoFrame *frame = &v->up[i].frame;
     int nv12 = frame->fmt == GFX2_VIDEO_FMT_NV12;
-    for (int p = 0; p < (nv12 ? 2 : 3); p++) {
+    int yuy2 = frame->fmt == GFX2_VIDEO_FMT_YUY2;
+    int planes = yuy2 ? 1 : nv12 ? 2 : 3;
+    for (int p = 0; p < planes; p++) {
         void *va;
         u32 pitch, sid = frame->p[p].sid;
         int rc = kapi->gfx2_lock(sid, 0, &va, &pitch);
@@ -213,7 +230,13 @@ static int overlay_show(MVout *v, const MFrame *f)
         for (u32 y = 0; y < (p ? v->h/2 : v->h); y++) {
             u8 *row = (u8 *)va + y * pitch;
             const u8 *src = f->pl[p] + y * f->pitch[p];
-            if (p && nv12)
+            if (yuy2) {
+                const u8 *cb = f->pl[1] + y/2 * f->pitch[1];
+                const u8 *cr = f->pl[2] + y/2 * f->pitch[2];
+                vout_uv_row(row + v->w, cb, cr, v->w/2);
+                /* x 画素分を書いた後も 2*x <= w+x で、未読の色に届かない。 */
+                vout_uv_row(row, src, row + v->w, v->w);
+            } else if (p && nv12)
                 vout_uv_row(row, src, f->pl[2] + y * f->pitch[2], v->w/2);
             else {
                 u32 n = p ? v->w/2 : v->w;
@@ -323,8 +346,14 @@ int vout_open(MVout *v, GX *g, const MStream *s)
         if (!decode_frames(v, fw, fh, 0)) return OS32_ERR_NOSPC;
         v->dec = 2;
     }
-    v->hw = overlay_open(v, GFX2_VIDEO_FMT_NV12) || overlay_open(v, GFX2_VIDEO_FMT_I420);
-    if (v->hw) return 0;
+    v->hw = overlay_open(v, GFX2_VIDEO_FMT_NV12) ||
+            overlay_open(v, GFX2_VIDEO_FMT_I420) ||
+            overlay_open(v, GFX2_VIDEO_FMT_YUY2);
+    if (v->hw) {
+        if (v->up[0].frame.fmt == GFX2_VIDEO_FMT_YUY2 && (rc = overlay_black(v)))
+            vout_close(v);
+        return rc;
+    }
     v->line = malloc(v->w * v->cpp);
     v->xmap = malloc(w * sizeof(u16));
     v->out = malloc(w * band_rows(w * v->cpp) * v->cpp);
