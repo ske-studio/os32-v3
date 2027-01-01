@@ -31,6 +31,7 @@
 #if KBOOT_SH
 #include "usb_boot.h"
 #include "platform_ppc_memmap.h"
+_Static_assert(PM_IDE_DMA_VA + 2 * PAGE_SIZE <= PM_PCI_IO_VA, "IDE and PCI I/O");
 _Static_assert(PPC_BOOT_USB_VA + (2 + USB_HC_SLOTS + 1) * PM_USB_PAGE <= PM_IDE_DMA_VA,
     "IDE DMA slots follow USB");
 _Static_assert(PM_IDE_VA + PM_IDE_BANKS * PAGE_SIZE <= PM_SND_REG_VA &&
@@ -98,6 +99,7 @@ int ppc_boot_alias_plan(u32 pa, u32 bytes, u32 va,
 #if OS32_FEATURE_IDE
         { PM_IDE_DMA_VA, PAGE_SIZE },
         { PM_IDE_DMA_VA + PAGE_SIZE, PAGE_SIZE },
+        { PM_PCI_IO_VA, PAGE_SIZE },
         { PM_IDE_VA, PAGE_SIZE },
         { PM_IDE_VA + PAGE_SIZE, PAGE_SIZE },
 #endif

@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "contracts": [
+    "sys/hal/sound/snd2_int.h",
+    "sys/dev/sound/es1370/es1370.h",
+    "sdk/include/os32/os32_snd2.h"
+  ],
+  "imports": [
+    {"symbol": "snd2_advance", "source": "sys/hal/sound/snd2_int.h", "context": "normal", "irq": true},
+    {"symbol": "cpu_delay_us", "source": "sys/hal/time/cpu_calibrate.h", "context": "normal", "irq": false}
+  ]
+}

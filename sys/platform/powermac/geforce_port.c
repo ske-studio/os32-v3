@@ -94,7 +94,7 @@ int gf_production_identify(struct gf_production_resources *out)
     for (u32 i = 0; i < RECOVER_BAR_COUNT; i++) {
         struct recover_bar_extent *bar = &next.bars[i];
         const struct pm_of_assignment *a = pm_pci_window(c, n,
-            PCI_CFG_BAR0 + i * PCI_CFG_BAR_STRIDE, &bar->base, &bar->length);
+            PCI_CFG_BAR0 + i * PCI_CFG_BAR_STRIDE, 2, &bar->base, &bar->length);
         if (!a || bar->length != lengths[i] || !bar->base || a->base != bar->base)
             return -1;
         if (!i) bdf = a->hi & 0x00ffff00;

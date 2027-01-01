@@ -52,7 +52,7 @@ static int prepare(const struct pm_snd_boot *s, struct awacs_context *ctx)
     return 0;
 }
 
-void pm_snd_boot(void)
+static void awacs_boot(void)
 {
     static struct awacs_context ctx;
     const struct pm_snd_boot *s = &ppc_boot_info()->snd;
@@ -76,6 +76,13 @@ void pm_snd_boot(void)
         else output = ctx.dev = dev;
     }
     module_part_log("awacs", rc);
+}
+
+void pm_snd_boot(void)
+{
+    awacs_boot();
+    int dev = pm_es1370_boot();
+    if (output < 0 && dev >= 0) output = dev;
 }
 
 /* No buzzer on this machine: a 2 kHz square wave (22050 / 11) on the PCM output.

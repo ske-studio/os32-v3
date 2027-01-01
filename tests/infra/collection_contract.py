@@ -122,6 +122,7 @@ FIXED_MUTATIONS = {
         "busy_retained", "kernel_no_kill", "gem_no_attach", "double_print", "fault_restart",
         "reader_owner", "sfs_end"],
     ("ppc_ram_sizes", "powermac"): ["fixed_physical"],
+    ("es1370_wav", "powermac"): ["native_ring"],
     ("high_ram", "host"): ["omit_exclude", "omit_trim", "omit_hpt", "zero_probe"],
     ("hsync_boot", "pc98"): ["omit_machine_gate"],
     ("ppc_sndl_product", "powermac"): (
@@ -350,6 +351,7 @@ def verify_fixed_plans(rows, inventory):
         ("tests/system/sfs_lan_config.py", {("sfs_lan_config", "local")}, "none", [], False, False),
         ("tests/system/ppc_mcheck.py", {("ppc_mcheck", "powermac")}, "none", [], False, False),
         ("tests/system/ppc_ram_sizes.py", set(), "none", ["powermac"], False, False),
+        ("tests/sound/es1370_wav.py", set(), "none", ["powermac"], False, False),
         ("tests/system/shlib_reloc.py", reloc, "none", [], False, False),
         ("tests/system/high_ram.py", {("high_ram", "host")}, "none", [], False, False),
         ("tests/system/hsync_boot.py", {("hsync_boot", "pc98")}, "none", [], False, False),

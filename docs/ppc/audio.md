@@ -194,6 +194,7 @@ QuickSilver における FIFO underrun の検出・通知・自動復旧の仕�
 | 個別の `-device NAME,help` | Screamer、AWACS、DAVbus、I2S、Burgundy、DACA、Tumbler、Snapper、Onyx の各綴りは登録名として見つからない。USB audio・ES1370・AC97 は `audiodev` を公開 (`qemu-audio-device-help.txt:4-71`) |
 | `-device macio-newworld,help` | 公開の子プロパティには DBDMA、GPIO、IDE、ESCC、OpenPIC 等が出る。音声関連の子は表示されない (同 :73-96) |
 | `-audio help` | none、ALSA、OSS、WAV はホスト側バックエンド (`qemu-audio-help.txt:282-286`) |
+| ES1370 を付けた起動 (2027-01-01、`-device ES1370`、`info pci` と OpenBIOS の `.properties`) | QEMU 8.2.2 の mac99 に付く事は確認 (1274:5000、BAR0 は I/O 空間)。OF の節は `/pci@f2000000/pci1274,5000@10`、ポート 1000h から 100h バイト、割り込みは source 27。再生は未確認。設計は [ES1370_DESIGN](../decisions/sound/ES1370_DESIGN.md) |
 | QEMU-PM (11.1.50 master) | `qemu-ppc-powermac.html:146-175` の対応周辺装置一覧に音声なし。missing の一覧は未記入 |
 
 採用できる結論はローカル版の公開オプション・型の一覧まで。

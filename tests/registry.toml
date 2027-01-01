@@ -17941,6 +17941,25 @@ mutations = [
 ]
 
 [[check]]
+id = "es1370_wav"
+class = "kernel"
+ppc_seconds = { powermac = 300 }
+spec = { path = "docs/decisions/sound/ES1370_DESIGN.md", section = "8. 確かめ方" }
+subsystem = "sound"
+level = "L4"
+sources = ["sys/dev/sound/es1370", "sys/platform/powermac/es1370_boot.c", "sys/platform/powermac/snd_boot.c", "sys/platform/powermac/platform_io.h", "sys/platform/powermac/dac_window.c", "sys/platform/powermac/pci_capture.inc", "sys/hal/sound", "userland/cmds/mplay", "userland/lib/snd", "tests/support/ppc_sndl_root.py", "tests/support/ppc_hdd_install.py", "tests/support/ppc_vm.py", "tests/support/media.py"]
+environment = "qemu-ppc"
+arch = { ppc = ["powermac"] }
+weekly_only = ["powermac"]
+needs = []
+expect = "mac99・7400 の mplay で ES1370 の録音全体を照合。2 回分の信号の左右と値、無音、停止と再開の位置と長さが合う"
+limits = "実機のアナログ出力と利得、22050 Hz は見ない。ホストの負荷による補充遅れでも落ちる"
+gates = ["push", "main"]
+mutations = [
+    { id = "native_ring", config = "powermac", when = "after_build", replace = "sys/dev/sound/es1370/es1370_hw.c", old = "    return 1;", new = "    return 0;", fail = "PCM mismatch" },
+]
+
+[[check]]
 id = "ppc_dma_pool"
 class = "kernel"
 ppc_seconds = { link-sh = 300 }

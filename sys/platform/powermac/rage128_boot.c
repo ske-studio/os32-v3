@@ -73,9 +73,9 @@ int pm_rage128_load(void)
     const struct pm_of_function *f = &c->function[i];
     static struct rage128_context ctx = {.now_us = now_us, .udelay = udelay};
     u32 bytes = 0, fb_bytes = 0, bar2 = 0;
-    const struct pm_of_assignment *a = pm_pci_window(c, i, RAGE_REG_BAR, &bar2, &bytes);
+    const struct pm_of_assignment *a = pm_pci_window(c, i, RAGE_REG_BAR, 2, &bar2, &bytes);
     if (!a || bytes < PM_RAGE_REG_PAGES * PAGE_SIZE ||
-        !pm_pci_window(c, i, RAGE_FB_BAR, &ctx.bar0, &fb_bytes) || fb_bytes != RAGE_FB_BYTES) {
+        !pm_pci_window(c, i, RAGE_FB_BAR, 2, &ctx.bar0, &fb_bytes) || fb_bytes != RAGE_FB_BYTES) {
         kprintf(KLOG_ATTR, "[rage128] invalid BAR incomplete=%u bridge=%d\n", c->incomplete, f->bridge);
         kprintf(KLOG_ATTR, "[rage128] bar2=%08x+%x bar0=%08x+%x\n", bar2, bytes, ctx.bar0, fb_bytes);
         return -1;

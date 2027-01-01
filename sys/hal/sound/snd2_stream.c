@@ -174,6 +174,7 @@ int snd2_open_mode(const SND2_StreamDesc *desc, u32 *id, int v1)
         teardown(d, stream_lock(TP_SND_OTHER), 0, 1);
         return rc < 0 ? rc : OS32_ERR_IO;
     }
+    s->ring_le = rc > 0;
     s->closing = 0;
     *id = handle(d);
     return 0;

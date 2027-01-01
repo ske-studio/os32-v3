@@ -50,7 +50,7 @@ void snd2_stg_publish(Snd2Stream *s, u32 frames)
 #if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
 static void stg_copy(const Snd2Stream *s, u8 *dst, const u8 *src, u32 bytes)
 {
-    if (s->fmt.bits != 16 || s->fmt.channels != 2) { kmemcpy(dst, src, bytes); return; }
+    if (s->ring_le || s->fmt.bits != 16 || s->fmt.channels != 2) { kmemcpy(dst, src, bytes); return; }
     for (u32 i = 0; i < bytes / 4; i++) {          /* 1 frame = u32 を 1 回。リングは非キャッシュ */
         u32 v = ((const u32 *)src)[i];
         ((u32 *)dst)[i] = ((v & 0x00ff00ffu) << 8) | ((v >> 8) & 0x00ff00ffu);

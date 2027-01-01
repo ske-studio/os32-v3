@@ -35,6 +35,8 @@ struct pm_of_assignment {
     u32 hi;
     unsigned long long base, bytes;
 };
+#define PM_ES1370_VENDOR 0x1274
+#define PM_ES1370_DEVICE 0x5000
 #define PM_RAGE_VENDOR 0x1002
 #define PM_RAGE_DEVICE 0x5046
 struct pm_pci_capture {
