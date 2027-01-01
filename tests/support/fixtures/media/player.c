@@ -403,7 +403,7 @@ const u32 *__wrap_mpeg_cpu_run(const GFX2_MpegHead *h, const GFX2_MpegItem *it, 
 
 /* MEDIA_STAGE12_DESIGN §8. Same order as aac_scenes. */
 enum { AVC_SEEK = 155, AVC_LATE, AVC_ZEROS, AVC_EMPTY, AVC_DAMAGE, AVC_CUT,
-       AVC_MKV, AVC_HIGH, AVC_HD };
+       AVC_MKV, AVC_HIGH, AVC_HD, TAIL = 98, ONE };
 static int avc_index;
 struct storage;
 u8 *__real_h264bsdNextOutputPicture(struct storage *, unsigned *, unsigned *, unsigned *);
@@ -940,7 +940,8 @@ static int ps_test(int scene)
         if (images > before && (scene == 5 || scene == AV2 || scene == JOIN || scene == 130)) {
             int us = (played_frames + frame) * 1000000ULL / expected_rate;
             int late = us - ((scene == AV2 ? 10022 : 10900) + 33333 * before);
-            FAIL_IF(late < 0 || late > 40000, "PS sync");
+            /* The first picture is up before the sound runs. */
+            FAIL_IF(before ? late < 0 || late > 40000 : us, "PS sync");
         }
         if (scene == 10 && images == 3 && before == 2) clock_us += 1500000;  /* Only I24 is within one second. */
         clock_us += 1000;
@@ -999,7 +1000,8 @@ static int vob_test(int scene)
         clock_us += 1000;
     }
     if (scene == LATE_LOCK) FAIL_IF(rc != OS32_ERR_NOSYS, "VOB scrambled step");
-    else FAIL_IF(rc != 1 || images != 12, "VOB end");
+    else FAIL_IF(rc != 1 || images != (scene == ONE ? 1 : 12), "VOB end");
+    if (scene == ONE) FAIL_IF(played_frames != 2*1536, "VOB one picture");
     return media_close(m);
 }
 
@@ -1117,11 +1119,36 @@ static int video_seek(int scene)
                     "seek paused");
         }
         paused = 0;
-        FAIL_IF(media_pause(m, 0) || media_seek(m, 3000, NULL) || media_seek(m, 0, NULL) ||
+        before = played_frames;
+        FAIL_IF(media_pause(m, 0) || advance(m, m->now + 500000, 0) || played_frames == before, "seek resume");
+        FAIL_IF(media_seek(m, 3000, NULL) || media_seek(m, 0, NULL) ||
                 advance(m, 0, 1) || first_sound(m), "seek head");
         FAIL_IF(media_seek(m, 20000, NULL) || media_step(m, NULL) != 1, "seek end");
     }
     FAIL_IF(m->dropped, "seek dropped");
+    return media_close(m);
+}
+
+/* The sound ends at 2 s of 6. Stop, seek past it and resume 5 s later: no time may be lost. */
+static int tail_test(void)
+{
+    Media *m;
+    unsigned long got;
+    ps_scene = TAIL;
+    out_start = expected_rate;
+    FAIL_IF(media_open("a.vob", 0, &m) || media_video(m, &gx) || media_play(m) ||
+            advance(m, 1000000, 0) || media_pause(m, 1) || media_seek(m, 4000, &got) ||
+            got < 3000, "tail seek");
+    paused = 1;
+    u32 before = images;
+    FAIL_IF(advance(m, 0, 1), "tail peek");
+    for (int i = 0; i < 20; i++) {
+        clock_us += 250000;
+        FAIL_IF(media_step(m, NULL) != 2, "tail paused");
+    }
+    paused = 0;
+    FAIL_IF(media_pause(m, 0) || !advance(m, 0, 0) || m->dropped ||
+            images < before + 30, "tail resume");
     return media_close(m);
 }
 
@@ -1211,7 +1238,9 @@ static int mp4_test(int scene)
     FAIL_IF(images != (scene == 108 || scene == 110 ? 0 : 30), "MP4 frames");
     for (int i = 0; i < (int)images; i++) {
         FAIL_IF(abs(level[i] - 40 - 6*i) > 4, "MP4 order");
-        FAIL_IF(abs((int)(stamp[i] - stamp[0]) - 33333*i) > 5000, "MP4 cadence");
+        /* The first picture waits for the second, then the clock runs. */
+        FAIL_IF(i == 1 && stamp[1] - stamp[0] > 2*33333, "MP4 cadence");
+        FAIL_IF(i && abs((int)(stamp[i] - stamp[1]) - 33333*(i - 1)) > 5000, "MP4 cadence");
     }
     return media_close(m);
 }
@@ -1405,6 +1434,8 @@ static int video_test(int scene)
     if (scene >= 130) return ps_test(scene);
     if (scene >= 120) return mkv_test(scene);
     if (scene >= 100) return mp4_test(scene);
+    if (scene == ONE) return vob_test(scene);
+    if (scene == TAIL) return tail_test();
     if (scene >= PS_SEEK) return video_seek(scene);
     if (scene >= VOB) return vob_test(scene);
     if ((scene >= 5 && scene <= AV2) || scene == JOIN || scene == PAUSE_AV) return ps_test(scene);
@@ -1469,12 +1500,14 @@ static int video_test(int scene)
     } else if (scene == GRAY1) {
         FAIL_IF(images != 1 || info.dropped, "MPEG-1 gray frame");
     } else if (scene == SLOW2) {
-        FAIL_IF(!images || clock_us > 2500000, "slow duration");
+        /* The clock waits for the second picture (two more reconstructions of 0.5 s),
+           which is then shown one period later. */
+        FAIL_IF(!images || clock_us > 2500000 + 1034000, "slow duration");
         for (u32 i = 1; i < images; i++) {
             int k = (level[i] - 40 + 3) / 6;
             FAIL_IF(level[i] <= level[i-1], "slow order");
             if (k == 12 || k == 24)
-                FAIL_IF(stamp[i] - stamp[0] > k * 33333 + 1501000, "slow key");
+                FAIL_IF(stamp[i] - stamp[0] > k * 33333 + 1501000 + 1034000, "slow key");
         }
     } else if (scene == 2 || scene == FILM_LATE) {
         FAIL_IF(!info.dropped || images + info.dropped != 30, "late drop");
