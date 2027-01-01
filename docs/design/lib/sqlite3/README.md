@@ -26,7 +26,7 @@
 
 ### os32_sqlite_module
 
-池 (第一候補 KERNEL_SLACK)、CPL=0、supervisor。
+池 (DMA の池より上、無ければ KERNEL_SLACK)、CPL=0、supervisor。
 **MEMSYS5 512KB**
 engine stack 32KiB + NP 1頁
 **モジュール init が池から取り** `SQLITE_CONFIG_HEAP` へ。stack 上端は `sqlite_engine_stack_top` 変数。

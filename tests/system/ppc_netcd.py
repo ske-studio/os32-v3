@@ -118,7 +118,7 @@ def connected(iso):
                 rid, gen = op.submit(line, vm.deadline)
                 result = op.expect_once(rid, gen, None, vm.deadline)
                 if result["body"] != b"> "+line.encode()+b"\n"+expected+b"\x04":
-                    raise Failure("wrong mounted medium")
+                    raise Failure("wrong mounted medium: %s: %r" % (line, result["body"]))
 
 
 if __name__ == "__main__":

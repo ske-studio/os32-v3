@@ -11,13 +11,13 @@ ac3_tab.c      tables.rs の整数表。浮動小数点の表は下の式から�
 ac3_hdr.c      syncinfo.rs、bsi.rs の同期と枠の頭
 ac3_blk.c      audblk.rs の塊・結合・指数、drc.rs の dynrng
 ac3_alloc.c    audblk.rs の run_bit_allocation、logadd、calc_lowcomp
-ac3_mant.c     audblk.rs の仮数・ディザ・結合展開・再行列化
-ac3_synth.c    imdct.rs の長短の逆変換、audblk.rs の窓と重ね
+ac3_mant.c     audblk.rs の仮数 (整数と指数別倍率)・ディザ・結合展開・再行列化
+ac3_synth.c    imdct.rs の長短の逆変換 (4 分割 FFT は自作)、audblk.rs の窓と重ね
 ac3.c          audblk.rs の decode_frame、状態の確保と初期化
 
 E-AC-3、符号化、CRC、枠の補間、統計、compr、台詞の正規化は省いた。
 downmix.rs の Lo/Ro を基に長短別に係数を混ぜてから逆変換し、
-LFE は混ぜず、16 bit への丸めを加えた。表は Python で次のように
+LFE は符号位置だけ進め、倍精度の加算で丸めて整数で 16 bit に収める。表は Python で次のように
 作り、各成分を %.9ef で出力する。xcs512 と xcs256 は twiddle(512)
 と twiddle(256) の値を使う。
 
@@ -29,4 +29,4 @@ s=list(accumulate(i0(5*pi*sqrt(1-((2*j-256)/256)**2)) for j in range(256)))
 window=[sqrt(v/(s[-1]+1)) for v in s]
 def twiddle(n):
     return [(-cos(t),-sin(t)) for k in range(n//4) for t in [2*pi*(8*k+1)/(8*n)]]
-fftw=[(cos(2*pi*k/128),sin(2*pi*k/128)) for k in range(64)]
+fftw=[(cos(2*pi*k/128),sin(2*pi*k/128)) for k in range(96)]

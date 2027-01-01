@@ -148,6 +148,11 @@ int mpv_header(Media *m, MStream *s, const u8 *p, u32 n)
         s->par_n = par == 1 ? 1 : num[par] * s->h;
         s->par_d = par == 1 ? 1 : den[par] * s->w;
     }
+    if (ext) end += 10;
+    if (end <= n) {
+        memcpy(s->seq, p, end);
+        s->seq_len = end;
+    }
     s->period = 1000000000 / s->fps1000;
     s->codec = ext ? MC_MPEG2 : MC_MPEG1;
     strcpy(m->info.v_name, ext ? "MPEG-2" : "MPEG-1");

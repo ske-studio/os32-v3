@@ -61,15 +61,28 @@ void mpeg_residual(const GFX2_MpegHead *head, const GFX2_MpegItem *c, u32 b, con
     if (!mpeg_idct_fast(coeff, residual)) mpeg_idct(coeff, residual);
 }
 
-static int execute(GX *g, const GFX2_MpegHead *head, const GFX2_MpegItem *mb, u32 n, const u32 *level)
+/* 前景で 1 枚ずつ、帯の間も同じ面を使う。 */
+static GX *owner;
+static struct mpeg_view views[3][3];
+static u32 ids[9], count;
+
+void mpeg_cpu_end(void)
+{
+    while (count) {
+        u32 sid = ids[--count];
+        (void)GX_CALL(owner, unlock, sid);
+    }
+}
+
+static int open_views(GX *g, const GFX2_MpegHead *head)
 {
     const GFX2_VideoFrame *frames[3] = {&head->dst};
     for (int i = 0; i < 2; ++i)
         if (head->src[i].fmt) frames[i+1] = &head->src[i];
     int rc = describe(g, frames);
     if (rc) return rc;
-    struct mpeg_view views[3][3], locked[9];
-    u32 ids[9], count = 0;
+    struct mpeg_view locked[9];
+    owner = g;
     for (int f = 0; f < 3; ++f) {
         const GFX2_VideoFrame *v = frames[f];
         if (!v) continue;
@@ -88,14 +101,36 @@ static int execute(GX *g, const GFX2_MpegHead *head, const GFX2_MpegItem *mb, u3
             views[f][p] = locked[j];
         }
     }
-    mpeg_cpu(head, mb, n, level, views);
-    rc = GFX2_HOW_SW;
+    return 0;
 done:
-    while (count) {
-        u32 sid = ids[--count];
-        (void)GX_CALL(g, unlock, sid);
-    }
+    mpeg_cpu_end();
     return rc;
+}
+
+static int current_adapter(GX *g)
+{
+    int rc = gx_live(g);
+    if (rc) return rc;
+    u32 now;
+    rc = GX_CALL(g, adapter_gen, g->a, &now);
+    if (rc < 0) return rc;
+    if (now != g->ag) return OS32_ERR_STALE;
+    return 0;
+}
+
+int mpeg_cpu_begin(GX *g, const GFX2_MpegHead *head)
+{
+    int rc = current_adapter(g);
+    if (rc) return rc;
+    rc = mpeg_picture(head);
+    if (rc) return rc;
+    rc = gx_sync(g);
+    return rc ? rc : open_views(g, head);
+}
+
+const u32 *mpeg_cpu_run(const GFX2_MpegHead *head, const GFX2_MpegItem *mb, u32 n, const u32 *level)
+{
+    return mpeg_cpu(head, mb, n, level, views);
 }
 
 static u32 routes = 3;
@@ -108,12 +143,8 @@ void gfx2_mpeg_route(unsigned long allow)
 int gfx2_mpeg_items(GX *g, const GFX2_MpegHead *head, const GFX2_MpegItem *mb,
                     unsigned long n, const unsigned long *level)
 {
-    int rc = gx_live(g);
+    int rc = current_adapter(g);
     if (rc) return rc;
-    u32 now;
-    rc = GX_CALL(g, adapter_gen, g->a, &now);
-    if (rc < 0) return rc;
-    if (now != g->ag) return OS32_ERR_STALE;
     if (!n) return GFX2_HOW_SW;
     if (!head || !mb) return OS32_ERR_INVAL;
     rc = mpeg_picture(head);
@@ -139,5 +170,9 @@ int gfx2_mpeg_items(GX *g, const GFX2_MpegHead *head, const GFX2_MpegItem *mb,
         if (!rc) return GFX2_HOW_HW;
         if (rc != OS32_ERR_NOSYS) return rc;
     }
-    return execute(g, head, mb, n, level);
+    rc = open_views(g, head);
+    if (rc) return rc;
+    mpeg_cpu_run(head, mb, n, level);
+    mpeg_cpu_end();
+    return GFX2_HOW_SW;
 }

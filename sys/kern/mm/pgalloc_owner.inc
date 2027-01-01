@@ -165,46 +165,79 @@ u32 ledger_owner_pages(u32 owner)
     return owner < LEDGER_MAX_OWNERS ? ledger_owners[owner].pages : 0;
 }
 
+/* [p, end) で最初の空き (flip = ~0U なら使用中) の PFN。無ければ end。 */
+static u32 seek_up(u32 p, u32 end, u32 flip)
+{
+    while (p < end) {
+        u32 w = p / BITS_PER_U32;
+        u32 b = ((eligible[w] & ~bitmap[w]) ^ flip) >> (p % BITS_PER_U32);
+        if (b) {
+            p += __builtin_ctz(b);
+            return p < end ? p : end;
+        }
+        p = (w + 1) * BITS_PER_U32;
+    }
+    return end;
+}
+/* [first, p) で最後の空き (使用中) の次の PFN。無ければ first。 */
+static u32 seek_down(u32 first, u32 p, u32 flip)
+{
+    while (p > first) {
+        u32 w = (p - 1) / BITS_PER_U32;
+        u32 b = ((eligible[w] & ~bitmap[w]) ^ flip) << (BITS_PER_U32 - 1 - (p - 1) % BITS_PER_U32);
+        if (b) {
+            p -= __builtin_clz(b);
+            return p > first ? p : first;
+        }
+        p = w * BITS_PER_U32;
+    }
+    return first;
+}
+
 /* 呼び手は IRQ 保存区間の中。[first, end) から n ページ連続の空きを探して
  * owner で取る。TOP_DOWN は上端から、BOTTOM_UP は下端からの最初適合。 */
 static int alloc_span(u32 owner, u32 n, u32 first, u32 end, u32 dir, u32 *pfn)
 {
-    u32 s, i, b;
+    u32 s, b;
     if (!online || !owner_ram(owner) || !pfn || !n || first >= end ||
         end > limit_pfn || n > end - first) return 0;
     if (dir == LEDGER_TOP_DOWN) {
-        s = end - n;
-        for (;;) {
-            for (i = n; i > 0 && !bmp_test(s + i - 1); i--) {}
-            if (!i) break;
-            b = s + i - 1;          /* 候補の中で最も上の使用中ページ */
-            if (b < first + n) return 0;
+        for (b = end;;) {
+            b = seek_down(first, b, 0);
+            if (b - first < n) return 0;
             s = b - n;
+            b = seek_down(s, b, ~0U);
+            if (b == s) break;
         }
     } else if (dir == LEDGER_BOTTOM_UP) {
-        for (s = first;; s += i + 1) {
-            if (s > end - n) return 0;
-            for (i = 0; i < n && !bmp_test(s + i); i++) {}
-            if (i == n) break;
+        for (b = first;;) {
+            s = seek_up(b, end, 0);
+            if (end - s < n) return 0;
+            b = seek_up(s, s + n, ~0U);
+            if (b == s + n) break;
         }
     } else return 0;
-    for (i = 0; i < n; i++) take_page(s + i, owner);
+    for (u32 i = 0; i < n; i++) take_page(s + i, owner);
     used_pages += n;
     ledger_owners[owner].pages += n;
     *pfn = s;
     return 1;
 }
 
-/* 常駐シェルの伸び代は最後に上から使う。番地指定は分割しない。 */
-static int alloc_owner(u32 owner, u32 n, u32 first, u32 end, u32 dir, u32 *pfn)
+/* 広い上の帯、カーネルの後ろのすき間、常駐シェルの伸び代 (上から) の順。
+ * 番地指定は分割しない。 */
+static int alloc_owner(u32 owner, u32 n, u32 first, u32 end, u32 dir,
+                       u32 prev, u32 *pfn)
 {
     u32 lo = MEM_POOL_BASE / PAGE_SIZE, hi = MEM_DMA_POOL_BASE / PAGE_SIZE;
     if (hi > limit_pfn) hi = limit_pfn;
     if (end > limit_pfn || dir != LEDGER_BOTTOM_UP || first >= end || n == end - first ||
         first >= hi || end <= lo)
         return alloc_span(owner, n, first, end, dir, pfn);
-    return (first < lo && alloc_span(owner, n, first, lo, LEDGER_BOTTOM_UP, pfn)) ||
-           (end > hi && alloc_span(owner, n, hi, end, LEDGER_BOTTOM_UP, pfn)) ||
+    /* 上の帯だけは prev の続きから。stage の中では解放が無い。 */
+    u32 upper = !prev ? hi : prev >= hi ? prev + 1 : end;
+    return (end > upper && alloc_span(owner, n, upper, end, LEDGER_BOTTOM_UP, pfn)) ||
+           (first < lo && alloc_span(owner, n, first, lo, LEDGER_BOTTOM_UP, pfn)) ||
            alloc_span(owner, n, first > lo ? first : lo, end < hi ? end : hi,
                       LEDGER_TOP_DOWN, pfn);
 }
@@ -225,7 +258,7 @@ int pgalloc_alloc_n_owner(u32 owner, int n, u32 first, u32 end, u32 dir,
             bitmap[start + i] = ~0U;
         }
     }
-    ok = n > 0 && alloc_owner(owner, (u32)n, first, end, dir, pfn);
+    ok = n > 0 && alloc_owner(owner, (u32)n, first, end, dir, 0, pfn);
     if (late_end)
         for (u32 i = 0; i < LATE_WORDS; i++) bitmap[start + i] = saved[i];
     irq_restore(flags);
@@ -234,18 +267,28 @@ int pgalloc_alloc_n_owner(u32 owner, int n, u32 first, u32 end, u32 dir,
 
 /* Clients dereference returned addresses: MODEL publishes the full eligible
  * limit only after stage_online has mapped it. */
-u32 pgalloc_alloc_phys(u32 owner, int n)
+static u32 alloc_phys(u32 owner, int n, u32 prev, void *caller)
 {
     u32 pfn;
     unsigned int flags;
     int ok;
     flags = irq_save();
-    ledger_note(LEDGER_OP_ALLOC, owner, LEDGER_CALLER());
+    ledger_note(LEDGER_OP_ALLOC, owner, caller);
     ok = n > 0 && alloc_owner(owner, (u32)n,
                               MEM_SHM_RESV_START / PAGE_SIZE,
-                              limit_pfn, LEDGER_BOTTOM_UP, &pfn);
+                              limit_pfn, LEDGER_BOTTOM_UP, prev, &pfn);
     irq_restore(flags);
     return ok ? pfn * PAGE_SIZE : 0;
+}
+
+u32 pgalloc_alloc_phys(u32 owner, int n)
+{
+    return alloc_phys(owner, n, 0, LEDGER_CALLER());
+}
+
+u32 pgalloc_alloc_next(u32 owner, u32 prev_phys)
+{
+    return alloc_phys(owner, 1, prev_phys / PAGE_SIZE, LEDGER_CALLER());
 }
 
 int pgalloc_free_n_owner(u32 owner, u32 pfn, int n)

@@ -1,5 +1,11 @@
 #include "../mpeg_int.h"
 
+int mpeg_flat_fast(int dc, int tail, short out[64])
+{
+    (void)dc; (void)tail; (void)out;
+    return 0;
+}
+
 static inline __attribute__((always_inline)) int dot(const short *a, const short *b)
 {
     int sum;

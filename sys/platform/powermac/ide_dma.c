@@ -101,19 +101,25 @@ int pm_ide_dma_active(void)
     return mmio_rd32_le(dma + DMA_STATUS) & ACTIVE;
 }
 
-void pm_ide_dma_start(u32 bytes)
+/* src = null for a device read. */
+void pm_ide_dma_prepare(const void *src, u32 bytes)
 {
     u8 *p = cmds.va;
-    u32 pa = V2P(bounce);
-    arch_dma_flush(bounce, bytes, 0);
+    u32 pa = V2P(bounce), input = src ? 0 : 0x20000000;     /* OUTPUT = 0, INPUT = 2 */
+    if (src) memcpy(bounce, src, bytes);
+    arch_dma_flush(bounce, bytes, src != 0);
     if (bytes > CHUNK) {
-        descriptor(p, 0x20000000 | CHUNK, pa);
+        descriptor(p, input | CHUNK, pa);
         bytes -= CHUNK;
         pa += CHUNK;
         p += 16;
     }
-    descriptor(p, 0x30000000 | bytes, pa);
+    descriptor(p, input | 0x10000000 | bytes, pa);
     descriptor(p + 16, 0x70000000, 0);
+}
+
+void pm_ide_dma_start(void)
+{
     mmio_wr32_le(dma, 0xfc000000);
     while (pm_ide_dma_active()) {}
     mmio_wr32_le(dma + CMDPTR_HI, 0);
@@ -128,7 +134,7 @@ int pm_ide_dma_stop(void *dst, u32 bytes)
     do {
         status = mmio_rd32_le(dma + DMA_STATUS);
     } while (status & (ACTIVE | FLUSH));
-    if (!dst || (status & DEAD)) return -1;
-    memcpy(dst, bounce, bytes);
+    if (status & DEAD) return -1;
+    if (dst) memcpy(dst, bounce, bytes);
     return 0;
 }

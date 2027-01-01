@@ -22,19 +22,17 @@ struct Ac3 {
     Channel ch[7];
     int coupling, phase, bands, band[18], invert[18], remat[4];
     int slow, fast, sgain, knee, floor, coarse, fleak, sleak;
-    float dyn[2], coeff[6][256], mix[2][2][256], time[2][512], delay[2][256];
+    float dyn[2], coeff[6][256], mix[2][2][256], delay[2][256];
     uint32_t seed;
     uint8_t masktab[256], reverse[128];
-    float q3[32][3], q5[128][3], q11[128][2];
-    float half[25];        /* 2 の −n 乗 */
+    int q3[32][3], q5[128][3], q11[128][2];
+    float step[16][32];    /* quantizer step scaled by 2^-exp */
 };
 
 /* Up to 16 bits. A truncated block is rejected after parsing. */
-static inline int take(Ac3 *a, int n)
+static inline int read_bits(const Ac3 *a, int pos, int n)
 {
-    int pos = a->bit;
-    a->bit += n;
-    if (a->bit > a->bits) return 0;
+    if (pos + n > a->bits) return 0;
     const uint8_t *p = a->data + (pos >> 3);
     int left = (a->bits >> 3) - (pos >> 3);
     uint32_t v;
@@ -45,6 +43,13 @@ static inline int take(Ac3 *a, int n)
         if (left == 3) v |= p[2] << 8;
     }
     return (v << (pos & 7)) >> (32 - n);
+}
+
+static inline int take(Ac3 *a, int n)
+{
+    int pos = a->bit;
+    a->bit += n;
+    return read_bits(a, pos, n);
 }
 
 void ac3_bsi(Ac3 *a);
@@ -68,5 +73,5 @@ extern const uint8_t quantization_bits[16];
 extern const float window[256];
 extern const Complex xcs512[128];
 extern const Complex xcs256[64];
-extern const Complex fftw[64];
+extern const Complex fftw[96];
 #endif

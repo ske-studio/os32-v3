@@ -74,16 +74,18 @@ int paging_app_stage(struct paging_app_stage *tx, struct addrspace *as,
     }
     u32 first = (base - MEM_APP_BAND_BASE) / MEM_APP_BAND_PDE_SIZE;
     u32 last = (end - 1 - MEM_APP_BAND_BASE) / MEM_APP_BAND_PDE_SIZE;
+    u32 phys = 0;
     for (u32 k = first; k <= last; k++) if (!as->app_pt_phys[k]) {
-        tx->pending[k] = pgalloc_alloc_phys(as->owner, 1);
-        if (!tx->pending[k]) {
+        phys = pgalloc_alloc_next(as->owner, phys);
+        tx->pending[k] = phys;
+        if (!phys) {
             paging_app_pt_nospc_count++;
             goto nospc;
         }
-        kmemset(P2V(tx->pending[k]), 0, PAGE_SIZE);
+        kmemset(P2V(phys), 0, PAGE_SIZE);
     }
     for (u32 va = base; va < end; va += PAGE_SIZE) {
-        u32 phys = pgalloc_alloc_phys(as->owner, 1);
+        phys = pgalloc_alloc_next(as->owner, phys);
         if (!phys) {
             paging_app_data_nospc_count++;
             goto nospc;

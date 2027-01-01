@@ -285,6 +285,8 @@ int gfx2_video_blit(GX *g, GXSurface *dst, const GFX2_VideoBlitArgs *args)
 }
 
 #ifdef MPEG_CORE_PROBE
+/* The probe checks the C transform. */
+int mpeg_flat_fast(int dc, int tail, short out[64]) { return 0; }
 #include "userland/lib/gfx/v2/mpeg_int.h"
 
 static int mpeg_core(void)

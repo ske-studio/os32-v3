@@ -31,6 +31,7 @@ typedef struct { u32 codec, why, hz, ch, bits, w, h, par_n, par_d, fps1000, extr
                  const u8 *extra;                       /* avcC・esds など。読み手が malloc し、Media が閉じるまで持つ */
                  s64 start, period; u64 pos;            /* start = 最初の時刻 (読み手が 0 に直す元)、pos = この流れの読む位置 */
                  s64 disp, hold_pts, shift; u32 hold_dur; u16 tr_ref; u8 held, ilace;
+                 u8 seq[12 + 2*64 + 10], seq_len;      /* MPEG sequence header, matrices and sequence extension */
                  MQueue q; u8 used, pull, cut, be; } MStream;   /* cut = 0 続いたバイト、1 MPEG の開始符号、3 印 1 つが 1 単位 */
 typedef struct { const u8 *p; u32 n, eat, dur; s64 pts, prev; u8 key, ref; } MUnit;                /* 復号単位。絵は 1 枚 (場 2 つ・スライス全部)、音は続いたバイト。eat = 置き場の頭からこの単位の終わりまで (mq_eat に渡す数) */
 u32 start_code(const u8 *p, u32 n, u32 i);
@@ -84,12 +85,26 @@ typedef struct MVout {
     GFX2_VideoAllocation fa[3];
     GXSurface *screen;
     GFX2_VideoBlitArgs blit;
-    u8 dec;
+    u8 dec, whole;
+    struct {
+        GFX2_VideoRef packet;
+        u32 cap, codec, count, ref;
+        u8 first;
+        int error;
+        s64 pts[16];
+        MFrame out;
+    } mpv;
     GFX2_VideoAllocation up[3];
     u8 up_i, hw, pump;
     u8 *line, *out;
     u16 *xmap;
 } MVout;
+enum { MPV_DROP = 2 };  /* put: discard this picture and resume at the next key */
+int whole_start(MVout *v);
+void whole_close(MVout *v);
+void whole_flush(MVout *v);
+int whole_put(MVout *v, const MStream *s, const MUnit *u);
+int whole_get(MVout *v, MFrame **out);
 int vout_open(MVout *v, GX *g, const MStream *s);
 int vout_show(MVout *v, const MFrame *f);
 void vout_close(MVout *v);

@@ -32,7 +32,7 @@ KHEAP 192KB → KAPI 4KB → ガード → SHM 224KB (末尾 64KB GUI) → ガ�
 トランポリンページ (RO+USER) と SHM (RW+USER) だけが USER
 **(鎖の終端)–0x3DFFFF**
 **池 (KERNEL_SLACK)**
-未使用ページをブート時に台帳へ RAM (source=KERNEL_SLACK) で登録。present・supervisor なので張り直し不要。モジュールの第一候補
+未使用ページをブート時に台帳へ RAM (source=KERNEL_SLACK) で登録。present・supervisor なので張り直し不要。DMA の池より上に空きが無い時の第二候補
 
 | 番地 (物理 = 仮想。アプリ帯と lease 窓だけ仮想) | PDE | 種別 | 大きさ | 中身 |
 |---|---|---|---|---|
