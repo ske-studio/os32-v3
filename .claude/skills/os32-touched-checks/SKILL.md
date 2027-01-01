@@ -23,5 +23,6 @@ python3 -B .claude/skills/os32-touched-checks/touched_checks.py --base <REV> --w
 - 直接と週次専用がともに 0 件でカーネル・装置のコードに触っているなら、検査の登録漏れを疑い PM に上げる (os32-test-basis)。
 
 ## 注意
+- PowerMac のドライバの処理の道を変える時は、`tests/support/ppc_fixture.py` をそのドライバの名前で引く。ソースの文を探して差し込むので、文が変わると週次専用の検査だけが後で落ちる。
 - 選択の正典は `tests/support/impact.py` と CI。このスクリプトはその関数を呼ぶだけで、規則を持たない。結果が CI と違ったら CI を採り、スクリプトを直す。
 - 作業木で回すときは作業木の中で実行する (`git rev-parse --show-toplevel` を根にする): `cd /home/hight/wt/os32-v3/<a か b> && python3 -B .claude/skills/os32-touched-checks/touched_checks.py`。

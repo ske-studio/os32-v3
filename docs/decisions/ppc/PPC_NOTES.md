@@ -24,6 +24,7 @@
 
 ### PowerMac3,3 (OF 3.4f1、7400、HDD から起動する機体)
 上の PowerMac3,5 とは別の機体。混同しない。打つ手順は [G4_PROCEDURE](../../tasks/ppc/G4_PROCEDURE.md)。
+- VRAM の写像は guarded なので、CPU は VRAM への書き込みをまとめない (MPC7410 の手引き §2.3.4.3.5)。
 - PHY は BCM5400 (ID 0x0020/0x6047)。PowerMac3,5 は BCM5411 (0x0020/0x6071)。どちらも、使う前にリセットと専用の値が要る。
 - **OF が LAN を使わない起動 (HDD から直に) では、OS32 が PHY を自分で初期化しないと LAN が動かない。** 2026-12-28 までは OF の残した状態で動いていた。起動の種類は `RH QUIESCE` で見分ける (OF が使った後は tx=1 rx=1、使っていなければ tx=0 rx=0)。
 - **スイッチの灯りは通信中も点かない。** LAN の判定は `ver` の返事と、LOG の `[lan] state=5 link=1` (KAPI v124 の 9e8336e12 までの版では `LAN STATE state=5 link=1`)。

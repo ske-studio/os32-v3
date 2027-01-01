@@ -5,6 +5,7 @@
 #include "os32_gfx2_video.h"
 #include "os32_gfx2_ext2d.h"
 #include "os32_cpu.h"
+#include "os32_gfx2_3d.h"
 #include "../fail.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -303,24 +304,101 @@ enum { AV2 = 12, BLIT, FALLBACK, FILM, FILM_LATE, FIELD, CHROMA, SLOW2, GRAY1,
        PS_SEEK, RAW_SEEK, JOIN_SEEK, NO_STAMP, JUMP_SEEK, RESET_SEEK, PEAK_SEEK, NO_RATE };
 static int created, released, nv12, checks, mode;
 
+static u8 packet[1 << 20];
+static int whole, live, started, queued, drain, resets, b_frames, need_output, whole_late, whole_seek;
+
+static int create_packet(u32 a, const GFX2_SurfaceSpec *spec, u32 *sid, GFX2_SurfaceLayout *layout)
+{
+    FAIL_IF(live || spec->shape != GFX2_SHAPE_BUFFER || spec->pool != GFX2_POOL_SYSMEM ||
+            spec->bytes != sizeof(packet), "packet allocation");
+    live = 1;
+    *sid = 20;
+    return 0;
+}
+
+static int free_packet(u32 a, u32 ag, u32 sid, u32 gen, u32 *gone)
+{
+    FAIL_IF(!live || sid != 20 || gen != 1 || started, "packet release");
+    live = 0;
+    *gone = 1;
+    return 0;
+}
+
+static int video_decode(u32 a, u32 gen, const GFX2_ExtHeader *cmd)
+{
+    if (!whole) return OS32_ERR_NOSYS;
+    const GFX2_VideoDecode *d = (const GFX2_VideoDecode *)cmd;
+    FAIL_IF(cmd->code != GFX2_EXT_VIDEO_DECODE || cmd->bytes != sizeof(*d), "decode header");
+    if (d->action == GFX2_VIDEO_START) {
+        FAIL_IF(started || d->codec != GFX2_VIDEO_MPEG2, "decode start");
+        started = 1;
+        return 0;
+    }
+    FAIL_IF(!started, "decode state");
+    switch (d->action) {
+    case GFX2_VIDEO_INPUT: {
+        FAIL_IF(!live || drain || d->packet.sid != 20 || d->packet.gen != 1 ||
+                d->length > sizeof(packet), "decode packet");
+        u32 i = start_code(packet, d->length, 0);
+        if (!queued) FAIL_IF(i || packet[3] != 0xb3, "sequence header");
+        while (i < d->length && packet[i+3]) i = start_code(packet, d->length, i+4);
+        FAIL_IF(i + 6 > d->length, "decode picture");
+        if (((packet[i+5] >> 3) & 7) == 3) b_frames++;
+        FAIL_IF(need_output, "input before output exhausted");
+        need_output = 1;
+        queued++;
+        return 0;
+    }
+    case GFX2_VIDEO_OUTPUT:
+        FAIL_IF(d->dst.p[0].sid != 10, "decode destination");
+        if (queued <= !drain) {
+            need_output = 0;
+            return drain ? 2 : 1;
+        }
+        queued--;
+        return 0;
+    case GFX2_VIDEO_DRAIN:
+        FAIL_IF(need_output, "early drain");
+        drain = 1;
+        return 0;
+    case GFX2_VIDEO_RESET:
+        resets++;
+        started = queued = drain = need_output = 0;
+        return 0;
+    default: FAIL("decode action");
+    }
+}
+
 static int blit(void)
 {
     return mode == BLIT || mode == PAIR_HW;
 }
 
 static u32 pictures;
-int __real_gfx2_mpeg_items(GX *, const GFX2_MpegHead *, const GFX2_MpegItem *, u32, const u32 *);
-int __wrap_gfx2_mpeg_items(GX *g, const GFX2_MpegHead *h, const GFX2_MpegItem *it,
-                           u32 n, const u32 *l)
+static void submission(const GFX2_MpegHead *h, u32 n)
 {
-    if (mode >= PAIR && g == &gx) {
+    if (mode >= PAIR) {
         if (mode == PRIME)
             FAIL_IF(h->picture || n != 16, "frame submission");
         else
             FAIL_IF(h->picture != 1 + pictures % 2 || n != 8, "field submission");
         pictures++;
     }
+}
+
+int __real_gfx2_mpeg_items(GX *, const GFX2_MpegHead *, const GFX2_MpegItem *, u32, const u32 *);
+int __wrap_gfx2_mpeg_items(GX *g, const GFX2_MpegHead *h, const GFX2_MpegItem *it,
+                           u32 n, const u32 *l)
+{
+    if (g == &gx) submission(h, n);
     return __real_gfx2_mpeg_items(g, h, it, n, l);
+}
+
+const u32 *__real_mpeg_cpu_run(const GFX2_MpegHead *, const GFX2_MpegItem *, u32, const u32 *);
+const u32 *__wrap_mpeg_cpu_run(const GFX2_MpegHead *h, const GFX2_MpegItem *it, u32 n, const u32 *l)
+{
+    submission(h, n);
+    return __real_mpeg_cpu_run(h, it, n, l);
 }
 
 /* MEDIA_STAGE12_DESIGN §8. Same order as aac_scenes. */
@@ -341,6 +419,7 @@ static s64 shown_pts;
 int __real_vout_show(MVout *, const MFrame *);
 int __wrap_vout_show(MVout *v, const MFrame *f)
 {
+    if (mode == BLIT) fwrite(&f->pts, sizeof(f->pts), 1, stdout);
     if (ps_scene >= 150) {
         if (ps_scene == 152 || ps_scene == AVC_DAMAGE) { images++; return 0; }
         int crop = ps_scene == 151;
@@ -429,6 +508,7 @@ static int adapter_gen(u32 a, u32 *gen)
 
 static int surface_desc(u32 sid, GFX2_SurfaceDesc *out)
 {
+    if (live && sid == 20) { *out = (GFX2_SurfaceDesc){.gen = 1}; return 0; }
     if (sid == active || (active && sid == active + 1)) return OS32_ERR_BUSY;
     if (sid < 10 || sid >= 10 + 3 * (nv12 ? nv12 : created)) return OS32_ERR_INVAL;
     if (locked[sid-10]) return OS32_ERR_BUSY;
@@ -531,12 +611,14 @@ static int lock_plane(u32 sid, u32 flags, void **va, u32 *pitch)
 
 static int player_lock(u32 sid, u32 flags, void **va, u32 *pitch)
 {
+    if (live && sid == 20) { *va = packet; *pitch = 0; return 0; }
     FAIL_IF(blit(), "device surface lock");
     return lock_plane(sid, flags, va, pitch);
 }
 
 static int unlock_plane(u32 sid)
 {
+    if (live && sid == 20) return 0;
     if (sid >= 10) {
         FAIL_IF(sid > 18 || locked[sid-10] != 1, "I420 unlock");
         locked[sid-10] = 0;
@@ -1144,6 +1226,9 @@ static int video_test(int scene)
     api.gfx2_adapter_gen = adapter_gen;
     mode = scene;
     api.gfx2_ext_caps = ext_caps;
+    api.gfx2_extended = video_decode;
+    api.gfx2_surface_create_ex = create_packet;
+    api.gfx2_surface_free_ref = free_packet;
     static KernelAPI device_api;
     device_api = api;
     device = gx;
@@ -1229,6 +1314,11 @@ static int video_test(int scene)
     /* 15 three-field pictures and 15 two-field pictures at 60 fields/s. */
     if (scene == FILM32) FAIL_IF(abs((int)info.dur_ms - 1250) > 1, "3:2 length");
     FAIL_IF(media_video(m, &gx) || media_play(m), "video open");
+    if (whole_seek) {
+        unsigned long got;
+        FAIL_IF(media_seek(m, 200, &got) || !got || !advance(m, 0, 0) ||
+                !images || images >= 30 || m->pending, "seek before first input");
+    }
     int stopped = 0;
     for (int i = 0; i < 3000; i++) {
         u32 before = images;
@@ -1247,13 +1337,17 @@ static int video_test(int scene)
         if (images > before) {
             if (scene == 2) clock_us += 50000;
             if (scene == FILM_LATE) clock_us += 100000;
+            if (whole_late && images == 3) clock_us += 1100000;
         }
         if (rc == 2) clock_us += 1000;
     }
     FAIL_IF(media_step(m, NULL) != 1 || media_info(m, &info) ||
             info.how != (hardware || blit() ? GFX2_HOW_HW : GFX2_HOW_SW) ||
             images != info.shown || presented != (hardware ? 0 : images) || attempts || channels, "video end");
-    if (scene >= PAIR) {
+    if (whole_late) {
+        FAIL_IF(images <= 3 || !info.dropped || images + info.dropped != 30 ||
+                m->pending, "whole late recovery");
+    } else if (!whole_seek && scene >= PAIR) {
         u32 expected = scene == PRIME ? 4 : scene == MISSING ? 7 : 12;
         FAIL_IF(images != expected || pictures != (scene == PRIME ? 1 : 2)*images ||
                 info.dropped, "field frames");
@@ -1279,11 +1373,11 @@ static int video_test(int scene)
             if (k == ref) ref = ref == 27 ? 29 : ref + 3;
         }
         FAIL_IF(ref != 32, "late reference");
-    } else {
+    } else if (!whole_seek) {
         if (mpeg2) FAIL_IF(images != 30 || info.dropped, "MPEG-2 frames");
         else FAIL_IF(images != 30 || info.dropped, "MPEG-1 frames");
         for (int i = 0; i < 30 && (!rgb565 || hardware); i++) {
-            FAIL_IF(abs(level[i] - 40 - 6*i) > 4, "gray band");
+            FAIL_IF(!whole && abs(level[i] - 40 - 6*i) > 4, "gray band");
             if (scene == FILM32)
                 FAIL_IF(abs((int)(stamp[i] - stamp[0]) - ((5*i+1)/2)*1000000/60) > 1000, "field time");
             if (scene == FILM)
@@ -1299,7 +1393,13 @@ static int video_test(int scene)
             FAIL_IF(!images || abs(level[0] - 40) > 4, "first image");
         }
     }
+    if (scene == BLIT && !whole_late && !whole_seek) {
+        images = presented = 0;
+        FAIL_IF(m->pending || media_seek(m, 0, NULL) || !advance(m, 0, 0) ||
+                images != 30 || m->pending, "decode seek");
+    }
     int rc = media_close(m);
+    FAIL_IF(whole && (live || started || resets != 2 || !b_frames), "decode lifetime");
     FAIL_IF(nv12 || checks != (blit() || scene == FALLBACK), "blit lifetime");
     FAIL_IF(!blit() && (created != 3 || released != 3), "I420 lifetime");
     FAIL_IF(allocated || active, "overlay cleanup");
@@ -1311,7 +1411,10 @@ int main(int argc, char **argv)
     if (argc == 2 && !strcmp(argv[1], "cue")) return cue_test();
     if (argc == 3 && !strcmp(argv[1], "video")) {
         hardware = !strcmp(argv[2], "4hw");
-        return video_test(atoi(argv[2]));
+        whole_late = !strcmp(argv[2], "whole-late");
+        whole_seek = !strcmp(argv[2], "whole-seek");
+        whole = whole_late || whole_seek || !strcmp(argv[2], "whole");
+        return video_test(whole ? BLIT : atoi(argv[2]));
     }
     if (argc > 1 && argv[1][0] == '-') return mplay_main(argc, argv, &api);
     Media *m;

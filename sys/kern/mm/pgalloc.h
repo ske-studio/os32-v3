@@ -233,9 +233,11 @@ u32 ledger_owner_pages(u32 owner);
  * ONLINE のときだけ。DEVICE owner は拒否。成功は戻り値、PFN は *pfn。 */
 int pgalloc_alloc_n_owner(u32 owner, int n, u32 first, u32 end, u32 flags,
                           u32 *pfn);
-/* SLACK を含む一般割当域の最初適合 (下から)。物理番地を返す。
+/* 一般割当域の最初適合。DMA の池より上、SLACK、伸び代の順。物理番地を返す。
  * 物理0頁は固定予約なので 0 = 失敗。 */
 u32 pgalloc_alloc_phys(u32 owner, int n);
+/* paging_app_stage 内専用。初回は 0、以後は直前の戻り番地を渡す。 */
+u32 pgalloc_alloc_next(u32 owner, u32 prev_phys);
 /* **全ページが owner のものであるときだけ**解放。他 owner・未確保・永久予約が
  * 混じれば全件不変で拒否し ledger_bad_free を数える。 */
 int pgalloc_free_n_owner(u32 owner, u32 pfn, int n);

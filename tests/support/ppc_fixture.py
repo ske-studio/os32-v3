@@ -116,10 +116,10 @@ void ata_wait_probe(void)
         capture = edit(tree.read_text(), "void pm_ide_capture", "u32 ata_first_pa;\nvoid pm_ide_capture")
         substitute("KB_MUT_THIRD", tree, "tree.c", edit(capture, walk, walk + "\n    ata_first_pa = pa[0];"))
     else:
-        pio = (ATA / "ide_pio.inc").read_text()
-        site = "    ide_bus_out(IDE_REG_STATUS, multiple"
-        target = directory / "ide_pio.inc"
-        target.write_text(edit(pio, site, "    if (src) ++ata_commands;\n" + site))
+        dma = (ATA / "ide_dma.inc").read_text()
+        site = "    if (ide_dma_on(drive)) {"
+        target = directory / "ide_dma.inc"
+        target.write_text(edit(dma, site, "    if (wr) ++ata_commands;\n" + site))
         copies[target.name] = hashlib.sha256(target.read_bytes()).hexdigest()
         source = "unsigned ata_commands;\n" + source
         boot = PM / "ppc_kernel.c"
@@ -436,6 +436,8 @@ def palette_media(directory):
     user = directory / "user"
     app = user / "paldac.bin"
     manifest = shell_root()
+    # The two images need the room under the 1 MiB root frame.
+    del manifest["/db/messages.db"]
     manifest.update({"/bin/paldac.bin": str(app), "/sys/unicode.bin": str(directory / "unicode.bin"),
                      "/stripe": str(directory / "stripe"), "/photo": str(directory / "photo")})
     template = directory / "template.json"

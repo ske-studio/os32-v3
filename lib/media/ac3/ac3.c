@@ -3,10 +3,10 @@
 #include "ac3_int.h"
 #include <stdlib.h>
 
-static void levels(float *q, int code, int base, int count)
+static void levels(int *q, int code, int base, int count)
 {
     while (count) {
-        q[--count] = (float)(2 * (code % base) - base + 1) / base;
+        q[--count] = 2 * (code % base) - base + 1;
         code /= base;
     }
 }
@@ -24,7 +24,12 @@ Ac3 *ac3_new(void)
         if (i < 125) levels(a->q5[i], i, 5, 3);
         if (i < 121) levels(a->q11[i], i, 11, 2);
     }
-    for (int i = 0; i < 25; i++) a->half[i] = 1.0f / (1 << i);
+    static const float unit[] = {0.707f / 32768, 1.0f/3, 1.0f/5, 1.0f/7,
+                                 1.0f/11, 1.0f/15};
+    for (int b = 0; b < 16; b++) {
+        float step = b < 6 ? unit[b] : 1.0f / (1 << (quantization_bits[b] - 1));
+        for (int e = 0; e <= 24; e++, step *= 0.5f) a->step[b][e] = step;
+    }
     return a;
 }
 

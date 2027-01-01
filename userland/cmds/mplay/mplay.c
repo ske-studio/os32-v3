@@ -12,6 +12,25 @@ static unsigned long out_start;
 
 static GX *screen;
 
+/* 動画の復元は装置でできるのに、今の色数では絵を画面に出せない */
+static int blocks_decode(void)
+{
+    GXSurface *s;
+    unsigned long a, ag, sid, gen;
+    GFX2_ExtCaps caps;
+    GFX2_VideoAllocation pic;
+    if (gfx2_draw_screen(screen, &s) || gfx2_draw_ident(screen, s, &a, &ag, &sid, &gen) ||
+        kapi->gfx2_ext_caps(a, ag, GFX2_EXT_MPEG_BLOCK, &caps) || !caps.now_hw ||
+        gfx2_video_create(a, ag, GFX2_VIDEO_FMT_NV12, 64, 64, GFX2_POOL_VRAM, &pic)) return 0;
+    GFX2_VideoBlitArgs blit = {
+        .check = 1, .f = pic.frame, .src = {0,0,64,64}, .target = {0,0,64,64},
+        .op = GFX2_VIDEO_OP_BLIT, .filter = GFX2_VIDEO_FILTER_BILINEAR
+    };
+    int how = gfx2_video_blit(screen, s, &blit);
+    gfx2_video_free(a, ag, &pic);
+    return how != GFX2_HOW_HW;
+}
+
 GX *screen_open(void)
 {
     if (screen) return screen;
@@ -24,7 +43,7 @@ GX *screen_open(void)
             GFX2_ModeWant want = {.w = w, .h = h, .bpp = bpp};
             GFX2_ModeInfo mode;
             if (!gfx2_draw_mode_pick(screen, &want, &mode) &&
-                !gfx2_draw_mode(screen, mode.id)) break;
+                !gfx2_draw_mode(screen, mode.id) && !blocks_decode()) break;
         }
     }
     return screen;

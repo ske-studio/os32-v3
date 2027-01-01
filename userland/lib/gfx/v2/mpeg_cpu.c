@@ -130,7 +130,7 @@ static int same_tap(const GFX2_MpegItem *a, const GFX2_MpegItem *b)
            x->dx == y->dx && x->dy == y->dy;
 }
 
-void mpeg_cpu(const GFX2_MpegHead *head, const GFX2_MpegItem *mb, u32 n, const u32 *level,
+const u32 *mpeg_cpu(const GFX2_MpegHead *head, const GFX2_MpegItem *mb, u32 n, const u32 *level,
               struct mpeg_view views[3][3])
 {
     u32 pic = head->picture;
@@ -198,4 +198,5 @@ void mpeg_cpu(const GFX2_MpegHead *head, const GFX2_MpegItem *mb, u32 n, const u
         }
         i += run;
     }
+    return level;
 }

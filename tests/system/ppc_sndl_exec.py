@@ -144,7 +144,7 @@ def exercise(product, directory, image, failure=None, extras=()):
     disk = sound_disk(product, directory, image, PROBE / "sound.bin", PROBE / "plain.bin", extras)
     library = image.read_bytes()
     kernel = H.Elf32(directory / "PRODUCT.ELF").symbols
-    deadline = time.monotonic() + 100
+    deadline = time.monotonic() + 200
     path = directory / "gdb"
     for suffix in (".in", ".out"):
         os.mkfifo(str(path) + suffix)

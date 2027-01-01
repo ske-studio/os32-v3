@@ -21,7 +21,10 @@ struct mpeg_view {
     u32 step;  /* bytes per cell */
 };
 
-void mpeg_cpu(const GFX2_MpegHead *head, const GFX2_MpegItem *mb, u32 n, const u32 *level,
+int mpeg_cpu_begin(GX *g, const GFX2_MpegHead *head);
+const u32 *mpeg_cpu_run(const GFX2_MpegHead *head, const GFX2_MpegItem *mb, u32 n, const u32 *level);
+void mpeg_cpu_end(void);
+const u32 *mpeg_cpu(const GFX2_MpegHead *head, const GFX2_MpegItem *mb, u32 n, const u32 *level,
               struct mpeg_view views[3][3]);
 int mpeg_fast_have(void);
 /* w は 8 の倍数。mode の bit 0,1 の方向だけ右に step、下に 1 行余分に読める。
@@ -43,5 +46,8 @@ u32 mpeg_iq_picture(const GFX2_MpegHead *head, const GFX2_MpegItem *item, u32 co
 int mpeg_run(GX *g, const GFX2_MpegHead *head, const GFX2_MpegItem *item,
              u32 count, const u32 *level);
 /* CPU ごとの速い版 (x86/・ppc/)。使えない CPU では 0 を返す。 */
+int mpeg_flat_fast(int dc, int tail, short out[64]);
+int mpeg_residual_fast(const GFX2_MpegHead *head, const GFX2_MpegItem *c, u32 b,
+                       const u32 *level, short residual[64]);
 int mpeg_idct_fast(const short in[64], short out[64]);
 #endif

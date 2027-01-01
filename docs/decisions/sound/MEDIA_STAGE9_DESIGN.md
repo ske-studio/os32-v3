@@ -25,7 +25,7 @@
 - MD §12: 段 9 を 9a〜9d + 9v に割り、先頭に音の直しを置く。受入の先頭は音。9e (MPEG-1 の載せ替え) は 9d の後・段 8 の前。9t (Trident の重ね合わせ) は Trident の内訳の後。
 - MD §4「GV/mpeg_cpu.c 約 320 行」→ 新設 3 ファイル 約 310 行。**今の 1 画素の道 (`restore`・`decode`・GV/mpeg_predict.c) は消す** (U204。絵の外を指す動きも新しい道が受ける)。検査 `gfx2_mpeg_predict` は台を付け替える (§6)。
 - MD §4「PowerMac は 32 bit の C、IDCT も」→ C の IDCT の本体は触らない (疎な形の試作は PC で差が無かった、§1-3)。入れるのは直流の近道。PowerMac の速い版は AltiVec (ユーザー 12-31、os32powerpc)。
-- S7 §3「`get` で `gfx2_mpeg_items` を 1 回」→ CPU の道 (`dec` = 2) だけ MB の行の帯で呼ぶ。S5 §3-4「HOSTDATA 1 件 → present」→ 帯ごと。出力の枚は 1 枚ぶん (614 KB) から帯 1 本 (32 KiB)。
+- S7 §3「`get` で `gfx2_mpeg_items` を 1 回」→ CPU の道 (`dec` = 2) だけ 部ごとに面を開き、MB の行の帯で復元する。S5 §3-4「HOSTDATA 1 件 → present」→ 帯ごと。出力の枚は 1 枚ぶん (614 KB) から帯 1 本 (32 KiB)。
 - S7 §8・MD §7 の見積もり: G4 の 720×480 は「10〜14 枚/秒」→ C で約 19、AltiVec で 27〜30。G4 の今は実測 5.7 (親は 2〜4)。
 - S5 §2-2: MPEG-1 は `md_mpv` に載せ替える (§5)。
 
@@ -150,7 +150,7 @@ void mpeg_idct_flat(int dc, int tail, short out[64]);
 |---|---|---|---|
 | `mpeg_mc_fast` | 1 口・1 面: 幅 16 (輝度・NV12 の色差)・8 (色差)・8N (飛ばしの続き)、高さ 4・8・16 | dst が控えの時は 16 バイト整列・刻み 16 または 32。面へ直の時 (幅 8N) と src は整列の約束なし。ppc は dst と刻みが 8 の倍数なら受け、幅の外に書かない。予測の式が使う画素は半画素の向きだけ右・下に 1 つ多い (§3-1)。PowerPC の版は、その画素を含む 16 バイトの整列した枠を読んで選ぶ | §3-2 の式とバイトごとに同じ |
 | `mpeg_add_fast` | 8×8 の 1 block (残差の 1 行 = 16 bit × 8 = 16 バイト) | `res` は 16 バイト整列 (PowerPC は 8 バイト整列で受ける)。dst は控えの中で、dst を含む 16 バイト整列の枠を読み書きしてよい (幅 8 の外は同じ値を書き戻す) | `切る(残差 + 画素)` |
-| `mpeg_idct_fast` | 1 block (16 bit × 64) | `in`・`out` とも 16 バイト整列 (呼ぶ所は `mpeg_residual` の 1 か所。呼び手 3 つ = `mpeg_cpu`・GV/mpeg_planes.c・gfxdiag の宣言に `aligned(16)`。PowerPC はどちらも 8 バイト整列で受ける) | `mpeg_idct` と 64 個とも同じ (D6 §2) |
+| `mpeg_idct_fast` | 1 block (16 bit × 64) | `in`・`out` とも 16 バイト整列 (呼ぶ所は `mpeg_residual` の 1 か所。呼び手 3 つ = `mpeg_cpu`・GV/mpeg_planes.c・gfxdiag の宣言に `aligned(16)`。PowerPC は逆量子化から `mpeg_residual_fast` がまとめて受け、`mpeg_idct_fast` は常に 0 を返す (MEDIA_SPEED_DESIGN の H)) | `mpeg_idct` と 64 個とも同じ (D6 §2) |
 | `vout_yuv_row`・`vout_uv_row` (ML/vout.c、static) | 元の 1 行 (幅 w)。帯の輪から行の数だけ | 今は整列の約束なし。`line`・`out` の 16 バイト整列は 9v で入れる | C の式と同じ (表引きと振り分けの位相を含む) |
 - 置き場: GV/x86/mpeg_mc_fast.c (MMX)・GV/ppc/mpeg_mc_fast.c (AltiVec)・今ある GV/<機種>/mpeg_idct_fast.c。build/libs.mk は `$(ARCH)/` の 2 ファイルを組む。
 - **選ぶ所**: GV は `mpeg_fast_have()` の 1 か所 (x86 は `os32_cpu_caps() & OS32_CPU_MMX`。ppc は `OS32_CPU_ALTIVEC` = `1UL << 6` を見る)。速い版 3 つは頭で `if (!mpeg_fast_have()) return 0;`。ML の旗は 9v で足す: 入れる所は `media_video` の `vout_open` の後 (`vout_open` は `*v = (MVout){…}` で全部を消すため)。
@@ -175,7 +175,7 @@ void mpeg_idct_flat(int dc, int tail, short out[64]);
 
 ### 4-2 直し (9a、今ある口だけ・KAPI は足さない)
 - **present を帯に** (`show_planes`): 帯の行数 = `32768 / (的の幅 × cpp)` (8 行以上)。帯ごとに「変換と拡大 → `gfx2_submit` (HOSTDATA、`dy`・`dh` が帯) → `gfx2_draw_present(g, &帯)` → `sndl_pump`」。`gfx2_commit_bound` は渡した四角の中の汚れ (1 画素 1 bit) だけを出して消す【確】ので、帯ごとに出せる。PEGC は 1 帯 51 行で約 16 ms + 変換 約 13 ms。帯は 640×480 で 10 本 (8 bit)・20 本 (16 bit)。`out` は帯 1 本ぶん。帯の頭が「前と同じ元の行」の時は、`line` に残っている変換済みの行から拡大だけやり直す。今の 64 行ごと・submit の前後の補充は、帯の補充 1 つにまとめる。
-- **復元を帯に** (`mpv_get`、`vo->dec` = 2 の時だけ): CPU の道は項目を MB の最大 4 行 (`4 × cols` 個) ずつ `gfx2_mpeg_items` に渡し、装置の道は部 (こま、または場) ごとに 1 回。どちらも次の帯・部の直前に、`MVout` の `pump` が立っていれば `sndl_pump()`。語の位置は `n[b]` の和で進める。1 帯は G4 で約 5 ms、PEGC で約 27 ms【見】。帯ごとに面の lock・unlock が要る。
+- **復元を帯に** (`mpv_get`、`vo->dec` = 2 の時だけ): CPU の道は項目を MB の最大 4 行 (`4 × cols` 個) ずつ `mpeg_cpu_run` に渡し、装置の道は部 (こま、または場) ごとに `gfx2_mpeg_items` を 1 回呼ぶ。どちらも次の帯・部の直前に、`MVout` の `pump` が立っていれば `sndl_pump()`。次の語の位置は `mpeg_cpu_run` が返す。1 帯は G4 で約 5 ms、PEGC で約 27 ms【見】。CPU の道は部ごとに `mpeg_cpu_begin` で面を lock し、補充失敗時も `mpeg_cpu_end` で unlock する。
 - **読み解きの途中** (`mpv_put`、CPU の道): スライス 1 本ごとに同じ補充 (720×480 で 30 回)。
 - 重ね合わせの道と装置の道の出し方は変えない。
 

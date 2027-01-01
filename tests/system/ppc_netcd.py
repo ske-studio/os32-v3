@@ -1,6 +1,7 @@
 """Read distinguishable physical and host CDs through the PowerMac shell."""
 from pathlib import Path
 import json
+import re
 import subprocess
 import sys
 import time
@@ -13,7 +14,8 @@ from tests.support.ppc_vm import guest, whole_lines
 from tests.system.ext2_format_shell import screen, wait_shell
 from tools.ppc.boot_media import package
 
-OUT = Path("build/out/netcd")
+# Two checks run this script and may run at the same time.
+OUT = Path("build/out/netcd" if sys.argv[2:3] == ["verify"] else "build/out/netcd-host")
 PHYSICAL = "physical medium"
 HOST = "current host medium"
 
@@ -117,8 +119,10 @@ def connected(iso):
                                    ("cat /cd1/marker.txt", (PHYSICAL+"\n").encode())):
                 rid, gen = op.submit(line, vm.deadline)
                 result = op.expect_once(rid, gen, None, vm.deadline)
-                if result["body"] != b"> "+line.encode()+b"\n"+expected+b"\x04":
-                    raise Failure("wrong mounted medium")
+                # The USB keyboard may be found while a command runs.
+                body = re.sub(rb"USB DEV [^\n]*\n", b"", result["body"])
+                if body != b"> "+line.encode()+b"\n"+expected+b"\x04":
+                    raise Failure("wrong mounted medium: %s: %r" % (line, result["body"]))
 
 
 if __name__ == "__main__":

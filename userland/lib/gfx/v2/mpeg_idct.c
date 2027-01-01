@@ -21,6 +21,7 @@ static short residual(int high, int low)
 
 void mpeg_idct_flat(int dc, int tail, short out[64])
 {
+    if (mpeg_flat_fast(dc, tail, out)) return;
     int q = dc * mpeg_basis[0][0];
     int h = (q + 16384) >> 15;
     int high = h * mpeg_basis[0][0];

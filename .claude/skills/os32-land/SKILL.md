@@ -40,23 +40,23 @@ push 前に候補の作業木で `python3 -B tools/ci/land_gate.py --needs-boot 
     },
     {
       "machine": "powermac",
-      "image": "core",
+      "image": "powermac",
       "filename": "boot.iso",
       "sha256": "0d2181bd4d7ef0cf779aa7e3f74333688e4777b3c886122ad6e6df7139950017",
       "run_id": 45763181756,
       "attempt": 1,
       "artifact_id": 15091051344,
       "sha": "e720b21893c7fa36ad880b0b089e8cf6b2fb87fc",
-      "log": "/home/hight/os32-tmp/run/restructure/p4-3-boot-ppc/core-ci.log",
+      "log": "/home/hight/os32-tmp/run/restructure/p4-3-boot-ppc/powermac-ci.log",
       "media": "/home/hight/os32-tmp/run/restructure/p4-3-boot-ppc/art/boot.iso",
       "result": "success",
-      "reached": "KBOOT READY stage=pre-user"
+      "reached": "Loading shell"
     }
   ]
 }
 ```
 
-起動 FD だけを作った候補では、boots の PC-98 の要素を次の形で記録する（架空の値）。`ver` の表示を転記し、同じ候補の PowerMac core の記録も添える。
+起動 FD だけを作った候補では、boots の PC-98 の要素を次の形で記録する（架空の値）。`ver` の表示を転記し、同じ候補の PowerMac の記録も添える。
 
 ```json
 {

@@ -279,6 +279,15 @@ static int put_video(Media *m, const MUnit *u)
     return rc;
 }
 
+static void drop_video(Media *m)
+{
+    m->vdec->flush(m->vd);
+    m->wait = NULL;
+    m->dropped += m->pending;
+    m->pending = m->fed = 0;
+    m->skip_key = m->catching_up = 1;
+}
+
 int media_step(Media *m, unsigned long *wait_ms)
 {
     if (!m || m->state < 2) return OS32_ERR_INVAL;
@@ -304,7 +313,7 @@ int media_step(Media *m, unsigned long *wait_ms)
     int due = m->wait && (m->peek || m->now >= m->wait->pts);
     MPcmOut o;
     if (m->ai >= 0 && !m->a_end &&
-        !(due && aout_lent(&m->ao) >= 2) &&
+        !((due || (m->vi >= 0 && !m->wait && m->v_end != 2)) && aout_lent(&m->ao) >= 2) &&
         aout_room(&m->ao, &o)) {
         MStream *s = &m->st[m->ai];
         MUnit u = {0};
@@ -330,7 +339,7 @@ int media_step(Media *m, unsigned long *wait_ms)
     }
     MStream *s = m->vi >= 0 ? &m->st[m->vi] : NULL;
     /* Show the recovery I before deciding whether to skip to another key. */
-    int ahead = s && m->vdec->ahead && !m->peek && !m->catching_up;
+    int ahead = s && m->vdec->ahead && !m->vo.whole && !m->peek && !m->catching_up;
     if (due && (!ahead || m->fed || m->v_end)) {
         int rc = vout_show(&m->vo, m->wait);
         if (rc) return rc;
@@ -366,20 +375,21 @@ int media_step(Media *m, unsigned long *wait_ms)
             /* Flush once per delay, or the next I picture would be lost
                before the decoder can return it. */
             if (late > 1000000 && !m->catching_up) {
-                m->vdec->flush(m->vd);
-                m->wait = NULL;
-                m->dropped += m->pending;
-                m->pending = m->fed = 0;
-                m->skip_key = m->catching_up = 1;
+                drop_video(m);
             }
             if ((m->skip_key == 1 && (!u.key || late > 1000000)) ||
                 (!u.ref && (m->skip_key || late >= s->period))) {
                 if (!m->skip_key || m->catching_up) m->dropped++;
             } else {
                 int rc = put_video(m, &u);
-                if (rc || m->vi < 0) return rc < 0 ? rc : 0;
-                m->pending++;
-                if (m->skip_key) m->skip_key = m->skip_key == 1 && s->codec != MC_H264 ? 2 : 0;
+                if (rc == MPV_DROP) {
+                    drop_video(m);
+                    m->dropped++;
+                } else {
+                    if (rc || m->vi < 0) return rc < 0 ? rc : 0;
+                    m->pending++;
+                    if (m->skip_key) m->skip_key = m->skip_key == 1 && s->codec != MC_H264 ? 2 : 0;
+                }
             }
             mq_eat(&s->q, u.eat);
             return 0;

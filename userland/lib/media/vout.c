@@ -231,6 +231,7 @@ static int overlay_show(MVout *v, const MFrame *f)
 
 void vout_close(MVout *v)
 {
+    if (v->whole) whole_close(v);
     if (v->dec)
         for (int i = 0; i < 3; i++) gfx2_video_free(v->a, v->ag, &v->fa[i]);
     if (v->hw) {
@@ -306,6 +307,14 @@ int vout_open(MVout *v, GX *g, const MStream *s)
         u32 fh = s->ilace ? (s->h + 31) & ~31u : (s->h + 15) & ~15u;
         GFX2_ExtCaps caps;
         v->screen = screen;
+        v->mpv.codec = s->codec == MC_MPEG1 ? GFX2_VIDEO_MPEG1 : GFX2_VIDEO_MPEG2;
+        if (!whole_start(v)) {
+            if (decode_frames(v, fw, fh, 1)) {
+                v->dec = v->whole = 1;
+                return 0;
+            }
+            whole_close(v);
+        }
         if (!kapi->gfx2_ext_caps(v->a, v->ag, GFX2_EXT_MPEG_BLOCK, &caps) &&
             caps.now_hw && decode_frames(v, fw, fh, 1)) {
             v->dec = 1;

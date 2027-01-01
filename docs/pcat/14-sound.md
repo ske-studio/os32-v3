@@ -124,7 +124,7 @@ BAR0 (NAMBAR、I/O) はコーデックのレジスタがそのまま見える窓
 ### ES1370 (1274:5000)
 
 [ES1370_DESIGN](../decisions/sound/ES1370_DESIGN.md) が回路の事実を持つ: BAR0 の I/O 64 バイト、DAC2、AK4531 のミキサ。QEMU の文書に `ES1370` が載っている [3]。
-状態は「設計まで、実装はしない」(ユーザー 2026-11-24)。書いた時の後端の口は古い形 (7 つの関数、ABI 1) で、ソースのパスも移っている。着手するなら `SND_HAL2_ABI` 2 に書き直す。
+QEMU の PowerMac で音を確かめるために作る (DECISIONS U212)。設計書は今の後端の口 (`sys/hal/sound/snd2_int.h` の `SND_HAL2_ABI`) に書き直す。
 
 ### 範囲外
 

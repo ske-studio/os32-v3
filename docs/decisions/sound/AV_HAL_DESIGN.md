@@ -295,7 +295,7 @@ typedef struct Snd2Stream {          /* sys/hal/sound/snd2_int.h。書くのは 
 
 ### 3-7. backend と後片付け 1 か所 (P1-5)
 ```c
-typedef struct SndBackend {          /* sys/hal/sound/snd2_int.h、SND_HAL2_ABI 1 */
+typedef struct SndBackend {          /* 設計時の形 (ABI 1)。今の形は sys/hal/sound/snd2_int.h */
     u32 abi;
     int  (*caps)(void *ctx, SND2_Caps *o);
     int  (*hw_open)(void *ctx, const SND2_Fmt *f, u32 period, u8 **ring);   /* リングは [HW2] を守った DMA の面 */
