@@ -44,7 +44,6 @@ static int reset_fault(bool fail_again)
     for (unsigned i = 0; i < sizeof(key_regs); i++) old[i] = f.ext_dac[key_regs[i]];
     d.mode.selected.depth = 16;
     d.mode.display.cpp = 2;
-    d.video.fix_frame = 7;
     d.video.clip = (struct tri_rect){1, 2, 3, 4};
     d.video.clip_valid = true;
     key_writes = faults = 0;
@@ -54,7 +53,7 @@ static int reset_fault(bool fail_again)
     if (trident_video_reset(&d) != TRI_E_ACCESS || !faults || key_writes < 2 ||
         attempts[0].index != 0x50 || attempts[0].value != 0x3e ||
         attempts[1].index != 0x51 || attempts[1].value != 8 ||
-        d.video.color_key != 0x59 || d.video.fix_frame != 7) return 2;
+        d.video.color_key != 0x59) return 2;
     const bool no_restore = key_writes == 2 && faults == 1;
     if ((no_restore || !fail_again) &&
         (!d.video.clip_valid || d.video.clip.x1 != 1 || d.video.clip.y1 != 2 ||

@@ -245,6 +245,8 @@ struct tri_mode_state {
     struct tri_mode selected;
     struct tri_surface display, client;
     u32 generation, features;
+    /* Overlay window origin in CRTC counts, kept when the mode is written. */
+    i32 overlay_x, overlay_y;
     bool valid, mux, no_accel;
 };
 /* F1 owns the reference EngineOperation/DrawFlag/BltScanDirection state.
@@ -295,7 +297,6 @@ struct tri_video_state {
     struct tri_vram_block allocation;
     struct tri_rect clip;
     u32 color_key, status, off_time, free_time, now_ms;
-    i32 fix_frame, hsync, vsync;
     int last_rc;
     bool clip_valid, polling;
 };

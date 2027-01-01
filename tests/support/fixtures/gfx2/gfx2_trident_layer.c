@@ -70,7 +70,7 @@ static void test_video(u32 a, struct layer_head *h, struct trident_device *d)
             FAIL_IF(addr[j] != (0x92+j+(((pos >> (3+8*j)) & 255)<<8)), "video address");
     }
     ncr = ndac = 0;
-    FAIL_IF(send_overlay(dev,&off.h) || ndac || ncr!=2 || cr[0]!=0x848e || cr[1]!=0x91 ||
+    FAIL_IF(send_overlay(dev,&off.h) || !ndac || ncr || d->video.color_key != 0xff ||
             d->video.allocation.allocated || d->video.layer_sync, "video OFF");
     u32 end = d->vram.area2d_end, bytes = d->vram.usable_bytes;
     d->vram.area2d_end = d->vram.usable_bytes = d->vram.first_off + 64;

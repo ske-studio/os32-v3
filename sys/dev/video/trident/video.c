@@ -58,7 +58,6 @@
 #define VIDEO_ALIGN 16u             /* V:592,831: pixels / packed bytes */
 #define VIDEO_OFF_DELAY 800u        /* V:42, milliseconds */
 #define VIDEO_FREE_DELAY 60000u     /* V:43, milliseconds */
-#define VIDEO_FIX_PERIOD 100        /* V:1199 */
 #define VIDEO_US_PER_MS 1000u       /* sys_time_now returns microseconds */
 #define VIDEO_FP 65536             /* xf86XVClipVideoHelper's 16.16 */
 #define VIDEO_VSYNC 8u             /* VGA Input Status 1, bit 3 */
@@ -113,8 +112,7 @@ int trident_video_reset(struct trident_device *d)
     u32 depth = video_depth(d);
     u32 key = d->video.color_key;
     /* Surface resets preserve the key until the framebuffer depth changes. */
-    bool reset_key = key_depth != depth ||
-        (!d->video.fix_frame && !d->video.hsync && !d->video.vsync);
+    bool reset_key = key_depth != depth;
     if (reset_key) key = video_idle_key(d);
     /* Preserve the S3 reset contract before a selected mode is published. */
     if (!d->mode.valid) key = 0xFF;
@@ -131,10 +129,7 @@ int trident_video_reset(struct trident_device *d)
     TRY(video_out(d, VIDEO_KEY_BASE + 5, depth == 8 ? 0 : 0xFF));
     TRY(video_out(d, VIDEO_KEY_BASE + 6, depth == 24 ? 0xFF : 0));
     d->video.color_key = key;
-    if (reset_key) {
-        d->video.fix_frame = VIDEO_FIX_PERIOD;
-        key_depth = depth;
-    }
+    key_depth = depth;
     return 0;
 }
 
@@ -218,10 +213,10 @@ static int video_display(struct trident_device *d, u32 format, u32 off,
 {
     bool yuv = format != TRI_VIDEO_RV16;
     TRY(trident_indexed_write(d, d->cur_vga_base, 0x8F, yuv ? 0x10 : 0x11));
-    TRY(video_pair(d, 0x86, box->x1 + d->video.hsync));
-    TRY(video_pair(d, 0x88, box->y1 + d->video.vsync - 2));
-    TRY(video_pair(d, 0x8A, box->x2 + d->video.hsync));
-    TRY(video_pair(d, 0x8C, box->y2 + d->video.vsync + 2));
+    TRY(video_pair(d, 0x86, box->x1 + d->mode.overlay_x));
+    TRY(video_pair(d, 0x88, box->y1 + d->mode.overlay_y - 2));
+    TRY(video_pair(d, 0x8A, box->x2 + d->mode.overlay_x));
+    TRY(video_pair(d, 0x8C, box->y2 + d->mode.overlay_y + 2));
     off += (x1 >> 15) & ~1;
     off = off >> 3; /* V:668-675: 9682 uses eight-byte address units. */
     TRY(video_pair(d, 0x90, width * 2));
@@ -237,8 +232,6 @@ static int video_display(struct trident_device *d, u32 format, u32 off,
     overlay_running = true;
     return video_out(d, 0x00, 0x95);
 }
-
-static int video_fix_frame(struct trident_device *d);
 
 /* The X region is the selected viewport at (0,0) in this driver. H supplies
  * integer pixel rectangles; convert to 16.16 before clipping either axis.
@@ -404,7 +397,6 @@ int tri_video_put(struct trident_device *d, const struct tri_video_image *image,
     off = d->video.allocation.off + top * pitch;
     dh = dst->y2 - dst->y1;
     video_doublescan(d, &box, &dh);
-    TRY(video_fix_frame(d));
     TRY(video_display(d, image->format, off, image->width, s.x1, &box,
                       src->x2 - src->x1, src->y2 - src->y1, dst->x2 - dst->x1, dh));
     d->video.status = TRI_VIDEO_ON;
@@ -495,7 +487,6 @@ int tri_video_surface_display(struct trident_device *d, struct tri_video_surface
     TRY(video_fill_key(d, &box, true));
     dh = dst->y2 - dst->y1;
     video_doublescan(d, &box, &dh);
-    TRY(video_fix_frame(d));
     TRY(video_display(d, surface->format, surface->allocation.off, surface->width,
                       s.x1, &box, src->x2 - src->x1, src->y2 - src->y1,
                       dst->x2 - dst->x1, dh));
@@ -570,51 +561,6 @@ int tri_video_poll(struct trident_device *d)
     return d->video.last_rc;
 }
 
-/* V:1186-1276. Read the raw timing bytes, including shadow switching from
- * R:445-456. 9682 has no Cyber LCD centering/lcdMode branch. */
-static int video_fix_frame(struct trident_device *d)
-{
-    u8 control, shadow = 0, cr[6], hcenter, vcenter;
-    static const u8 index[] = {0x00, 0x04, 0x05, 0x06, 0x07, 0x10};
-    i32 ht, hs, vt, vs;
-    bool is_shadow;
-    int rc = 0, restore_rc = 0;
-    if (!d->video.hsync && !d->video.vsync && !d->video.fix_frame)
-        d->video.fix_frame = VIDEO_FIX_PERIOD;
-    if (d->video.fix_frame++ < VIDEO_FIX_PERIOD) return 0;
-    TRY(trident_indexed_read(d, TRI_GR_INDEX, 0x30, &control));
-    is_shadow = (control & 0x81) == 0x81;
-    if (is_shadow) {
-        TRY(trident_indexed_read(d, TRI_GR_INDEX, 0x30, &shadow));
-        TRY(trident_write8(d, TRI_SPACE_REGS, TRI_GR_INDEX + 1, shadow | 0x40));
-    }
-    for (u32 i = 0; i < sizeof(index); ++i) {
-        rc = trident_indexed_read(d, d->cur_vga_base, index[i], &cr[i]);
-        if (rc) break;
-    }
-    if (!rc) rc = trident_indexed_read(d, TRI_GR_INDEX, 0x53, &hcenter);
-    if (!rc) rc = trident_indexed_read(d, TRI_GR_INDEX, 0x52, &vcenter);
-    if (is_shadow) {
-        restore_rc = trident_write8(d, TRI_SPACE_REGS, TRI_GR_INDEX, 0x30);
-        if (!restore_rc)
-            restore_rc = trident_write8(d, TRI_SPACE_REGS, TRI_GR_INDEX + 1, shadow);
-    }
-    if (rc || restore_rc) {
-        d->video.fix_frame = VIDEO_FIX_PERIOD;
-        if (restore_rc) d->video.last_rc = restore_rc;
-        return rc ? rc : restore_rc;
-    }
-    ht = cr[0] << 3;
-    hs = (cr[1] + ((cr[2] >> 5) & 3)) << 3;
-    vt = cr[3] | ((cr[4] & 1) << 8) | ((cr[4] & 0x20) << 4);
-    vs = cr[5] | ((cr[4] & 4) << 6) | ((cr[4] & 0x80) << 2);
-    /* The reference adds 7 more on the 9682; Ra266 then shows the picture 7 pixels to the right. */
-    d->video.hsync = ht - hs + 23 + d->settings.hsync_skew;
-    d->video.vsync = vt - vs - 2 + d->settings.vsync_skew;
-    d->video.fix_frame = 0;
-    return 0;
-}
-
 static u32 layer_pitch(u32 w)
 {
     return (2 * w + VIDEO_ALIGN - 1) & ~(VIDEO_ALIGN - 1);
@@ -674,12 +620,10 @@ int tri_video_layer_frame(struct trident_device *d, const u8 *yuy2, u32 src_pitc
     if (setup) {
         struct tri_rect s, box;
         if (key != v->color_key) TRY(tri_video_set_key(d, key));
-        v->fix_frame = VIDEO_FIX_PERIOD;
         int rc = video_clip(d, v->layer_w, v->layer_h, src, dst, &s, &box);
         if (rc <= 0) return rc;
         u32 top = (s.y1 >> 16) * v->layer_pitch;
         v->layer_skip = top + ((s.x1 >> 15) & ~1);
-        TRY(video_fix_frame(d));
         TRY(video_display(d, TRI_VIDEO_YUY2, off + top, v->layer_pitch / 2, s.x1, &box,
                           src->x2 - src->x1, src->y2 - src->y1,
                           dst->x2 - dst->x1, dst->y2 - dst->y1));

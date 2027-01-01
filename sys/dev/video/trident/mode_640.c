@@ -385,6 +385,10 @@ int tri_mode_set(struct trident_device *d, const struct tri_mode *candidate)
     TRY(trident_protect(d, TRI_CR_COLOR, false));
     int format = mode_format(&m);
     d->mode.selected = m;
+    /* V:1186-1276 reads these values back. We wrote them above, so compute them instead.
+     * The reference adds 7 more on the 9682; Ra266 then shows the picture 7 pixels to the right. */
+    d->mode.overlay_x = ((cr[0] - cr[4]) << 3) + 23 + d->settings.hsync_skew;
+    d->mode.overlay_y = (i32)(vt - vs) - 4 + d->settings.vsync_skew;
     d->mode.mux = mux;
     d->mode.no_accel = no_accel;
     d->mode.features = tri_format_caps[format].features;
