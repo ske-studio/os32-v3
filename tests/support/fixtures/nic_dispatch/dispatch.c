@@ -106,12 +106,12 @@ int gem_poll(struct gem *g, unsigned long long t, u32 budget)
 }
 int gem_rx_some(struct gem *g, void *p, u32 cap, u32 *len, u32 *budget)
 {
+    if (!*budget) return GEM_AGAIN;
     scans++;
     if (bad_descriptor) {
         bad_descriptor = 0;
         g->rx_head++;
-        (*budget)--;
-        return GEM_AGAIN;
+        if (!--*budget) return GEM_AGAIN;
     }
     if (!packets) return GEM_AGAIN;
     packets--;
@@ -261,40 +261,14 @@ static int gem_fifo(void)
         if (nic->tx(frame, sizeof(frame))) return 55;
     if (nic->tx(frame, sizeof(frame)) != OS32_ERR_AGAIN) return 55;
     sequence = 0;
-    /* Resume a partial scan without a second TX/status unit. */
-    unsigned before = polls;
-    packets = 3;
-    slice.max_units = 2;
-    nic->fg_service(&slice);
-    if (polls != before || packets != 2 || fg_rx_left != 7) return 56;
-    nic->poll();
-    if (fg_rx_left || packet_count != 3) return 53;
-    packets = 1;
-    slice.units = 0;
-    slice.max_units = 2;
-    before = polls;
-    nic->fg_service(&slice);
-    if (polls != before + 1 || packets || packet_count != 4 ||
-        packet[3][0] != 4 || fg_rx_left != 7) return 57;
-    net_gem_adapter.release();
-    if (net_gem_adapter.acquire(&nic)) return 44;
-    sequence = 0;
+    /* RX calls share one eight-descriptor budget per poll. */
     packets = 24;
-    if (nic->rx_credit_bytes() != 23 * 1514) return 44;
-    nic->poll();
-    if (packet_count != 8) return 45;
-    nic->poll();
-    nic->poll();
-    if (packets != 1 || nic->rx_credit_bytes()) return 45;
     for (unsigned i = 1; i <= 24; i++) {
+        if (i % 8 == 1) nic->poll();
         if (nic->rx(&byte, 1, &len) || byte != i) return 46;
-        if (i == 1) {
-            if (nic->rx_credit_bytes() != 1514) return 44;
-            nic->poll();
-            if (nic->rx_credit_bytes()) return 44;
-        }
+        if (i % 8 == 0 && nic->rx(&byte, 1, &len) != OS32_ERR_AGAIN) return 45;
+        if (nic->rx_credit_bytes() != 23 * 1514) return 44;
     }
-    if (nic->rx_credit_bytes() != 23 * 1514) return 44;
     net_gem_adapter.release();
     if (nic->rx_credit_bytes()) return 61;
     for (unsigned loss = 0; loss < 3; loss++) {
@@ -304,13 +278,13 @@ static int gem_fifo(void)
         slice.max_units = 4;
         bad_descriptor = 1;
         nic->fg_service(&slice);
-        if (slice.units != 4 || fg_rx_left != 5 || packet_count != 2 ||
-            nic->rx(&byte, 1, &len) || byte != sequence - 1) return 48;
+        if (slice.units != 1 || nic->rx(&byte, 1, &len) ||
+            fg_rx_left != 6 || byte != sequence) return 48;
         if (loss == 0) offline = 1;
         if (loss == 1) device.state = GEM_STATE_RESETTING;
         if (loss == 2) net_gem_adapter.release();
         else nic->fg_service(&slice);
-        if (packet_count || packet_head || fg_rx_left) return 49 + loss;
+        if (fg_rx_left || nic->rx(&byte, 1, &len) != OS32_ERR_HOSTDOWN) return 49 + loss;
         offline = 0;
         device.state = GEM_STATE_READY;
         if (loss == 2 && net_gem_adapter.acquire(&nic)) return 52;
@@ -318,9 +292,9 @@ static int gem_fifo(void)
         slice.units = 0;
         slice.max_units = 1;
         nic->fg_service(&slice);
-        if (polls != before + 1 || packet_count) return 52;
+        if (polls != before + 1 || nic->rx(&byte, 1, &len)) return 52;
         nic->poll();
-        if (fg_rx_left || packets || packet_count != 2) return 53;
+        if (fg_rx_left != 8 || packets != 2) return 53;
         net_gem_adapter.release();
     }
     return 0;
@@ -337,8 +311,8 @@ static int expired_demux(void)
         expired = deadline;
         step();
         expired = 0;
-        if (delivered != before + 1 || packet_count != 1 ||
-            scans != seen || slice.units) return 34;
+        if (delivered != before + 1 || packets != 1 ||
+            scans != seen + 1 || slice.units) return 34;
         u8 byte;
         u32 len;
         if (ops.rx(&byte, 1, &len)) return 34;

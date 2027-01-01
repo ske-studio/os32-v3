@@ -1,11 +1,6 @@
 #include "gem.h"
 #include "sys/kern/kstring.h"
 
-static void put64(u8 *p, unsigned long long v)
-{
-    for (u32 i = 0; i < 8; i++) p[i] = (u8)(v >> (i * 8));
-}
-
 int gem_tx(struct gem *g, const void *frame, u32 bytes)
 {
     u8 *base, *buf, *desc;
@@ -21,11 +16,11 @@ int gem_tx(struct gem *g, const void *frame, u32 bytes)
     desc = base + GEM_POOL_TX_RING + slot * GEM_DESC_SIZE;
     length = bytes < 60 ? 60 : bytes;
     kmemcpy(buf, frame, bytes);
-    for (u32 i = bytes; i < length; i++) buf[i] = 0;
+    if (length > bytes) kmemset(buf + bytes, 0, length - bytes);
     /* gem_start:1759-1780: publish buffer then LE address and flags. */
     if (g->io.sync(buf, length, DMA_PREWRITE)) return GEM_EIO;
-    put64(desc + GEM_DESC_ADDR_OFFSET, g->dma.bus + GEM_POOL_TX_BUF + slot * GEM_BUF_SIZE);
-    put64(desc + GEM_DESC_FLAGS_OFFSET, length | GEM_TD_START_OF_PACKET | GEM_TD_END_OF_PACKET);
+    gem_desc_write(desc + GEM_DESC_ADDR_OFFSET, g->dma.bus + GEM_POOL_TX_BUF + slot * GEM_BUF_SIZE);
+    gem_desc_write(desc + GEM_DESC_FLAGS_OFFSET, length | GEM_TD_START_OF_PACKET | GEM_TD_END_OF_PACKET);
     /* NetBSD gem_start:1589: PREWRITE makes descriptors visible before kick. */
     if (g->io.sync(desc, GEM_DESC_SIZE, DMA_PREWRITE)) return GEM_EIO;
     next = (slot + 1) % GEM_TX_RING_COUNT;
