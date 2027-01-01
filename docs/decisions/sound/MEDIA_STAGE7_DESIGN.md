@@ -109,7 +109,7 @@
 
 ## 7. 遅れた時 (PM が見る規則。`late` = `now` − `u.pts`。コードは ML/media.c `media_step` と ML/md_mpv.c `mpv_get`)
 > (a) `skip_key` = 1 の間は、鍵の絵が来るまで全部捨てる。鍵を渡した後も、次の参照の絵までの B を捨てる。
-> (b) `late` > 1 秒で `catching_up` = 0 なら、`flush` して `skip_key` = `catching_up` = 1。出し待ちも捨てる。`skip_key` が 0 なら表示成功時に `catching_up` を下ろす。2 のまま未表示の絵が尽きた時は、次の参照の絵か 1 秒超の遅れで下ろす。
+> (b) `late` > 1 秒で `catching_up` = 0 なら、`flush` して `skip_key` = `catching_up` = 1。復元の済んだ出し待ちの 1 枚は残して出す。`skip_key` が 0 なら表示成功時に `catching_up` を下ろす。2 のまま未表示の絵が尽きた時は、次の参照の絵か 1 秒超の遅れで下ろす。
 > (b') **`skip_key` = 1 の間は、鍵の絵でも `late` > 1 秒なら解かずに捨てる** (遅れが 1 秒以下の I まで飛ばす)。
 > (c) 参照されない絵は `late` ≥ `period` で捨てる。
 > (e) **`md_mpv` は、参照を 1 枚も持たない時に来た I (開いた直後・`flush` の直後) を、復元した回の `get` でそのまま返す** (次の参照を待たない。§3-3)。

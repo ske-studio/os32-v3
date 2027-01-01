@@ -344,7 +344,6 @@ int media_step(Media *m, unsigned long *wait_ms)
         return 0;
     }
     if (s && !m->wait && m->v_end != 2) {
-        int restored = m->fed && m->vdec->ahead;
         m->fed = 0;
         int rc = m->vdec->get(m->vd, &m->wait);
         if (rc < 0) return rc;
@@ -353,8 +352,6 @@ int media_step(Media *m, unsigned long *wait_ms)
             m->now = m->wait->pts;
             return m->paused ? 0 : start_clock(m);
         }
-        /* A reference picture can be restored without producing output. */
-        if (restored) return 0;
     }
     if (s && !m->fed && m->v_end != 2 && (!m->wait || ahead)) {
         MUnit u;
@@ -370,9 +367,10 @@ int media_step(Media *m, unsigned long *wait_ms)
                before the decoder can return it. */
             if (late > 1000000 && !m->catching_up) {
                 m->vdec->flush(m->vd);
-                m->wait = NULL;
-                m->dropped += m->pending;
-                m->pending = m->fed = 0;
+                /* The restored picture in wait is still shown. */
+                m->dropped += m->pending - !!m->wait;
+                m->pending = !!m->wait;
+                m->fed = 0;
                 m->skip_key = m->catching_up = 1;
             }
             if ((m->skip_key == 1 && (!u.key || late > 1000000)) ||
