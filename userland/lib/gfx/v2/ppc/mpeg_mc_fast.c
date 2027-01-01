@@ -33,6 +33,9 @@ int mpeg_mc_fast(u8 *d, u32 ds, const u8 *s, u32 ss, u32 w, u32 h, u32 mode, u32
         bytes prev = zero;
         halves ph = (halves)zero, pl = ph;
         for (u32 y = 0; y < h + down; y++, src += ss) {
+            /* THROWAWAY: bit 0 = next source line, bit 1 = next destination line */
+            if (mbox_v & 1) __asm__ volatile("dcbt 0,%0" : : "r"(src + 32));
+            if (mbox_v & 2) __asm__ volatile("dcbtst 0,%0" : : "r"(dst + 32));
             /* 幅 16、開始位置 15、step 2 の時だけ 3 枠にまたがる。 */
             u32 offset = ((u32)src & 15) + right;
             bytes a = vec_ld(0, src), last = vec_ld(n - 1 + right, src);
@@ -95,6 +98,21 @@ int mpeg_add_fast(u8 *d, u32 ds, const short res[64], u32 pred)
         STORE8(result, d);
     }
     return 1;
+}
+void mbox_copy(u32 how, u8 *d, const u8 *s, u32 n)
+{
+    u32 x = 0;
+    if (how == 1) {
+        for (; x + 8 <= n; x += 8)
+            __asm__ volatile("lfd 0,0(%0); stfd 0,0(%1)" : : "b"(s + x), "b"(d + x) : "fr0", "memory");
+    } else {
+        bytes align = vec_lvsl(0, s);
+        for (; x + 16 <= n; x += 16) {
+            if (how == 3 && !(x & 31)) __asm__ volatile("dcbt 0,%0" : : "r"(s + x + 96));
+            vec_st(vec_perm(vec_ld(x, s), vec_ld(x + 15, s), align), x, d);
+        }
+    }
+    for (; x < n; x++) d[x] = s[x];
 }
 #else
 int mpeg_fast_have(void)

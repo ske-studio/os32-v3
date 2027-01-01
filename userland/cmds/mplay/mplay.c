@@ -299,6 +299,57 @@ static int expand(Item *items, int *count, char *path, int arg, unsigned first, 
     return 0;
 }
 
+/* THROWAWAY */
+extern unsigned long long mbox_t[3][4][6], mbox_copy_t[4], mbox_lock_t;
+extern unsigned long mbox_pic[3][4], mbox_copy_n[4], mbox_info[3];
+static unsigned long tb_now(void) { unsigned long t; __asm__ volatile("mftb %0" : "=r"(t)); return t; }
+static unsigned long tb_mhz100;
+static unsigned long per(unsigned long long t, unsigned long n)   /* 1/100 ms per picture */
+{
+    return n ? (unsigned long)(t * 10 / tb_mhz100 / n) : 0;
+}
+static void mbox_rate(KernelAPI *api)
+{
+    u32 a, b, hi, t = tb_now();
+    api->sys_time_now(&a, &hi);
+    do api->sys_time_now(&b, &hi); while (b - a < 20000);
+    tb_mhz100 = (tb_now() - t) / ((b - a) / 100);      /* ticks per 100 us */
+}
+#include <stdarg.h>
+#include <stdio.h>
+static void mbox_out(const char *f, ...)
+{
+    char line[200];
+    va_list a;
+    va_start(a, f);
+    vsnprintf(line, sizeof(line), f, a);
+    va_end(a);
+    os32_out("%s", line);
+}
+static void mbox_print(void)
+{
+    static const char *const name[] = {"I", "P", "B"};
+    static const char *const copy[] = {"w4", "fp8", "v16", "v16+dcbt"};
+    mbox_out("MBOX v2 tb/100us=%lu unit=ms/picture\n", tb_mhz100);
+    for (int y = 0; y < 3; y++)
+        for (int v = 0; v < 4; v++) {
+            unsigned long n = mbox_pic[y][v], c[6];
+            if (!n) continue;
+            for (int k = 0; k < 6; k++) c[k] = per(mbox_t[y][v][k], n);
+            mbox_out("MBOX %s srct=%d dstt=%d n=%lu tap=%lu.%02lu res=%lu.%02lu add=%lu.%02lu out=%lu.%02lu cpu=%lu.%02lu items=%lu.%02lu\n",
+                     name[y], v & 1, v >> 1, n, c[0]/100, c[0]%100, c[1]/100, c[1]%100, c[2]/100, c[2]%100,
+                     c[3]/100, c[3]%100, c[4]/100, c[4]%100, c[5]/100, c[5]%100);
+        }
+    unsigned long all = 0;
+    for (int i = 0; i < 4; i++) {
+        unsigned long u = per(mbox_copy_t[i], mbox_copy_n[i]);
+        all += mbox_copy_n[i];
+        mbox_out("MBOX copy %s n=%lu %lu.%02lu\n", copy[i], mbox_copy_n[i], u/100, u%100);
+    }
+    unsigned long u = per(mbox_lock_t, all);
+    mbox_out("MBOX lock %lu.%02lu va=%08lx pitch=%lu src=%08lx\n", u/100, u%100, mbox_info[0], mbox_info[1], mbox_info[2]);
+}
+
 int main(int argc, char **argv, KernelAPI *api)
 {
     unsigned long flags = 0;
@@ -329,6 +380,7 @@ int main(int argc, char **argv, KernelAPI *api)
         if (!*argv[i] || argv[i][0] == '-' ||
             (first && !is_cd(argv[i])) || (flags == MEDIA_NOAUDIO && is_cd(argv[i]))) goto usage;
 
+    mbox_rate(api);
     sndl_init(api);
     int status = 0, failed = 0, count = 0, action = NEXT;
     Item *items = malloc((argc - start) * 99 * sizeof(*items));
@@ -371,6 +423,7 @@ int main(int argc, char **argv, KernelAPI *api)
     if (screen && gfx2_draw_close(screen)) status = 1;
     for (unsigned i = 0; i < used; i += strlen(late + i) + 1) os32_out("%s", late + i);
     src_media_summary();
+    mbox_print();
     if (out_start && sndl_close(action == QUIT || action == ERROR ? SND2_CLOSE_ABORT : SND2_CLOSE_DRAIN))
         status = 1;
 done:

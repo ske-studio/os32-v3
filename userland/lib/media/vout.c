@@ -199,23 +199,37 @@ static int overlay_open(MVout *v, u32 fmt)
     return 0;
 }
 
+/* THROWAWAY */
+void mbox_copy(u32 how, u8 *d, const u8 *s, u32 n);
+unsigned long long mbox_copy_t[4], mbox_lock_t;
+u32 mbox_copy_n[4], mbox_info[3];
+static inline u32 vtb(void) { u32 t; __asm__ volatile("mftb %0" : "=r"(t)); return t; }
 static int overlay_show(MVout *v, const MFrame *f)
 {
+    static u32 frames;
+    u32 how = frames++ & 3;
+    mbox_copy_n[how]++;
     int i = (v->up_i + 1) % 3;
     const GFX2_VideoFrame *frame = &v->up[i].frame;
     int nv12 = frame->fmt == GFX2_VIDEO_FMT_NV12;
     for (int p = 0; p < (nv12 ? 2 : 3); p++) {
         void *va;
         u32 pitch, sid = frame->p[p].sid;
+        u32 tl = vtb();
         int rc = kapi->gfx2_lock(sid, 0, &va, &pitch);
+        mbox_lock_t += vtb() - tl;
         if (rc) return rc;
+        if (!p) { mbox_info[0] = (u32)va; mbox_info[1] = pitch; mbox_info[2] = (u32)f->pl[0]; }
+        u32 tc = vtb();
         for (u32 y = 0; y < (p ? v->h/2 : v->h); y++) {
             u8 *row = (u8 *)va + y * pitch;
             const u8 *src = f->pl[p] + y * f->pitch[p];
             if (p && nv12)
                 vout_uv_row(row, src, f->pl[2] + y * f->pitch[2], v->w/2);
-            else memcpy(row, src, p ? v->w/2 : v->w);
+            else if (!how) memcpy(row, src, p ? v->w/2 : v->w);
+            else mbox_copy(how, row, src, p ? v->w/2 : v->w);
         }
+        mbox_copy_t[how] += vtb() - tc;
         rc = kapi->gfx2_unlock(sid);
         if (rc) return rc;
         if (!p && v->pump && sndl_pump()) return OS32_ERR_IO;

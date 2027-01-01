@@ -88,7 +88,9 @@ static int execute(GX *g, const GFX2_MpegHead *head, const GFX2_MpegItem *mb, u3
             views[f][p] = locked[j];
         }
     }
+    u32 tb = mbox_tb();
     mpeg_cpu(head, mb, n, level, views);
+    MBOX(MB_CPU, tb);
     rc = GFX2_HOW_SW;
 done:
     while (count) {
@@ -108,9 +110,16 @@ void gfx2_mpeg_route(unsigned long allow)
 int gfx2_mpeg_items(GX *g, const GFX2_MpegHead *head, const GFX2_MpegItem *mb,
                     unsigned long n, const unsigned long *level)
 {
+    u32 tb = mbox_tb();
     int rc = gx_live(g);
     if (rc) return rc;
     u32 now;
+    if (n && !mb[0].mbx && !mb[0].mby) {
+        static u32 pictures;
+        mbox_v = pictures++ & 3;
+        mbox_type = !!head->src[0].fmt + !!head->src[1].fmt;
+        mbox_pic[mbox_type][mbox_v]++;
+    }
     rc = GX_CALL(g, adapter_gen, g->a, &now);
     if (rc < 0) return rc;
     if (now != g->ag) return OS32_ERR_STALE;
@@ -139,5 +148,7 @@ int gfx2_mpeg_items(GX *g, const GFX2_MpegHead *head, const GFX2_MpegItem *mb,
         if (!rc) return GFX2_HOW_HW;
         if (rc != OS32_ERR_NOSYS) return rc;
     }
-    return execute(g, head, mb, n, level);
+    rc = execute(g, head, mb, n, level);
+    MBOX(MB_ITEMS, tb);
+    return rc;
 }

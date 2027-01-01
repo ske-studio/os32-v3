@@ -130,6 +130,9 @@ static int same_tap(const GFX2_MpegItem *a, const GFX2_MpegItem *b)
            x->dx == y->dx && x->dy == y->dy;
 }
 
+unsigned long long mbox_t[3][4][MB_N];
+u32 mbox_pic[3][4], mbox_v, mbox_type;
+
 void mpeg_cpu(const GFX2_MpegHead *head, const GFX2_MpegItem *mb, u32 n, const u32 *level,
               struct mpeg_view views[3][3])
 {
@@ -152,11 +155,13 @@ void mpeg_cpu(const GFX2_MpegHead *head, const GFX2_MpegItem *mb, u32 n, const u
             int x0 = W * c->mbx, y0 = H * c->mby;
             u32 dstride = pic ? 2 * dv->pitch : dv->pitch;
             u8 *dbase = dv->base + (pic ? 2 * y0 + pic - 1 : y0) * dv->pitch + x0 * step;
+            u32 tb = mbox_tb();
             if (direct) {
                 const GFX2_MpegTap *t = &c->tap[0][0];
                 if (!tap_run(dbase, dstride, &views[t->ref][plane], t, field, x0, y0, W * run, H, g != 0, 0))
                     for (u32 m = 0; m < run; m++)
                         tap_run(dbase + m * wb, dstride, &views[t->ref][plane], t, field, x0 + m * W, y0, W, H, g != 0, 0);
+                MBOX(MB_OUT, tb);
                 continue;
             }
             /* PowerPC の GCC は引数の多い関数を呼ぶ関数のスタック変数を 8 B までしか揃えない。 */
@@ -173,6 +178,7 @@ void mpeg_cpu(const GFX2_MpegHead *head, const GFX2_MpegItem *mb, u32 n, const u
                     tap_run(td, ts, &views[t->ref][plane], t, field, x0, yorg, W, h, g != 0, j ? 4 : 0);
                 }
             }
+            MBOX(MB_TAP, tb);
             static const short none[64];
             if (g && nv12) {
                 if (c->n[4] || c->n[5]) {
@@ -186,15 +192,21 @@ void mpeg_cpu(const GFX2_MpegHead *head, const GFX2_MpegItem *mb, u32 n, const u
                 for (u32 b = first; b < last; b++) {
                     short res[64] __attribute__((aligned(16)));
                     if (!c->n[b]) continue;
+                    tb = mbox_tb();
                     mpeg_residual(head, c, b, lv[b], res);
+                    MBOX(MB_RES, tb);
+                    tb = mbox_tb();
                     u8 *td = temp + (b < 4 ? (b & 1) * 8 : 0);
                     u32 ts = 16;
                     if (b < 4 && !pic && c->dct) { td += (b / 2) * 16; ts = 32; }
                     else if (b < 4) td += (b / 2) * 8 * 16;
                     if (!mpeg_add_fast(td, ts, res, c->pred)) add_c(td, ts, res, NULL, c->pred);
+                    MBOX(MB_ADD, tb);
                 }
             }
+            tb = mbox_tb();
             mc(dbase, dstride, temp, 16, wb, H, 0, 1);
+            MBOX(MB_OUT, tb);
         }
         i += run;
     }
