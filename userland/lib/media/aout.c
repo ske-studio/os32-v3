@@ -84,11 +84,17 @@ u32 aout_reduce(s16 *pcm, u32 frames, u32 ch, u32 skip)
 static int start(MAout *a)
 {
     int n = aout_lent(a);
-    if (!a->paused && !a->started && n && (n >= 2 || a->done)) {
+    if (!a->paused && !a->hold && !a->started && n && (n >= 2 || a->done)) {
         if (sndl_voice_play(a->voice)) return OS32_ERR_IO;
         a->started = 1;
     }
     return 0;
+}
+
+int aout_release(MAout *a)
+{
+    a->hold = 0;
+    return start(a);
 }
 
 int aout_push(MAout *a, const MPcmOut *o, s64 pts, int eof)

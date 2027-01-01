@@ -252,6 +252,7 @@ def seek_scenes(player, fixture):
     shifted = vob(video_stream, 180, start=1000 * 90000).split(pack)[2:]
     movie = bytearray()
     unstamped = bytearray()
+    silent_tail = bytearray()
     joined = bytearray()
     second = bytearray()
     previous = b""
@@ -266,6 +267,7 @@ def seek_scenes(player, fixture):
         if i % 6 == 5 and i + 1 < len(blocks):
             previous, tail = tail, b""
         movie += head + video + extra + tail
+        silent_tail += head + video + (extra + tail if i < 60 else b"")
         if i and i % 6 == 0:
             video = pes(0xe0, b"\x80\0\0" + video[14:])
         unstamped += head + video + block[audio:]
@@ -273,6 +275,8 @@ def seek_scenes(player, fixture):
         second += head + shifted[i][10:]
 
     ts_scenes(player, fixture, movie)
+    subprocess.run([player, "video", "98"], input=silent_tail, stdout=subprocess.DEVNULL,
+                   check=True, timeout=10)
     avi = (fixture / "av.avi").read_bytes()
     end = avi.index(b"idx1")
     absolute = bytearray(avi)
@@ -331,6 +335,10 @@ def vob_scenes(player, fields):
     play(31, bits=16, ch=6)
     play(32, mark=0)
     play(33, mark=9)
+    # One picture and two audio frames: the sound must still start and finish.
+    third = [i for i in range(len(fields)) if fields.startswith(b"\0\0\1\0", i)][2]
+    subprocess.run([player, "video", "99"], input=vob(fields[:third] + b"\0\0\1\xb7", 1),
+                   stdout=subprocess.DEVNULL, check=True, timeout=10)
 
 
 def gray_mpeg1():

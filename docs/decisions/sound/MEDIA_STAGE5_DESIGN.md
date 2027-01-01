@@ -106,7 +106,7 @@
 - 渡した絵の pts を小さい順に 4 件まで持ち、出た絵に小さい物から付ける (pl_mpeg の `time` は使わない)。5 件目が残る事は無い作りで、当たれば IO。終わりの補いは §2-3。
 ### 4-4 `media_step` の決まり
 - 一時停止中に絵がある時は、音の補充の後で 2 (10 ms) を返す。音だけなら、止めている間も送り先の読み込みと枚の用意を続ける。
-- **音が無い時の始まり**: 最初の絵が `wait` になるまで `clock` = 0。`wait` にした時に `now` = `base_pts` = その pts、`base_time` = 今、`clock` = 2 (最初の絵はすぐ出る)。`media_seek(0)` の後も同じ。
+- **音が無い時の始まり**: [MEDIA_DESIGN](MEDIA_DESIGN.md) §3-5 の「始めと送りの後」まで `clock` = 0。その時に `base_pts` = `now` = 最初の絵の pts、`base_time` = 今、`clock` = 2。
 - 絵の `put` が `OS32_ERR_NOSYS` を返し、音があれば、絵を外して音だけで続け、`info.v_why` を立てる。mplay が「この形式は再生できません」を出す (§6)。音が無ければその誤りを返す。
 - **遅れ** (解く前。`late` = `now` − `u.pts`) の規則は段 7 の細部 §7 の (a)〜(e) が正。`skip_key` の初めは 1 (鍵の絵から始める)。捨てた絵も、`flush` で消えた控えの絵も `dropped` に数える。出し待ちの絵は遅れていても出す (1 秒を超えて次の鍵へ飛ぶ時だけ捨てる)。音と読む位置には触らない。
 - 絵の終わり = 残りを出し尽くし、最後の絵を 1 周期見せた時。音が先に終わったら、最後の枚の終わりの時刻から `sys_time_now` の時計へ移る。絵が先に終わったら最後の絵のまま音が続く。
@@ -116,7 +116,7 @@
 |---|---|---|
 | `media_step` の頭・A | `sndl_pump`、音を解く | どちらも通らない |
 | `media_step` の G | `aout_clock` の 1 が音の終わり | 音は初めから終わり扱い。絵の終わりだけで 1 |
-| `media_pause` | `aout_pause` | on: `clock` = 0。off: 今の時刻から基準を取り直す (最初の絵の前なら 0 のまま) |
+| `media_pause` | `aout_pause` | on: `clock` = 0。off: 今の時刻から基準を取り直す (`ao.hold` の間は 0 のまま) |
 | `media_pos` | `aout_clock` | `now` をそのまま返す |
 | `media_seek` | `aout_reset(got)`、`samples` | `now` = got、`clock` = 0 (§4-4 の始まりへ) |
 | `media_volume` | `sndl_voice_set` | INVAL のまま。mplay の `volume_media` は音が無ければ呼ばずに 0 |

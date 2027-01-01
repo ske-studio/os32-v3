@@ -37,6 +37,8 @@ hsync の終了は印のファイルを待って判定する (12-03 修正、HDD
 
 ## 4. 今わかっている落とし穴
 
+- `echo $?` は調べる命令のすぐ後に打つ。間に `cls` などを挟むと、その終了値を読む。下稽古で、失敗する命令の後に 0 以外が読める事を 1 回見る。
+- PC-98 の動画の速さと飛ばしは、PM が手元の hal-emu で見る。pc98emu の毎回の項目には入れない。
 - 1 回目の `hsync` は出力が途中で切れることがある (`[aidebug: timeout waiting for EOT]`)。その時はもう 1 回打ち `copied=0 errors=0` を確かめる。毎回の 2 回目は hsync・ファイルシステムを触った候補だけ (U186)。
 - 自前ビルドの NP21/W は署名が無い。Windows の Smart App Control が On だと起動できない (CodeIntegrity 3077)。
 - NP21/W の ai-debug 版を更新したら、本線の `~/np21w-src` で組んだ exe を ssh で pc98emu の NP21/W の置き場 (§1) に置き、pc98emu に枠の立て直しを頼む。
