@@ -367,10 +367,9 @@ int media_step(Media *m, unsigned long *wait_ms)
                before the decoder can return it. */
             if (late > 1000000 && !m->catching_up) {
                 m->vdec->flush(m->vd);
-                /* The restored picture in wait is still shown. */
-                m->dropped += m->pending - !!m->wait;
-                m->pending = !!m->wait;
-                m->fed = 0;
+                m->wait = NULL;
+                m->dropped += m->pending;
+                m->pending = m->fed = 0;
                 m->skip_key = m->catching_up = 1;
             }
             if ((m->skip_key == 1 && (!u.key || late > 1000000)) ||
