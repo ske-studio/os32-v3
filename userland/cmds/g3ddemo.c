@@ -126,11 +126,12 @@ static int show(G3D *d, u32 id, GuiEvent *events, int n)
 int main(int argc, char **argv, KernelAPI *api)
 {
     os32_msg_bind("app:g3ddemo", api->mem_alloc, MSG_G3DDEMO_BUF_BYTES);
-    int timed = 0, programmable = 0, small = 0, mode_rc = 1;
+    int timed = 0, programmable = 0, small = 0, flat = 0, mode_rc = 1;
     for (int i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "-t") && !timed) timed = 1;
         else if (!strcmp(argv[i], "-p") && !programmable) programmable = 1;
         else if (!strcmp(argv[i], "-s")) small = 1; /* THROWAWAY: 960x600x16 */
+        else if (!strcmp(argv[i], "-n")) flat = 1;  /* THROWAWAY: no depth surface */
         else { printf("%s", os32_msg(M_USAGE)); return 2; }
     }
     int slot = os32gui_shlib_init(api) >= 0 ? os32gui_client_init() : -1;
@@ -162,7 +163,11 @@ int main(int argc, char **argv, KernelAPI *api)
     if (!rc) rc = g3d_info(d, &route, NULL);
     if (!rc) {
         step = "texture";
-        rc = setup(d, w, h, programmable, &fp, &step);
+        if (flat && route) {
+            GFX2_3dTarget t = {.h={GFX2_EXT_3D_TARGET,sizeof(t)},.ncolor=1,.color={{G3D_TARGET_COLOR}}};
+            rc = g3d_state(d, &t.h);
+        }
+        if (!rc) rc = setup(d, w, h, programmable, &fp, &step);
         if (programmable && !strcmp(step, "draw") && rc == OS32_ERR_NOSYS) unavailable = 1;
     }
     u32 start = api->get_tick(), frame = 0;
