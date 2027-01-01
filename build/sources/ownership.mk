@@ -138,6 +138,7 @@ OWN_HEADER += sys/arch/x86/v86_call.h|named
 OWN_DIRECTORY += sys/dev/ata|デバイス固有実装|ata
 OWN_DIRECTORY += sys/dev/block|デバイス固有実装|block
 OWN_FILE += sys/dev/ata/ide_mode.inc|デバイス固有実装|ata
+OWN_FILE += sys/dev/ata/ide_mode_pick.h|デバイス固有実装|ata
 OWN_FILE += sys/dev/ata/ide_dma.inc|デバイス固有実装|ata
 OWN_FILE += sys/platform/powermac/ide_dma.c|機種固有実装|powermac
 OWN_FILE += sys/dev/block/ext2_medium_ide.c|共通実装|-

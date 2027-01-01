@@ -59,7 +59,7 @@ void *usbp_win_alloc(u32 bytes);
 - 芯は列を検査しない (作る口が 1 つ)。`usb_xfer_start` の長さの検査は `size` を見て、`va` が 0 なので芯の `usbp_dma_sync` は呼ばれない。umass_bbb.c の `bbb_start` と scsi_cmd.c は「`va` と `pages` がともに 0」と向きの誤りを断る。
 
 ### 3-2. 番地を引く口 `usbp_dma_pages`
-置き場は常駐の sys/dev/usb/usb_load.c (両機種で同じ 1 本)。`va` から `len` バイトが載る頁を順に引いて `pages[]` に書く。`to_mem` は「装置がメモリへ書く」(読みの時 1)。戻りは 0 か負で、負の時の `pages[]` は使わない。割り込みを止めて全部を 1 回で引く (17 頁まで)。
+sys/dev/usb/usb_load.c から常駐の sys/kern/exec/dma_pages.c の `dma_pages_resolve` を呼ぶ。`va` から `len` バイトが載る頁を順に引いて `pages[]` に書く。`to_mem` は「装置がメモリへ書く」(読みの時 1)。戻りは 0 か負で、負の時の `pages[]` は使わない。割り込みを止めて全部を 1 回で引く (17 頁まで)。
 
 | `va` の頁 | 引き方 |
 |---|---|
@@ -72,7 +72,7 @@ void *usbp_win_alloc(u32 bytes);
 1. アプリの `read` は `wrap_sys_read` (sys/kapi/kapi_generated.c) が範囲を確かめ、アプリの写像 (CR3) のまま行き先の番地を渡す。FatFs (fatx_diskio.c の `disk_read`) と ext2 (ext2_file_read_run.inc) は、その番地をそのまま `dev_blk_read_lba` → `read_blocks` へ渡す。来る番地は、アプリの帯か、カーネルの恒等の帯 (FS の表・キャッシュ)。
 2. `caller_access_page` → `as_access_page` (sys/kern/exec/access_walk.c) は CR3 を替えず、表 (PD・PT) を恒等の帯の番地で読む。恒等の帯は全部の写像で共有なので、アプリの写像の下で読める。先例は x87 の代行 (sys/arch/x86/kernel/x87_emu_memory.c)。
 3. `as_access_page` は、表と頁の持ち主がそのアプリである事 (`pgalloc_page_owned`) と、頁が USER で書ける事まで見る。通った番地は RAM。
-4. この口は割り込みを止めて呼ぶ約束 (redir_access.c の註) なので、`usbp_dma_pages` の中で止める。
+4. この口は割り込みを止めて呼ぶ約束 (redir_access.c の註) なので、`dma_pages_resolve` の中で止める。
 
 **DMA の間に行き先の頁が返されない理由**:
 - 番地を引いてから命令が終わるまで、前景は `read_blocks` の中の `usb_wait` に居て、システムコールから戻らない。アプリの頁を返すのは、そのアプリ自身の呼び出しと終了の回収で、どちらも前景が戻った後。

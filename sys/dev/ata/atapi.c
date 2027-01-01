@@ -1,5 +1,5 @@
 /* ======================================================================== */
-/*  ATAPI.C — PC-98 IDE/ATAPI CD-ROM PIOドライバ実装                        */
+/*  ATAPI.C — IDE/ATAPI CD-ROM PIO・DMA ドライバ実装                        */
 /*                                                                          */
 /*  IDEセカンダリバンクに接続されたATAPI CD-ROMデバイスに対して、PACKETコマ  */
 /*  ンド (0xA0) を発行し、SCSIコマンド (READ(10)等) でデータ転送を行う。    */
@@ -15,13 +15,16 @@
 
 #include "atapi.h"
 #include "ide_bus.h"
+#include "ide_mode_pick.h"
 #include "platform_atapi_bus.h"
 #include "kprintf.h"
+#define ATAPI_ERR_DMA         (-5)
 #define ATAPI_DRIVE_COUNT     2
 #define ATAPI_PRESENT_SLAVE   0x02
 #define ATAPI_PIO_BCL_MIN     2
 
 /* === 内部状態 === */
+static u8 s_dma_code;
 static int cdrom_present = 0;
 /* 使う装置の選択 (DRV_HEAD に書く値)。セカンダリのマスター = 0x00、
  * スレーブ = ATAPI_DRV_SLAVE。atapi_init が媒体の入っている方を選ぶ */
@@ -256,6 +259,38 @@ static int atapi_srst(void)
     return ATAPI_OK;
 }
 
+static int atapi_drive(void)
+{
+    return ATAPI_CONTROLLER * IDE_DRIVES_PER_BANK + atapi_drive_index();
+}
+
+static void atapi_drv_head(u8 sel)
+{
+    ide_bus_unit(ATAPI_CONTROLLER * IDE_DRIVES_PER_BANK + !!(sel & ATAPI_DRV_SLAVE));
+    ide_bus_out(IDE_REG_DRV_HEAD, sel);
+    s_cursel = sel;
+}
+
+static int atapi_dma_on(void)
+{
+    return ide_bus_mode_max(atapi_drive(), IDE_XFER_MWDMA) >= 0 && s_dma_code;
+}
+
+static void atapi_mode_set(void)
+{
+    if (!atapi_dma_on()) return;
+    ide_bus_out(IDE_REG_ERROR, 3);
+    ide_bus_out(IDE_REG_SECT_CNT, s_dma_code);
+    ide_bus_out(IDE_REG_STATUS, IDE_CMD_SET_FEATURES);
+    atapi_settle();
+    if (atapi_wait_bsy() != ATAPI_OK || (ide_bus_in(IDE_REG_STATUS) & IDE_ST_ERR)) {
+        s_dma_code = 0;
+        return;
+    }
+    ide_bus_mode_set(atapi_drive(), s_dma_code & 0x40 ? IDE_XFER_UDMA : IDE_XFER_MWDMA,
+                     s_dma_code & 7);
+}
+
 /* 選ばれている装置が「固まった」: atapi_select_device が s_wait_limit_us 待っても
  * BSY / DRQ のまま (「遅いだけ」と「固まった」の境目は秒 — atapi.h の
  * ATAPI_CMD_TIMEOUT_US。コマンド自身の待ちが期限切れになってもここへは来ない)。
@@ -270,12 +305,14 @@ static int atapi_recover(void)
     atapi_note("DEVICE RESET (BSY/DRQ past the limit twice)", 0, 0, 0);
     ide_bus_out(IDE_REG_STATUS, ATAPI_CMD_DEVICE_RESET);
     atapi_settle();
-    if (atapi_wait_idle() == ATAPI_OK) return ATAPI_OK;
-    if (atapi_srst() != ATAPI_OK) return ATAPI_ERR_TIMEOUT;
-    ide_bus_out(IDE_REG_DRV_HEAD, s_drvsel);
-    s_cursel = s_drvsel;
-    atapi_settle();
-    return atapi_wait_idle();
+    if (atapi_wait_idle() != ATAPI_OK) {
+        if (atapi_srst() != ATAPI_OK) return ATAPI_ERR_TIMEOUT;
+        atapi_drv_head(s_drvsel);
+        atapi_settle();
+        if (atapi_wait_idle() != ATAPI_OK) return ATAPI_ERR_TIMEOUT;
+    }
+    atapi_mode_set();
+    return ATAPI_OK;
 }
 
 /* 使う装置 (s_drvsel) を選ぶ。順序は ATA の規定どおり:
@@ -295,8 +332,7 @@ static int atapi_select_device(void)
         if (atapi_wait_idle() != ATAPI_OK
             && atapi_recover() != ATAPI_OK) return ATAPI_ERR_TIMEOUT;
     }
-    ide_bus_out(IDE_REG_DRV_HEAD, s_drvsel);
-    s_cursel = s_drvsel;
+    atapi_drv_head(s_drvsel);
     atapi_settle();
     if (atapi_wait_idle() != ATAPI_OK) {
         if (atapi_recover() != ATAPI_OK) return ATAPI_ERR_TIMEOUT;
@@ -316,20 +352,38 @@ static int atapi_select_device(void)
 
 #include "atapi_pio.inc"
 
-/* PACKET の共通路: 装置選択 → Features=0 (PIO) / Byte Count = bcl →
+static void atapi_mode_init(void)
+{
+    u16 w[256];
+    int drive = atapi_drive();
+    if (ide_bus_mode_max(drive, IDE_XFER_MWDMA) < 0) return;
+    if (atapi_select_device() != ATAPI_OK) return;
+    ide_bus_out(IDE_REG_STATUS, ATAPI_CMD_IDENTIFY_PKT);
+    atapi_settle();
+    if (atapi_wait_drq() != ATAPI_OK) return;
+    for (int i = 0; i < 256; i++) w[i] = ide_bus_data_word();
+    atapi_settle();
+    if (atapi_wait_bsy() != ATAPI_OK ||
+        (ide_bus_in(IDE_REG_STATUS) & (IDE_ST_ERR | IDE_ST_DRQ))) return;
+    s_dma_code = ide_mode_code(drive, w);
+    atapi_mode_set();
+}
+
+/* PACKET の共通路: 装置選択 → Features=0 (PIO) / 1 (DMA) / Byte Count = bcl →
  * PACKET → CDB 受付の DRQ 待ち → 12 バイト CDB を 6 ワード送出。
  * 装置選択と待ちを済ませてからレジスタを書く (旧装置に書かない) */
-static int atapi_send_cdb(const u8 *cdb, u32 bcl)
+static int atapi_send_cdb(const u8 *cdb, u32 bcl, u8 features)
 {
     int ret;
 
     ret = atapi_select_device();
     if (ret != ATAPI_OK) return ret;
 
-    ide_bus_out(IDE_REG_ERROR, 0x00);
+    ide_bus_out(IDE_REG_ERROR, features);
     ide_bus_out(IDE_REG_CYL_LO, (unsigned)(bcl & 0xFF));
     ide_bus_out(IDE_REG_CYL_HI, (unsigned)((bcl >> 8) & 0xFF));
     ide_bus_out(IDE_REG_STATUS, ATAPI_CMD_PACKET);
+    if (features) atapi_settle();
 
     ret = atapi_wait_drq();
     if (ret == ATAPI_ERR_IO) atapi_note_error();
@@ -340,13 +394,56 @@ static int atapi_send_cdb(const u8 *cdb, u32 bcl)
     return ATAPI_OK;
 }
 
+/* 媒体交換などで装置が断ると ACTIVE が落ちない。 */
+static int atapi_wait_dma(void)
+{
+    u32 waited = 0;
+    while (ide_bus_dma_active()) {
+        u8 st = atapi_status();
+        if ((st & (IDE_ST_BSY | IDE_ST_DRQ | IDE_ST_ERR)) == IDE_ST_ERR) break;
+        if (waited >= s_wait_limit_us) return ATAPI_ERR_TIMEOUT;
+        atapi_poll_delay(&waited);
+    }
+    return ATAPI_OK;
+}
+
+/* NetBSD atapi_wdc: CDB の後で開始。OpenBSD atapiscsi: 状態を読んでから停止。 */
+static int atapi_packet_dma(const u8 *cdb, void *buf, u32 bytes, u32 *actual)
+{
+    s_diag_st = s_diag_err = s_diag_got = 0;
+    int bounce = ide_bus_dma_prepare_in(buf, bytes) < 0;
+    if (bounce) ide_bus_dma_prepare(0, bytes);
+    u32 bcl = bytes < ATAPI_PIO_BCL_MAX ? bytes : ATAPI_PIO_BCL_MAX;
+    int ret = atapi_send_cdb(cdb, bcl, ATAPI_FEAT_DMA);
+    if (ret != ATAPI_OK) return ret;
+
+    ide_bus_dma_start();
+    int expired = atapi_wait_dma() != ATAPI_OK;
+    if (expired) {
+        ret = ATAPI_ERR_TIMEOUT;
+    } else {
+        atapi_settle();
+        ret = atapi_wait_bsy();
+        if (ret == ATAPI_OK) {
+            s_diag_st = ide_bus_in(IDE_REG_STATUS);
+            if (s_diag_st & IDE_ST_ERR) ret = ATAPI_ERR_IO;
+            else if (s_diag_st & IDE_ST_DRQ) ret = ATAPI_ERR_DMA;
+        }
+    }
+    if (ide_bus_dma_stop(ret == ATAPI_OK && bounce ? buf : 0, bytes)) return ATAPI_ERR_DMA;
+    if (expired && !(atapi_status() & IDE_ST_BSY)) return ATAPI_ERR_DMA;
+    if (ret == ATAPI_ERR_IO) atapi_note_error();
+    if (ret == ATAPI_OK) *actual = bytes;
+    return ret;
+}
+
 /* PACKETコマンド発行: CDB送出 → 完了ステータス待ち (データなし)
  * 戻り値: ATAPI_OK=成功 */
 static int atapi_packet_nodata(const u8 *cdb)
 {
     int ret;
 
-    ret = atapi_send_cdb(cdb, 0);
+    ret = atapi_send_cdb(cdb, 0, 0);
     if (ret != ATAPI_OK) return ret;
 
     /* コマンド完了待ち (BSY=0) */
@@ -397,7 +494,7 @@ static int atapi_packet_read(const u8 *cdb, void *buf, u32 buf_size,
     bcl &= ~1UL;
     if (bcl == 0) bcl = ATAPI_PIO_BCL_MIN;
 
-    ret = atapi_send_cdb(cdb, bcl);
+    ret = atapi_send_cdb(cdb, bcl, 0);
     if (ret != ATAPI_OK) return ret;
 
     /* データ転送ループ (DRQ ごとに 1 回) */
@@ -451,8 +548,7 @@ static int atapi_probe_sig(u8 sel)
 {
     u8 cl, ch;
 
-    ide_bus_out(IDE_REG_DRV_HEAD, sel);
-    s_cursel = sel;
+    atapi_drv_head(sel);
     atapi_settle();
     if (atapi_status() == ATAPI_ST_FLOAT) return 0;
     if (atapi_wait_bsy() != ATAPI_OK) return 0;   /* 上限は ATAPI_INIT_TIMEOUT_US */
@@ -594,6 +690,7 @@ int atapi_init(void)
     s_wait_limit_us = ATAPI_INIT_TIMEOUT_US;
     /* 呼び直し (バスの再試行) のとき前回の結果を持ち越さない。バスが死んだ印も
      * ここでだけ解く */
+    s_dma_code = 0;
     cdrom_present = 0;
     s_bus_dead = 0;
     s_dead_noted = 0;
@@ -643,6 +740,7 @@ int atapi_init(void)
         }
     }
 
+    if (cdrom_present) atapi_mode_init();
     /* バスの選択はそのまま (以後のコマンドは出す直前に選び直す) */
     /* プライマリバンクに戻す */
     atapi_select_bank(0);
@@ -756,8 +854,15 @@ static int atapi_read10(u32 lba, u32 n, u8 *dst)
         cdb[ATAPI_READ10_COUNT_OFF + 1] = (u8)(n & 0xFF);
 
         s_last_sense = 0;
-        ret = atapi_packet_read(cdb, dst, n * ATAPI_SECTOR_SIZE, &got);
-        if (ret == ATAPI_OK && got != n * ATAPI_SECTOR_SIZE) ret = ATAPI_ERR_IO;
+        u32 bytes = n * ATAPI_SECTOR_SIZE;
+        ret = ATAPI_ERR_DMA;
+        if (atapi_dma_on() &&
+            (ret = atapi_packet_dma(cdb, dst, bytes, &got)) == ATAPI_ERR_DMA) {
+            s_dma_code = 0;
+            kprintf(KLOG_ATTR, "[atapi] DMA read failed st=%02x, retry PIO\n", s_diag_st);
+        }
+        if (ret == ATAPI_ERR_DMA) ret = atapi_packet_read(cdb, dst, bytes, &got);
+        if (ret == ATAPI_OK && got != bytes) ret = ATAPI_ERR_IO;
         if (ret == ATAPI_OK) {
             return ATAPI_OK;
         }

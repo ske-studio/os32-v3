@@ -237,12 +237,13 @@ GeForce の GF4 表示試験と GF5 機能試験は `sys/dev/video/geforce/diag/
 
 ### §5-6 ATAPI CD-ROM (atapi.c / atapi.h)
 
-IDEセカンダリバンクに接続されたATAPI CD-ROMデバイスをPIOモードで制御する。SCSIコマンド (CDB) をPACKETコマンド経由で発行し、セクタ読み出しを行う。
+IDE バスに接続された ATAPI CD-ROM を制御する。SCSIコマンド (CDB) をPACKETコマンド経由で発行し、セクタ読み出しを行う。
 
 | 項目 | 仕様 |
 |------|------|
 | I/Oポート | タスクファイル 0x640-0x64E、代替ステータス/デバイス制御 0x74C。バンク切替は 0x430/0x432 (`IDE_BANK0`/`IDE_BANK1`) で、ここはポートではなくプライマリ/セカンダリの選択に使う (`sys/platform/pc98/platform_ide_ports.h`) |
 | コマンドプロトコル | ATA PACKET (0xA0) + SCSI CDB |
+| 転送方式 | PowerMac の対応装置は READ(10) に DBDMA を使う。ほかの命令と PC-98 は PIO |
 | セクタサイズ | 2048バイト |
 | アドレッシング | LBA (READ(10) CDB) |
 | 対応CDB | TEST UNIT READY, REQUEST SENSE, START STOP UNIT (開始のみ), READ CAPACITY, READ(10) |
@@ -258,6 +259,11 @@ IDEセカンダリバンクに接続されたATAPI CD-ROMデバイスをPIOモ�
 | `atapi_read_sectors(lba, count, buf)` | セクタ読み出し (2048B/セクタ, LBA指定)。連続する count セクタを `ATAPI_READ_MAX_SECTORS` (既定 16 = 32KB) ずつの READ(10) で読む。複数セクタが失敗したらその範囲を 1 セクタずつ読み直し、1 セクタでも落ちればそこで失敗 |
 | `atapi_media_gen()` | 媒体の世代。エラーレジスタのセンスキーが UNIT ATTENTION (6) / NOT READY (2) のたびに進む。READ(10) の UNIT ATTENTION は `ATAPI_UA_RETRIES` (3) 回まで出し直す (UA を複数積む装置がある) |
 
+- **DMA の受け取り**は A1h の応答から選んだモードを SET FEATURES で設定できた装置に限る。
+  最大 32 KiB の記述子を用意し、Features=01h で PACKET を発行して CDB 送出後に DBDMA を始める。
+  4 B 整列で全頁を引ければ直接受け、ほかは踏み台から一括で写す。装置の拒否と BSY の期限切れでは DMA を維持する。
+  BSY が消えても ACTIVE が残る期限切れ、完了時の DRQ 残り、DEAD では
+  `[atapi] DMA read failed st=%02x, retry PIO` を出し、再初期化まで PIO で読む。
 - **PIO の受け取り**: byte count limit (Cylinder Low/High) には `min(バッファ, ATAPI_PIO_BCL_MAX = 0xF800)` を書き、
   データは DRQ ごとに Cylinder Low/High のバイト数だけ読む。偶数長でバッファ内に収まる DRQ は 16bit で格納し、
   奇数長とバッファを超える DRQ はバイトごとの境界判定で受け取る (余剰は読み捨て)。各ブロックの後に ALT_STATUS の空読みで 400ns 置く

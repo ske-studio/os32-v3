@@ -1,3 +1,5 @@
+#include "ide_mode_pick.h"
+
 /* ATA/ATAPI-6 SET FEATURES transfer mode codes. */
 static u8 drive_dma[IDE_MAX_DRIVES];
 
@@ -6,25 +8,14 @@ static int ide_dma_on(int drive)
     return ide_bus_mode_max(drive, IDE_XFER_MWDMA) >= 0 && drive_dma[drive];
 }
 
-static u8 ide_mode_pick(int drive, int kind, u16 mask, u8 base)
-{
-    for (int m = ide_bus_mode_max(drive, kind); m >= 0; --m)
-        if (mask & (1u << m)) return base | m;
-    return 0;
-}
-
 static void ide_mode_identify(int drive, const u16 *w)
 {
     u8 *code = &drive_dma[drive];
     *code = 0;
     if (ide_bus_mode_max(drive, IDE_XFER_MWDMA) < 0) return;
-    if (!(w[53] & 2) || !(w[49] & 0x100) || drive_info[drive].phys_sector_size != SYS_HDD_SECTOR_SIZE ||
+    if (drive_info[drive].phys_sector_size != SYS_HDD_SECTOR_SIZE ||
         ide_addr_mode(&drive_geom[drive], 0, 0, 0) != IDE_AMODE_LBA28) return;
-    if (w[53] & 4) {
-        u16 allowed = (w[93] & 0xe000) == 0x6000 ? 0x7f : 7;
-        *code = ide_mode_pick(drive, IDE_XFER_UDMA, w[88] & allowed, 0x40);
-    }
-    if (!*code) *code = ide_mode_pick(drive, IDE_XFER_MWDMA, w[63] & 7, 0x20);
+    *code = ide_mode_code(drive, w);
 }
 
 static void ide_mode_prepare(int drive)

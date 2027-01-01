@@ -58,6 +58,62 @@
       "context": "normal",
       "irq": false,
       "on": "powermac"
+    },
+    {
+      "symbol": "pm_ide_mode_max",
+      "source": "sys/platform/powermac/platform_ide_bus.h",
+      "context": "normal",
+      "irq": false,
+      "on": "powermac"
+    },
+    {
+      "symbol": "pm_ide_mode_set",
+      "source": "sys/platform/powermac/platform_ide_bus.h",
+      "context": "normal",
+      "irq": false,
+      "on": "powermac"
+    },
+    {
+      "symbol": "pm_ide_unit",
+      "source": "sys/platform/powermac/platform_ide_bus.h",
+      "context": "normal",
+      "irq": false,
+      "on": "powermac"
+    },
+    {
+      "symbol": "pm_ide_dma_prepare",
+      "source": "sys/platform/powermac/platform_ide_bus.h",
+      "context": "normal",
+      "irq": false,
+      "on": "powermac"
+    },
+    {
+      "symbol": "pm_ide_dma_prepare_in",
+      "source": "sys/platform/powermac/platform_ide_bus.h",
+      "context": "normal",
+      "irq": false,
+      "on": "powermac"
+    },
+    {
+      "symbol": "pm_ide_dma_start",
+      "source": "sys/platform/powermac/platform_ide_bus.h",
+      "context": "normal",
+      "irq": false,
+      "on": "powermac"
+    },
+    {
+      "symbol": "pm_ide_dma_active",
+      "source": "sys/platform/powermac/platform_ide_bus.h",
+      "context": "normal",
+      "irq": false,
+      "on": "powermac"
+    },
+    {
+      "symbol": "pm_ide_dma_stop",
+      "source": "sys/platform/powermac/platform_ide_bus.h",
+      "context": "normal",
+      "irq": false,
+      "on": "powermac"
     }
   ]
 }

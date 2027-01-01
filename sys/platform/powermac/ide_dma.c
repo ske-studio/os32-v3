@@ -1,5 +1,6 @@
 /* KeyLargo timing and DBDMA. BSD references in docs/ppc/ata.md. */
 #include "ide_bus.h"
+#include "redir_access.h"
 #include "platform_ppc_memmap.h"
 #include "sys/arch/ppc/kernel_boot.h"
 #include "sys/kern/mm/dma_pool.h"
@@ -99,6 +100,22 @@ static void descriptor(u8 *p, u32 command, u32 address)
 int pm_ide_dma_active(void)
 {
     return mmio_rd32_le(dma + DMA_STATUS) & ACTIVE;
+}
+
+enum { PM_IDE_SG_PAGES = CHUNK / PAGE_SIZE + 1 };          /* 9 */
+int pm_ide_dma_prepare_in(void *dst, u32 bytes)
+{
+    u32 pages[PM_IDE_SG_PAGES], off = (uptr)dst & (PAGE_SIZE - 1);
+    u8 *p = cmds.va;
+    if (((uptr)dst & 3) || bytes > CHUNK ||
+        dma_pages_resolve(dst, bytes, 1, pages) < 0) return -1;
+    for (u32 i = 0; bytes; i++, p += 16, off = 0) {
+        u32 n = PAGE_SIZE - off < bytes ? PAGE_SIZE - off : bytes;
+        bytes -= n;
+        descriptor(p, 0x20000000 | (bytes ? 0 : 0x10000000) | n, pages[i] + off);   /* INPUT_MORE / INPUT_LAST */
+    }
+    descriptor(p, 0x70000000, 0);                                                   /* STOP */
+    return 0;
 }
 
 /* src = null for a device read. */
