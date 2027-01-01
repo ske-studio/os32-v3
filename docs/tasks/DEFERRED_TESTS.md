@@ -1,6 +1,6 @@
 # 持越し台帳 — 延ばした試験・SKIP・ホストだけの合格・未結線
 
-> 状態: **現行 (2027-01-02)** — 開いている行は 86。実機に入っている版は、G4 が a2e2ce788 (int-0101u)、Ra266 が 7c490cb8 (int-0101s)。行を立てた・閉じた日と理由は各行と閉鎖台帳に書き、ここには足さない。
+> 状態: **現行 (2027-01-02)** — 開いている行は 84。実機に入っている版は、G4 が 609c5f90a (int-0102b)、Ra266 が 7c490cb8 (int-0101s)。行を立てた・閉じた日と理由は各行と閉鎖台帳に書き、ここには足さない。
 > 規則: **確かめ待ちの試験だけを持つ**。実装・設計・決定待ちの残りは計画の票 ([V3_PLAN §9](v3/V3_PLAN.md#9-台帳から移した残り-試験でない物) か担当の票) に置く (DECISIONS U98)。終わった行は、証拠の所在を票に書いてから 閉鎖台帳 (アーカイブ: `docs/archive/v3/DEFERRED_CLOSED.md`) へ移す (**元の票がアーカイブ済みなら、証拠の所在は閉鎖台帳の行と、その作業をした今の票に書く** — アーカイブは書き換えない、ユーザー決定 2026-10-22)。実行ログを貼らない。同じ延期を票・引き継ぎ・memory に写さない。
 > ここに行が無い SKIP・未実行は合格に数えない ([ROLES §4](agents/ROLES.md))。FAIL・crash・timeout を延期に書き換えない。関門に着いたら、その関門の行を全部消すまで次へ進まない。
 
@@ -15,9 +15,9 @@
 | (ii-b) 実機 Ra266 立会い — USB の抜き挿し | 6: USB-STAT-1・USB-CLOCK-RA266・USB-TICK-BUDGET-1・USB-LANG・XUSB-RA266・EHCI-PLUG-RA266 |
 | (ii-c) 実機 Ra266 立会い — 見る・聴く | 9: WIN-VRAM-RH・TRI-HPOS-RA266・T4T7-RH・T7B-REALHW・T3D2-D15・DEVRES-P1・GUI-TERM-LIVE-FONT・GF-DATA-RA266・CD-AUDIO-RA266 |
 | (ii-d) 実機 Ra266 立会い — FD と CD | 3: LAN-BULK-RESCUE-FD・RA266-CD-UNIFY-INSTALL・FD-TRACK-WRITE |
-| (iii) 実機 PowerMac G4 (7400) | 10: PPC-CD-DMA-G4・R128-VIEW-G4・R128-3D-RAW・PPC-OPNA-S6・N11-RH・PPC-LINK-G4・PPC-USB-RH・PPC-SPLASH-G4・PPC-IME-RH・PPC-EHCI-G4 |
+| (iii) 実機 PowerMac G4 (7400) | 9: PPC-CD-DMA-G4・R128-VIEW-G4・PPC-OPNA-S6・N11-RH・PPC-LINK-G4・PPC-USB-RH・PPC-SPLASH-G4・PPC-IME-RH・PPC-EHCI-G4 |
 | (iv-b) pc98emu — NP21/W | 14: NOFPU-1・HOSTSVC-4・T4C1-GUEST・T4B-EXT2・H-7・SYNTH-IL・GFX2-W0-DIRECT-GUEST・SLIM-S4AB-GUEST・REDUNDANCY-E-GUEST・T3AB-R1・INPUT-V86・INPUT-CUI-BYTES・IO-TIER-LOAD・H-2 |
-| (iv-c) pc98emu — QEMU の PowerMac | 2: PPC-USB-LAN-RELEASE-DUP・I18N-PPC-SCREEN |
+| (iv-c) pc98emu — QEMU の PowerMac | 1: PPC-USB-LAN-RELEASE-DUP |
 | v3 の最終段 — 搭載メモリ量と構成ごと | 2: H-4・GFX-MODES-C480 |
 | 装置・像・道具が揃うのを待つ | 11: PPC-NEWLIB-HEAP-RECLAIM・PPC-7450-IDLE-SPIN・PPC-745X-NAP-ERRATA・PPC-MMU-RH・PPC-DEC-RATE-G4・NOFPU-RH・FEPLEARN-2・MUCOM-J-WASAPI・SYNTH-L4・USB-HID-NONBOOT・CD-USER-IMAGES |
 | その段の前に片付ける | 2: GUI-DIRECT-APPS・DF-NOSPC-REST |
@@ -61,7 +61,7 @@ T4T7-RH が大きい束。まとめて 1 回。GF-DATA-RA266 は TV の線が要
 
 | ID | 何を残したか | 理由・今までの記録 | 次にする事・閉じる条件 |
 |---|---|---|---|
-| WIN-VRAM-RH | 実機の GeForce 6200 (Ra266) と Rage 128 (G4) で、カードに置いた GUI の窓の絵と、描き先の色の鍵の画素。窓は、重ねる・動かす・全画面のアプリから戻る、の 3 つ | NP21/W の hal-emu では絵と 4 形式の画素が合う。期待の出所: [WINDOW_VRAM_DESIGN](../decisions/gui/WINDOW_VRAM_DESIGN.md) §8、[GFX_DSTKEY_DESIGN](../decisions/gui/GFX_DSTKEY_DESIGN.md) §7。全画面のアプリが別の装置に画面を替えると、裏で自分の 3D を開いているアプリは終わる (前から) | 2026-12-30 の Ra266 (01b42c6) で、大きさ変え・移動・重なり・全画面からの戻りは崩れなし。ただし背景を塗らない文字の周りが黒い四角になった (8・16 bpp。GeForce の 1 色の文字の設定の誤り、int-1229p で直す)。Ra266 は直した版で GUI の文字を見て閉じる。G4 は R128-3D-RAW と同じ回 |
+| WIN-VRAM-RH | 実機の GeForce 6200 (Ra266) と Rage 128 (G4) で、カードに置いた GUI の窓の絵と、描き先の色の鍵の画素。窓は、重ねる・動かす・全画面のアプリから戻る、の 3 つ | NP21/W の hal-emu では絵と 4 形式の画素が合う。期待の出所: [WINDOW_VRAM_DESIGN](../decisions/gui/WINDOW_VRAM_DESIGN.md) §8、[GFX_DSTKEY_DESIGN](../decisions/gui/GFX_DSTKEY_DESIGN.md) §7。全画面のアプリが別の装置に画面を替えると、裏で自分の 3D を開いているアプリは終わる (前から) | 2026-12-30 の Ra266 (01b42c6) で、大きさ変え・移動・重なり・全画面からの戻りは崩れなし。ただし背景を塗らない文字の周りが黒い四角になった (8・16 bpp。GeForce の 1 色の文字の設定の誤り、int-1229p で直す)。Ra266 は直した版で GUI の文字を見て閉じる。G4 は R128-VIEW-G4 と同じ回 |
 | TRI-HPOS-RA266 | Trident の 640×480 の絵が右へ数画素ずれ、右端の枠が切れる (8・16・32 bpp とも)。GeForce では全部見える | 実機 Ra266 main 6d4f968 のカメラで見つけた (2026-12-23、フレーム 081432-074・081452-071、GeForce は 080451-026)。期待の出所: 同じ画面が GeForce では欠けない事 (絵の位置の合否は設計に無い) | 2026-12-30 (01b42c6) も 8・16・32 bpp とも同じ (右上の印の右の辺だけ見えない)。2027-01-01 (7c490cb8) の 8 bit は 800×600・1024×768 が右、1280×1024 が左の端で数画素欠ける。ユーザーがモニタの自動位置合わせで直るかを見る。直れば閉じる。直らなければ Trident の水平の同期の位置を直す |
 | T4T7-RH | T4〜T7 の実機 (Ra266) での確認の残り: (1) `gfxdiag legacy` の各画面の目視 ([PC98_LEGACY_DESIGN](../decisions/gui/PC98_LEGACY_DESIGN.md) の L2)、(2) T5-0b の kernel/engine 実 guard → #DF task gate → シリアル/画面診断 → 停止 (reset なし)、(3) DEPDIR-D1-FD、(4) 今までの回の記録に合格と書かれていない物: T7a-2c の 9821 の再描画と CG 窓 (H-5・H-6b)、T7 の Ra266 の計測、ESP0/V86 と 32KiB stack の負荷回帰、T5c-2b の CS4231/A の close・CTRL+STOP の後の DRQ/FIFO の停止、(5) v3 ではできない物: V86 復元失敗の文字/属性面 (失敗を起こす口が無い)・boot2/DOS/page0 (DOS の像 dos5hd.nhd が 2026-09-10 に削除済み) | ユーザー決定 2026-10-17: ソフトウェアの変更は NP21/W で合否を決め、ハードウェアに触るカーネルの変更は実機のテストをまとめて行う。済んだ物: 82557 (T5c-4) は LAN の hsync で更新が通り (2026-10-19)、65eb489 で `lanbench read` 平均 11.52 MB/s、21.5 MB の写しの `cksum` が一致 (2027-01-01)。CS4231/A の実音と CTRL+STOP の後の再生、`v86 -t` (2026-10-19、`~/os32-tmp/evidence/2026-10-19/realhw_update/`・`realhw_visit/`)。L18 の起動表示と通常例外、`v86 -t` ×3、`v86 -g -t`、実 ROM の `v86 -g`、GUI と CUI の往復 (2026-11-01、ee4f3f4、ノートの `~/os32-tmp/evidence/2026-11-01/realhw-rest-a/`) | ハードウェアに触る段がたまった所でまとめて行う実機の回 (時期は PM が提案)。新しい段で実機の項目が出たらこの行に足す。(2)・(3) は立会いの回で、試験像は FD で起動し HDD に入れない (手順書 `~/os32-tmp/run/realhw-rest/PLAN.md`) |
 | T7B-REALHW | T7b の実機 Ra266 で**画面確認が要る**ものだけ残す (画面不要の試験は 2026-10-20 に b4216e6 で合格: 更新 SERVICES_READY・部品 9 個 rc=0、font_lease_test lease/limit/other・leak 20+fault で漏れ 0、font_test -c の FONTCHK 2 行一致、gdi_test font x87 ok — 証拠はノートの `~/os32-tmp/evidence/2026-10-20/realhw_t7b/`)。**2026-10-21 立会い 5 分 (1f1d115、KDEBUG=1)**: GUI の描画・FEP の変換と候補窓・体感の描画遅れは目視で問題なし (全体の印象。Latin-1 半角・¥・題名は個別に見ていない、ユーザー「そもそもの GUI に問題があるが今はいい」は未聴取) — 証拠はノートの `~/os32-tmp/evidence/2026-10-21/realhw_screen5min/`。半角の `\` と `/` は正常 (ユーザー 2026-12-22 立会い、main 1a950e2「\や/はいぜん確認済みで今回も正常でした」)。残り: それ以外の Latin-1 半角・題名の個別確認、GUI 使用中の hsync 置換 BUSY、FEP の半角カナ (辞書に候補が無い)、FD 起動 (FD の挿入)、gshell の guard callback 中の STOP。**D15**: TASK_FONTPERF (8736b65) の後、Ra266 で散った未 cache の漢字 40 字の text() が最大 100ms (前 300ms、上限ちょうど)・seq 50ms。P100 で超える見込みが残るので、画面で入力→描画を測る。gshell の起動時間 (NP21/W 0.63 秒) も画面で。FPU 無しの構成は確かめる手段が無い (NP21/W に設定が無く実機は FPU あり)。ほか: 実機に旧 /sys/font/default.kcgfont が残る (hsync は消さない、記録だけ) | 画面確認はユーザーの立会いが要る。D15 は P100 か Ra266 の画面で入力→描画を測る | ユーザーが実機の前に来たとき (画面の項目)、D15 は対策の相談の後 |
@@ -88,7 +88,6 @@ HDD への導入は済み (51f64a2、HFS のローダも同じ版)。
 | ID | 何を残したか | 理由・今までの記録 | 次にする事・閉じる条件 |
 |---|---|---|---|
 | R128-VIEW-G4 | Rage 128 の、カメラでは見えない所: 細かいちらつきと縦の筋、マウスの動き、窓を重ねて動かした時の欠け・跡、大きさを変えた後に前の絵の切れ端が残らないか ([RAGE128_DRV_DESIGN](../decisions/ppc/RAGE128_DRV_DESIGN.md) §11-1) | 2026-12-31 に、カメラと LAN で見える範囲は合格 (ac9e69c、起動時の自動の選択は d35452a) | ユーザーが G4 の前に居る時: 窓を 2 つ重ねて動かす、Settings → Screen で 640x400 を試して戻す、960x600 の 32 ビットで GUI を触る |
-| R128-3D-RAW | Rage 128 で深度つきの 3D が装置の道で描けるか | 2027-01-02 の G4 (6a0050e52) で、960x600 の 16 bit の最初の 1 枚が INVAL で断られた。中核が色と深度の面の RAW の違いを断っていたため。比べを色の面どうしに絞って直した (GeForce で組めない組は GeForce の検査が断る)。同じ日に深度なしで 2 枚の後 BUSY になったのは、ライブラリが面の入れ替えを待たずに次を写していたためで、これも直した (手元の hal-emu の 640x480・16 bit で同じ症状が出て、直した版は 100 枚描けた)。直した版の実機は未確認 | 直した版の G4 で、960x600x16 の全画面の `g3ddemo -t` が fixed で 100 枚描け、立方体が欠けない事を見て閉じる。1920x1200x8 はカードのメモリが足りず CPU の道になるので使わない |
 | PPC-OPNA-S6 | PowerMac3,3 の Screamer で mucom の sampl1 を再生 (OPNA_MODULE_DESIGN §7、PPC_SOUND_DESIGN §9) | mac99 には PCM 出力が無く、実時間の余裕と初回読み込みの待ちは未測定 | G4 実機受入で 60 秒間途切れず underruns = 0 を確認し、最初の open の待ちを 1 回記録する |
 | PPC-LINK-G4 | PowerMac G4 実機で、製品像は /boot/gem.mod を読む前提で、製品の像の既定を link (KBOOT_LINK=1) にした後の受入の残り: TFTP で読む像の SHA、ALIVE・LOG・RSH と SFS の読み以外の一巡、1000 Mbps の折衝が失敗した後に 1000 へ戻る事、TX0 の 0x88B6 が 0 本、USB の押下・解放・繰返し・抜去、NAP 復帰 (SRR1[POW] が残らない。7450 は nap7450=1 の像だけ、MACHCFG P-R8) | P5 の各段 (K・C・O・U・R・D) は QEMU mac99 と host の fixture だけで確かめた。QEMU で POW が消える観測を G4 へ外挿しない。接続と /host の読みは済み (65eb489、2027-01-01): 7 起動とも 1000 Mbps、`lanbench read` 24.1〜25.7 MB/s。7c490cb8 の 1 回目の起動で折衝が失敗し (code=-4)、1000 にならず 100 でつながった (9 起動のうち 1 回) | ユーザーが時期を決めた G4 の実機受入 (ノートのセッションで TFTP 媒体の SHA と左欄の観測を記録) が通ったら行を削除する |
 | N11-RH | PowerMac3,3 の USB の線 0x1b・0x1c が配られること ([割り込み設計](../decisions/ppc/PPC_IRQ_DESIGN.md) §8) | mac99 と実機で配線が違う。2026-12-29 の G4 (3b679c3) は KDEBUG=0 で、線と回数が出ず未確認 | **ユーザーが G4 の前にいる時**に KDEBUG=1 で起動し (止まると戻しは人の手)、`peek` で `irq_lines` の 2 つの線の tick_stamp と `irq_unexpected` を時間を空けて 2 回読む。tick_stamp が進み、`irq_unexpected` が増え続けず、boot.log に `IRQ unavailable, polling`・`[isr] unclaimed`・`[irq] storm` が無ければ閉じる。黙っている線は鍵を押すか挿して見る。終わったら KDEBUG=0 に戻す |
@@ -124,7 +123,6 @@ HDD への導入は済み (51f64a2、HFS のローダも同じ版)。
 | ID | 何を残したか | 理由・今までの記録 | 次にする事・閉じる条件 |
 |---|---|---|---|
 | PPC-USB-LAN-RELEASE-DUP | ppc_usb_lan/link-sh の正常像で、link の無通信の失効が先に RELEASE を予約した後に上位の close が来る場合 (最初の終了理由が IDLE、run 46030555317 の 7455 rid 17)、ホストに同じ rid の RELEASE が 2 回出ていないか。 | 成功した run は証跡を残さず、失敗の証跡にも gate の RELEASE の記録が無かった。今の製品の挙動の確認で、仕組みは足さない (ユーザー指示 2026-11-28「シングルタスクには不要な機能は実装しないように」)。 | 次に ppc_usb_lan の証跡を取る時 (失敗時か、PM が 1 回だけ証跡を残して回す時) に、IDLE が先着した rid の operator・gate の記録で RELEASE の回数を数える。1 回なら行を消す。2 回なら別の票にする。 |
-| I18N-PPC-SCREEN | PowerMac の GUI の日本語の画面 (Start・窓のメニュー・ダイアログ) と、GUI から CUI へ戻った後の文字の色。[I18N_DESIGN](../decisions/gui/I18N_DESIGN.md) | PC-98 は合格 (2026-12-23、pc98emu の req416)。PowerMac は前の候補の画面で、タスクバーの窓の名前が途中で切れて不合格。直し (窓の名前を桁で切る、直書きの文を訳の表へ) は次の候補に入る | 次の候補の PowerMac で、ja と en の両方で、「エディタ」の窓のボタンの名前・「実行」の入力の窓・「CUI へ戻る」の確認の文を見る。3 つとも合えば閉じる |
 
 ## v3 の最終段 — 搭載メモリ量と構成ごと
 

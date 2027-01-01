@@ -19,6 +19,36 @@ static GfxMode modes[3*N];
 static struct r128_regs regs[3*N];
 static const GfxMode *current;
 static u32 of_index;
+static const GfxMode *boot8, *boot_deep;
+
+static u32 scan_bytes(const GfxMode *m)
+{
+    return scan_pixels(m) * pixel_bytes(m->format) * m->height;
+}
+
+void r128_mode_boot(GfxBackend *out)
+{
+    for (u32 i = 0; i < out->mode_count; i++) {
+        const GfxMode *m = modes + i;
+        if (m->width != r128->boot_w || m->height != r128->boot_h || m->format == 0xff) continue;
+        if (m->format == GFX_FMT_PACKED8) {
+            boot8 = m;
+            out->default_mode = i;
+        } else if (boot8 && pixel_bytes(m->format) * 8 == r128->boot_bpp &&
+                   scan_bytes(m) <= r128->window_bytes - 4096) boot_deep = m;
+    }
+}
+
+const GfxMode *r128_mode_scan(const GfxMode *v1)
+{
+    return v1 == boot8 && boot_deep && boot_deep->format != 0xff ? boot_deep : v1;
+}
+
+u32 r128_work_base(void)
+{
+    u32 end = boot_deep ? (scan_bytes(boot_deep) + 0xffffu) & ~0xffffu : 0;
+    return end > R128_WORK_BASE ? end : R128_WORK_BASE;
+}
 
 const GfxMode *r128_mode_now(void) { return current; }
 const GfxMode *r128_mode_of(void) { return modes + of_index; }

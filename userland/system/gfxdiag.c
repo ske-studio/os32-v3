@@ -1169,7 +1169,8 @@ int main(int argc, char **argv, KernelAPI *kernel)
     GX *g;
     int rc = gfx2_draw_enter(0, &g);
     if (!rc) {
-        rc = run(g, item);
+        rc = diag_index8(g);
+        if (!rc) rc = run(g, item);
         int close_rc = gfx2_draw_close(g);
         if (!rc) { stage = "close"; rc = close_rc; }
     }

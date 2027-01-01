@@ -1,6 +1,7 @@
 /* Check the actual DRAW plan independently of GX execution and readback. */
 #include "os32api.h"
 #include "os32_gfx2_draw.h"
+#include "../lib/rt/diag_wait.h"
 
 #define GFX_STATS_QUERY 0x47585354U
 
@@ -15,6 +16,7 @@ int main(int argc, char **argv, KernelAPI *api)
     int ok = 0, a, n;
     (void)argc; (void)argv;
     if (gfx2_draw_enter(0, &g)) goto report;
+    if (diag_index8(g)) goto close;
     n = api->gfx2_adapter_count();
     for (a = 0; a < n; a++)
         if (!api->gfx2_adapter_info(a, &info) && (info.flags & GFX2_AF_ACTIVE)) break;

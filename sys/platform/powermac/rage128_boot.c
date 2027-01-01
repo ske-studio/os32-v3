@@ -15,6 +15,7 @@
 #include "config.h"
 #include "clock_source.h"
 #include "kstring.h"
+#include "lib/bootjson.h"
 #include "kprintf.h"
 
 #include "arch_cpu.h"
@@ -136,6 +137,15 @@ int pm_rage128_load(void)
     }
     ctx.irq = pm_irq_pci(host->id, bdf >> 16, (bdf >> 11) & 31, (bdf >> 8) & 7);
     if (ctx.irq != 0xff && pm_mpic_line_add(ctx.irq) < 0) ctx.irq = 0xff;
+    char key[32];
+    unsigned w, h, bpp, hz;
+    if (bootcfg_get("GFXMODE", key, sizeof(key)) != 1 || !key[0])
+        kstrcpy(key, "800x600-16bpp@60");
+    if (bootjson_mode(key, kstrlen(key), &w, &h, &bpp, &hz) == 1 && (!hz || hz == 60)) {
+        ctx.boot_w = w;
+        ctx.boot_h = h;
+        ctx.boot_bpp = bpp;
+    }
     int step = sysconfig_get_int(SYS_SYSTEM_CFG, "RAGE128_STEP", 4);
     ctx.step = step < 1 || step > 4 ? 4 : step;
     kprintf(KLOG_ATTR, "[rage128] step=%u\n", ctx.step);

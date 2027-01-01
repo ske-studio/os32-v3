@@ -100,9 +100,61 @@ static int front_write(struct gfx2_rect r, const u8 *src, u32 pitch)
     return write_rect(&front, r, src, pitch);
 }
 
+int r128_table_old = 1;
+
+static int boot_scan(void)
+{
+    return front.fmt != GFX_FMT_PACKED8 &&
+           r128_mode_now() == r128_mode_scan(r128->backend->selected_mode);
+}
+
+static int index_write(struct gfx2_rect r, const u8 *src, u32 pitch)
+{
+    static u32 table[256], line[1920];
+    int rgb565 = front.fmt == GFX_FMT_RGB565;
+    if (r128_table_old) {
+        for (u32 i = 0; i < 256; i++) {
+            u32 c = r128_colors[i];
+            if (rgb565) c = ((c >> 8) & 0xf800) | ((c >> 5) & 0x7e0) | ((c >> 3) & 31);
+            else c |= 0xff000000u;
+#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+            c = __builtin_bswap32(c);
+#endif
+            table[i] = c;
+        }
+        r128_table_old = 0;
+    }
+    for (int y = 0; y < r.h; y++, src += pitch) {
+        u32 *dst = line;
+        for (int x = 0; x < r.w; x += 4) {
+            u32 indices = 0;
+            if (x + 4 <= r.w) __builtin_memcpy(&indices, src + x, sizeof(indices));
+            else kmemcpy(&indices, src + x, r.w - x);
+#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+            indices = __builtin_bswap32(indices);
+#endif
+            u32 a = table[indices & 255], b = table[(indices >> 8) & 255];
+            u32 c = table[(indices >> 16) & 255], d = table[indices >> 24];
+            if (rgb565) {
+                /* Each entry occupies the first half of a word in memory. */
+                *dst++ = a | ((b << 16) | (b >> 16));
+                *dst++ = c | ((d << 16) | (d >> 16));
+            } else {
+                *dst++ = a;
+                *dst++ = b;
+                *dst++ = c;
+                *dst++ = d;
+            }
+        }
+        int rc = front_write((struct gfx2_rect){r.x,r.y+y,r.w,1}, (const u8 *)line, 0);
+        if (rc) return rc;
+    }
+    return 0;
+}
+
 static int front_row(void *ctx, int x, int y, u32 n, const void *in)
 {
-    (void)ctx;
+    if (!ctx && boot_scan()) return index_write((struct gfx2_rect){x,y,n,1}, in, 0);
     return front_write((struct gfx2_rect){x,y,n,1}, in, 0);
 }
 
@@ -118,7 +170,9 @@ void r128_scan(const u8 *src, u32 pitch)
     front.h = m->height;
     front.pitch = stride;
     front.bytes = stride * m->height;
-    write_rect(&front, (struct gfx2_rect){0,0,front.w,front.h}, src, pitch);
+    struct gfx2_rect r = {0,0,front.w,front.h};
+    if (boot_scan()) index_write(r, src, pitch);
+    else write_rect(&front, r, src, pitch);
     r128_front_show(0);
 }
 
@@ -138,11 +192,13 @@ int r128_front_clear(void)
 
 int r128_present(int x, int y, int w, int h)
 {
-    if (front.fmt != GFX_FMT_PACKED8) return 0;
+    if (front.fmt != GFX_FMT_PACKED8 && !boot_scan()) return 0;
     if (!gfx_clip_screen(&x, &y, &w, &h, front.w, scan_height())) return 0;
     GfxBackend *be = r128->backend;
-    return front_write((struct gfx2_rect){x,y,w,h},
-                      be->bb_base + y * be->bb_pitch + x, be->bb_pitch);
+    const u8 *src = be->bb_base + y * be->bb_pitch + x;
+    struct gfx2_rect r = {x,y,w,h};
+    if (front.fmt != GFX_FMT_PACKED8) return index_write(r, src, be->bb_pitch);
+    return front_write(r, src, be->bb_pitch);
 }
 
 struct r128_screen {

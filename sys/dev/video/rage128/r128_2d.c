@@ -175,15 +175,15 @@ int r128_2d_readback(const struct gfx2_exec *ex, u8 *kbuf)
     bool band = r128_surf_kva(s, &base) != 0;
     if (band) {
         r128_engine_use(0);
-        base = (u8 *)r128->vram + R128_WORK_BASE;
+        base = (u8 *)r128->vram + r128_work_base();
     } else base += o->sy * s->pitch + o->sx * cpp;
     for (u32 y = 0; y < o->sh;) {
         u32 rows = o->sh - y;
         if (band) {
-            u32 max = (R128_HEAP_BASE - R128_WORK_BASE) / s->pitch;
+            u32 max = R128_WORK_BYTES / s->pitch;
             if (rows > max) rows = max;
             u32 words[14], *p = words;
-            u32 dst = ((s->pitch / cpp / 8) << 21) | (R128_WORK_BASE >> 5);
+            u32 dst = ((s->pitch / cpp / 8) << 21) | (r128_work_base() >> 5);
             copy_rect(&p, s, dst, false, o->sx, o->sy + y,
                       (struct gfx2_rect){0, 0, o->sw, rows}, 0xcc, NULL);
             int rc = r128_send(words, p - words);
@@ -283,9 +283,10 @@ void r128_2d_caps(GFX2_Caps *out)
 int r128_heap_range(u32 *base, u32 *size, u32 *phys)
 {
     u32 bytes = mmio_rd32_le(r128->mmio + CONFIG_MEMSIZE);
-    if (bytes <= R128_HEAP_BASE + 4096) return OS32_ERR_NOSYS;
-    *base = R128_HEAP_BASE;
-    *size = bytes - R128_HEAP_BASE - 4096;
+    u32 heap = r128_work_base() + R128_WORK_BYTES;
+    if (bytes <= heap + 4096) return OS32_ERR_NOSYS;
+    *base = heap;
+    *size = bytes - heap - 4096;
     *phys = r128->bar0;
     return 0;
 }

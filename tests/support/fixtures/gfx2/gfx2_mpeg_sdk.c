@@ -117,7 +117,7 @@ KernelAPI *kapi=&api;
 static int enter(u32 mode,u32 *a,u32 *ag) { *a=0; *ag=generation; return 0; }
 static int session(u32 a,GFX2_SessionInfo *s)
 {
-    *s=(GFX2_SessionInfo){.adapter_gen=generation,.transfer_fmt=GFX2_FMT_INDEX8};
+    *s=(GFX2_SessionInfo){.adapter_gen=generation,.transfer_fmt=GFX2_FMT_INDEX8,.colors=256};
     return 0;
 }
 static int caps(u32 a,GFX2_Caps *c,u32 n) { *c=(GFX2_Caps){.heads=1,.ps_version=shader}; return 0; }
@@ -419,6 +419,12 @@ static int ownership(GX *g)
 #undef snprintf
 static void print(const char *s);
 #include "userland/system/gfxdiag_mpeg.h"
+
+/* The fixture already supplies an INDEX8 screen. */
+int gfx2_draw_mode_pick(GX *g, const GFX2_ModeWant *want, GFX2_ModeInfo *out)
+{
+    return OS32_ERR_NOSYS;
+}
 
 static int fault, item, top, readback, blit, presented, keys, closed, lines, calls, allocs;
 

@@ -111,7 +111,12 @@ static void prepare(void)
 {
     if (!of_fb_ready() && saved.display) (void)of_fb_bind(&saved);
 }
-void display_provider_post_init(void) { display_text_hide(); }
+void display_provider_post_init(void)
+{
+    display_text_hide();
+    struct gfx2_adapter *a = gfx2_active();
+    if (a) gfx2_head_detach(a, 0);
+}
 static void enter(void)
 {
     if (of_fb_ready() && gfx_is_started()) of_fb_enter_frame();

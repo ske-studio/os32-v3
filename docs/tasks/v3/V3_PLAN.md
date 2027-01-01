@@ -132,7 +132,7 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 | P5 | 同 MIDI | M1〜M3 (未着手) | 前提の段は無い。実装の順は票 §3。実機の受入は SC-8820 |
 | P5 | 同 音 | A1〜A4 (未着手) | 前提の段 (B1・E0) は済み |
 | P5 | 同 R1 | 外した種類の機器の調べ | 前提の段 E3 は済み |
-| P9 | [I18N](../gui/TASK_I18N.md) | PowerMac の GUI の画面 (台帳 I18N-PPC-SCREEN) | PowerMac の GUI (PPC_ALIGN_X86 の G2) |
+| P9 | [I18N](../gui/TASK_I18N.md) | PowerMac の GUI の画面 (2027-01-02 に 609c5f90a の QEMU の mac99 で ja・en とも合格) | PowerMac の GUI (PPC_ALIGN_X86 の G2) |
 | P9 | ホイール・端末の Ctrl+C・操作音 | PowerMac の GUI での受入 | 同上。操作音は音の出口も |
 | P5 | [PPC_SPLASH](../ppc/TASK_PPC_SPLASH.md) | 演出 (段 2 以降) | 音の出口と G4 の確認 |
 | P5 | [GF_ACCEL](../realhw/TASK_GF_ACCEL.md) | 典型操作の計測と「足りる」の基準 | ユーザーの判断 |

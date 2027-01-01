@@ -66,7 +66,7 @@ static void init(void)
     }
     reg_update(CONFIG_CNTL, 3, 0);
     reg_write(CRTC_OFFSET_CNTL, 0);
-    if (r128_mode_switch(be->selected_mode)) {
+    if (r128_mode_switch(r128_mode_scan(be->selected_mode))) {
         be->selected_mode = r128_mode_of();
         if (r128_mode_switch(be->selected_mode)) {
             fail("mode", OS32_ERR_IO);
@@ -74,7 +74,7 @@ static void init(void)
         }
     }
     *r128->height = be->selected_mode->height;
-    r128_leave();
+    r128_enter();
     clear();
     r128_mode_light();
 }
@@ -91,7 +91,8 @@ static int query(GFX_ScreenInfo *out)
     if (!out) return OS32_ERR_INVAL;
     *out = (GFX_ScreenInfo){.width = r128->backend->selected_mode->width,
         .height = r128->backend->selected_mode->height,
-        .lease_first = 16, .lease_count = 240, .bpp = 8, .format = GFX_FMT_PACKED8};
+        .lease_first = 16, .lease_count = 240,
+        .bpp = pixel_bytes(r128_mode_scan(r128->backend->selected_mode)->format) * 8, .format = GFX_FMT_PACKED8};
     return 0;
 }
 

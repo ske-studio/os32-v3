@@ -27,6 +27,7 @@ int rage128_module_init(GfxBackend *out, const struct rage128_context *ctx)
     }
     if (!r128_edid_load())
         r128_edid_filter((GfxMode *)out->modes, out->mode_count, out->default_mode);
+    r128_mode_boot(out);
     out->native_provider = ctx->backend;
     return 0;
 }

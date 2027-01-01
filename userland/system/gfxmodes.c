@@ -149,7 +149,7 @@ static GFX2_ModeInfo *choose(int bpp)
     if (bits[home->fmt] == bpp) return home;
     GFX2_ModeInfo *best = NULL;
     for (GFX2_ModeInfo *m = rows; m < rows + count; m++) {
-        if (bits[m->fmt] == bpp && m->id > home->id && (!best || m->id < best->id) &&
+        if (bits[m->fmt] == bpp && (!best || m->id < best->id) &&
             m->w == home->w && m->h == home->h && m->pixclk_khz == home->pixclk_khz &&
             m->htotal == home->htotal && m->vtotal == home->vtotal && m->flags == home->flags)
             best = m;
