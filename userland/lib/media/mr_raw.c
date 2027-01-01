@@ -370,11 +370,11 @@ static int raw_seek(Media *m, s64 us, int back, s64 *got)
 {
     if (m->st->cut) {
         if (us) {
-            s64 from = mx_played(m, m->st->pos);
+            s64 from = m->st->pos - (m->st->q.w - m->st->q.r);
             s64 rate = mx_rate(m, from);
             if (!rate) rate = m->info.bitrate / 8;
             if (!rate) return OS32_ERR_NOSYS;
-            s64 delta = (us - m->now) / 1000 * rate / 1000;
+            s64 delta = (us - mx_at(m)) / 1000 * rate / 1000;
             s64 g = from + delta, lim = back ? from : (s64)m->f.size;
             for (int i = 0; i < 2; i++) {
                 if (g < 0) g = 0;
@@ -384,7 +384,7 @@ static int raw_seek(Media *m, s64 us, int back, s64 *got)
                 if (rc < 0) return rc;
                 if (rc == 1 && (!back || (s64)pos <= from + delta / 2)) {
                     m->st->pos = pos;
-                    *got = m->now + ((s64)pos - from) * 1000000 / rate;
+                    *got = mx_at(m) + ((s64)pos - from) * 1000000 / rate;
                     if (*got < 0) *got = 0;
                     return 0;
                 }

@@ -137,6 +137,7 @@ int         os32_msg_printf(unsigned long id, const char *en, ...);         /* �
 |---|---|
 | 幅 | 半角 1・全角 2 (今の `textcore::cols_at`)。幅を数える関数は 1 つにして、描く・並べる・当たりを見るの 3 つで同じ値を使う |
 | gshell の固定幅 | `START_W` 56 (`taskbar.rs`)・`BTN_W` 72 (`modal.rs`)・メニューの幅 (`startmenu.rs`) を「今の値と、文言の幅 + 余白 16 px の大きい方」にする。英語は今の値のまま (Start 40 + 16 = 56、Cancel 48 + 16 = 64 < 72) で画素は変わらない。「スタート」64・「キャンセル」80 は広がる |
+| タスクバーの窓の名前 | 窓のボタンに入る 11 桁まで。UTF-8 の字の境でだけ切り、バイト数では切らない (`taskbar.rs` の `copy_label`)。「エディタ」は 8 桁で全部出る |
 | Settings の本文 (段 3) | 桁で数える。色の見本は 24 桁固定 (`modal.rs`) をやめ文言の右に置く。行の buf 64 B を 128 B に。上限の残る文言は `max-cols`・`max-bytes` で生成器が断る |
 | CUI | 80 桁を超えた分は今と同じく折り返す。検査はしない |
 | 字と色 | 訳文は JIS X 0208 の中だけ。色は変えない |
@@ -155,7 +156,7 @@ int         os32_msg_printf(unsigned long id, const char *en, ...);         /* �
 |---|---|---|---|
 | 1 | 縦に 1 本: 生成器、libos32msg (bind・load・引く)、`LANG`、`lang`、gshell の Start メニュー・窓のメニュー・タスクバー・ダイアログのボタンと題 (引数なし約 30 件)、固定幅。終わりに §8 の実測 | `tools/gen_messages.py` 新 260、`assets/i18n/*.po` 新、`userland/lib/msg/` 新 130、`lib/bootjson.c` +8、`cmd_sys.c` +30、gshell 4 本 ±80 と `build.rs` +10、`build/libs.mk`・`assets.mk`・`programs.mk`・`ppc-user.mk`・`userland/deploy.yaml`・`app.conf` | `lang ja` の後に GUI を起動すると Start メニューとボタンが日本語 |
 | 2 | 書式: `os32_msg_collect`・`os32_msg_walk`、`os32_msg_printf`、`sh_msg`、Rust の `msg::format`。使う所は 3 か所だけ (gshell の `boot.rs` の `draw`、`cmd_file.c` の `shell_copy_stream`、`cfg` の 1 行) | `os32_msg.c` +90、`msg.rs` +50、シェル +40、`tests/support` の関数 +15、台 9 本に `-I` | 上の 3 つの文が日本語 |
-| 3 | gshell の Settings の全ページ (約 55 件)、本文の幅 (A1)、Language の行、`bootcfg.c` と `platform_bootgfx.h` の文言を common へ | `settings.rs`・`modal.rs`・`boot.rs` ±180、`bootcfg.c`・bootgfx 2 本 ±15 | Settings が日本語、GUI から言語を選べる |
+| 3 | gshell の Settings の全ページ (約 55 件)、本文の幅 (A1)、Language の行、`bootcfg.c` と `platform_bootgfx.h` の文言を common へ。段 1〜3 の後に残っていた gshell の直書きの文 11 件も訳の表に移した (「実行」の題・絶対パスの求め・処理中、CUI への切替の確認と設定の書き込みの失敗、停止の確認、閉じられない時、端末が要る物、起動の失敗、4 本の上限、CUI 専用) | `settings.rs`・`modal.rs`・`boot.rs` ±180、`bootcfg.c`・bootgfx 2 本 ±15 | Settings が日本語、GUI から言語を選べる |
 | 4 | GUI のアプリ: filer・edit_gui・about (約 100 件) | 各 `lib.rs` ±130、`build.rs` 新 3 本 | ファイルマネージャーとエディタ |
 | 5 | シェル 1: ファイルの操作 (`cmd_file`・`cmd_dir`・`cmd_fs_shared`・`cmd_mnt`) と help 表の説明 (約 200 件) | `userland/shell` 6 本 ±250 | `cp`・`ls`・`help` |
 | 6 | シェル 2: 残りの組み込み (診断を除く約 200 件) | `userland/shell` ±250 | |

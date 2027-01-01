@@ -257,6 +257,7 @@ static int fill(Media *m, int want)
             }
             if (mio_copy(f, ps->pos + pkt.head, dst, n)) return OS32_ERR_IO;
             mq_put(q, n, pes_usec(ps, pkt.pts), 0);
+            q->mk[q->mw-1].pos = ps->pos;
             added = 1;
         }
         ps->pos += pkt.size;
@@ -304,17 +305,18 @@ int pes_seek(Media *m, s64 us, int back, s64 *got, PesScan *scan)
     if (k < 0) return OS32_ERR_NOSYS;
     MStream *s = &m->st[k];
     if (!us) goto head;
-    s64 size = m->f.size, from = mx_played(m, ps->pos), top = size > 65536 ? size - 65536 : 0;
-    s64 target = us - s->shift, now = m->now - s->shift;
+    /* The file position and the time of the next picture to decode. */
+    s64 size = m->f.size, from = s->q.mr < s->q.mw ? s->q.mk[s->q.mr].pos : ps->pos, top = size > 65536 ? size - 65536 : 0;
+    s64 target = us - s->shift, now = m->now - s->shift, next_at = mx_at(m);
     s64 rate = mx_rate(m, from) / 1000;
     if (!rate) {
         rate = m->info.dur_ms ? size / m->info.dur_ms : PS_RATE;
         if (rate < 64) rate = PS_RATE;  /* below 0.5 Mbps: a timestamp jump inflated the length */
     }
     s64 origin_rate = rate;
-    s64 delta = (us - m->now) / 1000 * rate;
+    s64 delta = (us - next_at) / 1000 * rate;
     s64 initial = clamp_pos(from + delta, top), g = initial;
-    s64 a = from, at = now;
+    s64 a = from, at = next_at - s->shift;
     int jump = 0;
     Hit h;
     for (int i = 0; i <= 3; i++) {
@@ -369,7 +371,7 @@ int pes_seek(Media *m, s64 us, int back, s64 *got, PesScan *scan)
                 int bad = back ? *got >= m->now || *got < us - 60000000
                                : *got <= m->now || *got > us + 60000000;
                 if (jump || h.pts == MP_NOPTS || bad || *got < 0) {
-                    *got = m->now + ((s64)h.pos - from) * 1000 / origin_rate;
+                    *got = next_at + ((s64)h.pos - from) * 1000 / origin_rate;
                     if (*got < 0) *got = 0;
                 }
                 if (h.pts != MP_NOPTS) s->shift = *got - tk;

@@ -39,6 +39,9 @@ int gf3d_target_check(struct gf_v2 *g, const struct gfx2_ext *x,
 {
     struct attachment color[4], z;
     int rc = attachments(g, x, st->target, color, &z);
+    /* One format word selects linear or swizzled for colour and depth together. */
+    if (!rc && st->target->ncolor && st->target->depth.sid && color[0].linear != z.linear)
+        rc = OS32_ERR_NOSYS;
     if (!rc) need->words += 50;
     return rc;
 }

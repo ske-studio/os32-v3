@@ -113,6 +113,50 @@ msgid "word_reading"
 msgstr "Reading (hiragana)"
 
 msgctxt "app:gshell"
+msgid "run_path"
+msgstr "Run: absolute path"
+
+msgctxt "app:gshell"
+msgid "run_absolute"
+msgstr "Run: absolute path required (e.g. /usr/bin/filer.bin)"
+
+msgctxt "app:gshell"
+msgid "run_pending"
+msgstr "Run: another action is pending"
+
+msgctxt "app:gshell"
+msgid "cui_confirm"
+msgstr "Switch to CUI mode. The GUI state will not be kept"
+
+msgctxt "app:gshell"
+msgid "halt_confirm"
+msgstr "Shut down the system. Unsaved work will be lost"
+
+msgctxt "app:gshell"
+msgid "close_busy"
+msgstr "Busy: sound or host request in progress. Try again when it ends."
+
+msgctxt "app:gshell"
+msgid "cui_cfg_failed"
+msgstr "Cannot write /etc/system.cfg - staying in GUI"
+
+msgctxt "app:gshell"
+msgid "needs_terminal"
+msgstr "No keyboard input. Run from a terminal."
+
+msgctxt "app:gshell"
+msgid "launch_failed"
+msgstr "Launch failed (not found, not executable, or out of memory)"
+
+msgctxt "app:gshell"
+msgid "too_many"
+msgstr "Too many programs (4 max) - close one first"
+
+msgctxt "app:gshell"
+msgid "cui_only"
+msgstr "cui only: %s"
+
+msgctxt "app:gshell"
 msgid "word"
 msgstr "Word"
 
@@ -3296,6 +3340,10 @@ msgstr "[Paused] "
 msgctxt "app:mplay"
 msgid "track"
 msgstr "Track"
+
+msgctxt "app:mplay"
+msgid "play_memory"
+msgstr "Not enough memory to play\n"
 
 msgctxt "app:mplay"
 msgid "no_screen"

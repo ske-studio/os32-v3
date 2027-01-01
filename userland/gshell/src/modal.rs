@@ -883,13 +883,13 @@ fn finish_wm(st: &mut GuiState, purpose: u8, result: i16, value: &[u8], vlen: us
                 open_wm_message(
                     st,
                     GUI_MODAL_OK,
-                    b"Run: absolute path required (e.g. /usr/bin/filer.bin)\0",
+                    crate::msg::tr0(crate::msg::m::RUN_ABSOLUTE),
                     WM_PURPOSE_NOTIFY,
                 );
                 return;
             }
             if session::set_wm(st, os32api::gui::proto::GUI_SESSION_LAUNCH, &value[..vlen]) < 0 {
-                open_wm_message(st, GUI_MODAL_OK, b"Run: another action is pending\0", WM_PURPOSE_NOTIFY);
+                open_wm_message(st, GUI_MODAL_OK, crate::msg::tr0(crate::msg::m::RUN_PENDING), WM_PURPOSE_NOTIFY);
             }
         }
         WM_PURPOSE_CONFIRM_CUI => {

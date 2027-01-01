@@ -100,7 +100,10 @@ mod multiapp {
     pub fn on_owner_exit(_: i32) {}
 }
 const GUI_MODAL_OK: i32 = 1;
-const LAUNCH_FAILED: &[u8] = b"failure";
+mod msg {
+    pub mod m { pub const LAUNCH_FAILED: &[u8] = b"failure"; }
+    pub fn tr0(text: &'static [u8]) -> &'static [u8] { text }
+}
 mod modal {
     pub mod screen { pub fn running() -> bool { false } }
     pub const WM_PURPOSE_NOTIFY: i32 = 1;

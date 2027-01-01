@@ -35,7 +35,7 @@ int mq_grow(MQueue *q)
 
 void mq_put(MQueue *q, u32 n, s64 pts, u32 flags)
 {
-    q->mk[q->mw++] = (MMark){q->w, n, pts, flags & 1, (flags >> 1) & 1, (flags >> 2) & 1, 0};
+    q->mk[q->mw++] = (MMark){q->w, n, pts, 0, flags & 1, (flags >> 1) & 1, (flags >> 2) & 1, 0};
     q->w += n;
 }
 

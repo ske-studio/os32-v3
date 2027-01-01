@@ -19,7 +19,7 @@
 | 消す診断 | KBOOT_GEM_RX_DIAG (nic_gem.c、lan_gem_io.c、build/targets/ppc-powermac.mk、tests/support/ppc_fixture.py、tools/ppc/link_sh_run.py)、nic_gem.c の tx の HELLO の印と rh_observe.h の PM_RH_LINK_HELLO_SENT | `stat`・`nic_selftest`・`nic_trace`・`net_perf` は GEM に無い |
 | 割り込みの土台 | mpic.c `pm_mpic_line_add`、irq_boot.c `pm_irq_pci` (呼び手なし)、pci_capture.inc の pci_irq 呼び出し (OHCI だけ採る) | INTMASK=~0 は gem_ring.c の gem_ring_publish・gem_reset.c の gem_reset_step。gem_poll は GEM_STATUS_ALIAS を読む |
 
-リンクの速さ: 折衝と、1000 を外す・戻す条件は [gem.md](../../design/drivers/net/gem.md) の「自動折衝」「再折衝」。G4 の実機は 1000 Mbps でつながる (2027-01-01、9 起動のうち 8 回)。残りの 1 回は折衝が失敗し、やり直しても 1000 にならず 100 でつながった (原因は未確認)。
+リンクの速さ: 折衝と、1000 を外す・戻す条件は [gem.md](../../design/drivers/net/gem.md) の「自動折衝」「再折衝」。G4 の実機は 1000 Mbps でつながる (2027-01-02、再起動 32 回とも)。
 
 ## 2. 像ごとの形 (条件は mk の変数 1 つ)
 `FEATURE_GEM_MODULE` = FEATURE_EXEC と FEATURE_LINK が両方 1 の時 1 (build/platform/powermac.mk)。部品の行・常駐の一覧・root の一覧はこの変数だけを見る。C の側の条件は部品を組む時の `-DOS32_GEM_MODULE` だけ (§7 反論 1 の 1 か所を除く)。

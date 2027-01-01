@@ -179,7 +179,7 @@ typedef struct { GFX2_ExtHeader h; unsigned long head, item, set, value, out; } 
 | 35 TEXTURE | unit < `caps.max_tex_stages`、面は用途 TEXTURE。COMPARE は深度の形式だけ。段の範囲は面の levels で切る。段 1 は段 0 がある時だけ (固定の fragment の時)。35 で結んだ面が今の描き先と同じ面なら INVAL |
 | 36 PROGRAM | lang 2 は頂点の段で `caps.vs_version` が 2 の時だけ (無ければ NOSYS)。sid 0・語なし。lang 1 は `caps.vs_version`・`ps_version` が 1 の時だけ (無ければ NOSYS)。頂点: sid 0、words は 4 の倍数で 4〜2048。fragment: 面は用途 BUFFER・VRAM か GART、offset は 64 の倍数、words は 4 の倍数で 4〜16384 語・面の中。**命令の中身は見ない** |
 | 37 CONSTANT | count ≥ 1、first + count ≤ `caps.max_vp_const`。lang 2 の定数は first 0・count 10 + 3 × 光の数で、並びは [HAL_EMU_OFFLOAD_DESIGN](HAL_EMU_OFFLOAD_DESIGN.md) §8.2 |
-| 38 TARGET | ncolor ≤ `caps.max_rt`、色か深度の少なくとも 1 つ、面は用途 TARGET、段・面・枚が範囲の中、全部の描き先の幅・高さ・サンプル数・tiling・RAW の有無が同じ、色が 2 枚以上なら形式も同じ。**色が 16 bpp なら深度は Z16、32 bpp なら Z24S8、ほかの幅の色に深度は付けられない** |
+| 38 TARGET | ncolor ≤ `caps.max_rt`、色か深度の少なくとも 1 つ、面は用途 TARGET、段・面・枚が範囲の中、全部の描き先の幅・高さ・サンプル数・tiling が同じ、色が 2 枚以上なら形式と RAW の有無も同じ。色と深度の並びの組は装置が判定し、受けない組は NOSYS。**色が 16 bpp なら深度は Z16、32 bpp なら Z24S8、ほかの幅の色に深度は付けられない** |
 | 38 COPY | §2.3 |
 | 39 CLEAR | mask が描き先に有る物だけ。浮動小数点の色は NOSYS (四角を描いて消す)。scissor が効く |
 | 40・41 | 列挙の範囲、aref・ref・mask ≤ 255 |

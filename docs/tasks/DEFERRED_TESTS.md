@@ -88,7 +88,7 @@ HDD への導入は済み (51f64a2、HFS のローダも同じ版)。
 | ID | 何を残したか | 理由・今までの記録 | 次にする事・閉じる条件 |
 |---|---|---|---|
 | R128-VIEW-G4 | Rage 128 の、カメラでは見えない所: 細かいちらつきと縦の筋、マウスの動き、窓を重ねて動かした時の欠け・跡、大きさを変えた後に前の絵の切れ端が残らないか ([RAGE128_DRV_DESIGN](../decisions/ppc/RAGE128_DRV_DESIGN.md) §11-1) | 2026-12-31 に、カメラと LAN で見える範囲は合格 (ac9e69c、起動時の自動の選択は d35452a) | ユーザーが G4 の前に居る時: 窓を 2 つ重ねて動かす、Settings → Screen で 640x400 を試して戻す、960x600 の 32 ビットで GUI を触る |
-| R128-3D-RAW | Rage 128 で深度つきの 3D が装置の道で描けるか | `r128_3d_layout` は深度の面だけ RAW にし、中核の `target_record` は色と深度の RAW が違うと INVAL を返す。コードを読んだだけの判定 (2026-12-28、hal-emu の設計のレビューで見つけた)。実機は未確認 | G4 の Rage 128 の回で `g3ddemo -t` の経路が fixed で描けるかを見る。落ちたら深度の layout を直して閉じる |
+| R128-3D-RAW | Rage 128 で深度つきの 3D が装置の道で描けるか | 2027-01-02 の G4 (6a0050e52) で、960x600 の 16 bit の最初の 1 枚が INVAL で断られた。中核が色と深度の面の RAW の違いを断っていたため。比べを色の面どうしに絞って直した (GeForce で組めない組は GeForce の検査が断る)。直した版の実機は未確認 | 直した版の G4 で、960x600x16 の全画面の `g3ddemo -t` が fixed で 100 枚描け、立方体が欠けない事を見て閉じる。1920x1200x8 はカードのメモリが足りず CPU の道になるので使わない |
 | PPC-OPNA-S6 | PowerMac3,3 の Screamer で mucom の sampl1 を再生 (OPNA_MODULE_DESIGN §7、PPC_SOUND_DESIGN §9) | mac99 には PCM 出力が無く、実時間の余裕と初回読み込みの待ちは未測定 | G4 実機受入で 60 秒間途切れず underruns = 0 を確認し、最初の open の待ちを 1 回記録する |
 | PPC-LINK-G4 | PowerMac G4 実機で、製品像は /boot/gem.mod を読む前提で、製品の像の既定を link (KBOOT_LINK=1) にした後の受入の残り: TFTP で読む像の SHA、ALIVE・LOG・RSH と SFS の読み以外の一巡、1000 Mbps の折衝が失敗した後に 1000 へ戻る事、TX0 の 0x88B6 が 0 本、USB の押下・解放・繰返し・抜去、NAP 復帰 (SRR1[POW] が残らない。7450 は nap7450=1 の像だけ、MACHCFG P-R8) | P5 の各段 (K・C・O・U・R・D) は QEMU mac99 と host の fixture だけで確かめた。QEMU で POW が消える観測を G4 へ外挿しない。接続と /host の読みは済み (65eb489、2027-01-01): 7 起動とも 1000 Mbps、`lanbench read` 24.1〜25.7 MB/s。7c490cb8 の 1 回目の起動で折衝が失敗し (code=-4)、1000 にならず 100 でつながった (9 起動のうち 1 回) | ユーザーが時期を決めた G4 の実機受入 (ノートのセッションで TFTP 媒体の SHA と左欄の観測を記録) が通ったら行を削除する |
 | N11-RH | PowerMac3,3 の USB の線 0x1b・0x1c が配られること ([割り込み設計](../decisions/ppc/PPC_IRQ_DESIGN.md) §8) | mac99 と実機で配線が違う。2026-12-29 の G4 (3b679c3) は KDEBUG=0 で、線と回数が出ず未確認 | **ユーザーが G4 の前にいる時**に KDEBUG=1 で起動し (止まると戻しは人の手)、`peek` で `irq_lines` の 2 つの線の tick_stamp と `irq_unexpected` を時間を空けて 2 回読む。tick_stamp が進み、`irq_unexpected` が増え続けず、boot.log に `IRQ unavailable, polling`・`[isr] unclaimed`・`[irq] storm` が無ければ閉じる。黙っている線は鍵を押すか挿して見る。終わったら KDEBUG=0 に戻す |
@@ -124,7 +124,7 @@ HDD への導入は済み (51f64a2、HFS のローダも同じ版)。
 | ID | 何を残したか | 理由・今までの記録 | 次にする事・閉じる条件 |
 |---|---|---|---|
 | PPC-USB-LAN-RELEASE-DUP | ppc_usb_lan/link-sh の正常像で、link の無通信の失効が先に RELEASE を予約した後に上位の close が来る場合 (最初の終了理由が IDLE、run 46030555317 の 7455 rid 17)、ホストに同じ rid の RELEASE が 2 回出ていないか。 | 成功した run は証跡を残さず、失敗の証跡にも gate の RELEASE の記録が無かった。今の製品の挙動の確認で、仕組みは足さない (ユーザー指示 2026-11-28「シングルタスクには不要な機能は実装しないように」)。 | 次に ppc_usb_lan の証跡を取る時 (失敗時か、PM が 1 回だけ証跡を残して回す時) に、IDLE が先着した rid の operator・gate の記録で RELEASE の回数を数える。1 回なら行を消す。2 回なら別の票にする。 |
-| I18N-PPC-SCREEN | PowerMac の GUI の日本語の画面 (Start・窓のメニュー・ダイアログ) と、GUI から CUI へ戻った後の文字の色。[I18N_DESIGN](../decisions/gui/I18N_DESIGN.md) | PC-98 は合格 (2026-12-23、pc98emu の req416)。PowerMac は未実施 | pc98emu の次の依頼 (候補の CD から導入した HDD の PowerMac で GUI が動く事は確認済み) |
+| I18N-PPC-SCREEN | PowerMac の GUI の日本語の画面 (Start・窓のメニュー・ダイアログ) と、GUI から CUI へ戻った後の文字の色。[I18N_DESIGN](../decisions/gui/I18N_DESIGN.md) | PC-98 は合格 (2026-12-23、pc98emu の req416)。PowerMac は前の候補の画面で、タスクバーの窓の名前が途中で切れて不合格。直し (窓の名前を桁で切る、直書きの文を訳の表へ) は次の候補に入る | 次の候補の PowerMac で、ja と en の両方で、「エディタ」の窓のボタンの名前・「実行」の入力の窓・「CUI へ戻る」の確認の文を見る。3 つとも合えば閉じる |
 
 ## v3 の最終段 — 搭載メモリ量と構成ごと
 

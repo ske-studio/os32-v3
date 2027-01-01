@@ -180,11 +180,27 @@ static int put(void *ptr, const MUnit *u)
     return 0;
 }
 
-static int get(void *ptr, MFrame **out)
+static int get(void *ptr, MPic *out)
 {
     Avc *d = ptr;
     if (!d->count) return 0;
-    *out = &d->frame[d->head];
+    MVout *v = d->vo;
+    int slot = vout_take(v, -1, -1);
+    if (slot < 0) return OS32_ERR_IO;
+    const MFrame *f = &d->frame[d->head];
+    for (int i = 0; i < 3; i++) {
+        u32 sid = v->fa[slot].frame.p[i].sid;
+        u32 w = i ? v->w / 2 : v->w, h = i ? v->h / 2 : v->h;
+        u32 pitch;
+        void *dst;
+        int rc = kapi->gfx2_lock(sid, GFX2_LOCK_DISCARD, &dst, &pitch);
+        if (rc) return rc;
+        for (u32 y = 0; y < h; y++)
+            memcpy((u8 *)dst + y * pitch, f->pl[i] + y * f->pitch[i], w);
+        rc = kapi->gfx2_unlock(sid);
+        if (rc) return rc;
+    }
+    *out = (MPic){f->pts, slot};
     d->head ^= 1;
     d->count--;
     return 1;

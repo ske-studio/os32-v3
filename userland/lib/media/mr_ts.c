@@ -329,8 +329,10 @@ static int ts_fill(Media *m, int want)
             }
             memcpy(dst, b.p + b.off, n);
             /* The decoder may have consumed the whole prefix at a window boundary. */
-            if (b.start || q->mw == q->mr) mq_put(q, n, pes_usec(ps, b.pts), 0);
-            else {
+            if (b.start || q->mw == q->mr) {
+                mq_put(q, n, pes_usec(ps, b.pts), 0);
+                q->mk[q->mw-1].pos = ps->pos;
+            } else {
                 q->mk[q->mw-1].len += n;
                 q->w += n;
             }
