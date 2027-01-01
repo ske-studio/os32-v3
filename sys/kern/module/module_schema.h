@@ -60,6 +60,7 @@
 #define MODULE_ID_ATAPI 20U
 #define MODULE_ID_FATX 30U
 #define MODULE_ID_RAGE128 31U
+#define MODULE_ID_ES1370 32U
 #define MODULE_RUNTIME_SLOTS 19U
 #define MODULE_RECORD_CAP 32U
 #define MODULE_REQUIRED_PATHS { "/boot/sqlite.mod", "/boot/fep.mod" }
@@ -504,6 +505,20 @@ enum module_field {
         .reloc_max = 8192U, \
         .export_max = 1U, \
         .load_span_max = 458752U, \
+    }, \
+    { \
+        .module_id = 32U, \
+        .phase = 2U, \
+        .required_flags = 1U, \
+        .allowed_flags = 1U, \
+        .stop_allowed = 0U, \
+        .ops_version = 1U, \
+        .ops_slots = 1U, \
+        .image_max = 65536U, \
+        .mem_max = 65536U, \
+        .reloc_max = 2048U, \
+        .export_max = 1U, \
+        .load_span_max = 81920U, \
     }, \
 }
 

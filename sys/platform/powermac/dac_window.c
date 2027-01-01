@@ -27,17 +27,16 @@ int pm_pci_translate(const struct pm_pci_capture *c, int bridge, unsigned space,
 }
 
 const struct pm_of_assignment *pm_pci_window(const struct pm_pci_capture *c,
-    int function, unsigned reg, u32 *pa, u32 *bytes)
+    int function, unsigned reg, unsigned space, u32 *pa, u32 *bytes)
 {
     int bridge = c->function[function].bridge;
     if (c->incomplete || bridge < 0 || (unsigned)bridge >= c->bridges) return 0;
     for (unsigned i = 0; i < c->assigned; i++) {
         const struct pm_of_assignment *a = &c->assignment[i];
-        unsigned space = (a->hi >> 24) & 3;
-        if (a->function != function || (a->hi & 255) != reg || space != 2) continue;
+        if (a->function != function || (a->hi & 255) != reg || ((a->hi >> 24) & 3) != space) continue;
         if (!a->bytes || a->bytes > U32_MAX ||
             !pm_pci_translate(c, bridge, space, a->base, a->bytes, pa) ||
-            (*pa & (MEM_PAGE_SIZE - 1))) return 0;
+            (space == 2 && (*pa & (MEM_PAGE_SIZE - 1)))) return 0;
         *bytes = a->bytes;
         return a;
     }

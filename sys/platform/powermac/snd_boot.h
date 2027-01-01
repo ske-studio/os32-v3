@@ -9,4 +9,5 @@ struct pm_snd_boot {
     u8 found;
 };
 void pm_snd_capture(int root, struct pm_snd_boot *out);
+int pm_es1370_boot(void);
 void pm_snd_boot(void);

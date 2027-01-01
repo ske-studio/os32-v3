@@ -194,7 +194,9 @@ static void pci_function(int node, int parent)
     f->vendor = vendor;
     f->device = device_id;
     f->class_code = pci_scalar(node, "class-code", parent, U32_MAX);
-    if (f->class_code == 0x0c0310 || (vendor == PM_RAGE_VENDOR && device_id == PM_RAGE_DEVICE))
+    if (f->class_code == 0x0c0310 ||
+        (vendor == PM_ES1370_VENDOR && device_id == PM_ES1370_DEVICE) ||
+        (vendor == PM_RAGE_VENDOR && device_id == PM_RAGE_DEVICE))
         pci_irq(node, c->bridge[c->bridge[parent].host].id);
     int n = pci_property(node, "compatible", parent);
     if (n > 0) {

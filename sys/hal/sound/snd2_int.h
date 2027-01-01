@@ -27,6 +27,7 @@ typedef struct Snd2Stream {          /* sys/hal/sound/snd2_int.h。書くのは 
     u8 restart_pending;              /* DMA proven stopped during resync */
     u16 resume_silence; /* protected empty slots at resume, cleared on retirement */
     u8 had_data;                     /* distinguishes a silent start from starvation */
+    u8 ring_le;                      /* backend reads S16LE directly */
 } Snd2Stream;
 
 #define SND2_STG_FRAMES 8192U
@@ -52,6 +53,7 @@ typedef struct SndBackend {          /* sys/hal/sound/snd2_int.h、SND_HAL2_ABI 
     u32 abi;
     u32 default_priority;  /* 大きい方が優先。同順位は登録順。 */
     int  (*caps)(void *ctx, SND2_Caps *o);
+    /* 負は失敗、0 は CPU の順、1 は S16LE のリング。 */
     int  (*hw_open)(void *ctx, const SND2_Fmt *f, u32 period, u8 **ring);   /* リングは [HW2] を守った DMA の面 */
     int  (*hw_start)(void *ctx);                    /* IF=0。リングは中核が埋めてから */
     int  (*hw_pos)(void *ctx, u32 *frame);          /* IF=0。読めなければ <0 */
