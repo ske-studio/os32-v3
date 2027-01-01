@@ -464,47 +464,28 @@ fn draw_button(br: Rect, mono: bool, pressed: bool, label: &[u8], center: bool) 
     text::draw(br, lx + off, br.y + 2 + off, label, GUI_COLOR_TEXT, face);
 }
 
-/// 窓ボタン: 最前面のものは沈めて描き、タイトルを 11 文字で切る。
+/// 窓ボタン: 最前面のものは沈めて描き、タイトルを 11 桁で切る。
 fn draw_wbtn(st: &GuiState, br: Rect, index: usize, mono: bool, active: bool) {
-    let mut label = [0u8; WBTN_CHARS + 1];
+    let mut label = [0u8; 41];
     copy_label(&st.windows[index].title, &mut label);
     draw_button(br, mono, active, &label, false);
 }
 
 /// タイトルを窓ボタンの幅へ切り詰める。**UTF-8 の境界でしか切らない**
 /// (途中で切ると kcg が壊れた文字を描く)。
-fn copy_label(title: &[u8; 40], out: &mut [u8; WBTN_CHARS + 1]) {
-    let mut cols = 0usize; /* 表示桁 (ANK=1、全角=2) */
-    let mut i = 0usize;
-    let mut n = 0usize;
-    while i < 40 && title[i] != 0 && n < WBTN_CHARS {
-        let b = title[i];
-        let len = if b < 0x80 {
-            1
-        } else if b >= 0xF0 {
-            4
-        } else if b >= 0xE0 {
-            3
-        } else if b >= 0xC0 {
-            2
-        } else {
-            1
-        };
-        /* 桁 = 描画の送り幅 / 8 (text::advance、Latin-1/拡張は半角、T7b-b5)。 */
-        let w = (text::advance(crate::chrome::utf8_next(&title[..], i).1) / text::ANK_W) as usize;
-        if cols + w > WBTN_CHARS || n + len > WBTN_CHARS {
+fn copy_label(title: &[u8; 40], out: &mut [u8; 41]) {
+    let mut cols = 0; /* 表示桁 (ANK=1、全角=2) = 描画の送り幅 / 8 */
+    let mut i = 0;
+    while i < 40 && title[i] != 0 {
+        let (len, cp) = crate::chrome::utf8_next(title, i);
+        cols += (text::advance(cp) / text::ANK_W) as usize;
+        if cols > WBTN_CHARS {
             break;
         }
-        let mut k = 0;
-        while k < len && i + k < 40 {
-            out[n] = title[i + k];
-            n += 1;
-            k += 1;
-        }
-        cols += w;
         i += len;
     }
-    out[n] = 0;
+    out[..i].copy_from_slice(&title[..i]);
+    out[i] = 0;
 }
 
 fn draw_clock(cr: Rect, mono: bool, face: u8) {

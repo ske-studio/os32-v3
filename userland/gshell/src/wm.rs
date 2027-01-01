@@ -1341,7 +1341,7 @@ pub fn next_owner(st: &GuiState, skip: usize) -> i32 {
 pub fn may_leave(st: &mut GuiState, next: i32) -> bool {
     if !crate::multiapp::held(st) || crate::multiapp::in_family(st, next) { return true; }
     modal::open_wm_message(st, os32api::gui::proto::GUI_MODAL_OK,
-        b"Busy: sound or host request in progress. Try again when it ends.\0",
+        crate::msg::tr0(crate::msg::m::CLOSE_BUSY),
         modal::WM_PURPOSE_NOTIFY);
     false
 }

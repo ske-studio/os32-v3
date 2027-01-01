@@ -149,7 +149,8 @@ static int read_info(const char *path, unsigned long flags)
         else if ((flags & MEDIA_NOVIDEO) && !info.a_codec) play_error(M_NO_SOUND, path);
         else if (!reasons(path, flags))
             unsupported(path, *info.v_name ? info.v_name : info.container);
-    } else play_error(M_OPEN_ERROR, path);
+    } else if (rc == OS32_ERR_NOSPC) play_error(M_PLAY_MEMORY);
+    else play_error(M_OPEN_ERROR, path);
     close_media();
     return 1;
 }
@@ -182,7 +183,12 @@ int src_media_open(const char *path, unsigned long flags, Source *s)
     if (!audio) info.a_codec = 0;
     if (video) {
         GX *g = screen_open(media, info.v_w);
-        if (!g || media_video(media, g)) {
+        int rc = g ? media_video(media, g) : OS32_ERR_IO;
+        if (rc == OS32_ERR_NOSPC) {
+            play_error(M_PLAY_MEMORY);
+            goto fail;
+        }
+        if (rc) {
             play_error(M_NO_SCREEN);
             if (!audio) goto fail;
             video = 0;

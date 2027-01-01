@@ -271,7 +271,7 @@ pub fn confirm_halt(st: &mut GuiState) {
     modal::open_wm_message(
         st,
         GUI_MODAL_YES_NO,
-        "システムを停止します。保存していない内容は失われます\0".as_bytes(),
+        crate::msg::tr0(m::HALT_CONFIRM),
         modal::WM_PURPOSE_CONFIRM_HALT,
     );
 }
@@ -572,7 +572,7 @@ fn activate(st: &mut GuiState) -> bool {
             }
             IT_RUN => {
                 close(st);
-                modal::open_wm_input(st, b"Run: absolute path\0", modal::WM_PURPOSE_RUN);
+                modal::open_wm_input(st, crate::msg::tr0(m::RUN_PATH), modal::WM_PURPOSE_RUN);
                 true
             }
             IT_SETTINGS => {
@@ -593,7 +593,7 @@ fn activate(st: &mut GuiState) -> bool {
                 modal::open_wm_message(
                     st,
                     GUI_MODAL_YES_NO,
-                    "CUI モードへ切り替えます。GUI の状態は保持されません\0".as_bytes(),
+                    crate::msg::tr0(m::CUI_CONFIRM),
                     modal::WM_PURPOSE_CONFIRM_CUI,
                 );
                 true
@@ -626,7 +626,7 @@ fn activate(st: &mut GuiState) -> bool {
             }
             CT_RUN => {
                 close(st);
-                modal::open_wm_input(st, b"Run: absolute path\0", modal::WM_PURPOSE_RUN);
+                modal::open_wm_input(st, crate::msg::tr0(m::RUN_PATH), modal::WM_PURPOSE_RUN);
                 true
             }
             CT_REFRESH => {

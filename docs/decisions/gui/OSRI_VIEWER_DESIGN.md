@@ -66,7 +66,7 @@ O-4「画面の戻しは osriview の gfx2_display_leave (shutdown_display → d
 ### 起動の制限
 2026-12-20 のユーザー決定「GUIではosriviewはハードウェア的に厳しい。CUIか全画面でのみ」「GUI からの起動は対象外」。
 両機種とも CUI のシェルからだけ全画面で表示する。gshell は CUI_ONLY を GFX より優先し、
-Run... と端末からの起動を全画面の予約前に断る。文言は Run... なら gshell の「cui only: <名>」、端末の sh からなら要求表を通るので sh の「sh: osriview.bin: launch failed (-9)」(userland/shell/sh_launch.inc、v86 と同じ前からの挙動)。GUI 端末に直に打った時は端末が自分で判定して「cui only: /bin/osriview.bin」(pc98emu 依頼 387 の観測、2026-12-20)。
+Run... と端末からの起動を全画面の予約前に断る。文言は Run... なら gshell の文 (言語別。en「cui only: <名>」、ja「CUI 専用です: <名>」)、端末の sh からなら要求表を通るので sh の「sh: osriview.bin: launch failed (-9)」(userland/shell/sh_launch.inc、v86 と同じ前からの挙動)。GUI 端末に直に打った時は端末が自分で判定して「cui only: /bin/osriview.bin」(pc98emu 依頼 387 の観測、2026-12-20)。
 先頭の語を開けず、スラッシュがなければ /bin/、/sbin/、/usr/bin/ の順で探す。
 終端を含めて収まらない候補は飛ばし、最初に開けたファイルのヘッダで判定する。
 
@@ -80,4 +80,4 @@ Run... と端末からの起動を全画面の予約前に断る。文言は Run
   変異は取得を飛ばして直接 show、show が負の時だけ leave を省く、結果の文言を leave の前に出す、の 3 本を落とす。
 - A6 は NP21/W・Ra266 の 31k/24k ごとに CUI のシェルから起動する。
   既定画像・静止画像、キー延長・Esc、結果文言、元画面と入力の復帰、再起動成功を記録する。
-- 両機種で Run... から起動すると「cui only: osriview.bin」、GUI 端末の sh から起動すると「sh: osriview.bin: launch failed (-9)」、端末に直に打つと「cui only: /bin/osriview.bin」と断られ、画面は切り替わらず、GUI はそのまま使える。
+- 両機種で Run... から起動すると「cui only: osriview.bin」(ja は「CUI 専用です: osriview.bin」)、GUI 端末の sh から起動すると「sh: osriview.bin: launch failed (-9)」、端末に直に打つと「cui only: /bin/osriview.bin」と断られ、画面は切り替わらず、GUI はそのまま使える。

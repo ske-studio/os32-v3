@@ -1,6 +1,8 @@
 #include "media_int.h"
 #include "../../../sys/include/endian_le.h"
 
+#define ADPCM_BLOCK_MAX 8192u
+
 typedef struct {
     u32 stride, spb;
     const u8 *coef;
@@ -13,7 +15,7 @@ static int adpcm_open(Media *m, MStream *s, void **d)
     int ima = le16_rd(s->extra) == 17;
     u32 count = !ima && s->extra_len >= 22 ? le16_rd(s->extra + 20) : 0;
     if (s->ch < 1 || s->ch > 2 || s->bits != 4 || !s->hz || s->hz > 192000 ||
-        !w->spb || w->spb * ((s->hz + 47999) / 48000) > SHEET_FRAMES ||
+        !w->spb || w->spb * ((s->hz + 47999) / 48000) > ADPCM_BLOCK_MAX ||
         (ima ? w->stride % (4 * s->ch) != 0 : count < 7 || s->extra_len < 22 + 4 * count)) {
         s->why = MW_UNKNOWN;
         return OS32_ERR_NOSYS;
@@ -91,7 +93,7 @@ static int audio(void *d, const u8 *p, u32 n, int eof, MPcmOut *o)
 {
     Adpcm *a = d;
     u32 blocks = n / a->stride, room = (o->cap - o->frames) / a->spb;
-    /* 平均後に 8,192 に届く最初の組まで。末尾以外は skip 塊で 1 組。 */
+    /* 平均後に 1,024 に届く最初の組まで。末尾以外は skip 塊で 1 組。 */
     u32 need = (SHEET_FRAMES - o->frames + a->spb - 1) / a->spb * o->skip;
     if (blocks > need) blocks = need;
     if (blocks > room) blocks = room;

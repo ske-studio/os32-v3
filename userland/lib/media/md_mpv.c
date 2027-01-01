@@ -24,9 +24,8 @@ typedef struct {
     u32 *level, *next;
     u32 cols, rows, count;
     int type, scale, dc[3], fcode[2][2];
-    u8 have, end, broken, nref, bwd, ret;
+    u8 have, end, broken, nref, fwd, bwd, ret;
     s64 pts, prev, bwd_pts;
-    MFrame out;
 } Mpv;
 
 static void defaults(Mpv *d)
@@ -386,33 +385,27 @@ broken:
     return 0;
 }
 
-static int frame(Mpv *d, MFrame **out, int index, s64 pts)
-{
-    d->out.vf = &d->vo->fa[index].frame;
-    d->out.pts = pts;
-    *out = &d->out;
-    return 1;
-}
-
-static int mpv_get(void *ctx, MFrame **out)
+static int mpv_get(void *ctx, MPic *out)
 {
     Mpv *d = ctx;
     if (d->vo->whole) return whole_get(d->vo, out);
     if (!d->have) {
         if (!d->end || !d->nref || d->ret) return 0;
         d->ret = 1;
-        return frame(d, out, d->bwd, d->s->hold_pts != MP_NOPTS ? d->s->hold_pts : d->s->disp);
+        *out = (MPic){d->s->hold_pts != MP_NOPTS ? d->s->hold_pts : d->s->disp, d->bwd};
+        return 1;
     }
-    int old = d->bwd, is_b = d->type == MPV_B;
-    int dst = is_b ? 2 : d->nref ? old ^ 1 : 0;
+    int is_b = d->type == MPV_B;
+    int dst = vout_take(d->vo, d->fwd, d->bwd);
+    if (dst < 0) return OS32_ERR_IO;
+    int src = is_b ? d->fwd : d->bwd;
     GFX2_VideoAllocation *fa = d->vo->fa;
     for (int k = 0; k < d->parts; k++) {
         Part *p = &d->part[k];
         GFX2_MpegHead *h = &p->head;
         h->dst = fa[dst].frame;
-        h->src[0] = is_b ? fa[old ^ 1].frame :
-                    p->type == MPV_P ? fa[dst ^ 1].frame : (GFX2_VideoFrame){0};
-        h->src[1] = is_b ? fa[old].frame :
+        h->src[0] = is_b || p->type == MPV_P ? fa[src].frame : (GFX2_VideoFrame){0};
+        h->src[1] = is_b ? fa[d->bwd].frame :
                     k && p->type == MPV_P ? fa[dst].frame : (GFX2_VideoFrame){0};
         int cpu = d->vo->dec == 2;
         int rc = cpu ? mpeg_cpu_begin(d->vo->g, h) : 0;
@@ -433,16 +426,21 @@ static int mpv_get(void *ctx, MFrame **out)
         if (rc < 0) return rc;
     }
     d->have = 0;
-    if (is_b) return frame(d, out, dst, d->pts);
+    if (is_b) {
+        *out = (MPic){d->pts, dst};
+        return 1;
+    }
 
     int had = d->nref && !d->ret;
     s64 pts = d->prev != MP_NOPTS ? d->prev : d->bwd_pts;
     d->ret = !d->nref;
+    d->fwd = d->bwd;
     d->bwd = dst;
     d->bwd_pts = d->pts;
     if (d->nref < 2) d->nref++;
-    if (d->ret) return frame(d, out, dst, d->pts);
-    return had ? frame(d, out, old, pts) : 0;
+    if (d->ret) *out = (MPic){d->pts, dst};
+    else if (had) *out = (MPic){pts, d->fwd};
+    return d->ret || had;
 }
 
 static void mpv_flush(void *ctx)
@@ -453,11 +451,11 @@ static void mpv_flush(void *ctx)
 }
 
 const MDecoder md_mpv = {
-    .codec = MC_MPEG2, .video = 1, .ahead = 1, .open = mpv_open, .put = mpv_put,
+    .codec = MC_MPEG2, .video = 1, .open = mpv_open, .put = mpv_put,
     .get = mpv_get, .flush = mpv_flush, .close = mpv_close
 };
 
 const MDecoder md_mpv1 = {
-    .codec = MC_MPEG1, .video = 1, .ahead = 1, .open = mpv_open, .put = mpv_put,
+    .codec = MC_MPEG1, .video = 1, .open = mpv_open, .put = mpv_put,
     .get = mpv_get, .flush = mpv_flush, .close = mpv_close
 };

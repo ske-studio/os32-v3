@@ -11,7 +11,7 @@
 
 ## 1. FLAC (§2 に「FLAC の範囲」として)
 - **見分け** (`mr_pull.probe`): 頭が `fLaC` = 100。頭が `ID3` で、札の大きさ (10 + 同期安全の 28 bit、足の印で + 10) の先が 4 KiB の中にあり `fLaC` = 100。札が 4 KiB を超えて見えず、拡張子が .flac = 95 (`mr_raw` の 90 より上)。`OggS` = 100 (§2)。
-- **読み手 `mr_pull`** (ML/mr_pull.c): `open` は `nst` = 1、`st[0].pull` = 1、`codec` = MC_FLAC か MC_VORBIS、`container` は `FLAC` か `Ogg` (MReader を 2 つ置かず、`open` が `m->info.container` を書き直す)。`fill`・`seek` は 0 (呼ばれない)。`close` は空。置き場 (64 KiB と印) は pull では取らない (`prepare` の malloc を `!s->pull` の時だけに)。
+- **読み手 `mr_pull`** (ML/mr_pull.c): `open` は `nst` = 1、`st[0].pull` = 1、`codec` = MC_FLAC か MC_VORBIS、`container` は `FLAC` か `Ogg` (MReader を 2 つ置かず、`open` が `m->info.container` を書き直す)。`fill`・`seek` は 0 (呼ばれない)。`close` は空。置き場と印は pull では取らない (`prepare` の malloc を `!s->pull` の時だけに)。
 - **つなぎ** (ML/mio.c に足す、media_int.h に宣言): `typedef struct { Mio *f; u64 pos; } MPull;`
   `u32 mpull_read(MPull *p, void *dst, u32 n);` 位置から n バイトを `mio_at` + `memcpy` で写す。1 回に取るのは「塊の残り」(位置が塊の外なら 32 KiB) と n と終わりまでの小さい方で、n に届くか終わりまで繰り返す。返すのは写せた数。
   `int mpull_seek(MPull *p, s64 off, int whence);` 0 頭・1 今・2 終わりから。位置を変えるだけで読まない。0〜`size` の外は -1。
@@ -22,8 +22,8 @@
 - **16 bit への直し**: `drflac_read_pcm_frames_s16` (上位 16 bit を取る。24 bit の WAV と同じ切り捨て)。`le` = 0。
 - **長さ**: `totalPCMFrameCount` × 1,000 ÷ Hz (64 bit)。ビットレート = ファイルの大きさ × 8,000 ÷ 長さ (札と絵も数える。pull は全部この式)。**0 (不明)** の時は `dur_ms` = `bitrate` = 0 で、鳴らすのは読めなくなるまで。表示は §4。送りは dr_flac に任せ、動かせなければ NOSYS (位置は dr_flac が元へ戻す【確】`drflac_seek_to_pcm_frame` の終わりの回復)。
 - **`audio` の約束 (pull)**: `p` = 0・`n` = 0・`eof` = 0 で呼ばれる。1 回 = `drflac_read_pcm_frames_s16` 1 回:
-  `want = (8192 - o->frames) * o->skip`、`room = (o->cap - o->frames) / o->skip * o->skip`、小さい方を枚の続きへ読む → `o->frames += aout_reduce(dst, got, ch, skip)` → `return got ? 1 : 0`。
-  `skip` = 1 なら 1 回で 8,192 に届く。`skip` = 4 (192 kHz) は 3 回に分かれる (作りかけの枚は `aout_push` が持つ)。終わりの端数 (`skip` 本未満) は `aout_reduce` が捨てる。
+  `want = (SHEET_FRAMES - o->frames) * o->skip` (`SHEET_FRAMES` = 1,024)、`room = (o->cap - o->frames) / o->skip * o->skip`、小さい方を枚の続きへ読む → `o->frames += aout_reduce(dst, got, ch, skip)` → `return got ? 1 : 0`。
+  枚の容量は 4,096 フレームなので、`skip` = 4 (192 kHz) でも空の枚から 4,096 入力を 1 回読めば 1 枚になる。終わりの端数 (`skip` 本未満) は `aout_reduce` が捨てる。
 - **`media_step` の A の変え方** (media.c。`unit == 2` の塊を `unit == 1` の塊の後ろへ移し、3 行を変える):
   ```
   MUnit u = {0};  int unit = s->pull ? 1 : media_unit(s, &u);              /* 変える */
@@ -35,7 +35,7 @@
   if (unit == 2) { m->a_end = 1; return aout_push(&m->ao, &o, m->next_pts, 1); }   /* 移す */
   …fill の 4 行は今のまま (pull は来ない)…
   ```
-- 速さ (見積もり): 16 bit 44.1 kHz の 1 枚 = 約 12 ms、24 bit 192 kHz は 1 回 16,384 フレームで 約 25 ms + 読み 1 回 (Ra266)。70 ms の内【未】。
+- 速さ: 枚が 8,192 フレームだった版の見積もりで、16 bit 44.1 kHz の 1 枚 約 12 ms、24 bit 192 kHz の 1 回 16,384 入力 約 25 ms + 読み 1 回 (Ra266)【未】。今の 1 枚は 1,024 フレーム。
 
 ## 2. Ogg Vorbis (§2 に「Vorbis の範囲」として)
 - **Tremor 820fb32 の入れるファイル** → `lib/media/tremor/` (無改変): .c 13 本 block・codebook・floor0・floor1・info・mapping0・mdct・registry・res012・sharedbook・synthesis・vorbisfile・window。頭 15 本 asm_arm (misc.h が無条件に引く【確】misc.h)・backends・block・codebook・codec_internal・ivorbiscodec・ivorbisfile・lsp_lookup・mdct・mdct_lookup・misc・os・registry・window・window_lookup。入れない: 例の 2 本、`config_types.h` (どこからも引かれない【確】)。.c の中の同名の static (`ilog`) があるので 1 つにまとめて組まない。
@@ -47,9 +47,9 @@
 - **開く** (`md_vorbis.open`): 状態 `{ OggVorbis_File vf; MPull io; u32 hz, ch; u8 end; }`。`ov_callbacks cb = { rd, sk, 0, tl }` (`close_func` = 0 でよい【確】vorbisfile.c) → `ov_open_callbacks(st, &st->vf, 0, 0, cb)`。0 でなければ free して OS32_ERR_IO。`vi = ov_info(&vf, 0)` の `rate`・`channels` を `s->hz`・`s->ch` と状態へ (名前 `Vorbis` は読み手の `mr_pull` が付ける)。`close` = `ov_clear` + free。開く時の読みは頭・尻・頭の 32 KiB × 3〜4 回 (尻の長さ探し【確】vorbisfile.c)。
 - **受ける範囲**: 1・2 ch、1〜192,000 Hz (48,000 超は `skip`)。3 ch 以上は MW_UNKNOWN で NOSYS。
 - **長さ**: `ov_time_total(&vf, -1)` (Tremor は ms を返す。鎖は全部の和)。ビットレートは §1 の式。
-- **`audio`** (1 回で 8,192 フレームまで続けて解く。`ov_read` は 1 回に 1 ブロックぶんしか返さない【確】vorbisfile.c `ov_read`):
+- **`audio`** (枚が 1,024 フレームに届くまで続けて解く。`ov_read` は 1 回に 1 ブロックぶんしか返さない【確】vorbisfile.c `ov_read`):
   ```
-  n = 0; want = (8192 - o->frames) * skip; room = (cap - o->frames) / skip * skip;
+  n = 0; want = (SHEET_FRAMES - o->frames) * skip; room = (cap - o->frames) / skip * skip;
   skipped = 0;
   while (!skipped && !st->end && (n < want || n % skip)) {
       ask = n < want ? room - n : skip - n % skip;  if (!ask) break;           /* 端数は足りない分だけ頼む = 持ち越しの置き場を作らない */
@@ -62,7 +62,7 @@
   `ov_read` の出力はネイティブの並びの 16 bit で、切り詰めも中でする【確】(`CLIP_TO_15`)。欠け (OV_HOLE) は飛ばして続ける。
 - **鎖 (chained)**: Tremor が link の切り替えを中でする【確】(`_fetch_and_process_packet`)。Hz と ch が最初の link と同じ link は続けて鳴らし、**違う link は鳴らさずに飛ばす** (MP3 の「途中で Hz か ch が変わる枠」と同じ決め)。飛ばした分、位置の表示は遅れる。
 - **Ogg の中身の見分け** (`mr_pull.open`): 頭から続く「始まりのページ」(26 バイト目が区切りの数、5 バイト目の bit 1 が立つページ。8 ページまで、`mio_at` の 4 KiB の中) の中身の頭を表で見る: `\x01vorbis` = Vorbis、`OpusHead` = `Opus`、`\x7fFLAC` = `FLAC`、`Speex   ` = `Speex`、`\x80theora` = `Theora`。Vorbis があれば開く (絵と多重の .ogv も音は鳴る。Tremor が Vorbis の流れを選ぶ【確】vorbisfile.c)。絵の欄は書かない (段 5)。**Vorbis が無ければ** `codec` = MC_OTHER、`a_name` = 最初に見つけた名前 (どれでもなければ `Ogg`) → `prepare` が MW_UNKNOWN・NOSYS → 今の文「この形式は再生できません」に名前が入る。新しい文言は無い。
-- RAM (見積もり): 約 0.3 MB【未】。速さ: 44.1 kHz 2 ch の 1 枚で 15〜25 ms (Ra266)【未】。
+- RAM (見積もり、PCM の枚を除く): 約 0.3 MB【未】。速さ: 枚が 8,192 フレームだった版の見積もりで、44.1 kHz 2 ch の 1 枚 15〜25 ms (Ra266)【未】。
 
 ## 3. ADPCM の WAV (§2「WAV の範囲」に足す)
 - **`fmt `** (`mr_wav.open`): 形 0x0011 = IMA、0x0002 = MS → `codec` = MC_ADPCM、名前 `IMA ADPCM`・`MS ADPCM`。`fmt ` の中身を丸ごと (20 バイト以上 4,096 以下。外は IO) malloc して `s->extra`・`extra_len` に置く (`media_close` が free【確】media.c)。`s->bits` = 4。
@@ -70,8 +70,8 @@
 - **`spb` は式で出す** (`fmt ` の wSamplesPerBlock は見ない): IMA = (nBlockAlign − 4·ch) × 2 ÷ ch + 1、MS = (nBlockAlign − 7·ch) × 2 ÷ ch + 2。試しに作った物で欄と一致【確】(IMA 1,024 バイト 2 ch = 1,017、MS 1,024 バイト 1 ch = 2,036)。
 - **長さ** = 塊の数 × `spb` × 1,000 ÷ Hz、ビットレート = `stride` × 8 × Hz ÷ `spb`。**nAvgBytesPerSec は使わない** (ffmpeg の物は 16,000 と書いてあり実際と合わない【確】)。
 - **`fact` は読まない** (知らない塊として飛ばす)。最後の塊の詰め物 (1 塊未満) も鳴る。実測: ffmpeg の IMA は `fact` 44,088 に対し 44 塊 × 1,017 = 44,748 (15 ms ぶん)。切るには復号の側に残りの数と送りの後の位置が要り、仕組みが増えるため。
-- **受ける範囲** (`md_adpcm.open`、外は MW_UNKNOWN で NOSYS): 1・2 ch、wBitsPerSample = 4、Hz 1〜192,000、IMA は (nBlockAlign − 4·ch) が 4·ch の倍数で 1 組以上、MS は nBlockAlign > 7·ch・`fmt ` が 22 + 4 × 係数の数 以上・係数の数 ≥ 7、`spb` × `skip` ≤ 8,192 (枚の空きは必ず 8,193 以上あるので 1 組は必ず入る)。
-- **復号** (ML/md_adpcm.c、自作、状態は塊をまたがない。`flush` 無し): `audio` は **`skip` 塊を 1 組** として、解く塊の数は、入力 (n ÷ stride)・枚の空き (空き ÷ spb)・枚が 8,192 に届くのに要る数 (ceil((8192 − frames) ÷ spb) × skip) の一番小さい物。`skip` の倍数に切り下げ (端数の持ち越しは無い)、eof で入力の残りを全部解ける時だけは `skip` 未満の塊も解く。最後に `aout_reduce` を 1 回。1 組に足りなくて eof でなければ 0 (もっと要る)。返すのは食べたバイト数。`le` = 0。1 標本ずつの口は作らない (塊ごとの内側の輪だけ)。
+- **受ける範囲** (`md_adpcm.open`、外は MW_UNKNOWN で NOSYS): 1・2 ch、wBitsPerSample = 4、Hz 1〜192,000、IMA は (nBlockAlign − 4·ch) が 4·ch の倍数で 1 組以上、MS は nBlockAlign > 7·ch・`fmt ` が 22 + 4 × 係数の数 以上・係数の数 ≥ 7、`spb` × `skip` ≤ 8,192 (`ADPCM_BLOCK_MAX`。ADPCM の枚は 9,216 フレームで、作りかけは 1,023 までなので、空きは必ず 8,193 以上あり 1 組は必ず入る)。
+- **復号** (ML/md_adpcm.c、自作、状態は塊をまたがない。`flush` 無し): `audio` は **`skip` 塊を 1 組** として、解く塊の数は、入力 (n ÷ stride)・枚の空き (空き ÷ spb)・枚が 1,024 に届くのに要る数 (ceil((1024 − frames) ÷ spb) × skip) の一番小さい物。`skip` の倍数に切り下げ (端数の持ち越しは無い)、eof で入力の残りを全部解ける時だけは `skip` 未満の塊も解く。最後に `aout_reduce` を 1 回。1 組に足りなくて eof でなければ 0 (もっと要る)。返すのは食べたバイト数。`le` = 0。1 標本ずつの口は作らない (塊ごとの内側の輪だけ)。
   - IMA【確】(手本 adpcm-lib.c `adpcm_decode_block`): 塊の頭は ch ごとに 4 バイト (最初の標本 s16 LE、段の番号、0)。続きは ch ごとに 4 バイト (8 標本、下の 4 bit が先) を交互。段の番号は 0〜88 に丸める (断らない)。
   - MS【確】(公開されている別の実装と突き合わせた): 塊の頭は 係数の番号 1 バイト × ch、delta s16 × ch、標本 1 × ch、標本 2 × ch。出す順は 標本 2・標本 1・続き。続きは上の 4 bit が先で ch を交互。予測 = (標本 1 × 係数 1 + 標本 2 × 係数 2) ÷ 256 (0 へ切り捨て) + 符号つきの 4 bit × delta、16 bit に丸める。delta = delta × 表[4 bit] ÷ 256、16 未満は 16。表は 230,230,230,230,307,409,512,614,768,614,512,409,307,230,230,230。係数は `fmt ` の物を使う (試しの物は標準の 7 組【確】)。番号が係数の数以上なら 0 番。
 - **形 0x55 (中が MP3) は足さない**。段 3 でも断る (名前は今の `WAV`)。理由: §2 の表に無い、`fill` の時刻・長さ・送りに 3 つ目の枝が要る、素材と場面が 1 つ増える。要る時は MP4 の MP3 (段 11) と同じ「読み手が MC_MPA を名乗る」形で後から 1 段。

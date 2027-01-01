@@ -89,19 +89,22 @@ static int prepare(Media *m, const char *path)
         }
         *index = i;
         s->used = 1;
-        if (!s->pull) {
-            s->q.cap = video ? 512 * 1024 : 65536;
-            s->q.mcap = 256;
-            s->q.base = malloc(s->q.cap + 8);
-            s->q.mk = malloc(s->q.mcap * sizeof(MMark));
-            if (!s->q.base || !s->q.mk) return OS32_ERR_NOSPC;
-        }
     }
     if (m->ai < 0 && m->vi < 0) return OS32_ERR_NOSYS;
+    for (u32 i = 0; i < m->nst; i++) {
+        MStream *s = &m->st[i];
+        if (!s->used || s->pull) continue;
+        s->q.cap = (int)i == m->vi ? 2432 * 1024 : m->vi >= 0 ? 1024 * 1024 : 64 * 1024;
+        s->q.mcap = 2048;
+        s->q.base = malloc(s->q.cap + 8);
+        s->q.mk = malloc(s->q.mcap * sizeof(MMark));
+        if (!s->q.base || !s->q.mk) return OS32_ERR_NOSPC;
+    }
     if (m->ai >= 0) {
         MStream *s = &m->st[m->ai];
         m->next_pts = s->start;
-        rc = aout_open(&m->ao, s->hz, s->ch > 2 ? 2 : s->ch);
+        rc = aout_open(&m->ao, s->hz, s->ch > 2 ? 2 : s->ch,
+                       s->codec == MC_ADPCM ? 9216 : 4096);
         if (rc) return rc;
         m->f.pump = m->has_ao = 1;
     }
@@ -178,7 +181,7 @@ static int start_clock(Media *m)
 }
 
 /* Play and seek begin here: show the first picture at once, and let the clock
-   run when the second one is ready. */
+   run once the queue is primed or the video ends. */
 static void cue(Media *m)
 {
     m->peek = m->ao.hold = m->vi >= 0;
@@ -208,7 +211,7 @@ int media_pause(Media *m, int on)
         return 0;
     }
     if (on) m->clock = 0;
-    else if (m->paused && !m->ao.hold && (m->wait || m->video_end || m->a_end)) {
+    else if (m->paused && !m->ao.hold && !m->clock) {
         int rc = start_clock(m);
         if (rc) return rc;
     }
@@ -250,11 +253,11 @@ int media_seek(Media *m, unsigned long ms, unsigned long *got_ms)
         m->samples = got * m->ao.fmt.rate / 1000000;
     }
     m->now = got;
-    cue(m);
     m->clock = s != NULL;
     if (m->vdec) m->vdec->flush(m->vd);
-    m->pending = m->fed = m->heard = 0;
-    m->wait = NULL;
+    m->vo.n = m->vo.head = 0;
+    m->pending = 0;
+    cue(m);
     m->next_pts = got + (s ? s->start : 0);
     m->video_end = got;
     m->skip_key = 1;
@@ -266,43 +269,68 @@ int media_seek(Media *m, unsigned long ms, unsigned long *got_ms)
     return 0;
 }
 
-static int fill(Media *m, int want)
+static int fill(Media *m, int want, int prefetch)
 {
     int rc = m->rd->fill(m, want);
-    if (rc < 0) return rc;
+    if (rc == 2)
+        for (u32 i = 0; i < m->nst; i++) mq_finish(&m->st[i].q);
+    if (rc < 0 || prefetch) return rc;
     if (!rc) {
         MQueue *q = &m->st[m->full].q;
         if (want == m->full || q->cap < MEDIA_QMAX) return mq_grow(q);
         mq_finish(&m->st[want].q);
     }
-    if (rc == 2)
-        for (u32 i = 0; i < m->nst; i++) mq_finish(&m->st[i].q);
     return 0;
 }
 
 static int put_video(Media *m, const MUnit *u)
 {
-    m->heard = 0;
     int rc = m->vdec->put(m->vd, u);
     if (rc == OS32_ERR_NOSYS && m->ai >= 0) {
         u32 why = m->st[m->vi].why;
         m->info.v_why = why ? why : MW_UNKNOWN;
         m->st[m->vi].used = 0;
         m->vi = -1;
-        m->wait = NULL;
+        m->vo.n = m->pending = 0;
         return 0;
     }
-    if (!rc) m->fed = 1;
     return rc;
 }
 
 static void drop_video(Media *m)
 {
     m->vdec->flush(m->vd);
-    m->wait = NULL;
-    m->dropped += m->pending;
-    m->pending = m->fed = 0;
+    m->dropped += m->pending - m->vo.n;
+    m->pending = m->vo.n;
     m->skip_key = m->catching_up = 1;
+}
+
+static int feed_picture(Media *m, MStream *s, const MUnit *u)
+{
+    s64 late = m->now - u->pts;
+    if (m->skip_key == 2 && !m->pending && (u->ref || late > 1000000))
+        m->catching_up = 0;
+    /* Flush once per delay, or the next I picture would be lost
+       before the decoder can return it. */
+    if (late > 1000000 && !m->catching_up) {
+        drop_video(m);
+    }
+    if ((m->skip_key == 1 && (!u->key || late > 1000000)) ||
+        (!u->ref && (m->skip_key || late >= s->period))) {
+        if (!m->skip_key || m->catching_up) m->dropped++;
+    } else {
+        int rc = put_video(m, u);
+        if (rc == MPV_DROP) {
+            drop_video(m);
+            m->dropped++;
+        } else {
+            if (rc || m->vi < 0) return rc < 0 ? rc : 0;
+            m->pending++;
+            if (m->skip_key) m->skip_key = m->skip_key == 1 && s->codec != MC_H264 ? 2 : 0;
+        }
+    }
+    mq_eat(&s->q, u->eat);
+    return 0;
 }
 
 int media_step(Media *m, unsigned long *wait_ms)
@@ -310,34 +338,44 @@ int media_step(Media *m, unsigned long *wait_ms)
     if (!m || m->state < 2) return OS32_ERR_INVAL;
     if (m->state == 3) return 1;
     if (m->ai >= 0 && sndl_pump()) return OS32_ERR_IO;
-    if (m->paused && !m->peek && (!m->clock || m->vi >= 0)) {
-        if (wait_ms) *wait_ms = 10;
-        return 2;
-    }
-    if (m->ao.hold && !m->paused && (m->vi < 0 || m->v_end == 2 || (!m->peek && m->wait))) {
-        int rc = aout_release(&m->ao);
-        if (!rc && !m->clock) rc = start_clock(m);
-        if (rc) return rc;
-    }
-    if (m->clock == 1 && !m->ao.hold && aout_clock(&m->ao, &m->now)) {
-        m->now = m->next_pts;
-        if (m->vi < 0) m->clock = 0;
-        else {
-            int rc = start_clock(m);
+    MVout *v = &m->vo;
+    int busy = 0;
+    if (!m->paused) {
+        if (m->ao.hold && (m->vi < 0 || m->v_end == 2 || v->n >= MEDIA_CUE)) {
+            int rc = aout_release(&m->ao);
+            if (!rc && !m->clock) rc = start_clock(m);
             if (rc) return rc;
         }
-    } else if (m->clock == 2) {
-        s64 time;
-        int rc = read_time(&time);
-        if (rc) return rc;
-        m->now = m->base_pts + time - m->base_time;
+        if (m->clock == 1 && !m->ao.hold && aout_clock(&m->ao, &m->now)) {
+            m->now = m->next_pts;
+            if (m->vi < 0) m->clock = 0;
+            else {
+                int rc = start_clock(m);
+                if (rc) return rc;
+            }
+        } else if (m->clock == 2) {
+            s64 time;
+            int rc = read_time(&time);
+            if (rc) return rc;
+            m->now = m->base_pts + time - m->base_time;
+        }
     }
-    int due = m->wait && (m->peek || m->now >= m->wait->pts);
+    MPic *head = &v->pq[v->head];
+    if (v->n && (m->peek || (!m->paused && !m->ao.hold && m->now >= head->pts))) {
+        int rc = vout_show(v, head->slot);
+        if (rc) return rc;
+        /* Count leading B pictures until the next reference after recovery. */
+        if (!m->skip_key) m->catching_up = 0;
+        m->pending--;
+        m->shown++;
+        m->peek = 0;
+        m->video_end = head->pts + m->st[m->vi].period;
+        v->head = (v->head + 1) % MEDIA_PICS;
+        v->n--;
+        return 0;
+    }
     MPcmOut o;
-    /* With two sheets queued a waiting picture goes first, after one audio unit:
-       filling a sheet in one go costs as much as a picture. */
-    if (m->ai >= 0 && !m->a_end &&
-        !((due || (m->vi >= 0 && !m->wait && m->v_end != 2)) && m->heard && aout_lent(&m->ao) >= 2) &&
+    if (m->ai >= 0 && !m->a_end && !(m->peek && m->vi >= 0 && m->v_end != 2) &&
         aout_room(&m->ao, &o)) {
         MStream *s = &m->st[m->ai];
         MUnit u = {0};
@@ -349,7 +387,6 @@ int media_step(Media *m, unsigned long *wait_ms)
             if (n) {
                 if (!s->pull) mq_eat(&s->q, n);
                 s64 pts = m->next_pts;
-                m->heard = 1;
                 m->samples += o.frames - before;
                 m->next_pts = s->start + m->samples * 1000000 / o.hz;
                 return aout_push(&m->ao, &o, pts, 0);
@@ -360,67 +397,46 @@ int media_step(Media *m, unsigned long *wait_ms)
             m->a_end = 1;
             return aout_push(&m->ao, &o, m->next_pts, 1);
         }
-        return fill(m, m->ai);
-    }
-    MStream *s = m->vi >= 0 ? &m->st[m->vi] : NULL;
-    /* Show the recovery I before deciding whether to skip to another key. */
-    int ahead = s && m->vdec->ahead && !m->vo.whole && !m->peek && !m->catching_up;
-    if (due && (!ahead || m->fed || m->v_end)) {
-        int rc = vout_show(&m->vo, m->wait);
-        if (rc) return rc;
-        /* Count leading B pictures until the next reference after recovery. */
-        if (!m->skip_key) m->catching_up = 0;
-        m->pending--;
-        m->shown++;
-        m->peek = 0;
-        m->video_end = m->wait->pts + s->period;
-        m->wait = NULL;
-        return 0;
-    }
-    if (s && !m->wait && m->v_end != 2) {
-        m->fed = 0;
-        int rc = m->vdec->get(m->vd, &m->wait);
+        int rc = fill(m, m->ai, 0);
         if (rc < 0) return rc;
-        if (rc) {
-            if (!m->clock && m->peek) m->now = m->wait->pts;
-            return 0;
+        busy = 1;
+    }
+    if (m->vi >= 0 && m->v_end != 2) {
+        while (v->n < MEDIA_PICS) {
+            MPic *pic = &v->pq[(v->head + v->n) % MEDIA_PICS];
+            int rc = m->vdec->get(m->vd, pic);
+            if (rc < 0) return rc;
+            if (!rc) break;
+            v->n++;
+            if (!m->clock && m->peek) m->now = pic->pts;
+            if (m->peek || m->catching_up) return 0;
+        }
+        if (v->n < MEDIA_PICS) {
+            MStream *s = &m->st[m->vi];
+            MUnit u;
+            int unit = media_unit(s, &u);
+            if (!unit) return fill(m, m->vi, 0);
+            if (unit == 2) {
+                if (++m->v_end == 1) return put_video(m, NULL);
+            } else return feed_picture(m, s, &u);
         }
     }
-    if (s && !m->fed && m->v_end != 2 && (!m->wait || ahead)) {
-        MUnit u;
-        int unit = media_unit(s, &u);
-        if (!unit) return fill(m, m->vi);
-        if (unit == 2) {
-            if (++m->v_end == 1) return put_video(m, NULL);
-        } else {
-            s64 late = m->now - u.pts;
-            if (m->skip_key == 2 && !m->pending && (u.ref || late > 1000000))
-                m->catching_up = 0;
-            /* Flush once per delay, or the next I picture would be lost
-               before the decoder can return it. */
-            if (late > 1000000 && !m->catching_up) {
-                drop_video(m);
-            }
-            if ((m->skip_key == 1 && (!u.key || late > 1000000)) ||
-                (!u.ref && (m->skip_key || late >= s->period))) {
-                if (!m->skip_key || m->catching_up) m->dropped++;
-            } else {
-                int rc = put_video(m, &u);
-                if (rc == MPV_DROP) {
-                    drop_video(m);
-                    m->dropped++;
-                } else {
-                    if (rc || m->vi < 0) return rc < 0 ? rc : 0;
-                    m->pending++;
-                    if (m->skip_key) m->skip_key = m->skip_key == 1 && s->codec != MC_H264 ? 2 : 0;
-                }
-            }
-            mq_eat(&s->q, u.eat);
-            return 0;
+    if (m->vi >= 0) {
+        MQueue *q = &m->st[m->vi].q;
+        MStream *a = m->ai >= 0 ? &m->st[m->ai] : NULL;
+        if (!q->eof && q->w - q->r < q->cap / 2 &&
+            (!a || a->pull || a->q.w - a->q.r < a->q.cap / 2)) {
+            int rc = fill(m, m->vi, 1);
+            if (rc) return rc < 0 ? rc : 0;
         }
     }
-    s64 left = (m->wait ? m->wait->pts : m->video_end) - m->now;
-    if (m->clock != 1 && (!s || (m->v_end == 2 && !m->wait && left <= 0))) {
+    if (busy) return 0;
+    if (m->paused) {
+        if (wait_ms) *wait_ms = 10;
+        return 2;
+    }
+    s64 left = (v->n ? head->pts : m->video_end) - m->now;
+    if (m->clock != 1 && (m->vi < 0 || (m->v_end == 2 && !v->n && left <= 0))) {
         m->state = 3;
         return 1;
     }

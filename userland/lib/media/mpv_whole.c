@@ -2,7 +2,7 @@
 #include "../../../sys/include/endian_be.h"
 #include "os32_gfx2_3d.h"
 
-static int decode(MVout *v, u32 action, u32 bytes)
+static int decode(MVout *v, u32 action, u32 arg)
 {
     GFX2_VideoDecode cmd = {
         .h = {GFX2_EXT_VIDEO_DECODE, sizeof(cmd)}, .action = action
@@ -10,9 +10,9 @@ static int decode(MVout *v, u32 action, u32 bytes)
     if (action == GFX2_VIDEO_START) cmd.codec = v->mpv.codec;
     if (action == GFX2_VIDEO_INPUT) {
         cmd.packet = v->mpv.packet;
-        cmd.length = bytes;
+        cmd.length = arg;
     }
-    if (action == GFX2_VIDEO_OUTPUT) cmd.dst = v->fa[0].frame;
+    if (action == GFX2_VIDEO_OUTPUT) cmd.dst = v->fa[arg].frame;
     return kapi->gfx2_extended(v->a, v->ag, &cmd.h);
 }
 
@@ -105,17 +105,18 @@ int whole_put(MVout *v, const MStream *s, const MUnit *u)
     return 0;
 }
 
-int whole_get(MVout *v, MFrame **out)
+int whole_get(MVout *v, MPic *out)
 {
     if (v->mpv.error) return v->mpv.error;
-    int rc = decode(v, GFX2_VIDEO_OUTPUT, 0);
+    int slot = vout_take(v, -1, -1);
+    if (slot < 0) return OS32_ERR_IO;
+    int rc = decode(v, GFX2_VIDEO_OUTPUT, slot);
     if (rc) return rc < 0 ? rc : 0;
     if (!v->mpv.count) return OS32_ERR_IO;
     u32 min = 0;
     for (u32 i = 1; i < v->mpv.count; i++)
         if (v->mpv.pts[i] < v->mpv.pts[min]) min = i;
-    v->mpv.out = (MFrame){.vf = &v->fa[0].frame, .pts = v->mpv.pts[min]};
-    *out = &v->mpv.out;
+    *out = (MPic){v->mpv.pts[min], slot};
     if (v->mpv.ref == min + 1) v->mpv.ref = 0;
     else if (v->mpv.ref == v->mpv.count) v->mpv.ref = min + 1;
     v->mpv.pts[min] = v->mpv.pts[--v->mpv.count];

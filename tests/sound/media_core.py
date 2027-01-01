@@ -392,11 +392,16 @@ def verify(config):
         run("cc", link, "-Wl,--wrap=h264bsdNextOutputPicture", *(p for p in base if p.name != "formats.o"),
             Path(tmp) / "formats_pat.o", *extra, "-o", patent)
         for exe in (player, patent):
+            if subprocess.check_output([exe, "tiny"], timeout=10) != struct.pack("<48h", 1, *([0] * 47)) * 100:
+                raise Failure("1 ms PCM samples")
             subprocess.run([exe, "fit"], check=True, timeout=10)
             subprocess.run([exe, "cue"], check=True, timeout=10)
         aac_scenes(player, patent, fixture)
         subprocess.run([player, "video", "0"], input=(fixture / "bars.m2v").read_bytes(),
                        check=True, timeout=10)
+        for scene, name in (("short-pool", "bars.m2v"), ("refuse", "av.mpg")):
+            subprocess.run([player, "video", scene], input=(fixture / name).read_bytes(),
+                           stdout=subprocess.DEVNULL, check=True, timeout=10)
         for scene in ("1", "2", "3", "4hw", "4sw"):
             subprocess.run([player, "video", scene], input=(fixture / "bars.m1v").read_bytes(),
                            check=True, timeout=10)
@@ -458,6 +463,7 @@ def verify(config):
                             ("28", stream(frames=True))):
             subprocess.run([player, "video", scene], input=data, check=True, timeout=10)
         vob_scenes(player, fields)
+        ac3_scenes(player, fixture)
         seek_scenes(player, fixture)
         mkv = (fixture / "av.mkv").read_bytes()
         cues = mkv.rindex(b"\x1c\x53\xbb\x6b")
@@ -480,7 +486,6 @@ def verify(config):
                 crossings = sum(a <= 500 < b for a, b in zip(samples, samples[1:]))
                 if abs(crossings - 1000) > 3:
                     raise Failure(f"MP4 crossings {crossings}")
-        ac3_scenes(player, fixture)
         for name, ch, frames in [("cbr", 2, 46080), ("vbr", 1, 46080), ("plain", 1, 23616)]:
             data = (fixture / (name + ".mp3")).read_bytes()
             pcm = subprocess.check_output([player, name, str(ch)], input=data, timeout=10)

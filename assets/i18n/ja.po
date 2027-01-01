@@ -113,6 +113,50 @@ msgid "word_reading"
 msgstr "読み (ひらがな)"
 
 msgctxt "app:gshell"
+msgid "run_path"
+msgstr "実行: 絶対パス"
+
+msgctxt "app:gshell"
+msgid "run_absolute"
+msgstr "絶対パスで入力してください (例 /usr/bin/filer.bin)"
+
+msgctxt "app:gshell"
+msgid "run_pending"
+msgstr "別の操作を処理しています"
+
+msgctxt "app:gshell"
+msgid "cui_confirm"
+msgstr "CUI モードへ切り替えます。GUI の状態は保持されません"
+
+msgctxt "app:gshell"
+msgid "halt_confirm"
+msgstr "システムを停止します。保存していない内容は失われます"
+
+msgctxt "app:gshell"
+msgid "close_busy"
+msgstr "音かホストの要求を処理しています。終わってからやり直してください"
+
+msgctxt "app:gshell"
+msgid "cui_cfg_failed"
+msgstr "/etc/system.cfg に書けないため、GUI のままにします"
+
+msgctxt "app:gshell"
+msgid "needs_terminal"
+msgstr "キー入力を使えません。端末から起動してください"
+
+msgctxt "app:gshell"
+msgid "launch_failed"
+msgstr "起動できません (見つからない、実行できない、メモリ不足のどれか)"
+
+msgctxt "app:gshell"
+msgid "too_many"
+msgstr "プログラムは 4 つまでです。1 つ閉じてください"
+
+msgctxt "app:gshell"
+msgid "cui_only"
+msgstr "CUI 専用です: %s"
+
+msgctxt "app:gshell"
 msgid "word"
 msgstr "表記"
 
@@ -3214,6 +3258,10 @@ msgstr "[停止] "
 msgctxt "app:mplay"
 msgid "track"
 msgstr "曲"
+
+msgctxt "app:mplay"
+msgid "play_memory"
+msgstr "メモリが足りないため、再生できません\n"
 
 msgctxt "app:mplay"
 msgid "no_screen"

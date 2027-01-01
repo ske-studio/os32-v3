@@ -1149,7 +1149,7 @@ pub fn resume_one(st: &mut GuiState) -> bool {
     let ended = end_unconnected_key_wait(st);
     if m().key_wait_notice && crate::modal::open_wm_message(
         st, os32api::gui::proto::GUI_MODAL_OK,
-        b"No keyboard input. Run from a terminal.\0", crate::modal::WM_PURPOSE_NOTIFY)
+        crate::msg::tr0(crate::msg::m::NEEDS_TERMINAL), crate::modal::WM_PURPOSE_NOTIFY)
     {
         m().key_wait_notice = false;
     }

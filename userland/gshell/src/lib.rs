@@ -511,8 +511,6 @@ fn restore_screen(st: &mut wm::GuiState) {
     window_bind::after_restore(st);
 }
 
-const LAUNCH_FAILED: &[u8] = b"Launch failed (not found, not executable, or out of memory)\0";
-
 pub(crate) fn after_exec(st: &mut wm::GuiState) -> bool {
     let pending = fullscreen::restore_pending();
     let failed = fullscreen::launch_failed();
@@ -527,7 +525,7 @@ pub(crate) fn after_exec(st: &mut wm::GuiState) -> bool {
         fullscreen::Change::None if pending => {
             cursor::show(st);
             if failed {
-                modal::open_wm_message(st, GUI_MODAL_OK, LAUNCH_FAILED, modal::WM_PURPOSE_NOTIFY);
+                modal::open_wm_message(st, GUI_MODAL_OK, msg::tr0(msg::m::LAUNCH_FAILED), modal::WM_PURPOSE_NOTIFY);
             }
         }
         _ => {}
@@ -538,20 +536,9 @@ pub(crate) fn after_exec(st: &mut wm::GuiState) -> bool {
 /// `cui only: <名>` (票 T8 D4 の入口)。VRAM を直接触る CPL=0 プログラムは
 /// CUI に降りてから実行してもらう。
 fn notify_cui_only(st: &mut wm::GuiState, path: &[u8; 256]) {
-    const HEAD: &[u8] = b"cui only: ";
     let mut msg = [0u8; 96];
     let mut n = 0;
-    while n < HEAD.len() {
-        msg[n] = HEAD[n];
-        n += 1;
-    }
-    let name = os32x::basename(path);
-    let mut i = 0;
-    while i < name.len() && n < msg.len() - 1 {
-        msg[n] = name[i];
-        n += 1;
-        i += 1;
-    }
+    msg::format(&mut msg, &mut n, msg::m::CUI_ONLY, &[msg::Arg::Str(os32x::basename(path))]);
     msg[n] = 0;
     modal::open_wm_message(st, GUI_MODAL_OK, &msg[..=n], modal::WM_PURPOSE_NOTIFY);
 }
@@ -591,9 +578,9 @@ fn session_handoff(st: &mut wm::GuiState) -> bool {
             let rc = run_program(st, &buf, LaunchVia::Wm);
             if rc < 0 {
                 let msg: &[u8] = if rc == OS32_ERR_FULL {
-                    b"Too many programs (4 max) - close one first\0"
+                    msg::tr0(msg::m::TOO_MANY)
                 } else {
-                    LAUNCH_FAILED
+                    msg::tr0(msg::m::LAUNCH_FAILED)
                 };
                 modal::open_wm_message(st, GUI_MODAL_OK, msg, modal::WM_PURPOSE_NOTIFY);
             }
@@ -723,7 +710,7 @@ fn switch_cui(st: &mut wm::GuiState) -> bool {
         modal::open_wm_message(
             st,
             GUI_MODAL_OK,
-            b"Cannot write /etc/system.cfg - staying in GUI\0",
+            msg::tr0(msg::m::CUI_CFG_FAILED),
             modal::WM_PURPOSE_NOTIFY,
         );
         return true;

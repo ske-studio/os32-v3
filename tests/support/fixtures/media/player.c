@@ -45,7 +45,7 @@ static KernelAPI api = {.sys_open = open_file, .sys_close = close_file, .sys_sta
                         .sys_lseek64 = seek_file, .sys_read = read_file};
 KernelAPI *kapi = &api;
 
-static struct { const void *pcm; u32 bytes; } queue[3];
+static struct { const void *pcm; u32 bytes; } queue[512];
 static u32 played_frames;
 static u32 submitted, played, returned, channels, frame;
 static int running, paused;
@@ -182,10 +182,10 @@ int sndl_voice_new(const SND2_Fmt *fmt, unsigned long *voice)
 int sndl_voice_submit(unsigned long voice, const void *pcm, unsigned long bytes,
                       unsigned long flags, unsigned long *id)
 {
-    FAIL_IF(!bytes || submitted - returned >= 3, "submit");
-    FAIL_IF(bytes > 16384 * channels * 2, "sheet capacity");
-    queue[submitted % 3].pcm = pcm;
-    queue[submitted % 3].bytes = bytes;
+    FAIL_IF(!bytes || submitted - returned >= 512, "submit");
+    FAIL_IF(bytes > 9216 * channels * 2, "sheet capacity");
+    queue[submitted % 512].pcm = pcm;
+    queue[submitted % 512].bytes = bytes;
     *id = ++submitted;
     return 0;
 }
@@ -229,14 +229,17 @@ int sndl_pump(void)
         /* Video output can pump several times in the same simulated millisecond. */
         if (ps_scene && last_pump == clock_us) return 0;
         last_pump = clock_us;
-        u32 i = played % 3;
         frame += ps_scene ? expected_rate / 1000 : 512;
-        if (frame * channels * 2 >= queue[i].bytes) {
-            played_frames += queue[i].bytes / (2 * channels);
+        while (played < submitted) {
+            u32 i = played % 512;
+            u32 count = queue[i].bytes / (2 * channels);
+            if (frame < count) break;
+            played_frames += count;
             fwrite(queue[i].pcm, 1, queue[i].bytes, stdout);
-            frame = 0;
+            frame -= count;
             played++;
         }
+        if (played == submitted) frame = 0;
     }
     return 0;
 }
@@ -296,9 +299,11 @@ static int level[60];
 static int rgb565, hardware, allocated, active, previous;
 static u8 planes[6][48][80];
 
-/* MEDIA_STAGE7_DESIGN §9-3. Three I420 frames, separate surface IDs. */
+/* MEDIA_STAGE7_DESIGN §9-3. Twenty I420 frames, separate surface IDs. */
 static GX gx = {.api=&api, .a=1, .ag=2};
-static u8 decoded[9][64][80], locked[9];
+static u8 decoded[60][64][80], locked[60];
+static int short_pool, refuse_video;
+static u32 decoded_w, decoded_h;
 enum { AV2 = 12, BLIT, FALLBACK, FILM, FILM_LATE, FIELD, CHROMA, SLOW2, GRAY1,
        JOIN, PAUSE_AV, ILACE, FILM32, PAIR, PAIR_HW, MISSING, PRIME, VOB, LPCM, SIX, LOCKED, LATE_LOCK,
        PS_SEEK, RAW_SEEK, JOIN_SEEK, NO_STAMP, JUMP_SEEK, RESET_SEEK, PEAK_SEEK, NO_RATE };
@@ -312,13 +317,13 @@ static int create_packet(u32 a, const GFX2_SurfaceSpec *spec, u32 *sid, GFX2_Sur
     FAIL_IF(live || spec->shape != GFX2_SHAPE_BUFFER || spec->pool != GFX2_POOL_SYSMEM ||
             spec->bytes != sizeof(packet), "packet allocation");
     live = 1;
-    *sid = 20;
+    *sid = 80;
     return 0;
 }
 
 static int free_packet(u32 a, u32 ag, u32 sid, u32 gen, u32 *gone)
 {
-    FAIL_IF(!live || sid != 20 || gen != 1 || started, "packet release");
+    FAIL_IF(!live || sid != 80 || gen != 1 || started, "packet release");
     live = 0;
     *gone = 1;
     return 0;
@@ -337,7 +342,7 @@ static int video_decode(u32 a, u32 gen, const GFX2_ExtHeader *cmd)
     FAIL_IF(!started, "decode state");
     switch (d->action) {
     case GFX2_VIDEO_INPUT: {
-        FAIL_IF(!live || drain || d->packet.sid != 20 || d->packet.gen != 1 ||
+        FAIL_IF(!live || drain || d->packet.sid != 80 || d->packet.gen != 1 ||
                 d->length > sizeof(packet), "decode packet");
         u32 i = start_code(packet, d->length, 0);
         if (!queued) FAIL_IF(i || packet[3] != 0xb3, "sequence header");
@@ -350,7 +355,7 @@ static int video_decode(u32 a, u32 gen, const GFX2_ExtHeader *cmd)
         return 0;
     }
     case GFX2_VIDEO_OUTPUT:
-        FAIL_IF(d->dst.p[0].sid != 10, "decode destination");
+        FAIL_IF(d->dst.p[0].sid < 10 || d->dst.p[0].sid > 67 || (d->dst.p[0].sid-10)%3, "decode destination");
         if (queued <= !drain) {
             need_output = 0;
             return drain ? 2 : 1;
@@ -377,6 +382,8 @@ static int blit(void)
 static u32 pictures;
 static void submission(const GFX2_MpegHead *h, u32 n)
 {
+    FAIL_IF(h->dst.p[0].sid == h->src[0].p[0].sid ||
+            (!h->picture && h->dst.p[0].sid == h->src[1].p[0].sid), "reference slot");
     if (mode >= PAIR) {
         if (mode == PRIME)
             FAIL_IF(h->picture || n != 16, "frame submission");
@@ -404,21 +411,31 @@ const u32 *__wrap_mpeg_cpu_run(const GFX2_MpegHead *h, const GFX2_MpegItem *it, 
 /* MEDIA_STAGE12_DESIGN §8. Same order as aac_scenes. */
 enum { AVC_SEEK = 155, AVC_LATE, AVC_ZEROS, AVC_EMPTY, AVC_DAMAGE, AVC_CUT,
        AVC_MKV, AVC_HIGH, AVC_HD, TAIL = 98, ONE };
-static int avc_index;
+static int avc_index, avc_decoded;
 struct storage;
 u8 *__real_h264bsdNextOutputPicture(struct storage *, unsigned *, unsigned *, unsigned *);
 u8 *__wrap_h264bsdNextOutputPicture(struct storage *st, unsigned *id, unsigned *idr, unsigned *errors)
 {
     u8 *p = __real_h264bsdNextOutputPicture(st, id, idr, errors);
     if (p && (ps_scene == AVC_SEEK || ps_scene == AVC_LATE || ps_scene == AVC_MKV))
-        FAIL_IF(*errors || (*idr != (avc_index % 10 == 0)), "H264 seek");
+        FAIL_IF(*errors || (*idr != (avc_decoded++ % 10 == 0)), "H264 seek");
     return p;
 }
 
 static s64 shown_pts;
-int __real_vout_show(MVout *, const MFrame *);
-int __wrap_vout_show(MVout *v, const MFrame *f)
+int __real_vout_show(MVout *, int);
+int __wrap_vout_show(MVout *v, int slot)
 {
+    const MPic *f = &v->pq[v->head];
+    u32 plane = v->fa[slot].frame.p[0].sid - 10;
+    FAIL_IF(plane >= 60 || plane % 3 || locked[plane], "display slot");
+    if (mode == GRAY1) {
+        u8 gray[64];
+        memset(gray, 128, sizeof(gray));
+        for (int i = 0; i < 3; i++)
+            for (int y = 0; y < (48 >> !!i); y++)
+                FAIL_IF(memcmp(decoded[plane+i][y], gray, 64 >> !!i), "MPEG-1 gray pixels");
+    }
     if (mode == BLIT) fwrite(&f->pts, sizeof(f->pts), 1, stdout);
     if (ps_scene >= 150) {
         if (ps_scene == 152 || ps_scene == AVC_DAMAGE) { images++; return 0; }
@@ -429,7 +446,7 @@ int __wrap_vout_show(MVout *v, const MFrame *f)
             pts = ps_scene == AVC_MKV ? k*40000 :
                   k < 15 ? k*30000 : 450000 + (k-15)*110000/3;
             if (ps_scene == AVC_ZEROS) FAIL_IF(f->pts != pts, "H264 zeros");
-            FAIL_IF(f->pts != pts || f->pl[0][0] != 64 + 4*k, "H264 seek");
+            FAIL_IF(f->pts != pts || decoded[plane+0][0][0] != 64 + 4*k, "H264 seek");
             images++;
             return 0;
         }
@@ -437,14 +454,14 @@ int __wrap_vout_show(MVout *v, const MFrame *f)
         int y = 40 + 4*images;
         /* Four samples in each stripe, on either side of the crop boundaries. */
         unsigned a, b, cb, cr;
-        __builtin_memcpy(&a, f->pl[0], 4);
-        __builtin_memcpy(&b, f->pl[0] + (crop ? 24 : 32), 4);
-        __builtin_memcpy(&cb, f->pl[1] + (crop ? 12 : 16), 4);
-        __builtin_memcpy(&cr, f->pl[2], 4);
+        __builtin_memcpy(&a, decoded[plane+0][0], 4);
+        __builtin_memcpy(&b, decoded[plane+0][0] + (crop ? 24 : 32), 4);
+        __builtin_memcpy(&cb, decoded[plane+1][0] + (crop ? 12 : 16), 4);
+        __builtin_memcpy(&cr, decoded[plane+2][0], 4);
         if (crop) {
-            FAIL_IF(f->pl[0][28*f->pitch[0]] != y+16 ||
-                    f->pl[1][14*f->pitch[1]] != 112 ||
-                    f->pl[2][14*f->pitch[2]] != 144, "H264 crop");
+            FAIL_IF(decoded[plane+0][28][0] != y+16 ||
+                    decoded[plane+1][14][0] != 112 ||
+                    decoded[plane+2][14][0] != 144, "H264 crop");
         } else y += 24;
         FAIL_IF(a != y*0x01010101u || b != (y+64)*0x01010101u ||
                 cb != 176*0x01010101u || cr != 176*0x01010101u, "H264 crop");
@@ -455,7 +472,7 @@ int __wrap_vout_show(MVout *v, const MFrame *f)
     else if (mode >= PAIR) {
         int k = images + (mode == MISSING && images ? 5 : 0);
         if (mode == PRIME) k %= 2;
-        u8 (*y)[80] = decoded[f->vf->p[0].sid - 10];
+        u8 (*y)[80] = decoded[plane];
         for (int p = 0; p < 2; p++) {
             int order = mode == PRIME && images >= 2 ? p ^ 1 : p;
             /* Sample both sides of the field boundary. Frame dual prime
@@ -474,7 +491,7 @@ int __wrap_vout_show(MVout *v, const MFrame *f)
         }
         stamp[images] = clock_us;
     }
-    return __real_vout_show(v, f);
+    return __real_vout_show(v, slot);
 }
 
 static GX device;
@@ -508,13 +525,13 @@ static int adapter_gen(u32 a, u32 *gen)
 
 static int surface_desc(u32 sid, GFX2_SurfaceDesc *out)
 {
-    if (live && sid == 20) { *out = (GFX2_SurfaceDesc){.gen = 1}; return 0; }
+    if (live && sid == 80) { *out = (GFX2_SurfaceDesc){.gen = 1}; return 0; }
     if (sid == active || (active && sid == active + 1)) return OS32_ERR_BUSY;
     if (sid < 10 || sid >= 10 + 3 * (nv12 ? nv12 : created)) return OS32_ERR_INVAL;
     if (locked[sid-10]) return OS32_ERR_BUSY;
     int chroma = (sid-10) % 3 != 0;
-    *out = (GFX2_SurfaceDesc){.gen=1, .fmt=nv12 && chroma ? GFX2_FMT_RGB565 : GFX2_FMT_INDEX8, .w=64 >> chroma,
-                              .h=coded_height() >> chroma, .pitch=80, .bytes=sizeof(decoded[0])};
+    *out = (GFX2_SurfaceDesc){.gen=1, .fmt=nv12 && chroma ? GFX2_FMT_RGB565 : GFX2_FMT_INDEX8, .w=(nv12 ? 64 : decoded_w) >> chroma,
+                              .h=(nv12 ? coded_height() : decoded_h) >> chroma, .pitch=80, .bytes=sizeof(decoded[0])};
     return 0;
 }
 
@@ -531,7 +548,7 @@ int mpeg_run(GX *g, const GFX2_MpegHead *h, const GFX2_MpegItem *it, u32 n, cons
 int gfx2_video_blit(GX *g, GXSurface *dst, const GFX2_VideoBlitArgs *b)
 {
     u32 sid = b->f.p[0].sid;
-    FAIL_IF(nv12 != 3 || sid < 10 || sid > 16 || (sid-10)%3 || dst != (GXSurface *)&gx ||
+    FAIL_IF(nv12 != 20 || sid < 10 || sid > 67 || (sid-10)%3 || dst != (GXSurface *)&gx ||
             b->op != GFX2_VIDEO_OP_BLIT || b->filter != GFX2_VIDEO_FILTER_BILINEAR ||
             b->src.w != 64 || b->src.h != 48 || b->target.x != 16 ||
             b->target.w != 128 || b->target.h != 96, "blit args");
@@ -556,8 +573,7 @@ static void test_yuy2(void)
 {
     MVout v;
     MStream stream = {.w=36,.h=24,.par_n=8,.par_d=9};
-    u8 y[24][36], cb[12][18], cr[12][18];
-    MFrame f = {.pl={*y,*cb,*cr}, .pitch={36,18,18}};
+    u8 (*y)[80] = decoded[0], (*cb)[80] = decoded[1], (*cr)[80] = decoded[2];
     packed_test = 1;
     FAIL_IF(vout_open(&v,&gx,&stream) || probes != 3 || sets != 1 || active != 4, "yuy2 open");
     for (int j=0; j<24; ++j) {
@@ -568,20 +584,22 @@ static void test_yuy2(void)
         memset(cb[j/2],70+j/2,18);
         memset(cr[j/2],180-j/2,18);
     }
-    FAIL_IF(vout_show(&v,&f) || sets != 2 || active != 6, "yuy2 flip");
+    FAIL_IF(vout_show(&v,0) || sets != 2 || active != 6, "yuy2 flip");
     for (int j=0; j<24; ++j)
         for (int x=0; x<36; x+=2)
             FAIL_IF(memcmp(planes[2][j]+2*x,(u8[]){j,70+j/2,x,180-j/2},4), "yuy2 order");
-    FAIL_IF(vout_show(&v,&f) || sets != 3 || active != 8, "yuy2 third");
-    FAIL_IF(vout_show(&v,&f) || sets != 4 || active != 4, "yuy2 wrap");
+    FAIL_IF(vout_show(&v,0) || sets != 3 || active != 8, "yuy2 third");
+    FAIL_IF(vout_show(&v,0) || sets != 4 || active != 4, "yuy2 wrap");
     vout_close(&v);
     FAIL_IF(active || allocated, "yuy2 close");
-    packed_test = 0;
+    FAIL_IF(created != 20 || released != 20, "yuy2 frames");
+    created = released = packed_test = 0;
+    memset(locked, 0, sizeof(locked));
 }
 
 int gfx2_video_create(u32 a, u32 ag, u32 fmt, u32 w, u32 h, u32 pool, GFX2_VideoAllocation *out)
 {
-    if (packed_test || fmt == GFX2_VIDEO_FMT_YUY2) {
+    if ((packed_test && pool != GFX2_POOL_SYSMEM) || fmt == GFX2_VIDEO_FMT_YUY2) {
         if (!packed_test && !rgb565) return OS32_ERR_NOSYS;
         FAIL_IF(pool != (fmt == GFX2_VIDEO_FMT_YUY2 ? GFX2_POOL_SYSMEM : GFX2_POOL_VRAM) ||
                 allocated >= 3, "overlay pool");
@@ -590,14 +608,17 @@ int gfx2_video_create(u32 a, u32 ag, u32 fmt, u32 w, u32 h, u32 pool, GFX2_Video
         return 0;
     }
     if (pool == GFX2_POOL_SYSMEM) {
-        FAIL_IF(fmt != GFX2_VIDEO_FMT_I420 || w != 64 || h != coded_height() || created >= 3, "I420");
+        if (short_pool && created == 19) return OS32_ERR_NOSPC;
+        decoded_w = packed_test ? 36 : ps_scene == 151 ? 50 : 64;
+        decoded_h = packed_test ? 24 : ps_scene == 151 ? 38 : ps_scene >= 150 ? 48 : coded_height();
+        FAIL_IF(fmt != GFX2_VIDEO_FMT_I420 || w != decoded_w || h != decoded_h || created >= 20, "I420");
         u32 id = 10 + 3 * created++;
         out->frame = (GFX2_VideoFrame){fmt, w, h, {{id,1},{id+1,1},{id+2,1}}};
         return 0;
     }
     if ((blit() || mode == FALLBACK) && !checks) {
         FAIL_IF(fmt != GFX2_VIDEO_FMT_NV12 || pool != GFX2_POOL_VRAM ||
-                w != 64 || h != coded_height() || nv12 >= 3, "NV12");
+                w != 64 || h != coded_height() || nv12 >= 20, "NV12");
         u32 id = 10 + 3 * nv12++;
         out->frame = (GFX2_VideoFrame){fmt, w, h, {{id,1},{id+1,1}}};
         return 0;
@@ -619,7 +640,7 @@ int gfx2_video_free(u32 a, u32 ag, GFX2_VideoAllocation *inout)
     if (inout->frame.p[0].sid >= 10) {
         for (int i = 0; i < 3; i++) {
             u32 id = inout->frame.p[i].sid;
-            FAIL_IF(id < 10 || id > 18 || locked[id-10], "I420 release");
+            FAIL_IF(id < 10 || id > 69 || locked[id-10], "I420 release");
             locked[id-10] = 2;
         }
         released++;
@@ -649,16 +670,16 @@ static int lock_plane(u32 sid, u32 flags, void **va, u32 *pitch)
 
 static int player_lock(u32 sid, u32 flags, void **va, u32 *pitch)
 {
-    if (live && sid == 20) { *va = packet; *pitch = 0; return 0; }
+    if (live && sid == 80) { *va = packet; *pitch = 0; return 0; }
     FAIL_IF(blit(), "device surface lock");
     return lock_plane(sid, flags, va, pitch);
 }
 
 static int unlock_plane(u32 sid)
 {
-    if (live && sid == 20) return 0;
+    if (live && sid == 80) return 0;
     if (sid >= 10) {
-        FAIL_IF(sid > 18 || locked[sid-10] != 1, "I420 unlock");
+        FAIL_IF(sid > 69 || locked[sid-10] != 1, "I420 unlock");
         locked[sid-10] = 0;
     }
     return 0;
@@ -846,11 +867,6 @@ static int submit(u32 a, const GFX2_Op *op, u32 n, u32 gen, u32 *done, u32 *fenc
         return 0;
     }
     if (mode == GRAY1) {
-        u8 gray[64];
-        memset(gray, 128, sizeof(gray));
-        for (int plane = 0; plane < 3; plane++)
-            for (int y = 0; y < (48 >> !!plane); y++)
-                FAIL_IF(memcmp(decoded[plane][y], gray, 64 >> !!plane), "MPEG-1 gray pixels");
         images++;
         *done = *fence = 1;
         return 0;
@@ -883,6 +899,24 @@ static int submit(u32 a, const GFX2_Op *op, u32 n, u32 gen, u32 *done, u32 *fenc
     stamp[images++] = clock_us;
     *done = *fence = 1;
     return 0;
+}
+
+static int reject_picture(void *d, const MUnit *u)
+{
+    FAIL_IF(!u, "first video unit");
+    return OS32_ERR_NOSYS;
+}
+
+static void check_pause(Media *m, int count)
+{
+    s64 stopped = m->now;
+    u32 before = images;
+    for (int i = 0; i < count; i++) {
+        clock_us += 1000;
+        unsigned long wait = 0;
+        int rc = media_step(m, &wait);
+        FAIL_IF((rc && (rc != 2 || wait != 10)) || images != before || m->now != stopped, "paused");
+    }
 }
 
 /* MEDIA_STAGE5_DESIGN §8-3, scenes 5-7. */
@@ -922,18 +956,26 @@ static int ps_test(int scene)
             (scene == 11 && !info.dur_ms) ||
             (scene == 5 && (info.dur_ms < 700 || info.dur_ms > 1100)), "PS info");
     if (!(flags & MEDIA_NOVIDEO)) FAIL_IF(media_video(m, &gx), "PS video");
+    MDecoder decoder;
+    if (refuse_video) {
+        decoder = *m->vdec;
+        decoder.put = reject_picture;
+        m->vdec = &decoder;
+    }
     FAIL_IF(media_play(m), "PS play");
     int rc = 0, stopped = 0;
     for (int i = 0; i < 4000; i++) {
         u32 before = images;
+        int holding = m->vi >= 0 && m->v_end != 2 && m->vo.n < 18 && images <= 1;
         rc = media_step(m, NULL);
+        FAIL_IF(holding && (running || !m->ao.hold), "early audio");
         FAIL_IF(rc < 0, "PS step");
         if (rc == 1) break;
         if (scene == PAUSE_AV && images == 3 && !stopped) {
             frame += expected_rate / 25;  /* The next picture is already due. */
             FAIL_IF(media_pause(m, 1), "PS pause");
-            for (int j = 0; j < 20; j++)
-                FAIL_IF(media_step(m, NULL) != 2 || images != 3, "PS paused");
+            check_pause(m, 100);
+            FAIL_IF(m->vo.n != 18, "paused queue");
             FAIL_IF(media_pause(m, 0), "PS resume");
             stopped = 1;
         }
@@ -947,6 +989,10 @@ static int ps_test(int scene)
         clock_us += 1000;
     }
     FAIL_IF(rc != 1 || media_info(m, &info) || images != info.shown, "PS end");
+    if (refuse_video) {
+        FAIL_IF(images || m->vi >= 0 || m->pending || played_frames != 44928, "video refusal");
+        return media_close(m);
+    }
     if (scene == 11 || scene == 133) return media_close(m);
     FAIL_IF(scene == 131 && (images != 30 || played_frames != 44928), "TS resync");
     if (scene == PAUSE_AV) FAIL_IF(!stopped, "PS pause missed");
@@ -961,8 +1007,10 @@ static int ps_test(int scene)
     if (scene == 6)
         FAIL_IF(stamp[29] < 970000 || stamp[29] > 1050000, "PS clock handoff");
     if (scene == 10) {
-        FAIL_IF(images < 4 || !info.dropped || images + info.dropped != 30 ||
-                abs(level[3] - 184) > 4, "PS key");
+        int key = 0;
+        for (u32 i = 19; i < images; i++)
+            if (abs(level[i] - 184) <= 4) key = 1;
+        FAIL_IF(!key || !info.dropped || images + info.dropped != 30, "PS key");
     } else {
         FAIL_IF(images != (scene == 9 ? 0 : scene == 7 ? 15 : 30), "PS frames");
         for (u32 i = 0; i < images; i++)
@@ -993,6 +1041,7 @@ static int vob_test(int scene)
         u32 before = images;
         rc = media_step(m, NULL);
         if (rc == 1 || rc < 0) break;
+        FAIL_IF(scene == ONE && m->v_end != 2 && running, "short video cue");
         if (scene == VOB && images > before) {
             int us = (played_frames + frame) * 1000000ULL / expected_rate;
             FAIL_IF(abs(us - 33333*(int)before) > 40000, "VOB sync");
@@ -1022,11 +1071,11 @@ static int advance(Media *m, s64 until, int one)
 
 static s64 first_sound(Media *m)
 {
-    for (int i = 0; i < 3; i++) {
-        MSheet *s = &m->ao.sh[i];
-        if (s->lent && s->id == played + 1) return s->pts;
-    }
-    FAIL("seek sheet");
+    for (int i = 0; i < 1000 && m->ao.r == m->ao.w; i++)
+        FAIL_IF(media_step(m, NULL) != 0, "seek sheet");
+    MSheet *s = &m->ao.sh[m->ao.r];
+    FAIL_IF(m->ao.r == m->ao.w || s->id != played + 1, "seek sheet");
+    return s->pts;
 }
 
 static int video_seek(int scene)
@@ -1069,7 +1118,8 @@ static int video_seek(int scene)
     } else if (scene == RAW_SEEK) {
         FAIL_IF(advance(m, 1000000, 0), "raw estimate");
         u32 start = images;
-        FAIL_IF(media_seek(m, 2000, &got) || !advance(m, 0, 0), "raw forward");
+        FAIL_IF(media_seek(m, 3000, NULL) || media_seek(m, 2000, &got) ||
+                !advance(m, 0, 0), "raw forward");
         u32 left = images - start;
         FAIL_IF(!left || left >= 1200 - start, "raw remaining");
         start = images;
@@ -1112,12 +1162,8 @@ static int video_seek(int scene)
         paused = 1;
         u32 before = images;
         FAIL_IF(advance(m, 0, 1), "seek peek");
-        s64 stopped = m->now;
-        for (int i = 0; i < 20; i++) {
-            clock_us += 1000;
-            FAIL_IF(media_step(m, NULL) != 2 || images != before + 1 || m->now != stopped,
-                    "seek paused");
-        }
+        FAIL_IF(images != before + 1, "seek preview");
+        check_pause(m, 100);
         paused = 0;
         before = played_frames;
         FAIL_IF(media_pause(m, 0) || advance(m, m->now + 500000, 0) || played_frames == before, "seek resume");
@@ -1144,7 +1190,7 @@ static int tail_test(void)
     FAIL_IF(advance(m, 0, 1), "tail peek");
     for (int i = 0; i < 20; i++) {
         clock_us += 250000;
-        FAIL_IF(media_step(m, NULL) != 2, "tail paused");
+        check_pause(m, 1);
     }
     paused = 0;
     FAIL_IF(media_pause(m, 0) || !advance(m, 0, 0) || m->dropped ||
@@ -1224,9 +1270,11 @@ static int mp4_test(int scene)
         FAIL_IF(media_seek(m, 500, NULL) || media_step(m, NULL) != 1, "MP4 zero step");
     }
     if (scene >= 112) return media_close(m);
+    u32 start = 0;
     for (int i = 0; i < 4000; i++) {
         rc = media_step(m, NULL);
         FAIL_IF(rc < 0, "MP4 step");
+        if (!start && !m->ao.hold) start = clock_us;
         if (rc == 1) break;
         clock_us += 1000;
     }
@@ -1238,8 +1286,8 @@ static int mp4_test(int scene)
     FAIL_IF(images != (scene == 108 || scene == 110 ? 0 : 30), "MP4 frames");
     for (int i = 0; i < (int)images; i++) {
         FAIL_IF(abs(level[i] - 40 - 6*i) > 4, "MP4 order");
-        /* The first picture waits for the second, then the clock runs. */
-        FAIL_IF(i == 1 && stamp[1] - stamp[0] > 2*33333, "MP4 cadence");
+        /* Measure from release, excluding the initial fill. */
+        FAIL_IF(i == 1 && stamp[1] - start > 2*33333, "MP4 cadence");
         FAIL_IF(i && abs((int)(stamp[i] - stamp[1]) - 33333*(i - 1)) > 5000, "MP4 cadence");
     }
     return media_close(m);
@@ -1404,18 +1452,33 @@ static int video_test(int scene)
         FAIL_IF(media_play(m), "H264 play");
         if (scene == AVC_SEEK || scene == AVC_LATE || scene == AVC_MKV) {
             unsigned long got;
-            FAIL_IF(advance(m, 100000, 0) || advance(m, 0, 1), "H264 lead");
-            if (scene == AVC_LATE) clock_us += 1050000;
-            else FAIL_IF(media_seek(m, 220, &got) || got != (scene == AVC_MKV ? 400 : 300), "H264 seek");
-            avc_index = 10;
+            if (scene == AVC_LATE) {
+                /* Drain through picture 18. At 1.62 s, only IDR 20 can recover. */
+                FAIL_IF(advance(m, 0, 1) || advance(m, 0, 1), "H264 lead");
+                clock_us = m->base_time + 1620000;
+                for (int i = 2; i < 19; i++)
+                    FAIL_IF(media_step(m, NULL) || images != i + 1, "H264 queue");
+                avc_decoded = avc_index = 20;
+            } else {
+                FAIL_IF(advance(m, 100000, 0) || advance(m, 0, 1), "H264 lead");
+                FAIL_IF(media_seek(m, 220, &got) || got != (scene == AVC_MKV ? 400 : 300), "H264 seek");
+                avc_decoded = avc_index = 10;
+            }
             FAIL_IF(!advance(m, 0, 0) || avc_index != 30, "H264 seek");
+            if (scene == AVC_LATE) {
+                /* At 1.65 s IDR 20 is too late as well. Pictures 21 to 29 are not keys. */
+                avc_decoded = avc_index = 0;
+                FAIL_IF(media_seek(m, 0, &got) || got || advance(m, 0, 1) || advance(m, 0, 1), "H264 lead");
+                clock_us = m->base_time + 1650000;
+                FAIL_IF(!advance(m, 0, 0) || avc_index != 19, "H264 seek");
+            }
             if (scene == AVC_SEEK) {
                 /* IDRs 0 and 20 share idr_pic_id, frame_num and POC. */
-                avc_index = 0;
+                avc_decoded = avc_index = 0;
                 FAIL_IF(media_seek(m, 0, &got) || got || advance(m, 0, 1) ||
                         avc_index != 1, "H264 lead");
                 FAIL_IF(media_seek(m, 500, &got) || got != 633, "H264 seek");
-                avc_index = 20;
+                avc_decoded = avc_index = 20;
                 FAIL_IF(!advance(m, 0, 0) || avc_index != 30, "H264 seek");
             }
             return media_close(m);
@@ -1456,41 +1519,48 @@ static int video_test(int scene)
             info.v_fps1000 != 30000 || !info.dur_ms, "video info");
     /* 15 three-field pictures and 15 two-field pictures at 60 fields/s. */
     if (scene == FILM32) FAIL_IF(abs((int)info.dur_ms - 1250) > 1, "3:2 length");
+    if (short_pool) {
+        FAIL_IF(media_video(m, &gx) != OS32_ERR_NOSPC || created != 19 || released != 19, "short pool");
+        return media_close(m);
+    }
     FAIL_IF(media_video(m, &gx) || media_play(m), "video open");
     if (whole_seek) {
         unsigned long got;
         FAIL_IF(media_seek(m, 200, &got) || !got || !advance(m, 0, 0) ||
                 !images || images >= 30 || m->pending, "seek before first input");
     }
-    int stopped = 0;
+    int stopped = 0, full = 0;
     for (int i = 0; i < 3000; i++) {
         u32 before = images;
         int rc = media_step(m, NULL);
+        if (m->vo.n == 18) full = 1;
         if (scene == FIELD && rc == OS32_ERR_NOSYS) return media_close(m);
         FAIL_IF(rc < 0 || (scene == FIELD && rc == 1), "video step");
         if (rc == 1) break;
         if (scene == 3 && images == 5 && !stopped) {
             FAIL_IF(media_pause(m, 1), "video pause");
             clock_us += 500000;
-            for (int j = 0; j < 20; j++)
-                FAIL_IF(media_step(m, NULL) != 2 || images != 5, "video stopped");
+            check_pause(m, 20);
             FAIL_IF(media_pause(m, 0), "video resume");
             stopped = 1;
         }
         if (images > before) {
+            if (scene == SLOW2 && images == 2) clock_us += 2000000;
             if (scene == 2) clock_us += 50000;
             if (scene == FILM_LATE) clock_us += 100000;
-            if (whole_late && images == 3) clock_us += 1100000;
+            if (whole_late && images == 3) clock_us += 1700000;
         }
         if (rc == 2) clock_us += 1000;
     }
     FAIL_IF(media_step(m, NULL) != 1 || media_info(m, &info) ||
             info.how != (hardware || blit() ? GFX2_HOW_HW : GFX2_HOW_SW) ||
             images != info.shown || presented != (hardware ? 0 : images) || attempts || channels, "video end");
+    FAIL_IF(scene == 0 && !full, "full picture queue");
     if (whole_late) {
         FAIL_IF(images <= 3 || !info.dropped || images + info.dropped != 30 ||
                 m->pending, "whole late recovery");
     } else if (!whole_seek && scene >= PAIR) {
+        stamp[0] = m->base_time;  /* The preview precedes the start of the clock. */
         u32 expected = scene == PRIME ? 4 : scene == MISSING ? 7 : 12;
         FAIL_IF(images != expected || pictures != (scene == PRIME ? 1 : 2)*images ||
                 info.dropped, "field frames");
@@ -1500,14 +1570,11 @@ static int video_test(int scene)
     } else if (scene == GRAY1) {
         FAIL_IF(images != 1 || info.dropped, "MPEG-1 gray frame");
     } else if (scene == SLOW2) {
-        /* The clock waits for the second picture (two more reconstructions of 0.5 s),
-           which is then shown one period later. */
-        FAIL_IF(!images || clock_us > 2500000 + 1034000, "slow duration");
+        /* I24 is over a second late after the queued pictures drain. */
+        FAIL_IF(images < 19 || images + info.dropped != 30, "slow duration");
         for (u32 i = 1; i < images; i++) {
-            int k = (level[i] - 40 + 3) / 6;
             FAIL_IF(level[i] <= level[i-1], "slow order");
-            if (k == 12 || k == 24)
-                FAIL_IF(stamp[i] - stamp[0] > k * 33333 + 1501000 + 1034000, "slow key");
+            FAIL_IF(abs(level[i] - 184) <= 4, "slow key");
         }
     } else if (scene == 2 || scene == FILM_LATE) {
         FAIL_IF(!info.dropped || images + info.dropped != 30, "late drop");
@@ -1546,7 +1613,7 @@ static int video_test(int scene)
     int rc = media_close(m);
     FAIL_IF(whole && (live || started || resets != 2 || !b_frames), "decode lifetime");
     FAIL_IF(nv12 || checks != (blit() || scene == FALLBACK), "blit lifetime");
-    FAIL_IF(!blit() && (created != 3 || released != 3), "I420 lifetime");
+    FAIL_IF(!blit() && (created != 20 || released != 20), "I420 lifetime");
     FAIL_IF(allocated || active, "overlay cleanup");
     return rc;
 }
@@ -1580,8 +1647,30 @@ static int fit_test(void)
     return 0;
 }
 
+static int tiny_pcm(void)
+{
+    MAout a = {0};
+    MStream stream = {.hz = 48000, .ch = 1, .bits = 16};
+    s16 samples[48] = {1};
+    MPcmOut o;
+    out_start = expected_rate;
+    FAIL_IF(aout_open(&a, expected_rate, 1, 4096), "tiny open");
+    for (int ms = 0; ms < 100; ms++) {
+        FAIL_IF(!aout_room(&a, &o) ||
+                md_pcm.audio(&stream, (const u8 *)samples, sizeof(samples), 0, &o) != sizeof(samples) ||
+                aout_push(&a, &o, ms * 1000, 0) || running, "tiny fill");
+    }
+    FAIL_IF(!submitted, "tiny buffering");
+    FAIL_IF(!aout_room(&a, &o) || aout_push(&a, &o, 100000, 1) || !running, "tiny start");
+    for (int i = 0; i < 10; i++) sndl_pump();
+    FAIL_IF(played_frames != 4800, "tiny playback");
+    aout_close(&a);
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
+    if (argc == 2 && !strcmp(argv[1], "tiny")) return tiny_pcm();
     if (argc == 2 && !strcmp(argv[1], "fit")) return fit_test();
     if (argc == 2 && !strcmp(argv[1], "cue")) return cue_test();
     if (argc == 3 && !strcmp(argv[1], "video")) {
@@ -1589,7 +1678,9 @@ int main(int argc, char **argv)
         whole_late = !strcmp(argv[2], "whole-late");
         whole_seek = !strcmp(argv[2], "whole-seek");
         whole = whole_late || whole_seek || !strcmp(argv[2], "whole");
-        return video_test(whole ? BLIT : atoi(argv[2]));
+        short_pool = !strcmp(argv[2], "short-pool");
+        refuse_video = !strcmp(argv[2], "refuse");
+        return video_test(whole ? BLIT : refuse_video ? 5 : atoi(argv[2]));
     }
     if (argc > 1 && argv[1][0] == '-') return mplay_main(argc, argv, &api);
     Media *m;
@@ -1712,12 +1803,15 @@ int main(int argc, char **argv)
     paused = 1;
     FAIL_IF(media_pause(m, 1), "initial pause");
     unsigned long ms = 0;
+    int resume = 12;
     for (int i = 0; i < 5000; i++) {
-        if (i == 12 || i == 22) {
+        if (i == resume) {
             paused = 0;
             FAIL_IF(media_pause(m, 0), "resume");
         }
-        if (i == 16 && !aac) {
+        if (!paused && resume == 12 && !aac && submitted != played &&
+            (aout_ahead(&m->ao) >= expected_rate * 751 / 1000 / 2 || m->ao.done)) {
+            resume = i + 6;
             FAIL_IF(!running || media_pause(m, 1), "stop");
             paused = 1;
         }
