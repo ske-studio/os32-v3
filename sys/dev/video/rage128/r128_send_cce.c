@@ -62,9 +62,10 @@ int r128_cce_send(const u32 *words, u32 n)
 int r128_cce_idle(u32 dl_us)
 {
     u32 start = r128->now_us();
+    u32 fifo = r128_send_kind() == 3 ? 64 : 192; /* FreeBSD r128_cce.c cce_fifo_size */
     for (;;) {
         u32 status = mmio_rd32_le(r128->mmio + 0x07b8);
-        if ((status & 0xfff) >= 192 && !(status & 0x80010000)) break;
+        if ((status & 0xfff) >= fifo && !(status & 0x80010000)) break;
         if (!dl_us) return OS32_ERR_BUSY;
         if (r128_expired(start, dl_us)) return OS32_ERR_TIMEOUT;
     }

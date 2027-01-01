@@ -37,7 +37,8 @@ int r128_ring_start(void)
     r128_cce_microcode();
     r128_engine_pulse();
     reg_write(0x15e4, 0);
-    reg_write(0x0704, 0x2800000d);
+    /* 64BM_64VCBM_64INDBM: X.Org r128_dri.h R128_DEFAULT_CCE_BM_MODE. */
+    reg_write(0x0704, 0x8800000d);
     (void)mmio_rd32_le(r128->mmio + 0x07f0);
     reg_write(0x07fc, 0x40000000);
 
