@@ -126,17 +126,18 @@ static int show(G3D *d, u32 id, GuiEvent *events, int n)
 int main(int argc, char **argv, KernelAPI *api)
 {
     os32_msg_bind("app:g3ddemo", api->mem_alloc, MSG_G3DDEMO_BUF_BYTES);
-    int timed = 0, programmable = 0;
+    int timed = 0, programmable = 0, small = 0, mode_rc = 1;
     for (int i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "-t") && !timed) timed = 1;
         else if (!strcmp(argv[i], "-p") && !programmable) programmable = 1;
+        else if (!strcmp(argv[i], "-s")) small = 1; /* THROWAWAY: 960x600x16 */
         else { printf("%s", os32_msg(M_USAGE)); return 2; }
     }
     int slot = os32gui_shlib_init(api) >= 0 ? os32gui_client_init() : -1;
     int window = slot >= 0;
     GX *g = NULL;
     G3D *d = NULL;
-    u32 id = 0, route = 0, fp = 0, colors;
+    u32 id = 0, route = 0, fp = 0, colors = 0;
     int w = 256, h = 192, unavailable = 0;
     const char *step = "open";
     int rc = window ? attach(api, &g) : gfx2_draw_enter(0, &g);
@@ -144,7 +145,15 @@ int main(int argc, char **argv, KernelAPI *api)
         step = "window";
         GuiWinSpec spec = {.rect={100,80,260,214},.flags=GUI_WF_DEFAULT,.title="g3ddemo"};
         rc = os32gui_win_create(&spec, &id);
-    } else if (!rc) rc = gfx2_draw_screen_info(g, &w, &h, &colors);
+    } else if (!rc) {
+        if (small) {
+            GFX2_ModeWant want = {.w = 960, .h = 600, .bpp = 16};
+            GFX2_ModeInfo mode;
+            mode_rc = gfx2_draw_mode_pick(g, &want, &mode);
+            if (!mode_rc) mode_rc = gfx2_draw_mode(g, mode.id);
+        }
+        if (!rc) rc = gfx2_draw_screen_info(g, &w, &h, &colors);
+    }
     if (!rc) {
         step = "open";
         rc = g3d_open(g, w, h, programmable ? G3D_ROUTE_PROGRAM : G3D_ROUTE_AUTO, &d);
@@ -199,6 +208,7 @@ done:
     if (d) { int end = g3d_close(d); if (!rc) rc = end; }
     if (id) { int end = os32gui_win_destroy(id); if (!rc) rc = end; }
     if (g) { int end = gfx2_draw_close(g); if (!rc) rc = end; }
+    if (small) printf("SMALL mode rc=%d %dx%d colors=%lu frames=%lu step=%s rc=%d route=%lu\n", mode_rc, w, h, colors, frame, step, rc, route);
     if (unavailable) printf("%s", programmable ? os32_msg(M_NO_DEVICE) : os32_msg(M_NO_CPU));
     else if (rc) os32_msg_printf(M_FAILED, step, rc);
     else if (timed && frame == 100)

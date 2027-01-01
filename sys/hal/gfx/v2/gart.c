@@ -56,7 +56,9 @@ int gfx2_gart_alloc(struct gfx2_adapter *a, struct gfx2_surf *s, u32 owner)
     if (n > slots) return OS32_ERR_NOSPC;
     u32 *gart_pfns = t->pfns, *gart_owners = t->owners;
     u32 limit = a->be->gart_pfn_limit;
-    if (!limit) limit = pgalloc_limit_pfn();
+    /* THROWAWAY: pictures (not vertex buffers) come from the top of RAM. */
+    u32 high = s->shape != GFX2_SHAPE_BUFFER;
+    if (!limit || high) limit = pgalloc_limit_pfn();
     for (first = 0; first <= slots - n; first++) {
         for (i = 0; i < n && !gart_pfns[first + i]; i++) {}
         if (i == n) break;
@@ -65,7 +67,7 @@ int gfx2_gart_alloc(struct gfx2_adapter *a, struct gfx2_surf *s, u32 owner)
     if (first > slots - n) return OS32_ERR_NOSPC;
     for (i = 0; i < n; i++) {
         if (!pgalloc_alloc_n_owner(owner, 1, 0, limit,
-                                   LEDGER_BOTTOM_UP, &gart_pfns[first + i])) {
+                                   high ? LEDGER_TOP_DOWN : LEDGER_BOTTOM_UP, &gart_pfns[first + i])) {
             rc = OS32_ERR_NOSPC;
             goto fail;
         }
@@ -78,6 +80,7 @@ int gfx2_gart_alloc(struct gfx2_adapter *a, struct gfx2_surf *s, u32 owner)
         }
         pinned++;
     }
+    kprintf(KLOG_ATTR, "PULL gart pages %u first pfn %x last pfn %x\n", n, gart_pfns[first], gart_pfns[first + n - 1]);
     rc = a->be->gart_bind(a->ctx, &gart_pfns[first], n, &off);
     if (rc) goto fail;
     for (i = 0; i < n; i++) gart_owners[first + i] = owner;
