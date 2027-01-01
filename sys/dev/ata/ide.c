@@ -1,7 +1,7 @@
 /* ======================================================================== */
 /*  IDE.C — PC-98 IDE/ATA PIOドライバ実装                                   */
 /*                                                                          */
-/*  PIOモードによるセクタ読み書き。LBA の API (ide_read_sector ほか) は      */
+/*  PIO と DMA によるセクタ読み書き。LBA の API (ide_read_sector ほか) は      */
 /*  sys/dev/ata/ide_addr.c が IDENTIFY から選んだ方式 (LBA28 / 現在の CHS /      */
 /*  既定の CHS) でレジスタ値を作る (票 TASK_HDD_INSTALL 段 1、F8 / F13)。     */
 /*  sys/dev/base/dev.c の hd0-3 もこの LBA の API を通る。                        */
@@ -108,6 +108,7 @@ static void ide_select_drive(int drive)
     int bank = drive / IDE_DRIVES_PER_BANK;        /* 0 or 1 */
     int slave = drive % IDE_DRIVES_PER_BANK;       /* 0=Master, 1=Slave */
     ide_select_bank(bank);
+    ide_bus_unit(drive);
     ide_bus_out(IDE_REG_DRV_HEAD, IDE_DRVHEAD_BASE | (slave ? IDE_DRVHEAD_SLAVE : 0x00));
     /* ドライブ選択後、400ns待ち（ダミーリード） */
     {
@@ -130,6 +131,7 @@ static void ide_set_addr(const IdeAddr *a, u8 count)
 
 static void ide_pio_settle(void);
 static int ide_pio_finish(u32 limit_ms);
+#include "ide_mode.inc"
 #include "ide_multiple.inc"
 #include "ide_pio.inc"
 #include "ide_hpa.inc"
@@ -187,7 +189,11 @@ int ide_init(void)
             ide_select_drive(idx);
             if (ide_wait_bsy(IDE_PROBE_BSY_MS) != IDE_OK) break;
             if (ide_multiple_prepare(idx, IDE_PROBE_BSY_MS) != IDE_OK) break;
+            ide_mode_prepare(idx);
         }
+        /* A busy bank can leave unissued mode requests. */
+        for (; drv < IDE_DRIVES_PER_BANK; drv++)
+            drive_mode[bank * IDE_DRIVES_PER_BANK + drv].dma = 0;
     }
 
     /* バンク0のマスタードライブを再選択（後続アクセスのため） */
@@ -286,6 +292,9 @@ int ide_identify(int drive, IdeInfo *info)
     }
 
 #endif
+    /* Public IDENTIFY only observes the device. */
+    if (info == &drive_info[drive & (IDE_MAX_DRIVES - 1)] && !drive_present[drive & (IDE_MAX_DRIVES - 1)])
+        ide_mode_identify(drive & (IDE_MAX_DRIVES - 1), buf);
     ide_multiple_identify(drive & (IDE_MAX_DRIVES - 1), buf,
                           info->phys_sector_size);
 
@@ -382,6 +391,7 @@ int ide_range_ok(int drive, u32 lba, u32 count)
     return ide_addr_range_ok(&drive_geom[drive], lba, count);
 }
 
+#include "ide_dma.inc"
 #include "ide_request.inc"
 
 /* Read fresh command support without changing the geometry used for readback.

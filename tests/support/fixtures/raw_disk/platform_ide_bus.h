@@ -13,3 +13,10 @@ static inline void ide_bus_ctl(u8 value) {}
 static inline u16 ide_bus_data_word(void) { return disk_word(); }
 static inline void ide_bus_data_read(void *dst, u32 words) { disk_data(); }
 static inline void ide_bus_data_write(const void *src, u32 words) { disk_data(); }
+
+static inline int ide_bus_mode_max(int drive, int kind) { return -1; }
+static inline void ide_bus_mode_set(int drive, int kind, int mode) {  }
+static inline void ide_bus_unit(int drive) {  }
+static inline void ide_bus_dma_start(u32 bytes) {  }
+static inline int ide_bus_dma_active(void) { return 0; }
+static inline int ide_bus_dma_stop(void *dst, u32 bytes) { return -1; }

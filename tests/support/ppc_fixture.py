@@ -79,6 +79,22 @@ def diagnostic_media(case):
         source = edit(source, "u8 st = ide_bus_alt();",
                       "u8 st = probing ? (++polls == 1 ? IDE_ST_BSY : 0) : ide_bus_alt();")
         source += r"""
+#include "kstring.h"
+
+void ata_dma_probe(void)
+{
+    static u8 pio[128 * 512], copy[128 * 512 + 1];
+    IdeAddr addr;
+    if (ide_addr_make(&drive_geom[0], 0, 128, &addr) != IDE_OK ||
+        ide_pio_command(0, &addr, 128, pio, 0) != IDE_OK ||
+        !ide_dma_on(0) || ide_command(0, &addr, 128, copy + 1, 0) != IDE_OK ||
+        !ide_dma_on(0)) {
+        kprintf(7, "ATA dma unavailable\r\n");
+        return;
+    }
+    kprintf(7, "ATA dma equal=%d\r\n", !memcmp(pio, copy + 1, sizeof(pio)));
+}
+
 void ata_wait_probe(void)
 {
     probing = 1;

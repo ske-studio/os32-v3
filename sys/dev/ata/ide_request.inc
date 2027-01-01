@@ -16,6 +16,8 @@ int ide_request(int drive, u32 lba, u32 count, void *read_buf,
         u32 n = count < IDE_COMMAND_MAX_SECTORS ? count : IDE_COMMAND_MAX_SECTORS;
         int ret;
 
+        if (dst && !src && ide_dma_on(drive) && n > IDE_DMA_MAX_SECTORS)
+            n = IDE_DMA_MAX_SECTORS;
         if (drive_info[drive].phys_sector_size == SASI_SECTOR_BYTES) {
             /* Preserve the historical 512-byte transfer and LBA+1 command
              * sequence. FatFs itself submits SASI requests at LBA+2. */
@@ -26,7 +28,7 @@ int ide_request(int drive, u32 lba, u32 count, void *read_buf,
         }
         ret = ide_addr_make(&drive_geom[drive], drive, lba, &a);
         if (ret != IDE_OK) return ret;
-        ret = ide_pio_command(drive, &a, n, dst, src);
+        ret = ide_command(drive, &a, n, dst, src);
         if (ret != IDE_OK) return ret;
         lba += n;
         count -= n;
@@ -44,7 +46,7 @@ int ide_read_one(int drive, u32 lba, void *buf)
     if (!drive_present[drive]) return IDE_ERR_NO_DRIVE;
     ret = ide_addr_make(&drive_geom[drive], drive, lba, &a);
     if (ret != IDE_OK) return ret;
-    return ide_pio_command(drive, &a, 1, buf, (const void *)0);
+    return ide_command(drive, &a, 1, buf, (const void *)0);
 }
 
 int ide_write_one(int drive, u32 lba, const void *buf)
@@ -55,5 +57,5 @@ int ide_write_one(int drive, u32 lba, const void *buf)
     if (!drive_present[drive]) return IDE_ERR_NO_DRIVE;
     ret = ide_addr_make(&drive_geom[drive], drive, lba, &a);
     if (ret != IDE_OK) return ret;
-    return ide_pio_command(drive, &a, 1, (void *)0, buf);
+    return ide_command(drive, &a, 1, (void *)0, buf);
 }

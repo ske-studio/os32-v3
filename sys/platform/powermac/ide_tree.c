@@ -71,6 +71,7 @@ static int kauai(int node)
 int pm_root_unit = -1;
 static int root_controller, root_target;
 static int cd_controller;
+struct pm_ide_dma_boot pm_ide_dma_boot[PM_IDE_BANKS];
 int pm_cd_bank = -1;
 
 /* Split "<controller>/disk@N[:...]" in place. Apple firmware keeps one wildcard
@@ -159,6 +160,10 @@ static void walk(int node, int parent, int macio, unsigned depth, unsigned *left
                 !(reg[0] & 1) && reg[1] > PM_IDE_CTL &&
                 value(parent, "#address-cells", 1) && value(parent, "#size-cells", 1))
                 pa[*bank] = bar_window(parent, reg[0], reg[1]);
+            if (pa[*bank] && size >= 16 && reg[1] >= 0x204) {
+                pm_ide_dma_boot[*bank].rev = !kstrcmp(name, "ata-4") ? 4 : 3;
+                pm_ide_dma_boot[*bank].dbdma_pa = bar_window(parent, reg[2], 0x100);
+            }
             ++*bank;
         } else if (kauai(node)) {
             pa[(*bank)++] = bar_window(node, 0x2000, PM_IDE_CTL + 1);
