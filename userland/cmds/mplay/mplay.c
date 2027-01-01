@@ -2,6 +2,9 @@
 #include "os32_media.h"
 #include "os32_cd.h"
 #include "utf8.h"
+void mt_in(int box);
+void mt_out(void);
+const char *mt_line(int i);
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
@@ -209,8 +212,10 @@ static int play(Source *s, const char *path, long start_ms, int disc)
         }
         if (!rc) continue;
         if (screen) {
+            mt_in(10);
             kapi->sys_yield();
             kapi->sys_halt();
+            mt_out();
             continue;
         }
         current[0] = paused ? '1' : '0';
@@ -370,6 +375,7 @@ int main(int argc, char **argv, KernelAPI *api)
     if (info) goto done;
     if (screen && gfx2_draw_close(screen)) status = 1;
     for (unsigned i = 0; i < used; i += strlen(late + i) + 1) os32_out("%s", late + i);
+    for (int i = -1; i < 11; i++) os32_out("%s\n", mt_line(i));
     src_media_summary();
     if (out_start && sndl_close(action == QUIT || action == ERROR ? SND2_CLOSE_ABORT : SND2_CLOSE_DRAIN))
         status = 1;

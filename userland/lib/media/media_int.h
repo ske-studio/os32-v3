@@ -6,6 +6,7 @@
 #include "os32_gfx2_video.h"
 #include <stdlib.h>
 #include <string.h>
+#include "mt.h"
 
 extern KernelAPI *kapi;
 typedef unsigned long long u64;

@@ -1,5 +1,6 @@
 #include "media_int.h"
 #include "os32_cpu.h"
+#include "mt.c"
 
 int media_close(Media *m)
 {
@@ -252,7 +253,7 @@ int media_seek(Media *m, unsigned long ms, unsigned long *got_ms)
 
 static int fill(Media *m, int want)
 {
-    int rc = m->rd->fill(m, want);
+    int rc = MT(MT_FILL, m->rd->fill(m, want));
     if (rc < 0) return rc;
     if (!rc) {
         MQueue *q = &m->st[m->full].q;
@@ -266,7 +267,7 @@ static int fill(Media *m, int want)
 
 static int put_video(Media *m, const MUnit *u)
 {
-    int rc = m->vdec->put(m->vd, u);
+    int rc = MT(MT_PUT, m->vdec->put(m->vd, u));
     if (rc == OS32_ERR_NOSYS && m->ai >= 0) {
         u32 why = m->st[m->vi].why;
         m->info.v_why = why ? why : MW_UNKNOWN;
@@ -293,7 +294,7 @@ int media_step(Media *m, unsigned long *wait_ms)
         int unit = s->pull ? 1 : media_unit(s, &u);
         if (unit == 1) {
             u32 before = o.frames;
-            int n = m->adec->audio(m->ad, u.p, u.n, s->pull ? 0 : s->q.eof, &o);
+            int n = MT(MT_AUDIO, m->adec->audio(m->ad, u.p, u.n, s->pull ? 0 : s->q.eof, &o));
             if (n < 0) return n;
             if (n) {
                 if (!s->pull) mq_eat(&s->q, n);
@@ -325,7 +326,7 @@ int media_step(Media *m, unsigned long *wait_ms)
     }
     MStream *s = m->vi >= 0 ? &m->st[m->vi] : NULL;
     if (m->wait && (m->peek || m->now >= m->wait->pts)) {
-        int rc = vout_show(&m->vo, m->wait);
+        int rc = MT(MT_COPY, vout_show(&m->vo, m->wait));
         if (rc) return rc;
         /* Count leading B pictures until the next reference after recovery. */
         if (!m->skip_key) m->catching_up = 0;
@@ -337,7 +338,7 @@ int media_step(Media *m, unsigned long *wait_ms)
         return 0;
     }
     if (s && !m->wait && m->v_end != 2) {
-        int rc = m->vdec->get(m->vd, &m->wait);
+        int rc = MT(MT_GET, m->vdec->get(m->vd, &m->wait));
         if (rc < 0) return rc;
         if (rc) {
             if (m->clock) return 0;
@@ -345,7 +346,7 @@ int media_step(Media *m, unsigned long *wait_ms)
             return m->paused ? 0 : start_clock(m);
         }
         MUnit u;
-        int unit = media_unit(s, &u);
+        int unit = MT(MT_UNIT, media_unit(s, &u));
         if (!unit) return fill(m, m->vi);
         if (unit == 2) {
             if (++m->v_end == 1) return put_video(m, NULL);

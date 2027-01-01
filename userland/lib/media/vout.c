@@ -220,7 +220,7 @@ static int overlay_show(MVout *v, const MFrame *f)
         if (rc) return rc;
         if (!p && v->pump && sndl_pump()) return OS32_ERR_IO;
     }
-    int rc = overlay_set(v, i, 0);
+    int rc = MT(MT_SET, overlay_set(v, i, 0));
     if (!rc) v->up_i = i;
     return rc;
 }

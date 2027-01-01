@@ -4,7 +4,7 @@ static int read_at(Mio *f, u64 off, void *dst, u32 n)
 {
     OS32_Off64 pos = {off, off >> 32}, actual;
     if (kapi->sys_lseek64(f->fd, &pos, 0, &actual) ||
-        kapi->sys_read(f->fd, dst, n) != (int)n) return OS32_ERR_IO;
+        MT(MT_READ, kapi->sys_read(f->fd, dst, n)) != (int)n) return OS32_ERR_IO;
     return 0;
 }
 
