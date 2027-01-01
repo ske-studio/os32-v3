@@ -58,7 +58,17 @@ static void exponents(Ac3 *a, Channel *c)
             e += step[j] - 2;
             int count = c->end - pos;
             if (count > repeat) count = repeat;
-            memset(c->exp + pos, e < 0 ? 0 : e > 24 ? 24 : e, count);
+            uint32_t value = e < 0 ? 0 : e > 24 ? 24 : e;
+            if (count == 4) {
+                uint32_t four = value * 0x01010101u;
+                __builtin_memcpy(c->exp + pos, &four, sizeof(four));
+            } else {
+                if (count >= 2) {
+                    uint16_t two = value * 0x0101u;
+                    __builtin_memcpy(c->exp + pos, &two, sizeof(two));
+                }
+                if (count & 1) c->exp[pos + count - 1] = value;
+            }
             pos += count;
         }
     }

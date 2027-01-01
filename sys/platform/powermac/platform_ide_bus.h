@@ -64,10 +64,15 @@ static inline void ide_bus_unit(int drive)
 {
     pm_ide_unit(drive);
 }
-void pm_ide_dma_start(u32 bytes);
-static inline void ide_bus_dma_start(u32 bytes)
+void pm_ide_dma_prepare(const void *src, u32 bytes);
+static inline void ide_bus_dma_prepare(const void *src, u32 bytes)
 {
-    pm_ide_dma_start(bytes);
+    pm_ide_dma_prepare(src, bytes);
+}
+void pm_ide_dma_start(void);
+static inline void ide_bus_dma_start(void)
+{
+    pm_ide_dma_start();
 }
 int pm_ide_dma_active(void);
 static inline int ide_bus_dma_active(void)

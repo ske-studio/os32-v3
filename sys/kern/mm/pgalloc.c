@@ -74,7 +74,6 @@ int pgalloc_audit_ram(u32 pfn)
     return 0;
 }
 
-static int bmp_test(u32 pfn) { return !bit(eligible, pfn) || bit(bitmap, pfn); }
 static void bmp_set(u32 pfn) { bitmap[pfn / BITS_PER_U32] |= 1UL << (pfn % BITS_PER_U32); }
 static void bmp_clear(u32 pfn) { bitmap[pfn / BITS_PER_U32] &= ~(1UL << (pfn % BITS_PER_U32)); }
 

@@ -3,50 +3,93 @@
 #include "ac3_int.h"
 
 typedef struct {
-    const float *next;
+    const int *next;
     int left;
 } Group;
 
-static float dither(Ac3 *a)
+static inline int dither(Ac3 *a)
 {
     uint32_t x = a->seed;
     x ^= x << 13;
     x ^= x >> 17;
     x ^= x << 5;
     a->seed = x;
-    return ((int)((x * 0x9e3779b1u) >> 16) - 32768) * (0.707f / 32768);
+    return (int)((x * 0x9e3779b1u) >> 16) - 32768;
 }
 
-static float mantissa(Ac3 *a, Group *groups, int b)
+/* Align the next code to the sign bit. Only the tail needs a checked read. */
+static inline uint32_t aligned_code(const Ac3 *a, int pos, int bits, int checked)
 {
-    int bits = quantization_bits[b];
-    if (b == 1 || b == 2 || b == 4) {
-        Group *g = groups + b;
-        if (!g->left) {
-            int code = take(a, bits);
-            g->next = b == 1 ? a->q3[code] : b == 2 ? a->q5[code] : a->q11[code];
-            g->left = b == 4 ? 2 : 3;
+    if (checked) return (uint32_t)read_bits(a, pos, bits) << (32 - bits);
+    return be32(a->data + (pos >> 3)) << (pos & 7);
+}
+
+/* Specialize both loops even when the compiler would share their body. */
+static inline __attribute__((always_inline))
+void unpack_codes(Ac3 *a, Group *groups, int i, int checked)
+{
+    static const int q7[] = {-6,-4,-2,0,2,4,6,6};
+    static const int q15[] = {-14,-12,-10,-8,-6,-4,-2,0,2,4,6,8,10,12,14,14};
+    Channel *c = &a->ch[i];
+    int pos = a->bit;
+    for (int j = c->start; j < c->end; j++) {
+        int b = c->bap[j], v;
+        if (!b) {
+            if (!c->dither) continue;
+            v = dither(a);
+        } else if (b >= 6) {
+            int bits = quantization_bits[b];
+            uint32_t code = aligned_code(a, pos, bits, checked);
+            pos += bits;
+            v = (int32_t)code >> (32 - bits);
+        } else if (b == 3 || b == 5) {
+            int bits = quantization_bits[b];
+            int code = aligned_code(a, pos, bits, checked) >> (32 - bits);
+            pos += bits;
+            v = b == 3 ? q7[code] : q15[code];
+        } else {
+            Group *g = groups + b;
+            if (!g->left) {
+                int bits = quantization_bits[b];
+                int code = aligned_code(a, pos, bits, checked) >> (32 - bits);
+                pos += bits;
+                g->next = b == 1 ? a->q3[code] : b == 2 ? a->q5[code] : a->q11[code];
+                g->left = b == 4 ? 2 : 3;
+            }
+            g->left--;
+            v = *g->next++;
         }
-        g->left--;
-        return *g->next++;
+        a->coeff[i][j] = v * a->step[b][c->exp[j]];
     }
-    int code = take(a, bits);
-    if (b == 3 || b == 5) {
-        int levels = (1 << bits) - 1;
-        if (code == levels) code--;
-        return (float)(2 * code - levels + 1) / levels;
-    }
-    int sign = 1 << (bits - 1);
-    return ((code ^ sign) - sign) * a->half[bits - 1];
+    a->bit = pos;
 }
 
 static void unpack(Ac3 *a, Group *groups, int i)
 {
     Channel *c = &a->ch[i];
+    int count = c->end - c->start;
+    if (!c->dither) memset(a->coeff[i] + c->start, 0, count * sizeof(float));
+    /* At most 16 bits per bin, plus room for the final 32-bit load. */
+    if (a->bits - a->bit >= count * 16 + 16)
+        unpack_codes(a, groups, i, 0);
+    else
+        unpack_codes(a, groups, i, 1);
+}
+
+/* LFE comes last, but can consume a group started by another channel. */
+static void skip_lfe(Ac3 *a, Group *groups)
+{
+    Channel *c = &a->ch[LFE];
     for (int j = c->start; j < c->end; j++) {
-        float v = c->bap[j] ? mantissa(a, groups, c->bap[j]) :
-                  c->dither ? dither(a) : 0.0f;
-        if (i != LFE) a->coeff[i][j] = v * a->half[c->exp[j]];
+        int b = c->bap[j];
+        if (b == 1 || b == 2 || b == 4) {
+            if (groups[b].left) {
+                groups[b].left--;
+                continue;
+            }
+            groups[b].left = b == 4 ? 1 : 2;
+        }
+        a->bit += quantization_bits[b];
     }
 }
 
@@ -59,7 +102,7 @@ static void expand(Ac3 *a, int i)
         if (a->phase && i == 1 && a->invert[band]) scale = -scale;
         for (int k = 0; k < 12; k++, j++) {
             float v = a->coeff[CPL][j];
-            if (!shared->bap[j] && c->dither) v = dither(a) / (1 << shared->exp[j]);
+            if (!shared->bap[j] && c->dither) v = dither(a) * a->step[0][shared->exp[j]];
             a->coeff[i][j] = scale * v;
         }
     }
@@ -69,7 +112,6 @@ void ac3_mant(Ac3 *a)
 {
     Group groups[5] = {0};
     int shared = 0;
-    memset(a->coeff, 0, sizeof(a->coeff));
     for (int i = 0; i < a->nch; i++) {
         unpack(a, groups, i);
         if (!shared && a->ch[i].coupled) {
@@ -77,7 +119,7 @@ void ac3_mant(Ac3 *a)
             shared = 1;
         }
     }
-    if (a->h.lfeon) unpack(a, groups, LFE);
+    if (a->h.lfeon) skip_lfe(a, groups);
     for (int i = 0; i < a->nch; i++)
         if (a->ch[i].coupled) expand(a, i);
     if (a->h.acmod == 2) {

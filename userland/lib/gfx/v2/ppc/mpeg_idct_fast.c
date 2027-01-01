@@ -18,6 +18,21 @@ static const s16x8 basis[4] __attribute__((aligned(16))) = {
 #define PAIR(v, i) ((s16x8)vec_splat((s32x4)(v), i))
 #define DOT(a, b, c, d) vec_msum(c, d, vec_msum(a, b, zero))
 
+static inline void store_row(short *out, int y, s16x8 r)
+{
+    if (!((u32)out & 15)) {
+        vec_st(r, y * 16, out);
+    } else {
+        /* stvewx が選ぶ語に合わせて上下を入れ替える。 */
+        vector signed int words = (vector signed int)vec_sld(r, r, 8);
+        int *dst = (int *)(out + y * 8);
+        vec_ste(words, 0, dst);
+        vec_ste(words, 4, dst);
+        vec_ste(words, 8, dst);
+        vec_ste(words, 12, dst);
+    }
+}
+
 /* レジスタの退避も能力判定より後に置く。 */
 static __attribute__((noinline)) int idct_altivec(const short in[64], short out[64])
 {
@@ -70,17 +85,7 @@ static __attribute__((noinline)) int idct_altivec(const short in[64], short out[
     for (int y = 0; y < 8; y++) {
         s16x8 r = vec_packs(result[0][y], result[1][y]);
         r = vec_max(vec_splats((short)-256), vec_min(r, vec_splats((short)255)));
-        if (!((u32)out & 15)) {
-            vec_st(r, y * 16, out);
-        } else {
-            /* stvewx が選ぶ語に合わせて上下を入れ替える。 */
-            vector signed int words = (vector signed int)vec_sld(r, r, 8);
-            int *dst = (int *)(out + y * 8);
-            vec_ste(words, 0, dst);
-            vec_ste(words, 4, dst);
-            vec_ste(words, 8, dst);
-            vec_ste(words, 12, dst);
-        }
+        store_row(out, y, r);
     }
     return 1;
 }
@@ -90,7 +95,55 @@ int mpeg_idct_fast(const short in[64], short out[64])
     if (!mpeg_fast_have() || (((u32)in | (u32)out) & 7)) return 0;
     return idct_altivec(in, out);
 }
+
+/* T[y][7] * T[x][7]。下半分は上半分の行を左右反転する。 */
+#define PRODUCT(t) {{(t)*3196, (t)*-9102, (t)*13623, (t)*-16069}, \
+                    {(t)*16069, (t)*-13623, (t)*9102, (t)*-3196}}
+static const s32x4 product[4][2] __attribute__((aligned(16))) = {
+    PRODUCT(3196), PRODUCT(-9102), PRODUCT(13623), PRODUCT(-16069)
+};
+#undef PRODUCT
+
+static __attribute__((noinline)) int flat_altivec(int dc, int tail, short out[64])
+{
+    int q = dc * 11585, h = (q + 16384) >> 15;
+    int high = h * 11585 + 16384, low = (q - h * 32768) * 11585;
+    const s16x8 minval = vec_splats((short)-256), maxval = vec_splats((short)255);
+    if (!tail) {
+        s16x8 r = vec_splats((short)((high + (low >> 15)) >> 15));
+        r = vec_min(maxval, vec_max(minval, r));
+        for (int y = 0; y < 8; y++) store_row(out, y, r);
+        return 1;
+    }
+    const mask reverse = {14,15,12,13,10,11,8,9,6,7,4,5,2,3,0,1};
+    const vector unsigned int shift = vec_splats(15u);
+    s32x4 hi = vec_splats(high), lo = vec_splats(low);
+    for (int y = 0; y < 4; y++) {
+        s32x4 a = product[y][0], b = product[y][1];
+        if (tail == 2 || tail == -2) { a += a; b += b; }
+        if (tail < 0) { a = lo - a; b = lo - b; }
+        else { a = lo + a; b = lo + b; }
+        a = vec_sra(hi + vec_sra(a, shift), shift);
+        b = vec_sra(hi + vec_sra(b, shift), shift);
+        s16x8 r = vec_min(maxval, vec_max(minval, vec_packs(a, b)));
+        store_row(out, y, r);
+        store_row(out, 7-y, vec_perm(r, r, reverse));
+    }
+    return 1;
+}
+
+int mpeg_flat_fast(int dc, int tail, short out[64])
+{
+    if (((u32)out & 7) || !mpeg_fast_have()) return 0;
+    return flat_altivec(dc, tail, out);
+}
 #else
+int mpeg_flat_fast(int dc, int tail, short out[64])
+{
+    (void)dc; (void)tail; (void)out;
+    return 0;
+}
+
 int mpeg_idct_fast(const short in[64], short out[64])
 {
     (void)in; (void)out;

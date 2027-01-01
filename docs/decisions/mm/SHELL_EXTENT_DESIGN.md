@@ -108,13 +108,13 @@ memmap.h・paging.h・kstack_hw.h は hwdev の契約に入っている (kdebug.
         if (end > limit_pfn || dir != LEDGER_BOTTOM_UP || first >= end || n == end - first ||
             first >= hi || end <= lo)
             return alloc_span(owner, n, first, end, dir, pfn);
-        return (first < lo && alloc_span(owner, n, first, lo, LEDGER_BOTTOM_UP, pfn)) ||
-               (end > hi && alloc_span(owner, n, hi, end, LEDGER_BOTTOM_UP, pfn)) ||
+        return (end > hi && alloc_span(owner, n, hi, end, LEDGER_BOTTOM_UP, pfn)) ||
+               (first < lo && alloc_span(owner, n, first, lo, LEDGER_BOTTOM_UP, pfn)) ||
                alloc_span(owner, n, first > lo ? first : lo, end < hi ? end : hi,
                           LEDGER_TOP_DOWN, pfn);
     }
 
-- 伸び代 = [0x500000, 0x7E0000)。新しい数は無い (どちらも今ある定数)。順は SLACK → 伸び代より上 → 伸び代の中を上から。TOP_DOWN と番地の名指し (n == end - first) は今のまま。境をまたぐ連続は元から取れない (下は固定の区間、上は DMA の池)。
+- 伸び代 = [0x500000, 0x7E0000)。新しい数は無い (どちらも今ある定数)。順は 伸び代より上 → SLACK → 伸び代の中を上から (広い所を先に見る、ユーザー 2027-01-01)。TOP_DOWN と番地の名指し (n == end - first) は今のまま。境をまたぐ連続は元から取れない (下は固定の区間、上は DMA の池)。
 - 見た目は変わらない。常駐の確保の物理の番地が、0x500000 の上から 0x800000 以上 (8〜9 MB 機では 0x7E0000 の下から) へ動く。
 - 触る既存: 本物の pgalloc を組むホスト検査 (gfx2 の pgalloc_pin・gfx2_upload_copy・gfx2_video_order、kselftest/devres_ledger_commit、hdd_staging/pool.c)、registry.toml:3304-3326 の変異 (pgalloc_owner.inc の文字列を置き換える。old の文字列を崩さない)、ゲストの自己診断 gfx_ledger.inc・gfx2_map.inc・pool_model.inc。番地を固定で見ていて落ちたら、範囲で見る形に直す (os32-test-basis)。
 

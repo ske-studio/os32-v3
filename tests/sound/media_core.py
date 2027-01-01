@@ -370,7 +370,7 @@ def verify(config):
                            cwd=tmp, check=True)
             return [Path(tmp) / p.with_suffix(".o").name for p in files]
 
-        link = "-Wl,--gc-sections,--wrap=gfx2_mpeg_items,--wrap=vout_show"
+        link = "-Wl,--gc-sections,--wrap=gfx2_mpeg_items,--wrap=mpeg_cpu_run,--wrap=vout_show"
         base = objects(common)
         run("cc", link, *base, "-o", player)
         patent = Path(tmp) / "player_pat"
@@ -426,6 +426,16 @@ def verify(config):
                 i = data.index(bytes.fromhex("000001b5")) + 5
                 data[i] = (data[i] & ~6) | 4  # chroma_format 4:2:2
             pcm = subprocess.check_output([player, "video", str(scene)], input=data, timeout=10)
+            if scene == 13:
+                pts = subprocess.check_output([player, "video", "whole"], input=data, timeout=10)
+                if len(pts) != 60 * 8 or pts != pcm:
+                    raise Failure("MPEG-2 device timestamps")
+                subprocess.run([player, "video", "whole-late"], input=data, check=True, timeout=10)
+                # Keep only the opening sequence header and extension.
+                seq = data[:data.index(bytes.fromhex("000001b8"))]
+                single = seq + data[len(seq):].replace(seq, b"")
+                assert single.count(b"\0\0\1\xb3") == 1
+                subprocess.run([player, "video", "whole-seek"], input=single, check=True, timeout=10)
             if scene == 12 and not any(pcm):
                 raise Failure("MPEG-2 PS silence")
         subprocess.run([player, "video", "20"], input=gray_mpeg1(), check=True, timeout=10)

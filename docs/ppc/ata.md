@@ -284,7 +284,7 @@ CD・HDD・網のどれから起動しても同じで、netcd が先に `cd0` �
 結線は §1 の Apple Developer Note、窓とレジスタ幅は §3 の NetBSD
 `sys/arch/macppc/dev/wdc_obio.c` を参照。
 
-## MacIO の HDD 読み取り
+## MacIO の HDD の読み書き
 
 OF の reg が 16 B 以上で第 1 窓が 0x204 B 以上なら、reg[2] から DBDMA の
 0x100 B を写す。ata-4 は UDMA4、ほかは MWDMA2 が上限。Kauai、窓や領域を
@@ -292,7 +292,7 @@ OF の reg が 16 B 以上で第 1 窓が 0x204 B 以上なら、reg[2] から D
 [転送モード](../design/drivers/ata/ide_mode.md) と [完了判定](../design/drivers/ata/ide_dma.md) は共通側が決める。
 
 `sys/platform/powermac/ide_dma.c` は上位から取った連続 16 頁を dcbf で同期し、
-最大 32 KiB の INPUT_MORE / INPUT_LAST と STOP を DMA 池の 1 頁に置く。
+最大 32 KiB の INPUT_MORE / INPUT_LAST (書きは OUTPUT_MORE / OUTPUT_LAST) と STOP を DMA 池の 1 頁に置く。
 両系統で共用し、呼び手の整列は問わない。手本は N/sys/arch/macppc/dev/wdc_obio.c:487–512、
 N/sys/arch/macppc/dev/dbdma.c:43–76、F/sys/powerpc/powermac/ata_dbdma.c:129–186。
 

@@ -1,6 +1,6 @@
 /* 表は pl_mpeg (MIT、Dominic Szablewski) を引き、流れは同作の plm_video_decode_slice・plm_video_decode_macroblock・plm_video_decode_motion_vector・plm_video_decode_block を手本にした。 */
 #include "mpv_vlc.h"
-#include "os32_gfx2_mpeg.h"
+#include "gfx/v2/mpeg_int.h"
 
 typedef struct {
     GFX2_MpegHead head;
@@ -279,6 +279,7 @@ static void head1(Mpv *d, MpvBits *b)
 static int mpv_put(void *ctx, const MUnit *u)
 {
     Mpv *d = ctx;
+    if (d->vo->whole) return whole_put(d->vo, d->s, u);
     if (d->have) return 1;
     if (!u) {
         d->end = 1;
@@ -396,6 +397,7 @@ static int frame(Mpv *d, MFrame **out, int index, s64 pts)
 static int mpv_get(void *ctx, MFrame **out)
 {
     Mpv *d = ctx;
+    if (d->vo->whole) return whole_get(d->vo, out);
     if (!d->have) {
         if (!d->end || !d->nref || d->ret) return 0;
         d->ret = 1;
@@ -412,18 +414,23 @@ static int mpv_get(void *ctx, MFrame **out)
                     p->type == MPV_P ? fa[dst ^ 1].frame : (GFX2_VideoFrame){0};
         h->src[1] = is_b ? fa[old].frame :
                     k && p->type == MPV_P ? fa[dst].frame : (GFX2_VideoFrame){0};
-        u32 step = d->vo->dec == 2 ? 4 * d->cols : p->count;
+        int cpu = d->vo->dec == 2;
+        int rc = cpu ? mpeg_cpu_begin(d->vo->g, h) : 0;
+        if (rc < 0) return rc;
+        u32 step = cpu ? 4 * d->cols : p->count;
         const u32 *level = p->level;
         for (u32 i = p->start; i < p->start + p->count; i += step) {
-            if (i && d->vo->pump && sndl_pump()) return OS32_ERR_IO;
+            if (i && d->vo->pump && sndl_pump()) {
+                rc = OS32_ERR_IO;
+                break;
+            }
             u32 left = p->start + p->count - i;
             if (step > left) step = left;
-            int rc = gfx2_mpeg_items(d->vo->g, h, d->item + i, step, level);
-            if (rc < 0) return rc;
-            if (step == left) break;
-            for (u32 j = i; j < i + step; j++)
-                for (int b = 0; b < 6; b++) level += d->item[j].n[b];
+            if (cpu) level = mpeg_cpu_run(h, d->item + i, step, level);
+            else rc = gfx2_mpeg_items(d->vo->g, h, d->item + i, step, level);
         }
+        if (cpu) mpeg_cpu_end();
+        if (rc < 0) return rc;
     }
     d->have = 0;
     if (is_b) return frame(d, out, dst, d->pts);
@@ -441,6 +448,7 @@ static int mpv_get(void *ctx, MFrame **out)
 static void mpv_flush(void *ctx)
 {
     Mpv *d = ctx;
+    if (d->vo->whole) { whole_flush(d->vo); return; }
     d->nref = d->have = d->end = d->broken = 0;
 }
 
