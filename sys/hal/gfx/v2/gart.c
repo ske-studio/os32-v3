@@ -1,5 +1,6 @@
 /* HAL v2 GART page table and ownership, HAL_V2_DESIGN §8. */
 #include "gfx2_int.h"
+#include "kprintf.h"
 
 struct gart_table {
     struct layer_pages mem;
@@ -21,6 +22,22 @@ static int gart_resize(struct gart_table *t, u32 slots)
     t->pfns = P2V(t->mem.pfn * MEM_PAGE_SIZE);
     t->owners = t->pfns + slots;
     return 0;
+}
+
+/* THROWAWAY (r128-pull): room for the 18-picture queue */
+void r128_pull_room(struct gfx2_adapter *a)
+{
+    u32 i;
+    extern u32 pgalloc_free_below(u32 end);
+    u32 top = 0, sum = 0, lim = a->be->gart_pfn_limit;
+    if (!lim) lim = pgalloc_limit_pfn();
+    for (i = 0; i < a->heap.n; i++) {
+        if (a->heap.blk[i].used) continue;
+        sum += a->heap.blk[i].bytes;
+        if (a->heap.blk[i].bytes > top) top = a->heap.blk[i].bytes;
+    }
+    kprintf(KLOG_ATTR, "PULL free: pages below %u MB %u, all %u, card heap largest %u total %u of %u\n",
+            lim >> 8, pgalloc_free_below(lim), pgalloc_free_pages(), top, sum, a->heap.size);
 }
 
 int gfx2_gart_alloc(struct gfx2_adapter *a, struct gfx2_surf *s, u32 owner)

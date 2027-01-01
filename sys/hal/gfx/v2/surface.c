@@ -191,6 +191,7 @@ int gfx2_surf_new_ex(struct gfx2_adapter *a, const GFX2_SurfaceSpec *p, u32 owne
     struct gfx2_caller c;
     if (!surf_spec_valid(p)) return OS32_ERR_INVAL;
     u8 pool = p->pool;
+    if (pool == GFX2_POOL_GART) { extern void r128_pull_room(struct gfx2_adapter *); r128_pull_room(a); }
     struct gfx2_surf tmp = {.adapter = a->index, .alloc_ag = a->gen, .owner = owner,
         .w = p->w, .h = p->h, .d = p->d, .fmt = p->fmt, .pool = pool, .usage = p->usage,
         .shape = p->shape, .levels = p->levels, .samples = p->samples, .tiling = p->tiling,

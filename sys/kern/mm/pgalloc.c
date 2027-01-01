@@ -418,4 +418,11 @@ int pgalloc_range_has_ram(u32 first, u32 end)
 
 u32 pgalloc_total_pages(void) { return total_pages; }
 u32 pgalloc_free_pages(void) { return total_pages - used_pages; }
+u32 pgalloc_free_below(u32 end) /* THROWAWAY (r128-pull) */
+{
+    u32 n = 0;
+    if (end > limit_pfn) end = limit_pfn;
+    for (u32 i = 0; i < end; i++) n += bit(eligible, i) && !bit(bitmap, i);
+    return n;
+}
 u32 pgalloc_limit_pfn(void) { return limit_pfn; }
