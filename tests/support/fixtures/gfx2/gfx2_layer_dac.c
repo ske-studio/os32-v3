@@ -91,13 +91,6 @@ static int reset_fault(bool fail_again)
     } else {
         if (key_writes != 3 || f.ext_dac[0x50] != (u8)key || f.ext_dac[0x51] != key >> 8 ||
             f.ext_dac[0x52]) return 3;
-        if (!fail_again) {
-            /* At the old depth a reset preserves the logical key unless
-             * the failed reset adopted the new depth prematurely. */
-            d.mode.selected.depth = 8;
-            if (trident_video_reset(&d) || d.video.color_key != key ||
-                f.ext_dac[0x50] != (u8)key || f.ext_dac[0x51]) return 2;
-        }
     }
     return no_restore ? 0 : 4;
 }

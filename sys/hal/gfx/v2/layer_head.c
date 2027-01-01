@@ -217,6 +217,10 @@ static int transition(struct layer_head *h, u32 kind, struct layer_candidate c[2
             c[i].how = c[i].blit = 0;
             continue;
         }
+        if (!i && kind == 1 && h->res[0].issued) {
+            res[0] = h->res[0]; /* Keep the overlay unless the software cursor overlaps it. */
+            continue;
+        }
         if (!i && (c[i].video || c[i].frame[0])) {
             if (kind != 0) {
                 rc = reroute(h, &c[i]);
@@ -239,11 +243,12 @@ static int transition(struct layer_head *h, u32 kind, struct layer_candidate c[2
         }
     }
     if (c[0].how == GFX2_HOW_HW && c[1].how == GFX2_HOW_SW && overlay_overlap(c[0].box, c[1].box)) {
+        res[0] = (struct layer_res){0};
         c[0].how = GFX2_HOW_SW;
         c[0].blit = 0;
     }
 
-    for (int i = 0; i < 2; ++i) {
+    for (int i = res[0].issued; i < 2; ++i) {
         if (c[i].blit || c[i].how != GFX2_HOW_HW) continue;
         if (i == 1) res[i] = h->res[i]; /* Fixed cursor reservation. */
         rc = h->io->prepare(h->bind_ctx, &c[i], &res[i], dl_us);
@@ -280,7 +285,7 @@ static int transition(struct layer_head *h, u32 kind, struct layer_candidate c[2
     }
     rc = layer_repaint_change(h, c, kind);
     if (rc) goto lost;
-    for (int i = 0; i < 2; ++i)
+    for (int i = res[0].issued; i < 2; ++i)
         if (!c[i].blit && c[i].how == GFX2_HOW_HW &&
             h->io->display(h->bind_ctx, &c[i], &res[i], dl_us)) goto lost;
     if (c[0].visible && c[0].blit && (kind != 1 || !h->current[0].blit) &&

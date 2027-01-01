@@ -148,6 +148,7 @@ sbrk 用の 64 KiB を足してページ境界へ切り上げ、そこを sbrk �
 exec_heap・guard・40 KiB のスタックも同じ幅だけ上げる。
 追加分は 0x500000 から連続で取り、終了・切替・起動失敗で返す。
 通常の下からの確保は DMA の池より上、SLACK、最後に伸び代の上端からの順に探す。
+アプリのページを続けて取る時 (`pgalloc_alloc_next`) は、DMA の池より上だけ前のページの次から探す。
 DMA の池が始まる 0x7E0000 まで空いていれば像は最大 3,604 KiB。
 gshell の追加分を取れなければ CUI へ戻る。
 [常駐シェルの配置設計](decisions/mm/SHELL_EXTENT_DESIGN.md)を参照。

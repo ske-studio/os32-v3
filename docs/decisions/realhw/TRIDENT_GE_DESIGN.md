@@ -18,10 +18,10 @@
 | 0 | 初期化と待ち (OPERMODE = 深さ \| pitch \| 0x100) | A:97-114・226-277 | tri_accel_init、tri_sync、tri_clear_sync | **S1** (土台) |
 | 1 | 単色の塗り、ROP 16 種 | A:158-160・449-476 | tri_fill | **S1** (FILL。16 種とも HW) |
 | 2 | 画面内の写し 4 向き、ROP 16 種 | A:162-169・280-325 | tri_copy、tri_copy_direction | **S2** (COPY。copy_rop の表に有る 16 種だけ HW、P に依る三入力は SW) と確定 (V → 表示面) |
-| 3 | 軸平行の実線 | A:147・363-380 | tri_line の dmin==0 の枝 | **S3** (LINE、ROP 16 種) |
-| 4 | 斜めの実線 (Bresenham、誤差項 12 bit) | A:143-146・328-360 | tri_line | **S4** |
+| 3 | 軸平行の実線 | A:147・363-380 | tri_line の dmin==0 の枝 | **S3** (LINE、ROP 16 種。TH-1 で切れた線も長辺 1023 以下なら HW) |
+| 4 | 斜めの実線 (Bresenham、誤差項 12 bit) | A:143-146・328-360 | tri_line | **S4** (切れた線は S3 と同じ上限) |
 | 5 | 深さ: 8 bpp / 16 bpp (565) | D:2346-2357 | tri_accel_init | 8 bpp は S1 から、565 は **S5**。32 bpp は V が入らないので作らない (確定、§3)。24 bpp は手本も NoAccel |
-| 6 | 単色 8×8 柄の塗り (透明あり) | A:171-181・509-562 | tri_pattern_upload、tri_pattern | **S6** (FILL + F_PAT、kind==1。色柄は SW) |
+| 6 | 単色 8×8 柄の塗り (透明あり) | A:171-181・509-562 | tri_pattern_upload、tri_pattern | **S6** (FILL + F_PAT、kind==1。色柄と幅を越える有効色は SW) |
 | 7 | 色鍵つきの写し | X:369、A:164・291-300 | tri_copy の transparent | **S7** (SRCKEY だけ)。DSTKEY は作らない (手本に使い方が無い) |
 | 8 | 破線 | A:149-156・383-446 | tri_line の dash の枝 | 作らない (公開の口が無い。LINE は CLIP だけ受ける、H/plan_actual.c fields) |
 | 9 | 色 8×8 柄 / CPU からの 1 bpp 展開 | `#if 0` (A:183「Not convinced this works 100% yet」/ A:196「only seems to work 95% of the time」) | 無い | 作らない (手本が外す・不具合の注記) |
@@ -35,7 +35,7 @@ VRAM の配置 (2 MiB の中、塊は柄 64 B → カーソル 16,384 B → V �
 ```c
 /* T/trident.h */
 enum { TRI_GE_BASE = 1, TRI_GE_FILL = 2, TRI_GE_COPY = 4, TRI_GE_LINE_HV = 8, TRI_GE_LINE_BRES = 16, TRI_GE_D565 = 32, TRI_GE_PATTERN = 64, TRI_GE_SRCKEY = 128 };
-#define TRI_GE_ALL (TRI_GE_BASE | TRI_GE_FILL | TRI_GE_COPY | TRI_GE_LINE_HV | TRI_GE_LINE_BRES)  /* 入った段の bit だけ。段ごとに足す。外の bit は mask が INVAL */
+#define TRI_GE_ALL 255  /* 8 bit の全部 (S1〜S7)。外の bit は mask が INVAL */
 #define TRI_GE_DEFAULT (S1〜S4 の 5 bit = 31)      /* 2026-12-22 に 0 から (ユーザー「両方OK」、§7-1)。#ifndef で囲む (試験が -D で替えられる)。実機で合格した bit だけ PM が足す 1 か所 */
 #define TRI_VRAM_LIMIT_BYTES 0x00200000u        /* 2 MB (実測)。SPR の申告は 4 MB */
 /* 足す欄: tri_settings に u32 ge、trident_device に struct tri_draw *draw (V の持ち主、無ければ NULL) */
@@ -46,7 +46,7 @@ void trident_draw_drop(struct trident_device *, bool pull);  /* trident_draw.c: 
 if (!device.res) device.settings.ge = TRI_GE_DEFAULT;        /* 最初の prepare だけ (device は .bss のまま) */
 device.settings.vram_bytes = TRI_VRAM_LIMIT_BYTES;           /* 数えるのは既存の tri_usable_bytes。resources.c は触らない */
 /* T/mode_640.c tri_mode_prepare と、仮の pitch T/backend_trident.c trident_backend_prepare (同じ式)。BASE・D565 は次の mode 設定 (GUI の起動) から効く */
-bool ge_mode = (d->settings.ge & TRI_GE_BASE) && m.bpp == 8;  /* S5 で || (m.bpp == 16 && (ge & TRI_GE_D565)) を足す */
+bool ge_mode = (d->settings.ge & TRI_GE_BASE) && (m.bpp == 8 || (m.bpp == 16 && (d->settings.ge & TRI_GE_D565)));
 if (d->settings.no_accel || m.bpp == 24 || (d->settings.ram_fallback && !ge_mode)) m.flags |= TRI_MODE_NOACCEL;
 /* T/trident_draw.h — struct tri_draw に足す欄 (device・layers・surface・ram = RAM の像は今のまま)。bind_screen で 0 に */
     u32 mode_id;                               /* bind した mode (m->id)。bind は mode 設定の前に来る */
@@ -74,12 +74,13 @@ static int check_native(void *ctx, const struct gfx2_exec *ex, u32 *how)
         if (op->rop == GFX2_ROP_PATCOPY && ones == 0xffu && op->fg.v >= 256) return 0;  /* INVAL で断るのは今の HAL (H/plan_actual.c gfx2_plan_route) */
         need = TRI_GE_FILL;                                    /* FILL・LINE の rop は 16 種とも pattern_rop に有る (H/plan_actual.c fields) */
     } else if (op->op == GFX2_OP_FILL && f == GFX2_F_PAT && ex->pat->kind == 1 &&
-               t->device->accel.pattern.allocated) need = TRI_GE_PATTERN;                           /* S6: 見るのは kind だけ (mono は run で) */
+               t->device->accel.pattern.allocated && ex->pat->fg.v <= ones &&
+               ((ex->pat->bg.x & GFX2_CX_TRANSPARENT) || ex->pat->bg.v <= ones)) need = TRI_GE_PATTERN; /* S6: 柄の領域と、前景・背景の色の幅 */
     else if (op->op == GFX2_OP_COPY && ex->src == ex->dst && !f && tri_rop_index(op->rop, true) >= 0)
         need = TRI_GE_COPY;                                                                         /* S2 */
     else if (op->op == GFX2_OP_COPY && ex->src == ex->dst && f == GFX2_F_SRCKEY &&
              op->skey.v == op->skey.x && op->skey.v < ones) need = TRI_GE_SRCKEY;                   /* S7: 範囲鍵・全 1・幅を越える鍵・DSTKEY・両鍵・F_PAT は SW */
-    else if (op->op == GFX2_OP_LINE && line_inside(op, &ex->clip))  /* 始点 (dx,dy) と終点 (sx,sy) が clip の中。はみ出す線は SW */
+    else if (op->op == GFX2_OP_LINE)  /* 切り抜きで切れる線は見える所だけを描く (TRIDENT_2D_DESIGN §2-5) */
         need = (op->sx == op->dx || op->sy == op->dy) ? TRI_GE_LINE_HV : TRI_GE_LINE_BRES;          /* S3・S4 */
     else return 0;
     if ((t->device->settings.ge & need) && v_get(t)) *how = GFX2_HOW_HW;
@@ -130,12 +131,14 @@ static int run_native(void *ctx, const struct gfx2_exec *ex, const struct native
 | 戻る道 | `tri ge mask <10 進>` (§7) でその bit を落とすと、次の命令から check_native が NOSUPPORT を返して HAL の SW。V と他の機能はそのまま。COPY を落とすと確定は RAM からの行書き。BASE は CUI でだけ変えられる (GUI 中は BUSY)。親の退避と復元で pitch・面の長さを一致させるため。BASE の変更は次の GUI の起動から効く。mask は再起動で既定 (TRI_GE_DEFAULT) に戻る。 |
 
 ## 5 段の表
-各段は既定 0 で main に入り (S1〜S4 の今の既定は §7-1)、挙動は今と同じ (S1 の上限 2 MiB だけは bit に依らず効き、動画の面も 2 MiB の下に取られる)。止まれる区切りは各段の取り込みの後で、S1 は土台のコミットだけでも切り分けられる (実機の mask 1)。段を入れる時に TRI_GE_ALL へその bit を足す。実機合格のたびに PM が TRI_GE_DEFAULT へ bit を足す (1 行 + 票) と、その機能が製品の既定になる。行は見積もり。
+TH-1 以降の線と柄の条件、動画の層に V を返す手順は [2D 設計](TRIDENT_2D_DESIGN.md) §2・§3 を参照。既定は 31、全機能の試験は mask 255。
+
+各段は main に入っていて TRI_GE_ALL は 255。既定に無い bit の挙動は段の前と同じ (S1〜S4 の今の既定は §7-1)。S1 の上限 2 MiB だけは bit に依らず効き、動画の面も 2 MiB の下に取られる。止まれる区切りは各段の取り込みの後で、S1 は土台のコミットだけでも切り分けられる (実機の mask 1)。実機合格のたびに PM が TRI_GE_DEFAULT へ bit を足す (1 行 + 票) と、その機能が製品の既定になる。行は見積もり。
 | 段 | bit | ファイルと足す行の目安 | 利用者から見える確かめ |
 |---|---|---|---|
 | S1 土台 + 2 MiB + V + 塗り | 1・2 | 取り込みは 1 段、コミットは 2 つ。**土台**: T/trident.h (+14)、T/backend_trident.c (+7: prepare の 2 行と仮の pitch)、T/mode_640.c tri_mode_prepare (+2)、sys/include/tri_command_contract.h (+1: TRI_TEST_GE_MASK = 11、版は上げない)、T/diag/trident_command_test.c (+10)、userland/shell/cmd_tri.c (+8)。**V と塗り**: T/trident_draw.h (+8)、T/trident_draw.c (+120)、T/accel.c (+9: tri_rop_index)、T/present.c (+14: tri_v_sync_bind)、T/backend_trident.c (+1)・T/lifecycle.c (+1) の drop、userland/diag/pc98/gfx2_ge.c (新設 約 180) と登録 6 か所 (§6)、試験 (約 520)。製品は約 195 行 | mask 1 の GUI の起動・窓・端末・子の往復・CUI への戻りが今と同じ。mask 3 で `gfx2_ge fill` が PASS、gshell の塗り・枠 (userland/gshell/src/gx.rs hline・vline・rect) が今と同じ |
 | S2 写し + 確定 | 4 | T/trident_draw.c (+30)、gfx2_ge (+40)、試験 (+90) | 窓を掴んで動かして離した後 (userland/gshell/src/movecopy.rs copy_valid)・mdview のスクロールが今と同じ、`gfx2_ge copy` が PASS |
-| S3 軸平行の線 | 8 | T/trident_draw.c (+28: LINE の枝・line_inside・v_line)、gfx2_ge (+25)、試験 (+60) | hello_gfx・bench の縦横の線が今と同じ、`gfx2_ge hv` が PASS |
+| S3 軸平行の線 | 8 | T/trident_draw.c (+28: LINE の枝・v_line)、gfx2_ge (+25)、試験 (+60) | hello_gfx・bench の縦横の線が今と同じ、`gfx2_ge hv` が PASS |
 | S4 斜めの線 | 16 | T/trident_draw.c (+2: bit の分け。式は S3 の v_line)、gfx2_ge 8 象限 (+30)、fake と試験 (+70) | gshell の閉じるボタンの × (userland/gshell/src/chrome.rs line_in) が今と同じ形、`gfx2_ge line` が PASS。合わなければ bit を立てない |
 | S5 565 | 32 | T/trident.h (+1: tri_vram_state に ledger_bytes)、T/vram.c (+6: ledger_bytes = tri_vram_display_max_bytes を 1 回だけ = 1,228,800、first_off = その mode の表示面の終わり pitch×vd)、configure の 2 か所 T/lifecycle.c client_init・T/backend_trident.c tri_hal_mode を ledger_bytes に (各 1 行)、mode の式 2 か所 (+2)、gfx2_ge の 565 (+15)、試験 (+70) | `gfx2_ge all 565` が PASS、その間の画面の目視 (gfx2draw に 565 の引数は無い) |
 | S6 単色 8×8 柄 | 64 | T/trident_draw.c (+18)、gfx2_ge (+40)、fake と試験 (+80) | 今の使い手は居ない (基準により作る)。`gfx2_ge pat` の絵と合否 (§10 の 1)、GUI の絵が今と同じ |
@@ -150,8 +153,8 @@ static int run_native(void *ctx, const struct gfx2_exec *ex, const struct native
 |---|---|---|
 | S1 | (条件) ge=0 は全 mode が今の pitch・GE 初期化なし・NOSUPPORT。BASE だけは 8 bpp が pitch 1024・GE 初期化・V は取らない。565・XRGB は今の道。どの塊も 2 MiB の下。mask の未知の bit は INVAL (tri_cui)。(画素) FILL の ROP 16 種と clip つきが SW と一致、LFB の読みは stale の [左,右) だけ、rows(書き) は RAM と V の両方、GE → 部分の rows 書き → 読み、確定の後の表示面 = DRAW、INDEX8 の PATCOPY で fg≥256 は INVAL のまま。(寿命) mode 切替が BUSY にならず RAM が新しい、解放で塊が残らない、重ねの解除後に下絵 = DRAW | ROP の番号違い (tri_rop_index の表を取り違える)、clip 無視 (ex->clip でなく op の矩形)、v_mark を省く |
 | S2 | 重なる写し 4 向き × ROP 2 種 (SRCCOPY と D に依る 0x66) が SW と一致、clip で欠けた時の元の座標、copy_rop に無い ROP (0xCA) は NOSUPPORT、確定は GE の写し 1 回で LFB の CPU 書き 0、層の行は CPU のまま | 向きを固定、確定の向きの設定を省く、元の clip のずらしを省く |
-| S3 | mask 0・1・3・7 は線が SW、15 は両端が clip 内なら軸平行線を GE へ。4 向き × 長さ 1・2・29、16 ROP が SW と一致 (終点を除く)、長さ 0 は何もしない。実機の hv は端から端も比較 | 長さを 1 多く、逆向きの起点の補正 (accel.c tri_line) を省く |
-| S4 | 8 象限 × 傾き 4 種 (長辺 29 の誤差 0 を含む) が SW と一致、clip をはみ出す線は NOSUPPORT。GE の増分の 2 倍と同点の進み方は実機の記録で決めた (§3 の v_line) | 誤差項を ±1 ずらす、YMAJ を落とす、line_inside を常に真 |
+| S3 | mask 0・1・3・7 は線が SW、15 は軸平行線を GE へ。4 向き × 長さ 1・2・29、16 ROP が SW と一致 (終点を除く)、長さ 0 は何もしない。実機の hv は端から端も比較 | 長さを 1 多く、逆向きの起点の補正 (accel.c tri_line) を省く |
+| S4 | 8 象限 × 傾き 4 種 (長辺 29 の誤差 0 を含む) が SW と一致。切り抜きで切れる線は [TRIDENT_2D_DESIGN](TRIDENT_2D_DESIGN.md) §2-5。GE の増分の 2 倍と同点の進み方は実機の記録で決めた (§3 の v_line) | 誤差項を ±1 ずらす、YMAJ を落とす |
 | S5 | 565 で V が取れ表示面と重ならず終わりが 1,998,848 B、mode を替えても configure へ渡る長さは 1,228,800 B (切替が落ちない)、INDEX8 の V も 2 MiB の下 | first_off を固定のまま、configure に first_off を渡す |
 | S6 | 位相 8×8 (起点を 8 通りずらす)、透明、1 回の submit に柄 2 つ、色柄は NOSUPPORT | 整列 pitch×8 を外す、upload を省く |
 | S7 | 鍵と一致・不一致の画素、鍵の次の無鍵 COPY、範囲鍵・全 1 の鍵・DSTKEY は NOSUPPORT | 鍵の後の tri_sync を省く、範囲鍵を通す |
@@ -176,6 +179,7 @@ static int run_native(void *ctx, const struct gfx2_exec *ex, const struct native
 - 通った bit だけ PM が TRI_GE_DEFAULT に足す。不具合の見つけ方: gfx2_ge の不一致、または利用者の絵の乱れ → `tri ge mask` でその bit だけ落として消えるかで機能を特定し、§2 のその行を「作らない (実機の不具合)」に書き換えてログの場所を票に書く。終わりは `gfxmode geforce` → `reboot`。
 
 ### 7-1 実機の結果 (Ra266、2026-12-22、main ea0b685・fbffc68・ef65fa6)
+- TH-1〜3 の追加確認は `gfxdiag ge` で 8・16 bit の柄・鍵・切れた線を mask 255 と 63 で比べる。32 bit は SW 比較。実機での採否は [2D 設計](TRIDENT_2D_DESIGN.md) §7 に従う。
 | 段 | 画素 (gfx2_ge) | GUI の目視 (カメラ) |
 |---|---|---|
 | S1 土台 (mask 1) | — | mask 0 と同じ |
@@ -189,7 +193,8 @@ static int run_native(void *ctx, const struct gfx2_exec *ex, const struct native
 
 ## 8 作らない物と、別の票へ送る物
 - 作らない (手本が外す・手本に無い): 破線、色 8×8 柄、CPU からの 1 bpp 展開、HW クリップ、planemask、画素の持ち込み・読み戻し・拡縮・α・ROP4、DSTKEY、flip (手本に裏面の使い方が無い。2026-12-12 の「8 bpp から実の flip を足す」は取り下げ — ユーザーへの報告に 1 行)。
-- 作らない (確定・前提外・不要): 32 bpp の GE (V が入らない)、動画との VRAM の競り (tri_video_put・surface_* の呼び手は診断の表だけ、T/backend_trident.c diagnostics)、V の確保失敗の故障注入、TIMEOUT の後の復帰、遅延の待ち、速さの見積もりと測定、`tri ge` の照合命令と診断用の VRAM の塊、`tri present` の手順、cpu32 の条件の 1 行、return98 での引き戻し、VRAM の上限だけの段 (S0)、Trident 専用の GfxBackendV2 と段 E0〜E8。
+- 作らない (確定・前提外・不要): 32 bpp の GE (V が入らない)、V の確保失敗の故障注入、TIMEOUT の後の復帰、遅延の待ち、速さの見積もりと測定、`tri ge` の照合命令と診断用の VRAM の塊、`tri present` の手順、cpu32 の条件の 1 行、return98 での引き戻し、VRAM の上限だけの段 (S0)、Trident 専用の GfxBackendV2 と段 E0〜E8。
+- 動画の層との VRAM の取り合い: 層は塊を試す時と確保する時に `trident_draw_drop` で V を RAM に戻して譲る ([2D 設計 §3](TRIDENT_2D_DESIGN.md#3-v-と動画の層の取り合い))。
 - 別の票の後の段: 窓の面を VRAM に持つ (画面の外の面、§2 の 11)。dirty と rows の速さは別の票。
 
 ## 9 像と常駐の予算

@@ -4,6 +4,8 @@
 
 > 状態: **実装中 (2026-12-23)** — 8 bpp の描画機能 (GE) は既定で入 (塗り・写し・線、5fd2ac555)、画面モードの試しと色鍵の写しも main (b97b327e0)。画面の確かめ (端末の文字・スクロール・Backspace、mode の切替) が通れば受入完了 (ユーザー決定「トライデントは画面で確認して通っていれば受け入れで」)。
 
+> 動画 (2027-01-01): 重ね合わせ回路で YUY2 の動画を出す。回路は一度動かしたら止めない (U216)。結果と残りは [TRIDENT_OVERLAY_DESIGN](../../decisions/realhw/TRIDENT_OVERLAY_DESIGN.md) §9。使っていない 2D の機能は [TRIDENT_2D_DESIGN](../../decisions/realhw/TRIDENT_2D_DESIGN.md) §7 の受入待ち。
+
 > 設計: 描画機能は [TRIDENT_GE_DESIGN](../../decisions/realhw/TRIDENT_GE_DESIGN.md)、表示の全経路は [TRIDENT_FULL_DESIGN](../../decisions/realhw/TRIDENT_FULL_DESIGN.md)、書き込みの幅は [TRI_BWCE_DESIGN](../../decisions/realhw/TRI_BWCE_DESIGN.md)、CUI からの目視診断は [TRI_CUI_DESIGN](../../decisions/realhw/TRI_CUI_DESIGN.md)。
 
 > 罠: BWCE を直す前の Ra266 では、LFB へ間を空けずに続けた書き込みの 2 回目以降が消えた (深さに依らない。70 ns 空けるか読みを挟むと消えない)。描画は RAM の CLIENT から写すのが既定。NP21/W では動かせない (§3-3)。

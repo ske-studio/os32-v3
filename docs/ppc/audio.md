@@ -5,11 +5,12 @@
 `F:` の短いファイル名は `sys/dev/sound/macio/` からの相対名。
 Apple と QEMU 配布文書の版も同 README の略号に従う。
 
-OS32 の出力対象は PowerMac3,3 の Screamer (device-id 5)。[音の設計 §2](../decisions/ppc/PPC_SOUND_DESIGN.md) を参照。
+OS32 の出力対象は PowerMac3,3 の内蔵 Screamer (device-id 5、[音の設計 §2](../decisions/ppc/PPC_SOUND_DESIGN.md)) と、PCI の ES1370 ([ES1370_DESIGN](../decisions/sound/ES1370_DESIGN.md))。
+ブザーの代わりは、PCM の出力 (内蔵があれば内蔵) に約 2 kHz の矩形波を出す。出力を別の流れが使っている間と、PCM が無い機械では鳴らない。実機の音量は未確認。
 スピーカーとヘッドホンの切替は次の再生から反映する。
 HDD から起動した製品では `mucom play /sys/share/mucom88/sampl1.muc` でソフト OPNA を使う。
 初回の open で `/boot/opna.mod` を読み、22.05 kHz・ステレオ・16 bit、256 フレームを 7 期先行して出力する。
-mac99 は PCM 出力が無いため open が NOSYS となり、mucom は `mucom: sound component unavailable` を表示して 1 を返す。
+音源を付けない mac99 は PCM 出力が無いため open が NOSYS となり、mucom は `mucom: sound component unavailable` を表示して 1 を返す。
 音は、導入した HDD の `mucom` で確かめる。
 音の部品 (`awacs.mod`・`opna.mod`)・`mucom`・曲は HDD の荷物だけに入る。配布 CD と救済 FD は導入用で、起動した時は鳴らせない。
 
@@ -190,7 +191,7 @@ QuickSilver における FIFO underrun の検出・通知・自動復旧の仕�
 | help / 文書 | 確認結果 |
 |---|---|
 | `-M mac99,help` | USB の on/off がある。音声固有の machine option は一覧に出ない (`qemu-audio-help.txt:1-20`) |
-| `-M mac99 -device help` | PCI の AC97・ES1370・HDA・virtio-sound、USB の usb-audio、ISA の音源等が列挙される。登録された候補の一覧で、mac99 への接続・ゲスト再生は [未] (同 :205-219) |
+| `-M mac99 -device help` | PCI の AC97・ES1370・HDA・virtio-sound、USB の usb-audio、ISA の音源等が列挙される。登録された候補の一覧で、接続の確認は下の ES1370 の行だけ。ゲスト再生は [未] (同 :205-219) |
 | 個別の `-device NAME,help` | Screamer、AWACS、DAVbus、I2S、Burgundy、DACA、Tumbler、Snapper、Onyx の各綴りは登録名として見つからない。USB audio・ES1370・AC97 は `audiodev` を公開 (`qemu-audio-device-help.txt:4-71`) |
 | `-device macio-newworld,help` | 公開の子プロパティには DBDMA、GPIO、IDE、ESCC、OpenPIC 等が出る。音声関連の子は表示されない (同 :73-96) |
 | `-audio help` | none、ALSA、OSS、WAV はホスト側バックエンド (`qemu-audio-help.txt:282-286`) |

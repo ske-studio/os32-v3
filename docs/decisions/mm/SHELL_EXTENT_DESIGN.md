@@ -13,7 +13,7 @@
 
 ## 0.1 BRIEF とコードの違い (コードを信じた)
 1. 「仮想だから上限はすんなり取れる」は、このカーネルではそのままは成り立たない。カーネルは池の物理ページを全部、同じ番地で見ている (P2V は恒等 memmap.h:395、起動の PT は 0〜32 MB を恒等で張る paging_boot.inc:120-135)。仮想の 0x500000 から上は「池の物理 0x500000 から上を見る窓」で、空いた番地ではない。シェルがそこへ伸びるには、その下の物理ページ自身をシェルが持つしかない。→ **伸びた分も恒等のまま、物理 0x500000 から続きで取る。**
-2. 0x500000 のすぐ上には、今は起動の時の常駐の確保が入る (planar の裏画面は MEM_PHYS_EXEC_FLOOR から下詰め planar_mode.c:33、一般の確保も SLACK の次は 0x500000 から下詰め pgalloc_owner.inc:212-222)。先にここを空けておく仕組みが要る (段 A)。
+2. 段 A の前は、0x500000 のすぐ上に起動の時の常駐の確保 (planar の裏画面など) が下詰めで入った。今の確保の順は伸び代を最後に使う (段 A)。
 3. PowerMac は RAM を BAT で張らず、x86 と同じ形の表を共通の paging.c で持つ (kernel_boot.c:4-5、ppc_pd.h:1)。機種で分ける所は無い。
 4. 同梱域 (0x600000) は起動で使っていない (memory_boot.c:192-196)。集積域 (0x500000) を起動の後まで持つのは PowerMac だけで、シェルの前に返す (ppc_kernel.c:487-491 → :712)。
 5. kstack_hw.c は PC-98 だけに入っている (order.mk、pc98/kernel.c:152)。
@@ -99,21 +99,24 @@ boot_layout_valid の最後の 3 行 (:74-76) は `boot_shell_valid();` 1 行に
 ## 8. 段 — 1 本の候補、コミット 2 つ (A → B)。受入は B の後に 1 回
 memmap.h・paging.h・kstack_hw.h は hwdev の契約に入っている (kdebug.mk) ので、カーネルと部品は同じビルドで配る。
 ### 段 A: 池の確保の順 — シェルの伸び代を最後に、上から使う
-変更: pgalloc_owner.inc だけ。今の alloc_owner の中身を alloc_span に名前を変え、後ろに下を置く。
+形 (pgalloc_owner.inc): 1 つの区間の最初適合が alloc_span、順を決めるのが alloc_owner。
 
-    static int alloc_owner(u32 owner, u32 n, u32 first, u32 end, u32 dir, u32 *pfn)
+    static int alloc_owner(u32 owner, u32 n, u32 first, u32 end, u32 dir, u32 prev, u32 *pfn)
     {
         u32 lo = MEM_POOL_BASE / PAGE_SIZE, hi = MEM_DMA_POOL_BASE / PAGE_SIZE;
         if (hi > limit_pfn) hi = limit_pfn;
         if (end > limit_pfn || dir != LEDGER_BOTTOM_UP || first >= end || n == end - first ||
             first >= hi || end <= lo)
             return alloc_span(owner, n, first, end, dir, pfn);
-        return (end > hi && alloc_span(owner, n, hi, end, LEDGER_BOTTOM_UP, pfn)) ||
+        /* 上の帯だけは prev の続きから。stage の中では解放が無い。 */
+        u32 upper = !prev ? hi : prev >= hi ? prev + 1 : end;
+        return (end > upper && alloc_span(owner, n, upper, end, LEDGER_BOTTOM_UP, pfn)) ||
                (first < lo && alloc_span(owner, n, first, lo, LEDGER_BOTTOM_UP, pfn)) ||
                alloc_span(owner, n, first > lo ? first : lo, end < hi ? end : hi,
                           LEDGER_TOP_DOWN, pfn);
     }
 
+- alloc_span は空きの表を 32 ページ分の語で調べる。prev を渡すのは `pgalloc_alloc_next` (アプリのページを続けて取る道) だけで、ほかは 0。
 - 伸び代 = [0x500000, 0x7E0000)。新しい数は無い (どちらも今ある定数)。順は 伸び代より上 → SLACK → 伸び代の中を上から (広い所を先に見る、ユーザー 2027-01-01)。TOP_DOWN と番地の名指し (n == end - first) は今のまま。境をまたぐ連続は元から取れない (下は固定の区間、上は DMA の池)。
 - 見た目は変わらない。常駐の確保の物理の番地が、0x500000 の上から 0x800000 以上 (8〜9 MB 機では 0x7E0000 の下から) へ動く。
 - 触る既存: 本物の pgalloc を組むホスト検査 (gfx2 の pgalloc_pin・gfx2_upload_copy・gfx2_video_order、kselftest/devres_ledger_commit、hdd_staging/pool.c)、registry.toml:3304-3326 の変異 (pgalloc_owner.inc の文字列を置き換える。old の文字列を崩さない)、ゲストの自己診断 gfx_ledger.inc・gfx2_map.inc・pool_model.inc。番地を固定で見ていて落ちたら、範囲で見る形に直す (os32-test-basis)。

@@ -270,6 +270,37 @@ static void issue(u32 a, u32 gen, GFX2_Op op)
     if (gfx2_submit(a, &op, 1, gen, &done, &fence) || done != 1) pc98_host_exit(42);
 }
 
+#include "../fail.h"
+
+static void pattern_cases(u32 a, u32 gen, u32 draw)
+{
+    static const u8 rows[2][8] = {{1,2,4,8,16,32,64,128}, {3,7,15,31,63,127,255,0}};
+    static const u32 colors[64] = {7, 5, 3};
+    u32 ref, done, fence, pixels[2][32*24/2];
+    FAIL_IF(gfx2_surface_create(a, 32, 24, cpp == 2 ? GFX2_FMT_RGB565 : GFX2_FMT_INDEX8,
+                                GFX2_POOL_SYSMEM, GFX2_USE_RENDER2D, &ref), "GE pattern");
+    for (int i = 0; i <= 8; ++i) {
+        u32 before = ge_fills;
+        for (int j = 0; j < 2; ++j) {
+            u32 dst = j ? ref : draw;
+            GFX2_Op ops[] = {
+                {.op=GFX2_OP_SET_PATTERN, .data=(u32)rows[0], .fg.v=71, .bg.v=19},
+                {.op=GFX2_OP_FILL, .dst=dst, .dw=32, .dh=24, .flags=GFX2_F_PAT, .rop=GFX2_ROP_PATCOPY},
+                {.op=GFX2_OP_SET_PATTERN, .data=(u32)rows[1], .fg.v=152, .bg.x=GFX2_CX_TRANSPARENT},
+                {.op=GFX2_OP_FILL, .dst=dst, .dw=32, .dh=24, .flags=GFX2_F_PAT|GFX2_F_CLIP,
+                 .cx=i, .cy=i, .cw=16, .ch=16, .rop=GFX2_ROP_PATCOPY},
+                {.op=GFX2_OP_READBACK, .src=dst, .sw=32, .sh=24, .pitch=32*cpp, .data=(u32)pixels[j]}
+            };
+            if (i == 8) ops[2] = (GFX2_Op){.op=GFX2_OP_SET_PATTERN, .flags=GFX2_F_PAT_COLOR,
+                                            .data=(u32)colors};
+            FAIL_IF(gfx2_submit(a, ops, 5, gen, &done, &fence) || done != 5, "GE pattern");
+        }
+        FAIL_IF(memcmp(pixels[0], pixels[1], 32*24*cpp) ||
+                ge_fills - before != ((TRI_GE_TEST & 64) ? 2 - (i == 8) : 0), "GE pattern");
+    }
+    FAIL_IF(gfx2_surface_free(ref), "GE pattern");
+}
+
 static void key_cases(u32 a, u32 gen, u32 draw)
 {
     u32 how, white = cpp == 2 ? 0xffff : 0xff;
@@ -505,7 +536,7 @@ static void line_cases(u32 a, u32 gen, u32 draw)
                 memset(expected, 0x39, sizeof(expected));
                 issue(a, gen, seed);
                 u32 how;
-                bool hw = diagonal ? TRI_GE_TEST >= 31 && (i < 3 || i == 5) : TRI_GE_TEST >= 15 && len <= 29;
+                bool hw = diagonal ? TRI_GE_TEST >= 31 : TRI_GE_TEST >= 15;
                 if (gfx2_check_actual(a, gen, &op, &how) ||
                     how != (hw ? GFX2_HOW_HW : GFX2_HOW_SW)) pc98_host_exit(43);
                 struct gfx2_rect changed;
@@ -517,6 +548,13 @@ static void line_cases(u32 a, u32 gen, u32 draw)
                     pc98_host_exit(43);
                 issue(a, gen, read);
                 if (memcmp(got, expected, sizeof(got))) pc98_host_exit(54);
+                /* A write beyond the marked span is invisible to RAM readback. */
+                if (issued) {
+                    const struct tri_surface *v = &diag->context->draw->v;
+                    for (int y = 0; y < 32; ++y)
+                        if (memcmp(trident_aperture + v->off + y*v->pitch, expected[y], 32))
+                            pc98_host_exit(54);
+                }
             }
         }
     }
@@ -552,6 +590,42 @@ static void check_layout(u32 a, u32 gen)
         pc98_host_exit(56);
 }
 
+static void video_case(u32 a, u32 gen, u32 draw, u32 w, u32 h, u32 faces)
+{
+    static u32 image[720*480/2];
+    struct trident_device *d = diag->context;
+    struct gfx2_surf frame = {.kva=(u8 *)image, .pitch=2*w};
+    struct layer_candidate c = {.w=w, .h=h, .frame={&frame},
+        .params={.fmt=GFX2_VIDEO_FMT_YUY2, .filter=GFX2_VIDEO_FILTER_NEAREST,
+                 .src={0,0,352,h}, .target={0,0,640,480}}}; /* The line is 384 at most. */
+    struct layer_res res = {0};
+    GFX2_Op fill = {.op=GFX2_OP_FILL, .dst=draw, .dw=640, .dh=480,
+                    .fg.v=0x1234, .rop=GFX2_ROP_PATCOPY};
+    u32 how, value;
+    issue(a, gen, fill);
+    FAIL_IF(!d->draw || tri_layer_check(d, &c, &how) || how != GFX2_HOW_HW || d->draw, "GE video");
+    GFX2_Op read = {.op=GFX2_OP_READBACK, .src=draw, .sw=2, .sh=1, .sy=479,
+                    .data=(u32)&value, .pitch=4};
+    issue(a, gen, read);
+    FAIL_IF(value != 0x12341234, "GE video");
+    /* Drawing between the check and prepare takes V back. */
+    fill.fg.v = 0x5678;
+    issue(a, gen, fill);
+    FAIL_IF(!d->draw || tri_layer_prepare(d, &c, &res) || d->draw ||
+            d->video.faces != faces || d->video.allocation.bytes != faces*w*h*2, "GE video");
+    issue(a, gen, read);
+    FAIL_IF(value != 0x56785678 || gfx2_check_actual(a, gen, &fill, &how) ||
+            how != GFX2_HOW_SW, "GE video");
+    for (u32 i = 0; i < 2; ++i) {
+        image[0] = 0x80108010 + i;
+        FAIL_IF(tri_layer_display(d, &c, &res) || d->video.face != (faces == 2 && !i) ||
+                memcmp(trident_aperture + d->video.allocation.off + d->video.face*w*h*2,
+                       image, w*h*2), "GE video");
+    }
+    FAIL_IF(tri_video_stop(d, true) || gfx2_check_actual(a, gen, &fill, &how) ||
+            how != GFX2_HOW_HW || !d->draw, "GE video");
+}
+
 static void test_ge(u32 a, u32 gen, u32 display)
 {
     struct trident_device *d = diag->context;
@@ -568,6 +642,7 @@ static void test_ge(u32 a, u32 gen, u32 display)
     if (TRI_GE_TEST >= 63) check_layout(a, gen);
     fill_cases(a, gen, draw, display);
     line_cases(a, gen, draw);
+    pattern_cases(a, gen, draw);
     key_cases(a, gen, draw);
     if (TRI_GE_TEST == 31) diagnostic(a, gen, draw);
     /* Leave V newer than RAM for the mode changes below. */
@@ -594,6 +669,9 @@ static void test_ge(u32 a, u32 gen, u32 display)
                 check_layout(a, gen);
                 if (i == 0 && !j) {
                     cpp = 2;
+                    pattern_cases(a, gen, draw);
+                    video_case(a, gen, draw, 352, 240, 2);
+                    video_case(a, gen, draw, 720, 480, 1);
                     key_cases(a, gen, draw);
                     if (TRI_GE_TEST == 63) diagnostic(a, gen, draw);
                     cpp = 1;

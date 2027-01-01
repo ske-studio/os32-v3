@@ -856,11 +856,14 @@ void _start(void)
         gfx2_caps(a, &caps, sizeof(caps)) || caps.gamma_bits || caps.vblank_irq || caps.flip_vblank ||
         gfx2_connector_edid(a, 0, 0, edid) != OS32_ERR_NOSYS ||
         gfx2_connector_edid(a, 0, 1, edid) != OS32_ERR_INVAL ||
-        gfx2_vblank_wait(a, 0, 0, 1, &seen) != OS32_ERR_NOSYS || seen != 319)
+        gfx2_vblank_wait(a, 0, 0, 1, &seen) || seen != 1 ||
+        gfx2_vblank_wait(a, 0, seen, 1, &seen) || seen != 2)
         pc98_host_exit(13);
     static u16 gamma[3*256];
     if (gfx2_gamma(a, 0, gamma) != OS32_ERR_NOSYS ||
-        gfx2_dpms(a, 0, GFX2_DPMS_OFF) || gfx2_dpms(a, 0, GFX2_DPMS_ON) ||
+        gfx2_dpms(a, 0, GFX2_DPMS_OFF) ||
+        gfx2_vblank_wait(a, 0, seen, 1, &seen) != OS32_ERR_TIMEOUT ||
+        gfx2_dpms(a, 0, GFX2_DPMS_ON) ||
         gfx2_dpms(a, 0, GFX2_DPMS_OFF+1) != OS32_ERR_INVAL) pc98_host_exit(13);
     for (unsigned i = 0; i < sizeof(edid); ++i) if (edid[i] != 0x97) pc98_host_exit(13);
 
@@ -987,7 +990,11 @@ void _start(void)
         gfx2_lock(draw, GFX2_LOCK_READONLY, &lock_va, &lock_pitch) != OS32_ERR_NOSYS ||
         gfx2_lock(draw, GFX2_LOCK_DISCARD, &lock_va, &lock_pitch) != OS32_ERR_NOSYS) pc98_host_exit(6);
     struct gfx2_binding *binding = &gfx2_active()->head[0].binding;
+    /* exchange_row reads the software composite back from the front buffer. */
+    u32 features = diag->context->mode.features;
+    diag->context->mode.features &= ~TRI_CAP_VIDEO;
     if (!exchange_row(a,display,3,0,front,packed_pixel,byte,0)) pc98_host_exit(39);
+    diag->context->mode.features = features;
     u32 contrast[] = {0, 0xffffff};
     power_ready = trident_power;
     if (!mode_entry(a, display, 1) || gfx2_palette(a, 0, 2, contrast)) pc98_host_exit(13);

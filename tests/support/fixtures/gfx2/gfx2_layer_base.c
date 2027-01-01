@@ -218,6 +218,12 @@ static void changes(struct layer_head *h)
         trace = 0;
         video.box.x++;
         check(!layer_set(h,0,&video,1000000) && trace == 12453, "replace video reservation");
+        trace = 0;
+        check(!layer_set(h,1,&next,1000000) && trace == 123, "show cursor over video");
+        old_pfn = next.cursor.pfn;
+        next.x = next.box.x = 3;
+        trace = 0;
+        check(!layer_set(h,1,&next,1000000) && trace == 123, "move cursor keeps video");
         pgalloc_free_n_owner(old.cursor.owner,old.cursor.pfn,1);
     }
     if (fault) check(dev->state == GFX2_AD_LOST && !h->current[1].cursor.n &&

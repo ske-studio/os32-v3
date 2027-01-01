@@ -159,6 +159,7 @@ OWN_DIRECTORY += sys/dev/sound|デバイス固有実装|sound
 OWN_DIRECTORY += sys/dev/usb|デバイス固有実装|usb
 OWN_FILE += sys/dev/video/trident/trident_draw.c|デバイス固有実装|trident
 OWN_FILE += sys/dev/video/trident/layer_cursor.c|デバイス固有実装|trident
+OWN_FILE += sys/dev/video/trident/layer_video.c|デバイス固有実装|trident
 OWN_DIRECTORY += sys/dev/video/rage128|デバイス固有実装|rage128
 OWN_FILE += sys/dev/video/of_fb/of_fb_draw.c|デバイス固有実装|of_fb
 OWN_FILE += sys/hal/sound/snd_wake_tick.c|デバイス固有実装|sound

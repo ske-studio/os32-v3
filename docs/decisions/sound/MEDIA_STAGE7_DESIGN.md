@@ -1,6 +1,6 @@
 # mplay の段 7 の細部 (.m2v = MPEG-2 の絵、`md_mpv`)
 
-> 状態: **現行 (2026-12-31)** — 段 7a〜7c は main (int-1231m)。Ra266・G4・NP21/W で絵の色・向き・一時停止・つなぎは合格、CPU の道の音の遅れは段 9 (実測は MD §7)。[MEDIA_DESIGN](MEDIA_DESIGN.md) (以下 MD) の段 7 の細部。違う所はこちらが正。前の段の形は [段 5・6 の細部](MEDIA_STAGE5_DESIGN.md) (以下 S5)。段の状態は票 TASK_MEDIA が持つ。
+> 状態: **現行 (2027-01-01)** — 段 7a〜7c は main (int-1231m)。Ra266・G4・NP21/W で絵の色・向き・一時停止・つなぎは合格、CPU の道の音の遅れは段 9 (実測は MD §7)。[MEDIA_DESIGN](MEDIA_DESIGN.md) (以下 MD) の段 7 の細部。違う所はこちらが正。前の段の形は [段 5・6 の細部](MEDIA_STAGE5_DESIGN.md) (以下 S5)。段の状態は票 TASK_MEDIA が持つ。
 > 印: 【確】= 実物を読むか PC で動かして確かめた、【未】= §10。略号: ML = userland/lib/media、GV = userland/lib/gfx/v2、V2 = sys/hal/gfx/v2、DV = sys/dev/video、DS = docs/decisions/gui/DVD_SHADER_DESIGN.md、PLM = lib/media/pl_mpeg/pl_mpeg.h (c871f2b、MIT)。照合は ffmpeg 8.0.1 の実行ファイルだけ。
 > 前提: 前景 1 本・協調切替、攻撃者なし、装置の故障の手当てなし、前の版との互換なし (U152)、x86 は MMX と FPU が要る、両機種で見え方は同じ、KAPI は変えない、スレッドは使わない、大きい単位でまとめて処理 (U194)、既製品があれば使う (U198)、GPL・LGPL のソースは開かない、整数演算だけ。**SimpleMPEG のソースは開かない・写さない・手本にしない** (U203、ユーザー決定 2026-12-31)。
 
@@ -19,7 +19,7 @@
 | 10 | 置き場の後ろは見ない | 置き場は `cap` + 8 バイトで確保し、eof を付ける時に `w` の後ろ 8 バイトを 0 にする | bit の読みは 4 バイトまとめて読む。最後の単位の後ろも読める事にする |
 | 11 | `mpv_header` の縦横比は MPEG-1 の表 (S5 §4-1) | MPEG-2 は 4 bit の意味が違う: 1 = 画素が正方 (`par` 1:1)、2 = 4:3、3 = 16:9、4 = 2.21:1 の画面の比で、2〜4 は `par_n`:`par_d` = 比 × 高さ : 幅。列の拡張も読む (§6) | 規格の決め |
 - 変えない: 公開の口、KAPI、`MDecoder` の型、gfx2 の口 (sdk/include/os32/os32_gfx2_mpeg.h) と GV のコード (段 7 では 1 行も触らない)、`media_step` の順 (MD §3-4)、読みの塊 32 KiB (§1)、画面のモード (S5 §3-2)。
-- NP21/W の事実【確】: hal_emu はこまの絵の MPEG の束を受ける (sys/platform/pc98/video/hal_emu_mpeg.c `he_mpeg_check`: NV12、場の絵は NOSYS) が、`gfx2_video_blit` の先は XRGB8888 と INDEX8 だけ (hal_emu_video.c `he_video_check`)。mplay が選ぶ 16 bit の画面では写しが通らず CPU の道になる。MD §7 の「NP21/W は段 16 まで CPU の道」は結果として同じ。
+- NP21/W の hal-emu【確】: mplay は最初に圧縮のまま渡す道 (拡張 10、段 16、MD §4) を試す。使えなければ MPEG の束の道を試す。hal-emu が束で受けるのはこまの絵だけ (sys/platform/pc98/video/hal_emu_mpeg.c `he_mpeg_check`: NV12、場の絵は NOSYS)。`gfx2_video_blit` の先は XRGB8888 と INDEX8 だけ (hal_emu_video.c `he_video_check`) なので、mplay は 16 bit の画面で写しが通らないと分かると 32 bit に替える (userland/cmds/mplay/mplay.c `screen_open`)。
 
 ## 1. データの流れ (U194。720×480・8 Mbps = 1 MB/秒・29.97 枚/秒 = 1 枚 平均 33 KB での量)
 | 通す所 | 1 回の量 | 単位と回数 | 写し | 並び・置き場 |
@@ -78,18 +78,20 @@
 - 【確】PC で作った素材: film.m2v は 30 枚が 45 周期 (最後の絵は 44 周期目)、film32.m2v は 75 場 (最後の絵は 73 場目 = 36.5 周期) になる (ffprobe の `repeat_pict` と、ffmpeg が 30 枚/秒に直して 38 枚出す事で見た)。
 
 ## 5. 道の選び方と装置 (ML/vout.c)
-- **`vout_open`** (MPEG-2 の時): 面の大きさは幅を 16、高さを 16 (`ilace` = 1 は 32) の倍数に切り上げ、見せるのは偶数に切り捨てた絵の大きさ。`gfx2_ext_caps` の `now_hw` が立ち、NV12・VRAM が 3 枚取れ、`gfx2_video_blit` の `check` = 1 が HW なら装置の道 (`dec` = 1。重ね合わせの面と出力の枚は取らない)。どこかで通らなければ返して、I420・主記憶を 3 枚 (`dec` = 2)、出口は S5 §3-3。
+- **`vout_open`** (MPEG-1・MPEG-2 の時): 順は、圧縮のまま渡す道 → MPEG の束 → CPU。圧縮のまま渡す道は、開始・入力の面・NV12 の面 3 枚・`gfx2_video_blit` の `check` が全部通った時に使う (`dec` = 1・`whole` = 1、MD §4)。束と CPU の面の大きさは幅を 16、高さを 16 (`ilace` = 1 は 32) の倍数に切り上げ、見せるのは偶数に切り捨てた絵の大きさ。`gfx2_ext_caps` の `now_hw` が立ち、NV12・VRAM が 3 枚取れ、`gfx2_video_blit` の `check` = 1 が HW なら装置の道 (`dec` = 1。重ね合わせの面と出力の枚は取らない)。どこかで通らなければ返して、I420・主記憶を 3 枚 (`dec` = 2)、出口は S5 §3-3。
 - **`vout_show`**: `dec` = 1 は `gfx2_video_blit` (負だけが誤り。`check` = 1 は道の番号、0 は装置の結果を返す、V2/video_ext.c `video_run`【確】) → present。`dec` = 2 は 3 平面を読みで lock し、lock が返した刻みで S5 §3-4 の出口へ。
 - **fence は待たない**: 復元 → blit → present → 次の復元の順は、`gfx2_mpeg_items` の頭の `gx_sync` と装置の列が守る (この順の再生の実測が DS §8 にある)。**ただし blit の発行は専用回路の終わりを待つ** (DV/geforce/gf_v2_ops.c が束でない命令の前に `gf_v2_mpeg_wait` を呼ぶ)【確】。段 B では復元の提出と blit の間に次の絵の読み解きを挟み、専用回路が動いている間に CPU の仕事を進める。
-  - 時計を更新し、時刻の来た絵があり音を 2 枚以上貸していれば音の補充を後に回す。出し待ちの間は次の 1 枚だけを `put` し、`fed` が立ったら次の単位を取らない。`put` の前に捨てた単位では立てない (`put` が 0 を返せば、中で捨てた絵でも立てる)。次の `get` は出し待ちが空になってから呼ぶ。
+  - 圧縮のまま渡す道では、次の `put` を待たずに出す。
+  - 時計を更新し、時刻の来た絵があるか次の絵がまだ無く、音を 2 枚以上貸していれば音の復号を後に回す。出し待ちの間は次の 1 枚だけを `put` し、`fed` が立ったら次の単位を取らない。`put` の前に捨てた単位では立てない (`put` が 0 を返せば、中で捨てた絵でも立てる)。次の `get` は出し待ちが空になってから呼ぶ。
 - **途中で装置が断った時**: 道は替えない。`gfx2_mpeg_items` は断られた絵だけを同じ面に CPU で復元して `GFX2_HOW_SW` を返す【確】(GV/mpeg_block.c `gfx2_mpeg_items` → `execute`)。絵は正しいが、VRAM を読むので 720×480 で 1 枚 約 4.8 秒 (DS §8) かかり、その間は §7 の規則が働く。当たるのは、動きが絵の外を指す絵 (規格の外、GV/mpeg_shape.c `inside`)【確】と、係数が主記憶の面 1 MiB に入らない絵でシェーダーも断った時。負の値 (STALE など) は誤りで終わる。
 
 | 装置 | 復元 | 出し方 | 注 |
 |---|---|---|---|
 | GeForce (Ra266、PowerMac) の 16・32 bit | 専用回路 (こまの絵)。場の絵 (段 8) はシェーダー | blit (NV12 → RGB565・XRGB8888、DV/geforce/gf3d_quad.c)【確】 | DS §8 の再生の実測は 32 bit の画面。16 bit・BILINEAR は【未】 |
-| hal_emu (NP21/W) の 16 bit | CPU (`dec` = 2) | S5 の NV12 の層 | §0 の事実。段 16 で圧縮のまま渡す |
+| hal_emu (NP21/W) | 圧縮のまま装置が解く。断られたら MPEG の束 (こまの絵)、次に CPU | blit (XRGB8888・INDEX8)。CPU の道は S5 の NV12 の層 | DVD の大きさの動画を音つきで飛ばし 0 (2027-01-01) |
 | Rage 128 (G4) | CPU | S5 の I420 の層 | |
-| Cirrus・PEGC・Trident・of_fb | CPU | S5 の CPU の出口 | |
+| Trident | CPU | 元の絵の幅が 384 以下なら YUY2 の層。超えれば S5 の CPU の出口 | 細部は docs/decisions/realhw/TRIDENT_OVERLAY_DESIGN.md |
+| Cirrus・PEGC・of_fb | CPU | S5 の CPU の出口 | |
 
 ## 6. 規格の範囲 (Main Profile @ Main Level。「断る」は `put` か `prepare` が断り、文は「この形式は再生できません」)
 | 物 | 扱い | 段 |
@@ -118,7 +120,7 @@
 - **追いつける機械に害が無い事** (MPEG-1 も同じ) (読みだけ): (b') が効くのは `flush` の後と再生の始めだけ。始めは `late` ≤ 0。送りの後は `now` = 送った先の鍵の時刻。追いつける機械では (b) 自体が起きない。鍵が 2 度と来ない流れ (GOP が無限) は (a) で絵が止まる。場面 6 で両方を回す。
 - 追いつける機械の普通の遅れは (c) だけが働き、B を全部捨てると 10 枚/秒前後 (参照の間隔 3 の流れ)。`put` と `get` は別の回で、装置の道の 1 回の最長は復元の 30.7 ms (実測の最大)。
 
-## 8. 速さ (720×480。実測と書いた物のほかは見積もり【未】)
+## 8. 速さ (720×480。段 7 の時の値で、実測と書いた物のほかは見積もり【未】。今の速さは MD §7、G4 の内訳の実測は [速さの段](MEDIA_SPEED_DESIGN.md) §1)
 | 1 枚あたり ms | Ra266 + GeForce (USB 2.0 / 内蔵 HDD) | Ra266 の CPU の道 | G4 400 + Rage 128 |
 |---|---|---|---|
 | 読み | 3.1 / 9.2 (実測、約 5.8 Mbps の素材)。8 Mbps なら 4.3 / 12.8 | 同じ | 同じ程度 |
@@ -157,14 +159,12 @@ bars・film・field・ilace・film32 の .m2v と av2.mpg。作り方は tests/s
 ## 10. 未確認
 | # | 未確認 | 確かめる所 |
 |---|---|---|
-| 0 | 段 7a〜7c のゲストと実機の全部 (§9-4) | 受入 |
 | 1 | B の絵を専用回路で復元した時間と絵 (実測は I・P の素材と、合成の 2 口の絵だけ) | 受入 2 |
 | 2 | GeForce の blit を 16 bit の画面・BILINEAR で出した時間 (実測は 32 bit・NEAREST の 5.4 ms)。終わり待ちが実際に何 ms 乗るか | 受入 2 |
-| 3 | 今の CPU の道を主記憶の面で回した 1 枚の時間 (§8 の 400〜800 ms)。G4 と NP21/W の全部 | 受入 2 |
-| 7 | 場の絵・16×8・dual prime の素材 (ffmpeg では作れない)。GeForce で場の絵はシェーダーになり、1 枚 21.5〜144.9 ms (DS §8) で等速に届かない見込み | 段 8 |
+| 7 | GeForce の場の絵はシェーダーになり、1 枚 21.5〜144.9 ms (DS §8) で等速に届かない見込み | 段 8 |
 | 8 | 規格の原文との突き合わせ (表 B-15、§3-4 の違う所、§7.6.3)。規格の PDF は開いていない。PC の照合は ffmpeg の復号との差だけ | — |
 | 10 | 新しく書く読み解きが 1 枚 6〜10 ms に入るか (8 bit を超える符号の木たどりの割合)。入らなければ係数の表を 2 段にする | 受入 2 |
-| 9 | hal_emu を 8 bit か 32 bit の画面にした時の装置の道。NP21/W の側の実装の有無 | 段 16 の前 |
+| 9 | hal_emu の 8 bit と 32 bit の画面の、それぞれの結果 | NP21/W |
 
 ## 11. 決まった事
 - **ユーザー決定 (2026-12-31、U203)**: SimpleMPEG は移さない・手本にしない。読み解きは §2 の (a) + (c) で新しく書く。**PM 決定**: 順は 7a → 7b → 7c → 9 → 8 (その間、G4 と CPU の道の PC-98 は 1〜4 枚/秒)。飛び越しの絵はこまのまま。読みの塊 32 KiB。面 3 枚を番号で持つ。未対応は NOSYS と今ある文。

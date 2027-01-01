@@ -81,6 +81,7 @@ int trident_adjust_frame(struct trident_device *d) { return 0; }
 int tri_accel_init(struct trident_device *d, const struct tri_mode *m) { return 0; }
 int tri_cursor_init(struct trident_device *d) { return 0; }
 int tri_palette_reload(struct trident_device *d) { return 0; }
+int trident_video_reset(struct trident_device *d) { return 0; }
 int tri_cursor_convert(struct trident_device *d, const struct GfxCursorImage *image) { return TRI_E_STATE; }
 int tri_cursor_image(struct trident_device *d, const struct GfxCursorImage *image) { return TRI_E_STATE; }
 int tri_cursor_colors(struct trident_device *d, u32 bg, u32 fg) { return TRI_E_STATE; }

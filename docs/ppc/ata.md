@@ -299,6 +299,7 @@ N/sys/arch/macppc/dev/dbdma.c:43–76、F/sys/powerpc/powermac/ata_dbdma.c:129�
 G4 (PowerMac3,3、ata-4、2027-01-01) の実測: 64 か所の読みが PIO と全部一致。8 MiB の連続読みは
 MWDMA2 (timing 0x00019425) 8.99 MB/s、UDMA2 (0x10900025) と UDMA4 (0x0c500025) はどちらも 18.0 MB/s、
 PIO は 1 MiB で約 1.8 MB/s。UDMA の 2 つが同じなので円盤の側の上限と見ている [未]。
+DMA の書きも同じ機械 (版 b861497cd、2027-01-01) の実機で合格した。
 
 ずれた番地の整数の lwz は、キャッシュなしの所でも整列の例外の条件に無い
 (MPC7410/7400 UM Rev.2 §4.6.6、MPC7450 UM Rev.5 §4.6.6)。kmemcpy の読みはこれに頼る。

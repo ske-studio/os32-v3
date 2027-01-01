@@ -96,14 +96,14 @@ static int video_reset(void)
     f.cr_color[0x21] = 0x20;
     d.mode.valid = true;
     d.mode.selected = (struct tri_mode){.depth=8, .hd=8, .vd=8};
-    if (trident_video_reset(&d) || f.ext_dac[0x50] != 0xff) return 100;
+    if (trident_video_reset(&d) || f.ext_dac[0x50] != 16) return 100;
     const u32 fix_frame = 7;
     d.video.fix_frame = fix_frame;
     d.mode.selected.depth = 16;
     d.mode.display.cpp = 2;
     deny_key = 1;
-    if (trident_video_reset(&d) != TRI_E_ACCESS || f.ext_dac[0x50] != 0xff) return 100;
-    const int retained = d.video.color_key == 0xff && d.video.fix_frame == fix_frame;
+    if (trident_video_reset(&d) != TRI_E_ACCESS || f.ext_dac[0x50] != 16) return 100;
+    const int retained = d.video.color_key == 16 && d.video.fix_frame == fix_frame;
     deny_key = 0;
     const u32 key = 0x83e;
     static const u8 pixels[4] = {0};
