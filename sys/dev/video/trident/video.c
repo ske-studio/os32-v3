@@ -62,7 +62,6 @@
 #define VIDEO_US_PER_MS 1000u       /* sys_time_now returns microseconds */
 #define VIDEO_FP 65536             /* xf86XVClipVideoHelper's 16.16 */
 #define VIDEO_VSYNC 8u             /* VGA Input Status 1, bit 3 */
-#define VIDEO_STOP_CONTROL 0x84u    /* V:402,1165: stop overlay */
 #define VIDEO_KEY_BASE 0x50u        /* V:378-379, 9682 */
 
 static int video_out(struct trident_device *d, u8 index, u8 value)
@@ -93,28 +92,38 @@ static u32 video_depth(const struct trident_device *d)
     return d->mode.valid ? d->mode.selected.depth : 8u;
 }
 
+/* The Ra266 machine hung around writes that stop the overlay. Once started it is never stopped:
+ * an unused overlay keeps its last state and only its color key changes. */
+static bool overlay_running;
+
+/* V:356-362 adaptor setup, D:2090-2093 default packed color key. */
+static u32 video_idle_key(const struct trident_device *d)
+{
+    u32 depth = video_depth(d);
+    if (depth == 8) return 0xFF;
+    if (depth == 15) return (1u << 10) | (1u << 5) | ((1u << 5) - 2);
+    if (depth == 16) return (1u << 11) | (1u << 5) | ((1u << 5) - 2);
+    return (1u << 16) | (1u << 8) | ((1u << 8) - 2);
+}
+
 int trident_video_reset(struct trident_device *d)
 {
     static u32 key_depth; /* Single Trident device; depth of the packed key. */
     if (!d) return TRI_E_INVAL;
     u32 depth = video_depth(d);
     u32 key = d->video.color_key;
-    /* V:356-362 adaptor setup, D:2090-2093 default packed color key.
-     * Surface resets preserve the key until the framebuffer depth changes. */
+    /* Surface resets preserve the key until the framebuffer depth changes. */
     bool reset_key = key_depth != depth ||
         (!d->video.fix_frame && !d->video.hsync && !d->video.vsync);
-    if (reset_key) {
-        if (depth == 8) key = 0xFF;
-        else if (depth == 15) key = (1u << 10) | (1u << 5) | ((1u << 5) - 2);
-        else if (depth == 16) key = (1u << 11) | (1u << 5) | ((1u << 5) - 2);
-        else key = (1u << 16) | (1u << 8) | ((1u << 8) - 2);
-    }
+    if (reset_key) key = video_idle_key(d);
     /* Preserve the S3 reset contract before a selected mode is published. */
     if (!d->mode.valid) key = 0xFF;
-    TRY(video_vblank(d));
-    TRY(trident_indexed_write(d, d->cur_vga_base, 0x8E, 0x84));
-    TRY(video_out(d, 0x57, 0xC0));
-    TRY(trident_indexed_write(d, d->cur_vga_base, 0xBE, 0x26));
+    if (!overlay_running) {
+        TRY(video_vblank(d));
+        TRY(trident_indexed_write(d, d->cur_vga_base, 0x8E, 0x84));
+        TRY(video_out(d, 0x57, 0xC0));
+        TRY(trident_indexed_write(d, d->cur_vga_base, 0xBE, 0x26));
+    }
     TRY(video_out(d, VIDEO_KEY_BASE, (u8)key));
     TRY(video_out(d, VIDEO_KEY_BASE + 1, depth == 8 ? 0 : (u8)(key >> 8)));
     TRY(video_out(d, VIDEO_KEY_BASE + 2, depth == 24 ? (u8)(key >> 16) : 0));
@@ -129,11 +138,9 @@ int trident_video_reset(struct trident_device *d)
     return 0;
 }
 
-static int video_disable(struct trident_device *d)
+static int video_hide(struct trident_device *d)
 {
-    TRY(video_vblank(d));
-    TRY(trident_indexed_write(d, d->cur_vga_base, 0x8E, VIDEO_STOP_CONTROL));
-    return trident_indexed_write(d, d->cur_vga_base, 0x91, 0);
+    return tri_video_set_key(d, video_idle_key(d));
 }
 
 static int video_clock(struct trident_device *d, u32 *now_ms);
@@ -146,7 +153,7 @@ int tri_video_stop(struct trident_device *d, bool shutdown)
     if (shutdown) {
         if (d->video.layer_sync) gfxsync_unbind(d->video.layer_sync);
         d->video.layer_sync = NULL;
-        if (d->video.status & TRI_VIDEO_ON) TRY(video_disable(d));
+        if (d->video.status & TRI_VIDEO_ON) TRY(video_hide(d));
         if (d->video.allocation.allocated)
             TRY(tri_vram_free(d, &d->video.allocation));
         d->video.status = 0;
@@ -227,6 +234,7 @@ static int video_display(struct trident_device *d, u32 format, u32 off,
     TRY(trident_indexed_write(d, d->cur_vga_base, 0x96,
                               yuv ? (width + 2) >> 2 : (width + 2) >> 6));
     TRY(trident_indexed_write(d, d->cur_vga_base, 0x8E, 0x94));
+    overlay_running = true;
     return video_out(d, 0x00, 0x95);
 }
 
@@ -454,7 +462,7 @@ int tri_video_surface_stop(struct trident_device *d, struct tri_video_surface *s
 {
     if (!d || !s) return TRI_E_INVAL;
     if (s->on) {
-        TRY(video_disable(d));
+        TRY(video_hide(d));
         s->on = false;
     }
     return 0;
@@ -511,7 +519,7 @@ void tri_video_tick(struct trident_device *d, u32 now_ms)
     if (!d->video.polling) return;
     if (d->video.status & TRI_VIDEO_OFF_TIMER) {
         if (d->video.off_time < now_ms) {
-            rc = video_disable(d);
+            rc = video_hide(d);
             if (rc) { d->video.last_rc = rc; return; }
             d->video.status = TRI_VIDEO_FREE_TIMER;
             d->video.free_time = now_ms + VIDEO_FREE_DELAY;
