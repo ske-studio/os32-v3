@@ -58,6 +58,7 @@
 #define TRIDENT_H
 #include <stdbool.h>
 #include "types.h"
+#include "gfx_monitor.h"
 #include "memmap.h"
 #include "sys/hal/gfx/palette.h"
 
@@ -173,8 +174,8 @@ enum tri_mode_flag {
 };
 /* F3 owns candidates, F10 filters them by capacity and builds the HAL table.
  * ID = 1 + timing_index * TRI_FORMAT_COUNT + format; timings in design §5
- * order: 480, 400, 350 lines. id=0 is never a driver mode. */
-#define TRI_TIMING_COUNT 3u
+ * order: 480, 400, 350, 600, 768, 1024 lines. id=0 is never a driver mode. */
+#define TRI_TIMING_COUNT 6u
 #define TRI_MODE_COUNT (TRI_TIMING_COUNT * TRI_FORMAT_COUNT)
 #define TRI_MODE_DEFAULT_ID 1u
 extern const struct tri_mode tri_modes[TRI_MODE_COUNT];
@@ -236,6 +237,7 @@ struct tri_vram_state {
  * and is copied from resources to settings by prepare before mode selection.
  * mux_threshold_khz=0 selects 90000; skews are D:2179-2195 Xv adjustments. */
 struct tri_settings {
+    struct gfx_monitor_range declared;
     u32 ge;
     bool no_accel, sw_cursor, ram_fallback;
     u32 mux_threshold_khz, vram_bytes; /* 0: no additional capacity cap */

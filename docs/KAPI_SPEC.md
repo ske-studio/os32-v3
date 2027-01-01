@@ -1,4 +1,4 @@
-# KernelAPI v130 仕様書
+# KernelAPI v131 仕様書
 
 外部プログラム (OS32X) がカーネル機能を利用するためのAPIテーブル仕様。
 
@@ -16,7 +16,7 @@
 | 最大プログラムサイズ | 仮想配置で決まる: image・BSS・libc の初期域は 0x80100000 から、exec_heap の予約起点 0x88000000 の手前まで (配置と検査は [09_exec.md](09_exec.md)「Ring3 の USER 写像」) |
 | プログラム専用ヒープ | exec_heap 0x88000000〜 (既定 64KB だけ map、`mem_map` で伸長) と libc の sbrk |
 | プログラム専用スタック | 宣言した共有ライブラリの最小 base (宣言なしなら 0x90000000) の直下に可変量 (既定 256KiB、OS32X ヘッダの `stack_size`)、その下に guard 1 ページ |
-| 現在のバージョン | **130** |
+| 現在のバージョン | **131** |
 | 合計エントリ数 | **388** (ヘッダ 2 + データ欄 2 + 関数表 384、うち定義済み 304・空き 80)。データ欄は **0x08 に固定** (§4-0) |
 
 ---
@@ -89,7 +89,8 @@ make programs
 
 ### §3-2 版番号と前方互換
 
-現行は v130、KAPI ABI 世代 12。番号と署名は §3-5 の生成表を参照する。
+現行は v131、KAPI ABI 世代 13。番号と署名は §3-5 の生成表を参照する。
+v131 で `GFX2_Caps` の使い手の無かった欄 `overlay_now` を、重ね合わせ回路が受ける元の絵の最大の幅 `overlay_max_w` (画素、0 は上限なし) に替えた。大きさは 264 B のまま。
 v130 で `loop_attach_cd` を末尾に追加 (CD のイメージの区画の対応表を受ける。[CD_IMAGE_DESIGN](decisions/fs/CD_IMAGE_DESIGN.md) §3)。ABI の世代は 12 のまま。
 v129 で MPEG-2 の GFX2_MpegTap を 6 B、GFX2_MpegItem を 36 B (n は 6 個) に縮小。GFX2_MpegRun の bytes を words に替え、主記憶の面の先頭に係数語、末尾に項目を置く。関数表は変更なし。
 v128 で MPEG-2 の公開入力を `gfx2_mpeg_items` (頭 `GFX2_MpegHead` 244 B、項目 `GFX2_MpegItem` 96 B とレベルの語) に変更。`gfx2_extended` は記録 6 を主記憶の面を指す `GFX2_MpegRun` (136 B) 1 件だけの束で受ける。関数表は変更なし。頭は後で末尾に flags を足して 248 B (カーネルへ渡す記録は同じで、v130 のまま)。

@@ -280,7 +280,7 @@
       "offset_align",
       "overlay_fmt",
       "overlay_hw",
-      "overlay_now",
+      "overlay_max_w",
       "palette_entries",
       "pitch_align",
       "ps_version",

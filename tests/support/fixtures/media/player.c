@@ -718,7 +718,7 @@ static int time_now(u32 *lo, u32 *hi)
     return 0;
 }
 
-static int fit_width, fit_height, fit_layer, switches;
+static int fit_width, fit_height, fit_layer, fit_max_w, switches;
 static const GFX2_ModeInfo modes[] = {
     {.id=1, .w=1024, .h=768}, {.id=2, .w=800, .h=600}
 };
@@ -726,6 +726,7 @@ static const GFX2_ModeInfo modes[] = {
 static int fit_caps(u32 a, GFX2_Caps *out, u32 bytes)
 {
     out->heads = 1;
+    out->overlay_max_w = fit_max_w;
     return 0;
 }
 
@@ -1530,15 +1531,19 @@ static int fit_test(void)
     rgb565 = 1;
     fit_width = 640;
     fit_height = 480;
-    FAIL_IF(!screen_open(&movie) || switches, "fit software");
+    FAIL_IF(!screen_open(&movie, 720) || switches, "fit software");
     fit_layer = 1;
-    FAIL_IF(!screen_open(&movie) || switches != 1 || fit_width != 800 || fit_height != 600,
+    fit_max_w = 384;
+    FAIL_IF(!screen_open(&movie, 720) || switches, "fit over layer width");
+    fit_max_w = 720;
+    FAIL_IF(!screen_open(&movie, 720) || switches != 1 || fit_width != 800 || fit_height != 600,
             "fit 4:3");
     movie.st[0].par_n = 7680;
     movie.st[0].par_d = 6480;
-    FAIL_IF(!screen_open(&movie) || switches != 2 || fit_width != 1024 || fit_height != 768,
+    fit_max_w = 0;
+    FAIL_IF(!screen_open(&movie, 720) || switches != 2 || fit_width != 1024 || fit_height != 768,
             "fit 16:9");
-    FAIL_IF(!screen_open(&movie) || switches != 2, "fit unchanged");
+    FAIL_IF(!screen_open(&movie, 720) || switches != 2, "fit unchanged");
     return 0;
 }
 

@@ -38,6 +38,7 @@ int gfx2_caps(u32 index, GFX2_Caps *out, u32 size)
     if (!a || !out || size < sizeof(u32)) return OS32_ERR_INVAL;
     GFX2_Caps c = a->caps;
     c.caps2d_hw |= a->provider ? a->provider->native_hw : 0;
+    c.overlay_max_w = a->provider ? a->provider->overlay_max_w : 0;
     c.cursor_w = c.cursor_h = 64;
     c.cursor_fmt = 1u << GFX2_FMT_ARGB8888;
     GfxSyncCtx *ctx;

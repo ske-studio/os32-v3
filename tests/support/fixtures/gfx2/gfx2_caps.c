@@ -41,7 +41,7 @@ static int probe(void)
     GfxMode mode = { .width = 1024, .height = 768 };
     adapter.v1 = &v1; adapter.kind = FIXTURE_KIND_PC98; adapter.index = 2;
     struct gfx_provider provider = {.shim_scanout_formats = (1 << GFX2_FMT_INDEX8) |
-        (1 << GFX2_FMT_RGB565) | (1 << GFX2_FMT_XRGB8888)};
+        (1 << GFX2_FMT_RGB565) | (1 << GFX2_FMT_XRGB8888), .overlay_max_w = 384};
     adapter.provider = &provider;
     v1.selected_mode = &mode;
     EXPECT(gfx2_caps_from_v1(&adapter, &c) == 0);
@@ -63,6 +63,7 @@ static int probe(void)
     adapter.caps.sync_profile[0] = 'x';
     EXPECT(gfx2_caps(0, &c, sizeof(c)) == 0);
     EXPECT(c.cursor_w == 64 && c.cursor_h == 64 && c.cursor_fmt == (1u << GFX2_FMT_ARGB8888));
+    EXPECT(c.overlay_max_w == 384);
     EXPECT(!adapter.caps.cursor_w && !adapter.caps.cursor_h && !adapter.caps.cursor_fmt);
     EXPECT(c.fmt_surface == 0x1fe && c.fmt_render2d == 0x1fe && c.fmt_src_stretch == 0x1fe);
     EXPECT(c.cpu_direct == 0 && c.sync_mode == 0 && c.sync_profile[0] == 0);

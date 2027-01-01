@@ -418,7 +418,7 @@ KEY なら、段 0 の texel の RGB (8 bit に広げた値) が `key` と等し
 
 ### 公開入力 (4:2:0)
 
-KAPI v130、ABI 世代 12。C と Rust で同じ配置を使う。`gfx2_mpeg_items(g, head, item, count, level)` は GX とアダプタの世代を確認し、count が 0 なら HOW_SW を返す。
+KAPI v131、ABI 世代 13。C と Rust で同じ配置を使う。`gfx2_mpeg_items(g, head, item, count, level)` は GX とアダプタの世代を確認し、count が 0 なら HOW_SW を返す。
 
 - `GFX2_MpegHead` (248 B) は dst・src[2]、picture (こま・上の場・下の場)、INTRA 用とそれ以外の行列 W[v][u]、dc_precision (0〜3)、flags (MPEG-1 は GFX2_MPEG_HEAD_MPEG1)。I420・YV12・NV12 は幅と高さが 16 の倍数、場の絵は高さが 32 の倍数。参照元の形式と寸法は描き先とそろえる。4:2:2 は NOSYS。
 - `GFX2_MpegItem` (36 B) を count 個並べる。mbx・mby は絵の中の位置、dct は dct_type、pred は動きの型、scale は展開済み quantiser_scale。tap[2][2] (各 6 B) の ref は 0 が未使用、1・2 が src の順。parity は参照する場、dx・dy は輝度の半画素単位。予測と平面の決まりは [詳細6](GFX_LIB2_D6_DESIGN.md) §2。

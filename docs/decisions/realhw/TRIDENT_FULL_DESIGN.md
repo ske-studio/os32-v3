@@ -34,7 +34,7 @@ X13=`/home/hight/os32-tmp/refs/trident/xf86-video-trident-1.3.8/xf86-video-tride
 | 2 | mono expandはA:196-216,607-670で `#if 0`（手本自身がbuggyと記載） | 9682で実行される機能ではない。文字は既存CPU経路。勝手に有効化しない |
 | 3 | パターンはmono8×8が有効だが、color8×8はA:183-194,564-605で `#if 0` | monoだけ移す。カラーはCPU処理 |
 | 4 | 任意のHW clip callbackは無い。A:101-111とR:280-287は9682でクリップレジスタを書かず、OPERMODE bit8で無効化する | HALが矩形を切る。別チップのclip手順を9682へ追加しない |
-確認一致: O/backend_trident.c:122-130は640×480×8の1モード、O/mode_640.c:165はCR36=00、O/lifecycle.c:106-111にblank/viewport/video resetが既にある。
+起動時の既定は640×480×8。初期化後に§5の候補を公開する。
 `TRIDENT_S3_DESIGN.md:79-89` のNoAccel/SWCursor・present byte例外を基点とする。前回REPORTの「欠落」は調査時点の記録で、現行欠落として再計上しない。
 追加観測: HAL cursorはARGB PM型 (`sys/include/gfx_hal.h` の `GfxCursorImage()`)。9682は64×64の2色source/mask型で、直接渡せない。HALの全色対応を申告しない。
 
@@ -118,20 +118,30 @@ int tri_cursor_show(struct trident_device *,bool show);
 | D:1910-1956,2525-2529,2874-2884 / C:572-629 | 8bpp INDEX8、depth15/16を16bpp RGB555/565、depth24はpacked24を既定とする。32bppも手本の選択肢なのでXRGB8888を別モードとして収録。24を32と同一視しない |
 | C:573-604 | 8:GR0F\|02,offset=displayWidth/8。16:GR0F\|02,offset=width/4,DAC=10(depth15)/30(depth16),CR38=05。24:GR0F\|02,offset=width*3/8,CR38=29,DAC=D0 |
 | C:605-629 | 32:GR0F\|0A、PLL入力clock×2、offset=width/2、CR38=09、DAC=D0。24bppだけNoAccel、32は手本どおり加速可能 |
-| D:2179 / P:143-199 / D:952-988 / C:564-568 | clock>90000でMUX、8bppだけ水平display/sync/blank/totalを一度だけ半分→CR38\|01,SR0D\|02,DAC\|20。31kHz候補では通常不成立だがhostで枝を受入 |
+| D:2179 / P:143-199 / D:952-988 / C:564-568 | clock>90000でMUX、8bppだけ水平display/sync/blank/totalを一度だけ半分→CR38\|01,SR0D\|02,DAC\|20。1280×1024×8で使用する |
 | P:42-135 TGUISetClock | CR C0 bit7でPAL/NTSCを初回cache→旧PLL探索k,n,m順（n=0..121,m=1..31,kはclock>50000なら1、他0から1）→差750kHz未満をstrictに更新→a=((m&1)<<7)\|n、b=(m>>1)\|(k<<4) |
 | D:661-673 PC98 Init | CR20=38→20、CR30=0E→31=00→32=00→3B=21→43C6=AF→43C7=00を保持。これが9682のFIFO/MCLK列で、別チップの閾値調整を足さない |
 | C:253-271,631-740 TridentInit | New選択/GR0F上位保存→CR27/2Bのoverflowとoffset→PLL画像→CR2A,2F,3A,29,GR2F,CR39等の既存読出順。SR20/12は画像を読むが9682 restoreでは書かない |
 | C:779-809,883-908 TridentRestore | New→SR0E=C2→hidden DAC→CR1E→21→SR0D→CR50→27→2B→29→36→2F→2A→3A→38→39→55→GR2F→0F→CR13→43C8/9→MISC→SR0E XOR02。CR36はNoAccelなら00、加速なら80 |
 
 - PLL整数化: 基準Hz=14318180/17734480を出発点に、探索順/strict比較を保持。P:48-55,93のfrequencyはfloat（X/trident.h:132）、NTSC=14.31818。hostで手本の単精度格納・式の評価/整数変換を再現して候補全域の(a,b)をfixture化し整数実装と照合。単なる有理数floorとの差は整数で丸めを再現し一致させる（kernelへfloatは入れない）。見つからなければモード失敗。
-- D:3057,3088-3100の範囲は9682列で12MHz〜8/16:135MHz、24/32:70MHz（D:272,318,362,406、enumはX/trident.h:294-312）。出力水平31kHz制約とPLLへ渡す倍クロックを別に判定する。
-- 初期モード表は下記（640×400/350もPM採用決定）。追加timingはD内蔵値でなくXのmonitor Modes相当のOS32入力。9682のPLL/容量/31kHz条件で生成できる候補のみ登録する。800×600@60/1024×768@60は登録しない。
+- D:3057,3088-3100の範囲は9682列で12MHz〜8/16:135MHz、24/32:70MHz（D:272,318,362,406、enumはX/trident.h:294-312）。モニターの範囲とPLLへ渡す倍クロックを別に判定する。
+- 水平31〜32 kHzの候補は申告なしでも使える。それ以外は初回の表を作る前に渡す `gfx_monitor_declared()` の申告があり、水平・垂直の範囲と画素クロックの上限を満たす場合に限る。判定にはMUXやPLLの変換前の時刻を使う。
+- 下の3つの追加時刻はVESA DMTに従う。既定の加速設定とVRAM 2 MiBでは、HALの一覧に800×600は8/16/32 bit、1024×768は8/16 bit、1280×1024は8 bitだけが残る。DRAWの差分を記録する `stale[]` は画面の高さに合わせて確保し、全行をゼロで初期化する。
+
 | 論理画面 | dot MHz | H display/sync start/end/total | V display/sync start/end/total | 極性、水平/垂直 |
 |---|---:|---|---|---|
 | 640×480（既定） | 25.175 | 640/656/752/800 | 480/490/492/525 | -/-、31.469kHz/59.94Hz |
 | 640×400 | 25.175 | 640/656/752/800 | 400/412/414/449 | -/+、31.469kHz/70.09Hz |
 | 640×350 | 25.175 | 640/656/752/800 | 350/387/389/449 | +/-、31.469kHz/70.09Hz |
+| 800×600 | 40 | 800/840/968/1056 | 600/601/605/628 | +/+、37.879kHz/60.32Hz |
+| 1024×768 | 65 | 1024/1048/1184/1344 | 768/771/777/806 | -/-、48.363kHz/60.00Hz |
+| 1280×1024 | 108 | 1280/1328/1440/1688 | 1024/1025/1028/1066 | +/+、63.981kHz/60.02Hz |
+
+申告で大きい画面が一覧に入る機械では、主記憶に置く画面 (CLIENT) を一覧の最大に合わせて確保するので、起動中ずっと 2,097,152 バイト (申告が無い時は 1,228,800 バイト) を使う。640×480 のままでも同じ。
+
+1280×1024はMUXで水平合計を半分にして8画素単位に切り捨てるため、実効合計は1680画素、水平64.286 kHz、垂直60.31 Hzとなる。
+
 - 各timing×INDEX8/RGB555/RGB565/packed24/XRGB8888を候補にし容量で選別。640画素の加速時displayWidth=1024、byte pitch=1024/2048/4096（8/16/32bpp）。NoAccel時displayWidth=640、pitch=640/1280/1920/2560（8/16/24/32bpp）。packed24は常にNoAccel。既定解像度/深度は640×480×8、加速時のpitchは1024へ変わる。
 - 手本のvgaHWInit相当の標準CRTC生成を既存640画像から一般化する。標準CRTCはhorizontalを8画素単位、vertical overflowをCR07/09とC:264-271の拡張へ分配し、sync極性はMISCへ。PC-98 routing列は変更しない。
 - set_modeは面割当/PLL画像作成→ModeInit/Enable→選択モード・query・pitch/CLIENT・能力更新。モード切替後のpalette再loadはD:3705-3719。既存palette callbackのdepth8制限を外す際はdepth15/16のDAC表もC:1259-1282に合わせる。

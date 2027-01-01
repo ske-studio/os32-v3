@@ -304,7 +304,7 @@ extern int __cdecl wrap_gfx2_surface_create_ex(u32 a, const GFX2_SurfaceSpec *sp
 extern int __cdecl wrap_loop_attach_cd(const char *path, int slot, const OS32_LoopCdMap *map);
 
 kapi->magic = 0x4B415049UL;
-kapi->version = 130;
+kapi->version = 131;
 
     kapi->get_tick = wrap_get_tick;
     kapi->kprintf = (void *)console_printf;

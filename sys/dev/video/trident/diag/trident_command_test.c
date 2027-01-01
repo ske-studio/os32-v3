@@ -11,7 +11,7 @@
 #include "../../../../../lib/serial_diag.h"
 #include "../../../../platform/pc98/kdebug/generated/kdebug_import_macros.h"
 
-/* GXcopy (X11 logical ROP); test rows fit every F3 640-pixel timing. */
+/* GXcopy (X11 logical ROP); test rows fit the 640-pixel timings (wider modes are rejected). */
 #define TRI_TEST_PCI_REG 0x39u
 #define TRI_TEST_NO_PCI_BURST 0xF9u /* X/trident_dac.c:709-721 */
 #define TRI_TEST_ROP_COPY 3u

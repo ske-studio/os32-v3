@@ -162,6 +162,7 @@ int trident_module_load(void)
         kprintf(KLOG_ATTR, "[trident] stage=resources rc=%d\n", TRI_E_RESOURCE);
         return TRI_E_RESOURCE;
     }
+    context.declared = gfx_monitor_declared();
     context.write_gap_lpt = cpu_loops_per_tick();
     u32 pair = 0;
     int pair_valid = platform_module_pair(&pair);

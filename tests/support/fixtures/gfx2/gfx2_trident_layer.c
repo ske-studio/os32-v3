@@ -102,6 +102,10 @@ static void test_layer(u32 a, u32 display)
     io.write16 = observe_cursor;
     d->io = &io;
     u32 draw;
+    FAIL_IF(gfx2_mode_count(a, 0, GFX2_FMT_INDEX8) != (TRI_RAW_CURSOR ? 3 : 6) ||
+            gfx2_mode_count(a, 0, GFX2_FMT_RGB565) != (TRI_RAW_CURSOR ? 3 : 5) ||
+            gfx2_mode_count(a, 0, GFX2_FMT_XRGB8888) != (TRI_RAW_CURSOR ? 3 : 4),
+            "Trident mode band");
     if (TRI_RAW_CURSOR) {
         u32 sid;
         if (gfx2_surface_create(a, 2, 1, GFX2_FMT_ARGB8888, GFX2_POOL_SYSMEM,
@@ -182,5 +186,16 @@ static void test_layer(u32 a, u32 display)
         gfx2_mode_set(a, 0, 1, mode.id, display) || hides != 2 || shows != 2 ||
         loaded != 1 || d->cursor.fg != 0xffff) pc98_host_exit(35);
     FAIL_IF(chip.ext_dac[0x50]!=0x3e || chip.ext_dac[0x51]!=8 || chip.ext_dac[0x55]!=0xff, "mode key");
+    old_calls = mode_calls;
+    FAIL_IF(gfx2_screen_surface(a, 0, GFX2_ROLE_DISPLAY, &display) ||
+            gfx2_mode_get(a, 0, GFX2_FMT_RGB565, 3, &mode) ||
+            mode.w != 800 || mode.h != 600 ||
+            gfx2_mode_set(a, 0, 1, mode.id, display), "Trident SVGA");
+    /* Capacity only. A 720-wide input is outside the video engine limit. */
+    struct tri_vram_block face = {0};
+    u32 bytes = 720 * 480 * 2;
+    FAIL_IF(tri_vram_alloc(d, &face, TRI_VRAM_VIDEO, 2 * bytes, 0) != TRI_E_CAP_TOO_SMALL ||
+            tri_vram_alloc(d, &face, TRI_VRAM_VIDEO, bytes, 0) ||
+            tri_vram_free(d, &face), "Trident SVGA faces");
     pc98_host_exit(0);
 }

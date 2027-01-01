@@ -95,7 +95,7 @@ pub struct GFX2_Caps {
     pub backend_kind: u32,
     pub tier3d_now: u32,
     pub tier3d_hw: u32,
-    pub overlay_now: u32,
+    pub overlay_max_w: u32,
     pub overlay_hw: u32,
     pub overlay_fmt: u32,
     pub caps2d_hw: u32,

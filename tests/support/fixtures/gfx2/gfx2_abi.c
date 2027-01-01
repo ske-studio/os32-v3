@@ -37,7 +37,7 @@ static int probe(void)
     if (offsetof(GFX2_Caps, backend_kind) != 8) FAIL("probe exit 3 GFX2_Caps.backend_kind");
     if (offsetof(GFX2_Caps, tier3d_now) != 12) FAIL("probe exit 3 GFX2_Caps.tier3d_now");
     if (offsetof(GFX2_Caps, tier3d_hw) != 16) FAIL("probe exit 3 GFX2_Caps.tier3d_hw");
-    if (offsetof(GFX2_Caps, overlay_now) != 20) FAIL("probe exit 3 GFX2_Caps.overlay_now");
+    if (offsetof(GFX2_Caps, overlay_max_w) != 20) FAIL("probe exit 3 GFX2_Caps.overlay_max_w");
     if (offsetof(GFX2_Caps, overlay_hw) != 24) FAIL("probe exit 3 GFX2_Caps.overlay_hw");
     if (offsetof(GFX2_Caps, overlay_fmt) != 28) FAIL("probe exit 3 GFX2_Caps.overlay_fmt");
     if (offsetof(GFX2_Caps, caps2d_hw) != 32) FAIL("probe exit 3 GFX2_Caps.caps2d_hw");

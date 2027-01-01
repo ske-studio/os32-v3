@@ -26,7 +26,7 @@
 | VRAM の面 | Trident の GFX2 は v1 の橋 (sys/platform/pc98/gfx_selector.c `providers`)。V2/v1_shim.c `shim_heap_range` は空、`shim_alloc` は NOSPC、`shim_kva` は NOSYS【確】 | 客は VRAM の面を取れない → 主記憶の面 |
 | YUY2 の面 | lib/gfx2_video.h `gfx2_video_planes`: 1 平面、XRGB8888 の (w+1)/2 個 × h、1 行 2w バイト。主記憶の面は kva あり (V2/sysmem.c `gfx2_sysmem_alloc`)【確】 | 層は `frame[0]->kva`・`pitch` を読む |
 | 提供者の表 | gfx_selector.c `providers` の Trident の行に `overlay_fmt` = YUY2、`overlay_filter` = NEAREST が既にある【確】 | check をこれに合わせる |
-| 画面と VRAM | DRAW は主記憶 (T/trident_draw.c `bind_screen`)、前面は VRAM の頭 (T/vram.c `tri_vram_init`)。画面は 640×480 だけ (T/trident.h `TRI_WIDTH`・`TRI_HEIGHT`)、59.94 Hz (T/mode_640.c)、8・16・32 bit。Ra266 で書けるのは頭の 2 MiB (`TRI_VRAM_LIMIT_BYTES`)。16 bit は既定の pitch 1280 では V なし、mask で BASE と D565 を立てると pitch 2048 で V を使う | 16 bit の空きは pitch 1280 で約 1.48 MB、2048 で V を返した後 1,095,680 B。352×240 はどちらも 2 面、720×480 は順に 2 面・1 面。32 bit の空きは約 0.86 MB |
+| 画面と VRAM | DRAW は主記憶 (T/trident_draw.c `bind_screen`)、前面は VRAM の頭 (T/vram.c `tri_vram_init`)。既定の画面は 640×480、59.94 Hz (T/mode_640.c。申告があれば 800×600・1024×768・1280×1024 も)、8・16・32 bit。Ra266 で書けるのは頭の 2 MiB (`TRI_VRAM_LIMIT_BYTES`)。16 bit は既定の pitch 1280 では V なし、mask で BASE と D565 を立てると pitch 2048 で V を使う | 16 bit の空きは pitch 1280 で約 1.48 MB、2048 で V を返した後 1,095,680 B。352×240 はどちらも 2 面、720×480 は順に 2 面・1 面。32 bit の空きは約 0.86 MB |
 | 塊の確保 | T/video.c `video_allocate` = `tri_vram_resize(TRI_VRAM_VIDEO)`。モード替えは backend_trident.c `tri_hal_mode` が `tri_video_stop(d, true)` で止めて返す。`video.allocation` 以外の塊が残ると BUSY【確】 | **`d->video.allocation` を使う** (別の塊を足さない) |
 | 書き込みの方式 | video.c `tri_video_put` の輪は `trident_write32` を 4 バイトに 1 回、ram_fallback (T/resources.c `TRI_RAM_FALLBACK_DEFAULT` = 1) では **1 バイトずつ**。present は gfxsync (T/present.c `tri_front_rows` → sys/hal/gfx/sync/sync_write.c `gfxsync_row_write`、4 バイトずつ・sync.cfg の方式)【確】 | put の輪は使わない。present.c `tri_v_sync_bind` で塊を結び `gfxsync_write_rows` (U204) |
 | gfxsync の本数 | 上限 4 (sys/include/gfx_sync.h `gfxsync_bind`)。表示・2D の控え・巻き。巻きと動画は同時に無い (`transition` が BUSY)【確】 | 動画は 1 本 (取れた 2 面か 1 面を縦に並べた 1 つの面として結ぶ) |
@@ -36,7 +36,7 @@
 | reset の時点 | 画面初期化の末尾と、モード切替 (`tri_hal_mode`) の `trident_adjust_frame` 直後に `trident_video_reset` を呼び、全画面の present より先に鍵と mask を色数に合わせる【確】 | open では呼ばない |
 | 普段の鍵 | 8 bit (モード確定前を含む) は 16 番。色立方体の黒は 0 番と同色で、減色は先の 0 番を選ぶ【確】 | 終了時も 16 番に戻し、画面で使う 255 番 (#EEEEEE) との一致を避ける |
 | 位置の補正 | video.c `video_fix_frame` が CRTC から hsync・vsync を出す。100 回に 1 回か、両方 0 の時だけ【確】 | 開いた時に `fix_frame = VIDEO_FIX_PERIOD` にして、次の表示で 1 回読む。位置や大きさを替えるたびには読まない |
-| ダブルスキャン | GFX2 の画面は 640×480 だけで、ダブルスキャンのモードは無い | `video_doublescan` は呼ばない |
+| ダブルスキャン | GFX2 の候補にダブルスキャンのモードは無い | `video_doublescan` は呼ばない |
 | tick に頼る止め | `tri_video_stop(d, false)` と `tri_video_tick`・`tri_video_poll`。呼び手は backend_trident.c `diagnostics` の表だけ【確】 | 層は `tri_video_stop(d, true)` だけ (U172) |
 
 ## 2. データの流れ (352×240、1 枚)
@@ -114,7 +114,7 @@ int tri_video_layer_frame(struct trident_device *d, const u8 *yuy2, u32 src_pitc
 | 一時停止 | SET を呼ばなくなるだけ。回路は最後の面を出し続ける (見回り不要) |
 | 終わり・中断 | `vout_close` → `OVERLAY_OFF` → 層の stop (鍵の色を普段の値へ → 塊を返す。回路は最後の状態のまま動かしておく) → HAL が箱を DRAW (黒) で出し直す → 主記憶の面 3 枚を返す。絵は残らない。プロセスが落ちた時は layer_head.c `gfx2_layer_owner_exit` が同じ道 |
 | 画面モード | mplay は今のとおり先に 16 bit (だめなら 32) へ替えてから `vout_open` (MEDIA_STAGE5_DESIGN §3-2)。替えた時に前の層と塊は `tri_hal_mode` が片付ける。16・32 bit とも同じ道 |
-| 256 色 | モードが替えられず 8 bit のままでも、回路は 8 bit の鍵 (番号 0) で重ねるので check は HW、絵は装置の色で出る【未: 実機】。216 色の表は CPU の道だけなので置かない (今の順のまま) |
+| 256 色 | モードが替えられず 8 bit のままでも、回路は 8 bit の鍵 (番号 0) で重ねるので check は HW、絵は装置の色で出る【確: Ra266 の `gfxdiag overlay`。mplay では未確認】。216 色の表は CPU の道だけなので置かない (今の順のまま) |
 | 次の FILE | 閉じて開き直す。帰線は待たない。次の黒の SET を含む。合間の長さは実機で測る |
 
 ## 7. ファイルごとの変更
@@ -162,10 +162,15 @@ int tri_video_layer_frame(struct trident_device *d, const u8 *yuy2, u32 src_pitc
 - 動画の後に GUI と CUI を 2 往復して、固まりも画面の化けも無い。
 - 音つきの同じ動画は 2 回とも最後まで流れ、飛ばした枚数は 1799 枚のうち 245・246。音の途切れは未確認。GUI の端末からの再生の後も、窓の移動と Start で化けない。
 - 720×480 は絵が不合格: 左から約 62 % に縦の継ぎ目があり、その右に左端の絵がもう一度出た。
-- 640×480 を 640×480 の画面に等倍で出しても不合格: 左の 128 画素だけが横に 5 回くり返し、縦は 1/5 につぶれた。同じ画面で 352×240 は正しく出るので、画面のモードでなく動画の回路の側。見立て (計算は 2 つの写真の継ぎ目の位置と合う。資料では未確認): 1 行の幅の欄 (CR95・CR96) は 7 bit、4 画素単位で 508 画素まで。横の縮めの値は拡大の値と読まれる。手本は 9682 にこの 2 つの制限を書いていない。この結果から、幅 384 を超える動画と縮める動画は CPU の道へ回す。
+- 640×480 を 640×480 の画面に等倍で出しても不合格: 左の 128 画素だけが横に 5 回くり返し、縦は 1/5 につぶれた。同じ画面で 352×240 は正しく出るので、画面のモードでなく動画の回路の側。横の縮めの値は拡大の値と読まれると見ている。幅 384 を超える動画と縮める動画は CPU の道へ回す。
+
+### 1 行を 2 回に分けた実機の結果 (Ra266、使い捨ての版 87e00b7、2027-01-01)
+- 640×480 の 1 行を 320 画素ずつ 2 回に分けて取り込ませると、縦は正しいが左右の半分が重なった。
+- 奇数行だけ左右を入れ替えた素材では、上から約 80 行ごとに「左半分だけ・重なり・右半分だけ・重なり」と変わった。時間がたっても各帯の絵は変わらなかった。
+- 幅 512 を 1 回で取り込ませると、絵として読めなかった。
+- 取り込みの順が行を追うごとに少しずつずれ、左右を並べ替えても直せないと見ている。1 行を 2 回に分ける方法は採らない。
 
 ### 未確認 (実機で決まる)
-- 32 bit の画面で mplay が回路の道を選ぶ事 (16 bit では選んだ)、幅 384 を超える動画と縮める動画が CPU の道で正しく出る事、幅 385〜508 が回路で出るか、拡大の質。
+- 32 bit の画面で mplay が回路の道を選ぶ事 (16 bit では選んだ)、幅 384 を超える動画と縮める動画が CPU の道で正しく出る事、拡大の質。
 - 並べ替えの時間 (2〜4 ms)、音つきの VRAM の書きの伸びが 169 KB でも同じ割合か、最初の SET と FILE の合間の長さ。
 - int-1231m の実測の時の音の装置 (CS4231 か pcm86 か)。
-- 8 bit の画面のままの時に回路の絵が出るか。

@@ -23,11 +23,15 @@ static int bind_screen(void *provider, u32 head, const GFX2_ModeInfo *m, struct 
     case GFX2_FMT_XRGB8888: cpp = 4; format = TRI_FMT_XRGB8888; break;
     default: return OS32_ERR_INVAL;
     }
-    struct tri_draw *d = kmalloc(sizeof(*d));
+    struct tri_draw *d;
+    u32 size = sizeof(*d) + m->h * sizeof(d->stale[0]);
+    d = kmalloc(size);
     if (!d) return OS32_ERR_NOSPC;
     u32 pitch = (u32)m->w * cpp;
     u32 bytes = pitch * m->h;
-    *d = (struct tri_draw){.device=provider, .mode_id=m->id};
+    kmemset(d, 0, size);
+    d->device = provider;
+    d->mode_id = m->id;
     d->surface = (struct tri_surface){.width=m->w, .height=m->h, .cpp=cpp,
         .format=format, .pitch=pitch, .bytes=bytes};
     d->ram.owner = LEDGER_OWNER_KERNEL;

@@ -510,8 +510,8 @@ offset	GFX2_Caps.overlay_fmt	28
 member_size	GFX2_Caps.overlay_fmt	4
 offset	GFX2_Caps.overlay_hw	24
 member_size	GFX2_Caps.overlay_hw	4
-offset	GFX2_Caps.overlay_now	20
-member_size	GFX2_Caps.overlay_now	4
+offset	GFX2_Caps.overlay_max_w	20
+member_size	GFX2_Caps.overlay_max_w	4
 offset	GFX2_Caps.palette_entries	128
 member_size	GFX2_Caps.palette_entries	4
 offset	GFX2_Caps.pitch_align	72

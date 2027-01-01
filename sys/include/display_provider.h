@@ -39,6 +39,7 @@ struct gfx_provider {
     u8 ext2d_hw, ext2d_now; /* Bits indexed by GFX2_EXT_* code. */
     u8 overlay_fmt;    /* bit f: layer supports video format f */
     u8 overlay_filter; /* bit k: layer supports filter k */
+    u16 overlay_max_w; /* source pixels, 0 = unlimited */
     int (*apply_palette)(void *provider, u32 first, u32 count, const u32 *effective_rgb);
     u32 native_hw;        /* GFX2_CAP2D bits */
 };

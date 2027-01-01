@@ -271,11 +271,6 @@ static int save_monitor(int clear, char **argv)
         return 1;
     }
     printf("gfxmode: monitor range %s (from next boot)\n",clear ? "cleared" : "saved");
-    for (int i = 0; i < noutputs; i++)
-        if (outputs[i].conn.range_src == GFX2_RANGE_DEVICE) {
-            printf("this device has fixed modes\n");
-            break;
-        }
     return 0;
 }
 
