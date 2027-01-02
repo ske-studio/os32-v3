@@ -114,7 +114,7 @@ static inline bool gf3d_float_color(u32 fmt)
     return fmt == GFX2_FMT_RGBA16F || fmt == GFX2_FMT_RGBA32F || fmt == GFX2_FMT_R32F;
 }
 
-int gf3d_defaults(struct gf_v2 *, bool backing, u32 dl);
+int gf3d_defaults(struct gf_v2 *, u32 dl);
 u32 gf3d_format_bytes(u32 fmt);
 int gf3d_level(struct gf_v2 *, const struct gfx2_surf *, const GFX2_3dRef *,
                u32 *off, u32 *pitch, u32 *linear);

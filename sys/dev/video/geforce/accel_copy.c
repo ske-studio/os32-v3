@@ -47,9 +47,9 @@ int gf3_copy_check(struct gf3_ctx *c, const struct gf3_surface *src,
     return 0;
 }
 
-static int copy(struct gf3_ctx *c, const struct gf3_surface *src,
-             const struct gf3_surface *dst, struct gf3_rect sr,
-             u32 dx, u32 dy, u8 alu, u32 mask, u32 dl, bool checked)
+int gf3_copy_emit(struct gf3_ctx *c, const struct gf3_surface *src,
+                  const struct gf3_surface *dst, struct gf3_rect sr,
+                  u32 dx, u32 dy, u8 alu, u32 mask, u32 dl)
 {
     int rc;
     if (!c) return GF3_EINVAL;
@@ -62,10 +62,6 @@ static int copy(struct gf3_ctx *c, const struct gf3_surface *src,
     if (c->ch->state != GF2_RUN) { rc = GF3_ESTATE; goto out; }
     if (!sr.w || !sr.h) { rc = 0; goto out; }
 
-    if (!checked) {
-        rc = gf3_copy_check(c, src, dst, sr, dx, dy);
-        if (rc) goto out;
-    }
     if (alu != GF3_ALU_KEEP) {
         rc = gf3_rop_set(c, GF3_SUBC_BLIT, alu, mask, dst->fmt, dl);
         if (rc) goto out;
@@ -80,20 +76,18 @@ out:
     return rc;
 }
 
-/* Both v2 and present have just admitted this rectangle with gf3_copy_check. */
-int gf3_copy_emit(struct gf3_ctx *c, const struct gf3_surface *src,
-                  const struct gf3_surface *dst, struct gf3_rect sr,
-                  u32 dx, u32 dy, u8 alu, u32 mask, u32 dl)
-{
-    return copy(c, src, dst, sr, dx, dy, alu, mask, dl, true);
-}
-
 int gf3_copy(struct gf3_ctx *c, const struct gf3_surface *src,
              const struct gf3_surface *dst, struct gf3_rect sr,
              u32 dx, u32 dy, u8 alu, u32 mask, u32 dl)
 {
-    int rc = copy(c, src, dst, sr, dx, dy, alu, mask, dl, false);
     struct gf2_fence fence;
+    int rc;
+    if (!c) return GF3_EINVAL;
+    if (sr.w && sr.h) {
+        rc = gf3_copy_check(c, src, dst, sr, dx, dy);
+        if (rc) return c->last_rc = rc;
+    }
+    rc = gf3_copy_emit(c, src, dst, sr, dx, dy, alu, mask, dl);
     if (rc || !sr.w || !sr.h) return rc;
     rc = gf2_fence_emit(c->ch, &fence, dl);
     if (!rc) rc = gf2_fence_wait(c->ch, fence, dl);

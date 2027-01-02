@@ -129,8 +129,11 @@ static int upload(struct gf_v2 *g, u32 first, u32 count, u32 dl)
     };
     struct gf3_rect r = {0, first, SLOT_WORDS, count};
     struct gf3_ram ram = {staging, count * GF3D_FRAG_BYTES, GF3D_FRAG_BYTES};
-    /* Same FIFO as bind_fragment and DRAW. fragment_room fences slot reuse. */
-    return gf3_ifc_emit(g->g3, &dst, r, &ram, dl);
+    struct gf2_fence fence;
+    int rc = gf3_ifc_emit(g->g3, &dst, r, &ram, dl);
+    /* Order the 2D write before the 3D fetch on this channel. */
+    if (!rc) rc = gf2_fence_emit(g->ch, &fence, dl);
+    return rc;
 }
 
 static int fragment_room(struct gf_v2 *g, u32 count, u32 dl)

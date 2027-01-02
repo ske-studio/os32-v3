@@ -34,7 +34,7 @@ int flush_texture(struct gf_v2 *g, u32 dl)
     return rc ? rc : word(g, 0x1fd8, 1, dl);
 }
 
-int gf3d_defaults(struct gf_v2 *g, bool backing, u32 dl)
+int gf3d_defaults(struct gf_v2 *g, u32 dl)
 {
     /* Same packet boundaries as gf3d_state with zero blend/depth/raster,
      * followed by flush_texture and three vertex-cache invalidations. */
@@ -61,17 +61,7 @@ int gf3d_defaults(struct gf_v2 *g, bool backing, u32 dl)
 #undef TEX_OFF
 #undef METHOD
     int rc = gf3d_room(g->ch, GF3D_DEFAULT_WORDS, GF3D_DEFAULT_WORDS, dl);
-    /* The second pass of a keyed overlay immediately follows video_texture.
-     * Only units 0..2 could have been enabled since the first reset. */
-    if (!rc) {
-        u32 words = sizeof(defaults) / sizeof(defaults[0]);
-        if (backing) {
-            gf2_push_reserved(g->ch, defaults, 3 * 2);
-            gf2_push_reserved(g->ch, defaults + 16 * 2, words - 16 * 2);
-        } else {
-            gf2_push_reserved(g->ch, defaults, words);
-        }
-    }
+    if (!rc) gf2_push_reserved(g->ch, defaults, sizeof(defaults) / sizeof(defaults[0]));
     return rc;
 }
 
@@ -221,6 +211,6 @@ int gf3d_emit(struct gf_v2 *g, const struct gfx2_ext *x)
     if (need.frags && gf3d_fragment_upload(g, x, dl)) return OS32_ERR_IO;
     u32 words = need.words + GF3D_GROUP_WORDS;
     if (gf2_reserve(g->ch, words > GF2_RESERVE_MAX ? GF2_RESERVE_MAX : words, dl) ||
-        gf3d_defaults(g, false, dl) || gf3d_walk(g, x, 1, dl, &need)) return OS32_ERR_IO;
+        gf3d_defaults(g, dl) || gf3d_walk(g, x, 1, dl, &need)) return OS32_ERR_IO;
     return 0;
 }

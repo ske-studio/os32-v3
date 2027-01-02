@@ -472,12 +472,12 @@ static int pal_table(struct gf_v2 *g, const struct quad *q, u32 dl)
     return 0;
 }
 
-static int issue_quad(struct gf_v2 *g, const struct quad *q, bool backing, u32 dl)
+static int issue_quad(struct gf_v2 *g, const struct quad *q, u32 dl)
 {
     const struct gfx2_3d_state *st = &q->st;
     const struct gfx2_ext *x = q->x;
     if (q->pal && pal_table(g, q, dl)) return OS32_ERR_IO;
-    if (gf2_reserve(g->ch, q->words, dl) || gf3d_defaults(g, backing, dl) ||
+    if (gf2_reserve(g->ch, q->words, dl) || gf3d_defaults(g, dl) ||
         gf3d_target(g, x, st, dl) || gf3d_state(g, x, st, dl) ||
         gf3d_vertex_fixed(g, dl)) return OS32_ERR_IO;
     for (u32 i = 0; i < 2; ++i)
@@ -517,7 +517,7 @@ static int quads(struct gf_v2 *g, const struct gfx2_exec *ex, bool issue, u32 dl
         struct quad q = {0};
         int rc = quad_plan(g, ex, &q, i != 0);
         if (rc) return rc;
-        if (issue && issue_quad(g, &q, i != 0, dl)) return OS32_ERR_IO;
+        if (issue && issue_quad(g, &q, dl)) return OS32_ERR_IO;
     }
     return 0;
 }

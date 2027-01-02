@@ -35,12 +35,11 @@
 #define IFC_SRCCOPY 3U
 #define IFC_FIELD_SHIFT 16U
 
-static int ifc(struct gf3_ctx *c, const struct gf3_surface *dst,
-               struct gf3_rect r, const struct gf3_ram *ram, u32 dl, bool wait)
+int gf3_ifc_emit(struct gf3_ctx *c, const struct gf3_surface *dst,
+                 struct gf3_rect r, const struct gf3_ram *ram, u32 dl)
 {
     struct gf3_format fmt;
     struct gf3_span part, full, input;
-    struct gf2_fence fence;
     u32 v[3], padded, words, iw;
     int rc;
 
@@ -113,8 +112,6 @@ static int ifc(struct gf3_ctx *c, const struct gf3_surface *dst,
                       data, (u16)words, dl);
         if (rc) goto done;
     }
-    rc = gf2_fence_emit(c->ch, &fence, dl);
-    if (!rc && wait) rc = gf2_fence_wait(c->ch, fence, dl);
 done:
     c->last_rc = rc;
     return rc;
@@ -123,11 +120,10 @@ done:
 int gf3_ifc(struct gf3_ctx *c, const struct gf3_surface *dst,
             struct gf3_rect r, const struct gf3_ram *ram, u32 dl)
 {
-    return ifc(c, dst, r, ram, dl, true);
-}
-
-int gf3_ifc_emit(struct gf3_ctx *c, const struct gf3_surface *dst,
-                 struct gf3_rect r, const struct gf3_ram *ram, u32 dl)
-{
-    return ifc(c, dst, r, ram, dl, false);
+    int rc = gf3_ifc_emit(c, dst, r, ram, dl);
+    struct gf2_fence fence;
+    if (rc || !r.w || !r.h) return rc;
+    rc = gf2_fence_emit(c->ch, &fence, dl);
+    if (!rc) rc = gf2_fence_wait(c->ch, fence, dl);
+    return c->last_rc = rc;
 }
