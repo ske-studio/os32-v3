@@ -476,7 +476,8 @@ D. `gfx_console_init` → `begin_display(0, display_provider_fallback(), true)` 
 - `flip`: VRAM の面なら `r128_front_set` (`front = *s` の上の欄だけ → `r128_front_show`。帰線を待つ形は §8.7)。写さない。SYSMEM の面なら今の `r128_scan`。`mode_set` は今のまま `flip` を呼ぶ。幅 800 の VRAM の面は 1 行が 64 画素の倍数にならない。
 - `screen_bind`: GF/gf_draw_bind.c の `bind_screen` と同じ形。`kmalloc` した `struct r128_screen { struct gfx2_surf *surf; struct gfx2_surf ram; }` を持ち、**先に `out->backing` を読む**。あれば `surf` = それ、無ければ `ram` を `gfx2_sysmem_alloc` で取って `surf = &ram`。最後に `*out` を 1 度に書く: `ctx`、`backing` = 読んだ値、`display_fmt` = `transfer_fmt` = `m->fmt`、`draw` = `surf` の w・h・fmt・pool・pitch・bytes・gpu_off と `kva` (RAM の時だけ、VRAM は NULL)。`out` は `kmemset` しない (渡された裏が消える)。`r128_release` は `ram` を使った時だけ `gfx2_sysmem_free`、続けて `kfree`。借りた裏は中核が返す。import に `kmalloc`・`kfree`・`gfx2_sysmem_alloc`・`gfx2_sysmem_free`。
 - `screen_rows(ctx, write, r, p, pitch)`: 裏が RAM なら今の写し。VRAM なら読み = `r128_2d_readback`、書き = 下の「RAM から」と同じ HOSTDATA。
-- `present(ctx, r)`: 裏が VRAM なら前面への COPY → `r128_idle(100 ms)` (GeForce と同じに、写し終わってから返す)。裏が RAM なら下の「RAM から」。
+- `present(ctx, r)`: 裏が VRAM なら前面への COPY → `r128_idle(100 ms)` (写し終わってから返す)。裏が RAM なら下の「RAM から」。
+- `present_emit(ctx, r)`: 輪の時に、裏 (VRAM) から前面への COPY を積むだけで返す。先に積んだ描画との順は輪が保ち、番号と合図は共通の側 (`present_band`) が付ける。輪でない時・裏が RAM の時・鏡がある時 (鏡の面には番号が付かない) は NOSYS で、`present` を使う。
 - `front_row(ctx, x, y, n, p)`: 下の「RAM から」で 1 行。起動の行が 16・32 bit で `ctx` が NULL (文字の画面) なら「訳して送る」。
 - v1 の `r128_present`: 前面が 8 bit なら影から「RAM から」で、起動の 16・32 bit の行なら「訳して送る」。ほかの 16・32 bit の行では何もしないで 0。
 - **訳して送る** (`index_write`): INDEX8 を主記憶で 1 行ずつ RGB565・XRGB8888 に替え、「RAM から」で送る。
