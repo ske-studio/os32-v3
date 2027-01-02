@@ -7,7 +7,7 @@ enum { MAP, RESY, RESC };
 static struct {
     u32 a, ag, w, h;
     GFX2_VideoRef ref[3];
-    u8 no;
+    u8 no, submitted;
 } cache;
 
 static void release_planes(void)
@@ -33,6 +33,7 @@ static int prepare(GX *g, u32 w, u32 h, u32 refs)
     }
     if (cache.no & (1u << refs)) return OS32_ERR_NOSYS;
     if (cache.ref[MAP].sid) return 0;
+    cache.submitted = 0;
     for (int i = 0; i < 3; ++i) {
         u32 sid;
         GFX2_SurfaceDesc d;
@@ -174,13 +175,16 @@ int mpeg_planes(GX *g, const GFX2_MpegHead *head, const GFX2_MpegItem *mb, u32 n
     pic->map = cache.ref[MAP];
     pic->res_y = cache.ref[RESY];
     pic->res_c = cache.ref[RESC];
-    rc = GX_CALL(g, extended, g->a, g->ag, &cmd.list.h);
-    if (rc == GFX2_HOW_NOSUPPORT) {
-        release_planes();
-        cache.no |= 1u << pic->refs;
-        return OS32_ERR_NOSYS;
+    u8 bit = 1u << pic->refs;
+    if (!(cache.submitted & bit)) {
+        rc = GX_CALL(g, extended, g->a, g->ag, &cmd.list.h);
+        if (rc == GFX2_HOW_NOSUPPORT) {
+            release_planes();
+            cache.no |= bit;
+            return OS32_ERR_NOSYS;
+        }
+        if (rc < 0) return rc;
     }
-    if (rc < 0) return rc;
 
     struct plane planes[3];
     int count = 0;
@@ -203,5 +207,8 @@ int mpeg_planes(GX *g, const GFX2_MpegHead *head, const GFX2_MpegItem *mb, u32 n
     }
     if (rc < 0) return rc;
     cmd.list.check = 0;
-    return GX_CALL(g, extended, g->a, g->ag, &cmd.list.h);
+    rc = GX_CALL(g, extended, g->a, g->ag, &cmd.list.h);
+    if (!rc) cache.submitted |= bit;
+    else cache.submitted &= ~bit;
+    return rc;
 }

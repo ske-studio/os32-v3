@@ -191,7 +191,7 @@ def main():
     parser.add_argument('--rust', action='store_true')
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--common', type=Path)
-    mode.add_argument('--also', type=Path)
+    mode.add_argument('--also', type=Path, action='append', default=[])
     args = parser.parse_args()
     base = args.root / 'assets/i18n'
     en, ja = read_po(base / 'en.po'), read_po(base / 'ja.po')
@@ -199,9 +199,8 @@ def main():
     roots = [(args.root / 'userland', False), (args.root / 'sys/platform', True)]
     if args.common:
         roots = [(args.root, False)]
-    if args.also:
-        roots.append((args.also, False))
-    if args.common or args.also:
+    roots.extend((root, False) for root in args.also)
+    for root in ([args.common] if args.common else args.also):
         for lang, catalog in [('en', en), ('ja', ja)]:
             if args.common:
                 if any(scope == 'common' for scope, _ in catalog):
@@ -209,9 +208,9 @@ def main():
                 other = {p: v for p, v in read_po(args.common / (lang + '.po')).items()
                          if p[0] == 'common'}
             else:
-                path = args.also / 'assets/i18n' / (lang + '.po')
+                path = root / 'assets/i18n' / (lang + '.po')
                 if not path.is_file():
-                    parser.error('os32-userland is out of date: run git submodule update --init os32-userland')
+                    parser.error('os32-userland is out of date or apps is out of date: run git submodule update --init os32-userland apps')
                 other = read_po(path)
                 if any(scope == 'common' for scope, _ in other):
                     raise ValueError('external common')

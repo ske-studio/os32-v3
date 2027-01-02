@@ -27,7 +27,7 @@
 #    programs  → NORMAL   コマンドとアプリ
 #    docs      → NORMAL   man ページ
 #    data      → NORMAL   FEP 辞書、MGX サンプル
-#    apps      → APPS     アプリと見本、説明書、許諾
+#    apps      → APPS     アプリと見本、説明書
 #    test      → DEBUG    試験バイナリと試験用データ (userland/diag/ の in2_test は NORMAL、端末は GUI)
 #  1 行のタグはちょうど 1 つのパッケージに当たること。
 #

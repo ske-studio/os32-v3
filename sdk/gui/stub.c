@@ -1,4 +1,4 @@
-/* SDK として配らない、guiprob 専用。 */
+/* SDK の GUI クライアント用スタブ。 */
 #include "os32_gui_client.h"
 
 static volatile OS32Import library __attribute__((section(".os32_imports"), aligned(4))) =

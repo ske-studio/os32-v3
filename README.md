@@ -61,7 +61,7 @@ PowerMac は、下の「ビルド」で作る両機種共通の CD (`images/os32
 | ディスク | `lsblk` `fdisk` `format` `fsck` `mount` `umount` `losetup` `dd` `sync` |
 | 導入と更新 | `install` `cdinst` `hsync` |
 | システム | `ver` `mem` `date` `time` `lspci` `gfxmode` `lang` `ime` `cfg` `reboot` |
-| ホストとの連携 | `sfs` `rshell` `wget` `lpr` `hclip` `hdate` `imgview` |
+| ホストとの連携 | `sfs` `rshell` `wget` `lpr` `hclip` `hdate` `imgview` (Full) |
 | 音 | `mucom` `mplay` `cdimg` |
 
 全部の一覧と書式は [シェルの説明](docs/07_shell.md) にあります。

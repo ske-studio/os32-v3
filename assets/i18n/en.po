@@ -3297,26 +3297,6 @@ msgctxt "app:fdisk"
 msgid "blank"
 msgstr "fdisk: refused: hd%d has no partition table. Run hdprep first."
 
-msgctxt "app:g3ddemo"
-msgid "no_cpu"
-msgstr "3D is not available on this CPU\n"
-
-msgctxt "app:g3ddemo"
-msgid "no_device"
-msgstr "not available on this device\n"
-
-msgctxt "app:g3ddemo"
-msgid "usage"
-msgstr "Usage: g3ddemo [-t] [-p]\n"
-
-msgctxt "app:g3ddemo"
-msgid "failed"
-msgstr "g3ddemo: %s failed (%d)\n"
-
-msgctxt "app:g3ddemo"
-msgid "timing"
-msgstr "g3ddemo: 100 frames %lu ms route=%s\n"
-
 msgctxt "app:cdimg"
 msgid "usage"
 msgstr "Usage: cdimg -l <image>\n       cdimg -a <image> <slot>\n       cdimg -x <image> <output.iso>\n"

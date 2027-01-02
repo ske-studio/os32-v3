@@ -20141,28 +20141,6 @@ mutations = [
 ]
 
 [[check]]
-id = "osriview_result"
-class = "util"
-spec = { path = "docs/decisions/gui/OSRI_VIEWER_DESIGN.md", section = "1. アプリ" }
-subsystem = "system"
-level = "L2"
-sources = ["os32-userland", "sdk/include/os32", "tests/support/fixtures/osriview_result"]
-environment = "python"
-arch = { host = ["local"] }
-needs = []
-expect = "引数不正は usage のみ、取得失敗なら結果のみ。取得成功なら既定 30 秒・1..120 秒を ms で 1 回渡し、解放後に結果別に 1 行を出す"
-limits = "ホストの KAPI stub でコマンドを検査。実画面と入力は A6"
-gates = ["push", "main"]
-mutations = [
-    { id = "long_duration", config = "local", when = "after_build", replace = "os32-userland/osriview.c", old = "seconds > 120", new = "seconds > 121", fail = "121" },
-    { id = "wrong_default", config = "local", when = "after_build", replace = "os32-userland/osriview.c", old = "seconds = 30", new = "seconds = 31", fail = "31000" },
-    { id = "busy_message", config = "local", when = "after_build", replace = "os32-userland/osriview.c", old = "return os32_msg(M_BUSY);", new = "return os32_msg(M_UNSUPPORTED);", fail = "rc=-17" },
-    { id = "skip_enter", config = "local", when = "after_build", replace = "os32-userland/osriview.c", old = "api->gfx2_display_enter(GFX2_ENTER_BUILTIN, &adapter, &gen)", new = "(adapter = 0, 0)", fail = "invalid leave" },
-    { id = "skip_error_leave", config = "local", when = "after_build", replace = "os32-userland/osriview.c", old = "(void)api->gfx2_display_leave(adapter);", new = "if (rc >= 0) (void)api->gfx2_display_leave(adapter);", fail = "rc=-9" },
-    { id = "early_output", config = "local", when = "after_build", replace = "os32-userland/osriview.c", old = '(void)api->gfx2_display_leave(adapter);', new = 'fprintf(rc < 0 ? stderr : stdout, "osriview: %s\n", result_message(rc)); (void)api->gfx2_display_leave(adapter); return rc < 0;', fail = "rc=0" },
-]
-
-[[check]]
 id = "lan_bulk_host_io"
 class = "devtool"
 spec = { path = "docs/decisions/network/LAN_STREAM_DESIGN.md", section = "2-4 状態の表" }
@@ -20310,24 +20288,6 @@ mutations = [
     { id = "missing_convert", config = "local", when = "after_build", replace = "userland/lib/host/host_conv.c", old = "os32.conv.image CONVERT ", new = "os32.conv.image ", fail = "request line" },
     { id = "save_error_body", config = "local", when = "after_build", replace = "userland/lib/host/host_conv.c", old = "if (s->status != 200) return HOST_ESERVICE;", new = "(void)s;", fail = "file on 404" },
     { id = "wrong_image_error", config = "local", when = "after_build", replace = "os32-userland/imgconv.c", old = "422) printf(os32_msg(M_IMAGE));", new = "422) printf(os32_msg(M_MISSING));", fail = "rc=422" },
-]
-
-[[check]]
-id = "imgview_result"
-class = "util"
-spec = { path = "docs/decisions/network/CONV_IMAGE_DESIGN.md", section = "5. 全画面表示" }
-subsystem = "system"
-level = "L2"
-sources = ["os32-userland", "userland/lib/host/host_conv.c", "userland/lib/host/host_call.c", "userland/lib/host/libos32host.h", "userland/lib/host/host_call_internal.h", "sdk/include/os32", "tests/support/fixtures/imgview_result"]
-environment = "python"
-arch = { host = ["local"] }
-needs = []
-expect = "画面に合わせた要求、直接色での 16～255 番と INDEX8 行の複写、分割受信した RGB と行、16 行と端数の表示、Esc・失敗時の終了文言と画面解放を照合"
-limits = "描画と KAPI は代役。実画面と通信は両機種の受入で確認"
-gates = ["push", "main"]
-mutations = [
-    { id = "imgview_reject_direct", config = "local", when = "after_build", replace = "os32-userland/imgview.c", old = "v->colors && v->colors != 16", new = "v->colors != 16", fail = "request or drawing" },
-    { id = "wrong_cancel", config = "local", when = "after_build", replace = "os32-userland/imgview.c", old = "printf(os32_msg(M_CANCELLED));", new = "printf(os32_msg(M_DISPLAY));", fail = "rc=200" },
 ]
 
 [[check]]

@@ -30,7 +30,7 @@ ifeq ($(findstring n,$(firstword -$(MAKEFLAGS))),)
 endif
 else
 apps:
-	@echo 'apps missing: omitting edit, viewers and samples'
+	@echo 'apps missing: omitting viewers and samples'
 MISSING_USERLAND += apps
 endif
 

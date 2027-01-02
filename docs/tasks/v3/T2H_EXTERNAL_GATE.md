@@ -11,7 +11,7 @@
 - このゲートで個別に組むのは game 16 本 (音なしの本体・text_demo・map_demo・chem_demo と描画なし 12 本) と DB。
   両機種の規則は `build/external.mk`。PowerMac では `build/out/external/ppc-powermac/game/` に置く。
   game は CD に含めない。
-- apps 9 本は両機種とも通常のビルドで組み、Full に含める。
+- apps 11 本は両機種とも通常のビルドで組み、Full に含める。
   QEMU の PowerMac で動いたのは 26 本の版で、現在の 25 本の受入ではない。G4 の実機は未確認。
 
 記録は `~/os32-tmp/run/` 配下の `h7-s1/RESULT.md`、`h7-s2a/RESULT.md`、

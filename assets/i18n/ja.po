@@ -3215,26 +3215,6 @@ msgctxt "app:fdisk"
 msgid "blank"
 msgstr "fdisk: 拒否: hd%d に区画表がありません。先に hdprep を実行してください。"
 
-msgctxt "app:g3ddemo"
-msgid "no_cpu"
-msgstr "この CPU では 3D は使えません\n"
-
-msgctxt "app:g3ddemo"
-msgid "no_device"
-msgstr "この装置では使えません\n"
-
-msgctxt "app:g3ddemo"
-msgid "usage"
-msgstr "使い方: g3ddemo [-t] [-p]\n"
-
-msgctxt "app:g3ddemo"
-msgid "failed"
-msgstr "g3ddemo: %1$s に失敗しました (%2$d)\n"
-
-msgctxt "app:g3ddemo"
-msgid "timing"
-msgstr "g3ddemo: 100 枚 %1$lu ms route=%2$s\n"
-
 msgctxt "app:cdimg"
 msgid "usage"
 msgstr "使い方: cdimg -l <像>\n        cdimg -a <像> <スロット>\n        cdimg -x <像> <出力.iso>\n"

@@ -535,6 +535,8 @@ def expand_plan(plan, base_dir, manifest=None, machine='pc98', dirs=None, glob_p
     out = []
     for name, pdef, files in pkgs:
         if not files:
+            if name == "apps" and not os.path.isfile(os.path.join(base_dir, "apps/Makefile")):
+                continue
             problems.append(f"{name}: 中身が 0 件")
             continue
         files = [(g, os.path.join(base_dir, h)) for g, h in files]
