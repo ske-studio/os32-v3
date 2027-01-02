@@ -60,6 +60,7 @@ int gf2_fence_wait(struct gf2_chan *ch, struct gf2_fence fence, u32 deadline_us)
 {
     struct gf_io *io = &ch->f->io;
 
+    u32 interval = 5;
     for (;;) {
         u32 now, observed, delay;
         int rc = fence_state(ch);
@@ -80,7 +81,9 @@ int gf2_fence_wait(struct gf2_chan *ch, struct gf2_fence fence, u32 deadline_us)
         rc = fence_done(ch, fence.seq, observed, &done);
         if (rc || done) return rc;
         delay = deadline_us - now;
-        if (delay > GF2_WAIT_MAX_US) delay = GF2_WAIT_MAX_US;
+        if (delay > interval) delay = interval;
+        if (interval < 10) interval = 10;
+        else interval = GF2_WAIT_MAX_US;
         gf_irq_poll(ch->f);
         if (io->timing.wait_us(io->opaque, delay)) return GF2_EIO;
     }

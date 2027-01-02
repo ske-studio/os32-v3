@@ -69,8 +69,10 @@ int gf3_transfer_check(struct gf3_ctx *c, const struct gf3_surface *s, struct gf
     *staging = false;
     return 0;
 }
+int gf3_ifc_emit(struct gf3_ctx *c,const struct gf3_surface *s,struct gf3_rect r,const struct gf3_ram *ram,u32 dl)
+{ (void)c; if (valid_surface(s)) return GF3_ESTATE; (void)r;(void)ram; last_dl=dl; draw_at=++count; return draw_rc; }
 int gf3_upload(struct gf3_ctx *c,const struct gf3_surface *s,struct gf3_rect r,const struct gf3_ram *ram,bool force,u32 dl)
-{ (void)c; if (valid_surface(s)) return GF3_ESTATE; (void)r;(void)ram; CHECK(!force); last_dl=dl; draw_at=++count; return draw_rc; }
+{ (void)c; if (valid_surface(s)) return GF3_ESTATE; (void)r;(void)ram; CHECK(force); last_dl=dl; draw_at=++count; return draw_rc; }
 int gf3_download(struct gf3_ctx *c,const struct gf3_surface *s,struct gf3_rect r,struct gf3_ram *ram,u32 dl)
 { (void)c;(void)s; CHECK(r.x==4 && r.y==5 && ram->pitch==16); last_dl=dl; return draw_rc; }
 int gf3_fini(struct gf3_ctx *c,u32 dl) { (void)dl; c->ready=false; return draw_rc; }

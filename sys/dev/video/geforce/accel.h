@@ -239,6 +239,10 @@ struct gf3_test_ops {
     __typeof__(&gf_vram_view_unmap) unmap;
 };
 /* Emit drawing commands without inserting or waiting for a fence. */
+/* IFC borrows RAM only until push_write. Subsequent users and the
+ * covering v2 reference must be submitted to the same channel. */
+int gf3_ifc_emit(struct gf3_ctx *, const struct gf3_surface *, struct gf3_rect,
+                 const struct gf3_ram *, u32 dl);
 int gf3_mono_emit(struct gf3_ctx *, const struct gf3_surface *, struct gf3_rect,
              const struct gf3_ram *bits, u32 fg, u32 bg, bool transparent,
              struct gf3_rect clip, u32 dl);
@@ -247,6 +251,7 @@ int gf3_copy_check(struct gf3_ctx *, const struct gf3_surface *, const struct gf
                    struct gf3_rect, u32 dx, u32 dy);
 int gf3_scale_check(struct gf3_ctx *, const struct gf3_surface *, const struct gf3_surface *,
                     struct gf3_rect, struct gf3_rect, struct gf3_rect, u32 filter);
+/* Requires successful gf3_copy_check on these operands. */
 int gf3_copy_emit(struct gf3_ctx *, const struct gf3_surface *, const struct gf3_surface *, struct gf3_rect, u32 dx, u32 dy, u8 alu, u32 mask, u32 dl);
 int gf3_scale_emit(struct gf3_ctx *, const struct gf3_surface *, const struct gf3_surface *, struct gf3_rect, struct gf3_rect, struct gf3_rect, u32 filter, u32 dl);
 /* Install the GART range validator; NULL rejects all GART surfaces. */

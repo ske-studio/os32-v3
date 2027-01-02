@@ -21,7 +21,7 @@ int gf_draw_plan(struct gf_v2 *g, const struct gfx2_exec *ex,
             (struct gf3_rect){op->dx, op->dy, op->dw, op->dh}, r,
             !!(op->flags & GFX2_F_FILTER));
     } else if (!src->dma && !dst->dma) {
-        rc = gf3_copy_check(g->g3, src, dst, sr, r.x, r.y);
+        rc = gf3_copy_check(g->g3, ex->src == ex->dst ? dst : src, dst, sr, r.x, r.y);
     } else {
         rc = gf3_surface_check(g->g3, src, sr, GF3_USE_BYTES, &fmt, &copy->src);
         if (!rc) rc = gf3_surface_check(g->g3, dst, r, GF3_USE_BYTES, &fmt, &copy->dst);
