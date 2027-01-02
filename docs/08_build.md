@@ -150,7 +150,7 @@ userland/**/*.c → gcc -m32                   → *.o
                 → objcopy                    → *.raw
                 → sdk/mkos32x.py             → *.bin (OS32X ヘッダ付き)
 
-apps/ と game/ は staged SDK (build/sdk/) だけを使い、それぞれの
+apps/ と game/ は staged SDK (PC-98 は build/sdk/、PowerMac は build/sdk-ppc/) だけを使い、それぞれの
 Makefile が同じ流れを回す。OS のソースツリーは参照しない。
 
 === GUI シェルと共有ライブラリ (2026-09-06) ===
@@ -290,8 +290,8 @@ os32-v3/
 │   └── rust/x86/   x86 専用の Rust クレート
 ├── tests/          登録検査の本体、登録表 registry.toml、実行・集計の入口
 ├── .github/        統合と手動の CI は workflows/restructure-build.yml
-├── apps/           git submodule (ske-studio/os32-apps) — 標準アプリ。make external / make apps
-├── game/           git submodule (ske-studio/os32-game) — 対戦スゴロク RPG。make external / make game
+├── apps/           git submodule (ske-studio/os32-apps) — 標準アプリ。make apps は両機種 (build/external.mk)、make external は PC-98
+├── game/           git submodule (ske-studio/os32-game) — 対戦スゴロク RPG。make game は両機種 (build/external.mk)、make external は PC-98
 ├── docs/hw/        PC-98 資料のローカルミラー (git 管理外、tools/sync_hwdocs.sh)
 ├── sdk/            配布 SDK (allocator/ (nano入力台帳・表示), include/, crt/, link/ (app.ld / app_sys.ld / shlib.ld), rust/, example/)、kapi.json と生成器
 ├── build/          モジュール化 Makefile 群 (config.mk, kernel.mk, programs.mk, libs.mk, deploy.mk, image.mk, sdk.mk 等) + リンカスクリプト
@@ -373,8 +373,8 @@ Makefile ターゲットとの対応 (`build/deploy.mk`)。**このリポジト�
 | `make prune-stale` / `make prune-stale-delete` | 配備先 (HostDrv + NHD) に残ったマニフェストに無い *.bin を一覧 / 削除。deploy 系は既定で削除まで行う (`NO_PRUNE=1` で一覧のみ) |
 | `make sdk-dist` / `make clean-sdk` | 選択機種の `build/dist/os32-sdk-<KAPI>-<target>.tar.gz` を作る／その機種の SDK と配布物を削除する。両機種の見本は `sdk/example/console`。PowerMac は `ARCH=ppc PLATFORM=powermac` を付ける。 |
 | `make apps` / `make game` | 外部リポジトリ (git submodule `apps/` = os32-apps、`game/` = os32-game) を SDK 経由でビルド。空なら `git submodule update --init` を促す。PowerMac は `make ARCH=ppc PLATFORM=powermac apps game` で、成果物は `build/out/external/ppc-powermac/` |
-| `make external` | H-7 の再開条件 (票 T2H_EXTERNAL_GATE) を満たし承認後に、上記 2 つをまとめてビルド。再開後は KAPI / SDK ライブラリ変更時にも再ビルドする。ポインタ更新条件は下記参照 |
-| `make clean-external` | 外部リポジトリの生成物を削除 |
+| `make external` | PC-98 だけ。上の 2 つに加え、game のデータと配備用の印 (`build/out/external.ready`) も作る。両機種の apps・game の規則は `build/external.mk`。ポインタ更新条件は下記参照 |
+| `make clean-external` | PC-98 の外部リポジトリの生成物と配備用の印を削除 |
 | `make deploy` → ゲストで `hsync` | HostDrv 経由の配送 — 再起動不要。全体同期では `/sys` のうち `/sys/lib/libos32cmd.shlib` だけをコマンドと一緒に写す。中断や `hsync bin`・`hsync sys` の片方だけの更新で版がずれたら、引数なしの `hsync` で揃える |
 | `make nhd-pull` | Windows 側 NHD を作業イメージ `build/nhd/os32.nhd` に取り込む (フォーマットしない)。deploy 系は無ければ自動で pull する |
 | `make nhd-init` | 初回セットアップ — **フォーマットするのでゲスト側データが消える** |
@@ -784,18 +784,21 @@ Ra266 は boot の更新、再起動、全体・sys の更新、最後の再起�
 #### submodule (`apps/` `game/`) の扱い
 
 標準アプリとゲームは別リポジトリ (`ske-studio/os32-apps` / `ske-studio/os32-game`) で、
-`apps/` `game/` に git submodule として置き、`make sdk` が作る `build/sdk/` を指してビルドする。
+`apps/` `game/` に git submodule として置き、`make sdk` が作る SDK (PC-98 は `build/sdk/`、PowerMac は `build/sdk-ppc/`) を指してビルドする。
 
-**現在は v3 のビルド対象外 (H-7)**。再開の条件・監査・受入は正典 票 T2H_EXTERNAL_GATE に従う。
+PM が両機種で個別に組める。普段の CI と配布物には、今は入れていない (U224 の次の段で入れる)。
+監査と受入は票 T2H_EXTERNAL_GATE に従う。
 
-再開が決まった後の初期化・ビルド:
+初期化とビルド:
 
 ```bash
-git submodule update --init     # 初回 / clone 直後
-make external                  # apps + game (make apps / make game で個別)
+git submodule update --init apps game                   # 初回 / clone 直後
+make apps game                                          # PC-98
+make ARCH=ppc PLATFORM=powermac apps game               # PowerMac
+make external                                           # PC-98: apps + game + データ + 配備用の印
 ```
 
-H-7 の条件を満たして再開が承認された後 (票 T2H_EXTERNAL_GATE) は KAPI または SDK のライブラリ (libos32gfx2 等) を変えたときも両方を再ビルドする。
+KAPI または SDK のライブラリ (libos32gfx2 等) を変えた時は、PM が両方を組み直す。
 アプリは静的リンクなので、旧 `.bin` に新ライブラリの変更は反映されない。
 再ビルドだけでは submodule のコミットもポインタも変わらない。submodule 側のソース変更で
 参照先が変わった場合にだけ、検証した組み合わせのポインタを親リポジトリで更新する。
@@ -1079,7 +1082,7 @@ NP21/W を使う場合は [INSTALL.md](../INSTALL.md) に従い、`NP21W_DIR` �
 
 NP21/W の受入は、同じ LAN の別の Windows 機械で回せる (ユーザー決定 2026-11-19)。その機械には Windows + WSL2 (mirrored) と `gh` (読み取りだけの token) とリポジトリの clone を置き、NP21/W の ai-debug 版・ROM・NHD はこの機械から ssh で写す (ROM は外へ出さない)。像は CI の build の配布物を `gh run download` で取るので、クロスコンパイラは要らない。自前ビルドの NP21/W は無署名なので、Windows の Smart App Control を切っておく。枠 (ポート・ini・NHD・HostDrv の組) と依頼の形はスキル [os32-emu-remote](../.claude/skills/os32-emu-remote/SKILL.md)。
 
-実機ノートの常駐サービスは `/opt/os32` の作業木を使い、G4 にも相対パスで起動する作業木がある。pc98emu は運用の台本を import または git archive で取り出す。道具の置き場を変える場合は両方へ知らせ、サービスの起動元、コピー、台本が実行時に開くヘッダ・ソースまで確かめる。apps・game の入力は配布した SDK。外部ビルドの再開条件は T2H_EXTERNAL_GATE に従う。
+実機ノートの常駐サービスは `/opt/os32` の作業木を使い、G4 にも相対パスで起動する作業木がある。pc98emu は運用の台本を import または git archive で取り出す。道具の置き場を変える場合は両方へ知らせ、サービスの起動元、コピー、台本が実行時に開くヘッダ・ソースまで確かめる。apps・game の入力は配布した SDK。外部の再構築・監査・受入は T2H_EXTERNAL_GATE に従う。
 
 #### ビルドと検査で確かめる
 

@@ -38,8 +38,9 @@ static inline __attribute__((target("mmx"), always_inline)) __m64 pair(const i16
     return _mm_cvtsi32_si64(low | high << 16);
 }
 
-MMX u32 mpeg_iq_fast(const i16 weight[64], int intra, int odd, const u32 *level,
-                     u32 n, u32 *out, int *sum, u32 **tail)
+static inline __attribute__((target("mmx"), always_inline))
+u32 iq_groups(const i16 weight[64], int intra, int odd, const u32 *level,
+              u32 n, u32 *out, int *sum, u32 **tail, int flat)
 {
     const __m64 zero = _mm_setzero_si64();
     const __m64 limit = _mm_set1_pi16(30720);
@@ -54,7 +55,8 @@ MMX u32 mpeg_iq_fast(const i16 weight[64], int intra, int odd, const u32 *level,
             __m64 sign = _mm_sub_pi16(_mm_cmpgt_pi16(zero, q), _mm_cmpgt_pi16(q, zero));
             x = _mm_add_pi16(x, sign);
         }
-        __m64 w = _mm_unpacklo_pi32(pair(weight, level), pair(weight, level + 2));
+        __m64 w = flat ? *(const __m64_u *)weight :
+            _mm_unpacklo_pi32(pair(weight, level), pair(weight, level + 2));
         __m64 lo = _mm_mullo_pi16(x, w), hi = _mm_mulhi_pi16(x, w);
         __m64 v = _mm_packs_pi32(divide32(_mm_unpacklo_pi16(lo, hi)),
                                   divide32(_mm_unpackhi_pi16(lo, hi)));
@@ -89,6 +91,13 @@ MMX u32 mpeg_iq_fast(const i16 weight[64], int intra, int odd, const u32 *level,
     parity = _mm_xor_si64(parity, _mm_srli_si64(parity, 32));
     *sum ^= _mm_cvtsi64_si32(_mm_xor_si64(parity, _mm_srli_si64(parity, 16))) & 1;
     return count;
+}
+
+MMX u32 mpeg_iq_fast(const i16 weight[64], int intra, int odd, const u32 *level,
+                     u32 n, u32 *out, int *sum, u32 **tail, int flat)
+{
+    if (flat) return iq_groups(weight, 0, odd, level, n, out, sum, tail, 1);
+    return iq_groups(weight, intra, odd, level, n, out, sum, tail, 0);
 }
 
 MMX void mpeg_iq_end(void)

@@ -1,7 +1,7 @@
 #include "mpeg_int.h"
 
 static u32 iq_block(const u8 matrix[64], u32 scale, int intra, int odd,
-                    const u32 *level, u32 n, u32 *out, const i16 *weight)
+                    const u32 *level, u32 n, u32 *out, const i16 *weight, int flat)
 {
     u32 count = 0;
     u32 *tail = NULL;
@@ -14,7 +14,7 @@ static u32 iq_block(const u8 matrix[64], u32 scale, int intra, int odd,
     }
 #ifdef __i386__
     if (weight && n >= 4) {
-        count += mpeg_iq_fast(weight, intra, odd, level, n, out + count, &sum, &tail);
+        count += mpeg_iq_fast(weight, intra, odd, level, n, out + count, &sum, &tail, flat);
         level += n & ~3u;
         n &= 3;
     }
@@ -49,16 +49,31 @@ static u32 iq_block(const u8 matrix[64], u32 scale, int intra, int odd,
 
 u32 mpeg_iq_words(const u8 matrix[64], u32 scale, int intra, int odd, const u32 *level, u32 n, u32 *out)
 {
-    return iq_block(matrix, scale, intra, odd, level, n, out, NULL);
+    return iq_block(matrix, scale, intra, odd, level, n, out, NULL, 0);
 }
+
+#ifdef __i386__
+static int uniform_matrix(const u8 matrix[64])
+{
+    u32 repeated = matrix[0] * 0x01010101u;
+    for (int i = 0; i < 64; i += 4) {
+        u32 group;
+        __builtin_memcpy(&group, matrix + i, sizeof(group));
+        if (group != repeated) return 0;
+    }
+    return 1;
+}
+#endif
 
 u32 mpeg_iq_picture(const GFX2_MpegHead *head, const GFX2_MpegItem *item, u32 count,
                     const u32 *level, u32 *out, u32 room)
 {
     u32 words = 0;
     const i16 *weight = NULL;
+    int flat = 0;
 #ifdef __i386__
     int fast = mpeg_fast_have();
+    int flat_inter = fast && uniform_matrix(head->matrix[1]);
     i16 scaled[2][64];
     int scale[2] = {-1, -1}; /* 絵の中では INTRA とそれ以外の行列は固定。 */
 #endif
@@ -77,12 +92,13 @@ u32 mpeg_iq_picture(const GFX2_MpegHead *head, const GFX2_MpegItem *item, u32 co
                 scale[!intra] = item->scale;
             }
             weight = scaled[!intra];
+            flat = !intra && flat_inter;
         }
 #endif
         for (int b = 0; b < 6; ++b) {
             if (!item->n[b]) continue;
             words += iq_block(matrix, item->scale, intra,
-                              head->flags & GFX2_MPEG_HEAD_MPEG1, level, item->n[b], out + words, weight);
+                              head->flags & GFX2_MPEG_HEAD_MPEG1, level, item->n[b], out + words, weight, flat);
             level += item->n[b];
         }
     }

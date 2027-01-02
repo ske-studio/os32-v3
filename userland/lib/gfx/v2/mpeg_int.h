@@ -36,10 +36,11 @@ extern const short mpeg_basis[8][8];
 void mpeg_idct_flat(int dc, int tail, short out[64]);
 void mpeg_idct(const short in[64], short out[64]);
 /* x86: mpeg_fast_have() を絵の入口で確認。4 個の組だけ処理し、sum は偶奇を渡す。
+   flat は、非 INTRA で weight の 64 個が全部同じ値の時だけ 1。
    行列作成を含め、最後に mpeg_iq_end() を 1 回呼ぶ。 */
 void mpeg_iq_matrix(const u8 matrix[64], u32 scale, i16 weight[64]);
 u32 mpeg_iq_fast(const i16 weight[64], int intra, int odd, const u32 *level,
-                 u32 n, u32 *out, int *sum, u32 **tail);
+                 u32 n, u32 *out, int *sum, u32 **tail, int flat);
 void mpeg_iq_end(void);
 u32 mpeg_iq_words(const u8 matrix[64], u32 scale, int intra, int odd, const u32 *level, u32 n, u32 *out);
 u32 mpeg_iq_picture(const GFX2_MpegHead *head, const GFX2_MpegItem *item, u32 count,

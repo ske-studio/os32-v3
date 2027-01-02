@@ -1,6 +1,6 @@
 ---
 name: os32-kapi-add
-description: OS32 の KernelAPI (KAPI) を追加・変更するときに使う。sdk/kapi.json への追記、再生成、版数の同期、clean ビルド、外部リポジトリの再ビルドまでを取りこぼさないための手順。KAPI に触らない通常のコード変更には使わない。
+description: OS32 の KernelAPI (KAPI) を追加・変更するときに使う。sdk/kapi.json への追記、再生成、版数の同期、clean ビルド、外部リポジトリの組み直しの申し送りまでを取りこぼさないための手順。KAPI に触らない通常のコード変更には使わない。
 ---
 
 # KernelAPI の追加・変更
@@ -32,8 +32,8 @@ description: OS32 の KernelAPI (KAPI) を追加・変更するときに使う�
 - **レビュー済みの指紋を追従させる。** KAPI を変えると、試験が固定で持つ指紋 (HWDEV・FEP) が変わる。当たる検査は os32-touched-checks で差分から引く。
 - **差分ビルドは無言で壊れる** ([ABI])。構造体が変わるので `make clean` → `make all`。PowerMac は `make ARCH=ppc PLATFORM=powermac all` (`PLATFORM=powermac` だけでは組めない)。両機種とも `make -j4 clean all` (PowerMac は `make -j4 ARCH=ppc PLATFORM=powermac clean all`) で、clean を終えてから all を組み直す。PowerMac に単独の `clean` は無い。
   古い `syscalls.o` が残ると `malloc` が全部 ENOMEM になる類の症状が出る ([CONSTRAINTS](../../../docs/CONSTRAINTS.md#abi-kernelapi))。
-- **外部 apps/game は H-7 で持越し中**。[再開条件](../../../docs/tasks/v3/T2H_EXTERNAL_GATE.md#再開前に揃える-8-項目) を満たし、
-  再開を決定した後だけ `make external` で再構築する。
+- **外部の apps・game の組み直しは PM の仕事** ([T2H_EXTERNAL_GATE](../../../docs/tasks/v3/T2H_EXTERNAL_GATE.md))。
+  実装者は組み直さず、「KAPI を変えた」と PM に申し送るだけ。
 - 関数ポインタでない値は `api` ではなく `data_fields`。ジェネレータは `= 0;` を出すだけなので、
   実際の代入を `sys/kern/exec/exec.c` の `exec_init()` に書く。書き忘れると呼び出し側で NULL を踏む。
 - 新 API に依存するプログラムは `build/app.conf` の要求バージョンを上げる。上げ忘れると
