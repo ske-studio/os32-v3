@@ -37,6 +37,9 @@ struct native_ops {
     int (*base_row)(void *ctx, int x, int y, u32 n, void *out);
     int (*front_row)(void *ctx, int x, int y, u32 n, const void *in);
     int (*origin)(void *ctx, int row);  /* -1 restores up-to-date normal scanout */
+    /* Optional. Queue the DRAW-to-scan copy without waiting; NOSYS means use present.
+     * A device with this hook also runs rows, front_row and present in command order. */
+    int (*present_emit)(void *ctx, const struct gfx2_rect *r);
 };
 
 struct gfx2_binding {

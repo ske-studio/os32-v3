@@ -65,7 +65,7 @@ static int uniform_matrix(const u8 matrix[64])
 }
 #endif
 
-u32 mpeg_iq_picture(const GFX2_MpegHead *head, const GFX2_MpegItem *item, u32 count,
+u32 mpeg_iq_picture(const GFX2_MpegHead *head, GFX2_MpegItem *item, u32 count,
                     const u32 *level, u32 *out, u32 room)
 {
     u32 words = 0;
@@ -97,9 +97,11 @@ u32 mpeg_iq_picture(const GFX2_MpegHead *head, const GFX2_MpegItem *item, u32 co
 #endif
         for (int b = 0; b < 6; ++b) {
             if (!item->n[b]) continue;
-            words += iq_block(matrix, item->scale, intra,
+            u32 k = iq_block(matrix, item->scale, intra,
                               head->flags & GFX2_MPEG_HEAD_MPEG1, level, item->n[b], out + words, weight, flat);
             level += item->n[b];
+            item->n[b] = k;
+            words += k;
         }
     }
 #ifdef __i386__

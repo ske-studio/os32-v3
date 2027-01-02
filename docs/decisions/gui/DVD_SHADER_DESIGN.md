@@ -244,7 +244,7 @@ typedef struct {
   - 続く最大 20 枚 (合計 10 秒以上で打ち切り) は復元から両平面の lock・unlock までを `sys_time_now` の下位 32 bit の差 (µs) で測る。画素は読まない。昇順の先頭と添字 n / 2 を 0.01 ms 単位で切り捨てる。測る処理は gfxdiag だけ (U103)。
   - キーを待たず画面を閉じて合計時間 6 行・内訳 7 行と集計を出す。表示例は `mpeg time shader coded: n=20 min=12.34ms med=12.56ms`。使えない道は数値の代わりに `SKIP` (終了コードに影響しない)、失敗した行は `FAIL rc=<番号>`。最後は `mpegdiag: time OK` (終了コード 0) か `mpegdiag: time FAIL` (1)。
   - 内訳の初めの 4 行は hw coded・shader coded・hw pred・shader pred の順。例は `mpeg part hw coded: call=12.34ms wait=12.34ms`。同じ回の `gfx2_mpeg_items` の呼び出しから戻るまでが call、その後の Y・UV の lock・unlock が wait。別々に中央を取るので和が合計の中央と一致するとは限らない。使えない道は SKIP、失敗は FAIL (番号は合計時間の行)。
-    - 専用回路は、こまを受けるかを照会した後、主記憶の 1 つの面に項目と係数の語を置き、1 枚を 1 回で提出する。call には面の再利用の待ち (前の絵の読み終わり)、CPU の逆量子化 (coded)、面への書き込み、中核の項目の検査、命令の作成と発行が入る。wait は戻った後の Y・UV の同期の待ち。係数は装置が主記憶から直接読む。
+    - 専用回路は、こまを受けるかを照会した後、主記憶の面 (2 枚を交互に使う) に項目と係数の語を置き、1 枚を 1 回で提出する。call には面の再利用の待ち (前の絵の読み終わり)、CPU の逆量子化 (coded)、面への書き込み、中核の項目の検査、命令の作成と発行が入る。wait は戻った後の Y・UV の同期の待ち。係数は装置が主記憶から直接読む。
     - シェーダーの call には CPU の逆量子化と IDCT (coded)、VRAM への地図と残差 (残差は coded のみ) の書き込み、描画命令の発行が入る。作業面の lock や未完了の専用回路の処理で待てばその時間も含む。
   - 残りは初回を除く各 20 回の中央。`mpeg part iq: med=12.34ms` は coded の 8,100 block の逆量子化、`mpeg part iq+idct: med=12.34ms` は IDCT まで。`mpeg part write: 1036800 bytes med=12.34ms` は主記憶から dst の Y 面 (VRAM または主記憶) に 32 bit ずつ 3 回写す時間で、lock・unlock を除く。
   - 準備で失敗すると 13 行は出ず、`mpegdiag: time FAIL rc=<番号>` だけ。画面を開けない時は `mpegdiag: FAIL gfx2_draw_enter rc=<番号>` だけ。どちらも終了コード 1。

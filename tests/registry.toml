@@ -5234,8 +5234,8 @@ gates = ["push", "main"]
 mutations = [
  { id = "skip_swap", config = "powermac", when = "after_build", replace = "sys/hal/sound/snd2_stg.c", old = "((v & 0x00ff00ffu) << 8) | ((v >> 8) & 0x00ff00ffu)", new = "v", fail = "stereo s16le mismatch" },
  { id = "swap_channels", config = "powermac", when = "after_build", replace = "sys/hal/sound/snd2_stg.c", old = "((v & 0x00ff00ffu) << 8) | ((v >> 8) & 0x00ff00ffu)", new = "__builtin_bswap32(v)", fail = "stereo s16le mismatch" },
- { id = "native_pcm_output_pc98", config = "pc98", when = "after_build", replace = "userland/lib/snd/mix.c", old = "*bytes++ = (unsigned char)(value >> 8);", new = "*bytes++ = (unsigned char)value;", fail = "stereo s16le mismatch" },
- { id = "native_pcm_output", config = "powermac", when = "after_build", replace = "userland/lib/snd/mix.c", old = "*bytes++ = (unsigned char)(value >> 8);", new = "*bytes++ = (unsigned char)value;", fail = "stereo s16le mismatch" }]
+ { id = "native_pcm_output_pc98", config = "pc98", when = "after_build", replace = "userland/lib/snd/mix.c", old = "pair |= (uint32_t)value << (16 * ch);", new = "pair |= (uint32_t)((value & 255u) * 257u) << (16 * ch);", fail = "stereo s16le mismatch" },
+ { id = "native_pcm_output", config = "powermac", when = "after_build", replace = "userland/lib/snd/mix.c", old = "pair |= (uint32_t)value << (16 * ch);", new = "pair |= (uint32_t)((value & 255u) * 257u) << (16 * ch);", fail = "stereo s16le mismatch" }]
 
 [[check]]
 id = "ppc_product_rshell"
@@ -15549,6 +15549,7 @@ mutations = [
   { id = "gfx2_gf_fixed_owner", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/geforce_platform.c", old = "*owner = boot_owner;", new = "*owner = LEDGER_OWNER_GFX;", fail = "FAIL GF reservation" },
   { id = "gfx2_gf_single_mask", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/geforce_platform.c", old = "(r->res_mask & (1U << rid))", new = "(r->res_mask == (1U << rid))", fail = "FAIL GF WC" },
   { id = "gf_route_wrong_backing", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/plan_actual.c", old = "hw.dst = a->head[hw.dst->head].binding.backing;", new = "hw.dst = a->head[0].binding.backing;", fail = "FAIL GF DIRECT fronts" },
+  { id = "gf_route_missing_front_fence", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/layer_present.c", old = "gfx2_fence_commit(a, f, front, b->backing)", new = "gfx2_fence_commit(a, f, NULL, b->backing)", fail = "FAIL GF DIRECT fronts" },
   { id = "gf_route_force_ram", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_draw_bind.c", old = "struct gfx2_surf *s = out->backing;", new = "struct gfx2_surf *s = NULL;", fail = "FAIL GF DIRECT" },
   { id = "gf_route_native_fill", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/plan_actual.c", old = "rc = gfx2_plan_draw_hw(a, e);", new = "rc = o->op == GFX2_OP_FILL ? 0 : gfx2_plan_draw_hw(a, e);", fail = "FAIL GF DIRECT hardware" },
   { id = "gf_route_free_borrowed", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_draw_bind.c", old = "if (d->surf == &d->ram) gfx2_sysmem_free(&d->ram);", new = "gfx2_sysmem_free(d->surf);", fail = "FAIL GF leave" },

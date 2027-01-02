@@ -55,6 +55,27 @@ UNUSED_PATH int pgalloc_free_n_owner(u32 owner, u32 pfn, int n)
     __builtin_trap();
 }
 
+/* Only a back end with present_emit queues a copy to the front. */
+UNUSED_PATH u32 gfx2_fence_reserve(struct gfx2_adapter *a)
+{
+    __builtin_trap();
+}
+
+UNUSED_PATH int gfx2_fence_commit(struct gfx2_adapter *a, u32 f, struct gfx2_surf *dst, struct gfx2_surf *src)
+{
+    __builtin_trap();
+}
+
+UNUSED_PATH void gfx2_fence_commit_fail(struct gfx2_adapter *a, u32 f, struct gfx2_surf *dst, struct gfx2_surf *src, int rc)
+{
+    __builtin_trap();
+}
+
+UNUSED_PATH void gfx2_fence_abandon(struct gfx2_adapter *a, u32 f)
+{
+    __builtin_trap();
+}
+
 /* The cursor probe has no surface table. Other probes supply their own. */
 UNUSED_PATH struct gfx2_surf gfx2_surfs[GFX2_MAX_SURFACES];
 

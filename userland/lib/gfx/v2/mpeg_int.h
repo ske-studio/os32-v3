@@ -43,8 +43,9 @@ u32 mpeg_iq_fast(const i16 weight[64], int intra, int odd, const u32 *level,
                  u32 n, u32 *out, int *sum, u32 **tail, int flat);
 void mpeg_iq_end(void);
 u32 mpeg_iq_words(const u8 matrix[64], u32 scale, int intra, int odd, const u32 *level, u32 n, u32 *out);
-u32 mpeg_iq_picture(const GFX2_MpegHead *head, const GFX2_MpegItem *item, u32 count,
+u32 mpeg_iq_picture(const GFX2_MpegHead *head, GFX2_MpegItem *item, u32 count,
                     const u32 *level, u32 *out, u32 room);
+const u32 *mpeg_lent(GX *g, u32 count, const GFX2_MpegItem **item);
 int mpeg_run(GX *g, const GFX2_MpegHead *head, const GFX2_MpegItem *item,
              u32 count, const u32 *level);
 /* CPU ごとの速い版 (x86/・ppc/)。使えない CPU では 0 を返す。 */

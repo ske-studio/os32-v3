@@ -23,6 +23,7 @@ typedef struct {                        /* 絵の頭。248 B */
     unsigned long flags;
 } GFX2_MpegHead;
 #define GFX2_MPEG_HEAD_MPEG1 1u
+#define GFX2_MPEG_HEAD_LENT 2u   /* 項目と語は gfx2_mpeg_begin の面にある (level は見ない) */
 typedef struct {                        /* 項目 = マクロブロック 1 個。36 B */
     unsigned char mbx, mby, dct, pred, scale, cbp;
     unsigned char n[6];                 /* n[b] = block b (cbp の bit 5 が b = 0) のレベルの語の数 */
@@ -60,6 +61,12 @@ typedef char gfx2_chk_MpegPicture[sizeof(unsigned long) != 4 || sizeof(GFX2_Mpeg
 typedef char gfx2_chk_MpegHead[sizeof(unsigned long) != 4 || sizeof(GFX2_MpegHead) == 248 ? 1 : -1];
 typedef char gfx2_chk_MpegItem[sizeof(unsigned long) != 4 || sizeof(GFX2_MpegItem) == 36 ? 1 : -1];
 typedef char gfx2_chk_MpegRun[sizeof(unsigned long) != 4 || sizeof(GFX2_MpegRun) == 136 ? 1 : -1];
+
+/* こまの絵 1 枚を提出の面へ直に作る。begin は項目 count 個の置き場を返し、0 なら借りられない (bytes = 圧縮の大きさ)。
+   add は項目順に続けて呼ぶ。その後 flags に LENT を立てて gfx2_mpeg_items を 1 回。begin の呼び直しは頭から。end は面を返す。 */
+GFX2_MpegItem *gfx2_mpeg_begin(GX *g, unsigned long count, unsigned long bytes);
+void gfx2_mpeg_add(const GFX2_MpegHead *head, GFX2_MpegItem *item, unsigned long count, const unsigned long *level);
+void gfx2_mpeg_end(void);
 
 /* item は count 個の配列。level は項目順、各項目内は block 順に n[b] 語ずつ並べる。 */
 int gfx2_mpeg_items(GX *g, const GFX2_MpegHead *head, const GFX2_MpegItem *item,

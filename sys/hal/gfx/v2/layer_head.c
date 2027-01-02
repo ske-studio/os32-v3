@@ -392,8 +392,7 @@ int layer_scan_head(struct gfx2_adapter *a, const struct gfx2_surf *s, u32 excep
     for (u32 i = 0; i < a->heads; ++i) {
         if (i == except) continue;
         const struct gfx2_head *h = &a->head[i];
-        const struct gfx2_surf *scan = h->scan_sid ? &gfx2_surfs[h->scan_sid % GFX2_MAX_SURFACES]
-            : gfx2_find_alias(a->index, i, GFX2_ROLE_DISPLAY);
+        const struct gfx2_surf *scan = gfx2_head_scan(a, i);
         if (overlaps(s, scan) ||
             (h->pend_sid && overlaps(s, &gfx2_surfs[h->pend_sid % GFX2_MAX_SURFACES]))) {
             *head = i;

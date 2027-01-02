@@ -34,7 +34,7 @@ PC-9821 と PowerMac G4 は ILP32、native endian、C ABI。公開 C ヘッダ�
 |gfx2_extended(W a,W gen,const GFX2_ExtHeader *cmd)|新設 GFX2_ExtHeader（C/Rust 共通）は W code,bytes の8B、in size=8。code@0、bytes@4。payload は各詳細票。|
 |gfx2_ext_caps(W a,W gen,W code,GFX2_ExtCaps *out)|out 16B、W hw,now_hw,now_sw,exact。offset 0,4,8,12、各0/1。hw は当該装置で証拠あり、now は現在の提供経路の存在、exact は公開の厳密結果を提供可。個々の面での発行可否は別途判定。|
 |gfx2_check_actual(W a,W gen,const GFX2_Op *op,W *how)|in 80B/out 4B。実 sid・owner・pool・範囲・alias を submit と同じ planner で解決する読み取り専用照会。割当・発行・fence・dirty の変更なし。how を書くのは 0 を返す時だけで、負 rc では出力に触れない。|
-|gfx2_present_draw(W a,W head,i16 x,i16 y,u16 w,u16 h)|引数は gfx2_present と同型。所有者の有効 grant で、現 DRAW の dirty を現 front へ同期確定。入口は既存の context を owner の照合つきで通す（raw の gfx2_present は owner を照合しない。詳細1 §2.3 の手順 1）。|
+|gfx2_present_draw(W a,W head,i16 x,i16 y,u16 w,u16 h)|引数は gfx2_present と同型。所有者の有効 grant で、現 DRAW の dirty を現 front へ確定。戻りは確定の発行まで。GeForce の完了は画面の面と描画面の fence が守り、次に触る側が待つ。入口は既存の context を owner の照合つきで通す（raw の gfx2_present は owner を照合しない。詳細1 §2.3 の手順 1）。|
 |gfx2_surface_free_ref(W a,W alloc_ag,W sid,W sg,W *gone)|USER 専用、out 4 B。K0a の版98で予約し4aまでは NOSYS・out 不変。4a は受理時に 0/gone=1、消滅は STALE/1、生存する所属・世代違いは STALE/0、他 owner は BUSY/0。出力範囲は回収前に検証。|
 
 USER の呼出しは、本体の前に既存の生成 wrapper（sys/kapi/kapi_generated.c）を通る。wrapper は出力先の範囲（gfx2_session_info の out、gfx2_check_actual の how、submit の done・fence、gfx2_palette_get の rgb）と構造体の入力の範囲（gfx2_check_actual の op 80 B、gfx2_extended の cmd 8 B、submit の ops）を先に確かめ、外れていれば呼び手を kill する（戻らない。gfx2_palette_get は count>256 の INVAL も wrapper が先、詳細1 §2.4）。上の表と各詳細・境目の表が書く rc の順は、wrapper を通った後の本体の順で、照合する所は HAL の直呼び（host の fixture）と WM の表の thunk。USER の不正な出力先は、本体の INVAL ではなく kill になる（今の動き。KAPI の宣言と wrapper は変えない）。op の中の data（HOSTDATA の入力、READBACK の出力先、SET_PATTERN の柄）の範囲は本体が確かめて INVAL。
@@ -91,7 +91,7 @@ GUI protocol 3 を os32_gui_shared.h と gui/proto.rs で共有する。offset �
 |17 WIN_DESTROY、arg=window|window@16:u32|既存の gui_call の戻り。|
 |26 WIN_BIND、arg=0|window@16、adapter@20、adapter_gen@24、sid@28、surface_gen@32、w@36、h@40（各 u32、28B）。|result@528:i32=戻り値。有効登録への BIND は BUSY。|
 |19 WIN_RESIZE、arg=0|26 と同じ28B。新 client 寸法と新 sid。|result@528:i32=戻り値。失敗時は旧寸法・sid・issued を保持。|
-|4 COMMIT、arg=window|既存の issued/visible と要求の交差。|同期確定の結果を gui_call で返す。途中の負 rc はそこで止めて返し、WM は残りを確定も記録もしない。アプリが呼び直す（ユーザー決定 2026-12-06、詳細8 §2.4）。|
+|4 COMMIT、arg=window|既存の issued/visible と要求の交差。|確定の結果を gui_call で返す。途中の負 rc はそこで止めて返し、WM は残りを確定も記録もしない。アプリが呼び直す（ユーザー決定 2026-12-06、詳細8 §2.4）。|
 |27 WIN_BIND_INFO、arg=0|window@16:u32|adapter@528、adapter_gen@532、window_fmt@536、w@540、h@544、bound@548（各 u32、24B）。成功0。bound は WM が窓ごとに持つ値（登録済み1・未登録0）。bound=1 の後でも、S だけが失効していれば次の COMMIT が STALE を返し、その時 bound=0 になる（詳細8 §2.4）。|
 
 内部通知 OWNER_EXIT（80）は kernel 専用。USER gui_call からは拒否する。
@@ -152,7 +152,7 @@ run_native と rows は、戻った時に完了している。完了を待たな
 - WM の表は resident の AS・owner で S/V と借用 DRAW を扱い、USER の G は本人の AS に帰属する。 （詳細2・8）
 - 窓 BIND は本人の S・装置世代・面世代・client 寸法・形式に結ぶ。同一装置世代で条件が保たれた窓面は全画面往復で存続する。 （詳細8）
 - 書込み範囲が分からない IO は装置の故障で、adapter は LOST になる。回復のための状態は持たない。 （詳細1・2・3）
-- DRAW の dirty は実書込み画素を表し、透過・色鍵で飛ばした画素の dirty は変わらない。DRAW と確定画像は独立し、部分 present と窓 COMMIT は同期確定した交差だけを clean にする。外側の画素・未確定分は保持する。 （詳細1・2・5・8）
+- DRAW の dirty は実書込み画素を表し、透過・色鍵で飛ばした画素の dirty は変わらない。DRAW と確定画像は独立し、部分 present と窓 COMMIT は確定した交差だけを clean にする。外側の画素・未確定分は保持する。 （詳細1・2・5・8）
 - PC-98 の4面とページは機種が所有する。専有 DRAW の転送は1画素1番号（0..15）、通常面の fmt0 は INVAL。 （詳細1）
 - 色表は session が adapter に 1 つ所有し（head ごとに持たない。実体はシステムに 1 配列の影で、enter が既定に戻す。詳細1 §2.4）、窓の有効 lease と通知は全色更新の成否に一致する。 （詳細1・2・8）
 - GeForce 6200 を機能の基準とし、厳密な結果を出せる実面だけ HW に渡す。残る2Dは整数優先の SW で提供する。動画の SW は後段に送る。 （詳細1・2・3・4・5・6）

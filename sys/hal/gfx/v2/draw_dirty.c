@@ -90,8 +90,10 @@ static int run_end(const struct gfx2_binding *b, int y, int x, int end, int set)
 
 static int present(struct gfx2_binding *b, const struct gfx2_rect *r)
 {
-    int wait = gfx2_draw_wait(b);
-    if (wait) return wait;
+    if (!b->ops->present_emit) { /* devices with present_emit order the copy after the drawing */
+        int wait = gfx2_draw_wait(b);
+        if (wait) return wait;
+    }
     GXRect dst = {r->x, r->y, r->w, r->h};
     int rc = layer_present(b->layers, &dst);
     struct gfx2_rect clean = *r;

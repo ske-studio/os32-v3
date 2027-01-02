@@ -57,8 +57,11 @@ static void retire(u32 played)
     for (unsigned i = 0; i < count; ++i) {
         SndlMixSpan *s = &records[i];
         if ((int32_t)(played - s->offset - s->count) < 0) {
-            generations[keep] = generations[i];
-            records[keep++] = *s;
+            if (keep != i) {
+                generations[keep] = generations[i];
+                records[keep] = *s;
+            }
+            ++keep;
             continue;
         }
         unsigned k = (s->voice-1) % SNDL_VOICE_MAX;
@@ -104,10 +107,8 @@ int sndl_voice_pos(u32 voice, u32 *buffer, u32 *play, u32 *gen)
 /* Render after the preceding buffer has been accepted in full. */
 static int render(u32 n)
 {
-    __builtin_memset(stereo, 0, n * 2 * sizeof(*stereo));
-    int rc = sndl_mix_render(stereo, n, rate, record, 0);
+    int rc = sndl_mix_block(stereo, scratch, n, rate, record);
     if (rc) return rc;
-    sndl_mix_finish(stereo, scratch, n);
     sent = 0;
     buffered = n;
     return 0;

@@ -673,19 +673,29 @@ static int diagnostic(void)
     return 0;
 }
 
+static u32 run_sid=7, run_submits;
+
+static int free_run(u32 a,u32 ag,u32 sid,u32 sg,u32 *gone)
+{
+    if (sid<7 || sid>8 || surfaces[sid].locked) bad=1;
+    *gone=1;
+    return 0;
+}
+
 static int create_run(u32 a,const GFX2_SurfaceSpec *spec,u32 *sid,GFX2_SurfaceLayout *layout)
 {
-    surfaces[1].d.bytes=spec->bytes;
-    *sid=1;
+    *sid=run_sid++;
+    surfaces[*sid].d.bytes=spec->bytes;
     return 0;
 }
 
 static int lock_run(u32 sid,u32 flags,void **va,u32 *pitch)
 {
-    static u32 buffer[1024*1024/4];
-    if (surfaces[1].d.bytes!=sizeof(buffer)) return OS32_ERR_INVAL;
+    static u32 buffer[2][1024*1024/4];
+    if (sid<=3) return lock(sid,flags,va,pitch);
+    if (flags || sid<7 || sid>8 || surfaces[sid].d.bytes!=sizeof(buffer[0])) return OS32_ERR_INVAL;
     int rc=lock(sid,flags,va,pitch);
-    if (!rc) *va=buffer;
+    if (!rc) *va=buffer[sid-7];
     return rc;
 }
 
@@ -694,25 +704,49 @@ static int submit_run(u32 a,u32 ag,const GFX2_ExtHeader *cmd)
     const GFX2_ExtList *list=(const void *)cmd;
     observe(list->check ? 'C' : 'S');
     if (list->check) return ag==generation ? GFX2_HOW_HW : GFX2_HOW_NOSUPPORT;
-    return ++calls==2 ? OS32_ERR_NOSYS : 0;
+    return ++run_submits==2 ? OS32_ERR_NOSYS : 0;
 }
 
 static int run_cache(GX *g)
 {
     struct input c=block(5,16,16,0);
     api.gfx2_surface_create_ex=create_run;
+    api.gfx2_surface_free_ref=free_run;
     api.gfx2_lock=lock_run;
     api.gfx2_extended=submit_run;
-    calls=0;
+    run_submits=0;
     g->ag=generation;
-    events="CDS" "DS" "CDS" "C"; /* check, discard lock, submit */
+    events="CRS" "RS" "CRS" "C"; /* check, lock, submit */
     const int expected_rc[]={0, OS32_ERR_NOSYS, 0, OS32_ERR_NOSYS};
     for (int i=0; i<4; ++i) {
         if (i==3) ++g->ag;
         int rc=mpeg_run(g,&c.head,&c.item,1,c.level);
         if (rc!=expected_rc[i]) return 17;
     }
-    return bad || *events || depth ? 17 : 0;
+    if (bad || *events || depth) return 17;
+    gfx2_mpeg_end();
+    run_sid=7;
+    run_submits=0;
+    g->ag=generation;
+    gfx2_mpeg_route(0);
+    events="DD";
+    c.level[0]=GFX2_MPEG_WORD(0,1022);
+    if (run(g,&c)!=GFX2_HOW_SW || *events) return 18;
+    for (int i=1; i<=2; ++i)
+        memcpy(expected[i],surfaces[i].data,sizeof(expected[i]));
+    for (int i=1; i<=2; ++i) memset(surfaces[i].data,GUARD,sizeof(expected[i]));
+    gfx2_mpeg_route(1);
+    events="RCS" "RSRDD";
+    for (int i=0; i<2; ++i) {
+        GFX2_MpegItem *mb=gfx2_mpeg_begin(g,1,64);
+        if (!mb) return 18;
+        *mb=c.item;
+        gfx2_mpeg_add(&c.head,mb,1,c.level);
+        c.head.flags|=GFX2_MPEG_HEAD_LENT;
+        if (gfx2_mpeg_items(g,&c.head,mb,1,NULL)!=(i ? GFX2_HOW_SW : GFX2_HOW_HW)) return 18;
+    }
+    gfx2_mpeg_end();
+    return *events || changed() ? 18 : 0;
 }
 
 void _start(void)

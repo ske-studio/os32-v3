@@ -137,6 +137,23 @@ int layer_repaint_change(struct layer_head *h, const struct layer_candidate *lay
     return 0;
 }
 
+static int present_band(struct layer_head *h, const struct gfx2_rect *band)
+{
+    struct gfx2_binding *b = h->bind;
+    struct gfx2_adapter *a = &gfx2_adapters[h->a];
+    struct gfx2_surf *front = b->ops->present_emit && b->backing ? gfx2_head_scan(a, h->head) : NULL;
+    if (!front) return b->ops->present(h->bind_ctx, band);
+    u32 f = gfx2_fence_reserve(a);
+    if (!f) return OS32_ERR_STALE;
+    int rc = b->ops->present_emit(h->bind_ctx, band);
+    if (rc) {
+        gfx2_fence_abandon(a, f);
+        return rc == OS32_ERR_NOSYS ? b->ops->present(h->bind_ctx, band) : rc;
+    }
+    /* CPU access, flips and release of either surface wait for this fence. */
+    return gfx2_fence_commit(a, f, front, b->backing);
+}
+
 int layer_present(struct layer_head *h, const GXRect *r)
 {
     const struct native_ops *ops = h->bind->ops;
@@ -176,7 +193,7 @@ int layer_present(struct layer_head *h, const GXRect *r)
                 if (hit(&h->current[1], GFX2_HOW_SW, y, end)) end = h->current[1].box.y;
             }
             band.h = end - y;
-            rc = ops->present(h->bind_ctx, &band);
+            rc = present_band(h, &band);
         }
         if (rc) goto failed;
         h->done += band.h;
