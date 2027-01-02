@@ -138,21 +138,23 @@ int probe(void)
     if (!rejects_color(op)) return 17;
     op.fg.v=200; op.bg.v=256; op.bg.x=0;
     if (!rejects_color(op)) return 18;
-    /* A: sparse MONO */
+    /* A: one background read and one band write, four dirty runs */
     op.bg.x=GFX2_CX_TRANSPARENT;
     if (issue(op)) return 2;
     if (d0.px[1][2] != 200 || d0.px[1][4] != 200 || d0.px[1][3] != 100 + W + 3 || d0.px[2][2] != 100 + 2 * W + 2 ||
         count_dirty() != 4 || !dirty[1][2] || !dirty[1][4] || !dirty[2][3] || !dirty[2][5] ||
-        d0.px[2][3] != 200 || d0.px[2][5] != 200 || notes != 4 || d0.writes != 4 || d0.reads) return 3;
+        d0.px[2][3] != 200 || d0.px[2][5] != 200 || notes != 4 || d0.writes != 1 || d0.reads != 1) return 3;
     for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
         int set = (y == 1 && (x == 2 || x == 4)) || (y == 2 && (x == 3 || x == 5));
         if (dirty[y][x] != set || d0.px[y][x] != (set ? 200 : 100 + y*W + x)) return 3;
     }
     /* B: all transparent */
     reset();
+    u8 before[H][W*4]; kmemcpy(before, d0.px, sizeof(before));
     static const u8 zero[2] = {0, 0};
     op.data = (uptr)zero;
-    if (issue(op) || notes || d0.writes || d0.reads) return 4;
+    if (issue(op) || notes || count_dirty() || d0.writes != 1 || d0.reads != 1 ||
+        memcmp(before, d0.px, sizeof(before))) return 4;
     /* opaque MONO: dense, one notification */
     reset(); op.bg.x = 0; op.bg.v = 9; op.data = (uptr)bits;
     if (issue(op) || notes != 1 || count_dirty() != 16 || d0.px[1][3] != 9 || d0.px[1][2] != 200) return 5;
@@ -200,7 +202,7 @@ int probe(void)
     }
     /* E: overlapping D -> D right-down with key holes */
     reset();
-    u8 before[H][W*4]; kmemcpy(before, d0.px, sizeof(before));
+    kmemcpy(before, d0.px, sizeof(before));
     before[1][2] = d0.px[1][2] = 7; before[2][3] = d0.px[2][3] = 7;
     op = (GFX2_Op){.op = GFX2_OP_COPY, .src=1, .dst=1, .rop = GFX2_ROP_SRCCOPY, .flags = GFX2_F_SRCKEY, .dx = 2, .dy = 2, .dw = 5, .dh = 4, .sx = 1, .sy = 1, .sw = 5, .sh = 4, .skey = {7, 7}};
     if (issue(op)) return 12;
