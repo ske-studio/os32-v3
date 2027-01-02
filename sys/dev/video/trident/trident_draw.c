@@ -47,20 +47,44 @@ static int bind_screen(void *provider, u32 head, const GFX2_ModeInfo *m, struct 
 /* While V is live, each row has at most one interval newer than RAM. */
 static int v_pull(struct tri_draw *t, int y0, int y1)
 {
+    struct trident_device *d = t->device;
+    const struct trident_resources *res = d->res;
     for (int y = y0; y < y1; ++y) {
         u32 l = t->stale[y].l * t->v.cpp, r = t->stale[y].r * t->v.cpp;
+        if (!r) continue;
         u8 *row = t->ram.kva + y * t->surface.pitch;
-        for (u32 x = l & ~3u; x < r; x += 4) {
+        u32 off = t->v.off + y * t->v.pitch;
+        const volatile u8 *lfb = NULL;
+        if (d->io == &trident_mmio_io) {
+            u32 end = (r + 3u) & ~3u;
+            if (!res->lfb || (off & 3u) || off > res->mapped_bytes ||
+                end > res->mapped_bytes - off || off > res->decode_bytes ||
+                end > res->decode_bytes - off) return OS32_ERR_IO;
+            lfb = res->lfb + off;
+        }
+        u32 x = l & ~3u;
+        while (x < r) {
+            /* Only the two partial words need byte clipping. */
+            if (lfb && x >= l && r - x >= 4) {
+                do {
+                    u32 value = *(const volatile u32 *)(lfb + x);
+                    __builtin_memcpy(row + x, &value, sizeof value);
+                    x += 4;
+                } while (x < (r & ~3u));
+                continue;
+            }
             u32 value;
-            if (trident_read32(t->device, TRI_SPACE_LFB, t->v.off + y * t->v.pitch + x, &value))
+            if (lfb) value = *(const volatile u32 *)(lfb + x);
+            else if (trident_read32(d, TRI_SPACE_LFB, off + x, &value))
                 return OS32_ERR_IO;
             if (x >= l && r - x >= 4) {
                 if (__BYTE_ORDER__ == __ORDER_BIG_ENDIAN__) value = __builtin_bswap32(value);
                 __builtin_memcpy(row + x, &value, sizeof value);
-                continue;
+            } else {
+                for (u32 i = 0; i < 4; ++i)
+                    if (x + i >= l && x + i < r) row[x + i] = value >> (8 * i);
             }
-            for (u32 i = 0; i < 4; ++i)
-                if (x + i >= l && x + i < r) row[x + i] = value >> (8 * i);
+            x += 4;
         }
         t->stale[y].l = t->stale[y].r = 0;
     }
@@ -220,7 +244,23 @@ static int run_native(void *ctx, const struct gfx2_exec *ex, const struct native
         rc = tri_fill(t->device, &t->v, r.x, r.y, r.w, r.h, op->fg.v, tri_rop_index(op->rop, false));
     }
     if (rc) return OS32_ERR_IO;
-    v_mark(t, &r);
+    /* A small solid background often precedes a transparent glyph. Keep
+     * any older stale interval: it may extend outside this rectangle. */
+    if (op->op == GFX2_OP_FILL && !ex->pat && op->rop == GFX2_ROP_PATCOPY &&
+        (u32)r.w * r.h * t->surface.cpp <= GFX2_SW_ROW_BYTES) {
+        u8 *row = t->ram.kva + r.y * t->surface.pitch + r.x * t->surface.cpp;
+        u32 pixel = op->fg.v;
+        if (t->surface.cpp == 2) pixel = (u16)pixel * 0x10001u;
+        u32 bytes = r.w * t->surface.cpp;
+        for (int y = 0; y < r.h; ++y, row += t->surface.pitch) {
+            if (t->surface.cpp == 1) kmemset(row, op->fg.v, r.w);
+            else {
+                for (u32 x = 0; x < bytes / 4; ++x)
+                    __builtin_memcpy(row + 4 * x, &pixel, 4);
+                if (bytes & 2) __builtin_memcpy(row + bytes - 2, &pixel, 2);
+            }
+        }
+    } else v_mark(t, &r);
     changed->rect(changed->ctx, &r);
     return 0;
 }

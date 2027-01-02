@@ -555,6 +555,7 @@ int trident_resources_rollback(bool armed);
  * indexed_write is one 16-bit OUTW, indexed_read selects with one OUTB.
  * vgaHW operations (protect/CRTC lock and D:636/643) use two 8bit writes,
  * never indexed_write. Base selection follows vgaHW.c:1786–1789,1021–1025. */
+extern const struct trident_io trident_mmio_io;
 int trident_regs_bind(struct trident_device *d);
 int trident_read8(struct trident_device *, enum trident_space, u32, u8 *);
 int trident_read16(struct trident_device *, enum trident_space, u32, u16 *);

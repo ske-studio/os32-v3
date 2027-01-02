@@ -437,13 +437,14 @@ static void fill_cases(u32 a, u32 gen, u32 draw, u32 display)
         issue(a, gen, read);
         if (memcmp(got, expected, sizeof(got))) pc98_host_exit(44);
         if (TRI_GE_TEST >= 3) {
-            if (!d->draw || ge_fills != k+1 || ge_solid != 0x4020 || ge_reads != 8) pc98_host_exit(45);
+            u32 reads = op.rop == GFX2_ROP_PATCOPY ? 0 : 8;
+            if (!d->draw || ge_fills != k+1 || ge_solid != 0x4020 || ge_reads != reads) pc98_host_exit(45);
             bounded(d);
-            for (int i = 0; i < 8; ++i)
+            for (u32 i = 0; i < reads; ++i)
                 if (ge_offsets[i] != d->draw->v.off + (1+i/4)*1024 + 4 + (i%4)*4)
                     pc98_host_exit(45);
             issue(a, gen, read);
-            if (ge_reads != 8) pc98_host_exit(45);
+            if (ge_reads != reads) pc98_host_exit(45);
         } else if (d->draw || ge_fills || ge_reads) pc98_host_exit(43);
         if (gfx2_present_draw(a, 0, 0, 0, 32, 4)) pc98_host_exit(46);
         for (int y = 0; y < 4; ++y)

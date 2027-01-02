@@ -114,7 +114,7 @@ static int write_span32(void *opaque, u32 off, const u32 *src, u32 count)
     for (u32 i = 0; i < count; ++i) dst[i] = src[i];
     return 0;
 }
-static const struct trident_io mmio_io = {
+const struct trident_io trident_mmio_io = {
     .read8 = mmio_read8, .read16 = mmio_read16, .read32 = mmio_read32,
     .write8 = mmio_write8, .write16 = mmio_write16, .write32 = mmio_write32,
     .port8 = port8, .write_span32 = write_span32
@@ -122,7 +122,9 @@ static const struct trident_io mmio_io = {
 int trident_regs_bind(struct trident_device *d)
 {
     if (!d || !d->res) return TRI_E_INVAL;
-    d->io = &mmio_io;
+    /* GE and cursor writes use fixed offsets within this mapping. */
+    if (!d->res->regs || d->res->regs_bytes < TRI_REG_MAPPED_BYTES) return TRI_E_ACCESS;
+    d->io = &trident_mmio_io;
     d->io_opaque = (void *)d->res;
     return 0;
 }

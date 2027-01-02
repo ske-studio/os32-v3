@@ -19,6 +19,15 @@ static struct GfxCursorImage image(const struct layer_candidate *c)
         .bytes=c->cursor.bytes, .pitch=c->w * sizeof(u32), .width=c->w, .height=c->h};
 }
 
+/* Only reuse an issued image. A rejected candidate may free its pages. */
+static bool same_cursor(const struct tri_draw *draw, const struct layer_candidate *c)
+{
+    const struct layer_head *h = draw->layers;
+    return h && h->res[1].issued && h->current[1].cursor.pfn == c->cursor.pfn &&
+           draw->cursor_mode == draw->device->mode.generation &&
+           draw->cursor_colors == c->colors->generation;
+}
+
 static int check(void *ctx, const struct layer_candidate *c, u32 *how)
 {
     struct trident_device *d = ((struct tri_draw *)ctx)->device;
@@ -30,6 +39,10 @@ static int check(void *ctx, const struct layer_candidate *c, u32 *how)
         c->x > 4095 || c->y > 4095 ||
         (m->bpp != 8 && !(m->bpp == 16 && m->depth == 16) && m->bpp != 32))
         return 0;
+    if (same_cursor(ctx, c)) {
+        *how = GFX2_HOW_HW;
+        return 0;
+    }
     struct GfxCursorImage im = image(c);
     struct tri_cursor_pair pair;
     if (tri_cursor_pixels(&im, NULL, c->colors->dac, m->bpp, m->depth, &pair))
@@ -56,8 +69,11 @@ static int display(void *ctx, const struct layer_candidate *c, struct layer_res 
     struct tri_draw *draw = ctx;
     struct trident_device *d = draw->device;
     if (!c->kind) return tri_layer_display(d, c, r);
+    if (r->issued && same_cursor(draw, c))
+        return tri_cursor_move(d, c->x, c->y) ? OS32_ERR_IO : 0;
     struct GfxCursorImage im = image(c);
-    bool changed = !r->issued || draw->layers->current[1].cursor.pfn != c->cursor.pfn;
+    bool changed = !r->issued || draw->layers->current[1].cursor.pfn != c->cursor.pfn ||
+                   draw->cursor_mode != d->mode.generation;
     /* A palette replacement can change the indices of an unchanged image. */
     if (!changed && d->mode.selected.bpp == 8) {
         struct tri_cursor_pair pair;
@@ -69,6 +85,8 @@ static int display(void *ctx, const struct layer_candidate *c, struct layer_res 
                     tri_cursor_image(d, &im))) return OS32_ERR_IO;
     if (tri_cursor_move(d, c->x, c->y) || tri_cursor_show(d, c->visible))
         return OS32_ERR_IO;
+    draw->cursor_mode = d->mode.generation;
+    draw->cursor_colors = c->colors->generation;
     r->issued = 1;
     return 0;
 }

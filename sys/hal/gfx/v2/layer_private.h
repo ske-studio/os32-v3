@@ -9,7 +9,7 @@ struct gfx2_surf; struct gfx2_rect; struct gfx2_adapter; struct gfx2_binding;
 struct video_read_view; struct overlay_state;   /* 中身は詳細4 の V/video.h と 5c-1 の V/overlay.h */
 struct layer_pages { u32 owner, pfn, n, bytes; };
 struct layer_video_params { GXRect src, target; u32 filter, key_mode, key, fmt; }; /* SET 入力の値コピー */
-struct layer_colors { u32 logical[256], dac[256], count; };
+struct layer_colors { u32 logical[256], dac[256], count, generation; };
 struct layer_res { void *device_res; u32 issued; }; /* issued: 最初の表示レジスタ書込みを済ませた */
 struct layer_candidate { u32 mode, kind, how, blit, visible; GXRect box, clip; struct layer_video_params params;
     int x, y; u32 w, h; const struct layer_colors *colors; const struct video_read_view *video;
