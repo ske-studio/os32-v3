@@ -33,5 +33,9 @@ static inline void mmio_wr32_le(volatile void *p, u32 v)
     __asm__ volatile("" ::: "memory");
     *(volatile unsigned int *)p = (unsigned int)v;
 }
+static inline void mmio_wr32_le_next(volatile void *p, u32 v)
+{
+    mmio_wr32_le(p, v);
+}
 #endif /* USB_TEST_SWAP */
 #endif

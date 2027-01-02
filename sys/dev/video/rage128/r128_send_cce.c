@@ -53,8 +53,8 @@ int r128_cce_send(const u32 *words, u32 n)
                 if (r128_expired(start, R128_WAIT_US)) return OS32_ERR_TIMEOUT;
         }
         free_slots -= 2;
-        reg_write(0x1000, words[i]);
-        reg_write(0x1004, i + 1 < n ? words[i + 1] : 0x80000000);
+        mmio_wr32_le_next(r128->mmio + 0x1000, words[i]);
+        mmio_wr32_le_next(r128->mmio + 0x1004, i + 1 < n ? words[i + 1] : 0x80000000);
     }
     return 0;
 }
@@ -127,16 +127,22 @@ int r128_cce_hostdata(const struct gfx2_exec *ex)
         *p++ = r128_xy(y, x);
         *p++ = r128_xy(rows, width);
         *p++ = count;
-        u8 *data = (u8 *)p;
-        p[count - 1] = 0;
-        for (u32 i = 0; i < rows; i++) {
-            const u8 *src = ex->cpu + (y + i - op->dy) * ex->cpu_pitch;
-            kmemcpy(data + i * stride, src + skip, bytes);
-            if (bytes < stride) kmemset(data + i * stride + bytes, 0, stride - bytes);
-        }
-        for (u32 i = 0; i < count; i++) p[i] = le32_rd(p + i);
         int rc = mono ? 0 : cache_control(7);
-        if (!rc) rc = r128_send(r128_words, p + count - r128_words);
+        if (rc) return rc;
+        if (!mono && r128_send_kind() == 3) {
+            const u8 *src = ex->cpu + (y - op->dy) * ex->cpu_pitch + skip;
+            rc = r128_ring_color(r128_words, p - r128_words, src, ex->cpu_pitch, stride, rows);
+        } else {
+            u8 *data = (u8 *)p;
+            p[count - 1] = 0;
+            for (u32 i = 0; i < rows; i++) {
+                const u8 *src = ex->cpu + (y + i - op->dy) * ex->cpu_pitch;
+                kmemcpy(data + i * stride, src + skip, bytes);
+                if (bytes < stride) kmemset(data + i * stride + bytes, 0, stride - bytes);
+            }
+            for (u32 i = 0; i < count; i++) p[i] = le32_rd(p + i);
+            rc = r128_send(r128_words, p + count - r128_words);
+        }
         if (!rc && !mono) rc = cache_control(3);
         if (rc) return rc;
         y += rows;

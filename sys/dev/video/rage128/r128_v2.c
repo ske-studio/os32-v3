@@ -155,7 +155,7 @@ static int emit(void *ctx, const struct gfx2_exec *ex, u32 fence)
 static int kick(void *ctx)
 {
     (void)ctx;
-    return 0;
+    return r128_kick();
 }
 
 static int stop(void *ctx)

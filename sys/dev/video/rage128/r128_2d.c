@@ -81,18 +81,25 @@ static void readback_row(u8 *dst, const volatile u8 *src, u32 n)
     } else {
         for (u32 i = 0; i < n / 4; i++) {
             u32 word = words[i];
-            kmemcpy(dst + i * sizeof(word), &word, sizeof(word));
+            __builtin_memcpy(dst + i * sizeof(word), &word, sizeof(word));
         }
     }
     for (u32 i = n & ~3u; i < n; i++) dst[i] = src[i];
 }
 
-static int upload(const struct gfx2_exec *ex)
+int r128_upload_begin(const struct gfx2_exec *ex, u8 **dst)
 {
-    u8 *dst;
-    if (r128_surf_kva(ex->dst, &dst)) return r128_hostdata(ex);
-    int rc = r128_idle(R128_WAIT_US);
-    if (rc) return rc;
+    r128_engine_use(0);
+    *dst = NULL;
+    if (r128_send_kind() == 3 && ex->clip.w * ex->clip.h * r128_cpp(ex->dst->fmt) > 256)
+        return 0;
+    if (r128_surf_kva(ex->dst, dst)) return 0;
+    return r128_idle(R128_WAIT_US);
+}
+
+int r128_upload_data(const struct gfx2_exec *ex, u8 *dst)
+{
+    if (!dst) return r128_hostdata(ex);
     struct gfx2_rect c = ex->clip;
     u32 cpp = r128_cpp(ex->dst->fmt);
     for (i32 y = c.y; y < c.y + c.h; y++)
@@ -134,11 +141,15 @@ static void copy_rect(u32 **p, const struct gfx2_surf *src, u32 dst, bool same,
 
 int r128_2d_emit(const struct gfx2_exec *ex)
 {
-    r128_engine_use(0);
     const GFX2_Op *o = ex->op;
     struct gfx2_rect c = ex->clip;
     if (c.w <= 0 || c.h <= 0) return 0;
-    if (o->op == GFX2_OP_HOSTDATA) return upload(ex);
+    if (o->op == GFX2_OP_HOSTDATA) {
+        u8 *dst;
+        int rc = r128_upload_begin(ex, &dst);
+        return rc ? rc : r128_upload_data(ex, dst);
+    }
+    r128_engine_use(0);
     u32 full = full_mask(ex->dst), mask = ex->planemask & full;
     u32 words[24], *p = words;
     if (mask != full) r128_put(&p, DP_WRITE_MASK, mask);
