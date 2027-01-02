@@ -39,6 +39,16 @@ static int plan(u32 a, u32 gen, const GFX2_Op *op, u32 *how)
 int gfx2_draw_enter(u32 mode, GX **g) { init_calls++; *g = (GX *)&screen; return 0; }
 int gfx2_draw_screen(GX *g, GXSurface **s) { *s = (GXSurface *)g; return 0; }
 int gfx2_draw_close(GX *g) { shutdown_calls++; return 0; }
+/* The screen is already 8 bit, so no mode change is needed. */
+int gfx2_draw_screen_info(GX *g, int *w, int *h, unsigned long *colors)
+{
+    *w = 640;
+    *h = 480;
+    *colors = 256;
+    return 0;
+}
+int gfx2_draw_mode_pick(GX *g, const GFX2_ModeWant *want, GFX2_ModeInfo *out) { return OS32_ERR_NOTFOUND; }
+int gfx2_draw_mode(GX *g, unsigned long id) { return OS32_ERR_INVAL; }
 /* HAL draws the same pattern on every row. */
 static u8 row[96];
 int gfx2_draw_fill(GXSurface *s, GXRect r, GXColor color)

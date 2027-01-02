@@ -10,6 +10,8 @@
 
 ## 1. 結論
 
+この文書の行・倍率・既定は、of_fb で画面を出す時の物。Rage 128 の起動の画面は [RAGE128_DRV_DESIGN §8.3](RAGE128_DRV_DESIGN.md)。
+
 - of_fb の mode の行を増やす。id 1 = 実の大きさ (1920x1200)、id 2 = 縦横 1/2 (960x600)。上の層は 960x600 の普通の画面として動き、VRAM へ書く `transfer` だけが 2 倍に広げる。
 - 選び方は今の `gfxmode set 960x600` と Settings の Screen ページ。鍵 GFXMODE も今のまま。
 - 起動の時に PM/console_text.c が GFXMODE を 1 回読み、合う行を of_fb の `default_mode` に入れる。次の起動から、起動の絵・文字の画面 (120 桁 37 行)・CUI から起動するアプリ・GUI の全部が 960x600 になる。
@@ -72,7 +74,7 @@ static void transfer2(u32 row, u32 dest_row, u32 first, u32 end)
 ## 5. 文字の画面と起動
 
 1. PM/console_text.c に `static void default_mode_from_config(void)` を足し、`gfx_boot_reserve();` の次の行で呼ぶ:
-   `bootcfg_get("GFXMODE", key, sizeof(key)) == 1` かつ `bootjson_mode(...)` が 1 かつ `bpp == 8` かつ `hz == 0` の時だけ、modes を順に見て w・h が同じ番号を `gfx_backend_of_fb.default_mode` に入れる。どれか欠けたら何もしない (実の大きさ)。`hz == 0` は gshell の選び (modekey.c) と揃えるため。読むのは起動の時の 1 回だけ。
+   `bootcfg_get("GFXMODE", key, sizeof(key)) == 1` かつ `bootjson_mode(...)` が 1 かつ `hz` が 0 か 60 の時だけ、modes を順に見て w・h が同じ番号を `gfx_backend_of_fb.default_mode` に入れる。どれか欠けたら何もしない (実の大きさ)。保存した深さは見ず、同じ大きさの 8 bit の行を選ぶ。読むのは起動の時の 1 回だけ。
 2. sys/kern/console/gfx_console.c を `rc = gfx2_mode_find(a, head, a->head[head].mode_id, &mode);` にする (0 番目の行 → head の今の行。`gfx_console_init` が先に mode_id を入れている)。
 3. `display_provider_console_return`: `open_target()` が通った後に `mouse_set_bounds(0, 0, target.width - 1, target.height - 1)` を 1 行 (sys/hal/input/mouse_pointer_contract.h)。GUI の大きさが文字の画面と違う時 (選んだ後の再起動の前など) に、マウスが届かない所・はみ出す所が出るのを直す。
    `if (!rc) of_fb_leave_palette();` と `if (!rc) rc = open_target();` の 2 行の並びは変えない (変異の目印)。
