@@ -183,7 +183,7 @@ GUI アプリ      → libos32gui_stub (ジャンプ表への薄いスタブ) �
 | ブートローダ (C) | i386-elf-gcc | 同じ言語指定 (`CFLAGS_BOOT`) + `-Os` |
 | SQLite | i386-elf-gcc | **`-std=gnu89`** (`C_STD_SQLITE`) + 機械の旗 + `-Os -ffunction-sections -fdata-sections` (サイズ優先)。userland の SQLite 単体も gnu89 |
 | userland・SDK の実装 | i386-elf-gcc | カーネルと同じ言語指定 + `sdk/link/app.ld` でリンク。両機種で install・cdinst とその共通部品、hsync・cfg の本体、libos32cfg は `-Os` |
-| 外部プログラム (apps / game) | i386-elf-gcc | 各 Makefile の `-std=gnu89` のまま (公開 SDK ヘッダの C89 互換の検証例) |
+| SDK を使うプログラム (標準の apps と外部の game) | i386-elf-gcc | 各 Makefile の `-std=gnu89` のまま (公開 SDK ヘッダの C89 互換の検証例) |
 | アセンブラ | NASM | `-f elf32` (カーネル) / `-f bin` (ブートセクタ) |
 
 クロスコンパイラは `$CROSS_DIR` (既定 `/usr/local/cross`)。構築手順は §8-5。
@@ -424,7 +424,7 @@ mount を `/tmp/os32_t2h`、来歴を `build/nhd/os32_t2h.nhd.pulled` に固定�
 各交換・復元は **stop → umount (残っていれば) → pull → copy または sync → deploy → start**。
 停止・起動には `np21w_ctl.py` を使う ([D1])。隔離 NHD の上書きも各回 [D2] の対象。
 `pull --profile t2h` は既存 local も必ず取り直す。
-正常一式は `sync --profile t2h` (本体全層、外部の game は H-7 で除外) で同期する。
+正常一式は `sync --profile t2h` (本体の層。`build/out/external.ready` が今の入力と一致し、game の定義と成果物がそろえば game も含む) で同期する。
 `make deploy-kernel-r1 PROFILE=t2h` は試験像を隔離 local の `/boot/vmkernel.lz4` に
 copy する段だけを担当する。続けて `deploy --profile t2h` で反映する。
 

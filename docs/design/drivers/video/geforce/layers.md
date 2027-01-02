@@ -48,6 +48,7 @@
 - 1 つの packet は `count+1` 語の連続を取ってから書く。count は 1〜2047、subchannel 0 は fence 専用、M2MF は 1。
 - push の語は LE で書く。PUT を進める時は、未送出の域を `arch_dma_flush` → 同期 → push の先頭を LE で読んで posted write を流す → PUT の順。
 - IFC の行は元のバイト順を保つよう LE で読み直してから書く。カーソルの画像の検査と書き込みも LE。
+- 待たない画像の転送は `gf3_ifc_emit` だけを呼び、完了は HAL の fence で待つ。3D の断片プログラムの転送は、2D の書き込みと 3D の読み出しの間に fence を発行する。同期版の `gf3_ifc` は fence を待つ。
 - 誤りは前景で見つける (`gf2_fault_check`)。最初の 1 件の状態を残して門を閉じ、層 2 を FAULT にする。直しと再投入はしない。`gf2_recover` は epoch を進め、前の object・fence は全部作り直す。
 - PCI の staging は 64 KiB (普通の主記憶から連続で取る)。取れない時も VRAM の中の描画は続ける。
 

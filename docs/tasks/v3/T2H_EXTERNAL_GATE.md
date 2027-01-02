@@ -1,6 +1,6 @@
 # T2h — 外部 apps / game の再開時ゲート
 
-> 状態: **現行 (H-7 再開、2026-12-17。S5 当時は 26 本。現在の 25 本の通し受入は未確認)**
+> 状態: **現行 (H-7 再開、2026-12-17。今の構成は apps 11 本・game 16 本。通し受入は未確認)**
 
 ユーザー決定「R-1 が通ったら再開で良い」を受け、R1 が main に入った
 `003a0dcbb` を基点に apps / game を再開した。PM が再構築・監査・guest 受入を行う。
@@ -12,7 +12,7 @@
   両機種の規則は `build/external.mk`。PowerMac では `build/out/external/ppc-powermac/game/` に置く。
   game は CD に含めない。
 - apps 11 本は両機種とも通常のビルドで組み、Full に含める。
-  QEMU の PowerMac で動いたのは 26 本の版で、現在の 25 本の受入ではない。G4 の実機は未確認。
+  QEMU の PowerMac で動いたのは 26 本の版で、今の構成の受入ではない。G4 の実機は未確認。
 
 記録は `~/os32-tmp/run/` 配下の `h7-s1/RESULT.md`、`h7-s2a/RESULT.md`、
 `h7-s2b2/RESULT.md`、`h7-s3/RESULT.md` と `GAPS.md` の 2026-12-17 の h7 各項。
@@ -21,7 +21,7 @@
 
 GUI から起動した raw だけのアプリは、DRAW を結んだ head の走査面にアクセスすると BUSY になる。再開時に該当する呼出しを確認する。
 
-GUI の画面設定 G1 で内部の `struct GX` が 4 バイト増えたため、再開時に apps・game の描画ライブラリ利用分もクリーンビルドする。
+GUI の画面設定 G1 で内部の `struct GX` が 4 バイト増えたため、描画ライブラリを使う物は G1 の変更を取り込んだ SDK で組み直す (apps は通常の手順、game は PM が個別に)。
 
 | # | caller の追随・再開条件 | 確かめる証拠 | S5 までの状態 |
 |---|---|---|---|
