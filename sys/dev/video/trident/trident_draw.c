@@ -45,48 +45,40 @@ static int bind_screen(void *provider, u32 head, const GFX2_ModeInfo *m, struct 
 }
 
 /* While V is live, each row has at most one interval newer than RAM. */
-static int v_pull(struct tri_draw *t, int y0, int y1)
+static int v_pull(struct tri_draw *t, const struct gfx2_rect *rect)
 {
     struct trident_device *d = t->device;
     const struct trident_resources *res = d->res;
-    for (int y = y0; y < y1; ++y) {
-        u32 l = t->stale[y].l * t->v.cpp, r = t->stale[y].r * t->v.cpp;
-        if (!r) continue;
+    int right = rect->x + rect->w;
+    for (int y = rect->y; y < rect->y + rect->h; ++y) {
+        int l = t->stale[y].l, r = t->stale[y].r;
+        if (l < rect->x) l = rect->x;
+        if (r > right) r = right;
+        if (l >= r) continue;
+        /* Rows are word-sized multiples. Outside stale, V and RAM agree. */
+        u32 x = (l * t->v.cpp) & ~3u;
+        u32 end = (r * t->v.cpp + 3u) & ~3u;
         u8 *row = t->ram.kva + y * t->surface.pitch;
         u32 off = t->v.off + y * t->v.pitch;
-        const volatile u8 *lfb = NULL;
         if (d->io == &trident_mmio_io) {
-            u32 end = (r + 3u) & ~3u;
             if (!res->lfb || (off & 3u) || off > res->mapped_bytes ||
                 end > res->mapped_bytes - off || off > res->decode_bytes ||
                 end > res->decode_bytes - off) return OS32_ERR_IO;
-            lfb = res->lfb + off;
-        }
-        u32 x = l & ~3u;
-        while (x < r) {
-            /* Only the two partial words need byte clipping. */
-            if (lfb && x >= l && r - x >= 4) {
-                do {
-                    u32 value = *(const volatile u32 *)(lfb + x);
-                    __builtin_memcpy(row + x, &value, sizeof value);
-                    x += 4;
-                } while (x < (r & ~3u));
-                continue;
+            const volatile u8 *lfb = res->lfb + off;
+            for (; x < end; x += 4) {
+                u32 value = *(const volatile u32 *)(lfb + x);
+                __builtin_memcpy(row + x, &value, sizeof value);
             }
-            u32 value;
-            if (lfb) value = *(const volatile u32 *)(lfb + x);
-            else if (trident_read32(d, TRI_SPACE_LFB, off + x, &value))
-                return OS32_ERR_IO;
-            if (x >= l && r - x >= 4) {
+        } else {
+            for (; x < end; x += 4) {
+                u32 value;
+                if (trident_read32(d, TRI_SPACE_LFB, off + x, &value)) return OS32_ERR_IO;
                 if (__BYTE_ORDER__ == __ORDER_BIG_ENDIAN__) value = __builtin_bswap32(value);
                 __builtin_memcpy(row + x, &value, sizeof value);
-            } else {
-                for (u32 i = 0; i < 4; ++i)
-                    if (x + i >= l && x + i < r) row[x + i] = value >> (8 * i);
             }
-            x += 4;
         }
-        t->stale[y].l = t->stale[y].r = 0;
+        if (l == t->stale[y].l && r == t->stale[y].r)
+            t->stale[y].l = t->stale[y].r = 0;
     }
     return 0;
 }
@@ -101,7 +93,10 @@ static void v_mark(struct tri_draw *t, const struct gfx2_rect *r)
 
 static void v_drop(struct tri_draw *t, bool pull)
 {
-    if (pull) v_pull(t, 0, t->surface.height);
+    if (pull) {
+        const struct gfx2_rect full = {0, 0, t->surface.width, t->surface.height};
+        v_pull(t, &full);
+    }
     gfxsync_unbind(t->vsync);
     t->vsync = NULL;
     tri_vram_free(t->device, &t->block);
@@ -246,20 +241,11 @@ static int run_native(void *ctx, const struct gfx2_exec *ex, const struct native
     if (rc) return OS32_ERR_IO;
     /* A small solid background often precedes a transparent glyph. Keep
      * any older stale interval: it may extend outside this rectangle. */
-    if (op->op == GFX2_OP_FILL && !ex->pat && op->rop == GFX2_ROP_PATCOPY &&
-        (u32)r.w * r.h * t->surface.cpp <= GFX2_SW_ROW_BYTES) {
-        u8 *row = t->ram.kva + r.y * t->surface.pitch + r.x * t->surface.cpp;
-        u32 pixel = op->fg.v;
-        if (t->surface.cpp == 2) pixel = (u16)pixel * 0x10001u;
-        u32 bytes = r.w * t->surface.cpp;
-        for (int y = 0; y < r.h; ++y, row += t->surface.pitch) {
-            if (t->surface.cpp == 1) kmemset(row, op->fg.v, r.w);
-            else {
-                for (u32 x = 0; x < bytes / 4; ++x)
-                    __builtin_memcpy(row + 4 * x, &pixel, 4);
-                if (bytes & 2) __builtin_memcpy(row + bytes - 2, &pixel, 2);
-            }
-        }
+    if (t->surface.cpp == 1 && op->op == GFX2_OP_FILL && !ex->pat &&
+        op->rop == GFX2_ROP_PATCOPY && (u32)r.w * r.h <= GFX2_SW_ROW_BYTES) {
+        u8 *row = t->ram.kva + r.y * t->surface.pitch + r.x;
+        for (int y = 0; y < r.h; ++y, row += t->surface.pitch)
+            kmemset(row, op->fg.v, r.w);
     } else v_mark(t, &r);
     changed->rect(changed->ctx, &r);
     return 0;
@@ -270,7 +256,7 @@ static int rows(void *ctx, u32 write, const struct gfx2_rect *r, u8 *p, u32 pitc
     struct tri_draw *d = ctx;
     const struct tri_surface *s = &d->surface;
     const u8 *input = p;
-    if (!write && d->vsync && v_pull(d, r->y, r->y + r->h)) return OS32_ERR_IO;
+    if (!write && d->vsync && v_pull(d, r)) return OS32_ERR_IO;
     for (int i = 0; i < r->h; ++i) {
         u8 *row = d->ram.kva + (r->y + i) * s->pitch + r->x * s->cpp;
         u8 *dst = write ? row : p;
@@ -306,7 +292,7 @@ static int present(void *ctx, const struct gfx2_rect *r)
                          r->w, r->h, 3, 0, 0)) return OS32_ERR_IO;
         rc = 0;
     } else {
-        if (d->vsync && v_pull(d, r->y, r->y + r->h)) return OS32_ERR_IO;
+        if (d->vsync && v_pull(d, r)) return OS32_ERR_IO;
         if (d->mirror_sync) {
             const u8 *p = d->ram.kva + r->y * d->surface.pitch + r->x * d->surface.cpp;
             rc = mirror_rows(d, r, p, d->surface.pitch);

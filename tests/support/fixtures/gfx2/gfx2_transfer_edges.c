@@ -139,14 +139,14 @@ static int rows(void *ctx, u32 write, const struct gfx2_rect *r, u8 *p, u32 pitc
         }
         return 0;
     }
-    if (r->x<0 || r->x+r->w>6 || r->y || r->h!=1 || pitch!=(u32)r->w) return OS32_ERR_INVAL;
+    if (r->x<0 || r->x+r->w>6 || r->y || r->h!=1 || pitch<(u32)r->w) return OS32_ERR_INVAL;
     if (write) {
         if (++attempts==2 && inject) return inject;
         ++writes;
-        kmemcpy(pixels[2]+r->x,p,pitch);
+        kmemcpy(pixels[2]+r->x,p,r->w);
     } else {
         ++reads;
-        kmemcpy(p,pixels[2]+r->x,pitch);
+        kmemcpy(p,pixels[2]+r->x,r->w);
     }
     return 0;
 }

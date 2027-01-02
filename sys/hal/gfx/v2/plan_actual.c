@@ -598,14 +598,11 @@ int gfx2_plan_band(struct gfx2_adapter *a, struct gfx2_ext_exec *r)
             (depends & 0x5555)) p->get[2] = surface_edge(e->dst, 0);
         p->dense = dense_output(e);
         /* Preserve the background once per band for transparent RAM glyphs. */
-        if (!p->dense && o->op == GFX2_OP_MONO && p->put == EDGE_ROWS &&
-            e->dst->pool == GFX2_POOL_SYSMEM) {
-            p->get[2] = EDGE_ROWS;
-            p->dense = 1;
-        }
-        if (!p->dense && !p->get[2] && o->op != GFX2_OP_LINE &&
-            (e->dst->role == GFX2_ROLE_DRAW ? a->head[e->dst->head].binding.backing != NULL :
-                                              e->dst->pool == GFX2_POOL_VRAM)) {
+        bool ram_mono = o->op == GFX2_OP_MONO && p->put == EDGE_ROWS &&
+                        e->dst->pool == GFX2_POOL_SYSMEM;
+        bool backed = p->put == EDGE_ROWS ? a->head[e->dst->head].binding.backing != NULL :
+                                            e->dst->pool == GFX2_POOL_VRAM;
+        if (!p->dense && o->op != GFX2_OP_LINE && (ram_mono || (!p->get[2] && backed))) {
             p->get[2] = surface_edge(e->dst, 0);
             p->dense = 1;
         }

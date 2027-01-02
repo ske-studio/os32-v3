@@ -24,7 +24,6 @@ static bool same_cursor(const struct tri_draw *draw, const struct layer_candidat
 {
     const struct layer_head *h = draw->layers;
     return h && h->res[1].issued && h->current[1].cursor.pfn == c->cursor.pfn &&
-           draw->cursor_mode == draw->device->mode.generation &&
            draw->cursor_colors == c->colors->generation;
 }
 
@@ -69,11 +68,10 @@ static int display(void *ctx, const struct layer_candidate *c, struct layer_res 
     struct tri_draw *draw = ctx;
     struct trident_device *d = draw->device;
     if (!c->kind) return tri_layer_display(d, c, r);
-    if (r->issued && same_cursor(draw, c))
+    if (same_cursor(draw, c))
         return tri_cursor_move(d, c->x, c->y) ? OS32_ERR_IO : 0;
     struct GfxCursorImage im = image(c);
-    bool changed = !r->issued || draw->layers->current[1].cursor.pfn != c->cursor.pfn ||
-                   draw->cursor_mode != d->mode.generation;
+    bool changed = !r->issued || draw->layers->current[1].cursor.pfn != c->cursor.pfn;
     /* A palette replacement can change the indices of an unchanged image. */
     if (!changed && d->mode.selected.bpp == 8) {
         struct tri_cursor_pair pair;
@@ -85,7 +83,6 @@ static int display(void *ctx, const struct layer_candidate *c, struct layer_res 
                     tri_cursor_image(d, &im))) return OS32_ERR_IO;
     if (tri_cursor_move(d, c->x, c->y) || tri_cursor_show(d, c->visible))
         return OS32_ERR_IO;
-    draw->cursor_mode = d->mode.generation;
     draw->cursor_colors = c->colors->generation;
     r->issued = 1;
     return 0;
