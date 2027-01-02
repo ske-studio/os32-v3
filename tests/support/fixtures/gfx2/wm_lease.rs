@@ -73,6 +73,7 @@ fn configure(api: &mut KernelAPI, t: &mut WmGfx) {
     unsafe extern "C" fn copy(_: u32, _: GXRect, _: i32, _: i32) -> i32 { COPIES += 1; 0 }
     unsafe extern "C" fn arm(_: u32, _: u32) -> i32 { 0 }
     unsafe extern "C" fn info(_: u32, s: *mut GFX2_SessionInfo) -> i32 {
+        (*s).owner_app = 3;
         (*s).transfer_fmt = 1;
         (*s).colors = 256;
         (*s).lease_first = 16;
@@ -167,6 +168,7 @@ unsafe fn cases() -> i32 {
     wm::g().screen_dirty.clear();
     wm::g().chrome_active = b;
     if fullscreen::reserve(wm::g()).is_err() { return 14; }
+    fullscreen::notice();
     let before = REPLACES;
     let parent = RGB;
     RGB = base;

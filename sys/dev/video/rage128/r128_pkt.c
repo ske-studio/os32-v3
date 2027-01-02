@@ -40,6 +40,12 @@ int r128_send(const u32 *words, u32 n)
     return rc == OS32_ERR_TIMEOUT ? timeout() : rc;
 }
 
+int r128_kick(void)
+{
+    if (sender && sender->kick) sender->kick();
+    return 0;
+}
+
 int r128_idle(u32 dl_us)
 {
     if (!sender) return 0;
@@ -68,5 +74,7 @@ void r128_sender_reset(void)
 
 int r128_hostdata(const struct gfx2_exec *ex)
 {
-    return sender ? sender->hostdata(ex) : OS32_ERR_IO;
+    if (!sender) return OS32_ERR_IO;
+    int rc = sender->hostdata(ex);
+    return rc == OS32_ERR_TIMEOUT ? timeout() : rc;
 }

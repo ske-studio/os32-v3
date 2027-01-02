@@ -5,7 +5,9 @@ include build/kernel-objects.mk
 $(KERNEL_OBJ_PREFIX)sys/platform/pc98/video/backend_pc98.o: private KERNEL_CFLAGS += -DPC98_TWO_PAGES
 MOD_OUT := $(BUILD_OUT)
 MOD_DEST := $(BUILD_OUT) $(R1_OUT)
-MOD_CFLAGS = $(KERNEL_CFLAGS) -Os $(1) $(INC_KERNEL) -I.
+$(MOD_OUT)/geforce/gf%.o $(MOD_OUT)/geforce/backend_geforce.o: private MOD_OPT = -O2
+$(addprefix $(MOD_OUT)/geforce/sys/dev/video/geforce/,gf%.o accel_%.o push.o fence.o): private MOD_OPT = -O2
+MOD_CFLAGS = $(KERNEL_CFLAGS) $(or $(MOD_OPT),-Os) $(1) $(INC_KERNEL) -I.
 MOD_LDSCRIPT := build/x86-module.ld
 MOD_STAMP := build/config.mk
 MOD_PACK_ARGS = --vmkernel $(1)/vmkernel.lz4

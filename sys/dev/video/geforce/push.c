@@ -119,9 +119,9 @@ int gf2_kick(struct gf2_chan *ch)
  * max excludes the spare tail words, so even a full tail can hold a jump. */
 static int push_reserve(struct gf2_chan *ch, u32 words, u32 deadline)
 {
+    if (ch->free >= words) return GF2_OK;
     int rc = push_poll(ch, deadline);
     if (rc) return rc;
-    if (ch->free >= words) return GF2_OK;
     /* GF_FEAT2_DESIGN section 3: publish pending packets before GET waits. */
     rc = gf2_kick(ch);
     if (rc) return rc;
@@ -163,6 +163,15 @@ int gf2_reserve(struct gf2_chan *ch, u32 words, u32 dl_us)
 }
 
 /* include/nvif/push006c.h:50-65: count/header and contiguous method data. */
+void gf2_push_reserved(struct gf2_chan *ch, const u32 *data, u32 words)
+{
+    volatile u32 *dst = ch->va + ch->cur;
+    for (u32 i = 0; i < words; ++i) arch_vram_write32_le(dst++, data[i]);
+    ch->cur += words;
+    ch->free -= words;
+    ch->rsvd -= words;
+}
+
 static int push_write(struct gf2_chan *ch, u8 subc, u16 method, bool noninc,
                       const u32 *data, u16 count)
 {

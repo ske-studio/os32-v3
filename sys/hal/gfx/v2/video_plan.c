@@ -189,7 +189,7 @@ int video_bytes(const struct caller_access *caller, const struct video_view *v,
 {
     /* The planner already checked ownership and CPU visibility. */
     (void)caller;
-    u8 *base = v->path == VIDEO_KVA ? v->s->kva : (u8 *)(uptr)v->s->map_va;
+    u8 *base = v->path == VIDEO_KVA ? v->s->kva : (u8 *)(uptr)v->s->map_va + v->s->lead;
     u8 *p = base + row * v->pitch + off;
     if (write) kmemcpy(p, buf, len);
     else kmemcpy(buf, p, len);

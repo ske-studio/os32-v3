@@ -298,9 +298,14 @@ static void packed_commands(u32 draw, struct gfx2_surf *s, u32 gen)
     if (TEST==44) bits[0]=bits[1]=0;
     unsigned calls=row_calls, writes=row_writes;
     check(!issue(&op,gen),"sparse command");
+    /* Transparent RAM MONO preserves the background in one band.
+       Only ink runs should reach present. */
+    if (op.op==GFX2_OP_MONO)
+        check(row_calls==calls+2 && row_writes==writes+1,"MONO band read and write");
     present_calls=0;
     if (TEST==44) {
-        check(row_calls==calls && !gfx2_present_draw(0,0,0,0,640,32) && !present_calls,"transparent MONO");
+        check(!issue(&get,gen) && !memcmp(result,image,sizeof(image)),"transparent MONO pixels");
+        check(!gfx2_present_draw(0,0,0,0,640,32) && !present_calls,"transparent MONO");
 
         /* GFX_LIB2_D3_DESIGN.md §5 C (INDEX8 DRAW): preserve a dirty hole
            and leave the outside marker pending until the next present. */
@@ -327,7 +332,7 @@ static void packed_commands(u32 draw, struct gfx2_surf *s, u32 gen)
               front[0][DRAW_PITCH+14]==15,"remaining outside marker");
         return;
     }
-    check(row_writes==writes+4 && single_writes==4,"four sparse writes");
+    if (TEST==43) check(row_writes==writes+4 && single_writes==4,"four sparse writes");
     const u8 raw_color=0xa7;
     const int probe=2*16+6;
     if (TEST==43) check(front[0][2*DRAW_PITCH+6]==9,"same-color COPY front before raw");

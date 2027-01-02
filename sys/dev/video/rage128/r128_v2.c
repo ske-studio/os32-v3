@@ -155,7 +155,7 @@ static int emit(void *ctx, const struct gfx2_exec *ex, u32 fence)
 static int kick(void *ctx)
 {
     (void)ctx;
-    return 0;
+    return r128_kick();
 }
 
 static int stop(void *ctx)
@@ -218,7 +218,7 @@ const GfxBackendV2 r128_v2 = {
     .release = gfx2_display_release,
     .kva = kva,
     .vram_map_attr = PTE_PCD,
-    .gart_pfn_limit = 0x1000,
+    .gart_pfn_limit = 0,
     .gart_bind = r128_gart_bind,
     .gart_unbind = r128_gart_unbind,
     .emit = emit,

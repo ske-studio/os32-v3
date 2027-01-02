@@ -369,7 +369,7 @@ D. `gfx_console_init` → `begin_display(0, display_provider_fallback(), true)` 
 - `check`: `ex->ext` があれば記録の番号 (`ex->ext->rec->code`) で分ける。43 → `r128_3d_check(ctx, ex->ext)`、2・7 → `r128_scale_ext_check(ex)` (切り抜きが `ex->clip` にあるので `ex` ごと渡す)、ほか (4・6・9 を含む) → NOSYS。`ext` が無ければ `r128_2d_check(ex)`、NOSYS なら `r128_scale_check(ex)` の番号を返す。
 - `emit`: 同じ分け方で `r128_3d_emit`・`r128_scale_ext_emit`・`r128_2d_emit`・`r128_scale_emit`。どちらへ行くかは `check` と同じ順で決める (`r128_2d_check` が 0 なら 2D)。`fence` の引数は使わない。
 - `ext` がある時は `ex->op` を見ない。
-- `kick` は何もしないで 0 (送りは `r128_send` の中で済んでいる)。`release` は何もしないで 0。
+- `kick` は輪の未通知分を知らせて 0 (PIO・MMIO は何もしない)。`release` は何もしないで 0。
 - 送り方が無い間 (`r128_send_kind()` = 0) は、`check` が全部 NOSYS。
 
 **面 (2D が受ける条件、`r128_2d_check` の頭)**
@@ -403,9 +403,9 @@ D. `gfx_console_init` → `begin_display(0, display_provider_fallback(), true)` 
 #### 画像の書き込み・1 bit の字・読み戻し
 
 **画像の書き込み (HOSTDATA、色)**
-- 先の面の全体が窓に入る (`gpu_off + bytes ≤ window_bytes − 4096`) 時: `r128_idle(100 ms)` の後、`clip` の行だけを素の写しで VRAM へ書く (§7.2)。行は `ex->cpu + (y − op->dy) × ex->cpu_pitch + (clip.x − op->dx) × 画素の byte 数` から `clip.w × 画素の byte 数`。
-- 窓からはみ出す面は `r128_hostdata(ex)`。**画素は行の切れ目なしの 1 本の列**として送る (N `r128fb_putchar_aa`、F `r128_cce_dispatch_blit`)。矩形は `clip` そのまま、切り上げも切り抜きも無い。語の数 = `(clip.w × clip.h × 画素の byte 数 + 3) ÷ 4`。語は §2 の 1 のとおり、列の 4 byte を LE で読んだ値。最後の語の足りない byte は 0 (元の範囲の外を読まない)。
-- **語の束の置き場**は R/r128_pkt.c の `u32 r128_words[4097]` の 1 本 (`r128_send.h` に extern。スタックに置かない) で、MMIO・CCE の HOSTDATA と MONO が共に使う。画素は byte で続けて詰め、最後の語の残りを 0 にしてから、語ごとに LE → CPU の語順へ替える。
+- 先の面の全体が窓に入る (`gpu_off + bytes ≤ window_bytes − 4096`) かつ、輪を使わないか矩形が 256 byte 以下の時: `r128_idle(100 ms)` の後、`clip` の行だけを素の写しで VRAM へ書く (§7.2)。行は `ex->cpu + (y − op->dy) × ex->cpu_pitch + (clip.x − op->dx) × 画素の byte 数` から `clip.w × 画素の byte 数`。
+- 窓からはみ出す面と、輪で 256 byte を超える矩形は `r128_hostdata(ex)`。**画素は行の切れ目なしの 1 本の列**として送る (N `r128fb_putchar_aa`、F `r128_cce_dispatch_blit`)。矩形は `clip` そのまま、切り上げも切り抜きも無い。語の数 = `(clip.w × clip.h × 画素の byte 数 + 3) ÷ 4`。語は §2 の 1 のとおり、列の 4 byte を LE で読んだ値。最後の語の足りない byte は 0 (元の範囲の外を読まない)。
+- **語の束の置き場**は R/r128_pkt.c の `u32 r128_words[4097]` の 1 本 (`r128_send.h` に extern。スタックに置かない) で、MMIO・CCE の HOSTDATA と MONO が共に使う。輪の色だけは命令の頭に続けて画素を直接輪へ行ごとに写す (折り返しで分割し、末尾の余りは 0)。ほかの画素は byte で続けて詰め、最後の語の残りを 0 にしてから、語ごとに LE → CPU の語順へ替える。
 - MMIO (`r128_mmio_hostdata`。`ex->op->op` で色と 1 bit の字に分ける): 142c = p_o(先) → 146c = `0x33CC30D2 | 形式<<8` → 16c0 = 3 → 1590 = 0 → 1594 = `x<<16|y` → 1598 = `w<<16|h` → HOST_DATA0 (17c0) へ全部の語 (type 0 の bit 15 つき。HOST_DATA_LAST は使わない。N と同じ)。`r128_send` で、データは 4096 語ごとに包みを分ける。
 
 **1 bit の字 (MONO)** (N `r128fb_putchar`、切り抜きの口は XO `R128SubsequentCPUToScreenColorExpandFill`)
@@ -440,7 +440,7 @@ D. `gfx_console_init` → `begin_display(0, display_provider_fallback(), true)` 
 
 **送りの始め・止め**
 
-- 送り方は表 1 つ (`struct r128_sender`: `start`・`send`・`idle`・`halt`・`hostdata`) で、MMIO (`r128_mmio`、R4a-1)・CCE の PIO (`r128_cce`、R4b)・輪 (`r128_ring`、R4c) の 3 つ。呼ぶ側は前面の `r128_send_start`・`r128_send`・`r128_idle`・`r128_send_stop`・`r128_hostdata` (R4a-1) だけを使う。
+- 送り方は表 1 つ (`struct r128_sender`: `start`・`send`・`kick`・`idle`・`halt`・`hostdata`) で、MMIO (`r128_mmio`、R4a-1)・CCE の PIO (`r128_cce`、R4b)・輪 (`r128_ring`、R4c) の 3 つ。呼ぶ側は前面の `r128_send_start`・`r128_send`・`r128_kick`・`r128_idle`・`r128_send_stop`・`r128_hostdata` (R4a-1) だけを使う。
 - `r128_send_start()`: 今の送り方があれば何もしないで 0。無ければ `r128_ring` → `r128_cce` → `r128_mmio` の順に `start` を呼び、0 を返した物を今の送り方にする (NOSYS は次へ)。`r128_mmio_start` は `r128_2d_defaults()` を書いて 0 (必ず通る)。
 - **`r128_send_start()` を呼ぶのは `r128_mode_light()` の末尾と `r128_engine_reset()` の 2 か所だけ**。点灯は、v1 の `init`・v2 の `mode_set`・`r128_mode_switch` の失敗の道の全部が通る。
 - **どこまで始めるかを起動の設定で選べる** (実機の切り分け用、2026-12-28)。`/etc/system.cfg` の整数 `RAGE128_STEP`: 1 = `r128_mmio` だけ、2 = `r128_cce` まで、3 = `r128_ring` まで、4 = 帰線の割り込みまで (既定。無い時とほかの値も 4)。`pm_rage128_load` が読んで `rage128_context.step` に入れ、`r128_send_start` は上の段の送り方を飛ばし、`r128_irq_start` は 4 の時だけ始める。LOG に `[rage128] step=N`、割り込みは `vblank irq=N ok`・`vblank irq none`・`vblank irq no line`・`vblank irq=N register rc=…` のどれか 1 行。3D の能力は CCE が要るので 2 以上。
@@ -476,11 +476,12 @@ D. `gfx_console_init` → `begin_display(0, display_provider_fallback(), true)` 
 - `flip`: VRAM の面なら `r128_front_set` (`front = *s` の上の欄だけ → `r128_front_show`。帰線を待つ形は §8.7)。写さない。SYSMEM の面なら今の `r128_scan`。`mode_set` は今のまま `flip` を呼ぶ。幅 800 の VRAM の面は 1 行が 64 画素の倍数にならない。
 - `screen_bind`: GF/gf_draw_bind.c の `bind_screen` と同じ形。`kmalloc` した `struct r128_screen { struct gfx2_surf *surf; struct gfx2_surf ram; }` を持ち、**先に `out->backing` を読む**。あれば `surf` = それ、無ければ `ram` を `gfx2_sysmem_alloc` で取って `surf = &ram`。最後に `*out` を 1 度に書く: `ctx`、`backing` = 読んだ値、`display_fmt` = `transfer_fmt` = `m->fmt`、`draw` = `surf` の w・h・fmt・pool・pitch・bytes・gpu_off と `kva` (RAM の時だけ、VRAM は NULL)。`out` は `kmemset` しない (渡された裏が消える)。`r128_release` は `ram` を使った時だけ `gfx2_sysmem_free`、続けて `kfree`。借りた裏は中核が返す。import に `kmalloc`・`kfree`・`gfx2_sysmem_alloc`・`gfx2_sysmem_free`。
 - `screen_rows(ctx, write, r, p, pitch)`: 裏が RAM なら今の写し。VRAM なら読み = `r128_2d_readback`、書き = 下の「RAM から」と同じ HOSTDATA。
-- `present(ctx, r)`: 裏が VRAM なら前面への COPY → `r128_idle(100 ms)` (GeForce と同じに、写し終わってから返す)。裏が RAM なら下の「RAM から」。
+- `present(ctx, r)`: 裏が VRAM なら前面への COPY → `r128_idle(100 ms)` (写し終わってから返す)。裏が RAM なら下の「RAM から」。
+- `present_emit(ctx, r)`: 輪の時に、裏 (VRAM) から前面への COPY を積むだけで返す。先に積んだ描画との順は輪が保ち、番号と合図は共通の側 (`present_band`) が付ける。輪でない時・裏が RAM の時・鏡がある時 (鏡の面には番号が付かない) は NOSYS で、`present` を使う。
 - `front_row(ctx, x, y, n, p)`: 下の「RAM から」で 1 行。起動の行が 16・32 bit で `ctx` が NULL (文字の画面) なら「訳して送る」。
 - v1 の `r128_present`: 前面が 8 bit なら影から「RAM から」で、起動の 16・32 bit の行なら「訳して送る」。ほかの 16・32 bit の行では何もしないで 0。
 - **訳して送る** (`index_write`): INDEX8 を主記憶で 1 行ずつ RGB565・XRGB8888 に替え、「RAM から」で送る。
-- **RAM から前面へ書く口**は 1 つ (`present`・`front_row`・`r128_scan`・`r128_present` が使う)。HOSTDATA の `r128_2d_emit` で返す。窓に入る面は CPU が書く前に待ち、写しの後に同期する。窓の外は画素を送り切って返す。後の COPY は同じ列で進み、CPU が VRAM を読み書きする時はその手前で待つ。
+- **RAM から前面へ書く口**は 1 つ (`present`・`front_row`・`r128_scan`・`r128_present` が使う)。直書きなら CPU が書く前に待ち、写しの後に同期する。HOSTDATA を送ったら前面は `r128_kick` で返し、ほかの面は idle を待つ。INDEX8 の変換は行ごとに送り、直書きの待ちと前面の確認は矩形に 1 回。後の COPY は同じ列で進み、CPU が VRAM を読み書きする時はその手前で待つ。
 - 前面へ書く口 (`present` の COPY も) は頭で、`pm_scan_view.va` が `front` から出る VA と違えば `r128_front_show(0)` を呼ぶ (例外の行が内蔵の走査へ替えた後の戻し、§7.4)。
 - 上の口が作る `struct gfx2_exec` と `GFX2_Op` は、**呼ぶたびに 0 で初期化した自動変数**に入れる。`op->dst`・`op->src`・`fence` は 0。
 
@@ -505,7 +506,7 @@ D. `gfx_console_init` → `begin_display(0, display_provider_fallback(), true)` 
 
 - **microcode**: F の 256 組を `r128_microcode.h` に、F の頭書き (著作権と MIT の文) ごと置く。元の形のソースが無い事と出所を `docs/decisions/ppc/rage128/` に書く。入れる関数は `r128_cce_microcode()` の 1 本 (R4b と R4c が呼ぶ): 07d4 = 0 → 256 回、07dc = 組の 1 語目・07e0 = 2 語目。
 - CCE が動いている間は**描画のレジスタを直に書かない**。直に触ってよいのは、表示の側 (CRTC・色・カーソル・割り込み・重ね合わせ)、15e0・15e4 の読み、0184 の掃き、07b8・0710 の読み、0714 の書き。
-- **始動の確かめ**は GUI_SCRATCH_REG1 (15e4) を使う (15e0 は fence の番号なので触らない)。始める前に 15e4 = 0 を直に書き、始めた後に type 0 (15e4, 1) と 0x52313238 の 2 語をその送り方の `send` で送り、15e4 が同じ値になるのを 100 ms まで読む。QEMU の ati-vga (CCE が動かない見込み) と、初回の見分けのため。
+- **始動の確かめ**は GUI_SCRATCH_REG1 (15e4) を使う (15e0 は fence の番号なので触らない)。始める前に 15e4 = 0 を直に書き、始めた後に type 0 (15e4, 1) と 0x52313238 の 2 語をその送り方の `send` で送り、輪なら呼び鈴を鳴らし、15e4 が同じ値になるのを 100 ms まで読む。QEMU の ati-vga (CCE が動かない見込み) と、初回の見分けのため。
 - 始動の中の idle は `r128_mmio_idle(50 ms)`。確かめの `send` は送り方の関数を直に呼ぶ (前面の `r128_send` は使わない) ので、切れても (TIMEOUT) リセットには入らず、`start` が NOSYS を返して次の送り方へ行く。
 
 #### R4b: CCE の PIO
@@ -516,7 +517,7 @@ D. `gfx_console_init` → `begin_display(0, display_provider_fallback(), true)` 
 - `r128_cce_send(words, n)`: 呼び出しごとに空きを 0 から始め、2 語に足りない時だけ PM4_STAT (07b8) の下位 12 bit ≥ 2 を待つ (100 ms)。読んだ空きから 2 を引き、1000 に先の語、1004 に次の語。n が奇数なら最後の 1004 に 0x80000000。
 - `r128_cce_idle(dl_us)`: 07b8 の下位 12 bit ≥ 空きの数 (PIO は 192、輪は 64。F の `cce_fifo_size`) かつ bit 16 = 0 かつ bit 31 = 0 → 0184 の掃き (§8.5 と同じ。`dl_us` = 0 の時の決まりも)。
 - `r128_cce_halt()`: 07fc = 0 → 0704 = 0x08000000 → `r128_engine_pulse()`。0 を返す。
-- `r128_cce_hostdata(ex)` は `ex->op->op` で色と 1 bit の字に分ける。語の束は §8.5 の `r128_words` を使う。色 (F `r128_cce_dispatch_blit`): 行の単位で包みに分ける。1 つの包みの行数 = min(残り, `16352 ÷ (clip.w × 画素の byte 数)`)、語数 = `(clip.w × 行数 × 画素の byte 数 + 3) ÷ 4` (4088 語まで)。包みごとに `r128_send` を 3 回: (1) type 0 (1748, 1)・7。(2) `0xC0009400 | (語数 + 6)<<16`、`0x73CC30F2 | 形式<<8`、p_o(先)、0xffffffff、0xffffffff、`y<<16|x`、`行数<<16|w`、語数、データ。(3) type 0 (1748, 1)・3。データは §8.5 の「行の切れ目なしの列」を包みごとに頭から。
+- `r128_cce_hostdata(ex)` は `ex->op->op` で色と 1 bit の字に分ける。語の束は §8.5 の `r128_words` を使う。色 (F `r128_cce_dispatch_blit`): 行の単位で包みに分ける。1 つの包みの行数 = min(残り, `16352 ÷ (clip.w × 画素の byte 数)`)、語数 = `(clip.w × 行数 × 画素の byte 数 + 3) ÷ 4` (4088 語まで)。包みごとに 3 回送る (PIO は `r128_send` を 3 回。輪は (2) を `r128_ring_color` で送り、頭と画素の空きをまとめて取って画素を行ごとに直に書く): (1) type 0 (1748, 1)・7。(2) `0xC0009400 | (語数 + 6)<<16`、`0x73CC30F2 | 形式<<8`、p_o(先)、0xffffffff、0xffffffff、`y<<16|x`、`行数<<16|w`、語数、データ。(3) type 0 (1748, 1)・3。データは §8.5 の「行の切れ目なしの列」を包みごとに頭から。
 - 同じく 1 bit の字 (包みは (2) だけ。(1) と (3) は送らない): 行数 = min(残り, `4087 ÷ (W32 ÷ 32)` (包みの頭が 10 語で、置き場は 4097 語))。(2) の包みは `0xC0009400 | (語数 + 8)<<16`、`0x33CC00FA | 形式<<8` (背景を描かない時は `| 0x1000`)、p_o(先)、`clip.y'<<16 | clip.x`、`(clip.y' + 行数 − 1)<<16 | (clip.x + clip.w − 1)`、`fg.v`、`bg.v`、`clip.y'<<16 | (x0 & 0xffff)`、`行数<<16 | W32`、語数、データ (`clip.y'` はその包みの頭の行)。**先の p_o と切り抜きの両方を持つ並びは手本に無い** (F は p_o だけ、XO は切り抜きだけ。HW2 §1.7 の「欄の有無は GMC の bit で決まる」から組んだ)。実機で字が崩れたら、CCE の間の MONO を `r128_2d_check` で NOSYS にする (中核が CPU で描いて色の HOSTDATA で送る)。
 
 #### R4c: PCI GART の輪
@@ -524,13 +525,17 @@ D. `gfx_console_init` → `begin_display(0, display_provider_fallback(), true)` 
 **R4c (PCI GART の輪、F `r128_cce_init_ring_buffer`・`r128_do_cce_start`)**
 
 - 輪は 16384 語 (64 KB) + 後ろの複製 32 語。GART の表は 8192 語で、番号 0〜16 が輪の 17 頁、17 から先がアプリの面。番号 17 から先は機種の側が起動の時に 0 にし、部品は始動のたびに消さない (結んだ面を、止めて始め直す時に失わない)。
-- `r128_ring_start()`: 文脈の `ring`・`gart`・`dma_sync`・`bus_master` のどれかが NULL なら NOSYS。順 (F と同じ並び): `r128_mmio_idle(50 ms)` (切れたら NOSYS) → `bus_master(1)` (0 でなければ NOSYS) → 0a18 に `rd | 0x00E00000` → 017c = 0 → 表の 0〜16 に `ring_phys + i × 4096` を LE で書き `dma_sync(gart, 68, 1)` → 017c = `gart_phys` → 0700 = 0x02000000 → 0714 = 0 → 0710 = 0 → 書き位置 = 0 → 0708 = 0x02020204 → 07f0 を読む → 0030 に `rd & ~0x40` → `r128_cce_microcode()` → `r128_engine_pulse()` → 15e4 = 0 → 0704 = 0x8800000d (方式 8 = 64BM_64VCBM_64INDBM。X の既定。方式の名前から、192BM には間接の列 (INDBM) と頂点 (VCBM) の待ち行列が無いと見る [推測]。G4 では間接の列が 192BM で終わらず、方式 8 で終わった) → 07f0 を読む → 07fc = 0x40000000 → 確かめ。通れば 0 と `[rage128] ring ok`。通らなければ `r128_ring_halt()` して NOSYS と `ring none`。
-- `r128_ring_send(words, n)`: 空き = `(rd(0710) − 書き位置) & 16383`、0 なら 16384。`空き > n` になるまで待つ (満杯にしない。100 ms)。語 i を `ring[(書き位置 + i) & 16383]` に LE で置き、置いた番号が 32 未満なら `ring[16384 + 番号]` にも置く。`dma_sync(…, 1)` を、書いた範囲 (終わりをまたぐ時は 2 つ) と、複製を書いた時は `ring + 16384` の 128 byte に。書き位置 = `(書き位置 + n) & 16383` (この値に bit 31 は混ぜない) → 0714 = 書き位置 → 0714 を読む。
-- `r128_ring_idle(dl_us)`: 0714 = `書き位置 | 0x80000000` (F `r128_do_cce_flush`) → `rd(0710) == 書き位置` かつ `r128_cce_idle` と同じ 3 条件 → 0184 の掃き。
-- `r128_ring_halt()`: `r128_cce_halt()` → 0714 = 0 → 0710 = 0 → 書き位置 = 0 → 0030 に `rd | 0x40` → `bus_master(0)`。`bus_master` が 0 でなければ IO。017c と表はそのまま残す。
+- `r128_ring_start()`: 文脈の `ring`・`gart`・`dma_sync`・`bus_master` のどれかが NULL なら NOSYS。順 (F と同じ並び): `r128_mmio_idle(50 ms)` (切れたら NOSYS) → `bus_master(1)` (0 でなければ NOSYS) → 0a18 に `rd | 0x00E00000` → 017c = 0 → 表の 0〜16 に `ring_phys + i × 4096` を LE で書き `dma_sync(gart, 68, 1)` → 017c = `gart_phys` → 0700 = 0x02000000 → 0714 = 0 → 0710 = 0 → 書き位置と通知位置 = 0、空き = 16384 → 0708 = 0x02020204 → 07f0 を読む → 0030 に `rd & ~0x40` → `r128_cce_microcode()` → `r128_engine_pulse()` → 15e4 = 0 → 0704 = 0x8800000d (方式 8 = 64BM_64VCBM_64INDBM。X の既定。方式の名前から、192BM には間接の列 (INDBM) と頂点 (VCBM) の待ち行列が無いと見る [推測]。G4 では間接の列が 192BM で終わらず、方式 8 で終わった) → 07f0 を読む → 07fc = 0x40000000 → 確かめ。通れば 0 と `[rage128] ring ok`。通らなければ `r128_ring_halt()` して NOSYS と `ring none`。
+- `r128_ring_send(words, n)`: 控えの空きが n 以下なら呼び鈴を鳴らし、空き = `(rd(0710) − 書き位置) & 16383`、0 なら 16384。`空き > n` になるまで待つ (満杯にしない。100 ms)。命令の語は LE で、末尾までと先頭からの 2 つに分けて書く。先頭の 32 語と重なる分だけを後ろの複製に写す。`dma_sync(…, 1)` を、書いた範囲 (終わりをまたぐ時は 2 つ) と、複製を書いた時は `ring + 16384` の 128 byte に呼んだ後、書き位置 = `(書き位置 + n) & 16383` (この値に bit 31 は混ぜない)、控えの空きから n を引く。
+- `r128_ring_kick()` は通知位置と書き位置が違う時だけ 0714 に書き位置を書き、0714 を 1 回読んで通知位置を更新する。
+- `r128_ring_idle(dl_us)`: 0714 = `書き位置 | 0x80000000` (F `r128_do_cce_flush`、通知位置も更新) → `rd(0710) == 書き位置` かつ `r128_cce_idle` と同じ 3 条件 → 0184 の掃き。
+- `r128_ring_halt()`: `r128_cce_halt()` → 0714 = 0 → 0710 = 0 → 書き位置と通知位置 = 0、空き = 16384 → 0030 に `rd | 0x40` → `bus_master(0)`。`bus_master` が 0 でなければ IO。017c と表はそのまま残す。
 - 画像と字の送りは `r128_cce_hostdata` をそのまま使う (表 `r128_ring` に結んである)。
 - **アプリの GART の面**: `r128_gart_bind(ctx, pfn, n, gpu_off)` は、輪が今の送り方 (`r128_send_kind()` = 3) でなければ NOSYS。`r128_idle(100 ms)` の後、表の番号 17 から「0 が n 個続く最初の所」を探し (無ければ NOSPC)、`pfn[j] << 12` を LE で書いて `dma_sync` し、`*gpu_off = 番号 << 12` (GART の頭からの byte。輪の 17 頁を含む数え方)。`r128_gart_unbind(ctx, gpu_off, n)` は `r128_idle(100 ms)` (送りを止めた後は 0 を返すので、そのまま外せる) の後、その n 個を 0 にして `dma_sync`。カードから見た番地は `r128_card_addr(面)` = 0x02000000 + `gpu_off` (§2 の 5 の 1 関数)。
-- `caps.gart_bytes` = 輪が今の送り方なら `(8192 − 17) × 4096`、違えば 0。`gart_pfn_limit` = 0x1000 (16 MB)。この上限は装置の制限として確かめた物ではない (G4 の試しの版では、16 MB より上の主記憶も 2 回とも正しく読めた。2027-01-02)。外すのは、カードが主記憶から絵を引く形を作る時。面の掃きは共通の側 (3D の H3)。
+- `caps.gart_bytes` = 輪が今の送り方なら `(8192 − 17) × 4096`、違えば 0。`gart_pfn_limit` = 0。面の頁は RAM の上から取り、輪と表の 25 頁は引き続き 16 MB より下に置く。
+- 輪で送る INDEX8 の COPY は、GART の元の幅全体を原点から VRAM の原点へ写す時、間接の列を使える。行の頭は 32 B、pitch は幅 + 32 を 16 B 単位に切り上げ、上限 16 KiB。幅は 4 の倍数。
+- FreeBSD DRM r128_state.c の HOSTDATA_BLT の包みを行ごとに置き、余白を NOP で埋める。前の読取りが済んでから宛先の語だけを書き替え、16 KiB に収まる行数ごとに 0738 へ位置と語数を送る。
+- CPU の書込み後は面を掃き、装置の書込み後は次の CPU 利用時に一度だけ無効にする。
 - **能力の答えを取り直す**: `gart_bytes`・`tier3d_now`・`vblank_irq` は送り方と割り込みで決まり、それが決まるのは点灯の時。`r128_mode_light` の末尾を 点灯 → `r128_send_start()` (R4a-1) → `r128_irq_start()` (R5) → `gfx2_active()` が自分のアダプタなら `gfx2_caps_refresh` の順。`r128_mode_light` は `init`・`mode_set`・切り替えの失敗の道の全部が通るので、置く所はここ 1 つ。アダプタがまだ無ければ呼ばない (登録の時に中核が `caps` を呼ぶ)。
 - **再起動の前に止める**: R/r128_send_ring.c に `static struct reboot_hook hook` と `static int r128_reboot(void *)` (`r128_irq_stop()` → `r128_send_stop()` の番号を返す) を置き、輪が初めて立った時に 1 回だけ `hook.run = r128_reboot` を入れて `sys_register_reboot(&hook)` (import に足す)。PIO と MMIO だけの時は登録しない (バスの主になっていない)。
 - 実機: 起動ログの `cce pio ok`・`ring ok`。R4a-2 と同じ操作で絵が同じ。CCE の間のモード替えとカーソル。GART の面を結ぶ・外す・結び直す (§12)。
@@ -705,7 +710,7 @@ GFX3D_DESIGN §7 の R8a〜R8d の 4 段。記録・`layout`・能力の答え�
 - MONO の先の x が負の時 (切り抜きつき) の絵。N の注は座標を符号つきと言うが、字の命令で使う例は無い。
 - 裏の置き直し (§7.1) は計算だけで確かめた。アプリが VRAM の面をほかに持つ時・親の走査が残る子の画面では、入る大きさでも裏が RAM に残る事が増える (遅いだけで絵は同じ)。16 MB で親の走査が大きい時は、替えが NOSPC で断られ得る。
 - 16 MB より下の続きの 25 頁が `pm_rage128_load` の時点で pgalloc から取れるか (取れなければ PIO のまま)。
-- 一度外して結び直した GART の面を、輪が動いている間に装置が正しく読むか (F は起動の時に全部を結ぶ。起動の後の 1 回目の結びは G4 で読めた)。結び直した面が古い頁を読む時は、`caps.gart_bytes` を 0 にしてアプリの GART の面を出さない。
+- 一度外して結び直した GART の面を、輪が動いている間に装置が正しく読むか (F は起動の時に全部を結ぶ。起動の後の 1 回目の結びは G4 で読めた)。結び直した面が古い頁を読む時は、`caps.gart_bytes` を 0 にしてアプリの GART の面を出さない。 G4 では寸法の違う動画を続けて再生し、古い絵が出ないかを見る。
 - 走査の 1 行が 64 画素の倍数でない面 (幅 800 の VRAM の走査) で絵が出るか (X は 64 の倍数しか使わない)。崩れたら PM へ (800 幅の行の扱い)。
 - 重ね合わせ: `src.y` ≠ 0 の時に T の整数部を位置に足す形 (X は面を写す時に上を切るので式に出ない)、縦の最近傍。
 - GUI に入った直後の 1 コマに、64×64 の薄い灰色の四角が出る事がある (G4、3 回中 1 回)。カーソルの手順は手本 (NetBSD・X.Org) と同じなので変えない (U215)。古い VRAM の中身が見えるというのは推測。

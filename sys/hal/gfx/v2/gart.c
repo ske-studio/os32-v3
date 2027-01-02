@@ -48,7 +48,8 @@ int gfx2_gart_alloc(struct gfx2_adapter *a, struct gfx2_surf *s, u32 owner)
     if (first > slots - n) return OS32_ERR_NOSPC;
     for (i = 0; i < n; i++) {
         if (!pgalloc_alloc_n_owner(owner, 1, 0, limit,
-                                   LEDGER_BOTTOM_UP, &gart_pfns[first + i])) {
+                                   a->be->gart_pfn_limit ? LEDGER_BOTTOM_UP : LEDGER_TOP_DOWN,
+                                   &gart_pfns[first + i])) {
             rc = OS32_ERR_NOSPC;
             goto fail;
         }

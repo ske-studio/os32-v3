@@ -178,17 +178,24 @@ int tri_cursor_convert(struct trident_device *d, const struct GfxCursorImage *im
     return TRI_OK;
 }
 
+/* The bound register mapping covers both aligned VGA index ports. */
+static inline int cursor_write(struct trident_device *d, u8 index, u8 value)
+{
+    if (d->io != &trident_mmio_io)
+        return trident_indexed_write(d, d->cur_vga_base, index, value);
+    *(volatile u16 *)(d->res->regs + d->cur_vga_base) = index | ((u16)value << 8);
+    return TRI_OK;
+}
+
 int tri_cursor_colors(struct trident_device *d, u32 bg, u32 fg)
 {
     if (!d) return TRI_E_INVAL;
     if (!tri_cursor_supported(d)) return TRI_E_NOSYS;
     /* C:1091-1103: all foreground bytes before any background bytes. */
     for (u32 byte = 0; byte < sizeof(u32); ++byte)
-        TRY(trident_indexed_write(d, d->cur_vga_base, CUR_FG + byte,
-                                   (u8)(fg >> (byte * BITS_PER_BYTE))));
+        TRY(cursor_write(d, CUR_FG + byte, (u8)(fg >> (byte * BITS_PER_BYTE))));
     for (u32 byte = 0; byte < sizeof(u32); ++byte)
-        TRY(trident_indexed_write(d, d->cur_vga_base, CUR_BG + byte,
-                                   (u8)(bg >> (byte * BITS_PER_BYTE))));
+        TRY(cursor_write(d, CUR_BG + byte, (u8)(bg >> (byte * BITS_PER_BYTE))));
     return TRI_OK;
 }
 
@@ -209,9 +216,8 @@ int tri_cursor_image(struct trident_device *d, const struct GfxCursorImage *im)
         } else TRY(trident_write32(d, TRI_SPACE_LFB, d->cursor.allocation.off + i, word));
     }
     u32 address = d->cursor.allocation.off / TRI_CURSOR_ALIGN;
-    TRY(trident_indexed_write(d, d->cur_vga_base, CUR_ADDRESS_LO, (u8)address));
-    return trident_indexed_write(d, d->cur_vga_base, CUR_ADDRESS_LO + 1u,
-                                  (u8)(address >> BITS_PER_BYTE));
+    TRY(cursor_write(d, CUR_ADDRESS_LO, (u8)address));
+    return cursor_write(d, CUR_ADDRESS_LO + 1u, (u8)(address >> BITS_PER_BYTE));
 }
 
 int tri_cursor_move(struct trident_device *d, i32 x, i32 y)
@@ -220,24 +226,19 @@ int tri_cursor_move(struct trident_device *d, i32 x, i32 y)
     if (!tri_cursor_supported(d)) return TRI_E_NOSYS;
     /* Unsigned negation preserves the reference's low byte even at INT_MIN.
      * Hotspot subtraction belongs to the HAL caller, per the frozen contract. */
-    TRY(trident_indexed_write(d, d->cur_vga_base, CUR_X_ORIGIN,
-                               x < 0 ? (u8)(0u - (u32)x) : 0));
+    TRY(cursor_write(d, CUR_X_ORIGIN, x < 0 ? (u8)(0u - (u32)x) : 0));
     if (x < 0) x = 0;
-    TRY(trident_indexed_write(d, d->cur_vga_base, CUR_Y_ORIGIN,
-                               y < 0 ? (u8)(0u - (u32)y) : 0));
+    TRY(cursor_write(d, CUR_Y_ORIGIN, y < 0 ? (u8)(0u - (u32)y) : 0));
     if (y < 0) y = 0;
-    TRY(trident_indexed_write(d, d->cur_vga_base, CUR_X_LO, (u8)x));
-    TRY(trident_indexed_write(d, d->cur_vga_base, CUR_X_LO + 1u,
-                               (u8)(((u32)x >> BITS_PER_BYTE) & CUR_POS_HIGH_MASK)));
-    TRY(trident_indexed_write(d, d->cur_vga_base, CUR_Y_LO, (u8)y));
-    return trident_indexed_write(d, d->cur_vga_base, CUR_Y_LO + 1u,
-                                  (u8)(((u32)y >> BITS_PER_BYTE) & CUR_POS_HIGH_MASK));
+    TRY(cursor_write(d, CUR_X_LO, (u8)x));
+    TRY(cursor_write(d, CUR_X_LO + 1u, (u8)(((u32)x >> BITS_PER_BYTE) & CUR_POS_HIGH_MASK)));
+    TRY(cursor_write(d, CUR_Y_LO, (u8)y));
+    return cursor_write(d, CUR_Y_LO + 1u, (u8)(((u32)y >> BITS_PER_BYTE) & CUR_POS_HIGH_MASK));
 }
 
 int tri_cursor_show(struct trident_device *d, bool show)
 {
     if (!d) return TRI_E_INVAL;
     if (!tri_cursor_supported(d)) return TRI_E_NOSYS;
-    return trident_indexed_write(d, d->cur_vga_base, CUR_CONTROL,
-                                  show ? CUR_SHOW_64 : CUR_HIDE_64);
+    return cursor_write(d, CUR_CONTROL, show ? CUR_SHOW_64 : CUR_HIDE_64);
 }

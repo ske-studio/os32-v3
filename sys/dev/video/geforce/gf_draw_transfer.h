@@ -22,6 +22,8 @@ extern const struct native_ops gf_draw_ops;
 void gf_draw_release(void *ctx);
 
 struct gf_draw_copy {
+    struct gf3_surface source, target;
+    bool staging;
     u8 alu;
     u32 in_dma, out_dma;
     struct gf3_span src, dst;

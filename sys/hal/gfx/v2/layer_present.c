@@ -151,7 +151,12 @@ static int present_band(struct layer_head *h, const struct gfx2_rect *band)
         return rc == OS32_ERR_NOSYS ? b->ops->present(h->bind_ctx, band) : rc;
     }
     /* CPU access, flips and release of either surface wait for this fence. */
-    return gfx2_fence_commit(a, f, front, b->backing);
+    rc = gfx2_fence_commit(a, f, front, b->backing);
+    if (rc) return rc;
+    /* A back end may hold queued commands until it is told to start. */
+    rc = a->be->kick(a->ctx);
+    if (rc) gfx2_fence_commit_fail(a, f, front, b->backing, rc);
+    return rc;
 }
 
 int layer_present(struct layer_head *h, const GXRect *r)

@@ -20,6 +20,14 @@ static inline void gf_direct_write_row(volatile u8 *d, const u8 *s, u32 n)
 
 static inline void gf_direct_read_row(u8 *d, const volatile u8 *s, u32 n)
 {
-    for (u32 x = 0; x < n; x++) d[x] = s[x];
+    while (n && ((uptr)s & 3U)) { *d++ = *s++; --n; }
+    while (n >= sizeof(u32)) {
+        u32 value = *(const volatile u32 *)s;
+        __builtin_memcpy(d, &value, sizeof(value));
+        s += sizeof(value);
+        d += sizeof(value);
+        n -= sizeof(value);
+    }
+    while (n) { *d++ = *s++; --n; }
 }
 #endif

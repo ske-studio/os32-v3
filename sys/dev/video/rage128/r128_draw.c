@@ -66,12 +66,26 @@ static void init_exec(struct gfx2_exec *ex, GFX2_Op *op, u32 code)
     op->op = code;
 }
 
-static int emit_wait(struct gfx2_exec *ex)
+static void show_front(struct gfx2_exec *ex)
 {
     if (ex->dst == &front && r128->scan_view->va != front_va())
         r128_front_show(0);
-    int rc = r128_2d_emit(ex);
-    if (rc || ex->op->op == GFX2_OP_HOSTDATA) return rc;
+}
+
+static int emit_wait(struct gfx2_exec *ex)
+{
+    show_front(ex);
+    if (ex->op->op == GFX2_OP_HOSTDATA) {
+        if (ex->clip.w <= 0 || ex->clip.h <= 0) return 0;
+        u8 *dst;
+        int rc = r128_upload_begin(ex, &dst);
+        if (!rc) rc = r128_upload_data(ex, dst);
+        if (rc || dst) return rc;
+        if (ex->dst == &front) return r128_kick();
+    } else {
+        int rc = r128_2d_emit(ex);
+        if (rc) return rc;
+    }
     return r128_idle(R128_WAIT_US);
 }
 
@@ -124,6 +138,21 @@ static int index_write(struct gfx2_rect r, const u8 *src, u32 pitch)
         }
         r128_table_old = 0;
     }
+    if (r.w <= 0 || r.h <= 0) return 0;
+    GFX2_Op op;
+    struct gfx2_exec ex;
+    init_exec(&ex, &op, GFX2_OP_HOSTDATA);
+    op.dx = r.x;
+    op.dw = r.w;
+    op.dh = 1;
+    ex.dst = &front;
+    ex.clip = (struct gfx2_rect){r.x, r.y, r.w, 1};
+    ex.cpu = (const u8 *)line;
+    ex.planemask = ~0u;
+    show_front(&ex);
+    u8 *base;
+    int rc = r128_upload_begin(&ex, &base);
+    if (rc) return rc;
     for (int y = 0; y < r.h; y++, src += pitch) {
         u32 *dst = line;
         for (int x = 0; x < r.w; x += 4) {
@@ -146,10 +175,13 @@ static int index_write(struct gfx2_rect r, const u8 *src, u32 pitch)
                 *dst++ = d;
             }
         }
-        int rc = front_write((struct gfx2_rect){r.x,r.y+y,r.w,1}, (const u8 *)line, 0);
-        if (rc) return rc;
+        for (int copy = 0; copy < (mirror ? 2 : 1); copy++) {
+            op.dy = ex.clip.y = r.y + y + copy * home.h;
+            rc = r128_upload_data(&ex, base);
+            if (rc) return rc;
+        }
     }
-    return 0;
+    return base ? 0 : r128_kick();
 }
 
 static int front_row(void *ctx, int x, int y, u32 n, const void *in)
@@ -295,14 +327,11 @@ static int screen_rows(void *ctx, u32 write, const struct gfx2_rect *r, u8 *p, u
     return 0;
 }
 
-static int copy_to(struct gfx2_surf *dst, struct gfx2_surf *s,
-                   const struct gfx2_rect *r, int dy)
+static int copy_emit(struct gfx2_surf *dst, struct gfx2_surf *s,
+                     const struct gfx2_rect *r, int dy)
 {
     struct gfx2_rect clip = *r;
     clip.y += dy;
-    if (s->pool == GFX2_POOL_SYSMEM)
-        return write_rect(dst, clip, s->kva + r->y * s->pitch + r->x * pixel_bytes(s->fmt),
-                          s->pitch);
     GFX2_Op op;
     struct gfx2_exec ex;
     init_exec(&ex, &op, GFX2_OP_COPY);
@@ -319,7 +348,20 @@ static int copy_to(struct gfx2_surf *dst, struct gfx2_surf *s,
     ex.src = s;
     ex.clip = clip;
     ex.planemask = ~0u;
-    return emit_wait(&ex);
+    show_front(&ex);
+    return r128_2d_emit(&ex);
+}
+
+static int copy_to(struct gfx2_surf *dst, struct gfx2_surf *s,
+                   const struct gfx2_rect *r, int dy)
+{
+    if (s->pool == GFX2_POOL_SYSMEM) {
+        struct gfx2_rect clip = {r->x, r->y + dy, r->w, r->h};
+        return write_rect(dst, clip, s->kva + r->y * s->pitch + r->x * pixel_bytes(s->fmt),
+                          s->pitch);
+    }
+    int rc = copy_emit(dst, s, r, dy);
+    return rc ? rc : r128_idle(R128_WAIT_US);
 }
 
 static int present(void *ctx, const struct gfx2_rect *r)
@@ -328,6 +370,14 @@ static int present(void *ctx, const struct gfx2_rect *r)
     int rc = copy_to(&front, d->surf, r, 0);
     if (rc || !mirror) return rc;
     return copy_to(&front, d->surf, r, home.h);
+}
+
+/* The ring keeps the order with drawing already queued. The mirror has no fence. */
+static int present_emit(void *ctx, const struct gfx2_rect *r)
+{
+    struct r128_screen *d = ctx;
+    if (mirror || d->surf->pool != GFX2_POOL_VRAM || r128_send_kind() != 3) return OS32_ERR_NOSYS;
+    return copy_emit(&front, d->surf, r, 0);
 }
 
 static int origin(void *ctx, int row)
@@ -366,5 +416,6 @@ static int origin(void *ctx, int row)
 const struct native_ops r128_draw = {
     .native_mode = native_mode, .bind_screen = screen_bind,
     .check_native = check_native, .run_native = run_native, .rows = screen_rows,
-    .present = present, .front_row = front_row, .origin = origin
+    .present = present, .front_row = front_row, .origin = origin,
+    .present_emit = present_emit
 };

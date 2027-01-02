@@ -142,7 +142,7 @@ int gfx2_surf_layout(struct gfx2_adapter *a, const struct gfx2_surf *s,
     if ((s->flags & GFX2_SF_ALIAS) || (simple && s->pitch)) {
         l->levels = 1;
         l->bytes = s->bytes;
-        l->level[0] = (GFX2_SurfaceLevel){0, s->pitch, s->pitch * s->h};
+        l->level[0] = (GFX2_SurfaceLevel){0, s->pitch, s->pitch * s->h - s->lead};
         return 0;
     }
     if (sys && (s->samples != 1 || s->tiling || s->fmt == GFX2_FMT_YUY2 ||
@@ -211,6 +211,10 @@ int gfx2_surf_new_ex(struct gfx2_adapter *a, const GFX2_SurfaceSpec *p, u32 owne
     *s = tmp;
     s->gen = prior.gen;
     s->pitch = layout->level[0].pitch;
+    if (pool == GFX2_POOL_GART && s->shape == GFX2_SHAPE_2D && s->levels == 1) {
+        s->lead = layout->level[0].off;
+        layout->level[0].off = 0;
+    }
     s->bytes = layout->bytes;
     s->raw = !!(layout->flags & GFX2_LAYOUT_RAW);
     if (pool == GFX2_POOL_VRAM) {

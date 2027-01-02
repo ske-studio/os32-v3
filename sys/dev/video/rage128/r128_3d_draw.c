@@ -49,12 +49,13 @@ int r128_3d_draw(const struct gfx2_ext *x, const struct gfx2_3d_state *st,
             const u32 *vertices = (const u32 *)(a + v->n) + d->first * words;
             for (u32 i = 0; i < n * words; i++) *p++ = vertices[i];
         }
-        for (u32 i = 0; indices && i < n; i++) {
+        for (u32 i = 0; indices && i < n; i += 2) {
             /* 扇の続きの先頭だけ、直前の 2 個目を中心に置き換える。 */
             u32 pos = d->prim == GFX2_PRIM_TRIFAN && !i ? 0 : start + i;
             u32 idx = gfx2_ext_index(indices, d->index_off + pos * 2, 16);
-            if (i & 1) p[-1] |= idx << 16;
-            else *p++ = idx;
+            if (i + 1 < n)
+                idx |= gfx2_ext_index(indices, d->index_off + (start + i + 1) * 2, 16) << 16;
+            *p++ = idx;
         }
         int rc = r128_send(r128_words, p - r128_words);
         if (rc || start + n == d->count) return rc;

@@ -123,7 +123,7 @@ int gf_v2_plan(struct gf_v2 *g, const struct gfx2_exec *ex, struct gf_draw_copy 
     int rc = check_shape(g, ex);
     if (rc || ex->clip.w <= 0 || ex->clip.h <= 0) return rc;
     const GFX2_Op *op = ex->op;
-    struct gf3_surface src, dst;
+    struct gf3_surface *src = &copy->source, *dst = &copy->target;
     struct gf3_rect r = {ex->clip.x, ex->clip.y, ex->clip.w, ex->clip.h};
     if (ex->dst && (ex->planemask & gf_v2_fullmask(ex->dst->fmt)) != gf_v2_fullmask(ex->dst->fmt)) {
         rc = masked(ex, copy);
@@ -136,29 +136,30 @@ int gf_v2_plan(struct gf_v2 *g, const struct gfx2_exec *ex, struct gf_draw_copy 
     if ((op->bg.x & GFX2_CX_TRANSPARENT) && op->op == GFX2_OP_MONO &&
         ex->dst->fmt == GFX2_FMT_ARGB8888 && !(op->fg.v >> 24)) return OS32_ERR_NOSYS;
     if (op->op != GFX2_OP_READBACK) {
-        rc = surface_for_gf3(g, ex->dst, &dst);
+        rc = surface_for_gf3(g, ex->dst, dst);
         if (rc) return fit(rc);
     }
     if (op->op == GFX2_OP_COPY || op->op == GFX2_OP_STRETCH || op->op == GFX2_OP_READBACK) {
-        rc = surface_for_gf3(g, ex->src, &src);
+        if (op->op == GFX2_OP_COPY && ex->src == ex->dst) *src = *dst;
+        else rc = surface_for_gf3(g, ex->src, src);
         if (rc) return fit(rc);
     }
-    if (op->op == GFX2_OP_STRETCH) return gf_v2_scale_geom(g, ex, &src, &dst);
+    if (op->op == GFX2_OP_STRETCH) return gf_v2_scale_geom(g, ex, src, dst);
     if (op->op == GFX2_OP_COPY) {
-        rc = gf_draw_plan(g, ex, &src, &dst, copy);
-        if (!rc && src.dma && dst.dma &&
+        rc = gf_draw_plan(g, ex, src, dst, copy);
+        if (!rc && src->dma && dst->dma &&
             copy->src.off < copy->dst.off + copy->dst.bytes &&
             copy->dst.off < copy->src.off + copy->src.bytes)
             return OS32_ERR_NOSYS;
         return rc;
     }
     if (op->op == GFX2_OP_READBACK || op->op == GFX2_OP_HOSTDATA) {
-        bool staging, upload = op->op == GFX2_OP_HOSTDATA;
-        rc = gf3_transfer_check(g->g3, upload ? &dst : &src, r, upload, &staging);
-        if (!rc && staging && !g->ch->staging_live) return OS32_ERR_NOSPC;
+        bool upload = op->op == GFX2_OP_HOSTDATA;
+        rc = gf3_transfer_check(g->g3, upload ? dst : src, r, upload, &copy->staging);
+        if (!rc && copy->staging && !g->ch->staging_live) return OS32_ERR_NOSPC;
         return fit(rc);
     }
     struct gf3_format fmt;
     struct gf3_span span;
-    return fit(gf3_surface_check(g->g3, &dst, r, GF3_USE_GDI, &fmt, &span));
+    return fit(gf3_surface_check(g->g3, dst, r, GF3_USE_GDI, &fmt, &span));
 }

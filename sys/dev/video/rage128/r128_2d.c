@@ -1,6 +1,8 @@
 /* RAGE128_DRV_DESIGN §8.5. X.Org r128_reg.h, NetBSD r128fb.c 1.51. */
 #include "r128_send.h"
 #include "r128_reg.h"
+#include "endian_le.h"
+#include "memmap.h"
 #include "sys/hal/gfx/v2/gfx2_sw.h"
 #include "../of_fb/index8_store.h"
 
@@ -31,6 +33,85 @@ static u32 full_mask(const struct gfx2_surf *s)
     return ~0u >> (32 - 8 * r128_cpp(s->fmt));
 }
 
+/* FreeBSD DRM r128_state.c: HOSTDATA_BLT と間接バッファ。
+ * 行の頭と余白を使い、画素は復元先から直接読ませる。 */
+static u32 *gart_at(u32 off)
+{
+    u32 page = le32_rd(r128->gart + (off >> 12)) & ~4095u;
+    return (u32 *)((u8 *)P2V(page) + (off & 4095));
+}
+
+static void pull_heads(const struct gfx2_surf *s)
+{
+    u32 n = s->w / 4;
+    for (u32 y = 0; y < s->h; y++) {
+        u32 off = s->gpu_off + y * s->pitch;
+        /* 16 B 境界の半分ずつなら頁をまたがない。 */
+        u32 *p = gart_at(off);
+        le32_wr(p, 0xc0009400u | ((n + 6) << 16));
+        le32_wr(p + 1, 0x73cc32f2);
+        le32_wr(p + 2, 0);
+        le32_wr(p + 3, ~0u);
+        r128->dma_sync(p, 16, 1);
+        p = gart_at(off + 16);
+        le32_wr(p, ~0u);
+        le32_wr(p + 1, y << 16);
+        le32_wr(p + 2, 0x10000 | s->w);
+        le32_wr(p + 3, n);
+        r128->dma_sync(p, 16, 1);
+        u32 pad = s->pitch - 32 - s->w;
+        if (pad) {
+            p = gart_at(off + 32 + s->w);
+            for (u32 k = 0; k < pad / 4; k++) le32_wr(p + k, 0x80000000u);
+            r128->dma_sync(p, pad, 1);
+        }
+    }
+}
+
+static bool pulls(const struct gfx2_exec *ex)
+{
+    const GFX2_Op *o = ex->op;
+    const struct gfx2_surf *s = ex->src;
+    struct gfx2_rect c = ex->clip;
+    return o->op == GFX2_OP_COPY && s && s->pool == GFX2_POOL_GART &&
+           s->lead == 32 && s->fmt == GFX2_FMT_INDEX8 && !(s->w & 3) &&
+           usable(ex->dst) && ex->dst->fmt == GFX2_FMT_INDEX8 &&
+           o->rop == 0xcc && !o->flags && !o->sx && !o->sy && !o->dx && !o->dy &&
+           o->dw == s->w && o->dh && o->dh <= s->h &&
+           !c.x && !c.y && c.w == s->w && c.h == o->dh &&
+           (ex->planemask & 255) == 255 && r128_send_kind() == 3 &&
+           o->dh <= (4097 - 6) / 3 * (16384 / s->pitch);
+}
+
+static int pull(const struct gfx2_exec *ex)
+{
+    const struct gfx2_surf *s = ex->src;
+    u32 h = ex->op->dh, rows = 16384 / s->pitch;
+    u32 dst = r128_pitch_offset(ex->dst);
+    r128_engine_use(0);
+    if (s->last_read) {
+        int rc = r128_fence_wait(s->last_read, R128_WAIT_US);
+        if (rc) return rc;
+    }
+    u32 *p = r128_words;
+    r128_put(&p, 0x1748, 7);
+    r128_put(&p, DP_CNTL, 3);
+    for (u32 y = 0; y < h; y++) {
+        u32 off = s->gpu_off + y * s->pitch;
+        u32 *word = gart_at(off + 8);
+        le32_wr(word, dst);
+        r128->dma_sync(word, 4, 1);
+        if (!(y % rows)) {
+            u32 count = h - y < rows ? h - y : rows;
+            r128_pkt0(p++, 0x0738, 2);
+            *p++ = off;
+            *p++ = count * s->pitch / 4;
+        }
+    }
+    r128_put(&p, 0x1748, 3);
+    return r128_send(r128_words, p - r128_words);
+}
+
 int r128_2d_check(const struct gfx2_exec *ex)
 {
     const GFX2_Op *o = ex->op;
@@ -43,6 +124,7 @@ int r128_2d_check(const struct gfx2_exec *ex)
             return 0;
         break;
     case GFX2_OP_COPY:
+        if (pulls(ex)) return 0;
         if (usable(ex->src) && ex->src->fmt == ex->dst->fmt &&
             rop < 256 && (rop >> 4) == (rop & 15) &&
             !(o->flags & ~(GFX2_F_CLIP | GFX2_F_SRCKEY)) &&
@@ -81,18 +163,25 @@ static void readback_row(u8 *dst, const volatile u8 *src, u32 n)
     } else {
         for (u32 i = 0; i < n / 4; i++) {
             u32 word = words[i];
-            kmemcpy(dst + i * sizeof(word), &word, sizeof(word));
+            __builtin_memcpy(dst + i * sizeof(word), &word, sizeof(word));
         }
     }
     for (u32 i = n & ~3u; i < n; i++) dst[i] = src[i];
 }
 
-static int upload(const struct gfx2_exec *ex)
+int r128_upload_begin(const struct gfx2_exec *ex, u8 **dst)
 {
-    u8 *dst;
-    if (r128_surf_kva(ex->dst, &dst)) return r128_hostdata(ex);
-    int rc = r128_idle(R128_WAIT_US);
-    if (rc) return rc;
+    r128_engine_use(0);
+    *dst = NULL;
+    if (r128_send_kind() == 3 && ex->clip.w * ex->clip.h * r128_cpp(ex->dst->fmt) > 256)
+        return 0;
+    if (r128_surf_kva(ex->dst, dst)) return 0;
+    return r128_idle(R128_WAIT_US);
+}
+
+int r128_upload_data(const struct gfx2_exec *ex, u8 *dst)
+{
+    if (!dst) return r128_hostdata(ex);
     struct gfx2_rect c = ex->clip;
     u32 cpp = r128_cpp(ex->dst->fmt);
     for (i32 y = c.y; y < c.y + c.h; y++)
@@ -134,11 +223,16 @@ static void copy_rect(u32 **p, const struct gfx2_surf *src, u32 dst, bool same,
 
 int r128_2d_emit(const struct gfx2_exec *ex)
 {
-    r128_engine_use(0);
     const GFX2_Op *o = ex->op;
     struct gfx2_rect c = ex->clip;
     if (c.w <= 0 || c.h <= 0) return 0;
-    if (o->op == GFX2_OP_HOSTDATA) return upload(ex);
+    if (pulls(ex)) return pull(ex);
+    if (o->op == GFX2_OP_HOSTDATA) {
+        u8 *dst;
+        int rc = r128_upload_begin(ex, &dst);
+        return rc ? rc : r128_upload_data(ex, dst);
+    }
+    r128_engine_use(0);
     u32 full = full_mask(ex->dst), mask = ex->planemask & full;
     u32 words[24], *p = words;
     if (mask != full) r128_put(&p, DP_WRITE_MASK, mask);
@@ -293,7 +387,10 @@ int r128_heap_range(u32 *base, u32 *size, u32 *phys)
 
 int r128_surf_alloc(struct gfx2_surf *s)
 {
-    if (s->pool == GFX2_POOL_GART) return 0;
+    if (s->pool == GFX2_POOL_GART) {
+        if (s->lead == 32) pull_heads(s);
+        return 0;
+    }
     return s->pool == GFX2_POOL_VRAM && !(s->gpu_off & 31) ? 0 : OS32_ERR_INVAL;
 }
 

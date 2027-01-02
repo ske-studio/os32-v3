@@ -153,12 +153,25 @@ int geforce_mono(int x, int y, int w, int h, const u8 *bits, u32 pitch,
             for (u32 i = 0; i < rows; i++) {
                 const u8 *line = src + i * pitch;
                 u8 *out = packed + i * rowbytes;
-                for (u32 j = 0; j < (u32)cw; j++) {
-                    u32 bit = dx % 8 + j;
-                    if (!(j % 8)) out[j / 8] = 0;
-                    if (line[bit / 8] & (0x80U >> (bit % 8)))
-                        out[j / 8] |= 0x80U >> (j % 8);
+                u32 shift = dx % 8;
+                u32 j = 0;
+                /* Four output bytes share one unaligned source window. */
+                for (; j + 4 < rowbytes; j += 4) {
+                    u32 word;
+                    __builtin_memcpy(&word, line + j, sizeof(word));
+                    if (__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__) word = __builtin_bswap32(word);
+                    word <<= shift;
+                    word |= line[j + 4] >> (8 - shift);
+                    if (__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__) word = __builtin_bswap32(word);
+                    __builtin_memcpy(out + j, &word, sizeof(word));
                 }
+                for (; j + 1 < rowbytes; ++j)
+                    out[j] = (line[j] << shift) | (line[j + 1] >> (8 - shift));
+                /* The last pixel can end in the last available source byte. */
+                u32 tail = line[j] << shift;
+                if (shift + (u32)cw > rowbytes * 8)
+                    tail |= line[j + 1] >> (8 - shift);
+                out[j] = tail & (0xffU << ((0u - (u32)cw) & 7));
             }
             ram = (struct gf3_ram){packed, rows * rowbytes, rowbytes};
         } else {

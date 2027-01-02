@@ -112,6 +112,14 @@ pub fn rebind() -> i32 {
 #[allow(dead_code)] // M2b-1
 pub fn quiesce() -> i32 { unsafe { gx_quiesce(current().g) } }
 
+/// 画面を持つアプリの ID (1 = WM、読めなければ 0)。
+pub fn screen_owner() -> i32 {
+    let x = current();
+    let mut info: GFX2_SessionInfo = unsafe { core::mem::zeroed() };
+    unsafe { (x.table.session_info)(x.a, &mut info); }
+    info.owner_app as i32
+}
+
 pub const INDEX8: u32 = 1; // os32_gfx2.h
 pub fn is_pegc() -> bool {
     const LEDGER_SF_PEGC: u32 = 2; // sys/kern/mm/pgalloc.h

@@ -64,7 +64,7 @@ static bool v_get(struct tri_draw *t)          /* T/trident_draw.c。V を取る
     v_drop(t, false); return false;            /* 失敗は取った物を返して SW へ。故障の注入試験は足さない */
 }
 static void v_drop(struct tri_draw *t, bool pull); /* pull なら全行を v_pull → gfxsync_unbind(vsync) → tri_vram_free → d->draw = NULL */
-static int v_pull(struct tri_draw *t, int y0, int y1);       /* 行 [y0,y1) の stale の [l,r) を trident_read32 (TRI_SPACE_LFB、4 B 単位) で RAM へ引いて空に。v_mark(t, r) は r の各行の stale に [x, x+w) を足す */
+static int v_pull(struct tri_draw *t, const struct gfx2_rect *r); /* r と各行の stale の [l,r) の重なりを 4 B 単位で RAM へ引く (実機の MMIO の経路は LFB を直に 32 bit で読み、ほかは trident_read32)。stale の区間全体を引いた行だけ空にする。v_mark(t, r) は r の各行の stale に [x, x+w) を足す */
 static int check_native(void *ctx, const struct gfx2_exec *ex, u32 *how)
 {
     struct tri_draw *t = ctx; const GFX2_Op *op = ex->op; u32 need, f = op->flags & ~GFX2_F_CLIP, ones = t->surface.cpp == 1 ? 0xffu : 0xffffu;
@@ -104,7 +104,8 @@ static int run_native(void *ctx, const struct gfx2_exec *ex, const struct native
         if (!rc && key) rc = tri_sync(d);      /* S7: OPERMODE の DST_ENABLE を戻す 1 回。tri_copy・tri_clear_sync は手本のまま */
     } else rc = v_line(t, op, &r);             /* S3・S4: 下の式。r に始点と終点の外接矩形を返す */
     if (rc) return OS32_ERR_IO;                /* HAL が adapter の喪失にする */
-    v_mark(t, &r); changed->rect(changed->ctx, &r); return 0;
+    /* 8 bpp の柄なし PATCOPY の FILL が GFX2_SW_ROW_BYTES 画素以下なら RAM にも塗り、stale は変えない。ほかは v_mark(t, &r) */
+    changed->rect(changed->ctx, &r); return 0;
 }
 /* v_line: l = gfx2_px_line_init(op->sx - op->dx, op->sy - op->dy) (lib/gfx2_pixel.h gfx2_px_line_init)。l.major == 0 は何もせず 0。octant = (l.xmajor ? 0 : 1) | (l.sx < 0 ? 2 : 0) | (l.sy < 0 ? 4 : 0)。
  * tri_line_setup(d, op->fg.v, -1, tri_rop_index(op->rop, false), 0); tri_line(d, &t->v, op->dx, op->dy, l.major, l.minor, l.minor - l.major, l.major, octant, 0, 0);
@@ -114,8 +115,8 @@ static int run_native(void *ctx, const struct gfx2_exec *ex, const struct native
 |---|---|
 | 正の画素 | V が生きている間は V が正、RAM は「stale でない画素は V と同じ」。V が無い時は RAM が正 (今の main)。 |
 | rows の書き | RAM へ (今のまま)。V が有れば同じ矩形を gfxsync_write_rows(t->vsync, …) で V へも。stale は触らない (後で V から引けば書いた分も入る)。 |
-| rows の読み | V が有れば先に v_pull(t, r->y, r->y + r->h)、その後 RAM から (今のまま)。下絵・READBACK・親の退避は全部ここを通る。 |
-| 確定 (present) | V が有り COPY の bit が立つ時 (S2): tri_copy_direction(d, 1, 1) → tri_copy(V → d->mode.display、同じ矩形、rop 番号 3、鍵なし)。そうでなければ V が有れば矩形の行を v_pull してから今の tri_transfer (RAM → 表示面)。front_row は今のまま (CPU)。 |
+| rows の読み | V が有れば先に v_pull(t, r)、その後 RAM から (今のまま)。下絵・READBACK・親の退避は全部ここを通る。 |
+| 確定 (present) | V が有り COPY の bit が立つ時 (S2): tri_copy_direction(d, 1, 1) → tri_copy(V → d->mode.display、同じ矩形、rop 番号 3、鍵なし)。そうでなければ V が有れば矩形を v_pull してから今の tri_transfer (RAM → 表示面)。front_row は今のまま (CPU)。 |
 | V 宛の同期 (tri_v_sync_bind) | trident_sync_bind と同じ鍵・sync_read・wait_port、va = lfb + v->off、**read32 = NULL**、flush は表示面の物。gfx2_sync_publish はしない。今の設定 (assets/gfx/sync.cfg pci:1023:*) は SHADOW・flush=NONE。ctx は 4 本のうち 2 本目 (sys/hal/gfx/sync/sync_bind.c gfxsync_bind)。 |
 | 解放 (trident_draw_release) | V が有れば v_drop(t, false) の後、今の解放。 |
 | 同じ画素 | GE が出す画素 = HAL の SW (H/sw_fill.c・sw_rop.c・sw_copy.c・sw_line.c・sw_ckey.c) が同じ命令で出す画素。host は fake GE、実機は gfx2_ge (§7)。合わない機能は bit を立てない。 |
@@ -124,7 +125,7 @@ static int run_native(void *ctx, const struct gfx2_exec *ex, const struct native
 | 相手 | 決まり |
 |---|---|
 | CPU と GE の順 | 待ちは手本と同じく命令の出口 (tri_fill・tri_pattern・tri_line は tri_sync、tri_copy は tri_clear_sync)。出口で必ず idle なので、V・表示面への行書き、v_pull、front_row の前に新しい待ちは足さない。遅延の待ちは作らない。GE の TIMEOUT は今の規則どおり adapter の喪失 (H/submit.c run_one) で、その後の復帰は作らない。 |
-| カーソル | HW カーソルは別の塊と別のレジスタ。SW カーソルに落ちた時は層の行になり、rows(読み) → 合成 → front_row (CPU)。GE の確定はその行を通らない (H/layer_present.c layer_present)。 |
+| カーソル | HW カーソルは別の塊と別のレジスタ。発行済みで画像のページ番号と色の世代が同じなら座標だけを書く (T/layer_cursor.c の same_cursor)。8 bpp で色の世代が替われば色番号も確かめ直す。SW カーソルに落ちた時は層の行になり、rows(読み) → 合成 → front_row (CPU)。GE の確定はその行を通らない (H/layer_present.c layer_present)。 |
 | 親 → 子 → 親 | 親の退避は解放の前の rows(読み) (sys/hal/gfx/gfx_core.c capture_parent) で stale が引かれる → 解放は v_drop(引かない) → 子は RAM で bind、最初の該当の命令で V → 親の戻しは rows(書き) (sys/hal/gfx/gfx_core.c restore_packed_parent・restore_parent)。条件は「今の mode で V が取れる」だけ。 |
 | mode 切替 | HAL の順は「次を bind → mode 設定 → 旧を解放」(H/modeset.c gfx2_mode_set)。tri_hal_mode の塊の検査 (T/backend_trident.c tri_hal_mode) の直前で trident_draw_drop(&device, true) (引く。失敗して旧が残っても RAM が新しい)。次の DRAW は切替の後の最初の該当の命令で V を取る。 |
 | CUI へ戻る・leave・close | HAL が先に DRAW を解放する (gfx_core.c begin_display・stop_display)。return98 (T/lifecycle.c return98 の tri_sync の後) は残っていた時のための trident_draw_drop(d, false) (引かない、I/O なし)。 |

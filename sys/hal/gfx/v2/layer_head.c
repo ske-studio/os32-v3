@@ -191,6 +191,7 @@ static int reroute(struct layer_head *h, struct layer_candidate *c)
 static void layer_colors_set(struct layer_head *h, u32 first, u32 count, const u32 *effective)
 {
     struct layer_colors *p = &h->colors;
+    ++p->generation;
     p->count = h->bind->alias->fmt ? 256 : 16;
     kmemcpy(p->logical, gfx2_pal, sizeof(p->logical));
     if (count) kmemcpy(p->logical + first, effective, count * sizeof(u32));

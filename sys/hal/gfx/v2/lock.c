@@ -234,7 +234,7 @@ int gfx2_lock(u32 sid, u32 flags, void **va, u32 *pitch)
     }
     rc = gfx2_surf_state_set(s, flags & GFX2_LOCK_READONLY ? GFX2_ST_LOCKED_RO : GFX2_ST_LOCKED_RW);
     if (rc) { if (ctx) (void)staging_unmap(s); return rc; }
-    *va = (void *)(uptr)addr; *pitch = s->pitch;
+    *va = (void *)(uptr)(addr + s->lead); *pitch = s->pitch;
     return 0;
 }
 

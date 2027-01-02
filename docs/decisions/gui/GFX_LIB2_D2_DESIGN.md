@@ -301,6 +301,7 @@ apply_palette の無い提供者の枝も同じ 2 分けを持つが、製品の
 |---|---|
 | gf_draw_rows(draw, write, r, band) | S は CPU の行の写し、V は予約 V への転送 (戻る時に fence の待ちまで終わる)。submit は DRAW の rows の負を、READBACK の STALE を除いて故障と読むので、拒否になる入力 (形式・範囲外) を渡さない |
 | gf_draw_present(head, draw, r) | 下の順 |
+| gf_draw_present_emit(head, draw, r) | 鏡が無く装置の COPY が使える時は、命令列に COPY を積んで待たずに返る。非対応は NOSYS で呼び手が present に戻り、ほかの負はそのまま返す |
 | gf_draw_home(front_bytes, span, ram, dl) | home への CPU の書込み。呼ぶのは確定の道だけ |
 
 確定の順: ①head が enabled でない・front の形式が 3 つの外は NOSYS。**front は呼ぶたびに確定済みの表示の状態から引く** (ctx に持たない)。②矩形が DRAW の外は INVAL、空は 0。③DRAW が V なら front へ同じ座標の COPY。COPY が適合しない front には、帯に読んで出す (詳細3 §2.4)。④S なら、front が予約 V で upload、home で gf_draw_home。
