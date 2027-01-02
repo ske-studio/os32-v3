@@ -320,7 +320,7 @@ static int display(GX *g, u32 a, GFX2_HeadInfo *head, int owner)
     if (rc) return rc;
     if (kind != EXEC_KIND_EXITED || code) return 1;
     if (diag_wait_key(api, seconds) < 0) return 1; /* Capture A, including the neighbour. */
-    rc = gfx2_draw_present(g, &r); /* GX waits for queued work before present_draw. */
+    rc = gfx2_draw_present(g, &r); /* The adapter orders queued work before the copy. */
     if (!rc) diag_wait_key(api, seconds); /* Capture B inside R only. */
     return rc;
 }

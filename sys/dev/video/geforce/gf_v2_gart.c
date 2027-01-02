@@ -138,7 +138,8 @@ int gf_v2_gart_unbind(struct gf_v2 *g, u32 gpu_off, u32 n)
         t->bind[--t->count] = (struct gf_v2_gart_bind){0};
         return 0;
     }
-    return OS32_ERR_INVAL;
+    /* チャネルを止めた後は表が空で、もう外れている。 */
+    return t->epoch ? OS32_ERR_INVAL : 0;
 }
 
 int gf_v2_gart_range(void *opaque, u32 handle, u32 off, u32 bytes)

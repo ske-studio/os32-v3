@@ -174,7 +174,7 @@ static int capacity(void)
     /* One check in surface_live and one in enqueue, including on overflow. */
     if (next!=full || fill(64) || next!=full+1 || identities!=before+130 ||
         gfx2_draw_flush(owner) || gfx2_draw_flush(borrow) || identities!=before+132 ||
-        gfx2_draw_present(borrow,NULL) || gfx2_draw_present(owner,NULL) || !complete()) return 2;
+        gx_sync(borrow) || gfx2_draw_present(borrow,NULL) || gfx2_draw_present(owner,NULL) || !complete()) return 2;
 
     static u8 bytes[8192];
     u8 bits=0x81;
@@ -203,7 +203,7 @@ static int run(const struct step *steps,int prior,int rc)
     if (gfx2_draw_flush(borrow)!=rc || identities!=before+1) return 1;
     const struct step *sync=next;
     if (gfx2_draw_flush(owner) || next!=sync) return 1;
-    return gfx2_draw_present(borrow,NULL) || identities!=before+4 || !complete();
+    return gx_sync(borrow) || gfx2_draw_present(borrow,NULL) || identities!=before+5 || !complete();
 }
 
 static int retries(void)

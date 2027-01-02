@@ -265,7 +265,7 @@ pub fn palette16(rgb444: &[GuiRgb; 16]) -> i32;   /* gfx2_draw_palette(g,0,16,×
 ```rust
 pub fn queue_present(st: &GuiState, r: Rect);  /* fullscreen 中は何もしない。画面で切って pending に積む */
 pub fn flush_present() -> i32 {                /* fullscreen 中は 0 */
-    /* pending の末尾から 1 つずつ gfx2_draw_present(g,&r)（flush → 保存 f の待ち → 欄22）。
+    /* pending の末尾から 1 つずつ gfx2_draw_present(g,&r)（flush → 欄22）。
        0 ならその矩形を列から除く。負ならそこで止めて rc を返す（残りは列に残る）。 */
 }
 ```

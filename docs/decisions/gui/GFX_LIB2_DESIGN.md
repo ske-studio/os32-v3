@@ -64,6 +64,7 @@ int gfx2_draw_mono(GXSurface *d,GXRect r,const void *bits,W pitch,GXColor fg,con
 int gfx2_draw_put(GXSurface *d,GXRect r,const void *pixels,W pitch);
 int gfx2_draw_get(GXSurface *s,GXRect r,void *pixels,W pitch);
 int gfx2_draw_flush(GX *g);
+int gfx2_draw_finish(GX *g);
 int gfx2_draw_present(GX *g,const GXRect *r);
 ```
 |公開定数（C マクロ／Rust u32 定数、同名同値）|呼出しでの意味|

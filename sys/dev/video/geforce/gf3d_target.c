@@ -55,28 +55,28 @@ static int scissor(struct gf_v2 *g, const struct gfx2_rect *r, u32 dl)
 static int target_setup(struct gf_v2 *g, const struct attachment *c, struct attachment z,
                         u32 n, u32 w, u32 h, u32 fmt, const GFX2_3dRaster *r, u32 dl)
 {
-    GF3D_EMIT(g->ch, dl, 0x1da4, 0);
-    GF3D_EMIT(g->ch, dl, 0x0200, w << 16, h << 16, fmt);
-    GF3D_EMIT(g->ch, dl, 0x02b8, 0, 0, (w - 1) << 16, (h - 1) << 16);
-    GF3D_EMIT(g->ch, dl, 0x022c, z.pitch);
-    GF3D_EMIT(g->ch, dl, 0x020c, c[0].pitch, c[0].pos, z.pos);
+    GF3D_BATCH(g->ch, dl,
+        GF3D_PACKET(0x1da4, 0),
+        GF3D_PACKET(0x0200, w << 16, h << 16, fmt),
+        GF3D_PACKET(0x02b8, 0, 0, (w - 1) << 16, (h - 1) << 16),
+        GF3D_PACKET(0x022c, z.pitch),
+        GF3D_PACKET(0x020c, c[0].pitch, c[0].pos, z.pos));
     if (n >= 2) GF3D_EMIT(g->ch, dl, 0x0218, c[1].pos, c[1].pitch);
     for (u32 i = 2; i < n; ++i) {
         GF3D_EMIT(g->ch, dl, 0x0288 + 4 * (i - 2), c[i].pos);
         GF3D_EMIT(g->ch, dl, 0x0280 + 4 * (i - 2), c[i].pitch);
     }
-    GF3D_EMIT(g->ch, dl, 0x0220, ((1u << n) - 1) | (n >= 2 ? 0x10 : 0));
-    GF3D_EMIT(g->ch, dl, 0x1d88, h);
-    if (r && r->scale[0]) {
-        GF3D_EMIT(g->ch, dl, 0x0a20, r->translate[0], r->translate[1], r->translate[2],
-                  r->translate[3], r->scale[0], r->scale[1], r->scale[2], r->scale[3]);
-        GF3D_EMIT(g->ch, dl, 0x0394, r->znear, r->zfar);
-    } else {
-        const u32 one = 0x3f800000;
-        GF3D_EMIT(g->ch, dl, 0x0a20, 0, 0, 0, 0, one, one, one, one);
-        GF3D_EMIT(g->ch, dl, 0x0394, 0, one);
-    }
-    GF3D_EMIT(g->ch, dl, 0x0a00, w << 16, h << 16);
+    static const GFX2_3dRaster identity = {
+        .scale = {0x3f800000, 0x3f800000, 0x3f800000, 0x3f800000}, .zfar = 0x3f800000
+    };
+    if (!r || !r->scale[0]) r = &identity;
+    GF3D_BATCH(g->ch, dl,
+        GF3D_PACKET(0x0220, ((1u << n) - 1) | (n >= 2 ? 0x10 : 0)),
+        GF3D_PACKET(0x1d88, h),
+        GF3D_PACKET(0x0a20, r->translate[0], r->translate[1], r->translate[2],
+                    r->translate[3], r->scale[0], r->scale[1], r->scale[2], r->scale[3]),
+        GF3D_PACKET(0x0394, r->znear, r->zfar),
+        GF3D_PACKET(0x0a00, w << 16, h << 16));
     return 0;
 }
 

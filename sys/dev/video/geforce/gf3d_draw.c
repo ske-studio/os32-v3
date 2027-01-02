@@ -78,9 +78,10 @@ int gf3d_vertex_fixed(struct gf_v2 *g, u32 dl)
         }
         gf3d.vp_fixed = 1;
     }
-    GF3D_EMIT(g->ch, dl, 0x1ea0, GF3D_VP_FIXED);
-    GF3D_EMIT(g->ch, dl, 0x1ff4, 0x0000c003);
-    GF3D_EMIT(g->ch, dl, 0x1e94, 0x103);
+    GF3D_BATCH(g->ch, dl,
+        GF3D_PACKET(0x1ea0, GF3D_VP_FIXED),
+        GF3D_PACKET(0x1ff4, 0x0000c003),
+        GF3D_PACKET(0x1e94, 0x103));
     return 0;
 }
 
@@ -125,10 +126,16 @@ int gf3d_draw(struct gf_v2 *g, const struct gfx2_ext *x,
     u32 left = words + (words + limit - 1) / limit + (odd ? 2 : 0) + 2;
     int rc = gf3d_room(ch, 6 + restart, left + 6 + restart, dl);
     if (rc) return rc;
-    if (restart) GF3D_EMIT(ch, dl, 0x1dac, 1, d->restart_index);
-    else GF3D_EMIT(ch, dl, 0x1dac, 0);
-    GF3D_EMIT(ch, dl, 0x1710, 0); /* 前の DRAW の頂点の控えを捨てる */
-    GF3D_EMIT(ch, dl, 0x1808, d->prim);
+    /* 先頭の再開指定だけが 1 語伸びる。続けて頂点の控えを捨て、描画を始める。 */
+    if (restart) {
+        const u32 begin[] = {GF3D_PACKET(0x1dac, 1, d->restart_index),
+                             GF3D_PACKET(0x1710, 0), GF3D_PACKET(0x1808, d->prim)};
+        gf2_push_reserved(ch, begin, sizeof(begin) / sizeof(begin[0]));
+    } else {
+        const u32 begin[] = {GF3D_PACKET(0x1dac, 0),
+                             GF3D_PACKET(0x1710, 0), GF3D_PACKET(0x1808, d->prim)};
+        gf2_push_reserved(ch, begin, sizeof(begin) / sizeof(begin[0]));
+    }
 
     const struct gfx2_ext_ref *ref = bits ? &x->ref[d->index_sid - 1] : NULL;
     u32 off = d->index_off;

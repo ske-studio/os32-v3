@@ -332,6 +332,7 @@ int ledger_surface_release(u32 sid);
 /* Normal-context registration. Reject overlap; zero RAM padding; increment
  * u32 generation. Exhausted generations permanently retire that slot.
  * Success=1, *sid is changed only on success (NULL allowed). */
+/* RAM surfaces register only from the master PD; device windows from any PD. */
 int ledger_surface_create(const struct ledger_surface *sf, u32 *sid);
 /* backend と role が一致する最初の SURFACE (無ければ NULL)。 */
 struct ledger_surface *ledger_surface_find(u32 backend, u32 role);

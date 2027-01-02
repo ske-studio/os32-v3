@@ -193,7 +193,7 @@ int gfx2_draw_present(GX *g,const GXRect *r)
     if (rc) return rc;
     GXRect area = r ? *r : (GXRect){0,0,s->desc.w,s->desc.h};
     if (!gx_rect_valid(area)) return OS32_ERR_INVAL;
-    rc = gx_sync(g);
+    rc = gfx2_draw_flush(g); /* the kernel waits only where the device cannot order the copy */
     return rc ? rc : GX_CALL(g,present_draw,g->a,g->owner->head.head,area.x,area.y,area.w,area.h);
 }
 

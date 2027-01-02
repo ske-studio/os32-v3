@@ -447,7 +447,7 @@ static int sdk_errors(struct gfx2_adapter *a,u32 draw)
                 gfx2_draw_flush(g)!=OS32_ERR_STALE || sdk_submits!=before+2 || emitted!=2) return 39;
         } else {
             u32 nw=sdk_wait_calls;
-            if (gfx2_draw_present(g,NULL) || sdk_wait_calls!=nw+1 || sdk_waited!=prefix ||
+            if (gfx2_draw_present(g,NULL) || sdk_wait_calls!=nw ||
                 gfx2_draw_fill(d,(GXRect){0,0,1,1},index_5) || gfx2_draw_flush(g) ||
                 sdk_submits!=before+2 || sdk_count!=1 || emitted!=3 ||
                 gfx2_draw_close(g)) return 38;

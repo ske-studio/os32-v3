@@ -112,7 +112,7 @@ static u32 s_window_base = PEGC_LINEAR_BASE;
 
 u32 pegc_window_base(void) { return s_window_base; }
 
-/* Boot-only: no AS/lease exists yet. Keep the old base on either failure. */
+/* First probe only, before any DISPLAY lease; the caller may be an application AS. */
 int __attribute__((cold)) pegc_select_window(u32 base)
 {
     if (base != s_window_base) {

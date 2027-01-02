@@ -174,10 +174,10 @@ if (emit && gf_v2_deadline(g->ch, GF3_TIMEOUT_US, &dl)) return OS32_ERR_IO;
 
 `struct gf3d_need` の意味: `words` = 積む語の上限 (予約の大きさを決めるだけ。少なくても正しく積める)、`frags` = fragment が lang 0 の DRAW の数 (0 なら 1 回目を飛ばす)。各 `*_check` が自分の分を足す。
 
-**`gf3d_check(g, x)`**: `!gf3d.ready || gf3d.epoch != g->ch->epoch` なら NOSYS (能力はキャッシュなので、ここでも断る)。ほかは `gf3d_walk(g, x, 0, 0, &need)` の答え。
+**`gf3d_check(g, x)`**: `!gf3d.ready || gf3d.epoch != g->ch->epoch` なら NOSYS (能力はキャッシュなので、ここでも断る)。ほかは `gf3d_walk(g, x, 0, 0, &gf3d.need)` の答え。積む語の上限と fragment の数は `gf3d.need` に残り、直後の `gf3d_emit` が同じ束に使う。
 
 **`gf3d_emit(g, x)`**: 返すのは 0 か `OS32_ERR_IO` だけ (ほかの番号は全部 IO にする)。
-0. `ready` と epoch を見る。`gf_v2_deadline(g->ch, GF3_TIMEOUT_US, &dl)`。`gf3d_walk(g, x, 0, 0, &need)` で `need` を得る。
+0. `ready` と epoch を見る。`gf_v2_deadline(g->ch, GF3_TIMEOUT_US, &dl)`。`gf3d_check` が残した `gf3d.need` を使う。
 1. **固定の fragment**: `need.frags` が 0 でなければ `gf3d_fragment_upload(g, x, dl)` (§4.7。中で `gf3_ifc` が fence を出して待つので、`rsvd` は 0 に戻る)。
 2. **既定**: `gf2_reserve(ch, min(need.words + GF3D_GROUP_WORDS, GF2_RESERVE_MAX), dl)`。続けて `gf3d_defaults(g, dl)` (G9b の四角も同じ物を呼ぶ)。積む語: 0x1a0c + 32i = 0 (i = 0〜15)、0x1dac = 0、0x147c = 0、0x1ee8 = 0、0x1d7c = 0xffff0000、0x1478 = 0、0x1e98 = 0x01000000、`gf3d_state(g, NULL, &既定の影, dl)` (全部 NULL の影)、0x1710 = 0、0x1fd8 = 2、0x1fd8 = 1、0x1718 = 0 を 3 回。
 3. **記録の順に**: `gf3d_walk(g, x, 1, dl, &need)`。

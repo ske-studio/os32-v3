@@ -15,6 +15,8 @@ struct list_scan {
     struct gfx2_adapter *a;
     struct gfx2_ext x;
     struct gfx2_ext_ref *refs;
+    const GFX2_3dCopy *copy;
+    struct gfx2_binding *draw;
     u32 taken, open, queries;
     bool results, commands;
 };
@@ -24,6 +26,16 @@ static int bind_surface(struct list_scan *l, unsigned long *sid, u32 access)
     int rc;
     struct gfx2_surf *s = gfx2_surf_get(*sid, l->caller->access.owner, &rc);
     if (!s) return rc;
+    /* 単独の等倍 COPY の書き先だけ DRAW を許す。実面に書きの fence を付ける。 */
+    if (s->role == GFX2_ROLE_DRAW && l->copy && sid == &l->copy->dst.sid) {
+        if (s->adapter != l->a->index) return OS32_ERR_INVAL;
+        if (display_busy(s->sid)) return OS32_ERR_BUSY;
+        rc = gfx2_binding_get(l->a, s->head, &l->draw);
+        if (rc) return rc;
+        if (l->draw->alias != s) return OS32_ERR_STALE;
+        s = l->draw->backing;
+        if (!s) return OS32_ERR_NOSYS;
+    }
     u32 i = 0;
     while (i < l->x.nref && l->refs[i].s != s) i++;
     if (i < l->x.nref) goto found;
@@ -99,6 +111,8 @@ static int copy_record(struct list_scan *l, GFX2_3dCopy *c)
     if (c->filter > 1) return OS32_ERR_INVAL;
     GFX2_3dRef *src = &c->src, *dst = &c->dst;
     int rc = bind_image(l, src, GFX2_CPU_R);
+    if (l->x.bytes == sizeof(GFX2_ExtList) + sizeof(*c) && !c->filter &&
+        c->sw == c->dw && c->sh == c->dh) l->copy = c;
     if (!rc) rc = bind_image(l, dst, GFX2_CPU_W);
     if (rc) return rc;
     const struct gfx2_surf *s = gfx2_ext_surf(&l->x, src->sid);
@@ -537,23 +551,21 @@ static bool list_header(const struct gfx2_ext_caller *caller, const GFX2_ExtHead
            h->h.bytes <= GFX2_LIST_MAX && !(h->h.bytes & 3);
 }
 
-int gfx2_ext_list_prepare(const struct gfx2_ext_caller *caller, struct gfx2_adapter *a,
-                          const GFX2_ExtHeader *cmd, struct gfx2_ext *out)
+static int prepare_list(struct list_scan *l, const GFX2_ExtHeader *cmd, GFX2_ExtList h)
 {
-    GFX2_ExtList h;
-    if (!list_header(caller, cmd, &h)) return OS32_ERR_INVAL;
+    struct gfx2_adapter *a = l->a;
     if (!arch_cpu_3d_ok() || !a->caps.tier3d_now) return OS32_ERR_NOSYS;
     u32 pfn, bytes = h.h.bytes;
     if (!pgalloc_alloc_n_owner(LEDGER_OWNER_KERNEL, list_pages(bytes), MEM_PHYS_EXEC_FLOOR / PAGE_SIZE,
                                pgalloc_limit_pfn(), 0, &pfn)) return OS32_ERR_NOSPC;
     GFX2_ExtList *copy = P2V(pfn << 12);
     struct gfx2_ext_ref *refs = (void *)((u8 *)copy + bytes);
-    struct list_scan l = {.caller = caller, .a = a, .refs = refs, .x = {&copy->h, bytes, refs, 0}};
+    l->refs = refs;
+    l->x = (struct gfx2_ext){&copy->h, bytes, refs, 0};
     int rc = OS32_ERR_INVAL;
-    if (copy_caller_bytes(&caller->access, cmd, copy, bytes) && copy->h.code == h.h.code &&
-        copy->h.bytes == bytes && copy->check == h.check) rc = scan_list(&l);
-    if (rc) list_free(&l.x);
-    else *out = l.x;
+    if (copy_caller_bytes(&l->caller->access, cmd, copy, bytes) && copy->h.code == h.h.code &&
+        copy->h.bytes == bytes && copy->check == h.check) rc = scan_list(l);
+    if (rc) list_free(&l->x);
     return rc;
 }
 
@@ -611,14 +623,20 @@ int gfx2_ext_list(const struct gfx2_ext_caller *caller, struct gfx2_adapter *a,
                   const GFX2_ExtHeader *cmd)
 {
     GFX2_ExtList h;
-    struct gfx2_ext x;
+    struct list_scan l = {.caller = caller, .a = a};
     if (!list_header(caller, cmd, &h)) return OS32_ERR_INVAL;
-    int rc = gfx2_ext_list_prepare(caller, a, cmd, &x);
+    int rc = prepare_list(&l, cmd, h);
     if (!rc) {
-        struct gfx2_exec ex = {.ext = &x};
+        struct gfx2_exec ex = {.ext = &l.x};
         rc = a->be->check(a->ctx, &ex);
-        if (!rc && !h.check) rc = execute_list(caller, a, &ex);
-        list_free(&x);
+        if (!rc && !h.check) {
+            rc = execute_list(caller, a, &ex);
+            if (!rc && l.draw) {
+                const GFX2_3dCopy *c = l.copy;
+                gfx2_dirty_mark(l.draw, &(struct gfx2_rect){c->dx, c->dy, c->dw, c->dh});
+            }
+        }
+        list_free(&l.x);
     }
     if (h.check && rc == OS32_ERR_NOSYS) return GFX2_HOW_NOSUPPORT;
     return h.check && !rc ? GFX2_HOW_HW : rc;

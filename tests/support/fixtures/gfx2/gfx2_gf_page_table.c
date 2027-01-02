@@ -130,6 +130,7 @@ static void scenario(void)
     CHECK(table[6] == (b[0] << 12 | 3) && table[10] == (b[0] << 12 | 3));
     CHECK(table[11] == (b[1] << 12 | 3) && table[9] == 0);
     ch.state = GF2_OFF; active = 0; gf_v2_gart_reset(&g);
+    CHECK(gf_v2_gart_unbind(&g, 0x8000, 2) == 0); /* a surface freed after the stop */
     CHECK(!g.gart.count && !g.gart.epoch && !g.gart.obj.inst.size);
     for (u32 i = 0; i < GF_V2_GART_BINDS; i++) CHECK(!g.gart.bind[i].pfn);
 }

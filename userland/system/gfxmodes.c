@@ -335,7 +335,8 @@ int main(int argc, char **argv, KernelAPI *kernel)
     GX *g = NULL;
     GFX2_ModeInfo choice, *m = NULL;
     int key = -1, close_rc = 0, outcome = 0, missing = 0;
-    int rc = gfx2_draw_enter(0, &g);
+    /* 1 は 400 行で 0 と同じ。保存した画面へ替えず、今の画面を「現在」と示す。 */
+    int rc = gfx2_draw_enter(1, &g);
     if (!rc) {
         stage = "enumerate modes";
         if (vblank) {

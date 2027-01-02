@@ -30,18 +30,20 @@ static int blend(struct gf_v2 *g, const GFX2_3dBlend *b, u32 dl)
     u32 enabled = (flags & 6) == 2 ? ~(flags >> 8) & 15 : 0;
     if (flags & 4) GF3D_EMIT(g->ch, dl, 0x0374, 1, 0x1500 + b->logic);
     else GF3D_EMIT(g->ch, dl, 0x0374, 0);
-    GF3D_EMIT(g->ch, dl, 0x0300, !!(flags & 8));
     /* MRT packs each RGBA nibble with alpha in the low bit. */
-    GF3D_EMIT(g->ch, dl, 0x036c, enabled & 14, ((mask & 0x7770) << 1) | ((mask & 0x8880) >> 3));
+    GF3D_BATCH(g->ch, dl,
+        GF3D_PACKET(0x0300, !!(flags & 8)),
+        GF3D_PACKET(0x036c, enabled & 14, ((mask & 0x7770) << 1) | ((mask & 0x8880) >> 3)));
     if (enabled) {
         GF3D_EMIT(g->ch, dl, 0x0310, enabled & 1, factor(b->src_a) << 16 | factor(b->src_rgb),
                   factor(b->dst_a) << 16 | factor(b->dst_rgb));
         GF3D_EMIT(g->ch, dl, 0x0320, eq[b->eq_a] << 16 | eq[b->eq_rgb]);
     } else GF3D_EMIT(g->ch, dl, 0x0310, 0);
-    GF3D_EMIT(g->ch, dl, 0x031c, b->color);
-    GF3D_EMIT(g->ch, dl, 0x0324, ((mask & 8) << 21) | ((mask & 1) << 16) |
-              ((mask & 2) << 7) | ((mask & 4) >> 2));
-    GF3D_EMIT(g->ch, dl, 0x0304, flags & 1, 0x0200 + b->afunc, b->aref);
+    GF3D_BATCH(g->ch, dl,
+        GF3D_PACKET(0x031c, b->color),
+        GF3D_PACKET(0x0324, ((mask & 8) << 21) | ((mask & 1) << 16) |
+                    ((mask & 2) << 7) | ((mask & 4) >> 2)),
+        GF3D_PACKET(0x0304, flags & 1, 0x0200 + b->afunc, b->aref));
     return 0;
 }
 
@@ -64,8 +66,9 @@ int gf3d_state(struct gf_v2 *g, const struct gfx2_ext *x,
     u32 f = r->flags;
     int rc = blend(g, st->blend ? st->blend : &default_blend, dl);
     if (rc) return rc;
-    GF3D_EMIT(g->ch, dl, 0x0a6c, 0x0200 + d->zfunc, !!(d->flags & 2), d->flags & 1);
-    GF3D_EMIT(g->ch, dl, 0x0380, !!(d->flags & 16), d->bounds_min, d->bounds_max);
+    GF3D_BATCH(g->ch, dl,
+        GF3D_PACKET(0x0a6c, 0x0200 + d->zfunc, !!(d->flags & 2), d->flags & 1),
+        GF3D_PACKET(0x0380, !!(d->flags & 16), d->bounds_min, d->bounds_max));
     if (d->flags & 4) {
         rc = stencil(g, 0x0328, &d->front, dl);
         if (rc) return rc;
@@ -75,21 +78,23 @@ int gf3d_state(struct gf_v2 *g, const struct gfx2_ext *x,
         if (rc) return rc;
     } else GF3D_EMIT(g->ch, dl, 0x0348, 0);
 
-    GF3D_EMIT(g->ch, dl, 0x0368, f & GFX2_RS_FLAT ? 0x1d00 : 0x1d01);
-    GF3D_EMIT(g->ch, dl, 0x1828, 0x1b02 - r->fill_front, 0x1b02 - r->fill_back,
-              r->cull == 1 ? 0x0404 : r->cull == 3 ? 0x0408 : 0x0405,
-              f & GFX2_RS_FRONT_CCW ? GF3D_FRONT_SCREEN_CCW : GF3D_FRONT_SCREEN_CW,
-              !!(f & GFX2_RS_POLY_SMOOTH), !!r->cull);
-    GF3D_EMIT(g->ch, dl, 0x0a60, !!(f & GFX2_RS_OFFSET_POINT),
-              !!(f & GFX2_RS_OFFSET_LINE), !!(f & GFX2_RS_OFFSET_FILL));
+    GF3D_BATCH(g->ch, dl,
+        GF3D_PACKET(0x0368, f & GFX2_RS_FLAT ? 0x1d00 : 0x1d01),
+        GF3D_PACKET(0x1828, 0x1b02 - r->fill_front, 0x1b02 - r->fill_back,
+                    r->cull == 1 ? 0x0404 : r->cull == 3 ? 0x0408 : 0x0405,
+                    f & GFX2_RS_FRONT_CCW ? GF3D_FRONT_SCREEN_CCW : GF3D_FRONT_SCREEN_CW,
+                    !!(f & GFX2_RS_POLY_SMOOTH), !!r->cull),
+        GF3D_PACKET(0x0a60, !!(f & GFX2_RS_OFFSET_POINT),
+                    !!(f & GFX2_RS_OFFSET_LINE), !!(f & GFX2_RS_OFFSET_FILL)));
     if (f & (GFX2_RS_OFFSET_POINT | GFX2_RS_OFFSET_LINE | GFX2_RS_OFFSET_FILL))
         GF3D_EMIT(g->ch, dl, 0x0a78, r->offset_factor, r->offset_units);
-    GF3D_EMIT(g->ch, dl, 0x03b8, r->line_width ? r->line_width & 0xff : 8,
-              !!(f & GFX2_RS_LINE_SMOOTH));
-    GF3D_EMIT(g->ch, dl, 0x142c, !!(f & GFX2_RS_TWO_SIDE));
-    GF3D_EMIT(g->ch, dl, 0x1ee0, r->point_size ? r->point_size : 0x3f800000);
-    GF3D_EMIT(g->ch, dl, 0x1454, 0);
-    GF3D_EMIT(g->ch, dl, 0x1d78, f & GFX2_RS_DEPTH_CLAMP ? 0x10 : 1);
+    GF3D_BATCH(g->ch, dl,
+        GF3D_PACKET(0x03b8, r->line_width ? r->line_width & 0xff : 8,
+                    !!(f & GFX2_RS_LINE_SMOOTH)),
+        GF3D_PACKET(0x142c, !!(f & GFX2_RS_TWO_SIDE)),
+        GF3D_PACKET(0x1ee0, r->point_size ? r->point_size : 0x3f800000),
+        GF3D_PACKET(0x1454, 0),
+        GF3D_PACKET(0x1d78, f & GFX2_RS_DEPTH_CLAMP ? 0x10 : 1));
     return 0;
 }
 

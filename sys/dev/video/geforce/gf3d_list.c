@@ -38,28 +38,26 @@ int gf3d_defaults(struct gf_v2 *g, u32 dl)
 {
     /* Same packet boundaries as gf3d_state with zero blend/depth/raster,
      * followed by flush_texture and three vertex-cache invalidations. */
-#define METHOD(m, n) (((n) << GF2_METHOD_COUNT_SHIFT) | (GF3D_SUBC << GF2_METHOD_SUBCHANNEL_SHIFT) | (m))
-#define TEX_OFF(i) METHOD(0x1a0c + 32 * (i), 1), 0
+#define TEX_OFF(i) GF3D_PACKET(0x1a0c + 32 * (i), 0)
     static const u32 defaults[] = {
         TEX_OFF(0), TEX_OFF(1), TEX_OFF(2), TEX_OFF(3),
         TEX_OFF(4), TEX_OFF(5), TEX_OFF(6), TEX_OFF(7),
         TEX_OFF(8), TEX_OFF(9), TEX_OFF(10), TEX_OFF(11),
         TEX_OFF(12), TEX_OFF(13), TEX_OFF(14), TEX_OFF(15),
-        METHOD(0x1dac, 1), 0, METHOD(0x147c, 1), 0, METHOD(0x1ee8, 1), 0,
-        METHOD(0x1d7c, 1), 0xffff0000, METHOD(0x1478, 1), 0, METHOD(0x1e98, 1), 0x01000000,
-        METHOD(0x0374, 1), 0, METHOD(0x0300, 1), 0, METHOD(0x036c, 2), 0, 0xfff0,
-        METHOD(0x0310, 1), 0, METHOD(0x031c, 1), 0, METHOD(0x0324, 1), 0x01010101,
-        METHOD(0x0304, 3), 0, 0x0200, 0, METHOD(0x0a6c, 3), 0x0200, 0, 0,
-        METHOD(0x0380, 3), 0, 0, 0, METHOD(0x0328, 2), 0, 0xff, METHOD(0x0348, 1), 0,
-        METHOD(0x0368, 1), 0x1d01, METHOD(0x1828, 6), 0x1b02, 0x1b02, 0x0405, 0x0900, 0, 0,
-        METHOD(0x0a60, 3), 0, 0, 0, METHOD(0x03b8, 2), 8, 0,
-        METHOD(0x142c, 1), 0, METHOD(0x1ee0, 1), 0x3f800000,
-        METHOD(0x1454, 1), 0, METHOD(0x1d78, 1), 1,
-        METHOD(0x1710, 1), 0, METHOD(0x1fd8, 1), 2, METHOD(0x1fd8, 1), 1,
-        METHOD(0x1718, 1), 0, METHOD(0x1718, 1), 0, METHOD(0x1718, 1), 0
+        GF3D_PACKET(0x1dac, 0), GF3D_PACKET(0x147c, 0), GF3D_PACKET(0x1ee8, 0),
+        GF3D_PACKET(0x1d7c, 0xffff0000), GF3D_PACKET(0x1478, 0), GF3D_PACKET(0x1e98, 0x01000000),
+        GF3D_PACKET(0x0374, 0), GF3D_PACKET(0x0300, 0), GF3D_PACKET(0x036c, 0, 0xfff0),
+        GF3D_PACKET(0x0310, 0), GF3D_PACKET(0x031c, 0), GF3D_PACKET(0x0324, 0x01010101),
+        GF3D_PACKET(0x0304, 0, 0x0200, 0), GF3D_PACKET(0x0a6c, 0x0200, 0, 0),
+        GF3D_PACKET(0x0380, 0, 0, 0), GF3D_PACKET(0x0328, 0, 0xff), GF3D_PACKET(0x0348, 0),
+        GF3D_PACKET(0x0368, 0x1d01), GF3D_PACKET(0x1828, 0x1b02, 0x1b02, 0x0405, 0x0900, 0, 0),
+        GF3D_PACKET(0x0a60, 0, 0, 0), GF3D_PACKET(0x03b8, 8, 0),
+        GF3D_PACKET(0x142c, 0), GF3D_PACKET(0x1ee0, 0x3f800000),
+        GF3D_PACKET(0x1454, 0), GF3D_PACKET(0x1d78, 1),
+        GF3D_PACKET(0x1710, 0), GF3D_PACKET(0x1fd8, 2), GF3D_PACKET(0x1fd8, 1),
+        GF3D_PACKET(0x1718, 0), GF3D_PACKET(0x1718, 0), GF3D_PACKET(0x1718, 0)
     };
 #undef TEX_OFF
-#undef METHOD
     int rc = gf3d_room(g->ch, GF3D_DEFAULT_WORDS, GF3D_DEFAULT_WORDS, dl);
     if (!rc) gf2_push_reserved(g->ch, defaults, sizeof(defaults) / sizeof(defaults[0]));
     return rc;
@@ -195,8 +193,8 @@ int gf3d_check(struct gf_v2 *g, const struct gfx2_ext *x)
     if (!ready(g)) return OS32_ERR_NOSYS;
     const GFX2_ExtHeader *p = gfx2_ext_next(x, NULL);
     if (p && p->code == GFX2_EXT_MPEG_BLOCK) return gf_mpeg_run_check(g, x, p);
-    struct gf3d_need need = {0};
-    return gf3d_walk(g, x, 0, 0, &need);
+    gf3d.need = (struct gf3d_need){0};
+    return gf3d_walk(g, x, 0, 0, &gf3d.need);
 }
 
 int gf3d_emit(struct gf_v2 *g, const struct gfx2_ext *x)
@@ -206,8 +204,8 @@ int gf3d_emit(struct gf_v2 *g, const struct gfx2_ext *x)
     // HAL は記録 6 だけの束を検査済み。3D の状態は使わない。
     const GFX2_ExtHeader *p = gfx2_ext_next(x, NULL);
     if (p && p->code == GFX2_EXT_MPEG_BLOCK) return gf_mpeg_run_emit(g, x, p, dl);
-    struct gf3d_need need = {0};
-    if (gf3d_walk(g, x, 0, 0, &need)) return OS32_ERR_IO;
+    /* ext_list は同じ束を check → emit の順に渡す。照会だけの時は次の check で上書き。 */
+    struct gf3d_need need = gf3d.need;
     if (need.frags && gf3d_fragment_upload(g, x, dl)) return OS32_ERR_IO;
     u32 words = need.words + GF3D_GROUP_WORDS;
     if (gf2_reserve(g->ch, words > GF2_RESERVE_MAX ? GF2_RESERVE_MAX : words, dl) ||

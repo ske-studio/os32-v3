@@ -9,6 +9,9 @@
 #ifndef GFX2_FIXTURE_REAL_DISPLAY
 /* Length and reservation probes have no attached head. */
 #include "layer_private.h"
+int gfx2_binding_get(struct gfx2_adapter *a, u32 head, struct gfx2_binding **out)
+{ __builtin_trap(); }
+void gfx2_dirty_mark(void *ctx, const struct gfx2_rect *r) { __builtin_trap(); }
 i32 gfx_screen_owner(void) { __builtin_trap(); }
 int appslot_gui_present_ok(void) { __builtin_trap(); }
 void *kzalloc(u32 bytes) { __builtin_trap(); }

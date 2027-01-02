@@ -88,7 +88,7 @@
 
 ### 4.1 束 (V/ext_list.c、新。C3a = 1〜4、C3b = 5〜8)
 
-束の関数は `gfx2_ext_list_prepare` (手順 1〜4) と `gfx2_ext_list` (手順 5〜8)。束の中の 6 (MPEG の項目の面を指す 136 B の 1 件) は `gfx2_ext_list_run` が見る (意味は 3d §6)、12 (MPEG の絵か場) は `gfx2_ext_list_picture` が見る ([DVD_SHADER_DESIGN](DVD_SHADER_DESIGN.md) §5)。単独の 2・7・11 と OVERLAY_SET は `gfx2_ext_single` が後端へ渡す。
+束の関数は `gfx2_ext_list` (手順 1〜4 は中の `prepare_list`)。束の中の 6 (MPEG の項目の面を指す 136 B の 1 件) は `gfx2_ext_list_run` が見る (意味は 3d §6)、12 (MPEG の絵か場) は `gfx2_ext_list_picture` が見る ([DVD_SHADER_DESIGN](DVD_SHADER_DESIGN.md) §5)。単独の 2・7・11 と OVERLAY_SET は `gfx2_ext_single` が後端へ渡す。
 `int gfx2_ext_list(const struct gfx2_ext_caller *, struct gfx2_adapter *, const GFX2_ExtHeader *cmd);` を `gfx2_extended_for` から呼ぶ。`command_bytes` の一致の検査は 43 だけ外し、頭の長さ (12 〜 65536、4 の倍数) を見る。
 
 #### 束の検査と実行の手順 (1〜8)
@@ -112,7 +112,7 @@
 - 6 の結果の束: 42 は 32 個まで (越えたら INVAL)。`readback` の `buf` は参照の表の場所を使う。`out` は 1 回目に `check_caller_write_range` で見て、`copy_to_caller` で書く。`wait` が 1 つでも 1 なら 1 回待つ。`check` = 1 の束は待ち・`readback`・持ち主の書きをしない。
 - 7: `gfx2_fence_reserve` が 0 なら STALE。`kick` の失敗は submit.c と同じく `gfx2_fence_commit_fail` で IO。
 - 能力 (extended.c): `gfx2_ext_caps(43)` は `hw` = `caps.tier3d_hw` ≠ 0、`now_hw` = `tier3d_now` ≠ 0 かつ `arch_cpu_3d_ok()`、`now_sw` = `arch_cpu_3d_ok()`、`exact` = 0。code 8 と 32〜42 は INVAL。`GFX2_3D_CAP(use, fmt)`: `use` は BUFFER・V1 を除く用途の bit で 0 でない、`fmt` は 1〜10 か 0x40〜0x4a (違えば INVAL)。VRAM・2D・64×64・d = levels = samples = 1 の仮の面で `gfx2_surf_layout` が 0 なら `hw`・`now_hw` は 43 と同じ値、NOSYS なら全部 0 で 0 を返す。`now_sw`・`exact` は 0。
-- **頭の写し**: `gfx2_ext_list` が自分で 12 byte を写して `check` を読む (写せない・`check` > 1 は INVAL)。`gfx2_ext_list_prepare` も自分で頭を写し、全体を写した後に番号・長さ・`check` が同じ事を見直す。
+- **頭の写し**: `gfx2_ext_list` が自分で 12 byte を写して `check` を読む (写せない・`check` > 1 は INVAL)。`prepare_list` も自分で頭を写し、全体を写した後に番号・長さ・`check` が同じ事を見直す。
 - **確保と解放**: 続いた頁の先頭が `out->rec`、`out->ref` = 先頭 + `bytes`。prepare は 0 以外を返す時に自分で解放し、`out` に触らない。0 の時は `gfx2_ext_list` がどの道でも最後に解放する。`gfx2_cpu_begin` の R の後の `gfx2_cpu_end` は呼ばない (R では何もしない関数)。
 - **計算の幅**: 欄から出す長さ・範囲 (34・37 の長さ、`first + count`、`index_off + count × 幅`、属性・fragment・COPY の範囲) は全部 64 bit。
 - **参照の表**: 番号は初めて出た順、access は OR。面を引く持ち主は `caller->access.owner` (extended_2d.c と同じ)。

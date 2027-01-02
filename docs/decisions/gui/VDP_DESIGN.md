@@ -45,7 +45,7 @@
 
 - **ドライバが書くのは 2・3 だけ。** `gen_hw` は装置の世代。`gen_now` は、3D が今動く時だけ `gen_hw` と同じ値にし、動かない時は 0 のままにする。条件は今 `tier3d_now` を立てている所と同じ: GeForce は `gf3d_fragment_caps` (3 を書く)、Rage 128 は `r128_3d_caps` (`r128_send_kind() >= 2` の時に 2)、hal_emu は両方 2。GF/gf_v2_ops.c の `caps` の `if (o->tier3d_now)` (形式を足す条件) は、名前だけ替えれば今と同じ意味で残る。
 - **0・1 は `gfx2_caps` だけが決める** (V/caps.c。アプリへ返す写しにだけ書き、`a->caps` は変えない)。`base` = provider の `native_hw` を足した後の `caps2d_hw` に FILL と COPY の両方があれば 1、無ければ 0。`gen_hw` < 2 なら `gen_hw = base`。`gen_now` < 2 か、`arch_cpu_3d_ok()` が 0 (U162) なら `gen_now = base`。
-- **中核の 3D の関門**は `a->caps` を見るので、「`tier3d_now` ≠ 0」を「`gen_now` ≥ 2」に替える: V/extended.c の `gfx2_mpeg_caps` と `gfx2_ext_caps_for` (43 と 3D の面の照会。`hw` は `gen_hw` ≥ 2、`now_hw` は `gen_now` ≥ 2)、V/ext_list.c の `gfx2_ext_list_prepare`。L/g3d_list.c の `prepare` の CPU の道が `tier3d_now = 1` と上書きしている代入は消す (世代はカーネルの答えのまま)。
+- **中核の 3D の関門**は `a->caps` を見るので、「`tier3d_now` ≠ 0」を「`gen_now` ≥ 2」に替える: V/extended.c の `gfx2_mpeg_caps` と `gfx2_ext_caps_for` (43 と 3D の面の照会。`hw` は `gen_hw` ≥ 2、`now_hw` は `gen_now` ≥ 2)、V/ext_list.c の `prepare_list`。L/g3d_list.c の `prepare` の CPU の道が `tier3d_now = 1` と上書きしている代入は消す (世代はカーネルの答えのまま)。
 - 動画の重ね合わせは世代に入れない (今は世代 1 の Trident も持つ)。動画は今までどおり拡張の番号ごとに `gfx2_ext_caps` で聞く。
 - 利用者の入口: `ver` の GFX の行の末尾に `gen=N` (`gen_now`) を足す (両機種で同じ形)。
 

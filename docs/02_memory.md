@@ -189,7 +189,7 @@ instmem の予約量 R に対し開始 offset は `align_down(V - R - 0x10000, 0
 
 `/etc/system.cfg` の SYS16M が整数 1 の時だけ、root のマウント直後にローダーの検出量が 16384 KB 以上、BIOS 0401h が 78h、043Bh bit2 が 1、16MB より上に登録済み RAM があることを順に確認する。全条件を満たすとこの 1MB を恒等 RW で写し、通常のページ確保に加える。範囲指定の確保には出さず、PEGC と Cirrus は候補から外れる。
 
-追加しない場合、PEGC 候補は F00000h と FFF00000h の両窓 (各512KB) を supervisor + PCD で恒等に張り、043Bh bit2=1 または `GFXDIAG=altwin` なら別名から双方向の別名試験を行う。最初に成立した窓を DISPLAY に使い、両方不成立または DISPLAY 付け替え失敗なら pc98 へ落ちる。Ra266 の別名は実機未確認。
+追加しない場合、PEGC 候補は F00000h と FFF00000h の両窓 (各512KB) を supervisor + PCD で恒等に張り、043Bh bit2=1 または `GFXDIAG=altwin` なら別名から双方向の別名試験を行う。最初に成立した窓を DISPLAY に使い、両方不成立なら pc98 へ落ちる。最初の確認はアプリの起動中に走るので、窓の付け替えはアプリのページ表でも通る。Ra266 (043Bh bit2=1) は別名の窓だけが成立する (2027-01-02 実測)。
 16MB 超で RAM が載っていない範囲は既定 Not-Present で、必要な範囲だけ paging_map_phys() で張る。
 **OS が番地を決めるデバイス窓は v3 のデバイス窓の帯 `[0xFE000000, 0xFF000000)`** (`MEM_DEVICE_APERTURE_*`、
 2026-09-29) に置く。RAM の量に関係なく RAM と重ならないよう物理地図で MMIO にし (RAM として登録できる上端 =

@@ -53,6 +53,7 @@ struct gf3d {
     u8 pal;
     u8 vdec_fp;                            /* 枠 1002〜1019、3 枠で 1 本 */
     u8 blit_fp, bicubic;                   /* 枠 1021 (G7b)・枠 1022 (G9b) を置いてある */
+    struct gf3d_need need;                 /* HAL が検査して続けて発行する束の予約量 */
 };
 extern struct gf3d gf3d;                   /* 実体は gf3d_objects.c */
 u32 gf3d_slot_rd(struct gf_v2 *, u32 id, u32 k);          /* query の枠の k 語目。gf_inst_read32。失敗は 0xffffffff (= 未完了) */
@@ -94,6 +95,18 @@ static inline u32 gf3d_f32(i32 n, u32 d)
     }
     return (n < 0 ? 0x80000000u : 0) | e << 23 | (q & 0x7fffffu);
 }
+
+/* 連続して積む短い命令。各ヘッダとデータの境目は gf2_emit と同じ。 */
+#define GF3D_PACKET(m, ...)                                                   \
+    ((sizeof((u32[]){__VA_ARGS__}) / sizeof(u32) << GF2_METHOD_COUNT_SHIFT) | \
+     (GF3D_SUBC << GF2_METHOD_SUBCHANNEL_SHIFT) | (m)), __VA_ARGS__
+#define GF3D_BATCH(ch, dl, ...) do {                                      \
+    const u32 data_[] = { __VA_ARGS__ };                                  \
+    u32 words_ = sizeof(data_) / sizeof(data_[0]);                         \
+    int rc_ = gf3d_room(ch, words_, words_, dl);                           \
+    if (rc_) return rc_;                                                  \
+    gf2_push_reserved(ch, data_, words_);                                  \
+} while (0)
 
 /* Incrementing methods. Stop at the first push error. */
 #define GF3D_EMIT(ch, dl, method, ...) do {                               \

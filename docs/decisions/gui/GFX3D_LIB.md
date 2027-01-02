@@ -133,7 +133,7 @@ G3D は約 40 KiB。1 つのアプリが 2 つ以上開いてよい (互いに�
   - 35: `unit` ≥ 16 か `caps.max_tex_stages` 以上は INVAL。`sid` は 0 (外す) か kind 1 の番号 (違えば INVAL)。
   - 36: `stage` > 1・`lang` > 1 は INVAL。lang 0 は固定に戻す (ほかの欄を見ない)。lang 1 は道が PROGRAM でなければ NOSYS、`sid` は kind 2 でその段の番号 (違えば INVAL)。ほかの欄は見ない (束へは `g3d_program` に渡した値が出る)。
   - 37: 道が PROGRAM でなければ NOSYS。`count` ≥ 1、`first + count` ≤ `caps.max_vp_const` (違えば INVAL)。`vpc` に写し、`vpc_n` を広げる。
-  - 38: `op` は 0 だけ (1 は INVAL。COPY は `g3d_mipmaps`・`g3d_frame` の中だけ)。sid は `G3D_TARGET_COLOR`・`G3D_TARGET_DEPTH`・kind 1 の番号・0。CPU の道は、既定と同じ中身だけを受け、ほかは NOSYS。
+  - 38: `op` は 0 だけ (1 は INVAL。COPY は `g3d_mipmaps`・`g3d_frame`・`g3d_present` の中だけ)。sid は `G3D_TARGET_COLOR`・`G3D_TARGET_DEPTH`・kind 1 の番号・0。CPU の道は、既定と同じ中身だけを受け、ほかは NOSYS。
   - CPU の道は、§7.2「CPU の道が断る状態」に当たる記録をここで NOSYS にする (影は変えない)。
   - 通ったら影に写す。束が開いていれば、同じ記録 (sid を替えた物。36 は上の作り方) を束の終わりにも足す。足す場所が無ければ `g3d_flush` する (次に開く束の頭に新しい影が出るので、足さなくてよい)。
 - **`g3d_clear(d, mask, argb, depth, stencil)`**: `mask` が 0・`GFX2_CLEAR_*` に無い bit は INVAL。描き先に無い物の bit は落とす (深度が Z16 の時の stencil = 2、色に α が無い時の 0x80)。落とした結果が 0 なら何もせず 0。深度は 0〜1 に止めてから、Z16 は `(unsigned long)(int)(depth × 65535 + 0.5)`、Z24S8 は `(int)(depth × 16777215 + 0.5)`。記録 39 `{mask, argb, 深度, stencil & 255}` を束に足す。
@@ -164,7 +164,7 @@ G3D は約 40 KiB。1 つのアプリが 2 つ以上開いてよい (互いに�
   1. CPU の道: unlock。装置の道で M が GART なら、L があれば T → L の 38 の COPY を足し、`g3d_flush` の後、上で調べた 2D COPY を `gfx2_submit` で出す。完了は GeForce では submit の中、ほかは次の M の lock で待つ。ほかの装置の道では束の終わりに 38 の COPY `{op 1, filter 0, src = {T}, dst = {M があれば M、無ければ P}, 等倍で全体}` を足して `g3d_flush` (束が開いていなければ、COPY だけの束を出す)。
   2. INDEX8 の画面 (`index_hw` の時は束を出した後、T → P の 2D COPY を出すだけ): M を `GFX2_LOCK_READONLY`、P を `GFX2_LOCK_DISCARD` で lock し、565 を 4 画素ずつ読み、色表の番号を 32 bit にまとめて書く。行末の 1〜3 画素は個別に変換する。色表は `kapi->gfx2_palette_get(a, 0, session.colors, pal)` で毎回読み、前と違えば表を空にする。表は RGB565 の全 16 bit を鍵にした 65536 個で、使った所だけ埋める (`lut_ok` が印)。選ぶ番号は R・G・B の差の 2 乗の和が最小の物 (同じなら小さい番号)。散らし (dither) はしない。
   3. `*sid` に P の sid を入れる。
-- **`g3d_present(d, x, y)`** — `g3d_open` に渡した GX の画面へ出す。`host->screen` が 0 でなければその番号を返す (attach の GX は INVAL)。`g3d_frame` → 矩形 (x, y, w, h) を画面 (`host->screen_info`) で切り、`host->copy(画面, 切った矩形, P, 元の同じ所, NULL)` → `host->present(gx, &矩形)` → `host->flush(gx)`。垂直帰線を待たない。画面の書き換えに合わせる時は、アプリが `g3d_flush` → `gfx2_draw_vblank` → `g3d_present` の順に呼ぶ (先に出しておくと、待つ間に装置が描く)。
+- **`g3d_present(d, x, y)`** — `g3d_open` に渡した GX の画面へ出す。`host->screen` が 0 でなければその番号を返す (attach の GX は INVAL)。装置の道で RGB565・XRGB8888 なら、描画の束を出し、矩形 (x, y, w, h) を画面 (`host->screen_info`) で切る。見える部分があれば、先に積んだ 2D を `host->flush` で出し、T から裏画面 (DRAW) へその部分だけを 38 の COPY (等倍、filter 0) で写す。HAL は単独の COPY の書き先だけ DRAW の VRAM 面に置き換え、実面に書きの fence を付け、写した矩形を dirty にする。装置がこの組を受けない時と CPU・INDEX8 の道では `g3d_frame` で P を作り、`host->copy(画面, 切った矩形, P, 元の同じ所, NULL)` で写す。どちらも `host->present(gx, &矩形)` で終わる。垂直帰線を待たない。画面の書き換えに合わせる時は、アプリが `g3d_flush` → `gfx2_draw_vblank` → `g3d_present` の順に呼ぶ (先に出しておくと、待つ間に装置が描く)。
 - **窓へ出す時**はアプリが `g3d_frame` の sid を `os32gui_surface_copy_sid` (§7.4) に渡し、`os32gui_commit` を呼ぶ。
 - **`g3d_read(d, x, y, w, h, argb)`**: 矩形が (0, 0, d->w, d->h) の中でなければ INVAL。CPU の道: 色の面 (M があれば M、無ければ P) を読む。装置の道: `g3d_frame` の 1 と同じ転送をした先を `GFX2_LOCK_READONLY` で lock して読む (INDEX8 の画面では M、`index_hw` なら T。565・XRGB の画面では P)。565 は上位の bit の繰り返しで 8 bit に広げ、α は 0xff。
 

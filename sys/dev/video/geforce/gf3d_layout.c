@@ -98,10 +98,13 @@ int gf3d_layout(void *ctx, const struct gfx2_surf *s, struct gfx2_surf_layout *l
 int gf3d_level(struct gf_v2 *g, const struct gfx2_surf *s, const GFX2_3dRef *ref,
                u32 *off, u32 *pitch, u32 *linear)
 {
-    if (simple(s)) {
+    /* 検査済みの 2D 面は先頭段の pitch と配置を作成時に保存してある。
+     * 多重標本の RAW は線形。圧縮面は RAW だけでは並びが決まらない。 */
+    if (s->shape == GFX2_SHAPE_2D && s->levels == 1 &&
+        !(s->fmt >= GFX2_FMT_DXT1 && s->fmt <= GFX2_FMT_DXT5)) {
         *off = 0;
         *pitch = s->pitch;
-        *linear = 1;
+        *linear = !s->raw || s->samples > 1;
         return 0;
     }
     struct gfx2_surf_layout l = {.levels = s->levels};

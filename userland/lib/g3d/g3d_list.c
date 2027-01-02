@@ -770,7 +770,10 @@ int g3d_e_draw_model(G3D *d, u32 prim, const G3D_Vertex *v, u32 n,
 int g3d_e_draw_tlv(G3D *d, u32 prim, const G3D_TLV *v, u32 n, const unsigned short *index, u32 ni)
 {
     if (!d || !v || !n || (index && !ni) || !prim || prim > 10) return OS32_ERR_INVAL;
-    if (index)
+    /* draw が投影した束の番号は変換前に検査済み。書き出す時に直接展開し、
+     * クリップした束と同じ頂点列を装置に渡す。 */
+    int projected = v == d->tl;
+    if (index && !projected)
         for (u32 i = 0; i < ni; ++i)
             if (index[i] >= n) return OS32_ERR_INVAL;
     if (!d->route && (prim == 3 || prim > 7)) return OS32_ERR_NOSYS;
@@ -791,7 +794,7 @@ int g3d_e_draw_tlv(G3D *d, u32 prim, const G3D_TLV *v, u32 n, const unsigned sho
         if (flat != prim) count = (count - group + 1) * group;
     }
     struct draw_source src = {v, index, n, count, prim, d->tx[1].sid ? 40 : 32,
-                              !flat && index && n <= 6000 && d->caps.gart_bytes, flat};
+                              !projected && !flat && index && n <= 6000 && d->caps.gart_bytes, flat};
     return draw_chunks(d, src, group);
 }
 
@@ -1171,6 +1174,25 @@ int g3d_e_frame(G3D *d, u32 *sid)
     return 0;
 }
 
+static int copy_to_draw(G3D *d, GXSurface *screen, GXRect dst, GXRect src)
+{
+    u32 a, ag, sid, sg;
+    TRY(d->host->ident(d->gx, screen, &a, &ag, &sid, &sg));
+    /* 先に積んだ 2D を出す。COPY 単独なら、HAL が断っても描画を再提出せずに済む。 */
+    TRY(d->host->flush(d->gx));
+    struct {
+        GFX2_ExtList list;
+        GFX2_3dCopy copy;
+    } cmd = {
+        .list={.h={GFX2_EXT_LIST, sizeof(cmd)}},
+        .copy={.h=HEADER(GFX2_EXT_3D_TARGET, GFX2_3dCopy), .op=1,
+               .src={d->color_sid}, .dst={sid},
+               .sx=src.x, .sy=src.y, .sw=src.w, .sh=src.h,
+               .dx=dst.x, .dy=dst.y, .dw=dst.w, .dh=dst.h}
+    };
+    return kapi->gfx2_extended(d->a, d->ag, &cmd.list.h);
+}
+
 int g3d_e_present(G3D *d, int x, int y)
 {
     if (!d) return OS32_ERR_INVAL;
@@ -1178,7 +1200,8 @@ int g3d_e_present(G3D *d, int x, int y)
     const G3D_Host *host = d->host;
     u32 sid, colors;
     TRY(host->screen(d->gx, &screen));
-    TRY(g3d_e_frame(d, &sid));
+    int direct = d->route && d->screen_fmt != GFX2_FMT_INDEX8;
+    TRY(direct ? g3d_e_flush(d) : g3d_e_frame(d, &sid));
     int w, h;
     TRY(host->screen_info(d->gx, &w, &h, &colors));
     if (x >= w || y >= h || x <= -(int)d->w || y <= -(int)d->h) return 0;
@@ -1186,9 +1209,13 @@ int g3d_e_present(G3D *d, int x, int y)
     dst.w = min_u(w - dst.x, d->w - (dst.x - x));
     dst.h = min_u(h - dst.y, d->h - (dst.y - y));
     GXRect src = {dst.x - x, dst.y - y, dst.w, dst.h};
+    if (direct) {
+        int rc = copy_to_draw(d, screen, dst, src);
+        if (rc != OS32_ERR_NOSYS) return rc ? rc : host->present(d->gx, &dst);
+        TRY(g3d_e_frame(d, &sid));
+    }
     TRY(host->copy(screen, dst, d->present, src, NULL));
-    TRY(host->present(d->gx, &dst));
-    return host->flush(d->gx);
+    return host->present(d->gx, &dst);
 }
 
 int g3d_e_read(G3D *d, int x, int y, int w, int h, u32 *argb)

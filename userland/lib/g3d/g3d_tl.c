@@ -57,36 +57,68 @@ static u32 channel(float v)
     return v <= 0 ? 0 : v >= 1 ? 255 : (int)(v*255 + 0.5f);
 }
 
-static void illuminate(G3D *d, const G3D_Vertex *v, const float *pos, G3D_TLV *out)
+struct lighting {
+    float dir[G3D_MAX_LIGHTS][3], half[G3D_MAX_LIGHTS][3];
+    float ambient[3];
+    int power, has_point;
+};
+
+static void prepare_lights(const G3D *d, struct lighting *lit)
+{
+    const G3D_Material *m = &d->mat;
+    lit->power = m->power <= 0 ? 0 : m->power >= 128 ? 128 : (int)(m->power + 0.5f);
+    lit->has_point = 0;
+    float ambient[3] = {0};
+    for (u32 j = 0; j < d->nlight; ++j) {
+        const G3D_Light *l = &d->light[j];
+        for (int i = 0; i < 3; ++i) ambient[i] += l->ambient[i];
+        if (l->kind) {
+            lit->has_point = 1;
+            continue;
+        }
+        float *dir = lit->dir[j], *half = lit->half[j];
+        for (int i = 0; i < 3; ++i) dir[i] = l->pos[i];
+        normalize(dir, 0);
+        for (int i = 0; i < 3; ++i) half[i] = dir[i];
+        half[2] += 1;
+        normalize(half, 1);
+    }
+    for (int i = 0; i < 3; ++i) lit->ambient[i] = m->ambient[i]*ambient[i];
+}
+
+static void illuminate(const G3D *d, const struct lighting *lit, const G3D_Vertex *v,
+                       const float *pos, G3D_TLV *out)
 {
     out->spec = 0xff000000;
     out->color = v->color;
     if (!d->nlight) return;
     float normal[] = {v->nx, v->ny, v->nz}, eye[3], n[3];
-    float ambient[3] = {0}, diffuse[3] = {0}, spec[3] = {0};
+    float diffuse[3] = {0}, spec[3] = {0};
     const G3D_Material *m = &d->mat;
-    int power = m->power <= 0 ? 0 : m->power >= 128 ? 128 : (int)(m->power + 0.5f);
     for (int i = 0; i < 3; ++i) {
-        eye[i] = dot(d->mv.m[i], pos) + d->mv.m[i][3];
+        if (lit->has_point) eye[i] = dot(d->mv.m[i], pos) + d->mv.m[i][3];
         n[i] = dot(d->mv.m[i], normal);
     }
     normalize(n, 0);
     for (u32 j = 0; j < d->nlight; ++j) {
         const G3D_Light *l = &d->light[j];
-        float dir[3], att = 1;
-        for (int i = 0; i < 3; ++i) {
-            dir[i] = l->pos[i] - (l->kind ? eye[i] : 0);
-            ambient[i] += l->ambient[i];
+        float local[3], att = 1;
+        const float *dir = lit->dir[j];
+        if (l->kind) {
+            for (int i = 0; i < 3; ++i) local[i] = l->pos[i] - eye[i];
+            float len = normalize(local, 0);
+            if (l->range > 0) att = len >= l->range ? 0 : 1 - len/l->range;
+            dir = local;
         }
-        float len = normalize(dir, 0);
-        if (l->kind && l->range > 0) att = len >= l->range ? 0 : 1 - len/l->range;
         float nd = dot(n, dir);
         if (nd <= 0) continue;
-        dir[2] += 1;
-        normalize(dir, 1);
+        if (l->kind) {
+            local[2] += 1;
+            normalize(local, 1);
+        } else dir = lit->half[j];
         float nh = dot(n, dir), shine = 1;
         if (nh < 0) nh = 0;
-        for (int e = power; e; e >>= 1) {
+        for (int e = lit->power; e; e >>= 1) {
             if (e & 1) shine *= nh;
             nh *= nh;
         }
@@ -99,7 +131,7 @@ static void illuminate(G3D *d, const G3D_Vertex *v, const float *pos, G3D_TLV *o
     for (int i = 0; i < 3; ++i) {
         int shift = 16 - 8*i;
         float base = ((v->color >> shift) & 255)/255.f;
-        out->color |= channel(base * (m->ambient[i]*ambient[i] + m->diffuse[i]*diffuse[i])) << shift;
+        out->color |= channel(base * (lit->ambient[i] + m->diffuse[i]*diffuse[i])) << shift;
         out->spec |= channel(m->specular[i]*spec[i]) << shift;
     }
 }
@@ -165,7 +197,7 @@ static int clip(struct vertex *v, int n)
     return n;
 }
 
-static G3D_TLV project(G3D *d, const struct vertex *v)
+static void project(G3D *d, G3D_TLV *v)
 {
     float x = d->rs.vx, y = d->rs.vy, w = d->rs.vw, h = d->rs.vh;
     if (!d->rs.vw) {
@@ -179,10 +211,18 @@ static G3D_TLV project(G3D *d, const struct vertex *v)
             h = (s->h >> ref.level) ?: 1;
         }
     }
-    float cw = v->p[3];
-    double inv = 1.0/cw;
-    G3D_TLV out = {x + (v->p[0]*inv+1)*w/2, y + (1-v->p[1]*inv)*h/2,
-                   v->p[2]*inv, inv, 0, 0, v->st[0], v->st[1], v->st[2], v->st[3]};
+    double inv = 1.0/v->rhw;
+    v->x = x + (v->x*inv+1)*w/2;
+    v->y = y + (1-v->y*inv)*h/2;
+    v->z *= inv;
+    v->rhw = inv;
+}
+
+static G3D_TLV pack(G3D *d, const struct vertex *v)
+{
+    G3D_TLV out = {v->p[0], v->p[1], v->p[2], v->p[3], 0, 0,
+                   v->st[0], v->st[1], v->st[2], v->st[3]};
+    project(d, &out);
     for (int i = 0; i < 4; ++i) {
         out.color |= (u32)(v->rgba[i]+0.5f) << (8*i);
         out.spec |= (u32)(v->rgba[i+4]+0.5f) << (8*i);
@@ -211,11 +251,24 @@ int g3d_e_draw(G3D *d, u32 prim, const G3D_Vertex *v, u32 n, const unsigned shor
         d->tl_cap = n+192;
     }
     G3D_TLV *buf = d->tl, *batch = buf+n;
+    struct lighting lit;
+    if (d->nlight) prepare_lights(d, &lit);
+    /* 独立した点・線・三角形は全点が内側なら、色の展開と再量子化も省ける。
+     * 帯・扇とフラット色は従来通りプリミティブ単位に展開する。 */
+    int inside = prim == mode && !(d->rs.flags & GFX2_RS_FLAT);
     for (u32 i = 0; i < n; ++i) {
         float pos[] = {v[i].x,v[i].y,v[i].z}, p[4];
         for (int j = 0; j < 4; ++j) p[j] = dot(d->mvp.m[j], pos) + d->mvp.m[j][3];
         buf[i] = (G3D_TLV){p[0],p[1],p[2],p[3],0,0,v[i].s,v[i].t,v[i].s2,v[i].t2};
-        illuminate(d, v+i, pos, buf+i);
+        illuminate(d, &lit, v+i, pos, buf+i);
+        if (inside && !(p[0] >= -p[3] && p[0] <= p[3] && p[1] >= -p[3] &&
+                        p[1] <= p[3] && p[2] >= 0 && p[2] <= p[3]))
+            inside = 0;
+    }
+    if (inside) {
+        for (u32 i = 0; i < n; ++i) project(d, buf+i);
+        return index ? g3d_e_draw_tlv(d, prim, buf, n, index, count)
+                     : g3d_e_draw_tlv(d, prim, buf, n, NULL, 0);
     }
     u32 used = 0;
     for (u32 i = 0; i <= count-size; i += prim == mode ? size : 1) {
@@ -233,7 +286,7 @@ int g3d_e_draw(G3D *d, u32 prim, const G3D_Vertex *v, u32 n, const unsigned shor
         u32 total = clip(poly, size);
         for (u32 end = size; end <= total; ++end) {
             for (u32 j = 0; j < size; ++j)
-                batch[used++] = project(d, &poly[j ? end-size+j : 0]);
+                batch[used++] = pack(d, &poly[j ? end-size+j : 0]);
             if (used == 192) {
                 int rc = g3d_e_draw_tlv(d, mode, batch, used, NULL, 0);
                 if (rc) return rc;

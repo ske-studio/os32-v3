@@ -99,6 +99,13 @@ int gx_sync(GX *g)
     return rc ? rc : gx_wait_saved(g, g->owner->queue);
 }
 
+int gfx2_draw_finish(GX *g)
+{
+    int rc = gfx2_draw_flush(g);
+    if (!rc) rc = gx_save_fence(g);
+    return rc ? rc : gx_sync(g);
+}
+
 int gx_enqueue(GX *g, GFX2_Op op, const void *input, u32 bytes)
 {
     int rc = gx_live(g);

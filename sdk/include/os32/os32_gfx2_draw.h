@@ -39,6 +39,7 @@ int gfx2_draw_mono(GXSurface *d, GXRect r, const void *bits, unsigned long pitch
 int gfx2_draw_put(GXSurface *d, GXRect r, const void *pixels, unsigned long pitch);
 int gfx2_draw_get(GXSurface *s, GXRect r, void *pixels, unsigned long pitch);
 int gfx2_draw_flush(GX *g);
+int gfx2_draw_finish(GX *g);                               /* 積んだ分を出し、3D を含めて装置が描き終わるまで待つ */
 #define GFX2_DRAW_SCROLL_OFF (-1)
 int gfx2_draw_scroll(GX *g, int top);
 int gfx2_draw_present(GX *g, const GXRect *r);
