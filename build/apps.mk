@@ -29,15 +29,13 @@ APP_GRP_gfxdiag = $(GFX_LEGACY) $(GFX_LEGACY_LIB) $(GFX2_OBJ) $(LIBDIR)/libos32g
 APP_DEP_gfxdiag := sdk/include/os32/os32_gfx2_video.h userland/system/gfxdiag_mpeg.h sdk/include/os32/os32_gfx2_mpeg.h userland/system/gfxdiag_calc.h
 APP_DEP_gfxdiag += userland/system/gfxdiag_overlay.h
 
-APP_GRP_g3ddemo = $(DIAG_GUI) $(LIBDIR)/libos32g3d.a $(GFX2_OBJ) $(LIBMATH_OBJ)
-APP_CF_g3ddemo = $(INC_libos32math)
 APP_IN_cdimg = $(APP_OUT)/lib/rt/out.o
 APP_IN_grep = $(APP_OUT)/lib/rt/out.o
 APP_IN_hexdump = $(APP_OUT)/lib/rt/out.o
 APP_IN_less = $(APP_OUT)/lib/rt/out.o $(UTF8_OBJ)
 APP_CF_less = -Os -Ilib
 APP_DEP_less = lib/utf8.h
-APP_MSG_NAMES := cdimg g3ddemo less hexdump grep fsck fdisk v86
+APP_MSG_NAMES := cdimg less hexdump grep fsck fdisk v86
 define APP_MESSAGES
 APP_CF_$(1) += -Ibuild/out/gen/i18n
 APP_GRP_$(1) += $$(LIBMSG_OBJ)

@@ -8,6 +8,7 @@ enum { RUN_BYTES = 1024 * 1024 };
 static struct {
     u32 a, ag;
     GFX2_VideoRef ref;
+    int submitted;
 } cache;
 
 static int prepare(GX *g)
@@ -46,10 +47,13 @@ int mpeg_run(GX *g, const GFX2_MpegHead *head, const GFX2_MpegItem *item,
         .run = {.h={GFX2_EXT_MPEG_BLOCK, sizeof(GFX2_MpegRun)}, .dst=head->dst,
                 .src={head->src[0], head->src[1]}, .picture=head->picture}
     };
-    int rc = GX_CALL(g, extended, g->a, g->ag, &cmd.list.h);
-    if (rc == GFX2_HOW_NOSUPPORT) return OS32_ERR_NOSYS;
-    if (rc < 0) return rc;
-    rc = prepare(g);
+    if (!cache.submitted || cache.a != g->a || cache.ag != g->ag) {
+        int how = GX_CALL(g, extended, g->a, g->ag, &cmd.list.h);
+        if (how == GFX2_HOW_NOSUPPORT) return OS32_ERR_NOSYS;
+        if (how < 0) return how;
+    }
+    if (count > RUN_BYTES / sizeof(*item)) return OS32_ERR_NOSYS;
+    int rc = prepare(g);
     if (rc < 0) return rc;
     void *va;
     u32 pitch, offset = RUN_BYTES - count * sizeof(*item);
@@ -64,5 +68,8 @@ int mpeg_run(GX *g, const GFX2_MpegHead *head, const GFX2_MpegItem *item,
     cmd.run.count = count;
     cmd.run.words = words;
     cmd.list.check = 0;
-    return GX_CALL(g, extended, g->a, g->ag, &cmd.list.h);
+    // 提出では 0 が成功で、非対応は OS32_ERR_NOSYS で返る。
+    rc = GX_CALL(g, extended, g->a, g->ag, &cmd.list.h);
+    cache.submitted = !rc;
+    return rc;
 }

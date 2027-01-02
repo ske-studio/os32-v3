@@ -166,9 +166,6 @@ filesystem:
     - host: "{user}/system/gfxmodes.bin"
       guest: /bin/
       tags: [programs]
-    - host: "{user}/cmds/g3ddemo.bin"
-      guest: /bin/g3ddemo.bin
-      tags: [programs]
     - host: "{user}/system/gfxdiag.bin"
       guest: /bin/
       tags: [programs]
@@ -618,6 +615,16 @@ filesystem:
       guest: /usr/man/{command}.1
       tags: [docs]
       source: os32-userland
+    - host: {pc98: "build/out/os32-userland/x86-pc98/{command}.bin", powermac: "build/out/os32-userland/ppc-powermac/{command}.bin"}
+      guest: /usr/bin/{command}.bin
+      tags: [programs]
+      source: os32-userland
+      list: usr-commands
+    - host: os32-userland/{command}.1
+      guest: /usr/man/{command}.1
+      tags: [docs]
+      source: os32-userland
+      list: usr-commands
     - host: {pc98: "build/out/os32-apps/x86-pc98/{command}/{command}.bin", powermac: "build/out/os32-apps/ppc-powermac/{command}/{command}.bin"}
       guest: /usr/bin/{command}.bin
       tags: [apps]
@@ -628,7 +635,7 @@ filesystem:
       source: apps
     - host: LICENSES/vzeditor.txt
       guest: /sys/licenses/vzeditor.txt
-      tags: [apps]
+      tags: [programs]
     # --- マニュアルページ → /usr/man/ ---
     - host: "docs/manpages/*.1"
       guest: /usr/man/

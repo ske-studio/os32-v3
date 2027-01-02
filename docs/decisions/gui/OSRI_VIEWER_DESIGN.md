@@ -24,7 +24,7 @@
 
 | ファイル（新規は+、宣言は対応.h） | 1ファイルの責務 |
 |---|---|
-| +`userland/cmds/osriview.c` | 引数、KAPI呼出、結果表示のみ。 |
+| `apps/osriview/osriview.c` (Full) | 引数、KAPI呼出、結果表示のみ。 |
 
 NP21/W と Ra266 の 31k/24k で表示・入力・時間を確かめ、同期モードごとに記録する。
 
@@ -71,13 +71,6 @@ Run... と端末からの起動を全画面の予約前に断る。文言は Run
 終端を含めて収まらない候補は飛ばし、最初に開けたファイルのヘッダで判定する。
 
 ### 試験と受入
-- `tests/support/fixtures/osriview_result/cli.c` の `main` から製品 main を呼ぶ。開始済み・所有者を
-  未開始／WM または開始済み／WM で初期化し、enter 成功だけで開始済み／本人にする。
-  mode と出力先を検査し非ゼロの adapter を返す。show は未開始・非所有なら BUSY、
-  leave は本人と番号を検査し取得を解除。結果出力も記録して順序と回数を照合する。
-- tests/system/osriview_result.py で既存の全結果に enter → show → leave → 出力を要求。
-  取得 BUSY は enter → エラー出力のみ、usage は表示操作ゼロ。
-  変異は取得を飛ばして直接 show、show が負の時だけ leave を省く、結果の文言を leave の前に出す、の 3 本を落とす。
 - A6 は NP21/W・Ra266 の 31k/24k ごとに CUI のシェルから起動する。
   既定画像・静止画像、キー延長・Esc、結果文言、元画面と入力の復帰、再起動成功を記録する。
-- 両機種で Run... から起動すると「cui only: osriview.bin」(ja は「CUI 専用です: osriview.bin」)、GUI 端末の sh から起動すると「sh: osriview.bin: launch failed (-9)」、端末に直に打つと「cui only: /bin/osriview.bin」と断られ、画面は切り替わらず、GUI はそのまま使える。
+- 両機種で Run... から起動すると「cui only: osriview.bin」(ja は「CUI 専用です: osriview.bin」)、GUI 端末の sh から起動すると「sh: osriview.bin: launch failed (-9)」、端末に直に打つと「cui only: /usr/bin/osriview.bin」と断られ、画面は切り替わらず、GUI はそのまま使える。

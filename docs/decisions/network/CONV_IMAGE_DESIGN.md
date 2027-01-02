@@ -65,6 +65,6 @@ PC-98 は libos32host.a をリンクし NORMAL の /bin に置く。起動 FD �
 
 2 巡目の段 3 で描画ライブラリに `gfx2_draw_screen_info(GX *g, int *w, int *h, unsigned long *colors)` を追加する。画面を借りた場合も所有者の描画面の幅・高さとセッションの色数を返す。寿命の条件は `gfx2_draw_screen` と同じ。出力先はすべて必須。
 
-段 4 の `imgview <元>` は両機種で現在の画面を開き、[画像変換](../../design/tools/host_services.md#画像変換) の idx8 を要求する。色表が揃ったら借りた番号だけを書き、1 行ずつ転送し、16 行ごとと末尾で表示する。転送を含む要求の期限は 30 秒。表示後に Esc で画面を閉じて `imgview: cancelled` (0)。引数違いは `usage: imgview src` (3)、画面の取得・描画の失敗は `imgview: display error` (1)。通信と変換の失敗は imgconv と同じ文言と終了値で、先頭は imgview に変わる。
+Full の `imgview <元>` (`apps/imgview/imgview.c`) は両機種で現在の画面を開き、[画像変換](../../design/tools/host_services.md#画像変換) の idx8 を要求する。色表が揃ったら借りた番号だけを書き、1 行ずつ転送し、16 行ごとと末尾で表示する。転送を含む要求の期限は 30 秒。表示後に Esc で画面を閉じて `imgview: cancelled` (0)。引数違いは `usage: imgview src` (3)、画面の取得・描画の失敗は `imgview: display error` (1)。通信と変換の失敗は imgconv と同じ文言と終了値で、先頭は imgview に変わる。
 
-PC-98 標準・PEGC と PowerMac で `imgview /file/pc98splash.png` の構図と Esc 後のシェル復帰を確認する。PowerMac の of_fb は DAC が登録された場合に実パレットを更新し、未登録なら既存の色への最近傍を使う。
+Full を導入した PC-98 標準・PEGC と PowerMac で `imgview /file/pc98splash.png` の構図と Esc 後のシェル復帰を確認する。PowerMac の of_fb は DAC が登録された場合に実パレットを更新し、未登録なら既存の色への最近傍を使う。

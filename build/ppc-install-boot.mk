@@ -61,7 +61,7 @@ HD_USERLAND := $(HD_DIR)/userland.sum
 $(HD_USERLAND): userland-commands apps
 	@mkdir -p $(@D)
 	@set -e; { if [ -f os32-userland/Makefile ]; then \
-	    commands=$$(cat os32-userland/commands); apps=$$(cat os32-userland/apps); \
+	    commands=$$(cat os32-userland/commands os32-userland/usr-commands); apps=$$(cat os32-userland/apps); \
 	    for name in $$commands; do sha256sum build/out/os32-userland/ppc-powermac/$$name.bin os32-userland/$$name.1; done; \
 	    for name in $$apps; do sha256sum build/out/os32-userland/ppc-powermac/$$name.bin; done; \
 	fi; \

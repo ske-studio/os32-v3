@@ -47,7 +47,7 @@ assets/i18n/en.po があれば SDK の common と合わせてヘッダを生成�
 | `include/os32/os32_cpu.h` | CPU の世代は `os32_cpu_family()`、アプリが使える能力 (FPU・MMX・AltiVec など) は `os32_cpu_caps()` で調べる。AltiVec を使えるのは通常のアプリだけ (詳しくは [APP_POLICY](APP_POLICY.md)) |
 | `include/os32/` | KernelAPI の契約 (`os32api.h`, `os32_kapi_shared.h`) |
 | `include/rt/` | ランタイム小物 (`dbgserial.h`, `pkg.h`)。`rt/out.h` を使う時は `crt/out.o` もリンクする |
-| `lib/` | 静的アーカイブ (`libos32gfx2.a` など) |
+| `lib/` | 静的アーカイブ (`libos32gfx2.a`、GUI の共有ライブラリを呼ぶ C 用の `libos32gui.a` など) |
 | `crt/` | スタートアップ (`crt0.o`, `crt0_c.o`, `syscalls.o`, `makebuf.o`, `help.o`) |
 | `link/` | リンカスクリプト (`app.ld`) |
 | `bin/mkos32x.py` | OS32X 実行ファイルヘッダ (v5、64B) の付加。`bin/os32x_hdr.py` を同じ場所に置いて使う |
@@ -247,7 +247,7 @@ USER アプリの target は PC-98 が `x86-pc98`、PowerMac が `ppc-powermac` 
 で呼出し規約・ELF emulation・CRT・台本・Rust 定義・ツールチェーン・旗を引きます。
 `command.mk` は USER の CRT 一式、アプリの入力、書庫と nano のグループ、`-lc -lgcc` の順でリンクします。
 `SHARED` は OS と一緒に配る C コマンドだけに指定します。SDK の既定は空で、静的にリンクします。
-os32-userland では C コマンド 48 本を既定で共有リンクし、`_read` で `os32_yield_tick` を呼んでほかの窓に実行を譲ります。
+os32-userland では C コマンド 46 本を既定で共有リンクし、`_read` で `os32_yield_tick` を呼んでほかの窓に実行を譲ります。
 
 Rust では `RUSTC_WRAPPER=$(OS32_SDK)/bin/rustc_stamp.py` を使い、
 `OS32_SDK_TARGET` に target を指定します（既定は `x86-pc98`）。

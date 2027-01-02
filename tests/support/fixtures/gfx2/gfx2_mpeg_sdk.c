@@ -666,11 +666,53 @@ static int diagnostic(void)
         int early=fault==1 || fault==2;
         if (mpegdiag(60,3)!=!!fault || bad || depth || top!=1 || keys!=!fault ||
             closed!=!early || lines!=(early ? 1 : 25) || item!=(early ? 0 : 24) ||
-            checks!=(fault==0 ? 13 : fault==3 ? 3 : 0) ||
+            checks!=(fault==0 || fault==3 ? 3 : 0) ||
             created!=(fault==0 ? 3 : fault==3 ? 9 : 0) || scratch!=(fault<3 ? 3 : 0) ||
             presented!=!early || submits!=!early) return 17+fault;
     }
     return 0;
+}
+
+static int create_run(u32 a,const GFX2_SurfaceSpec *spec,u32 *sid,GFX2_SurfaceLayout *layout)
+{
+    surfaces[1].d.bytes=spec->bytes;
+    *sid=1;
+    return 0;
+}
+
+static int lock_run(u32 sid,u32 flags,void **va,u32 *pitch)
+{
+    static u32 buffer[1024*1024/4];
+    if (surfaces[1].d.bytes!=sizeof(buffer)) return OS32_ERR_INVAL;
+    int rc=lock(sid,flags,va,pitch);
+    if (!rc) *va=buffer;
+    return rc;
+}
+
+static int submit_run(u32 a,u32 ag,const GFX2_ExtHeader *cmd)
+{
+    const GFX2_ExtList *list=(const void *)cmd;
+    observe(list->check ? 'C' : 'S');
+    if (list->check) return ag==generation ? GFX2_HOW_HW : GFX2_HOW_NOSUPPORT;
+    return ++calls==2 ? OS32_ERR_NOSYS : 0;
+}
+
+static int run_cache(GX *g)
+{
+    struct input c=block(5,16,16,0);
+    api.gfx2_surface_create_ex=create_run;
+    api.gfx2_lock=lock_run;
+    api.gfx2_extended=submit_run;
+    calls=0;
+    g->ag=generation;
+    events="CDS" "DS" "CDS" "C"; /* check, discard lock, submit */
+    const int expected_rc[]={0, OS32_ERR_NOSYS, 0, OS32_ERR_NOSYS};
+    for (int i=0; i<4; ++i) {
+        if (i==3) ++g->ag;
+        int rc=mpeg_run(g,&c.head,&c.item,1,c.level);
+        if (rc!=expected_rc[i]) return 17;
+    }
+    return bad || *events || depth ? 17 : 0;
 }
 
 void _start(void)
@@ -683,5 +725,6 @@ void _start(void)
     GX *resident;
     if (!rc && (gx_enter_wm(&wm,0,&resident) || inter(resident))) rc=10;
     if (!rc) rc=diagnostic();
+    if (!rc) rc=run_cache(&g);
     __asm__ volatile("int $0x80" : : "a"(1), "b"(rc));
 }

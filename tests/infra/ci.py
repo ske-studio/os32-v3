@@ -738,8 +738,8 @@ def main():
             if args.mutate and (row["id"] in (args.check or [])) and len(kept) < len(row["mutations"]):
                 print(f'{row["id"]}: {len(row["mutations"]) - len(kept)} mutations need os32-userland')
             row["mutations"] = kept
-            if row["id"] in {"utils_external", "ime_result", "df_space", "osriview_result",
-                             "imgconv_result", "imgview_result"}:
+            if row["id"] in {"utils_external", "ime_result", "df_space",
+                             "imgconv_result"}:
                 row["unavailable"] = "os32-userland missing: git submodule update --init os32-userland"
     if args.classes:
         if args.command != "run":

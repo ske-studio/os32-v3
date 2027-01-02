@@ -359,12 +359,12 @@ struct g3d_asm_insn { char op[8]; unsigned long sat, cc_update, cond /* 無け�
 #### 窓へ出すための 2 本 (段 L5g。L5 の前)
 - U/transfer.c・os32_gfx2_draw.h: `int gfx2_draw_copy_sid(GXSurface *d, GXRect dr, unsigned long sid, GXRect sr);`
   KAPI で作った面 `sid` (同じ持ち主・`d` と同じ形式) から GX の面へ写す。`gx_surface_live(d)` → `GX_CALL(d->gx, surface_desc, sid, &desc)` → 中だけの `GXSurface view = {.gx = d->gx, .desc = desc}` を作って `gfx2_draw_copy(d, dr, &view, sr, NULL)` → 0 なら `gfx2_draw_flush(d->gx)` (積んだ op が view を指したまま残らないように)。戻りは最初の 0 以外。
-- libos32gui: `int os32gui_surface_copy_sid(u32 surface, int x, int y, unsigned long sid);` (os32_gui_client.h。口の表の末尾 125 番、`SHLIB_NFUNC` 126、`GUI_PROTO_VERSION` は 3 のまま。sdk/gui/stub.c と sdk/rust/os32api/src/gui/stub.rs に 1 本ずつ。PowerMac の C のアプリは libos32gui の静的な版を結ぶので、shlib.rs の関数がそのまま使われる)。
+- libos32gui: `int os32gui_surface_copy_sid(u32 surface, int x, int y, unsigned long sid);` (os32_gui_client.h。口の表の末尾 125 番、`SHLIB_NFUNC` 126、`GUI_PROTO_VERSION` は 3 のまま。sdk/gui/stub.c と sdk/rust/os32api/src/gui/stub.rs に 1 本ずつ。SDK の C アプリは両機種とも libos32gui.a を通じて libos32gui.shlib を呼ぶ)。
   `sid` の面の全体を窓の面の (x, y) へ写す。大きさは `gfx2_surface_desc(sid)` の w・h。切る範囲と損傷の申告は `os32gui_fill_rect` と同じ道を通す (写した矩形を issued にするので、アプリは `os32gui_commit` だけでよい)。面の形式が窓の面と違えば INVAL。成功は 0、失敗は GUI の負の番号。
 
-#### `g3ddemo` (userland/cmds/g3ddemo.c。C)
+#### `g3ddemo` (apps/g3ddemo/g3ddemo.c。C)
 - 引数: `g3ddemo [-t] [-p]`。ほかは使い方を出して 2。
-- 組み方: build/apps.mk に `APP_GRP_g3ddemo = $(DIAG_GUI) $(LIBDIR)/libos32g3d.a $(GFX2_OBJ) $(LIBMATH_OBJ)`、`APP_MSG_NAMES` に `g3ddemo`。build/app.conf に 1 行 (4 列目は無し = 全画面 GFX の宣言を持たない)。userland/deploy.yaml に `/bin/g3ddemo.bin`。
+- 組み方: apps/Makefile で libos32gui・libos32g3d・libos32msg・libos32gfx2・libos32math を結ぶ。apps/app.conf の 4 列目は無し (全画面 GFX の宣言なし)。Full で `/usr/bin/g3ddemo.bin` に入る。
 - **窓か全画面か**: `os32gui_shlib_init(api)` と `os32gui_client_init()` が両方 0 以上なら窓 (GUI の端末から打った時)。違えば全画面 (文字の画面のシェルから打った時)。
   - 窓: 有効な adapter を `gfxdiag` の `run` と同じ探し方で見つけ、`gfx2_draw_attach(a, &g)`。窓は `GuiWinSpec {.rect = {100, 80, 260, 214}, .flags = GUI_WF_DEFAULT, .title = "g3ddemo"}` (中は 256 × 192)。`g3d_open(g, 256, 192, want, &d)`。1 枚ごとに `os32gui_wait(1)` → `os32gui_poll` (QUIT・CLOSE・ESC のキー (scan 0x00) で終わる) → 描く → `g3d_frame(d, &sid)` → `os32gui_surface_copy_sid(os32gui_window_surface(id), 0, 0, sid)` → `os32gui_commit(id)`。
   - 全画面: `gfx2_draw_enter(0, &g)`、`gfx2_draw_screen_info` の w・h で `g3d_open(g, w, h, want, &d)`。1 枚ごとに描く → `g3d_present(d, 0, 0)` → `api->kbd_trygetkey()` が 0x1b なら終わる → `api->sys_yield()`。
@@ -373,7 +373,7 @@ struct g3d_asm_insn { char op[8]; unsigned long sat, cc_update, cond /* 無け�
 - `-p`: 頂点のプログラム (固定の頂点と同じ 5 行: `MOV o.pos.xyz, in.pos` / `RCP o.pos.w, in.pos.w` (装置は w を読む。GFX3D_GEFORCE §4.5) / `MOV o.col0, in.col0` / `MOV o.col1, in.col1` / `MOV o.tex0.xy, in.tex0`) と fragment のプログラム (`!tint = {1, 1, 1, 1}` / `TEX r1, in.tex0, tex2D 0` / `MUL r1, r1, in.col0` / `ADD.sat r1.xyz, r1, in.col1` / `MUL o.color, r1, tint`) を `g3d_asm` → `g3d_program` → `g3d_state` (36) で使い、1 枚ごとに `g3d_fp_constant(d, id, "tint", v)` で色を揺らす。`g3d_open`・`g3d_asm`・`g3d_program` のどれかが NOSYS なら `この装置では使えません` で 1。
 - 窓では自分の PAINT がある時だけ 1 枚描き、各 PAINT の矩形でクリップして写し、commit する。次の 1 枚が要れば INVALIDATE で窓の中の全面を求める。`-t` も写した枚数だけを数える。
 - `-t`: 100 枚を続けて描いて終わる。窓の時は毎周 `os32gui_wait` を通り、枠・ほかの窓・閉じる操作を動かす (描き直しの依頼が残っているので、待たずに戻る)。時間にはその分も入る。画面を閉じた後に 1 行。
-- **文言** (LIBMSG。assets/i18n/ja.po・en.po の `app:g3ddemo`。hexdump と同じ結び方):
+- **文言** (LIBMSG。`apps/assets/i18n/` の ja.po・en.po の `app:g3ddemo`。hexdump と同じ結び方):
 
 | id | ja | en |
 |---|---|---|

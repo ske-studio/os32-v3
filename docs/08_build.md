@@ -79,12 +79,12 @@ SHA-256 を照合。第三者ミラーは使わない。プロキシは `https_p
 ### §8-2 ビルドパイプライン
 
 `libos32cmd.shlib` と同じ版の `cmd_imports.h` から `shared.o` を組み、SDK に収める。
-os32-userland は `SHARED ?= $(filter-out mplay,$(NAMES))` で mplay を除く C コマンド 48 本にこの起動部品を使う。
+os32-userland は `SHARED ?= $(filter-out mplay edit,$(NAMES))` で mplay と edit を除く C コマンド 46 本にこの起動部品を使う。
 ライブラリ本体は Normal の `/sys/lib` に置き、SDK・Minimal・起動 FD には入れない。
 シェルと内蔵コマンド、復旧用の hsync、Rust アプリは引き続き静的にリンクする。
 
-`make all` は `os32-userland/Makefile` があれば機種別 SDK で `os32-userland/commands` と `os32-userland/apps` の一覧から組み、未取得なら外部コマンドと man ページ、GUI アプリ (about・filer・edit_gui)、各プログラム固有の文言を省く。
-`apps/Makefile` があれば `apps/app.conf` の各アプリを組む。未取得なら APPS.PKG には許諾文だけが入る。
+`make all` は `os32-userland/Makefile` があれば機種別 SDK で `os32-userland/commands`・`os32-userland/usr-commands`・`os32-userland/apps` の一覧から組み、未取得なら外部コマンドと man ページ、GUI アプリ (about・filer・edit_gui)、各プログラム固有の文言を省く。
+`apps/Makefile` があれば `apps/app.conf` の各アプリを組む。未取得なら APPS.PKG を作らない。edit と説明書、VZ Editor の許諾文は NORMAL に入る。
 
 候補 SHA を `wt/int-*` に push し、`restructure-build` の同じ run の最新 attempt が選択計画の集計まで成功したことを確かめる。清潔な候補作業木で fetch した origin/main を基点に、計画で選んだ機種の起動記録（媒体なしは `"boots": []`）を揃えて `python3 -B tools/ci/land_gate.py <SHA> --evidence <JSON>` を回す。 [CI 設計](design/tools/ci/ci_v2.md)
 
@@ -842,7 +842,7 @@ python3 tools/mkpkg.py --list packages/NORMAL.PKG                # 中身の一�
 | `MINIMAL.PKG` | `core` + `base` — **CUI のレスキュー兼インストーラ** (下)。カーネル、unicode.bin、shell、filetypes、settings.tsv、install / cdinst / hsync、less / grep / hexdump / lz4 / cfg + 媒体だけの settings.db。FD への収録条件は下の「起動 FD と MINIMAL」 | 1. Minimal 以上 | 13 本 / 861,245 B |
 | `GUI.PKG` | `gui` — gshell、libos32gui.shlib、shlib を使うアプリ (filer / edit_gui / about / 端末 t5a_display)。shlib を使う試験アプリ (gui_demo / gdi_test / v12_api_test …) は `test` のまま DEBUG | 2. Normal 以上 | 13 本 / 3,139,217 B (2026-12-24) |
 | `NORMAL.PKG` | `programs` / `docs` / `data` — コマンドとアプリ (sh / more / find / sort / head / tail / wc / tee / touch / sleep / diff / du / cal / man / ime / v86 …)、man ページ、FEP 辞書 (NORMAL2.PKG に `kkc.dic` と `kkc.con` を収め、ゲストの `/db/` に置く)。**TTF は入れない** (2026-09-30: 日本語 OpenType は同梱しない、サブセット TTF は廃止) | 2. Normal 以上 | 95 本 / 6,569,090 B (2026-09-30、サブセット TTF 3,348,916 B と MGX 7 本を外した後。外す前は 10,130,774 B) |
-| `APPS.PKG` | `apps` — エディタ・ビューア・見本、各説明書と VZ Editor の許諾文 | 3. Full | 19 本 |
+| `APPS.PKG` | `apps` — ビューア・見本と各説明書 | 3. Full | 22 本 |
 | `DEBUG.PKG` | `test` — 試験バイナリと試験用データ | 3. Full | PC-98 は 108 本 / 1,438,543 B、PowerMac は 91 本 / 2,057,762 B (2026-12-25) |
 
 CD の大きさは 630 MB (容量 700 MB の 9 割) まで気にしない (U225)。
@@ -880,7 +880,7 @@ diff / du / cal / man。残すコマンド・FD の profile・インストーラ
 - **パス長**: 格納パスは UTF-8 で 123 バイトまで (`/hd0` 前置 + NUL で 128)。
 - **古い PKG**: `--plan` は出力先の他の `*.PKG` を消す (ISO は `packages/` を丸ごと焼く)。
 - game は CD に入れない。PC-98 の `make external` 後に `make deploy` と `hsync` で配る。
-- 両機種とも、引数なしの `hsync` は Normal で導入した機械にも apps の 9 本と説明書を写す。
+- 両機種とも、引数なしの `hsync` は Normal で導入した機械にも apps の 11 本と説明書を写す。
   許諾文は `hsync sys` で写す。
 - 配布物を確認する項目:
   振り分けの否定側、分割、実物の mkpkg で作った PKG と ISO の中の PKG を読み戻して
@@ -925,7 +925,7 @@ mkpkg が先に断る)。**`core` / `base` に足した物は `fd.exclude` 以�
 HDD に置く救済用の像 `/boot/rescue.img` は、PC-98 では `build/image.mk` が作る。[tools/mkroot_image.py](../tools/mkroot_image.py) `--rescue` が起動 FD の一覧から [build/packages.yaml の `rescue`](../build/packages.yaml) の `exclude` (ローダー・カーネル・profile 等) を除き、`add` (fsck 等) を足して `netcd.cfg` を差し替えた ISO を作り、`tools/mkrescue.py` が圧縮して `vmkernel.lz4` の後ろに付ける。上限は 1 MiB。PowerMac はルート入りの `PPCKERN.ELF` をそのまま使う。
 #### 命令を足す時に書く場所
 
-一般の命令は `os32-userland/` に .c と .1 を置き、commands に名前を足す。
+一般の命令は `os32-userland/` に .c と .1 を置き、`/bin` に置く場合は commands、`/usr/bin` に置く場合は usr-commands に名前を足す。
 GUI アプリは `os32-userland/userland/rust/<名前>/` に置き、同じ木の `userland/rust/Cargo.toml` の members と `apps` に名前を足す。
 本体の命令を足す時は `userland/cmds/<名>.c` を置くと、両機種で自動的に組まれる。
 配備先は `userland/deploy.yaml` に命令ごとに 1 行追加する。
