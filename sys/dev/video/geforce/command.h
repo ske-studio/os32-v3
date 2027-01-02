@@ -182,6 +182,8 @@ int gf2_emit(struct gf2_chan *, u8 subc, u16 method, bool noninc,
              const u32 *data, u16 count, u32 deadline_us);
 int gf2_push_reference(struct gf2_chan *, u32 seq, u32 deadline_us);
 int gf2_kick(struct gf2_chan *);
+/* Complete native method packets, including headers, within gf2_reserve. */
+void gf2_push_reserved(struct gf2_chan *, const u32 *, u32 words);
 
 /* B2 / dmaobj.c. Inclusive [start,limit], class FROM/TO/IN_MEMORY.
  * Register/delete only during INIT or after fence drain + FIFO pause.

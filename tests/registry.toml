@@ -1120,7 +1120,7 @@ expect = "公開 submit の CPU/GF 全画素と番兵が一致し、透明・空
 limits = "GF 呼出先はメモリ描画の模型。実機の発行・走査・期限は別に確認する"
 gates = ["push", "main"]
 mutations = [
-  { id = "gfx_v1_mono_clip_byte_floor", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_hook.c", old = "u32 bit = dx % 8 + j;", new = "u32 bit = j;", fail = "clipped pixels" },
+  { id = "gfx_v1_mono_clip_byte_floor", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_hook.c", old = "u32 shift = dx % 8;", new = "u32 shift = 0;", fail = "clipped pixels" },
   { id = "gfx_v1_mono_clip_transparent", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_hw_submit.c", old = "if (c.key >= 0 && g_backend->mono)", new = "if (g_backend->mono)", fail = "transparent dispatch or submit" },
   { id = "gfx_v1_mono_clip_band_error", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_hook.c", old = "if (rc) return OS32_ERR_IO;\n        dy += rows;", new = "if (rc) return 0;\n        dy += rows;", fail = "second band failure" },
 ]

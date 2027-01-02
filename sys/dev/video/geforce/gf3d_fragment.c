@@ -129,7 +129,8 @@ static int upload(struct gf_v2 *g, u32 first, u32 count, u32 dl)
     };
     struct gf3_rect r = {0, first, SLOT_WORDS, count};
     struct gf3_ram ram = {staging, count * GF3D_FRAG_BYTES, GF3D_FRAG_BYTES};
-    return gf3_ifc(g->g3, &dst, r, &ram, dl);
+    /* Same FIFO as bind_fragment and DRAW. fragment_room fences slot reuse. */
+    return gf3_ifc_emit(g->g3, &dst, r, &ram, dl);
 }
 
 static int fragment_room(struct gf_v2 *g, u32 count, u32 dl)

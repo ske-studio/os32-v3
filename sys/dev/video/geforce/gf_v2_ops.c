@@ -295,24 +295,20 @@ static int emit(void *ctx, const struct gfx2_exec *ex, u32 fence)
         ex = &draw;
     }
     const GFX2_Op *op = ex->op;
-    struct gf3_surface dst, src;
     u32 dl;
     (void)fence;
     struct gf_draw_copy copy;
-    int admitted = gf_v2_plan(g, ex, &copy);
+    /* The issuing quad_plan already validates and sizes the quad.
+     * A keyed overlay (ext path) still needs both passes admitted up front. */
+    int admitted = gf3d_quad_op(op) ? 0 : gf_v2_plan(g, ex, &copy);
     if (admitted) return admitted;
     if (ex->clip.w <= 0 || ex->clip.h <= 0) return 0;
     int rc = gf_v2_deadline(g->ch, GF3_TIMEOUT_US, &dl);
     if (rc) return gf_v2_rc(rc);
     if (gf3d_quad_op(op)) return gf3d_quad_emit(g, ex, dl) ? OS32_ERR_IO : 0;
-    rc = surface_for_gf3(g, ex->dst, &dst);
-    if (rc) return gf_v2_rc(rc);
+    const struct gf3_surface *src = &copy.source, *dst = &copy.target;
     struct gf3_rect r = rect(ex->clip);
     struct gf3_rect sr = {op->sx + ex->clip.x - op->dx, op->sy + ex->clip.y - op->dy, r.w, r.h};
-    if (ex->src) {
-        rc = surface_for_gf3(g, ex->src, &src);
-        if (rc) return gf_v2_rc(rc);
-    }
     if (op->op == GFX2_OP_COPY &&
         (ex->src->pool == GFX2_POOL_GART || ex->dst->pool == GFX2_POOL_GART)) {
         return gf_v2_rc(gf3_m2mf(g->g3, copy.in_dma, copy.out_dma,
@@ -324,39 +320,41 @@ static int emit(void *ctx, const struct gfx2_exec *ex, u32 fence)
         u32 mask = ex->planemask & gf_v2_fullmask(ex->dst->fmt);
         if (mask != gf_v2_fullmask(ex->dst->fmt)) {
             rc = op->op == GFX2_OP_FILL
-                ? gf3_fill_emit(g->g3, &dst, r, op->fg.v, copy.alu, mask, dl)
-                : gf3_copy_emit(g->g3, &src, &dst, sr, r.x, r.y, copy.alu, mask, dl);
+                ? gf3_fill_emit(g->g3, dst, r, op->fg.v, copy.alu, mask, dl)
+                : gf3_copy_emit(g->g3, src, dst, sr, r.x, r.y, copy.alu, mask, dl);
             return rc ? OS32_ERR_IO : 0;
         }
         bool custom = (op->flags & GFX2_F_PAT) || op->rop != (op->op == GFX2_OP_FILL ? 0xf0 : 0xcc);
         if (custom) {
             struct gf3_pattern p = pattern(ex);
-            rc = gf3_rop3_set(g->g3, subc, op->rop, &p, dst.fmt, dl);
+            rc = gf3_rop3_set(g->g3, subc, op->rop, &p, dst->fmt, dl);
             if (rc) return OS32_ERR_IO; /* partial state must take LOST */
             alu = GF3_ALU_KEEP;
         }
         rc = op->op == GFX2_OP_FILL
-            ? gf3_fill_emit(g->g3, &dst, r, op->fg.v, alu, ~0u, dl)
-            : gf3_copy_emit(g->g3, &src, &dst, sr, r.x, r.y, alu, ~0u, dl);
+            ? gf3_fill_emit(g->g3, dst, r, op->fg.v, alu, ~0u, dl)
+            : gf3_copy_emit(g->g3, src, dst, sr, r.x, r.y, alu, ~0u, dl);
         if (custom) {
-            int restore = gf3_rop3_set(g->g3, subc, 0xcc, 0, dst.fmt, dl);
+            int restore = gf3_rop3_set(g->g3, subc, 0xcc, 0, dst->fmt, dl);
             if (restore) return OS32_ERR_IO;
         }
         return gf_v2_rc(rc);
     }
     if (op->op == GFX2_OP_STRETCH)
-        return gf_v2_rc(gf3_scale_emit(g->g3, &src, &dst,
+        return gf_v2_rc(gf3_scale_emit(g->g3, src, dst,
             (struct gf3_rect){op->sx, op->sy, op->sw, op->sh},
             (struct gf3_rect){op->dx, op->dy, op->dw, op->dh}, r, !!(op->flags & GFX2_F_FILTER), dl));
     struct gf3_ram ram = {(void *)ex->cpu, ex->cpu_pitch * op->dh, ex->cpu_pitch};
     if (op->op == GFX2_OP_MONO) {
-        return gf_v2_rc(gf3_mono_emit(g->g3, &dst, (struct gf3_rect){op->dx, op->dy, op->dw, op->dh},
+        return gf_v2_rc(gf3_mono_emit(g->g3, dst, (struct gf3_rect){op->dx, op->dy, op->dw, op->dh},
             &ram, op->fg.v, op->bg.v, !!(op->bg.x & GFX2_CX_TRANSPARENT), r, dl));
     }
-    u32 cpp = dst.fmt == GF3_INDEX8 ? 1 : dst.fmt == GF3_RGB565 ? 2 : 4;
+    u32 cpp = dst->fmt == GF3_INDEX8 ? 1 : dst->fmt == GF3_RGB565 ? 2 : 4;
     ram.ptr = (void *)(ex->cpu + (r.y - op->dy) * ex->cpu_pitch + (r.x - op->dx) * cpp);
     ram.bytes -= (const u8 *)ram.ptr - ex->cpu;
-    return gf_v2_rc(gf3_upload(g->g3, &dst, r, &ram, false, dl));
+    /* HAL commits a reference on this FIFO before any CPU access. */
+    if (!copy.staging) return gf_v2_rc(gf3_ifc_emit(g->g3, dst, r, &ram, dl));
+    return gf_v2_rc(gf3_upload(g->g3, dst, r, &ram, true, dl));
 }
 
 static int readback(void *ctx, const struct gfx2_exec *ex, u8 *buf)

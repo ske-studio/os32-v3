@@ -34,20 +34,44 @@ int flush_texture(struct gf_v2 *g, u32 dl)
     return rc ? rc : word(g, 0x1fd8, 1, dl);
 }
 
-int gf3d_defaults(struct gf_v2 *g, u32 dl)
+int gf3d_defaults(struct gf_v2 *g, bool backing, u32 dl)
 {
-    static const struct { u16 method; u32 value; } defaults[] = {
-        {0x1dac, 0}, {0x147c, 0}, {0x1ee8, 0}, {0x1d7c, 0xffff0000},
-        {0x1478, 0}, {0x1e98, 0x01000000}
+    /* Same packet boundaries as gf3d_state with zero blend/depth/raster,
+     * followed by flush_texture and three vertex-cache invalidations. */
+#define METHOD(m, n) (((n) << GF2_METHOD_COUNT_SHIFT) | (GF3D_SUBC << GF2_METHOD_SUBCHANNEL_SHIFT) | (m))
+#define TEX_OFF(i) METHOD(0x1a0c + 32 * (i), 1), 0
+    static const u32 defaults[] = {
+        TEX_OFF(0), TEX_OFF(1), TEX_OFF(2), TEX_OFF(3),
+        TEX_OFF(4), TEX_OFF(5), TEX_OFF(6), TEX_OFF(7),
+        TEX_OFF(8), TEX_OFF(9), TEX_OFF(10), TEX_OFF(11),
+        TEX_OFF(12), TEX_OFF(13), TEX_OFF(14), TEX_OFF(15),
+        METHOD(0x1dac, 1), 0, METHOD(0x147c, 1), 0, METHOD(0x1ee8, 1), 0,
+        METHOD(0x1d7c, 1), 0xffff0000, METHOD(0x1478, 1), 0, METHOD(0x1e98, 1), 0x01000000,
+        METHOD(0x0374, 1), 0, METHOD(0x0300, 1), 0, METHOD(0x036c, 2), 0, 0xfff0,
+        METHOD(0x0310, 1), 0, METHOD(0x031c, 1), 0, METHOD(0x0324, 1), 0x01010101,
+        METHOD(0x0304, 3), 0, 0x0200, 0, METHOD(0x0a6c, 3), 0x0200, 0, 0,
+        METHOD(0x0380, 3), 0, 0, 0, METHOD(0x0328, 2), 0, 0xff, METHOD(0x0348, 1), 0,
+        METHOD(0x0368, 1), 0x1d01, METHOD(0x1828, 6), 0x1b02, 0x1b02, 0x0405, 0x0900, 0, 0,
+        METHOD(0x0a60, 3), 0, 0, 0, METHOD(0x03b8, 2), 8, 0,
+        METHOD(0x142c, 1), 0, METHOD(0x1ee0, 1), 0x3f800000,
+        METHOD(0x1454, 1), 0, METHOD(0x1d78, 1), 1,
+        METHOD(0x1710, 1), 0, METHOD(0x1fd8, 1), 2, METHOD(0x1fd8, 1), 1,
+        METHOD(0x1718, 1), 0, METHOD(0x1718, 1), 0, METHOD(0x1718, 1), 0
     };
-    struct gfx2_3d_state st = {0};
+#undef TEX_OFF
+#undef METHOD
     int rc = gf3d_room(g->ch, GF3D_DEFAULT_WORDS, GF3D_DEFAULT_WORDS, dl);
-    for (u32 i = 0; !rc && i < 16; ++i) rc = word(g, 0x1a0c + 32 * i, 0, dl);
-    for (u32 i = 0; !rc && i < sizeof(defaults) / sizeof(defaults[0]); ++i)
-        rc = word(g, defaults[i].method, defaults[i].value, dl);
-    if (!rc) rc = gf3d_state(g, NULL, &st, dl);
-    if (!rc) rc = flush_texture(g, dl);
-    for (u32 i = 0; !rc && i < 3; ++i) rc = word(g, 0x1718, 0, dl);
+    /* The second pass of a keyed overlay immediately follows video_texture.
+     * Only units 0..2 could have been enabled since the first reset. */
+    if (!rc) {
+        u32 words = sizeof(defaults) / sizeof(defaults[0]);
+        if (backing) {
+            gf2_push_reserved(g->ch, defaults, 3 * 2);
+            gf2_push_reserved(g->ch, defaults + 16 * 2, words - 16 * 2);
+        } else {
+            gf2_push_reserved(g->ch, defaults, words);
+        }
+    }
     return rc;
 }
 
@@ -197,6 +221,6 @@ int gf3d_emit(struct gf_v2 *g, const struct gfx2_ext *x)
     if (need.frags && gf3d_fragment_upload(g, x, dl)) return OS32_ERR_IO;
     u32 words = need.words + GF3D_GROUP_WORDS;
     if (gf2_reserve(g->ch, words > GF2_RESERVE_MAX ? GF2_RESERVE_MAX : words, dl) ||
-        gf3d_defaults(g, dl) || gf3d_walk(g, x, 1, dl, &need)) return OS32_ERR_IO;
+        gf3d_defaults(g, false, dl) || gf3d_walk(g, x, 1, dl, &need)) return OS32_ERR_IO;
     return 0;
 }

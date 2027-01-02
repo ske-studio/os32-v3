@@ -18,6 +18,9 @@ static void finish(int rc)
 static int clock_us(void *opaque, u32 *now)
 { (void)opaque; *now = 100; return 0; }
 int gf2_fault_check(struct gf2_chan *ch) { CHECK(ch == &channel); return 0; }
+int gf3_ifc_emit(struct gf3_ctx *c, const struct gf3_surface *s, struct gf3_rect r,
+                 const struct gf3_ram *ram, u32 dl)
+{ __builtin_trap(); }
 int gf3_ifc(struct gf3_ctx *c, const struct gf3_surface *s, struct gf3_rect r,
             const struct gf3_ram *ram, u32 dl)
 { (void)c; (void)s; (void)r; (void)ram; (void)dl; finish(250); return 0; }
