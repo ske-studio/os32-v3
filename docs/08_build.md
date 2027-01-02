@@ -372,7 +372,7 @@ Makefile ターゲットとの対応 (`build/deploy.mk`)。**このリポジト�
 | `make prune-source-extra` / `make prune-source-extra-delete` | HostDrv 配備元の名札外ファイルを一覧 (dry-run) / 削除。拡張子を限定せず、設定保護・allow-list は除外。正典は 票 T2H_EXTERNAL_GATE |
 | `make prune-stale` / `make prune-stale-delete` | 配備先 (HostDrv + NHD) に残ったマニフェストに無い *.bin を一覧 / 削除。deploy 系は既定で削除まで行う (`NO_PRUNE=1` で一覧のみ) |
 | `make sdk-dist` / `make clean-sdk` | 選択機種の `build/dist/os32-sdk-<KAPI>-<target>.tar.gz` を作る／その機種の SDK と配布物を削除する。両機種の見本は `sdk/example/console`。PowerMac は `ARCH=ppc PLATFORM=powermac` を付ける。 |
-| `make apps` / `make game` | 外部リポジトリ (git submodule `apps/` = os32-apps、`game/` = os32-game) を SDK 経由でビルド。空なら `git submodule update --init` を促す |
+| `make apps` / `make game` | 外部リポジトリ (git submodule `apps/` = os32-apps、`game/` = os32-game) を SDK 経由でビルド。空なら `git submodule update --init` を促す。PowerMac は `make ARCH=ppc PLATFORM=powermac apps game` で、成果物は `build/out/external/ppc-powermac/` |
 | `make external` | H-7 の再開条件 (票 T2H_EXTERNAL_GATE) を満たし承認後に、上記 2 つをまとめてビルド。再開後は KAPI / SDK ライブラリ変更時にも再ビルドする。ポインタ更新条件は下記参照 |
 | `make clean-external` | 外部リポジトリの生成物を削除 |
 | `make deploy` → ゲストで `hsync` | HostDrv 経由の配送 — 再起動不要。全体同期では `/sys` のうち `/sys/lib/libos32cmd.shlib` だけをコマンドと一緒に写す。中断や `hsync bin`・`hsync sys` の片方だけの更新で版がずれたら、引数なしの `hsync` で揃える |

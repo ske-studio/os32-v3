@@ -436,6 +436,9 @@ include build/ppc-user.mk
 $(KB_OUT)/root-manifest.json: $(KB_INSTALLERS)
 SDK_OUT = build/sdk-ppc
 include build/sdk.mk
+EXT_OUT = build/out/external/ppc-powermac
+EXT_BEGIN = :
+include build/external.mk
 include build/mucom.mk
 ifeq ($(IMAGE),powermac)
 ifneq ($(filter 1,$(PPC_FD_PROFILE) $(PPC_C_GUI)),1)

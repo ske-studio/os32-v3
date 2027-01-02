@@ -117,6 +117,7 @@ def verify(config):
         raise Failure("tail missed file end")
     check("tail -1 big", expected=b"X\n")
     check("tail -2", data, b"".join(lines[-2:]))
+    check("tail -n +6000", data, b"".join(lines[5999:]))
     warning = b"tail: requested lines exceed the last 64 KiB of pipe input\n"
     if run("tail -7000", data, status=1, error=warning) != data[-65536:]:
         raise Failure("tail pipe suffix")
