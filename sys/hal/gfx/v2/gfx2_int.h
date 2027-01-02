@@ -109,6 +109,15 @@ int gfx2_caller_get(struct gfx2_caller *);
 int gfx2_caps_from_v1(struct gfx2_adapter *, GFX2_Caps *);
 void gfx2_caps_refresh(struct gfx2_adapter *a);
 struct gfx2_surf *gfx2_find_alias(u32 adapter, u32 head, u32 role);
+
+/* The surface this head shows: an application scan, or the borrowed display. */
+static inline struct gfx2_surf *gfx2_head_scan(struct gfx2_adapter *a, u32 head)
+{
+    u32 sid = a->head[head].scan_sid;
+    return sid ? &gfx2_surfs[sid % GFX2_MAX_SURFACES] :
+                 gfx2_find_alias(a->index, head, GFX2_ROLE_DISPLAY);
+}
+
 void gfx2_draw_publish(struct gfx2_surf *s, const struct gfx2_alias_desc *desc);
 int gfx2_binding_get(struct gfx2_adapter *a, u32 head, struct gfx2_binding **out);
 int gfx2_planar_bound(void);

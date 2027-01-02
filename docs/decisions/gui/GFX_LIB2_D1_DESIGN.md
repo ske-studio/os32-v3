@@ -144,7 +144,7 @@ saved は機種所有の確定済み4面、DRAW は未確定分を含む RAM。�
 ```c
 int gfx2_copy_window(u32 window, GXRect src, int dx, int dy); /* B の thunk 先 */
 int gfx2_copy_bound_rect(struct gfx2_surf *s, GXRect src, struct gfx2_binding *draw, GXRect dst);
-int gfx2_commit_bound(struct gfx2_binding *draw, GXRect dst); /* 新設、§2.3 の同期確定 */
+int gfx2_commit_bound(struct gfx2_binding *draw, GXRect dst); /* 新設、§2.3 の確定 */
 int gfx2_bind_window(u32 win,u32 a,u32 ag,u32 sid,u32 sg,u32 w,u32 h);
 int gfx2_unbind_window(u32 win);
 ```

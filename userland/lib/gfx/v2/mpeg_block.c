@@ -35,10 +35,19 @@ static int describe(GX *g, const GFX2_VideoFrame *frames[3])
 
 void mpeg_residual(const GFX2_MpegHead *head, const GFX2_MpegItem *c, u32 b, const u32 *level, short residual[64])
 {
-    if (mpeg_residual_fast(head, c, b, level, residual)) return;
     u32 words[65];
     int intra = c->pred ? 0 : 8 >> head->dc_precision;
-    u32 n = mpeg_iq_words(head->matrix[!intra], c->scale, intra,
+    u32 n;
+    if (head->flags & GFX2_MPEG_HEAD_LENT) {
+        n = c->n[b];
+        for (u32 i = 0; i < n; ++i)
+#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+            words[i] = __builtin_bswap32(level[i]);
+#else
+            words[i] = level[i];
+#endif
+    } else if (mpeg_residual_fast(head, c, b, level, residual)) return;
+    else n = mpeg_iq_words(head->matrix[!intra], c->scale, intra,
                           head->flags & GFX2_MPEG_HEAD_MPEG1, level, c->n[b], words);
     /* 端数合わせで直流だけの block にも位置 63 の語が残る。 */
     int dc = 0, tail = 0;
@@ -150,6 +159,8 @@ int gfx2_mpeg_items(GX *g, const GFX2_MpegHead *head, const GFX2_MpegItem *mb,
     if (!head || !mb) return OS32_ERR_INVAL;
     rc = mpeg_picture(head);
     if (rc) return rc;
+    int lent = head->flags & GFX2_MPEG_HEAD_LENT;
+    if (lent && !(level = mpeg_lent(g, n, &mb))) return OS32_ERR_IO;
     u32 cols = head->dst.w / 16, rows = head->dst.h / (head->picture ? 32 : 16);
     int full = head->dst.fmt == GFX2_VIDEO_FMT_NV12 && n == cols * rows, out = 0;
     for (u32 i = 0; i < n; ++i) {
@@ -165,6 +176,7 @@ int gfx2_mpeg_items(GX *g, const GFX2_MpegHead *head, const GFX2_MpegItem *mb,
         rc = mpeg_run(g, head, mb, n, level);
         if (!rc) return GFX2_HOW_HW;
         if (rc != OS32_ERR_NOSYS) return rc;
+        if (lent && !(level = mpeg_lent(g, n, &mb))) return OS32_ERR_IO;
     }
     if (!out && (routes & 2) && full) {
         rc = mpeg_planes(g, head, mb, n, level);

@@ -238,16 +238,44 @@ static int sample(const uint8_t *p, unsigned bits)
 {
     if (bits == 8)
         return ((int)p[0] - 128) * 256;
-    unsigned raw = p[0] | ((unsigned)p[1] << 8);
-    return (int)(raw ^ 32768u) - 32768;
+    uint16_t raw;
+    __builtin_memcpy(&raw, p, sizeof raw);
+#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+    raw = __builtin_bswap16(raw);
+#endif
+    return (int16_t)raw;
 }
 
-static void render_voice(Voice *v, int32_t *out, uint32_t frames, uint32_t step,
-                         SndlMixRecord record, void *ctx)
+/* S16 times a gain in [0, ONE] fits even at -32768 * 65536. */
+static int scaled(int sample_value, uint32_t gain)
+{
+    return sample_value * (int32_t)gain / (int32_t)ONE;
+}
+
+/* Keep the two phase words in registers on i386. Q32.32 gives the frame
+ * directly in the high word; span boundaries still use the full Q16 position. */
+static __attribute__((noinline))
+void mix_span(const Voice *v, int32_t *dst, const uint8_t *pcm,
+              uint32_t n, uint64_t phase, uint64_t step)
 {
     unsigned width = v->fmt.bits / 8;
     unsigned stride = width * v->fmt.channels;
-    for (uint32_t off = 0; off < frames && v->head;) {
+    int32_t *end = dst + 2 * n;
+    while (dst < end) {
+        const uint8_t *p = pcm + (phase >> 32) * stride;
+        int left = sample(p, v->fmt.bits);
+        int right = v->fmt.channels == 1 ? left : sample(p + width, v->fmt.bits);
+        *dst++ += scaled(left, v->left);
+        *dst++ += scaled(right, v->right);
+        phase += step;
+    }
+}
+
+static void render_voice(Voice *v, int32_t *out, int16_t *direct, uint32_t frames, uint32_t step,
+                         SndlMixRecord record, void *ctx)
+{
+    uint32_t off = 0;
+    while (off < frames && v->head) {
         Buffer *b = v->head;
         uint64_t pos = ((uint64_t)v->frame << 16) + v->phase;
         uint64_t end = (uint64_t)b->frames << 16;
@@ -262,13 +290,16 @@ static void render_voice(Voice *v, int32_t *out, uint32_t frames, uint32_t step,
                             b->flags ? b->frames : 0, boundary && !b->flags};
         if (!record(ctx, &span))
             break;
-        for (uint32_t i = 0; i < n; ++i, pos += step) {
-            const uint8_t *p = b->pcm + (pos >> 16) * stride;
-            int left = sample(p, v->fmt.bits);
-            int right = v->fmt.channels == 1 ? left : sample(p + width, v->fmt.bits);
-            out[2 * (off + i)] += (int64_t)left * v->left / ONE;
-            out[2 * (off + i) + 1] += (int64_t)right * v->right / ONE;
+        uint64_t phase = pos << 16;
+        uint64_t delta = (uint64_t)step << 16;
+        if (direct) {
+            /* Both ends are interleaved S16LE, including on big endian hosts. */
+            for (uint32_t i = 0; i < n; ++i, phase += delta)
+                __builtin_memcpy(direct + 2 * (off + i), b->pcm + (phase >> 32) * 4, 4);
+        } else {
+            mix_span(v, out + 2 * off, b->pcm, n, phase, delta);
         }
+        pos += (uint64_t)n * step;
         off += n;
         if (boundary && b->flags)
             pos %= end;
@@ -283,14 +314,21 @@ static void render_voice(Voice *v, int32_t *out, uint32_t frames, uint32_t step,
         v->frame = pos >> 16;
         v->phase = pos & (ONE - 1);
     }
+    if (direct) {
+        uint32_t silence = 0;
+        for (; off < frames; ++off)
+            __builtin_memcpy(direct + 2 * off, &silence, sizeof silence);
+    }
 }
 
-int sndl_mix_render(int32_t *out, uint32_t frames, uint32_t rate,
-                     SndlMixRecord record, void *ctx)
+static int render(int32_t *out, int16_t *pcm, uint32_t frames, uint32_t rate,
+                  SndlMixRecord record, void *ctx)
 {
     if (!rate || !out || !record || frames > 1024)
         return -1;
     /* Validate the whole block before recording or advancing any voice. */
+    unsigned index = 0;
+    unsigned active = 0;
     uint32_t steps[SNDL_VOICE_MAX];
     for (unsigned i = 0; i < SNDL_VOICE_MAX; ++i) {
         if (!voices[i].playing)
@@ -299,23 +337,53 @@ int sndl_mix_render(int32_t *out, uint32_t frames, uint32_t rate,
         if (scaled < rate || scaled > (uint64_t)UINT32_MAX * rate)
             return -1;
         steps[i] = scaled / rate;
+        if (voices[i].head) { /* a voice stays playing after its queue drains */
+            index = i;
+            ++active;
+        }
+    }
+    Voice *single = &voices[index];
+    if (pcm && active == 1 && single->fmt.enc == SND2_ENC_S16LE &&
+        single->fmt.channels == 2 && single->left == ONE && single->right == ONE) {
+        render_voice(single, out, pcm, frames, steps[index], record, ctx);
+        return 0;
+    }
+    if (pcm) {
+        for (uint32_t i = 0; i < frames; ++i)
+            out[2 * i] = out[2 * i + 1] = 0;
     }
     for (unsigned i = 0; i < SNDL_VOICE_MAX; ++i)
         if (voices[i].playing)
-            render_voice(&voices[i], out, frames, steps[i], record, ctx);
+            render_voice(&voices[i], out, 0, frames, steps[i], record, ctx);
+    if (pcm) sndl_mix_finish(out, pcm, frames);
     return 0;
+}
+
+int sndl_mix_render(int32_t *out, uint32_t frames, uint32_t rate,
+                     SndlMixRecord record, void *ctx)
+{
+    return render(out, 0, frames, rate, record, ctx);
+}
+
+int sndl_mix_block(int32_t *out, int16_t *pcm, uint32_t frames, uint32_t rate,
+                   SndlMixRecord record)
+{
+    return render(out, pcm, frames, rate, record, 0);
 }
 
 void sndl_mix_finish(const int32_t *stereo, int16_t *out, uint32_t frames)
 {
-    unsigned char *bytes = (unsigned char *)out;
     for (uint32_t i = 0; i < frames; ++i) {
+        uint32_t pair = 0;
         for (unsigned ch = 0; ch < 2; ++ch) {
             int32_t s = *stereo++;
             uint16_t value = s > 32767 ? 32767 : s < -32768 ? -32768 : s;
-            *bytes++ = (unsigned char)value;
-            *bytes++ = (unsigned char)(value >> 8);
+            pair |= (uint32_t)value << (16 * ch);
         }
+#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+        pair = __builtin_bswap32(pair);
+#endif
+        __builtin_memcpy(out + 2 * i, &pair, sizeof pair);
     }
 }
 

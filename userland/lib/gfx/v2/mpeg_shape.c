@@ -1,4 +1,5 @@
 #include "mpeg_int.h"
+#include <stdint.h>
 
 static int valid_frame(const GFX2_VideoFrame *f)
 {
@@ -61,9 +62,24 @@ static int inside(int origin, int delta, int size, int limit)
 int mpeg_shape(const GFX2_MpegHead *head, const GFX2_MpegItem *c)
 {
     if (c->cbp > 63) return OS32_ERR_INVAL;
-    for (u32 b = 0; b < 6; ++b)
-        if (c->n[b] > 64 || !!c->n[b] != !!(c->cbp & (32u >> b)))
-            return OS32_ERR_INVAL;
+    if (!c->cbp || c->cbp == 63) {
+        uint32_t a, b;
+        __builtin_memcpy(&a, c->n, 4);
+        __builtin_memcpy(&b, c->n + 2, 4);
+        if (!c->cbp) {
+            if (a | b) return OS32_ERR_INVAL;
+        } else {
+            /* 上位を除いて足すと桁上がりは隣に届かない。+63 で 65 以上、+127 で非 0。 */
+            uint32_t x = a & 0x7f7f7f7fu, y = b & 0x7f7f7f7fu;
+            uint32_t large = a | b | (x + 0x3f3f3f3fu) | (y + 0x3f3f3f3fu);
+            uint32_t present = (x + 0x7f7f7f7fu) & (y + 0x7f7f7f7fu);
+            if ((large | ~present) & 0x80808080u) return OS32_ERR_INVAL;
+        }
+    } else {
+        for (u32 b = 0; b < 6; ++b)
+            if (c->n[b] > 64 || !!c->n[b] != !!(c->cbp & (32u >> b)))
+                return OS32_ERR_INVAL;
+    }
     if (c->mbx >= head->dst.w / 16 || c->mby >= head->dst.h / (head->picture ? 32 : 16) ||
         c->dct > 1 || (head->picture && !c->dct) || c->pred > 4 ||
         (c->pred == GFX2_MPEG_PRED_FRAME && head->picture) ||

@@ -33,6 +33,9 @@ typedef int (*SndlMixRecord)(void *ctx, const SndlMixSpan *span);
 /* Return -1 before any output or voice change on an invalid argument or step. */
 int sndl_mix_render(int32_t *stereo, uint32_t frames, uint32_t rate,
                      SndlMixRecord record, void *ctx);
+/* Live output owns both the accumulator and the S16LE destination. */
+int sndl_mix_block(int32_t *out, int16_t *pcm, uint32_t frames, uint32_t rate,
+                   SndlMixRecord record);
 void sndl_mix_finish(const int32_t *stereo, int16_t *out, uint32_t frames);
 void sndl_mix_played(uint32_t voice, uint32_t buf_id);
 int sndl_mix_position(unsigned long voice, unsigned long *buf_id, unsigned long *frame);

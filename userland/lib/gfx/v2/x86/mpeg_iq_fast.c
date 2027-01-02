@@ -56,7 +56,7 @@ u32 iq_groups(const i16 weight[64], int intra, int odd, const u32 *level,
             x = _mm_add_pi16(x, sign);
         }
         __m64 w = flat ? *(const __m64_u *)weight :
-            _mm_unpacklo_pi32(pair(weight, level), pair(weight, level + 2));
+            _mm_or_si64(pair(weight, level), _mm_slli_si64(pair(weight, level + 2), 32));
         __m64 lo = _mm_mullo_pi16(x, w), hi = _mm_mulhi_pi16(x, w);
         __m64 v = _mm_packs_pi32(divide32(_mm_unpacklo_pi16(lo, hi)),
                                   divide32(_mm_unpackhi_pi16(lo, hi)));

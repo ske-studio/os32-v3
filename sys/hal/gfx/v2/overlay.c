@@ -183,9 +183,7 @@ static int overlay_blit(struct layer_head *h, GFX2_VideoOverlaySet rec,
 {
     if (!h->bind->backing) return OS32_ERR_NOSYS;
     struct gfx2_adapter *a = gfx2_adapter_get(h->a);
-    u32 sid = a->head[h->head].scan_sid;
-    struct gfx2_surf *front = sid ? &gfx2_surfs[sid % GFX2_MAX_SURFACES] :
-                              gfx2_find_alias(a->index, h->head, GFX2_ROLE_DISPLAY);
+    struct gfx2_surf *front = gfx2_head_scan(a, h->head);
     if (!front) return OS32_ERR_NOSYS;
     rec.h = (GFX2_ExtHeader){GFX2_EXT_OVERLAY_SET, sizeof(rec)};
     rec.check = 0;

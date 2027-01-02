@@ -190,6 +190,24 @@ int gf_draw_present(u32 head, const struct gfx2_surf *draw, struct gf3_rect r)
     return write_front(head, draw, r, NULL);
 }
 
+/* Same copy as front_rows, left in the channel. The HAL records its fence. */
+int gf_draw_present_emit(u32 head, const struct gfx2_surf *draw, struct gf3_rect r)
+{
+    const struct gf4_test_ops *ops = gf_v2_disp();
+    if (!ops || !ops->ctx || !ops->ctx->state || head >= GF4_HEADS ||
+        !ops->ctx->state->head[head].enabled || gf_mirror[head].surf) return OS32_ERR_NOSYS;
+    struct gf4_ctx *c = ops->ctx;
+    const struct gf3_surface *front = &ops->ctx->state->head[head].front;
+    struct gf3_surface v;
+    u32 dl;
+    int rc = draw_view(draw, r, &v);
+    if (rc) return rc;
+    if (gf3_copy_check(c->accel, &v, front, r, r.x, r.y)) return OS32_ERR_NOSYS;
+    rc = gf_v2_deadline(c->ch, GF3_TIMEOUT_US, &dl);
+    if (!rc) rc = gf3_copy_emit(c->accel, &v, front, r, r.x, r.y, 3, U32_MAX, dl);
+    return gf_v2_rc(rc);
+}
+
 int gf_draw_front(u32 head, struct gf3_rect r, const void *in)
 {
     return write_front(head, NULL, r, in);

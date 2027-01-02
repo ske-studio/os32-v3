@@ -74,6 +74,12 @@ static int present(void *ctx, const struct gfx2_rect *r)
     return gf_draw_present(d->head, d->surf, (struct gf3_rect){r->x,r->y,r->w,r->h});
 }
 
+static int present_emit(void *ctx, const struct gfx2_rect *r)
+{
+    struct gf_draw *d = ctx;
+    return gf_draw_present_emit(d->head, d->surf, (struct gf3_rect){r->x,r->y,r->w,r->h});
+}
+
 static int front_row(void *ctx, int x, int y, u32 n, const void *in)
 {
     struct gf_draw *d = ctx;
@@ -128,5 +134,6 @@ static int origin(void *ctx, int row)
 const struct native_ops gf_draw_ops = {
     .native_mode=native_mode, .bind_screen=bind_screen, .check_native=check_native,
     .run_native=run_native, .rows=rows, .present = present,
+    .present_emit = present_emit,
     .front_row = front_row, .origin = origin, .palette=gf_v2_apply_palette
 };

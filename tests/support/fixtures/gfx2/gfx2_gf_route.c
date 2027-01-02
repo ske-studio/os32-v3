@@ -65,7 +65,7 @@ int gf4_ddc_probe(struct gf4_ctx *c,u8 bus,u32 dl) { return GF4_EDDC; }
 i32 gf4_flip_complete(struct gf4_ctx *c,u8 h,u32 dl) { pc98_host_exit(3); }
 int gf2_fault_check(struct gf2_chan *c) { return 0; }
 int gf2_fence_poll(struct gf2_chan *c,struct gf2_fence f,int *done) { if (ROUTE_CASE<4) pc98_host_exit(3); *done=0; return 0; }
-static u32 waited, fills, blits, need_wait, fill_dst;
+static u32 waited, fills, blits, fill_dst;
 int gf2_fence_wait(struct gf2_chan *c,struct gf2_fence f,u32 dl) { waited=f.seq; return 0; }
 int gf2_fence_emit(struct gf2_chan *c,struct gf2_fence *f,u32 dl) { *f=(struct gf2_fence){1,++c->seq}; return 0; }
 int gf2_emit(struct gf2_chan *c,u8 sub,u16 method,bool ni,const u32 *data,u16 n,u32 dl)
@@ -73,7 +73,6 @@ int gf2_emit(struct gf2_chan *c,u8 sub,u16 method,bool ni,const u32 *data,u16 n,
     static u32 src, dst, sp, dp, color;
     static bool download;
     ++emits;
-    if (need_wait && waited!=need_wait) pc98_host_exit(12);
     if (ROUTE_CASE==4 && sub==GF3_SUBC_SURFACE2D && method==0x300 && n==4) {
         if (data[0]!=1) pc98_host_exit(3);
         sp=data[1]&0xffff; dp=data[1]>>16; src=data[2]; dst=data[3];
@@ -91,7 +90,7 @@ int gf2_emit(struct gf2_chan *c,u8 sub,u16 method,bool ni,const u32 *data,u16 n,
             else kmemcpy(gf_bar1+to,gf_bar1+from,w);
         }
         if (fill) { ++fills; fill_dst=dst; }
-        else { ++blits; need_wait=0; }
+        else ++blits;
     }
     if (ROUTE_CASE==4 && (sub==GF3_SUBC_SURFACE2D || sub==GF3_SUBC_MISC ||
                           sub==GF3_SUBC_GDI || sub==GF3_SUBC_BLIT)) return 0;
@@ -340,6 +339,9 @@ static void direct(u32 a,u32 gen)
     u32 before=blits;
     if (gfx2_present_draw(a,0,12,1,1,1) || blits!=before+1 ||
         gf_bar1[s->gpu_off+W+12]!=0x31 || p[0][W+12] || p[1][W+12]) pc98_host_exit(11);
+    if (waited==channel.seq || s->last_write!=adapter->fence.issued ||
+        adapter->head[0].binding.backing->last_read!=adapter->fence.issued ||
+        gfx2_surf_quiesce(s,GF3_TIMEOUT_US) || waited!=channel.seq) pc98_host_exit(11);
     if (gfx2_head_restore_v1(adapter,0) || state.head[0].front.off) pc98_host_exit(11);
     u32 filled=fills;
     submit(a,gen,(GFX2_Op){.op=GFX2_OP_FILL,.dst=d[0],.rop=GFX2_ROP_PATCOPY,
@@ -347,12 +349,11 @@ static void direct(u32 a,u32 gen)
     submit(a,gen,(GFX2_Op){.op=GFX2_OP_COPY,.src=d[0],.dst=d[0],.rop=GFX2_ROP_SRCCOPY,
         .sx=16,.sy=1,.sw=2,.sh=1,.dx=18,.dy=1,.dw=2,.dh=1});
     if (fills!=filled+1 || blits!=before+2 || waited==channel.seq) pc98_host_exit(12);
-    need_wait=channel.seq;
+    u32 prior_wait=waited;
 #ifdef READ_FAULT
     read_error = READ_FAULT;
 #endif
-    if (gfx2_present_draw(a,0,16,1,4,1) || blits!=before+3) pc98_host_exit(12);
-    need_wait=0;
+    if (gfx2_present_draw(a,0,16,1,4,1) || blits!=before+3 || waited!=prior_wait) pc98_host_exit(12);
     for (u32 i=16;i<20;++i)
         if (p[0][W+i]!=0x6b || p[1][W+i]) pc98_host_exit(12);
 

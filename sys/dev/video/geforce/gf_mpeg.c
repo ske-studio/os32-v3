@@ -215,7 +215,17 @@ static int half_toward_zero(int v)
     return (v - (v >> 31)) >> 1;
 }
 
-static u32 *component(u32 *out, bool uv, const GFX2_MpegItem *it)
+/* ページ先頭から 32 bit 単位で並ぶ命令列。 */
+static inline u32 command_word(u32 v)
+{
+#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+    return __builtin_bswap32(v);
+#else
+    return v;
+#endif
+}
+
+static inline __attribute__((always_inline)) u32 *component(u32 *out, bool uv, const GFX2_MpegItem *it)
 {
     u32 x = it->mbx * 16, y = it->mby * (uv ? 8 : 16);
     bool full = it->pred == GFX2_MPEG_PRED_FRAME;
@@ -237,16 +247,16 @@ static u32 *component(u32 *out, bool uv, const GFX2_MpegItem *it)
             }
             u32 sx = x + ((h & ~1) >> !uv);
             u32 sy = y + ((v & ~1) >> full);
-            le32_wr(out++, head);
-            le32_wr(out++, 0xe0000000 | (sx & 0xfff) | ((sy & 0xfff) << 12));
+            *out++ = command_word(head);
+            *out++ = command_word(0xe0000000 | (sx & 0xfff) | ((sy & 0xfff) << 12));
         }
     }
     u32 dct = 0x00090000;
     if (!(it->mbx & 1)) dct |= 0x00008000;
     if (!uv && it->dct == GFX2_MPEG_DCT_FIELD) dct |= 0x00800000;
     dct |= uv ? 0x80000000 | ((it->cbp & 3) << 26) : 0x90000000 | ((it->cbp >> 2) << 24);
-    le32_wr(out++, dct);
-    le32_wr(out++, 0xa0000000 | x | (y << 12));
+    *out++ = command_word(dct);
+    *out++ = command_word(0xa0000000 | x | (y << 12));
     return out;
 }
 
