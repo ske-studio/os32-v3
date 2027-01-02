@@ -336,6 +336,7 @@ static int lost_close(void)
     return 0;
 }
 
+static int no_config(const char *key, char *out, u32 cap) { return 0; }
 static int identity(u32 *app,u32 *ledger,u32 *generation)
 {
     *app=1; *ledger=2; *generation=3;
@@ -345,7 +346,7 @@ static int identity(u32 *app,u32 *ledger,u32 *generation)
 static int fixed_modes(void)
 {
     static KernelAPI user = {.caller_identity=identity,.gfx2_adapter_gen=gen,
-        .gfx2_display_enter=enter,.gfx2_display_leave=leave,.gfx2_session_info=session,
+        .bootcfg_get=no_config, .gfx2_display_enter=enter,.gfx2_display_leave=leave,.gfx2_session_info=session,
         .gfx2_caps=caps,.gfx2_head_info=head,.gfx2_screen_surface=screen,.gfx2_surface_desc=describe,
         .gfx2_mode_count=count,.gfx2_mode_get=mode,.gfx2_mode_set=set_mode,
         .gfx2_surface_create=create,.gfx2_surface_free=release,.gfx2_present_draw=present,.gfx2_flip=scroll_off};

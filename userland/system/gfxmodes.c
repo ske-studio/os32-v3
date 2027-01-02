@@ -1,6 +1,6 @@
 #include "os32api.h"
 #include "../../lib/bootjson.h"
-#include "os32_gfx2_draw.h"
+#include "../lib/gfx/v2/gx_internal.h"
 #include "../lib/rt/diag_wait.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -215,12 +215,8 @@ static int pattern(GXSurface *s, const GFX2_ModeInfo *m)
 
 static int pick(GX *g, const char *key, GFX2_ModeInfo *mode)
 {
-    unsigned w, h, bpp, hz;
-    if (!bootjson_mode(key,strlen(key),&w,&h,&bpp,&hz)) return OS32_ERR_NOSYS;
-    GFX2_ModeWant want = {.w=w, .h=h, .bpp=bpp, .hz=hz};
-    if (second) want.head = 2;
-    want.conn = connector + 1;
-    return gfx2_draw_mode_pick(g,&want,mode);
+    GFX2_ModeWant want = {.head=second ? 2 : 0, .conn=connector + 1};
+    return gx_mode_key(g, key, want, mode);
 }
 
 static int requested(GX *g, int argc, char **argv, GFX2_ModeInfo *mode)
@@ -252,7 +248,7 @@ static int save(const GFX2_ModeInfo *m)
     }
     int rc = api->bootcfg_update("GFXMODE",key,0);
     if (rc) printf("gfxmode: could not save (%d)\n",rc);
-    else if (m) printf("gfxmode: saved %s (the GUI uses it from its next start)\n",key);
+    else if (m) printf("gfxmode: saved %s (the GUI and full-screen programs use it from their next start)\n",key);
     else printf("gfxmode: saved default\n");
     return !!rc;
 }

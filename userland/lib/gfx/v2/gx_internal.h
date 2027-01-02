@@ -43,6 +43,7 @@ int gx_enter_wm(const WmGfx *ops,u32 mode,GX **out);
 int gx_screen_refresh(GX *owner);
 int gx_quiesce(GX *g);
 int gx_screen_rebind(GX *g);
+int gx_mode_key(GX *g, const char *key, GFX2_ModeWant want, GFX2_ModeInfo *out);
 int gx_head_now(GX *g,GFX2_HeadInfo *out);
 int gx_bound_identity(GXSurface *s,u32 *a,u32 *ag,u32 *sid,u32 *sg);
 int gx_exclusive(const GX *g);

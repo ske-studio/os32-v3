@@ -73,24 +73,34 @@ void r128_ring_kick(void)
     notified = tail;
 }
 
-static void refresh_space(void)
+/* A full ring can hold seconds of work. Only a head that stops is a timeout. */
+static bool stalled(u32 head, u32 *last, u32 *start, u32 limit)
 {
-    space = (mmio_rd32_le(r128->mmio + 0x0710) - tail) & MASK;
+    if (!r128_expired(*start, limit)) return false;
+    if (head == *last) return true;
+    *last = head;
+    *start = r128->now_us();
+    return false;
+}
+
+static u32 refresh_space(void)
+{
+    u32 head = mmio_rd32_le(r128->mmio + 0x0710);
+    space = (head - tail) & MASK;
     if (!space) space = RING_WORDS;
+    return head;
 }
 
 static int reserve(u32 n)
 {
     if (space > n) return 0;
     r128_ring_kick();
-    refresh_space();
+    u32 last = refresh_space();
     if (space > n) return 0;
     u32 start = r128->now_us();
-    do {
-        if (r128_expired(start, R128_WAIT_US)) return OS32_ERR_TIMEOUT;
-        refresh_space();
-    } while (space <= n);
-    return 0;
+    while (!stalled(refresh_space(), &last, &start, R128_WAIT_US))
+        if (space > n) return 0;
+    return OS32_ERR_TIMEOUT;
 }
 
 static inline u32 ring_word(u32 value)
@@ -171,16 +181,14 @@ int r128_ring_halt(void)
 
 int r128_ring_idle(u32 dl_us)
 {
-    u32 start = r128->now_us();
     reg_write(0x0714, tail | 0x80000000);
     notified = tail;
-    while (mmio_rd32_le(r128->mmio + 0x0710) != tail) {
+    u32 start = r128->now_us(), last = tail, head;
+    while ((head = mmio_rd32_le(r128->mmio + 0x0710)) != tail) {
         if (!dl_us) return OS32_ERR_BUSY;
-        if (r128_expired(start, dl_us)) return OS32_ERR_TIMEOUT;
+        if (stalled(head, &last, &start, dl_us)) return OS32_ERR_TIMEOUT;
     }
-    if (!dl_us) return r128_cce_idle(0);
-    u32 elapsed = r128->now_us() - start;
-    return elapsed >= dl_us ? OS32_ERR_TIMEOUT : r128_cce_idle(dl_us - elapsed);
+    return r128_cce_idle(dl_us);
 }
 
 int r128_gart_bind(void *ctx, const u32 *pfn, u32 n, u32 *gpu_off)

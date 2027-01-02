@@ -12,6 +12,6 @@ if __name__ == "__main__":
     host_check("gfx2_draw_l0",
                ["tests/support/fixtures/gfx2/gx_heap.c", "sys/hal/gfx/v2/format.c", "userland/lib/math/trig.c",
                 *[f"userland/lib/gfx/v2/{name}.c" for name in
-                  ("context", "draw_display", "exclusive", "extended", "layers", "queue", "band", "fallback", "surface", "transfer", "color", "affine")]],
+                  ("context", "modekey", "draw_display", "exclusive", "extended", "layers", "queue", "band", "fallback", "surface", "transfer", "color", "affine")]],
                {},
                cflags=("-isystem", str(headers)), gc_sections=True)

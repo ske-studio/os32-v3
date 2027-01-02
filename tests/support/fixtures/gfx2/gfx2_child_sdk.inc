@@ -1,6 +1,7 @@
 /* One SDK context with an empty command queue. The display calls use the real HAL. */
 #include "userland/lib/gfx/v2/gx_internal.h"
 
+static int no_config(const char *key, char *out, u32 cap) { return 0; }
 static int child_identity(u32 *app, u32 *ledger, u32 *generation)
 {
     struct caller_access caller;
@@ -21,11 +22,12 @@ static void *child_alloc(u32 bytes)
 }
 
 static void child_free(void *p) {}
+int gfx2_draw_scroll(GX *g, int top) { __builtin_trap(); }
 int gx_sync(GX *g) { return g->queue->count ? OS32_ERR_BUSY : 0; }
 
 static KernelAPI child_api = {
     .caller_identity=child_identity, .mem_alloc=child_alloc, .mem_free=child_free,
-    .gfx2_display_enter=gfx2_display_enter, .gfx2_display_leave=gfx2_display_leave,
+    .bootcfg_get=no_config, .gfx2_display_enter=gfx2_display_enter, .gfx2_display_leave=gfx2_display_leave,
     .gfx2_session_info=gfx2_session_info, .gfx2_caps=gfx2_caps, .gfx2_head_info=gfx2_head_info,
     .gfx2_screen_surface=gfx2_screen_surface, .gfx2_surface_desc=gfx2_surface_desc,
 };

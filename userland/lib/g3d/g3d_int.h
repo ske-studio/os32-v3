@@ -47,8 +47,7 @@ typedef struct {
     int (*copy)(GXSurface *, GXRect, GXSurface *, GXRect, const GXColor *);
     int (*present)(GX *, const GXRect *);
     int (*flush)(GX *);
-    int (*flip)(GX *, GXSurface *);
-} G3D_Host;   /* 順に gfx2_draw_ident・screen・screen_info・create・free・copy・present・flush・flip */
+} G3D_Host;   /* 順に gfx2_draw_ident・screen・screen_info・create・free・copy・present・flush */
 struct g3d_span {                 /* 1 行の続いた画素。L3a が埋めて L3b・L3c に渡す */
     int y, x0, n;                 /* 行、左端の画素、数 (1〜w) */
     float w0, dw;                 /* 1/w: 左端の画素の中心での値と、右へ 1 画素の差 */
@@ -79,10 +78,9 @@ struct G3D {
     const G3D_Host *host; GX *gx;
     unsigned long a, ag, route, w, h, fmt, zfmt, screen_fmt;
     GFX2_Caps caps;
-    GXSurface *present[2], *mid;  unsigned long present_sid[2], mid_sid;  /* GART の時は mid_sid だけ */
+    GXSurface *present, *mid;  unsigned long present_sid, mid_sid;  /* GART の時は mid_sid だけ */
     GXSurface *line;  unsigned long line_sid;                 /* T を行の並びに直す VRAM の面。GART の M と一緒の時だけ */
     unsigned long index_hw; /* T から P へ 2D で INDEX8 に変換 */
-    unsigned long flip /* 0 写す 1 flip */, flipped /* 1 回でも flip した */, back /* 次に書く present[] */, vblank;
     unsigned long color_sid, depth_sid;                       /* 装置の道の T・Z */
     GFX2_3dRaster rs; GFX2_3dDepthStencil ds; GFX2_3dBlend bl; GFX2_3dTarget tg;   /* 影。sid の欄はライブラリの番号 */
     GFX2_3dTexture tx[16];  unsigned long prog[2];            /* prog[段] = プログラムの番号。0 = 固定 */

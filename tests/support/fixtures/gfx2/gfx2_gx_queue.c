@@ -21,6 +21,7 @@ static u32 src_sid;
 static u32 identities, caller=1;
 static int bad;
 
+static int no_config(const char *key, char *out, u32 cap) { return 0; }
 static int identity(u32 *app,u32 *ledger,u32 *gen)
 {
     identities++;
@@ -143,7 +144,7 @@ static int present(u32 a,u32 h,i16 x,i16 y,u16 w,u16 height)
     return take('P')->rc;
 }
 static KernelAPI api={
-    .caller_identity=identity,.gfx2_display_enter=enter,.gfx2_session_info=session,
+    .caller_identity=identity,.bootcfg_get=no_config, .gfx2_display_enter=enter,.gfx2_session_info=session,
     .gfx2_caps=caps,.gfx2_head_info=head,.gfx2_screen_surface=draw,.gfx2_surface_desc=gfx2_surface_desc,
     .gfx2_surface_create=gfx2_surface_create,.gfx2_palette_get=palette,.gfx2_present_draw=present,
     .gfx2_adapter_gen=generation,.gfx2_fence_query=query,.gfx2_fence_wait=wait,

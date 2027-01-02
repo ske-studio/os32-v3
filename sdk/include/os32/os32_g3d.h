@@ -44,7 +44,7 @@ int g3d_matrix(G3D *d, unsigned long which /* 0 model-view 1 投影 */, const G3
 int g3d_lights(G3D *d, const G3D_Light *l, unsigned long n, const G3D_Material *m);
 int g3d_flush(G3D *d);
 int g3d_frame(G3D *d, unsigned long *sid);               /* 描き終えた 1 枚 (画面と同じ形式・線形) の面の sid */
-int g3d_present(G3D *d, int x, int y);                   /* g3d_open に渡した GX の画面へ出す */
+int g3d_present(G3D *d, int x, int y);                   /* GX の画面へ出す。待たない。画面の書き換えに合わせたいアプリは g3d_flush → gfx2_draw_vblank → g3d_present */
 int g3d_read(G3D *d, int x, int y, int w, int h, unsigned long *argb);   /* 色を 0xAARRGGBB (CPU の並び) で読む */
 int g3d_asm(unsigned long stage, const char *text, GFX2_3dProgram *head, unsigned long *code,
             unsigned long max_words, G3D_AsmConst *consts, unsigned long *nconst);

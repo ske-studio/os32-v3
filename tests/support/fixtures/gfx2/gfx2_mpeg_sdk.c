@@ -108,7 +108,9 @@ static int ext_caps(u32 a,u32 ag,u32 code,GFX2_ExtCaps *out)
     return 0;
 }
 
+static int no_config(const char *key, char *out, u32 cap) { return 0; }
 static KernelAPI api = {
+    .bootcfg_get=no_config,
     .gfx2_caps=caps, .gfx2_extended=extended, .gfx2_ext_caps=ext_caps, .caller_identity=identity, .gfx2_adapter_gen=adapter, .gfx2_surface_desc=desc,
     .gfx2_lock=lock, .gfx2_unlock=unlock, .gfx2_submit=submit,
     .gfx2_fence_wait=wait, .gfx2_check_actual=actual
@@ -419,12 +421,6 @@ static int ownership(GX *g)
 #undef snprintf
 static void print(const char *s);
 #include "userland/system/gfxdiag_mpeg.h"
-
-/* The fixture already supplies an INDEX8 screen. */
-int gfx2_draw_mode_pick(GX *g, const GFX2_ModeWant *want, GFX2_ModeInfo *out)
-{
-    return OS32_ERR_NOSYS;
-}
 
 static int fault, item, top, readback, blit, presented, keys, closed, lines, calls, allocs;
 

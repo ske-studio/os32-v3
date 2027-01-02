@@ -4,6 +4,18 @@
 /* Provide the same C11 inline parser to gshell via the USER archive. */
 extern int bootjson_mode(const char *, unsigned, unsigned *, unsigned *, unsigned *, unsigned *);
 
+int gx_mode_key(GX *g, const char *key, GFX2_ModeWant want, GFX2_ModeInfo *out)
+{
+    unsigned n = 0, w, h, bpp, hz;
+    while (key[n]) ++n;
+    if (!bootjson_mode(key, n, &w, &h, &bpp, &hz)) return OS32_ERR_NOSYS;
+    want.w = w;
+    want.h = h;
+    want.bpp = bpp;
+    want.hz = hz;
+    return gfx2_draw_mode_pick(g, &want, out);
+}
+
 int gfx2_draw_mode_pick(GX *g, const GFX2_ModeWant *want, GFX2_ModeInfo *out)
 {
     if (!want || !out) return OS32_ERR_INVAL;

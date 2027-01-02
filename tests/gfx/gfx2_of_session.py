@@ -45,7 +45,7 @@ def run_cases(cases, extra=()):
         units = [measured if unit == backend else unit for unit in SOURCES]
         if any(flag.startswith("-DBIG_WIDTH") for flag in extra):
             units.extend(["sys/kern/console/gfx_console.c", "sys/kern/console/fbcon.c"])
-        units.append("userland/lib/gfx/v2/context.c")
+        units.extend(f"userland/lib/gfx/v2/{name}.c" for name in ("context", "modekey", "exclusive", "surface"))
         units.append("sys/kern/gfx/osri/gfx_osri_view.c")
         units.append("sys/kern/gfx/osri/gfx_osri_boot.c")
         units.extend(["sys/kern/exec/shell_service.c", "sys/hal/gfx/v2/cursor_layer.c"])
