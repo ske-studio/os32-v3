@@ -4,7 +4,7 @@
 int g3d_e_matrix(G3D *d, u32 which, const G3D_Mat *m)
 {
     if (!d || which > 1 || !m) return OS32_ERR_INVAL;
-    d->tl_dirty = 1;
+    d->tl_dirty |= 1;
     if (which) d->proj = *m;
     else d->mv = *m;
     for (int r = 0; r < 4; ++r)
@@ -19,7 +19,7 @@ int g3d_e_matrix(G3D *d, u32 which, const G3D_Mat *m)
 int g3d_e_lights(G3D *d, const G3D_Light *l, u32 n, const G3D_Material *m)
 {
     if (!d || n > G3D_MAX_LIGHTS || (n && !l)) return OS32_ERR_INVAL;
-    d->tl_dirty = 1;
+    d->tl_dirty |= 2;
     d->nlight = n;
     for (u32 i = 0; i < n; ++i) d->light[i] = l[i];
     d->mat = m ? *m : (G3D_Material){.ambient={1,1,1,1}, .diffuse={1,1,1,1}};
@@ -197,7 +197,7 @@ static int clip(struct vertex *v, int n)
     return n;
 }
 
-static void project(G3D *d, G3D_TLV *v)
+void g3d_viewport(const G3D *d, float v[4])
 {
     float x = d->rs.vx, y = d->rs.vy, w = d->rs.vw, h = d->rs.vh;
     if (!d->rs.vw) {
@@ -206,11 +206,22 @@ static void project(G3D *d, G3D_TLV *v)
         w = d->w;
         h = d->h;
         if (ref.sid && ref.sid <= G3D_MAX_OBJECTS) {
-            GFX2_SurfaceSpec *s = &d->obj[ref.sid-1].spec;
+            const GFX2_SurfaceSpec *s = &d->obj[ref.sid-1].spec;
             w = (s->w >> ref.level) ?: 1;
             h = (s->h >> ref.level) ?: 1;
         }
     }
+    v[0] = x;
+    v[1] = y;
+    v[2] = w;
+    v[3] = h;
+}
+
+static void project(G3D *d, G3D_TLV *v)
+{
+    float view[4];
+    g3d_viewport(d, view);
+    float x = view[0], y = view[1], w = view[2], h = view[3];
     double inv = 1.0/v->rhw;
     v->x = x + (v->x*inv+1)*w/2;
     v->y = y + (1-v->y*inv)*h/2;
@@ -240,8 +251,9 @@ int g3d_e_draw(G3D *d, u32 prim, const G3D_Vertex *v, u32 n, const unsigned shor
     u32 size = g3d_size(prim);
     u32 count = index ? ni : n, mode = size == 3 ? 5 : size;
     if (count < size) return 0;
-    if (d->route == G3D_ROUTE_FIXED && d->caps.vs_version == 2 && d->vb_n &&
-        !(d->rs.flags & GFX2_RS_FLAT) && !d->tx[1].sid)
+    if (d->route == G3D_ROUTE_FIXED && d->vb_n &&
+        ((d->caps.vs_version == 1 && !(d->rs.flags & GFX2_RS_DEPTH_CLAMP)) ||
+         (d->caps.vs_version == 2 && !(d->rs.flags & GFX2_RS_FLAT) && !d->tx[1].sid)))
         return g3d_e_draw_model(d, prim, v, n, index, count);
     if (d->tl_cap < n+192) {
         if (d->tl) kapi->mem_free(d->tl);

@@ -28,6 +28,18 @@ make OS32_TARGET=ppc-powermac
 `CF_<拡張子を除いたファイル名>` は追加のコンパイル旗、
 `MK_<命令名>` は mkos32x の引数を指定する。
 assets/i18n/en.po があれば SDK の common と合わせてヘッダを生成する。
+PC-98 の対象の CPU はアプリが決めてよい。既定は `-march=i386` で、`CF_` の旗がその後ろに付く。
+PowerMac では通らない旗なので、機種で囲む。
+
+```make
+ifeq ($(OS32_TARGET),x86-pc98)
+CF_hello := -march=pentium-mmx
+endif
+```
+
+SSE は OS が対応しないので使えない。`-march=pentium3` 以上を選ぶ時は `-mno-sse` も足す
+(足さないとコンパイラが自分で SSE を出し、実行中に落ちる)。
+
 両機種とも `make sdk-dist` で `build/dist/os32-sdk-<KAPI>-<target>.tar.gz` を作る。
 
 ## Host MIDI の提供範囲

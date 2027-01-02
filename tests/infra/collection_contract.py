@@ -138,7 +138,7 @@ FIXED_MUTATIONS = {
         "changed_fmgen_notice x86_missing_iso"
     ).split(),
     ("ring3_instructions", "pc98"): (
-        "user_halt fault_extra_halt fault_moved_halt user_bswap"
+        "user_halt fault_extra_halt fault_moved_halt"
     ).split(),
     ("src_owner", "local"): (
         "sqlite_module_owner_conflict owner_conflict misplaced_cpu_header"

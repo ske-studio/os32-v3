@@ -115,6 +115,11 @@ int g3d_e_draw_model(G3D *d, u32 prim, const G3D_Vertex *v, u32 n,
                      const unsigned short *index, u32 count);
 int g3d_e_draw(G3D *d, unsigned long prim, const G3D_Vertex *v, unsigned long n,
              const unsigned short *index, unsigned long ni);
+#define G3D_VS_BYTES 3384u
+void g3d_viewport(const G3D *d, float v[4]);
+void g3d_vs_raster(const G3D *d, GFX2_3dRaster *r);
+u32 g3d_vs_emit(G3D *d, void *dst);
+
 int g3d_e_matrix(G3D *d, unsigned long which, const G3D_Mat *m);
 int g3d_e_lights(G3D *d, const G3D_Light *l, unsigned long n, const G3D_Material *m);
 int g3d_e_flush(G3D *d);

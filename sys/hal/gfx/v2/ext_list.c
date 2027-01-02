@@ -1,6 +1,7 @@
 /* HAL v2 extended command lists. */
 #include "extended.h"
 #include "os32_kapi_shared.h"
+#include "endian_le.h"
 
 #include "gfx2_3d.h"
 #include "layer_private.h"
@@ -446,6 +447,29 @@ static int record(struct list_scan *l, GFX2_ExtHeader *p, u32 left)
     return 0;
 }
 
+static u32 index_max16(const struct gfx2_ext_ref *r, u32 off, u32 count)
+{
+    u32 max = 0;
+    while (count) {
+        u32 bytes = count * 2;
+        const u8 *p = gfx2_ext_run(r, off, &bytes);
+        count -= bytes / 2;
+        off += bytes;
+        if (bytes & 2) {
+            u32 idx = le16_rd(p);
+            if (idx > max) max = idx;
+            p += 2;
+            bytes -= 2;
+        }
+        for (; bytes; bytes -= 4, p += 4) {
+            u32 pair = le32_rd(p);
+            if ((pair & 65535) > max) max = pair & 65535;
+            if ((pair >> 16) > max) max = pair >> 16;
+        }
+    }
+    return max;
+}
+
 static int draw_valid(const struct gfx2_ext *x, const struct gfx2_3d_state *st,
                       const GFX2_3dDraw *d)
 {
@@ -465,6 +489,8 @@ static int draw_valid(const struct gfx2_ext *x, const struct gfx2_3d_state *st,
     }
     u64 max = 0;
     if (!d->index_bits) max = (u64)d->first + d->count - 1;
+    else if (d->index_bits == 16 && !d->restart)
+        max = index_max16(&x->ref[d->index_sid - 1], d->index_off, d->count);
     else {
         const struct gfx2_ext_ref *r = &x->ref[d->index_sid - 1];
         for (u32 i = 0; i < d->count; i++) {

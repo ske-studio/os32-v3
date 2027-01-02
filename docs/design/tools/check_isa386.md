@@ -2,7 +2,7 @@
 > 状態: **現行 (2026-12-28)** — 出所: RUST_VS_C11 の契約を今のソースと照らして要約
 ソース: `tools/check_isa386.py`・`tests/infra/ring3_instructions.py`
 
-PC-98 の実行コードに 386/387 に無い命令が入っていないかを見る ([MEMMAP_V3](../../decisions/MEMMAP_V3.md) D36)。
+PC-98 の OS の側の実行コードに 386/387 に無い命令が入っていないかを見る ([MEMMAP_V3](../../decisions/MEMMAP_V3.md) D36)。
 
 ## 1. なぜ最終の ELF を見るか
 
@@ -19,7 +19,7 @@ PC-98 の実行コードに 386/387 に無い命令が入っていないかを�
 ## 3. 使っている所
 
 - `tests/sound/mucom88_abi.py` と `tests/sound/sndl_pcm_le.py` が `--integer-only` で呼ぶ。
-- 配布するアプリと共有ライブラリの全体は、別の検査 `ring3_instructions` が自前の表で見る。
+- 常駐シェル・gshell と `/sys/lib` の共有ライブラリは、別の検査 `ring3_instructions` が自前の表で見る。アプリは 386 に限らず、特権命令だけを見る (U230)。
 
 ## 4. 違反が出た時の避け方
 

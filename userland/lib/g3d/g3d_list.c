@@ -216,12 +216,12 @@ static const GFX2_3dTarget target = {
     .color={{G3D_TARGET_COLOR}}, .depth={G3D_TARGET_DEPTH}
 };
 
-static u32 attr_count(u32 stride)
+static u32 attr_count(const G3D *d, u32 stride)
 {
-    return stride == 40 ? 5 : 4;
+    return stride == 40 || (stride == 44 && d->caps.vs_version == 1) ? 5 : 4;
 }
 
-static void vertex_attrs(GFX2_3dAttr *a, u32 sid, u32 off, u32 stride)
+static void vertex_attrs(const G3D *d, GFX2_3dAttr *a, u32 sid, u32 off, u32 stride)
 {
     static const GFX2_3dAttr attrs[] = {
         {0,0,0,0,GFX2_ATTR_F32,4}, {3,0,16,0,GFX2_ATTR_BGRA8,4},
@@ -229,9 +229,9 @@ static void vertex_attrs(GFX2_3dAttr *a, u32 sid, u32 off, u32 stride)
     };
     static const GFX2_3dAttr model[] = {
         {0,0,0,0,GFX2_ATTR_F32,3}, {2,0,12,0,GFX2_ATTR_F32,3},
-        {3,0,24,0,GFX2_ATTR_BGRA8,4}, {8,0,28,0,GFX2_ATTR_F32,2}
+        {3,0,24,0,GFX2_ATTR_BGRA8,4}, {8,0,28,0,GFX2_ATTR_F32,2}, {9,0,36,0,GFX2_ATTR_F32,2}
     };
-    for (u32 i = 0; i < attr_count(stride); ++i) {
+    for (u32 i = 0; i < attr_count(d, stride); ++i) {
         a[i] = stride == 44 ? model[i] : attrs[i];
         a[i].sid = sid;
         a[i].offset += off;
@@ -263,7 +263,7 @@ static int try_vram_vertices(G3D *d)
     };
     probe.t.color[0].sid = d->color_sid;
     probe.t.depth.sid = d->depth_sid;
-    vertex_attrs(probe.v.a, sid, 0, 32);
+    vertex_attrs(d, probe.v.a, sid, 0, 32);
     rc = kapi->gfx2_extended(d->a, d->ag, &probe.list.h);
     if (rc != GFX2_HOW_HW) return kapi->gfx2_surface_free(sid);
     d->vb_sid[0] = sid;
@@ -406,7 +406,9 @@ static void emit_program(G3D *d, u32 stage, u32 id)
 static void emit(G3D *d, const GFX2_ExtHeader *h)
 {
     void *dst = append(d, h, h->bytes);
-    if (h->code == GFX2_EXT_3D_RASTER && d->caps.vs_version == 2) {
+    if (h->code == GFX2_EXT_3D_RASTER && d->route == G3D_ROUTE_FIXED && d->caps.vs_version == 1) {
+        g3d_vs_raster(d, dst);
+    } else if (h->code == GFX2_EXT_3D_RASTER && d->caps.vs_version == 2) {
         ((GFX2_3dRaster *)dst)->flags &= ~GFX2_RS_FLAT;
     } else if (h->code == GFX2_EXT_3D_TARGET) {
         GFX2_3dTarget *t = dst;
@@ -423,7 +425,7 @@ static void begin(G3D *d, int replay)
     if (d->open) return;
     d->open = 1;
     d->tl_on = 0;
-    d->tl_dirty = 1;
+    d->tl_dirty = 3;
     d->used = 0;
     GFX2_ExtList list = {.h={GFX2_EXT_LIST, 0}};
     append(d, &list, sizeof(list));
@@ -546,8 +548,12 @@ int g3d_e_state(G3D *d, const GFX2_ExtHeader *h)
     default: return OS32_ERR_INVAL;
     }
     if (d->open) {
-        if (h->bytes > GFX2_LIST_MAX - d->used) return g3d_e_flush(d);
+        int raster = h->code == GFX2_EXT_3D_TARGET && d->route == G3D_ROUTE_FIXED &&
+                     d->caps.vs_version == 1;
+        if (h->bytes + (raster ? sizeof(d->rs) : 0) > GFX2_LIST_MAX - d->used)
+            return g3d_e_flush(d);
         emit(d, h);
+        if (raster) emit(d, &d->rs.h);
     }
     return 0;
 }
@@ -663,6 +669,16 @@ static void emit_transform(G3D *d, u32 model)
     d->tl_dirty = 0;
 }
 
+static void copy_le32(void *dst, const void *src, u32 bytes)
+{
+    if (__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__) memcpy(dst, src, bytes);
+    else {
+        const u32 *in = src;
+        u32 *out = dst;
+        for (u32 i = 0; i < bytes / 4; ++i) out[i] = g3d_le32(in[i]);
+    }
+}
+
 static int draw_chunk(G3D *d, const struct draw_source *s, u32 start, u32 count, u32 header)
 {
     u32 n = s->indexed ? s->n : count;
@@ -675,21 +691,28 @@ static int draw_chunk(G3D *d, const struct draw_source *s, u32 start, u32 count,
         d->vpos += total;
     }
     /* vertex_space が束を出し直した後で変換を選ぶ。 */
-    if (d->caps.vs_version == 2) emit_transform(d, s->stride == 44);
+    if (s->stride == 44 && d->caps.vs_version == 1)
+        d->used += g3d_vs_emit(d, d->list + d->used);
+    else if (d->caps.vs_version) emit_transform(d, s->stride == 44);
     u32 size = header + (sid ? 0 : bytes);
     GFX2_3dVertex *v = append(d, NULL, size);
     v->h = (GFX2_ExtHeader){GFX2_EXT_3D_VERTEX, size};
-    v->n = attr_count(s->stride);
+    v->n = attr_count(d, s->stride);
     v->inline_words = sid ? 0 : bytes / 4;
-    vertex_attrs(v->a, sid, off, s->stride);
+    vertex_attrs(d, v->a, sid, off, s->stride);
     unsigned char *dst = sid ? d->vb_va + off : (unsigned char *)v + header;
     float bias = (int)d->caps.y_bias_256 / 256.0f;
     const G3D_TLV *tlv = s->v;
     u32 at[3], group = g3d_size(s->flat);
-    for (u32 i = 0; i < n; ++i) {
+    if (s->stride == 44 && (s->indexed || !s->index)) {
+        const G3D_Vertex *m = s->v;
+        u32 from = s->indexed ? 0 : start;
+        copy_le32(dst, m + (s->prim == GFX2_PRIM_TRIFAN ? 0 : from), 44);
+        copy_le32(dst + 44, m + from + 1, (n - 1) * 44);
+    } else for (u32 i = 0; i < n; ++i) {
         if (s->stride == 44) {
             const G3D_Vertex *model = s->v;
-            memcpy(dst + i * s->stride, &model[vertex_number(s, start, i)], s->stride);
+            copy_le32(dst + i * s->stride, &model[vertex_number(s, start, i)], s->stride);
             continue;
         }
         G3D_TLV p;
@@ -712,10 +735,14 @@ static int draw_chunk(G3D *d, const struct draw_source *s, u32 start, u32 count,
     }
     GFX2_3dDraw r = {.h=HEADER(GFX2_EXT_3D_DRAW, GFX2_3dDraw), .prim=s->prim, .count=count};
     if (s->indexed) {
-        unsigned short *idx = (void *)(dst + bytes);
-        for (u32 i = 0; i < count; ++i) idx[i] = g3d_le16(vertex_number(s, start, i));
+        u32 offset = bytes + (count & 1) * 2;
+        unsigned short *idx = (void *)(dst + offset);
+        if (s->stride == 44 && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__) {
+            memcpy(idx, s->index + start, count * 2);
+            if (s->prim == GFX2_PRIM_TRIFAN) idx[0] = s->index[0];
+        } else for (u32 i = 0; i < count; ++i) idx[i] = g3d_le16(vertex_number(s, start, i));
         r.index_sid = sid;
-        r.index_off = off + bytes;
+        r.index_off = off + offset;
         r.index_bits = 16;
     }
     emit(d, &r.h);
@@ -725,12 +752,13 @@ static int draw_chunk(G3D *d, const struct draw_source *s, u32 start, u32 count,
 static int draw_chunks(G3D *d, struct draw_source src, u32 group)
 {
     u32 prim = src.prim, count = src.count;
-    u32 header = offsetof(GFX2_3dVertex, a) + attr_count(src.stride) * sizeof(GFX2_3dAttr);
+    u32 header = offsetof(GFX2_3dVertex, a) + attr_count(d, src.stride) * sizeof(GFX2_3dAttr);
     u32 fixed = header + sizeof(GFX2_3dDraw);
-    if (d->caps.vs_version == 2) fixed += PROGRAM_BYTES;
-    if (src.stride == 44) fixed += CONST_BYTES(10 + 3 * d->nlight);
+    if (src.stride == 44 && d->caps.vs_version == 1) fixed += G3D_VS_BYTES;
+    else if (d->caps.vs_version)
+        fixed += PROGRAM_BYTES + (src.stride == 44 ? CONST_BYTES(10 + 3 * d->nlight) : 0);
     u32 limit = min_u(min_u(6000, VB_BYTES / src.stride), d->caps.max_prim);
-    if (src.indexed) limit = min_u(limit, d->caps.max_index);
+    if (src.indexed) limit = min_u(src.stride == 44 ? d->caps.max_prim : limit, d->caps.max_index);
     u32 inline_size = d->vb_n ? 0 : src.stride;
     if (inline_size) limit = min_u(limit, d->caps.max_inline_words / (src.stride / 4));
     for (u32 start = 0; start < count;) {
@@ -764,6 +792,10 @@ int g3d_e_draw_model(G3D *d, u32 prim, const G3D_Vertex *v, u32 n,
 {
     u32 group = prim == GFX2_PRIM_LINES ? 2 : prim == GFX2_PRIM_TRIANGLES ? 3 : 1;
     struct draw_source src = {v, index, n, count - count % group, prim, 44, 0, 0};
+    if (d->caps.vs_version == 1 && index && d->caps.gart_bytes && n <= VB_BYTES / 44) {
+        unsigned long long bytes = n * 44 + 2ULL * src.count;
+        src.indexed = bytes + 4 <= VB_BYTES && bytes < 44ULL * src.count;
+    }
     return draw_chunks(d, src, group);
 }
 

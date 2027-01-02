@@ -590,7 +590,7 @@ sources = ["build/app-rules.mk", "build/apps.mk", "build/config.mk", "build/libs
 environment = "linux-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "最終 ELF の実行命令が特権・ISA・整数専用の各条件を満たす"
+expect = "最終 ELF の実行命令が特権・整数専用の条件を満たし、常駐シェルと共有ライブラリは 386 の命令だけを使う"
 limits = "配布ユーザーランド。カーネル・機種部品・16-bit 起動は後段"
 gates = ["push", "main"]
 mutations = [
@@ -598,8 +598,7 @@ mutations = [
  { id = "fault_extra_halt", config = "pc98", when = "after_build", replace = "userland/diag/x86/faulttest.c", old = '__asm__ __volatile__("hlt" : : : "memory");', new = '__asm__ __volatile__("hlt\n\thlt" : : : "memory");', fail = "faulttest.elf: privileged hlt" },
  { id = "fault_moved_halt", config = "pc98", when = "after_build", replace = "userland/diag/x86/faulttest.c", old = '''        __asm__ __volatile__("hlt" : : : "memory");
     } else if (streq(kind, "de")) {''', new = '''    } else if (streq(kind, "de")) {
-        __asm__ __volatile__("hlt" : : : "memory");''', fail = "faulttest.elf: privileged hlt" },
- { id = "user_bswap", config = "pc98", when = "after_build", replace = "userland/diag/x86/ring3_guard.c", old = "mark[1] = R3_SURV;", new = '__asm__ volatile("bswap %%eax" ::: "eax"); mark[1] = R3_SURV;', fail = "ring3_guard.elf: isa386 bswap" }]
+        __asm__ __volatile__("hlt" : : : "memory");''', fail = "faulttest.elf: privileged hlt" }]
 
 [[check]]
 id = "cs4231_tick_ack"

@@ -48,6 +48,14 @@ static inline struct gfx2_surf *gfx2_ext_surf(const struct gfx2_ext *x, u32 inde
     return index ? x->ref[index - 1].s : NULL;
 }
 
+static inline const u8 *gfx2_ext_run(const struct gfx2_ext_ref *r, u32 off, u32 *bytes)
+{
+    if (r->kva) return r->kva + off;
+    u32 left = 4096 - (off & 4095);
+    if (*bytes > left) *bytes = left;
+    return P2V((r->pfn[off >> 12] << 12) + (off & 4095));
+}
+
 static inline u32 gfx2_ext_index(const struct gfx2_ext_ref *r, u32 off, u32 bits)
 {
     /* 幅で整列しているので 1 個の index は頁をまたがない。 */

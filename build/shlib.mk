@@ -21,7 +21,7 @@ SHLIB_cmd_NAMES := __assert_func __errno __getline __os32_libc_exit _close _exit
 SHLIB_cmd_ROOTS := os32_cmd_init $(SHLIB_cmd_NAMES) _printf_float
 SHLIB_cmd_PACK := --names "$(SHLIB_cmd_NAMES)" --imports $(SHLIB_OBJDIR)/cmd-shlib/cmd_imports.h
 
-SHLIB_g3d_SRCS := $(addprefix userland/lib/g3d/,g3d_table.c g3d_list.c g3d_tl.c g3d_sw.c g3d_sw_tex.c g3d_sw_env.c g3d_asm.c g3d_asm_fp.c)
+SHLIB_g3d_SRCS := $(addprefix userland/lib/g3d/,g3d_table.c g3d_list.c g3d_tl.c g3d_vs.c g3d_sw.c g3d_sw_tex.c g3d_sw_env.c g3d_asm.c g3d_asm_fp.c)
 SHLIB_g3d_CFLAGS := -Iuserland/lib/g3d
 SHLIB_g3d_ROOTS := __os32_shlib_header g3d_data_anchor
 SHLIB_g3d_PACK := --c-table sdk/include/os32/os32_g3d_table.h

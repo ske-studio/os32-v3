@@ -236,6 +236,9 @@ if (emit && gf_v2_deadline(g->ch, GF3_TIMEOUT_US, &dl)) return OS32_ERR_IO;
 
 ### 4.5 頂点と図形 (G3)・プログラム (G6)
 
+16 bit の index は再開なしなら HAL が連続する範囲ごとに 2 個ずつ読み、端の 1 個を先に調べる。ドライバは奇数個なら先頭だけ別に送り、残りが 4 byte 境界なら頁の続きごとに 32 bit ずつ詰める。ほかは従来の個別読みを使う。
+
+
 **`gf3d_vertex_check`** の NOSYS: 面の置き場が SYSMEM、面の属性の `offset` か `stride` が 4 の倍数でない (手本は 4 byte の境界を約束する)。`need->words` に 19 + 2 × 面の属性の数 + 5 × 定数の属性の数 を足す。
 **`gf3d_vertex(g, x, st, dl)`**:
 - 0x1740 から 16 語を 1 包みで積む。slot i の語 = stride << 8 \| count << 4 \| type (type の番号は記録と装置で同じ)。使わない slot は 2。定数の属性 (sid 0 で stride 0) の slot も 2 (stride も count も 0。M nv30_vbo.c と同じ)。
@@ -920,6 +923,9 @@ swizzle の VOLUME を持たない道の答え: CPU の道は `g3d_texture` が 
 | `GfxBackend` の v1 の 8 つの欄 (型) | pegc・of_fb・r128 が使う |
 
 ### 4.13 確かめていない事 (この冊の分)
+
+[FIXED の頂点段](GFX3D_VS_DESIGN.md) の 0x1e94 = 0x11 での切り落とし、LIT・RSQ・MAX・飽和と slot 2 の F32×3 は Ra266 で確認する。
+
 
 | 段 | 事 | 今の扱い |
 |---|---|---|

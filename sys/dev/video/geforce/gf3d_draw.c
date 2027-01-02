@@ -1,6 +1,7 @@
 /* GFX3D_GEFORCE §4.5 */
 #include "gf_v2.h"
 #include "gf3d.h"
+#include "endian_le.h"
 #include "sys/hal/gfx/v2/gfx2_3d.h"
 
 #define DRAW_MAX_INDEX 0xffffffU
@@ -156,7 +157,14 @@ int gf3d_draw(struct gf_v2 *g, const struct gfx2_ext *x,
         if (rc) return rc;
         if (bits) {
             method = bits == 16 ? 0x180c : 0x1810;
-            for (u32 i = 0; i < n; ++i, off += 4) {
+            if (bits == 16 && !(off & 3)) {
+                for (u32 i = 0; i < n;) {
+                    u32 bytes = (n - i) * 4;
+                    const u8 *p = gfx2_ext_run(ref, off, &bytes);
+                    for (u32 j = 0; j < bytes; j += 4) packet[i++] = le32_rd(p + j);
+                    off += bytes;
+                }
+            } else for (u32 i = 0; i < n; ++i, off += 4) {
                 packet[i] = gfx2_ext_index(ref, off, bits);
                 if (bits == 16) packet[i] |= gfx2_ext_index(ref, off + 2, 16) << 16;
             }

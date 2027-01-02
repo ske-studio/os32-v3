@@ -6,7 +6,7 @@ KernelAPIポインタを引数として実行する。
 ### PC-98 の実行コードの命令制約
 
 CPL=3 のアプリと共有ライブラリは IOPL=0 で実行する。特権操作と I/O は KAPI を経由する。診断用 faulttest は #GP 確認のため fault 分岐に hlt を 1 命令まで置ける。意図した #UD 試験は ud2 を使える。
-常駐 shell・gshell を含む配布ユーザーランドの共通経路は最終リンク後に 386/387 命令で動くこと。データをまとめて処理する関数は、これに加えて MMX の道を持ってよい (U194)。CPU の能力は `<os32/os32_cpu.h>` の `os32_cpu_caps()` で調べ、`OS32_CPU_MMX` があれば MMX を使い、無ければ何も書かずに 0 を返して共通の C の経路に任せ、終わりに `emms` を置く。MMX を使う関数は、検査 `ring3_instructions` の名前の表 (`MMX`) に足す。`mplay` は MMX 以上の CPU が対象で、この 386 の決まりから外す (U221)。無い CPU は `media_open` の頭で断る。動画の復元では `mpeg_fast_have` で能力を確認し、`mpeg_idct_fast`・`mpeg_mc_fast`・`mpeg_add_fast` を使う。整数専用の音源には x87 を含めない。カーネルと機種部品の CPUID・RDTSC・MTRR 等は、使用前の能力確認と隔離経路を明記してから検査を広げる。
+386/387 の命令に限るのは、常駐 shell・gshell と `/sys/lib` の共有ライブラリだけ。**アプリ (SDK で組む物、`/bin`・`/usr/bin` の配布物) に CPU の制限は無い** (U230)。アプリは自分の対象の CPU を決めて、486 以降の命令・CMOV・MMX・3DNow! を使ってよい。SSE は、カーネルが CR4.OSFXSR を立てず文脈の退避もしないので動かない (#UD)。`-march=pentium3` 以上で組む時は `-mno-sse` を足す。CPU の能力は `<os32/os32_cpu.h>` の `os32_cpu_caps()` で調べられる。`mplay` は MMX 以上の CPU が対象で (U221)、無い CPU は `media_open` の頭で断る。整数専用の音源には x87 を含めない。カーネルと機種部品の CPUID・RDTSC・MTRR 等は、使用前の能力確認と隔離経路を明記してから検査を広げる。
 
 詳細は **[KAPI_SPEC.md](KAPI_SPEC.md)** を参照。
 

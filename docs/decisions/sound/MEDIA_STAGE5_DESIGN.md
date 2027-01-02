@@ -62,7 +62,7 @@
 - 列の 1 件 `MPic` は面の番号と時刻だけ。形と枚数は MD §4「列と面」。
 - `MVout` は復元用の面 20 枚 (全形式) と、それとは別に、重ね合わせ用の 3 枚か CPU の出力の枚を持つ。大きさは偶数に切り捨てた幅・高さ。GX は閉じない。
 - `vout_yuv_row`: 色は BT.601 の狭い範囲 (Y 16〜235)。係数は 64 倍の整数 (74・102・52・25・129)、16 bit の語で飽和し 8 画素ずつ。XRGB8888 はそのまま格納、RGB565 は同じ輪の中で MMX で 4・8 画素ずつ詰める、8 bit は 8 画素ぶんの RGB に 4×4 の並びの dither (位相は**元の x と sy**) を足し、1286 を掛けた上の 16 bit (0〜304 で 51 で割った商と同じ) を段にして番号にする。輪の中は短い `memcpy` を使わない (`-ffreestanding` では関数の呼び出しになる)。画素は両機種とも下位のバイトから書く (V2/format.c `gfx2_px_write`)【確】。PowerMac と端数は 32 bit の C (表 5 本 × 256)。
-- MMX の 2 関数 (`vout_yuv_row`・`vout_uv_row`) は検査 `ring3_instructions` の `MMX` の表に名前を足し、終わりに `emms`。
+- MMX の 2 関数 (`vout_yuv_row`・`vout_uv_row`) は終わりに `emms`。
 ### 3-2 画面のモード (呼び手 = mplay の仕事。`media_video` は渡された画面のまま使う)
 1. 動画ごとに、ファイルを開いた後・絵を出す前に画面を選び直す (`screen_open`)。最初の動画で `gfx2_draw_enter(0, &g)`。`gfx2_draw_screen_info` と `gfx2_session_info` で今の幅・高さ・深さを読む。
 2. 深さは、今が 16・32 bit ならその深さから、8 bit・16 色なら 16 から、32 まで順に試す。大きさは、動画を装置の回路 (層か MPEG の復元) で出せて今の画面では縮めになる時だけ、装置の一覧から縮めずに入る面積が一番小さいモードを選ぶ (`smallest_fit`、U217)。回路が層だけで、元の幅が `GFX2_Caps.overlay_max_w` を超える時 (Trident は 384) は大きさを替えず CPU の道で描く。深さか大きさが今と違う時は `gfx2_draw_mode_pick` → `gfx2_draw_mode` で替え、**失敗したら次の深さ**、どれもだめなら今のモードのまま (16 色なら `vout_open` が断る)。MPEG の復元は装置でできるのに 16 bit では画面へ写せない時も 32 を試す。16 色の画面は `gfx2_draw_mode_pick` がいつも NOSYS (GV/modekey.c)【確】。GUI の端末からは GUI のモードを引き継ぐ (V2/session.c `gfx2_session_start`)【確】。

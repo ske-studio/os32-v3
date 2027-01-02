@@ -254,7 +254,6 @@ mplay [-i] [-a|-v] [-r] [-t 分:秒] [-n 曲[-曲]] FILE...     (os32-userland/u
 ## 11. ファイル (自作 計 約 6,600 行、見積もり)
 - 音と動画の本体は ML/ (読み手 `mr_*.c`、デコーダーと包み `md_*.c`、表 formats.c)、第三者の物は TP/<名>/ と lib/dr_flac/、命令は os32-userland/userland/cmds/mplay/。
 - これから足す: docs/design/userland/lib/media.md (この設計を畳む先)。
-- 検査 `ring3_instructions` の `MMX` の表: MMX を使う関数と、cpuid を展開する `media_open` を名前で足す。MMX の変換は noinline の固有の名前の関数に置く (例 `md_pcm_convert`)。後の段でも MMX の関数を足したら同じ。
 ## 12. 段 (1 段は半日〜1 日。どの段も両機種の `make all` と、両機種で同じ手順の受入)
 | 段 | 動く物 | 中身 (行) | 受入 | 触る検査 (`media_core` のほか) | 読む節 |
 |---|---|---|---|---|---|

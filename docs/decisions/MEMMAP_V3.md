@@ -29,7 +29,7 @@
 | D26 | **必須モジュール (SQLite / FEP) の読み込み失敗は MINIMAL へ移る** (起動を拒否しない。表示付き、R7) | ユーザー (2026-09-30) |
 | D27 | **SQLite の MEMSYS5 は 512KB** (全機種同じ。8MB 機で 256KB に絞る案は不採用)。**FEP の SQLite 取り分は起動時に優先確保**し、アプリの接続は「プール − FEP 分」で上限。**事前確保量を超える辞書への入れ替えは再起動で再確保**。確保量は**辞書のメタ情報 `mem_reserve_kb`** に書き、**settings で上書き可** (§4-6) | ユーザー (2026-09-30) |
 
-| D36 | **Rust の適用範囲と混在の約束** (7 点 + (a)): 適用範囲は下の「D36 の適用範囲と混在の約束」の表どおり、**Rust で作る部品も 386 下限を守る** (最終成果物 — LTO・最終リンク後、`compiler_builtins`・依存・asm 込み — に `bswap` / `cmpxchg` / `xadd` / `cmov` / `cmpxchg8b` 等 386 に無い命令が無いことを `make check` の必須の工程に。出れば Rust で作らないかコードで避ける。`cpu=i386` の明示は前提だが合格条件にしない — LLVM #58470 でバージョンアップでは直らない。[検査の道具](../design/tools/check_isa386.md))、panic 方針 (カーネル文脈は `kpanic` 相当、gshell は CUI へ落ちるか再起動 (P6 と一緒に)、CPL=3 は `sys_exit`)、外部クレートは MIT ソースを vendor に写す (C8 は維持)、SDK ヘッダは C89 互換のまま (C3 = (a))、`os32_lz4` は直してから T7a で呼び手が消えたら撤去、nightly は固定済み (更新は必要時のみ、更新時は再検査)、TCP/IP は足さない (LEGACY_LIVING_PRESERVATION に反する) | ユーザー (2026-09-30) |
+| D36 | **Rust の適用範囲と混在の約束** (7 点 + (a)): 適用範囲は下の「D36 の適用範囲と混在の約束」の表どおり、**Rust で作る OS の部品も 386 下限を守る (アプリは対象外、U230)** (最終成果物 — LTO・最終リンク後、`compiler_builtins`・依存・asm 込み — に `bswap` / `cmpxchg` / `xadd` / `cmov` / `cmpxchg8b` 等 386 に無い命令が無いことを `make check` の必須の工程に。出れば Rust で作らないかコードで避ける。`cpu=i386` の明示は前提だが合格条件にしない — LLVM #58470 でバージョンアップでは直らない。[検査の道具](../design/tools/check_isa386.md))、panic 方針 (カーネル文脈は `kpanic` 相当、gshell は CUI へ落ちるか再起動 (P6 と一緒に)、CPL=3 は `sys_exit`)、外部クレートは MIT ソースを vendor に写す (C8 は維持)、SDK ヘッダは C89 互換のまま (C3 = (a))、`os32_lz4` は直してから T7a で呼び手が消えたら撤去、nightly は固定済み (更新は必要時のみ、更新時は再検査)、TCP/IP は足さない (LEGACY_LIVING_PRESERVATION に反する) | ユーザー (2026-09-30) |
 
 ### D36 の適用範囲と混在の約束
 

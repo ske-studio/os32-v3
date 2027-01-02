@@ -111,7 +111,7 @@
 | tests/support/mpeg2gen.py (新設)、tests/support/fixtures/media/player.c、tests/sound/media_core.py | 符号器と PS の作り手、場面 | 380 + 60 + 60 |
 | tests/registry.toml | `media_core` の sources・expect・変異 2 本 | +4 |
 | 文書 | MD §2・§4・§6・§7・§12、S7 §6・§10、docs/manpages/mplay.1、fixtures の README、この設計 | 約 40 |
-- **触る検査**: `media_core` だけ (登録検査は足さない)。GV を変えないので `gfx2_mpeg_sdk` は触らない (MD §12 の段 8 の行を直す)。MMX の関数は足さないので `ring3_instructions` の表も変わらない。
+- **触る検査**: `media_core` だけ (登録検査は足さない)。GV を変えないので `gfx2_mpeg_sdk` は触らない (MD §12 の段 8 の行を直す)。
 - **`media_core` に足す場面** (値は作り方から): (1) 場の絵 12 こまを CPU の道で: 枚数・順・帯 40 + 6k ± 4・縞の位相・間隔 33.3 ms、`gfx2_mpeg_items` が場ごとに `picture` = 1・2 で呼ばれる。(2) 場面 1 の引数違い: 装置の道の代役 (NV12)。(3) こまの絵の dual prime。(4) 1 枚目の場を 1 つ抜いた流れ: 落ちず、残った場を次のこまと組にせず、次の I から出る。(5) VOB: 先に来る 0x81 でなく 0x80 が鳴る (高さで見る)、名前 `AC-3`、絵と音の差 40 ms 以内。(6) LPCM 16・20・24 bit と 96 kHz のフレーム数と高さ、6 ch は選ばれない。(7) 暗号の印: 開く時と途中の両方で NOSYS、開く時は `v_name` が `MPEG-PS`。つなぎ目の場面は足さない (今ある JOIN の場面が同じ道を見る。境の数を増やした物は受入 3)。
 - **変異 2 本**: ① md_mpv.c の「P の 2 枚目の場の `ref` の選び」をいつも 1 にする → 場面 1 の縞。② mr_ps.c の音の順位を「最初に見つけた音」にする → 場面 5 の高さ。
 - **受入** (両機種で同じ手順、`mplay` から。Ra266 の GeForce・G4・NP21/W):
