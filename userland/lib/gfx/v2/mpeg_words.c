@@ -1,6 +1,7 @@
 #include "mpeg_int.h"
 
-u32 mpeg_iq_words(const u8 matrix[64], u32 scale, int intra, int odd, const u32 *level, u32 n, u32 *out)
+static u32 iq_block(const u8 matrix[64], u32 scale, int intra, int odd,
+                    const u32 *level, u32 n, u32 *out, const i16 *weight)
 {
     u32 count = 0;
     u32 *tail = NULL;
@@ -11,12 +12,20 @@ u32 mpeg_iq_words(const u8 matrix[64], u32 scale, int intra, int odd, const u32 
         if (sum != 1024) out[count++] = GFX2_MPEG_WORD(0, sum - 1024);
         --n;
     }
+#ifdef __i386__
+    if (weight && n >= 4) {
+        count += mpeg_iq_fast(weight, intra, odd, level, n, out + count, &sum, &tail);
+        level += n & ~3u;
+        n &= 3;
+    }
+#endif
     while (n--) {
         u32 word = *level++;
         u32 i = (word >> 1) & 63;
         int q = (int)word >> 16;
         int sign = (q > 0) - (q < 0);
-        int v = (2*q + (sign & sign_mask)) * matrix[i] * (int)scale;
+        int factor = weight ? weight[i] : matrix[i] * (int)scale;
+        int v = (2*q + (sign & sign_mask)) * factor;
         // 負の積だけ 31 を足して 0 の向きに切り捨てる。
         v = (v + ((v >> 31) & 31)) >> 5;
         if (!v) continue;
@@ -38,22 +47,50 @@ u32 mpeg_iq_words(const u8 matrix[64], u32 scale, int intra, int odd, const u32 
     return count;
 }
 
+u32 mpeg_iq_words(const u8 matrix[64], u32 scale, int intra, int odd, const u32 *level, u32 n, u32 *out)
+{
+    return iq_block(matrix, scale, intra, odd, level, n, out, NULL);
+}
+
 u32 mpeg_iq_picture(const GFX2_MpegHead *head, const GFX2_MpegItem *item, u32 count,
                     const u32 *level, u32 *out, u32 room)
 {
     u32 words = 0;
+    const i16 *weight = NULL;
+#ifdef __i386__
+    int fast = mpeg_fast_have();
+    i16 scaled[2][64];
+    int scale[2] = {-1, -1}; /* 絵の中では INTRA とそれ以外の行列は固定。 */
+#endif
     for (u32 i = 0; i < count; ++i, ++item) {
         if (!item->cbp) continue;
-        if (room - words < 6 * 65) return ~0UL;
+        if (room - words < 6 * 65) {
+            words = ~0UL;
+            break;
+        }
         int intra = item->pred ? 0 : 8 >> head->dc_precision;
+        const u8 *matrix = head->matrix[!intra];
+#ifdef __i386__
+        if (fast) {
+            if (scale[!intra] != item->scale) {
+                mpeg_iq_matrix(matrix, item->scale, scaled[!intra]);
+                scale[!intra] = item->scale;
+            }
+            weight = scaled[!intra];
+        }
+#endif
         for (int b = 0; b < 6; ++b) {
             if (!item->n[b]) continue;
-            words += mpeg_iq_words(head->matrix[!intra], item->scale, intra,
-                                   head->flags & GFX2_MPEG_HEAD_MPEG1, level, item->n[b], out + words);
+            words += iq_block(matrix, item->scale, intra,
+                              head->flags & GFX2_MPEG_HEAD_MPEG1, level, item->n[b], out + words, weight);
             level += item->n[b];
         }
     }
+#ifdef __i386__
+    if (fast) mpeg_iq_end();
+#endif
 #if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+    if (words == ~0UL) return words;
     for (u32 i = 0; i < words; ++i) out[i] = __builtin_bswap32(out[i]);
 #endif
     return words;

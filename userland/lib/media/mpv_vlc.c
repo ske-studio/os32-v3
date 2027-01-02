@@ -57,23 +57,46 @@ static void intra_tree(MpvNode *tree)
     }
 }
 
-void mpv_expand(MpvTable *tables, MpvNode *intra)
+static int subtree_bits(const MpvNode *tree, int index)
 {
+    if (index <= 0) return 0;
+    int left = subtree_bits(tree, tree[index].index);
+    int right = subtree_bits(tree, tree[index + 1].index);
+    return 1 + (left > right ? left : right);
+}
+
+static MpvNode expand_code(const MpvNode *tree, int index, int bits, int width, int len)
+{
+    do {
+        int bit = (bits >> --width) & 1;
+        MpvNode node = tree[index + bit];
+        ++len;
+        if (node.index <= 0) return (MpvNode){node.index ? 255 : len, node.value};
+        index = node.index;
+    } while (width);
+    return (MpvNode){0, index};
+}
+
+void mpv_expand(MpvVlc *vlc)
+{
+    MpvNode intra[256] = {0};
     intra_tree(intra);
+    int used = 0;
     for (int id = 0; id < MPV_TREES; id++) {
-        MpvTable *t = tables + id;
-        t->tree = id == MPV_INTRA ? intra : mpv_plm_tree(id);
+        MpvTable *t = vlc->table + id;
+        const MpvNode *tree = id == MPV_INTRA ? intra : mpv_plm_tree(id);
+        t->second = vlc->second;
         for (int k = 0; k < 256; k++) {
-            MpvNode node = {0};
-            int len = 0;
-            do {
-                int bit = (k >> (7 - len)) & 1;
-                node = t->tree[node.index + bit];
-                len++;
-            } while (node.index > 0 && len < 8);
-            if (id == MPV_COEFF && len == 1) node.value = -3; /* B-14: 1 or 1x */
-            t->first[k] = node.index > 0 ? (MpvNode){0, node.index} :
-                          (MpvNode){node.index ? 255 : len, node.value};
+            MpvNode node = expand_code(tree, 0, k, 8, 0);
+            if (id == MPV_COEFF && node.index == 1) node.value = -3; /* B-14: 1 or 1x */
+            if (!node.index) {
+                int width = subtree_bits(tree, node.value);
+                t->first[k] = (MpvNode){width - 32, used};
+                for (int j = 0; j < (1 << width); j++)
+                    vlc->second[used++] = expand_code(tree, node.value, j, width, 8);
+            } else {
+                t->first[k] = node;
+            }
         }
     }
 }
@@ -100,36 +123,70 @@ int mpv_block(MpvBits *b, const MpvTable *coeff, const u8 *scan,
         words[n++] = GFX2_MPEG_WORD(0, *dc);
         pos++;
     }
-    while (!b->bad) {
-        u16 code = mpv_symbol(b, coeff);
-        if (!code) return 0;
-        if (code == 0xfffe) break;
-        if (code == 0xfffd) {
-            if (n && !mpv_read(b, 1)) break;
-            code = 1;
-        }
+    if (b->bad) return 0;
+    const u8 *p = b->p;
+    u32 bit = b->pos, end = b->end;
+    for (;;) {
+        /* One load covers at least 25 bits, enough for VLC + sign (17). */
+        u32 bits = mpv_window(p, bit);
+        int len;
+        int code = mpv_lookup(coeff, bits, &len);
+        if (len == 255 || bit + len > end) goto short_input;
+        bit += len;
         int level;
-        if (code == 0xffff) {
-            pos += mpv_read(b, 6);
+        if (code == -1) {
+            /* Escape: run (6) and level (12 or 8 + optional 8) fit together.
+               Advance only over complete fields, as in mpv_read. */
+            if (bit + 6 > end) goto short_input;
+            u32 extra = mpv_window(p, bit);
+            pos += extra >> 26;
+            bit += 6;
             if (mpeg1) {
-                level = mpv_read(b, 8);
-                if (!level) level = mpv_read(b, 8);
-                else if (level == 128) level = (int)mpv_read(b, 8) - 256;
-                else if (level > 128) level -= 256;
+                if (bit + 8 > end) goto short_input;
+                level = (extra >> 18) & 255;
+                bit += 8;
+                if (!level || level == 128) {
+                    if (bit + 8 > end) goto short_input;
+                    level = (int)((extra >> 10) & 255) - 2 * level;
+                    bit += 8;
+                } else if (level > 128) level -= 256;
             } else {
-                level = (int)(mpv_read(b, 12) ^ 2048) - 2048;
+                if (bit + 12 > end) goto short_input;
+                level = (int)(extra << 6) >> 20;
+                bit += 12;
             }
-            if (!level || level == -2048) return 0;
+            if (!level || level == -2048) goto invalid;
         } else {
+            if (code <= 0) {
+                if (!code) goto invalid;
+                if (code == -2) break;
+                /* B-14: first coefficient 1s, otherwise 10 (end) or 11s. */
+                if (n) {
+                    if (bit == end) goto short_input;
+                    bit++;
+                    if ((int)(bits << len) >= 0) break;
+                    len++;
+                }
+                code = 1;
+            }
+            if (bit == end) goto short_input;
             pos += code >> 8;
             level = code & 255;
-            if (mpv_read(b, 1)) level = -level;
+            if ((int)(bits << len) < 0) level = -level;
+            bit++;
         }
-        if (pos >= 64) return 0;
+        if (pos >= 64) goto invalid;
         words[n++] = GFX2_MPEG_WORD(scan[pos], level);
         pos++;
     }
-    return b->bad ? 0 : n;
+    b->pos = bit;
+    return n;
+
+short_input:
+    b->bad = 1;
+invalid:
+    b->pos = bit;
+    return 0;
 }
 
 int mpv_motion(MpvBits *b, const MpvTable *t, int fcode, int prev)

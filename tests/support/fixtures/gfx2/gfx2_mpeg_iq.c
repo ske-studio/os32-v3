@@ -19,6 +19,13 @@ static int mismatch(const struct vector *cmd, const short expected[64])
             level[n++] = GFX2_MPEG_WORD(i, cmd->q[i]);
     }
     u32 count = mpeg_iq_words(cmd->matrix, cmd->scale, intra, cmd->odd, level, n, words);
+    GFX2_MpegHead head = {.flags = cmd->odd, .dc_precision = intra == 1 ? 3 : 0};
+    GFX2_MpegItem item = {.pred = !intra, .scale = cmd->scale, .cbp = 32, .n = {n}};
+    u32 picture[6 * 65];
+    __builtin_memcpy(head.matrix[!intra], cmd->matrix, 64);
+    if (!mpeg_fast_have() || mpeg_iq_picture(&head, &item, 1, level, picture, 6 * 65) != count) return 1;
+    for (u32 i = 0; i < count; ++i)
+        if (picture[i] != words[i]) return 1;
     if (!count || count > 64 || count > n + 1) return 1;
     short expanded[64] = {0};
     for (u32 j = 0; j < count; ++j) {

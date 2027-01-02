@@ -148,6 +148,9 @@ UTF8_SRC := lib/utf8.c
 UTF8_OBJ = $(LIB_PREFIX)$(UTF8_SRC:.c=_prog.o)
 GFX2_SRC = $(wildcard userland/lib/gfx/v2/*.c) \
     userland/lib/gfx/v2/$(ARCH)/mpeg_idct_fast.c userland/lib/gfx/v2/$(ARCH)/mpeg_mc_fast.c sys/hal/gfx/v2/format.c userland/lib/math/trig.c
+ifeq ($(ARCH),x86)
+GFX2_SRC += userland/lib/gfx/v2/x86/mpeg_iq_fast.c
+endif
 ifeq ($(ARCH),ppc)
 $(addprefix $(LIB_PREFIX)userland/lib/gfx/v2/ppc/,mpeg_mc_fast.o mpeg_idct_fast.o): private LIB_FLAGS += -maltivec
 endif
@@ -279,6 +282,13 @@ PAT_SRC := $(wildcard lib/media/aacdec/*.c lib/media/h264bsd/*.c)
 PAT_OBJ := $(addprefix $(LIB_PREFIX),$(PAT_SRC:.c=_prog.o) userland/lib/media/patent/md_aac.o userland/lib/media/patent/md_h264.o)
 PAT_FORMATS := $(LIB_PREFIX)userland/lib/media/formats_pat.o
 ALL_LIB_OBJ += $(PAT_OBJ) $(PAT_FORMATS)
+
+ifeq ($(ARCH),x86)
+# mplay だけが使う media と AC-3 は i486 の bswap を使う。mpeg_* はほかのアプリも使うので 386 のまま。
+MPEG_SRC := $(filter userland/lib/gfx/v2/mpeg_% userland/lib/gfx/v2/x86/mpeg_%,$(GFX2_SRC))
+$(libos32media_OBJ) $(AC3_OBJ): private LIB_FLAGS += -march=i486 -mtune=pentium2
+$(addprefix $(LIB_PREFIX),$(MPEG_SRC:.c=.o)): private LIB_FLAGS += -mtune=pentium2
+endif
 
 $(PAT_FORMATS): userland/lib/media/formats.c | $(ABI_CONTRACT_ORDER)
 	@mkdir -p $(@D)

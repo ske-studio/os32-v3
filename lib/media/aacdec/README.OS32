@@ -21,7 +21,7 @@ OS32 の変更
 
 照合手順 (ホスト、登録外)
 両機種の libos32mediapat.a に §3-2 の呼び方の小さな台をリンクし、
-tests/support/fixtures/media の tone.aac と st.aac を先頭から処理する。
+自作の 1 ch と 2 ch の .aac を先頭から処理する。
 ADTS の頭から設定 2 バイトを作り、各枠の頭 7 バイトを除いた分を渡す。
 qemu-i386 と qemu-ppc -cpu 750 で実行し、各枠 1024 × ch 標本を
 符号つき 16 bit リトルエンディアンで順に書き出し、cmp で比べる。

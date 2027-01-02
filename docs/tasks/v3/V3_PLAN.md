@@ -11,7 +11,7 @@
 | 柱 | 状態 | 今も効いている決定・正典 |
 |---|---|---|
 | **P0 規約と道具** (C11・検査・CI) | 受入完了 | [CONSTRAINTS](../../CONSTRAINTS.md) [C1] |
-| **P1 メモリマップ** | 受入完了 (T7 は実機確認待ち) | [MEMMAP_V3](../../decisions/MEMMAP_V3.md)・[配置の契約](../../design/include/memmap.md)。残りは §8-2・§8-3 の台帳の行と §9 の X-1・X-11 |
+| **P1 メモリマップ** | 受入完了 (T7 は実機確認待ち) | [MEMMAP_V3](../../decisions/MEMMAP_V3.md)・[配置の契約](../../design/include/memmap.md)。残りは §8-2・§8-3 の台帳の行と §9 の X-11 |
 | **P2 ドライバの置き場** (部品) | 受入完了 | [モジュールの契約](../../design/kernel/module/module_runtime.md) |
 | **P3 HAL** | 分離は完了 (2026-12-17) | [HAL_PLAN](HAL_PLAN.md)。残りは装置ごと |
 | **P4 デバイス窓の資源** | 候補 ①② まで main | 順は 識別 → 予約 → 写像 → probe・enable → 面の公開。[pgalloc](../../design/mm/pgalloc.md)・[DEVICE_RESERVATION](../settings/DEVICE_RESERVATION.md) |
@@ -147,7 +147,6 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 
 | ID | 残り | いつ・条件 |
 |---|---|---|
-| X-1 | 公開の NUL 終端の入力と可変引数を、全部の口で写しの検査に通した事の照合。表は [KAPI_SPEC](../../KAPI_SPEC.md#公開-nul-入力可変引数の担当表-x-1) | 表の全部の口を今のソースと照らしたら消す |
 | X-11 | 共有サービスの 12 口 (IME の 9 口・`exec_last_result`・`gui_call`・`con_sink_read`) の契約の表 (KAPI_SPEC) と、親子の起動・park/resume での実際の動きの照合 | 二重の消費・別の owner への副作用・寿命の不具合が出た口だけ直す ([MEMMAP_V3](../../decisions/MEMMAP_V3.md) §12) |
 | U21 | 字形のキャッシュを gshell とアプリで共有する | 私有のキャッシュの実際の使用量を測り、節約の価値が出た時だけ |
 | 86 PCM の保留 2 件 (SND86-MATEX-PCM・SND86-14-FM-RC10) | (2) Mate-X 単体の PCM の構成で CS4231 の PCM を断って登録しない (sys/dev/sound/cs4231/pcm_module.c の pcm_boot_refusal) (3) PC-9801-14 の構成で起動時の `[fm] module rc=` が rc=10 と出る。依頼 389 の表 (2026-12-20、main f68fe8f) で見つけた。[86 PCM の設計](../../decisions/sound/SND_86PCM_DESIGN.md) §15 で範囲の外、合否の期待はまだ無い | 保留。ユーザー 2026-12-20「86とwssで動けば後はいい」、2026-12-21「86の件はとりあえず置いておいて」。再開の指示で設計から起こす (U82) |
@@ -187,7 +186,7 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 | PC98-FD-RAMROOT | PC-98 の FD 起動を、PowerMac と共通の読み取り専用の RAM root に替える段 (W6)。未着手。決まっている事 (2026-11-12) は [platform/powermac の「残り」](../../design/platform/powermac/README.md#残り) | やるかはユーザーに聞く。やらないと決まれば行を消す |
 | LAN-BULK-OLD-FD | host_agent を起こし直した時、開いたままの FD が、ALIVE の通知より先に新しいホストを 1 回だけ読み書きし得る。公開する root を替えて起こし直した瞬間に開いていた FD だけが当たる。一括転送は SFS の sid を送らないので、古い sid で断られない (段 8b のレビュー 2026-12-22) | 一括転送の開始の時に、link の確立で得たホストの世代と FD の世代を照合する設計から。/host のファイルを開いたまま root を替えて起こし直し、次の読みが STALE になる事を見る |
 | UTILS-UUDECODE | 取り込みを後回しにした sbase の uudecode。lstat・chmod・umask が無く、ソースの書き換え (10〜20 行) が要る (ユーザー決定 2026-12-23「ソース本体の書き換えが必要ならそれは後回し」) | ユーザーが書き換えを認めた時 |
-| GF-PLL-TOL | GeForce の 800×600@60 (40,000 kHz)・1280×800@75・1440×900@60 の行が、PLL の許容差 ±0.5% で落ちて出ない (display/pll_program.c)。得られるのは約 39.5〜39.75 MHz (実機ログ 2026-11-13、段 M4 のレビュー 2026-12-23) | 許容差を手本 (nv・nouveau の選び方) と照らして見直す。同じ段で、93 行の枠を端末ごとに分けるか (DVI-I の行が VGA に押されて減る) も決める |
+| GF-PLL-TOL | GeForce の画素クロックは一番近い値を使う形になった (手本と同じ、GFX3D_DESIGN の段 Gp)。800×600@60 は Ra266 の一覧に出て、16 bit で正しく映った (2027-01-02、main 5a7211493)。1280×800@75・1440×900@60 は未確認。一覧の枠を端末ごとに分けるか (DVI-I の行が VGA に押されて減る) は決めていない | 残りの 2 行は、対応するモニターがある時に見る。枠は、行が足りない時だけ |
 
 ## 10. 後で見つかった不具合の 3 段目 (特定の条件でだけ起きる物)
 

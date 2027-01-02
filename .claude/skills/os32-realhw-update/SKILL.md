@@ -48,11 +48,11 @@ HDD 起動の更新は hsync で既存ファイルを同期する。起動 HDD �
 OS32 実機 (Ra266) を os32-v3 main <SHA> に更新してください。ユーザー承認済み (<日付と言葉>)、PM セッションからの依頼です。
 世代: <memory_layout と KAPI の新旧、boot を先にする理由>。新しく配られるもの: <あれば>。
 手順 (シリアルで転送するときは `--fast 115200`、取りこぼしたら速度を下げる):
-1. ノートで git pull、`tools/ci_fetch.sh --sha <SHA> --wait` (VERIFIED を待って取得)。ホストの道具はまだ替えず、設定 JSON の root だけを新しい成果物の hostdrv に替えて `sudo systemctl restart os32-host-agent@<instance>.service` (peer は今の値)。
-   手動起動なら、手順 2 の reboot までは**旧い版の木の道具**で起こす (git pull した木の道具は新しい版)。サービスを止めてから `sudo python3 tools/host_agent_service.py --config <設定> --root <成果物>/hostdrv` (起動中は NIC のロックで断られる)。祖先を使う場合は取得にも同じ要求 SHA と `--media-ancestor` を指定し、表示された媒体 SHA を起動後の Commit と照合する。
+1. ノートで `tools/ci_fetch.sh --sha <SHA> --wait` (VERIFIED を待って取得)。ホストの道具はまだ替えず、設定 JSON の root だけを新しい成果物の hostdrv に替えて `sudo systemctl restart os32-host-agent@<instance>.service` (peer は今の値)。
+   手動起動なら、手順 2 の reboot までは**旧い版の木の道具**で起こす。サービスを止めてから `sudo python3 tools/host_agent_service.py --config <設定> --root <成果物>/hostdrv` (起動中は NIC のロックで断られる)。祖先を使う場合は取得にも同じ要求 SHA と `--media-ancestor` を指定し、表示された媒体 SHA を起動後の Commit と照合する。
    通信の形が変わる版では、旧い像と新しい道具の組で /host の読み書きが通らない。道具は手順 2 の reboot の後に替える ([08_build](../../../docs/08_build.md#lan-配信の起動))。PC-98 では `sfs lan peer <相手のMAC>` と `sfs lan on` を設定する。次の起動から /host は常に見え、`ls /host` や `hsync -n boot` を直接使える。on 直後のシリアル経由の `sfs run` でも常駐を始める。`sfs lan off` でシリアルに戻すには再起動する。ネット CD 用 FD では netcd.cfg が優先される。
 2. `sfs run hsync -n boot` (計画だけ確認) → `sfs run hsync boot` → reboot → ver で Commit <SHA>。ホストの道具を替えるのは、通信の形が変わる版だけ: `tools/systemd/update_host_agent.sh <instance> <commit>` (手動起動なら新しい木の道具で起こし直す)。
-3. `sfs run hsync --fep-off` (全体、/sys は既定で外れる) → `sfs run hsync sys` (常駐 shell・共有ライブラリ・フォント) → reboot → ver (Commit・Image CRC・services の行が SERVICES_READY)、
+3. `sfs run hsync --fep-off` (全体、/sys は既定で外れる) → `sfs run hsync sys` (常駐 shell・共有ライブラリ・フォント) → もう一度 `sfs run hsync --fep-off` で copied=0 → reboot → ver (Commit・Image CRC・services の行が SERVICES_READY)、
    起動ログの部品の PAIR と rc、`mem` の leftover と監査結果 (KDEBUG=1 では audit_fail が 0、KDEBUG=0 では `unmeasured` で可)、`db_test`。
 4. <画面不要の試験があれば、各コマンドと期待値>
 5. 最後に CUI のまま `ver`。
@@ -95,7 +95,7 @@ OS32 実機 (Ra266) を os32-v3 main <SHA> に更新してください。ユー�
 
 ## 罠
 
-- **実機に入れる像は、その像そのものを NP21/W で起動してから** (2026-11-01): 常用の像の受入だけ回して、診断用の像 (make kernel-splash-diag など別の BUILD_OUT の一式) を NP21/W で一度も起動せずに実機へ入れ、起動のスプラッシュで #PF (probe が写像の無い BIOS の領域を P2V_IO で読んだ) → HDD から起動できなくなり FD 起動が要った。別の構成の像は、検査の作業木で deploy-nhd して NP21/W で ver まで来るのを見てから送る。
+- **CI の普段の配布物は、CI が通れば実機に入れてよい** (ユーザー)。**診断用など、CI が起動しない別の構成の像だけは、その像そのものを NP21/W で起動してから** (2026-11-01): 常用の像の受入だけ回して、診断用の像 (make kernel-splash-diag など別の BUILD_OUT の一式) を NP21/W で一度も起動せずに実機へ入れ、起動のスプラッシュで #PF (probe が写像の無い BIOS の領域を P2V_IO で読んだ) → HDD から起動できなくなり FD 起動が要った。別の構成の像は、検査の作業木で deploy-nhd して NP21/W で ver まで来るのを見てから送る。
 
 - 文書だけの変更でも候補 SHA の媒体を取る。
 - 世代・形式が同じで KAPI の版だけが上がる場合は、全体同期を先にすると旧 hsync が 1 件も書かずに断るため、必ず boot が先。
@@ -104,7 +104,7 @@ OS32 実機 (Ra266) を os32-v3 main <SHA> に更新してください。ユー�
 - 全体の `hsync` は `/sys` を既定で外す (`userland/system/hsync.c`)。shell のコマンドや共有ライブラリを変えた版で `hsync sys` を抜かすと、新しいカーネルに古い shell のまま動く (2026-10-24、route-test の Usage が出ないことで気づいた)。
 - シリアルで hsync するときは `rshell_serial.py --fast 115200 --serve-host …` を使う (ユーザー指示 2026-11-05、9600 の 1.2MB の boot に 20〜30 分かかった)。取りこぼし・化け・rc≠0 が出たら 57600 → 38400 → 9600 と下げ、通った速度を報告に書く。LAN が使えるなら LAN が先 (下の経路の優先度)。
 - **部品の名前が変わった版へ更新した後は、`/boot` に古い部品 (lan.mod・cd.mod) が残る**。新しいカーネルは開かないので害は場所を取るだけ。旧版へ戻す時は部品も旧版一式から戻す ([NIC_MODULES_DESIGN](../../../docs/decisions/network/NIC_MODULES_DESIGN.md) §5)。cd.mod は atapi.mod に替わった ([USB_PARTS_DESIGN](../../../docs/decisions/usb/USB_PARTS_DESIGN.md) §7)。atapi.mod の版を入れた更新ではまだ消さず、その次の更新で `rm /boot/cd.mod` を 1 回。usb.mod は同じ名前のまま中身が替わるので消さない。
-- ノートの os32-v3 が古いと `tools/` の約束が合わない。最初に git pull。
+- ノートの作業木は進めなくてよい。文書は `git fetch` の後に `git show origin/main:<パス>` で読む。取得の道具 (`tools/ci_fetch.sh` など) が通らない時だけ、作業木が古くないかを疑う。
 
 ## PowerMac の HDD 更新
 
@@ -116,7 +116,8 @@ PowerMac の成果物 hostdrv-powermac.tar.gz を展開し、その木だけを 
 `make ARCH=ppc PLATFORM=powermac IMAGE=powermac all private-iso` →
 `python3 -B tools/hostdrv_deploy.py sync --machine powermac`)。
 
-順: `hsync -n boot` → `hsync boot` → `reboot` → `ver` → `hsync` → `hsync sys` → `reboot` →
+順: `hsync -n boot` → `hsync boot` → `reboot` → `ver` → `hsync --fep-off` → `hsync sys` → もう一度 `hsync --fep-off` で copied=0 →
+`reboot` →
 `ver`・SERVICES_READY・`mem` を確認する。KAPI や ABI の世代が変わる版は §0 の表に従う。
 
 - **起動**: 既定の起動先が HDD なので、再起動の後は何も打たない。手で起動する時は OF で

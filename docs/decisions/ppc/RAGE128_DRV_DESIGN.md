@@ -530,7 +530,7 @@ D. `gfx_console_init` → `begin_display(0, display_provider_fallback(), true)` 
 - `r128_ring_halt()`: `r128_cce_halt()` → 0714 = 0 → 0710 = 0 → 書き位置 = 0 → 0030 に `rd | 0x40` → `bus_master(0)`。`bus_master` が 0 でなければ IO。017c と表はそのまま残す。
 - 画像と字の送りは `r128_cce_hostdata` をそのまま使う (表 `r128_ring` に結んである)。
 - **アプリの GART の面**: `r128_gart_bind(ctx, pfn, n, gpu_off)` は、輪が今の送り方 (`r128_send_kind()` = 3) でなければ NOSYS。`r128_idle(100 ms)` の後、表の番号 17 から「0 が n 個続く最初の所」を探し (無ければ NOSPC)、`pfn[j] << 12` を LE で書いて `dma_sync` し、`*gpu_off = 番号 << 12` (GART の頭からの byte。輪の 17 頁を含む数え方)。`r128_gart_unbind(ctx, gpu_off, n)` は `r128_idle(100 ms)` (送りを止めた後は 0 を返すので、そのまま外せる) の後、その n 個を 0 にして `dma_sync`。カードから見た番地は `r128_card_addr(面)` = 0x02000000 + `gpu_off` (§2 の 5 の 1 関数)。
-- `caps.gart_bytes` = 輪が今の送り方なら `(8192 − 17) × 4096`、違えば 0。`gart_pfn_limit` = 0x1000 (16 MB)。面の掃きは共通の側 (3D の H3)。
+- `caps.gart_bytes` = 輪が今の送り方なら `(8192 − 17) × 4096`、違えば 0。`gart_pfn_limit` = 0x1000 (16 MB)。この上限は装置の制限として確かめた物ではない (G4 の試しの版では、16 MB より上の主記憶も 2 回とも正しく読めた。2027-01-02)。外すのは、カードが主記憶から絵を引く形を作る時。面の掃きは共通の側 (3D の H3)。
 - **能力の答えを取り直す**: `gart_bytes`・`tier3d_now`・`vblank_irq` は送り方と割り込みで決まり、それが決まるのは点灯の時。`r128_mode_light` の末尾を 点灯 → `r128_send_start()` (R4a-1) → `r128_irq_start()` (R5) → `gfx2_active()` が自分のアダプタなら `gfx2_caps_refresh` の順。`r128_mode_light` は `init`・`mode_set`・切り替えの失敗の道の全部が通るので、置く所はここ 1 つ。アダプタがまだ無ければ呼ばない (登録の時に中核が `caps` を呼ぶ)。
 - **再起動の前に止める**: R/r128_send_ring.c に `static struct reboot_hook hook` と `static int r128_reboot(void *)` (`r128_irq_stop()` → `r128_send_stop()` の番号を返す) を置き、輪が初めて立った時に 1 回だけ `hook.run = r128_reboot` を入れて `sys_register_reboot(&hook)` (import に足す)。PIO と MMIO だけの時は登録しない (バスの主になっていない)。
 - 実機: 起動ログの `cce pio ok`・`ring ok`。R4a-2 と同じ操作で絵が同じ。CCE の間のモード替えとカーソル。GART の面を結ぶ・外す・結び直す (§12)。
@@ -708,6 +708,7 @@ GFX3D_DESIGN §7 の R8a〜R8d の 4 段。記録・`layout`・能力の答え�
 - 一度外して結び直した GART の面を、輪が動いている間に装置が正しく読むか (F は起動の時に全部を結ぶ。起動の後の 1 回目の結びは G4 で読めた)。結び直した面が古い頁を読む時は、`caps.gart_bytes` を 0 にしてアプリの GART の面を出さない。
 - 走査の 1 行が 64 画素の倍数でない面 (幅 800 の VRAM の走査) で絵が出るか (X は 64 の倍数しか使わない)。崩れたら PM へ (800 幅の行の扱い)。
 - 重ね合わせ: `src.y` ≠ 0 の時に T の整数部を位置に足す形 (X は面を写す時に上を切るので式に出ない)、縦の最近傍。
+- GUI に入った直後の 1 コマに、64×64 の薄い灰色の四角が出る事がある (G4、3 回中 1 回)。カーソルの手順は手本 (NetBSD・X.Org) と同じなので変えない (U215)。古い VRAM の中身が見えるというのは推測。
 - 拡大: 最近傍の HACC・VACC の書式を実機で確かめる。縦横とも 3 倍と 1/2 倍で CPU と同じ画素を拾うかを見る。
 - 縮小: 実機で 1/16 と 1/32 の絵を見て、増分が収まるかを確かめる。
 - 拡大: 縮小の倍率の限り (手本に無い。崩れる倍率を `check` で断る)、YUV → RGB の式、同じ面で交わらない矩形の写し。

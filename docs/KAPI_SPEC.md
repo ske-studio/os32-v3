@@ -763,9 +763,12 @@ hash・リンク入力を記録する。空の apps/game は除外と明記し�
 |---|---|---|
 | `bootcfg_get` (key), `bootcfg_update` (key/val) | `sys/kapi/kapi_strings.c` → 起動設定 | 各 256 B、全入力を写してから wrapper へ |
 | `kprintf` (fmt / `%s` / `...`) | T4b-8 表示群、`sys/kapi/kapi_print.c` → `kvprintf` | 今回 B1 接続。契約は [下記](#kprintf-の-cpl3-入力境界-t4b-8) |
-| `sys_unlink`, `sys_unlink_target`, `sys_same_file` (first/second), `sys_rename` (oldpath/newpath), `sys_mkdir`, `sys_rmdir`, `sys_chdir`, `sys_open`, `sys_stat64`, `sys_redirect_fd` | T4b-8 パス群、生成 wrapper → VFS/redirect | B1 接続済み。保存 USER caller で全入力を写してから wrapper へ |
+| `sys_unlink`, `sys_unlink_target`, `sys_same_file` (first/second), `sys_rename` (oldpath/newpath), `sys_mkdir`, `sys_rmdir`, `sys_chdir`, `sys_open`, `sys_redirect_fd` | T4b-8 パス群、生成 wrapper → VFS/redirect | B1 接続済み。保存 USER caller で全入力を写してから wrapper へ |
 | `sys_mount` (prefix/dev/fs), `sys_umount_checked`, `sys_is_mounted`, `vfs_devname` | T4b-8 マウント群、生成 wrapper → VFS | B1 接続済み。prefix/dev/fs の全入力を写してから副作用へ |
 | `kcg_load_font`, `loop_attach`, `dev_blk_read`, `dev_blk_write`, `v86_disktest`, `v86_boot2` (path/second), `sys_switch_shell` | T4b-8 装置・起動パス群、各 target | B1 接続済み。`v86_boot2` の second=NULL の意味も維持 |
+| `loop_attach_cd` (path) | 生成 wrapper → `sys/dev/block/loop_dev.c` → VFS | 写さず、VFS が最大 256 B を直に読む。map は入口で全域を検査。読めない番地では呼んだアプリだけが終わる |
+| `sys_time_set` (text) | `sys/kapi/kapi_strings.c` → `wall_time_set_text` | NUL 込み 20 B を写す。NULL・超過・写し失敗は呼んだアプリの終了 |
+| `ime_user_add` (yomi/kanji) | `sys/kern/ime/ime_dict_api.inc` の `ime_user_add_facade` | 各 32 B を写してから検査。NULL・空・未終端・写し失敗は INVAL |
 | `exec_run`, `exec_start`, `launch_req` | T4b-8 コマンド群、`sys/kern/exec/exec.c`, `sys/kern/exec/launch.c` | B1 接続済み。コマンド全体を写してから起動/要求登録へ |
 | `serial_puts`, `shell_print_utf8` | T4b-8 文字列出力 群、各 target | B1 接続済み。出力前にコピー、STOP/fault の所有者回収で staging を返す |
 | `sys_ls`, `sys_ls_window` | T2e の私的 ls shim / `sys/kern/exec/ring3_ls.c` | USER の旧 callback 入口は拒否。window/旧 shim は B1 コピーで 256B 内の NUL を必須とし、上限で補わない |
@@ -778,7 +781,7 @@ hash・リンク入力を記録する。空の apps/game は除外と明記し�
 | `osri_show` (path) | KAPI v80 / `sys/kapi/kapi_osri.c` → `sys/kern/gfx/osri/gfx_osri_view.c` | B1 コピー済み。VFS_MAX_PATH の NUL を 1 byte ずつ copy_caller_bytes で写し、帯の外・写せない USER は kill + INVAL、非終端・空は INVAL、拒否時はファイルを開かない |
 | `db_bind_text`, `host_open` | 長さ付き入力 (NUL 不要)、既存 DB/host facade | X-1 の NUL 群から除外。各 target の B1 range/copy 契約を維持 |
 
-T4b-8 の上記各群は host の境界・副作用前拒否・生ポインタ変異を検査する。ゲスト受入は PM が行う。入力上限と staging 寿命は [下記](#残る公開文字列の-cpl3-入力境界-t4b-8b)。FEP / ページ 0 を含む X-1 全体の閉鎖を意味しない。
+T4b-8 の上記各群は host の境界・副作用前拒否・生ポインタ変異を検査する。ゲスト受入は PM が行う。入力上限と staging 寿命は [下記](#残る公開文字列の-cpl3-入力境界-t4b-8b)。表の全部の口 (50) は 2027-01-02 に 5a7211493 のソースと照らした。
 
 ### kprintf の CPL3 入力境界 (T4b-8)
 

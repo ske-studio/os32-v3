@@ -19,7 +19,7 @@ PM の手順と依頼の型は [SKILL.md](SKILL.md)。ここは pc98emu の側�
 
 - **定型の受入は pc98emu の台本 `~/art/tools/acc.sh`**。毎回の項目は SKILL.md §2 と U186。`GUI=0`・`HSYNC2=0`・`CPU7455=1`・`NOCORE=1` で要る段だけを選ぶ。配布物の取得と SHA256SUMS の照合 → NP21/W の段 → 枠を止めて base に戻す → PowerMac の段 (合格の目印は `Loading shell` の行) → evidence.json と land_gate の順。**NP21/W の段と QEMU の段は同時に動かさない**。
 - **週次の行の台本 `[MUT=1 SFX=r2] ~/art/tools/weekrows.sh <出力先> <候補の複製>`** (行は `<出力先>/rows.txt` に「check config」、2026-12-19): 2 行ずつ並べ、席ごとに私用の複製を持つ。QEMU は**1 台 = 1 席で同時に 2 席まで**、席は `~/art/tools/qseat.sh <0|1|2> <命令>` で取る (acc.sh・weekly.sh・lp-hold.sh・run.sh とも同じ席)。期限切れ (QEMU observation deadline expired) の行は最後に単独で 1 回やり直し、`expired-<SFX>.txt` に 1 回目の時刻・その時の枠と QEMU の数・両方の結果を残す。やり直しで通った行は PM が持越し台帳に揺れの行として立てる。変異の回 (MUT=1) は月曜の週次だけ (DECISIONS U98)。 前もって作業木で `git submodule update --init os32-userland` をする。main に入った後に回す時は `OS32_KAPI_BASE=<1 つ前の main>` を渡す (無いと自分自身と比べる)。PowerMac のクロスは `PPC_CROSS_DIR` で今の組を指す (古い組は `receipt builder differs` で断られる)。
-- **QEMU は同時に 2 本まで** (ユーザー 2026-12-03「qemuの枠を減らしましょうか。2にします」— 並列にした時間帯に PowerMac の時間に敏感な検査が 7 本、QEMU の観測の期限切れや USB の待ち時間切れで落ち、HDD のインストールの 1 本が約 1,850〜2,030 秒と 1 本ずつの時の約 3 倍): 当時の acc.sh の PowerMac の段は core の 2 本 (7450+7455) → powermac の 2 本の順。週次の自動も既定の並列は 2。負荷の目安はユーザー「QEMUでの並列に比べて余裕がある、並列数をもっととっても良い、QEMU1枠に付きPC98は6枠ぐらい割り当てても良い」。使う枠は NP21/W が 2〜5、QEMU が 2 本で、両方を同時に動かさない (ユーザー 2026-12-19「それならばpc98とqemuを直列に」)。時間に敏感な検査 (QEMU の観測の期限・USB の待ち) は、並列の負荷で落ちたら 1 本ずつで回し直して環境かコードかを決める。
+- **QEMU は同時に 2 本まで** (ユーザー 2026-12-03「qemuの枠を減らしましょうか。2にします」— 並列にした時間帯に PowerMac の時間に敏感な検査が 7 本、QEMU の観測の期限切れや USB の待ち時間切れで落ち、HDD のインストールの 1 本が約 1,850〜2,030 秒と 1 本ずつの時の約 3 倍)。週次の自動も既定の並列は 2。負荷の目安はユーザー「QEMUでの並列に比べて余裕がある、並列数をもっととっても良い、QEMU1枠に付きPC98は6枠ぐらい割り当てても良い」。使う枠は NP21/W が 2〜5、QEMU が 2 本で、両方を同時に動かさない (ユーザー 2026-12-19「それならばpc98とqemuを直列に」)。時間に敏感な検査 (QEMU の観測の期限・USB の待ち) は、並列の負荷で落ちたら 1 本ずつで回し直して環境かコードかを決める。
 - 時間を比べる走行は操作ごとに同じ並列本数に揃え、開始から終了まで本数が一定の試行だけ採用する。req189 の char・方式 0 の outer p50 は 2 本で +0.084%、単独同士の差は 0.015%。4 本で差が 0.5% を超えたら採時は 2 本にし、方式の選定では 0.5% 未満を差なしとする。
 - **自動の週次** (**2026-12-28 からユーザーの指示で休み**。再開もユーザーの指示、U63、2026-12-03 に pc98emu が作成): 台本 `~/art/weekly/weekly.sh` (origin/main の先端を `~/ppc-wt/weekly` に detach → plan `--gate weekly --mutate` → bundle ごとに run (並列 2、QEMU は qseat.sh の 2 席) → collect)。Windows タスクスケジューラ「pc98emu weekly」はユーザーが登録済み (12-04)。毎週月曜 01:00 JST (初回 12-07)、ログオン中だけ実行し、スリープは解除しない。`wsl.exe -d Ubuntu-26.04 -u hight -- ~/art/weekly/weekly_task.sh` が weekly.sh を呼ぶ。結果は `~/art/weekly/<日付>/` (STATUS・summary.md・failures.txt・bundles.tsv・logs/)。止め方: 次の回は `touch ~/art/weekly/DISABLED`、走っている回は `~/art/weekly/stop.sh`、二重の起動は flock で断る。知らせ: 月曜に pc98emu のセッションが STATUS を見て PM に送る (FAIL は回し直しでの切り分け付き、外向きの issue は使わない)。
 - **PC-98 の枠 2〜5** (2026-12-03 に pc98emu が用意、U62): どれも rev108beta8・clk_mult=100・標準の構成。枠 N の aidbport は 8025+100(N-1)、NP2NETSOCK は 8026+100(N-1)、ini は `C:\np21w-rev108\np21x64w-iN.ini`、NHD・起動 FD は `C:\np21w-rev108\iN\` (base は `C:\np21w-rev108\base\os32.nhd`)、HostDrv は `C:\os32-N`。ソフト 86 の c41 の ini は枠 2 だけ。pc98emu の道具は `~/art/tools/slot2/slot` (枠の鍵、ini の仮の写し、NHD を base に戻す事までを受け持つ)。`slot` で打てるのは 1 行 64 字まで。NP21/W の鍵の押し続けは、くり返しを出さない。
@@ -30,7 +30,7 @@ hsync の終了は印のファイルを待って判定する (12-03 修正、HDD
 
 ## 3. pc98emu の中の流れ (向こうの型。依頼に毎回は書かない)
 
-1. 依頼は並べて受けてよい (SKILL.md §2 の並列の範囲)。依頼ごとに使い捨ての枠 (2〜5) を割り当て、NP21/W を使う項目どうしだけ順に回す。
+1. 依頼は並べて受けてよい (SKILL.md §2 の並列の範囲)。依頼ごとに使い捨ての枠 (2〜5) を割り当てる。NP21/W と QEMU は同時に動かさない。
 2. 使う枠の NP21W_AIDEBUG_URL と HOSTDRV_DIR を設定し、候補媒体を起動して依頼の項目を確かめる。
 3. pc98emu が各項目をログの実物と照合し、ログのパスと結果を本線に返す。
 4. 使った枠を止め、NHD を base の写しに戻してから次の依頼を受ける。
@@ -38,6 +38,7 @@ hsync の終了は印のファイルを待って判定する (12-03 修正、HDD
 ## 4. 今わかっている落とし穴
 
 - `echo $?` は調べる命令のすぐ後に打つ。間に `cls` などを挟むと、その終了値を読む。下稽古で、失敗する命令の後に 0 以外が読める事を 1 回見る。
+- NP21/W の Cirrus では `gfxmode list` が `640x480 8bit` の 1 行だけで、`gfxmode test 8` (浅い色) は試せない。QEMU の PowerMac は of_fb なので、Rage 128 の画面も見られない。どちらも実機で見る。
 - PC-98 の動画の速さと飛ばしは、PM が手元の hal-emu で見る。pc98emu の毎回の項目には入れない。
 - 1 回目の `hsync` は出力が途中で切れることがある (`[aidebug: timeout waiting for EOT]`)。その時はもう 1 回打ち `copied=0 errors=0` を確かめる。毎回の 2 回目は hsync・ファイルシステムを触った候補だけ (U186)。
 - 自前ビルドの NP21/W は署名が無い。Windows の Smart App Control が On だと起動できない (CodeIntegrity 3077)。

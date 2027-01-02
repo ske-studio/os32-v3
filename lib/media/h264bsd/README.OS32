@@ -15,7 +15,7 @@ OS32 の変更
   の 1 画素ずつの計算は PM 決定により上流のまま。高速化は機能が揃った後に行う。
 
 両機種の照合 (段 13a、登録外)
-tests/support/mp4gen.py の avc で s.264 と crop.264 を標本に分け、avcC を
+自作の H.264 の列 2 本 (片方は切り抜きつき) を標本に分け、avcC を
 extra、nal_len を 4 として md_h264 を開く。各標本を put、get の各面の
 有効幅だけを pitch ごとに Y・Cb・Cr 順に出力する。各機種の libos32mediapat.a
 と libos32media.a をリンクし qemu-i386 と qemu-ppc -cpu 750 で 30 枚ずつ

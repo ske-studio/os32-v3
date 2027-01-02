@@ -111,6 +111,7 @@ OWN_FILE += userland/diag/learn_probe.c|共通実装|-
 OWN_FILE += userland/diag/tickprobe.c|共通実装|-
 OWN_FILE += userland/gshell/build.rs|共通実装|-
 OWN_DIRECTORY += userland/lib|共通実装|-
+OWN_FILE += userland/lib/gfx/v2/x86/mpeg_iq_fast.c|CPU固有実装|x86
 OWN_DIRECTORY += userland/lib/media|共通実装|-
 OWN_DIRECTORY += userland/cmds/mplay|共通実装|-
 OWN_FILE += userland/libos32term/.gitignore|文書|-

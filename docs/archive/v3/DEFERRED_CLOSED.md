@@ -758,3 +758,4 @@ PowerMac 製品構成の include・link・弱シンボル違反は各 0 件。�
 | PPC-HDD-DIRECT-G4 | G4 の内蔵 HDD の DMA を呼び手の頁へ直に読み書きする形の照合 | 2027-01-02 | G4 の実機 (a2e2ce788): 前の版で書いた 21,544,960 B の `cksum` が更新の後も一致 (直の読み)、`cp` の写しも再起動の後に一致 (直の書き)。drive1 は udma4、`failed` の行なし、`fsck -n` は clean |
 | I18N-PPC-SCREEN | PowerMac の GUI の日本語の画面 | 2027-01-02 | pc98emu 依頼 561 の B (609c5f90a): PC-98 と PowerMac の両方で、ja・en の「エディタ」の窓のボタン・「実行...」の入力の窓・「CUI へ戻る」の確認の文が全部出て、切れ・化けなし |
 | R128-3D-RAW | Rage 128 で深度つきの 3D が装置の道で描けるか | 2027-01-02 | G4 の実機 (609c5f90a): 960x600x16・深度つき・route=fixed で 1200 枚 20.0 秒、rc=0。写真で立方体の面・前後・市松の升が正しい (RAGE128_DRV_DESIGN に記録) |
+| FLAKY-PPC-LINK-SESSION-PAR | 週次専用 `ppc_link_session` link-sh が、並べた回だけ `missing OUT <番号>` で落ちる | 2027-01-02 | pc98emu 依頼 526・550・551・552 の週次の行で 4 回とも PASS。host_agent が送信済み・未 ACK の EXECUTE を捨てていた所は直し、host_rshell_silence が見る (これが原因だったかは未確認)。この検査は QEMU の 2 席を自分で使い、ほかの行と並べる回し方はもう無い。もう一度落ちたら立て直す |

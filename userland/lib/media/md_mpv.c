@@ -14,8 +14,7 @@ typedef struct {
     int parts;
     MVout *vo;
     MStream *s;
-    MpvTable vlc[MPV_TREES];
-    MpvNode intra[256]; /* B-15, two branches per internal node */
+    MpvVlc vlc;
     const u8 *scan, *order;
     u8 mpeg1, full[2];
     u8 top_first, frame_only, conceal, nonlinear, intra_vlc;
@@ -57,7 +56,7 @@ static int mpv_open(Media *m, MStream *s, void **out)
         mpv_close(d);
         return OS32_ERR_NOSPC;
     }
-    mpv_expand(d->vlc, d->intra);
+    mpv_expand(&d->vlc);
     d->scan = (const u8 *)mpv_plm_tree(MPV_SCAN);
     d->mpeg1 = s->codec == MC_MPEG1;
     if (d->mpeg1) {
@@ -103,7 +102,7 @@ static int blocks(Mpv *d, MpvBits *b, GFX2_MpegItem *it)
                 *dc += v < (1 << (size - 1)) ? v + 1 - (1 << size) : v;
             }
         }
-        int n = mpv_block(b, &d->vlc[table], d->order, d->mpeg1, dc, d->next);
+        int n = mpv_block(b, &d->vlc.table[table], d->order, d->mpeg1, dc, d->next);
         if (!n) return 0;
         it->n[i] = n;
         d->next += n;
@@ -171,9 +170,9 @@ static void vectors(Mpv *d, MpvBits *b, Vector mv[2], int dir,
     int pair = pred == GFX2_MPEG_PRED_SPLIT16X8 || (scale_y && !dual);
     for (int k = 0; k <= pair; k++) {
         int parity = !dual && pred != GFX2_MPEG_PRED_FRAME ? mpv_read(b, 1) : 0;
-        int x = mpv_motion(b, &d->vlc[MPV_MOVE], d->fcode[dir][0], mv[k].x);
+        int x = mpv_motion(b, &d->vlc.table[MPV_MOVE], d->fcode[dir][0], mv[k].x);
         int dx = dual ? dmvector(b) : 0;
-        int y = mpv_motion(b, &d->vlc[MPV_MOVE], d->fcode[dir][1], mv[k].y >> scale_y);
+        int y = mpv_motion(b, &d->vlc.table[MPV_MOVE], d->fcode[dir][1], mv[k].y >> scale_y);
         mv[k] = (Vector){x, scale_y ? 2*y : y};
         if (dual) dual_prime(d, it, x, y, dx, dmvector(b));
         else if (it) it->tap[k][tap] = (GFX2_MpegTap){reference(d, dir, parity), parity, x, y};
@@ -196,7 +195,7 @@ static int slice(Mpv *d, MpvBits *b, u32 row)
     do {
         int inc, skip = 0;
         do {
-            inc = mpv_symbol(b, &d->vlc[MPV_ADDR]);
+            inc = mpv_symbol(b, &d->vlc.table[MPV_ADDR]);
             if (inc == 35) skip += 33;
         } while (inc == 35 || (d->mpeg1 && inc == 34));
         if (inc < 1 || inc > 33) return 0;
@@ -213,7 +212,7 @@ static int slice(Mpv *d, MpvBits *b, u32 row)
             int pred = field ? GFX2_MPEG_PRED_FIELD : GFX2_MPEG_PRED_FRAME;
             it->dct = field;
             if (!skip) {
-                flags = mpv_symbol(b, &d->vlc[d->type]);
+                flags = mpv_symbol(b, &d->vlc.table[d->type]);
                 direction = flags & 12;
                 if (field || !d->frame_only) {
                     if (direction) {
@@ -256,7 +255,7 @@ static int slice(Mpv *d, MpvBits *b, u32 row)
                         it->tap[0][tap] = (GFX2_MpegTap){i+1, field ? d->head.picture-1 : 0, mv[i][0].x, mv[i][0].y};
                     tap++;
                 }
-                if (flags & 2) it->cbp = mpv_symbol(b, &d->vlc[MPV_PATTERN]);
+                if (flags & 2) it->cbp = mpv_symbol(b, &d->vlc.table[MPV_PATTERN]);
             }
             if (b->bad || !blocks(d, b, it)) return 0;
             d->count++;

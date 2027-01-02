@@ -317,7 +317,7 @@ lock 中の面は束に渡せない (BUSY) ので、装置が読む前に必ず�
 struct gart_table { struct layer_pages mem; u32 n; u32 *pfns, *owners; };
 static struct gart_table gart[GFX2_MAX_ADAPTERS];
 ```
-  最初の確保の時に `caps.gart_bytes / 4096` 個ぶんを `pages_alloc` で取る。後端が替わっても、GART の面が 1 枚でも残る間は表を動かさない (貸した PFN の番地が移らない)。0 枚で大きさが違う時だけ取り直す。
+  最初の確保の時に `caps.gart_bytes / 4096` 個ぶんを `pages_alloc` で取る。後端が替わっても、GART の面が 1 枚でも残る間は表を動かさない (貸した PFN の番地が移らない)。0 枚で大きさが違う時だけ取り直す。表は返さないので、最初に GART の面を作った後は空きがその分だけ減ったままになる (Rage 128 は 16 頁)。漏れではない。
 - 頁は `pgalloc_alloc_n_owner` の上限に `be->gart_pfn_limit` (0 = 物理の上端)。GF = 0、Rage = 16 MiB の頁の番号。
 - GF の `gart_bytes` は表の実際の大きさ (128 MiB)。Rage は輪の 17 頁を除いた数を答え、`gart_bind` の中でずらす。
 - §4.3 の掃き。

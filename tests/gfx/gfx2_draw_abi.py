@@ -521,6 +521,8 @@ def verify(config, media_dir=None, *, mut_target=None):
         subprocess.run([cc, *flags, "-Os", "-std=gnu11", "-ffreestanding", "-nostdlib",
                         "-I.", "-DMPEG_CORE_PROBE",
                         *[f"userland/lib/gfx/v2/mpeg_{unit}.c" for unit in ("words", "idct")],
+                        *([] if ppc else ["-Isdk/include", "userland/lib/gfx/v2/x86/mpeg_mc_fast.c",
+                                          "userland/lib/gfx/v2/x86/mpeg_iq_fast.c"]),
                         "-Wl,--gc-sections", "-Wl,-e,_start", "-Isys/include", "-Isdk/include/os32",
                         "-Isys/kern/exec", ROOT / "tests/support/fixtures/input_policy/entry.S",
                         FIXTURE / "receiver.c", rust, "-lgcc", "-o", work / "probe"], cwd=ROOT, check=True)

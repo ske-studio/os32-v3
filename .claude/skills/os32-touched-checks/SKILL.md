@@ -24,5 +24,6 @@ python3 -B .claude/skills/os32-touched-checks/touched_checks.py --base <REV> --w
 
 ## 注意
 - PowerMac のドライバの処理の道を変える時は、`tests/support/ppc_fixture.py` をそのドライバの名前で引く。ソースの文を探して差し込むので、文が変わると週次専用の検査だけが後で落ちる。
+- 診断などの共有のヘッダ (`diag_wait.h` など) に関数の呼び出しを足した時は、そのヘッダを取り込む検査の台 (`tests/support/fixtures/`) を `git grep` で引き、台のリンクが通る事を手元で 1 回確かめる。代役が足りないと、週次専用の検査だけが後で落ちる。回す台が週次専用なら `--gate weekly` を付ける。
 - 選択の正典は `tests/support/impact.py` と CI。このスクリプトはその関数を呼ぶだけで、規則を持たない。結果が CI と違ったら CI を採り、スクリプトを直す。
 - 作業木で回すときは作業木の中で実行する (`git rev-parse --show-toplevel` を根にする): `cd /home/hight/wt/os32-v3/<a か b> && python3 -B .claude/skills/os32-touched-checks/touched_checks.py`。
