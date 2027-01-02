@@ -118,7 +118,7 @@ int gfx2_plan_surface(struct gfx2_adapter *a, u32 sid, u32 owner, int write,
         return OS32_ERR_BUSY;
     if (s->state != GFX2_ST_IDLE && s->state != GFX2_ST_LOCKED_RO) return OS32_ERR_STALE;
     *out = s;
-    v->base = s->kva ? s->kva : (u8 *)(uptr)s->map_va;
+    v->base = s->kva ? s->kva : (u8 *)(uptr)s->map_va + s->lead;
     v->pitch = s->pitch; v->w = s->w; v->h = s->h; v->fmt = s->fmt;
     if (s->role == GFX2_ROLE_DRAW) {
         struct gfx2_binding *binding;

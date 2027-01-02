@@ -74,6 +74,7 @@ struct gfx2_surf {
     u16 d; u8 shape, levels, samples, raw; /* 作成の時だけ */
     u16 w, h; u8 fmt, pool, usage, tiling; u32 pitch, bytes, gpu_off;  /* C4 (作成の時だけ) */
     u32 last_write, last_read;           /* C3 だけ (gfx2_fence_note) */
+    u8 lead, dev_wrote;                  /* 行頭から画素までの長さ、装置の書込み後 */
     u16 scan_ref, flags;                 /* C4 (scan_ref_get/put)。flags: GFX2_SF_ALIAS 1 (C4)・GFX2_SF_KEEP 2 (C4・C15) */
     u8 head, role;                       /* C4 (別名だけ。同期層の ctx を引く head) */
     struct gfx2_rect dirty;              /* C4 (gfx2_dirty_add)、C13 の present が未転送の外接矩形を残す */

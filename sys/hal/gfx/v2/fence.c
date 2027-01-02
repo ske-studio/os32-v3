@@ -106,7 +106,10 @@ u32 gfx2_fence_reserve(struct gfx2_adapter *a)
 
 static void note(struct gfx2_surf *dst, struct gfx2_surf *src, u32 f)
 {
-    if (dst) dst->last_write = f;
+    if (dst) {
+        dst->last_write = f;
+        dst->dev_wrote = 1;
+    }
     if (src) src->last_read = f;
 }
 
@@ -191,7 +194,10 @@ int gfx2_cpu_begin(struct gfx2_surf *s, u32 access, u32 dl_us)
     rc = gfx2_fence_wait_k(a, s->last_write, dl_us);
     if (!rc && (access & GFX2_CPU_W)) rc = gfx2_fence_wait_k(a, s->last_read, dl_us);
     if (rc) return rc;
-    if (s->pool == GFX2_POOL_GART) gart_flush(s, 0); /* 一部だけ書く時も、隣の古い cache 行を戻さない */
+    if (s->pool == GFX2_POOL_GART && s->dev_wrote) {
+        gart_flush(s, 0);
+        s->dev_wrote = 0;
+    }
     if (gfx2_fence_done(a, s->last_write)) s->last_write = 0;
     if (gfx2_fence_done(a, s->last_read)) s->last_read = 0;
     return 0;
