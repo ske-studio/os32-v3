@@ -110,23 +110,9 @@ all: boot $(BUILD_OUT)/kernel.bin $(BUILD_OUT)/vmkernel.lz4 $(KERNEL_PAIRED_MODU
 	@python3 tools/gen_memmap.py --manifest --write
 	@python3 tools/gen_deploy_set.py
 
-# === 外部リポジトリ (git submodule) ===
-# apps/ = ske-studio/os32-apps、game/ = ske-studio/os32-game。どちらも SDK だけで
-# ビルドする独立リポジトリで、この Makefile は SDK と CROSS_DIR を渡して呼ぶだけ。
-# 検証した組み合わせは submodule のポインタとして os32 のコミットに残る。
-# 空なら `git submodule update --init` を促す。
-EXT_MAKEFLAGS = OS32_SDK=$(abspath build/sdk) CROSS_DIR=$(CROSS_DIR)
-define ext_check
-	@[ -f $(1)/Makefile ] || { echo "ERROR: $(1)/ is empty — run: git submodule update --init $(1)"; exit 1; }
-endef
-apps: sdk
-	@rm -f build/out/external.ready
-	$(call ext_check,apps)
-	$(MAKE) -C apps $(EXT_MAKEFLAGS) all
-game: sdk
-	@rm -f build/out/external.ready
-	$(call ext_check,game)
-	$(MAKE) -C game $(EXT_MAKEFLAGS) all
+# 外部リポジトリ。組み直しを始めたら、前に揃った印を外す。
+EXT_BEGIN = rm -f build/out/external.ready
+include build/external.mk
 external: apps game
 	$(MAKE) -C game $(EXT_MAKEFLAGS) data
 	@mkdir -p build/out
@@ -135,7 +121,7 @@ clean-external:
 	rm -f build/out/external.ready
 	-[ -f apps/Makefile ] && $(MAKE) -C apps $(EXT_MAKEFLAGS) clean
 	-[ -f game/Makefile ] && $(MAKE) -C game $(EXT_MAKEFLAGS) clean
-.PHONY: apps game external clean-external
+.PHONY: external clean-external
 
 # === クリーン (全サブモジュール) ===
 clean: clean-kernel clean-programs clean-libs clean-images clean-sdk clean-assets clean-deps
