@@ -8,6 +8,7 @@ struct gfx2_3d_state;
 struct r128_sender {
     int (*start)(void);                          /* 0、NOSYS = この送り方は使えない */
     int (*send)(const u32 *words, u32 n);        /* CCE の包みの語の並び */
+    void (*kick)(void);
     int (*idle)(u32 dl_us);                      /* 描画の回路が空くまで */
     int (*halt)(void);                           /* この送り方を止める */
     int (*hostdata)(const struct gfx2_exec *ex); /* HOSTDATA の命令 1 つ */
@@ -16,6 +17,7 @@ extern const struct r128_sender r128_mmio, r128_cce, r128_ring;
 
 int r128_send_start(void);
 int r128_send(const u32 *words, u32 n);
+int r128_kick(void);
 int r128_idle(u32 dl_us);
 int r128_send_stop(void);
 int r128_hostdata(const struct gfx2_exec *ex);
@@ -26,6 +28,8 @@ int r128_mmio_idle(u32 dl_us);
 int r128_mmio_halt(void);
 int r128_mmio_hostdata(const struct gfx2_exec *ex);
 
+int r128_upload_begin(const struct gfx2_exec *ex, u8 **dst);
+int r128_upload_data(const struct gfx2_exec *ex, u8 *dst);
 int r128_2d_check(const struct gfx2_exec *ex);
 int r128_2d_emit(const struct gfx2_exec *ex);
 int r128_2d_readback(const struct gfx2_exec *ex, u8 *kbuf);
@@ -46,6 +50,8 @@ int r128_cce_idle(u32 dl_us);
 int r128_cce_halt(void);
 int r128_cce_hostdata(const struct gfx2_exec *ex);
 
+void r128_ring_kick(void);
+int r128_ring_color(const u32 *header, u32 n, const u8 *src, u32 pitch, u32 stride, u32 rows);
 int r128_ring_start(void);
 int r128_ring_send(const u32 *words, u32 n);
 int r128_ring_halt(void);

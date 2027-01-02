@@ -66,12 +66,26 @@ static void init_exec(struct gfx2_exec *ex, GFX2_Op *op, u32 code)
     op->op = code;
 }
 
-static int emit_wait(struct gfx2_exec *ex)
+static void show_front(struct gfx2_exec *ex)
 {
     if (ex->dst == &front && r128->scan_view->va != front_va())
         r128_front_show(0);
-    int rc = r128_2d_emit(ex);
-    if (rc || ex->op->op == GFX2_OP_HOSTDATA) return rc;
+}
+
+static int emit_wait(struct gfx2_exec *ex)
+{
+    show_front(ex);
+    if (ex->op->op == GFX2_OP_HOSTDATA) {
+        if (ex->clip.w <= 0 || ex->clip.h <= 0) return 0;
+        u8 *dst;
+        int rc = r128_upload_begin(ex, &dst);
+        if (!rc) rc = r128_upload_data(ex, dst);
+        if (rc || dst) return rc;
+        if (ex->dst == &front) return r128_kick();
+    } else {
+        int rc = r128_2d_emit(ex);
+        if (rc) return rc;
+    }
     return r128_idle(R128_WAIT_US);
 }
 
@@ -124,6 +138,21 @@ static int index_write(struct gfx2_rect r, const u8 *src, u32 pitch)
         }
         r128_table_old = 0;
     }
+    if (r.w <= 0 || r.h <= 0) return 0;
+    GFX2_Op op;
+    struct gfx2_exec ex;
+    init_exec(&ex, &op, GFX2_OP_HOSTDATA);
+    op.dx = r.x;
+    op.dw = r.w;
+    op.dh = 1;
+    ex.dst = &front;
+    ex.clip = (struct gfx2_rect){r.x, r.y, r.w, 1};
+    ex.cpu = (const u8 *)line;
+    ex.planemask = ~0u;
+    show_front(&ex);
+    u8 *base;
+    int rc = r128_upload_begin(&ex, &base);
+    if (rc) return rc;
     for (int y = 0; y < r.h; y++, src += pitch) {
         u32 *dst = line;
         for (int x = 0; x < r.w; x += 4) {
@@ -146,10 +175,13 @@ static int index_write(struct gfx2_rect r, const u8 *src, u32 pitch)
                 *dst++ = d;
             }
         }
-        int rc = front_write((struct gfx2_rect){r.x,r.y+y,r.w,1}, (const u8 *)line, 0);
-        if (rc) return rc;
+        for (int copy = 0; copy < (mirror ? 2 : 1); copy++) {
+            op.dy = ex.clip.y = r.y + y + copy * home.h;
+            rc = r128_upload_data(&ex, base);
+            if (rc) return rc;
+        }
     }
-    return 0;
+    return base ? 0 : r128_kick();
 }
 
 static int front_row(void *ctx, int x, int y, u32 n, const void *in)

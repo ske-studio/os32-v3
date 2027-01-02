@@ -15,7 +15,7 @@
 #include "os32_kapi_shared.h"
 
 static struct clock_info clock_state;
-static u32 bound_hz;
+static u32 bound_hz, us_mul, us_shift;
 static unsigned long long origin;
 /* IO_TIER_DESIGN §5/P5: published together at boot, before readers run. */
 #define PM_IO_CLOCK_SOURCE 1u
@@ -55,7 +55,13 @@ int platform_clock_init(u32 tick_hz)
     origin = ppc_read_tb64();
     clock_state.tick_hz = tick_hz;
     clock_state.counter_hz = bound_hz;
-    u32 shift = 32;
+    u32 shift = 41;
+    u64 factor;
+    while ((factor = (1000000ULL << shift) / bound_hz) > 0xffffffffu) shift--;
+    us_mul = (u32)factor;
+    us_shift = shift;
+
+    shift = 32;
     unsigned long long mul;
     do {
         mul = ((unsigned long long)bound_hz << shift) / 1000000;
@@ -89,11 +95,11 @@ int platform_clock_read_us(u32 *lo, u32 *hi)
 {
     if (!clock_state.ready) return OS32_ERR_NOSYS;
     unsigned long long delta = ppc_read_tb64() - origin;
-    unsigned long long hz = clock_state.counter_hz;
-    /* Split before multiplication: even a full 64-bit TB interval fits
-     * in us for admitted hz. lib/divdi3.c supplies the integer helpers. */
-    unsigned long long us = (delta / hz) * 1000000
-                          + ((delta % hz) * 1000000) / hz;
+    /* 1 MHz..1 GHz: shift 31..41, m < 2^32, (2^32-1)*m + (m-1) < 2^64.
+     * floor(delta*m/2^shift) <= delta < 2^64, including shift 31. */
+    u64 low = (u64)(u32)delta * us_mul;
+    u64 high = (delta >> 32) * us_mul + (low >> 32);
+    u64 us = us_shift == 31 ? (high << 1) | ((u32)low >> 31) : high >> (us_shift - 32);
     *lo = (u32)us;
     *hi = (u32)(us >> 32);
     return 0;

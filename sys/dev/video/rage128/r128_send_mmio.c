@@ -39,7 +39,7 @@ int r128_mmio_send(const u32 *words, u32 n)
             free_slots -= batch;
             count -= batch;
             while (batch--) {
-                reg_write(reg, *words++);
+                mmio_wr32_le_next(r128->mmio + reg, *words++);
                 if (!(header & 0x8000)) reg += 4;
             }
         }
