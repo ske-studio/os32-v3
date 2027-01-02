@@ -3,10 +3,11 @@
 #include "r128_disp.h"
 #include "endian_le.h"
 #include "kprintf.h"
+#include "kstring.h"
 #include "reboot.h"
 
 enum { RING_WORDS = 16384, MASK = RING_WORDS - 1, MIRROR = 32, FIRST = 17, ENTRIES = 8192 };
-static u32 tail;
+static u32 tail, notified, space;
 static struct reboot_hook hook;
 
 static int r128_reboot(void *opaque)
@@ -30,7 +31,8 @@ int r128_ring_start(void)
     reg_write(0x0700, 0x02000000);
     reg_write(0x0714, 0);
     reg_write(0x0710, 0);
-    tail = 0;
+    tail = notified = 0;
+    space = RING_WORDS;
     reg_write(0x0708, 0x02020204);
     (void)mmio_rd32_le(r128->mmio + 0x07f0);
     reg_update(0x0030, 0x40, 0);
@@ -45,6 +47,7 @@ int r128_ring_start(void)
     u32 words[2], *p = words;
     r128_put(&p, 0x15e4, 0x52313238);
     if (!r128_ring_send(words, 2)) {
+        r128_ring_kick();
         u32 start = r128->now_us();
         do {
             if (mmio_rd32_le(r128->mmio + 0x15e4) == words[1]) {
@@ -62,27 +65,96 @@ int r128_ring_start(void)
     return OS32_ERR_NOSYS;
 }
 
-int r128_ring_send(const u32 *words, u32 n)
+void r128_ring_kick(void)
 {
-    u32 start = r128->now_us();
-    for (;;) {
-        u32 space = (mmio_rd32_le(r128->mmio + 0x0710) - tail) & MASK;
-        if ((space ? space : RING_WORDS) > n) break;
-        if (r128_expired(start, R128_WAIT_US)) return OS32_ERR_TIMEOUT;
-    }
-    u32 *ring = r128->ring;
-    for (u32 i = 0; i < n; i++) {
-        u32 pos = (tail + i) & MASK;
-        le32_wr(ring + pos, words[i]);
-        if (pos < MIRROR) le32_wr(ring + RING_WORDS + pos, words[i]);
-    }
-    u32 first = n < RING_WORDS - tail ? n : RING_WORDS - tail;
-    r128->dma_sync(ring + tail, first * 4, 1);
-    if (n > first) r128->dma_sync(ring, (n - first) * 4, 1);
-    if (tail < MIRROR || n > first) r128->dma_sync(ring + RING_WORDS, MIRROR * 4, 1);
-    tail = (tail + n) & MASK;
+    if (notified == tail) return;
     reg_write(0x0714, tail);
     (void)mmio_rd32_le(r128->mmio + 0x0714);
+    notified = tail;
+}
+
+static void refresh_space(void)
+{
+    space = (mmio_rd32_le(r128->mmio + 0x0710) - tail) & MASK;
+    if (!space) space = RING_WORDS;
+}
+
+static int reserve(u32 n)
+{
+    if (space > n) return 0;
+    r128_ring_kick();
+    refresh_space();
+    if (space > n) return 0;
+    u32 start = r128->now_us();
+    do {
+        if (r128_expired(start, R128_WAIT_US)) return OS32_ERR_TIMEOUT;
+        refresh_space();
+    } while (space <= n);
+    return 0;
+}
+
+static inline u32 ring_word(u32 value)
+{
+#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+    return __builtin_bswap32(value);
+#else
+    return value;
+#endif
+}
+
+static void put_words(const u32 *words, u32 n)
+{
+    u32 *ring = r128->ring;
+    u32 first = n < RING_WORDS - tail ? n : RING_WORDS - tail;
+    for (u32 i = 0; i < first; i++) ring[tail + i] = ring_word(words[i]);
+    for (u32 i = first; i < n; i++) ring[i - first] = ring_word(words[i]);
+}
+
+static void commit(u32 n)
+{
+    u32 *ring = r128->ring;
+    u32 first = n < RING_WORDS - tail ? n : RING_WORDS - tail;
+    if (tail < MIRROR || n > first) {
+        u32 pos = tail < MIRROR ? tail : 0;
+        u32 len = tail < MIRROR ? first : n - first;
+        if (len > MIRROR - pos) len = MIRROR - pos;
+        kmemcpy(ring + RING_WORDS + pos, ring + pos, len * 4);
+        r128->dma_sync(ring + RING_WORDS, MIRROR * 4, 1);
+    }
+    r128->dma_sync(ring + tail, first * 4, 1);
+    if (n > first) r128->dma_sync(ring, (n - first) * 4, 1);
+    tail = (tail + n) & MASK;
+    space -= n;
+}
+
+int r128_ring_send(const u32 *words, u32 n)
+{
+    int rc = reserve(n);
+    if (rc) return rc;
+    put_words(words, n);
+    commit(n);
+    return 0;
+}
+
+int r128_ring_color(const u32 *header, u32 n, const u8 *src, u32 pitch, u32 stride, u32 rows)
+{
+    u32 total = n + (stride * rows + 3) / 4;
+    int rc = reserve(total);
+    if (rc) return rc;
+    put_words(header, n);
+    u8 *ring = (u8 *)r128->ring;
+    u32 pos = ((tail + n) & MASK) * 4;
+    if ((stride * rows) & 3) r128->ring[(tail + total - 1) & MASK] = 0;
+    for (u32 i = 0; i < rows; i++) {
+        u32 left = RING_WORDS * 4 - pos;
+        const u8 *row = src + i * pitch;
+        if (stride > left) {
+            kmemcpy(ring + pos, row, left);
+            kmemcpy(ring, row + left, stride - left);
+        } else kmemcpy(ring + pos, row, stride);
+        pos = (pos + stride) & (RING_WORDS * 4 - 1);
+    }
+    commit(total);
     return 0;
 }
 
@@ -91,7 +163,8 @@ int r128_ring_halt(void)
     r128_cce_halt();
     reg_write(0x0714, 0);
     reg_write(0x0710, 0);
-    tail = 0;
+    tail = notified = 0;
+    space = RING_WORDS;
     reg_update(0x0030, 0, 0x40);
     return r128->bus_master(0) ? OS32_ERR_IO : 0;
 }
@@ -100,6 +173,7 @@ int r128_ring_idle(u32 dl_us)
 {
     u32 start = r128->now_us();
     reg_write(0x0714, tail | 0x80000000);
+    notified = tail;
     while (mmio_rd32_le(r128->mmio + 0x0710) != tail) {
         if (!dl_us) return OS32_ERR_BUSY;
         if (r128_expired(start, dl_us)) return OS32_ERR_TIMEOUT;
@@ -142,6 +216,7 @@ int r128_gart_unbind(void *ctx, u32 gpu_off, u32 n)
 const struct r128_sender r128_ring = {
     .start = r128_ring_start,
     .send = r128_ring_send,
+    .kick = r128_ring_kick,
     .idle = r128_ring_idle,
     .halt = r128_ring_halt,
     .hostdata = r128_cce_hostdata,
