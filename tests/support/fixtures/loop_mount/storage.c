@@ -452,6 +452,24 @@ static void usb_ext2(void)
             syncs != s + 1, "usb_ext2_fsync");
     vfs_close(fd);
     FAIL_IF(vfs_umount_checked("/u") || vfs_mount("/u", "ud0", "ext2"), "usb_ext2_remount");
+    /* Allocate the indirect table at the tail first so blocks 12..75 stay contiguous. */
+    enum { start = 12 * 1024, chunk = 64 * 1024, tail = start + chunk, end = 80 * 1024 };
+    fd = vfs_open("/u/ahead", O_CREAT | O_RDWR);
+    FAIL_IF(fd < 0 || vfs_seek(fd, tail, SEEK_SET) != tail ||
+            vfs_write_fd(fd, medium + tail, end - tail) != end - tail ||
+            vfs_seek(fd, 0, SEEK_SET) || vfs_write_fd(fd, medium, tail) != tail ||
+            vfs_seek(fd, start, SEEK_SET) != start ||
+            vfs_read_fd(fd, output, chunk) != chunk ||
+            vfs_seek(fd, start, SEEK_SET) != start, "read_ahead_once");
+    kmemset(output, 0, chunk);
+    FAIL_IF(vfs_read_ahead(fd, output, chunk), "read_ahead_once");
+    int r = reads;
+    FAIL_IF(!pending || vfs_read_fd(fd, output, chunk) != chunk ||
+            reads != r + 1 || memcmp(output, medium + start, chunk) || pending, "read_ahead_once");
+    FAIL_IF(vfs_seek(fd, start, SEEK_SET) != start || vfs_read_ahead(fd, output, chunk) ||
+            !pending || vfs_seek(fd, 0, SEEK_END) != end ||
+            vfs_read_fd(fd, output, chunk) || pending, "read_ahead_once");
+    vfs_close(fd);
     FAIL_IF(vfs_write("/u/a.iso", output, 512) < 0 || loop_dev_attach("/u/a.iso", 0),
             "usb_ext2_loop");
     Device *loop = dev_find("lo0");

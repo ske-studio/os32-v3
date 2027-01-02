@@ -92,7 +92,9 @@ enum { DEV_BLOCK_READ_AHEAD = 1, DEV_BLOCK_RESET_READ_CACHE, DEV_BLOCK_BACKING_S
        DEV_BLOCK_GEOMETRY, DEV_BLOCK_INFO, DEV_BLOCK_IDENTIFY, DEV_BLOCK_RANGE,
        DEV_BLOCK_FLUSH, DEV_BLOCK_READ_ONE, DEV_BLOCK_WRITE_ONE,
        DEV_BLOCK_MOUNTED, DEV_BLOCK_UNMOUNTED, DEV_BLOCK_CD_READY,
-       DEV_BLOCK_TOGGLE_FD_MEDIA };
+       DEV_BLOCK_TOGGLE_FD_MEDIA,
+       DEV_BLOCK_READ_START, /* dev_read_ahead *、0 で開始 */
+       DEV_BLOCK_READ_END }; /* 完了を待つ。1 = 全量、0 = 読み直し、負 = 失効 */
 
 struct dev_range { u32 lba, count; };
 struct dev_one { u32 lba; void *dst; const void *src; };

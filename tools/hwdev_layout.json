@@ -1118,6 +1118,7 @@
       "sys_pipe_get_buf",
       "sys_pipe_get_len",
       "sys_read",
+      "sys_read_ahead",
       "sys_reboot",
       "sys_redirect_fd",
       "sys_redirect_fd_buf",

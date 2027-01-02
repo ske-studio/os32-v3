@@ -359,6 +359,8 @@ int ext2_free_inode(Ext2Ctx *ctx, u32 ino);
  *   戻り値 EXT2_ERR_IO  … 間接ブロックが読めなかった (*out_phys = 0)
  * 番兵値ではなく引数の形を変えてある — そうすればコンパイラが全呼び出し元に
  * 判断を強制でき、「見落とした呼び手が黙って誤動作する」余地が無い。 */
+int ext2_block_range_lba(const Ext2Ctx *ctx, u32 first, u32 blocks, u32 *sector);
+Device *ext2_read_ahead(Ext2Ctx *ctx, u32 ino, void *buf, u32 size, u64 offset);
 int ext2_bmap(Ext2Ctx *ctx, const Ext2Inode *inode, u32 file_block,
               u32 *out_phys);
 /* 失敗時: EXT2_ERR_NOSPC なら phys_block はどの表にも載っていない (返してよい)。

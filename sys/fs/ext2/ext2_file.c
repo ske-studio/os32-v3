@@ -5,6 +5,22 @@
 #include "ext2_file_read_cache.inc"
 #include "ext2_file_read_run.inc"
 
+Device *ext2_read_ahead(Ext2Ctx *ctx, u32 ino, void *buf, u32 size, u64 offset)
+{
+    Ext2Inode inode;
+    u32 first, next, bi = (u32)(offset >> ctx->block_shift), blocks = size >> ctx->block_shift;
+    struct dev_read_ahead req = { .count = blocks << ctx->sector_shift, .dst = buf };
+    if (!ctx->mounted || !blocks || blocks > (EXT2_IO_SECTORS >> ctx->sector_shift) ||
+        (((u32)offset | size) & (ctx->sb_info.block_size - 1)) ||
+        ext2_read_inode(ctx, ino, &inode) || (inode.mode & EXT2_S_IFMT) != EXT2_S_IFREG ||
+        offset > ext2_isize(&inode) || size > ext2_isize(&inode) - offset ||
+        ext2_bmap(ctx, &inode, bi, &first) || !first) return 0;
+    for (u32 i = 1; i < blocks; i++)
+        if (ext2_bmap(ctx, &inode, bi + i, &next) || next != first + i) return 0;
+    return ext2_block_range_lba(ctx, first, blocks, &req.lba) &&
+           !dev_block_ioctl(ctx->dev, DEV_BLOCK_READ_START, &req) ? ctx->dev : 0;
+}
+
 int ext2_read_file(Ext2Ctx *ctx, u32 ino, void *buf, u32 max_size)
 {
     Ext2Inode inode;

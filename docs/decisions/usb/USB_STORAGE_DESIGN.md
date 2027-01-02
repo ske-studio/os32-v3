@@ -143,6 +143,8 @@ int usbstor_module_init(const struct usb_class **out);   /* sys/dev/usb/usbstor_
 | 事 | 形 |
 |---|---|
 | 書き | `blk_write_u32`: gone → stale → 確かめ → `ro` なら DEV_BLOCK_WRITE_PROTECTED (dev.h) → 範囲 → 64 KB まで (`u->gone` を見てから) ずつ WRITE(10) (USB_EHCI_DESIGN §4)。`dirty = 1`。失敗は OS32_ERR_IO で、送り直さない。書きは遅らせずすぐ WRITE(10) し、残るのは機器の中の書きの控えだけ |
+| 先読み開始 | `DEV_BLOCK_READ_START` は ext2 の連続した全ブロックを 64 KiB まで 1 命令で宛先へ直接 DMA する。開始で 0。既存の tick が相を進める |
+| 先読み回収 | `DEV_BLOCK_READ_END` は完了を待ち、全量なら 1、同期で読み直す時は 0、媒体の交換・抜去は負。同じ装置の次の命令も先に回収し、交換ならその命令を出さない |
 | flush | `DEV_BLOCK_FLUSH`: `dirty` で無ければ 0。gone・stale なら装置に触らず負 (OS32_ERR_IO・OS32_ERR_STALE)。SYNCHRONIZE CACHE(10) が通れば `dirty = 0`。SCSI_E_ILLEGAL なら `no_sync = 1`・`dirty = 0` で以後は送らず 0 (FB:umass.c:2358-2362 と同じ扱い)。SCSI_E_CHANGED・SCSI_E_NOMEDIA は下の「媒体を失った」。ほかの失敗は `dirty` を残して負 |
 | flush の口 | `int vfs_ctx_flush(void *fs_ctx)` (新設、vfs.c): その mount が VFS_DEV_USB でなければ 0、USB なら名前の Device へ `DEV_BLOCK_FLUSH` を送ってその値。閉じる時と FD を使わない変更は戻りを捨て、`vfs_sync` と umount は見る。FS に依らない (FAT の CTRL_SYNC は何もしない、境目 4)。fat-mod・ext2 の側の直しは無い |
 | flush を呼ぶ所 | (1) **書いた FD を閉じる時に 1 回**: `VfsFile` に `wrote` を足す (vfs_fd.c)。`vfs_open` は `wrote = created \|\| ((mode & O_TRUNC) && (mode & (O_WRONLY \| O_RDWR)))` で始め、`vfs_write_fd` と `vfs_resize_fd` は FS を呼ぶ前に立て、`fd_release` が `wrote && !stale` の時に、`fs_ctx` を消す前に呼ぶ — close・lease の close・終了の時の一括の close が全部ここを通る。(2) FD を使わない変更の口で、FS を呼んだ後 (成否を問わない): `vfs_write`・`vfs_rm`・`vfs_rename`・`vfs_mkdir`・`vfs_rmdir`・`vfs_set_mtime` (vfs.c)。(3) `vfs_sync` と umount で FS の sync の後 (sync の口が無い FS でも)。(4) `sys_reboot` (sys/kern/sys.c) の頭で `vfs_sync` を 1 回 (sys/kern から呼べる事は確認済み)、負なら `reboot: sync failed` を出して続け、その後に今の hook (HDD も同じ道、境目 5)。部品の hook は置かない: mount の無い機器に dirty は残らない。(5) `format ud0` の終わり (§7) |
@@ -228,5 +230,5 @@ extern const struct ext2_medium_ops ext2_medium_usb_ops;
 - 決まった物 (PM): flush は書いた FD を閉じる時に 1 回 (§5)。ext2 は区画なしの全体と `format ud0`、mount 中の format は断る (§7)。
 
 ## 13. 作らない物・未確認
-- 作らない: 自動 mount、CBI と UFI (USB の FD)、複数 LUN (カードリーダは最初の口だけ)、UAS、READ CAPACITY(16) と 2 TB 超、機器ごとの癖の表 (FB の quirk)、排出と鍵の命令、64 KB の窓 (USB_EHCI_DESIGN §4) のほかの読みの控え・先読み、98 形式の区画、2048 B の ext2、USB の CD からの起動と cdinst (`cd0` に結ばれた道はそのまま)、HC の故障の後の戻し、起動の後の部品の読み込み、fat の自動の復帰 (境目 3)、CSW の residue の検査、MBR の区画の ext2、exFAT の受入 (fat-mod の host の試験)。
+- 作らない: 自動 mount、CBI と UFI (USB の FD)、複数 LUN (カードリーダは最初の口だけ)、UAS、READ CAPACITY(16) と 2 TB 超、機器ごとの癖の表 (FB の quirk)、排出と鍵の命令、64 KB の窓 (USB_EHCI_DESIGN §4) のほかの読みの控え・先読み (§4 の宛先へ直接読む 1 件を除く)、98 形式の区画、2048 B の ext2、USB の CD からの起動と cdinst (`cd0` に結ばれた道はそのまま)、HC の故障の後の戻し、起動の後の部品の読み込み、fat の自動の復帰 (境目 3)、CSW の residue の検査、MBR の区画の ext2、exFAT の受入 (fat-mod の host の試験)。
 - 未確認: 層の検査が dev.c の割り込み禁止と、常駐 usb_parts.c の `usb_wait` を通すか。部品の実寸。QEMU の usb-storage で取り外せる媒体・2048 B・CD が出せるか (出せなければその項目は host と実機)。GET_MAX_LUN を送らないと動かない機器が在るか。FreeBSD の CAM (scsi_da) の側は手元の写しに無い (種類 07h の扱いと 60 秒の既定は未照合)。SCSI・BOT の規格の原文は手元に無い。SCSI の sense key 6 の命令を出し直してよい事 (規格の原文)。OHCI の bulk が実機で通るか (usb-midi の M1 が先に見る)。PowerMac で USB の CD と netcd が `cd0` を取り合う順。

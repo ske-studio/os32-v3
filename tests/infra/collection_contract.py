@@ -113,7 +113,7 @@ FIXED_MUTATIONS = {
         "kbd_log_before_delivery np2_nosys usb_nosys"
     ).split(),
     ("usbstor_blk_host", "pc98"): (
-        "dd_zero_sector sync_ignores_error swap_latches_stale early_unregister "
+        "read_ahead_once dd_zero_sector sync_ignores_error swap_latches_stale early_unregister "
         "oversized_2048 cd_as_ud usb_cached_open oversized_read cached_stale"
     ).split(),
     ("usbstor_bbb_host", "pc98"): ["ignore_csw_tag", "skip_data_clear"],

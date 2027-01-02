@@ -1,4 +1,4 @@
-# KernelAPI v131 仕様書
+# KernelAPI v132 仕様書
 
 外部プログラム (OS32X) がカーネル機能を利用するためのAPIテーブル仕様。
 
@@ -16,8 +16,8 @@
 | 最大プログラムサイズ | 仮想配置で決まる: image・BSS・libc の初期域は 0x80100000 から、exec_heap の予約起点 0x88000000 の手前まで (配置と検査は [09_exec.md](09_exec.md)「Ring3 の USER 写像」) |
 | プログラム専用ヒープ | exec_heap 0x88000000〜 (既定 64KB だけ map、`mem_map` で伸長) と libc の sbrk |
 | プログラム専用スタック | 宣言した共有ライブラリの最小 base (宣言なしなら 0x90000000) の直下に可変量 (既定 256KiB、OS32X ヘッダの `stack_size`)、その下に guard 1 ページ |
-| 現在のバージョン | **131** |
-| 合計エントリ数 | **388** (ヘッダ 2 + データ欄 2 + 関数表 384、うち定義済み 304・空き 80)。データ欄は **0x08 に固定** (§4-0) |
+| 現在のバージョン | **132** |
+| 合計エントリ数 | **388** (ヘッダ 2 + データ欄 2 + 関数表 384、うち定義済み 305・空き 79)。データ欄は **0x08 に固定** (§4-0) |
 
 ---
 
@@ -89,7 +89,8 @@ make programs
 
 ### §3-2 版番号と前方互換
 
-現行は v131、KAPI ABI 世代 13。番号と署名は §3-5 の生成表を参照する。
+現行は v132、KAPI ABI 世代 13。番号と署名は §3-5 の生成表を参照する。
+v132 で現在位置から先読みする `sys_read_ahead` を末尾に追加した。
 v131 で `GFX2_Caps` の使い手の無かった欄 `overlay_now` を、重ね合わせ回路が受ける元の絵の最大の幅 `overlay_max_w` (画素、0 は上限なし) に替えた。大きさは 264 B のまま。
 v130 で `loop_attach_cd` を末尾に追加 (CD のイメージの区画の対応表を受ける。[CD_IMAGE_DESIGN](decisions/fs/CD_IMAGE_DESIGN.md) §3)。ABI の世代は 12 のまま。
 v129 で MPEG-2 の GFX2_MpegTap を 6 B、GFX2_MpegItem を 36 B (n は 6 個) に縮小。GFX2_MpegRun の bytes を words に替え、主記憶の面の先頭に係数語、末尾に項目を置く。関数表は変更なし。
@@ -618,6 +619,7 @@ CI が比較元を明示する。main 取り込み候補は直前の main の SH
 | 0x4C4 | sys_redirect_push | `int(int fd, int src_fd)` |
 | 0x4C8 | gfx2_surface_create_ex | `int(u32 a, const GFX2_SurfaceSpec *spec, u32 *sid, GFX2_SurfaceLayout *layout)` |
 | 0x4CC | loop_attach_cd | `int(const char *path, int slot, const OS32_LoopCdMap *map)` |
+| 0x4D0 | sys_read_ahead | `int(int fd, void *buf, u32 size)` |
 
 <!-- KAPI functions end -->
 
@@ -657,6 +659,13 @@ write (0 読み、1 修復) を受け、区画長をセクタ数で返す。
 WM の wheel だけを消し、前景アプリの dx・dy・wheel は残す。
 
 `sys_read` が負を返した時、バッファの中身は不定。
+
+`sys_read_ahead(fd, buf, size)` は現在位置から size バイトを buf へ読み始め、位置を動かさずに戻る。
+**同じ fd の次の `sys_read` が戻るか fd を閉じるまで、buf に触れず、解放しないこと。**
+その読みの buf・位置・size が一致すれば先読みの全量を受け取る。一致しなければ完了を待って捨て、通常どおり読む。
+全 fd を通じて 1 件だけ保持し、次の先読みは前の完了を待って捨てる。
+戻り値は 0 (FS・装置・配置が対応せず通常の読みに任せる場合を含む)、使えない fd や失効は負。
+書けない buf は `sys_read` と同じく呼び出し元を終了させる。
 
 ### ファイルシステム容量
 

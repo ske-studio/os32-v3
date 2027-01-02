@@ -74,6 +74,33 @@ static int execute(struct bbb *b, const struct bbb_cmd *cmd)
     return b->gone || b->closing ? BBB_GONE : b->result;
 }
 
+enum { SCSI_RETRY = 1 };
+
+static int sense_result(struct bbb *b)
+{
+    /* Reuse the CBW slot after OUT completes. CSW has its own slot. */
+    struct bbb_cmd sense;
+    if (scsi_command(&sense, 3, &b->small[0], 0, 0, 0) < 0) return SCSI_E_IO;
+    int rc = execute(b, &sense);
+    if (rc == BBB_GONE) return SCSI_E_GONE;
+    if (rc != BBB_OK || b->actual < 14) return SCSI_E_IO;
+    const u8 *p = sense.data.va;
+    u8 key = p[2] & 15, asc = p[12], ascq = p[13];
+    if (key == 6 && asc == 0x28) return SCSI_E_CHANGED;
+    if (key == 6) return SCSI_RETRY;
+    if (key == 2 && asc == 0x3a) return SCSI_E_NOMEDIA;
+    if (key == 2 && asc == 4 && ascq == 1) return SCSI_E_BECOMING;
+    if (key == 7) return SCSI_E_PROTECT;
+    if (key == 5) return SCSI_E_ILLEGAL;
+    return SCSI_E_IO;
+}
+
+int scsi_result(struct bbb *b)           /* 終わった命令の結果。sense まで読む */
+{
+    if (b->gone || b->closing || b->result == BBB_GONE) return SCSI_E_GONE;
+    return b->result == BBB_OK ? SCSI_OK : b->result == BBB_FAILED ? sense_result(b) : SCSI_E_IO;
+}
+
 int scsi_run(struct bbb *b, const u8 *cdb, u8 n, u8 dir, struct usb_dma *buf,
              u32 len, u32 timeout_ms, u32 *actual)
 {
@@ -87,23 +114,8 @@ int scsi_run(struct bbb *b, const u8 *cdb, u8 n, u8 dir, struct usb_dma *buf,
         if (rc == BBB_GONE) return SCSI_E_GONE;
         if (rc == BBB_ERROR) return SCSI_E_IO;
         if (actual) *actual = b->actual;
-        if (rc == BBB_OK) return SCSI_OK;
-
-        /* Reuse the CBW slot after OUT completes. CSW has its own slot. */
-        struct bbb_cmd sense;
-        if (scsi_command(&sense, 3, &b->small[0], 0, 0, 0) < 0) return SCSI_E_IO;
-        rc = execute(b, &sense);
-        if (rc == BBB_GONE) return SCSI_E_GONE;
-        if (rc != BBB_OK || b->actual < 14) return SCSI_E_IO;
-        const u8 *p = sense.data.va;
-        u8 key = p[2] & 15, asc = p[12], ascq = p[13];
-        if (key == 6 && asc == 0x28) return SCSI_E_CHANGED;
-        if (key == 6 && retry) return SCSI_E_IO;
-        if (key == 6) continue;
-        if (key == 2 && asc == 0x3a) return SCSI_E_NOMEDIA;
-        if (key == 2 && asc == 4 && ascq == 1) return SCSI_E_BECOMING;
-        if (key == 7) return SCSI_E_PROTECT;
-        if (key == 5) return SCSI_E_ILLEGAL;
-        return SCSI_E_IO;
+        rc = scsi_result(b);
+        if (rc != SCSI_RETRY) return rc;
+        if (retry) return SCSI_E_IO;
     }
 }

@@ -426,9 +426,15 @@ static void ext2_vfs_limit(void *ctx, u64 *max)
     *max = ext2_file_limit(ctx);
 }
 
+static Device *ext2_vfs_ahead_ino(void *ctx, u32 ino, void *buf, u32 size, u64 offset)
+{
+    return ext2_read_ahead(ctx, ino, buf, size, offset);
+}
+
 static const VfsInoOps ext2_ino_ops = {
     ext2_vfs_lookup_ino, ext2_vfs_read_ino, ext2_vfs_write_ino,
-    ext2_vfs_stat_ino, ext2_vfs_truncate_ino, ext2_vfs_size_ino, ext2_vfs_limit
+    ext2_vfs_stat_ino, ext2_vfs_truncate_ino, ext2_vfs_size_ino, ext2_vfs_limit,
+    ext2_vfs_ahead_ino
 };
 
 /* ---- マウント/アンマウント (kmalloc/kfree) ---- */

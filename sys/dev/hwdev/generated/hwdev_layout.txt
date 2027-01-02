@@ -1806,8 +1806,8 @@ offset	KernelAPI.in2_wm_state	812
 member_size	KernelAPI.in2_wm_state	4
 offset	KernelAPI.io_pump	64
 member_size	KernelAPI.io_pump	4
-offset	KernelAPI.kapi_reserved	1232
-member_size	KernelAPI.kapi_reserved	320
+offset	KernelAPI.kapi_reserved	1236
+member_size	KernelAPI.kapi_reserved	316
 offset	KernelAPI.kbd_diag	752
 member_size	KernelAPI.kbd_diag	4
 offset	KernelAPI.kbd_diag_log	756
@@ -2054,6 +2054,8 @@ offset	KernelAPI.sys_pipe_get_len	264
 member_size	KernelAPI.sys_pipe_get_len	4
 offset	KernelAPI.sys_read	228
 member_size	KernelAPI.sys_read	4
+offset	KernelAPI.sys_read_ahead	1232
+member_size	KernelAPI.sys_read_ahead	4
 offset	KernelAPI.sys_reboot	28
 member_size	KernelAPI.sys_reboot	4
 offset	KernelAPI.sys_redirect_fd	244

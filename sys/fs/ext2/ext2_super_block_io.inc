@@ -1,8 +1,8 @@
 /* ブロック範囲が区画の中か。part_len は区画の長さ
  * (セクタ)。媒体から読んだブロック番号は壊れていることがあるので、掛け算の
  * 前に割り算の側で比べる (block_num * ext2_sectors(ctx) の桁あふれで範囲内に化けない)。 */
-static int ext2_block_range_lba(const Ext2Ctx *ctx, u32 first, u32 blocks,
-                                u32 *sector)
+int ext2_block_range_lba(const Ext2Ctx *ctx, u32 first, u32 blocks,
+                         u32 *sector)
 {
     u32 limit = ctx->part_len >> ctx->sector_shift;
     u32 relative, sectors;

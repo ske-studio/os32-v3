@@ -27,5 +27,6 @@ void bbb_release(struct bbb *);
 enum { SCSI_OK = 0, SCSI_E_IO = -1, SCSI_E_GONE = -2, SCSI_E_CHANGED = -3, SCSI_E_NOMEDIA = -4,
        SCSI_E_BECOMING = -5, SCSI_E_PROTECT = -6, SCSI_E_ILLEGAL = -7 };
 int scsi_command(struct bbb_cmd *, u8 op, struct usb_dma *, u32 lba, u16 blocks, u32 bytes);
+int scsi_result(struct bbb *b);
 int scsi_run(struct bbb *, const u8 *cdb, u8 n, u8 dir, struct usb_dma *buf, u32 len, u32 timeout_ms, u32 *actual);
 #endif

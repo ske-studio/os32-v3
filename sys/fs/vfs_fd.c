@@ -6,6 +6,7 @@
 /* ======================================================================== */
 
 #include "vfs.h"
+#include "dev.h"
 #include "fd_redirect.h"
 #include "os32_kapi_shared.h" /* O_RDONLY, SEEK_SET 等 */
 #include "console.h"
@@ -84,11 +85,20 @@ STATIC_ASSERT(VFS_FONT_FD_MAX_APP_TOTAL + VFS_FONT_FD_MAX_SHELL +
 STATIC_ASSERT(VFS_FONT_FD_MAX_APP <= VFS_FONT_FD_MAX_APP_TOTAL,
               vfs_font_fd_app_le_total);
 
+static struct { Device *dev; void *buf; u64 off; u32 size; int fd; } ahead;
+static int ahead_end(void)      /* 投げた分を待つ。1 = 全部入った */
+{
+    Device *dev = ahead.dev;
+    ahead.dev = 0;
+    return dev && dev_block_ioctl(dev, DEV_BLOCK_READ_END, 0) == 1;
+}
+
 /* 表の項目を空きに戻す (vfs_close / vfs_close_sqlite / vfs_close_font /
  * vfs_close_owned が共有)。backend は閉じない。lifetime と generation は
  * 残す (generation は再利用時に進め、lifetime は次の open が上書きする) */
 static void fd_release(VfsFile *f)
 {
+    if (ahead.dev && f == &open_files[ahead.fd]) ahead_end();
     if (f->wrote && !f->stale) vfs_ctx_flush(f->fs_ctx);
     f->wrote = 0;
     f->in_use = 0;
@@ -115,6 +125,19 @@ static int fd_resource_check(VfsFile *f)
     }
     /* hook 自身が失効を通知した場合も backend へ進まない。 */
     return f->stale ? VFS_ERR_STALE : VFS_OK;
+}
+
+int vfs_read_ahead(int fd, void *buf, u32 size)
+{
+    ahead_end();
+    if (fd < VFS_FIRST_FILE_FD || fd >= VFS_MAX_OPEN_FILES) return VFS_ERR_INVAL;
+    VfsFile *f = &open_files[fd];
+    if (!f->in_use || f->lifetime == VFS_FD_FONT || (f->mode & KAPI_O_ACCMODE) == O_WRONLY) return VFS_ERR_INVAL;
+    int rc = fd_resource_check(f);
+    if (rc != VFS_OK || !f->has_ino || !f->ops->ino->ahead) return rc;
+    ahead.dev = f->ops->ino->ahead(f->fs_ctx, f->ino, buf, size, f->offset);
+    ahead.fd = fd; ahead.buf = buf; ahead.size = size; ahead.off = f->offset;
+    return VFS_OK;
 }
 
 /* backend から明示 offset で 1 回読む (位置 f->offset は触らない)。
@@ -550,6 +573,7 @@ int vfs_read_fd(int fd, void *buf, u32 size)
     f = &open_files[fd];
     if (!f->in_use) return VFS_ERR_INVAL;
     if (f->lifetime == VFS_FD_FONT) return VFS_ERR_INVAL; /* lease 経由だけ */
+    int done = ahead.dev && ahead.fd == fd ? ahead_end() : 0;
     rc = fd_resource_check(f);
     if (rc != VFS_OK) return rc;
     if ((f->mode & KAPI_O_ACCMODE) == O_WRONLY) return VFS_ERR_INVAL; /* 書き込み専用 */
@@ -559,7 +583,8 @@ int vfs_read_fd(int fd, void *buf, u32 size)
         size = f->size - f->offset;
     }
 
-    rc = fd_read_backend(f, f->offset, buf, size);
+    if (done && ahead.buf == buf && ahead.size == size && ahead.off == f->offset) rc = size;
+    else rc = fd_read_backend(f, f->offset, buf, size);
     if (rc > 0) f->offset += rc;
     return rc;
 }
@@ -812,6 +837,7 @@ void vfs_fd_invalidate_mount(void *fs_ctx)
 {
     int fd;
     if (!fs_ctx) return;
+    ahead_end();
     for (fd = VFS_FIRST_FILE_FD; fd < VFS_MAX_OPEN_FILES; fd++) {
         VfsFile *f = &open_files[fd];
         if (f->in_use && f->fs_ctx == fs_ctx) {

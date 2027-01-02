@@ -47,7 +47,7 @@ typedef signed long    i32;
 #include "os32_ver_info.h"
 #include "os32_host_notice.h"
 
-#define KAPI_VERSION      131   /* 版ごとの変更は docs/KAPI_SPEC.md §3-2 と git */
+#define KAPI_VERSION      132   /* 版ごとの変更は docs/KAPI_SPEC.md §3-2 と git */
 
 /* ======================================================================== */
 /*  SQLite DB API 共有定数・構造体                                           */

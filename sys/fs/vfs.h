@@ -139,6 +139,7 @@ typedef struct {
     int (*truncate)(void *ctx, u32 ino);
     int (*size)(void *ctx, u32 ino, u64 *size, u32 *blocks512);
     void (*limit)(void *ctx, u64 *max);
+    struct _Device *(*ahead)(void *ctx, u32 ino, void *buf, u32 size, u64 offset); /* 投げた装置。0 = 投げない */
 } VfsInoOps;
 
 /* Internal SQLite capabilities, explicitly supplied by the backend. A name,
@@ -319,6 +320,7 @@ void vfs_close(int fd);
  * vfs_fd_set_protect で保護された FD・SQLITE の FD は対象外。FONT の FD は
  * protect でなければ閉じる (exec_exit の安全網用) */
 void vfs_close_owned(int owner);
+int  vfs_read_ahead(int fd, void *buf, u32 size);
 int  vfs_read_fd(int fd, void *buf, u32 size);
 int  vfs_write_fd(int fd, const void *buf, u32 size);
 int vfs_seek64(int fd, i64 offset, int whence, u64 *out);

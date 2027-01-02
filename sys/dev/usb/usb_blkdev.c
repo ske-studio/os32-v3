@@ -20,15 +20,44 @@ struct stor_unit {
 
 static struct stor_unit units[USBSTOR_UNITS];
 static u8 *win[USBSTOR_UNITS];
-static u32 pages[USB_SG_PAGES]; /* One foreground command at a time. */
+static u32 pages[USB_SG_PAGES]; /* 前景の命令は一度に 1 つ。先読みは ahead が持つ。 */
 static u32 generation;
+
+static struct { struct stor_unit *u; u32 pages[USB_SG_PAGES]; } ahead;
+/* 投げた読みを待って片付ける。1 = 全部入った、0 = 無い・失敗 (呼び手が読み直す)、負 = 媒体が替わった・抜けた */
+static int settle(struct stor_unit *u)
+{
+    if (ahead.u != u) return 0;
+    ahead.u = 0;
+    usb_wait(bbb_idle, &u->b);
+    int full = u->b.actual == u->b.cmd.len, rc = scsi_result(&u->b);
+    return !rc ? full : rc == SCSI_E_CHANGED || rc == SCSI_E_NOMEDIA || rc == SCSI_E_GONE ? rc : 0;
+}
+
+static int read_start(struct stor_unit *u, const struct dev_read_ahead *r)
+{
+    struct bbb_cmd c;
+    u32 len = r->count * u->dev.sect_size;
+    if (u->gone || u->stale || u->need_probe || len > USB_BULK_MAX ||
+        r->lba > u->dev.total_sects || r->count > u->dev.total_sects - r->lba ||
+        usbp_dma_pages(r->dst, len, 1, ahead.pages) < 0) return -1;
+    struct usb_dma buf = {.bus = (uptr)r->dst & 4095u, .size = len, .pages = ahead.pages};
+    if (scsi_command(&c, 0x28, &buf, r->lba, r->count, len)) return -1;
+    u32 flags = usbp_irq_save();
+    int rc = bbb_start(&u->b, &c);
+    usbp_irq_restore(flags);
+    if (!rc) ahead.u = u;
+    return rc;
+}
 
 static int command(struct stor_unit *u, u8 op, struct usb_dma *buf, u32 lba, u16 count)
 {
     struct bbb_cmd c;
     u32 actual;
+    int rc = settle(u);
+    if (rc < 0) return rc;
     if (scsi_command(&c, op, buf, lba, count, count * u->dev.sect_size)) return SCSI_E_IO;
-    int rc = scsi_run(&u->b, c.cdb, c.cdb_len, c.dir, buf, c.len, c.timeout_ms, &actual);
+    rc = scsi_run(&u->b, c.cdb, c.cdb_len, c.dir, buf, c.len, c.timeout_ms, &actual);
     if (rc) return rc;
     return actual == c.len ? SCSI_OK : SCSI_E_IO;
 }
@@ -221,7 +250,6 @@ static void unregister_idle(struct stor_unit *u)
 
 static int ioctl(Device *d, int cmd, void *arg)
 {
-    (void)arg;
     struct stor_unit *u = d->priv;
     if (cmd == DEV_BLOCK_CD_READY && u->cd) {
         if (u->gone) return OS32_ERR_IO;
@@ -229,6 +257,11 @@ static int ioctl(Device *d, int cmd, void *arg)
         int status = command(u, 0, 0, 0, 0);
         int result = transfer_result(u, status);
         return u->need_probe ? 0 : result;
+    }
+    if (cmd == DEV_BLOCK_READ_START) return read_start(u, arg);
+    if (cmd == DEV_BLOCK_READ_END) {
+        int rc = settle(u);
+        return rc < 0 ? transfer_result(u, rc) : rc;
     }
     if (cmd == DEV_BLOCK_FLUSH) return flush(u);
     if (cmd == DEV_BLOCK_BACKING_STALE) return u->gone || u->stale ? 2 : 0;
