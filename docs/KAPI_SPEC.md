@@ -80,7 +80,7 @@ make programs
    `build/app.conf` の要求バージョンを引き上げる。
 6. [ABI] に従い `make clean` → `make all` を実行する。変更した API の試験と
    `python3 -B -m tests.infra.ci lint` を行い、担当別の検査は
-   [ROLES.md](tasks/agents/ROLES.md) §0「検査」に従う。外部 apps/game の再構築は
+   [ROLES.md](tasks/agents/ROLES.md) §0「検査」に従う。外部の game の再構築は
    H-7 の再開条件 (票 T2H_EXTERNAL_GATE) に従い、再開決定後に行う。
 
 値を持つフィールド (関数ポインタでないもの) は `data_fields` に追加する。
@@ -746,7 +746,7 @@ Rust は `RUSTC_WRAPPER=.../rustc_stamp.py` で crate/hash を LTO 前に検査�
 世代非依存の newlib/libgcc は正確な toolchain パスを台帳に残す。
 配布 SDK の hello の Makefile に、このコンパイル・リンク規則の使用例がある。
 `make all` は `build/out/generations-manifest.json` に成果物群の build ID・4世代・
-hash・リンク入力を記録する。空の apps/game は除外と明記し、外部も再ビルド済みとはしない。
+hash・リンク入力を記録する。空の game は除外と明記し、外部も再ビルド済みとはしない。
 
 ### ヘッダ
 

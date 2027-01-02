@@ -8,7 +8,7 @@
 
 SDK_OUT ?= build/sdk
 
-.PHONY: userland-commands require-userland
+.PHONY: apps userland-commands require-userland
 ifneq ($(wildcard os32-userland/Makefile),)
 userland-commands: sdk
 # make -n expands recursive makes before the SDK exists.
@@ -19,9 +19,24 @@ endif
 else
 userland-commands:
 	@echo 'os32-userland missing: omitting external commands, manuals and GUI apps'
+MISSING_USERLAND += os32-userland
+endif
 
+ifneq ($(wildcard apps/Makefile),)
+apps: sdk
+ifeq ($(findstring n,$(firstword -$(MAKEFLAGS))),)
+	$(MAKE) -C apps OS32_TARGET=$(SDK_TARGET) OS32_SDK=$(abspath $(SDK_OUT)) \
+	    CROSS_DIR=$(CROSS_DIR) PPC_CROSS_DIR=$(PPC_CROSS_DIR) OUT=$(abspath build/out/os32-apps/$(SDK_TARGET)) all
+endif
+else
+apps:
+	@echo 'apps missing: omitting edit, viewers and samples'
+MISSING_USERLAND += apps
+endif
+
+ifdef MISSING_USERLAND
 require-userland:
-	@echo 'Run git submodule update --init os32-userland' >&2
+	@echo 'Run git submodule update --init $(MISSING_USERLAND)' >&2
 	@exit 1
 endif
 

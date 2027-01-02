@@ -56,7 +56,7 @@ PM の推奨は基本的に承認、[D2] と実機の物理操作は個別承認
 | 検査を足す・試験の固定を直す・変異の目印 | スキル **[os32-test-basis](.claude/skills/os32-test-basis/SKILL.md)**、[`docs/POLICY_DEV.md`](docs/POLICY_DEV.md) §6 |
 | エミュレータ上の障害 / ini の変更 | スキル **`run-os32`** / **`os32-emu-config`** (ini は PM だけ) |
 | 実行モデル (CPL=3、資源回収) / 描画 | [`docs/09_exec.md`](docs/09_exec.md) / [`docs/05_drivers.md`](docs/05_drivers.md) §5-5 |
-| アプリ・外部プログラムを書く | [SDK の約束](sdk/README.md#アプリを書くときの約束) (CRT は `main` を名前で呼ぶ)。ツリーの中の物は `userland/`。`apps/`・`game/` は [H-7](docs/tasks/v3/T2H_EXTERNAL_GATE.md#再開前に揃える-8-項目) で保留: KAPI・SDK を変えた後の組み直しも、再開の承認の後 |
+| アプリ・外部プログラムを書く | [SDK の約束](sdk/README.md#アプリを書くときの約束) (CRT は `main` を名前で呼ぶ)。ツリーの中の物は `userland/`。`os32-userland/` (Normal) と `apps/` (Full) は `make all` で一緒に組む。`game/` は [H-7](docs/tasks/v3/T2H_EXTERNAL_GATE.md#再開前に揃える-8-項目) で保留: KAPI・SDK を変えた後の組み直しも、再開の承認の後 |
 | 手本がある移植 (宣言・コーディングの段ではビルドしない) | [PORT_FLOW](docs/tasks/agents/PORT_FLOW.md) |
 | main に入れる (文書だけでも関門を通す) | スキル **[os32-land](.claude/skills/os32-land/SKILL.md)** / **[os32-land-docs](.claude/skills/os32-land-docs/SKILL.md)**、[ci_v2 §4・§10](docs/design/tools/ci/ci_v2.md) |
 | main に入れた後に不具合を見つけた (直す時期を 3 段に分ける、カーネルも同じ、U151) | [`docs/POLICY_DEV.md`](docs/POLICY_DEV.md) §1 |

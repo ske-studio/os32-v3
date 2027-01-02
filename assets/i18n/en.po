@@ -2371,7 +2371,7 @@ msgstr "  2. Normal   (+ GUI shell, commands, apps, manpages, font, IME, data)"
 
 msgctxt "app:inst"
 msgid "full"
-msgstr "  3. Full     (+ test programs and test data)"
+msgstr "  3. Full     (+ apps and samples, test programs and test data)"
 
 msgctxt "app:inst"
 msgid "cancel"

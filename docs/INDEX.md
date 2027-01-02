@@ -410,7 +410,7 @@ v3 の入力になる設計提案 3 本は上の「v3」節。
 ## man ページ
 
 `docs/manpages/*.1` — ゲスト内 `man` コマンド用マニュアル (約60ページ)。
-`userland/deploy.yaml` の登録 (タグ `docs`) で `/usr/man/` に配備され、CD では `NORMAL.PKG` に入る ([08_build.md](08_build.md) の `tools/mkpkg.py` の節)。
+`userland/deploy.yaml` から `/usr/man/` に配備する。CD では `apps/app.conf` のアプリの説明書は `APPS.PKG` (Full)、ほかは `NORMAL.PKG` 系列に入る ([08_build.md](08_build.md) の `tools/mkpkg.py` の節)。
 
 ## ソースツリー概要
 

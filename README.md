@@ -30,7 +30,7 @@ PC-98 版を NP21/W で動かす、いちばん短い道です。先に [開発�
 ```bash
 git clone https://github.com/ske-studio/os32-v3.git
 cd os32-v3
-git submodule update --init os32-userland   # 外部コマンド・man ページ・GUI アプリ (公開)
+git submodule update --init os32-userland apps   # 公開のコマンド・アプリ
 make all
 ```
 
@@ -43,7 +43,7 @@ HDD イメージの作り方と区画の分け方は [INSTALL.md](INSTALL.md)、
 PowerMac は、下の「ビルド」で作る両機種共通の CD (`images/os32_install.iso`) を、Open Firmware から `boot cd:,\PPC\LOADER.ELF` で起動する作りです。
 ただし、実機で CD から導入まで通した記録はまだありません。ネットワークから起動して入れた手順と結果は [G4 の手順書](docs/tasks/ppc/G4_PROCEDURE.md) にあります。
 
-submodule の `apps/` と `game/` は**非公開**で、無くても OS は全部組めます。clone に `--recurse-submodules` を**付けない**でください。
+`game/` は非公開で、通常のビルドには不要です。clone に `--recurse-submodules` を**付けない**でください。
 
 ## できること
 
@@ -168,9 +168,9 @@ make clean         # 掃除
 python3 -B -m tests.infra.ci run --check docs_links  # 登録検査を 1 本実行する例
 ```
 
-- `make deploy`・`make deploy-kernel`・`make deploy-nhd`・`make dist-iso` には `os32-userland` が必須です。無いままの `make all` は、外部コマンドと man ページと GUI アプリを省きます。
+- `make deploy`・`make deploy-u3`・`make deploy-kernel`・`make deploy-nhd`・`make dist-iso` には `os32-userland` と `apps` が必須です。`make all` は未取得の木のプログラムと付属の説明書を省きます。
 - フォントは配布元から取得します。IPAex フォントはホストでの画面の比較だけに使い、取得の時に IPA Font License v1.0 への同意を聞きます ([フォントの取得](docs/08_build.md#8-1-ビルド手順))。
-- `apps/` と `game/` (エディタ、ビューア、デモ、RPG など) は取得の権限が要り、[再開の条件](docs/tasks/v3/T2H_EXTERNAL_GATE.md#再開前に揃える-8-項目) が揃うまで配布の CD に入れていません。
+- Full では `apps/` のエディタ、ビューア、見本と説明書も入ります。`game/` は[再開の条件](docs/tasks/v3/T2H_EXTERNAL_GATE.md#再開前に揃える-8-項目)が揃うまで CD に入れません。
 - GitHub Actions で組み立てと検査を行います ([CI の説明](docs/08_build.md#8-6-github-actions-での本体ビルド))。
 
 ## ディレクトリ構成
@@ -194,7 +194,8 @@ os32-v3/
 │   └── conf/      — 機能とイメージの構成
 ├── userland/      — シェル、GUI シェル、本体のコマンド、ライブラリ
 ├── os32-userland/ — 外部コマンド・man ページ・GUI アプリ (公開 submodule)
-├── apps/ game/    — 標準アプリとゲーム (非公開 submodule)
+├── apps/          — 標準アプリと見本 (公開 submodule、Full 用)
+├── game/          — ゲーム (非公開 submodule)
 ├── lib/           — 共通ライブラリと第三者の部品
 ├── sdk/           — アプリ用の SDK と KernelAPI の定義
 ├── assets/        — 辞書、フォント、設定などの資材

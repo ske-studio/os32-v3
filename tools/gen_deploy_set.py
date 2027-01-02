@@ -61,7 +61,7 @@ def generate(root, merged, generation, machine_cfg=None):
             "generations": generation["generations"],
             "files": files, "allow_list": ALLOW_LIST,
             "external": {layer: sum(f["host"].startswith(layer + "/") for f in files)
-                         for layer in ("apps", "game")}}
+                         for layer in ("game",)}}
 
 
 def main():

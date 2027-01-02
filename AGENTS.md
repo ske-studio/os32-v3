@@ -18,7 +18,7 @@ Toolchain: [INSTALL.md](INSTALL.md) (i386-elf GCC, NASM, Make, Python, Rust). De
 - `make all`: build the OS, programs, SDK, and images (`make kernel` / `make programs` build one part; `make in2_test` builds an individual guest test).
 - `make ARCH=ppc PLATFORM=powermac all`: build the PowerMac images (`PLATFORM=powermac` alone does not build).
 - `python3 -B -m tests.infra.ci run --check <id>`: run one registered check. Add `--mutate` to exercise its registered mutations.
-- Rebuilding the external apps/game submodules is the PM's job, including after a KAPI change ([gate](docs/tasks/v3/T2H_EXTERNAL_GATE.md)). Implementers do not run `git submodule update --init apps game`, `make apps`, `make game` or `make external`; after changing KAPI, only report "KAPI changed" to the PM. `os32-userland` is not covered: initialize it alone with `git submodule update --init os32-userland` when a build or check needs it.
+- `make all` builds apps when available. Initialize the public trees with `git submodule update --init os32-userland apps` when a build or check needs them. Distribution and deployment require both. Rebuilding game is the PM’s job, including after a KAPI change ([gate](docs/tasks/v3/T2H_EXTERNAL_GATE.md)). Implementers do not initialize game or run `make game` or `make external`. After changing KAPI, report "KAPI changed" to the PM.
 
 Running images in NP21/W and deploying to the NHD are the PM's (see 判断の基準); propose them in the report. Implementers do not commit; the PM writes commits. A commit message draft follows the history: a Japanese summary naming the area and stage, the change, who wrote it, and the checks run.
 

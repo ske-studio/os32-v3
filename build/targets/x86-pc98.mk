@@ -113,13 +113,12 @@ all: boot $(BUILD_OUT)/kernel.bin $(BUILD_OUT)/vmkernel.lz4 $(KERNEL_PAIRED_MODU
 # 外部リポジトリ。組み直しを始めたら、前に揃った印を外す。
 EXT_BEGIN = rm -f build/out/external.ready
 include build/external.mk
-external: apps game
+external: game
 	$(MAKE) -C game $(EXT_MAKEFLAGS) data
 	@mkdir -p build/out
 	@python3 tools/deploy_manifests.py
 clean-external:
 	rm -f build/out/external.ready
-	-[ -f apps/Makefile ] && $(MAKE) -C apps $(EXT_MAKEFLAGS) clean
 	-[ -f game/Makefile ] && $(MAKE) -C game $(EXT_MAKEFLAGS) clean
 .PHONY: external clean-external
 

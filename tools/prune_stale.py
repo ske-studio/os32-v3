@@ -43,7 +43,7 @@ RETIRED_PATHS = ('/sys/font/default.kcgfont', '/sys/font/default.kcg')
 
 
 def wanted_guest_paths():
-    """マニフェスト (core + userland + apps + game) が置くゲストパスの集合"""
+    """マニフェスト (core + userland + game) が置くゲストパスの集合"""
     merged = deploy_manifests.load_merged()
     if merged is None:
         return None

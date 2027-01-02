@@ -184,7 +184,7 @@ def x86_verify(config):
             ppc = disc / "PPC"
             members = {"LOADER.ELF", "PPCKERN.ELF", "BOOT.PKG"}
             actual = {p.name for p in ppc.iterdir()}
-            for base in ("MINIMAL", "GUI", "NORMAL", "DEBUG"):
+            for base in ("MINIMAL", "GUI", "NORMAL", "APPS", "DEBUG"):
                 members.add(f"{base}.PKG")
                 index = 2
                 while f"{base}{index}.PKG" in actual:

@@ -92,15 +92,14 @@ def check_external(root):
     sdk.write_bytes(b"old")
     marker = root / manifests.READY
     marker.parent.mkdir()
-    for name in ("apps", "game"):
-        module = root / name
-        module.mkdir()
-        (module / "deploy.yaml").write_text(
-            f"filesystem:\n  files:\n  - host: {name}/{name}.bin\n    guest: /usr/bin/\n"
-            + ("  - host: game/map.db\n    guest: /db/map.db\n" if name == "game" else ""))
-        (module / f"{name}.bin").touch()
-    (root / "game/map.db").touch()
-    heads = {"apps": b"a", "game": b"b"}
+    module = root / "game"
+    module.mkdir()
+    (module / "deploy.yaml").write_text(
+        "filesystem:\n  files:\n  - host: game/game.bin\n    guest: /usr/bin/\n"
+        "  - host: game/map.db\n    guest: /db/map.db\n")
+    (module / "game.bin").touch()
+    (module / "map.db").touch()
+    heads = {"game": b"b"}
     dirty = set()
 
     def git(args):
@@ -111,7 +110,7 @@ def check_external(root):
 
     with patch.object(subprocess, "check_output", git):
         marker.write_text(json.dumps(manifests.external_inputs(root)))
-        if len(manifests.deploy_paths(root)) != 4:
+        if len(manifests.deploy_paths(root)) != 3:
             raise Failure("complete external layer omitted")
         sdk.write_bytes(b"new")
         if len(manifests.deploy_paths(root)) != 2:
@@ -121,11 +120,11 @@ def check_external(root):
         if len(manifests.deploy_paths(root)) != 2:
             raise Failure("changed HEAD accepted")
         heads["game"] = b"b"
-        dirty.add("apps")
+        dirty.add("game")
         if len(manifests.deploy_paths(root)) != 2:
-            raise Failure("dirty apps accepted")
+            raise Failure("dirty game accepted")
         dirty.clear()
-        (root / "apps/apps.bin").unlink()
+        (root / "game/game.bin").unlink()
         if len(manifests.deploy_paths(root)) != 2:
             raise Failure("missing output accepted")
 

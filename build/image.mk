@@ -55,7 +55,7 @@ fd144: images/os32_boot144.img
 # `make iso` や `make -j` でも欠損で落ちないように)。settings.db は媒体だけ、
 # settings.v2.fixture は DEBUG が持つ。出力先の古い *.PKG は mkpkg が消す
 # (ISO は packages/ を丸ごと焼くので、名前の変わった PKG が残らないように)。
-packages: userland-commands $(PC98_LICENSES) build/out/licenses/utils.lz4 programs boot $(BUILD_OUT)/vmkernel.lz4 $(KERNEL_PAIRED_MODULES) unicode_bin \
+packages: userland-commands apps $(PC98_LICENSES) build/out/licenses/utils.lz4 programs boot $(BUILD_OUT)/vmkernel.lz4 $(KERNEL_PAIRED_MODULES) unicode_bin \
           $(BUILD_OUT)/settings.db $(BUILD_OUT)/settings.v2.fixture \
           assets-deployed
 	python3 tools/mkpkg.py --plan build/packages.yaml --output packages/ --base .

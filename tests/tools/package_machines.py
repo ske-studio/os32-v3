@@ -25,6 +25,9 @@ def check_userland(plan, root):
             raise Failure(f"{target}: missing userland gate {result.stderr}")
     for present in (False, True):
         if present:
+            (root / "apps").mkdir()
+            (root / "apps/Makefile").touch()
+            (root / "apps/app.conf").write_text("edit/edit 103 524288 gfx\n")
             (checkout / "Makefile").touch()
             (checkout / "apps").write_text("about filer edit_gui\n")
             (checkout / "commands").write_text("cal sleep gzip\n")
@@ -43,6 +46,13 @@ def check_userland(plan, root):
                 found = [(pkg, h) for pkg, _, pairs in packages for g, h in pairs if g == guest]
                 if found != ([("gui", host)] if present else []):
                     raise Failure(f"GUI selection {machine} {guest}: {found}")
+            for guest, host in (
+                ("/usr/bin/edit.bin", f"build/out/os32-apps/{target}/edit/edit.bin"),
+                ("/usr/man/edit.1", "docs/manpages/edit.1"),
+            ):
+                found = [(pkg, h) for pkg, _, pairs in packages for g, h in pairs if g == guest]
+                if found != ([("apps", host)] if present else []):
+                    raise Failure(f"apps selection {machine} {guest}: {found}")
             for name in ("cal", "sleep", "gzip"):
                 for guest, host in (
                     (f"/bin/{name}.bin", f"build/out/os32-userland/{target}/{name}.bin"),

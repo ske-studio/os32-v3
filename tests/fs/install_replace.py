@@ -328,7 +328,7 @@ def media_cases(folder, exe, machine, original=None):
     minimal = own / "MINIMAL.PKG"
     minimal.rename(folder / "minimal")
     missing = run("before-hdd", "3", 1)
-    if re.findall(r"missing on CD: (\w+)\.PKG", missing) != ["MINIMAL", "GUI", "NORMAL", "DEBUG"]:
+    if re.findall(r"missing on CD: (\w+)\.PKG", missing) != ["MINIMAL", "GUI", "NORMAL", "APPS", "DEBUG"]:
         raise Failure(f"{machine}: missing package order")
     (folder / "minimal").rename(minimal)
 

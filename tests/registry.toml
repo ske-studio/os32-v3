@@ -4923,7 +4923,7 @@ limits = "ホストの実ディレクトリとHostFSを使用。Git の出力と
 gates = ["push", "main"]
 mutations = [{ id = "ignore_sdk", config = "local", when = "after_build", replace = "tools/deploy_manifests.py", old = "digest.hexdigest()", new = "None", fail = "changed SDK accepted" },
     { id = "ignore_head", config = "local", when = "after_build", replace = "tools/deploy_manifests.py", old = "[head, dirty]", new = "[None, dirty]", fail = "changed HEAD accepted" },
-    { id = "ignore_dirty", config = "local", when = "after_build", replace = "tools/deploy_manifests.py", old = "[head, dirty]", new = "[head, False]", fail = "dirty apps accepted" },
+    { id = "ignore_dirty", config = "local", when = "after_build", replace = "tools/deploy_manifests.py", old = "[head, dirty]", new = "[head, False]", fail = "dirty game accepted" },
     { id = "ignore_missing", config = "local", when = "after_build", replace = "tools/deploy_manifests.py", old = "(root / host).is_file()", new = "True", fail = "missing output accepted" },
     { id = "leave_db", config = "local", when = "after_build", replace = "tools/prune_stale.py", old = "os.path.dirname(guest) == '/db'", new = "False", fail = "external cleanup mismatch" },
     { id = "manifest_320", config = "local", when = "after_build", replace = "userland/system/hsync_manifest.h", old = "#define HS_MAN_MAX 640", new = "#define HS_MAN_MAX 320", fail = "640 entries rejected" },

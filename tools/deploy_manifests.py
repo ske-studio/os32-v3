@@ -2,7 +2,7 @@
 """配備マニフェスト (層別 deploy.yaml) の一元定義とマージ
 
 配備定義は所有する層ごとに分かれている。カーネル層が boot: と
-ディレクトリ構造を持ち、ユーザーランド・標準アプリ・ゲームは自層の
+ディレクトリ構造を持ち、ユーザーランドとゲームは自層の
 files: だけを持つ。
 
 このリストを二重に持つと必ず食い違う (実際 tools/deploy.yaml が層分割で
@@ -27,7 +27,6 @@ MANIFEST_RELPATHS = [
     os.path.join('build', 'core.yaml'),
     os.path.join('userland', 'deploy.yaml'),
     # 外部リポジトリ (git submodule)。未取得なら無いので load_merged が読み飛ばす。
-    os.path.join('apps', 'deploy.yaml'),
     os.path.join('game', 'deploy.yaml'),
 ]
 
@@ -47,11 +46,10 @@ def external_inputs(root):
             digest.update(os.fsencode(path.relative_to(sdk)) + b'\0')
             digest.update(hashlib.sha256(path.read_bytes()).digest())
     inputs = {'sdk': digest.hexdigest()}
-    for name in ('apps', 'game'):
-        git = ['git', '-C', str(root / name)]
-        head = subprocess.check_output(git + ['rev-parse', 'HEAD']).decode().strip()
-        dirty = bool(subprocess.check_output(git + ['status', '--porcelain']))
-        inputs[name] = [head, dirty]
+    git = ['git', '-C', str(root / 'game')]
+    head = subprocess.check_output(git + ['rev-parse', 'HEAD']).decode().strip()
+    dirty = bool(subprocess.check_output(git + ['status', '--porcelain']))
+    inputs['game'] = [head, dirty]
     return inputs
 
 
@@ -131,14 +129,18 @@ def test_scripts(entries):
         yield group, '\n'.join(lines) + '\n'
 
 
-def has_userland(root):
-    return (Path(root) / 'os32-userland/Makefile').is_file()
+def has_userland(root, source):
+    return (Path(root) / source / 'Makefile').is_file()
 
 
-def userland_commands(root, name='commands'):
-    if not has_userland(root):
+def userland_commands(root, source, name='commands'):
+    if not has_userland(root, source):
         return []
-    names = Path(root) / 'os32-userland' / name
+    if source == 'apps':
+        return [line.split()[0].split('/')[0]
+                for line in (Path(root) / source / 'app.conf').read_text().splitlines()
+                if line.strip() and not line.lstrip().startswith('#')]
+    names = Path(root) / source / name
     commands = names.read_text().split() if names.is_file() else []
     if not commands:
         sys.exit('os32-userland is out of date: run git submodule update --init os32-userland')
@@ -168,17 +170,17 @@ def load_merged(relpaths=None, include_host_only=False, machine='pc98', dirs=Non
         merged['filesystem']['directories'].extend(fs.get('directories') or [])
         rel = os.path.relpath(path, PROJ_DIR)
         entries = fs.get('files') or []
-        external = [e for e in entries if e.get('source') == 'os32-userland']
-        names = {row.get('list', 'commands'): userland_commands(root, row.get('list', 'commands'))
-                 for row in external}
+        external = [e for e in entries if e.get('source')]
+        keys = {(row['source'], row.get('list', 'commands')) for row in external}
+        names = {key: userland_commands(root, *key) for key in keys}
         for e in entries:
             # Boot probes are exposed under /host/test only, never installed.
             if e.get('host_only') and not include_host_only:
                 continue
             if machine not in e.get('machines', [machine]):
                 continue
-            if e.get('source') == 'os32-userland':
-                for command in names[e.get('list', 'commands')]:
+            if e.get('source'):
+                for command in names[e['source'], e.get('list', 'commands')]:
                     host = host_for(e, machine, dict(dirs, command=command))
                     merged['filesystem']['files'].append(dict(
                         e, host=host, guest=e['guest'].format(command=command), _manifest=rel))
@@ -188,7 +190,7 @@ def load_merged(relpaths=None, include_host_only=False, machine='pc98', dirs=Non
                 for row in external:
                     dest = Path(row['guest'])
                     if str(dest.parent) + '/' == e['guest']:
-                        e.setdefault('exclude', []).extend(dest.name.format(command=n) for n in names[row.get('list', 'commands')])
+                        e.setdefault('exclude', []).extend(dest.name.format(command=n) for n in names[row['source'], row.get('list', 'commands')])
             e['_manifest'] = rel    # どの層の行か (検査の報告用)
             merged['filesystem']['files'].append(e)
     if not found:

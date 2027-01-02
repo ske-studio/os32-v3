@@ -276,7 +276,7 @@ shim はパスを最初に一度だけ自分のスタックへ写す。束の370
 ### プログラムの一覧
 
 表はここに持たない (2026-09-05 に撤去。ゲームライブラリの所在など古くなっていた)。
-正典は各層の配備マニフェスト `userland/deploy.yaml` / `apps/deploy.yaml` / `game/deploy.yaml`
+正典は各層の配備マニフェスト `userland/deploy.yaml` / `game/deploy.yaml`
 (`tools/deploy_manifests.py` がマージ) と、コマンドは [07_shell.md §7-1](07_shell.md)。
 ライブラリの設計書は `docs/tasks/lib*/`、ゲームエンジン 11 ライブラリは
 `ske-studio/os32-game` の `docs/`。

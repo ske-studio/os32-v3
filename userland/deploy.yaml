@@ -10,7 +10,7 @@
 #
 #  **tags: は CD のパッケージの振り分けも決める** (build/packages.yaml、
 #  tools/mkpkg.py --plan)。core / base → MINIMAL、gui → GUI、
-#  programs / docs / data → NORMAL、test → DEBUG。MINIMAL は FD の中身と同じ
+#  programs / docs / data → NORMAL、apps → APPS、test → DEBUG。MINIMAL は FD の中身と同じ
 #  集合 (FD も同じ構成から作る。core / base に足すと FD にも入る)。userland/diag/ 由来の行は必ず [test] にする (make
 #  check-packages-host が検査する)。行ごとにタグは 1 つ。
 # ============================================================================
@@ -618,6 +618,17 @@ filesystem:
       guest: /usr/man/{command}.1
       tags: [docs]
       source: os32-userland
+    - host: {pc98: "build/out/os32-apps/x86-pc98/{command}/{command}.bin", powermac: "build/out/os32-apps/ppc-powermac/{command}/{command}.bin"}
+      guest: /usr/bin/{command}.bin
+      tags: [apps]
+      source: apps
+    - host: docs/manpages/{command}.1
+      guest: /usr/man/{command}.1
+      tags: [apps]
+      source: apps
+    - host: LICENSES/vzeditor.txt
+      guest: /sys/licenses/vzeditor.txt
+      tags: [apps]
     # --- マニュアルページ → /usr/man/ ---
     - host: "docs/manpages/*.1"
       guest: /usr/man/

@@ -18,7 +18,7 @@
 #
 #  **MINIMAL =「起動して、HDD に入れて、壊れたときに直して、残りを取ってこられる」
 #  レスキュー兼インストーラ** (2026-09-25、ユーザー決定)。起動 FD は fd.exclude を除いた集合なので
-#  2HD (1232KB) に収まる大きさに保つ。それ以外は NORMAL:
+#  2HD (1232KB) に収まる大きさに保つ。ほかのタグの振り分け:
 
 #    - os32-userland の命令と man ページ (programs・docs)
 #    gui       → GUI      gshell、libos32gui.shlib、shlib を使うアプリ (filer /
@@ -27,14 +27,15 @@
 #    programs  → NORMAL   コマンドとアプリ
 #    docs      → NORMAL   man ページ
 #    data      → NORMAL   FEP 辞書、MGX サンプル
+#    apps      → APPS     アプリと見本、説明書、許諾
 #    test      → DEBUG    試験バイナリと試験用データ (userland/diag/ の in2_test は NORMAL、端末は GUI)
 #  1 行のタグはちょうど 1 つのパッケージに当たること。
 #
 #  cdinst の選択肢との対応 (userland/system/cdinst.c)。展開は依存の順
-#  BOOT → MINIMAL → GUI → NORMAL → DEBUG:
+#  BOOT → MINIMAL → GUI → NORMAL → APPS → DEBUG:
 #    1. Minimal = BOOT + MINIMAL                (CUI のレスキュー兼インストーラ。起動 FD は fd.exclude を除いた集合)
 #    2. Normal  = 1 + GUI + NORMAL
-#    3. Full    = 2 + DEBUG
+#    3. Full    = 2 + APPS + DEBUG
 #
 #  **起動 FD (build/image.mk) の中身は BOOT + MINIMAL から fd.exclude を除いた集合** (下の fd:)。
 #  FD の除外・FD だけに要る物・FAT の 8.3 に合わせた置き場所の違いを fd: に書く。
@@ -48,8 +49,7 @@
 #  8.3 に収めるため 7 文字以下 (連番 1 桁を足して 8)。
 #
 #  配備マニフェストの層は本体の 2 つだけ (tools/deploy_manifests.py
-#  CORE_MANIFEST_RELPATHS)。apps/ と game/ (private submodule) は `make all`
-#  では作られず CI では空なので、CD には入れない (hsync / make deploy で配る)。
+#  CORE_MANIFEST_RELPATHS)。apps は userland の表に含み、game は CD に入れない。
 # ============================================================================
 
 # machines: [pc98] / [powermac] で行を限定する。省略した行は両機種に配る。
@@ -95,6 +95,11 @@ packages:
     version: 2
     lzss: false
     tags: [programs, docs, data]
+
+  apps:
+    version: 1
+    lzss: false
+    tags: [apps]
 
   debug:
     version: 2

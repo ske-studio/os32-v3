@@ -2289,7 +2289,7 @@ msgstr "  2. 標準 (+ GUI シェル、コマンド、アプリ、マニュア�
 
 msgctxt "app:inst"
 msgid "full"
-msgstr "  3. 全部 (+ テストプログラムとテストデータ)"
+msgstr "  3. 全部 (+ アプリと見本、テストプログラムとテストデータ)"
 
 msgctxt "app:inst"
 msgid "cancel"

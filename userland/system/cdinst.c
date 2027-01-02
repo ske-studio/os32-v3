@@ -7,7 +7,7 @@
 /*  CD-ROM (ISO 9660) 上の .PKG ファイルからHDDにインストールする。           */
 /*  - インストールタイプ選択 (Minimal / Normal / Full)                       */
 /*    1 = BOOT + MINIMAL (CUI のみ、起動 FD と同じ集合)、2 = + GUI + NORMAL、 */
-/*    3 = + DEBUG。展開は依存の順 MINIMAL → GUI → NORMAL → DEBUG。中身は配備マニフェストの */
+/*    3 = + APPS + DEBUG。展開は依存の順 MINIMAL → GUI → NORMAL → APPS → DEBUG。中身は配備マニフェストの */
 /*    タグから tools/mkpkg.py --plan が作る (構成は build/packages.yaml)     */
 /*  - 128 項目を超えるパッケージは NAME.PKG, NAME2.PKG, … に分かれている。   */
 /*    連番を欠けるまで順に展開する                                          */
@@ -53,7 +53,21 @@
 #define PKG_BASE_MINIMAL "MINIMAL"
 #define PKG_BASE_GUI     "GUI"
 #define PKG_BASE_NORMAL  "NORMAL"
+#define PKG_BASE_APPS    "APPS"
 #define PKG_BASE_DEBUG   "DEBUG"
+
+static const struct {
+    const char *base;
+    char need_from;
+} packages[] = {
+    { PKG_BASE_MINIMAL, '1' },
+    { PKG_BASE_GUI, '2' },
+    { PKG_BASE_NORMAL, '2' },
+    { PKG_BASE_APPS, '3' },
+    { PKG_BASE_DEBUG, '3' }
+};
+#define PACKAGE_COUNT ((int)(sizeof(packages) / sizeof(packages[0])))
+
 #define PKG_SERIES_MAX   9
 #define PKG_PATH_BUF     ((int)sizeof(PKG_DIR "/12345678.PKG"))
 
@@ -158,15 +172,12 @@ int __cdecl main(int argc, char **argv, KernelAPI *_api)
     println(COL_NORMAL, os32_msg(M_PACKAGES));
     if (pkg_exists(PKG_BOOT))    println(COL_CYAN, "  [*] BOOT.PKG");
     {
-        static const char *const bases[4] = {
-            PKG_BASE_MINIMAL, PKG_BASE_GUI, PKG_BASE_NORMAL, PKG_BASE_DEBUG
-        };
         int b, n, count;
-        for (b = 0; b < 4; b++) {
-            count = pkg_series_count(bases[b]);
+        for (b = 0; b < PACKAGE_COUNT; b++) {
+            count = pkg_series_count(packages[b].base);
             for (n = 1; n <= count; n++) {
                 char path[PKG_PATH_BUF];
-                pkg_series_path(path, bases[b], n);
+                pkg_series_path(path, packages[b].base, n);
                 api->kprintf(COL_CYAN, "  [*] %s\n", path + sizeof(PKG_DIR));
             }
         }
@@ -349,17 +360,12 @@ static int pkg_series_count(const char *base)
  * 出し、その数を返す (0 = 揃っている)。要る順は展開の順と同じ */
 static int report_missing_packages(int choice)
 {
-    static const char *const need[4] = {
-        PKG_BASE_MINIMAL, PKG_BASE_GUI, PKG_BASE_NORMAL, PKG_BASE_DEBUG
-    };
-    /* need[i] が要る最小の型 */
-    static const char need_from[4] = { '1', '2', '2', '3' };
     int i, missing = 0;
 
-    for (i = 0; i < 4; i++) {
-        if (choice < need_from[i]) continue;
-        if (pkg_series_count(need[i]) == 0) {
-            api->kprintf(COL_RED, os32_msg(M_NO_PKG), need[i]);
+    for (i = 0; i < PACKAGE_COUNT; i++) {
+        if (choice < packages[i].need_from) continue;
+        if (pkg_series_count(packages[i].base) == 0) {
+            api->kprintf(COL_RED, os32_msg(M_NO_PKG), packages[i].base);
             missing++;
         }
     }
@@ -490,7 +496,7 @@ static int pkg_paths_ok(const char *path, const PkgInfo *info)
 }
 
 /* 必須のファイルの**最終の**大きさ (Codex 往復 2 P1-2)。展開は MINIMAL → GUI →
- * NORMAL → DEBUG、各 PKG の中は項目の順に O_TRUNC で書くので、後から来た同じ
+ * NORMAL → APPS → DEBUG、各 PKG の中は項目の順に O_TRUNC で書くので、後から来た同じ
  * パスの項目 (大きさ 0 を含む) が前のものを置き換える。事前検査も同じ順に
  * たどって、最後に書かれる大きさで判定する。 */
 static u32 g_final_kernel, g_final_shell;
@@ -570,10 +576,6 @@ invalid:
 
 static int measure_packages(int choice, InstNeed *need, u32 *kernel_len)
 {
-    static const char *const bases[4] = {
-        PKG_BASE_MINIMAL, PKG_BASE_GUI, PKG_BASE_NORMAL, PKG_BASE_DEBUG
-    };
-    static const char need_from[4] = { '1', '2', '2', '3' };
     static PkgInfo info;
     char path[PKG_PATH_BUF];
     int b, n, count, i, ret;
@@ -581,11 +583,11 @@ static int measure_packages(int choice, InstNeed *need, u32 *kernel_len)
     *kernel_len = 0;
     g_final_kernel = 0;
     g_final_shell = 0;
-    for (b = 0; b < 4; b++) {
-        if (choice < need_from[b]) continue;
-        count = pkg_series_count(bases[b]);
+    for (b = 0; b < PACKAGE_COUNT; b++) {
+        if (choice < packages[b].need_from) continue;
+        count = pkg_series_count(packages[b].base);
         for (n = 1; n <= count; n++) {
-            pkg_series_path(path, bases[b], n);
+            pkg_series_path(path, packages[b].base, n);
             ret = pkg_parse(api, path, &info);
             if (ret != PKG_OK) {
                 inst_print(api->kprintf, COL_RED, M_PARSE, path, ret);
@@ -703,7 +705,7 @@ static int install_package_hd(const char *path, const char *label)
 }
 
 /* ======================================================================== */
-/*  パッケージの展開 (MINIMAL → GUI → NORMAL → DEBUG) と同期                */
+/*  パッケージの展開 (MINIMAL → GUI → NORMAL → APPS → DEBUG) と同期                */
 /*                                                                          */
 /*  **どのパッケージの失敗でも止める** (Codex / Opus 実装レビュー ラリー 1)。 */
 /*  以前は MINIMAL だけ戻り値を見ていたので、NORMAL 以降が PATH TOO LONG や  */
@@ -807,21 +809,14 @@ static int sync_files(void)
 
 static int install_extra(int choice)
 {
-    int ret;
-    /* 3. GUI → NORMAL (タイプ2以上)。GUI (gshell / libos32gui.shlib) を先に
+    int i, ret;
+    /* 3. 表の MINIMAL の後ろを順に、型が要る物だけ。GUI (gshell / libos32gui.shlib) を先に
      * 置く — NORMAL は GUI に依存しないが、GUI の後に展開すれば途中で止まっても
      * GUI 一式は揃っている。Minimal だけなら GUI は無く、system.cfg の GUI が整数 1
      * でもカーネルが "gshell load failed -> CUI shell" で CUI に落ちる */
-    if (choice >= '2') {
-        ret = install_series(PKG_BASE_GUI);
-        if (ret != PKG_OK) return ret;
-        ret = install_series(PKG_BASE_NORMAL);
-        if (ret != PKG_OK) return ret;
-    }
-
-    /* 4. DEBUG (タイプ3 = Full) */
-    if (choice >= '3') {
-        ret = install_series(PKG_BASE_DEBUG);
+    for (i = 1; i < PACKAGE_COUNT; i++) {
+        if (choice < packages[i].need_from) continue;
+        ret = install_series(packages[i].base);
         if (ret != PKG_OK) return ret;
     }
 

@@ -13,6 +13,7 @@ from tests.infra.ppc_fd_media import CD_FILES, FD, extract, measure, segments
 from tests.support.media import Failure, PPC_MAKE, main, make, ppc_packages, ppc_output, ppc_pkg_series
 
 sys.path.insert(0, str(Path("tools").resolve()))
+from deploy_manifests import userland_commands
 from host_image import open_image
 from mkmod import Elf
 from mkpkg import read_pkg
@@ -188,9 +189,11 @@ def verify(config):
     for command in Path("userland/cmds").glob("*.c"):
         if f"/bin/{command.stem}.bin" not in installed:
             raise Failure(f"missing command {command.stem}")
+    apps = set(userland_commands(".", "apps"))
     for page in Path("docs/manpages").glob("*.1"):
-        if installed.get("/usr/man/" + page.name) != "normal":
-            raise Failure(f"missing NORMAL manual {page.name}")
+        expected = "apps" if page.stem in apps else "normal"
+        if installed.get("/usr/man/" + page.name) != expected:
+            raise Failure(f"missing {expected.upper()} manual {page.name}")
     modules = subprocess.check_output(["make", "-s", *PPC_MAKE, "IMAGE=powermac",
                                        "--eval=print-modules: ; @echo $(HD_SHIPPED)", "print-modules"], text=True)
     for module in modules.split():

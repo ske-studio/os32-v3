@@ -78,7 +78,7 @@ make all
 
 ### 4-1. NHDイメージの準備
 
-`make deploy`・`make deploy-kernel`・`make deploy-nhd`・`make dist-iso` には外の木が必要です。先に `git submodule update --init os32-userland` を実行してください。
+`make deploy`・`make deploy-u3`・`make deploy-kernel`・`make deploy-nhd`・`make dist-iso` には外の木が必要です。先に `git submodule update --init os32-userland apps` を実行してください。
 
 ```bash
 # 初回セットアップ: NHDイメージのコピー・フォーマット・マウント

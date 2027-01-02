@@ -43,13 +43,13 @@ def main():
                 'kernel_commit': subprocess.check_output(['python3', 'tools/gen_build_id.py', '--print'], cwd=ROOT, text=True).strip(),
                 'kapi_version': canon['version'], 'generations': canon['generations'],
                 'external': {p: 'not built (empty submodule)' if not (ROOT / p / 'Makefile').exists() else 'not included; rebuild with clean-external'
-                             for p in ('apps', 'game')},
+                             for p in ('game',)},
                 'files': files,
                 'link_inputs': [link_input(p)
                                 for p in sorted(list((ROOT / 'userland').rglob('*.inputs.json')) + list((ROOT / 'build/out').glob('*.inputs.json')))]}
     out = ROOT / 'build/out/generations-manifest.json'
     out.write_text(json.dumps(manifest, indent=2) + '\n')
-    print(f'generations-manifest: {len(files)} artifacts, {build_id[:16]}; apps/game excluded')
+    print(f'generations-manifest: {len(files)} artifacts, {build_id[:16]}; game excluded')
 
 if __name__ == '__main__':
     main()

@@ -37,7 +37,7 @@ def copy_candidate(root, destination):
             continue
         source, target = root / name, destination / name
         # Git records only the gitlink. Media checks need the checked-out commands.
-        if name == 'os32-userland' and (source / 'Makefile').is_file():
+        if name in ('os32-userland', 'apps') and (source / 'Makefile').is_file():
             shutil.copytree(source, target, ignore=shutil.ignore_patterns('.git', 'out', 'sdk', 'libos32gui_stub'))
         elif source.is_file():
             target.parent.mkdir(parents=True, exist_ok=True)

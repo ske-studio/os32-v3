@@ -61,7 +61,7 @@ all: clean
 clean:
 ifeq ($(ARCH)/$(PLATFORM),ppc/powermac)
 	# PowerMac には単独の clean がない。既定の像 (IMAGE=powermac) の製品とユーザー空間の出力を消す。
-	rm -rf build/out/ppc-powermac build/out/opna/ppc build/sdk-ppc build/out/os32-userland/ppc-powermac build/out/external/ppc-powermac
+	rm -rf build/out/ppc-powermac build/out/opna/ppc build/sdk-ppc build/out/os32-userland/ppc-powermac build/out/os32-apps/ppc-powermac build/out/external/ppc-powermac
 else
 	$(MAKE) clean
 endif

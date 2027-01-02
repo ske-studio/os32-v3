@@ -2,7 +2,7 @@
 #  deploy.mk — デプロイターゲット
 # ============================================================================
 
-deploy deploy-u3 deploy-kernel deploy-nhd: require-userland userland-commands
+deploy deploy-u3 deploy-kernel deploy-nhd: require-userland userland-commands apps
 
 # deploy: HostDrv方式 — ビルド成果物をC:\os32にコピー (sudo不要, 再起動不要)
 # ゲストOSは /host 経由で直接アクセス可能

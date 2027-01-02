@@ -40,7 +40,7 @@
 | 部品 (.mod) の組み方を両機種で 1 つの規則にする (設計 [MODULE_BUILD_DESIGN](../../decisions/build/MODULE_BUILD_DESIGN.md)) | U112。段 M1・M2a・M2b・M4。できる物はバイト不変。命令と配る物の一覧は PowerMac 側の N2 | 済み。全段 main (c7809e9ee)、req425 で受入、Ra266 も同じ版で部品の rc は全部 0 |
 | USB と CD の部品を装置と機器の種類ごとに分ける (usb・ohci・ehci・usbkbd・usbmouse・usbstor・xgip・hidpad と、CD の atapi、設計 [USB_PARTS_DESIGN](../../decisions/usb/USB_PARTS_DESIGN.md)) | U110・U111。段 U1〜U4・C1、PowerMac は P1・P2。部品を足す段は、部品の組み方の共通の規則 (U112) の後 | 両機種とも main (PowerMac は P1 2369e5d63・P2 dd0213fb0)。受入済み: NP21/W (req425)、Ra266 の USB の操作と抜き挿し (276af3789)、QEMU の CD 起動と HID (dd0213fb0)。残りは Ra266 の CD の媒体の読み (台帳 RA266-CD-UNIFY-INSTALL) と G4 の実機 (台帳 PPC-USB-RH) |
 | PowerMac の音の出口 (SND-SOFT-OPNA-PPC、設計 [PPC_SOUND_DESIGN](../../decisions/ppc/PPC_SOUND_DESIGN.md)、対象は PowerMac3,3 の Screamer だけ) と起動ロゴ | LAN の実装が終わったら音の出口、起動ロゴは音の後 (ユーザー 2026-12-23「PPCがLANの実装が終わったら音の出口に。」「起動ロゴは音の後」、DECISIONS U94) | 音は票 [TASK_AV_HAL](TASK_AV_HAL.md)、ロゴは票 [TASK_PPC_SPLASH](../ppc/TASK_PPC_SPLASH.md) |
-| [PORT_CANDIDATES.md](PORT_CANDIDATES.md) | 既存ソフトウェアの移植 (P9、難度の低いものから、ZSNES を含む) | gfx2・SND2・INPUT_HAL。外部 apps/game は H-7 |
+| [PORT_CANDIDATES.md](PORT_CANDIDATES.md) | 既存ソフトウェアの移植 (P9、難度の低いものから、ZSNES を含む) | gfx2・SND2・INPUT_HAL。外部の game は H-7 |
 | [PCM の合成器](TASK_SYNTH_OPNA.md) | ソフト OPNA (fmgen の移植、ユーザー決定 2026-11-04。条件は出所と著作権の明記・改変の明示・`fmgen_readme.txt` の添付、fmgen 由来の部分は自分の条件を保つ) | 実装済み。残りは両機種の実音源での確認 (持越し台帳 SYNTH-*) |
 | FM 音源の効果音 (GUI の操作音・起動音) | FM 音源で鳴らす。PCM だけの機械では fmgen で作った PCM を使い、その PCM はユーザーが任意で実行した時に作る (ユーザー決定 2026-11-04) | 目的は GUI の操作音と起動音、曲に重ねる物ではない (ユーザー 2026-12-24「操作音や起動音」、DECISIONS U114)。段 E1〜E3 は main (5b34996ac)、NP21/W の 86 と WSS の 2 構成で合格 (req437)。Ra266 の耳での確認も済み (ユーザー 2026-12-25「効果音は確かめました」)。M でソフト音源でもメニュー音を鳴らすと決定。[GUI_SE_DESIGN](../../decisions/sound/GUI_SE_DESIGN.md) (段 E1〜E4、U115)。PowerMac の受入は S6 の後 |
 | ext2 の mount で、扱えない媒体を断る | 済み (main 9df8a52db)。NP21/W と QEMU の PowerMac で合格 (req436)、Ra266 は 276af3789 で HDD から起動して確認 | [確定設計](../../decisions/fs/EXT2_FEATURES_DESIGN.md) |
@@ -119,7 +119,7 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 | P4 | [DEVICE_RESERVATION](../settings/DEVICE_RESERVATION.md) | 設計 §8 のゲストの受入 |
 | P5 | [GF_FEATURES](../realhw/TASK_GF_FEATURES.md) | 層 1〜3 の実機受入の記録の照合 |
 | P9 | [CONSOLE_DUAL](../gui/TASK_CONSOLE_DUAL.md) | 設計の受入の記録の照合 (コードは main) |
-| P9 | [T2H_EXTERNAL_GATE](T2H_EXTERNAL_GATE.md) | 外部 apps 10 本・game 16 本の配備と通し受入 (台帳 H-7) |
+| P9 | [T2H_EXTERNAL_GATE](T2H_EXTERNAL_GATE.md) | 外部の game 16 本の配備と通し受入 (台帳 H-7) |
 | 横断 | [PPC_FP_NEWLIB](../ppc/TASK_PPC_FP_NEWLIB.md) | T (今の main の像で F・N・S・B をまとめて回し直す) |
 
 ### 8-4. 前提待ち・保留

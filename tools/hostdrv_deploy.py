@@ -46,7 +46,7 @@ import deploy_protect as protect
 # プロジェクトルート (tools/ の親ディレクトリ)
 PROJ_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# 配備定義は層別 (build/core.yaml, userland/, apps/, game/)。実体は
+# 配備定義は層別 (build/core.yaml, userland/, game/)。実体は
 # tools/deploy_manifests.py。以前はここが削除済みの tools/deploy.yaml を
 # 単独で見ており、`make deploy` が無言で何もしない状態だった。
 from deploy_manifests import (CORE_MANIFEST_RELPATHS, DEPLOY_MANIFESTS,
@@ -405,7 +405,7 @@ def ensure_dir(guest_dir):
 
 def load_deploy_yaml():
     """層ごとの配備定義をマージして返す (tools/deploy_manifests.py に委譲)"""
-    # The apps/ and game/ repositories build for PC-98 only.
+    # Only PC-98 uses the game manifest.
     core = CORE_MANIFEST_RELPATHS if MACHINE == "powermac" else None
     return _load_merged(core, include_host_only=True, machine=MACHINE)
 
@@ -456,15 +456,17 @@ def do_sync(tag_filter=None, write_manifest=True):
     名札は**配備元全体の世代**を表すもので、一部だけ入れ替えた配備元を
     1 つの版として名乗らせない。
     """
-    if not tag_filter and not has_userland(PROJ_DIR):
-        print('Run git submodule update --init os32-userland', file=sys.stderr)
-        return False
+    if not tag_filter:
+        missing = [name for name in ('os32-userland', 'apps') if not has_userland(PROJ_DIR, name)]
+        if missing:
+            print('Run git submodule update --init', *missing, file=sys.stderr)
+            return False
     cfg = load_deploy_yaml()
     if cfg is None:
         return False
     if not tag_filter:
         for entry in cfg['filesystem']['files']:
-            if entry.get('source') == 'os32-userland' and not Path(PROJ_DIR, entry['host']).is_file():
+            if entry.get('source') and not Path(PROJ_DIR, entry['host']).is_file():
                 print(f"Missing {entry['host']}. Build {MACHINE} all first.", file=sys.stderr)
                 return False
 

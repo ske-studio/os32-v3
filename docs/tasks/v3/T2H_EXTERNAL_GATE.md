@@ -8,13 +8,10 @@
 
 ### 今回の範囲
 
-- PC-98 は apps 9 本 (hello32・demo1・gfx_demo・spr_test・vdpview・mgxview と
-  S4 の edit・vbzview・mdview)、game 16 本 (音なしの本体・text_demo・map_demo・chem_demo と描画なし 12 本) を組む。
-  規則は `build/external.mk` で両機種が共通。
-- ui_demo は撤去し、raster は配備対象から外した。
-- zsnes は今回対象外で `apps/Makefile` から除外済み。
-- PowerMac も同じ計 25 本が対象。`make ARCH=ppc PLATFORM=powermac apps game` で組み、成果物は
-  `build/out/external/ppc-powermac/` に置く。配布物には入れていない。
+- このゲートで個別に組むのは game 16 本 (音なしの本体・text_demo・map_demo・chem_demo と描画なし 12 本) と DB。
+  両機種の規則は `build/external.mk`。PowerMac では `build/out/external/ppc-powermac/game/` に置く。
+  game は CD に含めない。
+- apps 9 本は両機種とも通常のビルドで組み、Full に含める。
   QEMU の PowerMac で動いたのは 26 本の版で、現在の 25 本の受入ではない。G4 の実機は未確認。
 
 記録は `~/os32-tmp/run/` 配下の `h7-s1/RESULT.md`、`h7-s2a/RESULT.md`、
@@ -38,7 +35,7 @@ GUI の画面設定 G1 で内部の `struct GX` が 4 バイト増えたため�
 | 8 | 再開時の一式を配備し [D1][D2][V1]、対象構成で実 guest 受入を行う。外部未ビルドを外部 PASS に置き換えない | 起動・描画・入力・STOP / fault・終了・次起動、lease / owner 回収、反映した版・hash の確認 | 隔離ディレクトリで配備元を照合。実媒体への配備・通し受入は未実施。 |
 
 PC-98 の配備一式を更新する時は、再開時の SDK で `make clean-external` → `make external` を実行する。
-PowerMac は `make ARCH=ppc PLATFORM=powermac apps game` で組む。
+PowerMac は `make ARCH=ppc PLATFORM=powermac game` で組む。
 外部の手書き構造体・Rust binding のフィールド配置と大きさ、caller が渡す `size` を
 [SDK の MemStat 定義](../../../sdk/include/os32/os32_kapi_shared.h) に照らして監査する。
 4 世代の正典・リンク規則は [KAPI_SPEC](../../KAPI_SPEC.md) §3-1 と
@@ -61,9 +58,9 @@ PowerMac は `make ARCH=ppc PLATFORM=powermac apps game` で組む。
 プロジェクト相対 `host` → 絶対 `guest` / `size` / `sha256`。並びは guest・host 順、
 時刻を含めない。同じ木なら同じ JSON となる。
 
-PC-98 の `make external` で両層と DB の生成に成功すると `build/out/external.ready` を作り、
-以後は本体に apps・game の各 `deploy.yaml` を加える。外部の再ビルド開始時と
-`make clean-external` で印を消す。`external` 欄は層別ファイル数で、未ビルド時は各 0。
+PC-98 の `make external` で game と DB の生成に成功すると `build/out/external.ready` を作り、
+以後は本体に `game/deploy.yaml` を加える。game の再ビルド開始時と
+`make clean-external` で印を消す。`external` 欄は game のファイル数で、未ビルド時は 0。
 SDK 更新時は外部も再構築する。
 
 本体の集合は `deploy_manifests.py` の merged 定義 (`build/core.yaml` と

@@ -419,6 +419,7 @@ OWN_FILE += LICENSES/tremor.txt|第三者の物|-
 OWN_FILE += LICENSES/libogg.txt|第三者の物|-
 OWN_FILE += LICENSES/dr_flac.txt|第三者の物|-
 OWN_FILE += LICENSES/fdisk.txt|第三者の物|-
+OWN_FILE += LICENSES/vzeditor.txt|第三者の物|-
 OWN_FILE += LICENSES/utils.txt|第三者の物|-
 OWN_FILE += LICENSES/powermac-bsd.txt|第三者の物|-
 OWN_DIRECTORY += LICENSES/mucom88|第三者の物|-

@@ -84,6 +84,7 @@ os32-userland は `SHARED ?= $(filter-out mplay,$(NAMES))` で mplay を除く C
 シェルと内蔵コマンド、復旧用の hsync、Rust アプリは引き続き静的にリンクする。
 
 `make all` は `os32-userland/Makefile` があれば機種別 SDK で `os32-userland/commands` と `os32-userland/apps` の一覧から組み、未取得なら外部コマンドと man ページ、GUI アプリ (about・filer・edit_gui)、各プログラム固有の文言を省く。
+`apps/Makefile` があれば `apps/app.conf` の各アプリを組む。未取得なら APPS.PKG には許諾文だけが入る。
 
 候補 SHA を `wt/int-*` に push し、`restructure-build` の同じ run の最新 attempt が選択計画の集計まで成功したことを確かめる。清潔な候補作業木で fetch した origin/main を基点に、計画で選んだ機種の起動記録（媒体なしは `"boots": []`）を揃えて `python3 -B tools/ci/land_gate.py <SHA> --evidence <JSON>` を回す。 [CI 設計](design/tools/ci/ci_v2.md)
 
@@ -151,7 +152,7 @@ userland/**/*.c → gcc -m32                   → *.o
                 → sdk/mkos32x.py             → *.bin (OS32X ヘッダ付き)
 
 apps/ と game/ は staged SDK (PC-98 は build/sdk/、PowerMac は build/sdk-ppc/) だけを使い、それぞれの
-Makefile が同じ流れを回す。OS のソースツリーは参照しない。
+Makefile が同じ流れを回す。apps は `build/sdk.mk`、game は `build/external.mk` から呼ぶ。OS のソースツリーは参照しない。
 
 === GUI シェルと共有ライブラリ (2026-09-06) ===
 userland/gshell (Rust, cargo)  → libgshell.a
@@ -290,7 +291,7 @@ os32-v3/
 │   └── rust/x86/   x86 専用の Rust クレート
 ├── tests/          登録検査の本体、登録表 registry.toml、実行・集計の入口
 ├── .github/        統合と手動の CI は workflows/restructure-build.yml
-├── apps/           git submodule (ske-studio/os32-apps) — 標準アプリ。make apps は両機種 (build/external.mk)、make external は PC-98
+├── apps/           公開 git submodule (ske-studio/os32-apps) — 標準アプリと見本。両機種の make all で組む
 ├── game/           git submodule (ske-studio/os32-game) — 対戦スゴロク RPG。make game は両機種 (build/external.mk)、make external は PC-98
 ├── docs/hw/        PC-98 資料のローカルミラー (git 管理外、tools/sync_hwdocs.sh)
 ├── sdk/            配布 SDK (allocator/ (nano入力台帳・表示), include/, crt/, link/ (app.ld / app_sys.ld / shlib.ld), rust/, example/)、kapi.json と生成器
@@ -327,7 +328,7 @@ os32-v3/
 
 ### §8-4 ホスト側イメージ生成ツール
 
-`make deploy`・`make deploy-kernel`・`make deploy-nhd`・`make dist-iso` は外の木を必要とする。各作業木で先に `git submodule update --init os32-userland` を実行する。
+`make deploy`・`make deploy-u3`・`make deploy-kernel`・`make deploy-nhd`・`make dist-iso` は外の木を必要とする。各作業木で先に `git submodule update --init os32-userland apps` を実行する。
 
 PowerMac の製品ビルド後に `python3 -B tools/hostdrv_deploy.py sync --machine powermac` で hostdrv-powermac/ を作る。出力先は HOSTDRV_POWERMAC_DIR で変更できる。CI では PowerMac の成果物に hostdrv-powermac.tar.gz を同梱する。[HDD の更新と復旧](decisions/ppc/PPC_HSYNC_DESIGN.md) を参照。
 
@@ -347,7 +348,7 @@ make deploy                                                # HostDrv 同期 → 
 # 他: mount / umount / ls / rm / mkdirs / format / write-boot
 ```
 - 配備対象・ゲストパス・タグは層ごとの deploy.yaml で定義する
-  (`build/core.yaml`, `userland/`, `apps/`, `game/`)。マージは `tools/deploy_manifests.py`
+  (`build/core.yaml`, `userland/`, `game/`)。マージは `tools/deploy_manifests.py`
 - ext2ファイルシステムへの書き込みはLinux loopデバイス経由
   (sudo NOPASSWD 推奨: `mount, umount, losetup, e2fsck, mkfs.ext2, mke2fs, cp, mkdir, rm`)
 - `config.h` の `SYS_*` 定数と `deploy.yaml` のパスは必ず整合させること
@@ -372,9 +373,9 @@ Makefile ターゲットとの対応 (`build/deploy.mk`)。**このリポジト�
 | `make prune-source-extra` / `make prune-source-extra-delete` | HostDrv 配備元の名札外ファイルを一覧 (dry-run) / 削除。拡張子を限定せず、設定保護・allow-list は除外。正典は 票 T2H_EXTERNAL_GATE |
 | `make prune-stale` / `make prune-stale-delete` | 配備先 (HostDrv + NHD) に残ったマニフェストに無い *.bin を一覧 / 削除。deploy 系は既定で削除まで行う (`NO_PRUNE=1` で一覧のみ) |
 | `make sdk-dist` / `make clean-sdk` | 選択機種の `build/dist/os32-sdk-<KAPI>-<target>.tar.gz` を作る／その機種の SDK と配布物を削除する。両機種の見本は `sdk/example/console`。PowerMac は `ARCH=ppc PLATFORM=powermac` を付ける。 |
-| `make apps` / `make game` | 外部リポジトリ (git submodule `apps/` = os32-apps、`game/` = os32-game) を SDK 経由でビルド。空なら `git submodule update --init` を促す。PowerMac は `make ARCH=ppc PLATFORM=powermac apps game` で、成果物は `build/out/external/ppc-powermac/` |
-| `make external` | PC-98 だけ。上の 2 つに加え、game のデータと配備用の印 (`build/out/external.ready`) も作る。両機種の apps・game の規則は `build/external.mk`。ポインタ更新条件は下記参照 |
-| `make clean-external` | PC-98 の外部リポジトリの生成物と配備用の印を削除 |
+| `make apps` / `make game` | 機種別 SDK で個別に組む。apps は `build/out/os32-apps/<target>/` に出力。game は未取得なら取得を促し、PowerMac では `build/out/external/ppc-powermac/game/` に出力 |
+| `make external` | PC-98 だけ。game とデータを組み、配備用の印 (`build/out/external.ready`) を作る |
+| `make clean-external` | PC-98 の game の生成物と配備用の印を削除 |
 | `make deploy` → ゲストで `hsync` | HostDrv 経由の配送 — 再起動不要。全体同期では `/sys` のうち `/sys/lib/libos32cmd.shlib` だけをコマンドと一緒に写す。中断や `hsync bin`・`hsync sys` の片方だけの更新で版がずれたら、引数なしの `hsync` で揃える |
 | `make nhd-pull` | Windows 側 NHD を作業イメージ `build/nhd/os32.nhd` に取り込む (フォーマットしない)。deploy 系は無ければ自動で pull する |
 | `make nhd-init` | 初回セットアップ — **フォーマットするのでゲスト側データが消える** |
@@ -423,7 +424,7 @@ mount を `/tmp/os32_t2h`、来歴を `build/nhd/os32_t2h.nhd.pulled` に固定�
 各交換・復元は **stop → umount (残っていれば) → pull → copy または sync → deploy → start**。
 停止・起動には `np21w_ctl.py` を使う ([D1])。隔離 NHD の上書きも各回 [D2] の対象。
 `pull --profile t2h` は既存 local も必ず取り直す。
-正常一式は `sync --profile t2h` (本体全層、外部 apps/game は H-7 で除外) で同期する。
+正常一式は `sync --profile t2h` (本体全層、外部の game は H-7 で除外) で同期する。
 `make deploy-kernel-r1 PROFILE=t2h` は試験像を隔離 local の `/boot/vmkernel.lz4` に
 copy する段だけを担当する。続けて `deploy --profile t2h` で反映する。
 
@@ -441,7 +442,7 @@ allow-list の集合は `deploy-set.json` を正とし、`check: optional` の�
 | 名前 | 作る道具 | 中身 | 読む側 |
 |---|---|---|---|
 | `build/out/deploy-set.json` | `tools/gen_deploy_set.py` | 配備の期待集合 (ゲストのパス・size・SHA-256、`check` の種別) | `nhd_deploy.py verify-set`、`deploy_source_check.py`、CI の成果物 |
-| `build/out/generations-manifest.json` | `tools/gen_generation_manifest.py` | 成果物の世代表 (build ID と各成果物の hash、apps/game は除く)。配備集合ではない | `gen_deploy_set.py`、世代の照合 |
+| `build/out/generations-manifest.json` | `tools/gen_generation_manifest.py` | 成果物の世代表 (build ID と各成果物の hash、os32-userland・apps・game は除く)。配備集合ではない | `gen_deploy_set.py`、世代の照合 |
 | `.deploy/manifest.txt` (HostDrv の `C:\os32` と NHD) | `tools/hostdrv_deploy.py` | hsync の名札 (この配備元の一式と KAPI の版)。1 件でも失敗したら消す | ゲストの `hsync` (KAPI の門、無ければ `manifest_absent`) |
 | `build/out/layout-manifest.json` | `tools/gen_memmap.py --manifest --write` (T3a0) | ELF から導いた配置の半開区間 (code/data/BSS/NOLOAD・鎖・SLACK・shell、owner/用途/ページ数/世代/hash) | T3 の配置予算と写しの照合 |
 ゲストが書いた後は **stop → umount → pull → verify-set**。
@@ -688,7 +689,7 @@ U3 の予行・実機更新の準備は `make deploy-u3 HOSTDRV_DIR=<空の作�
 - ユーザーランドは `make deploy` → ゲストで `hsync` で再起動なしに差し替えられる
   (カーネルと `/sys` は不可)。
 - 配備マニフェストは所有層ごとに分かれている (`build/core.yaml`、`userland/deploy.yaml`、
-  `apps/deploy.yaml`、`game/deploy.yaml`)。統合は `tools/deploy_manifests.py`。
+  `game/deploy.yaml`)。統合は `tools/deploy_manifests.py`。
   `host_only: true` の fixture (`/test/int80.img`、`v86 -b` 用) は HostDrv 同期だけに含め、NHD 同期と CD パッケージには含めない。
   マニフェストに無いバイナリは配備先で stale 化するので、`make deploy*` が
   `tools/prune_stale.py` で刈る (`NO_PRUNE=1` で一覧のみ)。
@@ -786,19 +787,20 @@ Ra266 は boot の更新、再起動、全体・sys の更新、最後の再起�
 標準アプリとゲームは別リポジトリ (`ske-studio/os32-apps` / `ske-studio/os32-game`) で、
 `apps/` `game/` に git submodule として置き、`make sdk` が作る SDK (PC-98 は `build/sdk/`、PowerMac は `build/sdk-ppc/`) を指してビルドする。
 
-PM が両機種で個別に組める。普段の CI と配布物には、今は入れていない (U224 の次の段で入れる)。
-監査と受入は票 T2H_EXTERNAL_GATE に従う。
+公開の apps は CI でも組む。配備先は `userland/deploy.yaml` が定め、CD では Full に含める。
+非公開の game は PM が個別に組む。監査と受入は票 T2H_EXTERNAL_GATE に従う。
 
 初期化とビルド:
 
 ```bash
-git submodule update --init apps game                   # 初回 / clone 直後
+git submodule update --init os32-userland apps          # 公開の木
+git submodule update --init game                        # 以下は game の権限がある場合
 make apps game                                          # PC-98
 make ARCH=ppc PLATFORM=powermac apps game               # PowerMac
-make external                                           # PC-98: apps + game + データ + 配備用の印
+make external                                           # PC-98: game + データ + 配備用の印
 ```
 
-KAPI または SDK のライブラリ (libos32gfx2 等) を変えた時は、PM が両方を組み直す。
+KAPI または SDK のライブラリ (libos32gfx2 等) を変えた時は、apps は通常のビルドで、game は PM が組み直す。
 アプリは静的リンクなので、旧 `.bin` に新ライブラリの変更は反映されない。
 再ビルドだけでは submodule のコミットもポインタも変わらない。submodule 側のソース変更で
 参照先が変わった場合にだけ、検証した組み合わせのポインタを親リポジトリで更新する。
@@ -840,11 +842,12 @@ python3 tools/mkpkg.py --list packages/NORMAL.PKG                # 中身の一�
 | `MINIMAL.PKG` | `core` + `base` — **CUI のレスキュー兼インストーラ** (下)。カーネル、unicode.bin、shell、filetypes、settings.tsv、install / cdinst / hsync、less / grep / hexdump / lz4 / cfg + 媒体だけの settings.db。FD への収録条件は下の「起動 FD と MINIMAL」 | 1. Minimal 以上 | 13 本 / 861,245 B |
 | `GUI.PKG` | `gui` — gshell、libos32gui.shlib、shlib を使うアプリ (filer / edit_gui / about / 端末 t5a_display)。shlib を使う試験アプリ (gui_demo / gdi_test / v12_api_test …) は `test` のまま DEBUG | 2. Normal 以上 | 13 本 / 3,139,217 B (2026-12-24) |
 | `NORMAL.PKG` | `programs` / `docs` / `data` — コマンドとアプリ (sh / more / find / sort / head / tail / wc / tee / touch / sleep / diff / du / cal / man / ime / v86 …)、man ページ、FEP 辞書 (NORMAL2.PKG に `kkc.dic` と `kkc.con` を収め、ゲストの `/db/` に置く)。**TTF は入れない** (2026-09-30: 日本語 OpenType は同梱しない、サブセット TTF は廃止) | 2. Normal 以上 | 95 本 / 6,569,090 B (2026-09-30、サブセット TTF 3,348,916 B と MGX 7 本を外した後。外す前は 10,130,774 B) |
+| `APPS.PKG` | `apps` — エディタ・ビューア・見本、各説明書と VZ Editor の許諾文 | 3. Full | 19 本 |
 | `DEBUG.PKG` | `test` — 試験バイナリと試験用データ | 3. Full | PC-98 は 108 本 / 1,438,543 B、PowerMac は 91 本 / 2,057,762 B (2026-12-25) |
 
 CD の大きさは 630 MB (容量 700 MB の 9 割) まで気にしない (U225)。
 
-cdinst の展開は依存の順 BOOT → MINIMAL → GUI → NORMAL → DEBUG。Minimal だけの HDD で
+cdinst の展開は依存の順 BOOT → MINIMAL → GUI → NORMAL → APPS → DEBUG。Minimal だけの HDD で
 `/etc/system.cfg` が `GUI=1` でも、gshell が無いのでカーネルは `gshell load failed -> CUI shell`
 を出して CUI で上がる (`sys/kern/init/shell_loop.c` のシェルのループ。shlib が無いのは
 `[shlib] ... not found (GUI shlib disabled)` で、拒否理由は立たない)。
@@ -876,8 +879,9 @@ diff / du / cal / man。残すコマンド・FD の profile・インストーラ
   ISO 9660 の 8.3 に連番 1 桁を足せるよう 7 文字以下。
 - **パス長**: 格納パスは UTF-8 で 123 バイトまで (`/hd0` 前置 + NUL で 128)。
 - **古い PKG**: `--plan` は出力先の他の `*.PKG` を消す (ISO は `packages/` を丸ごと焼く)。
-- **apps/ と game/** (private submodule) は CD に入れない。`make all` では作られず CI では空なので、
-  入れると媒体の中身が環境で変わる。これらは `make deploy` + `hsync` で配る。
+- game は CD に入れない。PC-98 の `make external` 後に `make deploy` と `hsync` で配る。
+- 両機種とも、引数なしの `hsync` は Normal で導入した機械にも apps の 9 本と説明書を写す。
+  許諾文は `hsync sys` で写す。
 - 配布物を確認する項目:
   振り分けの否定側、分割、実物の mkpkg で作った PKG と ISO の中の PKG を読み戻して
   配備の全ファイルが同じバイト列で揃うこと、cdinst.c のベース名と展開順との一致、

@@ -42,7 +42,7 @@ def package(product, first=False):
     expected[PATHS[0]] = ("NORMAL", user / "libos32snd.shlib")
     expected[PATHS[1]] = ("DEBUG", user / "diag/sndl_test.bin")
     series = {base: ppc_pkg_series(product / "hdd", base)
-              for base in ("MINIMAL", "GUI", "NORMAL", "DEBUG")}
+              for base in ("MINIMAL", "GUI", "NORMAL", "APPS", "DEBUG")}
     for dest, (base, source) in expected.items():
         entries = series[base]
         matches = [data for name, _, data in entries if name == dest]
