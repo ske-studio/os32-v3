@@ -79,12 +79,14 @@ static inline unsigned gfx2_video_planes(unsigned long f, unsigned long w, unsig
 ```
 
 gfx2_video_create(a,ag,F,w,h,pool,out) の順は次の 1 本（新設 U/video_frame.c、4a-2）。
-1. out が NULL、pool が GFX2_POOL_SYSMEM・GFX2_POOL_VRAM 以外、F が 1..5 の外、w・h が 1..65535 の外は INVAL。元の unsigned long のまま比べ、KAPI は呼ばない。
+1. out が NULL、pool が GFX2_POOL_SYSMEM・GFX2_POOL_VRAM・GFX2_POOL_GART 以外、F が 1..5 の外、w・h が 1..65535 の外は INVAL。元の unsigned long のまま比べ、KAPI は呼ばない。
 2. gfx2_video_planes で plane の数とセルを求める。
 3. KAPI の gfx2_adapter_gen(a,&cur) を 1 回呼ぶ（装置世代の専用の口。gfx2_session_info の session_info は読まない）。負ならその rc（a が無ければ INVAL）、cur が ag と違えば STALE。ここまで create は 0 回。
-4. plane 順に gfx2_surface_create(a, セル幅, セル高, セル形式, pool, 用途, &sid)。用途は SYSMEM なら GFX2_USE_STAGING、VRAM なら GFX2_USE_TEXTURE。adapter が ACTIVE でない時は最初の create が NOSYS を返すので、ACTIVE を別の口（gfx2_adapter_info）で先に確かめない。成功した sid は desc より先にローカルへ記録し、gfx2_surface_desc で gen を取って Ref を作る。
+4. plane 順に gfx2_surface_create(a, セル幅, セル高, セル形式, pool, 用途, &sid)。用途は SYSMEM なら GFX2_USE_STAGING、VRAM・GART なら GFX2_USE_TEXTURE。adapter が ACTIVE でない時は最初の create が NOSYS を返すので、ACTIVE を別の口（gfx2_adapter_info）で先に確かめない。成功した sid は desc より先にローカルへ記録し、gfx2_surface_desc で gen を取って Ref を作る。
 5. 全 plane が揃ってから *out = {a, ag, {F, w, h, Ref…}} を書く。
 6. 途中の create・desc の失敗では、今回取得した sid を逆順に返す。Ref が揃った sid は gfx2_surface_free_ref(a,ag,sid,gen,&gone)、desc が失敗して gen の無い sid は既存の gfx2_surface_free(sid)。SDK は sid から世代を取り出さない（sid の中の世代の位置は sys/hal/gfx/v2/surface.c の私有で、公開の定義を足さない）。返却の戻りは見ず、最初の失敗の rc を返し、out は不変。新規未発行 S は scan/fence を持たない。
+
+利用の例 (os32-userland の `vout_open`・`vout_show`。上はライブラリの作成の条件で、どの pool を使うかは再生側が選ぶ): 装置で復元せず I420 の重ね合わせが使え、GART の 3 面から表示用の面への COPY が HW の時は、CPU で復元した Y・U・V を GART から表示用の VRAM へまとめて送り、次の絵があれば先に送る。使えなければ主記憶からの転送を試す。
 
 既存 gfx2_surface_free(sid) は sys/hal/gfx/v2/surface.c（gfx2_surf_get・gfx2_surface_free） で sid 内の世代と本人を照合し ACTIVE を要求しないが、引数に期待する a/alloc_ag がなく、同じ本人の別装置の生存 Ref への差替えを拒めない（§5 の4a実割当）。
 gfx2_surface_free_ref(W a,W alloc_ag,W sid,W sg,W *gone) は K0a の版98で name/target とも gfx2_surface_free_ref、gone は out 4 B として生成済みで、今の実体は sys/hal/gfx/v2/extended.c の NOSYS の stub。4a-2 で stub を外し、実体を sys/hal/gfx/v2/surface.c（C4）に置く。面の作成の時の装置世代は struct gfx2_surf の新しい欄 alloc_ag に記録する（gfx2_surf_new が a->gen を書く）。active や現在 ag を要求しない。呼び手は既存の gfx2_surface_free と同じ gfx2_caller_get で取る。出力先 gone の範囲は生成 wrapper（sys/kapi/kapi_generated.c の wrap_gfx2_surface_free_ref）が先に確かめ、USER の書けない番地（4 B の最後の 1 B だけ書けない物を含む）は target に届く前に wrapper が呼び手を kill する（[境目の表 v4](GFX_LIB2_SHARED.md) の S-C-1。戻りは無い）。target が自分で見るのは gone が NULL でない事だけ（kernel の中の直呼びの INVAL）。

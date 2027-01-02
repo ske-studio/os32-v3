@@ -75,8 +75,10 @@ static int enter_builtin(u32 mode, u32 *a, u32 *gen)
     return gfx2_display_enter(mode, a, gen);
 }
 
+static int no_config(const char *key, char *out, u32 cap) { return 0; }
+
 static KernelAPI api = {
-    .shell_putchar=discard_char, .sys_yield=advance, .kprintf=notice, .console_get_cursor_x=cursor_x,
+    .bootcfg_get=no_config, .shell_putchar=discard_char, .sys_yield=advance, .kprintf=notice, .console_get_cursor_x=cursor_x,
     .caller_identity=identity, .get_tick=diag_tick, .kbd_trygetkey=capture, .pc98_display=pc98_display,
     .gfx2_caps=gfx2_caps, .gfx2_palette_get=gfx2_palette_get,
     .gfx2_adapter_count=gfx2_adapter_count, .gfx2_adapter_info=gfx2_adapter_info,

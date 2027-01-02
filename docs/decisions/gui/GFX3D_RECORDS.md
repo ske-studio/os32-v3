@@ -234,7 +234,7 @@ typedef struct { GFX2_ExtHeader h; unsigned long head, item, set, value, out; } 
 | 多標本 → 1 標本 | 色だけ、同じ形式、等倍 (画素の数で数える)、filter は見ない |
 | 拡大縮小 | 565・XRGB・ARGB・L8 の同じ形式、1 標本。mip を作る時に使う |
 
-- 置き場は VRAM・GART。先は VRAM。**画面へ出す時**は、1 標本・線形の XRGB か 565 の面へ COPY → 2D の COPY (窓) か `gfx2_flip` (全画面、面に SCANOUT の用途を足して作る)。
+- 置き場は VRAM・GART。先は VRAM。**画面へ出す時**は、1 標本・線形の XRGB か 565 の面へ COPY → 2D の COPY。`g3d_present` もこの道で、写して表示を確定する。
 - 1 標本・線形の面は `TARGET | SCANOUT` で作れる (直に描いて flip できる)。
 - 段・面・枚の範囲は 38 と同じ。矩形はその段の大きさ (`gfx2_3d_ref_size`) の中。BUFFER・SYSMEM・先が GART は INVAL。等倍は `sw = dw` かつ `sh = dh`。標本の数は元と先が同じか、先が 1。「重なり」は同じ面・段・面・枚で矩形が交わる時 (拡大縮小も同じ)。同じ面の別の段への COPY (mip を作る) は通る。圧縮は x・y が 4 の倍数、w・h は 4 の倍数か段の端まで。COPY は描き先・状態が無くても通る。
 - **GF が NOSYS で断る組** (ライブラリの `g3d_mipmaps` は、断られた段だけを CPU で埋める。3l §7.1 の E):

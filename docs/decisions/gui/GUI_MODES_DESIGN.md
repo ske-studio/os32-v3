@@ -95,7 +95,7 @@
 
 | 命令 | する事 | 文言 (両機種同じ) |
 |---|---|---|
-| `gfxmode set <bpp>` / `set <WxH> [bpp] [Hz]` | 入る → pick (前者は今の大きさと Hz) → 出る → bootcfg_update。映さない | `gfxmode: saved 1024x768-32bpp@60 (the GUI uses it from its next start)` |
+| `gfxmode set <bpp>` / `set <WxH> [bpp] [Hz]` | 入る → pick (前者は今の大きさと Hz) → 出る → bootcfg_update。映さない | `gfxmode: saved 1024x768-32bpp@60 (the GUI and full-screen programs use it from their next start)` |
 | `gfxmode set default` | 鍵を空にする | `gfxmode: saved default` |
 | 保存の失敗 | bootcfg_update の負の値 | `gfxmode: could not save (rc)` |
 | `gfxmode list` | 保存の行に `=` | — |
@@ -115,7 +115,7 @@ GS/screenmode.rs (新設、約 70 行) の `enter_screen(st, fresh)` を lib.rs 
 
 - 当てられない時は鍵を残す。一覧に無い時は従来の文、設定失敗で refresh_info が通る時は `GFXMODE 1024x768-32bpp@60: cannot set mode (rc=-1), using the default` の形で実際の戻り値を出す。既定の DRAW を開けない時や refresh_info も失敗した時は別の 1 行を出して CUI へ戻る。
 - 全画面の子から戻った時 (lib.rs): kernel が親の保存した mode を当て直す (HO §4、GD §5-1)。gshell は当て直さない。
-- CUI の文字の画面と、CUI から起動した全画面アプリは変えない。GFXMODE を読むのは gshell だけ。 PowerMac だけは例外で、カーネルも起動の時に読み、文字の画面と CUI のアプリも同じ大きさにする (U160、[PPC_FB_SCALE_DESIGN](../ppc/PPC_FB_SCALE_DESIGN.md))。
+- CUI から起動した全画面アプリは、`gfx2_draw_enter(0, …)` で画面に入ってから GFXMODE を読み、今の行と違えば切り替える。読めない時、一覧にない時、設定に失敗しても GX が使える時は黙って続ける。GX が使えなくなれば閉じて失敗を返す。PowerMac は起動時にもカーネルが読み、文字の画面にも使う ([PPC_FB_SCALE_DESIGN](../ppc/PPC_FB_SCALE_DESIGN.md))。
 
 ### 3-4 Settings の Screen ページ (G4)
 
@@ -144,7 +144,7 @@ Start → Settings... の 5 行目 `Screen : 1024x768 32bit 60Hz...`。起動ペ
 
 | 物 | 直接色・大きい画面の親の下で | 扱い |
 |---|---|---|
-| 画面へ生の INDEX8 の画素を書く見込みの診断 12 本 (put・lock を使う: blit_test・blit_test2・bench_scale2x・rotate_test・pegcchk・gfx2ext・gxlayer・paldac・gfx2_i1・gfx2_i2・dispprb・gfxdiag) | 直接色で絵が化ける | 直さない (CUI から既定の mode で使う) |
+| 画面へ生の INDEX8 の画素を書く見込みの診断 12 本 (put・lock を使う: blit_test・blit_test2・bench_scale2x・rotate_test・pegcchk・gfx2ext・gxlayer・paldac・gfx2_i1・gfx2_i2・dispprb・gfxdiag) | 直接色で絵が化ける | 直さない (8 bit の行を保存するか、`gfxmode set default` の後に CUI から使う) |
 | CLIENT・DISPLAY の面を直に借りる診断 (hal_test・gfx2_rh・gfx2_i3・gfx2draw・gfx2_ge ほか) | GeForce の直接色では映らない (自分で直接色にした時と今も同じ) | 直さない |
 | 200 行を求める物 (gfx200_test・gfx_demo200・hwscroll_probe) | 98 標準へ切り替わる今の道 | 直さない |
 | 決まった場所に INDEX で描く物 (gxfull・hello_gfx・font_test・gdi_test・bench・demo_tile・tile_bench) | 左上に同じ色で出る | 直さなくてよい |
@@ -207,7 +207,7 @@ Start → Settings... の 5 行目 `Screen : 1024x768 32bit 60Hz...`。起動ペ
 |---|---|
 | kernel の text + rodata | G1 +0.3 KiB (bootjson の検査)、G3 ±0.1 KiB、G4 数十 B。常駐の RAM は 0 |
 | geforce.mod | G3 +0.3 KiB、.bss +1,536 B (直線の表を置く時) |
-| LIB (静的) | 色の code +0.4 KiB が LIB を使う全部のプログラムに。GX 1 個に +4 B。表の 1,024 B は直接色の画面で色を入れた GX だけ。modekey.c +0.8 KiB は gfxmodes と gshell だけ |
+| LIB (静的) | 色の code +0.4 KiB が LIB を使う全部のプログラムに。GX 1 個に +4 B。表の 1,024 B は直接色の画面で色を入れた GX だけ。modekey.c は gfx2_draw_enter を使うアプリと gshell に入る |
 | gshell.bin (約 340 KB) | G2 +2 KiB、G4 +5 KiB。シェル帯の上限の余りは実装者が今の像の検査で確かめる |
 | os32gui +0.2 KiB、gfxmodes.bin +1.5 KiB (HDD、起動 FD に入れない)、sh +0.4 KiB (起動 FD に入る) | — |
 
@@ -222,7 +222,7 @@ Start → Settings... の 5 行目 `Screen : 1024x768 32bit 60Hz...`。起動ペ
 | 640×480 の絵を中央に置く・拡大する | 口が増える。拡大は速さの仕組み |
 | 直接色で、描いた後の色の書き替えを絵に反映する | 全部の画素の描き直しが要る |
 | 16〜255 の既定の色を立方体・灰に揃える | M2 の決めの範囲。GUI は 0〜15 だけ |
-| kernel が GFXMODE を読む、CUI のアプリに当てる、映らない時に自動で戻す仕掛け | ユーザー決定。試す時は 10 秒で戻り、保存は答えた後だけ。1 つ目と 2 つ目は、PowerMac だけ行う (U160) |
+| kernel が起動時に GFXMODE を読む機種を増やす、映らない時に自動で戻す仕掛け | 起動時に読むのは PowerMac (U160)。ほかの機種では GUI と全画面アプリが画面に入る時に読む。試す時は 10 秒で戻り、保存は答えた後だけ。 |
 | 親が gamma を変えた時の退避、GeForce の戻りの切替を減らす工夫 | 親 (gshell) は gamma を変えない。速さの工夫 |
 | 装置の名つきの鍵、4・15 bit と 24 bit 詰め、外のリポジトリの直し | 一覧に無ければ既定で始める。見せ方は決定済み。H-7 |
 

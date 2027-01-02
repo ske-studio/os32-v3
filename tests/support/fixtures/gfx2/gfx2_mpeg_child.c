@@ -48,6 +48,7 @@ static int identity(u32 *app, u32 *ledger, u32 *gen)
     return 0;
 }
 static int init(u32 op, u32 arg) { return op == GUI_OP_INIT ? 0 : OS32_ERR_INVAL; }
+static int no_config(const char *key, char *out, u32 cap) { return 0; }
 static int generation(u32 a, u32 *gen) { *gen = 1; return 0; }
 static int enter(u32 mode, u32 *a, u32 *gen) { *a = 0; *gen = 1; return 0; }
 static int leave(u32 a) { leaves++; return 0; }
@@ -135,7 +136,7 @@ static int borrow_screen(const u32 *table)
 static int child(void)
 {
     static KernelAPI api = {.version = KAPI_VERSION, .mem_alloc = allocate,
-        .mem_free = release, .caller_identity = identity,
+        .mem_free = release, .caller_identity = identity, .bootcfg_get = no_config,
         .gui_call = init, .gfx2_adapter_gen = generation, .gfx2_display_enter = enter,
         .gfx2_display_leave = leave, .gfx2_caps = caps, .gfx2_head_info = head,
         .gfx2_session_info = session, .gfx2_screen_surface = draw, .gfx2_surface_desc = desc,

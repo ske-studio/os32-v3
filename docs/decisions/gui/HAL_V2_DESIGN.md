@@ -108,7 +108,7 @@ typedef struct { u32 v; u32 x; } GFX2_Color;   /* 8B。v = 値、x = 透過色�
 | fmt_scanout | INDEX8・565・X888 | INDEX8 | provider の `shim_scanout_formats` (Trident は INDEX8・565・X888、ほかは 0) |
 | max_w/max_h・pitch_align | 4096/4096・64 (offset_align 256、scanout_align 4096、max_pitch 0xffff) | 640/480・4 | 今の mode の大きさ・4 |
 | fence_hw / async・heads | 1 / 1・2 | 0 / 0・1 | 0 / 0・1 |
-| vram_bytes・gart_bytes | 装置の値・8MB | 0・0 | 0・0 |
+| vram_bytes・gart_bytes | 装置の値・128 MiB | 0・0 | 0・0 |
 
 ### 4-2. 操作ごとの可否
 - 判定の本体は `gfx2_check_exec` (check_op.c) の 1 つで、公開の `gfx2_check_op` (形だけ) と submit の走査 1 (実の面) が同じ関数を通る。判定と実行を食い違わせない。
@@ -331,9 +331,9 @@ typedef struct { u32 sid, gen; u16 w, h; u8 fmt, pool, usage, tiling; u32 pitch,
 
 | 項目 | 決め |
 |---|---|
-| 取り方 | 必要な時に 4KB 頁ごと (連続でなくてよい)、`DMA_PHYS_LIMIT` より下から、面の AS の owner で。dma_pool は使わない |
-| 上限 | **8MB** (gart.c の定数 `GFX2_GART_KB`、system.cfg の設定は持たない)。予約はしない。越えれば NOSPC |
-| 作成の順と失敗 | pfn の表 (static 2,048 本) に連続の n 本を first-fit → 頁を取る → pin → `be->gart_bind`。失敗は逆に戻してその rc で、表・頁・pin は元のまま。pfn の表の n 本は unbind までの間、場所も中身も変えない (backend が借りて持ち、再初期化の時に頁表を書き直す) |
+| 取り方 | 必要な時に 4KB 頁ごと (連続でなくてよい)、後端の `gart_pfn_limit` より下から (0 なら物理メモリの上端側から)、面の AS の owner で。dma_pool は使わない |
+| 上限 | 装置ごとの `gart_bytes` (GeForce は 128 MiB、Rage 128 は輪の時だけ 8192 − 17 頁、[GFX3D_DESIGN](GFX3D_DESIGN.md) §5.3)。system.cfg の設定は持たない。予約はしない。越えれば NOSPC |
+| 作成の順と失敗 | pfn の表 (装置ごと、枠数は `gart_bytes` ÷ 4096) に連続の n 本を first-fit → 頁を取る → pin → `be->gart_bind`。失敗は逆に戻してその rc で、表・頁・pin は元のまま。pfn の表の n 本は unbind までの間、場所も中身も変えない (backend が借りて持ち、再初期化の時に頁表を書き直す) |
 | pin | 頁ごとの数 (pgalloc_owner.inc)。`pgalloc_free_n_owner`・`ledger_transfer`・`ledger_reclaim_owner` は pin の頁を拒む。動かせるのは `ledger_transfer_pinned` だけ |
 | bind・unbind | backend の `gart_bind` は全部か無し (途中の失敗は backend が自分で消す)。`gart_unbind` の 0 以外は、範囲の誤りか、GPU が止まったと確かめられない時 |
 | 解放 | `gart_unbind` → unpin → 頁の解放 → 表の枠。LOST_HELD の間は何もせず BUSY。unbind の失敗は unpin も解放もせず IO → KEEP (§7-3) |

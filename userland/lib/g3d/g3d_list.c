@@ -34,7 +34,7 @@ static int destroy(struct g3d_obj *o)
 
 static u32 output(G3D *d)
 {
-    return d->mid_sid ? d->mid_sid : d->present_sid[d->back];
+    return d->mid_sid ? d->mid_sid : d->present_sid;
 }
 
 static int unlock(G3D *d)
@@ -58,17 +58,15 @@ static int unlock(G3D *d)
 static int drop_present(G3D *d)
 {
     int rc = 0;
-    for (int i = 1; i >= 0; --i) {
-        if (d->present[i]) rc = first(rc, d->host->free(d->present[i]));
-        d->present[i] = NULL;
-        d->present_sid[i] = 0;
-    }
+    if (d->present) rc = d->host->free(d->present);
+    d->present = NULL;
+    d->present_sid = 0;
     if (d->line) rc = first(rc, d->host->free(d->line));
     if (d->mid) rc = first(rc, d->host->free(d->mid));
     else if (d->mid_sid) rc = first(rc, kapi->gfx2_surface_free(d->mid_sid));
     d->line = d->mid = NULL;
     d->line_sid = d->mid_sid = 0;
-    d->flip = d->index_hw = 0;
+    d->index_hw = 0;
     return rc;
 }
 
@@ -83,7 +81,6 @@ static int drop_targets(G3D *d)
 static int dispose(G3D *d)
 {
     int rc = unlock(d);
-    if (d->flipped) rc = first(rc, d->host->flip(d->gx, NULL));
     for (int i = 0; i < G3D_MAX_OBJECTS; ++i)
         if (d->obj[i].kind) rc = first(rc, destroy(&d->obj[i]));
     rc = first(rc, drop_targets(d));
@@ -197,41 +194,21 @@ static int planes(G3D *d)
         TRY(surface(d, s, &d->depth_sid, NULL));
     }
     int indexed = d->screen_fmt == GFX2_FMT_INDEX8;
-    if (d->route) {
-        int w, h;
-        u32 colors;
-        GXSurface *screen;
-        int rc = d->host->screen(d->gx, &screen);
-        if (rc && indexed && !unavailable(rc)) return rc;
-        if (!rc) TRY(d->host->screen_info(d->gx, &w, &h, &colors));
-        if (!rc && w == (int)d->w && h == (int)d->h) {
-            for (int i = 0; i < 2 && !rc; ++i)
-                rc = plane(d, &d->present[i], &d->present_sid[i], d->screen_fmt, GX_USAGE_SCANOUT);
-            if (!rc && indexed) rc = can_download(d, d->present_sid[0]);
-            if (!rc) {
-                d->flip = 1;
-                d->index_hw = indexed;
-                return 0;
-            }
-            if (!unavailable(rc)) return rc;
-            TRY(drop_present(d));
+    if (d->route && indexed) {
+        int rc = plane(d, &d->present, &d->present_sid, d->screen_fmt, usage);
+        if (!rc) rc = can_download(d, d->present_sid);
+        if (!rc) {
+            d->index_hw = 1;
+            return 0;
         }
-        if (indexed) {
-            rc = plane(d, d->present, d->present_sid, d->screen_fmt, usage);
-            if (!rc) rc = can_download(d, d->present_sid[0]);
-            if (!rc) {
-                d->index_hw = 1;
-                return 0;
-            }
-            if (!unavailable(rc)) return rc;
-            TRY(drop_present(d));
-        }
+        if (!unavailable(rc)) return rc;
+        TRY(drop_present(d));
     }
     if (indexed) {
         TRY(middle_plane(d, usage));
         usage = GX_USAGE_CPU;
     }
-    return plane(d, d->present, d->present_sid, d->screen_fmt, usage);
+    return plane(d, &d->present, &d->present_sid, d->screen_fmt, usage);
 }
 
 static const GFX2_3dTarget target = {
@@ -1104,25 +1081,9 @@ int g3d_e_mipmaps(G3D *d, u32 id)
     return 0;
 }
 
-/* The next back buffer stays on screen until the last flip retires, and only a vblank
- * wait retires it. The first wait may return at once with an older count. */
-static int wait_back(G3D *d)
-{
-    for (int i = 0; d->flipped && i < 3; ++i) {
-        GFX2_HeadInfo head;
-        u32 seen;
-        if (kapi->gfx2_head_info(d->a, 0, &head) || head.scanout_sid != d->present_sid[d->back]) break;
-        TRY(g3d_e_flush(d));    /* the device draws while we wait */
-        if (kapi->gfx2_vblank_wait(d->a, 0, d->vblank, 1000, &seen)) break;
-        d->vblank = seen;
-    }
-    return 0;
-}
-
 static int finish(G3D *d)
 {
     if (!d->route) return g3d_e_flush(d);
-    TRY(wait_back(d));
     if (d->index_hw || (d->mid_sid && !d->mid)) {
         TRY(d->line_sid ? copy(d, (GFX2_3dRef){d->color_sid}, (GFX2_3dRef){d->line_sid},
                                d->w, d->h, 0) : g3d_e_flush(d));
@@ -1135,22 +1096,51 @@ static int finish(G3D *d)
 
 static unsigned char nearest(G3D *d, u32 key)
 {
-    if (!d->lut_ok[key]) {
-        u32 rgb = unpack565(key), best = ~0ul;
-        for (u32 i = 0; i < d->colors; ++i) {
-            u32 distance = 0;
-            for (int shift = 0; shift < 24; shift += 8) {
-                int delta = (int)((rgb >> shift) & 255) - (int)((d->pal[i] >> shift) & 255);
-                distance += delta * delta;
-            }
-            if (distance < best) {
-                best = distance;
-                d->lut[key] = i;
-            }
+    u32 rgb = unpack565(key), best = ~0ul;
+    for (u32 i = 0; i < d->colors; ++i) {
+        u32 distance = 0;
+        for (int shift = 0; shift < 24; shift += 8) {
+            int delta = (int)((rgb >> shift) & 255) - (int)((d->pal[i] >> shift) & 255);
+            distance += delta * delta;
         }
-        d->lut_ok[key] = 1;
+        if (distance < best) {
+            best = distance;
+            d->lut[key] = i;
+        }
     }
+    d->lut_ok[key] = 1;
     return d->lut[key];
+}
+
+static inline u32 palette_index(G3D *d, u32 key)
+{
+    return d->lut_ok[key] ? d->lut[key] : nearest(d, key);
+}
+
+static void indexed_row(G3D *d, const unsigned char *src, unsigned char *dst)
+{
+    u32 n = d->w;
+    while (n >= 4) {
+        u32 a, b;
+        __builtin_memcpy(&a, src, 4);
+        __builtin_memcpy(&b, src + 4, 4);
+        a = g3d_le32(a);
+        b = g3d_le32(b);
+        u32 pixels = palette_index(d, a & 0xffff);
+        pixels |= palette_index(d, a >> 16) << 8;
+        pixels |= palette_index(d, b & 0xffff) << 16;
+        pixels |= palette_index(d, b >> 16) << 24;
+        pixels = g3d_le32(pixels);
+        __builtin_memcpy(dst, &pixels, 4);
+        src += 8;
+        dst += 4;
+        n -= 4;
+    }
+    for (; n; --n, src += 2) {
+        unsigned short pixel;
+        __builtin_memcpy(&pixel, src, 2);
+        *dst++ = palette_index(d, g3d_le16(pixel));
+    }
 }
 
 static int indexed_frame(G3D *d, u32 sid)
@@ -1166,8 +1156,7 @@ static int indexed_frame(G3D *d, u32 sid)
     int rc = kapi->gfx2_lock(sid, GFX2_LOCK_DISCARD, &dst, &dp);
     if (!rc) {
         for (u32 y = 0; y < d->h; ++y)
-            for (u32 x = 0; x < d->w; ++x)
-                ((unsigned char *)dst)[y*dp+x] = nearest(d, read_pixel((unsigned char *)src+y*sp+x*2, 2));
+            indexed_row(d, (unsigned char *)src + y*sp, (unsigned char *)dst + y*dp);
         rc = kapi->gfx2_unlock(sid);
     }
     return first(rc, kapi->gfx2_unlock(d->mid_sid));
@@ -1177,30 +1166,19 @@ int g3d_e_frame(G3D *d, u32 *sid)
 {
     if (!d || !sid) return OS32_ERR_INVAL;
     TRY(finish(d));
-    if (d->mid_sid) TRY(indexed_frame(d, d->present_sid[d->back]));
-    *sid = d->present_sid[d->back];
+    if (d->mid_sid) TRY(indexed_frame(d, d->present_sid));
+    *sid = d->present_sid;
     return 0;
 }
 
 int g3d_e_present(G3D *d, int x, int y)
 {
     if (!d) return OS32_ERR_INVAL;
-    GXSurface *screen, *p = d->present[d->back];
+    GXSurface *screen;
     const G3D_Host *host = d->host;
     u32 sid, colors;
     TRY(host->screen(d->gx, &screen));
     TRY(g3d_e_frame(d, &sid));
-    if (d->flip) {
-        if (x || y) return OS32_ERR_INVAL;
-        int rc = host->flip(d->gx, p);
-        if (!rc) {
-            d->back ^= 1;
-            d->flipped = 1;
-            return 0;
-        }
-        if (d->flipped) return rc;
-        d->flip = 0;
-    }
     int w, h;
     TRY(host->screen_info(d->gx, &w, &h, &colors));
     if (x >= w || y >= h || x <= -(int)d->w || y <= -(int)d->h) return 0;
@@ -1208,7 +1186,7 @@ int g3d_e_present(G3D *d, int x, int y)
     dst.w = min_u(w - dst.x, d->w - (dst.x - x));
     dst.h = min_u(h - dst.y, d->h - (dst.y - y));
     GXRect src = {dst.x - x, dst.y - y, dst.w, dst.h};
-    TRY(host->copy(screen, dst, p, src, NULL));
+    TRY(host->copy(screen, dst, d->present, src, NULL));
     TRY(host->present(d->gx, &dst));
     return host->flush(d->gx);
 }

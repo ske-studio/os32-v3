@@ -1,6 +1,7 @@
 /* Same address space for the SDK stack, command buffers and the host HAL. */
 #ifdef SDK_OF
 #include "gfx2_of_model.inc"
+extern int bootjson_mode(const char *, unsigned, unsigned *, unsigned *, unsigned *, unsigned *);
 #include "sys/hal/gfx/sync/sync_int.h"
 static u8 physical[P*H], clut[256][3];
 const struct pm_rh_fb *pm_rh_full_framebuffer(void)

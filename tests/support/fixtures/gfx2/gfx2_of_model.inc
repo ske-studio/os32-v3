@@ -111,7 +111,6 @@ void pm_rh_text_open(u32 fb_va) {}
 void pm_rh_text_putc(char ch) {}
 int bootlog_is_active(void) { return 0; }
 #include "sys/platform/powermac/console_text.c"
-extern int bootjson_mode(const char *, unsigned, unsigned *, unsigned *, unsigned *, unsigned *);
 int bootcfg_get(const char *key, char *out, unsigned cap)
 {
     (void)key; (void)out; (void)cap;

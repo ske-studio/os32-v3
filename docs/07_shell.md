@@ -169,10 +169,11 @@ LAN で出力が 8 KiB を越えると古い行が落ちる。その時は標準
 `df [-k] [PATH]` はマウント別の容量と空きを表示する。起動 FD には入らない。
 
 `/usr/bin` には Normal で `edit` が入り、Full で `imgview`・`osriview`・`g3ddemo` も入る。
+`edit` は画面に入る桁数と行数を使う (最大 240 桁×75 行。800×600 なら 100 桁×37 行)。
 
 **外部コマンド** (`/bin` に配置、cdimg・cfg・grep・hexdump・less・v86 は `userland/cmds/`、ほかは `os32-userland/`):
 `cal` `cdimg` `cfg` `df` `diff` `du` `find` `grep` `hclip` `hdate` `head` `hexdump` `ime` `imgconv` `less` `lpr` `man` `more` `mplay` `sleep` `sort` `stat` `tail` `tar` `tee` `touch` `v86` `wget` `wc`
-(mplay(1) は MPEG 音声（Layer I〜III）・FLAC・Ogg Vorbis・AC-3・WAV と CD のイメージの音楽、MPEG-1・MPEG-2 の動画 (.mpg・.m1v・.m2v・暗号の無い .vob・.mp4・.mov・.mkv・.ts・.m2ts・.avi) と `.cue` が指す別ファイルの曲を再生し (AAC・H.264 は `MEDIA_PATENT=1` で自分で組んだ版だけ)、[cdimg](manpages/cdimg.1) は曲の一覧と .iso への書き出しを扱う)
+(mplay(1) は MPEG 音声（Layer I〜III）・FLAC・Ogg Vorbis・AC-3・WAV と CD のイメージの音楽、MPEG-1・MPEG-2 の動画 (.mpg・.m1v・.m2v・暗号の無い .vob・.mp4・.mov・.mkv・.ts・.m2ts・.avi) と `.cue` が指す別ファイルの曲を再生し (AAC・H.264 は `MEDIA_PATENT=1` で自分で組んだ版だけ)、[cdimg](manpages/cdimg.1) は曲の一覧と .iso への書き出しを扱う。GUI の端末で mplay を起動すると、音だけの間は端末に時刻が出て窓を動かせる。動画で全画面に移り、終了時に机へ戻る)
 (`ime` は FEP の有効化/辞書操作、`v86` は V86 モードでのゲスト起動 (`-g` は実機の ROM の INT 18h AH=31h/30h の I/O 記録 — [05 §5-5](05_drivers.md))、`cfg` は設定レジストリ `/etc/settings.db` の get / set / list / status / init / export — `docs/archive/settings/TASK_S2.md` §2)
 (Host Services (KAPI v51 の host_*、WSL2 の `host_agent.py` が要る、`docs/archive/network/TASK_N3.md`): `wget <url> [file]` は URL 取得 (http_status 確定後にファイル作成、非 200 は捨てて終了 1)、`imgconv <元> <保存先>` はホストの `/file/<相対パス>` または HTTP(S) の画像を OSRI で保存し、`osriview <保存先>` で表示する、`imgview <元>` は同じ元を全画面で表示 (Esc で終了)、`lpr <file>|-` は本文をホストのプリンタへ (basename の空白・制御文字を `_` に、`-` は stdin)、`hclip get|put <file>` はホストのクリップボード読み書き (1〜4096B)、`hdate` はホスト時刻を 1 行表示 (RTC は設定しない)。終了コード: 0 成功 / 1 業務失敗 / 2 リンク / 3 usage / 4 ローカル I/O)
 (`stat PATH...` は `sys_stat64` の結果を 1 パス 1 行で出す — 種別 / サイズ / `st_dev` (生値と `(dev_type << 8 | unit) + 1` の復号、[06_filesystem.md](06_filesystem.md) §6-1) / `st_ino` / mode / 時刻。存在しないパスは `stat: <path>: <理由>` で終了 1)
@@ -362,9 +363,11 @@ PC-98 では、BIOS で 16MB システム空間を切り離した機械で、`/e
 `gfxmode set <bpp>` は今の大きさと周波数、`gfxmode set <WxH> [bpp] [Hz]` は指定した大きさで画面の行を保存する。深さを省くと今の深さを使う。周波数は四捨五入した整数 Hz で照合する。Hz を省くと 60 Hz に最も近い行を選び、同じ差なら低い方を使う。同じ Hz なら画素クロックが高い方を選ぶ。
 大きさは 640×400～1920×1200、深さは 8・16・32、Hz は 40～200。今の接続で使える行のうち `i` と `d` を除く。
 `gfxmode set 640x480 16 60` の保存先は `/etc/system.cfg` の `GFXMODE`（例 `640x480-16bpp@60`）。周波数が不明なら `@60` の部分は付かない。
-Rage 128 では次の起動から、保存した大きさと色数を文字・GUI・アプリに使う。未設定時と `gfxmode set default` 後の既定は 800x600・16 bit。1920x1200・32 bit は起動時の走査用の窓に収まらないため、同じ大きさの 8 bit で起動し、GUI で 32 bit に切り替える。
+Rage 128 では次の起動から、保存した大きさと色数を文字・GUI・アプリに使う。未設定時と `gfxmode set default` 後の既定は 800x600・16 bit。1920x1200・32 bit は起動時の走査用の窓に収まらないため、同じ大きさの 8 bit で起動し、GUI と全画面アプリで 32 bit に切り替える。
 
-保存した行には `gfxmode list` で `=` が付く。保存時に画面は切り替えない。Rage 128 のほかは、次に GUI を起動するときに適用する。保存した行が見つからなければ 1 行知らせ、設定を残して既定の画面で続ける。行があっても設定できない時は戻り値を添えて知らせる。既定の描画面も開けない時は別の行で知らせ、GUI 起動を中止する。`gfxmode set default` で値を空にして装置の既定に戻す。保存できないときは `could not save` と理由の番号が出る。
+文字の画面から起動した全画面アプリも、`gfx2_draw_enter(0, …)` で保存した行を使う。保存した行を使えない時は、既定の画面でそのまま続ける。
+
+保存した行には `gfxmode list` で `=` が付く。保存時に画面は切り替えない。GUI は次に起動するときに適用する。保存した行が見つからなければ 1 行知らせ、設定を残して既定の画面で続ける。行があっても設定できない時は戻り値を添えて知らせる。既定の描画面も開けない時は別の行で知らせ、GUI 起動を中止する。`gfxmode set default` で値を空にして装置の既定に戻す。保存できないときは `could not save` と理由の番号が出る。
 
 ### §7-7 待ちが続いた時の再起動
 

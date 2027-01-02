@@ -52,16 +52,15 @@
 
 ### 3.3 ライブラリ (G `g3d_list.c`、`struct G3D` に `index_hw`)
 `planes` の INDEX8 の枝の頭に、`d->route != 0` の時だけ次を足す。T と Z は今と同じく先に作る。
-1. 画面の大きさが面と同じなら、INDEX8 の `GX_USAGE_SCANOUT` を 2 枚作る。両方できて `can_download(d, present_sid[0])` が 0 なら `flip = index_hw = 1` で終わる。
-2. だめなら `drop_present` し、`present_sid` と `flip` を 0 に戻す。INDEX8 の `GX_USAGE_REUSE` を 1 枚作り、`can_download` が 0 なら `index_hw = 1` で終わる。
-3. だめならまた返し、今の `middle_plane` → CPU 用の P の順に入る。
-- 1 と 2 で次へ進むのは INVAL・NOSYS・NOSPC の時だけ。ほかのエラーは返す。`drop_present` は消した欄 (`mid`・`mid_sid`・`line`・`line_sid`) も 0 に戻す。
+1. INDEX8 の `GX_USAGE_REUSE` を 1 枚作り、`can_download` が 0 なら `index_hw = 1` で終わる。
+2. だめなら `drop_present` で返し、`middle_plane` → CPU 用の P の順に入る。
+- 1 で次へ進むのは INVAL・NOSYS・NOSPC の時だけ。ほかのエラーは返す。`drop_present` は消した欄 (`mid`・`mid_sid`・`line`・`line_sid`) も 0 に戻す。
 - `index_hw` の時、M も `lut` も作らない (`mid_sid` が 0 なので今の条件のまま)。
-- `finish`: `index_hw` なら `g3d_e_flush` → `download(d, d->present_sid[d->back])` を `gfx2_submit` して返す。38 の COPY は形式の違う面を断るので使わない。
+- `finish`: `index_hw` なら `g3d_e_flush` → `download(d, d->present_sid)` を `gfx2_submit` して返す。38 の COPY は形式の違う面を断るので使わない。
 - `g3d_e_read`: `index_hw` なら `g3d_e_flush` の後、`output(d)` の代わりに `color_sid` を lock・unlock する。形式は今と同じ `d->fmt`。
-- `g3d_e_frame`・`g3d_e_present` は今のまま (P の sid を返す、flip か写し)。
+- `g3d_e_frame`・`g3d_e_present` は今のまま (P の sid を返す、写す)。
 
-画素の道: mode を設定した全画面は T → P (変換) → flip。起動直後の既定のモードでは走査の面の番号が無く flip が断られるので、T → P → 裏 → 表示。窓は T → P → 窓の面 → 裏 → 表示。どれも CPU は画素に触らない。
+画素の道: 全画面は T → P (変換) → 裏 → 表示。窓は T → P → 窓の面 → 裏 → 表示。どれも CPU は画素に触らない。
 
 ## 4. 動画の色変換と拡大縮小 (拡張 7)
 
@@ -260,7 +259,7 @@ H `hal_emu_2d.c` (新) の `he_2d_check`・`he_2d_emit`。`hal_emu_v2.c` の今�
 
 ## 11. 未確認
 
-- 実行の全部。特に、段ごとの速さ、256 色の走査の面 2 枚の flip、T から 2D の COPY を直に出す道。
+- 実行の全部。特に、段ごとの速さ、T から 2D の COPY を直に出す道。
 - 復号: FFmpeg 入りの exe での動き、SYSMEM の BUFFER をアプリが lock して書く道 (今の利用者は無い)。
 - 32 bit の画面から閉じた後に元の画面へ戻る事 (コードでは戻す仕組みがある)。
 - 装置の照明と CPU の道の差の大きさ。増量の見込みの全部。

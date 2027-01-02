@@ -50,6 +50,7 @@ static int sdk_leave(u32 adapter)
     leave_calls++;
     return 0;
 }
+static int no_config(const char *key, char *out, u32 cap) { return 0; }
 static int sdk_identity(u32 *id,u32 *owner,u32 *gen)
 {
     sdk_identities++;
@@ -141,7 +142,7 @@ static int sdk_extended(u32 a,u32 gen,const GFX2_ExtHeader *h)
 }
 
 static KernelAPI sdk_api = {
-    .caller_identity=sdk_identity,.gfx2_display_enter=sdk_enter,.gfx2_display_leave=sdk_leave,.gfx2_adapter_gen=gfx2_adapter_gen,
+    .caller_identity=sdk_identity,.bootcfg_get=no_config, .gfx2_display_enter=sdk_enter,.gfx2_display_leave=sdk_leave,.gfx2_adapter_gen=gfx2_adapter_gen,
     .gfx2_session_info=sdk_session,.gfx2_caps=sdk_caps,.gfx2_head_info=sdk_head,
     .gfx2_screen_surface=sdk_screen,.gfx2_surface_desc=gfx2_surface_desc,
     .gfx2_submit=sdk_submit,.gfx2_fence_wait=sdk_wait,.gfx2_fence_query=gfx2_fence_query,

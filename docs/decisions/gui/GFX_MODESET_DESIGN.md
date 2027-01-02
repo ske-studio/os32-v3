@@ -127,7 +127,7 @@ const struct gfx_monitor_range *gfx_monitor_declared(void);   /* 申告が無け
 
 - **選べる物 = 列挙に出た行のうち今の接続 (head の connector_mask) の行**。カーネルが範囲・PLL・VRAM で絞り終えているので、命令は列挙を信じる。断る文言は `gfxmode: not in the mode list of this device and monitor` の 1 つ。
 - **既定の mode**: 装置の今の既定 (GeForce・Trident・Cirrus・PEGC は 640×480×8、98 標準は 640×400×16、PowerMac は of_fb なら OF の画面、Rage 128 なら 800×600×16)。EDID の推奨へ自動で上げない。
-- **保存した mode**: PowerMac は次の起動から当てる。of_fb は大きさだけ ([PPC_FB_SCALE_DESIGN](../ppc/PPC_FB_SCALE_DESIGN.md))。Rage 128 は大きさと深さを文字・GUI・アプリに使い、1920×1200・32 bit を保存した時は文字とアプリが 8 bit で始まる ([RAGE128_DRV_DESIGN §8.3](../ppc/RAGE128_DRV_DESIGN.md))。ほかの装置で当てるのは GUI の設計で決める。
+- **保存した mode**: PowerMac は次の起動から当てる。of_fb は大きさだけ ([PPC_FB_SCALE_DESIGN](../ppc/PPC_FB_SCALE_DESIGN.md))。Rage 128 は大きさと深さを文字・GUI・アプリに使い、1920×1200・32 bit を保存した時は文字が 8 bit で始まり、GUI と全画面アプリは 32 bit への切り替えを試す ([RAGE128_DRV_DESIGN §8.3](../ppc/RAGE128_DRV_DESIGN.md))。ほかの装置では、GUI と全画面アプリ (`gfx2_draw_enter(0, …)`) が始まる時に当てる。
 - **選び方** (命令の中の関数): w・h・fmt が一致、`i`・`d` の行は除く。Hz の指定あり → refresh_mhz を四捨五入した Hz が一致 (59.94 は 60)、複数なら pixclk の大きい方。指定なし → 60 Hz、無ければ 60 に最も近い物 (同じ近さなら低い方)。
 - [HW1] mode の切替は後端の mode_set だけ。[C4] 新しい数値と鍵の名は名前つき定数。[C1] H は C89 の形。
 

@@ -145,7 +145,23 @@ int gx_enter_wm(const WmGfx *wm, u32 mode, GX **out)
     return open_gx(wm, GX_OWNER, mode, out);
 }
 
-int gfx2_draw_enter(u32 mode, GX **out) { return open_gx(NULL, GX_OWNER, mode, out); }
+int gfx2_draw_enter(u32 mode, GX **out)
+{
+    int rc = open_gx(NULL, GX_OWNER, mode, out);
+    if (rc || mode) return rc;
+
+    GX *g = *out;
+    char key[32];
+    GFX2_ModeInfo m;
+    if (g->api->bootcfg_get("GFXMODE", key, sizeof(key)) != 1 ||
+        gx_mode_key(g, key, (GFX2_ModeWant){0}, &m) || m.id == g->head.mode_id) return 0;
+    rc = gfx2_draw_mode(g, m.id);
+    if (!rc || g->owner) return 0;
+    (void)gfx2_draw_close(g);
+    *out = NULL;
+    return rc;
+}
+
 int gfx2_draw_attach(u32 a, GX **out) { return open_gx(NULL, GX_ATTACH, a, out); }
 
 int gfx2_draw_borrow_display(GX *g, GX **out)

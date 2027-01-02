@@ -55,12 +55,12 @@
 | L/g3d_sw.c・g3d_sw_tex.c・g3d_sw_env.c | CPU の描き手: 図形と深度 (L3a)・texture (L3b)・env と混ぜ (L3c) (§7.2) |
 | L/g3d_asm.c・g3d_asm_fp.c | `g3d_asm`・頂点の組立て (L4a)、fragment の組立てと `g3d_fp_constant` (L4b) (§7.3) |
 
-- 口の表の並びと版の正は `sdk/include/os32/os32_g3d_table.h` (`G3D_SHLIB_VERSION` = 1、`G3D_ENTRIES`、`G3D_NFUNC` = 21)。
+- 口の表の並びと版の正は `sdk/include/os32/os32_g3d_table.h` (`G3D_SHLIB_VERSION` = 2、`G3D_ENTRIES`、`G3D_NFUNC` = 21)。
   口を足す時は `G3D_ENTRIES` の末尾に足し、`G3D_SHLIB_VERSION` を上げる。
 - L/g3d_table.c (両機種で同じソース。snd の header.asm・header_ppc.S に当たる物を C で書く): `.shlib_hdr` の頭は magic 0x42494C53、`G3D_SHLIB_VERSION`、`G3D_NFUNC`、data と頁の記号、`OS32_SHLIB_PROTOCOL`、0、口の表。`OS32_KAPI_LAYOUT_STAMP()` を置く。`g3d_data_anchor` は生の像を data の頭まで届かせるための物 (無いと mkshlib が「invalid shlib code range」)。
   `.os32_generations` の 4 語は、snd の header-stamped.S が置く物と同じ値を C の配列で置く。マクロは sdk/include/os32/os32_generations.h の `OS32_GENERATIONS_STAMP()`。
 - 口の関数は `g3d_e_<名>`。`g3d_e_init(KernelAPI *api)` は api を .shlib の中の `kapi` に控えて 0 を返す。`g3d_e_open(const G3D_Host *host, GX *g, int w, int h, unsigned long want, G3D **out)` だけ引数が公開の口と違う。ほかは公開の口と同じ引数。
-- `G3D_Host` は、stub が static const で持ち、アプリの libos32gfx2 の関数の番地を入れる表 (宣言の正は L/g3d_int.h)。順に `gfx2_draw_ident`・`screen`・`screen_info`・`create`・`free`・`copy`・`present`・`flush`・`flip`。
+- `G3D_Host` は、stub が static const で持ち、アプリの libos32gfx2 の関数の番地を入れる表 (宣言の正は L/g3d_int.h)。順に `gfx2_draw_ident`・`screen`・`screen_info`・`create`・`free`・`copy`・`present`・`flush`。
 - **GX に足す公開の口 1 本** (L1、U/surface.c、os32_gfx2_draw.h):
   `int gfx2_draw_ident(GX *g, GXSurface *s, unsigned long *a, unsigned long *ag, unsigned long *sid, unsigned long *sgen);`
   `s` が NULL なら `gx_live(g)` の後に `a`・`ag` だけを書き、`sid`・`sgen` に 0。`s` があれば今の `gx_bound_identity(s, …)` をそのまま呼ぶ (`s->gx` の owner が `g` の owner と違えば INVAL)。出力の番地が NULL なら INVAL。
@@ -110,13 +110,12 @@ SHLIB_g3d_DEPS := sdk/include/os32/os32_g3d.h sdk/include/os32/os32_g3d_table.h 
 | 装置 | INDEX8 | T・Z は上と同じ。M は RGB565 の GART 面 (下記)。取れない時や装置で写せない時は `host->create(g, w, h, RGB565, GX_USAGE_REUSE)`、P = `host->create(g, w, h, INDEX8, GX_USAGE_CPU)` |
 
    装置の道の INDEX8 では、`caps.gart_bytes` ≠ 0 なら M を `gfx2_surface_create` (GART、用途 RENDER2D) で取り、T から M への等倍・全体の 2D COPY (SRCCOPY) を `gfx2_check_actual` で調べる。HW ならそれを使う。T が 2 の累乗の大きさで行の並びでなければ写せないので、行の並びの面 L (VRAM、`GX_USAGE_REUSE`) を 1 枚足し、T → L は 38 の COPY、L → M は 2D COPY にする。それも写せなければ GART の M を返し、L を M に使う。確保・照合の INVAL・NOSYS・NOSPC も従来の VRAM の M に戻す。M はどの道でも 1 枚。
-   その前に、T から INDEX8 の P への 2D COPY を装置が受けるかを調べ、受ければ M を作らない (`index_hw`)。画面と同じ大きさなら P は `GX_USAGE_SCANOUT` 2 枚で flip、だめなら `GX_USAGE_REUSE` 1 枚。どちらも受けなければ面を返して上の M の道に進む。今これを受けるのは hal-emu だけ ([HAL_EMU_OFFLOAD_DESIGN](HAL_EMU_OFFLOAD_DESIGN.md) §3.3)。
+   その前に、T から INDEX8 の P への 2D COPY を装置が受けるかを調べ、受ければ M を作らない (`index_hw`)。P は `GX_USAGE_REUSE` 1 枚。装置が受けなければ P を返して上の M の道に進む。今これを受けるのは hal-emu だけ ([HAL_EMU_OFFLOAD_DESIGN](HAL_EMU_OFFLOAD_DESIGN.md) §3.3)。
    装置の道で `GX_USAGE_REUSE` の面が VRAM に取れなかった (`kapi->gfx2_surface_desc` の pool が VRAM でない) 時は NOSPC。面の sid は `host->ident(g, s, …)` で読む。
-   装置の道で、`host->screen(g, …)` が 0、画面が 565 か XRGB、`w`・`h` が画面と同じなら、P を `GX_USAGE_SCANOUT` で 2 枚作る (flip 用)。この作り方が INVAL (L6 の前) か NOSYS・NOSPC なら、上の表の 1 枚に戻す (エラーにしない)。
 7. CPU の道: 深度を `mem_alloc` (Z16 は `unsigned short` × w × h、Z24S8 は `unsigned long` × w × h)、1 行ぶんの配列 (§7.2「受け渡し」)。装置の道: 束の置き場 65536 B、頂点の面 4 枚 (各 262144 B、BUFFER、pool は GART。`caps.gart_bytes` = 0 の装置では VRAM の 1 枚で試しに描き、通った時だけその 1 枚を使う)。
 8. 影を既定にする: 33・40・41 は全部 0、35 は全部の unit が外れ、36 は両方の段が固定、37 は無し、38 は `{op 0, ncolor 1, color[0] = {G3D_TARGET_COLOR}, depth = {G3D_TARGET_DEPTH}}`。行列は恒等、光は 0 個。
 
-`g3d_close(d)`: 出していない束は捨てる (出したければ先に `g3d_flush`)。CPU の道の lock を外す → flip していたら `host->flip(g, NULL)` → 番号 1〜64 の物を消す → T・Z・頂点の面を `kapi->gfx2_surface_free` → P・L・M を `host->free` (GART の M は `kapi->gfx2_surface_free`) → メモリを返す。途中の失敗は最初の番号を控えて先へ進み、最後に返す。**`gfx2_draw_close(g)` より前に呼ぶ** (後では P・M がもう無い)。画面の mode を替えたら `g3d_close` → `g3d_open` をやり直す。
+`g3d_close(d)`: 出していない束は捨てる (出したければ先に `g3d_flush`)。CPU の道の lock を外す → 番号 1〜64 の物を消す → T・Z・頂点の面を `kapi->gfx2_surface_free` → P・L・M を `host->free` (GART の M は `kapi->gfx2_surface_free`) → メモリを返す。途中の失敗は最初の番号を控えて先へ進み、最後に返す。**`gfx2_draw_close(g)` より前に呼ぶ** (後では P・M がもう無い)。画面の mode を替えたら `g3d_close` → `g3d_open` をやり直す。
 
 `g3d_info(d, route, caps)`: どちらの番地も NULL でよい。装置の道はカーネルの caps のまま。CPU の道は、カーネルの caps を写した上で次を上書きする: `tier3d_now` 1、`vs_version`・`ps_version` 0、`max_tex_w`・`max_tex_h` 1024、`max_tex_d` 1、`max_tex_stages` 2、`max_streams` 1、`max_rt` 1、`max_aniso` 0、`max_vp_const` 0、`max_samples` 1、`max_prim`・`max_index` 65535、`max_inline_words` 0、`y_bias_256` 0。
 
@@ -162,10 +161,10 @@ G3D は約 40 KiB。1 つのアプリが 2 つ以上開いてよい (互いに�
 #### F. 出す (L1)
 
 - **`g3d_frame(d, sid)`** — 描き終えた 1 枚を出す面 P に揃え、P の sid を返す。
-  1. CPU の道: unlock。装置の道で 1 回でも flip していれば、head 0 の走査の面が次の裏 `present[back]` である間だけ、開いた束を出してから `gfx2_vblank_wait` を呼ぶ (表示中の面へ写すと BUSY)。帰線待ちは 3 回まで。最初の 1 回は古い番号ですぐ戻り得る。`gfx2_head_info` か帰線待ちが失敗したら、待ちをやめて下の出力へ進む。束の送り出しの失敗は返す。装置の道で M が GART なら、L があれば T → L の 38 の COPY を足し、`g3d_flush` の後、上で調べた 2D COPY を `gfx2_submit` で出す。完了は GeForce では submit の中、ほかは次の M の lock で待つ。ほかの装置の道では束の終わりに 38 の COPY `{op 1, filter 0, src = {T}, dst = {M があれば M、無ければ P}, 等倍で全体}` を足して `g3d_flush` (束が開いていなければ、COPY だけの束を出す)。
-  2. INDEX8 の画面 (`index_hw` の時は束を出した後、T → P の 2D COPY を出すだけ): M を `GFX2_LOCK_READONLY`、P を `GFX2_LOCK_DISCARD` で lock し、565 → 色表の番号に直して書く。色表は `kapi->gfx2_palette_get(a, 0, session.colors, pal)` で毎回読み、前と違えば表を空にする。表は RGB565 の全 16 bit を鍵にした 65536 個で、使った所だけ埋める (`lut_ok` が印)。選ぶ番号は R・G・B の差の 2 乗の和が最小の物 (同じなら小さい番号)。散らし (dither) はしない。
-  3. flip の時は P = `present[back]`。`*sid` に P の sid。
-- **`g3d_present(d, x, y)`** — `g3d_open` に渡した GX の画面へ出す。`host->screen` が 0 でなければその番号を返す (attach の GX は INVAL)。`g3d_frame` → flip の時 (`x`・`y` が 0 でなければ INVAL): `host->flip(gx, present[back])`。0 なら `back ^= 1`、`flipped` = 1。**最初の 1 回が 0 以外なら、`flip` = 0 にして下の「写す」へ進む** (以後ずっと写す)。2 回目からの失敗はそのまま返す。写す時: 矩形 (x, y, w, h) を画面 (`host->screen_info`) で切り、`host->copy(画面, 切った矩形, P, 元の同じ所, NULL)` → `host->present(gx, &矩形)` → `host->flush(gx)`。
+  1. CPU の道: unlock。装置の道で M が GART なら、L があれば T → L の 38 の COPY を足し、`g3d_flush` の後、上で調べた 2D COPY を `gfx2_submit` で出す。完了は GeForce では submit の中、ほかは次の M の lock で待つ。ほかの装置の道では束の終わりに 38 の COPY `{op 1, filter 0, src = {T}, dst = {M があれば M、無ければ P}, 等倍で全体}` を足して `g3d_flush` (束が開いていなければ、COPY だけの束を出す)。
+  2. INDEX8 の画面 (`index_hw` の時は束を出した後、T → P の 2D COPY を出すだけ): M を `GFX2_LOCK_READONLY`、P を `GFX2_LOCK_DISCARD` で lock し、565 を 4 画素ずつ読み、色表の番号を 32 bit にまとめて書く。行末の 1〜3 画素は個別に変換する。色表は `kapi->gfx2_palette_get(a, 0, session.colors, pal)` で毎回読み、前と違えば表を空にする。表は RGB565 の全 16 bit を鍵にした 65536 個で、使った所だけ埋める (`lut_ok` が印)。選ぶ番号は R・G・B の差の 2 乗の和が最小の物 (同じなら小さい番号)。散らし (dither) はしない。
+  3. `*sid` に P の sid を入れる。
+- **`g3d_present(d, x, y)`** — `g3d_open` に渡した GX の画面へ出す。`host->screen` が 0 でなければその番号を返す (attach の GX は INVAL)。`g3d_frame` → 矩形 (x, y, w, h) を画面 (`host->screen_info`) で切り、`host->copy(画面, 切った矩形, P, 元の同じ所, NULL)` → `host->present(gx, &矩形)` → `host->flush(gx)`。垂直帰線を待たない。画面の書き換えに合わせる時は、アプリが `g3d_flush` → `gfx2_draw_vblank` → `g3d_present` の順に呼ぶ (先に出しておくと、待つ間に装置が描く)。
 - **窓へ出す時**はアプリが `g3d_frame` の sid を `os32gui_surface_copy_sid` (§7.4) に渡し、`os32gui_commit` を呼ぶ。
 - **`g3d_read(d, x, y, w, h, argb)`**: 矩形が (0, 0, d->w, d->h) の中でなければ INVAL。CPU の道: 色の面 (M があれば M、無ければ P) を読む。装置の道: `g3d_frame` の 1 と同じ転送をした先を `GFX2_LOCK_READONLY` で lock して読む (INDEX8 の画面では M、`index_hw` なら T。565・XRGB の画面では P)。565 は上位の bit の繰り返しで 8 bit に広げ、α は 0xff。
 

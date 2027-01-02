@@ -41,6 +41,7 @@ static GX *g, *borrower;
 static GXSurface *screen, *other, *longrow, *source;
 static int hidden, probes, reject, sysmem, released, bad, reads, writes, checks, fault;
 static u32 draw_fmt=GFX2_FMT_XRGB8888;
+static int no_config(const char *key, char *out, u32 cap) { return 0; }
 static int identity(u32 *app,u32 *ledger,u32 *gen) { *app=1; *ledger=2; *gen=3; return 0; }
 static int enter(u32 mode,u32 *a,u32 *ag) { *a=device->index; *ag=device->gen; return 0; }
 static int session(u32 a,GFX2_SessionInfo *s)
@@ -196,7 +197,7 @@ static int wait_edge(u32 a,u32 f,u32 timeout)
 }
 static KernelAPI api={
     .gfx2_fence_wait=wait_edge,.gfx2_extended=extension,
-    .caller_identity=identity,.gfx2_display_enter=enter,.gfx2_session_info=session,
+    .caller_identity=identity,.bootcfg_get=no_config, .gfx2_display_enter=enter,.gfx2_session_info=session,
     .gfx2_caps=caps,.gfx2_head_info=head,.gfx2_screen_surface=draw,.gfx2_surface_desc=desc,
     .gfx2_surface_create=create,.gfx2_surface_free=release,.gfx2_palette_get=palette,
     .gfx2_submit=send,.gfx2_check_actual=actual

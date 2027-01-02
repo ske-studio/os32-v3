@@ -36,6 +36,7 @@ static int update(const char *key,const char *value,int existing)
 }
 int snprintf(char *d, unsigned n, const char *fmt, ...) { *d=0; return 0; }
 
+static int no_config(const char *key, char *out, u32 cap) { return 0; }
 static int identity(u32 *app,u32 *ledger,u32 *gen)
 {
     *app=*ledger=owner;
@@ -72,7 +73,7 @@ static KernelAPI calls = {
     .console_get_cursor_x=cursor_x,
     .bootcfg_update=update,.kprintf=message,.caller_identity=identity,.get_tick=tick,.kbd_trygetkey=key,
     .gfx2_flip=gfx2_flip,
-    .gfx2_display_enter=gfx2_display_enter,.gfx2_display_leave=leave,
+    .bootcfg_get=no_config, .gfx2_display_enter=gfx2_display_enter,.gfx2_display_leave=leave,
     .gfx2_adapter_count=gfx2_adapter_count,.gfx2_adapter_info=gfx2_adapter_info,
     .gfx2_adapter_gen=generation,.gfx2_caps=gfx2_caps,.gfx2_session_info=gfx2_session_info,
     .gfx2_head_info=gfx2_head_info,.gfx2_connector_info=gfx2_connector_info,

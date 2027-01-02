@@ -120,6 +120,8 @@ KAPI の `serial_puts` は共通の port service で文字列を走査し、各�
 
 CPU直接描画＋バックバッファ方式。カーネル層 (`gfx/`) はバックバッファ管理とVRAM転送を担当し、高レベルな描画機能は外部プログラム用ライブラリ `libos32gfx2.a` (`userland/lib/gfx/v2/`) に分離されている。全画面描画は [SDK の例](../sdk/README.md) を参照。
 
+PowerMac の Rage 128 は輪と VRAM の裏面を使え、鏡が無ければ表示の写しを発行して戻る。動画では条件の合う GART の絵をカードが VRAM へ写す ([RAGE128_DRV_DESIGN](decisions/ppc/RAGE128_DRV_DESIGN.md) §8.5・§8.6)。
+
 **HAL バックエンド表 (GUI v1.1、2026-09-06 現行)**: `sys/include/gfx_hal.h` の `GfxBackend`
 (probe / init / query / present_rect / set_palette / fill_rect / blit / enter / leave / shutdown、
 `bb_base` / `bb_size` / `bb_pitch` / `bb_format`) を装置ごとに持ち、auto では **GeForce → Trident →

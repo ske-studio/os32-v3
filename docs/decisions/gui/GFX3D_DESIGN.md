@@ -216,7 +216,7 @@ for (i = 0, T = 0; i < levels; i++) {
 face_bytes = shape == CUBE ? T : 0;  bytes = shape == CUBE ? 6 * T : T;  flags = 0;
 ```
 - 段と段・面と面の間は詰める。2D・1 段は今の式と同じ値。`B` は 1〜8 が今の cpp、0x40 以降は surface.c の中の表 (Z16 2、Z24S8 4、ARGB4444 2、AL88 2、DXT1 8、DXT3・DXT5 16、RGBA16F 8、RGBA32F 16、R32F 4、GR16 4)。`gfx2_fmt_info` には足さない。
-- `s->pitch` = `level[0].pitch`、`s->bytes` = `bytes`。lock は面の全体を写し、pitch は段 0。2D の op が見るのは段 0 (面 0・枚 0)。`level[]` の使わない所は 0。`gfx2_surf_layout` は、別名と今までの形の面には 1 段 (`{0, s->pitch, s->pitch × s->h}`) を答える。
+- `s->pitch` = `level[0].pitch`、`s->bytes` = `bytes`。lock は面の全体を写し、pitch は段 0。2D の op が見るのは段 0 (面 0・枚 0)。`level[]` の使わない所は 0。`gfx2_surf_layout` は、別名と今までの形の面には 1 段 (`{0, s->pitch, s->pitch × s->h − 先頭の余白}`) を答える。1 段の GART の面は、後端が答えた段 0 の位置を先頭の余白にする (Rage の間接転送用は 32 B)。lock は余白を除いた所を返し、公開する位置は 0。
 - 溢れ: 積と和を 64 bit で持ち、`bytes` が 32 bit を越えたら INVAL。後端の答えの確かめは、段 i が `off + slice_bytes × di ≤ (CUBE なら face_bytes、ほかは bytes)`、CUBE は `face_bytes × 6 ≤ bytes`。`max_w`・`max_h`・`max_pitch` を見るのは今までの形の VRAM・GART だけ。中核の式の VRAM の align は今の式。
 - 引数の形 (INVAL): shape 0〜3、pool 1〜3、usage は定義のある bit だけ (V1 は不可)、samples は 1・2・4、tiling は 0・1、levels は 1〜13 で `max(w, h, VOLUME ? d : 1) >> (levels − 1) ≥ 1`、2D・CUBE は d = 1、CUBE は w = h。BUFFER は shape と usage が両方 BUFFER (usage はそれだけ) で levels = samples = 1・tiling = 0。BUFFER でなければ w・h・d ≥ 1、fmt は 1〜10 か 0x40〜0x4a、bytes は見ない。
 - 検査の順: 呼び手 → `a`・`spec`・`sid`・`layout` が NULL (INVAL) → ACTIVE でない (NOSYS) → 引数の形 (INVAL) → この後端で作れない (NOSYS) → 並びの溢れ (INVAL) → GART の呼び手 (INVAL) → 番号 (NOSPC) → 確保。並びは番号を取る前に、スタックの仮の `struct gfx2_surf` で出す。
@@ -318,7 +318,7 @@ struct gart_table { struct layer_pages mem; u32 n; u32 *pfns, *owners; };
 static struct gart_table gart[GFX2_MAX_ADAPTERS];
 ```
   最初の確保の時に `caps.gart_bytes / 4096` 個ぶんを `pages_alloc` で取る。後端が替わっても、GART の面が 1 枚でも残る間は表を動かさない (貸した PFN の番地が移らない)。0 枚で大きさが違う時だけ取り直す。表は返さないので、最初に GART の面を作った後は空きがその分だけ減ったままになる (Rage 128 は 16 頁)。漏れではない。
-- 頁は `pgalloc_alloc_n_owner` の上限に `be->gart_pfn_limit` (0 = 物理の上端)。GF = 0、Rage = 16 MiB の頁の番号。
+- 頁は `pgalloc_alloc_n_owner` の上限に `be->gart_pfn_limit` (0 = 物理の上端)。GeForce も Rage 128 も 0 で、アプリ用の GART の頁は物理メモリの上端側から取る。
 - GF の `gart_bytes` は表の実際の大きさ (128 MiB)。Rage は輪の 17 頁を除いた数を答え、`gart_bind` の中でずらす。
 - §4.3 の掃き。
 
@@ -424,7 +424,7 @@ static struct gart_table gart[GFX2_MAX_ADAPTERS];
 
 ## 9. 残す違いと、できない物
 
-**機種の間で残す違い**: プログラム・texture 3 枚目以降・cube/volume・異方性・複数の描き先・MSAA・query・tile・浮動小数点の形式・装置の値は GeForce だけ (Rage は NOSYS と caps で答える、一覧は 3d §5)。MPEG は、記録 6 が GeForce と hal-emu、記録 12 が GeForce だけで、Rage はどちらも NOSYS を返して CPU が復元する。プログラムの語は NV40 の言葉のまま。Rage の深度の面は RAW で、色の面は線形。中核は描き先の RAW を色の面どうしだけで比べ、色と深度の並びの組は装置が判定する。GART の頁は Rage だけ 16 MiB より下。
+**機種の間で残す違い**: プログラム・texture 3 枚目以降・cube/volume・異方性・複数の描き先・MSAA・query・tile・浮動小数点の形式・装置の値は GeForce だけ (Rage は NOSYS と caps で答える、一覧は 3d §5)。MPEG は、記録 6 が GeForce と hal-emu、記録 12 が GeForce だけで、Rage はどちらも NOSYS を返して CPU が復元する。プログラムの語は NV40 の言葉のまま。Rage の深度の面は RAW で、色の面は線形。中核は描き先の RAW を色の面どうしだけで比べ、色と深度の並びの組は装置が判定する。アプリ用の GART の頁は GeForce も Rage 128 も物理メモリの上端側から取る。
 
 **道の間で残す違い**: 動画の bicubic は、CPU の道が Catmull-Rom、GeForce の描いて写す道・動画の写しが手本の表 (Mitchell–Netravali、B = 3/4) で、輪郭の強さが少し違う。GeForce の bicubic は縦横とも 2 倍以上に広げる時だけ装置で行い、それより小さい倍率は CPU の道になる。
 

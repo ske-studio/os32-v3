@@ -5,7 +5,7 @@ static volatile OS32Import library __attribute__((section(".os32_imports"), alig
 
 static const G3D_Host host = {
     gfx2_draw_ident, gfx2_draw_screen, gfx2_draw_screen_info, gfx2_draw_create,
-    gfx2_draw_free, gfx2_draw_copy, gfx2_draw_present, gfx2_draw_flush, gfx2_draw_flip
+    gfx2_draw_free, gfx2_draw_copy, gfx2_draw_present, gfx2_draw_flush
 };
 
 static const u32 *entries(void)

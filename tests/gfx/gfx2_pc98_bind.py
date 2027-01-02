@@ -53,7 +53,7 @@ def verify(config):
     # Check DRAW before native mode enumeration can reject a missing native table.
     remaining = (2, 1, 3, 5, 6, 7, 8, 9, 11)
     order = (10, 0, 4, *remaining)
-    units = [*UNITS, "userland/lib/gfx/v2/context.c"]
+    units = [*UNITS, *(f"userland/lib/gfx/v2/{name}.c" for name in ("context", "modekey", "exclusive", "surface"))]
     headers = Path(os.environ.get("CROSS_DIR", "/home/hight/opt/cross")) / "i386-elf/include"
     flags = [*FLAGS, "-DGX_SHLIB", "-isystem", str(headers)]
     cases = [(units, flags, [f"-DPARENT_CASE={case}"]) for case in order]
