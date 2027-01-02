@@ -21,9 +21,6 @@ struct mpeg_view {
     u32 step;  /* bytes per cell */
 };
 
-int mpeg_cpu_begin(GX *g, const GFX2_MpegHead *head);
-const u32 *mpeg_cpu_run(const GFX2_MpegHead *head, const GFX2_MpegItem *mb, u32 n, const u32 *level);
-void mpeg_cpu_end(void);
 const u32 *mpeg_cpu(const GFX2_MpegHead *head, const GFX2_MpegItem *mb, u32 n, const u32 *level,
               struct mpeg_view views[3][3]);
 int mpeg_fast_have(void);
@@ -34,8 +31,6 @@ int mpeg_fast_have(void);
    PowerPC の呼び手のスタックでは 8 B までしか揃わない事がある。ppc の版は 8 B 整列で受ける。 */
 int mpeg_mc_fast(u8 *dst, u32 dstride, const u8 *src, u32 sstride, u32 w, u32 h, u32 mode, u32 step);
 int mpeg_add_fast(u8 *dst, u32 dstride, const short res[64], u32 pred);
-/* 動画の層の面へ 1 行写す。キャッシュの効かない面なので、1 回の書きを大きくする。dst は 16 B 整列。 */
-int mpeg_row_fast(u8 *dst, const u8 *src, u32 n);
 void mpeg_residual(const GFX2_MpegHead *head, const GFX2_MpegItem *c, u32 b, const u32 *level, short residual[64]);
 extern const short mpeg_basis[8][8];
 void mpeg_idct_flat(int dc, int tail, short out[64]);

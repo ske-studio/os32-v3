@@ -17908,7 +17908,7 @@ ppc_seconds = { powermac = 300 }
 spec = { path = "docs/decisions/sound/ES1370_DESIGN.md", section = "8. 確かめ方" }
 subsystem = "sound"
 level = "L4"
-sources = ["sys/dev/sound/es1370", "sys/platform/powermac/es1370_boot.c", "sys/platform/powermac/snd_boot.c", "sys/platform/powermac/platform_io.h", "sys/platform/powermac/dac_window.c", "sys/platform/powermac/pci_capture.inc", "sys/hal/sound", "userland/cmds/mplay", "userland/lib/snd", "tests/support/ppc_sndl_root.py", "tests/support/ppc_hdd_install.py", "tests/support/ppc_vm.py", "tests/support/media.py"]
+sources = ["sys/dev/sound/es1370", "sys/platform/powermac/es1370_boot.c", "sys/platform/powermac/snd_boot.c", "sys/platform/powermac/platform_io.h", "sys/platform/powermac/dac_window.c", "sys/platform/powermac/pci_capture.inc", "sys/hal/sound", "os32-userland", "userland/lib/snd", "tests/support/ppc_sndl_root.py", "tests/support/ppc_hdd_install.py", "tests/support/ppc_vm.py", "tests/support/media.py"]
 environment = "qemu-ppc"
 arch = { ppc = ["powermac"] }
 weekly_only = ["powermac"]

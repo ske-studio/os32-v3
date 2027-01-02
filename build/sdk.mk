@@ -38,7 +38,7 @@ SDK_NANO_JSON = $(NANO_LIB:.a=.json)
 SDK_CRT = $(sort $(SDK_TARGET_CRT_USER) $(SDK_TARGET_CRT_SHARED) $(SDK_TARGET_CRT_RESIDENT))
 SDK_FILES = $(SDK_TARGET_APP_LINK) $(SDK_TARGET_APP_SYS_LINK) $(SDK_TARGET_SHLIB_LINK) $(SDK_TARGET_RUST)
 
-sdk: $(SDK_ARCHIVES) $(SDK_NANO_JSON) $(call sdk_crt_source,$(SDK_CRT)) $(SDK_FILES) $(DBG_OBJ) $(SDK_KAPI_HDR)
+sdk: $(SDK_ARCHIVES) $(SDK_NANO_JSON) $(call sdk_crt_source,$(SDK_CRT)) $(SDK_FILES) $(DBG_OBJ) $(SDK_KAPI_HDR) $(APP_OUT)/lib/rt/out.o
 	@rm -rf $(SDK_OUT)
 	@mkdir -p $(SDK_OUT)/include/os32 $(SDK_OUT)/lib $(SDK_OUT)/crt \
 	          $(SDK_OUT)/link $(SDK_OUT)/bin $(SDK_OUT)/rust
@@ -59,7 +59,7 @@ sdk: $(SDK_ARCHIVES) $(SDK_NANO_JSON) $(call sdk_crt_source,$(SDK_CRT)) $(SDK_FI
 	cp -p userland/lib/msg/os32_msg.h userland/lib/msg/fs_error.h $(SDK_OUT)/include/msg/
 	cp -p tools/gen_messages.py $(SDK_OUT)/bin/
 	cp -p assets/i18n/en.po assets/i18n/ja.po $(SDK_OUT)/i18n/
-	cp -p lib/utf8.h                         $(SDK_OUT)/include/
+	cp -p lib/utf8.h lib/dr_flac/dr_flac_os32.h lib/dr_flac/dr_flac.h                         $(SDK_OUT)/include/
 	cp -p $(SDK_ARCHIVES) $(SDK_OUT)/lib/
 	cp -p $(SDK_NANO_JSON) sdk/allocator/nano.LICENSE $(SDK_OUT)/lib/
 	cp -p sdk/mkos32x.py sdk/link_guard.py sdk/rustc_stamp.py sdk/os32_generations.py \
@@ -72,7 +72,7 @@ sdk: $(SDK_ARCHIVES) $(SDK_NANO_JSON) $(call sdk_crt_source,$(SDK_CRT)) $(SDK_FI
 	@rm -rf $(SDK_OUT)/rust/os32api/target
 	$(foreach f,$(SDK_CRT),install -Dp -m644 $(call sdk_crt_source,$(f)) $(SDK_OUT)/$(f:sdk/%=%) && ) true
 	cd sdk && cp -p --parents $(SDK_FILES:sdk/%=%) $(abspath $(SDK_OUT))/
-	cp -p $(DBG_OBJ) sdk/crt/generations.inc $(SDK_OUT)/crt/
+	cp -p $(DBG_OBJ) $(APP_OUT)/lib/rt/out.o sdk/crt/generations.inc $(SDK_OUT)/crt/
 	@mkdir -p $(SDK_OUT)/bin/allocator
 	cp -p sdk/allocator/check_link.py $(SDK_OUT)/bin/allocator/
 	@mkdir -p $(SDK_OUT)/example/console

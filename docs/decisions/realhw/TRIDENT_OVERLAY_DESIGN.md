@@ -3,7 +3,7 @@
 > 状態: **現行 (2026-12-31)** — 動画の層と mplay の出口を実装済み。実機での受入は §8。[MEDIA_DESIGN](../sound/MEDIA_DESIGN.md) の段 9 の続き。段の状態は票 TASK_MEDIA が持つ。
 > 発端: ユーザー 2026-12-31「pegcはラスタが絡むのでパフォーマンスには限界があります。トライデントではまだ詰められると思います」「トライデントの未使用機能をHALに接続」。
 
-基点 99ec82cd0。略号: T = sys/dev/video/trident、V2 = sys/hal/gfx/v2、ML = userland/lib/media、GD = userland/system、X = xf86-video-trident (MIT) の trident_video.c。
+基点 99ec82cd0。略号: T = sys/dev/video/trident、V2 = sys/hal/gfx/v2、ML = os32-userland/userland/lib/media、GD = userland/system、X = xf86-video-trident (MIT) の trident_video.c。
 【確】= コードか手本で確かめた、【見】= 見積もり、【未】= 未確認。
 
 ## 0. 決めた形

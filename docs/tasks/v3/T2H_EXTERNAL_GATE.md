@@ -9,7 +9,7 @@
 ### 今回の範囲
 
 - x86-pc98 SDK v103 で apps 10 本 (hello32・demo1・gfx_demo・spr_test・vdpview・mgxview と
-  S4 の edit・ekakiuta・vbzview・mdview)、game 16 本 (音なしの本体・text_demo・map_demo・chem_demo と描画なし 12 本) を組む。
+  S4 の edit・vbzview・mdview)、game 16 本 (音なしの本体・text_demo・map_demo・chem_demo と描画なし 12 本) を組む。
 - ui_demo は撤去し、raster は配備対象から外した。
 - zsnes は今回対象外で `apps/Makefile` から除外済み。
   PowerMac も同じ 26 本を組める (2027-01-02、`make ARCH=ppc PLATFORM=powermac apps game`)。成果物は

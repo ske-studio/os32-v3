@@ -113,17 +113,14 @@
 - mr_mkv.c (P1-4): `mkv_track` が `MC_AAC`・`MC_H264` に `cut` = 3。`mkv_fill`: `extra` を前に付けるのは `s->cut == 1` の時だけ。`cut` = 3 はレースの枠ごとに `mq_room` + `memcpy` + `mq_put` (時刻は最初の枠だけ、残りは `MP_NOPTS`)。入り切らなければ次の枠の番号を `Mkv` に控えて 0 を返し、続きから (`discard` で 0 に戻す)。約 15 行。
 - formats.c: `#ifdef MEDIA_PATENT` で `&md_aac, &md_h264,` を表に足す。`#ifdef` はここだけ。
 ### 5-2 `MEDIA_PATENT` の作り方
-- build/config.mk: `MEDIA_PATENT ?= 0`。
-- build/libs.mk: TP/aacdec・TP/h264bsd の .c は今の `$(LIB_PREFIX)lib/media/%_prog.o` の規則で、ML/patent/*.c は今の ML の型規則で組む (`INC_libos32media` に 2 つの `-I` を足す。ML/patent は `DEFINE_LIB` の `wildcard` の外なので `libos32media.a` に入らない【確】)。合わせて **`$(LIBDIR)/libos32mediapat.a`**。ML/formats.c を `-DMEDIA_PATENT=1` で組んだ **`formats_pat.o`** を別の規則で。.o は `ALL_LIB_OBJ` に足し (依存の追跡)、**.a は `ALL_LIB_ARCHIVES` に入れず `libs:` の前提にだけ足す** (P1-3)。`clean-libs` に 3 行。両機種の `make all` は `libs` を通る【確】ので、いつも組まれて腐らない。
-- build/apps.mk: `MEDIA_PATENT=1` の時だけ `APP_IN_mplay` に `formats_pat.o`、`APP_GRP_mplay` に `libos32mediapat.a` (表を持つ .o を先に直に渡すので、`libos32media.a` の formats.o は引かれない)。**旗の印 `config/media-patent.flags`** (中身が同じなら mtime を変えない。x86 は build/kernel-objects.mk の df-guard.flags、PowerMac は build/targets/ppc-powermac.mk の input-measure.flags と同じ型) を mplay.elf の前提に足す (P1-2)。
-- **記号の検査**: mplay.elf を前提にした印 `media-patent.ok` を両機種の `programs` の前提に足す。`nm` (`AR` の名前から作る) で `h264bsd`・`PVMP4Audio` を含む記号を数え、旗 0 で 1 件でもあれば失敗、旗 1 でどちらかが 0 件なら失敗。リンクの旗に `-s` は無い【確: build/config.mk `PROGRAM_LDFLAGS`・build/ppc-user.mk `PPC_USER_LINK`】。
-- 旗つきのリンクは CI が通らない道なので、段 12a・13a の完了条件に「両機種で `make MEDIA_PATENT=1 programs` が通り、そのあと旗なしに戻して `make all`」を入れる。
+- os32-userland/utils.mk の `MEDIA_PATENT ?= 0` が既定。1 の時だけ TP/aacdec・TP/h264bsd と ML/patent の .c を組み、formats.o に `-DMEDIA_PATENT=1` を付ける。
+- `$(OUT)/media-patent.flags` は値が変わった時だけ更新し、formats.o と mplay.elf を組み直す。記号の自動検査はない。
 ### 5-3 配る物に旗つきの物が載らない事 (P1-3。旗つきで組んだ木からの配備は、組んだ本人の機械だけの話なので手当てしない = PM 決定)
 | 置き場 | 確かめた事【確】 |
 |---|---|
-| sdk-dist | build/sdk.mk `sdk` は `$(SDK_ARCHIVES)` (= `ALL_LIB_ARCHIVES` + 機種の .a + nano) を名前で写すだけで、`*.a` をまとめて写す行は無い。`sdk-dist` はその置き場を tar にするだけ → `ALL_LIB_ARCHIVES` に入れない `libos32mediapat.a`・`formats_pat.o` は載らない |
+| sdk-dist | 復号部品は os32-userland で組むので SDK に入らない |
 | MINIMAL・起動 FD | mplay.bin の札は `programs` (NORMAL)。MINIMAL は `core`・`base`、FD は BOOT + MINIMAL から除外を引いた物 (build/packages.yaml) → mplay そのものが無い。.a は userland/deploy.yaml に 1 行も無い |
-| NORMAL (CD)・hsync の束 | どちらも userland/deploy.yaml の名前で mplay.bin を取る。`MEDIA_PATENT` を渡す所はリポジトリに無い (文と文書のほかに git grep が 0 件。CI・tools/ci も) → 旗なしの mplay。加えて記号の検査が旗なしの `make all` で毎回落とす |
+| NORMAL (CD)・hsync の束 | userland/deploy.yaml は os32-userland の mplay.bin を拾う。既定では AAC・H.264 を含まない |
 ### 5-4 断りの文 (両機種同じ。新しい文は 2 つ、assets/i18n/en.po・ja.po の `app:mplay`)
 | 場面 | 理由・名前 | 文 | 起きる事 |
 |---|---|---|---|

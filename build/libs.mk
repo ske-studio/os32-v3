@@ -20,7 +20,6 @@
 # ----------------------------------------------------------------------------
 
 # 依存なし (KAPI の共有ヘッダだけで完結する)
-INC_libos32media    = -Ilib/media/pl_mpeg -Ilib/media/minimp3 -Ilib/dr_flac $(TREMOR_INC) $(NESTEGG_INC) -Ilib/media/ac3 -Ilib/media/aacdec -Ilib/media/h264bsd
 INC_libos32cd       = -Ilib/dr_flac -Ilib
 INC_libmmtime       = -Iuserland/lib/mmtime
 INC_libos32math     = -Iuserland/lib/math
@@ -98,37 +97,9 @@ $(LIBDIR)/libdrflac.a: $(DRFLAC_OBJ)
 	@rm -f $@
 	$(AR) rcsD $@ $^
 
-TREMOR_INC = -Ilib/media/ogg -Ilib/media/tremor
-TREMOR_SRC = $(wildcard lib/media/tremor/*.c lib/media/ogg/*.c)
-TREMOR_OBJ = $(addprefix $(LIB_PREFIX),$(TREMOR_SRC:.c=_prog.o))
-$(LIB_PREFIX)lib/media/%_prog.o: lib/media/%.c | $(ABI_CONTRACT_ORDER)
-	@mkdir -p $(@D)
-	$(CC) $(LIB_FLAGS) -DHAVE_ALLOCA_H $(TREMOR_INC) -c $< -o $@
 
-$(LIBDIR)/libtremor.a: $(TREMOR_OBJ)
-	@rm -f $@
-	$(AR) rcsD $@ $^
-
-# nestegg: 枠本体は malloc 後に全量を読む。assert は NDEBUG で外し、-ffunction-sections は LIB_FLAGS から受け取る。
-NESTEGG_INC = -Ilib/media/nestegg/include
-NESTEGG_SRC = lib/media/nestegg/src/nestegg.c
-NESTEGG_OBJ = $(addprefix $(LIB_PREFIX),$(NESTEGG_SRC:.c=_prog.o))
-$(NESTEGG_OBJ): $(NESTEGG_SRC) | $(ABI_CONTRACT_ORDER)
-	@mkdir -p $(@D)
-	$(CC) $(LIB_FLAGS) $(NESTEGG_INC) -DNDEBUG -c $< -o $@
-
-$(LIBDIR)/libnestegg.a: $(NESTEGG_OBJ)
-	@rm -f $@
-	$(AR) rcsD $@ $^
-
-AC3_SRC = $(wildcard lib/media/ac3/*.c)
-AC3_OBJ = $(addprefix $(LIB_PREFIX),$(AC3_SRC:.c=_prog.o))
-$(LIBDIR)/libac3.a: $(AC3_OBJ)
-	@rm -f $@
-	$(AR) rcsD $@ $^
-
-ALL_LIB_OBJ += $(DRFLAC_OBJ) $(TREMOR_OBJ) $(NESTEGG_OBJ) $(AC3_OBJ)
-ALL_LIB_ARCHIVES += $(LIBDIR)/libdrflac.a $(LIBDIR)/libtremor.a $(LIBDIR)/libnestegg.a $(LIBDIR)/libac3.a
+ALL_LIB_OBJ += $(DRFLAC_OBJ)
+ALL_LIB_ARCHIVES += $(LIBDIR)/libdrflac.a
 
 
 # === 各ライブラリの登録 ===
@@ -138,7 +109,6 @@ LIBMMTIME_OBJ = $(LIBDIR)/libmmtime.a
 $(eval $(call DEFINE_LIB,libos32g3d,sdk/g3d,-ffunction-sections,))
 $(eval $(call DEFINE_LIB,libos32sndl,sdk/sndl,-ffunction-sections,))
 $(eval $(call DEFINE_LIB,libos32cd,userland/lib/cd,-ffunction-sections,))
-$(eval $(call DEFINE_LIB,libos32media,userland/lib/media,-ffunction-sections,))
 
 # libos32math — 整数数学ライブラリ (最も基底)
 $(eval $(call DEFINE_LIB,libos32math,userland/lib/math,,))
@@ -277,28 +247,14 @@ $(HSYNC_OBJ): | $(ABI_CONTRACT_ORDER)
 # sysroot の lib/ になる。
 ALL_LIB_ARCHIVES += $(GFX2_OBJ) $(LIBDIR)/libos32tilemap.a $(LIBDIR)/libzinflate.a
 
-# SDK の ALL_LIB_ARCHIVES には載せない。
-PAT_SRC := $(wildcard lib/media/aacdec/*.c lib/media/h264bsd/*.c)
-PAT_OBJ := $(addprefix $(LIB_PREFIX),$(PAT_SRC:.c=_prog.o) userland/lib/media/patent/md_aac.o userland/lib/media/patent/md_h264.o)
-PAT_FORMATS := $(LIB_PREFIX)userland/lib/media/formats_pat.o
-ALL_LIB_OBJ += $(PAT_OBJ) $(PAT_FORMATS)
 
 ifeq ($(ARCH),x86)
-# mplay だけが使う media と AC-3 は i486 の bswap を使う。mpeg_* はほかのアプリも使うので 386 のまま。
 MPEG_SRC := $(filter userland/lib/gfx/v2/mpeg_% userland/lib/gfx/v2/x86/mpeg_%,$(GFX2_SRC))
-$(libos32media_OBJ) $(AC3_OBJ): private LIB_FLAGS += -march=i486 -mtune=pentium2
 $(addprefix $(LIB_PREFIX),$(MPEG_SRC:.c=.o)): private LIB_FLAGS += -mtune=pentium2
 endif
 
-$(PAT_FORMATS): userland/lib/media/formats.c | $(ABI_CONTRACT_ORDER)
-	@mkdir -p $(@D)
-	$(CC) $(LIB_FLAGS) $(INC_libos32media) -DMEDIA_PATENT=1 -c $< -o $@
 
-$(LIBDIR)/libos32mediapat.a: $(PAT_OBJ)
-	@rm -f $@
-	$(AR) rcsD $@ $^
-
-libs: $(ALL_LIB_ARCHIVES) $(LIBDIR)/libos32mediapat.a $(PAT_FORMATS)
+libs: $(ALL_LIB_ARCHIVES)
 
 ifneq ($(LIB_PREFIX),)
 LIB_OBJECTS := $(ALL_LIB_OBJ) $(UTF8_OBJ) $(HSYNC_OBJ) $(LIB_PREFIX)lib/lz4_prog.o
@@ -306,8 +262,6 @@ $(LIB_OBJECTS): build/libs.mk build/ppc-user.mk $(SDK_KAPI_HDR)
 -include $(LIB_OBJECTS:.o=.d)
 else
 clean-libs:
-	rm -f $(PAT_OBJ) $(PAT_FORMATS) $(LIBDIR)/libos32mediapat.a
-	rm -f $(BUILD_OUT)/config/media-patent.flags $(BUILD_OUT)/config/media-patent.ok
 	rm -f $(LIBDIR)/*.a
 	rm -f userland/lib/math/*.o
 	rm -f userland/lib/input/*.o userland/lib/asset/*.o
@@ -318,7 +272,7 @@ clean-libs:
 	rm -f userland/lib/filer/*.o
 	rm -f userland/lib/save/*.o
 	rm -f userland/lib/mgx/*.o lib/zlib/*.o
-	rm -f lib/dr_flac/*_prog.o lib/media/tremor/*_prog.o lib/media/ogg/*_prog.o lib/media/ac3/*_prog.o lib/media/nestegg/src/*_prog.o
+	rm -f lib/dr_flac/*_prog.o
 	rm -f userland/lib/cfg/*.o
 	rm -f userland/lib/host/*.o
 	rm -f userland/lib/mmtime/*.o

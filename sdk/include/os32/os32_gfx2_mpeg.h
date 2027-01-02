@@ -66,4 +66,10 @@ int gfx2_mpeg_items(GX *g, const GFX2_MpegHead *head, const GFX2_MpegItem *item,
                     unsigned long count, const unsigned long *level);
 void gfx2_mpeg_route(unsigned long allow);
 
+/* CPU での復元。begin が 0 の時だけ run を項目順に呼び (返り値 = 次の level)、end で閉じる。row_fast は 1 行の写しで、0 なら写していない。 */
+int mpeg_cpu_begin(GX *g, const GFX2_MpegHead *head);
+const unsigned long *mpeg_cpu_run(const GFX2_MpegHead *head, const GFX2_MpegItem *mb, unsigned long n, const unsigned long *level);
+void mpeg_cpu_end(void);
+int mpeg_row_fast(unsigned char *dst, const unsigned char *src, unsigned long n);
+
 #endif

@@ -92,7 +92,7 @@ static int tri_hal_vsync(u8 head, u32 after, u32 deadline, u32 *seen)
 ## 3. V と動画の層の取り合い
 | 順 | 起こる事 | 関数 |
 |---|---|---|
-| 1 | mplay が画面を黒く塗って確定する (userland/lib/media/vout.c `vout_open`。check より先) | 16 bit では `v_get` が V を取り、黒は V に入る (全面が「V が新しい」) |
+| 1 | mplay が画面を黒く塗って確定する (os32-userland/userland/lib/media/vout.c `vout_open`。check より先) | 16 bit では `v_get` が V を取り、黒は V に入る (全面が「V が新しい」) |
 | 2 | 層が入るかを確かめる (絵つきの check) | T/layer_video.c `tri_layer_check` → T/video.c `tri_video_layer_fits`。`layer_ready` の早い戻りの後に `trident_draw_drop(d, true)`: 全面 614,400 B を 4 バイトずつ 153,600 回読んで RAM へ引き (`v_pull`)、同期の結びと塊を返す。その後に試しの確保 |
 | 3 | 層が塊を取る | `tri_layer_prepare` → `tri_video_layer_open`。`tri_video_stop(d, true)` の後・`video_allocate` の前に `trident_draw_drop(d, true)` (2 と 3 の間に描かれて V が戻っていた時のため。無ければ何もしない) |
 | 4 | 再生中の 2D | 条件は足さない。16 bit は `v_get` の `tri_vram_alloc` が入らずに失敗 → NOSUPPORT → HAL の SW が RAM に描き、確定は RAM → 表示の行書き。8 bit と、小さい絵で両方入る時は今のとおり回路 |

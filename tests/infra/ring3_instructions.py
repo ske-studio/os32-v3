@@ -23,7 +23,7 @@ PREFIX = {0x26, 0x2e, 0x36, 0x3e, 0x64, 0x65, 0x66, 0x67, 0xf0, 0xf2, 0xf3}
 MMX = {"vout_uv_row", "vout_yuv_row", "mpeg_idct_fast", "mpeg_fast_have",
        "mpeg_iq_matrix", "mpeg_iq_fast", "mpeg_iq_end", "mpeg_mc_fast", "mpeg_add_fast", "md_pcm_convert", "media_open"}
 # mplay は MMX 以上の CPU が対象 (docs/09_exec.md)。
-MEDIA = "userland/cmds/mplay.elf"
+MEDIA = "build/out/os32-userland/x86-pc98/mplay.elf"
 FAULT = {"userland/diag/x86/faulttest.elf", "userland/diag/x86/h3a.elf", "userland/diag/x86/h3b.elf"}
 
 

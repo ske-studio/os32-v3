@@ -46,7 +46,7 @@ assets/i18n/en.po があれば SDK の common と合わせてヘッダを生成�
 | `include/` | プラットフォームライブラリの公開ヘッダ (`libos32gfx2.h` など) |
 | `include/os32/os32_cpu.h` | CPU の世代は `os32_cpu_family()`、アプリが使える能力 (FPU・MMX・AltiVec など) は `os32_cpu_caps()` で調べる。AltiVec を使えるのは通常のアプリだけ (詳しくは [APP_POLICY](APP_POLICY.md)) |
 | `include/os32/` | KernelAPI の契約 (`os32api.h`, `os32_kapi_shared.h`) |
-| `include/rt/` | ランタイム小物 (`dbgserial.h`, `pkg.h`) |
+| `include/rt/` | ランタイム小物 (`dbgserial.h`, `pkg.h`)。`rt/out.h` を使う時は `crt/out.o` もリンクする |
 | `lib/` | 静的アーカイブ (`libos32gfx2.a` など) |
 | `crt/` | スタートアップ (`crt0.o`, `crt0_c.o`, `syscalls.o`, `makebuf.o`, `help.o`) |
 | `link/` | リンカスクリプト (`app.ld`) |

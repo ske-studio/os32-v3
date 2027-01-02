@@ -1,7 +1,6 @@
 # 複数のソースから組むコマンド。オブジェクトはソースの階層を保つ。
-APP_MULTI := fsck fdisk mplay
+APP_MULTI := fsck fdisk
 UTIL_OBJ := $(APP_OUT)/cmds/utils
-APP_SRCS_mplay := $(wildcard userland/cmds/mplay/*.c)
 APP_SRCS_fsck := $(wildcard lib/fsck_ext2fs/*.c lib/fsck_ext2fs/ufs/ext2fs/*.c userland/cmds/fsck/*.c)
 APP_CF_fsck += -fsigned-char -Ilib/fsck_ext2fs -Iuserland/cmds/fsck -DFSCK_OS32
 APP_LD_fsck := --wrap=main --wrap=pass1

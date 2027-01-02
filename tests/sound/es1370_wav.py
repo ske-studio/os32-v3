@@ -22,9 +22,9 @@ LIBS = ("libos32snd",)
 
 def build(config):
     product = ppc_output(config)
-    make(*PPC_MAKE, "IMAGE=" + config, *(str(product / f) for f in (
+    make(*PPC_MAKE, "userland-commands", "IMAGE=" + config, *(str(product / f) for f in (
         "hdd/LOADER.ELF", "hdd/PRODUCT.ELF", "root-manifest.json", "es1370.mod",
-        "user/cmds/mplay.bin", *("user/" + name + ".shlib" for name in LIBS))))
+        *("user/" + name + ".shlib" for name in LIBS))))
 
 
 def signal(n):
@@ -37,7 +37,7 @@ def play(product, directory):
         w.setparams((2, 2, RATE, 0, "NONE", ""))
         w.writeframes(b"".join(struct.pack("<hh", *signal(i)) for i in range(N)))
     files = {"/boot/es1370.mod": product / "es1370.mod", "/test/es.wav": source,
-             "/bin/mplay.bin": product / "user/cmds/mplay.bin"}
+             "/bin/mplay.bin": Path("build/out/os32-userland/ppc-powermac/mplay.bin")}
     for lib in LIBS:
         files["/sys/lib/" + lib + ".shlib"] = product / "user" / (lib + ".shlib")
     disk = product_disk(product, directory, files)

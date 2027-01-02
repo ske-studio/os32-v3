@@ -1,7 +1,7 @@
 # メディア再生 (コンテナ → デコーダー → 時計と出口) の設計
 
 > 状態: **現行 (2027-01-02)** — 段 1〜17 は main。絵を 18 枚ためる段 F1・F2 (U218) は実装済みで、G4 は音つきで飛ばし 0、Ra266 は未確認。受入の状態は票 TASK_MEDIA が持つ。
-> 略号: ML = userland/lib/media/、TP = lib/media/ (第三者の物)、GV = userland/lib/gfx/v2/、DS = docs/decisions/gui/DVD_SHADER_DESIGN.md、CDD = [CD_IMAGE_DESIGN](../fs/CD_IMAGE_DESIGN.md)、TD = [THREADS_DESIGN](../exec/THREADS_DESIGN.md) (確定・未着手)。
+> 略号: ML = os32-userland/userland/lib/media/、TP = os32-userland/lib/media/ (第三者の物)、GV = userland/lib/gfx/v2/、DS = docs/decisions/gui/DVD_SHADER_DESIGN.md、CDD = [CD_IMAGE_DESIGN](../fs/CD_IMAGE_DESIGN.md)、TD = [THREADS_DESIGN](../exec/THREADS_DESIGN.md) (確定・未着手)。段ごとの細部も同じで、移動前の相対パスは os32-userland/ の下と読む。
 > ユーザーの指示: 「あとマルチメディアデコーダーが無いことに気が付きました。いわゆるdirectshow的なやつです。」「divxを排除」「自分で組むときだけ」(H.264 と AAC)、「ベースライン」、「MMXやFPUがない機種は非対応でいい」。MP3 は minimp3 (C)。
 > 前提: 前景 1 本・協調切替、攻撃者なし、装置の故障の手当てなし (U71)、前の版との互換は考えない (U152)、両機種で同じ口・動き・文言、大きい単位でまとめて処理 (U194)、MIT 系の部品を先に (U198)、機能を先送りしない (U161)、登録検査は 1 つ (U156)。
 > 書き方: 測っていない数字は「見積もり」。まだ無い物は「新設」。OS32 のソースはパスと関数名で、版を固定した外部の手本は行番号で指す。
@@ -68,7 +68,7 @@
 | .mkv (`mr_mkv`、14) | MP2/3、AC-3、PCM、AAC (旗) | MPEG-1・2、H.264 (旗) |
 | .avi・.ts (`mr_avi`・`mr_ts`、15) | MP1/2/3、AC-3、PCM (AVI)、AAC (旗。.ts は ADTS、.avi は設定つきの生の AAC) | MPEG-1・2 (H.264 は断る、U208) |
 ## 3. 境目
-### 3-1 公開の口 (sdk/include/os32/os32_media.h、C89。宣言はヘッダが持つ)
+### 3-1 公開の口 (os32-userland/userland/lib/media/os32_media.h、C89。宣言はヘッダが持つ)
 | 口 | 戻り値 (0 = 成功。名前は OS32_ERR_*) |
 |---|---|
 | `media_open` | NOTFOUND・IO = 無い・読めない・頭が合わない (`*m` = 0)。NOSYS = どの流れも解けない、または x86 で MMX か FPU が無い (**`*m` は返る**。`media_info` で形式名と理由が引け、`media_close` で片付ける)。INVAL = 引数が 0、NOAUDIO と NOVIDEO の両方。NOSPC = メモリが取れない (`*m` = 0、取った物は返してある) |
@@ -153,8 +153,8 @@
 ## 6. 既定で組まない部品と文言
 | 事 | 決め |
 |---|---|
-| 切り替え | `MEDIA_PATENT=1` の 1 つ (既定 0 = 入れない)。効くのは formats.c の 2 行 (`md_aac`・`md_h264`) とリンクする物だけ (assets/filetypes の .aac・.m4a はいつも載せる。作り方は [段 12 の細部](MEDIA_STAGE12_DESIGN.md) §5-2)。デコーダーや mplay に `#ifdef` を散らさない。表に行が無い `MC_H264`・`MC_AAC` は `MW_NOTBUILT`、ほかは `MW_UNKNOWN` (デコーダーの行に特許の印は持たない)。旗ごとに .o の名前を分ける |
-| 腐らせない | ソースは TP/h264bsd・TP/aacdec に置く。両機種の `make all` は 2 本を .o まで組み、`libos32media.a` にも mplay にも入れない。`programs` は build/app-rules.mk の media-patent.ok で、mplay.elf に 2 本の記号があるかを旗と突き合わせる |
+| 切り替え | `MEDIA_PATENT=1` の 1 つ (既定 0 = 入れない)。効くのは formats.c の 2 行 (`md_aac`・`md_h264`) とリンクする物だけ (assets/filetypes の .aac・.m4a はいつも載せる。作り方は [段 12 の細部](MEDIA_STAGE12_DESIGN.md) §5-2)。デコーダーや mplay に `#ifdef` を散らさない。表に行が無い `MC_H264`・`MC_AAC` は `MW_NOTBUILT`、ほかは `MW_UNKNOWN` (デコーダーの行に特許の印は持たない)。旗を替えると formats.o を組み直す |
+| 組み方 | os32-userland/utils.mk は MEDIA_PATENT=1 の時だけ TP/h264bsd・TP/aacdec を組んで mplay に結ぶ。記号の自動検査はない |
 | CPU の確かめ | `media_open` の頭で `os32_cpu_caps` (sdk/include/os32/os32_cpu.h) を 1 回。x86 で FPU か MMX が無ければ NOSYS (`cpu_ok` = 0)。PowerMac には掛けない |
 
 | 場面 | 文言 (両機種同じ) | 終了値 |
@@ -217,7 +217,7 @@ Ra266 = Pentium II 266 + GeForce 6200。SimpleMPEG と復元だけの行の出�
 - NP21/W は、hal-emu なら圧縮のまま渡し (§4)、PEGC は CPU の道なので遅い。届かない時の見え方: 音を優先し、絵は B の絵が抜けて動きが粗くなる。H.264 は 1 秒を超えて遅れると、次の鍵の絵 (数秒先の事がある) まで絵が止まる。終わった時に飛ばした枚数が出る。
 ## 8. コマンドと GUI
 ```
-mplay [-i] [-a|-v] [-r] [-t 分:秒] [-n 曲[-曲]] FILE...     (userland/cmds/mplay/。build/app.conf は `userland/cmds/mplay 130 524288 gfx`)
+mplay [-i] [-a|-v] [-r] [-t 分:秒] [-n 曲[-曲]] FILE...     (os32-userland/userland/cmds/mplay/。MK_mplay := --api 130 --heap 524288 --gfx)
   -i 情報だけ出して終わる   -r 繰り返す (並びの最後の次は最初の FILE を開き直す。FILE が CD の像 1 つだけの時は CDP_REPEAT で継ぎ目なし)   -t 始める位置   -n CD の像で鳴らす曲の範囲 (無ければ音の曲を全部。CD の像でない FILE が 1 つでもあれば、鳴らす前に使い方の誤り)。FILE を並べると順に流す
 鍵:   空白 = 一時停止・再開   ← → = 10 秒戻る・送る   ↑ ↓ = 音量 ±2 dB   n・p = 次・前 (CD の像では範囲の中の曲。端を越える n は次のファイルか終わり、最初の曲の p は、同じ引数から展開した前の項目があればそこへ、無ければその曲の頭。ほかのファイルでは次・前のファイル、最初のファイルの p は頭から)   q・ESC = 終わる
 表示: 音だけ = 1 行を 1 秒ごとに書き換え「名前  01:23 / 04:56  MP3 44.1kHz 2ch 192kbps」。CD の像は名前の後に「曲 05/29」。止めている間は行の頭に「[停止]」。名前はパスの最後の部分だけで、行が 79 桁に収まるように切る (全角は 2 桁)。動画 = 全画面で絵だけ。画面の大きさは次の 1 つの規則で決める (U217): 動画を装置の回路で出せて、今の画面では縮めになる時だけ、縮めずに入る一番小さい画面へ、ファイルを開いた後・絵を出す前に替える (hal-emu だけは、色数のためにもう 1 回替わる) (720×480 と 720×576 は、4:3 が 800×600、16:9 が 1024×768。Rage 128 の 720×480 の 16:9 だけ 960×600)。回路の無い装置と、収まる動画は今の大きさのまま。Trident の重ね合わせ回路が受ける元の絵の幅は最大 384 画素。これを超える動画は 4:3 でも 16:9 でも今の画面 (既定は 640×480) に収めて CPU で描く。mplay が最初の動画で画面を開き、同じ大きさの 16 bit のモードへ替え (16 bit が取れない時と、MPEG の復元は装置でできるのに 16 bit では画面へ写せない時は 32 bit。どれも取れなければ今のまま)、mplay の終わりまで閉じない。動画の後の音だけの曲の間は画面は黒く、行は出さない。16 色の画面は絵を断り、音があれば音だけ流す (細部 §3-2・§6)
@@ -248,7 +248,7 @@ mplay [-i] [-a|-v] [-r] [-t 分:秒] [-n 曲[-曲]] FILE...     (userland/cmds/m
 | RAM: H.264 320×240 (旗) | 約 8 MB | 同じ程度 | 主記憶の面 20 枚 約 2.4 MB + 置き場・印・PCM 約 4.3 MB + h264bsd の中の面 0.6 MB (参照 3 枚) + 像 |
 - ヒープは実行中に `mem_map` で伸びるので (docs/09_exec.md 冒頭の表の「ヒープ」の行)、app.conf の値は初めの分だけでよい。大きい確保は 1 つが領域 1 本で、上限は AS ごとに 32 本 (sys/include/appmem_types.h の `APPMEM_EXTENT_MAX`)。復元の面は `gfx2_surface_create` で取り、この表には数えない。置き場と PCM は大きくなったが確保の数は前と同じで、15 本前後 (見積もり)。2 時間の MP4 は索引の表が数 MiB 増える (解ける流れの分だけ読む)。片方の流れが来ないファイルでは、置き場が絵は 4,864 KiB、音は 4 MiB まで伸びる。必要な分だけ展開する仕組みは作らない (720×480 の対象は 32 MB 以上の機体。装置の大きさごとの見込みは [18 枚の設計](MEDIA_QUEUE_DESIGN.md) §3)。
 ## 11. ファイル (自作 計 約 6,600 行、見積もり)
-- 音と動画の本体は ML/ (読み手 `mr_*.c`、デコーダーと包み `md_*.c`、表 formats.c)、第三者の物は TP/<名>/ と lib/dr_flac/、命令は userland/cmds/mplay/。
+- 音と動画の本体は ML/ (読み手 `mr_*.c`、デコーダーと包み `md_*.c`、表 formats.c)、第三者の物は TP/<名>/ と lib/dr_flac/、命令は os32-userland/userland/cmds/mplay/。
 - これから足す: docs/design/userland/lib/media.md (この設計を畳む先)。
 - 検査 `ring3_instructions` の `MMX` の表: MMX を使う関数と、cpuid を展開する `media_open` を名前で足す。MMX の変換は noinline の固有の名前の関数に置く (例 `md_pcm_convert`)。後の段でも MMX の関数を足したら同じ。
 ## 12. 段 (1 段は半日〜1 日。どの段も両機種の `make all` と、両機種で同じ手順の受入)

@@ -569,9 +569,6 @@ filesystem:
       guest: /bin/cfg.bin
       tags: [base]
     # --- 一般プログラム → /bin/ ---
-    - host: "{user}/cmds/mplay.bin"
-      guest: /bin/mplay.bin
-      tags: [programs]
     - host: "{user}/cmds/cdimg.bin"
       guest: /bin/cdimg.bin
       tags: [programs]

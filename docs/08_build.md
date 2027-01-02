@@ -79,7 +79,7 @@ SHA-256 を照合。第三者ミラーは使わない。プロキシは `https_p
 ### §8-2 ビルドパイプライン
 
 `libos32cmd.shlib` と同じ版の `cmd_imports.h` から `shared.o` を組み、SDK に収める。
-os32-userland は `SHARED ?= $(NAMES)` で C コマンド 48 本にこの起動部品を使う。
+os32-userland は `SHARED ?= $(filter-out mplay,$(NAMES))` で mplay を除く C コマンド 48 本にこの起動部品を使う。
 ライブラリ本体は Normal の `/sys/lib` に置き、SDK・Minimal・起動 FD には入れない。
 シェルと内蔵コマンド、復旧用の hsync、Rust アプリは引き続き静的にリンクする。
 
@@ -838,6 +838,8 @@ python3 tools/mkpkg.py --list packages/NORMAL.PKG                # 中身の一�
 | `GUI.PKG` | `gui` — gshell、libos32gui.shlib、shlib を使うアプリ (filer / edit_gui / about / 端末 t5a_display)。shlib を使う試験アプリ (gui_demo / gdi_test / v12_api_test …) は `test` のまま DEBUG | 2. Normal 以上 | 13 本 / 3,139,217 B (2026-12-24) |
 | `NORMAL.PKG` | `programs` / `docs` / `data` — コマンドとアプリ (sh / more / find / sort / head / tail / wc / tee / touch / sleep / diff / du / cal / man / ime / v86 …)、man ページ、FEP 辞書 (NORMAL2.PKG に `kkc.dic` と `kkc.con` を収め、ゲストの `/db/` に置く)。**TTF は入れない** (2026-09-30: 日本語 OpenType は同梱しない、サブセット TTF は廃止) | 2. Normal 以上 | 95 本 / 6,569,090 B (2026-09-30、サブセット TTF 3,348,916 B と MGX 7 本を外した後。外す前は 10,130,774 B) |
 | `DEBUG.PKG` | `test` — 試験バイナリと試験用データ | 3. Full | PC-98 は 108 本 / 1,438,543 B、PowerMac は 91 本 / 2,057,762 B (2026-12-25) |
+
+CD の大きさは 630 MB (容量 700 MB の 9 割) まで気にしない (U225)。
 
 cdinst の展開は依存の順 BOOT → MINIMAL → GUI → NORMAL → DEBUG。Minimal だけの HDD で
 `/etc/system.cfg` が `GUI=1` でも、gshell が無いのでカーネルは `gshell load failed -> CUI shell`

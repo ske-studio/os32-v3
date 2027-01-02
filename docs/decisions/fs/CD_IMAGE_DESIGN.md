@@ -169,7 +169,7 @@ mplay:     sndl_init → src_cd_open (cd_open → out_open(44100) → cdp_start)
 | userland/lib/cd/cd_core.c (新設) | `cd_open` と振り分け、単独、表の 3 関数、読み、`cd_read_raw`・`cd_read_data`・`cd_data_map`・`cd_toc`・`cd_close` | 400 |
 | userland/lib/cd/cd_text.c・cd_wave.c・cd_flac.c・cd_play.c (新設) | §5 | 70・70・90・220 |
 | userland/lib/cd/cd_cue.c・cd_toc.c・cd_ccd.c・cd_mds.c・cd_nrg.c・cd_cdi.c・cd_gdi.c (新設) | 記述 → 区間の表 | 260・160・130・150・180・170・70 |
-| userland/cmds/cdimg.c (新設) | 引数、`-l`・`-a`・`-x` (再生の表示と鍵は userland/cmds/mplay/) | 180 |
+| userland/cmds/cdimg.c (新設) | 引数、`-l`・`-a`・`-x` (再生の表示と鍵は os32-userland/userland/cmds/mplay/) | 180 |
 | build/libs.mk・apps.mk・app.conf・sources/ownership.mk、userland/deploy.yaml、LICENSES/、lib/dr_flac/ (無改変 13,096 行) | §7 | +15 |
 | tools/cdimg/mkcdtest.py (新設、登録しない) | 受入の像を作る台本 | 250 |
 | docs/06_filesystem.md §6-6、docs/manpages/losetup.1・cdimg.1 (新設)、sdk/README.md、docs/KAPI_SPEC.md §3-2、持越し台帳 | 文書 | — |

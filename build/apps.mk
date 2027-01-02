@@ -20,14 +20,6 @@ APP_CF_lz4 := -Ilib -Isys/kern
 APP_IN_lz4 = $(LIB_PREFIX)lib/lz4_prog.o
 APP_DEP_v86 = userland/lib/snd/sndreset.h
 APP_DEP_lanbench := userland/diag/lanbench_core.h lib/crc32_core.inc
-APP_CF_mplay = -Ilib
-APP_DEP_mplay = lib/utf8.h $(SDK_KAPI_HDR)
-APP_IN_mplay = $(APP_OUT)/lib/rt/out.o
-APP_GRP_mplay = $(LIBDIR)/libos32media.a $(LIBDIR)/libos32cd.a $(LIBDIR)/libos32sndl.a $(UTF8_OBJ) $(LIBDIR)/libnestegg.a $(LIBDIR)/libtremor.a $(LIBDIR)/libdrflac.a $(LIBDIR)/libac3.a $(GFX2_OBJ)
-ifeq ($(MEDIA_PATENT),1)
-APP_IN_mplay += $(PAT_FORMATS)
-APP_GRP_mplay += $(LIBDIR)/libos32mediapat.a
-endif
 APP_GRP_cdimg = $(LIBDIR)/libos32cd.a $(UTF8_OBJ) $(LIBDIR)/libdrflac.a
 APP_GRP_sndl_test = $(SNDL_FAULT) $(LIBDIR)/libos32sndl.a
 APP_DEP_sndl_test := userland/diag/sndl_midi.inc
@@ -45,7 +37,7 @@ APP_IN_hexdump = $(APP_OUT)/lib/rt/out.o
 APP_IN_less = $(APP_OUT)/lib/rt/out.o $(UTF8_OBJ)
 APP_CF_less = -Os -Ilib
 APP_DEP_less = lib/utf8.h
-APP_MSG_NAMES := mplay cdimg g3ddemo less hexdump grep fsck fdisk v86
+APP_MSG_NAMES := cdimg g3ddemo less hexdump grep fsck fdisk v86
 define APP_MESSAGES
 APP_CF_$(1) += -Ibuild/out/gen/i18n
 APP_GRP_$(1) += $$(LIBMSG_OBJ)

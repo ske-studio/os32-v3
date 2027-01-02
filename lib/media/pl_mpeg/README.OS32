@@ -1,9 +1,0 @@
-PL_MPEG (https://github.com/phoboslab/pl_mpeg), c871f2b
-pl_mpeg.h is unmodified. SHA-256:
-3a8cb30c83c2a1147719c30fe0c8b93da2987aa43140077c575b39aaa75fc2c9
-SPDX-License-Identifier: MIT
-Dominic Szablewski - https://phoboslab.org
-See LICENSES/pl_mpeg.txt.
-
-userland/lib/media/md_plm.c defines PLM_NO_STDIO and PL_MPEG_IMPLEMENTATION.
-Only the VLC, zig-zag and quantization tables are used, via mpv_plm_tree.
