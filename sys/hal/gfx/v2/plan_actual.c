@@ -118,7 +118,7 @@ int gfx2_plan_surface(struct gfx2_adapter *a, u32 sid, u32 owner, int write,
         return OS32_ERR_BUSY;
     if (s->state != GFX2_ST_IDLE && s->state != GFX2_ST_LOCKED_RO) return OS32_ERR_STALE;
     *out = s;
-    v->base = s->kva ? s->kva : (u8 *)(uptr)s->map_va;
+    v->base = s->kva ? s->kva : (u8 *)(uptr)s->map_va + s->lead;
     v->pitch = s->pitch; v->w = s->w; v->h = s->h; v->fmt = s->fmt;
     if (s->role == GFX2_ROLE_DRAW) {
         struct gfx2_binding *binding;
@@ -597,9 +597,12 @@ int gfx2_plan_band(struct gfx2_adapter *a, struct gfx2_ext_exec *r)
             e->planemask != gfx2_surface_mask(a, e->dst) ||
             (depends & 0x5555)) p->get[2] = surface_edge(e->dst, 0);
         p->dense = dense_output(e);
-        if (!p->dense && !p->get[2] && o->op != GFX2_OP_LINE &&
-            (e->dst->role == GFX2_ROLE_DRAW ? a->head[e->dst->head].binding.backing != NULL :
-                                              e->dst->pool == GFX2_POOL_VRAM)) {
+        /* Preserve the background once per band for transparent RAM glyphs. */
+        bool ram_mono = o->op == GFX2_OP_MONO && p->put == EDGE_ROWS &&
+                        e->dst->pool == GFX2_POOL_SYSMEM;
+        bool backed = p->put == EDGE_ROWS ? a->head[e->dst->head].binding.backing != NULL :
+                                            e->dst->pool == GFX2_POOL_VRAM;
+        if (!p->dense && o->op != GFX2_OP_LINE && (ram_mono || (!p->get[2] && backed))) {
             p->get[2] = surface_edge(e->dst, 0);
             p->dense = 1;
         }

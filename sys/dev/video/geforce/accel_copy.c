@@ -23,16 +23,20 @@ int gf3_copy_check(struct gf3_ctx *c, const struct gf3_surface *src,
                    const struct gf3_surface *dst, struct gf3_rect sr, u32 dx, u32 dy)
 {
     struct gf3_format sf, df;
-    struct gf3_span ss, ds, full;
+    struct gf3_span ss, ds;
     int rc;
-    rc = gf3_surface_check(c, src, (struct gf3_rect){0, 0, src->width, src->height}, GF3_USE_2D, &sf, &full);
-    if (rc) return rc;
     rc = gf3_surface_check(c, src, sr, GF3_USE_2D, &sf, &ss);
     if (rc) return rc;
-    rc = gf3_surface_check(c, dst, (struct gf3_rect){0, 0, dst->width, dst->height}, GF3_USE_2D, &df, &full);
-    if (rc) return rc;
+    if (!dst) return GF3_EINVAL;
+    if (src->width > U16_MAX || src->height > U16_MAX) return GF3_ERANGE;
+    if (src == dst) {
+        if (dx > dst->width || sr.w > dst->width - dx ||
+            dy > dst->height || sr.h > dst->height - dy) return GF3_ERANGE;
+        return 0;
+    }
     rc = gf3_surface_check(c, dst, (struct gf3_rect){dx, dy, sr.w, sr.h}, GF3_USE_2D, &df, &ds);
     if (rc) return rc;
+    if (dst->width > U16_MAX || dst->height > U16_MAX) return GF3_ERANGE;
     if (src->fmt != dst->fmt) return GF3_EFORMAT;
     if ((src->dma ? src->dma : GF3_HANDLE_VRAM_DMA) ==
         (dst->dma ? dst->dma : GF3_HANDLE_VRAM_DMA) && copy_overlap(&ss, &ds) &&
@@ -44,8 +48,8 @@ int gf3_copy_check(struct gf3_ctx *c, const struct gf3_surface *src,
 }
 
 int gf3_copy_emit(struct gf3_ctx *c, const struct gf3_surface *src,
-             const struct gf3_surface *dst, struct gf3_rect sr,
-             u32 dx, u32 dy, u8 alu, u32 mask, u32 dl)
+                  const struct gf3_surface *dst, struct gf3_rect sr,
+                  u32 dx, u32 dy, u8 alu, u32 mask, u32 dl)
 {
     int rc;
     if (!c) return GF3_EINVAL;
@@ -58,8 +62,6 @@ int gf3_copy_emit(struct gf3_ctx *c, const struct gf3_surface *src,
     if (c->ch->state != GF2_RUN) { rc = GF3_ESTATE; goto out; }
     if (!sr.w || !sr.h) { rc = 0; goto out; }
 
-    rc = gf3_copy_check(c, src, dst, sr, dx, dy);
-    if (rc) goto out;
     if (alu != GF3_ALU_KEEP) {
         rc = gf3_rop_set(c, GF3_SUBC_BLIT, alu, mask, dst->fmt, dl);
         if (rc) goto out;
@@ -78,8 +80,14 @@ int gf3_copy(struct gf3_ctx *c, const struct gf3_surface *src,
              const struct gf3_surface *dst, struct gf3_rect sr,
              u32 dx, u32 dy, u8 alu, u32 mask, u32 dl)
 {
-    int rc = gf3_copy_emit(c, src, dst, sr, dx, dy, alu, mask, dl);
     struct gf2_fence fence;
+    int rc;
+    if (!c) return GF3_EINVAL;
+    if (sr.w && sr.h) {
+        rc = gf3_copy_check(c, src, dst, sr, dx, dy);
+        if (rc) return c->last_rc = rc;
+    }
+    rc = gf3_copy_emit(c, src, dst, sr, dx, dy, alu, mask, dl);
     if (rc || !sr.w || !sr.h) return rc;
     rc = gf2_fence_emit(c->ch, &fence, dl);
     if (!rc) rc = gf2_fence_wait(c->ch, fence, dl);

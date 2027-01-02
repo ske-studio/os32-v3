@@ -88,13 +88,19 @@ int tri_rop_index(u32 rop3, bool copy)
 
 #define TRY(op) do { int rc_ = (op); if (rc_) return rc_; } while (0)
 
-/* Count accesses actually dispatched, including failed device accesses. */
+/* Bind validates the entire register aperture. All GE offsets are
+ * width-aligned constants within it. Keep the callback for emulated I/O. */
 #define GE_WRITE(bits) \
 static int ge_write##bits(struct trident_device *d, u32 reg, u##bits value) \
 { \
+    if (d && d->io == &trident_mmio_io) { \
+        KDEBUG_ACCOUNT(++d->accel.io_accesses); \
+        *(volatile u##bits *)(d->res->regs + reg) = value; \
+        return TRI_OK; \
+    } \
     if (!d || !d->io || !d->io->write##bits) return TRI_E_INVAL; \
     KDEBUG_ACCOUNT(++d->accel.io_accesses); \
-    return trident_write##bits(d, TRI_SPACE_REGS, reg, value); \
+    return d->io->write##bits(d->io_opaque, TRI_SPACE_REGS, reg, value); \
 }
 GE_WRITE(8)
 GE_WRITE(16)

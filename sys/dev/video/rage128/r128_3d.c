@@ -7,6 +7,15 @@ int r128_3d_layout(void *ctx, const struct gfx2_surf *s, struct gfx2_surf_layout
 {
     (void)ctx;
     if (s->tiling) return OS32_ERR_NOSYS;
+    if (s->pool == GFX2_POOL_GART && s->shape == GFX2_SHAPE_2D &&
+        s->levels == 1 && s->samples == 1 && s->fmt == GFX2_FMT_INDEX8 &&
+        !(s->w & 3) && s->w <= 16384 - 32) {
+        u32 pitch = (s->w + 32 + 15) & ~15u;
+        out->align = 32;
+        out->bytes = pitch * s->h;
+        out->level[0] = (GFX2_SurfaceLevel){32, pitch, out->bytes - 32};
+        return 0;
+    }
     if (s->usage & GFX2_USE_TEXTURE) return r128_3d_tex_layout(s, out);
     out->align = 32;
     out->flags = 0;

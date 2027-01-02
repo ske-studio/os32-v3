@@ -9,6 +9,7 @@ thread_local! {
     static EXIT_ARG: Cell<u32> = const { Cell::new(0) };
     static EXEC_RC: Cell<i32> = const { Cell::new(2) };
     static FAIL_STEP: Cell<i32> = const { Cell::new(0) };
+    static OWNER: Cell<i32> = const { Cell::new(1) };
     static ARMED: Cell<bool> = const { Cell::new(false) };
     static TRACE: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
 }
@@ -151,6 +152,7 @@ mod ffi {
 }
 
 mod gx {
+    pub fn screen_owner() -> i32 { super::OWNER.get() }
     use super::{ffi, record, wm::Rect};
     extern "C" {
         fn gx_flush() -> i32;
@@ -213,10 +215,14 @@ fn park() {
     assert!(ARMED.get());
     assert_eq!(fullscreen::owner(), 2);
     assert!(!fullscreen_restore_pending());
+    drawing(true);
+    OWNER.set(2);
+    after_exec(wm::g());
     drawing(false);
 }
 
 fn exit(arg: u32) {
+    OWNER.set(1);
     ARMED.set(false);
     assert_eq!(gshell_gui_handler(80, arg, 2), 0);
     assert_eq!(trace(), ["visible"]);
@@ -241,12 +247,12 @@ fn main() {
     for (step, n) in [(4, 1), (1, 3), (2, 4), (5, 5)] {
         FAIL_STEP.set(step);
         assert_eq!(launch(2), -step);
-        assert_eq!(trace(), [&order[..n], &["show"]].concat());
+        assert_eq!(trace(), &order[..n]);
         FAIL_STEP.set(0);
         drawing(true);
     }
     assert_eq!(launch(-8), -8);
-    assert_eq!(trace(), ["dirty", "queue", "flush", "quiesce", "arm", "exec", "cancel", "show"]);
+    assert_eq!(trace(), ["dirty", "queue", "flush", "quiesce", "arm", "exec", "cancel"]);
     drawing(true);
     park();
     assert_eq!(launch(3), ffi::OS32_ERR_BUSY);
@@ -261,11 +267,11 @@ fn main() {
     assert!(!after_exec(wm::g()));
     assert_eq!(wm::g().wheel_acc, 0, "wheel after fullscreen");
     assert!(wm::g().suppress_repeat[0]);
-    assert_eq!(trace(), ["show"]);
+    assert!(trace().is_empty());
     drawing(true);
 
     assert_eq!(launch(0), 0);
-    assert_eq!(trace(), ["dirty", "queue", "flush", "quiesce", "arm", "exec", "visible", "show"]);
+    assert_eq!(trace(), ["dirty", "queue", "flush", "quiesce", "arm", "exec", "visible"]);
     drawing(true);
     EXIT_ARG.set(1 << 31);
     wm::g().suppress_repeat.fill(false);
@@ -280,7 +286,7 @@ fn main() {
     assert_eq!(launch(-8), -8);
     assert!(!after_exec(wm::g()));
     assert_eq!(trace(), ["rebind", "visible", "composite", "show", "bind", "dirty", "queue", "flush",
-                         "quiesce", "arm", "exec", "cancel", "show"]);
+                         "quiesce", "arm", "exec", "cancel"]);
     assert!(!gx::current().empty);
     drawing(true);
 

@@ -556,18 +556,19 @@ pub fn held(st: &GuiState) -> bool {
 
 fn head(st: &GuiState) -> i32 {
     let front = st.front_owner();
-    let full = crate::fullscreen::owner();
+    let full = if crate::fullscreen::active() { crate::fullscreen::owner() } else { 0 };
     if full != 0 && !chain_contains(front, full) { full } else { front }
 }
 
 // X1 cannot query launch_child. Cache both inputs to the head selection.
 pub fn refresh(st: &GuiState) {
     let mut fam = [false; MAX_APPS];
-    let mut id = head(st);
-    for _ in 0..MAX_APPS {
-        let Some(i) = idx(id) else { break };
-        fam[i] = true;
-        id = unsafe { (os32api::api().launch_child)(id) };
+    for mut id in [head(st), crate::fullscreen::owner()] {
+        for _ in 0..MAX_APPS {
+            let Some(i) = idx(id) else { break };
+            fam[i] = true;
+            id = unsafe { (os32api::api().launch_child)(id) };
+        }
     }
     m().fam = fam;
     m().fam_head = (st.front_owner(), crate::fullscreen::owner());
@@ -1141,7 +1142,7 @@ pub fn resume_one(st: &mut GuiState) -> bool {
         return true;
     }
     if drain_top_level() {
-        if crate::fullscreen::active() {
+        if crate::fullscreen::restore_pending() {
             crate::after_exec(st);
         }
         return true;

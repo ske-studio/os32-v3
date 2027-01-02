@@ -364,7 +364,7 @@ fn standalone_loop(st: &mut wm::GuiState) -> bool {
              * どれもここでしか通らない。 */
             drain_launch_requests(st);
             /* kill / fault で exec の復帰点を通らない場合も内部80を処理する。 */
-            if fullscreen::active() {
+            if fullscreen::restore_pending() {
                 after_exec(st);
             }
         }
@@ -446,7 +446,7 @@ pub(crate) enum LaunchVia {
 /// `path` は**この関数の呼び出し元が用意した NUL 終端の私有バッファ**
 /// (契約 §7.1 の 3)。
 fn run_program(st: &mut wm::GuiState, path: &[u8; 256], via: LaunchVia) -> i32 {
-    let active = after_exec(st);
+    after_exec(st);
     if st.quit { return OS32_ERR_INVAL; }
     if via == LaunchVia::Wm && !wm::may_leave(st, 0) { return RUN_REFUSED; }
     /* 前のアプリ宛の CTRL+STOP を持ち越さない (カーネル側 g_ring3_abort_req と同じ扱い)。 */
@@ -465,14 +465,7 @@ fn run_program(st: &mut wm::GuiState, path: &[u8; 256], via: LaunchVia) -> i32 {
             notify_cui_only(st, path);
             return RUN_REFUSED;
         }
-        os32x::Kind::FullScreen => {
-            // 親の画像を非表示のまま保管する。通常の窓では表示を保つ。
-            if !active { cursor::hide(st); }
-            if let Err(rc) = fullscreen::reserve(st) {
-                if !active { cursor::show(st); }
-                return rc;
-            }
-        }
+        os32x::Kind::FullScreen => if let Err(rc) = fullscreen::reserve(st) { return rc; },
         os32x::Kind::Plain => {}
     }
     /* `exec_start` は「アプリが最初に park する」まで戻らない。その間、走って
@@ -489,7 +482,6 @@ fn run_program(st: &mut wm::GuiState, path: &[u8; 256], via: LaunchVia) -> i32 {
     if matches!(kind, os32x::Kind::FullScreen) {
         fullscreen::notify_on_failure(via == LaunchVia::Wm && !modal::screen::running());
         fullscreen::launch_returned(rc);
-        if rc < 0 && !fullscreen::active() { cursor::show(st); }
     }
     if rc < 0 {
         return rc;
@@ -521,12 +513,8 @@ pub(crate) fn after_exec(st: &mut wm::GuiState) -> bool {
     }
     match change {
         fullscreen::Change::Restored => restore_screen(st),
-        // 子が DRAW を取得せず終了した場合、親の GX はそのまま使える。
-        fullscreen::Change::None if pending => {
-            cursor::show(st);
-            if failed {
-                modal::open_wm_message(st, GUI_MODAL_OK, msg::tr0(msg::m::LAUNCH_FAILED), modal::WM_PURPOSE_NOTIFY);
-            }
+        fullscreen::Change::None if pending && failed => {
+            modal::open_wm_message(st, GUI_MODAL_OK, msg::tr0(msg::m::LAUNCH_FAILED), modal::WM_PURPOSE_NOTIFY);
         }
         _ => {}
     }

@@ -88,14 +88,18 @@ int gf3_surface_check(struct gf3_ctx *c, const struct gf3_surface *s,
         } else if (r.x > U16_MAX || r.y > U16_MAX || r.w > U16_MAX || r.h > U16_MAX)
             return GF3_ERANGE;
     }
-    u32 xbytes = r.x*f.cpp;
-    if (r.y && s->pitch > U32_MAX/r.y) return GF3_ERANGE;
-    u32 rel = r.y*s->pitch;
-    if (xbytes > U32_MAX-rel) return GF3_ERANGE;
-    rel += xbytes;
-    rc = gf3_span_check(rel, s->bytes, s->pitch, r.w*f.cpp, r.h, &part);
-    if (rc) return rc;
-    part.off += s->off;
+    /* The nonempty rectangle lies in full, whose final byte already fits. */
+    u32 bytes = r.w * f.cpp;
+    if (r.w && r.h) {
+        part = (struct gf3_span){s->off + r.y*s->pitch + r.x*f.cpp, bytes,
+                                 s->pitch, r.h, (r.h - 1)*s->pitch + bytes};
+    } else {
+        u32 xbytes = r.x*f.cpp;
+        if (r.y && s->pitch > (U32_MAX - xbytes) / r.y) return GF3_ERANGE;
+        rc = gf3_span_check(r.y*s->pitch + xbytes, s->bytes, s->pitch, bytes, r.h, &part);
+        if (rc) return rc;
+        part.off += s->off;
+    }
     *fmt = f; *span = part;
     return 0;
 }
@@ -109,14 +113,13 @@ int gf3_surface_set(struct gf3_ctx *c, const struct gf3_surface *src,
                     const struct gf3_surface *dst, bool gdi, u32 dl)
 {
     if (!c || !c->ch || !src || !dst) return GF3_EINVAL;
-    struct gf3_format sf, df;
-    struct gf3_span ss, ds;
-    enum gf3_surface_use use = gdi ? GF3_USE_GDI : GF3_USE_2D;
-    int rc = gf3_surface_check(c, src, (struct gf3_rect){0,0,src->width,src->height}, use, &sf, &ss);
+    /* Each caller checked the rectangle (including the full backing span)
+     * before issuing. Only the full SF dimensions remain to be narrowed. */
+    if ((src->width | src->height | dst->width | dst->height) > U16_MAX)
+        return GF3_ERANGE;
+    struct gf3_format sf;
+    int rc = gf3_format_get(src->fmt, &sf);
     if (rc) return rc;
-    rc = gf3_surface_check(c, dst, (struct gf3_rect){0,0,dst->width,dst->height}, use, &df, &ds);
-    if (rc) return rc;
-    if (src->fmt != dst->fmt) return GF3_EFORMAT;
     u32 dma[2] = {GF3_HANDLE_VRAM_DMA, GF3_HANDLE_VRAM_DMA};
     rc = gf2_emit(c->ch, GF3_SUBC_SURFACE2D, GF3_SF2D_DMA_SOURCE, false, dma, 2, dl);
     if (rc) return rc;

@@ -34,7 +34,7 @@ PC-9821 と PowerMac G4 は ILP32、native endian、C ABI。公開 C ヘッダ�
 |gfx2_extended(W a,W gen,const GFX2_ExtHeader *cmd)|新設 GFX2_ExtHeader（C/Rust 共通）は W code,bytes の8B、in size=8。code@0、bytes@4。payload は各詳細票。|
 |gfx2_ext_caps(W a,W gen,W code,GFX2_ExtCaps *out)|out 16B、W hw,now_hw,now_sw,exact。offset 0,4,8,12、各0/1。hw は当該装置で証拠あり、now は現在の提供経路の存在、exact は公開の厳密結果を提供可。個々の面での発行可否は別途判定。|
 |gfx2_check_actual(W a,W gen,const GFX2_Op *op,W *how)|in 80B/out 4B。実 sid・owner・pool・範囲・alias を submit と同じ planner で解決する読み取り専用照会。割当・発行・fence・dirty の変更なし。how を書くのは 0 を返す時だけで、負 rc では出力に触れない。|
-|gfx2_present_draw(W a,W head,i16 x,i16 y,u16 w,u16 h)|引数は gfx2_present と同型。所有者の有効 grant で、現 DRAW の dirty を現 front へ確定。戻りは確定の発行まで。GeForce の完了は画面の面と描画面の fence が守り、次に触る側が待つ。入口は既存の context を owner の照合つきで通す（raw の gfx2_present は owner を照合しない。詳細1 §2.3 の手順 1）。|
+|gfx2_present_draw(W a,W head,i16 x,i16 y,u16 w,u16 h)|引数は gfx2_present と同型。所有者の有効 grant で、現 DRAW の dirty を現 front へ確定。戻りは確定の発行まで。present は同期。GeForce と Rage 128 の対応する経路は present_emit で発行までにし、画面の面と描画面の fence を CPU アクセス・flip・解放の前に待つ。入口は既存の context を owner の照合つきで通す（raw の gfx2_present は owner を照合しない。詳細1 §2.3 の手順 1）。|
 |gfx2_surface_free_ref(W a,W alloc_ag,W sid,W sg,W *gone)|USER 専用、out 4 B。K0a の版98で予約し4aまでは NOSYS・out 不変。4a は受理時に 0/gone=1、消滅は STALE/1、生存する所属・世代違いは STALE/0、他 owner は BUSY/0。出力範囲は回収前に検証。|
 
 USER の呼出しは、本体の前に既存の生成 wrapper（sys/kapi/kapi_generated.c）を通る。wrapper は出力先の範囲（gfx2_session_info の out、gfx2_check_actual の how、submit の done・fence、gfx2_palette_get の rgb）と構造体の入力の範囲（gfx2_check_actual の op 80 B、gfx2_extended の cmd 8 B、submit の ops）を先に確かめ、外れていれば呼び手を kill する（戻らない。gfx2_palette_get は count>256 の INVAL も wrapper が先、詳細1 §2.4）。上の表と各詳細・境目の表が書く rc の順は、wrapper を通った後の本体の順で、照合する所は HAL の直呼び（host の fixture）と WM の表の thunk。USER の不正な出力先は、本体の INVAL ではなく kill になる（今の動き。KAPI の宣言と wrapper は変えない）。op の中の data（HOSTDATA の入力、READBACK の出力先、SET_PATTERN の柄）の範囲は本体が確かめて INVAL。
@@ -100,7 +100,7 @@ GUI protocol 3 を os32_gui_shared.h と gui/proto.rs で共有する。offset �
 
 native_ops は kernel と提供者（組込・部品）の間の内部の表で、版・size の欄を持たない。offset とバイト数は C の宣言が正。渡す場所は、組込も部品も、既存の GfxBackend（sys/include/gfx_hal.h）の末尾の欄。宣言の違う部品は、読み込み時の module ABI の世代の照合が拒む。世代の入力に型のヘッダを足す段は [境目の表](GFX_LIB2_SHARED.md) S-R-5。WM の表（WmGfx）は実装済みの version@0・size@4 の欄を持ち、取得口 gfx_table_get(version, required) が 1 回だけ照合する。利用者は欄ごとに見直さない。どちらの表も新しい関数は末尾に追加する。ILP32 の関数ポインタは4B。
 
-組込と module は同じ native_screen と native_ops を使う。先頭2関数は provider、残る4関数は bind が返す head/mode の ctx を受ける。
+組込と module は同じ native_screen と native_ops を使う。native_mode・bind_screen・palette は provider、ほかは bind が返す head/mode の ctx を受ける。
 ```c
 struct native_changes { /* HAL が渡す実書込み範囲の通知先 */
     void *ctx;
@@ -110,6 +110,7 @@ struct native_screen {
     struct gfx2_alias_desc draw;
     u32 display_fmt, transfer_fmt;
     void *ctx; /* この head/mode の描画・確定用。提供者所有 */
+    struct gfx2_surf *backing; /* HAL の入力。提供者は借りる */
 };
 struct native_ops {
     int (*native_mode)(void *provider,u32 head,u32 fmt,u32 index,GFX2_ModeInfo *out);
@@ -118,11 +119,16 @@ struct native_ops {
     int (*run_native)(void *ctx,const struct gfx2_exec *ex,const struct native_changes *changed);
     int (*rows)(void *ctx,u32 write,const struct gfx2_rect *r,u8 *p,u32 pitch);
     int (*present)(void *ctx,const struct gfx2_rect *r);
+    int (*palette)(void *provider,u32 first,u32 count,const u32 *effective_rgb);
+    int (*base_row)(void *ctx,int x,int y,u32 n,void *out);
+    int (*front_row)(void *ctx,int x,int y,u32 n,const void *in);
+    int (*origin)(void *ctx,int row); /* -1 で通常の走査に戻す */
+    int (*present_emit)(void *ctx,const struct gfx2_rect *r); /* 任意。NOSYS なら present を使う */
 };
 ```
-native_ops は6欄。check_native は副作用なし。成功時の how は HW/SW/NOSUPPORT。rows の write=0 は p への読出し、1 は p からの書込み、pitch はバイト数。present は指定交差の同期完了を返す。
+native_ops は11欄。check_native は副作用なし。成功時の how は HW/SW/NOSUPPORT。rows の write=0 は p への読出し、1 は p からの書込み、pitch はバイト数。present は指定交差の同期完了を返し、present_emit は DRAW から画面への写しの発行まで。
 native_changes は ILP32 で8B（ctx@0、rect@4）。通知先は run_native の呼出し中だけ有効で、r は通知中だけ有効。各通知は宛先面座標のクリップ済み非空矩形を表し、その和集合は実際に書き込んだ画素に一致する (この一致は run_native が 0 を返した時の契約。失敗時の通知は採用しない)。書込み範囲が分からない失敗 (発行後の期限切れなど) は装置の故障で、IO を返し adapter は LOST になる。以後の口は IO か STALE を返す。DRAW ごとの隔離の状態は持たない。CPU が直に書く提供者 (PC-98 の4面・PEGC・of_fb) にこの失敗は無い。密な矩形は1件、疎な行の連続区間 [x0,x1) は {x0,y,x1-x0,1} の1件。読取りのみ・全画素透過なら0件。
-run_native と rows は、戻った時に完了している。完了を待たない発行は emit/kick/fence だけ。
+run_native と rows は、戻った時に完了している。完了を待たない発行は emit/kick/fence と present_emit だけ。
 
 常駐 WM は shell_service.h の取得口から gfx 表を受け取る。gshell/src/ffi.rs では repr(C)、各欄は unsafe extern "C" fn。欄は下表の左から右、上から下の順で offset=8+4×通番（0起点）。32欄、初版136B。SDK 同名欄の名前は A または os32_gfx2.h の関数から gfx2_ を除き、署名は元の関数と同じ。追加4欄も戻り I。今は欄 0・1・23・24 と末尾の 32・33 だけが実体で、残りは予約（NOSYS）。差し替える段・それまでの戻り・実体の関数は詳細8 §2.3 の「WM の表の欄の担当」の表（欄 2〜22 は K1c-登録、28〜31 は K1c-確定、25〜27 は詳細5 の 5d）。
 
@@ -141,7 +147,7 @@ run_native と rows は、戻った時に完了している。完了を待たな
 - 物理の復元 (mode・scan・色) は kernel が 1 回だけ行う。WM は復帰の中で表示を変える口を呼ばず、取り直すだけ。 （詳細8）
 - WM が窓の描画を止めた時は、その窓の持ち主を必ず起こす。 （詳細8）
 - 別の持ち主の面を読めるのは copy_window だけ。通常の submit の面の解決は持ち主をまたがない。copy_window はどの提供者でも結果を出す (native の COPY が無ければ rows)。 （詳細1・2）
-- run_native と rows は、戻った時に完了している。完了を待たない発行は emit/kick/fence だけ。 （詳細1・2）
+- run_native と rows は、戻った時に完了している。完了を待たない発行は emit/kick/fence と present_emit だけ。 （詳細1・2）
 - 公開の mode_set は同期。公開の flip は着地を確認できなければ AGAIN を返し、pending は次の poll で退役する。巻戻しは持たない。 （詳細2）
 - screen_surface(DRAW) で取った DRAW は 0 で始まり、bind は画面に触らない。画面は owner の最初の present まで前のまま。binding を持つ head の mode_set は、確保を物理の設定の前に済ませる。 （ユーザー決定 2026-12-06、詳細1・2）
 - WM は全画面の子に譲る直前に自分の描画を全部確定し、失敗したら子を起動しない。復帰はその像 1 枚を出す。WM は空の DRAW を得た時（起動の時と自分の mode_set の後）に全面を塗って合成し、親の復帰では戻された DRAW を引き継ぐので、DRAW は常に WM の全面を持つ。 （ユーザー決定 2026-12-06、詳細1・2・8）

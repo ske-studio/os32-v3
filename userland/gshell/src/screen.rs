@@ -228,7 +228,7 @@ pub fn running() -> bool {
 
 pub fn pending() -> bool {
     match screen().page {
-        Page::Running => !crate::fullscreen::active(),
+        Page::Running => crate::fullscreen::owner() == 0,
         Page::Test | Page::Save => true,
         _ => false,
     }
@@ -295,7 +295,7 @@ pub fn consume(st: &mut GuiState) -> bool {
         st.suppress_repeat.fill(true);
         rc = crate::run_program(st, &path, crate::LaunchVia::Wm);
     }
-    if st.quit || crate::fullscreen::active() {
+    if st.quit || (rc >= 0 && crate::fullscreen::owner() != 0) {
         return false;
     }
     if is_open() {

@@ -9,7 +9,7 @@ static inline void index8_store(volatile u32 *dest, const u8 *source, u32 words)
     } else {
         for (u32 i = 0; i < words; i++) {
             u32 word;
-            kmemcpy(&word, source + i * sizeof(word), sizeof(word));
+            __builtin_memcpy(&word, source + i * sizeof(word), sizeof(word));
             dest[i] = word;
         }
     }

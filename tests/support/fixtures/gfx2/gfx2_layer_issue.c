@@ -40,6 +40,9 @@ int gf3_transfer_check(struct gf3_ctx *c, const struct gf3_surface *s, struct gf
 int gf3_upload(struct gf3_ctx *c, const struct gf3_surface *s, struct gf3_rect r,
                const struct gf3_ram *ram, bool force, u32 dl)
 { __builtin_trap(); }
+int gf3_ifc_emit(struct gf3_ctx *c, const struct gf3_surface *s, struct gf3_rect r,
+                 const struct gf3_ram *ram, u32 dl)
+{ __builtin_trap(); }
 int gf3_download(struct gf3_ctx *c, const struct gf3_surface *s, struct gf3_rect r,
                  struct gf3_ram *ram, u32 dl)
 { __builtin_trap(); }

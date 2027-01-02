@@ -24,6 +24,7 @@
 /* GF_FEAT3_DESIGN section 6: nv04_fbcon.c:105-124 (MIT, v6.1).
  * OS32 adds checked spans, arbitrary RAM pitch and bounded scratch packing. */
 #include "accel.h"
+#include "endian_le.h"
 
 /* nv04_fbcon.c:105-124,246-252: GDI mono methods, SRCCOPY and CGA6.
  * Field masks: xf86-video-nouveau/src/hwdefs/nv01_2d.xml.h:1278-1314. */
@@ -120,17 +121,33 @@ static int mono(struct gf3_ctx *c, const struct gf3_surface *s,
     /* surface_check bounds w/h to 16 bits, so this product fits u32.
      * Rows are byte-aligned, not dword-aligned (nv04_fbcon.c:114). */
     words = (rowbytes * r.h + sizeof(u32) - 1) / sizeof(u32);
+    const u8 *line = bits->ptr;
+    bool direct = __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__ && !(rowbytes & 3) &&
+                  bits->pitch == rowbytes && !((uptr)line & 3);
     while (words) {
         u32 count = words > GF3_MONO_BATCH_WORDS ? GF3_MONO_BATCH_WORDS : words;
-        for (u32 i = 0; i < count; ++i) {
+        const u32 *data = c->scratch;
+        u32 i = 0;
+        if (direct) {
+            data = (const u32 *)line;
+            line += count * sizeof(u32);
+            i = count;
+        }
+        for (; i < count; ++i) {
+            if (rowbytes - byte >= sizeof(u32)) {
+                c->scratch[i] = le32_rd(line + byte);
+                byte += sizeof(u32);
+                if (byte == rowbytes) { byte = 0; if (++row < r.h) line += bits->pitch; }
+                continue;
+            }
             u32 word = 0;
             for (u32 b = 0; b < sizeof(u32) && row < r.h; ++b) {
-                word |= (u32)((const u8 *)bits->ptr)[row * bits->pitch + byte] << (b * MONO_BYTE_BITS);
-                if (++byte == rowbytes) { byte = 0; ++row; }
+                word |= (u32)line[byte] << (b * MONO_BYTE_BITS);
+                if (++byte == rowbytes) { byte = 0; if (++row < r.h) line += bits->pitch; }
             }
             c->scratch[i] = word;
         }
-        rc = gf2_emit(c->ch, GF3_SUBC_GDI, transparent ? MONO_DATA_C : MONO_DATA, false, c->scratch, count, dl);
+        rc = gf2_emit(c->ch, GF3_SUBC_GDI, transparent ? MONO_DATA_C : MONO_DATA, false, data, count, dl);
         if (rc) goto done;
         words -= count;
     }

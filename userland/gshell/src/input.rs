@@ -455,7 +455,7 @@ pub(crate) fn capture_keyboard_observed(st: &mut GuiState, ctx: Ctx) -> bool {
          * 同じ経路 (`fep::feed`) を使い、消費された打鍵はダイアログにも渡さない
          * (変換中の BS が field の本文まで消す事故を防ぐ)。確定文字列は
          * `fep::flush_text` が field へ差し込む。 */
-        if modal::is_open() {
+        if modal::is_open() && !crate::fullscreen::active() {
             if down && ctx.wm_ui() {
                 let ch = evaluated.unwrap_or_else(|| translate(scan, mods));
                 if modal::is_input() && fep::feed(st, scan, ch, mods) == fep::Fed::Consumed {
@@ -473,7 +473,7 @@ pub(crate) fn capture_keyboard_observed(st: &mut GuiState, ctx: Ctx) -> bool {
 
         /* Start / context メニュー (契約 D2 / D4): UP/DOWN/RETURN/ESC。
          * モーダルより下・アプリより上。X3 でだけ状態機械を進める。 */
-        if startmenu::is_open() {
+        if startmenu::is_open() && !crate::fullscreen::active() {
             if down && ctx.wm_ui() {
                 startmenu::on_key(st, scan);
             }
@@ -552,6 +552,8 @@ fn capture_mouse(st: &mut GuiState, ctx: Ctx, end_batch: bool) {
      * 周期で古いエッジが「クリック」に化けるのを防ぐ。カーソルも描かない
      * (画面はプログラムのもの)。 */
     if end_batch || !st.excl.open(crate::excl::MOUSE) || crate::fullscreen::active() {
+        // 窓を動かしている間に画面が替わったら、移動をそこで終える。
+        if crate::fullscreen::active() && st.drag_index >= 0 { wm::drop_drag_frame(st); }
         st.mouse_x = mi.x as i32;
         st.mouse_y = mi.y as i32;
         st.excl.mouse_baseline = true;

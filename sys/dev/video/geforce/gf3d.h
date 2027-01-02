@@ -68,12 +68,29 @@ static inline int gf3d_room(struct gf2_chan *ch, u32 now, u32 left, u32 dl)
 /* n / d の F32。0 の向きへ切り捨て。1 <= d <= 2^31。浮動小数点も 64 bit の割り算も使わない */
 static inline u32 gf3d_f32(i32 n, u32 d)
 {
-    u32 a = n < 0 ? 0u - (u32)n : (u32)n, q = a / d, r = a % d, e = 150;
-    if (!a) return 0;
-    while (q >= 0x1000000u) { q >>= 1; ++e; }
-    while (q < 0x800000u) {
-        q <<= 1; r <<= 1; --e;
-        if (r >= d) { r -= d; q |= 1; }
+    if (!n) return 0;
+    u32 a = n < 0 ? 0u - (u32)n : (u32)n;
+    u32 shift = __builtin_clz(a);
+    u32 e = 158 - shift;
+    u32 q = a << shift;
+    if (!(d & (d - 1))) {
+        e -= __builtin_ctz(d);
+        q >>= 8;
+    } else {
+        /* Divide the normalized numerator once. Only large denominators
+         * need more fractional bits than fit in the initial quotient. */
+        e -= 8;
+        u32 r = q % d;
+        q /= d;
+        if (q >= 0x1000000u) {
+            shift = 8 - __builtin_clz(q);
+            q >>= shift;
+            e += shift;
+        }
+        while (q < 0x800000u) {
+            q <<= 1; r <<= 1; --e;
+            if (r >= d) { r -= d; q |= 1; }
+        }
     }
     return (n < 0 ? 0x80000000u : 0) | e << 23 | (q & 0x7fffffu);
 }

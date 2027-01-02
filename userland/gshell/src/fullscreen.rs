@@ -1,9 +1,10 @@
-//! 予約から内部80の通知を top-level で処理するまで、WM の描画を止める。
+//! 画面取得から内部80の通知を top-level で処理するまで、WM の描画を止める。
 use crate::{gx, wm};
 
 struct Fs {
-    /// 全画面モード中 (= WM は描かない)。
+    /// 予約から終了処理まで。
     active: bool,
+    taken: bool,
     /// 入力を向ける全画面の子 (0 = 起動中で ID がまだ分からない)。
     owner: i32,
     reservation: bool,
@@ -16,6 +17,7 @@ struct Fs {
 impl Fs {
     const NEW: Fs = Fs {
         active: false,
+        taken: false,
         owner: 0,
         reservation: false,
         restored: false,
@@ -37,7 +39,15 @@ fn f() -> &'static mut Fs {
 /// 全画面モード中か。**描画の門はすべてこれ 1 つを見る**。
 #[inline]
 pub fn active() -> bool {
-    f().active
+    f().taken
+}
+
+/// ポンプと子から戻った時に、予約した子の画面取得を確認する。
+pub fn notice() {
+    let fs = f();
+    if fs.active && !fs.taken && gx::screen_owner() > crate::multiapp::APP_ID_SHELL {
+        fs.taken = true;
+    }
 }
 
 /// 全画面の子の ID (予約中は取得前の子。0 = 全画面の子がまだ分からない)。
@@ -95,6 +105,7 @@ pub fn parent_restored(owner: i32, arg: u32) {
     fs.exit = (true, arg as u8 as i32, (arg >> 8) as u8 as i32);
     fs.reservation = false;
     fs.restored = true;
+    fs.taken = true;
 }
 
 pub fn launch_returned(rc: i32) {
@@ -130,7 +141,9 @@ pub fn restore_pending() -> bool {
 
 /// 取り直しに失敗した DRAW には CUI へ抜けるまで触れない。
 pub fn restore_failed() {
-    f().active = true;
+    let fs = f();
+    fs.active = true;
+    fs.taken = true;
 }
 
 /// [`observe`] が見つけた変化。
@@ -138,13 +151,14 @@ pub fn restore_failed() {
 pub enum Change {
     /// 全画面ではない (ふだん)。
     None,
-    /// 全画面中 (入った / 続いている)。WM は描かない。
+    /// 予約中または全画面中。描画は active() で判断する。
     Fullscreen,
     /// 所有者が WM に戻った。呼ぶ側が復帰処理を行う。
     Restored,
 }
 
 pub fn observe(quit: bool) -> Change {
+    notice();
     let fs = f();
     if !fs.active { return Change::None; }
     if quit { return Change::Fullscreen; }

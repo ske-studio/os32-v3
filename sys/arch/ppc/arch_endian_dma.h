@@ -21,6 +21,10 @@ static inline void mmio_wr32_le(volatile void *p, u32 v)
     b[0] = (u8)(n >> 24); b[1] = (u8)(n >> 16);
     b[2] = (u8)(n >> 8); b[3] = (u8)n;
 }
+static inline void mmio_wr32_le_next(volatile void *p, u32 v)
+{
+    mmio_wr32_le(p, v);
+}
 #else
 static inline u16 mmio_rd16_le(const volatile void *p)
 {
@@ -41,6 +45,11 @@ static inline u32 mmio_rd32_le(const volatile void *p)
 static inline void mmio_wr32_le(volatile void *p, u32 v)
 {
     __asm__ volatile("sync; stwbrx %0,0,%1; eieio" : : "r"(v), "r"(p) : "memory");
+}
+/* BSD powerpc/pio.h __outlrb: consecutive device writes only. */
+static inline void mmio_wr32_le_next(volatile void *p, u32 v)
+{
+    __asm__ volatile("stwbrx %0,0,%1; eieio" : : "r"(v), "r"(p) : "memory");
 }
 #endif
 static inline u32 dma_le32_get(const volatile le32_t *p)

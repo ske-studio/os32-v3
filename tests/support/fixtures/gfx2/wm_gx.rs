@@ -231,6 +231,7 @@ unsafe extern "C" fn caps(a: u32, out: *mut GFX2_Caps, size: u32) -> i32 {
 }
 unsafe extern "C" fn session(a: u32, out: *mut GFX2_SessionInfo) -> i32 {
     assert_eq!(a, 7);
+    (*out).owner_app = 2;
     (*out).transfer_fmt = trace(|t| t.format);
     (*out).lease_first = 8;
     (*out).lease_count = 4;
@@ -939,6 +940,7 @@ fn sound_handoffs() {
         st.inited = true;
         if fullscreen {
             super::reserve(&mut st).unwrap();
+            super::notice();
         } else {
             assert!(modal::open(&mut st, 0, 2, 0, GUI_MODAL_OK, b"OK", 2) > 0);
             assert!(!modal::open_wm_message(&mut st, GUI_MODAL_YES_NO, b"?\0", modal::WM_PURPOSE_NOTIFY));
@@ -1274,6 +1276,7 @@ fn draw_and_present() {
         cursor::hide(&mut st);
     }
     super::reserve(&mut st).unwrap();
+    super::notice();
     trace(|t| t.presents.clear());
     assert!(!wm::present_lanbench(&mut st, b"0000002a"));
     wm::queue_present(&st, a);

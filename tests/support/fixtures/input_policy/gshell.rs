@@ -199,6 +199,7 @@ mod fullscreen {
     }
     pub fn owner() -> i32 { OWNER.get() }
     pub fn active() -> bool { ACTIVE.get() }
+    pub fn notice() {} // ACTIVE と OWNER は台が直接決める
 }
 mod modal {
     pub fn is_input() -> bool { false }

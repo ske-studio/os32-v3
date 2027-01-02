@@ -240,6 +240,7 @@ typedef struct { u32 sid, gen; u16 w, h; u8 fmt, pool, usage, tiling; u32 pitch,
 - LOST の面の free は CLOSING を経てもよい。QUAR (隔離) へは IDLE〜LOST から移る。表に無い遷移は `gfx2_surf_state_set` が INVAL。
 - sid: 下位 10 bit = 表の位置 (1,024 面)、上位 22 bit = 世代 (解放で +1、0 は飛ばす)。世代の違いは STALE、呼んだ者の owner と面の持ち主の違いは INVAL (束の投入では BUSY)。
 - lock の flags は READONLY・DISCARD・DONOTWAIT だけ (ほかの bit は INVAL)。**DISCARD でも待ちは同じ**で、効果は「中身を読まない」だけ。READONLY の unlock は書き戻さない (DISCARD を併用しても元の画素は変わらない)。DONOTWAIT で未完了なら BUSY。
+- lock の番地は最初の画素を指す。INDEX8 は各行の幅 w B だけを書き、装置が使う行頭と余白には書かない。
 - lock できる別名は同期層の DIRECT の別名だけ (§7-5)。DRAW の面は NOSYS。as の無い呼び手 (gshell) は `kva` のある面だけ lock でき、kernel の番地を受け取る。走査中の面を層が合成している時の lock は GFX_LIB2_D5。
 - ユーザー決定 (2026-11-11、別名の lock): 「directx9cの段階でそういう仕様であればそれで」。DirectDraw 7 の primary surface の Lock と D3D9 の lockable な back buffer に合わせて許す。
 

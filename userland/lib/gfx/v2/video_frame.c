@@ -8,7 +8,7 @@ int gfx2_video_create(u32 a, u32 ag, u32 fmt, u32 w, u32 h, u32 pool, GFX2_Video
 {
     struct gfx2_video_plane planes[3];
     u32 cur;
-    if ((pool != GFX2_POOL_SYSMEM && pool != GFX2_POOL_VRAM) ||
+    if ((pool != GFX2_POOL_SYSMEM && pool != GFX2_POOL_VRAM && pool != GFX2_POOL_GART) ||
         !out || fmt < GFX2_VIDEO_FMT_YUY2 || fmt > GFX2_VIDEO_FMT_NV12 ||
         !w || w > 65535 || !h || h > 65535) return OS32_ERR_INVAL;
 
@@ -23,7 +23,7 @@ int gfx2_video_create(u32 a, u32 ag, u32 fmt, u32 w, u32 h, u32 pool, GFX2_Video
         GFX2_VideoRef *ref = &alloc.frame.p[i];
         GFX2_SurfaceDesc desc;
         rc = kapi->gfx2_surface_create(a, planes[i].w, planes[i].h, planes[i].fmt,
-                                       pool, pool == GFX2_POOL_VRAM ? GFX2_USE_TEXTURE : GFX2_USE_STAGING, &ref->sid);
+                                       pool, pool != GFX2_POOL_SYSMEM ? GFX2_USE_TEXTURE : GFX2_USE_STAGING, &ref->sid);
         if (rc < 0) {
             ref->sid = 0;
             break;

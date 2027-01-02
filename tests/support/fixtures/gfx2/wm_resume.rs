@@ -72,11 +72,12 @@ fn configure(api: &mut KernelAPI, t: &mut WmGfx) {
         0
     }
     unsafe extern "C" fn arm(_: u32, enable: u32) -> i32 {
+        OWNER_APP = 1;
         ARMED = enable != 0;
         0
     }
     unsafe extern "C" fn fail(_: *const u8) -> i32 {
-        if ARMED && crate::fullscreen::active() {
+        if ARMED && !crate::fullscreen::active() {
             -8
         } else {
             -9
@@ -91,6 +92,11 @@ fn configure(api: &mut KernelAPI, t: &mut WmGfx) {
     api.exec_kill = kill;
     api.exec_start = fail;
     t.handoff_arm = arm;
+    unsafe extern "C" fn session(_: u32, info: *mut GFX2_SessionInfo) -> i32 {
+        (*info).owner_app = OWNER_APP;
+        0
+    }
+    t.session_info = session;
     unsafe extern "C" fn ank(_: u8, out: *mut u8) { out.write_bytes(0, 16); }
     unsafe extern "C" fn jis(_: u32) -> u16 { 0 }
     api.kcg_read_ank = ank;
@@ -293,6 +299,7 @@ traps!(
 );
 
 use crate::{damage, fullscreen};
+static mut OWNER_APP: u32 = 1;
 static mut ARMED: bool = false;
 static mut TRANSFERS: (usize, usize, usize) = (0, 0, 0);
 // Sample the first damage, exposed strip and moved destination separately.
@@ -401,7 +408,7 @@ fn clean_desktop() {
     st.screen_dirty.clear();
 }
 
-unsafe fn park() -> bool {
+unsafe fn park(take: bool) -> bool {
     clean_desktop();
     if fullscreen::reserve(wm::g()).is_err() || !ARMED {
         return false;
@@ -412,8 +419,13 @@ unsafe fn park() -> bool {
     if !multiapp::in_family(wm::g(), 2) || !multiapp::in_family(wm::g(), 3) { return false; }
     CHILD = 0;
     multiapp::refresh(wm::g());
-    if multiapp::in_family(wm::g(), 2) || !multiapp::in_family(wm::g(), 3) { return false; }
+    if !multiapp::in_family(wm::g(), 2) || !multiapp::in_family(wm::g(), 3) { return false; }
     TRANSFERS = (0, 0, 0);
+    if !take { return !fullscreen::active(); }
+    OWNER_APP = 3;
+    fullscreen::notice();
+    multiapp::refresh(wm::g());
+    if multiapp::in_family(wm::g(), 2) || !multiapp::in_family(wm::g(), 3) { return false; }
     fullscreen::active()
 }
 
@@ -456,7 +468,7 @@ unsafe fn handoff(id: u32) -> i32 {
     }
 
     damage::add_dirty(&mut wm::g().windows[0], left);
-    if call(2, 0, 2) != 1 || !park() {
+    if call(2, 0, 2) != 1 || !park(true) {
         return 25;
     }
     consume();
@@ -525,20 +537,28 @@ unsafe fn handoff(id: u32) -> i32 {
         ring::append(wm::g(), 0, &key);
         let outer = wm::g().windows[0].outer();
         wm::set_outer(wm::g(), 0, Rect::new(0, 0, 124, 122), false, outer);
-        if call(2, 0, 2) != 3 || event(2).kind != GUI_EV_CONFIGURE || !park() {
+        if call(2, 0, 2) != 3 || event(2).kind != GUI_EV_CONFIGURE || !park(mode != 0) {
             return 38;
         }
-        if mode == 0 && call(4, id, 2) != 0 {
-            return 39;
-        }
-        if mode == 0 && events(GUI_EV_PAINT) != 0 {
-            return 51;
+        if mode == 0 {
+            if call(4, id, 2) != 0 || TRANSFERS.0 == 0 || TRANSFERS.1 == 0 { return 39; }
+            let before = TRANSFERS;
+            if scroll(id) != 0 || TRANSFERS.0 <= before.0 || TRANSFERS.1 <= before.1 { return 50; }
+            ARMED = false;
+            if call(GUI_OP_OWNER_EXIT, 0, 3) != 0 || crate::after_exec(wm::g()) { return 40; }
+            consume();
+            // The exposed strip at x=64 rounds to 32 pixels, covering both right samples.
+            if call(2, 0, 2) != 1 || paint_mask() != 6 { return 47; }
+            consume();
+            if call(4, id, 2) != 0 || FRONT != SURFACE { return 49; }
+            continue;
         }
         ARMED = false;
-        if call(GUI_OP_OWNER_EXIT, if mode == 0 { 0 } else { 1 << 31 }, 3) != 0
+        if call(GUI_OP_OWNER_EXIT, 1 << 31, 3) != 0
+            || !fullscreen::restore_pending()
             || !fullscreen::active()
             || call(2, 0, 2) < 0
-            || events(GUI_EV_PAINT) != if mode == 0 { 0 } else { 1 }
+            || events(GUI_EV_PAINT) != 1
             || TRANSFERS != (0, 0, 0)
         {
             return 40;
@@ -553,8 +573,9 @@ unsafe fn handoff(id: u32) -> i32 {
         {
             return 53;
         }
+        if mode == 3 && events(GUI_EV_PAINT) != 0 { return 51; }
         if scroll(id) != 0
-            || call(2, 0, 2) != if mode == 0 || mode == 3 { 2 } else { 3 }
+            || call(2, 0, 2) != if mode == 3 { 2 } else { 3 }
             || TRANSFERS != (0, 0, 0)
         {
             return 50;
@@ -566,14 +587,12 @@ unsafe fn handoff(id: u32) -> i32 {
         if fullscreen::active() {
             return 41;
         }
-        if mode != 0 {
-            if change != fullscreen::Change::Restored {
-                return 42;
-            }
-            crate::restore_screen(wm::g());
-            if fullscreen::active() || !full(100, 80) {
-                return 43;
-            }
+        if change != fullscreen::Change::Restored {
+            return 42;
+        }
+        crate::restore_screen(wm::g());
+        if fullscreen::active() || !full(100, 80) {
+            return 43;
         }
         if ring::pending(wm::g(), 0) != 2
             || event(0).kind != GUI_EV_KEY
@@ -601,14 +620,13 @@ unsafe fn handoff(id: u32) -> i32 {
         if call(2, 0, 2) < 1 || paint_mask() != 7 {
             return 47;
         }
-        if mode != 0
-            && (events(GUI_EV_PAINT) != 1
-                || event(0)
-                    .payload
-                    .as_ptr()
-                    .cast::<[i16; 4]>()
-                    .read_unaligned()
-                    != [0, 0, 100, 80])
+        if events(GUI_EV_PAINT) != 1
+            || event(0)
+                .payload
+                .as_ptr()
+                .cast::<[i16; 4]>()
+                .read_unaligned()
+                != [0, 0, 100, 80]
         {
             return 48;
         }
@@ -619,7 +637,7 @@ unsafe fn handoff(id: u32) -> i32 {
         }
     }
     // STOP arrives on the exact tick that expires the window's WAIT(1).
-    if !park() {
+    if !park(true) {
         return 53;
     }
     multiapp::on_start(3);

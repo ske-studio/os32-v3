@@ -35,12 +35,11 @@
 #define IFC_SRCCOPY 3U
 #define IFC_FIELD_SHIFT 16U
 
-int gf3_ifc(struct gf3_ctx *c, const struct gf3_surface *dst,
-            struct gf3_rect r, const struct gf3_ram *ram, u32 dl)
+int gf3_ifc_emit(struct gf3_ctx *c, const struct gf3_surface *dst,
+                 struct gf3_rect r, const struct gf3_ram *ram, u32 dl)
 {
     struct gf3_format fmt;
     struct gf3_span part, full, input;
-    struct gf2_fence fence;
     u32 v[3], padded, words, iw;
     int rc;
 
@@ -68,8 +67,7 @@ int gf3_ifc(struct gf3_ctx *c, const struct gf3_surface *dst,
              ~(GF3_IFC_ROW_ALIGN - 1U);
     words = padded / sizeof(u32);
     iw = padded / fmt.cpp;
-    /* surface_set validates the entire descriptor as 2D. Do that before
-     * the first clip packet as well (G2: no validation after submission). */
+    /* G2: check the full 2D descriptor before the first clip packet. */
     rc = gf3_surface_check(c, dst,
                            (struct gf3_rect){0, 0, dst->width, dst->height},
                            GF3_USE_2D, &fmt, &full);
@@ -91,25 +89,41 @@ int gf3_ifc(struct gf3_ctx *c, const struct gf3_surface *dst,
 
     for (u32 y = 0; y < r.h; ++y) {
         const u8 *src = (const u8 *)ram->ptr + y * input.pitch;
-        /* Clear every word touched by the 8-byte row padding. */
-        for (u32 i = part.rowbytes / sizeof(u32); i < words; ++i)
-            c->scratch[i] = 0;
-        kmemcpy(c->scratch, src, part.rowbytes);
-        /* IFC_COLOR carries bytes. Decode the padded row before the LE value writer. */
-        for (u32 i = 0; i < words; ++i)
-            c->scratch[i] = le32_rd(&c->scratch[i]);
+        const u32 *data;
+        if (__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__ && part.rowbytes == padded &&
+            !((uptr)src & 3U)) {
+            data = (const u32 *)src;
+        } else {
+            /* Clear every word touched by the 8-byte row padding. */
+            for (u32 i = part.rowbytes / sizeof(u32); i < words; ++i)
+                c->scratch[i] = 0;
+            kmemcpy(c->scratch, src, part.rowbytes);
+            /* IFC_COLOR carries bytes. Decode the padded row before the LE value writer. */
+            for (u32 i = 0; i < words; ++i)
+                c->scratch[i] = le32_rd(&c->scratch[i]);
+            data = c->scratch;
+        }
         v[0] = ((r.y + y) << IFC_FIELD_SHIFT) | r.x;
         v[1] = (1U << IFC_FIELD_SHIFT) | r.w;
         v[2] = (1U << IFC_FIELD_SHIFT) | iw;
         rc = gf2_emit(c->ch, GF3_SUBC_IFC, IFC_POINT, false, v, 3, dl);
         if (rc) goto done;
         rc = gf2_emit(c->ch, GF3_SUBC_IFC, IFC_COLOR, false,
-                      c->scratch, (u16)words, dl);
+                      data, (u16)words, dl);
         if (rc) goto done;
     }
-    rc = gf2_fence_emit(c->ch, &fence, dl);
-    if (!rc) rc = gf2_fence_wait(c->ch, fence, dl);
 done:
     c->last_rc = rc;
     return rc;
+}
+
+int gf3_ifc(struct gf3_ctx *c, const struct gf3_surface *dst,
+            struct gf3_rect r, const struct gf3_ram *ram, u32 dl)
+{
+    int rc = gf3_ifc_emit(c, dst, r, ram, dl);
+    struct gf2_fence fence;
+    if (rc || !r.w || !r.h) return rc;
+    rc = gf2_fence_emit(c->ch, &fence, dl);
+    if (!rc) rc = gf2_fence_wait(c->ch, fence, dl);
+    return c->last_rc = rc;
 }

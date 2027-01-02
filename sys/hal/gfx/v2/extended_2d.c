@@ -194,13 +194,20 @@ struct band_output {
     const struct native_changes *changed;
 };
 
+static int mark_run(void *ctx, const struct gfx2_rect *rect)
+{
+    const struct native_changes *changed = ctx;
+    changed->rect(changed->ctx, rect);
+    return 0;
+}
+
 static int put_band(void *ctx, const struct gfx2_rect *rect)
 {
     struct band_output *out = ctx;
     u32 cpp = gfx2_band_cpp(out->request, 2);
     u8 *data = gfx2_view_at(out->view, rect->x, rect->y, cpp);
-    int rc = gfx2_transfer_rows(out->adapter, out->request, 2, 1, rect, data,
-                                rect->w * cpp, out->work);
+    u32 pitch = out->request->ex.plan.put == EDGE_ROWS ? out->view->pitch : rect->w * cpp;
+    int rc = gfx2_transfer_rows(out->adapter, out->request, 2, 1, rect, data, pitch, out->work);
     if (!rc && out->changed) out->changed->rect(out->changed->ctx, rect);
     return rc;
 }
@@ -253,7 +260,30 @@ static int run_bands(struct gfx2_adapter *a, const struct gfx2_ext_exec *r,
     const struct gfx2_runs runs = {&out, put_band};
     const struct gfx2_plan *p = &e->plan;
     gfx2_sw_fn pixels = !r->cmd ? gfx2_sw_select(e) : gfx2_run_masked;
-    if (!p->dense) e->runs = &runs;
+    /* rows accepts a pitched source. Keep sync, conversion and overlap on tiles. */
+    if (pixels == gfx2_sw_copy && p->put == EDGE_ROWS && p->get[0] == EDGE_CPU &&
+        e->src->pool == GFX2_POOL_SYSMEM && !e->sv.sync && !p->save_bytes[0] &&
+        !p->descending && !p->get[2] && gfx2_same_format(e)) {
+        int rc = gfx2_cpu_begin(e->src, GFX2_CPU_R, EXT_WAIT_US);
+        if (rc) return rc;
+        const GFX2_Op *o = e->op;
+        out.view = &e->sv;
+        e->sv.ox = o->dx - o->sx;
+        e->sv.oy = o->dy - o->sy;
+        u32 index = 0;
+        struct gfx2_rect frag;
+        while (!rc && gfx2_band_next(&e->clip, p, &index, &frag))
+            rc = put_band(&out, &frag);
+        gfx2_cpu_end(e->src, GFX2_CPU_R, NULL);
+        return rc;
+    }
+    /* Transfer a whole glyph band, but never present its transparent holes. */
+    const struct gfx2_runs ink = {(void *)changed, mark_run};
+    if (p->dense && e->op && e->op->op == GFX2_OP_MONO &&
+        (e->op->bg.x & GFX2_CX_TRANSPARENT) && p->put == EDGE_ROWS) {
+        if (changed) e->runs = &ink;
+        out.changed = NULL;
+    } else if (!p->dense) e->runs = &runs;
     for (unsigned role = 0; role < 2; ++role) {
         if (!p->get[role] || !p->save_bytes[role]) continue;
         int rc = collect_rows(a, r, work, role, views[role]);
